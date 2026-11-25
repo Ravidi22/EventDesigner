@@ -28,6 +28,7 @@ import {
   Droplets,
   Shapes,
   Amphora,
+  GlassWater,
   TreeDeciduous,
   Flower,
   Leaf,
@@ -259,6 +260,10 @@ export const CATEGORIES: CategoryDef[] = [
   // used up and priced as a design, and a catalog that filed the 80cm gold vase there would count it
   // as consumed every time it went out.
   { id: "vases", label: "אגרטלים וכלים", group: "grp-table-design", defaultLayer: "table", icon: Amphora, dims: "round", fields: [] },
+  // What a diner drinks from and eats off (the supplier gaps round 7 — דקור ליין's wine, martini and
+  // highball glasses): a glass, a goblet, a plate, a charger. Drawn and built as a turned vessel (its
+  // body is its silhouette, its glass the "זכוכית" group), placed on a table like any table item.
+  { id: "tableware", label: "כלי שולחן וכוסות", group: "grp-table-design", defaultLayer: "table", icon: GlassWater, dims: "round", fields: [] },
   // One flower, as the florist sells it: a cut stem, a sprig of greenery, a dried plume. The size
   // is the HEAD seen from above (what the plan draws — lib/catalog/flower-kinds.ts knows the
   // usual one per kind), the height the stem's length, neither required. Consumable, and what an

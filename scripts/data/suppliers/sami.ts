@@ -215,9 +215,37 @@ function productOf(c: Classified): ProductDef {
   // Maria Theresa's arms are glass — clear, or in the shade's tint.
   const glassArms = c.category === "chandeliers" && /מריה תרזה|זרועות זכוכית|זרועות קריסטל/.test(`${c.name} ${c.look}`);
   const lampSpec = lampSpecOfLook(c, all);
+  // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
+  // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
+  const glassSpec = all.includes("light-glass-kinds")
+    ? /מחורצ|פריזמטית|הולופן/.test(c.look)
+      ? { relief: "ribbed", count: 40 }
+      : /חתוך/.test(c.look)
+        ? { relief: "cut" }
+        : /אירידסנט/.test(c.look)
+          ? { lustre: true }
+          : undefined
+    : undefined;
+  // Its "crystal" in what it really is (the supplier gaps round 8, read through the crystal PIECE):
+  // metal chains, wooden beads, frosted glass leaves and rods, black jet drops, amber crystal.
+  const kinded = c.category === "chandeliers" && all.includes("light-crystal-kinds");
+  const crystalPiece = kinded
+    ? /חרוזי עץ/.test(c.look)
+      ? { material: "wood" as MaterialName, colour: /חום/.test(c.look) ? "#6B4A2E" : "#B98C5E" }
+      : /שרשראות מתכת|שרשראות כרום|משרשראות|שרשראות\/מוטות כרום|צינורות מתכת|מוטות זהב/.test(c.look)
+        ? { material: "metal" as MaterialName, ...(colourIn(c.look) ? { colour: colourIn(c.look) } : {}) }
+        : /חלבית/.test(c.look)
+          ? { material: "glass-frosted" as MaterialName }
+          : /שחור/.test(c.look) && /טיפות|קריסטל/.test(c.look)
+            ? { colour: "#1F1F1F" }
+            : /ענבר/.test(c.look)
+              ? { colour: "#D9A650" }
+              : undefined
+    : undefined;
   const pieces: PieceLooksDef = {
     ...(shadeNotGlass ? { shade: { material: c.material! } } : {}),
     ...(caged ? { shade: { material: cageMaterial, open: true } } : {}),
+    ...(crystalPiece ? { crystal: crystalPiece } : {}),
     ...(base ? { base } : {}),
     ...(glassArms ? { arms: { material: c.material === "glass-tinted" ? "glass-tinted" : "glass-clear" } } : {}),
   };
@@ -232,6 +260,10 @@ function productOf(c: Classified): ProductDef {
     (g === "light-off-axis" && (!!L.heads || !!L.arms)) ||
     (g === "light-stacked" && !!L.stack) ||
     (g === "light-bare-bulb" && !!L.bare) ||
+    (g === "light-crystal-kinds" && !!crystalPiece) ||
+    (g === "light-glass-kinds" && !!glassSpec) ||
+    // Straw and rattan are WOVEN now (a basket weave — lib/scene/materials.ts, round 5).
+    g === "light-straw" ||
     (caged && (g === "light-wire-frame" || g === "light-open-natural" || g === "light-bare-bulb")) ||
     (bare && g === "light-bare-bulb") ||
     (pendant && g === "light-bare-bulb" && /זכוכית/.test(c.look) && !/חשופ/.test(c.look)) ||
@@ -247,6 +279,7 @@ function productOf(c: Classified): ProductDef {
     ...(spec ? { chandelier: spec as AppearanceDef["chandelier"] } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...(lampSpec ? { lamp: lampSpec } : {}),
+    ...(glassSpec ? { glass: glassSpec as AppearanceDef["glass"] } : {}),
   };
   const text = [src.short, src.full].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   return {

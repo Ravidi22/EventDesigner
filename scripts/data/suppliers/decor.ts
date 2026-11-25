@@ -442,6 +442,11 @@ function closedGlass(p: ProductDef, g: GlassSpec | undefined): string[] {
 }
 
 for (const p of products) {
+  // Drinking glasses have a category of their own now (כלי שולחן וכוסות — the supplier gaps round 7).
+  if (p.gaps?.includes("glass-tableware")) {
+    p.category = "tableware";
+    p.gaps = p.gaps.filter((x) => x !== "glass-tableware");
+  }
   const g = glassOf(p);
   if (g) p.appearance = { ...(p.appearance ?? { shape: "circle", content: "none" }), glass: g as AppearanceDef["glass"] };
   const closed = closedGlass(p, g);

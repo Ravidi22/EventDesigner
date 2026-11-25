@@ -82,6 +82,7 @@ export const SYMBOL_BY_CATEGORY: Record<string, SymbolKind> = {
   greenery: "flowers",
   "dried-flowers": "flowers",
   vases: "vase",
+  tableware: "vase",
   trees: "tree",
   chairs: "chair",
   sofas: "sofa",
