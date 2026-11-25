@@ -8,6 +8,7 @@
 // are catalog rows already.
 //
 // Pure. Run: npm run check:item-scene
+import { lampSpecOf, mountOf } from "@/lib/catalog/lamp";
 import type { Product } from "@/lib/catalog/types";
 import { emptyDocument, type DesignDocumentContent, type DesignTable, type Placement } from "@/lib/design-document/types";
 import { EMPTY_PLAN, type EventPlan } from "@/lib/events/plan";
@@ -152,6 +153,10 @@ export function itemScene(draft: Product): { scene: Scene; focus: Viewpoint | nu
  *  under open sky (itemPlan has no roof). The shape editor's side views (lib/element/elevation.ts)
  *  put their z 0 there, so the boxes stand on the picture. */
 export function itemBaseZ(product: Product): number {
+  // A wall lamp's foot is its mount height (lib/catalog/lamp.ts) — the side views' room under the
+  // drawing puts it there too.
+  const mount = mountOf(lampSpecOf(product.appearance));
+  if (mount) return mount;
   if (product.layer !== "ceiling") return 0;
   return hangHeightOf({}, product) ?? ceilingUndersideMm(null, product.dimensions.heightMm ?? 0);
 }

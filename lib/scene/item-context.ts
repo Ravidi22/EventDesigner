@@ -7,6 +7,7 @@ import type { CandleSpec } from "@/lib/catalog/candles";
 import type { PieceLooks } from "@/lib/catalog/pieces";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
+import type { LampSpec } from "@/lib/catalog/lamp";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
 import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
@@ -50,6 +51,8 @@ export interface ItemContext {
   /** The picture's PIECES in their own colour and material — the shade's over the row's
    *  (lib/catalog/pieces.ts piecesOf). Absent = every piece as the recipe always built it. */
   pieces?: PieceLooks;
+  /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack, bare bulb (lib/catalog/lamp.ts). */
+  lamp?: LampSpec;
   /** A turned glass piece's relief, lip, band and lustre (lib/catalog/glass.ts). Absent = smooth. */
   glass?: GlassSpec;
   /** A chair's cushion (lib/catalog/chair.ts). Absent = the chair its style always drew. */

@@ -85,7 +85,14 @@ export interface MaterialRef {
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
   twoSided?: boolean;
+  /** A fabric's or weave's own pattern drawn on the surface (the supplier gaps round 5): stripes, a
+   *  cane mesh, a chevron weave, bouclé's loops, a rattan/straw basket weave — in `colour` and
+   *  `weaveColour` (absent = a darker cut). Never the plan's texture (that is `texture`). */
+  weave?: Weave;
+  weaveColour?: string;
 }
+
+export type Weave = "stripes" | "cane" | "chevron" | "boucle" | "basket";
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.
@@ -105,7 +112,9 @@ export type Part =
   | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; material?: MaterialRef }
   /** A profile of (radius, height) pairs, bottom to top, revolved about the vertical axis at `at`;
    *  `scaleY` stretches it along the plan's y (an oval bowl: its depth over its width). */
-  | { shape: "lathe"; profile: { r: number; z: number }[]; at: Vec3; segments?: number; scaleY?: number; relief?: LatheRelief; material?: MaterialRef }
+  /** A lathe turned in `segments` steps from `phiStartDeg` (a box shade's 4 flat sides square to the
+   *  axes); `faceted` gives each face its own normal (a polygon shade, not a rounded one). */
+  | { shape: "lathe"; profile: { r: number; z: number }[]; at: Vec3; segments?: number; phiStartDeg?: number; faceted?: boolean; scaleY?: number; relief?: LatheRelief; material?: MaterialRef }
   /** A flat closed outline at `at.z`, facing up unless told otherwise (a ceiling faces down);
    *  `holes` are cut out (a floor round a recessed pool). */
   | { shape: "plane"; outline: BuiltOutline; holes?: BuiltOutline[]; at: Vec3; side?: "up" | "down" | "both"; rotDeg?: number; material?: MaterialRef }

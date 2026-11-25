@@ -141,7 +141,8 @@ function holder(o: { sku: string; name?: string; profile: Pf; heights: number[];
     revolve: prof(o.profile),
     material: "glass-clear",
     // The candle it holds (lib/catalog/candles.ts, bug round E): a taper in a cup, a pillar on a plate.
-    candles: { kind: o.candle ?? "pillar" },
+    // Decor's figure is the holder's own height: its candle stands above it (the supplier gaps round 6).
+    candles: { kind: o.candle ?? "pillar", holderOnly: true },
     ...(parts.length ? { parts } : {}),
   };
   const set = o.heights.length > 1 ? `סט של ${o.heights.length} — גבהים ${o.heights.map((h) => h / 10).join(" / ")} ס״מ` : "";
@@ -158,7 +159,9 @@ function holder(o: { sku: string; name?: string; profile: Pf; heights: number[];
     shades: [clear(o.sku, "glass-clear")],
     stockKind: "owned",
     estimated: o.estimated,
-    gaps: [...(o.heights.length > 1 ? ["glass-set"] : []), "candle-holder-height", "glass-pane-contrast", ...(o.estimated ? ["sizes-estimated"] : []), ...(o.gaps ?? [])],
+    // A set is one row of several turned holders, each with its candle (round 6); the holder stands at
+    // its own height — neither is a gap any more.
+    gaps: ["glass-pane-contrast", ...(o.estimated ? ["sizes-estimated"] : []), ...(o.gaps ?? [])],
   };
 }
 
@@ -232,12 +235,12 @@ const products: ProductDef[] = [
   holder({ sku: "C15506-SET", profile: P.seattle, heights: [300, 270], d: 100, look: "שני פמוטים לנר עבה, עמוד כדורים מוערמים", estimated: true }),
   holder({ sku: "C8697-SET", profile: P.grace, heights: [300, 220, 200], d: 100, look: "שלושה פמוטים לנר עבה, עמוד בלוסטר מתרחב", estimated: true }),
   // ── crystal candelabra ─────────────────────────────────────────────────────────────────────
-  candelabrum({ sku: "CLT149L", style: "tiered", arms: 9, w: 450, h: 900, look: "9 קנים בשתי קומות, זכוכית מגן צבעוני על כל קנה, טיפות קריסטל תלויות, עמוד קריסטל", gaps: ["candle-arms-shape"], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre" } }),
+  candelabrum({ sku: "CLT149L", style: "tiered", arms: 9, w: 450, h: 900, look: "9 קנים בשתי קומות, זכוכית מגן צבעוני על כל קנה, טיפות קריסטל תלויות, עמוד קריסטל", gaps: [], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre" } }),
   candelabrum({ sku: "CLT304", style: "sleeves", arms: 6, w: 300, d: 150, h: 1000, look: "שישה מוטות אקריליק/קריסטל בגבהים מדורגים על בסיס, צילינדר זכוכית על כל מוט", gaps: [], candles: { kind: "pillar", guard: "cylinder", guardDiameterMm: 80, guardHeightMm: 250, heights: "stepped" } }),
   candelabrum({ sku: "CLT108", style: "sleeves", arms: 5, w: 420, h: 800, look: "5 קנים — מרכזי גבוה וארבעה סביבו, מגן זכוכית צבעוני, טיפות קריסטל", gaps: [], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre", armShape: "s" } }),
   candelabrum({ sku: "CLT193L", style: "sleeves", arms: 5, w: 450, h: 850, look: "5 קנים על זרועות S, צילינדר זכוכית גבוה על כל קנה, עמוד קריסטל", gaps: [], candles: { kind: "pillar", guard: "cylinder", guardDiameterMm: 90, guardHeightMm: 300, heights: "centre", armShape: "s" } }),
-  candelabrum({ sku: "clt327c", style: "tiered", arms: 13, w: 500, h: 1000, look: "13 קנים במניפה מדורגת לנרות דקים, עמוד קריסטל גבוה", gaps: ["candle-arms-shape", "candle-taper-colour"], candles: { kind: "taper", heights: "centre", armShape: "s" } }),
-  candelabrum({ sku: "cla300", style: "tiered", arms: 13, w: 550, h: 1000, look: "13 קנים עם כוסות קריסטל, זרועות מעוקלות בשתי קומות", gaps: ["candle-arms-shape"], candles: { kind: "taper", heights: "centre", armShape: "s" } }),
+  candelabrum({ sku: "clt327c", style: "fan", arms: 13, w: 500, d: 160, h: 1000, look: "13 קנים במניפה מדורגת לנרות דקים, עמוד קריסטל גבוה", gaps: ["candle-taper-colour"], candles: { kind: "taper", heights: "centre" } }),
+  candelabrum({ sku: "cla300", style: "tiered", arms: 13, w: 550, h: 1000, look: "13 קנים עם כוסות קריסטל, זרועות מעוקלות בשתי קומות", gaps: [], candles: { kind: "taper", heights: "centre", armShape: "s" } }),
 
   // ── כוסות ──────────────────────────────────────────────────────────────────────────────────
   glass("ES8040A", 70, 115, P.stemless, "vase", "כוס יין ללא רגל, דופן עם פסים עדינים", ["glass-relief"]),

@@ -9,7 +9,7 @@ import { useState } from "react";
 import type { MapAppearance } from "@/lib/catalog/types";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { PICTURE_PIECES, PIECE_DEFAULT_WORD, PIECE_LABEL, piecesOf, withPiece, withShadePiece, type PieceKey, type PieceLook, type PieceLooks } from "@/lib/catalog/pieces";
-import { CHAIR_CUSHIONS, CHAIR_CUSHION_LABEL, chairDesignOf, chairDesignPatch, cushionOf, type ChairCushion } from "@/lib/catalog/chair";
+import { chairDesignOf, cushionOf } from "@/lib/catalog/chair";
 import { isMaterial, MATERIAL_LABEL, MATERIALS } from "@/lib/catalog/material";
 import { ColorField } from "@/components/style-fields";
 import { Select } from "@/components/select";
@@ -58,14 +58,6 @@ export function PiecesFields({
   const shown = keys.filter((k) => k !== "cushion" || cushion !== "none");
   return (
     <div className="space-y-3">
-      {kind === "chair" && (
-        <Segmented<ChairCushion>
-          label="כרית"
-          value={cushion}
-          options={CHAIR_CUSHIONS.map((c) => [c, CHAIR_CUSHION_LABEL[c]] as [ChairCushion, string])}
-          onChange={(c) => onChange({ chair: chairDesignPatch(chairDesign, { cushion: c }) as MapAppearance["chair"] })}
-        />
-      )}
       {shade && <SwitchRow checked={perShade} onChange={setPerShade} label={`לגוון ״${shade.name || "ללא שם"}״ בלבד`} hint="כבוי: לכל הגוונים. דולק: רק לגוון שבתצוגה — הכרית השחורה של הכיסא השחור." />}
       {shown.map((k) => {
         const look = own[k];
@@ -88,6 +80,10 @@ export function PiecesFields({
                   options={[{ value: "", label: k === "shade" ? "כמו הציור" : "כמו הפריט" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))]}
                 />
               </PanelRow>
+            )}
+            {k === "shade" && (
+              // An open frame (the supplier gaps round 3): ribs and rings, the bulb seen through them.
+              <SwitchRow checked={!!look?.open} onChange={(open) => set(k, { ...look, open: open || undefined })} label="מסגרת פתוחה" hint="כלוב חוטי מתכת, במבוק או חבל — צלעות וטבעות לפי צורת האהיל, והנורה נראית דרכן." />
             )}
           </div>
         );

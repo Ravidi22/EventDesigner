@@ -260,10 +260,10 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   return out;
 }
 
-function latheGeometry(profile: { r: number; z: number }[], segments: number): BufferGeometry {
+function latheGeometry(profile: { r: number; z: number }[], segments: number, phiStart = 0): BufferGeometry {
   if (profile.length < 2) return new BufferGeometry();
   const pts = profile.map((p) => new Vector2(Math.max(0, m(p.r)), m(p.z)));
-  const g = new LatheGeometry(pts, segments);
+  const g = new LatheGeometry(pts, segments, phiStart);
   const rMax = Math.max(...pts.map((p) => p.x));
   const zs = pts.map((p) => p.y);
   const span = Math.max(...zs) - Math.min(...zs);
@@ -768,7 +768,13 @@ export function partGeometry(part: Part): BufferGeometry {
     case "extrude":
       return extrudeGeometry(part.outline, part.h, part.holes);
     case "lathe": {
-      const g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL);
+      let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
+      if (part.faceted && !part.relief) {
+        const flat = g.toNonIndexed();
+        g.dispose();
+        flat.computeVertexNormals();
+        g = flat;
+      }
       // The plan's y is three's z.
       if (part.scaleY && part.scaleY !== 1) g.scale(1, 1, part.scaleY);
       return g;
@@ -997,6 +1003,8 @@ export function geometrySignature(body: BodyNode): string {
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
         str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}` : "");
+        num(p.phiStartDeg ?? 0);
+        str(p.faceted ? "f" : "");
         for (const q of p.profile) {
           num(q.r);
           num(q.z);

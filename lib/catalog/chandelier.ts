@@ -98,8 +98,10 @@ export const FITTING_COLOUR: Record<PendantFitting, string> = { black: "#232326"
 /** A glass's shape, bottom to top as fractions of its radius and its height (it stands in a box as
  *  tall as it is wide). A closed glass starts on the axis; a shade open underneath (a bell, a dome, a
  *  cone) starts at its rim. Each ends at the neck its cap covers. */
-export type PendantGlassForm = "globe" | "egg" | "drop" | "bell" | "dome" | "cylinder" | "cone";
-export const PENDANT_GLASS_FORMS: PendantGlassForm[] = ["globe", "egg", "drop", "bell", "dome", "cylinder", "cone"];
+/** …and the two BULB shapes (the supplier gaps round 3): an Edison teardrop and a tube — the glass IS
+ *  the bulb when the spec says `bare` (a globe bulb is the "globe"). */
+export type PendantGlassForm = "globe" | "egg" | "drop" | "bell" | "dome" | "cylinder" | "cone" | "edison" | "tube";
+export const PENDANT_GLASS_FORMS: PendantGlassForm[] = ["globe", "egg", "drop", "bell", "dome", "cylinder", "cone", "edison", "tube"];
 export const PENDANT_GLASS_LABEL: Record<PendantGlassForm, string> = {
   globe: "כדור",
   egg: "ביצה",
@@ -108,6 +110,8 @@ export const PENDANT_GLASS_LABEL: Record<PendantGlassForm, string> = {
   dome: "כיפה",
   cylinder: "גליל",
   cone: "חרוט",
+  edison: "נורת אדיסון",
+  tube: "נורת צינור",
 };
 export const PENDANT_GLASS: Record<PendantGlassForm, RevolvePoint[]> = {
   globe: [
@@ -164,6 +168,23 @@ export const PENDANT_GLASS: Record<PendantGlassForm, RevolvePoint[]> = {
     { r: 0.62, z: 0.45 },
     { r: 0.18, z: 1 },
   ],
+  // An ST64 teardrop hung neck up: widest a third of the way up, closing to the neck under the cap.
+  edison: [
+    { r: 0.05, z: 0 },
+    { r: 0.7, z: 0.1 },
+    { r: 1, z: 0.35 },
+    { r: 0.85, z: 0.6 },
+    { r: 0.42, z: 0.85 },
+    { r: 0.36, z: 1 },
+  ],
+  // A long tube bulb: a rounded tip, straight sides, the neck.
+  tube: [
+    { r: 0.05, z: 0 },
+    { r: 0.8, z: 0.04 },
+    { r: 1, z: 0.1 },
+    { r: 1, z: 0.9 },
+    { r: 0.7, z: 1 },
+  ],
 };
 
 /** A group of globes all one size, as fractions of the piece's radius: one in the middle; up to six
@@ -185,7 +206,8 @@ export function equalGlobes(count: number): { x: number; y: number; r: number }[
 /** How far above the piece's underside globe `i` of a group hangs, as a share of the height its
  *  glass leaves free (0 = the lowest, at the underside) — the drops differ, as the photographs' do;
  *  a single globe IS the underside. */
-export const globeRise = (i: number, count: number): number => (count <= 1 ? 0 : ((i * 7) % 5) / 4);
+export const globeRise = (i: number, count: number, cloud = false): number =>
+  count <= 1 ? 0 : cloud ? ((i * 0.6180339887) % 1) * 0.9 + (i % 3 === 0 ? 0.1 : 0) : ((i * 7) % 5) / 4;
 
 /** The silhouettes a chandelier is commonly made in, bottom to top as fractions of the radius and
  *  the height (RevolvePoint): offered as tiles in the chandelier's own panel. Each reaches r = 1 —
@@ -313,6 +335,10 @@ export interface ResolvedChandelier {
   fitting: PendantFitting;
   glassMix: boolean;
   equal: boolean;
+  /** The glass IS a bare bulb: no bulb inside it, a tall filament, the glass bulb-clear or tinted. */
+  bare: boolean;
+  /** The drops: even steps (as always), or a CLOUD — every globe at its own drop over the whole range. */
+  cloud: boolean;
 }
 
 const ownTiers = (st: ChandelierStyle): number => (st === "crystal" ? 2 : st === "drums" ? 3 : st === "prisms" ? 5 : st === "rings" ? 5 : 1);
@@ -328,7 +354,7 @@ export function chandelierOf(style: string | undefined, spec: ChandelierDraw | u
       ? "strands"
       : "none";
   const strands = Math.max(0, Math.round(spec?.strands ?? 0) || 0);
-  const out: ResolvedChandelier = { style: st, tiers, crystals, strands, fitting: spec?.fitting ?? "black", glassMix: !!spec?.glassMix, equal: !!spec?.equal };
+  const out: ResolvedChandelier = { style: st, tiers, crystals, strands, fitting: spec?.fitting ?? "black", glassMix: !!spec?.glassMix, equal: !!spec?.equal, bare: !!spec?.bare, cloud: spec?.drops === "cloud" };
   if (spec?.profile && spec.profile.length >= 2 && PROFILED_STYLES.includes(st)) out.profile = cleanRevolve(spec.profile);
   return out;
 }
@@ -345,6 +371,8 @@ export function chandelierPatch(style: string | undefined, spec: ChandelierSpec 
   if (next.fitting && next.fitting !== "black") out.fitting = next.fitting;
   if (next.glassMix) out.glassMix = true;
   if (next.equal) out.equal = true;
+  if (next.bare) out.bare = true;
+  if (next.drops === "cloud") out.drops = "cloud";
   return Object.keys(out).length ? out : undefined;
 }
 

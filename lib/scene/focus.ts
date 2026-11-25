@@ -9,6 +9,7 @@
 // another table flies there, and re-reading the same selection after an edit gives the same id —
 // whether the camera follows a moved table is the pane's call (it re-flies past FOLLOW_MM), not a
 // new viewpoint.
+import { lampSpecOf, mountOf } from "@/lib/catalog/lamp";
 import type { Point } from "@/lib/studio/hall";
 import { polygonCentroid, type Bounds } from "@/lib/studio/geometry";
 import { pointInPolygon } from "@/lib/venues/faces";
@@ -128,6 +129,10 @@ function placementSubject(doc: DesignDocumentContent, p: Placement, structure: P
     return { centre: p.position, reachMm: Math.max(reachMm, h * 0.85), zMm: hang + h / 2 };
   }
   const h = product?.dimensions.heightMm ?? TABLE_TOP_MM;
+  // A WALL lamp (lib/catalog/lamp.ts, the supplier gaps round 4) hangs at its mount height: looked at
+  // there, not at the floor under it.
+  const mount = mountOf(lampSpecOf(product?.appearance));
+  if (mount) return { centre: p.position, reachMm: Math.max(reachMm, h * 1.2), zMm: mount + h / 2 };
   // A piece taller than a person (a chuppah, a flower tower, a tree) is looked at its middle from
   // far enough back to hold its height, as a hung one is: looked at a metre up from its footprint's
   // reach, a chuppah's canopy was over the top of the pane (seen headless, 2026-11-09).

@@ -489,6 +489,9 @@ function candlestick(w: number, h: number, round: boolean, n: number, c: Colours
   switch (style ?? (long ? "row" : "ring")) {
     case "row":
       return candleRow(w, h, n, long, guarded, c, line);
+    // A fan, seen from above, is a line of candles (the supplier gaps round 6) — in one plane.
+    case "fan":
+      return candleRow(w, h, n, true, guarded, c, line);
     // Rods on a base: from above, a row of candles in their glasses along the base.
     case "rods":
       return candleRow(w, h, n, true, true, c, line);
@@ -1214,6 +1217,18 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
     }
     case "stool":
       return pouf(w, h, c, line);
+    // The supplier gaps round 5's backs, seen from above: an open back on posts reads as the
+    // chiavari's thin rail and posts; a wishbone's or bentwood's curved back as the dining chair's.
+    case "ring":
+    case "loops":
+    case "napoleon":
+    case "lattice":
+    case "scroll":
+      return chair(w, h, "chiavari", c, line);
+    case "bentwood":
+    case "wishbone":
+    case "bolster":
+      return chair(w, h, "dining", c, line);
     case "bench": {
       // A long seat, no back: planks along its length.
       const n = Math.max(2, Math.round(h / 120));

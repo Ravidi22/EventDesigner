@@ -31,6 +31,10 @@ export interface CandleSpec {
   stepHeightsMm?: number[];
   drops?: CandleDrops;
   armShape?: ArmShape;
+  /** The row's height is the HOLDER's, without its candle (a supplier's figure — the supplier gaps
+   *  round 6): a turned holder is built the whole height and its candle stands above it. Absent = the
+   *  holder is 0.78 of the height and the candle the rest, as before. */
+  holderOnly?: boolean;
 }
 
 export const CANDLE_KINDS: CandleKind[] = ["taper", "pillar", "hadorit", "led", "floating"];
@@ -111,6 +115,7 @@ export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof Ca
   if (next.heights === "equal") delete next.heights;
   if (next.drops === "none") delete next.drops;
   if (next.armShape === "straight") delete next.armShape;
+  if (!next.holderOnly) delete next.holderOnly;
   return Object.keys(next).length ? next : undefined;
 }
 

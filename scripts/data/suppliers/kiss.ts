@@ -96,19 +96,51 @@ const PIECES: Record<string, { pieces?: PieceLooksDef; cushion?: "seat" | "seat-
   romeo: { cushion: "seat", pieces: { cushion: { colour: C.black, material: "velvet" } } },
 };
 
+/** Each model's BACK and construction (lib/catalog/chair.ts — the supplier gaps round 5), read off its
+ *  photographs: the back style, the seat height and shape, a skirt, folding legs, the fabric's
+ *  pattern — and the gaps they close. */
+const BUILT: Record<string, { style?: string; chair?: Record<string, unknown>; closes: string[] }> = {
+  venezia: { style: "ring", closes: ["chair-back-ring"] },
+  vienna: { style: "ring", chair: { pattern: "cane" }, closes: ["chair-back-ring", "chair-fabric-pattern"] },
+  nairobi: { style: "bentwood", chair: { pattern: "cane" }, closes: ["chair-back-ring", "chair-bentwood", "chair-fabric-pattern"] },
+  chanel: { style: "loops", closes: ["chair-back-loops"] },
+  diamond: { style: "ring", closes: ["chair-back-loops"] },
+  "art-deco": { style: "loops", closes: ["chair-back-loops"] },
+  napoleon: { style: "napoleon", closes: ["chair-back-napoleon"] },
+  ixim: { style: "lattice", closes: ["chair-back-lattice"] },
+  australian: { style: "bentwood", chair: { seat: "round" }, closes: ["chair-bentwood", "chair-round-seat"] },
+  safari: { style: "bentwood", chair: { pattern: "cane" }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
+  "bistro-paris": { style: "bentwood", chair: { pattern: "chevron", patternColour: "#F4F2EE" }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
+  viking: { style: "wishbone", chair: { pattern: "cane" }, closes: ["chair-wishbone", "chair-fabric-pattern"] },
+  romeo: { style: "scroll", chair: { seat: "round" }, closes: ["chair-iron-scroll", "chair-round-seat"] },
+  madonna: { style: "bolster", closes: ["chair-bolster"] },
+  belmond: { chair: { seat: "round" }, closes: ["chair-round-seat"] },
+  "belmond-boucle": { chair: { seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
+  // Stripes are some of its SHADES — a pattern per shade is not built, so that gap stays.
+  "saint-tropez": { chair: { seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
+  "saint-tropez-bar": { chair: { seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
+  "chiavari-wood-cane": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
+  "chiavari-white-cane": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
+  "cross-light": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
+  versailles: { chair: { pattern: "cane", legs: "cross" }, closes: ["chair-fabric-pattern", "chair-folding-detail"] },
+  "bamboo-folding": { chair: { legs: "cross" }, closes: ["chair-folding-detail"] },
+};
+
 /** Gaps round 1 closed for every chair (2026-11-25): a chair reads its material, its pieces and its
  *  cushion, a clear shade is acrylic. */
 const CLOSED = new Set(["chair-material", "chair-two-tone", "chair-cushion", "chair-clear-shade"]);
 
 function chair(s: ChairSpec): ProductDef {
   const made = PIECES[s.key];
+  const built = BUILT[s.key];
+  const chairSpec = { ...(made?.cushion ? { cushion: made.cushion } : {}), ...(built?.chair ?? {}) };
   const appearance: AppearanceDef = {
     shape: "rect",
     content: "none",
-    symbolStyle: s.style,
+    symbolStyle: built?.style ?? s.style,
     ...(s.material ? { material: s.material } : {}),
     ...(made?.pieces ? { pieces: made.pieces } : {}),
-    ...(made?.cushion ? { chair: { cushion: made.cushion } } : {}),
+    ...(Object.keys(chairSpec).length ? { chair: chairSpec } : {}),
   };
   const shades = made?.shades ? s.shades.map((sh) => (made.shades![sh.key] ? { ...sh, pieces: made.shades![sh.key] } : sh)) : s.shades;
   const codes = s.ids.map((id) => `#${id}`).join(" ");
@@ -125,7 +157,7 @@ function chair(s: ChairSpec): ProductDef {
     // The supplier OWNS its chairs; "rented" is what a studio's copy becomes (lib/marketplace).
     stockKind: "owned",
     estimated: true,
-    gaps: ["sizes-estimated", ...(s.gaps ?? []).filter((g) => !CLOSED.has(g))],
+    gaps: ["sizes-estimated", ...(s.gaps ?? []).filter((g) => !CLOSED.has(g) && !built?.closes.includes(g))],
   };
 }
 

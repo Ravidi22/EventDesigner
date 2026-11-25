@@ -483,6 +483,9 @@ export interface MapAppearance {
    *  candlestick's frame · arms · candles). Absent = the picture it always was. Typed loosely here;
    *  read through piecesOf. */
   pieces?: Record<string, unknown>;
+  /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack and bare bulb (lib/catalog/lamp.ts
+   *  LampSpec). Absent = the lamp it always was. Typed loosely here; read through lampSpecOf. */
+  lamp?: Record<string, unknown>;
   /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
    *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
   glass?: Record<string, unknown>;

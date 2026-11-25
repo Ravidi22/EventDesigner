@@ -174,9 +174,11 @@ export function symbolCount(product: Product, kind: SymbolKind): number {
 
 /** What KIND of chair a chair is — what it looks like from above (components/item-symbol.tsx). Set
  *  in the appearance editor (MapAppearance.symbolStyle); absent = a dining chair. */
-export type ChairStyle = "dining" | "chiavari" | "crossback" | "ghost" | "folding" | "armchair" | "stool" | "bench";
+/** …and the supplier gaps round 5's backs (כיס-אות's chairs): a ring, two loops, a Napoleon's
+ *  spindles, a lattice of X's, bentwood (Thonet), a wishbone, iron scrolls, a bolster. */
+export type ChairStyle = "dining" | "chiavari" | "crossback" | "ghost" | "folding" | "armchair" | "stool" | "bench" | "ring" | "loops" | "napoleon" | "lattice" | "bentwood" | "wishbone" | "scroll" | "bolster";
 
-export const CHAIR_STYLES: ChairStyle[] = ["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "stool", "bench"];
+export const CHAIR_STYLES: ChairStyle[] = ["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "stool", "bench", "ring", "loops", "napoleon", "lattice", "bentwood", "wishbone", "scroll", "bolster"];
 
 export const CHAIR_STYLE_LABEL: Record<ChairStyle, string> = {
   dining: "כיסא אוכל",
@@ -187,6 +189,14 @@ export const CHAIR_STYLE_LABEL: Record<ChairStyle, string> = {
   armchair: "כורסה",
   stool: "שרפרף / בר",
   bench: "ספסל",
+  ring: "גב טבעת",
+  loops: "גב לולאות",
+  napoleon: "נפוליאון (מוטות)",
+  lattice: "סריג איקסים",
+  bentwood: "עץ מכופף (תונט)",
+  wishbone: "וישבון (Y)",
+  scroll: "ברזל מסולסל",
+  bolster: "גב גליל",
 };
 
 /** A chair's style, or undefined for anything that is not a chair. */
@@ -201,9 +211,10 @@ export function chairStyleOf(product: Product | undefined): ChairStyle | undefin
  *  of candles on a bar, anything else its candles round a stem, which is what every row drew before
  *  there was a choice. The count is still the row's `arms` — candles, cylinders, glasses — so the
  *  plan and the packing list agree on how many there are. */
-export type CandleStyle = "ring" | "row" | "tiered" | "sleeves" | "rods" | "cluster" | "floating" | "pillars" | "powder" | "lantern" | "fire";
+/** …and "fan" (the supplier gaps round 6): arms rising in a fan in one plane, the middle highest. */
+export type CandleStyle = "ring" | "row" | "tiered" | "sleeves" | "rods" | "cluster" | "floating" | "pillars" | "powder" | "lantern" | "fire" | "fan";
 
-export const CANDLE_STYLES: CandleStyle[] = ["ring", "row", "tiered", "sleeves", "rods", "cluster", "floating", "pillars", "powder", "lantern", "fire"];
+export const CANDLE_STYLES: CandleStyle[] = ["ring", "row", "tiered", "sleeves", "rods", "cluster", "floating", "pillars", "powder", "lantern", "fire", "fan"];
 
 export const CANDLE_STYLE_LABEL: Record<CandleStyle, string> = {
   ring: "קנים במעגל",
@@ -217,6 +228,7 @@ export const CANDLE_STYLE_LABEL: Record<CandleStyle, string> = {
   powder: "נרות אבקה",
   lantern: "פנס",
   fire: "תעלת אש",
+  fan: "מניפה",
 };
 
 export const CANDLE_STYLE_HINT: Record<CandleStyle, string> = {
@@ -231,6 +243,7 @@ export const CANDLE_STYLE_HINT: Record<CandleStyle, string> = {
   powder: "כוסות מלאות שעווה גרגירית ופתיל",
   lantern: "פנס מרובע עם נר בתוכו",
   fire: "מבער אש לאורך השולחן — שולחן אש",
+  fan: "קנים במניפה מדורגת במישור אחד — האמצעי הגבוה",
 };
 
 export const isCandleStyle = (s: string | undefined): s is CandleStyle => !!s && (CANDLE_STYLES as string[]).includes(s);

@@ -47,6 +47,7 @@ import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook,
 import { piecesOf } from "@/lib/catalog/pieces";
 import { chairDesignOf } from "@/lib/catalog/chair";
 import { glassSpecOf } from "@/lib/catalog/glass";
+import { lampSpecOf } from "@/lib/catalog/lamp";
 import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE, materialOf } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
@@ -452,6 +453,8 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
   if (chair) ctx.chair = chair;
   const glass = glassSpecOf(product?.appearance);
   if (glass) ctx.glass = glass;
+  const lamp = lampSpecOf(product?.appearance);
+  if (lamp) ctx.lamp = lamp;
   const chairStyle = chairStyleOf(product);
   if (chairStyle) ctx.chairStyle = chairStyle;
   const drawStyle = drawStyleOf(product);

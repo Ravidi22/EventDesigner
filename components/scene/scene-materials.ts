@@ -23,7 +23,7 @@ import { sameOriginUrl } from "@/lib/files/keys";
 import { TEXTURE_TILE_MM, type Texture } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import type { MaterialRef } from "@/lib/scene/types";
+import type { MaterialRef, Weave } from "@/lib/scene/types";
 import { polygonOffsetOf } from "./scene-rules";
 
 const SIZE = 256;
@@ -211,6 +211,99 @@ function patternTexture(texture: Texture, base: string): CanvasTexture | null {
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   const { w, h } = periodOf(texture);
+  t.repeat.set(MM_PER_M / w, MM_PER_M / h);
+  t.anisotropy = 4;
+  return t;
+}
+
+/** One repeat of each WEAVE, mm (a fabric's or a basket's own pattern — types.ts MaterialRef.weave). */
+const WEAVE_MM: Record<Weave, { w: number; h: number }> = { stripes: { w: 90, h: 90 }, cane: { w: 24, h: 24 }, chevron: { w: 60, h: 40 }, boucle: { w: 24, h: 24 }, basket: { w: 32, h: 32 } };
+
+/** A weave drawn once per colour pair: stripes, the cane's octagon mesh, a chevron, bouclé's loops, a
+ *  basket's over-under — over its base colour, in `second` (else a darker cut). */
+function weaveTexture(weave: Weave, base: string, second?: string): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const { w, h } = WEAVE_MM[weave];
+  const dark = second ?? tint(base, "#000000", 0.35);
+  const light = tint(base, "#ffffff", 0.25);
+  mmSpace(ctx, w, h);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, w, h);
+  const rnd = seeded(weave);
+  switch (weave) {
+    case "stripes":
+      // Wide even stripes across the seat.
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 0, w / 2, h);
+      break;
+    case "cane": {
+      // The octagonal mesh of woven cane: a dark ground with the open holes, light strands round them.
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = base;
+      ctx.lineWidth = 2.2;
+      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 2, 0, w / 2, h], [0, h / 2, w, h / 2]]) {
+        ctx.beginPath();
+        ctx.moveTo(a, b);
+        ctx.lineTo(c, d);
+        ctx.stroke();
+      }
+      break;
+    }
+    case "chevron": {
+      // V's of two colours, one inside the next.
+      ctx.fillStyle = dark;
+      for (const y0 of [-h, 0, h]) {
+        ctx.beginPath();
+        ctx.moveTo(0, y0 + h * 0.25);
+        ctx.lineTo(w / 2, y0 + h * 0.75);
+        ctx.lineTo(w, y0 + h * 0.25);
+        ctx.lineTo(w, y0 + h * 0.75);
+        ctx.lineTo(w / 2, y0 + h * 1.25);
+        ctx.lineTo(0, y0 + h * 0.75);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+    case "boucle":
+      // Small loops of yarn, lighter and darker than the cloth.
+      for (let i = 0; i < 60; i++) {
+        ctx.strokeStyle = i % 2 ? light : tint(base, "#000000", 0.18);
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(rnd() * w, rnd() * h, 1.2 + rnd() * 1.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    case "basket": {
+      // Over and under: each half-cell a band of strands running one way, then the other.
+      for (let i = 0; i < 2; i++)
+        for (let j = 0; j < 2; j++) {
+          const x0 = (i * w) / 2;
+          const y0 = (j * h) / 2;
+          const across = (i + j) % 2 === 0;
+          for (let k = 0; k < 4; k++) {
+            ctx.fillStyle = k % 2 ? light : tint(base, "#000000", 0.2);
+            if (across) ctx.fillRect(x0, y0 + (k * h) / 8, w / 2, h / 16);
+            else ctx.fillRect(x0 + (k * w) / 8, y0, w / 16, h / 2);
+          }
+          ctx.strokeStyle = dark;
+          ctx.lineWidth = 0.6;
+          ctx.strokeRect(x0, y0, w / 2, h / 2);
+        }
+      break;
+    }
+  }
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
   t.repeat.set(MM_PER_M / w, MM_PER_M / h);
   t.anisotropy = 4;
   return t;
@@ -538,6 +631,14 @@ export class MaterialCache {
       const hit = this.textures.get(key);
       if (hit) return hit;
       const t = leafTexture(leafColour(ref.colour));
+      if (t) this.textures.set(key, t);
+      return t;
+    }
+    if (ref.weave) {
+      const key = `weave:${ref.weave}:${ref.colour}:${ref.weaveColour ?? ""}`;
+      const hit = this.textures.get(key);
+      if (hit) return hit;
+      const t = weaveTexture(ref.weave, ref.colour, ref.weaveColour);
       if (t) this.textures.set(key, t);
       return t;
     }

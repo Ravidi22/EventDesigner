@@ -104,6 +104,8 @@
     "check:pieces": "tsx lib/catalog/pieces.ts",
     "check:chair": "tsx lib/catalog/chair.ts",
     "check:glass": "tsx lib/catalog/glass.ts",
+    "check:lamp": "tsx lib/catalog/lamp.ts",
+    "check:cage": "tsx lib/scene/cage.ts",
     "check:fire": "tsx lib/catalog/fire.ts",
     "check:kant": "tsx lib/catalog/kant.ts",
     "check:table-bed": "tsx lib/catalog/table-bed.ts",

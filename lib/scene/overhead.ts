@@ -432,7 +432,10 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // An opaque shade (straw, linen, metal) is open underneath — its light comes out of it — so
       // the profile's closing points at the bottom are left off.
       const glassShape = built.profile ?? PENDANT_GLASS.globe;
-      const shape = ownShade && !seeThrough(ownShade) ? openBelow(glassShape) : glassShape;
+      // An OPEN shade (a wire cage, a bamboo frame — the supplier gaps round 3) is ribs and rings
+      // turned to the glass's shape, in the shade's material (else the fitting's metal), its bulb seen.
+      const open = !!ctx.pieces?.shade?.open;
+      const shape = ownShade && !seeThrough(ownShade) && !open ? openBelow(glassShape) : glassShape;
       const palette = built.glassMix ? ctx.chandelier?.palette : undefined;
       const shades = palette?.length ? palette : [{ name: ctx.resolved?.variant?.name ?? "", swatch: ctx.tone }];
       const globes = built.equal ? equalGlobes(n) : packCircles(n);
@@ -446,21 +449,63 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const capH = clamp(gr * 0.3, 30, 70);
         const capR = clamp(gr * 0.24, 16, 45);
         const gh = Math.max(gr, Math.min(gr * 2, h - capH));
-        const zb = Math.max(0, h - gh - capH) * globeRise(i, n);
+        // A CLOUD spreads every globe over the whole drop, each at its own (ChandelierSpec.drops).
+        const zb = Math.max(0, h - gh - capH) * globeRise(i, n, built.cloud);
         const shade = shades[i % shades.length];
-        b.parts.push(lathe(smoothProfile(revolveProfileMm(shape, gr, gh)), vec3(x, y, zb), (palette?.length ? undefined : ownShade) ?? pendantGlass(shade.name, shade.swatch), 40));
+        const glass = (palette?.length ? undefined : ownShade) ?? pendantGlass(shade.name, shade.swatch);
+        // The shade's construction (lib/catalog/lamp.ts — the supplier gaps round 4, read for a pendant's
+        // shade as for a lamp's): a box or hexagon, pleats, a trim at its rims, a fringe, a totem of
+        // `stack` shades down one cord.
+        const L = ctx.lamp;
+        const stack = L?.stack ?? 1;
+        const sides = L?.sides;
+        const polyR = sides ? 1 / Math.cos(Math.PI / sides) : 1;
+        const each = gh / stack;
+        for (let k = 0; k < stack; k++) {
+          const z0 = zb + k * each;
+          const pts = smoothProfile(revolveProfileMm(shape, gr * polyR, stack > 1 ? each * 0.94 : gh), sides ? 1 : 5);
+          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(gr / 18), 8, 16), wireOf(gr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined } : fit));
+          else {
+            const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass };
+            if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
+            else if (L?.pleats) part.relief = { kind: "fluted", count: clamp(Math.round((2 * Math.PI * gr) / 25), 24, 90), depthMm: clamp(gr * 0.02, 2, 6) };
+            b.parts.push(part);
+          }
+          const bottom = pts[0];
+          const topP = pts[pts.length - 1];
+          const tube = clamp(gr * 0.012, 2, 6);
+          if (L?.trim) for (const q of [bottom, topP]) if (q.r > tube * 2) b.parts.push(torus(q.r, tube, vec3(x, y, z0 + q.z), metalMaterial(L.trim)));
+          if (L?.fringe && bottom.r > 10 && k === 0) {
+            const n = sides ?? 48;
+            const ring = Array.from({ length: n + 1 }, (_, i) => {
+              const a = (i / n) * Math.PI * 2 + (sides ? Math.PI / sides : 0);
+              return { x: Math.sin(a) * bottom.r, y: Math.cos(a) * bottom.r };
+            });
+            b.parts.push({ shape: "ribbon", path: ring, h: L.fringe.lengthMm, at: vec3(x, y, z0 + bottom.z - L.fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(L.fringe.colour ?? L.trim ?? ctx.tone), twoSided: true } });
+          }
+          if (k > 0) b.emitters.push({ at: vec3(x, y, z0 + each * 0.45), radiusMm: gr * 0.6, colour: ENVELOPE.bulb, strength: BULB });
+        }
         const capZ = zb + gh - capH * 0.35;
         b.parts.push(cyl(capR, capH, vec3(x, y, capZ), fit, 16));
-        // The socket under the cap and the Edison bulb hanging from it: a clear teardrop round its
-        // glowing filament, inside the glass.
-        const br = clamp(gr * 0.26, 16, 34);
-        const sockH = clamp(br * 1.2, 22, 45);
-        b.parts.push(cyl(Math.max(9, br * 0.45), sockH, vec3(x, y, capZ - sockH), fit, 12));
-        const bulbTop = capZ - sockH;
-        const bulbH = Math.max(br, Math.min(br * 2.6, (bulbTop - zb) * 0.9));
-        b.parts.push(lathe(EDISON.map((q) => ({ r: q.r * br, z: q.z * bulbH })), vec3(x, y, bulbTop - bulbH), BULB_GLASS, 16));
-        b.parts.push(cyl(2.5, bulbH * 0.45, vec3(x, y, bulbTop - bulbH * 0.72), FILAMENT, 6));
-        b.emitters.push({ at: vec3(x, y, bulbTop - bulbH * 0.5), radiusMm: br * 1.5, colour: ENVELOPE.bulb, strength: BULB });
+        if (built.bare && !open) {
+          // A BARE BULB (ChandelierSpec.bare): the glass IS the bulb — no bulb inside it; its filament
+          // a tall glowing loop down the middle, the light at the glass's heart.
+          const fh = gh * 0.5;
+          b.parts.push(cyl(2.5, fh, vec3(x, y, zb + gh * 0.22), FILAMENT, 6));
+          b.parts.push(cyl(1.2, gh * 0.22, vec3(x, y, zb + gh * 0.22 + fh), fit, 4));
+          b.emitters.push({ at: vec3(x, y, zb + gh * 0.45), radiusMm: gr * 0.8, colour: ENVELOPE.bulb, strength: BULB * 1.2 });
+        } else {
+          // The socket under the cap and the Edison bulb hanging from it: a clear teardrop round its
+          // glowing filament, inside the glass (or the cage).
+          const br = clamp(gr * 0.26, 16, 34);
+          const sockH = clamp(br * 1.2, 22, 45);
+          b.parts.push(cyl(Math.max(9, br * 0.45), sockH, vec3(x, y, capZ - sockH), fit, 12));
+          const bulbTop = capZ - sockH;
+          const bulbH = Math.max(br, Math.min(br * 2.6, (bulbTop - zb) * 0.9));
+          b.parts.push(lathe(EDISON.map((q) => ({ r: q.r * br, z: q.z * bulbH })), vec3(x, y, bulbTop - bulbH), BULB_GLASS, 16));
+          b.parts.push(cyl(2.5, bulbH * 0.45, vec3(x, y, bulbTop - bulbH * 0.72), FILAMENT, 6));
+          b.emitters.push({ at: vec3(x, y, bulbTop - bulbH * 0.5), radiusMm: br * 1.5, colour: ENVELOPE.bulb, strength: BULB });
+        }
         // A short rod over the cap, as the photographs' pendants have, then the cord.
         const cordFrom = capZ + capH;
         const rod = Math.min(clamp(gr * 1.1, 60, 200), Math.max(0, top - canopyH - cordFrom));
@@ -1477,6 +1522,20 @@ if (isMain(import.meta.url)) {
     assert(mt.parts.some((p) => p.material?.kind === "glass") && mt.parts.some((p) => p.material?.kind === "metal"), "Maria Theresa: glass arms on a gold frame");
     assert(!mt.parts.some((p) => p.material === CRYSTAL) && mt.parts.some((p) => p.material?.kind === "crystal" && p.material.colour === "#d9a650"), "…every crystal re-dressed amber");
     assert(openBelow([{ r: 0, z: 0 }, { r: 0.6, z: 0.05 }, { r: 1, z: 0.5 }, { r: 0.2, z: 1 }])[0].r === 0.6, "a shade's profile is opened at its lowest real rim");
+  }
+
+  // The supplier gaps round 3 — a bare bulb is its own glass, a cloud spreads the drops, a cage is open.
+  {
+    const lathes = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe");
+    const bare = overheadKindBody("chandelier", ctxOf(200, 400, { count: 1, drawStyle: "pendants", chandelier: { profile: PENDANT_GLASS.edison, bare: true } }));
+    assert(lathes(bare).length === 1 && bare.parts.some((p) => p.material?.kind === "emissive") && bare.emitters.length === 1, "a bare Edison bulb: one glass, its own filament lit, no bulb inside it");
+    const caged = overheadKindBody("chandelier", ctxOf(300, 400, { count: 1, drawStyle: "pendants", pieces: { shade: { material: "metal", colour: "#1f1f1f", open: true } } }));
+    assert(caged.parts.filter((p) => p.shape === "torus").length >= 3 && lathes(caged).length === 1 && lathes(caged)[0].material?.kind === "glass", "a wire cage: ribs and rings, the bulb inside it seen");
+    const cloudZ = (cloud: boolean) => {
+      const b = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 12, drawStyle: "pendants", chandelier: { equal: true, ...(cloud ? { drops: "cloud" as const } : {}) } }));
+      return new Set(b.parts.filter((p) => p.shape === "lathe" && p.profile.length > 10).map((p) => Math.round(p.at.z)));
+    };
+    assert(cloudZ(true).size > cloudZ(false).size, "a cloud hangs its globes at more drops than the even steps");
   }
   console.log("scene overhead ok");
 }
