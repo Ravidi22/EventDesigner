@@ -100,7 +100,7 @@ import { RevolveFields, type RevolveTiles } from "./revolve-editor";
 import { REVOLVE_FORMS, REVOLVE_LABEL, REVOLVE_PRESETS, revolveFormOf } from "@/lib/element/revolve";
 import { BODY_UNREAD, BODY_WORD, LAMP_PROFILES, LAMP_SHADE_KEYS, LAMP_SHADE_LABEL, TREE_CROWNS, TREE_CROWN_KEYS, TREE_CROWN_LABEL } from "@/lib/catalog/body-profiles";
 import { ScenePane } from "./scene-pane";
-import { itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
+import { isGlassy, itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
 import { PLAN_ONLY_STYLES } from "@/lib/scene/items";
 import { Menu, type MenuItem } from "@/components/menu";
 import { StructureFeatures } from "@/components/venue-plan";
@@ -157,6 +157,8 @@ import { spiralOutline } from "@/lib/catalog/flower-cover";
 import { FlowerDrawing } from "@/components/flower-symbol";
 import { climbRise } from "@/lib/studio/climb-item";
 import { AlignMenu, alignItems, type AlignPanel } from "../studio/align-menu";
+import { PiecesFields, PiecesSummary, piecesFor } from "./pieces-fields";
+import { GlassFields, glassSummary, takesGlass } from "./glass-fields";
 
 type Curves = (EdgeCurve | null)[];
 const padCurves = (c: Curves | undefined, len: number): Curves => Array.from({ length: len }, (_, i) => c?.[i] ?? null);
@@ -1440,9 +1442,11 @@ function moreItems(onFlip: (axis: FlipAxis) => void, onRestack: (how: "front" | 
 /** The editor's side-panel groups (2026-11-09, the user's redesign): one folding section per subject,
  *  each reading back its value on its end. Which are open is kept across selections — a designer
  *  working down a row of posts keeps "חזרה" open from one to the next. */
-type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "material";
+type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "pieces" | "glass" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "material";
 const GROUPS_OPEN: Record<GroupKey, boolean> = {
   front: true,
+  pieces: false,
+  glass: false,
   material: false,
   picture: true,
   content: false,
@@ -3028,6 +3032,19 @@ export function AppearanceModal({
             : "המילוי צובע את הפריט על התוכנית. צבע לצורה אחת בלבד — בחרו אותה ב״צורות בפריט״."}
         </Note>
       </FoldRow>
+      {/* The picture's pieces in their own colour and material (lib/catalog/pieces.ts): a chair's
+          frame · seat · cushion, a lamp's base · shade… — the shade being looked at may have its own. */}
+      {previewSymbol && draft.appearance?.symbol !== false && piecesFor(previewSymbol).length > 0 && (
+        <FoldRow {...g("pieces")} icon={Layers} title="חלקים" summary={<PiecesSummary appearance={draft.appearance} shadeId={shownShade?.id} />}>
+          <PiecesFields kind={previewSymbol} appearance={draft.appearance} shade={shownShade ? { id: shownShade.id, name: shownShade.name } : undefined} onChange={setAppearance} />
+        </FoldRow>
+      )}
+      {/* A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts). */}
+      {takesGlass(previewSymbol, shapes.some((s) => !!s.revolve)) && (
+        <FoldRow {...g("glass")} icon={Gem} title="זכוכית" summary={glassSummary(draft.appearance)}>
+          <GlassFields appearance={draft.appearance} onChange={setAppearance} />
+        </FoldRow>
+      )}
     </>
   );
   const panel = (
@@ -3668,6 +3685,7 @@ export function AppearanceModal({
                 onClose={() => setScene3d(false)}
                 emptyText="אין עדיין צורה להציג"
                 bottomPx={Math.max(64, 16 + barH + 8)}
+                glassy={isGlassy(scenePreview)}
               />
             )}
 

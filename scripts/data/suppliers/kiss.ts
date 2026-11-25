@@ -4,7 +4,7 @@
 //
 // The shop publishes NO sizes. Every row's size is the usual size of that kind of chair, marked
 // "מידות משוערות" in its spec and `estimated`, until the supplier gives theirs.
-import type { AppearanceDef, MaterialName, ProductDef, ShadeDef, SupplierDef } from "./types";
+import type { AppearanceDef, MaterialName, PieceLooksDef, ProductDef, ShadeDef, SupplierDef } from "./types";
 import source from "./kiss-source.json";
 
 const SRC = source as Record<string, { name: string; url: string; photos: string[] }>;
@@ -54,8 +54,63 @@ interface ChairSpec {
   tags: string[];
 }
 
+/** What each model is made of, piece by piece (lib/catalog/pieces.ts — the supplier gaps round 1),
+ *  read off its photographs: the frame and the seat in their own colour and material, the cushion,
+ *  and what a shade changes (`shades`: shade key → its pieces). */
+const PIECES: Record<string, { pieces?: PieceLooksDef; cushion?: "seat" | "seat-back"; shades?: Record<string, PieceLooksDef> }> = {
+  // A white cushion on every frame; the black chair's is black, the clear one's white.
+  chiavari: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
+  "chiavari-white-cane": { cushion: "seat", pieces: { cushion: { colour: C.beige, material: "velvet" } } },
+  // The black one with its black cushion built in; the gold one with a velvet seat.
+  napoleon: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } }, "gold-velvet": { cushion: { colour: C.beige } } } },
+  venezia: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
+  chanel: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
+  ixim: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
+  vienna: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } } },
+  // A gold metal frame round velvet in the shade's colour.
+  vegas: { pieces: { frame: { colour: C.gold, material: "metal" } } },
+  // The frame's colour is in the shade's name; the velvet is the shade's swatch.
+  belmond: {
+    pieces: { frame: { material: "metal" } },
+    shades: Object.fromEntries(
+      [
+        ["white-white", C.white], ["white-lightblue", C.white], ["white-blue", C.white], ["white-green", C.white],
+        ["black-black", C.black], ["black-green", C.black],
+        ["gold-burgundy", C.gold], ["gold-white", C.gold], ["gold-black", C.gold], ["gold-lightblue", C.gold],
+      ].map(([k, c]) => [k, { frame: { colour: c } }]),
+    ),
+  },
+  "belmond-boucle": { pieces: { frame: { colour: C.black, material: "metal" } } },
+  madonna: {
+    pieces: { frame: { material: "wood" } },
+    shades: Object.fromEntries(
+      ["white", "mustard", "lightblue", "green", "black", "burgundy"].flatMap((v) => [
+        [`white-${v}`, { frame: { colour: C.white } }],
+        [`natural-${v}`, { frame: { colour: C.bamboo } }],
+      ]),
+    ),
+  },
+  "bistro-paris": { pieces: { frame: { colour: C.darkWood, material: "wood" } } },
+  "saint-tropez": { pieces: { frame: { colour: C.black, material: "metal" } } },
+  "saint-tropez-bar": { pieces: { frame: { colour: C.black, material: "metal" } } },
+  romeo: { cushion: "seat", pieces: { cushion: { colour: C.black, material: "velvet" } } },
+};
+
+/** Gaps round 1 closed for every chair (2026-11-25): a chair reads its material, its pieces and its
+ *  cushion, a clear shade is acrylic. */
+const CLOSED = new Set(["chair-material", "chair-two-tone", "chair-cushion", "chair-clear-shade"]);
+
 function chair(s: ChairSpec): ProductDef {
-  const appearance: AppearanceDef = { shape: "rect", content: "none", symbolStyle: s.style, ...(s.material ? { material: s.material } : {}) };
+  const made = PIECES[s.key];
+  const appearance: AppearanceDef = {
+    shape: "rect",
+    content: "none",
+    symbolStyle: s.style,
+    ...(s.material ? { material: s.material } : {}),
+    ...(made?.pieces ? { pieces: made.pieces } : {}),
+    ...(made?.cushion ? { chair: { cushion: made.cushion } } : {}),
+  };
+  const shades = made?.shades ? s.shades.map((sh) => (made.shades![sh.key] ? { ...sh, pieces: made.shades![sh.key] } : sh)) : s.shades;
   const codes = s.ids.map((id) => `#${id}`).join(" ");
   return {
     key: s.key,
@@ -66,11 +121,11 @@ function chair(s: ChairSpec): ProductDef {
     appearance,
     spec: `${s.look} · מידות משוערות (הספק לא פרסם מידות) · מק״ט באתר ${codes} · ${SRC[String(s.ids[0])].url}`,
     tags: s.tags,
-    shades: s.shades,
+    shades,
     // The supplier OWNS its chairs; "rented" is what a studio's copy becomes (lib/marketplace).
     stockKind: "owned",
     estimated: true,
-    gaps: ["sizes-estimated", ...(s.material || s.shades.some((x) => x.material) ? ["chair-material"] : []), ...(s.gaps ?? [])],
+    gaps: ["sizes-estimated", ...(s.gaps ?? []).filter((g) => !CLOSED.has(g))],
   };
 }
 

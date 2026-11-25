@@ -18,7 +18,9 @@ export function productOf(s: SupplierDef, p: ProductDef): Product {
   const variants: Variant[] = p.shades.map((sh) => ({ id: variantIdOf(s, p, sh.key), name: sh.name, swatch: sh.swatch }));
   const shadeMaterials: Record<string, string> = {};
   for (const sh of p.shades) if (sh.material && sh.material !== p.appearance?.material) shadeMaterials[variantIdOf(s, p, sh.key)] = sh.material;
-  const appearance = p.appearance ? ({ ...p.appearance, ...(Object.keys(shadeMaterials).length ? { shadeMaterials } : {}) } as unknown as MapAppearance) : undefined;
+  const shadePieces: Record<string, unknown> = {};
+  for (const sh of p.shades) if (sh.pieces && Object.keys(sh.pieces).length) shadePieces[variantIdOf(s, p, sh.key)] = sh.pieces;
+  const appearance = p.appearance ? ({ ...p.appearance, ...(Object.keys(shadeMaterials).length ? { shadeMaterials } : {}), ...(Object.keys(shadePieces).length ? { shadePieces } : {}) } as unknown as MapAppearance) : undefined;
   return {
     id,
     name: p.name,

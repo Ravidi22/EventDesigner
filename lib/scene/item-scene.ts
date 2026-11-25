@@ -28,6 +28,32 @@ export const ITEM_ID = "shape-editor-item";
 /** Daylight: a shape is judged by its form, not by its candles. */
 export const ITEM_SCENE_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "day" };
 
+/** The pane's photo studio (the supplier gaps round 2): the suppliers photograph glass on black, and a
+ *  cream floor in daylight swallows clear glass — so the "studio" mood (a charcoal sweep, a strong key
+ *  light) over a near-black floor. */
+export const ITEM_STUDIO_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "studio" };
+export const STUDIO_FLOOR = "#1b1b1e";
+
+/** The room with its ground laid in the studio's near-black — nothing else changes. */
+export function withStudioFloor(scene: Scene): Scene {
+  return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.tag.type === "ground" ? { ...n, material: { colour: STUDIO_FLOOR, kind: "matte" } } : n)) };
+}
+
+/** Is this row's look mostly clear glass, crystal or acrylic — what the studio backdrop is for? Its
+ *  material, the first shape's, a shape's or a piece's — or EVERY shade's (a gold chair with one clear
+ *  shade is not a glass piece). */
+export function isGlassy(product: Product | undefined): boolean {
+  const a = product?.appearance;
+  if (!a) return false;
+  const clear = (m: unknown) => m === "glass-clear" || m === "glass-frosted" || m === "glass-tinted" || m === "crystal" || m === "acrylic";
+  if (clear(a.material) || clear(a.baseMaterial)) return true;
+  const shades = product?.variants?.filter((v) => !v.archived) ?? [];
+  if (shades.length && shades.every((v) => clear(a.shadeMaterials?.[v.id]))) return true;
+  if (a.parts?.some((p) => clear(p.material))) return true;
+  const pieces = a.pieces as Record<string, { material?: unknown }> | undefined;
+  return !!pieces && Object.values(pieces).some((l) => clear(l?.material));
+}
+
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
  *  table); a ceiling row hangs at its row's hang height under open sky; anything else — a table
  *  item too, whose own shape is what is being judged — stands on the floor at the origin. */

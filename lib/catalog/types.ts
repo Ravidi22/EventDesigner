@@ -281,6 +281,11 @@ export interface ChandelierSpec {
   glassMix?: boolean;
   /** Every globe the same size (absent = sizes vary, packed as the plan packs them). */
   equal?: boolean;
+  /** The glass IS a bare bulb (an Edison teardrop, a globe, a tube — the supplier gaps round 3): no
+   *  bulb inside it, its filament tall and lit. Absent = a glass round its bulb. */
+  bare?: boolean;
+  /** How the globes' drops are spread: absent = even steps; `cloud` = every globe at its own drop. */
+  drops?: "cloud";
 }
 
 /** What a chuppah's posts are made of (lib/catalog/chuppah.ts). */
@@ -473,6 +478,19 @@ export interface MapAppearance {
   fire?: Record<string, unknown>;
   /** A קאנט's drop (lib/catalog/kant.ts KantSpec) — absent = 15 cm. */
   kant?: Record<string, unknown>;
+  /** The PIECES of a picture in their own colour and material (lib/catalog/pieces.ts — a chair's
+   *  frame · seat · cushion, a lamp's base · shade, a chandelier's frame · arms · shade · crystal, a
+   *  candlestick's frame · arms · candles). Absent = the picture it always was. Typed loosely here;
+   *  read through piecesOf. */
+  pieces?: Record<string, unknown>;
+  /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
+   *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
+  glass?: Record<string, unknown>;
+  /** …per SHADE (variant id → its pieces), over `pieces`: the black chair's cushion is black. */
+  shadePieces?: Record<string, Record<string, unknown>>;
+  /** A chair's cushion, back, seat height, skirt and fabric (lib/catalog/chair.ts ChairDesign).
+   *  Absent = the chair its style always drew. Typed loosely here; read through chairDesignOf. */
+  chair?: Record<string, unknown>;
   /** A RUG's or a CLOTH's contour (lib/catalog/border.ts): a coloured band inside its edge, a second
    *  one inside a gap, the fringe in a colour of its own. The row's; a placement may override it
    *  (Placement.border). Absent = the drawing it always had. Ignored on every other category. */

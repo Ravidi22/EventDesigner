@@ -55,12 +55,20 @@ import { ENVELOPE, clothMaterial, glassMaterial, glossMaterial, materialRefOf, m
 import type { Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
 import { fireLayout } from "@/lib/catalog/fire";
+import { piecesOf, type PieceLooks } from "@/lib/catalog/pieces";
+import { chairDesignOf, cushionOf, type ChairCushion } from "@/lib/catalog/chair";
+import { RELIEF_MM, RELIEF_SHARE, glassCountOf, type GlassSpec } from "@/lib/catalog/glass";
+import { materialOf } from "@/lib/catalog/material";
 
 /** What a candlestick's spec asks of every recipe (lib/catalog/candles.ts) — absent fields = the
- *  recipe's own, as before. */
+ *  recipe's own, as before. `frame`, `arms` and `wax` are its PIECES (lib/catalog/pieces.ts): absent
+ *  = the frame and arms the recipe resolves from the tone and material, white wax. */
 interface CandleOpts {
   look: CandleLook | null;
   spec?: CandleSpec;
+  frame?: MaterialRef;
+  arms?: MaterialRef;
+  wax?: MaterialRef;
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
@@ -292,9 +300,9 @@ function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number
  *  footprint, `n` thin rods along its long side at stepped heights (CandleSpec.heights, default
  *  "stepped"), a candle on each rod's top in its guard (default a straight glass). In the row's
  *  material, acrylic or metal. */
-function candleRods(ctx: ItemContext, n: number): ItemBuild {
+function candleRods(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone, footprint } = ctx;
-  const metal = frameOf(tone, ctx.material);
+  const metal = o?.frame ?? frameOf(tone, ctx.material);
   const b = make(metal);
   const slab = Math.min(30, h * 0.06);
   for (const outline of footprintOutlines(footprint)) b.parts.push({ shape: "extrude", outline, h: slab, at: vec3(0, 0, 0) });
@@ -427,6 +435,54 @@ const ownMaterial = (ctx: ItemContext): MaterialRef => ({ colour: ctx.tone, kind
  *  (ItemContext.profile), and nothing is added for it. The bar keeps its recipe, which honours a back
  *  piece's own height itself (floor-kinds shapedBar). */
 export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
+  const b = itemBuild(kind, ctx);
+  return ctx.glass ? withGlass(b, ctx.glass) : b;
+}
+
+/** A piece's glass as its spec says (lib/catalog/glass.ts, the supplier gaps round 2): every TURNED body
+ *  of it that is a real part of the piece — a lathe at least `GLASS_MIN_SHARE` of the widest one, never
+ *  a glowing bulb or filament — pressed with its relief and its lip shaped (types.ts LatheRelief, built
+ *  in the geometry); a band of colour round each one's lip (the gold rim); lustre turns the glass a
+ *  see-through metallic sheen. The candles, a cord or a socket are never touched. */
+export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
+  const lathes = b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && (p.material ?? b.material).kind !== "emissive");
+  if (!lathes.length) return b;
+  const radius = (p: Extract<Part, { shape: "lathe" }>) => Math.max(0, ...p.profile.map((q) => q.r));
+  const widest = Math.max(...lathes.map(radius));
+  const big = new Set(lathes.filter((p) => radius(p) >= widest * GLASS_MIN_SHARE));
+  const count = glassCountOf(spec);
+  const bands: Part[] = [];
+  const parts = b.parts.map((p): Part => {
+    if (p.shape !== "lathe" || !big.has(p)) return p;
+    const R = radius(p);
+    const next: Extract<Part, { shape: "lathe" }> = { ...p };
+    if (spec.relief || spec.rim)
+      next.relief = {
+        ...(spec.relief && spec.relief !== "smooth" ? { kind: spec.relief } : {}),
+        count,
+        depthMm: Math.min(RELIEF_MM.max, Math.max(RELIEF_MM.min, R * RELIEF_SHARE)),
+        ...(spec.rim && spec.rim !== "plain" ? { rim: spec.rim, rimCount: spec.relief === "ribbed" || spec.relief === "fluted" ? count : 12 } : {}),
+      };
+    // Pressed CLEAR glass catches the light like cut crystal — at a window pane's fifth opacity its
+    // facets and ribs were invisible (headless, Decor's DIAMOND and ECHO).
+    const own = p.material ?? b.material;
+    if (spec.relief && own.kind === "glass" && (own.opacity ?? 0.35) < 0.5) next.material = spec.relief === "cut" || spec.relief === "hobnail" ? { colour: own.colour, kind: "crystal", opacity: 0.72 } : { ...own, opacity: 0.45 };
+    if (spec.lustre) next.material = { colour: own.colour, kind: "metal", opacity: 0.82 };
+    if (spec.rimBand) {
+      const topZ = Math.max(...p.profile.map((q) => q.z));
+      const lip = Math.max(...p.profile.filter((q) => q.z >= topZ - 0.5).map((q) => q.r));
+      const tube = Math.min(3.5, Math.max(1.2, R * 0.012));
+      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: metalMaterial(spec.rimBand) });
+    }
+    return next;
+  });
+  return { ...b, parts: [...parts, ...bands] };
+}
+
+/** A turned body under this share of the widest one is a fitting (a bulb, a socket), not the glass. */
+const GLASS_MIN_SHARE = 0.3;
+
+function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // A bar keeps its recipe (it honours its back pieces' own heights); a FRONT panel added to it
   // (backdrops S2) is the element model's, beside it — bar-draw leaves the panel out of the backs.
   if (kind === "bar" && ctx.product && hasFront(ctx.product)) {
@@ -508,18 +564,67 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
 // shell, an armchair's arms — and agree on everything else, so a room laid in several reads as one
 // set of chairs. Parts are kept few: a chair is instanced six hundred times.
 
-/** One chair as parts in its own frame: back at −y, front (the table) at +y, seat at 450. */
-export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, tone: string): { parts: Part[]; material: MaterialRef } {
+/** A chair's pieces as the room builds them (lib/catalog/pieces.ts, the supplier gaps round 1): the
+ *  seat and back, the frame (legs, posts, rails), and a cushion when it has one. */
+export interface ChairLook {
+  seat: MaterialRef;
+  frame: MaterialRef;
+  cushion?: { material: MaterialRef; back: boolean };
+  /** Two chairs with the same key share one geometry. */
+  key: string;
+}
+
+const refKey = (m: MaterialRef): string => `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}`;
+
+/** A chair's look from its tone and what the row says. With nothing said it is today's chair, to the
+ *  digit: the seat in the tone and the frame a step darker, both matte. A material (the product's or
+ *  the shade's — `material`) builds every piece in it, in the tone; a piece's own colour or material
+ *  wins for that piece. A frame with a material of its own and no colour is in that material's tone.
+ *  The cushion — when `cushion` asks for one — is fabric in the seat's colour unless it says. */
+export function chairLookOf(tone: string, material?: Material, pieces?: PieceLooks, cushion: ChairCushion = "none"): ChairLook {
+  if (!material && !pieces && cushion === "none") return { seat: matte(tone), frame: matte(darkened(tone)), key: tone };
+  const seatColour = pieces?.seat?.colour ?? tone;
+  const seatMat = pieces?.seat?.material ?? material;
+  const seat = seatMat ? materialRefOf(seatMat, seatColour) : matte(seatColour);
+  const ownFrame = pieces?.frame?.material;
+  const frameMat = ownFrame ?? material;
+  const frameColour = pieces?.frame?.colour ?? (ownFrame ? undefined : frameMat ? tone : darkened(tone));
+  const frame = frameMat ? materialRefOf(frameMat, frameColour) : matte(frameColour ?? darkened(tone));
+  const look: ChairLook = { seat, frame, key: `${refKey(seat)}|${refKey(frame)}` };
+  if (cushion !== "none") {
+    const c = materialRefOf(pieces?.cushion?.material ?? "velvet", pieces?.cushion?.colour ?? seatColour);
+    look.cushion = { material: c, back: cushion === "seat-back" };
+    look.key += `|c${cushion}:${refKey(c)}`;
+  }
+  return look;
+}
+
+/** One chair as parts in its own frame: back at −y, front (the table) at +y, seat at 450. `look` is a
+ *  tone (today's chair) or its pieces (chairLookOf). */
+export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, look: string | ChairLook): { parts: Part[]; material: MaterialRef } {
   const w = Math.max(100, widthMm);
   const d = Math.max(100, depthMm);
   const h = Math.max(200, heightMm);
-  if (style === "stool") return poufParts(w, d, h, tone);
+  const L = typeof look === "string" ? chairLookOf(look) : look;
+  if (style === "stool") return poufParts(w, d, h, L);
   const m = Math.min(w, d);
   const seatZ = seatHeight(h);
   const seatBottom = seatZ - SEAT_THICK_MM;
-  const body = matte(tone);
-  const frame = matte(darkened(tone));
+  const body = L.seat;
+  const frame = L.frame;
   const parts: Part[] = [];
+  /** The cushion (ChairDesign.cushion): a soft pad on the seat between the back and the front edge,
+   *  and on the back's face when it is "seat-back". `backAt` is where the back's face stands. */
+  const cushionOn = (seatFrom: number, seatTo: number, sw: number, backAt?: number) => {
+    if (!L.cushion) return;
+    const pad = Math.min(50, Math.max(25, h * 0.05));
+    const cd = Math.max(40, (seatTo - seatFrom) * 0.92);
+    parts.push(box(sw * 0.9, cd, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material));
+    if (L.cushion.back && backAt !== undefined) {
+      const ch = (h - seatZ) * 0.5;
+      parts.push(box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + pad + (h - seatZ - pad) * 0.15), L.cushion.material));
+    }
+  };
 
   /** The seat: wider at the front (+y) than the back by `taper`, from `top` (its back edge) to
    *  `bottom` (its front edge) — the plan's seatPath (item-symbol.tsx:723), extruded. */
@@ -543,6 +648,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const rail = d * 0.12;
       const post = m * 0.07;
       seat(w * 0.96, -d / 2 + rail * 0.6, d / 2, 0.14);
+      cushionOn(-d / 2 + rail, d / 2, w * 0.9, -d / 2 + rail);
       const py = -d / 2 + rail / 2;
       for (const sx of [-1, 1]) {
         parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
@@ -559,6 +665,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // item-symbol.tsx:754: back h·0.16, the seat tapering 0.06, the X between ±0.36 w.
       const band = d * 0.16;
       seat(w, -d / 2 + band * 0.7, d / 2, 0.06);
+      cushionOn(-d / 2 + band, d / 2, w * 0.94, -d / 2 + band * 0.75);
       const py = -d / 2 + band / 2;
       for (const sx of [-1, 1]) {
         parts.push(box(LEG_MM, LEG_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
@@ -579,11 +686,13 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
     }
     case "ghost": {
       // item-symbol.tsx:772: clear polycarbonate — the shell a tint you see the floor through; back h·0.18.
-      const clear: MaterialRef = { colour: tone, kind: "glass", opacity: 0.35 };
+      // A chair whose seat says what it is made of is built in that (a ghost chair in solid black).
+      const clear: MaterialRef = typeof look === "string" || (L.seat.kind === "matte" && !L.seat.texture) ? { colour: L.seat.colour, kind: "glass", opacity: 0.35 } : L.seat;
       const band = d * 0.18;
       seat(w, -d / 2 + band * 0.6, d / 2, 0.08, clear);
       back(w * 0.92, band, seatZ, h, clear);
       legs(30, clear);
+      cushionOn(-d / 2 + band, d / 2, w * 0.92, -d / 2 + band);
       return { parts, material: clear };
     }
     case "folding": {
@@ -593,6 +702,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const run = d / 2 - top;
       const n = 4;
       for (let i = 0; i < n; i++) parts.push(box(w, run / n - 6, 24, vec3(0, top + (run * (i + 0.5)) / n, seatZ - 24), body));
+      cushionOn(top, d / 2, w * 0.92);
       const py = -d / 2 + band / 2;
       for (const sx of [-1, 1]) {
         parts.push(box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), frame));
@@ -614,7 +724,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       for (const sx of [-1, 1]) parts.push(box(armW, armLen, h * 0.65 - seatZ, vec3(sx * (w / 2 - armW / 2), band / 4, seatZ), body));
       const cw = w - armW * 2 - w * 0.04;
       const cd = d - band - d * 0.06;
-      parts.push(box(cw, cd, 40, vec3(0, -d / 2 + band + d * 0.02 + cd / 2, seatZ), body));
+      parts.push(box(cw, cd, 40, vec3(0, -d / 2 + band + d * 0.02 + cd / 2, seatZ), L.cushion?.material ?? body));
       break;
     }
     case "bench": {
@@ -622,6 +732,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const n = Math.max(2, Math.round(d / 120));
       for (let i = 0; i < n; i++) parts.push(box(w, d / n - 8, SEAT_THICK_MM, vec3(0, -d / 2 + (d * (i + 0.5)) / n, seatBottom), body));
       legs(40);
+      if (L.cushion) parts.push(box(w * 0.96, d * 0.9, 45, vec3(0, 0, seatZ), L.cushion.material));
       break;
     }
     default: {
@@ -630,31 +741,43 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       seat(w, -d / 2 + band * 0.55, d / 2, 0.08);
       back(w, band, seatZ, h);
       legs(30);
+      cushionOn(-d / 2 + band, d / 2, w * 0.94, -d / 2 + band);
     }
   }
   return { parts, material: body };
 }
 
 /** A round seat — a stool, a pouf: the cushion with its rim and button (item-symbol.tsx:911). */
-function poufParts(w: number, d: number, h: number, tone: string): { parts: Part[]; material: MaterialRef } {
+function poufParts(w: number, d: number, h: number, look: ChairLook): { parts: Part[]; material: MaterialRef } {
   const r = Math.min(w, d) / 2;
   const seatZ = seatHeight(h);
-  const body = matte(tone);
+  const body = look.seat;
+  const top = look.cushion?.material ?? body;
   return {
     material: body,
     parts: [
       cyl(r, seatZ - 20, vec3(0, 0, 0), body),
       // The cushion's rim, a little proud of the body.
-      cyl(r * 1.03, 20, vec3(0, 0, seatZ - 20), body, r * 0.95),
-      sphere(Math.min(w, d) * 0.05, vec3(0, 0, seatZ), matte(darkened(tone))),
+      cyl(r * 1.03, 20, vec3(0, 0, seatZ - 20), top, r * 0.95),
+      sphere(Math.min(w, d) * 0.05, vec3(0, 0, seatZ), look.frame),
     ],
   };
 }
 
-/** A chair to be instanced: same style, size and colour → one geometry for the whole room. */
-export function chairRequest(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, tone: string, at: Transform, tag: NodeTag): InstanceRequest {
-  const { parts, material } = chairParts(style, widthMm, depthMm, heightMm, tone);
-  return { key: `chair:${style}:${tone}:${Math.round(widthMm)}x${Math.round(depthMm)}x${Math.round(heightMm)}`, parts, material, tag, at, castShadow: false };
+/** The look of a chair ROW in one of its shades (`variantId`, else the row's own): its material, its
+ *  pieces and its cushion as the row says, in `tone` — what the ring round a table and a block of
+ *  chairs in rows are built in, as a chair standing on its own is. */
+export function chairLookOfRow(row: Product | undefined, variantId: string | undefined, tone: string): ChairLook {
+  const id = variantId ?? row?.id;
+  return chairLookOf(tone, materialOf(row?.appearance, id, 0), piecesOf(row?.appearance, id), cushionOf(chairDesignOf(row?.appearance)));
+}
+
+/** A chair to be instanced: same style, size and look → one geometry for the whole room. `look` is a
+ *  tone (today's chair) or its pieces (chairLookOf). */
+export function chairRequest(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, look: string | ChairLook, at: Transform, tag: NodeTag): InstanceRequest {
+  const L = typeof look === "string" ? chairLookOf(look) : look;
+  const { parts, material } = chairParts(style, widthMm, depthMm, heightMm, L);
+  return { key: `chair:${style}:${L.key}:${Math.round(widthMm)}x${Math.round(depthMm)}x${Math.round(heightMm)}`, parts, material, tag, at, castShadow: false };
 }
 
 /** A chair standing on its own: one instance of its style at the item's origin, facing +y like
@@ -664,15 +787,40 @@ function chairBody(ctx: ItemContext): ItemBuild {
   // TODO(B3): a block of chairs in rows (Placement.rows) — its footprint is the block's, far wider
   // than any chair; until chairRowsLayout lays it, it is the honest box.
   if (style !== "bench" && (ctx.widthMm > 1200 || ctx.depthMm > 1200)) return fallbackBody(ctx);
-  const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, ctx.tone, transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
+  const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, ctx.pieces, cushionOf(ctx.chair)), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
   return { parts: [], material: req.material, instanced: [req], emitters: [] };
 }
 
 // ── candlesticks (item-symbol.tsx:318 candlestick) ──────────────────────────────────────────────
 
+/** A candle piece, its candles in the colour its `candles` piece says (lib/catalog/pieces.ts —
+ *  black tapers, ivory pillars): every white-wax part of the picture re-dressed. */
+function candlestickBody(ctx: ItemContext): ItemBuild {
+  const b = candlestickPicture(ctx);
+  const wax = ctx.pieces?.candles?.colour;
+  if (!wax) return b;
+  const waxM = matte(wax);
+  const swap = (p: Part): Part => (p.material === WAX_M ? { ...p, material: waxM } : p);
+  const waxy = (r: ItemBuild["instanced"][number]) => r.material === WAX_M || r.parts.some((p) => p.material === WAX_M);
+  return { ...b, parts: b.parts.map(swap), instanced: b.instanced.map((r) => (waxy(r) ? { ...r, key: `${r.key}:wax${wax}`, material: r.material === WAX_M ? waxM : r.material, parts: r.parts.map(swap) } : r)) };
+}
+
+/** A candlestick's frame and arms as its pieces say — undefined where they say nothing (the recipe
+ *  resolves it from the tone and the material, as before). A piece with a colour and no material is
+ *  that colour in the product's material (or the recipe's guess for it). */
+function candlePieces(ctx: ItemContext): Pick<CandleOpts, "frame" | "arms"> {
+  const out: Pick<CandleOpts, "frame" | "arms"> = {};
+  const f = ctx.pieces?.frame;
+  if (f) out.frame = frameOf(f.colour ?? ctx.tone, f.material ?? ctx.material);
+  const a = ctx.pieces?.arms;
+  if (a) out.arms = armMaterial(a.colour ?? f?.colour ?? ctx.tone, a.material ?? f?.material ?? ctx.material);
+  else if (out.frame) out.arms = out.frame;
+  return out;
+}
+
 /** A candle piece in its style, or by its footprint: a long piece is a row of candles on a bar,
  *  anything else its candles round a stem (item-symbol.tsx:318–343). `count` is the row's arms. */
-function candlestickBody(ctx: ItemContext): ItemBuild {
+function candlestickPicture(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const n = Math.max(1, Math.round(ctx.count));
   const round = isRound(ctx.footprint);
@@ -681,7 +829,7 @@ function candlestickBody(ctx: ItemContext): ItemBuild {
   // A turned body of its own (ItemContext.profile): the candlestick itself in its metal or crystal,
   // its candles standing on it — never a solid beside the recipe's stem and foot.
   // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
-  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles };
+  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, ...candlePieces(ctx) };
   if (ctx.profile && round && (style === "ring" || style === "sleeves" || style === "tiered")) return turnedCandlestick(ctx, n, style === "sleeves", o);
   switch (style) {
     case "row":
@@ -691,7 +839,7 @@ function candlestickBody(ctx: ItemContext): ItemBuild {
     case "tiered":
       return candleTiers(w, d, h, n, tone, ctx.material, o);
     case "rods":
-      return candleRods(ctx, n);
+      return candleRods(ctx, n, o);
     case "cluster":
       return glassCluster(w, d, h, n, "pillar", tone);
     case "floating":
@@ -716,7 +864,7 @@ function candlestickBody(ctx: ItemContext): ItemBuild {
 function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: CandleOpts): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const R = Math.min(w, d) / 2;
-  const metal = frameOf(tone, ctx.material);
+  const metal = o?.frame ?? frameOf(tone, ctx.material);
   const b = make(metal);
   const bodyH = h * 0.78;
   b.parts.push(turnedPart(ctx, ctx.profile!, metal, bodyH));
@@ -728,7 +876,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
   const reach = R * (sleeves ? 0.62 : 0.68);
   const r = Math.min(R * 0.21, ((Math.PI * reach) / ring) * 0.55) / (sleeves ? 1.6 : 1);
   const armZ = bodyH * 0.92;
-  const arms = armMaterial(tone, ctx.material);
+  const arms = o?.arms ?? armMaterial(tone, ctx.material);
   for (let i = 0; i < ring; i++) {
     const p = polar(reach, -90 + (i * 360) / ring);
     arm(b, p, armZ, arms, o?.spec?.armShape);
@@ -744,7 +892,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
  *  0.95 h and the centre one crowns it at h. */
 function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean, tone: string, material?: Material, o?: CandleOpts): ItemBuild {
   const R = Math.min(w, d) / 2;
-  const metal = frameOf(tone, material);
+  const metal = o?.frame ?? frameOf(tone, material);
   const b = make(metal);
   if (n <= 1) {
     // item-symbol.tsx:395: a foot 0.92 R wide and one candle 0.5 R (0.32 R in its sleeve).
@@ -759,7 +907,7 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
   foot(b, R * 0.4, metal);
   b.parts.push(cyl(Math.max(8, R * 0.07), armZ, vec3(0, 0, 0), metal));
   b.parts.push(cyl(R * 0.2, 30, vec3(0, 0, armZ - 15), metal));
-  const arms = armMaterial(tone, material);
+  const arms = o?.arms ?? armMaterial(tone, material);
   for (let i = 0; i < ring; i++) {
     const p = polar(reach, -90 + (i * 360) / ring);
     arm(b, p, armZ, arms, o?.spec?.armShape);
@@ -782,8 +930,8 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
 function candleTiers(w: number, d: number, h: number, n: number, tone: string, material?: Material, o?: CandleOpts): ItemBuild {
   if (n < 7) return candleRing(w, d, h, n, false, tone, material, o);
   const R = Math.min(w, d) / 2;
-  const metal = frameOf(tone, material);
-  const arms = armMaterial(tone, material);
+  const metal = o?.frame ?? frameOf(tone, material);
+  const arms = o?.arms ?? armMaterial(tone, material);
   const b = make(metal);
   const rest = n - 1;
   const outer = Math.ceil(rest * 0.6);
@@ -822,7 +970,7 @@ function candleTiers(w: number, d: number, h: number, n: number, tone: string, m
  *  min(0.12 D, 0.05 L) on a round foot min(0.36 D, 0.16 L). The bar stands at 0.5 h. */
 function candleRow(w: number, d: number, h: number, n: number, long: boolean, sleeves: boolean, tone: string, material?: Material, o?: CandleOpts): ItemBuild {
   return along(w, d, (L, D) => {
-    const metal = frameOf(tone, material);
+    const metal = o?.frame ?? frameOf(tone, material);
     const b = make(metal);
     const r = Math.min(D * (sleeves ? 0.2 : 0.34), L / (n * (sleeves ? 3.8 : 2.3)));
     const span = L * (sleeves ? 0.78 : 0.84);
@@ -1022,14 +1170,31 @@ function fireBurner(ctx: ItemContext): ItemBuild {
  *
  *  An oval shade is stretched to its depth; a square one is lathed round. A finial 0.07 R on an open
  *  top; and the bulb inside, which is what it is for. */
+/** What a lamp's SHADE can be made of — a row's material that is one of these dresses the shade. */
+const SHADE_STUFF: ReadonlySet<Material> = new Set<Material>(["velvet", "rattan", "glass-clear", "glass-frosted", "glass-tinted"]);
+
 function lampBody(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const round = isRound(ctx.footprint);
   const R = round ? w / 2 : Math.min(w, d) / 2;
   const own = ctx.profile ? lampParts(cleanRevolve(ctx.profile)) : null;
   const glass = !own && ctx.drawStyle === "globe";
-  const shade = glass ? glassMaterial(tone) : clothMaterial(tone);
-  const metal = metalMaterial(darkened(tone));
+  // Its pieces (lib/catalog/pieces.ts, the supplier gaps round 1): the shade in its own colour and
+  // material (straw, linen, metal, glass) — cloth in the shade's colour when it says nothing — and
+  // the base in its own (ceramic, marble, wood, crystal) — the product's material when the row has
+  // one, else metal a step darker than the shade. A shade is seen from inside too.
+  // The ROW's material goes to the piece it can be (DECIDE: cloth, straw and glass are a shade's;
+  // metal, ceramic, stone, wood and crystal a base's) — a "velvet" lamp is a velvet shade on its
+  // metal base, never a velvet base.
+  const sp = ctx.pieces?.shade;
+  const bp = ctx.pieces?.base;
+  const rowToShade = !!ctx.material && SHADE_STUFF.has(ctx.material);
+  const shadeMat = sp?.material ?? (rowToShade ? ctx.material : undefined);
+  const shadeColour = sp?.colour ?? tone;
+  const shade: MaterialRef = { ...(shadeMat ? materialRefOf(shadeMat, shadeColour) : glass ? glassMaterial(shadeColour) : clothMaterial(shadeColour)), twoSided: true };
+  const baseMat = bp?.material ?? (rowToShade ? undefined : ctx.material);
+  const baseColour = bp?.colour ?? (baseMat && baseMat !== "metal" ? undefined : darkened(tone));
+  const metal = baseMat ? materialRefOf(baseMat, baseColour) : metalMaterial(baseColour ?? darkened(tone));
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
   const turnedIn = (pts: readonly { r: number; z: number }[], material: MaterialRef): Part => ({ shape: "lathe", profile: pts.map((p) => ({ r: p.r * R, z: p.z * h })), at: vec3(0, 0, 0), material, ...(scaleY ? { scaleY } : {}) });
@@ -1510,5 +1675,48 @@ if (isMain(import.meta.url)) {
   assert(Math.min(...onTable.map((r) => r.at.at.z)) < -700 && Math.min(...onTable.map((r) => r.at.at.z)) >= -760, "a runner's fall hangs from the table's top to the floor under it");
   const afloat = headsOf(flowered(fallRow).build);
   assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map((r) => r.at.at.z)) > 750, "…and set down on its own it is shown at a table's height, the fall reaching the floor");
+
+  // The supplier gaps round 1 — a picture's pieces in their own colour and material (lib/catalog/pieces.ts).
+  {
+    const plain = chairLookOf("#8b2d3a");
+    assert(plain.key === "#8b2d3a" && plain.seat.kind === "matte" && plain.frame.colour === darkened("#8b2d3a") && !plain.cushion, "no pieces, no material: today's chair — the seat in the tone, the frame a step darker");
+    const same = (a: { parts: Part[] }, b: { parts: Part[] }) => JSON.stringify(a.parts) === JSON.stringify(b.parts);
+    assert(same(chairParts("chiavari", 450, 450, 900, "#c9a24a"), chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a"))), "a bare tone and its look build the same chair");
+    const velvet = chairLookOf("#8b2d3a", "velvet", { frame: { colour: "#c9a24a", material: "metal" } }, "seat");
+    assert(velvet.seat.kind === "fabric" && velvet.seat.colour === "#8b2d3a" && velvet.frame.kind === "metal" && velvet.frame.colour === "#c9a24a", "a velvet chair on a gold frame: the seat velvet in the shade, the frame gold metal");
+    assert(velvet.cushion?.material.colour === "#8b2d3a" && velvet.key !== plain.key, "…its cushion in the seat's colour; a key of its own");
+    const withCushion = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal", { cushion: { colour: "#ffffff" } }, "seat"));
+    const bare = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal"));
+    assert(withCushion.parts.length === bare.parts.length + 1 && withCushion.parts.some((p) => p.material?.colour === "#ffffff" && p.material.kind === "fabric"), "a gold chiavari's white cushion is one more part, in cloth");
+    assert(bare.parts.every((p) => !p.material || p.material.kind === "metal"), "…and a metal chair is metal throughout");
+    const ownFrame = chairLookOf("#ffffff", undefined, { frame: { material: "wood" } });
+    assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "wood" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone");
+    // Lamps: the base in its own material, the shade in its own.
+    const lampOf = (pieces?: PieceLooks, material?: Material) => itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 400 }, 600, { tone: "#f4efe6", ...(pieces ? { pieces } : {}), ...(material ? { material } : {}) }));
+    const lathesOf = (b: ItemBuild) => b.parts.filter((p) => p.shape === "lathe");
+    assert(lathesOf(lampOf())[0].material?.kind === "fabric" && lathesOf(lampOf()).length === 2, "a plain lamp: a cloth shade over its base");
+    const ceramic = lampOf({ base: { colour: "#1f4e79", material: "ceramic" }, shade: { material: "rattan", colour: "#c9a66b" } });
+    assert(ceramic.parts.some((p) => p.material?.kind === "gloss" && p.material.colour === "#1f4e79") && lathesOf(ceramic)[0].material?.colour === "#c9a66b", "a blue ceramic base under a straw shade");
+    assert(lampOf(undefined, "marble").parts.some((p) => p.material?.texture === "marble"), "a lamp row made of marble: its base is marble");
+    const velvetLamp = lampOf(undefined, "velvet");
+    assert(lathesOf(velvetLamp)[0].material?.kind === "fabric" && velvetLamp.parts.some((p) => p.material?.kind === "metal"), "a velvet lamp row: a velvet shade on a metal base, never a velvet base");
+    // Candlesticks: black tapers, glass arms.
+    const black = ring5({ pieces: { candles: { colour: "#111111" }, arms: { material: "glass-clear" } } });
+    assert(waxCandles(black).length === 0 && black.parts.filter((p) => p.material?.colour === "#111111").length === 5, "black tapers: every candle in its colour, none left white");
+    assert(black.parts.some((p) => p.shape === "box" && p.material?.kind === "glass"), "…on clear glass arms");
+  }
+
+  // The supplier gaps round 2 — glass with relief (lib/catalog/glass.ts): the vessel's lathes pressed,
+  // its lip scalloped, a gold band round it; a smooth one untouched.
+  {
+    const vase = (glass?: GlassSpec) => itemBody("vase", ctxOf({ kind: "circle", diameterMm: 200 }, 300, { tone: "#ffffff", material: "glass-clear", ...(glass ? { glass } : {}) }));
+    const smooth = vase();
+    assert(smooth.parts.every((p) => p.shape !== "lathe" || !p.relief), "no glass spec: a smooth vase, as before");
+    const ribbed = vase({ relief: "ribbed", rim: "scalloped", rimBand: "#c9a24a" });
+    const pressed = ribbed.parts.filter((p) => p.shape === "lathe" && p.relief);
+    assert(pressed.length >= 1 && pressed.every((p) => p.shape === "lathe" && p.relief?.kind === "ribbed" && p.relief.rim === "scalloped" && p.relief.depthMm >= RELIEF_MM.min && p.relief.depthMm <= RELIEF_MM.max), "a ribbed vase with a scalloped lip: every lathe of the glass pressed");
+    assert(ribbed.parts.some((p) => p.shape === "torus" && p.material?.kind === "metal" && p.material.colour === "#c9a24a"), "…and a gold band round its lip");
+    assert(vase({ lustre: true }).parts.some((p) => p.shape === "lathe" && p.material?.kind === "metal"), "lustre: the glass a see-through metallic sheen");
+  }
   console.log("scene items ok");
 }

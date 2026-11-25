@@ -27,6 +27,9 @@ export type MaterialName =
 
 export type PartDef = ShapePart & { material?: MaterialName };
 
+/** A picture's pieces as the seed writes them (lib/catalog/pieces.ts PieceLooks). */
+export type PieceLooksDef = Partial<Record<"frame" | "seat" | "cushion" | "base" | "shade" | "arms" | "candles" | "crystal", { colour?: string; material?: MaterialName; open?: boolean }>>;
+
 /** The appearance as stored — the base MapAppearance plus the material fields (§4), which a seed
  *  writes now and the 3D reads once they are read (absent = the recipe's own guess). */
 export type AppearanceDef = Omit<MapAppearance, "parts"> & {
@@ -44,6 +47,9 @@ export interface ShadeDef {
   photo?: string;
   /** This shade's material, over the product's (the same chair in clear acrylic and in gold). */
   material?: MaterialName;
+  /** This shade's PIECES over the product's (lib/catalog/pieces.ts): the black chair's black cushion, the
+   *  gold-framed shade's gold frame. */
+  pieces?: PieceLooksDef;
 }
 
 export interface ProductDef {

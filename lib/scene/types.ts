@@ -47,6 +47,19 @@ export interface Transform {
 /** `leaves` is a crown's leaf cards: a sprite of a leaf cluster cut out by its own alpha, two-sided,
  *  casting no shadow of its own (the clumps under it do). `petal` is a flower's: two-sided (a petal
  *  is a thin sheet seen from both faces) and shaded by its geometry's vertex colours. */
+/** A turned body's SURFACE (lib/catalog/glass.ts, the supplier gaps round 2): ribs, lobes, cut-crystal
+ *  diamonds, hobnail bumps or a swirl pressed into it — `count` round it, `depthMm` deep — and its lip
+ *  scalloped or waved. Built in the geometry, never a texture: clear glass shows its relief by the
+ *  light it catches. */
+export interface LatheRelief {
+  kind?: "ribbed" | "fluted" | "cut" | "hobnail" | "swirl";
+  count: number;
+  depthMm: number;
+  rim?: "scalloped" | "wavy";
+  rimCount?: number;
+  rimDepthMm?: number;
+}
+
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal";
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere
 // is an octagon bead), mirror-bright and clearer-than-clear but never invisible. Plain `glass` at a
@@ -70,6 +83,8 @@ export interface MaterialRef {
   image?: TextureImage;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
+  /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
+  twoSided?: boolean;
 }
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
@@ -90,7 +105,7 @@ export type Part =
   | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; material?: MaterialRef }
   /** A profile of (radius, height) pairs, bottom to top, revolved about the vertical axis at `at`;
    *  `scaleY` stretches it along the plan's y (an oval bowl: its depth over its width). */
-  | { shape: "lathe"; profile: { r: number; z: number }[]; at: Vec3; segments?: number; scaleY?: number; material?: MaterialRef }
+  | { shape: "lathe"; profile: { r: number; z: number }[]; at: Vec3; segments?: number; scaleY?: number; relief?: LatheRelief; material?: MaterialRef }
   /** A flat closed outline at `at.z`, facing up unless told otherwise (a ceiling faces down);
    *  `holes` are cut out (a floor round a recessed pool). */
   | { shape: "plane"; outline: BuiltOutline; holes?: BuiltOutline[]; at: Vec3; side?: "up" | "down" | "both"; rotDeg?: number; material?: MaterialRef }
@@ -223,9 +238,11 @@ export interface LabelNode {
 
 export type SceneNode = BodyNode | EmitterNode | LabelNode;
 
-export type Mood = "day" | "evening" | "night";
+/** `studio` is the catalog pane's dark photo backdrop for glass (the supplier gaps round 2) — never
+ *  offered for a room: it is not in MOODS. */
+export type Mood = "day" | "evening" | "night" | "studio";
 export const MOODS: readonly Mood[] = ["day", "evening", "night"];
-export const MOOD_LABEL: Record<Mood, string> = { day: "יום", evening: "ערב", night: "לילה" };
+export const MOOD_LABEL: Record<Mood, string> = { day: "יום", evening: "ערב", night: "לילה", studio: "סטודיו" };
 
 /** A saved camera: where the eye is and what it looks at, in plan mm with z up. */
 export interface Viewpoint {

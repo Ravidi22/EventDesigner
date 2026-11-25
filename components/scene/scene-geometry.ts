@@ -49,7 +49,7 @@ import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
 import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
-import type { BodyNode, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
+import type { BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -268,6 +268,99 @@ function latheGeometry(profile: { r: number; z: number }[], segments: number): B
   const zs = pts.map((p) => p.y);
   const span = Math.max(...zs) - Math.min(...zs);
   scaleUv(g, (_i, u, v) => [u * 2 * Math.PI * rMax, v * span]);
+  return g;
+}
+
+/** A profile resampled every `stepMm` along its length (a relief that varies with height needs rows). */
+function resampled(profile: { r: number; z: number }[], stepMm: number): { r: number; z: number }[] {
+  const out: { r: number; z: number }[] = [profile[0]];
+  for (let i = 1; i < profile.length; i++) {
+    const a = profile[i - 1];
+    const b = profile[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.r - a.r, b.z - a.z) / stepMm));
+    for (let k = 1; k <= n; k++) out.push({ r: a.r + ((b.r - a.r) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
+  }
+  return out;
+}
+
+const frac = (v: number) => v - Math.floor(v);
+
+/** How far the surface is pushed OUT at angle `phi` and height `y` (mm), for a body whose widest
+ *  radius is `R` — a fraction of `depth` (negative = in). */
+export function reliefAt(kind: NonNullable<LatheRelief["kind"]>, n: number, phi: number, y: number, R: number, height: number): number {
+  const cell = (2 * Math.PI * R) / n;
+  switch (kind) {
+    case "ribbed":
+      // Narrow raised ribs, `n` round it.
+      return Math.pow(Math.max(0, Math.cos(n * phi)), 4);
+    case "fluted":
+      // Rounded lobes meeting in sharp grooves (a fluted column, a lobed bowl).
+      return Math.abs(Math.sin((n * phi) / 2)) - 1;
+    case "swirl": {
+      // Ribs that turn a third of a circle over the height.
+      const t = height > 0 ? y / height : 0;
+      return Math.pow(Math.max(0, Math.cos(n * (phi + t * (Math.PI * 0.66)))), 4);
+    }
+    case "cut": {
+      // Diamonds on a 45° grid, square on the surface: pyramids, flat-faced.
+      const u = (phi * n) / (2 * Math.PI);
+      const v = y / cell;
+      const a = frac(u + v) - 0.5;
+      const b = frac(u - v) - 0.5;
+      return 1 - 2 * Math.max(Math.abs(a), Math.abs(b));
+    }
+    case "hobnail": {
+      // Round bumps on a staggered grid.
+      const v = y / cell;
+      const row = Math.floor(v);
+      const u = (phi * n) / (2 * Math.PI) + (row % 2 ? 0.5 : 0);
+      const d = Math.hypot(frac(u) - 0.5, frac(v) - 0.5) / 0.42;
+      return d < 1 ? Math.sqrt(1 - d * d) : 0;
+    }
+  }
+}
+
+/** A lathe with its surface pressed (LatheRelief): built at enough segments and rows for the pattern,
+ *  every vertex pushed out along its radius by reliefAt (faded to nothing near the axis), the lip's
+ *  ring scalloped or waved; cut glass is faceted (each face its own normal). */
+function reliefLathe(profile: { r: number; z: number }[], segments: number, relief: LatheRelief): BufferGeometry {
+  if (profile.length < 2) return new BufferGeometry();
+  const kind = relief.kind;
+  const n = Math.max(3, Math.round(relief.count));
+  const rMax = Math.max(...profile.map((p) => p.r));
+  const zs = profile.map((p) => p.z);
+  const z0 = Math.min(...zs);
+  const height = Math.max(...zs) - z0;
+  const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
+  const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
+  const g = latheGeometry(rows, segs);
+  const pos = g.getAttribute("position");
+  const per = rows.length;
+  const top = Math.max(...rows.map((p) => p.z));
+  // The lip may drop at most to just above the next point down, so it never folds.
+  const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
+  const rimN = Math.max(3, Math.round(relief.rimCount ?? n));
+  const rimD = Math.min(relief.rimDepthMm ?? Math.min(height * 0.08, rMax * 0.25), (top - below) * 0.8);
+  for (let i = 0; i <= segs; i++) {
+    const phi = (i / segs) * Math.PI * 2;
+    for (let j = 0; j < per; j++) {
+      const k = i * per + j;
+      const p = rows[j];
+      let r = p.r;
+      let z = p.z;
+      if (kind && r > 0) r += relief.depthMm * reliefAt(kind, n, phi, z - z0, rMax, height) * Math.min(1, r / (0.18 * rMax));
+      if (relief.rim && z >= top - 0.5) z -= relief.rim === "scalloped" ? rimD * (1 - Math.sin(Math.PI * frac((rimN * phi) / (2 * Math.PI)))) : rimD * (0.5 - 0.5 * Math.cos(rimN * phi));
+      pos.setXYZ(k, m(r) * Math.sin(phi), m(z), m(r) * Math.cos(phi));
+    }
+  }
+  pos.needsUpdate = true;
+  if (kind === "cut") {
+    const flat = g.toNonIndexed();
+    g.dispose();
+    flat.computeVertexNormals();
+    return flat;
+  }
+  g.computeVertexNormals();
   return g;
 }
 
@@ -675,7 +768,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "extrude":
       return extrudeGeometry(part.outline, part.h, part.holes);
     case "lathe": {
-      const g = latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL);
+      const g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL);
       // The plan's y is three's z.
       if (part.scaleY && part.scaleY !== 1) g.scale(1, 1, part.scaleY);
       return g;
@@ -903,6 +996,7 @@ export function geometrySignature(body: BodyNode): string {
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
+        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}` : "");
         for (const q of p.profile) {
           num(q.r);
           num(q.z);

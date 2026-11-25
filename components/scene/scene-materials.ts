@@ -396,6 +396,7 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
         // the base colour, and a white napkin read grey (seen headless, 2026-10-23).
         new MeshPhysicalMaterial({ color: colour, roughness: 0.82, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: colour.clone() })
       : new MeshStandardMaterial({ color: colour, roughness: 0.75, metalness: 0 });
+  if (ref.twoSided) mat.side = DoubleSide;
   switch (ref.kind) {
     case "matte":
     case "fabric":

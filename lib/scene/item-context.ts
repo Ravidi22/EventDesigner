@@ -4,6 +4,9 @@
 import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
+import type { PieceLooks } from "@/lib/catalog/pieces";
+import type { ChairDesign } from "@/lib/catalog/chair";
+import type { GlassSpec } from "@/lib/catalog/glass";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
 import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
@@ -44,6 +47,13 @@ export interface ItemContext {
   candles?: CandleSpec;
   /** A fire trough's stones, body and guard (lib/catalog/fire.ts). Absent = its defaults. */
   fire?: FireSpec;
+  /** The picture's PIECES in their own colour and material — the shade's over the row's
+   *  (lib/catalog/pieces.ts piecesOf). Absent = every piece as the recipe always built it. */
+  pieces?: PieceLooks;
+  /** A turned glass piece's relief, lip, band and lustre (lib/catalog/glass.ts). Absent = smooth. */
+  glass?: GlassSpec;
+  /** A chair's cushion (lib/catalog/chair.ts). Absent = the chair its style always drew. */
+  chair?: ChairDesign;
   /** symbolCount: arms, bulbs, candles. */
   count: number;
   chairStyle?: ChairStyle;

@@ -18,7 +18,7 @@
 // context — the host mounts this on the first open and keeps it); the viewer sits behind a memo so
 // the host's own re-renders reconcile nothing in the Canvas.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ITEM_SCENE_SETTINGS } from "@/lib/scene/item-scene";
+import { ITEM_SCENE_SETTINGS, ITEM_STUDIO_SETTINGS, withStudioFloor } from "@/lib/scene/item-scene";
 import type { Scene, Viewpoint } from "@/lib/scene/types";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { LazySceneViewer } from "@/components/scene/lazy";
@@ -57,6 +57,21 @@ export interface ScenePaneProps {
   /** How far above the canvas's foot the pane stands, px — the host's bar below it, measured, so the
    *  pane never covers the bar's end and its ✕ (SH-15). Absent = 64, as before. */
   bottomPx?: number;
+  /** The subject is mostly clear glass or crystal (lib/scene/item-scene.ts isGlassy): the pane opens
+   *  on the dark studio backdrop unless this device chose the room (the supplier gaps round 2). */
+  glassy?: boolean;
+}
+
+type Backdrop = "room" | "studio";
+const BACKDROP_KEY = "eve.scenePane.backdrop";
+/** This device's choice, if it made one (per-viewer convenience — wrapped, it may throw). */
+function storedBackdrop(): Backdrop | null {
+  try {
+    const v = window.localStorage.getItem(BACKDROP_KEY);
+    return v === "room" || v === "studio" ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The room a subject builds, once it has SETTLED: the subject is held as a snapshot that changes
@@ -74,8 +89,20 @@ export function useSettledScene(subject: SceneSubject | null): { scene: Scene | 
   return { scene: built?.scene ?? null, focus: built?.focus ?? null, pending: !!subject && settled.key !== key };
 }
 
-export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64 }: ScenePaneProps) {
-  const { scene, focus, pending } = useSettledScene(subject);
+export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, glassy = false }: ScenePaneProps) {
+  const { scene: built, focus, pending } = useSettledScene(subject);
+  // The backdrop: the device's choice, else dark for glass (suppliers photograph glass on black).
+  const [chosen, setChosen] = useState<Backdrop | null>(() => (typeof window !== "undefined" ? storedBackdrop() : null));
+  const backdrop: Backdrop = chosen ?? (glassy ? "studio" : "room");
+  const pickBackdrop = (b: Backdrop) => {
+    setChosen(b);
+    try {
+      window.localStorage.setItem(BACKDROP_KEY, b);
+    } catch {
+      /* a private window: the choice lasts this session */
+    }
+  };
+  const scene = useMemo(() => (built && backdrop === "studio" ? withStudioFloor(built) : built), [built, backdrop]);
   const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
   const viewpoints = useMemo(() => (focus ? [focus] : []), [focus]);
   // The designer orbited away: the camera is theirs until the subject is another.
@@ -134,7 +161,7 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64 }: 
       {scene ? (
         <PaneViewer
           scene={scene}
-          settings={ITEM_SCENE_SETTINGS}
+          settings={backdrop === "studio" ? ITEM_STUDIO_SETTINGS : ITEM_SCENE_SETTINGS}
           mode="author"
           author
           device={device}
@@ -156,6 +183,22 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64 }: 
       )}
       <div className="absolute top-2 end-2 rounded-pill bg-surface/90 p-0.5 shadow-lifted">
         <CloseButton label="סגירת התלת-ממד" onClick={onClose} tabIndex={open ? 0 : -1} />
+      </div>
+      {/* The backdrop: the room's daylight, or a dark photo studio where clear glass shows. */}
+      <div className="absolute top-2 start-7 flex rounded-pill bg-surface/90 p-0.5 text-[11px] font-semibold shadow-lifted" role="radiogroup" aria-label="רקע">
+        {(["room", "studio"] as const).map((b) => (
+          <button
+            key={b}
+            type="button"
+            role="radio"
+            aria-checked={backdrop === b}
+            tabIndex={open ? 0 : -1}
+            onClick={() => pickBackdrop(b)}
+            className={"rounded-pill px-2 py-0.5 " + (backdrop === b ? "bg-accent-wash text-accent-deep" : "text-muted hover:text-ink")}
+          >
+            {b === "room" ? "חדר" : "סטודיו כהה"}
+          </button>
+        ))}
       </div>
       <button
         type="button"

@@ -38,7 +38,7 @@ import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
 import { elevationOf, RUG_MM, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairRequest, itemBody, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselRimShare } from "./items";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
@@ -151,7 +151,7 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const at = roomTransform(p, z);
     // Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
     for (const c of layout.chairs) {
-      out.instance(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, tone, transform(vec3(c.x, c.y, 0), 0), { type: "chair", id: p.id }), at);
+      out.instance(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(c.x, c.y, 0), 0), { type: "chair", id: p.id }), at);
     }
     return;
   }

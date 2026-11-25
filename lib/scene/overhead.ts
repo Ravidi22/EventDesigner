@@ -39,6 +39,7 @@ import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMate
 import type { Material } from "@/lib/catalog/material";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, vec3 } from "./types";
 import { frondSpan } from "./organic";
+import { cageParts, rod, wireOf } from "./cage";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
 
 // ── the constants ───────────────────────────────────────────────────────────────────────────────
@@ -213,6 +214,14 @@ function smoothProfile(pts: { r: number; z: number }[], steps = 5): { r: number;
   // Never fold back on itself in height.
   return out.filter((q, i) => i === 0 || q.z > out[i - 1].z);
 }
+/** A glass's profile with the points closing it at the bottom left off: an opaque shade is open
+ *  underneath (bottom to top, fractions of the radius — the first point kept is the lowest whose
+ *  radius is a real rim). */
+export function openBelow(pts: readonly { r: number; z: number }[]): { r: number; z: number }[] {
+  const from = pts.findIndex((p) => p.r >= 0.2);
+  return from <= 0 ? [...pts] : pts.slice(from);
+}
+
 /** A pendant's cap, socket, cord and canopy in its metal (white is enamel, not metal). */
 const fittingMaterial = (f: PendantFitting): MaterialRef => (f === "white" ? { colour: FITTING_COLOUR.white, kind: "gloss" } : metalMaterial(FITTING_COLOUR[f]));
 /** An Edison bulb (an ST64 teardrop), bottom to top as fractions of its radius and height; its glass,
@@ -233,19 +242,7 @@ const CORD_R_MM = 2.5;
 /** A round bar from `a` to `c` (body frame): a cylinder standing on `a`, turned toward `c` on the
  *  plan and leaned to reach it (types.ts tiltDeg: the top toward its own +y after rotDeg — the
  *  sputnik's rods use the same turn). */
-function rod(a: Vec3, c: Vec3, r: number, material: MaterialRef, segments = 6): Part {
-  const dx = c.x - a.x;
-  const dy = c.y - a.y;
-  const dz = c.z - a.z;
-  const len = Math.max(1, Math.hypot(dx, dy, dz));
-  const across = Math.hypot(dx, dy);
-  const p: Part = { shape: "cylinder", rTop: r, rBottom: r, h: len, at: a, segments, material };
-  if (across > 1e-6) {
-    p.rotDeg = deg(Math.atan2(dy, dx)) - 90;
-    p.tiltDeg = deg(Math.atan2(across, dz));
-  } else if (dz < 0) p.tiltDeg = 180;
-  return p;
-}
+// `rod` is ./cage.ts's — one leaned bar for a chandelier's arms and a cage's ribs alike.
 
 /** A turned profile (bottom to top, body frame) standing at `at`. */
 const lathe = (profile: { r: number; z: number }[], at: Vec3, material?: MaterialRef, segments = 16): Part => (material ? { shape: "lathe", profile, at, segments, material } : { shape: "lathe", profile, at, segments });
@@ -327,11 +324,40 @@ function columnProfile(r: number, z0: number, z1: number, tierZs: number[], h: n
  *    rings     — floating rings, each leaned its own way, an LED strip in it and an amber globe
  *                inside, hung by cables from the crown. */
 function chandelierBody(ctx: ItemContext): ItemBuild {
+  const b = chandelierPicture(ctx);
+  // Its crystal in the colour or material its `crystal` piece says (amber crystal, smoked glass):
+  // every cut-glass part of the picture re-dressed.
+  const c = ctx.pieces?.crystal;
+  if (!c) return b;
+  const crystal = c.material ? materialRefOf(c.material, c.colour) : crystalMaterial(c.colour);
+  return { ...b, parts: b.parts.map((p) => (p.material === CRYSTAL ? { ...p, material: crystal } : p)) };
+}
+
+/** A pendant's shade in what its `shade` piece says it is made of (the supplier gaps round 1): glass
+ *  of any kind is glass in that finish; anything else — linen, straw, metal, ceramic — is an opaque
+ *  shade seen from inside too. Undefined = the glass its shade's name says (pendantGlass). */
+function pendantShadeOf(ctx: ItemContext, colour: string): MaterialRef | undefined {
+  const sp = ctx.pieces?.shade;
+  if (!sp?.material && !sp?.colour) return undefined;
+  if (!sp.material) return pendantGlass(ctx.resolved?.variant?.name ?? "", sp.colour ?? colour);
+  return { ...materialRefOf(sp.material, sp.colour ?? colour), twoSided: true };
+}
+
+/** Is a shade of this material see-through — glass to be closed round its bulb — or an opaque
+ *  shade, open underneath for its light? */
+const seeThrough = (m: MaterialRef): boolean => m.kind === "glass" || m.kind === "crystal";
+
+function chandelierPicture(ctx: ItemContext): ItemBuild {
   const R = Math.max(50, Math.min(ctx.widthMm, ctx.depthMm) / 2); // item-symbol.tsx:924
   const h = ctx.heightMm > 0 ? ctx.heightMm : CHANDELIER_H_MM;
   const built = chandelierOf(ctx.drawStyle, ctx.chandelier);
   const tiers = chandelierTiers(built, ctx.count);
-  const frame = frameMaterial(ctx.tone, ctx.material);
+  // Its pieces (lib/catalog/pieces.ts): the frame in its own colour and material, the arms in
+  // theirs (Maria Theresa's glass arms) — each, unsaid, what the recipe always built.
+  const fp = ctx.pieces?.frame;
+  const frame = fp ? frameMaterial(fp.colour ?? ctx.tone, fp.material ?? ctx.material) : frameMaterial(ctx.tone, ctx.material);
+  const ap = ctx.pieces?.arms;
+  const armsM = ap ? frameMaterial(ap.colour ?? fp?.colour ?? ctx.tone, ap.material ?? fp?.material ?? ctx.material) : frame;
   const b = make(frame);
   const bulbM = emissiveMaterial(ENVELOPE.bulb);
   const light = (p: Point, z: number, r: number) => {
@@ -353,7 +379,7 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
   const candle = (p: Point, z: number) => {
     const cr = clamp(R * 0.02, 8, 14);
     const ch = clamp(h * 0.085, 40, 120);
-    b.parts.push(cyl(cr * 2.6, Math.max(4, cr * 0.4), vec3(p.x, p.y, z), frame, 12));
+    b.parts.push(cyl(cr * 2.6, Math.max(4, cr * 0.4), vec3(p.x, p.y, z), armsM, 12));
     b.parts.push(cyl(cr, ch, vec3(p.x, p.y, z + cr * 0.4), { colour: CANDLE_SLEEVE, kind: "matte" }, 10));
     const fz = z + cr * 0.4 + ch + cr * 0.9;
     b.parts.push(sphere(cr * 0.9, vec3(p.x, p.y, fz), bulbM, 8));
@@ -387,7 +413,7 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
         const len = R * (0.6 + 0.36 * (((i * 7) % 5) / 4));
         const bearing = i * 137.508;
         const elev = ((i % 3) - 1) * 30;
-        b.parts.push({ shape: "cylinder", rTop: ARM_MM / 2, rBottom: ARM_MM / 2, h: len, at: vec3(0, 0, core), rotDeg: bearing - 90, tiltDeg: 90 - elev, segments: 6, material: frame });
+        b.parts.push({ shape: "cylinder", rTop: ARM_MM / 2, rBottom: ARM_MM / 2, h: len, at: vec3(0, 0, core), rotDeg: bearing - 90, tiltDeg: 90 - elev, segments: 6, material: armsM });
         light(polar(len * Math.cos(rad(elev)), bearing), core + len * Math.sin(rad(elev)), R * 0.05);
       }
       b.parts.push(cyl(CHAIN_R_MM, h - core, vec3(0, 0, core), frame, 8));
@@ -402,7 +428,11 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
       // round its lit filament, and its own cord up to the canopy — at the ceiling when there is one.
       const n = Math.max(1, Math.round(ctx.count) || 8);
       const fit = fittingMaterial(built.fitting);
-      const shape = built.profile ?? PENDANT_GLASS.globe;
+      const ownShade = pendantShadeOf(ctx, ctx.tone);
+      // An opaque shade (straw, linen, metal) is open underneath — its light comes out of it — so
+      // the profile's closing points at the bottom are left off.
+      const glassShape = built.profile ?? PENDANT_GLASS.globe;
+      const shape = ownShade && !seeThrough(ownShade) ? openBelow(glassShape) : glassShape;
       const palette = built.glassMix ? ctx.chandelier?.palette : undefined;
       const shades = palette?.length ? palette : [{ name: ctx.resolved?.variant?.name ?? "", swatch: ctx.tone }];
       const globes = built.equal ? equalGlobes(n) : packCircles(n);
@@ -418,7 +448,7 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
         const gh = Math.max(gr, Math.min(gr * 2, h - capH));
         const zb = Math.max(0, h - gh - capH) * globeRise(i, n);
         const shade = shades[i % shades.length];
-        b.parts.push(lathe(smoothProfile(revolveProfileMm(shape, gr, gh)), vec3(x, y, zb), pendantGlass(shade.name, shade.swatch), 40));
+        b.parts.push(lathe(smoothProfile(revolveProfileMm(shape, gr, gh)), vec3(x, y, zb), (palette?.length ? undefined : ownShade) ?? pendantGlass(shade.name, shade.swatch), 40));
         const capZ = zb + gh - capH * 0.35;
         b.parts.push(cyl(capR, capH, vec3(x, y, capZ), fit, 16));
         // The socket under the cap and the Edison bulb hanging from it: a clear teardrop round its
@@ -500,8 +530,9 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
       // drum of the row's cloth — its own light (emissive, in a darker cut of the tone so it reads
       // as the tone lit, never white), a metal rim top and bottom, its lamps inside — the rod down
       // the middle from the tail to the canopy plate, the chain.
-      const rim = metalMaterial(pale(ctx.tone) ? "#c9a24a" : ctx.tone);
-      const cloth: MaterialRef = { colour: darkerShade(ctx.tone, 0.45), kind: "emissive" };
+      const rim = fp ? frame : metalMaterial(pale(ctx.tone) ? "#c9a24a" : ctx.tone);
+      const sp = ctx.pieces?.shade;
+      const cloth: MaterialRef = { colour: darkerShade(sp?.colour ?? ctx.tone, 0.45), kind: "emissive" };
       for (const t of tiers) {
         const r = R * t.r;
         const z = h * t.z;
@@ -672,9 +703,9 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
           const at = (r: number, zz: number) => vec3(d.x * r, d.y * r, zz);
           if (arms) {
             const path = [at(hubR * 1.6, z - h * 0.02), at(ringR * 0.5, z - h * 0.075), at(ringR * 0.88, z - h * 0.06), at(ringR, z - h * 0.012)];
-            for (let i = 1; i < path.length; i++) b.parts.push(rod(path[i - 1], path[i], armR, frame));
+            for (let i = 1; i < path.length; i++) b.parts.push(rod(path[i - 1], path[i], armR, armsM));
           } else {
-            b.parts.push(rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, frame));
+            b.parts.push(rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, armsM));
           }
           candle(polar(ringR, a), z - h * 0.012);
         }
@@ -1433,5 +1464,19 @@ if (isMain(import.meta.url)) {
   assert(near(atS(0).z, 3500) && near(atS(1 / 4).z, 3500) && near(atS(1 / 8).z, 3500 - 300 - 45), "it hangs from its height where gathered and sags in every scallop");
   const edge = strips[0].rows[0];
   assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((edge.length - 1) / 8)].y), 600), "…gathered to 70% of its width, full width mid-scallop");
+
+  // The supplier gaps round 1 — pieces: a straw pendant is open underneath, a Maria Theresa's arms are
+  // glass, amber crystal is amber.
+  {
+    const straw = overheadKindBody("chandelier", ctxOf(400, 400, { count: 1, drawStyle: "pendants", pieces: { shade: { material: "rattan", colour: "#c9a66b" } } }));
+    const shell = straw.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.material?.colour === "#c9a66b");
+    assert(!!shell && shell.material?.kind === "fabric" && shell.material.twoSided === true && shell.profile[0].r > 30, "a straw pendant: an opaque woven shade, seen from inside, open underneath");
+    const glassy = overheadKindBody("chandelier", ctxOf(400, 400, { count: 1, drawStyle: "pendants" }));
+    assert(glassy.parts.some((p) => p.shape === "lathe" && p.material?.kind === "glass"), "…and with no pieces, glass as before");
+    const mt = overheadKindBody("chandelier", ctxOf(900, 800, { count: 8, drawStyle: "arms", tone: "#c9a24a", pieces: { arms: { material: "glass-clear" }, crystal: { colour: "#d9a650" } } }));
+    assert(mt.parts.some((p) => p.material?.kind === "glass") && mt.parts.some((p) => p.material?.kind === "metal"), "Maria Theresa: glass arms on a gold frame");
+    assert(!mt.parts.some((p) => p.material === CRYSTAL) && mt.parts.some((p) => p.material?.kind === "crystal" && p.material.colour === "#d9a650"), "…every crystal re-dressed amber");
+    assert(openBelow([{ r: 0, z: 0 }, { r: 0.6, z: 0.05 }, { r: 1, z: 0.5 }, { r: 0.2, z: 1 }])[0].r === 0.6, "a shade's profile is opened at its lowest real rim");
+  }
   console.log("scene overhead ok");
 }

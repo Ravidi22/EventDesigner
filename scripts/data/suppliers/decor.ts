@@ -9,6 +9,7 @@
 // them; the candlesticks have none on the site and are marked estimated.
 import type { AppearanceDef, MaterialName, PartDef, ProductDef, ShadeDef, SupplierDef } from "./types";
 import type { RevolvePoint } from "@/lib/catalog/types";
+import type { GlassSpec } from "@/lib/catalog/glass";
 import source from "./decor-source.json";
 
 const SRC = source as Record<string, { name: string; url: string; text: string; photos: string[] }>;
@@ -395,6 +396,54 @@ function trayOnFoot(sku: string, w: number, d: number, h: number): ProductDef {
 }
 
 export const DECOR_SOURCE_SKUS = Object.keys(SRC);
+
+/** What is pressed into each piece's glass and how its lip is cut (lib/catalog/glass.ts — the supplier
+ *  gaps round 2), read off what its photograph shows (the spec's first line): diamonds, hobnail
+ *  bumps, ribs, lobes, a scalloped or wavy lip, a gold rim, lustre. A hurricane's "ribbed" is a SHADE
+ *  of a smooth row — a relief per shade is not built, so those keep their gap. */
+export function glassOf(p: ProductDef): GlassSpec | undefined {
+  const look = p.spec.split(" · ")[0];
+  const g: GlassSpec = {};
+  const perShade = p.shades.some((x) => x.key === "ribbed");
+  // A rectangular tray is no turned body: its relief and lip are not built (glass-rect-pedestal).
+  if (p.appearance?.shape === "rect") return undefined;
+  if (!perShade) {
+    if (/יהלומ|DIAMOND|חריטת קריסטל|חרוט קריסטל/.test(look)) g.relief = "cut";
+    else if (/hobnail|נקודות/.test(look)) g.relief = "hobnail";
+    else if (/בטן עלים|עלי כותרת/.test(look)) g.relief = "fluted";
+    else if (/תבליט גלים/.test(look)) g.relief = "swirl";
+    else if (/פסים רדיאליים/.test(look)) g.relief = "ribbed";
+    else if (/פסים|מחורץ|מחורצת|בתבליט/.test(look)) g.relief = "ribbed";
+    else if (/מרקו פולו/.test(p.name)) g.relief = "ribbed";
+    // The rest of the crystal-look line ("דמוי קריסטל") is cut glass.
+    else if (/דמוי קריסטל/.test(p.name) && p.gaps?.includes("glass-relief")) g.relief = "cut";
+    if (g.relief === "ribbed" && /עדינים/.test(look)) g.count = 40;
+  }
+  if (/שפה משוננת|שפת כתר/.test(look)) g.rim = "scalloped";
+  else if (/שפה גלית/.test(look)) g.rim = "wavy";
+  else if (p.gaps?.includes("glass-rim")) g.rim = "scalloped";
+  if (/שפת זהב/.test(look)) g.rimBand = "#c9a24a";
+  if (!perShade && p.gaps?.includes("glass-tint-lustre")) g.lustre = true;
+  return Object.keys(g).length ? g : undefined;
+}
+
+/** Gaps the supplier gaps round 2 closed: the pane shows glass on black; relief, lip, gold rim and
+ *  lustre are built where the row now says them. */
+function closedGlass(p: ProductDef, g: GlassSpec | undefined): string[] {
+  const out = ["glass-pane-contrast"];
+  if (g?.relief) out.push("glass-relief");
+  if (g?.rim) out.push("glass-rim");
+  if (g?.rimBand) out.push("glass-gold-rim");
+  if (g?.lustre) out.push("glass-tint-lustre");
+  return out;
+}
+
+for (const p of products) {
+  const g = glassOf(p);
+  if (g) p.appearance = { ...(p.appearance ?? { shape: "circle", content: "none" }), glass: g as AppearanceDef["glass"] };
+  const closed = closedGlass(p, g);
+  p.gaps = (p.gaps ?? []).filter((x) => !closed.includes(x));
+}
 
 export const DECOR: SupplierDef = {
   key: "decor",
