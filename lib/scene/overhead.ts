@@ -24,7 +24,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, type CrystalBead, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, type CrystalBead, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrands, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
 import type { PendantFitting } from "@/lib/catalog/types";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { darkerShade } from "@/lib/catalog/border";
@@ -448,7 +448,11 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const gr = Math.max(40, (n === 1 ? 0.98 : g.r * 0.94) * R);
         const capH = clamp(gr * 0.3, 30, 70);
         const capR = clamp(gr * 0.24, 16, 45);
-        const gh = Math.max(gr, Math.min(gr * 2, h - capH));
+        // A glass globe hangs on its drop, at most twice its radius tall; ONE opaque shade (cloth, straw,
+        // metal) is the piece — the row's height is the shade's (the supplier audit of 2026-11-25: a
+        // 2.6 m fabric cylinder hung 1.2 m tall at the end of a cord).
+        const fills = n === 1 && !!ownShade && !seeThrough(ownShade) && !open && !built.cloud;
+        const gh = fills ? Math.max(gr, h - capH) : Math.max(gr, Math.min(gr * 2, h - capH));
         // A CLOUD spreads every globe over the whole drop, each at its own (ChandelierSpec.drops).
         const zb = Math.max(0, h - gh - capH) * globeRise(i, n, built.cloud);
         const shade = shades[i % shades.length];
@@ -461,10 +465,15 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const sides = L?.sides;
         const polyR = sides ? 1 / Math.cos(Math.PI / sides) : 1;
         const each = gh / stack;
+        // A totem of ROUND shades (globes, eggs, drops — closed top and bottom) is a column of smaller
+        // balls, each as round as the one shade was; an open shade (a drum, a cone, a bell) keeps its
+        // width tier on tier (the supplier audit of 2026-11-25: three globes were three flat discs).
+        const roundShade = glassShape[0].r < 0.35 && glassShape[glassShape.length - 1].r < 0.45;
+        const sr = stack > 1 && roundShade ? Math.min(gr, (each * 0.94) / 2) : gr;
         for (let k = 0; k < stack; k++) {
           const z0 = zb + k * each;
-          const pts = smoothProfile(revolveProfileMm(shape, gr * polyR, stack > 1 ? each * 0.94 : gh), sides ? 1 : 5);
-          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(gr / 18), 8, 16), wireOf(gr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined } : fit));
+          const pts = smoothProfile(revolveProfileMm(shape, sr * polyR, stack > 1 ? each * 0.94 : gh), sides ? 1 : 5);
+          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined } : fit));
           else {
             const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
@@ -515,6 +524,34 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       return b;
     }
     case "linear": {
+      // STRANDS on a linear piece (the supplier audit of 2026-11-25 — a box of amber bead curtains,
+      // a frame hung with chrome chains, crystal prisms round a rectangle): a rectangular frame at
+      // the top, a curtain of strands all round its edge down to 0.12 h, a bead at every foot,
+      // lamps inside, cables near the corners. The strands are cut crystal unless the row's
+      // crystal piece says chains, beads or amber (chandelierBody re-dresses them).
+      if (built.crystals === "strands") {
+        const hw = Math.max(40, ctx.widthMm / 2), hd = Math.max(40, ctx.depthMm / 2);
+        const topZ = h * 0.92, footZ = h * 0.12;
+        const bar = clamp(Math.min(hw, hd) * 0.06, 8, 25);
+        b.parts.push(box(hw * 2, bar, bar, vec3(0, -hd, topZ), frame), box(hw * 2, bar, bar, vec3(0, hd, topZ), frame));
+        b.parts.push(box(bar, hd * 2, bar, vec3(-hw, 0, topZ), frame), box(bar, hd * 2, bar, vec3(hw, 0, topZ), frame));
+        const strandsAt = rectStrands(ctx.widthMm, ctx.depthMm);
+        const strandR = clamp((4 * (hw + hd)) / strandsAt.length * 0.14, 3, 7);
+        strandsAt.forEach((p, i) => {
+          // a little longer and shorter by turns, as hand-hung strands are
+          const foot = footZ + (i % 3) * h * 0.025;
+          b.parts.push(cyl(strandR, Math.max(1, topZ - foot), vec3(p.x, p.y, foot), CRYSTAL, 6));
+          b.parts.push(sphere(strandR * 1.6, vec3(p.x, p.y, foot), CRYSTAL, 6));
+        });
+        const m = Math.max(1, Math.min(6, Math.round(Math.max(hw, hd) / 300)));
+        for (let i = 0; i < m; i++) {
+          const along = m === 1 ? 0 : -Math.max(hw, hd) * 0.6 + (i * Math.max(hw, hd) * 1.2) / (m - 1);
+          light(hw >= hd ? { x: along, y: 0 } : { x: 0, y: along }, h * 0.55, clamp(Math.min(hw, hd) * 0.12, 12, LAMP_MAX_R_MM));
+        }
+        for (const [sx, sy] of [[-1, -1], [1, 1]] as const) b.parts.push(cyl(CABLE_R_MM, Math.max(1, h - topZ), vec3(sx * hw * 0.8, sy * hd * 0.8, topZ), frame, 6));
+        b.parts.push(...chainParts(h, ctx.chainMm, Math.min(hw, hd) * 0.8, frame));
+        return b;
+      }
       // A bar along the long side at 0.7 h, its lamps hung under it in a row, cables near each end,
       // crystal drops under the bar between the lamps when asked.
       const L = Math.max(ctx.widthMm, ctx.depthMm);
@@ -578,10 +615,20 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       const rim = fp ? frame : metalMaterial(pale(ctx.tone) ? "#c9a24a" : ctx.tone);
       const sp = ctx.pieces?.shade;
       const cloth: MaterialRef = { colour: darkerShade(sp?.colour ?? ctx.tone, 0.45), kind: "emissive" };
+      // A box or a hexagon of cloth (MapAppearance.lamp.sides — the supplier audit of 2026-11-25: a
+      // cube of linen boxes, hexagonal lanterns): every tier that many flat faces, its FACES at the
+      // tier's radius; round, the drum it always was.
+      const sides = ctx.lamp?.sides;
       for (const t of tiers) {
         const r = R * t.r;
         const z = h * t.z;
         const hh = h * (t.h ?? 0.2);
+        if (sides) {
+          const pr = r / Math.cos(Math.PI / sides);
+          b.parts.push({ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: pr, z: 0 }, { r: pr, z: hh }, { r: 0, z: hh }], at: vec3(0, 0, z), segments: sides, phiStartDeg: 180 / sides, faceted: true, material: cloth });
+          for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3));
+          continue;
+        }
         b.parts.push(cyl(r, hh, vec3(0, 0, z), cloth, 40));
         const tube = Math.max(4, R * 0.012);
         b.parts.push(torus(r, tube, vec3(0, 0, z), rim), torus(r, tube, vec3(0, 0, z + hh), rim));
@@ -1341,6 +1388,15 @@ if (isMain(import.meta.url)) {
   const bar = linear.parts.find((p): p is Extract<Part, { shape: "box" }> => p.shape === "box" && p.w > 2000);
   assert(!!bar && near(bar.at.z, 420) && !bar.rotDeg && linear.emitters.length === 5, "a linear piece: a bar along its length at 0.7 h, five lamps under it");
   assert(!!overheadKindBody("chandelier", ctxOf(600, 600, { count: 5, drawStyle: "linear" })).parts.find((p) => p.shape === "box" && p.rotDeg === 90) === false, "…a square one lies along x");
+  // The supplier audit of 2026-11-25: a rectangle hung with strands; square drums; a totem of globes.
+  const strandBox = overheadKindBody("chandelier", { ...ctxOf(1500, 600, { count: 1, drawStyle: "linear" }), footprint: { kind: "rect", widthMm: 1500, depthMm: 500 }, widthMm: 1500, depthMm: 500, chandelier: { crystals: "strands" } });
+  const strands = strandBox.parts.filter((p) => p.shape === "cylinder" && p.material === CRYSTAL);
+  assert(strands.length >= 60 && strands.every((p) => Math.abs(Math.abs(p.at.x) - 750) < 1 || Math.abs(Math.abs(p.at.y) - 250) < 1), "strands on a linear piece: a curtain all round the rectangle's edge");
+  const boxes = overheadKindBody("chandelier", { ...ctxOf(1000, 1200, { drawStyle: "drums" }), chandelier: { tiers: 2 }, lamp: { sides: 4 } });
+  assert(boxes.parts.filter((p) => p.shape === "lathe" && p.faceted && p.segments === 4).length === 2, "drums with four sides: two boxes of cloth");
+  const totem = overheadKindBody("chandelier", { ...ctxOf(400, 1200, { count: 1, drawStyle: "pendants" }), lamp: { stack: 3 } });
+  const totemBalls = globesOf(totem);
+  assert(totemBalls.length === 3 && totemBalls.every((g) => Math.max(...g.profile.map((q) => q.r)) * 2 < (Math.max(...g.profile.map((q) => q.z)) - Math.min(...g.profile.map((q) => q.z))) * 1.4), "a totem of three globes: three balls, never three flat discs");
   const floral = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 5, drawStyle: "floral" }));
   assert(floral.parts.filter((p) => p.shape === "blob").length === 18 && floral.parts.filter((p) => p.shape === "bloom").length === 25 && floral.emitters.length === 5, "a floral hoop: eighteen clumps, twenty-five blooms, five lights");
 

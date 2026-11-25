@@ -32,7 +32,7 @@ import { pergolaFromStyle } from "@/lib/venues/pergola";
 import { pleatsAlongD } from "./curtain-cloth";
 import { CeilingDrapeSymbol, SailSymbol } from "./ceiling-cloth";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
-import { CASCADE, EMPIRE, FITTING_COLOUR, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, ringGlobe, type ChandelierDraw, type CrystalBead } from "@/lib/catalog/chandelier";
+import { CASCADE, EMPIRE, FITTING_COLOUR, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, rectStrands, ringGlobe, type ChandelierDraw, type CrystalBead } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_COLOUR, chuppahLayout, chuppahOf, cloudFlowers, cloudPieces, type ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import { fireLayout, type FireSpec } from "@/lib/catalog/fire";
@@ -1761,6 +1761,18 @@ function chandelier(w: number, h: number, n: number, c: Colours, line: Line, sty
       );
     }
     case "linear":
+      // STRANDS (the supplier audit of 2026-11-25): a rectangle hung all round with strands — its
+      // frame, a dot per strand where the room hangs it (rectStrands), its lamps inside.
+      if (built.crystals === "strands")
+        return (
+          <>
+            <rect x={-w / 2} y={-h / 2} width={w} height={h} fill="none" {...metal} />
+            {rectStrands(w, h).map((p, i) => (
+              <circle key={`s${i}`} cx={p.x} cy={p.y} r={Math.max(6, Math.min(w, h) * 0.02)} fill={c.print ? "none" : "#ffffff"} fillOpacity={0.75} {...line} stroke={stroke} strokeOpacity={0.8} />
+            ))}
+            {glow("c", 0, 0, Math.min(w, h) * 0.12)}
+          </>
+        );
       // A long bar with its lamps in a row under it, hung by a cable near each end.
       return along(w, h, (L, D) => {
         const m = Math.max(2, count);

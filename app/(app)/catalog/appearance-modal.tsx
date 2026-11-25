@@ -3055,9 +3055,9 @@ export function AppearanceModal({
         </FoldRow>
       )}
       {/* A lamp's construction (lib/catalog/lamp.ts): sides, fringe, trim, pleats, heads, wall, totem. */}
-      {(previewSymbol === "lamp" || (previewSymbol === "chandelier" && drawStyleOf(preview) === "pendants")) && draft.appearance?.symbol !== false && (
+      {(previewSymbol === "lamp" || (previewSymbol === "chandelier" && (drawStyleOf(preview) === "pendants" || drawStyleOf(preview) === "drums"))) && draft.appearance?.symbol !== false && (
         <FoldRow {...g("lamp")} icon={Sparkles} title={previewSymbol === "lamp" ? "מנורה" : "האהיל"} summary={lampSummary(draft.appearance)}>
-          <LampFields appearance={draft.appearance} onChange={setAppearance} pendant={previewSymbol !== "lamp"} />
+          <LampFields appearance={draft.appearance} onChange={setAppearance} pendant={previewSymbol !== "lamp"} sidesOnly={previewSymbol === "chandelier" && drawStyleOf(preview) === "drums"} />
         </FoldRow>
       )}
       {/* A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts). */}

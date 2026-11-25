@@ -68,8 +68,9 @@ function profileOf(c: Classified): RevolvePoint[] | undefined {
 const COLOURS: [RegExp, string][] = [
   [/שמנת|קרם/, "#EDE3CF"],
   [/שחור/, "#1F1F1F"],
-  [/לבנ|לבן/, "#F4F2EE"],
-  [/רוז/, "#C99A86"],
+  // never inside "מלבנית" (a rectangle) — the audit of 2026-11-25
+  [/(?<!מ)לבנ|(?<!מ)לבן/, "#F4F2EE"],
+  [/(?<!ח)רוז/, "#C99A86"],
   [/זהב|פליז/, "#C9A24A"],
   [/כסוף|כסף|ניקל|כרום|פלדה/, "#C0C4C8"],
   [/ברונז/, "#8C6A3F"],
@@ -80,9 +81,20 @@ const COLOURS: [RegExp, string][] = [
   [/ירוק/, "#5E7F4E"],
   [/אדום/, "#A3182A"],
   [/ורוד/, "#E8A0B0"],
-  [/חום|ענבר/, "#6B4A2E"],
-  [/בז/, "#DCCFBD"],
+  [/ענבר/, "#D9A650"],
+  [/חום/, "#6B4A2E"],
+  [/בז(?![א-ת])|בז׳|בז'/, "#DCCFBD"],
   [/עץ טבעי|טבעי/, "#B98C5E"],
+  // Added by the audit of 2026-11-25 (a lime-yellow amphora base came out in the shade's black).
+  [/צהוב|(?<![א-ת])ליים/, "#D9C640"],
+  [/כתום|טרקוטה/, "#C8642E"],
+  [/סגול/, "#6B4A8A"],
+  [/חרדל/, "#C9A23A"],
+  [/מוקה|קפה/, "#7A5A44"],
+  [/תכלת/, "#9CC3DD"],
+  [/בורדו/, "#6E1A2A"],
+  [/זית/, "#7A7A3A"],
+  [/טאופ|אפור-חום/, "#8B7D6B"],
 ];
 
 /** The colour a description names first in `text` (the words after "פרנזים", after "קנט"). */
@@ -99,17 +111,31 @@ const NUMBER_WORD: Record<string, number> = { שני: 2, שתי: 2, שלוש: 3,
  *  or an arc, a totem, a bare bulb. Only for what builds it: a lamp, and a pendant's shade. */
 export function lampSpecOfLook(c: { name: string; look: string; category: string; style: string | null }, gaps: string[]): Record<string, unknown> | undefined {
   const lamp = c.category === "lamps";
-  if (!lamp && !(c.category === "chandeliers" && c.style === "pendants")) return undefined;
+  const drums = c.category === "chandeliers" && c.style === "drums";
+  if (!lamp && !drums && !(c.category === "chandeliers" && c.style === "pendants")) return undefined;
   const t = `${c.name} ${c.look}`;
   const out: Record<string, unknown> = {};
-  if (gaps.includes("light-square") || gaps.includes("light-wall")) {
-    if (/משושה/.test(t)) out.sides = 6;
-    else if (/מתומן/.test(t)) out.sides = 8;
-    else if (/מרובע|קופסה|קובי|תיבת|מלבנ/.test(t)) out.sides = 4;
+  if (gaps.includes("light-square") || gaps.includes("light-wall") || drums) {
+    // The SHADE's shape — never the base's (the audit of 2026-11-25: "פלטה מרובעת", "בסיס משושה",
+    // "בלוק מלבני", "עמוד אורן מרובע" made two dozen round shades square). The first word wins.
+    // When the description names the shade ("אהיל …"), its shape is in that phrase alone.
+    const shadeText = /אהיל[^,;:]*/.exec(t)?.[0] ?? t.replace(/(?:פלט[הת]|בסיס|בלוק|לוח|עמוד|רגל|אבנים|מסגרת)(?:\s+[^\s,;:]+){0,3}/g, " ");
+    const word = /משושה|משושת|מתומ[נן]|מרובע|קופסה|קובי|תיבת|תיבה|מלבנ/.exec(shadeText)?.[0];
+    if (word === "משושה" || word === "משושת") out.sides = 6;
+    else if (word === "מתומן" || word === "מתומנ") out.sides = 8;
+    else if (word) out.sides = 4;
   }
+  if (drums) return Object.keys(out).length ? out : undefined;
   if (/פליסה|קפלים|קפלי |בקפלי/.test(t)) out.pleats = true;
-  const fringe = /פרנז[^ ]*\s*([^,;:]{0,30})/.exec(t);
-  if (fringe) out.fringe = { lengthMm: 60, ...(colourIn(fringe[1]) ? { colour: colourIn(fringe[1]) } : {}) };
+  // A fringe in the colour its description gives (the look first: the name says only "פרנזים"), as
+  // long as it says — a short fringe in the shade's own colour vanished in the room.
+  const fringe = /פרנז[^ ]*\s*([^,;:]{0,30})/.exec(c.look) ?? /פרנז[^ ]*\s*([^,;:]{0,30})/.exec(t);
+  if (fringe) {
+    const lengthMm = /ארוך מאוד|ארוכים מאוד|וילון פרנזים|ארוך מהכיפה/.test(c.look) ? 300 : /ארוכ/.test(c.look) ? 150 : 100;
+    // "פרנזים של חרוזים" is not a colour ("רוז" lives in "חרוזים"); a bead fringe hangs clear.
+    const fringeWords = fringe[1].replace(/חרוז[^ ]*/g, " ");
+    out.fringe = { lengthMm, ...(colourIn(fringeWords) ? { colour: colourIn(fringeWords) } : /חרוז/.test(fringe[1]) ? { colour: "#EEF3F6" } : {}) };
+  }
   const trim = /(?:קנט|פייפינג|פס)\s*([^,;:]{0,20})/.exec(t);
   if (trim && gaps.includes("light-shade-trim") && colourIn(trim[1])) out.trim = colourIn(trim[1]);
   if (lamp && /^מנורת קיר/.test(c.name)) out.mount = "wall";
@@ -137,7 +163,9 @@ export function lampBaseOf(look: string): { material?: MaterialName; colour?: st
   if (!m) return undefined;
   const seg = m[0];
   const MATERIAL: [RegExp, MaterialName][] = [
-    [/קרמיק|חרס|פורצלן/, "ceramic"],
+    // a glazed or a vessel-shaped base is ceramic (the audit of 2026-11-25: brown, blue and cream
+    // glazed jars came out as tinted metal — silver in the room)
+    [/קרמיק|קרמית|קרמי|חרס|פורצלן|זיגוג|מזוגג/, "ceramic"],
     [/שיש/, "marble"],
     [/קריסטל/, "crystal"],
     [/בטון/, "concrete"],
@@ -154,7 +182,8 @@ export function lampBaseOf(look: string): { material?: MaterialName; colour?: st
       .map(([re, v]) => ({ v, at: seg.search(re) }))
       .filter((x) => x.at >= 0)
       .sort((a, b) => a.at - b.at)[0]?.v;
-  const material = first(MATERIAL) ?? (/מחורט|צבוע/.test(seg) ? "ceramic" : undefined);
+  // No material named: a VESSEL-shaped base (a jar, an amphora, a bottle, a gourd) is glazed ceramic.
+  const material = first(MATERIAL) ?? (/מחורט|צבוע|כד |כד$|אגרטל|אמפורה|בקבוק|דלעת|ג'ינג'ר/.test(seg) ? "ceramic" : undefined);
   const colour = first(COLOUR);
   if (!material && !colour) return undefined;
   return { ...(material ? { material } : {}), ...(colour ? { colour } : {}) };
@@ -169,7 +198,71 @@ function tagsOf(c: Classified): string[] {
   return [...t];
 }
 
-function productOf(c: Classified): ProductDef {
+/** THE AUDIT OF 2026-11-25 (the user: "make sure the 3D matches the product"): every row's photograph
+ *  beside the room it builds. What the classification got wrong, by product. */
+const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown> }> = {
+  // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
+  // was a solid block 3 × 3 × 2.6 m the camera stood inside.
+  41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100 } },
+  // A tree of warm-white LEDs — a blossom tree in its warm white; as "אחר" a brown block 3.5 m high.
+  15703: { category: "trees", style: "blossom", layer: "floor" },
+  // A silver ball studded with crystal, a candle in it — a turned ball with its candle, never the
+  // house-shaped lantern.
+  15713: { style: "ring", material: "metal", profile: [[0.4, 0], [0.82, 0.1], [1, 0.42], [0.88, 0.76], [0.52, 1]] },
+  15715: { style: "ring", material: "metal", profile: [[0.4, 0], [0.82, 0.1], [1, 0.42], [0.88, 0.76], [0.52, 1]] },
+  // An OPEN hexagonal lantern of iron strips, its globe bulb seen inside: an open hexagonal cage.
+  34917: { newGaps: ["light-lantern", "light-wire-frame", "light-square"] },
+  // Rings hung all round with tubes or tassels — a hoop with strands, the strands in what they are.
+  34973: { chandelier: { crystals: "strands" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
+  34974: { chandelier: { crystals: "strands" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
+  34928: { chandelier: { crystals: "strands", fitting: "brass" }, pieces: { crystal: { material: "metal", colour: "#C9A24A" } } },
+  15773: { chandelier: { tiers: 3, crystals: "strands", fitting: "chrome" }, pieces: { crystal: { material: "velvet", colour: "#B87333" } } },
+  // A black mast with an open-woven BAMBOO dome on top — the dome is straw, not the mast's black.
+  34976: { pieces: { shade: { material: "rattan", colour: "#C9A86A", open: true } } },
+  // A cognac LEATHER shade — opaque, never glass (it had no material, so its shade's name read as glass).
+  46340: { material: "velvet" },
+  // A brass hoop with strings of big wooden beads, a tassel at each end — a hoop with wooden strands.
+  46344: { style: "hoop", chandelier: { crystals: "strands", fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#B98C5E" } } },
+  // A lacquered baluster (black / white) under an OPAL glass globe — the row's colour is the stand's.
+  46390: { pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" } } },
+  46389: { pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" } } },
+  // "שנדליר עומד" — a crystal chandelier on a tall glass baluster, 13 arms each under a small dark-grey
+  // cloth shade, in Sami's floor-lighting department: a floor lamp of 13 shaded heads on a crystal
+  // stand, never a candlestick (the audit of 2026-11-25 — the user: "check the types").
+  46246: { category: "lamps", style: "empire", layer: "floor", arms: null, material: "crystal", lamp: { heads: 13 }, pieces: { shade: { material: "velvet", colour: "#4A4A4E" }, base: { material: "crystal" } } },
+  // A wall lamp whose glass dome is a mesh of crystal studs, and an open black box frame round a
+  // frosted cylinder: both open cages (the open frame IS what the eye sees); the box is square.
+  15695: { pieces: { shade: { material: "metal", colour: "#C0C4C8", open: true } } },
+  46164: { pieces: { shade: { material: "metal", colour: "#1F1F1F", open: true } }, lamp: { sides: 4 } },
+  // A cream cloth shade over a ball of ORANGE glass: the tinted glass is the base's, never the shade's.
+  45483: { pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "glass-tinted", colour: "#E8661E" } } },
+  // A white woven drum on a black tripod — the row's black is the tripod's.
+  15747: { pieces: { shade: { colour: "#F4F2EE" } } },
+  // A giant mirror ball standing on the floor: a ball turned from its own outline, never the round
+  // footprint extruded into a drum.
+  38082: { profile: [[0.04, 0], [0.5, 0.07], [0.87, 0.25], [1, 0.5], [0.87, 0.75], [0.5, 0.93], [0.04, 1]] },
+  // Rectangles hung all round with strands — chains, beads, prisms (overhead.ts "linear" + strands).
+  46186: { chandelier: { crystals: "strands" } },
+  34945: { chandelier: { tiers: 3, crystals: "strands", fitting: "black" } },
+  34950: { chandelier: { crystals: "strands", fitting: "brass" } },
+  // A 6 × 3 m ceiling frame hung with hundreds of bamboo tubes: the strands are bamboo.
+  34972: { chandelier: { crystals: "strands" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
+};
+
+/** Rows whose "wire frame" is the BASE (a tripod, a lattice stem) or whose shade is solid cloth or
+ *  wicker under straps — a shade, never an open cage (the audit of 2026-11-25). */
+const NOT_CAGED = new Set([15761, 41804, 38264, 15747, 15733, 15740, 46239, 46244, 15732, 16881, 34986, 45515, 15642]);
+
+/** A fabric shade's top as a share of its bottom, from the supplier's figures ("קוטר תחתון: 80 /
+ *  קוטר עליון: 60") or the classification's ("80 למטה, 60 למעלה"). */
+function shadeTaper(src: Source | undefined, look: string): number | undefined {
+  const bottom = Number(/קוטר תחתון:?\s*(\d+)/.exec(src?.short ?? "")?.[1] ?? /\((\d+) למטה/.exec(look)?.[1]);
+  const top = Number(/קוטר עליון:?\s*(\d+)/.exec(src?.short ?? "")?.[1] ?? /(\d+) למעלה/.exec(look)?.[1]);
+  return bottom > 0 && top > 0 ? Math.min(1, top / bottom) : undefined;
+}
+
+function productOf(c0: Classified): ProductDef {
+  const c: Classified = { ...c0, ...AUDIT[c0.id], chandelier: AUDIT[c0.id]?.chandelier ?? c0.chandelier };
   const src = SOURCE.get(c.id);
   if (!src) throw new Error(`sami: classified ${c.id} has no source row`);
   const round = c.size.diameterCm !== undefined;
@@ -179,13 +272,29 @@ function productOf(c: Classified): ProductDef {
   const all = [...c.gaps, ...(c.newGaps ?? [])];
   const pendant = c.category === "chandeliers" && c.style === "pendants";
   const shaded = pendant || c.category === "lamps";
-  const caged = shaded && (all.includes("light-wire-frame") || all.includes("light-open-natural") || (all.includes("light-bare-bulb") && /כלוב/.test(c.look)));
+  const caged = shaded && !NOT_CAGED.has(c.id) && (all.includes("light-wire-frame") || all.includes("light-open-natural") || (all.includes("light-bare-bulb") && /כלוב/.test(c.look)));
   const cageMaterial: MaterialName = all.includes("light-open-natural") ? (/עץ/.test(c.look) && !/במבוק|קש|ראטן|חבל|יוטה/.test(c.look) ? "wood" : "rattan") : c.material === "rattan" || c.material === "wood" || c.material === "metal" ? c.material : "metal";
   // A pendant whose bulb IS the design: bare (the glass is the bulb) unless it is caged or a globe of
   // glass round an Edison (which the pendant always built).
   const bare = pendant && all.includes("light-bare-bulb") && !caged && /חשופ|ליבון|פחם/.test(c.look) && !/זכוכית/.test(c.look) && !(c.material && !/glass|crystal|mirror|acrylic/.test(c.material));
   const cloud = pendant && all.includes("light-cords") && /מובייל|ענן|בגבהים שונים|באורכים שונים/.test(c.look);
-  const revolve = bare ? (/צינור/.test(c.look) ? PENDANT_GLASS.tube : /גלובוס/.test(c.look) ? PENDANT_GLASS.globe : PENDANT_GLASS.edison) : profileOf(c);
+  // A FABRIC shade hung on its cord is a lampshade — open below and on top, its sides straight from
+  // the supplier's bottom diameter to its top one — never the glass pendant's closed cone (a pointed
+  // hat) or its closed cylinder (the audit of 2026-11-25).
+  const fabricShade = pendant && c.material === "velvet" && (c.profile === "cone" || c.profile === "cylinder");
+  const taper = fabricShade ? (c.profile === "cylinder" ? 1 : (shadeTaper(src, c.look) ?? 0.72)) : undefined;
+  const revolve = bare
+    ? /צינור/.test(c.look)
+      ? PENDANT_GLASS.tube
+      : /גלובוס/.test(c.look)
+        ? PENDANT_GLASS.globe
+        : PENDANT_GLASS.edison
+    : taper !== undefined
+      ? [
+          { r: 1, z: 0 },
+          { r: taper, z: 1 },
+        ]
+      : profileOf(c);
   const spec0 = c.category === "chandeliers" && c.chandelier && Object.keys(c.chandelier).length ? c.chandelier : undefined;
   const spec = bare || cloud ? { ...(spec0 ?? {}), ...(bare ? { bare: true } : {}), ...(cloud ? { drops: "cloud" } : {}) } : spec0;
   // A candle piece's guards, drops and stepped arms are the candle spec now (lib/catalog/candles.ts,
@@ -212,9 +321,22 @@ function productOf(c: Classified): ProductDef {
   const shadeNotGlass = c.category === "chandeliers" && (c.style === "pendants" || c.style === "drums") && !!c.material && !/glass|crystal|mirror|acrylic/.test(c.material);
   // A lamp's base as its description says it ("רגל שמנת מחורטת", "בסיס קרמיקה כחול").
   const base = c.category === "lamps" ? lampBaseOf(c.look) : undefined;
+  // A lamp whose colour names its METAL (זהב, כסף) has a shade of another colour, as the description
+  // says it ("אהיל תוף מקטיפה בורדו", "אהיל מתרחב לבן") — the audit of 2026-11-25: a burgundy drum
+  // came out gold.
+  const shadeWords = /אהיל([^,;:]*)/.exec(c.look)?.[1] ?? "";
+  const METAL_SWATCH = new Set(["#C9A24A", "#C0C4C8", "#8C6A3F", "#B87333"]);
+  const lampShadeColour = c.category === "lamps" && METAL_SWATCH.has(colourIn(c.shades[0]?.name ?? "") ?? "") ? colourIn(shadeWords) : undefined;
   // Maria Theresa's arms are glass — clear, or in the shade's tint.
   const glassArms = c.category === "chandeliers" && /מריה תרזה|זרועות זכוכית|זרועות קריסטל/.test(`${c.name} ${c.look}`);
-  const lampSpec = lampSpecOfLook(c, all);
+  // A caged bulb is seen THROUGH its cage — the cage is the shade; never a bare bulb with no shade
+  // (the audit of 2026-11-25: "נורת אדיסון חשופה" inside a wire cage lost the cage).
+  const lampSpec0 = lampSpecOfLook(c, all);
+  const lampSpec1 = caged && lampSpec0?.bare ? (({ bare: _bare, ...rest }) => (Object.keys(rest).length ? rest : undefined))(lampSpec0) : lampSpec0;
+  // A TRACED outline already draws the totem's balls one above the other — a stack on top of it
+  // repeated the whole outline (the audit of 2026-11-25: three balls became nine thin discs).
+  const lampSpec2 = Array.isArray(c.profile) && lampSpec1?.stack ? (({ stack: _stack, ...rest }) => (Object.keys(rest).length ? rest : undefined))(lampSpec1) : lampSpec1;
+  const lampSpec = AUDIT[c.id]?.lamp ? { ...(lampSpec2 ?? {}), ...AUDIT[c.id].lamp } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
   const glassSpec = all.includes("light-glass-kinds")
@@ -236,16 +358,21 @@ function productOf(c: Classified): ProductDef {
         ? { material: "metal" as MaterialName, ...(colourIn(c.look) ? { colour: colourIn(c.look) } : {}) }
         : /חלבית/.test(c.look)
           ? { material: "glass-frosted" as MaterialName }
-          : /שחור/.test(c.look) && /טיפות|קריסטל/.test(c.look)
+          : /שחור/.test(c.look) && /טיפות|קריסטל/.test(c.look) && !/שקופ/.test(c.look)
             ? { colour: "#1F1F1F" }
             : /ענבר/.test(c.look)
               ? { colour: "#D9A650" }
               : undefined
     : undefined;
+  // A Maria Theresa in tinted glass (black, red, blue) is tinted all over — its drops and strands too,
+  // which the room cuts in clear crystal unless told (the audit of 2026-11-25: the red one was white).
+  const tintedCrystal = c.category === "chandeliers" && c.material === "glass-tinted" && c.style === "arms" && c.shades[0] ? { colour: c.shades[0].swatch } : undefined;
   const pieces: PieceLooksDef = {
+    ...(AUDIT[c.id]?.pieces ?? {}),
     ...(shadeNotGlass ? { shade: { material: c.material! } } : {}),
+    ...(lampShadeColour && lampShadeColour !== c.shades[0]?.swatch ? { shade: { colour: lampShadeColour } } : {}),
     ...(caged ? { shade: { material: cageMaterial, open: true } } : {}),
-    ...(crystalPiece ? { crystal: crystalPiece } : {}),
+    ...(crystalPiece ? { crystal: crystalPiece } : tintedCrystal ? { crystal: tintedCrystal } : {}),
     ...(base ? { base } : {}),
     ...(glassArms ? { arms: { material: c.material === "glass-tinted" ? "glass-tinted" : "glass-clear" } } : {}),
   };
@@ -258,7 +385,7 @@ function productOf(c: Classified): ProductDef {
     (g === "light-shade-fabric" && !!L.pleats) ||
     (g === "light-wall" && L.mount === "wall") ||
     (g === "light-off-axis" && (!!L.heads || !!L.arms)) ||
-    (g === "light-stacked" && !!L.stack) ||
+    (g === "light-stacked" && (!!L.stack || Array.isArray(c.profile))) ||
     (g === "light-bare-bulb" && !!L.bare) ||
     (g === "light-crystal-kinds" && !!crystalPiece) ||
     (g === "light-glass-kinds" && !!glassSpec) ||
@@ -288,11 +415,20 @@ function productOf(c: Classified): ProductDef {
     category: c.category,
     layer: c.layer,
     dimensions: round ? { diameterMm: mm(c.size.diameterCm), heightMm: mm(c.size.heightCm) } : { widthMm: mm(c.size.widthCm), depthMm: mm(c.size.depthCm), heightMm: mm(c.size.heightCm) },
-    ...(c.arms && (c.category === "chandeliers" || c.category === "candlesticks") ? { categoryFields: { arms: c.arms } } : {}),
+    ...(c.arms && (c.category === "chandeliers" || c.category === "candlesticks") ? { categoryFields: { arms: c.arms } } : AUDIT[c.id]?.fields ? { categoryFields: AUDIT[c.id].fields } : {}),
     appearance,
     spec: [c.look, text, c.estimated ? "מידות משוערות (הספק לא פרסם מידות)" : "", src.code ? `קוד ${src.code}` : "", `${src.cats.join(" / ")}`, pageUrl(c.id)].filter(Boolean).join(" · "),
     tags: tagsOf(c),
-    shades: c.shades.map((s, i) => ({ key: `s${i}`, name: s.name, swatch: s.swatch, ...(i === 0 && src.main ? { photo: src.main } : {}), ...(s.material ? { material: s.material } : {}) })),
+    shades: c.shades.map((s, i) => ({
+      key: `s${i}`,
+      name: s.name,
+      swatch: s.swatch,
+      ...(i === 0 && src.main ? { photo: src.main } : {}),
+      ...(s.material ? { material: s.material } : {}),
+      // A shade in TINTED glass tints the chandelier's crystal in that shade only (the audit of
+      // 2026-11-25: GOLD ELIS's amber rods came out clear; its silver shade stays clear).
+      ...(c.category === "chandeliers" && c.style !== "pendants" && s.material === "glass-tinted" && !crystalPiece ? { pieces: { crystal: { colour: s.swatch } } } : {}),
+    })),
     stockKind: "owned",
     estimated: c.estimated,
     // A cordless lamp looks like any table lamp — the classification noted it, but nothing is missing.

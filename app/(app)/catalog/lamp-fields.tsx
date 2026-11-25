@@ -41,15 +41,19 @@ export function lampSummary(appearance: MapAppearance | undefined): string {
 }
 
 /** `pendant`: a hanging glass/shade pendant — only what a SHADE is (sides, pleats, trim, fringe, a
- *  totem down its cord); its heads, wall mount and bare bulb are the pendant's own fields. */
+ *  totem down its cord); its heads, wall mount and bare bulb are the pendant's own fields.
+ *  `sidesOnly`: stacked drum shades (a chandelier's "אהילי תוף") — only their shape: round, a box,
+ *  a hexagon, an octagon (the supplier audit of 2026-11-25). */
 export function LampFields({
   appearance,
   onChange,
   pendant = false,
+  sidesOnly = false,
 }: {
   appearance: MapAppearance | undefined;
   onChange: (patch: Partial<MapAppearance>) => void;
   pendant?: boolean;
+  sidesOnly?: boolean;
 }) {
   const spec = lampSpecOf(appearance);
   const set = (patch: Partial<LampSpec>) =>
@@ -65,6 +69,8 @@ export function LampFields({
         )}
         onChange={(v) => set({ sides: Number(v) || undefined })}
       />
+      {!sidesOnly && (
+        <>
       <SwitchRow
         checked={!!spec?.pleats}
         onChange={(pleats) => set({ pleats })}
@@ -179,6 +185,8 @@ export function LampFields({
             onChange={(bare) => set({ bare })}
             label="נורה חשופה — בלי אהיל"
           />
+        </>
+      )}
         </>
       )}
       <Note>

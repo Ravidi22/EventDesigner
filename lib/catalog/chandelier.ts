@@ -187,6 +187,38 @@ export const PENDANT_GLASS: Record<PendantGlassForm, RevolvePoint[]> = {
   ],
 };
 
+/** A LINEAR piece hung with STRANDS (the supplier audit of 2026-11-25 — a box of amber bead curtains,
+ *  a frame of chrome chains, crystal prisms round a rectangle): one strand every 25–60 mm round its
+ *  rectangle's edge, from the −x −y corner, in mm about its middle — the plan's dots and the room's
+ *  strands are these points. */
+export function rectStrands(widthMm: number, depthMm: number): { x: number; y: number }[] {
+  const hw = Math.max(40, widthMm / 2);
+  const hd = Math.max(40, depthMm / 2);
+  const perimeter = 4 * (hw + hd);
+  const pitch = Math.min(60, Math.max(25, perimeter / 90));
+  const n = Math.max(8, Math.round(perimeter / pitch));
+  const sides = [2 * hw, 2 * hd, 2 * hw, 2 * hd];
+  const corners = [
+    { x: -hw, y: -hd },
+    { x: hw, y: -hd },
+    { x: hw, y: hd },
+    { x: -hw, y: hd },
+  ];
+  return Array.from({ length: n }, (_, i) => {
+    let left = (i / n) * perimeter;
+    for (let k = 0; k < 4; k++) {
+      if (left <= sides[k]) {
+        const a = corners[k];
+        const c = corners[(k + 1) % 4];
+        const t = left / sides[k];
+        return { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t };
+      }
+      left -= sides[k];
+    }
+    return corners[0];
+  });
+}
+
 /** A group of globes all one size, as fractions of the piece's radius: one in the middle; up to six
  *  round a ring, touching their neighbours and the plan's circle; more round a ring with one in the
  *  middle. */

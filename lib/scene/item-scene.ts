@@ -52,7 +52,16 @@ export function isGlassy(product: Product | undefined): boolean {
   if (shades.length && shades.every((v) => clear(a.shadeMaterials?.[v.id]))) return true;
   if (a.parts?.some((p) => clear(p.material))) return true;
   const pieces = a.pieces as Record<string, { material?: unknown }> | undefined;
-  return !!pieces && Object.values(pieces).some((l) => clear(l?.material));
+  if (pieces && Object.values(pieces).some((l) => clear(l?.material))) return true;
+  // A chandelier hung with crystal in a metal frame (a gold empire, a gilded Bakara): its material is
+  // the frame's, its crystal is the spec's — and clear crystal vanishes against the daylight sky
+  // (the supplier audit of 2026-11-25).
+  const crystals = (a.chandelier as { crystals?: string } | undefined)?.crystals;
+  if (product?.category !== "chandeliers") return false;
+  // A cascade of rods, a crystal basket and a spiral ARE crystal by their style (CRYSTAL_STYLES
+  // leaves them out of the choice).
+  if (a.symbolStyle === "prisms" || a.symbolStyle === "empire" || a.symbolStyle === "spiral") return crystals !== "none";
+  return !!crystals && crystals !== "none";
 }
 
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
@@ -369,5 +378,9 @@ if (isMain(import.meta.url)) {
   const bare = itemScene(row({ ...walk, id: "aisle-bare", categoryFields: {} })).scene.nodes.filter((n): n is BodyNode => n.kind === "body");
   assert(bare.some((n) => idOf(n) === ITEM_ID) && !bare.some((n) => idOf(n).startsWith(`${ITEM_ID}~`)), "an aisle with no piece chosen is its runner alone");
 
+  // A gold-framed crystal chandelier opens on the dark studio, where its crystal shows; a gold
+  // frame alone does not (the supplier audit of 2026-11-25).
+  const gilded = { id: "g", name: "g", category: "chandeliers", appearance: { material: "metal", chandelier: { crystals: "drops" } } } as unknown as Product;
+  assert(isGlassy(gilded) && !isGlassy({ ...gilded, appearance: { material: "metal" } } as unknown as Product) && !isGlassy({ ...gilded, appearance: { material: "metal", chandelier: { crystals: "none" } } } as unknown as Product), "crystal in a metal frame is glassy; the frame alone is not");
   console.log("item scene self-check passed");
 }

@@ -117,6 +117,185 @@ After the eight rounds, the gaps left are ordered by how many rows they touch:
   photograph: the foot is about half the opening. The silhouettes follow the photographs, and the
   supplier's figures stay in the spec text.
 
+## The Sami audit (2026-11-25, evening)
+
+Ravid checked a few Sami rows and found they did not match their types: at Sami an "אהיל" is a kind of
+chandelier, not a table lamp. He asked me to go over every Sami product again, make sure the 3D matches
+the product, and list the rows I am not sure about.
+
+**What was checked.** Every row's type against Sami's own department and name, and every row's photograph
+beside the app's 3D pane: all 457, captured headless, then again after the fixes.
+
+### Types
+
+- **The 11 rows in Sami's "אהילים" department that are lamps really are lamps.** Their photographs show a
+  shade on a base (the extra gallery pictures too), and three of Sami's own names say שולחני / רצפתי.
+  Sami's hanging shades (58 in "אהילים", 38 in "אהילי קש") were already chandeliers.
+- **What made a hanging shade look misfiled was the app's wording**, so it changed: the `lamps`
+  category is now "מנורות" (the old "מנורות ואהילים" kept as an alias, so an old CSV still imports), and
+  the chandelier style every hanging shade uses, "מקבץ גלובוסים", is now "תליונים ואהילים".
+- **Moved:** 46246 "שנדליר עומד" from פמוטים to a floor lamp with 13 shaded heads; 41807 פרגולות from
+  "אחר" to פרגולות (an open frame; as "אחר" it was a solid block the camera stood inside); 15703 עץ לדים
+  from "אחר" to a blossom tree in warm white; the two crystal-ball candle holders from a house-shaped
+  lantern to a ball with its candle.
+
+### Fixed in the data (`scripts/data/suppliers/sami.ts`: the `AUDIT` table and the rules)
+
+- **Fabric shades hung on a cord are lampshades**, open top and bottom, from Sami's bottom diameter to
+  its top one. They were the glass pendant's closed cone (a pointed hat) or closed cylinder.
+- **Square and hexagonal shades only when the SHADE is.** "פלטה מרובעת", "בסיס משושה", "בלוק מלבני",
+  "מסגרת מרובעת" made two dozen round shades square; "מתומנת" was missed.
+- **Cages:** a tripod or lattice base is not a caged shade (15 rows); a bulb seen through its cage keeps
+  the cage (it lost it to "נורה חשופה"); an open hexagonal iron lantern is an open cage.
+- **Tinted Maria Theresas are tinted all over**: their crystal was cut clear, so the red ones were
+  white. A shade in tinted glass tints its own crystal (GOLD ELIS's amber rods).
+- **Bases and shades in their colours**: glazed and vessel-shaped bases are ceramic (as tinted metal they
+  read silver); new colour words (yellow, orange, purple, mustard, mocha, light blue, burgundy, olive,
+  taupe); colour words no longer match inside other words ("מלבנית", "בזיגזג", "בשוליים"); a lamp whose
+  row colour names its metal reads its shade's colour from the description (a burgundy drum came out
+  gold).
+- **Fringes** as long as the description says (10 / 15 / 30 cm), in their own colour — at 6 cm in the
+  shade's colour they vanished.
+- **A traced outline already draws a totem**, so no stack on top of it (three balls were nine discs).
+- **Strands**: rectangles hung with beads, chains, prisms or bamboo tubes (15793, 46186, 34945, 34950,
+  34972) and rings hung with tubes, tassels or wooden beads (34973, 34974, 34928, 15773, 46344).
+- **One-offs:** a cream shade over an orange glass ball base (45483); a white drum on a black tripod (15747); a leather shade is opaque (46340); opal globes on lacquered stands (46389, 46390); a
+  bamboo dome on a mast (34976); a floor mirror ball is a ball (38082).
+
+### Fixed in the app
+
+- **A rectangle hung with strands**: a `linear` chandelier with `crystals: "strands"` is a rectangular
+  frame with a curtain of strands round its edge — the plan draws a dot per strand, the room a strand
+  (`rectStrands` in lib/catalog/chandelier.ts is both).
+- **Stacked round shades stay round** — a totem of globes was a column of flat discs (pendants and lamps).
+- **One opaque shade fills its row's height** — a 2.6 m fabric cylinder hung 1.2 m tall.
+- **Stacked drum tiers can be square, hexagonal or octagonal** (`MapAppearance.lamp.sides`, editable in
+  the drums style's "האהיל" group).
+- **A crystal chandelier in a metal frame opens on the dark studio backdrop**, where its crystal shows;
+  the cascade, basket and spiral styles count as crystal.
+- **A column in metal is metal** (a gilded flower stand came out matte yellow).
+
+### Rows to check
+
+These build, but the 3D only approximates the photograph — mostly because the app has no way to build
+what makes them what they are. They are grouped by why.
+
+#### Small shades on the candles or arms (the app builds the candles bare)
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 15626 | נברשת אהילים מובייל פיליפ סטארק 3 קומות | 50 small cone shades on three rings | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15626&did=1152&G=9457) |
+| 15629 | נברשת אתניקה זהב עם אהילי בד | 15 pleated cream shades on gold scroll arms | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15629&did=1152&G=9457) |
+| 17683 | נברשת אהילים מובייל פיליפ סטארק 2 קומות | 40 black cone shades on two rings | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=17683&did=1152&G=9457) |
+| 34920 | נברשת ספיידר משרדי (זרועות ארכיטקט) | 16 architect-lamp arms, a black dome shade on each | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34920&did=1152&G=9457) |
+| 46220 | נברשת קריסטל 250 לבן עם אהילונים | a white shade on every arm | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46220&did=1152&G=9457) |
+| 16712 | פמוט קריסטל שולחני עם אהילונים 90 ס"מ | table candelabra with small shades | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16712&did=1152&G=9457) |
+| 16713 | פמוט קריסטל שולחני עם אהילונים 1.20 מ' | table candelabra with small shades | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16713&did=1152&G=9457) |
+| 46246 | שנדליר עומד 13 קנים | standing chandelier, 13 small shades — now a floor lamp with 13 shaded heads | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46246&did=1152&G=9457) |
+
+#### Empire with a ring of candle arms (the app builds the crystal basket only)
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 46016 | נברשת אימפריה רנסנס זהב | 18 candle arms round the gold basket | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46016&did=1152&G=9457) |
+| 15731 | נברשת אימפריה אגס כסף 140 | 10 candle arms round the silver basket | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15731&did=1152&G=9457) |
+| 15735 | נברשת אימפריה אגס כסף 210 | candle arms round the silver basket | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15735&did=1152&G=9457) |
+
+#### Tiffany, mosaic and blown glass (built as plain tinted glass)
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 15631 | מנורת טיפאני ויטראז' תלויה | Tiffany pendant | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15631&did=1152&G=9457) |
+| 15632 | נברשת טיפאני 6 ויטראז'ים | Tiffany chandelier, 6 shades | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15632&did=1152&G=9457) |
+| 15635 | נברשת טיפאני 7 ויטראז'ים | Tiffany chandelier: 4 bells and a big bowl | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15635&did=1152&G=9457) |
+| 34957 | נברשת פסיפס טורקית MOUNIR | Turkish mosaic cluster | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34957&did=1152&G=9457) |
+| 34961 | עששית מרוקאית כד SOFIA | mosaic glass jar lantern | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34961&did=1152&G=9457) |
+| 46191 | מנורה תלויה זכוכית מנופחת CHROME GLASS | cluster of mirrored blown-glass globes (one globe in the room) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46191&did=1152&G=9457) |
+
+#### Moroccan perforated lanterns and stacked bells
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 15630 | נברשת פאנג שוואי פעמונים מרוקאים | three tiers of brass bells | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15630&did=1152&G=9457) |
+| 34955 | עששית מרוקאית טוטם BILAL | a big perforated globe with smaller ones under it (now three round balls) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34955&did=1152&G=9457) |
+| 34956 | עששית מרוקאית ELIAS | cluster of perforated lanterns | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34956&did=1152&G=9457) |
+| 34959 | עששית מרוקאית ביצה SANA | perforated silver egg | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34959&did=1152&G=9457) |
+| 34960 | עששית מרוקאית קפסולה MARYAN | perforated brass capsule | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34960&did=1152&G=9457) |
+| 34954 | מנורה מרוקאית ערבסקה | perforated dome | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34954&did=1152&G=9457) |
+
+#### Lanterns with a frame, panes and a roof
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 16691 | פנס רחוב תלוי סינגל | white Victorian glass lantern | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16691&did=1152&G=9457) |
+| 46516 | נברשת פנס CHATEAU | black iron crown lantern with candles | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46516&did=1152&G=9457) |
+| 16693 | פנס רחוב תלוי טריו (3 פנסים) | three lanterns on a scrolled bar | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16693&did=1152&G=9457) |
+| 34988 | מנורת רצפה מרוקאית – מעמד עם פנס תלוי | a stand with a hanging Moroccan lantern (the lantern comes out too big) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34988&did=1152&G=9457) |
+
+#### Bulbs on a bar, a beam or strings (the bulbs barely show)
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 15805 | פס נורות ליבון 3.2 מ׳ | bar of 15 bare bulbs on 1.6 m cables | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15805&did=1152&G=9457) |
+| 15806 | קורת עץ אדן רכבת עם נורות ליבון | railway beam with 15 hanging bulbs | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15806&did=1152&G=9457) |
+| 16686 | נברשת מגש נרות ויקינג | iron tray of pillar candles (built as a bar of bulbs) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16686&did=1152&G=9457) |
+| 16674 | גרלנדת תאורה (שרשרת נורות) למטר | string lights between two points | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16674&did=1152&G=9457) |
+| 34906 | שנדליר כריסמס — וילון נורות פיות | fairy-light curtain / tunnel | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34906&did=1152&G=9457) |
+| 46366 | נברשת מחרוזת אופל BOLONYA | opal bead strands draped between ceiling points | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46366&did=1152&G=9457) |
+
+#### Open wire stands, tripods and cages on their side
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 16695 | מנורת רצפה בינצ'י | open black wire hexagonal stand | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16695&did=1152&G=9457) |
+| 16696 | מנורת רצפה דיימונד | open black wire diamond stand | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16696&did=1152&G=9457) |
+| 15740 | מנורת רצפה טרייפוד לבן | white tripod | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15740&did=1152&G=9457) |
+| 15733 | מנורת רצפה טרייפוד שחור | black tripod | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15733&did=1152&G=9457) |
+| 16716 | מנורת שולחן דיימונד כלוב גיאומטרי | wire diamond cage lying on its side | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16716&did=1152&G=9457) |
+
+#### Shapes the app has no word for
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 16675 | מנורת קונכייה תלויה - אלומיניום | a cluster of acrylic shells | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16675&did=1152&G=9457) |
+| 34968 | אהיל קש סירת במבוק | a bamboo canoe | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34968&did=1152&G=9457) |
+| 46232 | נברשת כדור טבעות BALL | an armillary ball of rings round 6 candles | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46232&did=1152&G=9457) |
+| 34987 | מנורת רצפה עלה זהב (עלי דקל) | gold palm leaves on a bundle of rods | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34987&did=1152&G=9457) |
+| 46347 | אהיל לוטוס FLORIST | lotus petals | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46347&did=1152&G=9457) |
+| 15642 | מנורת צלמניה (פורטוני) | photographer's reflector dish on a tripod | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15642&did=1152&G=9457) |
+| 46165 | מנורת קיר RIVA (קש וינאי) | half-cylinder cane wall lamp | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46165&did=1152&G=9457) |
+| 45785 | אהיל פרנזים BARELLA | half-cylinder vault shade with fringes | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=45785&did=1152&G=9457) |
+| 15763 | אהיל בד מלבני 1.80 | long fabric boxes (built as a bar of bulbs) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15763&did=1152&G=9457) |
+| 16698 | קיר מנורות פחם – 11 קנים | 11 brass rods with bare bulbs — a light partition (left as 'אחר') | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16698&did=1152&G=9457) |
+| 34989 | אגס אביניון – מעמד עם נברשות אמפייר | a floor stand holding a crystal chandelier (built as a floor lamp) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34989&did=1152&G=9457) |
+| 35091 | נברשת קריסטל בכלוב BAKARA CAGE | crystal chandelier inside a black birdcage (no cage) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=35091&did=1152&G=9457) |
+| 46160 | מנורת קיר STELLA – מפל קריסטל | crystal cascade wall lamp | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46160&did=1152&G=9457) |
+| 16687 | חישוק פרחים תלוי (ויסטריה) | a cascade of wisteria (a ring of greenery) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16687&did=1152&G=9457) |
+| 39892 | אהיל מקרמה | macramé with long fringe tiers | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=39892&did=1152&G=9457) |
+| 34973 | שנדליר במבוק עגול 4.5 | a bamboo ring hung with long tubes — the tubes come out as short strands (also 34974, 34928, 46344) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34973&did=1152&G=9457) |
+
+#### Groups and totems that come out small or as one
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 15772 | כדור זכוכית מונלייט שקוף תלוי | a carousel ring of clear globes | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15772&did=1152&G=9457) |
+| 16690 | כדור מונלייט חלבי תלוי | a cluster of milk globes | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16690&did=1152&G=9457) |
+| 46364 | מנורת טוטם ALGERO (גלילים וכדורים) | ALGERO totem of alabaster drums and balls | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46364&did=1152&G=9457) |
+| 46388 | מנורת רצפה אלחוטית VIANNA כדורים | VIANNA stack of opal and gold balls | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46388&did=1152&G=9457) |
+| 46363 | מנורת טוטם ALGO (3 כדורים) | ALGO three balls (small) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=46363&did=1152&G=9457) |
+| 16895 | נר לד מרחף (נר שבת) תלוי | floating LED taper candles | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16895&did=1152&G=9457) |
+| 34931 | מנורת נגרות — מסגרת מרובעת עם גלילים | 20 fabric cylinders in a 4.8 m frame — the cylinders come out too fat, the frame is not built | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=34931&did=1152&G=9457) |
+| 16905 | אהיל דואט קאנטרי פשתן | two linen cubes side by side — one small box | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16905&did=1152&G=9457) |
+
+#### Colour or detail to confirm
+
+| # | המוצר | מה בצילום | |
+|---|---|---|---|
+| 15640 | מנורת רצפה עמוד קריסטל | the shade in the photo is metallic purple; the row says clear | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15640&did=1152&G=9457) |
+| 45484 | מנורת שולחן אלחוטית LEONARDO שמנת | cream ball base comes out metal (the description names a brass disc) | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=45484&did=1152&G=9457) |
+| 15693 | מראה זהב ענתיקה מגולפת | the carved gilded mirror frame is a plain mirror slab | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=15693&did=1152&G=9457) |
+| 16878 | פמוט פוקסי 5 קנים שחור | black 5-cup candelabra — small in the pane, looks right | [סמי](http://www.samilamp.co.il/html5/ProLookup.taf?_ID=16878&did=1152&G=9457) |
+
 ---
 
 ## Re-running, refreshing, production
@@ -210,7 +389,7 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 
 ### מנורה עומדת (רצפה) — בקירוב (46)
 
-מנורות ואהילים הן קטגוריית שולחן; מנורה רצפתית נשמרה בשכבת רצפה עם הגובה שלה.
+המנורות הן קטגוריית שולחן; מנורה רצפתית נשמרה בשכבת רצפה עם הגובה שלה.
 
 **מוצרים:** עמוד אור גליל קאוונטר · עמוד אור מרובע חופה · מנורת רצפה ברברה · תורן לאהיל קש · מנורת רצפה ראטן ORION · מנורת שולחן פיליפ סטארק חיתוך לייזר 1.8 מ' · מנורת עץ אלחוטית BIANCA · מנורת רצפה אלחוטית VIANNA כדורים · מנורת רצפה אלחוטית WHITE PILLAR · מנורת רצפה אלחוטית BLACK PILLAR · מנורת רצפה קונוס פיליפ סטארק – לבן · מנורת רצפה איטלקית 2 מטר · מנורת רצפה פיליפ סטארק חיתוך לייזר · מנורת רצפה עמוד קריסטל · פנס רחוב פריזאי – 3 פנסים · ועוד 31
 
@@ -226,11 +405,11 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 
 **מוצרים:** מנורת טיפאני ויטראז' תלויה · נברשת טיפאני 6 ויטראז'ים · נברשת טיפאני 7 ויטראז'ים · נברשת אימפריה אגס כסף 100 · נברשת אימפריה אגס כסף 140 · נברשת אימפריה אגס כסף 210 · נברשת גדילים · אהיל קריסטל ענבר מלבני · נברשת מלבן גבישי קריסטל · מנורה תלויה זכוכית הילטון · נברשת פריזמה זהב מלבנית · נברשת קריסטל עם טיובות · עששית מרוקאית כד SOFIA · נברשת קריסטל בכלוב BAKARA CAGE · מנורה תלויה זכוכית מנופחת GOLD GLASS · ועוד 118
 
-### בסיס המנורה — התיאור לא אומר ממה — בקירוב (8)
+### בסיס המנורה — התיאור לא אומר ממה — בקירוב (6)
 
 לבסיס יש עכשיו חומר וצבע משלו (״חלקים״ → בסיס, סבב 1 של 2026-11-25), והוא נקרא מתיאור הספק ("רגל שמנת מחורטת", "בסיס קרמיקה"). בשורות האלה התיאור לא אומר ממה הבסיס או באיזה צבע — הבסיס נשאר מתכת בגוון כהה. להשלים מהספק.
 
-**מוצרים:** נברשת מפל פריזמה PRESTIGE · מנורת פנס ימי Sea Lamp · נברשת קרמיקה 12 קנים ירוק-זהב · מנורת שולחן צ'מפיון כד עם ידיות · מנורת שולחן אלחוטית ZIGA פסים · מנורת שולחן אלחוטית LOREN אהיל אובלי · מנורת רצפה אלחוטית VIANNA כדורים · מנורת קשת סלון (ארקו)
+**מוצרים:** נברשת מפל פריזמה PRESTIGE · מנורת פנס ימי Sea Lamp · נברשת קרמיקה 12 קנים ירוק-זהב · מנורת שולחן אלחוטית ZIGA פסים · מנורת שולחן אלחוטית LOREN אהיל אובלי · מנורת קשת סלון (ארקו)
 
 ### גדילים, חרוזים וטיפות על האהיל — חסר (30)
 
@@ -244,17 +423,17 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 
 **מוצרים:** מנורת אהיל מתכת מסולסל סאני · אהיל בד קונוס 80 · אהיל שיפון שמנת · אהיל אקורדיון פרספקס · אהיל גליל כריסטופר · מנורת שולחן אהיל נוצות · מנורת שולחן זברה · מנורת שולחן ראנץ׳ בראון · אהיל במבוק TIPPY LEATHER · אהיל פרנזים SAFIRA · אהיל פרנזים SOUL · אהיל פרנזים MARINA · אהיל עור LEATHER SHADE · מנורת שולחן עמוד פיליפ סטארק חיתוך לייזר · מנורת שולחן אפריקאי אהיל פעמון עם פרנזים · ועוד 12
 
-### חצי־גליל צמוד לקיר, אוריגמי ואהיל מלבני — חסר (15)
+### חצי־גליל צמוד לקיר, אוריגמי ואהיל מלבני — חסר (33)
 
 אהיל מרובע, משושה ומתומן בנוי עכשיו (״מנורה״ / ״האהיל״ → צורת האהיל). נשאר: חצי־אליפסה (D) וחצי־גליל צמוד לקיר, אוריגמי בפאות, אהיל מלבני (לא ריבועי) ובסיס מרובע לגוף תלוי.
 
-**מוצרים:** פמוט פוקסי 5 קנים שחור · אהיל בד מלבני 1.80 · סהרון במבוק · אהיל קובייה CUBE · אהיל פרנזים BARELLA · פנס משושה BECELINO · מנורת שולחן אלחוטית NICO אהיל אוריגמי · מנורת שולחן אלחוטית BRESLEV כיפה עם מלמלה · מנורת שולחן אלחוטית DUKLEN כיפה גלית · מנורת שולחן אלחוטית BELLA כיפת זכוכית · מנורת קיר סברובסקי זהב · מנורת קיר סברובסקי כסף · מנורת קיר BLAZE · מנורת קיר STELLA – מפל קריסטל · מנורת קיר RIVA (קש וינאי)
+**מוצרים:** פמוט פוקסי 5 קנים שחור · מנורת נגרות — מסגרת מרובעת עם גלילים · אהיל בד מלבני 1.80 · סהרון במבוק · אהיל פרנזים BARELLA · מנורת שולחן עמוד פיליפ סטארק חיתוך לייזר · מנורת שולחן מתכת מסולסל · מנורת שולחן פנינה פורצלן לבן · מנורת שולחן אפריקאי אהיל פעמון עם פרנזים · מנורת שולחן צ'מפיון כד עם ידיות · מנורת שולחן פיליפ סטארק חיתוך לייזר 1.8 מ' · מנורת ג'אז שולחנית קטנה · מנורת שולחן אלחוטית STEFANO · מנורת שולחן אלחוטית LEONARDO שחור · מנורת שולחן אלחוטית LEONARDO כתום · ועוד 18
 
-### כלוב ומסגרת פתוחה — בנברשות שאינן גוף תלוי או מנורה — חסר (9)
+### כלוב ומסגרת פתוחה — בנברשות שאינן גוף תלוי או מנורה — חסר (20)
 
 מסגרת פתוחה בנויה עכשיו (״חלקים״ → אהיל → מסגרת פתוחה, סבב 3 של 2026-11-25): צלעות וטבעות לפי צורת האהיל, והנורה נראית דרכן — לגוף תלוי ולמנורה. נשאר: שלד פתוח בנברשות אחרות (כלוב סביב נברשת קריסטל, סל מסריג, מסגרת גיאומטרית שאינה מסובבת).
 
-**מוצרים:** נברשת קריסטל בכלוב BAKARA CAGE · נברשת קריסטל GOLD BAKARA · נברשת סל קריסטל GALA · נברשת ברזל הכס עלים · חופת טבעת זהב אולה 4 מ׳ · ג׳ונגל לייט — תקרת ירק עם כלובים · נברשת מלבן שרשראות שמפניה · נברשת מובייל שרשראות כרום (מפל) · נברשת כדור טבעות BALL
+**מוצרים:** נברשת קריסטל בכלוב BAKARA CAGE · נברשת קריסטל GOLD BAKARA · נברשת סל קריסטל GALA · נברשת ברזל הכס עלים · חופת טבעת זהב אולה 4 מ׳ · ג׳ונגל לייט — תקרת ירק עם כלובים · נברשת מלבן שרשראות שמפניה · נברשת מובייל שרשראות כרום (מפל) · נברשת כדור טבעות BALL · אהיל דיור · מנורת טריפוד שחורה אהיל תוף · מנורת שולחן סינגל ספירלה זהב · מנורת שולחן אלחוטית LIO אהיל אוריגמי · מנורת צלמניה (פורטוני) · מנורת רצפה קונוס טבעות · ועוד 5
 
 ### נורה חשופה — במנורה, בפס ובטבעת — חסר (16)
 
@@ -274,11 +453,11 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 
 **מוצרים:** נברשת טיפאני 6 ויטראז'ים · נברשת טיפאני 7 ויטראז'ים · נברשת קרני צבי ארמאני · מנורת פנס ימי Sea Lamp · פנס רחוב תלוי טריו (3 פנסים) · נברשת ספיידר משרדי (זרועות ארכיטקט) · תורן לאהיל קש · אהיל מטריה OMBRELLA · אהיל קטיפה CABARET אדום · אהיל קטיפה CABARET כחול · מנורת צלמניה (פורטוני) · בראסרי אביניון – מעמד עם כדורים תלויים · אגס אביניון – מעמד עם נברשות אמפייר · מנורת רצפה פיור
 
-### גופים מוערמים בצורות שונות — חסר (10)
+### גופים מוערמים בצורות שונות — חסר (9)
 
 טוטם של אהילים / כדורים זהים זה מעל זה בנוי עכשיו (״אהילים בטור״). נשאר: צורות שונות או גדלים יורדים באשכול אחד, פעמונים בקומות תחת כתר.
 
-**מוצרים:** מנורה מרוקאית מתומנת SAHARA · מנורת טוטם ALGERO (גלילים וכדורים) · נברשת אשכול כדורי אופל CASCADA · מנורת שולחן Air Light · אהיל כוורת במבוק · אהיל במבוק RING STRIP · אהיל במבוק STRIP BELL · אהיל במבוק STRIP LEVEL · אהיל פרנזים BELLA VISTA · מנורת רצפה אלחוטית VIANNA כדורים
+**מוצרים:** מנורה מרוקאית מתומנת SAHARA · מנורת טוטם ALGERO (גלילים וכדורים) · נברשת אשכול כדורי אופל CASCADA · מנורת שולחן Air Light · אהיל כוורת במבוק · אהיל במבוק RING STRIP · אהיל במבוק STRIP BELL · אהיל במבוק STRIP LEVEL · אהיל פרנזים BELLA VISTA
 
 ### אהילונים על הקנים — חסר (18)
 
@@ -286,11 +465,11 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 
 **מוצרים:** נברשת אתניקה זהב עם אהילי בד · נברשת אימפריה אגס כסף 100 · נברשת אימפריה אגס כסף 140 · נברשת אימפריה אגס כסף 210 · פמוט ריקו חריטות זהב 12 קנים · פמוט ריקו חריטות כסף · נברשת אימפריה רנסנס זהב · נברשת אהילים מובייל פיליפ סטארק 3 קומות · נברשת אהילים מובייל פיליפ סטארק 2 קומות · נברשת איירון גולד 18 קנים · נברשת איירון גולד 18 קנים · פמוט קריסטל שולחני עם אהילונים 90 ס"מ · פמוט קריסטל שולחני עם אהילונים 1.20 מ' · מנורת קיר קנים קריסטל שקוף – 2 קנים · מנורת קיר קנים קריסטל שחור – 2 קנים · ועוד 3
 
-### סוגי קריסטל: גבישים לא סדירים, מנסרות במלבן, צנצנות — חסר (10)
+### סוגי קריסטל: גבישים לא סדירים, מנסרות במלבן, צנצנות — חסר (11)
 
 הקריסטל בחומר ובצבע משלו בנוי עכשיו (״חלקים″ → קריסטל: שרשראות מתכת, חרוזי עץ, עלים ומוטות חלביים, טיפות שחורות, ענבר — סבב 8 של 2026-11-25). נשאר: גבישי K9 לא סדירים, וילון חרוזים ישר בקופסה מלבנית, מנסרות סביב מלבן, צנצנות תלויות — צורת החרוז עצמה.
 
-**מוצרים:** נברשת מפל קריסטל MEGA K9 · נברשת מפל קריסטל K9 · נברשת מפל שרשראות קריסטל VARCHELI · נברשת AQUARIUM · מנורת שולחן אהיל סברובסקי על עמוד ברזל · מנורת קיר קנים קריסטל שקוף – 2 קנים · מנורת קיר קנים קריסטל שחור – 2 קנים · מנורת קיר טפאו (פנס תכשיטים) · מנורת קיר BLAZE · מנורת קיר STELLA – מפל קריסטל
+**מוצרים:** נברשת מלבן גבישי קריסטל · נברשת מפל קריסטל MEGA K9 · נברשת מפל קריסטל K9 · נברשת מפל שרשראות קריסטל VARCHELI · נברשת AQUARIUM · מנורת שולחן אהיל סברובסקי על עמוד ברזל · מנורת קיר קנים קריסטל שקוף – 2 קנים · מנורת קיר קנים קריסטל שחור – 2 קנים · מנורת קיר טפאו (פנס תכשיטים) · מנורת קיר BLAZE · מנורת קיר STELLA – מפל קריסטל
 
 ### זכוכית מיוחדת: טיפאני, פסיפס, מנופחת — חסר (18)
 
@@ -310,11 +489,11 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 
 **מוצרים:** מעמד רומי לפרחים מוזהב 1.20 · אהיל במבוק מגה פחם · אהיל במבוק BEE TRAP · אהיל ראטן CRICKET BAMBOO · אהיל ראטן WITCH · מנורת שולחן עמוד פיליפ סטארק חיתוך לייזר · מנורת שולחן צ'מפיון כד עם ידיות · מנורת שולחן עמוד ברזל אהיל זהב · מנורת שולחן פיליפ סטארק חיתוך לייזר 1.8 מ' · מנורת שולחן פוקס כלוב כדור · מנורת שולחן גבוהה SEXY LADY רגל מניקין · מנורת שולחן אלחוטית CARINA כד עם ידיות · מנורת שולחן אלחוטית ZARA אמפורה · מנורת שולחן אלחוטית ZORO · מנורת שולחן אלחוטית DELI פמוט מגולף · ועוד 6
 
-### מבנים פתוחים מבמבוק, עץ וחבל — שאינם אהיל מסובב — חסר (13)
+### מבנים פתוחים מבמבוק, עץ וחבל — שאינם אהיל מסובב — חסר (15)
 
 אהיל פתוח מבמבוק / ראטן / עץ בנוי עכשיו (״מסגרת פתוחה״ בחומר האהיל). נשאר: צרורות מוטות, וילון צינורות, רצועות בספירלה, פמוט מצרור מוטות, קורת עץ — מבנים שאינם גוף מסובב.
 
-**מוצרים:** פמוט איסט 6 קנים לבן · פמוט איסט 6 קנים שחור · פמוט איסט 6 קנים סגול · פמוט איסט 6 קנים זהב · פמוט איסט 6 קנים כסף · קורת עץ אדן רכבת עם נורות ליבון · נברשת קני במבוק לבן · אהיל קש סירת במבוק · שנדליר במבוק מלבן · שנדליר במבוק עגול 4.5 · סהרון במבוק · אהיל חבל 7 קומות · קיר מנורות פחם – 11 קנים
+**מוצרים:** פמוט איסט 6 קנים לבן · פמוט איסט 6 קנים שחור · פמוט איסט 6 קנים סגול · פמוט איסט 6 קנים זהב · פמוט איסט 6 קנים כסף · קורת עץ אדן רכבת עם נורות ליבון · נברשת קני במבוק לבן · אהיל פשתן שק · אהיל קש סירת במבוק · שנדליר במבוק מלבן · שנדליר במבוק עגול 4.5 · סהרון במבוק · אהיל נצרים TARGET · אהיל חבל 7 קומות · קיר מנורות פחם – 11 קנים
 
 ### תאורה עם פרחים וירק — חסר (6)
 
@@ -355,4 +534,3 @@ MIAMI מוצג עם נרות דקים בצבעים שונים. הנר תמיד �
 - נורת פחם (אדיסון) — נורת פחם (אדיסון) עם פילמנט גלוי — נורה בודדת שמלבישים בכלובים ובבתי מנורה, לא פריט עצמאי
 - אהילי כוס לנברשת — לא פריט עומד בפני עצמו: אהילי "כוס" קטנים מבד קפלים שמלבישים על נורות הנר של נברשת קריסטל (בצילום בזהב-זית על נברשת 15 זרועות)
 - אהילי כוס פרנזים לנברשת — לא פריט עומד בפני עצמו: אהילי כוס קטנים עם שוליים של פרנזים/גדילים ותחרה (שמנת, לבן, אדום, אפור) על זרועות נברשת קריסטל
-

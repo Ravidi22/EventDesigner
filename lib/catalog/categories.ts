@@ -285,7 +285,7 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "candlesticks", label: "פמוטים", group: "grp-table-design", defaultLayer: "table", icon: Flame, dims: "box", fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
   // Table lamps — a turned base under a linen shade, set along a knights table like candlesticks.
   // Not a candlestick: nothing burns and nothing is packed per arm, so no count-multiplier.
-  { id: "lamps", label: "מנורות ואהילים", group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", fields: [] },
+  { id: "lamps", label: "מנורות", aliases: ["מנורות ואהילים"], group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", fields: [] },
   { id: "rugs", label: "שטיחים", group: "grp-accessories", defaultLayer: "floor", icon: Frame, dims: "box", fields: [], sizing: "stretch", needsHeight: false },
   // A dance floor (רחבת ריקודים — the built-in kit, spec 2026-11-07 §2): laid, stretched, rounded at
   // its corners and stacked exactly as a rug is (a stretch floor row is the canvas's CarpetNode), drawn

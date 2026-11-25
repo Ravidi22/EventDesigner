@@ -1580,7 +1580,12 @@ function lampBody(ctx: ItemContext): ItemBuild {
     const gap = Math.min(30, shadeH * 0.04);
     const each = (shadeH - gap * (stack - 1)) / stack;
     b.parts.push(cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), metal, 8));
-    for (let i = 0; i < stack; i++) shadeAt(0, 0, shadeZ + i * (each + gap), R, each);
+    // Round shades (globes) stay round, each a smaller ball; open ones keep their width (the
+    // supplier audit of 2026-11-25: a three-ball totem was three flat discs).
+    const widest = Math.max(...shadePts.map((p) => p.r));
+    const round = shadePts[0].r < 0.35 * widest && shadePts[shadePts.length - 1].r < 0.45 * widest;
+    const rEach = round ? Math.min(R, each / 2 / Math.max(0.05, widest)) : R;
+    for (let i = 0; i < stack; i++) shadeAt(0, 0, shadeZ + i * (each + gap), rEach, each);
   } else shadeAt(0, 0, shadeZ, R, shadeH);
   onItsBase();
   const top = shadePts[shadePts.length - 1];
@@ -2109,6 +2114,9 @@ if (isMain(import.meta.url)) {
     assert(dressed.parts.some((p) => p.shape === "ribbon" && p.h === 80) && dressed.parts.filter((p) => p.shape === "torus" && p.material?.colour === "#c9a24a").length === 2 && shades(dressed)[0].relief?.kind === "fluted", "a pleated shade, trimmed top and bottom, its fringe hanging");
     assert(shades(lamp({ heads: 3 })).length === 3 && lamp({ heads: 3 }).emitters.length === 3, "three heads: three shades on their arms, each lit");
     assert(shades(lamp({ stack: 3 })).length === 3, "a totem of three");
+    // A totem of GLOBES stays round (the supplier audit of 2026-11-25): each ball as wide as it is tall.
+    const globeTotem = itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 300 }, 900, { tone: "#f4efe6", lamp: { stack: 3 }, drawStyle: "globe" })).parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.material?.kind !== "metal");
+    assert(globeTotem.length === 3 && globeTotem.every((g) => { const w = Math.max(...g.profile.map((q) => q.r)) * 2, t = Math.max(...g.profile.map((q) => q.z)) - Math.min(...g.profile.map((q) => q.z)); return Math.abs(w - t) < t * 0.2; }), "a totem of three globes: three balls");
     const wall = lamp({ mount: "wall" }, { kind: "rect", widthMm: 300, depthMm: 250 }, 400);
     assert(wall.parts.some((p) => p.shape === "box") && Math.min(...shades(wall)[0].profile.map((q) => q.z)) >= WALL_MOUNT_MM, "a wall lamp: a backplate, the shade hung at its mount height");
     const bare = lamp({ bare: true });

@@ -341,7 +341,9 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       crystal: "קריסטל בקומות",
       hoop: "טבעת אור",
       sputnik: "ספוטניק",
-      pendants: "מקבץ גלובוסים",
+      // "תליונים ואהילים" (the supplier audit of 2026-11-25): a hanging SHADE — cloth, straw, metal — is
+      // a pendant as much as a glass globe is; in a lighting supplier's catalogue "אהילים" are hung.
+      pendants: "תליונים ואהילים",
       linear: "שנדליר אורך",
       floral: "טבעת פרחים",
       drums: "אהילי תוף",
@@ -355,7 +357,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       crystal: "טבעות של נטיפי קריסטל סביב הנורות",
       hoop: "חישוק אחד עם נורות לאורכו, תלוי בשלושה כבלים",
       sputnik: "כדור מרכזי ומוטות לכל הכיוונים עם נורה בקצה",
-      pendants: "גלובוסים בגדלים שונים התלויים מאותה פלטה",
+      pendants: "גוף תלוי אחד או קבוצה מאותה פלטה — גלובוס זכוכית, או אהיל בד, קש או מתכת — כל אחד על הכבל שלו",
       linear: "מוט ארוך עם מנורות בשורה — מעל שולחן אבירים",
       floral: "חישוק עטוף פרחים וירק",
       drums: "אהילי בד עגולים זה מתחת לזה, הרחב למעלה — מוארים מבפנים",
