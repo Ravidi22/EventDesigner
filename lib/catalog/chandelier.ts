@@ -371,6 +371,10 @@ export interface ResolvedChandelier {
   bare: boolean;
   /** The drops: even steps (as always), or a CLOUD — every globe at its own drop over the whole range. */
   cloud: boolean;
+  /** …or LEVEL: every globe at one drop, the lowest (drops hung from a ring). */
+  level: boolean;
+  /** A small shade on every candle (arms / crystal): a cone, or a frosted tube; false = bare candles. */
+  armShades: false | true | "tube";
 }
 
 const ownTiers = (st: ChandelierStyle): number => (st === "crystal" ? 2 : st === "drums" ? 3 : st === "prisms" ? 5 : st === "rings" ? 5 : 1);
@@ -386,7 +390,19 @@ export function chandelierOf(style: string | undefined, spec: ChandelierDraw | u
       ? "strands"
       : "none";
   const strands = Math.max(0, Math.round(spec?.strands ?? 0) || 0);
-  const out: ResolvedChandelier = { style: st, tiers, crystals, strands, fitting: spec?.fitting ?? "black", glassMix: !!spec?.glassMix, equal: !!spec?.equal, bare: !!spec?.bare, cloud: spec?.drops === "cloud" };
+  const out: ResolvedChandelier = {
+    style: st,
+    tiers,
+    crystals,
+    strands,
+    fitting: spec?.fitting ?? "black",
+    glassMix: !!spec?.glassMix,
+    equal: !!spec?.equal,
+    bare: !!spec?.bare,
+    cloud: spec?.drops === "cloud",
+    level: spec?.drops === "level",
+    armShades: spec?.armShades === "tube" ? "tube" : spec?.armShades === true,
+  };
   if (spec?.profile && spec.profile.length >= 2 && PROFILED_STYLES.includes(st)) out.profile = cleanRevolve(spec.profile);
   return out;
 }
@@ -404,7 +420,8 @@ export function chandelierPatch(style: string | undefined, spec: ChandelierSpec 
   if (next.glassMix) out.glassMix = true;
   if (next.equal) out.equal = true;
   if (next.bare) out.bare = true;
-  if (next.drops === "cloud") out.drops = "cloud";
+  if (next.drops === "cloud" || next.drops === "level") out.drops = next.drops;
+  if (next.armShades === true || next.armShades === "tube") out.armShades = next.armShades;
   return Object.keys(out).length ? out : undefined;
 }
 

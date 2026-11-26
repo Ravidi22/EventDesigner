@@ -30,6 +30,9 @@ export interface LampSpec {
   stack?: number;
   /** No shade: the bulb on its socket IS the lamp. */
   bare?: boolean;
+  /** "tripod": three leaning legs from the shade's foot to the floor in place of the stem and foot
+   *  (the hard pass of 2026-11-26 — Sami's tripod floor lamps). Absent = the stem on its foot. */
+  base?: "tripod";
 }
 
 export const LAMP_SIDES = [0, 4, 6, 8] as const;
@@ -66,6 +69,7 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   const stack = int(raw.stack, 1, 6);
   if (stack && stack > 1) out.stack = stack;
   if (raw.bare === true) out.bare = true;
+  if (raw.base === "tripod") out.base = "tripod";
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -88,6 +92,7 @@ if (isMain(import.meta.url)) {
   assert(s.sides === 4 && s.fringe?.lengthMm === 80 && s.fringe.colour === "#c9a24a" && s.trim === "#1f1f1f" && !!s.pleats && s.heads === 3 && s.arms === "arc" && s.mount === "wall" && s.mountMm === 1800 && s.stack === 3 && !!s.bare, "every field kept, colours lower-cased");
   assert(lampSpecOf({ lamp: { fringe: {} } })?.fringe?.lengthMm === FRINGE_MM, "a fringe with no length is the default length");
   assert(lampPatch({ sides: 6 }, { sides: 0 }) === undefined, "back to round stores nothing");
+  assert(lampSpecOf({ lamp: { base: "tripod" } })?.base === "tripod" && lampPatch({ base: "tripod" }, { base: undefined }) === undefined, "a tripod base is kept; back to the stem stores nothing");
   assert(mountOf({ mount: "wall" }) === WALL_MOUNT_MM && mountOf(undefined) === 0, "a wall lamp hangs at its mount height");
   console.log("lamp self-check passed");
 }

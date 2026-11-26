@@ -520,10 +520,14 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       mat.depthWrite = false;
       mat.flatShading = true;
       mat.roughness = 0.02;
-      mat.metalness = 0.45;
-      mat.envMapIntensity = 3;
+      // A crystal VESSEL (opacity under 0.6 — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
+      // less metal and less glow, or a cut-glass vase read as opaque white plastic (the hard pass of
+      // 2026-11-26); a bead keeps the mirror-bright metal that makes it sparkle.
+      const vessel = (ref.opacity ?? 0.78) < 0.6;
+      mat.metalness = vessel ? 0.15 : 0.45;
+      mat.envMapIntensity = vessel ? 2 : 3;
       mat.emissive = colour.clone();
-      mat.emissiveIntensity = 0.18;
+      mat.emissiveIntensity = vessel ? 0.05 : 0.18;
       break;
     case "water":
       mat.roughness = 0.08;

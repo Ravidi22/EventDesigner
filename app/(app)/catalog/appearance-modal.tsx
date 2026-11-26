@@ -1176,6 +1176,7 @@ function PictureFields({
               <Segmented label="טיפות קריסטל" value={spec?.drops ?? (drawStyleOf(preview) === "tiered" ? "some" : "none")} options={(["none", "some", "full"] as const).map((dv) => [dv, CANDLE_DROPS_LABEL[dv]] as const)} onChange={(dv) => set({ drops: dv })} />
               <Segmented label="צורת הזרוע" value={spec?.armShape ?? "straight"} options={(["straight", "s"] as const).map((a) => [a, ARM_SHAPE_LABEL[a]] as const)} onChange={(a) => set({ armShape: a })} />
               <SwitchRow checked={!!spec?.holderOnly} onChange={(on) => set({ holderOnly: on || null })} label="הגובה הוא של הפמוט, בלי הנר" hint="הפמוט נבנה בכל הגובה שהוזן, והנר עומד מעליו בגודל שלו." />
+              <SwitchRow checked={!!spec?.shades} onChange={(on) => set({ shades: on || null })} label="אהילונים על הנרות" hint="אהילון קטן מעל כל נר — בצבע ובחומר של חלק ״אהיל״, ואם אין: בד שמנת מואר." />
               <Note>הנרות נבנים בתלת־ממד בגודל האמיתי שלהם; על התוכנית הם מצוירים גדולים יותר כדי שייראו. מגן רוח מצויר על התוכנית כטבעת זכוכית סביב הנר.</Note>
             </div>
           );
@@ -1230,8 +1231,30 @@ function PictureFields({
                   {/* The supplier gaps round 3: the glass IS the bulb (an Edison, a globe, a tube), and a
                       cloud of drops — every globe on a cord of its own length. */}
                   <SwitchRow checked={built.bare} onChange={(on) => set({ bare: on })} label="נורה חשופה" hint="הזכוכית היא הנורה עצמה — חוט להט גבוה בפנים, בלי נורה נוספת. בחרו צורה ״נורת אדיסון״ או ״נורת צינור״." />
-                  <SwitchRow checked={built.cloud} onChange={(on) => set({ drops: on ? "cloud" : undefined })} label="ענן — כל כבל באורך משלו" hint="הגלובוסים פזורים לכל עומק הפריט, כל אחד בגובה אחר." />
+                  <Segmented<"steps" | "cloud" | "level">
+                    label="הגלובוסים תלויים"
+                    value={built.level ? "level" : built.cloud ? "cloud" : "steps"}
+                    options={[
+                      ["steps", "מדורג"],
+                      ["cloud", "ענן"],
+                      ["level", "בגובה אחד"],
+                    ]}
+                    onChange={(v) => set({ drops: v === "steps" ? undefined : v })}
+                  />
+                  <Note>{built.level ? "כל הגלובוסים תלויים מטבעת אחת, בגובה אחד." : built.cloud ? "הגלובוסים פזורים לכל עומק הפריט, כל אחד בגובה אחר." : "הגלובוסים יורדים במדרגות שוות."}</Note>
                 </>
+              )}
+              {crystalled && built.style !== "linear" && built.style !== "hoop" && (
+                <Segmented<"none" | "shade" | "tube">
+                  label="אהילונים על הקנים"
+                  value={built.armShades === "tube" ? "tube" : built.armShades ? "shade" : "none"}
+                  options={[
+                    ["none", "בלי"],
+                    ["shade", "אהילון"],
+                    ["tube", "צינור זכוכית"],
+                  ]}
+                  onChange={(v) => set({ armShades: v === "none" ? undefined : v === "tube" ? "tube" : true })}
+                />
               )}
               {tiered && (
                 <PanelRow label="קומות" htmlFor="chandelier-tiers">

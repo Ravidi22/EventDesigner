@@ -298,6 +298,84 @@ what makes them what they are. They are grouped by why.
 
 ---
 
+## The hard pass (2026-11-26, night)
+
+Ravid asked for all three suppliers, product by product, photograph beside 3D — "be hard: the shapes,
+the material, the colour, the sizes" — and to fix what the first audit had left.
+
+**What was checked.** Every row of the three catalogs (583), shot headless at twice the pixels of the
+first audit (device scale 2, eight wheel steps in, the pane cropped to the piece), then judged on
+sheets of twelve photo | 3D pairs; the rows that changed were shot again after the fixes, on photo |
+before | after sheets. The sheets and the per-row notes live in the session's scratchpad
+(`audit/sheets`, `audit/findings.md`) — they are working material, not part of the repo.
+
+### Fixed in the data (143 rows)
+
+- **כיס-אות (13).** Four chairs are the new floating-pad back (בלמונד ×2, סן טרופז ×2); six get a cane
+  or chevron panel filling the back frame (צ׳יברי רשת ×2, וינה, ניירובי, ספארי, ביסטרו פריז); וגאס
+  has an upholstered back pad and a SILVER frame under its white velvet (the photograph); ווש is a
+  grey-brown rubbed oak, דיימונד a light oak.
+- **דקור ליין (4).** The four turned-stem candelabra (NEW YORK ×2, cla300, CLT149L) stand on a traced
+  crystal baluster instead of a thin white rod.
+- **סמי שנדליר (126).** Sixteen woven bamboo and rattan shades are OPEN weaves (ribs and rings), not
+  solid bodies; three birdcages are straight-sided; the ברברה / ראנץ׳ / טרפז / זברה family of lamps
+  stands on its tall white turned baluster (eight rows); the baroque candelabra (ריקו ×2, איסט ×6)
+  have S arms, drops and a slim baluster stem; eight pieces wear little shades on their candles
+  (אתניקה, two red Maria Theresas, the Starck mobiles, the architect spider, the tube-shaded one,
+  AQUARIUM); six fringe chandeliers carry their fringe (CALMA ×2, מובייל חבלים, מקרמה, the pink one,
+  TULUM); the Tiffany drops hang level from a ring; the Moroccan bells are one totem; GOLD BAKARA is an
+  empire basket; the crystal icicle is a pendant; the wisteria is a hung flower arrangement with
+  trailing strands; the bamboo rings are cascades of rods; the tube fields are clouds of tubes; ALGO /
+  ALGERO are totems; BOLONYA is a hoop with garlands of frosted beads; the champagne-chain canopy is a
+  rectangle; and some forty sizes, colours and materials (a crystal-studded ball is crystal, not a
+  wire cage; LEONARDO's balls are ceramic; a honey wood base; a cream shade that came out yellow; a
+  moss-green cone; a chrome baluster that is white; a sombrero, a coolie, a decanter traced).
+  Reading the after-sheets caught nine more: the two STRIP bamboo totems had become five small
+  pendants (as chandeliers they took the picture's default count — `arms: 1`); the duet of linen
+  boxes hangs level; the square light column is a round base with four sides, so its traced profile
+  is read (a rectangular base reads none); the perspex accordion is a lit white shade, not grey
+  frosted glass; the crystal-studded balls wear a hobnail relief; RIVAL is a small dome under a long
+  fringe; JAPANIKA's silk is mocha; LEONARDO's orange ball is ceramic too.
+
+### Fixed in the app
+
+- **Chandeliers.** `ChandelierSpec.drops: "level"` hangs every pendant at one drop (Tiffany drops from
+  a ring); `ChandelierSpec.armShades` (true | "tube") puts a little cone — or a frosted glass tube —
+  over every candle of an arms / crystal piece, in the `shade` piece's colour and material, and the
+  plan draws a ring round each light; the arms style's bead necklace obeys `crystals: "none"` (an
+  all-gold piece hung garlands); the drums style reads `lamp.fringe` — a fringe under every tier; ONE
+  pendant whose shade is open (a cage) or whose glass is not a closed ball (a tube, a cylinder, a
+  cone, a bell, a traced bottle — judged by the profile's girth, weighed over its height) fills the
+  row's height, as an opaque shade already did (a metre of glass chimney and the tall bamboo cages hung
+  as 15 cm pieces on a long cord) — and is as tall as the row says and no taller, its cap inside that
+  height (a ⌀90 × 20 perspex accordion was built 45 cm tall, a ⌀70 dome taller than its row); a cage's
+  sticks are the shade's colour alone, never its basket weave (a dark bamboo trap's rods came out in
+  the texture's pale strand); a cascade's rod is never wider than 14 mm (a 4.5 m bamboo ring hung
+  balusters).
+- **Chairs.** A new style `pad` "גב כרית מרחפת" (an upholstered bolster on two thin posts, a round
+  padded seat); `ChairDesign.backPanel` fills a ring, a bentwood loop, a chiavari or lattice frame with a
+  panel in the seat's material and weave; the two loops fill the back; a seat-back cushion sits on the
+  upper part of the back (it covered a crossback's X).
+- **Glass.** A crystal VESSEL (a vase, a goblet, a holder — `VESSEL_CRYSTAL`, opacity 0.42, and pressed
+  clear glass at 0.5) is seen through: the viewer eases a crystal's metal and glow under 0.6 opacity,
+  so Decor's crystal-look line no longer reads as opaque white plastic; the relief fades out over the
+  foot and under the lip (a goblet's flat foot was scalloped); a scalloped lip is a gentle sawtooth,
+  not a crown of spikes.
+- **Lamps and candlesticks.** `LampSpec.base: "tripod"` — three legs leaning in from the floor;
+  `CandleSpec.shades` — a little shade over every candle of a candlestick. Both in the editor.
+
+### Still approximate
+
+Lanterns (a frame, panes and a roof) stand in as frosted boxes or bells; Moroccan perforation,
+Tiffany and mosaic glass, stripes and patterns on a shade or a base are flat colour; open wire stands
+and lattice stems (בינצ׳י, דיימונד, אייפל), antlers, palm leaves, a reflector dish, a cone of rings and
+a chandelier on a stand are solid guesses; bulbs on cords under a bar or a beam, a festoon between two
+points, a fairy-light tunnel and a light partition are not built; a half-cylinder wall shade, a canoe
+and an armillary sphere have no word; a crescent of bamboo rods (סהרון) is drawn as the full oval its
+half-ring fills, and a duet of two 55 cm boxes as two 24 cm cubes (a group's globes are sized by the
+footprint's short side). A pendant shade's scalloped edge and a lantern's crown are the next two
+things worth building — they would close some thirty rows at once.
+
 ## Re-running, refreshing, production
 
 ```

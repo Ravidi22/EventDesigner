@@ -1228,6 +1228,7 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
     case "bentwood":
     case "wishbone":
     case "bolster":
+    case "pad":
       return chair(w, h, "dining", c, line);
     case "bench": {
       // A long seat, no back: planks along its length.
@@ -1811,12 +1812,21 @@ function chandelier(w: number, h: number, n: number, c: Colours, line: Line, sty
     }
   }
   // Arms: the crystal ring at 0.48 R dashed, every tier's arms out to its lights, the crystal (drops
-  // under the arm ends by default) as dots, the hub.
+  // under the arm ends by default) as dots, the hub — and, with shades on the candles
+  // (ChandelierSpec.armShades), a ring round every light where its little shade is seen from above.
   return (
     <>
-      <circle r={R * 0.48} fill="none" {...line} strokeOpacity={c.print ? line.strokeOpacity : 0.8} strokeDasharray="4 3" />
+      {built.crystals !== "none" && <circle r={R * 0.48} fill="none" {...line} strokeOpacity={c.print ? line.strokeOpacity : 0.8} strokeDasharray="4 3" />}
       {tierArms}
       {dots.map((b, i) => bead(`c${i}`, b))}
+      {built.armShades &&
+        tiers.flatMap((t, k) =>
+          t.angles.map((a, i) => {
+            const p = polar(R * t.r, a);
+            const r = Math.min(R * 0.14, ((Math.PI * R * t.r) / t.count) * 0.42);
+            return <circle key={`s${k}-${i}`} cx={p.x} cy={p.y} r={r} fill={c.print ? "none" : "#ffffff"} fillOpacity={0.55} {...metal} strokeWidth={sw * 0.75} strokeOpacity={metal.strokeOpacity * 0.8} />;
+          }),
+        )}
       {tierGlows}
       <circle r={R * 0.13} fill="none" {...metal} strokeOpacity={pale ? metal.strokeOpacity : 1} />
     </>

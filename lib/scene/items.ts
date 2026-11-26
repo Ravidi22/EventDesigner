@@ -468,7 +468,7 @@ export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
     // Pressed CLEAR glass catches the light like cut crystal — at a window pane's fifth opacity its
     // facets and ribs were invisible (headless, Decor's DIAMOND and ECHO).
     const own = p.material ?? b.material;
-    if (spec.relief && own.kind === "glass" && (own.opacity ?? 0.35) < 0.5) next.material = spec.relief === "cut" || spec.relief === "hobnail" ? { colour: own.colour, kind: "crystal", opacity: 0.72 } : { ...own, opacity: 0.45 };
+    if (spec.relief && own.kind === "glass" && (own.opacity ?? 0.35) < 0.5) next.material = spec.relief === "cut" || spec.relief === "hobnail" ? { colour: own.colour, kind: "crystal", opacity: 0.5 } : { ...own, opacity: 0.45 };
     if (spec.lustre) next.material = { colour: own.colour, kind: "metal", opacity: 0.82 };
     if (spec.rimBand) {
       const topZ = Math.max(...p.profile.map((q) => q.z));
@@ -483,6 +483,9 @@ export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
 
 /** A turned body under this share of the widest one is a fitting (a bulb, a socket), not the glass. */
 const GLASS_MIN_SHARE = 0.3;
+/** Cut glass as a VESSEL — a vase, a goblet, a holder — is seen through: half a bead's opacity (the
+ *  viewer eases its metal and glow under 0.6, components/scene/scene-materials.ts). */
+const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.42 };
 
 function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // A bar keeps its recipe (it honours its back pieces' own heights); a FRONT panel added to it
@@ -606,7 +609,7 @@ const refKey = (m: MaterialRef): string => `${m.kind}/${m.colour}${m.texture ? "
 export function chairLookOf(tone: string, material?: Material, pieces?: PieceLooks, design: ChairCushion | ChairDesign = "none"): ChairLook {
   const D: ChairDesign = typeof design === "string" ? (design === "none" ? {} : { cushion: design }) : design;
   const cushion = cushionOf(D);
-  const shaped = !!(D.seatMm || D.seat || D.skirt || D.legs || D.pattern);
+  const shaped = !!(D.seatMm || D.seat || D.skirt || D.legs || D.pattern || D.backPanel);
   if (!material && !pieces && cushion === "none" && !shaped) return { seat: matte(tone), frame: matte(darkened(tone)), key: tone };
   const seatColour = pieces?.seat?.colour ?? tone;
   const seatMat = pieces?.seat?.material ?? material;
@@ -660,8 +663,10 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       parts.push(cyl(r * 0.94, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material, r * 0.86, 32));
     } else parts.push(box(sw * 0.9, cd, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material));
     if (L.cushion.back && backAt !== undefined) {
-      const ch = (h - seatZ) * 0.5;
-      parts.push(box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + pad + (h - seatZ - pad) * 0.15), L.cushion.material));
+      // The back's pad sits on the UPPER part of the back (the hard pass of 2026-11-26: on a crossback
+      // it covered the X), from half its height to just under the top.
+      const ch = (h - seatZ) * 0.42;
+      parts.push(box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + (h - seatZ) * 0.5), L.cushion.material));
     }
   };
 
@@ -720,6 +725,8 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // The ladder: a top rail and two below it, between the posts.
       parts.push(box(w * 0.84, rail * 0.6, 22, vec3(0, py, h - post - 22), frame));
       for (const f of [1 / 3, 2 / 3]) parts.push(box(w * 0.84, rail * 0.4, 14, vec3(0, py, seatZ + (h - post - 22 - seatZ) * f), frame));
+      // A filled back (ChairDesign.backPanel): a cane panel behind the rails, in the seat's weave.
+      if (D.backPanel) parts.push(box(w * 0.8, 10, Math.max(40, h - post - 22 - seatZ - 24), vec3(0, py - rail * 0.3 - 5, seatZ + 12), body));
       break;
     }
     case "crossback": {
@@ -816,12 +823,30 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         posts(py, seatZ + space - 2 * r, 30);
         parts.push(upright(0, py, h - r - tube, r, tube));
         for (const sx of [-1, 1]) parts.push(rod(vec3(sx * (w / 2 - 30), py, seatZ + space - 2 * r), vec3(sx * r * 0.5, py, h - 2 * r), tube * 0.8, frame));
+        // A filled ring (ChairDesign.backPanel): a cane disc inside it, in the seat's weave.
+        if (D.backPanel) parts.push({ shape: "cylinder", rTop: r - tube * 0.6, rBottom: r - tube * 0.6, h: 12, at: vec3(0, py - 6, h - r - tube), tiltDeg: 90, segments: 32, material: body });
       } else {
-        const r = Math.min(w * 0.22, space * 0.3);
+        // Two loops FILL the back (the hard pass of 2026-11-26: at 0.22 w they were a third of it).
+        const r = style === "loops" ? Math.min(w * 0.3, space * 0.42) : Math.min(w * 0.22, space * 0.3);
         posts(py, h, 30);
         if (style === "scroll") parts.push(box(w - 60, 16, 16, vec3(0, py, h - 16), frame));
         for (const sx of [-1, 1]) parts.push(upright(sx * r * (style === "loops" ? 0.62 : 1.05), py, seatZ + space * 0.55, r, tube));
       }
+      break;
+    }
+    case "pad": {
+      // An upholstered OVAL PAD floating on two thin round posts up from the back legs, a round padded
+      // seat on chiavari legs (כיס-אות's belmond and saint-tropez — the hard pass of 2026-11-26).
+      const py = -d / 2 + 22;
+      const pr = Math.min(w, d) * 0.46;
+      seatSpot = { y: d * 0.04, hw: pr, hd: pr };
+      parts.push(cyl(pr, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, pr, 32));
+      parts.push(cyl(pr * 0.96, 36, vec3(0, d * 0.04, seatZ), L.cushion?.material ?? body, pr * 0.9, 32));
+      for (const sx of [-1, 1]) parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      const padR = Math.min(90, (h - seatZ) * 0.22);
+      const padZ = h - padR;
+      posts(py, padZ, 40, 7);
+      parts.push(rod(vec3(-(w / 2 - 40), py, padZ), vec3(w / 2 - 40, py, padZ), padR, body, 20));
       break;
     }
     case "napoleon": {
@@ -858,6 +883,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         const xa = -(w / 2 - 30) + cw * i;
         parts.push(rod(vec3(xa, py, z0), vec3(xa + cw, py, z1), 6, frame), rod(vec3(xa + cw, py, z0), vec3(xa, py, z1), 6, frame));
       }
+      if (D.backPanel) parts.push(box(w - 70, 10, z1 - z0, vec3(0, py - 14, z0), body));
       break;
     }
     case "bentwood": {
@@ -873,6 +899,8 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const loop = Math.min(w * 0.4, (h - seatZ) * 0.5);
       parts.push(upright(0, py, h - loop - 14, loop, 14));
       for (const sx of [-1, 1]) parts.push(cyl(13, h - loop - seatZ, vec3(sx * loop * 0.96, py, seatZ), frame, 13));
+      // A filled loop (ChairDesign.backPanel): a cane disc inside it.
+      if (D.backPanel) parts.push({ shape: "cylinder", rTop: loop - 8, rBottom: loop - 8, h: 12, at: vec3(0, py - 6, h - loop - 14), tiltDeg: 90, segments: 32, material: body });
       break;
     }
     case "wishbone": {
@@ -988,13 +1016,29 @@ function chairBody(ctx: ItemContext): ItemBuild {
 /** A candle piece, its candles in the colour its `candles` piece says (lib/catalog/pieces.ts —
  *  black tapers, ivory pillars): every white-wax part of the picture re-dressed. */
 function candlestickBody(ctx: ItemContext): ItemBuild {
-  const b = candlestickPicture(ctx);
+  const b = ctx.candles?.shades ? candleShadesOn(candlestickPicture(ctx), ctx) : candlestickPicture(ctx);
   const wax = ctx.pieces?.candles?.colour;
   if (!wax) return b;
   const waxM = matte(wax);
   const swap = (p: Part): Part => (p.material === WAX_M ? { ...p, material: waxM } : p);
   const waxy = (r: ItemBuild["instanced"][number]) => r.material === WAX_M || r.parts.some((p) => p.material === WAX_M);
   return { ...b, parts: b.parts.map(swap), instanced: b.instanced.map((r) => (waxy(r) ? { ...r, key: `${r.key}:wax${wax}`, material: r.material === WAX_M ? waxM : r.material, parts: r.parts.map(swap) } : r)) };
+}
+
+/** A small shade over every candle (CandleSpec.shades — the hard pass of 2026-11-26): over each wax
+ *  cylinder the picture built (loose or instanced), a truncated cone open top and bottom in the
+ *  `shade` piece's colour and material, else lit cream cloth. The candle and its flame stay. */
+function candleShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
+  const sp = ctx.pieces?.shade;
+  const shade: MaterialRef = sp?.material ? { ...materialRefOf(sp.material, sp.colour), twoSided: true } : { colour: sp?.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  const over = (parts: Part[]): Part[] =>
+    parts.flatMap((p) => {
+      if (p.shape !== "cylinder" || p.material !== WAX_M) return [p];
+      const rb = Math.min(90, Math.max(35, p.rTop * 2.8));
+      const sh = Math.min(150, Math.max(60, p.h * 0.9));
+      return [p, lathe([{ r: rb, z: 0 }, { r: rb * 0.62, z: sh }], vec3(p.at.x, p.at.y, p.at.z + p.h * 0.5), shade)];
+    });
+  return { ...b, parts: over(b.parts), instanced: b.instanced.map((r) => (r.parts.some((p) => p.shape === "cylinder" && p.material === WAX_M) ? { ...r, key: `${r.key}:shaded`, parts: over(r.parts) } : r)) };
 }
 
 /** A candlestick's frame and arms as its pieces say — undefined where they say nothing (the recipe
@@ -1476,7 +1520,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
     if (sp?.open) {
       // An OPEN shade (the supplier gaps round 3): ribs and rings turned to the shade's profile in its
       // material, and the bulb it hangs round seen through them.
-      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined }));
+      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, weave: undefined }));
       bulbAt(x, y, z0 + hs * 0.4, Math.min(34, Math.max(16, rs * 0.22)));
     } else {
       const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, 0), material: shade, ...(scaleY && heads === 1 ? { scaleY } : {}) };
@@ -1551,6 +1595,18 @@ function lampBody(ctx: ItemContext): ItemBuild {
   // On its base: its own base as drawn, else the turned foot and stem — nothing under a shade that
   // stands on the table. Built after the shade(s), as the lamp always was.
   const onItsBase = () => {
+    if (spec?.base === "tripod") {
+      // A TRIPOD (LampSpec.base): three legs leaning in from the floor to a collar under the shade.
+      const legR = Math.max(5, Math.min(w, d) * 0.018);
+      const reach = (Math.min(w, d) / 2) * 0.95;
+      const topZ = shadeZ + shadeH * 0.15;
+      for (const a of [90, 210, 330]) {
+        const p = polar(reach, a);
+        b.parts.push(rod(vec3(p.x, p.y, 0), vec3(0, 0, topZ), legR, metal));
+      }
+      b.parts.push(cyl(legR * 1.8, 30, vec3(0, 0, topZ - 15), metal));
+      return;
+    }
     if (own) {
       if (own.base.length >= 2) {
         const base = turnedIn(own.base, metal) as Extract<Part, { shape: "lathe" }>;
@@ -1688,7 +1744,9 @@ function vaseBody(ctx: ItemContext): ItemBuild {
   const shade = ctx.resolved?.variant?.name ?? "";
   // A material the row (or its shade) says it is made of wins over the guess (bug round 2026-11-21 §4;
   // QA MT-1: a white vase was always CLEAR glass).
-  const material = ctx.material ? materialRefOf(ctx.material, tone) : pale(tone) && !METAL_SHADE.test(shade) ? glassMaterial(tone) : METAL_SHADE.test(shade) ? metalMaterial(tone) : glossMaterial(tone);
+  // A vessel in CRYSTAL is see-through (the hard pass of 2026-11-26: at a bead's 0.78 opacity every
+  // crystal-look vase and glass read as opaque white plastic) — the beads keep theirs.
+  const material = ctx.material === "crystal" ? VESSEL_CRYSTAL : ctx.material ? materialRefOf(ctx.material, tone) : pale(tone) && !METAL_SHADE.test(shade) ? glassMaterial(tone) : METAL_SHADE.test(shade) ? metalMaterial(tone) : glossMaterial(tone);
   const b = make(material);
   const scaleY = w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
   const at = vec3(0, 0, 0);
@@ -2149,6 +2207,26 @@ if (isMain(import.meta.url)) {
     const holder = (holderOnly: boolean) => itemBody("candlestick", ctxOf({ kind: "circle", diameterMm: 100 }, 300, { count: 1, profile, candles: { kind: "pillar", ...(holderOnly ? { holderOnly } : {}) } }));
     const bodyTop = (b: ItemBuild) => Math.max(...b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe").map((p) => p.at.z + Math.max(...p.profile.map((q) => q.z))));
     assert(bodyTop(holder(false)) === 300 * 0.78 && bodyTop(holder(true)) === 300, "the holder is the row's height when the row says so; 0.78 of it otherwise");
+  }
+
+  // The hard pass of 2026-11-26 — a floating pad back, a filled back, a tripod, shades on the candles,
+  // see-through crystal vessels.
+  {
+    const pad = chairParts("pad", 500, 550, 800, chairLookOf("#6e1e2e", "velvet", { frame: { colour: "#c9a24a", material: "metal" } }, { seat: "round" }));
+    const bolster = pad.parts.find((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.rTop >= 60 && p.at.z > 600);
+    assert(!!bolster && bolster.material?.kind === "fabric", "a pad back: a velvet bolster floating high");
+    assert(pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7).length === 2, "…on two thin posts");
+    const filled = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { pattern: "cane", backPanel: true }));
+    const open = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { pattern: "cane" }));
+    assert(filled.parts.length === open.parts.length + 1 && filled.parts.some((p) => p.shape === "cylinder" && p.tiltDeg === 90 && p.material?.weave === "cane"), "a filled ring: one cane disc inside it");
+    assert(chairParts("chiavari", 420, 340, 900, chairLookOf("#b98c5e", "wood", undefined, { backPanel: true })).parts.length === chiavari.parts.length + 1, "a filled chiavari: one panel behind the rails");
+    const tripod = itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 450 }, 1600, { tone: "#f4efe6", lamp: { base: "tripod" } }));
+    assert(tripod.parts.filter((p) => p.shape === "cylinder" && p.tiltDeg && p.at.z === 0).length === 3, "a tripod: three legs leaning in from the floor");
+    const shaded = ring5({ candles: { shades: true }, pieces: { shade: { material: "velvet", colour: "#ede3cf" } } });
+    const cones = shaded.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.profile.length === 2 && p.profile[0].r > p.profile[1].r);
+    assert(cones.length === 5 && cones.every((p) => p.material?.kind === "fabric"), `shades on the candles: a cloth cone over every one (${cones.length})`);
+    const vase = itemBody("vase", ctxOf({ kind: "circle", diameterMm: 150 }, 300, { material: "crystal", tone: "#eef3f6" }));
+    assert(vase.material.kind === "crystal" && (vase.material.opacity ?? 1) < 0.6, "a crystal vessel is seen through");
   }
   console.log("scene items ok");
 }

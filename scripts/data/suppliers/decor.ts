@@ -68,6 +68,9 @@ const P = {
   haven: [[0.8, 0], [0.8, 0.05], [0.4, 0.12], [0.4, 0.3], [0.8, 0.5], [0.4, 0.7], [0.4, 0.85], [1, 0.95], [1, 1]] as Pf,
   seattle: [[0.85, 0], [0.85, 0.04], [0.4, 0.1], [0.5, 0.25], [0.35, 0.35], [0.6, 0.48], [0.35, 0.6], [0.5, 0.72], [0.35, 0.82], [1, 0.95], [1, 1]] as Pf,
   grace: [[0.85, 0], [0.85, 0.04], [0.45, 0.1], [0.35, 0.2], [0.5, 0.6], [0.3, 0.8], [0.35, 0.88], [1, 0.95], [1, 1]] as Pf,
+  // the candelabra's turned crystal stem: a round foot, a knop, a long baluster to the arms' hub
+  // (fractions of the piece's whole radius: the foot a third of it, the shaft a tenth)
+  crystalStem: [[0.36, 0], [0.36, 0.03], [0.16, 0.08], [0.1, 0.18], [0.17, 0.3], [0.09, 0.45], [0.11, 0.7], [0.08, 0.85], [0.1, 1]] as Pf,
 };
 
 const CLEAR = "#EEF3F6";
@@ -165,8 +168,10 @@ function holder(o: { sku: string; name?: string; profile: Pf; heights: number[];
   };
 }
 
-/** A crystal candelabrum: the candlestick picture in a style, its arms counted. */
-function candelabrum(o: { sku: string; style: string; arms: number; w: number; d?: number; h: number; look: string; gaps: string[]; candles: Record<string, unknown> }): ProductDef {
+/** A crystal candelabrum: the candlestick picture in a style, its arms counted — on a TURNED crystal
+ *  stem where the photograph shows one (`profile`; the hard pass of 2026-11-26: a thin white rod stood
+ *  in for every baluster). */
+function candelabrum(o: { sku: string; style: string; arms: number; w: number; d?: number; h: number; look: string; gaps: string[]; candles: Record<string, unknown>; profile?: Pf }): ProductDef {
   const s = src(o.sku);
   const round = o.d === undefined;
   return {
@@ -176,7 +181,7 @@ function candelabrum(o: { sku: string; style: string; arms: number; w: number; d
     layer: "table",
     dimensions: round ? { diameterMm: o.w, heightMm: o.h } : { widthMm: o.w, depthMm: o.d, heightMm: o.h },
     categoryFields: { arms: o.arms },
-    appearance: { shape: round ? "circle" : "rect", content: "none", symbolStyle: o.style, material: "crystal", candles: o.candles },
+    appearance: { shape: round ? "circle" : "rect", content: "none", symbolStyle: o.style, material: "crystal", candles: o.candles, ...(o.profile ? { revolve: prof(o.profile) } : {}) },
     spec: [o.look, s.text, "מידות משוערות (הספק לא פרסם מידות)", `מק״ט ${o.sku}`, s.url].filter(Boolean).join(" · "),
     tags: ["זוהר", "קלאסי"],
     shades: [{ key: "clear", name: "קריסטל שקוף", swatch: CLEAR, photo: s.photos[0], material: "crystal" }],
@@ -235,12 +240,12 @@ const products: ProductDef[] = [
   holder({ sku: "C15506-SET", profile: P.seattle, heights: [300, 270], d: 100, look: "שני פמוטים לנר עבה, עמוד כדורים מוערמים", estimated: true }),
   holder({ sku: "C8697-SET", profile: P.grace, heights: [300, 220, 200], d: 100, look: "שלושה פמוטים לנר עבה, עמוד בלוסטר מתרחב", estimated: true }),
   // ── crystal candelabra ─────────────────────────────────────────────────────────────────────
-  candelabrum({ sku: "CLT149L", style: "tiered", arms: 9, w: 450, h: 900, look: "9 קנים בשתי קומות, זכוכית מגן צבעוני על כל קנה, טיפות קריסטל תלויות, עמוד קריסטל", gaps: [], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre" } }),
+  candelabrum({ sku: "CLT149L", style: "tiered", arms: 9, w: 450, h: 900, look: "9 קנים בשתי קומות, זכוכית מגן צבעוני על כל קנה, טיפות קריסטל תלויות, עמוד קריסטל", gaps: [], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre" }, profile: P.crystalStem }),
   candelabrum({ sku: "CLT304", style: "sleeves", arms: 6, w: 300, d: 150, h: 1000, look: "שישה מוטות אקריליק/קריסטל בגבהים מדורגים על בסיס, צילינדר זכוכית על כל מוט", gaps: [], candles: { kind: "pillar", guard: "cylinder", guardDiameterMm: 80, guardHeightMm: 250, heights: "stepped" } }),
-  candelabrum({ sku: "CLT108", style: "sleeves", arms: 5, w: 420, h: 800, look: "5 קנים — מרכזי גבוה וארבעה סביבו, מגן זכוכית צבעוני, טיפות קריסטל", gaps: [], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre", armShape: "s" } }),
-  candelabrum({ sku: "CLT193L", style: "sleeves", arms: 5, w: 450, h: 850, look: "5 קנים על זרועות S, צילינדר זכוכית גבוה על כל קנה, עמוד קריסטל", gaps: [], candles: { kind: "pillar", guard: "cylinder", guardDiameterMm: 90, guardHeightMm: 300, heights: "centre", armShape: "s" } }),
+  candelabrum({ sku: "CLT108", style: "sleeves", arms: 5, w: 420, h: 800, look: "5 קנים — מרכזי גבוה וארבעה סביבו, מגן זכוכית צבעוני, טיפות קריסטל", gaps: [], candles: { kind: "taper", guard: "tulip", drops: "full", heights: "centre", armShape: "s" }, profile: P.crystalStem }),
+  candelabrum({ sku: "CLT193L", style: "sleeves", arms: 5, w: 450, h: 850, look: "5 קנים על זרועות S, צילינדר זכוכית גבוה על כל קנה, עמוד קריסטל", gaps: [], candles: { kind: "pillar", guard: "cylinder", guardDiameterMm: 90, guardHeightMm: 300, heights: "centre", armShape: "s" }, profile: P.crystalStem }),
   candelabrum({ sku: "clt327c", style: "fan", arms: 13, w: 500, d: 160, h: 1000, look: "13 קנים במניפה מדורגת לנרות דקים, עמוד קריסטל גבוה", gaps: ["candle-taper-colour"], candles: { kind: "taper", heights: "centre" } }),
-  candelabrum({ sku: "cla300", style: "tiered", arms: 13, w: 550, h: 1000, look: "13 קנים עם כוסות קריסטל, זרועות מעוקלות בשתי קומות", gaps: [], candles: { kind: "taper", heights: "centre", armShape: "s" } }),
+  candelabrum({ sku: "cla300", style: "tiered", arms: 13, w: 550, h: 1000, look: "13 קנים עם כוסות קריסטל, זרועות מעוקלות בשתי קומות", gaps: [], candles: { kind: "taper", heights: "centre", armShape: "s" }, profile: P.crystalStem }),
 
   // ── כוסות ──────────────────────────────────────────────────────────────────────────────────
   glass("ES8040A", 70, 115, P.stemless, "vase", "כוס יין ללא רגל, דופן עם פסים עדינים", ["glass-relief"]),

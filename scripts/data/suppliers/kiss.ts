@@ -21,6 +21,8 @@ const C = {
   mocha: "#CDBBA3",
   wood: "#B98C5E",
   rubbed: "#B8A48C",
+  // the ווש chair's rubbed oak is a grey-brown, darker than the pale rubbed tone (the hard pass of 2026-11-26)
+  washOak: "#9E7F62",
   darkWood: "#8B5A2B",
   bamboo: "#C8873F",
   burgundy: "#6E1E2E",
@@ -67,8 +69,9 @@ const PIECES: Record<string, { pieces?: PieceLooksDef; cushion?: "seat" | "seat-
   chanel: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
   ixim: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
   vienna: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } } },
-  // A gold metal frame round velvet in the shade's colour.
-  vegas: { pieces: { frame: { colour: C.gold, material: "metal" } } },
+  // A metal frame round velvet in the shade's colour — gold, and SILVER under the white velvet (its
+  // photograph); the back is an upholstered pad above the X (the hard pass of 2026-11-26).
+  vegas: { cushion: "seat-back", pieces: { frame: { colour: C.gold, material: "metal" }, cushion: { material: "velvet" } }, shades: { white: { frame: { colour: C.silver } } } },
   // The frame's colour is in the shade's name; the velvet is the shade's swatch.
   belmond: {
     pieces: { frame: { material: "metal" } },
@@ -101,26 +104,28 @@ const PIECES: Record<string, { pieces?: PieceLooksDef; cushion?: "seat" | "seat-
  *  pattern — and the gaps they close. */
 const BUILT: Record<string, { style?: string; chair?: Record<string, unknown>; closes: string[] }> = {
   venezia: { style: "ring", closes: ["chair-back-ring"] },
-  vienna: { style: "ring", chair: { pattern: "cane" }, closes: ["chair-back-ring", "chair-fabric-pattern"] },
-  nairobi: { style: "bentwood", chair: { pattern: "cane" }, closes: ["chair-back-ring", "chair-bentwood", "chair-fabric-pattern"] },
+  // The hard pass of 2026-11-26: a cane PANEL fills the oval ring / the bentwood loop / the chiavari
+  // frame (ChairDesign.backPanel); belmond and saint-tropez are the floating PAD back.
+  vienna: { style: "ring", chair: { pattern: "cane", backPanel: true }, closes: ["chair-back-ring", "chair-fabric-pattern"] },
+  nairobi: { style: "bentwood", chair: { pattern: "cane", backPanel: true }, closes: ["chair-back-ring", "chair-bentwood", "chair-fabric-pattern"] },
   chanel: { style: "loops", closes: ["chair-back-loops"] },
   diamond: { style: "ring", closes: ["chair-back-loops"] },
   "art-deco": { style: "loops", closes: ["chair-back-loops"] },
   napoleon: { style: "napoleon", closes: ["chair-back-napoleon"] },
   ixim: { style: "lattice", closes: ["chair-back-lattice"] },
   australian: { style: "bentwood", chair: { seat: "round" }, closes: ["chair-bentwood", "chair-round-seat"] },
-  safari: { style: "bentwood", chair: { pattern: "cane" }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
-  "bistro-paris": { style: "bentwood", chair: { pattern: "chevron", patternColour: "#F4F2EE" }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
+  safari: { style: "bentwood", chair: { pattern: "cane", backPanel: true }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
+  "bistro-paris": { style: "bentwood", chair: { pattern: "chevron", patternColour: "#F4F2EE", backPanel: true }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
   viking: { style: "wishbone", chair: { pattern: "cane" }, closes: ["chair-wishbone", "chair-fabric-pattern"] },
   romeo: { style: "scroll", chair: { seat: "round" }, closes: ["chair-iron-scroll", "chair-round-seat"] },
   madonna: { style: "bolster", closes: ["chair-bolster"] },
-  belmond: { chair: { seat: "round" }, closes: ["chair-round-seat"] },
-  "belmond-boucle": { chair: { seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
+  belmond: { style: "pad", chair: { seat: "round" }, closes: ["chair-round-seat"] },
+  "belmond-boucle": { style: "pad", chair: { seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
   // Stripes are some of its SHADES — a pattern per shade is not built, so that gap stays.
-  "saint-tropez": { chair: { seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
-  "saint-tropez-bar": { chair: { seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
-  "chiavari-wood-cane": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
-  "chiavari-white-cane": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
+  "saint-tropez": { style: "pad", chair: { seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
+  "saint-tropez-bar": { style: "pad", chair: { seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
+  "chiavari-wood-cane": { chair: { pattern: "cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
+  "chiavari-white-cane": { chair: { pattern: "cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
   "cross-light": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
   versailles: { chair: { pattern: "cane", legs: "cross" }, closes: ["chair-fabric-pattern", "chair-folding-detail"] },
   "bamboo-folding": { chair: { legs: "cross" }, closes: ["chair-folding-detail"] },
@@ -219,7 +224,7 @@ const products: ProductDef[] = [
     h: 920,
     material: "wood",
     look: "צ׳יברי עץ בגימור משופשף (ווש)",
-    shades: [shade("rubbed", "עץ משופשף", C.rubbed, 1396)],
+    shades: [shade("rubbed", "עץ משופשף", C.washOak, 1396)],
     ids: [1396],
   }),
   chair({
@@ -316,7 +321,8 @@ const products: ProductDef[] = [
     h: 930,
     material: "wood",
     look: "עץ, גב עגול ובתוכו מעויין, רגליים עם חיזוקים",
-    shades: [shade("wood", "עץ", C.darkWood, 280)],
+    // light oak in the photograph, not walnut (the hard pass of 2026-11-26)
+    shades: [shade("wood", "עץ", C.wood, 280)],
     gaps: ["chair-back-loops"],
     ids: [280],
   }),

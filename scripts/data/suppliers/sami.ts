@@ -32,7 +32,7 @@ interface Classified {
   layer: "ceiling" | "table" | "floor";
   style: string | null;
   arms: number | null;
-  chandelier?: { tiers?: number; crystals?: string; strands?: number; fitting?: string; glassMix?: boolean; equal?: boolean };
+  chandelier?: { tiers?: number; crystals?: string; strands?: number; fitting?: string; glassMix?: boolean; equal?: boolean; drops?: string; armShades?: boolean | "tube" };
   profile: string | [number, number][] | null;
   material: MaterialName | null;
   size: { diameterCm?: number; widthCm?: number; depthCm?: number; heightCm: number };
@@ -200,29 +200,36 @@ function tagsOf(c: Classified): string[] {
 
 /** THE AUDIT OF 2026-11-25 (the user: "make sure the 3D matches the product"): every row's photograph
  *  beside the room it builds. What the classification got wrong, by product. */
-const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown> }> = {
+/** A turned baluster stem — the ornate candelabra (fractions of the radius and the height, floor to top). */
+const BALUSTER: [number, number][] = [[0.4, 0], [0.4, 0.03], [0.16, 0.08], [0.09, 0.14], [0.16, 0.3], [0.09, 0.45], [0.08, 0.7], [0.12, 0.8], [0.07, 0.9], [0.09, 1]];
+/** A cut-crystal decanter: a wide body to the shoulder, a narrow neck, a stopper lip. */
+const DECANTER: [number, number][] = [[0.1, 0], [0.9, 0.02], [1, 0.3], [0.95, 0.5], [0.6, 0.62], [0.3, 0.68], [0.28, 0.9], [0.4, 0.94], [0.36, 1]];
+/** An open weave the light comes through — ribs and rings in pale or dark rattan, never a solid. */
+const OPEN_RATTAN = { pieces: { shade: { material: "rattan" as MaterialName, colour: "#C9A86A", open: true } } };
+const OPEN_DARK = { pieces: { shade: { material: "rattan" as MaterialName, colour: "#8B5A2B", open: true } } };
+/** The ברברה / ראנץ׳ / טרפז family of table and floor lamps: a tall WHITE turned baluster under the
+ *  shade (an empire taper, or a straight drum) — the lamp from the side, split at its neck. */
+const BALUSTER_LAMP = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0.2], [0.14, 0.35], [0.22, 0.45], [0.12, 0.56], [0.1, 0.6], [1, 0.62], [0.62, 1]] as [number, number][], pieces: { base: { material: "ceramic" as MaterialName, colour: "#F4F2EE" } } };
+const BALUSTER_DRUM = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0.2], [0.14, 0.35], [0.22, 0.45], [0.12, 0.56], [0.1, 0.6], [1, 0.62], [1, 1]] as [number, number][], pieces: { base: { material: "ceramic" as MaterialName, colour: "#F4F2EE" } } };
+/** The baroque candelabra (איסט, ריקו): S arms, a turned stem, drops where the photographs hang them. */
+const BAROQUE = { candles: { armShape: "s", drops: "full" }, profile: BALUSTER };
+
+const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> }> = {
   // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
   // was a solid block 3 × 3 × 2.6 m the camera stood inside.
   41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100 } },
   // A tree of warm-white LEDs — a blossom tree in its warm white; as "אחר" a brown block 3.5 m high.
   15703: { category: "trees", style: "blossom", layer: "floor" },
-  // A silver ball studded with crystal, a candle in it — a turned ball with its candle, never the
-  // house-shaped lantern.
-  15713: { style: "ring", material: "metal", profile: [[0.4, 0], [0.82, 0.1], [1, 0.42], [0.88, 0.76], [0.52, 1]] },
-  15715: { style: "ring", material: "metal", profile: [[0.4, 0], [0.82, 0.1], [1, 0.42], [0.88, 0.76], [0.52, 1]] },
+  // (the crystal-studded balls 15713 / 15715 are in the hard pass below — turned in crystal)
   // An OPEN hexagonal lantern of iron strips, its globe bulb seen inside: an open hexagonal cage.
   34917: { newGaps: ["light-lantern", "light-wire-frame", "light-square"] },
-  // Rings hung all round with tubes or tassels — a hoop with strands, the strands in what they are.
-  34973: { chandelier: { crystals: "strands" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
-  34974: { chandelier: { crystals: "strands" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
-  34928: { chandelier: { crystals: "strands", fitting: "brass" }, pieces: { crystal: { material: "metal", colour: "#C9A24A" } } },
+  // A ring hung all round with tassels — a hoop with strands (the rings hung with TUBES are below, in
+  // the hard pass: a cascade of rods).
   15773: { chandelier: { tiers: 3, crystals: "strands", fitting: "chrome" }, pieces: { crystal: { material: "velvet", colour: "#B87333" } } },
   // A black mast with an open-woven BAMBOO dome on top — the dome is straw, not the mast's black.
   34976: { pieces: { shade: { material: "rattan", colour: "#C9A86A", open: true } } },
   // A cognac LEATHER shade — opaque, never glass (it had no material, so its shade's name read as glass).
   46340: { material: "velvet" },
-  // A brass hoop with strings of big wooden beads, a tassel at each end — a hoop with wooden strands.
-  46344: { style: "hoop", chandelier: { crystals: "strands", fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#B98C5E" } } },
   // A lacquered baluster (black / white) under an OPAL glass globe — the row's colour is the stand's.
   46390: { pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" } } },
   46389: { pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" } } },
@@ -230,14 +237,12 @@ const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, numb
   // cloth shade, in Sami's floor-lighting department: a floor lamp of 13 shaded heads on a crystal
   // stand, never a candlestick (the audit of 2026-11-25 — the user: "check the types").
   46246: { category: "lamps", style: "empire", layer: "floor", arms: null, material: "crystal", lamp: { heads: 13 }, pieces: { shade: { material: "velvet", colour: "#4A4A4E" }, base: { material: "crystal" } } },
-  // A wall lamp whose glass dome is a mesh of crystal studs, and an open black box frame round a
-  // frosted cylinder: both open cages (the open frame IS what the eye sees); the box is square.
-  15695: { pieces: { shade: { material: "metal", colour: "#C0C4C8", open: true } } },
+  // An open black box frame round a frosted cylinder: an open cage (the open frame IS what the eye
+  // sees); the box is square. (The crystal-stud dome 15695 is in the hard pass below — closed crystal.)
   46164: { pieces: { shade: { material: "metal", colour: "#1F1F1F", open: true } }, lamp: { sides: 4 } },
   // A cream cloth shade over a ball of ORANGE glass: the tinted glass is the base's, never the shade's.
-  45483: { pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "glass-tinted", colour: "#E8661E" } } },
-  // A white woven drum on a black tripod — the row's black is the tripod's.
-  15747: { pieces: { shade: { colour: "#F4F2EE" } } },
+  45483: { pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#E8661E" } } },
+  // (the white drum on the black tripod, 15747, is in the hard pass below — on its tripod now)
   // A giant mirror ball standing on the floor: a ball turned from its own outline, never the round
   // footprint extruded into a drum.
   38082: { profile: [[0.04, 0], [0.5, 0.07], [0.87, 0.25], [1, 0.5], [0.87, 0.75], [0.5, 0.93], [0.04, 1]] },
@@ -247,11 +252,213 @@ const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, numb
   34950: { chandelier: { crystals: "strands", fitting: "brass" } },
   // A 6 × 3 m ceiling frame hung with hundreds of bamboo tubes: the strands are bamboo.
   34972: { chandelier: { crystals: "strands" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
+
+  // ── THE HARD PASS OF 2026-11-26 (the user: "be hard — the shapes, the material, the colour, the
+  // sizes"): every row's photograph beside its room again, at twice the pixels. ───────────────────
+  // A crystal-STUDDED ball is a solid globe in crystal — the first audit caged it in wire.
+  15618: { pieces: { shade: { material: "crystal" } } },
+  // A perforated Moroccan EGG is an egg, not a ball (its perforation the app cannot cut yet).
+  15628: { profile: "egg" },
+  // ONE totem of three bell tiers down one axis, a bead fringe on each — not seven cones on cords.
+  15630: { arms: 1, lamp: { stack: 3, fringe: { lengthMm: 80, colour: "#C9A24A" } } },
+  // Tiffany drops hang from a ring at ONE height; even steps scattered them.
+  15632: { chandelier: { fitting: "black", equal: true, drops: "level" } },
+  15635: { chandelier: { fitting: "black", drops: "level" } },
+  // A turned baluster candlestick with no hurricane on it ("ללא מגן רוח" is how Sami measures it).
+  15756: { candles: { guard: null } },
+  // The ornate candelabra: ריקו (12 arms, 1.7 m) and the six איסטים.
+  15757: BAROQUE,
+  16883: BAROQUE,
+  16884: BAROQUE,
+  16885: BAROQUE,
+  16886: BAROQUE,
+  16889: BAROQUE,
+  16890: BAROQUE,
+  // An all-gold arms piece with no crystal at all — it hung garlands.
+  15798: { chandelier: { crystals: "none" } },
+  // Globes COVERED in strings of crystal beads over a wire frame: the cage's ribs in crystal.
+  15786: { pieces: { shade: { material: "crystal", open: true } } },
+  15789: { pieces: { shade: { material: "crystal", open: true } } },
+  // Cut-crystal decanters: the bottle's outline, cut all over.
+  17236: { profile: DECANTER, glass: { relief: "cut" } },
+  // Open weaves the light comes through — ribs and rings, never a solid woven body.
+  34965: OPEN_RATTAN,
+  34967: OPEN_RATTAN,
+  34971: OPEN_DARK,
+  38146: { ...OPEN_RATTAN, profile: [[0.55, 0], [0.95, 0.12], [1, 0.4], [0.8, 0.72], [0.9, 0.9], [0.95, 1]] },
+  38147: OPEN_RATTAN,
+  38151: OPEN_RATTAN,
+  38247: OPEN_DARK,
+  38249: OPEN_RATTAN,
+  38253: OPEN_RATTAN,
+  38255: OPEN_DARK,
+  38258: { ...OPEN_RATTAN, profile: "globe" },
+  // Birdcages are straight-sided: a cylinder under a dome, not a bell.
+  34969: { profile: "cylinder", pieces: { shade: { material: "wood", colour: "#B98C5E", open: true } } },
+  38248: { profile: "cylinder" },
+  38254: { profile: "cylinder" },
+  // A sombrero: a crown on a wide flat brim.
+  38259: { profile: [[1, 0], [1, 0.08], [0.55, 0.12], [0.5, 0.75], [0.3, 1]] },
+  // A silk lantern: pleated, in cream.
+  34981: { lamp: { pleats: true }, shades: [{ name: "מוקה", swatch: "#B48A5C" }] },
+  // Rings hung all round with long bamboo TUBES (or gold tubes): a cascade of rods, one tier — the
+  // short bead strands of the first audit read as a few beads.
+  34973: { style: "prisms", chandelier: { tiers: 1, strands: 160, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
+  34974: { style: "prisms", chandelier: { tiers: 1, strands: 90, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#C9A86A" } } },
+  34928: { style: "prisms", chandelier: { tiers: 1, strands: 150, fitting: "brass" }, pieces: { crystal: { material: "metal", colour: "#C9A24A" } } },
+  // Tripod floor lamps stand on three legs (LampSpec.base); the crystal candelabra wear their little
+  // shades (CandleSpec.shades) — both built in this pass.
+  15747: { lamp: { base: "tripod" }, pieces: { shade: { colour: "#F4F2EE" }, base: { colour: "#1F1F1F" } } },
+  15733: { lamp: { base: "tripod" } },
+  15740: { lamp: { base: "tripod" } },
+  46239: { lamp: { base: "tripod" } },
+  16712: { candles: { shades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
+  16713: { candles: { shades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
+  // A crystal icicle pendant was typed as a "crystal" chandelier (a stick with a candle ring): it is
+  // one glass drop in crystal, on its cord.
+  34953: { style: "pendants", profile: "drop", material: "crystal", arms: 1, chandelier: { fitting: "chrome" } },
+  // A perforated BRASS dome (its perforation the app cannot cut yet) — it was a black bell.
+  34954: { profile: "dome", pieces: { shade: { material: "metal", colour: "#C9A24A" } } },
+  // Open bamboo strip lanterns — a pagoda of two or three open tiers, an open cone, a straight cage:
+  // ribs and rings in rattan, never the solid cream drums the first audit drew.
+  // ONE stacked piece each (as chandeliers they took the picture's default of five pendants).
+  38261: { category: "chandeliers", style: "pendants", arms: 1, profile: "bell", lamp: { stack: 2 }, ...OPEN_RATTAN },
+  38262: { category: "chandeliers", style: "pendants", arms: 1, profile: "cylinder", lamp: { stack: 3 }, pieces: { shade: { material: "rattan", colour: "#A8784A", open: true } } },
+  38263: OPEN_RATTAN,
+  38265: { profile: "cylinder" },
+  // Long fringes on stacked drums (the drums style reads lamp.fringe since this pass).
+  39892: { lamp: { fringe: { lengthMm: 300, colour: "#EDE3CF" } } },
+  41803: { lamp: { fringe: { lengthMm: 200, colour: "#E8A0B0" } } },
+  // A full gold-and-crystal piece, a wide crystal body under a gold crown: the "crystal" style built
+  // a stick with a candle ring at its foot — an empire basket is what the photograph shows.
+  42722: { style: "empire", chandelier: { tiers: 2, fitting: "brass" } },
+  // A three-tier FRINGE chandelier: every tier a curtain of long cream fringe round a thin ring.
+  46342: { lamp: { fringe: { lengthMm: 350, colour: "#DCCFBD" } } },
+  // A hoop hung all round with long strings of big wooden beads, down the whole height.
+  46344: { style: "prisms", chandelier: { tiers: 1, strands: 48, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#B98C5E" } } },
+  // Fields of THIN gold / chrome tubes at different lengths — the glass is the tube, many of them,
+  // a cloud of drops; one came out as fat drums, the other as a single chrome bit.
+  34904: { arms: 36, profile: "tube", chandelier: { fitting: "brass", equal: true, drops: "cloud" }, pieces: { shade: { material: "metal", colour: "#C9A24A" } } },
+  34905: { arms: 24, profile: "tube", chandelier: { fitting: "chrome", equal: true, drops: "cloud" }, size: { diameterCm: 120, heightCm: 150 } },
+  // Three tiers of long rope fringe round thin rings — bare drums before the drums style read a fringe.
+  42699: { lamp: { fringe: { lengthMm: 400, colour: "#EDE3CF" } } },
+  // A wide bell-shaped cage of white bamboo canes — it was a bare hoop on cables.
+  46184: { style: "pendants", arms: 1, profile: "bell", pieces: { shade: { material: "wood", colour: "#F4F2EE", open: true } } },
+  // A RECTANGULAR canopy of champagne chains (like the chrome one, 46186) — it was a round basket.
+  46187: { style: "linear", chandelier: { crystals: "strands", fitting: "brass" }, pieces: { crystal: { material: "metal", colour: "#D8C39A" } } },
+  // Vertical totems of opal balls / drums on ONE cord — they hung as separate tiny bulbs.
+  46363: { arms: 1, profile: "globe", lamp: { stack: 3 }, chandelier: { fitting: "brass" } },
+  46364: { arms: 1, profile: "cylinder", lamp: { stack: 5 }, chandelier: { fitting: "brass" } },
+  // Swags of big opal beads between ceiling points: a hoop with garlands of frosted beads is the
+  // nearest build — it was an arms chandelier with candles, from no style at all.
+  46366: { style: "hoop", chandelier: { tiers: 1, crystals: "garlands", fitting: "brass" }, pieces: { crystal: { material: "glass-frosted", colour: "#F4F2EE" } } },
+  // A pleated white acrylic drum, not a plain grey one.
+  // White perspex lit from inside reads as a glowing white shade, not grey frosted glass.
+  15726: { material: "acrylic", lamp: { pleats: true }, pieces: { shade: { material: "velvet", colour: "#F6F4EE" } } },
+  // Two linen cubes side by side on one bar.
+  16905: { arms: 2, chandelier: { equal: true, fitting: "brass", drops: "level" } },
+  // A glowing fabric COLUMN standing on the floor: the shade is the whole height (no neck, no base).
+  // A round base with four sides is the square column the profile describes (a rect base reads no profile).
+  16913: { size: { diameterCm: 35, heightCm: 125 }, profile: [[0.9, 0], [1, 0.02], [1, 1]] },
+  // Cream-beige pleats, not saturated yellow.
+  16915: { shades: [{ name: "שמנת", swatch: "#E3CFA0" }] },
+  // The ברברה family: a tall white turned baluster under the shade — it was a thin stem with a knob.
+  16914: BALUSTER_DRUM,
+  16916: BALUSTER_LAMP,
+  16917: BALUSTER_LAMP,
+  16918: BALUSTER_DRUM,
+  16921: BALUSTER_LAMP,
+  16924: BALUSTER_LAMP,
+  16925: BALUSTER_LAMP,
+  16926: BALUSTER_LAMP,
+  // A whitewashed carved baluster, a honey wooden ball, a raffia-wrapped column: the bases as seen.
+  46369: { pieces: { base: { material: "wood", colour: "#E6DFD3" } } },
+  46371: { pieces: { base: { material: "wood", colour: "#C9A06A" } } },
+  46413: { pieces: { base: { material: "rattan", colour: "#D9C08A" } } },
+  // VIANNA: a column of opal balls on a gold stem — the traced profile drew gold diamonds.
+  46388: { profile: "globe", lamp: { stack: 4 }, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "metal", colour: "#C9A24A" } } },
+  // A blue-violet metallic shade on the crystal column.
+  15640: { pieces: { shade: { material: "metal", colour: "#6A5A8A" } } },
+  // A reflector dish on a tripod: the traced profile made a huge black polyhedron — a plain globe
+  // until the app can turn a dish sideways.
+  15642: { profile: "globe", style: "globe" },
+  // Bead-lattice crystal wall shades are closed crystal, not a wire cage; the two-arm wall lamps have
+  // two shades.
+  15689: { pieces: { shade: { material: "crystal" } } },
+  15690: { pieces: { shade: { material: "crystal" } } },
+  15695: { pieces: { shade: { material: "crystal" } } },
+  15767: { pieces: { shade: { material: "crystal" }, base: { material: "metal", colour: "#C9A24A" } } },
+  // Tall floor lamps on WHITE turned balusters (chrome before): the giant Starck, the moss-shaded one
+  // (its shade a closed green cone, never an open cage), the woven white column.
+  15727: { pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  15737: { pieces: { shade: { material: "velvet", colour: "#5E8A3C" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  15741: { pieces: { base: { material: "rattan", colour: "#F4F2EE" } } },
+  15691: { lamp: { heads: 2, mount: "wall" } },
+  15692: { lamp: { heads: 2, mount: "wall" } },
+  // Wall lamps: a gold shell at its real size; two candle arms with bare bulbs; a flat black coolie
+  // over an Edison (it was a bare bulb on a block); ribbed and opal globes drawn SMOOTH (a traced
+  // outline of seven points lathed as a polyhedron); a ribbed tube; a crystal cascade.
+  16927: { size: { diameterCm: 30, heightCm: 35 } },
+  16932: { lamp: { heads: 2, bare: true, mount: "wall" } },
+  16935: { lamp: { mount: "wall", bare: false }, profile: [[0.12, 0], [0.12, 0.55], [0.08, 0.6], [1, 0.63], [0.9, 0.7], [0.35, 0.88], [0.2, 1]] },
+  35400: { profile: "globe", glass: { relief: "ribbed", count: 40 } },
+  43208: { profile: "globe" },
+  46163: { profile: "globe" },
+  46158: { glass: { relief: "ribbed", count: 36 } },
+  46160: { pieces: { shade: { material: "crystal" } } },
+  // The Moroccan stand's hanging lantern at its real size (its depth is the lantern's width).
+  34988: { size: { widthCm: 110, depthCm: 30, heightCm: 180 } },
+  // LEONARDO's cream and grey balls are glazed ceramic, not chrome.
+  45484: { pieces: { base: { material: "ceramic", colour: "#EDE3CF" } } },
+  45485: { pieces: { base: { material: "ceramic", colour: "#9A9A9A" } } },
+  // A dark aubergine pleated shade (it came out lilac), a metallic gold drum, a drum of crystal strands.
+  15568: { pieces: { shade: { colour: "#3A2A3F" }, base: { material: "metal", colour: "#C9A24A" } } },
+  15648: { pieces: { shade: { material: "metal", colour: "#C9A24A" }, base: { material: "metal", colour: "#C9A24A" } } },
+  15649: { pieces: { shade: { material: "crystal" }, base: { material: "metal" } } },
+  // An open lattice dome; a fringe chandelier in cream; a bell of long raffia strands.
+  34964: OPEN_RATTAN,
+  46345: { lamp: { fringe: { lengthMm: 350, colour: "#EDE3CF" } } },
+  46348: { profile: "dome", size: { diameterCm: 100, heightCm: 40 }, lamp: { fringe: { lengthMm: 600, colour: "#D9C08A" } } },
+  // Mirrored "melt" globes hang in clusters of three and five, not one.
+  42701: { arms: 3 },
+  46191: { arms: 5 },
+  // A dense crystal DIAMOND — a bead lattice widest in the middle: a cascade in the spindle silhouette.
+  46168: { style: "prisms", profile: "spindle", chandelier: { tiers: 5, fitting: "chrome" } },
+  // A small Maria Theresa with two rings of arms — one ring sat at the foot of a long bare column.
+  46179: { chandelier: { tiers: 2 } },
+  // Balls COVERED in crystal beads on a wire frame, a candle on top: the turned body in crystal.
+  // A ball studded with crystal stones: hobnail relief on the turned body.
+  15713: { style: "ring", material: "crystal", profile: [[0.4, 0], [0.82, 0.1], [1, 0.42], [0.88, 0.76], [0.52, 1]], pieces: { frame: { material: "crystal" } }, glass: { relief: "hobnail", count: 18 } },
+  15715: { style: "ring", material: "crystal", profile: [[0.4, 0], [0.82, 0.1], [1, 0.42], [0.88, 0.76], [0.52, 1]], pieces: { frame: { material: "crystal" } }, glass: { relief: "hobnail", count: 18 } },
+  // A FLAT scalloped metal shade (a coolie) — it was a deep dome.
+  16685: { profile: [[0.06, 0], [1, 0.14], [0.96, 0.22], [0.32, 0.4], [0.26, 0.8], [0.3, 1]] },
+  // A dense cascade of red wisteria is a HUNG FLOWER ARRANGEMENT with trailing strands, not a hoop
+  // with greenery clumps (lib/scene/overhead.ts hangStrands).
+  16687: { category: "flower-arrangements", style: "dome", fields: { stems: 400 }, arrangement: { trailMm: 700 }, shades: [{ name: "ויסטריה אדומה", swatch: "#B8304A" }] },
+  // Scalloped domes with a long cream fringe — RIVAL came out a tall narrow cone, SOUL lost its fringe.
+  // A small dome under which the fringe is the piece (the fringe hangs under the row's height).
+  46337: { profile: "dome", size: { diameterCm: 70, heightCm: 28 }, lamp: { fringe: { lengthMm: 320, colour: "#EDE3CF" } } },
+  46338: { lamp: { fringe: { lengthMm: 150, colour: "#EDE3CF" } } },
+  // A wide shallow striped umbrella shade, not a metre-tall drum (its stripes are the gap).
+  46010: { profile: "dome", size: { diameterCm: 110, heightCm: 50 } },
+  // A WIDE pleated drum with a burgundy band, tassels and a bead fringe — it was a tall narrow cone.
+  46177: { profile: "cylinder", size: { diameterCm: 70, heightCm: 50 }, lamp: { pleats: true, trim: "#6E1A2A", fringe: { lengthMm: 120, colour: "#EEF3F6" } } },
+  // Little shades on every candle (ChandelierSpec.armShades, built in this pass).
+  // AQUARIUM: Edison bulbs standing in clear glass tubes on two iron rings, no crystal.
+  42313: { chandelier: { tiers: 2, crystals: "none", armShades: "tube" }, pieces: { shade: { material: "glass-clear" } } },
+  34952: { chandelier: { armShades: "tube" }, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" } } },
+  15629: { chandelier: { armShades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
+  15605: { chandelier: { armShades: true }, pieces: { shade: { material: "glass-tinted", colour: "#A3182A" } } },
+  15607: { chandelier: { armShades: true }, pieces: { shade: { material: "glass-tinted", colour: "#A3182A" } } },
+  46220: { chandelier: { armShades: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" } } },
+  15626: { chandelier: { tiers: 3, armShades: true }, pieces: { shade: { material: "metal", colour: "#F4F2EE" } } },
+  17683: { chandelier: { tiers: 2, armShades: true }, pieces: { shade: { material: "metal", colour: "#1F1F1F" } } },
+  34920: { chandelier: { armShades: true }, pieces: { shade: { material: "metal", colour: "#1F1F1F" } } },
 };
 
 /** Rows whose "wire frame" is the BASE (a tripod, a lattice stem) or whose shade is solid cloth or
  *  wicker under straps — a shade, never an open cage (the audit of 2026-11-25). */
-const NOT_CAGED = new Set([15761, 41804, 38264, 15747, 15733, 15740, 46239, 46244, 15732, 16881, 34986, 45515, 15642]);
+const NOT_CAGED = new Set([15761, 41804, 38264, 15747, 15733, 15740, 46239, 46244, 15732, 16881, 34986, 45515, 15642, 15618]);
 
 /** A fabric shade's top as a share of its bottom, from the supplier's figures ("קוטר תחתון: 80 /
  *  קוטר עליון: 60") or the classification's ("80 למטה, 60 למעלה"). */
@@ -300,7 +507,7 @@ function productOf(c0: Classified): ProductDef {
   // A candle piece's guards, drops and stepped arms are the candle spec now (lib/catalog/candles.ts,
   // bug round E) — read off what the classification saw, and no longer gaps.
   const candleGaps = ["candle-guards", "candle-drops", "candle-tiers"];
-  const candles =
+  const candles0 =
     c.category === "candlesticks" && c.gaps.some((g) => candleGaps.includes(g))
       ? {
           ...(c.gaps.includes("candle-guards") ? { guard: /טוליפ|צבעוני|tulip/i.test(c.look) ? "tulip" : "cylinder" } : {}),
@@ -308,6 +515,10 @@ function productOf(c0: Classified): ProductDef {
           ...(c.gaps.includes("candle-tiers") ? { heights: "stepped" } : {}),
         }
       : undefined;
+  // The audit's candle fields over the rules' (a `null` takes a field away — the hurricane a photo
+  // does not show).
+  const candles1 = AUDIT[c.id]?.candles ? Object.fromEntries(Object.entries({ ...(candles0 ?? {}), ...AUDIT[c.id].candles }).filter(([, v]) => v !== null)) : candles0;
+  const candles = candles1 && Object.keys(candles1).length ? candles1 : undefined;
   // A chandelier's material is its FRAME (lib/scene/overhead.ts frameMaterial, bug round D): a gold
   // empire hung with crystal is a metal frame — its crystal is the spec's. A Maria Theresa's arms
   // really are glass, so it keeps its crystal, in its shade.
@@ -339,15 +550,17 @@ function productOf(c0: Classified): ProductDef {
   const lampSpec = AUDIT[c.id]?.lamp ? { ...(lampSpec2 ?? {}), ...AUDIT[c.id].lamp } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
-  const glassSpec = all.includes("light-glass-kinds")
-    ? /מחורצ|פריזמטית|הולופן/.test(c.look)
-      ? { relief: "ribbed", count: 40 }
-      : /חתוך/.test(c.look)
-        ? { relief: "cut" }
-        : /אירידסנט/.test(c.look)
-          ? { lustre: true }
-          : undefined
-    : undefined;
+  const glassSpec =
+    AUDIT[c.id]?.glass ??
+    (all.includes("light-glass-kinds")
+      ? /מחורצ|פריזמטית|הולופן/.test(c.look)
+        ? { relief: "ribbed", count: 40 }
+        : /חתוך/.test(c.look)
+          ? { relief: "cut" }
+          : /אירידסנט/.test(c.look)
+            ? { lustre: true }
+            : undefined
+      : undefined);
   // Its "crystal" in what it really is (the supplier gaps round 8, read through the crystal PIECE):
   // metal chains, wooden beads, frosted glass leaves and rods, black jet drops, amber crystal.
   const kinded = c.category === "chandeliers" && all.includes("light-crystal-kinds");
@@ -368,13 +581,14 @@ function productOf(c0: Classified): ProductDef {
   // which the room cuts in clear crystal unless told (the audit of 2026-11-25: the red one was white).
   const tintedCrystal = c.category === "chandeliers" && c.material === "glass-tinted" && c.style === "arms" && c.shades[0] ? { colour: c.shades[0].swatch } : undefined;
   const pieces: PieceLooksDef = {
-    ...(AUDIT[c.id]?.pieces ?? {}),
     ...(shadeNotGlass ? { shade: { material: c.material! } } : {}),
     ...(lampShadeColour && lampShadeColour !== c.shades[0]?.swatch ? { shade: { colour: lampShadeColour } } : {}),
     ...(caged ? { shade: { material: cageMaterial, open: true } } : {}),
     ...(crystalPiece ? { crystal: crystalPiece } : tintedCrystal ? { crystal: tintedCrystal } : {}),
     ...(base ? { base } : {}),
     ...(glassArms ? { arms: { material: c.material === "glass-tinted" ? "glass-tinted" : "glass-clear" } } : {}),
+    // What the eye said about a row's pieces wins over every rule above (the hard pass of 2026-11-26).
+    ...(AUDIT[c.id]?.pieces ?? {}),
   };
   /** Gaps the supplier gaps round 1 closed (2026-11-25): a pendant's shade in its own material, a
    *  lamp's glass shade, a Maria Theresa's glass arms (still missing: the little shades on them). */
@@ -407,6 +621,7 @@ function productOf(c0: Classified): ProductDef {
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...(lampSpec ? { lamp: lampSpec } : {}),
     ...(glassSpec ? { glass: glassSpec as AppearanceDef["glass"] } : {}),
+    ...(AUDIT[c.id]?.arrangement ? { arrangement: AUDIT[c.id].arrangement as AppearanceDef["arrangement"] } : {}),
   };
   const text = [src.short, src.full].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   return {

@@ -35,6 +35,10 @@ export interface CandleSpec {
    *  round 6): a turned holder is built the whole height and its candle stands above it. Absent = the
    *  holder is 0.78 of the height and the candle the rest, as before. */
   holderOnly?: boolean;
+  /** A small shade over every candle (the hard pass of 2026-11-26 — Sami's crystal candelabra with
+   *  אהילונים): a truncated cone in the row's `shade` piece's colour and material, else lit cream cloth.
+   *  Absent = the candles bare. */
+  shades?: boolean;
 }
 
 export const CANDLE_KINDS: CandleKind[] = ["taper", "pillar", "hadorit", "led", "floating"];
@@ -116,6 +120,7 @@ export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof Ca
   if (next.drops === "none") delete next.drops;
   if (next.armShape === "straight") delete next.armShape;
   if (!next.holderOnly) delete next.holderOnly;
+  if (!next.shades) delete next.shades;
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -156,6 +161,7 @@ if (isMain(import.meta.url)) {
   assert(candlePatch({ guard: "tulip", guardHeightMm: 300 }, { guard: "none" })?.guardHeightMm === undefined, "no guard drops its sizes");
   assert(candlePatch({ heights: "typed", stepHeightsMm: [1, 2] }, { heights: "equal" }) === undefined, "back to equal heights stores nothing");
   assert(candlePatch({ drops: "some" }, { drops: "none" }) === undefined && candlePatch({ armShape: "s" }, { armShape: "straight" }) === undefined, "the defaults are not stored");
+  assert(candlePatch(undefined, { shades: true })?.shades === true && candlePatch({ shades: true }, { shades: false }) === undefined, "shades on the candles are kept; off stores nothing");
   const step = armLevels(5, "stepped", 100, 400);
   assert(step[0] === 100 && step[4] === 500 && step[2] === 300, "stepped: from the low one to the high one, evenly");
   assert(armLevels(5, "centre", 100, 400)[2] === 500 && armLevels(5, "centre", 100, 400)[0] === 100, "centre highest");

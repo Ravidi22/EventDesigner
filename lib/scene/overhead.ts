@@ -167,6 +167,8 @@ const FLORAL_BLOOM = "#f1c2cf";
  *  to find at 1:100 — in the room they read as snowballs; seen headless, 2026-11-08): a sleeve 2–3 cm
  *  across in its drip pan, a flame bulb on top. */
 const CANDLE_SLEEVE = "#f4efe4";
+/** A cascade's rod is never wider than this, whatever the ring's size. */
+const ROD_MAX_R_MM = 14;
 /** A lamp at its real size: a bulb is a few centimetres across, never the plan's dot. */
 const LAMP_MAX_R_MM = 22;
 /** Cut glass (types.ts `crystal`): beads, drops, rods, a finial. */
@@ -324,13 +326,45 @@ function columnProfile(r: number, z0: number, z1: number, tierZs: number[], h: n
  *    rings     — floating rings, each leaned its own way, an LED strip in it and an amber globe
  *                inside, hung by cables from the crown. */
 function chandelierBody(ctx: ItemContext): ItemBuild {
-  const b = chandelierPicture(ctx);
+  const b = armShadesOn(chandelierPicture(ctx), ctx);
   // Its crystal in the colour or material its `crystal` piece says (amber crystal, smoked glass):
   // every cut-glass part of the picture re-dressed.
   const c = ctx.pieces?.crystal;
   if (!c) return b;
   const crystal = c.material ? materialRefOf(c.material, c.colour) : crystalMaterial(c.colour);
   return { ...b, parts: b.parts.map((p) => (p.material === CRYSTAL ? { ...p, material: crystal } : p)) };
+}
+
+/** A small shade on every candle (ChandelierSpec.armShades — the hard pass of 2026-11-26): over each
+ *  candle sleeve the picture built, a truncated cone open top and bottom in the `shade` piece's
+ *  colour and material (else a lit cream cloth), or a tall frosted glass tube round it. The candle,
+ *  its flame and its glow stay as they are. */
+function armShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
+  const kind = chandelierOf(ctx.drawStyle, ctx.chandelier).armShades;
+  if (!kind) return b;
+  const sp = ctx.pieces?.shade;
+  const shade: MaterialRef =
+    kind === "tube"
+      ? { ...materialRefOf(sp?.material ?? "glass-frosted", sp?.colour), twoSided: true }
+      : sp?.material
+        ? { ...materialRefOf(sp.material, sp.colour), twoSided: true }
+        : { colour: sp?.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  const added: Part[] = [];
+  for (const p of b.parts) {
+    if (p.shape !== "cylinder" || p.material?.colour !== CANDLE_SLEEVE || p.material.kind !== "matte") continue;
+    const r = p.rTop;
+    const ch = p.h;
+    if (kind === "tube") {
+      const R = clamp(r * 2.6, 25, 60);
+      const H = clamp(ch * 1.5, 80, 220);
+      added.push(lathe([{ r: R, z: 0 }, { r: R, z: H }], vec3(p.at.x, p.at.y, p.at.z - r * 0.4), shade, 20));
+    } else {
+      const rb = clamp(r * 5, 40, 110);
+      const sh = clamp(ch * 1.1, 60, 160);
+      added.push(lathe([{ r: rb, z: 0 }, { r: rb * 0.62, z: sh }], vec3(p.at.x, p.at.y, p.at.z + ch * 0.45), shade, 24));
+    }
+  }
+  return added.length ? { ...b, parts: [...b.parts, ...added] } : b;
 }
 
 /** A pendant's shade in what its `shade` piece says it is made of (the supplier gaps round 1): glass
@@ -446,15 +480,35 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const x = n === 1 ? 0 : (g.x * ctx.widthMm) / 2;
         const y = n === 1 ? 0 : (g.y * ctx.depthMm) / 2;
         const gr = Math.max(40, (n === 1 ? 0.98 : g.r * 0.94) * R);
-        const capH = clamp(gr * 0.3, 30, 70);
         const capR = clamp(gr * 0.24, 16, 45);
         // A glass globe hangs on its drop, at most twice its radius tall; ONE opaque shade (cloth, straw,
         // metal) is the piece — the row's height is the shade's (the supplier audit of 2026-11-25: a
         // 2.6 m fabric cylinder hung 1.2 m tall at the end of a cord).
-        const fills = n === 1 && !!ownShade && !seeThrough(ownShade) && !open && !built.cloud;
-        const gh = fills ? Math.max(gr, h - capH) : Math.max(gr, Math.min(gr * 2, h - capH));
-        // A CLOUD spreads every globe over the whole drop, each at its own (ChandelierSpec.drops).
-        const zb = Math.max(0, h - gh - capH) * globeRise(i, n, built.cloud);
+        // …and so does ONE shade that is OPEN (a cage) or a glass that is no closed ball — a tube, a
+        // cylinder, a cone, a bell, a traced bottle (the hard pass of 2026-11-26: a metre of glass
+        // chimney and the tall bamboo cages hung as 15 cm pieces at the end of a long cord). A closed
+        // ball (a globe, an egg, a drop) still hangs at most twice its radius tall.
+        // A closed ball narrows at both ends AND is slimmer than a tube over its height (its radius
+        // weighed over z — a cylinder's is ~0.95 of its widest, a globe's ~0.77).
+        const girth = (() => {
+          let area = 0;
+          let span = 0;
+          for (let k = 1; k < glassShape.length; k++) {
+            const dz = glassShape[k].z - glassShape[k - 1].z;
+            area += (dz * (glassShape[k].r + glassShape[k - 1].r)) / 2;
+            span += dz;
+          }
+          return span > 0 ? area / span : 1;
+        })();
+        const roundGlass = glassShape[0].r < 0.35 && glassShape[glassShape.length - 1].r < 0.45 && girth < 0.85;
+        const fills = n === 1 && !built.cloud && ((!!ownShade && !seeThrough(ownShade)) || open || !roundGlass);
+        // A shade that fills the row is as tall as the row says and no taller — a wide shallow disc
+        // (a ⌀90 × 20 accordion, a ⌀110 × 50 umbrella) is a disc, with its cap inside that height.
+        const capH = fills ? Math.min(clamp(gr * 0.3, 30, 70), h * 0.2) : clamp(gr * 0.3, 30, 70);
+        const gh = fills ? Math.max(40, h - capH) : Math.max(gr, Math.min(gr * 2, h - capH));
+        // A CLOUD spreads every globe over the whole drop, each at its own (ChandelierSpec.drops);
+        // LEVEL hangs every one at the lowest.
+        const zb = built.level ? 0 : Math.max(0, h - gh - capH) * globeRise(i, n, built.cloud);
         const shade = shades[i % shades.length];
         const glass = (palette?.length ? undefined : ownShade) ?? pendantGlass(shade.name, shade.swatch);
         // The shade's construction (lib/catalog/lamp.ts — the supplier gaps round 4, read for a pendant's
@@ -468,12 +522,13 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         // A totem of ROUND shades (globes, eggs, drops — closed top and bottom) is a column of smaller
         // balls, each as round as the one shade was; an open shade (a drum, a cone, a bell) keeps its
         // width tier on tier (the supplier audit of 2026-11-25: three globes were three flat discs).
-        const roundShade = glassShape[0].r < 0.35 && glassShape[glassShape.length - 1].r < 0.45;
-        const sr = stack > 1 && roundShade ? Math.min(gr, (each * 0.94) / 2) : gr;
+        const sr = stack > 1 && roundGlass ? Math.min(gr, (each * 0.94) / 2) : gr;
         for (let k = 0; k < stack; k++) {
           const z0 = zb + k * each;
           const pts = smoothProfile(revolveProfileMm(shape, sr * polyR, stack > 1 ? each * 0.94 : gh), sides ? 1 : 5);
-          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined } : fit));
+          // A cage's sticks are the colour alone — a weave is a surface's (a dark bamboo trap's rods
+          // came out in the basket texture's pale strand).
+          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined, weave: undefined } : fit));
           else {
             const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
@@ -619,6 +674,19 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // cube of linen boxes, hexagonal lanterns): every tier that many flat faces, its FACES at the
       // tier's radius; round, the drum it always was.
       const sides = ctx.lamp?.sides;
+      // A FRINGE under every tier (MapAppearance.lamp.fringe, read here since the hard pass of
+      // 2026-11-26 — Sami's rope and raffia fringe chandeliers, macramé tiers): a pleated ribbon round
+      // the tier's lower rim, as long as the row says, in its own colour.
+      const fringe = ctx.lamp?.fringe;
+      const fringeAt = (r: number, z: number) => {
+        if (!fringe || r < 20) return;
+        const m = sides ?? 48;
+        const ring = Array.from({ length: m + 1 }, (_, i) => {
+          const a = (i / m) * Math.PI * 2 + (sides ? Math.PI / sides : 0);
+          return { x: Math.sin(a) * r, y: Math.cos(a) * r };
+        });
+        b.parts.push({ shape: "ribbon", path: ring, h: fringe.lengthMm, at: vec3(0, 0, z - fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(fringe.colour ?? sp?.colour ?? ctx.tone), twoSided: true } });
+      };
       for (const t of tiers) {
         const r = R * t.r;
         const z = h * t.z;
@@ -627,8 +695,10 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           const pr = r / Math.cos(Math.PI / sides);
           b.parts.push({ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: pr, z: 0 }, { r: pr, z: hh }, { r: 0, z: hh }], at: vec3(0, 0, z), segments: sides, phiStartDeg: 180 / sides, faceted: true, material: cloth });
           for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3));
+          fringeAt(pr, z);
           continue;
         }
+        fringeAt(r, z);
         b.parts.push(cyl(r, hh, vec3(0, 0, z), cloth, 40));
         const tube = Math.max(4, R * 0.012);
         b.parts.push(torus(r, tube, vec3(0, 0, z), rim), torus(r, tube, vec3(0, 0, z + hh), rim));
@@ -660,7 +730,9 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, lr);
       }
       for (const bd of crystalBeads(built, tiers)) {
-        const w = Math.max(5, bd.r * R * 0.9);
+        // A rod is a rod: on a 4.5 m bamboo ring it is still a tube, not a baluster (the hard pass of
+        // 2026-11-26) — at most ROD_MAX_R_MM across.
+        const w = Math.min(ROD_MAX_R_MM, Math.max(5, bd.r * R * 0.9));
         const len = Math.max(1, (bd.h ?? 0) * h);
         b.parts.push({ shape: "cylinder", rTop: w, rBottom: w, h: len, at: vec3(bd.x * R, bd.y * R, bd.z * h), segments: 6, material: CRYSTAL });
         b.parts.push(sphere(w * 1.35, vec3(bd.x * R, bd.y * R, bd.z * h), CRYSTAL, 6));
@@ -803,8 +875,9 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         }
         if (!arms) b.parts.push(torus(ringR * 1.05, clamp(R * 0.008, 3, 8), vec3(0, 0, z - h * 0.02), frame));
       }
-      if (arms) {
-        // The garland round the lowest dip: a necklace of beads at 0.48 R.
+      if (arms && built.crystals !== "none") {
+        // The garland round the lowest dip: a necklace of beads at 0.48 R — unless the row says the
+        // piece carries no crystal at all (the hard pass of 2026-11-26: an all-gold iron piece).
         const z = h * tiers[0].z - h * 0.075;
         const n = Math.max(16, Math.round((Math.PI * 2 * R * 0.48) / Math.max(20, R * 0.06)));
         for (let i = 0; i < n; i++) {
@@ -1324,7 +1397,8 @@ if (isMain(import.meta.url)) {
   const threeTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 12, drawStyle: "arms", chandelier: { tiers: 3, crystals: "garlands" } }));
   assert(sleeves(threeTier).length === 12 + 10 + 8 && armRods(threeTier).length === 3 * 30, `three tiers: thirty arms, thirty candles (${sleeves(threeTier).length})`);
   assert(crystals(threeTier).filter((p) => p.shape === "sphere" && Math.abs(p.r - Math.max(5, 0.028 * 600)) < 1e-6).length >= 7 * 30, "…garlands of seven beads between every pair of arms");
-  assert(crystals(overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { crystals: "none" } }))).length === crystals(eight).length - 8 - 8 * 2, "no drops when asked for none — eight beads and eight two-part pears go; the garland and the finial stay");
+  const noneAtAll = crystals(overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { crystals: "none" } })));
+  assert(noneAtAll.length < crystals(eight).length - 8 - 8 * 2 - 16 && noneAtAll.every((p) => Math.abs(p.at.x) < 1e-9 && Math.abs(p.at.y) < 1e-9), "no crystal when asked for none — the drops, the pears AND the garland go (the hard pass of 2026-11-26: an all-gold iron piece); only the finial on the axis stays");
   const hoop = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "hoop" }));
   assert(armRods(hoop).length === 3 && tori(hoop).length === 1 && near(tori(hoop)[0].r, 540) && hoop.emitters.length === 8 && sleeves(hoop).length === 0, "a hoop: one ring at 0.9 R, eight lamps along its LED strip, no arms, three cables");
   assert(hoop.parts.some((p) => p.shape === "torus" && p.material?.kind === "emissive"), "…the strip lit inside it");
@@ -1592,6 +1666,24 @@ if (isMain(import.meta.url)) {
       return new Set(b.parts.filter((p) => p.shape === "lathe" && p.profile.length > 10).map((p) => Math.round(p.at.z)));
     };
     assert(cloudZ(true).size > cloudZ(false).size, "a cloud hangs its globes at more drops than the even steps");
+    // The hard pass of 2026-11-26: LEVEL drops, shades on the candles, a fringe under every drum, and
+    // one tube of glass that fills its row's height.
+    const level = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 6, drawStyle: "pendants", chandelier: { equal: true, drops: "level" } }));
+    assert(new Set(lathes(level).filter((p) => p.profile.length > 10).map((p) => Math.round(p.at.z))).size === 1 && Math.min(...lathes(level).map((p) => p.at.z)) === 0, "level: every globe at one drop, the lowest");
+    const shaded = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "arms", chandelier: { armShades: true }, pieces: { shade: { material: "velvet", colour: "#ede3cf" } } }));
+    const cones = lathes(shaded).filter((p) => p.profile.length === 2 && p.profile[0].r > p.profile[1].r);
+    assert(cones.length === 8 && cones.every((p) => p.material?.kind === "fabric" && p.material.colour === "#ede3cf" && p.material.twoSided), "arm shades: a cream cloth cone over every candle, open");
+    const tubes = lathes(overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "arms", chandelier: { armShades: "tube" } }))).filter((p) => p.profile.length === 2 && p.profile[0].r === p.profile[1].r);
+    assert(tubes.length === 8 && tubes.every((p) => p.material?.kind === "glass"), "…or a frosted glass tube round each");
+    const fringed = overheadKindBody("chandelier", { ...ctxOf(1000, 1400, { count: 6, drawStyle: "drums", chandelier: { tiers: 3 } }), lamp: { fringe: { lengthMm: 350, colour: "#dccfbd" } } });
+    const fringes = fringed.parts.filter((p): p is Extract<Part, { shape: "ribbon" }> => p.shape === "ribbon");
+    assert(fringes.length === 3 && fringes.every((p) => p.h === 350 && p.material?.colour === "#dccfbd"), "drums: a fringe under every tier, as long as the row says, in its colour");
+    const chimney = overheadKindBody("chandelier", ctxOf(160, 1000, { count: 1, drawStyle: "pendants", chandelier: { profile: PENDANT_GLASS.cylinder } }));
+    const glass = lathes(chimney).find((p) => p.profile.length > 10)!;
+    assert(partSpan(glass)[1] - partSpan(glass)[0] > 850, `one tube of glass fills its row's height (${Math.round(partSpan(glass)[1] - partSpan(glass)[0])} of 1000)`);
+    const ball = overheadKindBody("chandelier", ctxOf(160, 1000, { count: 1, drawStyle: "pendants" }));
+    const globe = lathes(ball).find((p) => p.profile.length > 10)!;
+    assert(partSpan(globe)[1] - partSpan(globe)[0] <= 160 + 1e-6, "…a closed ball still hangs at most twice its radius tall");
   }
   console.log("scene overhead ok");
 }

@@ -35,6 +35,7 @@ export function lampSummary(appearance: MapAppearance | undefined): string {
     l.trim ? "קנט" : null,
     l.pleats ? "קפלים" : null,
     l.bare ? "נורה חשופה" : null,
+    l.base === "tripod" ? "חצובה" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -143,6 +144,15 @@ export function LampFields({
             onChange={(arms) =>
               set({ arms: arms === "tree" ? undefined : arms })
             }
+          />
+          <Segmented<"stem" | "tripod">
+            label="בסיס"
+            value={spec?.base === "tripod" ? "tripod" : "stem"}
+            options={[
+              ["stem", "עמוד על רגל"],
+              ["tripod", "חצובה"],
+            ]}
+            onChange={(v) => set({ base: v === "tripod" ? "tripod" : undefined })}
           />
         </>
       )}

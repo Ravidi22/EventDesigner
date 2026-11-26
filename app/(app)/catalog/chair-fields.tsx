@@ -33,6 +33,7 @@ import { NumberField } from "@/components/number-field";
 import { PanelRow, Note } from "@/components/inspector-bar";
 import { ColorField } from "@/components/style-fields";
 import { Select } from "@/components/select";
+import { SwitchRow } from "@/components/toggle";
 
 export function chairSummary(appearance: MapAppearance | undefined): string {
   const c = chairDesignOf(appearance);
@@ -44,6 +45,7 @@ export function chairSummary(appearance: MapAppearance | undefined): string {
     c.skirt ? `חצאית ${CHAIR_SKIRT_LABEL[c.skirt]}` : null,
     c.legs === "cross" ? "רגליים מוצלבות" : null,
     c.pattern ? CHAIR_PATTERN_LABEL[c.pattern] : null,
+    c.backPanel ? "גב מלא" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -78,7 +80,8 @@ export function ChairFields({ appearance, onChange }: { appearance: MapAppearanc
       {design?.pattern && design.pattern !== "boucle" && (
         <ColorField label="צבע שני בדוגמה" value={design.patternColour} opacity={undefined} emptyLabel="גוון כהה יותר" onChange={(patternColour) => set({ patternColour })} onClear={() => set({ patternColour: undefined })} />
       )}
-      <Note>צורת הגב — בלשונית ״ציור״ (טבעת, לולאות, נפוליאון, סריג, תונט, וישבון, ברזל מסולסל, גליל). צבע וחומר למסגרת, למושב ולכרית — ב״חלקים״.</Note>
+      <SwitchRow checked={!!design?.backPanel} onChange={(on) => set({ backPanel: on || undefined })} label="מילוי הגב" hint="מסגרת הגב מלאה בלוח בחומר המושב ובדוגמה שלו — רשת קש בתוך טבעת, לוח בין המוטות." />
+      <Note>צורת הגב — בלשונית ״ציור״ (טבעת, לולאות, נפוליאון, סריג, תונט, וישבון, ברזל מסולסל, גליל, כרית מרחפת). צבע וחומר למסגרת, למושב ולכרית — ב״חלקים״.</Note>
     </div>
   );
 }

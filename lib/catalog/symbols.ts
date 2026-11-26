@@ -177,9 +177,9 @@ export function symbolCount(product: Product, kind: SymbolKind): number {
  *  in the appearance editor (MapAppearance.symbolStyle); absent = a dining chair. */
 /** …and the supplier gaps round 5's backs (כיס-אות's chairs): a ring, two loops, a Napoleon's
  *  spindles, a lattice of X's, bentwood (Thonet), a wishbone, iron scrolls, a bolster. */
-export type ChairStyle = "dining" | "chiavari" | "crossback" | "ghost" | "folding" | "armchair" | "stool" | "bench" | "ring" | "loops" | "napoleon" | "lattice" | "bentwood" | "wishbone" | "scroll" | "bolster";
+export type ChairStyle = "dining" | "chiavari" | "crossback" | "ghost" | "folding" | "armchair" | "stool" | "bench" | "ring" | "loops" | "napoleon" | "lattice" | "bentwood" | "wishbone" | "scroll" | "bolster" | "pad";
 
-export const CHAIR_STYLES: ChairStyle[] = ["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "stool", "bench", "ring", "loops", "napoleon", "lattice", "bentwood", "wishbone", "scroll", "bolster"];
+export const CHAIR_STYLES: ChairStyle[] = ["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "stool", "bench", "ring", "loops", "napoleon", "lattice", "bentwood", "wishbone", "scroll", "bolster", "pad"];
 
 export const CHAIR_STYLE_LABEL: Record<ChairStyle, string> = {
   dining: "כיסא אוכל",
@@ -198,6 +198,9 @@ export const CHAIR_STYLE_LABEL: Record<ChairStyle, string> = {
   wishbone: "וישבון (Y)",
   scroll: "ברזל מסולסל",
   bolster: "גב גליל",
+  // An upholstered oval pad floating on two thin posts, a round padded seat (the hard pass of
+  // 2026-11-26 — כיס-אות's belmond and saint-tropez).
+  pad: "גב כרית מרחפת",
 };
 
 /** A chair's style, or undefined for anything that is not a chair. */

@@ -340,7 +340,14 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   // The lip may drop at most to just above the next point down, so it never folds.
   const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
   const rimN = Math.max(3, Math.round(relief.rimCount ?? n));
-  const rimD = Math.min(relief.rimDepthMm ?? Math.min(height * 0.08, rMax * 0.25), (top - below) * 0.8);
+  // A scalloped lip is a gentle sawtooth, not a crown of spikes (the hard pass of 2026-11-26).
+  const rimD = Math.min(relief.rimDepthMm ?? Math.min(height * 0.03, rMax * 0.09), (top - below) * 0.8);
+  // The relief is pressed into the BODY: it fades out over the foot (the lowest 12 %) and under the
+  // lip, so a goblet's flat foot and a holder's top plate stay smooth.
+  const bodyFade = (zz: number) => {
+    const t = height > 0 ? (zz - z0) / height : 1;
+    return Math.min(1, Math.max(0, (t - 0.1) / 0.08)) * Math.min(1, Math.max(0, (0.985 - t) / 0.03));
+  };
   for (let i = 0; i <= segs; i++) {
     const phi = (i / segs) * Math.PI * 2;
     for (let j = 0; j < per; j++) {
@@ -348,7 +355,7 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
       const p = rows[j];
       let r = p.r;
       let z = p.z;
-      if (kind && r > 0) r += relief.depthMm * reliefAt(kind, n, phi, z - z0, rMax, height) * Math.min(1, r / (0.18 * rMax));
+      if (kind && r > 0) r += relief.depthMm * reliefAt(kind, n, phi, z - z0, rMax, height) * Math.min(1, r / (0.18 * rMax)) * bodyFade(z);
       if (relief.rim && z >= top - 0.5) z -= relief.rim === "scalloped" ? rimD * (1 - Math.sin(Math.PI * frac((rimN * phi) / (2 * Math.PI)))) : rimD * (0.5 - 0.5 * Math.cos(rimN * phi));
       pos.setXYZ(k, m(r) * Math.sin(phi), m(z), m(r) * Math.cos(phi));
     }

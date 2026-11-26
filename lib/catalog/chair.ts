@@ -28,6 +28,10 @@ export interface ChairDesign {
   pattern?: ChairPattern;
   /** The pattern's second colour (#rrggbb): the stripes, the chevron's dark — absent = a darker cut. */
   patternColour?: string;
+  /** The back's frame FILLED with a panel in the seat's material and weave (the hard pass of
+   *  2026-11-26 — כיס-אות's cane-backed chiavaris, the oval cane ovals of וינה and ניירובי): a disc
+   *  inside a ring or a bentwood loop, a board between posts. Absent = the open frame. */
+  backPanel?: boolean;
 }
 
 export const CHAIR_CUSHIONS: ChairCushion[] = ["none", "seat", "seat-back"];
@@ -59,6 +63,7 @@ export function chairDesignOf(appearance: Pick<MapAppearance, "chair"> | undefin
   if (raw.legs === "cross") out.legs = "cross";
   if (oneOf(CHAIR_PATTERNS, raw.pattern) && raw.pattern !== "plain") out.pattern = raw.pattern;
   if (out.pattern && typeof raw.patternColour === "string" && HEX.test(raw.patternColour)) out.patternColour = raw.patternColour.toLowerCase();
+  if (raw.backPanel === true) out.backPanel = true;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -72,7 +77,7 @@ export function chairDesignPatch(current: ChairDesign | undefined, patch: Partia
 
 /** A key of everything in the design that changes the chair's geometry or surface (instancing). */
 export const chairDesignKey = (d: ChairDesign | undefined): string =>
-  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? ""].join("/") : "";
+  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : ""].join("/") : "";
 
 // Self-check. Run: npm run check:chair
 if (isMain(import.meta.url)) {
@@ -87,5 +92,6 @@ if (isMain(import.meta.url)) {
   assert(bar.seatMm === 750 && bar.seat === "round" && bar.skirt === "scalloped" && bar.legs === "cross" && bar.pattern === "stripes" && bar.patternColour === "#e8b23a", "a bar chair, round seat, scalloped skirt, folding legs, striped");
   assert(chairDesignOf({ chair: { seatMm: 5000 } }) === undefined && chairDesignOf({ chair: { patternColour: "#ffffff" } }) === undefined, "an absurd seat and a pattern colour with no pattern are nothing");
   assert(chairDesignKey(undefined) === "" && chairDesignKey(bar) !== chairDesignKey({ ...bar, seat: undefined }), "the key tells designs apart");
+  assert(chairDesignOf({ chair: { backPanel: true } })?.backPanel === true && chairDesignOf({ chair: { backPanel: false } }) === undefined && chairDesignKey({ backPanel: true }) !== chairDesignKey({}), "a filled back is kept, an open one is nothing, and the key tells them apart");
   console.log("chair self-check passed");
 }

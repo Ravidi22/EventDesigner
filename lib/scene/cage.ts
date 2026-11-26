@@ -26,8 +26,9 @@ export function rod(a: Vec3, c: Vec3, r: number, material: MaterialRef, segments
 }
 
 /** How thick a cage's wire is for a frame of widest radius `R` (mm): a fine wire on a small pendant,
- *  a bamboo stick on a big shade. */
-export const wireOf = (R: number): number => Math.min(4, Math.max(1.2, R * 0.008));
+ *  a bamboo stick on a big shade (the hard pass of 2026-11-26: at 1.6 mm a ⌀40 bamboo egg's dark
+ *  strips vanished into the sky — a strip is 3–5 mm wide). */
+export const wireOf = (R: number): number => Math.min(5, Math.max(1.5, R * 0.014));
 
 /** The cage of `profile` (mm, bottom to top, r ≥ 0) standing at `at`: `ribs` meridians each a run of
  *  rods from point to point, and a ring at every point whose radius is more than a few wires — the
@@ -72,6 +73,6 @@ if (isMain(import.meta.url)) {
   assert(up.shape === "cylinder" && up.h === 100 && !up.tiltDeg, "a rod straight up stands as it is");
   const out = rod(vec3(0, 0, 0), vec3(100, 0, 0), 2, m);
   assert(out.shape === "cylinder" && Math.round(out.tiltDeg ?? 0) === 90 && Math.round(out.rotDeg ?? 0) === -90, "a rod out along +x is turned to +x and laid flat");
-  assert(wireOf(100) === 1.2 && wireOf(2000) === 4, "a fine wire on a small frame, a stick on a big one");
+  assert(wireOf(100) === 1.5 && wireOf(2000) === 5 && Math.abs(wireOf(200) - 2.8) < 1e-9, "a fine wire on a small frame, a stick on a big one");
   console.log("cage self-check passed");
 }

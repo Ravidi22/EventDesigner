@@ -284,8 +284,14 @@ export interface ChandelierSpec {
   /** The glass IS a bare bulb (an Edison teardrop, a globe, a tube — the supplier gaps round 3): no
    *  bulb inside it, its filament tall and lit. Absent = a glass round its bulb. */
   bare?: boolean;
-  /** How the globes' drops are spread: absent = even steps; `cloud` = every globe at its own drop. */
-  drops?: "cloud";
+  /** How the globes' drops are spread: absent = even steps; `cloud` = every globe at its own drop;
+   *  `level` = every globe at ONE drop, the lowest (Tiffany drops hung from a ring). */
+  drops?: "cloud" | "level";
+  /** A small shade on every candle of an arms / crystal piece (the hard pass of 2026-11-26 — Sami's
+   *  pleated cream shades on gold scroll arms, black cones on a Starck mobile): `true` = a little
+   *  truncated cone in the `shade` piece's colour and material, `"tube"` = a tall frosted glass
+   *  cylinder round the candle. Absent = the candles bare, as always. */
+  armShades?: boolean | "tube";
 }
 
 /** What a chuppah's posts are made of (lib/catalog/chuppah.ts). */
