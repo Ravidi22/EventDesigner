@@ -40,11 +40,12 @@ import { appOrigin } from "@/lib/app-url";
 import { emailEnabled } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
 import { sendLater } from "@/lib/email/send-later";
-import { resetPasswordEmail, verifyEmailEmail } from "@/lib/email/templates";
+import { changeEmailEmail, resetPasswordEmail, verifyEmailEmail } from "@/lib/email/templates";
 import { googleConfig } from "@/lib/google/config";
 import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
 import { TRUST_DEVICE_DAYS } from "./two-factor";
+import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -164,8 +165,19 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: VERIFY_TTL_HOURS * 60 * 60,
-      sendVerificationEmail: async ({ user, url }) => {
-        sendLater(() => sendEmail({ to: user.email, ...verifyEmailEmail({ url, expiresInHours: VERIFY_TTL_HOURS }) }));
+      // The same hook sends a change of address's link (EVE-50), to the NEW address (Better Auth
+      // hands it in as user.email); the token says which message it is.
+      sendVerificationEmail: async ({ user, url, token }) => {
+        const message = tokenPurpose(token) === "change-email" ? changeEmailEmail : verifyEmailEmail;
+        sendLater(() => sendEmail({ to: user.email, ...message({ url, expiresInHours: VERIFY_TTL_HOURS }) }));
+      },
+      // A change of address has just gone through: the business's log and the OLD address hear of it
+      // (B3 — the old address is read off the link's own token). The change is already made, so a
+      // failure here is logged, never thrown at the person who clicked.
+      afterEmailVerification: async (user, request) => {
+        const change = emailChangeOf(request?.url);
+        if (!change || change.to !== user.email) return;
+        await emailChanged(database, { userId: user.id, ...change }).catch((e) => console.error("after an address change", e));
       },
     },
 
