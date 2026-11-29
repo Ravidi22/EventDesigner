@@ -202,6 +202,7 @@
     "check:scene-share": "tsx lib/scene/share-boundary.check.ts",
     "check:viewpoints": "tsx lib/scene/viewpoints.check.ts",
     "check:scene-focus": "tsx lib/scene/focus.check.ts",
+    "check:scene-parity": "tsx lib/scene/parity.check.ts",
     "db:verify:scene": "tsx lib/scene/verify.ts",
     "db:verify:isolation": "tsx lib/db/verify-isolation.ts",
     "db:verify:account": "tsx lib/account/verify.ts",
