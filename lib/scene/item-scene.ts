@@ -135,13 +135,20 @@ export function closeUp(focus: Viewpoint, sizeMm: number): Viewpoint {
  *  75 cm whatever the editor drew (SH-1, QA 2026-11-20). */
 export const DRAFT_ITEM_ID = "shape-editor-draft";
 
+/** `scene` with every body whose recipe named its parts marked `keepPieces`: the viewer then builds
+ *  each part as a mesh of its own (so a click can say which one) — in THIS scene only; a room built by
+ *  buildScene keeps merging by material, which is what keeps it fast. */
+function keepingPieces(scene: Scene): Scene {
+  return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.parts.some((p) => p.piece !== undefined) ? { ...n, keepPieces: true } : n)) };
+}
+
 /** The room and the place to look at it from, for `product` as it stands. */
 export function itemScene(draft: Product): { scene: Scene; focus: Viewpoint | null } {
   const product = draft.id ? draft : { ...draft, id: DRAFT_ITEM_ID };
   const doc = itemDocument(product);
   const plan = itemPlan(product);
   return withResolved([product], () => {
-    const scene = buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null });
+    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
     const focus = focusViewpoint({
       doc,
       structure: plan.structure,
@@ -206,7 +213,7 @@ export function compositionScene(doc: DesignDocumentContent): { scene: Scene; fo
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const plan: EventPlan = { ...EMPTY_PLAN, bounds: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh, widthMm: 2 * hw, heightMm: 2 * hh } };
-  const scene = buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null });
+  const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
   const selection: FocusRef[] = [
     ...doc.tables.map((t): FocusRef => ({ kind: "table", id: t.id })),
     ...doc.placements.filter((p) => !p.tableId && p.layer !== "table").map((p): FocusRef => ({ kind: "placement", id: p.id })),

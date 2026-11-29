@@ -240,6 +240,10 @@ export interface BodyNode {
   /** Absent = casts a shadow (walls, tables, big things). Flowers, chairs and small items say
    *  false: six hundred shadow casters is what sinks a phone. */
   castShadow?: boolean;
+  /** The one-item scene (lib/scene/item-scene.ts) sets this: the viewer then builds every part a
+   *  recipe NAMED (`Part.piece`) as a geometry of its own, and never merges the body with another, so
+   *  a click can say which part it hit. The room never sets it — it keeps merging by material. */
+  keepPieces?: boolean;
 }
 
 /** A thing that glows in the evening and at night — a flame, a bulb, a lamp's shade. The viewer

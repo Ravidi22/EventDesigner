@@ -49,6 +49,7 @@ import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
 import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
+import type { PartKey } from "@/lib/catalog/part-registry";
 import type { BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
@@ -65,6 +66,8 @@ const UP = new Vector3(0, 1, 0);
 export interface Built {
   geometry: BufferGeometry;
   material: MaterialRef;
+  /** The part this geometry is, when its body keeps pieces apart (`BodyNode.keepPieces`). */
+  piece?: PartKey;
 }
 
 // --- shapes ---------------------------------------------------------------------------------------
@@ -860,15 +863,16 @@ function normaliseUv(g: BufferGeometry): void {
 const isStretched = (ref: MaterialRef) => ref.image?.fit === "stretch";
 
 /** Every part placed in the body's frame and merged per effective material (a part's own, else the
- *  body's). The caller owns the geometries. */
+ *  body's) — and, for a `keepPieces` body, per named part too. The caller owns the geometries. */
 export function bodyGeometry(body: BodyNode): Built[] {
-  const groups = new Map<string, { material: MaterialRef; pieces: BufferGeometry[] }>();
+  const groups = new Map<string, { material: MaterialRef; piece?: PartKey; pieces: BufferGeometry[] }>();
   for (const part of body.parts) {
     const material = part.material ?? body.material;
-    const key = JSON.stringify(material);
+    const piece = body.keepPieces ? part.piece : undefined;
+    const key = JSON.stringify(material) + (piece === undefined ? "" : `|${piece}`);
     let group = groups.get(key);
     if (!group) {
-      group = { material, pieces: [] };
+      group = { material, piece, pieces: [] };
       groups.set(key, group);
     }
     const g = partGeometry(part);
@@ -876,7 +880,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     group.pieces.push(g);
   }
   const out: Built[] = [];
-  for (const { material, pieces } of groups.values()) {
+  for (const { material, piece, pieces } of groups.values()) {
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
     // heads) — a merge of pieces with and without one would drop them all.
@@ -885,7 +889,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     for (const p of pieces) p.dispose();
     if (isStretched(material)) normaliseUv(geometry);
     geometry.computeBoundingSphere();
-    out.push({ geometry, material });
+    out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }
   return out;
 }
@@ -930,7 +934,9 @@ export function geometrySignature(body: BodyNode): string {
     }
   };
   str(JSON.stringify(body.material));
+  if (body.keepPieces) str("keep");
   for (const p of body.parts) {
+    if (body.keepPieces) str(p.piece ?? "");
     str(p.shape);
     v3(p.at);
     if (p.material) str(JSON.stringify(p.material));
