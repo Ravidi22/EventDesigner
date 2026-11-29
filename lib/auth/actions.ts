@@ -36,9 +36,9 @@ import { hashInviteToken } from "./invite-token";
 import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
-import { codePath, signInOutcome, twoFactorError } from "./two-factor";
+import { codePath, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
 import { homeOf } from "./home";
-import { currentSession, type Session } from "./session";
+import { currentSession, sessionStartedAt, type Session } from "./session";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -554,6 +554,8 @@ export async function requestEmailChange(input: {
   }
   const password = String(input?.password ?? "");
   if (!password) return { error: "יש להזין את הסיסמה", field: "password" };
+  // Moving the sign-in address is a takeover if a borrowed cookie can do it: a recent sign-in too.
+  if (!sessionIsFresh(await sessionStartedAt(), new Date())) return { error: twoFactorError(403, "SESSION_NOT_FRESH").error };
 
   const checked = await callAuth("/verify-password", { password });
   if (!checked.ok) {

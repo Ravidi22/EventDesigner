@@ -1,6 +1,6 @@
 // npm run check:two-factor — the self-check of ./two-factor.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { AUDIT_GROUP } from "@/lib/audit/types";
-import { codePath, readCode, setupKey, signInOutcome, twoFactorError } from "./two-factor";
+import { codePath, readCode, sessionIsFresh, setupKey, signInOutcome, twoFactorError } from "./two-factor";
 
 let failed = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -53,6 +53,16 @@ check("the code step with nowhere to go next", codePath(null) === "/login/code")
 check("the code step keeps next", codePath("/billing") === "/login/code?next=%2Fbilling", codePath("/billing"));
 check("an off-site next is dropped", codePath("//evil.com") === "/login/code");
 check("a backslash next is dropped", codePath("/\\evil.com") === "/login/code");
+
+// ── a session young enough to weaken the account (Review Focus 4; Better Auth 1.7.10 checks no
+//    freshness on these paths, so we do) ──
+const now = new Date("2026-11-29T12:00:00Z");
+check("a session from this morning is fresh", sessionIsFresh(new Date("2026-11-29T08:00:00Z"), now));
+check("23 hours old is fresh", sessionIsFresh(new Date("2026-11-28T13:00:00Z"), now));
+check("a day old is not", !sessionIsFresh(new Date("2026-11-28T12:00:00Z"), now));
+check("a month-old remembered session is not", !sessionIsFresh(new Date("2026-10-30T12:00:00Z"), now));
+check("an ISO string reads the same", sessionIsFresh("2026-11-29T08:00:00Z", now));
+check("no date is not fresh", !sessionIsFresh(null, now));
 
 // ── the audit vocabulary ──
 check("2fa_on is an account action", AUDIT_GROUP["security.2fa_on"] === "account");

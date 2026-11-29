@@ -16,14 +16,17 @@ import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { callAuth } from "./auth-call";
 import { hasPasswordLogin } from "./logins";
 import { homeOf } from "./home";
-import { endOtherSessions } from "./other-sessions";
+import { endOtherSessions, forgetTrustedDevices } from "./other-sessions";
 import { safeNext } from "./next-path";
-import { currentSession, type Session } from "./session";
-import { codePath, readCode, setupKey, twoFactorError } from "./two-factor";
+import { currentSession, sessionStartedAt, type Session } from "./session";
+import { codePath, readCode, sessionIsFresh, setupKey, twoFactorError } from "./two-factor";
 
 const SIGN_IN_AGAIN = "יש להתחבר מחדש";
 const NOT_HERE = "אימות דו־שלבי אינו זמין לחשבון הזה.";
 const NO_PASSWORD = "לחשבון הזה אין סיסמה: הוא נכנס עם Google, ו־Google שומרת על הכניסה.";
+/** Review Focus 4: what weakens the account needs a recent sign-in, not only a cookie and the password. */
+const STALE = twoFactorError(403, "SESSION_NOT_FRESH").error;
+const fresh = async () => sessionIsFresh(await sessionStartedAt(), new Date());
 
 /** The signed-in studio person, or the words that say why not. */
 async function studioPerson(): Promise<{ session: Session } | { error: string }> {
@@ -94,6 +97,7 @@ export async function confirmTwoStep(input: { code: string }): Promise<{ ok: tru
   if (!result.ok) return { error: twoFactorError(result.status, result.code).error };
 
   await endOtherSessions(db(), session.userId);
+  await forgetTrustedDevices(db(), session.userId);
   // A studio person who has not named the business yet has no log to write to.
   if (session.organizationId) {
     await recordAudit(db(), {
@@ -107,18 +111,21 @@ export async function confirmTwoStep(input: { code: string }): Promise<{ ok: tru
   return { ok: true };
 }
 
-/** Turn it off. The password again, and a session younger than a day (Better Auth's freshAge). */
+/** Turn it off. The password again, and a session younger than a day (FRESH_HOURS — our check). */
 export async function stopTwoStep(input: { password: string }): Promise<{ ok: true } | { error: string }> {
   const who = await studioPerson();
   if ("error" in who) return who;
   const { session } = who;
   if (!session.twoFactor) return { ok: true };
+  if (!(await fresh())) return { error: STALE };
   const credential = await hasPasswordLogin(session.userId);
   const password = String(input?.password ?? "");
   if (credential && !password) return { error: "יש להזין את הסיסמה" };
 
   const result = await callAuth("/two-factor/disable", credential ? { password } : {});
   if (!result.ok) return { error: twoFactorError(result.status, result.code).error };
+  // As the off question promises: every remembered device forgets (Better Auth forgets only this one).
+  await forgetTrustedDevices(db(), session.userId);
   if (session.organizationId) {
     await recordAudit(db(), {
       organizationId: session.organizationId,
@@ -136,6 +143,7 @@ export async function newBackupCodes(input: { password: string }): Promise<{ bac
   const who = await studioPerson();
   if ("error" in who) return who;
   if (!who.session.twoFactor) return { error: "האימות הדו־שלבי כבוי." };
+  if (!(await fresh())) return { error: STALE };
   if (!(await hasPasswordLogin(who.session.userId))) return { error: NO_PASSWORD };
   const password = String(input?.password ?? "");
   if (!password) return { error: "יש להזין את הסיסמה" };

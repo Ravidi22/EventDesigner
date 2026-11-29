@@ -11,6 +11,7 @@ import { StatusChip } from "@/components/status-chip";
 import { DeleteAccountDialog } from "@/components/delete-account-dialog";
 import { useMounted } from "@/lib/use-mounted";
 import { ChangeEmailFields } from "./change-email-fields";
+import { changeLinkOutcome } from "@/lib/auth/change-link";
 import { TwoStepSection, type TwoStepFacts } from "./two-step-section";
 import { Avatar, Note, Panel, SavedFlag } from "./ui";
 
@@ -119,7 +120,7 @@ export function AccountSection({
               readOnly
               className="text-end"
             />
-            {emailEnabled && needsPassword && <ChangeEmailFields email={me.email} changed={query?.get("email") === "changed"} />}
+            {emailEnabled && needsPassword && <ChangeEmailFields email={me.email} landed={mounted ? changeLinkOutcome(window.location.search) : null} />}
           </div>
         </div>
 

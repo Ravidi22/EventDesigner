@@ -11,8 +11,9 @@ import { requestEmailChange } from "@/lib/auth/actions";
 // the deployment sends mail and the account has a password (lib/auth/actions.ts requestEmailChange):
 // the link goes to the NEW address, nothing changes until it is clicked, and the old address is told.
 
-/** The link under the address, and — once a link is on its way — what happens next. */
-export function ChangeEmailFields({ email, changed }: { email: string; changed: boolean }) {
+/** The link under the address, and — once a link is on its way — what happens next. `landed` is
+ *  where the mail's own link brought this browser back to (lib/auth/change-link.ts). */
+export function ChangeEmailFields({ email, landed }: { email: string; landed: "changed" | "failed" | null }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<{ to: string; hours: number } | null>(null);
   return (
@@ -33,9 +34,14 @@ export function ChangeEmailFields({ email, changed }: { email: string; changed: 
           </span>
         </p>
       )}
-      {changed && !pending && (
+      {landed === "changed" && !pending && (
         <p role="status" className="rounded-md bg-success-tint px-3.5 py-2.5 text-[13px] font-medium text-success-ink">
           כתובת הכניסה עודכנה. מעכשיו נכנסים מהכתובת החדשה.
+        </p>
+      )}
+      {landed === "failed" && !pending && (
+        <p role="alert" className="rounded-md bg-alert-tint px-3.5 py-2.5 text-[13px] font-medium text-alert-ink">
+          הכתובת לא שונתה: הקישור פג, כבר נוצל, או נפתח בחשבון אחר. אפשר לבקש קישור חדש.
         </p>
       )}
       {open && (

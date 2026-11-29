@@ -9,6 +9,7 @@ import type { db } from "@/lib/db";
 import { authTwoFactors, users } from "@/lib/db/schema";
 import { personToken } from "@/lib/audit/render";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
+import { forgetTrustedDevices } from "./other-sessions";
 
 type Database = ReturnType<typeof db>;
 
@@ -27,6 +28,7 @@ export async function resetTwoFactor(
     if (!person) return null;
     await tx.delete(authTwoFactors).where(eq(authTwoFactors.userId, person.id));
     await tx.update(users).set({ twoFactorEnabled: false }).where(eq(users.id, person.id));
+    await forgetTrustedDevices(tx, person.id);
     const organizationId = person.kind === "studio" ? person.organizationId : null;
     if (organizationId) {
       await recordAudit(tx, {

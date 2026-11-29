@@ -13,10 +13,10 @@ import { createOTP } from "@better-auth/utils/otp";
 import { signJWT } from "better-auth/crypto";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
-import { auditLog, authAccounts, authRateLimits, authSessions, authTwoFactors, organizations, users } from "@/lib/db/schema";
+import { auditLog, authAccounts, authRateLimits, authSessions, authTwoFactors, authVerifications, organizations, users } from "@/lib/db/schema";
 import { GET as authRouteGet } from "@/app/api/auth/[...all]/route";
 import { AUTH_BASE_PATH, authOrigin, buildAuth } from "./auth";
-import { endOtherSessions } from "./other-sessions";
+import { endOtherSessions, forgetTrustedDevices } from "./other-sessions";
 import { resetTwoFactor } from "./reset-two-factor";
 import { hashPassword } from "./password";
 
@@ -167,16 +167,25 @@ async function main() {
     const reused = await post(a, fourth, "/two-factor/verify-backup-code", { code: codes[0] });
     check(reused.status === 401 && reused.body.code === "INVALID_BACKUP_CODE", `7. …and never twice (${reused.status} ${String(reused.body.code)})`);
 
-    // 8. Turning it off: the password, and the row goes.
+    // 8. Turning it off — as stopTwoStep does, from a device that is NOT the trusted one — drops the
+    //    row; turned back on (as confirmTwoStep does), a device trusted BEFORE is asked for a code again.
     step = 8;
-    const off = await post(a, second, "/two-factor/disable", { password });
+    const off = await post(a, browser, "/two-factor/disable", { password });
+    await forgetTrustedDevices(database, userId);
     check(off.status === 200 && (await flag()) === false && (await rows()).length === 0, `8. disable turns it off and drops the row (${off.status})`);
+    const again = String((await post(a, browser, "/two-factor/enable", { password })).body.totpURI ?? "");
+    await post(a, browser, "/two-factor/verify-totp", { code: await totpOf(again) });
+    await endOtherSessions(database, userId);
+    await forgetTrustedDevices(database, userId);
+    const retrusted = await post(a, second, "/sign-in/email", { email, password });
+    check(retrusted.body.twoFactorRedirect === true, `8. a device trusted before off→on is asked for a code again (${retrusted.body.twoFactorRedirect === true ? "asked" : "let in"})`);
+    await post(a, browser, "/two-factor/disable", { password });
 
     // 9. A change of address: nothing changes until the link to the new address is opened — through
     //    the app's own public route, as the mail's link is.
     step = 9;
     const newEmail = `two-step-new-${userId}@example.test`;
-    const asked = await post(a, second, "/change-email", { newEmail, callbackURL: "/settings" });
+    const asked = await post(a, browser, "/change-email", { newEmail, callbackURL: "/settings" });
     const [before] = await database.select({ email: users.email }).from(users).where(eq(users.id, userId));
     check(asked.status === 200 && before.email === email, `9. change-email answers ${asked.status} and the address is unchanged`);
     const token = await signJWT({ email, updateTo: newEmail, requestType: "change-email-verification" }, secret, 3600);
@@ -197,10 +206,17 @@ async function main() {
 
     // 10. An address another account holds: the same answer, and nothing changes.
     step = 10;
-    const taken = await post(a, second, "/change-email", { newEmail: otherEmail, callbackURL: "/settings" });
+    const taken = await post(a, browser, "/change-email", { newEmail: otherEmail, callbackURL: "/settings" });
     const [mine] = await database.select({ email: users.email }).from(users).where(eq(users.id, userId));
     const [theirs] = await database.select({ email: users.email }).from(users).where(eq(users.id, otherId));
     check(taken.status === 200 && mine.email === newEmail && theirs.email === otherEmail, `10. a taken address answers ${taken.status} and changes nothing`);
+
+    // 13. The password check behind B1 is no oracle: five tries a minute from one address, as a
+    //     password change gets — never the router's general 100.
+    step = 13;
+    const tries: number[] = [];
+    for (let i = 0; i < 6; i++) tries.push((await post(a, browser, "/verify-password", { password: `wrong-${i}` })).status);
+    check(tries.slice(0, 5).every((t) => t !== 429) && tries[5] === 429, `13. a sixth password guess in a minute is refused (${tries.join(" ")})`);
 
     // 12. Lost phone, no codes: the operator's reset (scripts/reset-two-factor.ts) — on the OTHER
     //     person, turned on first.
@@ -211,11 +227,18 @@ async function main() {
     await post(a, other, "/two-factor/verify-totp", { code: await totpOf(otherUri) });
     const on = (await database.select({ on: users.twoFactorEnabled }).from(users).where(eq(users.id, otherId)))[0]?.on;
     check(on === true, "12. the other person has two-step on");
+    // …and a device of theirs is remembered (a sign-in with the code and "remember this device").
+    const otherTrusted = new Jar();
+    await post(a, otherTrusted, "/sign-in/email", { email: otherEmail, password });
+    await post(a, otherTrusted, "/two-factor/verify-totp", { code: await totpOf(otherUri), trustDevice: true });
+    const remembered = async () => (await database.select().from(authVerifications).where(eq(authVerifications.value, otherId))).length;
+    check(otherTrusted.has("trust_device") && (await remembered()) > 0, "12. one of their devices is remembered");
     check((await resetTwoFactor(database, "nobody-" + otherEmail)) === null, "12. an unknown address is refused");
     const reset = await resetTwoFactor(database, otherEmail.toUpperCase());
     const offAfter = (await database.select({ on: users.twoFactorEnabled }).from(users).where(eq(users.id, otherId)))[0]?.on;
     const leftRows = await database.select().from(authTwoFactors).where(eq(authTwoFactors.userId, otherId));
     check(reset?.userId === otherId && offAfter === false && leftRows.length === 0, "12. the reset turns it off and drops the row");
+    check((await remembered()) === 0, "12. …and every remembered device forgets");
     const resetRows = await database
       .select({ actor: auditLog.actorUserId, summary: auditLog.summary })
       .from(auditLog)
@@ -230,7 +253,7 @@ async function main() {
     // 11. The person goes, and their second step with them.
     step = 11;
     await database.delete(authRateLimits);
-    await post(a, second, "/two-factor/enable", { password });
+    await post(a, browser, "/two-factor/enable", { password });
     check((await rows()).length === 1, "11. a setup row exists");
     await database.delete(users).where(eq(users.id, userId));
     check((await database.select().from(authTwoFactors).where(eq(authTwoFactors.userId, userId))).length === 0, "11. deleting the person deletes it (cascade)");

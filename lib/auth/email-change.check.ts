@@ -2,6 +2,7 @@
 import { signJWT } from "better-auth/crypto";
 import { AUDIT_GROUP } from "@/lib/audit/types";
 import { emailChangeOf, tokenPurpose } from "./email-change";
+import { changeLinkOutcome } from "./change-link";
 
 void (async () => {
   let failed = 0;
@@ -33,6 +34,14 @@ void (async () => {
   check("no request, no change", emailChangeOf(undefined) === null);
   check("a URL with no token", emailChangeOf("https://app.test/api/auth/verify-email") === null);
   check("not a URL", emailChangeOf("not a url") === null);
+
+  // ── where the change link lands (/settings?email=changed#account) — Better Auth appends &error=
+  //    on a failed link (expired, used, another account's), and that is NOT a change ──
+  check("a clean landing is a change", changeLinkOutcome("?email=changed") === "changed");
+  check("an expired link is a failure", changeLinkOutcome("?email=changed&error=TOKEN_EXPIRED") === "failed");
+  check("a used or foreign link is a failure", changeLinkOutcome("?email=changed&error=INVALID_USER") === "failed");
+  check("no landing at all says nothing", changeLinkOutcome("") === null);
+  check("an error without the landing says nothing", changeLinkOutcome("?error=TOKEN_EXPIRED") === null);
 
   // ── the audit vocabulary ──
   check("email_changed is an account action", AUDIT_GROUP["security.email_changed"] === "account");

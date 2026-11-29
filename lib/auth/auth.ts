@@ -216,6 +216,12 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         "/reset-password": { window: 60, max: 5 },
         "/change-password": { window: 60, max: 5 },
         "/send-verification-email": { window: 60, max: 3 },
+        // Every endpoint that checks the password behind a session: a stolen cookie must not make a
+        // password oracle of them (B1; final review). The plugin's own 3-in-10-seconds is 18 a minute.
+        "/verify-password": { window: 60, max: 5 },
+        "/two-factor/enable": { window: 60, max: 5 },
+        "/two-factor/disable": { window: 60, max: 5 },
+        "/two-factor/generate-backup-codes": { window: 60, max: 5 },
       },
     },
 
@@ -245,7 +251,8 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       // Two-step sign-in (EVE-49): an authenticator app's code after the password, ten backup codes.
       // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
       // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
-      // asked (DECIDE-9). Turning it off needs a fresh session (Better Auth's freshAge).
+      // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
+      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth 1.7.10 makes none there.
       twoFactor({
         issuer: "Eve",
         trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
