@@ -1,5 +1,6 @@
 // npm run check:two-factor — the self-check of ./two-factor.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { readCode, setupKey, twoFactorError } from "./two-factor";
+import { AUDIT_GROUP } from "@/lib/audit/types";
+import { codePath, readCode, setupKey, signInOutcome, twoFactorError } from "./two-factor";
 
 let failed = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -42,6 +43,20 @@ check(
   setupKey("otpauth://totp/Eve:a%40b.test?secret=JBSWY3DPEHPK3PXP&issuer=Eve"),
 );
 check("no secret, no key", setupKey("otpauth://totp/Eve:a%40b.test?issuer=Eve") === "");
+check("turning it on twice", twoFactorError(400, "TOTP_ALREADY_ENABLED").error === "האימות הדו־שלבי כבר פעיל.");
+
+// ── a sign-in that stops at the code step (Review Focus 1) ──
+check("Better Auth's redirect is the code step", signInOutcome({ twoFactorRedirect: true }) === "twoStep");
+check("a user is a sign-in", signInOutcome({ user: { id: "u1" } }) === "signedIn");
+// formPathGoesToCode: the no-script form lands on the code step and keeps where it was going.
+check("the code step with nowhere to go next", codePath(null) === "/login/code");
+check("the code step keeps next", codePath("/billing") === "/login/code?next=%2Fbilling", codePath("/billing"));
+check("an off-site next is dropped", codePath("//evil.com") === "/login/code");
+check("a backslash next is dropped", codePath("/\\evil.com") === "/login/code");
+
+// ── the audit vocabulary ──
+check("2fa_on is an account action", AUDIT_GROUP["security.2fa_on"] === "account");
+check("2fa_off is an account action", AUDIT_GROUP["security.2fa_off"] === "account");
 
 console.log(failed === 0 ? "\nALL PASSED" : `\n${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

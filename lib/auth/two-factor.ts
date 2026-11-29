@@ -2,6 +2,7 @@
 //
 // PLAIN — no server-only imports — so the sign-in code screen can print the same number the
 // plugin is configured with. Self-checked: npm run check:two-factor.
+import { safeNext } from "./next-path";
 
 /** "לזכור את המכשיר הזה ל־30 יום": how long a trusted device skips the code. */
 export const TRUST_DEVICE_DAYS = 30;
@@ -32,6 +33,8 @@ export function twoFactorError(status: number, code: string | null): { error: st
     // The plugin locks an account for 900 seconds after ten wrong codes in a row.
     case "ACCOUNT_TEMPORARILY_LOCKED":
       return { error: "יותר מדי קודים שגויים. נסו שוב בעוד רבע שעה." };
+    case "TOTP_ALREADY_ENABLED":
+      return { error: "האימות הדו־שלבי כבר פעיל." };
     case "INVALID_PASSWORD":
       return { error: "הסיסמה שגויה" };
     // Turning two-step off asks for a session younger than a day (Better Auth's freshAge).
@@ -52,4 +55,16 @@ export function setupKey(totpURI: string): string {
     return "";
   }
   return (secret ?? "").match(/.{1,4}/g)?.join(" ") ?? "";
+}
+
+/** What Better Auth's /sign-in/email answered: a session, or — two-step on — a pending sign-in that
+ *  waits for its code (a "two_factor" cookie, no session yet). */
+export function signInOutcome(response: { twoFactorRedirect?: boolean } | { user: { id: string } }): "twoStep" | "signedIn" {
+  return "twoFactorRedirect" in response && response.twoFactorRedirect === true ? "twoStep" : "signedIn";
+}
+
+/** The code step, keeping where the sign-in was going — only ever a path on this site. */
+export function codePath(next: string | null): string {
+  const onward = safeNext(next);
+  return onward ? `/login/code?${new URLSearchParams({ next: onward })}` : "/login/code";
 }

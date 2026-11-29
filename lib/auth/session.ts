@@ -35,6 +35,8 @@ export interface Session {
   /** The business was closed by its owner and waits to be erased (lib/account/, EVE-22). Every studio
    *  action refuses it (lib/db/org.ts) and every studio page sends its people to /closed. Null = open. */
   closed: { closedAt: string; eraseAfter: string; state: "closed" | "due" } | null;
+  /** Sign-in asks for an authenticator code after the password (EVE-49, lib/auth/two-factor-actions.ts). */
+  twoFactor: boolean;
 }
 
 const ROLES = new Set(["owner", "designer", "crew"]);
@@ -60,6 +62,7 @@ async function scriptSession(userId: string) {
       name: users.name,
       role: users.role,
       state: users.state,
+      twoFactorEnabled: users.twoFactorEnabled,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -105,6 +108,7 @@ export const currentSession = cache(async (): Promise<Session | null> => {
     organizationId?: string | null;
     role?: string;
     state?: string;
+    twoFactorEnabled?: boolean | null;
   } | null;
   if (asUser) {
     user = await scriptSession(asUser);
@@ -129,5 +133,6 @@ export const currentSession = cache(async (): Promise<Session | null> => {
     name: user.name || null,
     role: ROLES.has(user.role ?? "") ? (user.role as Session["role"]) : "designer",
     closed: org?.closed ?? null,
+    twoFactor: user.twoFactorEnabled === true,
   };
 });

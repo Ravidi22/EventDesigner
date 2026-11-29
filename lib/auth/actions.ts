@@ -32,8 +32,11 @@ import { LEGAL_STATUS, LEGAL_VERSION } from "@/lib/legal/status";
 import { callAuth } from "./auth-call";
 import { hasPasswordLogin } from "./logins";
 import { hashInviteToken } from "./invite-token";
-import { HOME_FOR, ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
+import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
+import { safeNext } from "./next-path";
+import { codePath, signInOutcome, twoFactorError } from "./two-factor";
+import { homeOf } from "./home";
 import { currentSession, type Session } from "./session";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,6 +54,9 @@ export interface AuthResult {
   verifyEmail?: boolean;
   /** A hall owner's first venue, opened at sign-up — the welcome screen makes it the active one. */
   venueId?: string;
+  /** The password was right and the account has two-step sign-in on (EVE-49): no session yet — the
+   *  code step (/login/code) finishes it. */
+  twoStep?: true;
 }
 
 const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
@@ -58,14 +64,6 @@ const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דק�
 /** Emails are compared case-insensitively and stored lowercase: nobody thinks of Noa@studio.co.il
  *  and noa@studio.co.il as two accounts, and the unique index would happily hold both. */
 const normalizeEmail = (v: string) => v.trim().toLowerCase();
-
-/** A path on this site to go to after signing in, or null. Never another origin: `//evil.com` and
- *  `/\evil.com` are both read by browsers as a different host. */
-function safeNext(value: unknown): string | null {
-  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")
-    ? value
-    : null;
-}
 
 /** Today, as the SERVER's calendar day. `toISOString().slice(0,10)` would be the UTC day, which is
  *  yesterday for anyone signing up after 9pm in Israel. */
@@ -79,18 +77,6 @@ type AuthUser = { id: string; kind?: string };
 
 /** Where a new studio account goes until it has named its business (app/welcome). */
 const WELCOME = "/welcome";
-
-/** Where this account lands after signing in: the client side, a designer's dashboard, or a
- *  supplier's order inbox. Read from the rows rather than guessed from the account kind alone. */
-async function homeOf(userId: string): Promise<string> {
-  const [row] = await db()
-    .select({ kind: users.kind, orgKind: organizations.kind })
-    .from(users)
-    .leftJoin(organizations, eq(organizations.id, users.organizationId))
-    .where(eq(users.id, userId))
-    .limit(1);
-  return row?.kind === "studio" ? ORG_HOME[row.orgKind ?? "studio"] : HOME_FOR.client;
-}
 
 /**
  * Open a studio account: a person, and nothing else yet.
@@ -302,7 +288,7 @@ export async function signIn(input: {
   // ONE message for an unknown address and a wrong password, and Better Auth hashes the password
   // either way, so the two take equally long. Telling them apart would tell a stranger which emails
   // are accounts here.
-  const result = await callAuth<{ user: AuthUser }>("/sign-in/email", {
+  const result = await callAuth<{ user: AuthUser } | { twoFactorRedirect: true }>("/sign-in/email", {
     email,
     password,
     rememberMe: input?.remember === true,
@@ -316,6 +302,8 @@ export async function signIn(input: {
     return { error: "האימייל או הסיסמה שגויים", field: "password" };
   }
 
+  // Two-step on: Better Auth set a pending-sign-in cookie instead of a session.
+  if (signInOutcome(result.data) === "twoStep" || !("user" in result.data)) return { twoStep: true };
   // ONE sign-in form for both kinds, on purpose. Which half of the app you belong to is a fact
   // about your account, not a thing to make you declare at the door.
   return { home: await homeOf(result.data.user.id) };
@@ -337,6 +325,8 @@ export async function signInFromForm(formData: FormData): Promise<void> {
     if (next) query.set("next", next);
     redirect(`/login?${query}`);
   }
+  // Review Focus 1: two-step on — the code step, never a page that would find no session.
+  if (result.twoStep) redirect(codePath(next));
   redirect(next ?? result.home ?? "/dashboard");
 }
 
@@ -534,6 +524,41 @@ export async function changePassword(input: {
     });
   }
   return {};
+}
+
+/**
+ * "שינוי כתובת הכניסה" (EVE-50) — a studio person moves their sign-in to another address.
+ *
+ * Better Auth sends a link to the NEW address and changes nothing until it is clicked; the old
+ * address keeps working meanwhile and is told once the change is made (lib/auth/email-change.ts).
+ * Its /change-email asks only for a session, and a session cookie is a bearer token, so the password
+ * is checked here first (B1); a Google-only account has none and is refused. An address another
+ * account holds gets the same "we sent a link" answer and nothing happens (Better Auth's own rule —
+ * the answer must not say which addresses have accounts). Offered only while mail can be delivered.
+ */
+export async function requestEmailChange(input: { newEmail: string; password: string }): Promise<{ ok: true } | AuthResult> {
+  const session = await currentSession();
+  if (!session) return { error: "יש להתחבר מחדש" };
+  if (session.kind !== "studio") return { error: "שינוי כתובת הכניסה אינו זמין לחשבון הזה." };
+  if (!emailEnabled()) return { error: "שינוי כתובת הכניסה ייפתח כשהמערכת תשלח מיילים." };
+
+  const newEmail = normalizeEmail(String(input?.newEmail ?? ""));
+  if (!EMAIL_RE.test(newEmail)) return { error: "כתובת אימייל לא תקינה", field: "email" };
+  if (newEmail === session.email.toLowerCase()) return { error: "זו כבר כתובת הכניסה שלכם", field: "email" };
+  if (!(await hasPasswordLogin(session.userId))) {
+    return { error: "לחשבון הזה אין סיסמה: הוא נכנס עם Google, ואי אפשר לשנות כאן את הכתובת." };
+  }
+  const password = String(input?.password ?? "");
+  if (!password) return { error: "יש להזין את הסיסמה", field: "password" };
+
+  const checked = await callAuth("/verify-password", { password });
+  if (!checked.ok) {
+    const { error } = twoFactorError(checked.status, checked.code);
+    return checked.code === "INVALID_PASSWORD" ? { error, field: "password" } : { error };
+  }
+  const result = await callAuth("/change-email", { newEmail, callbackURL: "/settings?section=account&email=changed" });
+  if (!result.ok) return { error: twoFactorError(result.status, result.code).error };
+  return { ok: true };
 }
 
 /**
