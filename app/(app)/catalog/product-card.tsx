@@ -19,6 +19,14 @@ import { Skeleton, SkeletonText } from "@/components/skeleton";
 export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-2 text-right";
 export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg border border-border bg-surface p-2 text-right";
 
+/** The price the card shows: a composite's is its parts' sum (none when nothing in it is priced),
+ *  anything else its own. The catalog's price sorts read this, so the order follows the cards. */
+export function shownPrice(product: Product): number | undefined {
+  if (!product.composition) return product.unitPrice;
+  const total = compositeTotal(product.composition).total;
+  return total > 0 ? total : undefined;
+}
+
 // The whole card is one click target (opens the drawer), but the actions need their own click
 // handlers — nesting a <button> in a <button> isn't valid HTML, so the "whole card clickable"
 // affordance is an absolutely-positioned cover <button> BEHIND the visible content (which is
@@ -52,7 +60,7 @@ export function ProductCard({
   const flowers = product.composition ? compositeLine(product.composition) : flowerSummary(product.flowers);
   // A composite has no price of its own: the card shows what its parts add up to, and says so.
   const parts = product.composition ? compositeTotal(product.composition) : null;
-  const price = parts ? (parts.total > 0 ? parts.total : undefined) : product.unitPrice;
+  const price = shownPrice(product);
   const priceNote = parts ? (parts.partial && parts.total > 0 ? "לפי הרכיבים, לפחות" : "לפי הרכיבים") : product.unitPrice != null ? "ליחידה" : null;
   // The open panel hangs past the bottom of the card, and the next card in the grid is later in the
   // DOM — so without lifting this one out of the flow the menu is painted underneath its neighbour.

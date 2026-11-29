@@ -18,7 +18,8 @@ import { Button } from "@/components/button";
 import { EmptyState, NoResults } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { ProductCard } from "./product-card";
+import { ProductCard, shownPrice } from "./product-card";
+import { VirtualGrid } from "@/components/virtual-grid";
 import { Filters, EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterState, type SourcingFilter } from "./filters";
 import { BulkSourcingBar } from "./bulk-sourcing-bar";
 import { ProductDrawer, blankProduct } from "./product-drawer";
@@ -27,7 +28,7 @@ import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { knownFlowersOf, type KnownFlower } from "@/lib/catalog/flowers";
 import { useIsSupplier } from "@/components/org-kind-context";
 import { usePref } from "@/components/use-pref";
-import { CATALOG_SORT_IDS } from "@/lib/catalog/order";
+import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
 
 export function CatalogScreen({
   initialProducts,
@@ -67,8 +68,8 @@ export function CatalogScreen({
   // `search` is held in the header-search context rather than in `filters`, so it's spliced in
   // here — the predicate itself is the same one the studio's catalog rail runs.
   const filtered = useMemo(
-    () => visible.filter((p) => matchesFilters(p, { ...filters, search })),
-    [visible, filters, search],
+    () => sortProducts(visible.filter((p) => matchesFilters(p, { ...filters, search })), sort, shownPrice),
+    [visible, filters, search, sort],
   );
 
   const deleteProduct = async (id: string) => {
@@ -241,34 +242,22 @@ export function CatalogScreen({
                 setSearch("");
               }}
             />
-          ) : viewMode === "list" ? (
-            <div className="mt-6 flex flex-col gap-2">
-              {filtered.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  layout="list"
-                  onEdit={setEditing}
-                  onDuplicate={duplicateProduct}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </div>
           ) : (
-            <div
-              className="mt-6 grid gap-4"
-              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}
-            >
-              {filtered.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  onEdit={setEditing}
-                  onDuplicate={duplicateProduct}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </div>
+            // Only the rows on screen are drawn (spec 2026-11-29 §4.4) — the template the plain grid
+            // had (minmax(190px, 1fr), gap 16) or the list's one column (gap 8).
+            <VirtualGrid
+              className="mt-6"
+              items={filtered}
+              getKey={(p) => p.id}
+              layout={viewMode}
+              minCellPx={190}
+              gapPx={viewMode === "list" ? 8 : 16}
+              estimateRowPx={viewMode === "list" ? 74 : 355}
+              resetKey={JSON.stringify({ ...filters, search, sort, viewMode })}
+              renderItem={(p) => (
+                <ProductCard product={p} layout={viewMode} onEdit={setEditing} onDuplicate={duplicateProduct} onDelete={setDeleting} />
+              )}
+            />
           )}
         </>
       )}
