@@ -34,17 +34,25 @@ export interface CatalogHandle {
   installStageParts: () => Promise<Product[] | null>;
 }
 
-export function useCatalog(initial?: Product[]): CatalogHandle {
+const isThenable = (x: unknown): x is Promise<Product[]> => typeof (x as { then?: unknown } | null)?.then === "function";
+
+/** `initial` has three forms. A LIST is the server's answer, primed before anything draws (the studio).
+ *  A PROMISE is a read the server started and did not wait for (spec 2026-11-29 §3.6 — the catalog
+ *  page draws its bar at once): not `ready` until it settles, and a later promise (a save revalidated
+ *  the page) swaps the list when it settles without ever going back to not-ready. UNDEFINED means
+ *  "read it yourself" (the gallery's image form, /halls). */
+export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHandle {
+  const list = isThenable(initial) ? undefined : initial;
   // ⚠ PRIMED IN THE STATE INITIALISER, not in an effect — and that ordering is the whole point.
   // The studio's canvas resolves a placement's product WHILE RENDERING (lib/catalog/storage.ts), so
   // the synchronous cache has to be warm before any child of this hook's component draws. An effect
   // runs after that first paint, which would give the canvas one frame of an empty catalog and a
   // plan full of unresolved placements. The initialiser runs once, before the first render commits.
   const [products, setProducts] = useState<Product[]>(() => {
-    if (initial) primeCatalog(initial);
-    return initial ?? [];
+    if (list) primeCatalog(list);
+    return list ?? [];
   });
-  const [ready, setReady] = useState(initial !== undefined);
+  const [ready, setReady] = useState(list !== undefined);
   const [error, setError] = useState<string | null>(null);
 
   // Every path that receives a list lands here, so priming can never be forgotten at a call site.
@@ -59,11 +67,33 @@ export function useCatalog(initial?: Product[]): CatalogHandle {
   //
   // During render, not in an effect: the resolver is synchronous and reads the cache while drawing,
   // so priming has to happen before this render's children do — see the note on the initialiser.
-  const [seed, setSeed] = useState(initial);
-  if (initial !== seed) {
-    setSeed(initial);
-    if (initial) adopt(initial);
+  const [seed, setSeed] = useState(list);
+  if (list && list !== seed) {
+    setSeed(list);
+    adopt(list);
   }
+
+  // A read the server started: adopted when it settles. Never sets `ready` back to false — a list
+  // already on screen stays there while a newer read is out (spec DECIDE 4).
+  useEffect(() => {
+    if (!isThenable(initial)) return;
+    let live = true;
+    initial.then(
+      (fresh) => {
+        if (!live) return;
+        adopt(fresh);
+        setReady(true);
+      },
+      () => {
+        if (!live) return;
+        setError("לא ניתן לטעון את הקטלוג");
+        setReady(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [initial, adopt]);
 
   const reload = useCallback(async () => {
     try {
