@@ -23,7 +23,7 @@
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
-import type { Product } from "@/lib/catalog/types";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
 import { type CandleStyle, type ChairStyle, type ChuppahStyle, type SymbolKind, isCandleStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, darken, defaultFlowerForm, defaultMix, isPale, seedOf } from "@/lib/catalog/flower-draw";
@@ -52,12 +52,10 @@ import { ENVELOPE, clothMaterial, emissiveMaterial, glassMaterial, glossMaterial
 import type { Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
 import { fireLayout } from "@/lib/catalog/fire";
-import { piecesOf, type PieceLooks } from "@/lib/catalog/pieces";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
 import { RELIEF_MM, RELIEF_SHARE, glassCountOf, type GlassSpec } from "@/lib/catalog/glass";
 import { cageParts, rod, wireOf } from "./cage";
 import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
-import { materialOf } from "@/lib/catalog/material";
 
 /** What a candlestick's spec asks of every recipe (lib/catalog/candles.ts) — absent fields = the
  *  recipe's own, as before. `frame`, `arms` and `wax` are its PIECES (lib/catalog/pieces.ts): absent
@@ -72,8 +70,8 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
-import { chairPatternOf, withTone } from "@/lib/catalog/finish";
-import type { PartKey } from "@/lib/catalog/part-registry";
+import { chairPatternOf, finishesFor, ownFinish, withTone, type Finish } from "@/lib/catalog/finish";
+import { parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
 
@@ -588,11 +586,21 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
 // shell, an armchair's arms — and agree on everything else, so a room laid in several reads as one
 // set of chairs. Parts are kept few: a chair is instanced six hundred times.
 
-/** A chair's pieces as the room builds them (lib/catalog/pieces.ts, the supplier gaps round 1): the
- *  seat and back, the frame (legs, posts, rails), and a cushion when it has one. */
+/** A chair's parts as the room builds them, each in its own finish (lib/catalog/finish.ts — the parts
+ *  lib/catalog/part-registry.ts names): the seat; the back and the frame's legs, which are the seat's
+ *  and the frame's unless they say (the SAME object then — `back === seat`, `legs === frame`); the
+ *  frame (posts, rails, rings — whatever is not a named part); a filled back and a skirt when they
+ *  say anything of their own; a cushion when the design has one. */
 export interface ChairLook {
   seat: MaterialRef;
+  /** The back — and an armchair's arms, its upholstery wrapped round to the front. */
+  back: MaterialRef;
   frame: MaterialRef;
+  legs: MaterialRef;
+  /** A filled back (ChairDesign.backPanel) of its own; absent = the seat's. */
+  backPanel?: MaterialRef;
+  /** A skirt of its own; absent = the cushion's cloth, else the seat's. */
+  skirt?: MaterialRef;
   cushion?: { material: MaterialRef; back: boolean };
   /** Its construction (lib/catalog/chair.ts — the supplier gaps round 5): seat height and shape, skirt,
    *  legs. Absent = the style's. */
@@ -601,39 +609,122 @@ export interface ChairLook {
   key: string;
 }
 
-const refKey = (m: MaterialRef): string => `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}`;
+/** Everything a MaterialRef draws with — two refs with one key look the same (a pattern, a shine and a
+ *  photo included: two chairs that differ only by their stripes never share a geometry). */
+const refKey = (m: MaterialRef): string =>
+  `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}${m.twoSided ? "/2" : ""}${m.shine ? "/s" + m.shine : ""}${m.image ? "/i" + JSON.stringify(m.image) : ""}${m.pattern ? "/p" + JSON.stringify(m.pattern) : ""}`;
 
-/** A chair's look from its tone and what the row says. With nothing said it is today's chair, to the
- *  digit: the seat in the tone and the frame a step darker, both matte. A material (the product's or
- *  the shade's — `material`) builds every piece in it, in the tone; a piece's own colour or material
- *  wins for that piece. A frame with a material of its own and no colour is in that material's tone.
- *  The cushion — when `cushion` asks for one — is fabric in the seat's colour unless it says. */
-export function chairLookOf(tone: string, material?: Material, pieces?: PieceLooks, design: ChairCushion | ChairDesign = "none"): ChairLook {
+/** Fill what `into` has not said from `from` — the fields a chair reads; a pattern whole (DECIDE 7). */
+function chairUnder(into: Finish, from: Finish | undefined): Finish {
+  if (!from) return into;
+  if (into.colour === undefined && from.colour !== undefined) into.colour = from.colour;
+  if (into.material === undefined && from.material !== undefined) into.material = from.material;
+  if (into.shine === undefined && from.shine !== undefined) into.shine = from.shine;
+  if (into.pattern === undefined && from.pattern !== undefined) into.pattern = from.pattern;
+  return into;
+}
+
+/** Whether a finish says anything a chair reads. */
+const saysChair = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
+
+/** What each part of a chair row says ITSELF, in one shade (lib/catalog/finish.ts ownFinish — its own
+ *  level, never its parent's): the levels chairLookOf's exceptions read. */
+export function chairOwnOf(appearance: MapAppearance | undefined, variantId?: string): Record<PartKey, Finish> {
+  const out: Record<PartKey, Finish> = {};
+  for (const p of partsOf("chair")) {
+    const f = ownFinish(appearance, "chair", p.key, variantId);
+    if (saysChair(f)) out[p.key] = f;
+  }
+  return out;
+}
+
+/**
+ * A chair's look from its tone and what the row says of its parts. `finishes` is what each part
+ * resolves to (finishesFor) — or a record written by hand: a part missing from it is what its parent
+ * in the chair's tree is (the back the seat's, the legs the frame's, the root the row's `material`).
+ * `own` is what each part says ITSELF (chairOwnOf) — absent, the record's own entries are read as the
+ * parts' own. With nothing said it is today's chair, to the digit: the seat in the tone and the frame
+ * a step darker, both matte.
+ *
+ * Today's exceptions, kept where the tree's inheritance would answer otherwise:
+ *  - a material on the row or the shade (the root's) builds every piece in it, in the tone — the
+ *    frame too, though the tree's frame says no colour;
+ *  - a frame (or legs) with a material OF ITS OWN and no colour is in that material's tone — even
+ *    the row's own material, named again on the frame (`own` tells the two apart);
+ *  - the cushion (its parent is the root) is velvet in the seat's colour unless it says otherwise —
+ *    never the row's metal;
+ *  - the skirt is the cushion's cloth, else the seat's, unless it says.
+ * The old weave (`design.pattern`) stands in for the seat's pattern when the record has none.
+ */
+export function chairLookOf(tone: string, material?: Material, finishes?: Record<PartKey, Finish>, design: ChairCushion | ChairDesign = "none", own: Record<PartKey, Finish> | undefined = finishes): ChairLook {
   const D: ChairDesign = typeof design === "string" ? (design === "none" ? {} : { cushion: design }) : design;
   const cushion = cushionOf(D);
   const shaped = !!(D.seatMm || D.seat || D.skirt || D.legs || D.pattern || D.backPanel);
-  if (!material && !pieces && cushion === "none" && !shaped) return { seat: matte(tone), frame: matte(darkened(tone)), key: tone };
-  const seatColour = pieces?.seat?.colour ?? tone;
-  const seatMat = pieces?.seat?.material ?? material;
-  const seat: MaterialRef = seatMat ? materialRefOf(seatMat, seatColour) : matte(seatColour);
-  // The fabric's pattern on the seat and an upholstered back (stripes, cane, chevron, bouclé): the
-  // finish model's reading of the old fields (lib/catalog/finish.ts chairPatternOf) — stripes two
-  // 45 mm bands, a 60 mm chevron, in the seat's own colour (the word "tone", or the seat piece's
-  // colour when it has one, as resolveFinish settles it) and the row's second, else "darker". The
-  // words are read against the seat's colour by lib/scene/pattern.ts.
-  const pattern = chairPatternOf(D);
-  if (pattern) seat.pattern = pieces?.seat?.colour ? withTone(pattern, pieces.seat.colour as `#${string}`) : pattern;
-  const ownFrame = pieces?.frame?.material;
-  const frameMat = ownFrame ?? material;
-  const frameColour = pieces?.frame?.colour ?? (ownFrame ? undefined : frameMat ? tone : darkened(tone));
-  const frame = frameMat ? materialRefOf(frameMat, frameColour) : matte(frameColour ?? darkened(tone));
-  const look: ChairLook = { seat, frame, key: `${refKey(seat)}|${refKey(frame)}${seat.pattern ? `|p${JSON.stringify(seat.pattern)}` : ""}` };
+  const said = !!finishes && Object.values(finishes).some(saysChair);
+  if (!material && !said && cushion === "none" && !shaped) {
+    const seat = matte(tone);
+    const frame = matte(darkened(tone));
+    return { seat, back: seat, frame, legs: frame, key: tone };
+  }
+  // The fabric's pattern on the seat and an upholstered back (stripes, cane, chevron, bouclé) when the
+  // record carries none: the finish model's reading of the old fields (lib/catalog/finish.ts
+  // chairPatternOf) — stripes two 45 mm bands, a 60 mm chevron, in the seat's own colour (the word
+  // "tone", settled to the seat's colour when it has one) and the row's second, else "darker". The
+  // words are read against the surface's colour by lib/scene/pattern.ts.
+  const legacy = chairPatternOf(D);
+  const record: Record<PartKey, Finish> = legacy && !finishes?.seat?.pattern ? { ...finishes, seat: { ...finishes?.seat, pattern: legacy } } : { ...finishes };
+  const root = chairUnder({ ...record[ROOT] }, material ? { material } : undefined);
+  /** Part `key` up the chair's tree: its own entry, its parent's … then the root; a pattern's "tone"
+   *  is the part's own colour where it has one. */
+  const resolved = (key: PartKey): Finish => {
+    const f: Finish = {};
+    for (let k: PartKey | undefined = key; k !== undefined && k !== ROOT; k = parentOf("chair", k)) chairUnder(f, record[k]);
+    chairUnder(f, root);
+    if (f.pattern && f.colour) f.pattern = withTone(f.pattern, f.colour as `#${string}`);
+    return f;
+  };
+  const dress = (ref: MaterialRef, f: Finish): MaterialRef => {
+    if (f.pattern) ref.pattern = f.pattern;
+    if (f.shine) ref.shine = f.shine;
+    return ref;
+  };
+  /** A seat-like part (seat, back, a filled back, a skirt): in the tone unless it has a colour. */
+  const upholstered = (f: Finish): MaterialRef => dress(f.material ? materialRefOf(f.material, f.colour ?? tone) : matte(f.colour ?? tone), f);
+  /** A frame-like part (the frame, the legs): its colour, else — when it or the frame names a material
+   *  of its own — that material's tone, else the tone in the row's material, else a step darker. */
+  const framed = (key: PartKey): MaterialRef => {
+    const f = resolved(key);
+    let ownMaterial = false;
+    for (let k: PartKey | undefined = key; k !== undefined && k !== ROOT; k = parentOf("chair", k)) ownMaterial ||= own?.[k]?.material !== undefined;
+    const colour = f.colour ?? (ownMaterial ? undefined : f.material ? tone : darkened(tone));
+    return dress(f.material ? materialRefOf(f.material, colour) : matte(colour ?? darkened(tone)), f);
+  };
+  /** A part that looks as its parent does IS its parent's ref. */
+  const or = (ref: MaterialRef, parent: MaterialRef): MaterialRef => (refKey(ref) === refKey(parent) ? parent : ref);
+  const seatFinish = resolved("seat");
+  const seat = upholstered(seatFinish);
+  const back = or(upholstered(resolved("back")), seat);
+  const frame = framed("frame");
+  const legs = or(framed("legs"), frame);
+  const look: ChairLook = { seat, back, frame, legs, key: `${refKey(seat)}|${refKey(frame)}` };
+  if (back !== seat) look.key += `|b${refKey(back)}`;
+  if (legs !== frame) look.key += `|l${refKey(legs)}`;
+  const backPanel = or(upholstered(resolved("backPanel")), seat);
+  if (backPanel !== seat) {
+    look.backPanel = backPanel;
+    look.key += `|bp${refKey(backPanel)}`;
+  }
+  if (saysChair(own?.skirt)) {
+    look.skirt = upholstered(resolved("skirt"));
+    look.key += `|s${refKey(look.skirt)}`;
+  }
   if (shaped) {
     look.design = D;
     look.key += `|d${chairDesignKey(D)}`;
   }
   if (cushion !== "none") {
-    const c = materialRefOf(pieces?.cushion?.material ?? "velvet", pieces?.cushion?.colour ?? seatColour);
+    const mine = own?.cushion;
+    const c = dress(materialRefOf(mine?.material ?? "velvet", mine?.colour ?? seatFinish.colour ?? tone), { ...mine, ...(mine?.pattern && mine.colour ? { pattern: withTone(mine.pattern, mine.colour as `#${string}`) } : {}) });
     look.cushion = { material: c, back: cushion === "seat-back" };
     look.key += `|c${cushion}:${refKey(c)}`;
   }
@@ -641,7 +732,7 @@ export function chairLookOf(tone: string, material?: Material, pieces?: PieceLoo
 }
 
 /** One chair as parts in its own frame: back at −y, front (the table) at +y, seat at 450. `look` is a
- *  tone (today's chair) or its pieces (chairLookOf). */
+ *  tone (today's chair) or its parts' finishes (chairLookOf). */
 export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, look: string | ChairLook): { parts: Part[]; material: MaterialRef } {
   const w = Math.max(100, widthMm);
   const d = Math.max(100, depthMm);
@@ -655,6 +746,11 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   const seatBottom = seatZ - SEAT_THICK_MM;
   const body = L.seat;
   const frame = L.frame;
+  // The parts that may be finished apart (lib/catalog/finish.ts): the back (and an armchair's arms) is
+  // the seat's, the legs the frame's, a filled back the seat's — unless they say.
+  const backM = L.back;
+  const legsM = L.legs;
+  const panelM = L.backPanel ?? body;
   const parts: Part[] = [];
   /** Parts that are a named part of the chair (lib/catalog/part-registry.ts); whatever is left at the
    *  end — posts, rails, rings, a back's frame — is its frame. */
@@ -699,7 +795,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   };
   /** Four legs under the seat, `inset` in from the corners — or, folding (ChairDesign.legs "cross"),
    *  an X on each side. */
-  const legs = (inset: number, mat = frame, size = LEG_MM, to = seatBottom) => {
+  const legs = (inset: number, mat = legsM, size = LEG_MM, to = seatBottom) => {
     if (D.legs === "cross") {
       for (const sx of [-1, 1]) {
         const x = sx * (w / 2 - inset);
@@ -716,7 +812,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   /** A ring standing up in the back's plane at `py`, its middle `zc` high. */
   const upright = (x: number, py: number, zc: number, r: number, tube: number, mat = frame): Part => ({ shape: "torus", r, tube, at: vec3(x, py, zc), segments: 40, tiltDeg: 90, material: mat });
   /** The back: a band `band` deep along the back edge, from the seat up to `top`. */
-  const back = (bw: number, band: number, from: number, top: number, mat = body) => {
+  const back = (bw: number, band: number, from: number, top: number, mat = backM) => {
     add("back", box(bw, band, top - from, vec3(0, -d / 2 + band / 2, from), mat));
   };
 
@@ -729,7 +825,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       cushionOn(-d / 2 + rail, d / 2, w * 0.9, -d / 2 + rail);
       const py = -d / 2 + rail / 2;
       for (const sx of [-1, 1]) {
-        add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+        add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
         // The back legs run on up as the posts, a ball at the top of each.
         parts.push(cyl(CHIAVARI_LEG_R_MM, h - post, vec3(sx * w * 0.42, py, 0), frame));
         parts.push(sphere(post, vec3(sx * w * 0.42, py, h - post), frame));
@@ -738,7 +834,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       parts.push(box(w * 0.84, rail * 0.6, 22, vec3(0, py, h - post - 22), frame));
       for (const f of [1 / 3, 2 / 3]) parts.push(box(w * 0.84, rail * 0.4, 14, vec3(0, py, seatZ + (h - post - 22 - seatZ) * f), frame));
       // A filled back (ChairDesign.backPanel): a cane panel behind the rails, in the seat's weave.
-      if (D.backPanel) add("backPanel", box(w * 0.8, 10, Math.max(40, h - post - 22 - seatZ - 24), vec3(0, py - rail * 0.3 - 5, seatZ + 12), body));
+      if (D.backPanel) add("backPanel", box(w * 0.8, 10, Math.max(40, h - post - 22 - seatZ - 24), vec3(0, py - rail * 0.3 - 5, seatZ + 12), panelM));
       break;
     }
     case "crossback": {
@@ -748,7 +844,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       cushionOn(-d / 2 + band, d / 2, w * 0.94, -d / 2 + band * 0.75);
       const py = -d / 2 + band / 2;
       for (const sx of [-1, 1]) {
-        add("legs", box(LEG_MM, LEG_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+        add("legs", box(LEG_MM, LEG_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
         parts.push(box(28, 28, h, vec3(sx * (w / 2 - 14), py, 0), frame));
       }
       const z0 = seatZ + 64;
@@ -770,8 +866,8 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const clear: MaterialRef = typeof look === "string" || (L.seat.kind === "matte" && !L.seat.texture) ? { colour: L.seat.colour, kind: "glass", opacity: 0.35 } : L.seat;
       const band = d * 0.18;
       seat(w, -d / 2 + band * 0.6, d / 2, 0.08, clear);
-      back(w * 0.92, band, seatZ, h, clear);
-      legs(30, clear);
+      back(w * 0.92, band, seatZ, h, backM === body ? clear : backM);
+      legs(30, legsM === frame ? clear : legsM);
       cushionOn(-d / 2 + band, d / 2, w * 0.92, -d / 2 + band);
       return { parts: tagRest(parts, "frame"), material: clear };
     }
@@ -787,12 +883,12 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       for (const sx of [-1, 1]) {
         // Folding legs (ChairDesign.legs "cross"): the front leg runs back to the seat's back, an X
         // with the post.
-        if (D.legs === "cross") add("legs", rod(vec3(sx * (w / 2 - 10), d / 2 - 20, 0), vec3(sx * (w / 2 - 10), py + band, seatZ - 24), 11, frame));
-        else add("legs", box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), frame));
+        if (D.legs === "cross") add("legs", rod(vec3(sx * (w / 2 - 10), d / 2 - 20, 0), vec3(sx * (w / 2 - 10), py + band, seatZ - 24), 11, legsM));
+        else add("legs", box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), legsM));
         parts.push(box(20, 20, h, vec3(sx * (w / 2 - 10), py, 0), frame));
       }
       const panel = (h - seatZ) * 0.42;
-      add("back", box(w, band, panel, vec3(0, py, h - panel), body));
+      add("back", box(w, band, panel, vec3(0, py, h - panel), backM));
       break;
     }
     case "armchair": {
@@ -800,12 +896,12 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const band = d * 0.24;
       const armW = w * 0.15;
       const feet = 60;
-      legs(40, frame, LEG_MM, feet);
+      legs(40, legsM, LEG_MM, feet);
       add("seat", box(w, d, seatZ - feet, vec3(0, 0, feet), body));
       back(w, band, seatZ, h);
       const armLen = d - band * 0.5;
       // Its arms are the back's upholstery wrapped round to the front.
-      for (const sx of [-1, 1]) add("back", box(armW, armLen, h * 0.65 - seatZ, vec3(sx * (w / 2 - armW / 2), band / 4, seatZ), body));
+      for (const sx of [-1, 1]) add("back", box(armW, armLen, h * 0.65 - seatZ, vec3(sx * (w / 2 - armW / 2), band / 4, seatZ), backM));
       const cw = w - armW * 2 - w * 0.04;
       const cd = d - band - d * 0.06;
       add(L.cushion ? "cushion" : "seat", box(cw, cd, 40, vec3(0, -d / 2 + band + d * 0.02 + cd / 2, seatZ), L.cushion?.material ?? body));
@@ -828,7 +924,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 18;
       seat(w * 0.96, -d / 2 + 30, d / 2, 0.1);
       cushionOn(-d / 2 + 30, d / 2, w * 0.9, -d / 2 + 30);
-      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
       const space = h - seatZ;
       const tube = style === "scroll" ? 6 : 11;
       if (style === "ring") {
@@ -837,7 +933,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         parts.push(upright(0, py, h - r - tube, r, tube));
         for (const sx of [-1, 1]) parts.push(rod(vec3(sx * (w / 2 - 30), py, seatZ + space - 2 * r), vec3(sx * r * 0.5, py, h - 2 * r), tube * 0.8, frame));
         // A filled ring (ChairDesign.backPanel): a cane disc inside it, in the seat's weave.
-        if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: r - tube * 0.6, rBottom: r - tube * 0.6, h: 12, at: vec3(0, py - 6, h - r - tube), tiltDeg: 90, segments: 32, material: body });
+        if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: r - tube * 0.6, rBottom: r - tube * 0.6, h: 12, at: vec3(0, py - 6, h - r - tube), tiltDeg: 90, segments: 32, material: panelM });
       } else {
         // Two loops FILL the back (the hard pass of 2026-11-26: at 0.22 w they were a third of it).
         const r = style === "loops" ? Math.min(w * 0.3, space * 0.42) : Math.min(w * 0.22, space * 0.3);
@@ -855,11 +951,11 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       seatSpot = { y: d * 0.04, hw: pr, hd: pr };
       add("seat", cyl(pr, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, pr, 32));
       add(L.cushion ? "cushion" : "seat", cyl(pr * 0.96, 36, vec3(0, d * 0.04, seatZ), L.cushion?.material ?? body, pr * 0.9, 32));
-      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
       const padR = Math.min(90, (h - seatZ) * 0.22);
       const padZ = h - padR;
       posts(py, padZ, 40, 7);
-      add("back", rod(vec3(-(w / 2 - 40), py, padZ), vec3(w / 2 - 40, py, padZ), padR, body, 20));
+      add("back", rod(vec3(-(w / 2 - 40), py, padZ), vec3(w / 2 - 40, py, padZ), padR, backM, 20));
       break;
     }
     case "napoleon": {
@@ -867,7 +963,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 18;
       seat(w * 0.96, -d / 2 + 30, d / 2, 0.12);
       cushionOn(-d / 2 + 30, d / 2, w * 0.9, -d / 2 + 30);
-      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
       posts(py, h - 20, 30);
       // The arch: a run of short bars rising to the middle.
       const steps = 8;
@@ -885,7 +981,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 18;
       seat(w * 0.96, -d / 2 + 30, d / 2, 0.1);
       cushionOn(-d / 2 + 30, d / 2, w * 0.9, -d / 2 + 30);
-      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
       posts(py, h, 30);
       const z0 = seatZ + 60;
       const z1 = h - 30;
@@ -896,7 +992,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         const xa = -(w / 2 - 30) + cw * i;
         parts.push(rod(vec3(xa, py, z0), vec3(xa + cw, py, z1), 6, frame), rod(vec3(xa + cw, py, z0), vec3(xa, py, z1), 6, frame));
       }
-      if (D.backPanel) add("backPanel", box(w - 70, 10, z1 - z0, vec3(0, py - 14, z0), body));
+      if (D.backPanel) add("backPanel", box(w - 70, 10, z1 - z0, vec3(0, py - 14, z0), panelM));
       break;
     }
     case "bentwood": {
@@ -907,13 +1003,13 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       add("seat", cyl(r, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, r, 32));
       seatSpot = { y: d * 0.04, hw: r, hd: r };
       cushionOn(d * 0.04 - r, d * 0.04 + r, 2 * r);
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", cyl(14, seatBottom, vec3(sx * r * 0.68, d * 0.04 + sy * r * 0.68, 0), frame, 11));
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", cyl(14, seatBottom, vec3(sx * r * 0.68, d * 0.04 + sy * r * 0.68, 0), legsM, 11));
       parts.push({ shape: "torus", r: r * 0.66, tube: 9, at: vec3(0, d * 0.04, seatBottom * 0.42), segments: 40, material: frame });
       const loop = Math.min(w * 0.4, (h - seatZ) * 0.5);
       parts.push(upright(0, py, h - loop - 14, loop, 14));
       for (const sx of [-1, 1]) parts.push(cyl(13, h - loop - seatZ, vec3(sx * loop * 0.96, py, seatZ), frame, 13));
       // A filled loop (ChairDesign.backPanel): a cane disc inside it.
-      if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: loop - 8, rBottom: loop - 8, h: 12, at: vec3(0, py - 6, h - loop - 14), tiltDeg: 90, segments: 32, material: body });
+      if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: loop - 8, rBottom: loop - 8, h: 12, at: vec3(0, py - 6, h - loop - 14), tiltDeg: 90, segments: 32, material: panelM });
       break;
     }
     case "wishbone": {
@@ -921,7 +1017,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // from the seat's back, a woven seat.
       seat(w, -d / 2 + 20, d / 2, 0.04);
       cushionOn(-d / 2 + 20, d / 2, w * 0.94);
-      legs(28, frame, 26);
+      legs(28, legsM, 26);
       const railZ = h - 25;
       const R0 = w / 2 - 15;
       const steps = 10;
@@ -947,7 +1043,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const boardW = w * 0.1;
       for (const sx of [-1, 1]) parts.push(box(boardW, 26, h - seatBottom, vec3(sx * (w / 2 - boardW / 2), py, seatBottom), frame));
       const br = Math.min(70, (h - seatZ) * 0.16);
-      add("back", rod(vec3(-(w / 2 - boardW), py + 10, h - br * 1.2), vec3(w / 2 - boardW, py + 10, h - br * 1.2), br, body, 18));
+      add("back", rod(vec3(-(w / 2 - boardW), py + 10, h - br * 1.2), vec3(w / 2 - boardW, py + 10, h - br * 1.2), br, backM, 18));
       break;
     }
     default: {
@@ -975,7 +1071,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
           { x: -spot.hw, y: spot.y + spot.hd },
           { x: -spot.hw, y: spot.y - spot.hd },
         ];
-    add("skirt", { shape: "ribbon", path, h: len, at: vec3(0, 0, seatZ - len), ...(D.skirt === "scalloped" ? { pleatMm: 70, amplitudeMm: 9 } : {}), material: { ...(L.cushion?.material ?? body), twoSided: true } });
+    add("skirt", { shape: "ribbon", path, h: len, at: vec3(0, 0, seatZ - len), ...(D.skirt === "scalloped" ? { pleatMm: 70, amplitudeMm: 9 } : {}), material: { ...(L.skirt ?? L.cushion?.material ?? body), twoSided: true } });
   }
   return { parts: tagRest(parts, "frame"), material: body };
 }
@@ -997,16 +1093,18 @@ function poufParts(w: number, d: number, h: number, look: ChairLook): { parts: P
   };
 }
 
-/** The look of a chair ROW in one of its shades (`variantId`, else the row's own): its material, its
- *  pieces and its cushion as the row says, in `tone` — what the ring round a table and a block of
- *  chairs in rows are built in, as a chair standing on its own is. */
+/** The look of a chair ROW in one of its shades (`variantId`, else the row's own): its parts' finishes
+ *  (the shade's over the row's, up the chair's tree — lib/catalog/finish.ts) and its cushion as the row
+ *  says, in `tone` — what the ring round a table and a block of chairs in rows are built in, as a chair
+ *  standing on its own is. The row's material is the finish model's root (materialOf(…, 0)'s answer). */
 export function chairLookOfRow(row: Product | undefined, variantId: string | undefined, tone: string): ChairLook {
   const id = variantId ?? row?.id;
-  return chairLookOf(tone, materialOf(row?.appearance, id, 0), piecesOf(row?.appearance, id), chairDesignOf(row?.appearance) ?? "none");
+  const finishes = finishesFor(row?.appearance, "chair", id);
+  return chairLookOf(tone, finishes[ROOT]?.material, finishes, chairDesignOf(row?.appearance) ?? "none", chairOwnOf(row?.appearance, id));
 }
 
 /** A chair to be instanced: same style, size and look → one geometry for the whole room. `look` is a
- *  tone (today's chair) or its pieces (chairLookOf). */
+ *  tone (today's chair) or its parts' finishes (chairLookOf). */
 export function chairRequest(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, look: string | ChairLook, at: Transform, tag: NodeTag): InstanceRequest {
   const L = typeof look === "string" ? chairLookOf(look) : look;
   const { parts, material } = chairParts(style, widthMm, depthMm, heightMm, L);
@@ -1020,7 +1118,10 @@ function chairBody(ctx: ItemContext): ItemBuild {
   // TODO(B3): a block of chairs in rows (Placement.rows) — its footprint is the block's, far wider
   // than any chair; until chairRowsLayout lays it, it is the honest box.
   if (style !== "bench" && (ctx.widthMm > 1200 || ctx.depthMm > 1200)) return fallbackBody(ctx);
-  const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, ctx.pieces, ctx.chair ?? "none"), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
+  // Its parts' finishes (ctx.finishes, resolved by lib/scene/tables.ts) and what each says itself —
+  // read off the row when there is one; a context written by hand says its own in `finishes`.
+  const own = ctx.product ? chairOwnOf(ctx.product.appearance, ctx.resolved?.variant?.id ?? ctx.product.id) : undefined;
+  const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, ctx.finishes, ctx.chair ?? "none", own), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
   return { parts: [], material: req.material, instanced: [req], emitters: [] };
 }
 

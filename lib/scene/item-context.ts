@@ -5,6 +5,8 @@ import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import type { PieceLooks } from "@/lib/catalog/pieces";
+import type { Finish } from "@/lib/catalog/finish";
+import type { PartKey } from "@/lib/catalog/part-registry";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
 import type { LampSpec } from "@/lib/catalog/lamp";
@@ -51,6 +53,10 @@ export interface ItemContext {
   /** The picture's PIECES in their own colour and material — the shade's over the row's
    *  (lib/catalog/pieces.ts piecesOf). Absent = every piece as the recipe always built it. */
   pieces?: PieceLooks;
+  /** Every part's FINISH — colour, material, shine, pattern, relief — resolved up the part tree, the
+   *  shade's over the row's (lib/catalog/finish.ts finishesFor). Read by chairs; lamps and chandeliers
+   *  still read `pieces` until they move over. Absent = nothing set anywhere. */
+  finishes?: Record<PartKey, Finish>;
   /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack, bare bulb (lib/catalog/lamp.ts). */
   lamp?: LampSpec;
   /** A turned glass piece's relief, lip, band and lustre (lib/catalog/glass.ts). Absent = smooth. */

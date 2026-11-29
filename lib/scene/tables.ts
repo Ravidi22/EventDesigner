@@ -43,6 +43,7 @@ import { SceneCollector } from "./collect";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import { piecesOf } from "@/lib/catalog/pieces";
+import { finishesFor } from "@/lib/catalog/finish";
 import { chairDesignOf } from "@/lib/catalog/chair";
 import { glassSpecOf } from "@/lib/catalog/glass";
 import { lampSpecOf } from "@/lib/catalog/lamp";
@@ -308,7 +309,7 @@ export interface ChairSpec {
   heightMm: number;
   /** #rrggbb, lower case — part of the instancing key. */
   tone: string;
-  /** Its pieces in their own colour and material (lib/catalog/pieces.ts) — the chair row's, in its
+  /** Its parts in their own finishes (lib/catalog/finish.ts, chairLookOfRow) — the chair row's, in its
    *  shade. Absent = the plain chair in `tone`. */
   look?: ChairLook;
 }
@@ -457,6 +458,10 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
   if (chairStyle) ctx.chairStyle = chairStyle;
   const drawStyle = drawStyleOf(product);
   if (drawStyle) ctx.drawStyle = drawStyle;
+  // Every part's finish, the shade's over the row's, up the part tree (lib/catalog/finish.ts) — beside
+  // `pieces`, which the lamps and chandeliers still read.
+  const finishes = finishesFor(product?.appearance, kind ?? undefined, resolved?.variant?.id ?? product?.id, drawStyle);
+  if (Object.keys(finishes).length) ctx.finishes = finishes;
   const chandelier = chandelierDrawOf(product?.appearance, product?.variants);
   if (chandelier) ctx.chandelier = chandelier;
   const chuppah = chuppahDrawOf(product?.appearance);
