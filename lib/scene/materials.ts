@@ -118,7 +118,7 @@ export function materialRefOf(material: Material, colour?: string): MaterialRef 
       return { colour: c, kind: "matte" };
     case "rattan":
       // Woven (the supplier gaps round 5): a basket weave in its own colour, not a flat cloth.
-      return { colour: c, kind: "fabric", weave: "basket" };
+      return { colour: c, kind: "fabric", pattern: { kind: "basket" } };
   }
 }
 

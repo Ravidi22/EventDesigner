@@ -71,7 +71,8 @@ interface CandleOpts {
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
-import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, type Weave, tagRest, tagged, transform, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
+import { chairPatternOf, withTone } from "@/lib/catalog/finish";
 import type { PartKey } from "@/lib/catalog/part-registry";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
@@ -600,9 +601,6 @@ export interface ChairLook {
   key: string;
 }
 
-/** A chair fabric's pattern as the room draws it (types.ts Weave). */
-const CHAIR_WEAVE: Record<Exclude<ChairDesign["pattern"], undefined | "plain">, Weave> = { stripes: "stripes", cane: "cane", chevron: "chevron", boucle: "boucle" };
-
 const refKey = (m: MaterialRef): string => `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}`;
 
 /** A chair's look from its tone and what the row says. With nothing said it is today's chair, to the
@@ -618,13 +616,18 @@ export function chairLookOf(tone: string, material?: Material, pieces?: PieceLoo
   const seatColour = pieces?.seat?.colour ?? tone;
   const seatMat = pieces?.seat?.material ?? material;
   const seat: MaterialRef = seatMat ? materialRefOf(seatMat, seatColour) : matte(seatColour);
-  // The fabric's pattern on the seat and an upholstered back (stripes, cane, chevron, bouclé).
-  if (D.pattern && D.pattern !== "plain") Object.assign(seat, { weave: CHAIR_WEAVE[D.pattern], ...(D.patternColour ? { weaveColour: D.patternColour } : {}) });
+  // The fabric's pattern on the seat and an upholstered back (stripes, cane, chevron, bouclé): the
+  // finish model's reading of the old fields (lib/catalog/finish.ts chairPatternOf) — stripes two
+  // 45 mm bands, a 60 mm chevron, in the seat's own colour (the word "tone", or the seat piece's
+  // colour when it has one, as resolveFinish settles it) and the row's second, else "darker". The
+  // words are read against the seat's colour by lib/scene/pattern.ts.
+  const pattern = chairPatternOf(D);
+  if (pattern) seat.pattern = pieces?.seat?.colour ? withTone(pattern, pieces.seat.colour as `#${string}`) : pattern;
   const ownFrame = pieces?.frame?.material;
   const frameMat = ownFrame ?? material;
   const frameColour = pieces?.frame?.colour ?? (ownFrame ? undefined : frameMat ? tone : darkened(tone));
   const frame = frameMat ? materialRefOf(frameMat, frameColour) : matte(frameColour ?? darkened(tone));
-  const look: ChairLook = { seat, frame, key: `${refKey(seat)}|${refKey(frame)}${seat.weave ? `|w${seat.weave}${seat.weaveColour ?? ""}` : ""}` };
+  const look: ChairLook = { seat, frame, key: `${refKey(seat)}|${refKey(frame)}${seat.pattern ? `|p${JSON.stringify(seat.pattern)}` : ""}` };
   if (shaped) {
     look.design = D;
     look.key += `|d${chairDesignKey(D)}`;
@@ -1536,7 +1539,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
     if (sp?.open) {
       // An OPEN shade (the supplier gaps round 3): ribs and rings turned to the shade's profile in its
       // material, and the bulb it hangs round seen through them.
-      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, weave: undefined }).map((q) => tagged("shade.outside", q)));
+      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, pattern: undefined }).map((q) => tagged("shade.outside", q)));
       bulbAt(x, y, z0 + hs * 0.4, Math.min(34, Math.max(16, rs * 0.22)));
     } else {
       // One two-sided surface, its outside's (the inside is a shell of its own once it is finished apart).

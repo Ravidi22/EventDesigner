@@ -537,9 +537,9 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         for (let k = 0; k < stack; k++) {
           const z0 = zb + k * each;
           const pts = smoothProfile(revolveProfileMm(shape, sr * polyR, stack > 1 ? each * 0.94 : gh), sides ? 1 : 5);
-          // A cage's sticks are the colour alone — a weave is a surface's (a dark bamboo trap's rods
+          // A cage's sticks are the colour alone — a pattern is a surface's (a dark bamboo trap's rods
           // came out in the basket texture's pale strand).
-          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined, weave: undefined } : fit).map((q) => tagged("globes", q)));
+          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined, pattern: undefined } : fit).map((q) => tagged("globes", q)));
           else {
             const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass, piece: "globes" };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });

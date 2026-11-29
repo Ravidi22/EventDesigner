@@ -1,0 +1,132 @@
+// A surface's PATTERN as arithmetic (the item editor round; spec docs/superpowers/specs/
+// 2026-11-29-item-editor-parts-and-finishes-design.md §6.3): how big one repeat is, the bands a
+// stripe is made of, which way it runs, and how a pattern is fitted round a turned part so the seam
+// falls between two repeats. Pure — no three, no DOM: the viewer's texture generator
+// (components/scene/scene-materials.ts fabricTexture) draws from these numbers, and
+// `check:scene-pattern` holds them under Node.
+//
+// A pattern is laid at REAL size: a 3 cm stripe is 3 cm on a stool and on a 3 m drum, because every
+// geometry's UVs are metres (scene-geometry.ts) and a texture repeats MM_PER_M / its repeat.
+//
+// A pattern's colours may be the finish model's two WORDS (lib/catalog/finish.ts): PATTERN_TONE —
+// the surface's own colour — and PATTERN_DARKER — a darker cut of it, today's weave's second colour
+// when the row named none. They are resolved HERE, against the surface's base colour, so a texture
+// never receives a word (controller ruling R13).
+import { PATTERN_DARKER, PATTERN_TONE, type PatternColour } from "@/lib/catalog/finish";
+import type { ScenePattern } from "./types";
+
+/** A pattern as a reader takes it: any of the scene's patterns, its lists read-only (so a constant
+ *  written `as const` is one too). */
+type Frozen<T> = T extends unknown ? { readonly [K in keyof T]: T[K] extends readonly (infer U)[] ? readonly U[] : T[K] } : never;
+export type PatternIn = Frozen<ScenePattern>;
+
+/** One repeat of each WEAVE, mm — today's sizes (the old viewer's WEAVE_MM), kept to the millimetre
+ *  so every woven row looks as it did. */
+export const WEAVE_REPEAT_MM = { cane: 24, boucle: 24, basket: 32 } as const;
+
+/** `hex` moved `t` of the way toward `toward` — surface-fill.tsx's own mix, so a joint is darkened
+ *  the way the plan darkens it. Lowercase out; anything that is no #rrggbb comes back as it was. */
+export function tint(hex: string, toward: string, t: number): string {
+  const p = (h: string) => (/^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : null);
+  const a = p(hex);
+  const b = p(toward);
+  if (!a || !b) return hex;
+  return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** PATTERN_DARKER's colour: the base 35% of the way to black — the cut the room's weaves have always
+ *  used for their second colour when the row named none. */
+export const darkerOf = (base: string): string => tint(base, "#000000", 0.35);
+
+/** A pattern colour as a colour: PATTERN_TONE is `base`, PATTERN_DARKER its darker cut, a hex is
+ *  itself. */
+export function patternColour(c: PatternColour | string, base: string): string {
+  if (c === PATTERN_TONE) return base;
+  if (c === PATTERN_DARKER) return darkerOf(base);
+  return c;
+}
+
+/** The two colours of a two-colour weave (cane, basket): `colour` when the pattern names one, else
+ *  the darker cut of the base — today's `weaveColour ?? darker`. */
+export const weaveSecond = (p: { readonly colour?: string }, base: string): string => (p.colour ? patternColour(p.colour, base) : darkerOf(base));
+
+/** One repeat of the pattern, mm: the canvas the viewer draws and the size it repeats at. Stripes —
+ *  their widths summed, square; checks — two squares each way; a chevron — its size by two thirds of
+ *  it (today's 60 × 40); dots — a dot and its gap; the weaves — today's; a photo — its tile. */
+export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
+  switch (p.kind) {
+    case "stripes": {
+      const w = p.widthsMm.reduce((a, b) => a + b, 0);
+      return { wMm: w, hMm: w };
+    }
+    case "checks":
+      return { wMm: 2 * p.sizeMm, hMm: 2 * p.sizeMm };
+    case "chevron":
+      return { wMm: p.sizeMm, hMm: (p.sizeMm * 2) / 3 };
+    case "dots":
+      return { wMm: p.dotMm + p.gapMm, hMm: p.dotMm + p.gapMm };
+    case "cane":
+    case "boucle":
+    case "basket":
+      return { wMm: WEAVE_REPEAT_MM[p.kind], hMm: WEAVE_REPEAT_MM[p.kind] };
+    case "image":
+      return { wMm: p.tileMm, hMm: p.tileMm };
+  }
+}
+
+/** A stripe pattern's bands across one repeat, in order, each in its colour — the words resolved
+ *  against `base` (absent = the words are handed back as they are, for a caller that only measures).
+ *  Any other kind has none. */
+export function stripeBands(p: PatternIn, base?: string): { colour: string; fromMm: number; toMm: number }[] {
+  if (p.kind !== "stripes") return [];
+  const out: { colour: string; fromMm: number; toMm: number }[] = [];
+  let at = 0;
+  p.widthsMm.forEach((w, i) => {
+    const c = p.colours[i] ?? p.colours[p.colours.length - 1];
+    out.push({ colour: base === undefined ? c : patternColour(c, base), fromMm: at, toMm: at + w });
+    at += w;
+  });
+  return out;
+}
+
+/**
+ * The angle, degrees, a pattern's texture is turned on its part. The texture's own axis is the
+ * part's u — round a turned part (a lathe's u runs about its axis, so `along` is vertical gores), and
+ * along a flat part's x. `along` = 0, `around` = 90 (horizontal bands round a drum), a number as
+ * given (an angle on a flat part); a photo by its own rotation; the weaves, checks and dots have no
+ * direction. The second argument says whether it lies on a turned part; the words read the same on
+ * both today, so the answer does not depend on it — the one place to change if a flat part's words
+ * ever differ.
+ */
+export function patternAngle(p: PatternIn, _turned: boolean): number {
+  switch (p.kind) {
+    case "stripes":
+    case "chevron":
+      return p.direction === "along" ? 0 : p.direction === "around" ? 90 : p.direction;
+    case "image":
+      return p.rotationDeg;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * The pattern fitted round a turned part `circumferenceMm` round: a stripe or a chevron running
+ * `along` (vertical gores) scaled so a WHOLE number of repeats (at least one) goes round, so the
+ * lathe's seam falls between two repeats. The nearest whole number, so a stripe moves by at most half
+ * a repeat's share. Anything else — bands round it, an angle, a photo, the weaves — comes back as it
+ * was (the same object). A copy: the stored pattern is never touched (the copy's widths are no longer
+ * the literals a constant was written with).
+ */
+export function fitAround<P extends PatternIn>(p: P, circumferenceMm: number): P {
+  if (!(circumferenceMm > 0) || !Number.isFinite(circumferenceMm)) return p;
+  if (p.kind !== "stripes" && p.kind !== "chevron") return p;
+  if (p.direction !== "along") return p;
+  const repeat = patternRepeat(p).wMm;
+  if (!(repeat > 0)) return p;
+  const n = Math.max(1, Math.round(circumferenceMm / repeat));
+  const k = circumferenceMm / (n * repeat);
+  if (k === 1) return p;
+  if (p.kind === "stripes") return { ...p, widthsMm: p.widthsMm.map((w) => w * k) } as P;
+  return { ...p, sizeMm: p.sizeMm * k } as P;
+}

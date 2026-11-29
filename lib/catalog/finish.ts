@@ -34,7 +34,7 @@ import type { MapAppearance } from "./types";
 import type { SymbolKind } from "./symbols";
 import { isMaterial, type Material } from "./material";
 import { glassSpecOf, type GlassSpec } from "./glass";
-import { chairDesignOf } from "./chair";
+import { chairDesignOf, type ChairDesign } from "./chair";
 import { lampSpecOf } from "./lamp";
 import { PIECE_KEYS } from "./pieces";
 import { parentOf, partsOf, ROOT, type PartKey } from "./part-registry";
@@ -79,13 +79,14 @@ export interface Finish {
  * tone the item is built in (the shown shade's swatch). The legacy chair read writes it first in a
  * stripe or a chevron, because the old weave was drawn on the seat in whatever colour the seat was.
  * `resolveFinish` puts the part's colour in its place when the part has one; when it is still here
- * the recipe uses its tone. Kept by cleanFinish, so a pattern rewritten from the old fields survives
- * a save.
+ * the room reads it as the colour the surface is built in (lib/scene/pattern.ts patternColour). Kept
+ * by cleanFinish, so a pattern rewritten from the old fields survives a save.
  */
 export const PATTERN_TONE = "tone";
 /** A pattern colour that means "a darker cut of the part's colour" — the old weave's second colour
- *  when the row named none (`ChairDesign.patternColour` absent). Never resolved here: the recipe
- *  darkens the colour it builds the part in, exactly as the room always did. */
+ *  when the row named none (`ChairDesign.patternColour` absent). Never resolved here: the room
+ *  darkens the colour it builds the surface in (lib/scene/pattern.ts darkerOf), exactly as it always
+ *  did. */
 export const PATTERN_DARKER = "darker";
 
 /** Stripes take two to six colours (DECIDE 4). */
@@ -185,10 +186,11 @@ const pieceFinish = (raw: unknown): Finish | undefined => {
   return cleanFinish({ colour: r.colour, material: r.material, open: r.open });
 };
 
-/** The chair's old weave as the seat's pattern: stripes and chevron on the seat's own colour
- *  (PATTERN_TONE) and the row's pattern colour, else a darker cut; cane and bouclé as themselves. */
-function legacyChairPattern(appearance: MapAppearance): Pattern | undefined {
-  const d = chairDesignOf(appearance);
+/** The chair's old weave (`ChairDesign.pattern` + `patternColour`) as the seat's pattern: stripes
+ *  and chevron on the seat's own colour (PATTERN_TONE) and the row's pattern colour, else a darker
+ *  cut; cane and bouclé as themselves. The one reading — the finish model's and the room's chair
+ *  until it reads finishes (lib/scene/items.ts chairLookOf). */
+export function chairPatternOf(d: ChairDesign | undefined): Pattern | undefined {
   const own = hexOf(d?.patternColour);
   const second: PatternColour = own ?? PATTERN_DARKER;
   switch (d?.pattern) {
@@ -203,6 +205,9 @@ function legacyChairPattern(appearance: MapAppearance): Pattern | undefined {
       return undefined;
   }
 }
+
+/** The chair's old weave, read off the row. */
+const legacyChairPattern = (appearance: MapAppearance): Pattern | undefined => chairPatternOf(chairDesignOf(appearance));
 
 /** What the row's OLD fields say of one part. */
 function legacyRow(appearance: MapAppearance, kind: SymbolKind | undefined, key: PartKey): Finish | undefined {
@@ -254,7 +259,7 @@ function fillFrom(into: Finish, from: Finish | undefined): void {
 }
 
 /** A pattern with PATTERN_TONE replaced by `colour` (a copy; the stored one is never touched). */
-function withTone(p: Pattern, colour: `#${string}`): Pattern {
+export function withTone(p: Pattern, colour: `#${string}`): Pattern {
   if (p.kind === "stripes") return p.colours.includes(PATTERN_TONE) ? { ...p, colours: p.colours.map((c) => (c === PATTERN_TONE ? colour : c)) } : p;
   if (p.kind === "checks" || p.kind === "chevron" || p.kind === "dots") {
     if (!p.colours.includes(PATTERN_TONE)) return p;

@@ -19,6 +19,7 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
+import type { Pattern, Shine } from "@/lib/catalog/finish";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -86,14 +87,19 @@ export interface MaterialRef {
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
   twoSided?: boolean;
-  /** A fabric's or weave's own pattern drawn on the surface (the supplier gaps round 5): stripes, a
-   *  cane mesh, a chevron weave, bouclé's loops, a rattan/straw basket weave — in `colour` and
-   *  `weaveColour` (absent = a darker cut). Never the plan's texture (that is `texture`). */
-  weave?: Weave;
-  weaveColour?: string;
+  /** The surface's own PATTERN, laid at real size (the item editor round, lib/catalog/finish.ts):
+   *  stripes of any colours and widths, checks, a chevron, dots, cane, bouclé, a fabric photo — and
+   *  rattan's basket weave. Its colour WORDS ("tone", "darker") are read against `colour` by
+   *  ./pattern.ts; the viewer's texture only ever sees hex. Never the plan's texture (`texture`). */
+  pattern?: ScenePattern;
+  /** מט · סאטן · מבריק — the surface's roughness (components/scene/scene-rules.ts SHINE_ROUGHNESS).
+   *  Absent = the material kind's own. */
+  shine?: Shine;
 }
 
-export type Weave = "stripes" | "cane" | "chevron" | "boucle" | "basket";
+/** A pattern the room draws: a finish's, or a woven material's basket weave (rattan, straw), which
+ *  no finish offers — it is the material's own surface. */
+export type ScenePattern = Pattern | { kind: "basket"; colour?: string };
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.

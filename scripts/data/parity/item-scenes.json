@@ -417,11 +417,11 @@
  },
  "kiss/belmond-boucle": {
   "name": "כיסא בלמונד בוקלה",
-  "hash": "46cb5d83e01ed73270c314ba356e6b3f01372d9dc2936dc38553a4eb8eb455d1"
+  "hash": "722e9ca1724754c39808751eda7ea8ce8acf13aa7a238a0e01640ce283ab755a"
  },
  "kiss/bistro-paris": {
   "name": "כיסא ביסטרו פריז עץ",
-  "hash": "776f64349cc60a4a4985a544a0208d1ce10df0c32acab6ca441857332f913d2d"
+  "hash": "de0d8d24b302cc163e7e065485c2bff99594d17aedaac01d7a4ca9b10614b440"
  },
  "kiss/chanel": {
   "name": "כיסא שאנל",
@@ -433,15 +433,15 @@
  },
  "kiss/chiavari-white-cane": {
   "name": "כיסא צ׳יברי עץ לבן גב רשת",
-  "hash": "1e64cce6f4406122bac29b00cfb530698fff4aa4cafb901d13914710e793081c"
+  "hash": "f3455e2d15b300dbcf638a9f23b3d8ee8c43d82e53395461e09f441fa83c3456"
  },
  "kiss/chiavari-wood-cane": {
   "name": "כיסא עץ צ׳יברי רשת",
-  "hash": "6f6d5cbccf5b4832f45111e69d0127168ce046dd0b8f628bde732dd892fec410"
+  "hash": "b8218d7e09e7d378a88ce27d9ac2fd373914dc6d67b89d9182690ba1a3da3848"
  },
  "kiss/cross-light": {
   "name": "כיסא עץ קרוס בהיר",
-  "hash": "a7dd065ce9bfe5e3621775d7c4f5d0851c04f9e1fe1f4b776ee3d2adccf8f553"
+  "hash": "cf219babd6cc2c5b9929be42507ee3f68f5d9885e88eb7cef103987acf9846b2"
  },
  "kiss/diamond": {
   "name": "כיסא עץ דיימונד",
@@ -457,7 +457,7 @@
  },
  "kiss/nairobi": {
   "name": "כיסא עץ ניירובי",
-  "hash": "0629c9c45fd8b538539db1f4658aeed7e0e28d9001960c3bdca61d61ef2e8b77"
+  "hash": "7e5e756ed24239d67dbc6271347b0f906ce3290f8d203c6aca850a264566dbd8"
  },
  "kiss/napoleon": {
   "name": "כיסא נפוליאון",
@@ -469,7 +469,7 @@
  },
  "kiss/safari": {
   "name": "כיסא עץ ספארי",
-  "hash": "aadcb8fba95737be67d7cbf6fa54798c2f99a0943244825106519e969fb5d477"
+  "hash": "1d52f2683310500aa0a7458336598f5a00abffb6c3ecd19fea5650c297410b6e"
  },
  "kiss/saint-tropez": {
   "name": "כיסא סן טרופז",
@@ -489,15 +489,15 @@
  },
  "kiss/versailles": {
   "name": "כיסא עץ מתקפל ורסאי",
-  "hash": "f2eb0b34e9bcb53848b4f18d4aa2dbfae1a54409b704af6b8ce6c290c70fb03b"
+  "hash": "c885cc35da9e713e63ab1294d3e37a52ae3e3d71ec016a7e32cafae5d32beb9d"
  },
  "kiss/vienna": {
   "name": "כיסא וינה",
-  "hash": "5088dedeb9b97f45f1dae205d45648b62d2b68f66eaf2e757b0facadc20d81a3"
+  "hash": "26f68a0b729afa0f587f1cca682fca46847cb424c2f39081c36b415c06b57ad5"
  },
  "kiss/viking": {
   "name": "כיסא ויקינג עץ משופשף",
-  "hash": "8ede2758530e72ed3fc1ea90484d116610626de635a1b7bac193180d94676e34"
+  "hash": "1baf8c6bec70233e8b7d8e01c3f4fa41a0d2408991465b30bd6c54ce7fcc0589"
  },
  "kiss/wash": {
   "name": "כיסא עץ ווש משופשף",
@@ -793,7 +793,7 @@
  },
  "sami/15741": {
   "name": "מנורת רצפה מילאן שזור",
-  "hash": "f34f5df8b43a53cfbafb23654f9f179fa3c9ab931f922eaff6de4cc2978d820d"
+  "hash": "074779fd92540b73e25326d4218fd733a630bbeb30749ad870d6a5684d9d25d1"
  },
  "sami/15742": {
   "name": "פנס רחוב טוסקני – 3 פנסים",
@@ -1457,23 +1457,23 @@
  },
  "sami/34962": {
   "name": "אהיל קש תוכי במבוק",
-  "hash": "9d308d371a50cb136c6113ea90173907d1d5dbc5e7f563beb208b26920f554bd"
+  "hash": "daaa21f83c26ec11052ae376daca3b2773677059ca9f1c7f20d45838e6b8a444"
  },
  "sami/34964": {
   "name": "אהיל קש כיפה",
-  "hash": "fdb997d7ac8f83b00959e15bc4e886ff053bb572fd0b0be87f3d5616147c5a5e"
+  "hash": "be8a112b13e8f471e749ff703056a6ba10ef821a56b09fe4e0372af1cac74316"
  },
  "sami/34965": {
   "name": "אהיל קש BASKET",
-  "hash": "a6d80aff61b2099782883506a014cf2a4ecb7ab2e90bcba4db43b65282bc36a2"
+  "hash": "8cecb7d9a988c89626998482c7b486ef3d8f2ad8bc374a48c6a9ce0eae1adbf4"
  },
  "sami/34967": {
   "name": "אהיל קש קלאסי",
-  "hash": "dc76968129748c131ef44e1ae522b2ffa667c331294b215ab602683feb5169a4"
+  "hash": "6d3e3f4475651596de7922c08a3e9c07714317cd98baf8837ec296098a57af87"
  },
  "sami/34968": {
   "name": "אהיל קש סירת במבוק",
-  "hash": "ee59ad734a8c01a872ae8f361798778357fd00e3ebcc0d76daa232ad66b8d025"
+  "hash": "6eaa999bb0ebfbb1533b0611b8239132ad72f4dc4f7d1179d1b15ca5d648d689"
  },
  "sami/34969": {
   "name": "אהיל כלוב BIRD",
@@ -1489,23 +1489,23 @@
  },
  "sami/34972": {
   "name": "שנדליר במבוק מלבן",
-  "hash": "fed79055bef545e803f9bc5678b5a69341149eb1dd41e51656fc0513813af7c5"
+  "hash": "d0a082913a859fe4760325ab97a4c8dedd8c536f5584406a181f0f7e0b472548"
  },
  "sami/34973": {
   "name": "שנדליר במבוק עגול 4.5",
-  "hash": "1716cafdef33ec9f1776299074a254b1c8dbb42cf64a8c2d234f0b4086d8218f"
+  "hash": "ea22aaa74a7dc52de17f265498d28d4bab49a3358930dd7bf586bf173a1a5db2"
  },
  "sami/34974": {
   "name": "סהרון במבוק",
-  "hash": "2e300275e43d29dd59dfb40c1ad5cffc49f27ffdc8ee6d34336a3014b5bb707b"
+  "hash": "55a017cd95847a3173400de32a4a3a36e7506a285713ebb36839b1a92d454c3b"
  },
  "sami/34975": {
   "name": "אהיל במבוק מגה פחם",
-  "hash": "6ee50d6704d2ff162466d029dee61808c0c7993bd331e7ac7be5133a8b834ecb"
+  "hash": "fa0aaad3dfdef01ad449f88f09857c8c1689b5ebc0757754357a3be77acf8bbd"
  },
  "sami/34976": {
   "name": "תורן לאהיל קש",
-  "hash": "3a04c4764001064742cc7d0fe3d5fdd0721b39f3e902cd9839f3a00b6947d0e9"
+  "hash": "4071fd7d0103977d5253b9973935721882dc23af85394a9502654de31c71338a"
  },
  "sami/34979": {
   "name": "אהיל קובייה CUBE",
@@ -1529,7 +1529,7 @@
  },
  "sami/34985": {
   "name": "מנורת קשת CANDY CAN – אהיל קש",
-  "hash": "0adc7c21fb108fccf1608aeb3afc11c63f6f3623c60625c8a4ada9495d15f8be"
+  "hash": "a3664816dcc5cd2ce34cf929a75be29a4985d96c0207c74cddce3e987737b2d0"
  },
  "sami/34986": {
   "name": "מנורת רצפה METAL – 3 אהילים",
@@ -1597,107 +1597,107 @@
  },
  "sami/38146": {
   "name": "אהיל במבוק RING STRIP",
-  "hash": "d48002668a7fc53c57fced6bc9b69564388c3d6572bee203414b14485de0a8b3"
+  "hash": "4892bf0e0cab7ba10626809d7c9fb3115d658c0ab8676e76195a7b5a8fab6856"
  },
  "sami/38147": {
   "name": "אהיל במבוק TUBE NET",
-  "hash": "672c600bdec47b1df1570696fb9baae764952cc77de6999c2ecc1785c645120d"
+  "hash": "4a89a768f27cb5574250c6a80fed4322046b1862827e8ac3f1fba2510b2db9b5"
  },
  "sami/38151": {
   "name": "אהיל במבוק SKIN NET",
-  "hash": "c07105b7db10ce44ef0fb7af8a5f3e30157ac62635f26c9ee4908b968f24379f"
+  "hash": "752ec0c507dc5d8be64ab80484cc419fcc8c05cbffc408918abe21df1212793b"
  },
  "sami/38152": {
   "name": "אהיל ראטן CAP",
-  "hash": "aa59fb1085899d23eddbc2d5ea0547593d79b784bd1a22e7fb1a13971082d35e"
+  "hash": "ee4145d3724802ae8e091f20247876c67804f2e082fd05a62ba2cf2a7f2303c2"
  },
  "sami/38246": {
   "name": "אהיל במבוק TIPPY LEATHER",
-  "hash": "fa2000aac5d9aaeb89e1cf84e9f9a2efb91708465c9d593e891b10bc70f2c249"
+  "hash": "1a2c723c9e660cb958eda6135eb0371b2e37593b66c219668f0cb28bc972b920"
  },
  "sami/38247": {
   "name": "אהיל במבוק BEE TRAP",
-  "hash": "3145f0cb46d9b6dae8bc7363d75e93bdad4c1a81d984039933976a47f490c7bd"
+  "hash": "b16025eb62ccb4f80cc4c1ba18d83d5b0c87fe8c8b8989ff556db341b9d941f2"
  },
  "sami/38248": {
   "name": "אהיל כלוב במבוק BIRD CAGE",
-  "hash": "fc41cc9539955c9791354cc96eb6215e549ad3686250b21b284332e11e528114"
+  "hash": "79c7c2bda1f547821ed4d87b990fae66aa4135666e0b4b98da04b1e6b642ed93"
  },
  "sami/38249": {
   "name": "אהיל במבוק CASK",
-  "hash": "c745e8273c68e32ff73853d2d5205b99a8179fad53cb074585e88e1116dd4508"
+  "hash": "9f145c688e1ca0e71b48ed4cc419a73e988562f21dfb319d0f12ba9b2face21e"
  },
  "sami/38250": {
   "name": "אהיל ראטן CEILING BASKET",
-  "hash": "da592ef0a5bedeeedbdcf5d9068dd29ad5aabbf68ea8126de0bdea31febd5b08"
+  "hash": "c995b70d33a7ac14fe1f1e96d68028b707be3ba1c5c2b546ef5715a3ae17d9a9"
  },
  "sami/38251": {
   "name": "אהיל ראטן CRICKET BAMBOO",
-  "hash": "036d56cb2889ca2dd2fe1ef77b9cd65b6c0b38611feb4604b46cc16c1b8a3261"
+  "hash": "fa17f3c9a26f729fb5a2dc3363d27bb28b33069125e07612c7f75cee5eb400bd"
  },
  "sami/38252": {
   "name": "אהיל במבוק DIM BASKET",
-  "hash": "3b8286c3c6081e0c89bba10d7a641e1cf8d9f8436d26d7111d4f7bb8d57ad821"
+  "hash": "44361def665601ea9421e0fb0d1828b801da8a24966bc69c2d5f94a777b044d7"
  },
  "sami/38253": {
   "name": "אהיל במבוק FIRFIR",
-  "hash": "55cdaae1639fb8faa20721c4c12a08393dc5fa3134c29595f72319e8220c32ba"
+  "hash": "91499cad04524129aedefd04d96909e1a14f92c5ef8b60913903983cb4636f70"
  },
  "sami/38254": {
   "name": "אהיל כלוב במבוק INDIAN CAGE",
-  "hash": "3947fecf5b476745e211716060c07f3a9a2a1bebe77e2bb394043b3261e3504c"
+  "hash": "1864b29aece4c0b149d9dd0788539feb38ee65f557a3875dae2a5eb90288d753"
  },
  "sami/38255": {
   "name": "אהיל במבוק LIROY",
-  "hash": "079534aa6d2ee0081238c00c7aa9f07b5607a0114886c2b0175301f2eea7e11b"
+  "hash": "030ada40f2dcf074afc1051ee52de5d9fdc80366e5cc4e8ef3fb7be8f3ab608d"
  },
  "sami/38256": {
   "name": "אהיל במבוק PINKI",
-  "hash": "2ca2309b6746d8cafa8e0e66933526d981f98fc6d139160ace606f48cf777d05"
+  "hash": "336ed214b832ec3a634c7adf10a4f5b7c78a7fa15888344669896eabc901a714"
  },
  "sami/38257": {
   "name": "מנורת רצפה ראטן ORION",
-  "hash": "b5da63d1ee32ad43b85a87de820543da8e54eb36b82c08b5aa670bc8540ddade"
+  "hash": "99349e2a97b92b9f4479b097de8d3f5ab33f1ad32f01d37ba2007737c07ce045"
  },
  "sami/38258": {
   "name": "כדור ראטן RATTEN BALL",
-  "hash": "8449788ef85f5e41359ee1ba3745cea1b3b5f9ec763e2a5d5e38e67095e2993d"
+  "hash": "62c6c900e3031f02dc1c70c5be232e62f6ecf45672228f033deb781bd1b88578"
  },
  "sami/38259": {
   "name": "אהיל במבוק SOMBRERO",
-  "hash": "8f50b37f6ee5207e92cacd9c6bb778a5a1a45d5a72883e6f26ee458a5496afaa"
+  "hash": "5b330d74b362d39bcf489f11101dd945c573744cddf78faad16ad0abc321159d"
  },
  "sami/38260": {
   "name": "אהיל במבוק SQUEEZED NET",
-  "hash": "a7025593394e2595669a2aca71f194b95b31cadf74603c30b388c4d1f1a41e94"
+  "hash": "e2c348e450c992266bdf3d6ae1fdacc3f87ed503c0e6731fb46ba6062fdc2f24"
  },
  "sami/38261": {
   "name": "אהיל במבוק STRIP BELL",
-  "hash": "3e88a45d98d80570db2a7089042eb413306e6e3936d2b76041f40a60c5c1792e"
+  "hash": "be52fd450d1bd75b319a97670c3e0570dbe27e2debb49f0a2b8f2b1f172c522e"
  },
  "sami/38262": {
   "name": "אהיל במבוק STRIP LEVEL",
-  "hash": "4238cf28b1566bcc7a9260d57125b5aec9921e93603340c9e92c48a17472ce07"
+  "hash": "5dd73a12d35e82e22bcd7090783f1b0f98c6a2bc11de314f03f426b87e00c031"
  },
  "sami/38263": {
   "name": "אהיל במבוק STRIP CONE",
-  "hash": "c29b2fd3c8517d857b9a99556e511950dfdb3ca562023922c79e7d9b2053d477"
+  "hash": "5ebefd773c1d878c68e04a3377d50bc7b7d856c8c3a7f73449f935afb077d02b"
  },
  "sami/38264": {
   "name": "אהיל נצרים TARGET",
-  "hash": "6746561029bd5749daa8f372f84788bf36e86e86cf0cf1e94887adcc34ed7e61"
+  "hash": "9500ce80acc0210fe8ab21cf44c8c41bda7c7b77b2725879a6efeb9195fc72e0"
  },
  "sami/38265": {
   "name": "אהיל כלוב במבוק THE CAGE",
-  "hash": "43105b7bc6014b1a921ba7590901c367f624bce538ee3860eae78a11846de2b5"
+  "hash": "d38763fc939e0d564532e6a1f3d0fe95f5fabd4e70c60195840bc886f9dc578d"
  },
  "sami/38266": {
   "name": "אהיל במבוק TIPPY",
-  "hash": "a11c68be39bbf6b33c23dcb73905059080cdaa6fcfffa8c344116464988f0ee4"
+  "hash": "75b9c6d508f45a97b5eb3a8fe64e8c0e99994a70b778d88844b1b08a367d6d86"
  },
  "sami/38267": {
   "name": "אהיל סל במבוק THAI",
-  "hash": "5333caa8655142005e3b5de3aac110b2451ff548513b9b40955dded1262c1a39"
+  "hash": "056d5c81e0d574faa2e8231a05e038a158fbca0c8c23514ee23297d749c36e94"
  },
  "sami/38287": {
   "name": "נברשת קריסטל שחורה 120",
@@ -1709,7 +1709,7 @@
  },
  "sami/38390": {
   "name": "אהיל ראטן WITCH",
-  "hash": "ec6d929e176dea2ab86b2e52af45e32b0e8f28f18861ea0c4352fe059228e821"
+  "hash": "d2bf84f42e05e64dd1f2197a9c52adea31cb3c535abdcfe9e8d376ef7147bb62"
  },
  "sami/39678": {
   "name": "כדור מראה כחול ענק תלוי",
@@ -1993,7 +1993,7 @@
  },
  "sami/46165": {
   "name": "מנורת קיר RIVA (קש וינאי)",
-  "hash": "9757b77e86643dbe9f33287f265f4ff332afa19d81619f4a782fedd18b5c4c02"
+  "hash": "592239319aea61d672831efc2ab827f47719d82a62c92d213406082a1712008d"
  },
  "sami/46166": {
   "name": "נברשת מפל פריזמה GOLD ELISYA",
@@ -2025,7 +2025,7 @@
  },
  "sami/46184": {
   "name": "נברשת קני במבוק לבן",
-  "hash": "575b4df5b7d7278a7459c47951de24c17991469f962fe1295468bf90abe11435"
+  "hash": "3a4baca5923f23ee115544c9ac827ba43cf61f550cff40a91637b4496454450d"
  },
  "sami/46185": {
   "name": "נברשת מפל פריזמה SILVER ELISYA",
@@ -2197,11 +2197,11 @@
  },
  "sami/46347": {
   "name": "אהיל לוטוס FLORIST",
-  "hash": "c9a3c8e2baecf70cc0ff5ba99c230901aa5653d5b920dd9611dce5b788123e73"
+  "hash": "107032202d7d0b5cd2b4bc56105c400ce8a221500d85b181ffd17d636087909c"
  },
  "sami/46348": {
   "name": "אהיל רפיה TULUM",
-  "hash": "dbae4151bb6282ad45120fe179c7c96dbe382e3dbd49f14131b032690d2a0b4d"
+  "hash": "c1246f85b19d9afe81d5e1c3804700491d52fa17d4f7b9f15aeab67476ed96fd"
  },
  "sami/46354": {
   "name": "תליון מוטות זכוכית HALO",
@@ -2317,7 +2317,7 @@
  },
  "sami/46413": {
   "name": "מנורת שולחן אלחוטית JULIS רפיה",
-  "hash": "099da60c8084659d73dbf6c6cc6a60ec73cda26c01dc900fffbd51fa1a809b92"
+  "hash": "45109454c6fe351e2a3cdac4bd1cd32fc6af3f78985c88651d155af1dc1364d2"
  },
  "sami/46516": {
   "name": "נברשת פנס CHATEAU",

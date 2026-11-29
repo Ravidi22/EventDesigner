@@ -1,0 +1,69 @@
+// npm run check:scene-pattern — the self-check of ./pattern.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
+import { darkerOf, fitAround, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
+
+let failed = 0;
+const assert = (ok: unknown, msg: string) => {
+  if (!ok) {
+    failed++;
+    console.error("FAIL", msg);
+  } else console.log("ok  ", msg);
+};
+
+// — The brief's cases —
+const st = { kind: "stripes", colours: ["#2f3e6b", "#f1e9d8", "#c9a24a"], widthsMm: [30, 10, 10], direction: "along" } as const;
+assert(patternRepeat(st).wMm === 50, "a repeat is the sum of the widths");
+assert(stripeBands(st).map((b) => `${b.fromMm}-${b.toMm}`).join() === "0-30,30-40,40-50", "bands in order");
+assert(patternAngle(st, true) === 0 && patternAngle({ ...st, direction: "around" }, true) === 90, "along/around on a turned part");
+const fit = fitAround(st, 1000) as typeof st;
+// (an initial 0: `as const` widths are a tuple of literals, and a reduce without one must return 10 | 30)
+assert(Math.abs(1000 / fit.widthsMm.reduce((a, b) => a + b, 0) - Math.round(1000 / 50)) < 1e-9, "a whole number of repeats round");
+assert(patternRepeat({ kind: "cane" }).wMm === 24, "today's weaves keep their size");
+
+// — Every kind's repeat: today's WEAVE_MM for the weaves, the brief's for the new ones —
+const rep = (p: Parameters<typeof patternRepeat>[0]) => `${patternRepeat(p).wMm}x${patternRepeat(p).hMm}`;
+assert(rep(st) === "50x50", "stripes: square, the sum of the widths");
+assert(rep({ kind: "stripes", colours: [PATTERN_TONE, PATTERN_DARKER], widthsMm: [45, 45], direction: "along" }) === "90x90", "the chair's old stripes: today's 90 mm repeat");
+assert(rep({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40 }) === "80x80", "checks: two squares each way");
+assert(rep({ kind: "chevron", colours: [PATTERN_TONE, PATTERN_DARKER], sizeMm: 60, direction: "along" }) === "60x40", "chevron: today's 60 × 40");
+assert(rep({ kind: "dots", colours: ["#ffffff", "#000000"], dotMm: 8, gapMm: 20 }) === "28x28", "dots: a dot and its gap");
+assert(rep({ kind: "boucle" }) === "24x24" && rep({ kind: "basket" }) === "32x32" && rep({ kind: "basket", colour: "#112233" }) === "32x32", "bouclé 24, basket 32");
+assert(rep({ kind: "image", url: "/api/files/a.jpg", tileMm: 300, rotationDeg: 15 }) === "300x300", "a fabric photo repeats at its tile size");
+
+// — The words: resolved against the surface's colour, never handed on (ruling R13) —
+assert(tint("#ffffff", "#000000", 0.5) === "#808080", "tint: halfway to black");
+assert(darkerOf("#ffffff") === tint("#ffffff", "#000000", 0.35), "darker is today's weave cut: 35% toward black");
+assert(patternColour(PATTERN_TONE, "#c9a24a") === "#c9a24a", "tone = the surface's own colour");
+assert(patternColour(PATTERN_DARKER, "#c9a24a") === darkerOf("#c9a24a"), "darker = the darker cut of it");
+assert(patternColour("#112233", "#c9a24a") === "#112233", "a colour is itself");
+const legacy = { kind: "stripes", colours: [PATTERN_TONE, PATTERN_DARKER], widthsMm: [45, 45], direction: "along" } as const;
+const bands = stripeBands(legacy, "#8b2d3a");
+assert(bands.length === 2 && bands[0].colour === "#8b2d3a" && bands[1].colour === darkerOf("#8b2d3a") && bands.every((b) => /^#[0-9a-f]{6}$/.test(b.colour)), "the old stripes: the seat's colour and its darker cut, hex only");
+assert(stripeBands({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40 }).length === 0, "only stripes have bands");
+assert(stripeBands(st).map((b) => b.colour).join() === st.colours.join(), "a stripe's own colours are kept");
+
+// — Direction —
+assert(patternAngle({ ...st, direction: 30 }, false) === 30 && patternAngle({ ...st, direction: 30 }, true) === 30, "a number is the angle as given");
+assert(patternAngle({ kind: "chevron", colours: ["#000000", "#ffffff"], sizeMm: 60, direction: "around" }, true) === 90, "a chevron turns like a stripe");
+assert(patternAngle({ kind: "image", url: "/a.jpg", tileMm: 300, rotationDeg: 45 }, false) === 45, "a photo turns by its own rotation");
+assert(patternAngle({ kind: "cane" }, true) === 0 && patternAngle({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40 }, false) === 0, "a weave and checks have no direction");
+
+// — fitAround: a whole number of repeats round a turned part —
+const odd = fitAround({ kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "along" }, 1000);
+const oddW = odd.kind === "stripes" ? odd.widthsMm.reduce((a, b) => a + b) : 0;
+assert(Math.abs(1000 / oddW - Math.round(1000 / oddW)) < 1e-9 && Math.round(1000 / oddW) === 14, "a 70 mm repeat round 1 m is 14 repeats of 71.4 mm");
+assert(odd.kind === "stripes" && Math.abs(odd.widthsMm[0] / odd.widthsMm[1] - 30 / 40) < 1e-9, "the widths keep their proportions");
+const tiny = fitAround({ kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [400, 400], direction: "along" }, 300);
+assert(tiny.kind === "stripes" && Math.abs(tiny.widthsMm[0] + tiny.widthsMm[1] - 300) < 1e-9, "a repeat wider than the part goes round once");
+const around = { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "around" } as const;
+assert(fitAround(around, 1000) === around, "bands round a part need no fitting");
+const angled = { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: 30 } as const;
+assert(fitAround(angled, 1000) === angled, "an angle is a flat part's, never fitted");
+const chev = fitAround({ kind: "chevron", colours: ["#000000", "#ffffff"], sizeMm: 70, direction: "along" }, 1000);
+assert(chev.kind === "chevron" && Math.abs(1000 / chev.sizeMm - 14) < 1e-9, "a chevron along a turned part fits too");
+const dots = { kind: "dots", colours: ["#ffffff", "#000000"], dotMm: 8, gapMm: 20 } as const;
+assert(fitAround(dots, 1000) === dots, "dots are not fitted");
+assert(fitAround(st, 0) === st && fitAround(st, Number.NaN) === st, "no circumference, nothing to fit");
+
+console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");
+process.exit(failed ? 1 : 0);

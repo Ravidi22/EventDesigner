@@ -1,8 +1,10 @@
 // The viewer's decisions that are arithmetic, kept out of the React/three files so
 // `check:scene-viewer` can hold them under Node: how an emitter's strength becomes a light, which
 // emitters get a real light, when a body's level of detail flips, and which flat bodies are
-// coplanar floors that must not z-fight. No three here, no DOM.
+// coplanar floors that must not z-fight, and how rough a finish's shine makes a surface. No three
+// here, no DOM.
 import type { BodyNode, Mood } from "@/lib/scene/types";
+import type { Shine } from "@/lib/catalog/finish";
 
 // --- emitters -------------------------------------------------------------------------------------
 
@@ -133,3 +135,10 @@ export function polygonOffsetOf(rank: number): number {
 export function renderOrderOf(rank: number): number {
   return rank - 10;
 }
+
+// --- surfaces -------------------------------------------------------------------------------------
+
+/** How rough a surface is by its SHINE (MaterialRef.shine, the finish's מט · סאטן · מבריק): a matte
+ *  cloth or a brushed metal scatters, satin glows, gloss mirrors. Written over the material kind's own
+ *  roughness (and a texture's finish) only when the finish says it; absent = the kind's own. */
+export const SHINE_ROUGHNESS: Record<Shine, number> = { matte: 0.9, satin: 0.55, gloss: 0.2 };
