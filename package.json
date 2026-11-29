@@ -115,6 +115,8 @@
     "check:region": "tsx lib/venues/region-edit.check.ts",
     "check:underlay": "tsx lib/venues/underlay.check.ts",
     "check:csv": "tsx lib/catalog/csv.check.ts",
+    "check:grid-columns": "tsx lib/ui/grid-columns.check.ts",
+    "check:section-items": "tsx lib/ui/section-items.check.ts",
     "check:flowers": "tsx lib/catalog/flowers.check.ts",
     "check:vessel": "tsx lib/catalog/vessel.check.ts",
     "check:variant-refs": "tsx lib/catalog/variant-refs.check.ts",
@@ -232,6 +234,7 @@
   "dependencies": {
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@tanstack/react-virtual": "3.14.26",
     "better-auth": "1.7.10",
     "drizzle-orm": "^0.45.2",
     "fflate": "0.8.2",
