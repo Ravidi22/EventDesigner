@@ -18,6 +18,7 @@ import type { Texture, TextureImage } from "@/lib/catalog/textures";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
+import type { PartKey } from "@/lib/catalog/part-registry";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -97,7 +98,7 @@ export type Weave = "stripes" | "cane" | "chevron" | "boucle" | "basket";
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.
  *  Outlines and paths are in the part's frame about `at` (a part's own rotation is `rotDeg`). */
-export type Part =
+export type PartShape =
   /** `tiltDeg` leans a box or cylinder about its own x axis AFTER `rotDeg` turns it on the plan
    *  (a crossback's X bar, a garden flower's leaning stem, a chuppah's sagging drape): positive
    *  tips the top toward +y. */
@@ -178,6 +179,22 @@ export type Part =
       rotDeg?: number;
       material?: MaterialRef;
     };
+
+/** A primitive and, when a recipe built it as one, the PART of its item it is (lib/catalog/
+ *  part-registry.ts — a chair's seat, a lamp's shade outside, a chandelier's tier:0): what a finish
+ *  dresses and what the editor picks by clicking the model. Never geometry — the parity guard
+ *  (./parity.ts) strips it. Absent = a part no registry names (the room, an unconverted kind). */
+export type Part = PartShape & { piece?: PartKey };
+
+/** `p` as part `piece` of its item. */
+export const tagged = <P extends Part>(piece: PartKey, p: P): P => ({ ...p, piece });
+
+/** Every part of `parts` that no recipe has named yet named `piece` — what is left of a picture once
+ *  its named parts are tagged (a candelabrum's foot, stem and bar are its frame). In place. */
+export function tagRest(parts: Part[], piece: PartKey): Part[] {
+  for (let i = 0; i < parts.length; i++) if (parts[i].piece === undefined) parts[i] = { ...parts[i], piece };
+  return parts;
+}
 
 /** One leaf card: `size` across, centred at (x, y, z), turned `yawDeg` on the plan and tipped
  *  `pitchDeg` back from upright (0 = a vertical card, 90 = lying flat), showing atlas `tile` (0–3)

@@ -588,6 +588,10 @@ export interface CrystalBead {
   /** The beads of one strand, swag or garland share it, in hanging order: the room links them into
    *  one chain (a strand of octagons touching is a line of crystal, not a row of dots). */
   strand?: number;
+  /** The tier (its index in `chandelierTiers`) the bead hangs from — what the room tags it as, that
+   *  tier's stones (lib/catalog/part-registry.ts). Absent = the piece's own crystal (a spiral's, a
+   *  basket's drop cluster and finial). */
+  tier?: number;
 }
 
 export const BEAD = 0.028;
@@ -610,14 +614,14 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
   if (c.crystals === "none") return out;
   let sid = 0;
   if (c.style === "prisms") {
-    for (const t of tiers) {
+    tiers.forEach((t, tier) => {
       const m = c.strands || t.count * 6;
       const step = 360 / m;
       for (let i = 0; i < m; i++) {
         const p = polar(t.r, t.angles[0] + step / 2 + i * step);
-        out.push({ x: p.x, y: p.y, z: t.z, r: BEAD * 0.8, h: t.h ?? 0.1 });
+        out.push({ x: p.x, y: p.y, z: t.z, r: BEAD * 0.8, h: t.h ?? 0.1, tier });
       }
-    }
+    });
     return out;
   }
   if (c.style === "spiral") {
@@ -647,7 +651,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
       for (let z = t0.z - 0.03; z >= EMPIRE.bottomZ - 1e-9; z -= BEAD_STEP) {
         const t = (t0.z - z) / bagH;
         const p = polar(EMPIRE.bottomR + (t0.r - EMPIRE.bottomR) * (1 - Math.pow(t, 2.2)), a);
-        out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
+        out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: 0 });
       }
     }
     // Every ring's fringe; every ring over the lowest hangs a curtain down to just over the ring
@@ -663,11 +667,11 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
           for (let z = t.z - 0.03; z >= below - 1e-9; z -= BEAD_STEP) {
             const s = (t.z - z) / Math.max(1e-6, t.z - below);
             const p = polar(t.r * (1 + 0.07 * Math.sin(Math.PI * s)), a);
-            out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
+            out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: k });
           }
         }
         const f = polar(t.r * 1.03, a + sk / 2);
-        out.push({ x: f.x, y: f.y, z: t.z - 0.04, r: BEAD }, { x: f.x, y: f.y, z: t.z - 0.085, r: BEAD * 1.4 });
+        out.push({ x: f.x, y: f.y, z: t.z - 0.04, r: BEAD, tier: k }, { x: f.x, y: f.y, z: t.z - 0.085, r: BEAD * 1.4, tier: k });
       }
     });
     // The tent: every other strand from the top ring up to the crown.
@@ -681,7 +685,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
       for (let z = top.z + 0.03; z <= EMPIRE.crownZ - 0.02 + 1e-9; z += BEAD_STEP) {
         const t = (z - top.z) / tentH;
         const p = polar(top.r - (top.r - crownR) * t, a);
-        out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
+        out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: tiers.length - 1 });
       }
     }
     // The drop cluster under the small ring.
@@ -697,7 +701,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
     if (c.crystals === "drops") {
       for (const a of t.angles) {
         const p = polar(t.r, a);
-        out.push({ x: p.x, y: p.y, z: t.z - 0.07, r: BEAD }, { x: p.x, y: p.y, z: t.z - 0.13, r: BEAD * 1.5 });
+        out.push({ x: p.x, y: p.y, z: t.z - 0.07, r: BEAD, tier: k }, { x: p.x, y: p.y, z: t.z - 0.13, r: BEAD * 1.5, tier: k });
       }
     } else if (c.crystals === "strands") {
       const m = c.strands || t.count * 2;
@@ -710,7 +714,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
         for (let j = 0; j < MAX_BEADS; j++) {
           const z = t.z - 0.03 - j * BEAD_STEP;
           if (z < floor) break;
-          out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
+          out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: k });
         }
       }
     } else {
@@ -722,7 +726,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
         const strand = sid++;
         for (let j = 1; j <= 7; j++) {
           const s = j / 8;
-          out.push({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: t.z - 0.1 * Math.sin(Math.PI * s), r: BEAD, strand });
+          out.push({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: t.z - 0.1 * Math.sin(Math.PI * s), r: BEAD, strand, tier: k });
         }
       }
     }

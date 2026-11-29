@@ -71,7 +71,8 @@ interface CandleOpts {
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
-import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, type Weave, transform, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, type Weave, tagRest, tagged, transform, vec3 } from "./types";
+import type { PartKey } from "@/lib/catalog/part-registry";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
 
@@ -222,8 +223,9 @@ function candle(b: ItemBuild, x: number, y: number, r: number, from: number, top
   // In a hurricane the GLASS reaches the top and the candle stands inside it, its flame under the rim.
   const wax = sleeve ? Math.max(10, height * 0.78) : height;
   const cup = Math.min(25, wax * 0.15);
-  b.parts.push(cyl(r * 1.15, cup, vec3(x, y, from), metal));
-  b.parts.push(cyl(r, wax - cup, vec3(x, y, from + cup), WAX_M));
+  // Its cup is the frame's; the wax is the candle; a sleeve its guard (hurricane).
+  b.parts.push(tagged("frame", cyl(r * 1.15, cup, vec3(x, y, from), metal)));
+  b.parts.push(tagged("candles", cyl(r, wax - cup, vec3(x, y, from + cup), WAX_M)));
   if (sleeve) b.parts.push(hurricane(r * 1.75, height, vec3(x, y, from)));
   b.emitters.push({ at: vec3(x, y, from + wax), radiusMm: FLAME_R_MM, colour: ENVELOPE.flame, strength: flame });
 }
@@ -240,30 +242,31 @@ function candleAs(b: ItemBuild, x: number, y: number, from: number, metal: Mater
   switch (look.kind) {
     case "hadorit": {
       const R = r * 1.08;
-      b.parts.push(lathe([{ r: 0, z: 0 }, { r: R, z: 0 }, { r: R, z: h }, { r: R - 2, z: h }, { r: R - 2, z: 4 }, { r: 0, z: 4 }], vec3(x, y, from), GLASS));
-      b.parts.push(cyl(r * 0.95, h * 0.4, vec3(x, y, from + 4), WAX_M));
+      // The glass cup round its wax is its guard.
+      b.parts.push(tagged("guards", lathe([{ r: 0, z: 0 }, { r: R, z: 0 }, { r: R, z: h }, { r: R - 2, z: h }, { r: R - 2, z: 4 }, { r: 0, z: 4 }], vec3(x, y, from), GLASS)));
+      b.parts.push(tagged("candles", cyl(r * 0.95, h * 0.4, vec3(x, y, from + 4), WAX_M)));
       flameZ = from + 4 + h * 0.4;
       break;
     }
     case "led":
-      b.parts.push(cyl(r, h, vec3(x, y, from), WAX_M));
+      b.parts.push(tagged("candles", cyl(r, h, vec3(x, y, from), WAX_M)));
       flameZ = from + h;
       strength = flame * 0.6;
       break;
     case "floating": {
       const R = r * 1.6;
       const bowl = h * 2.2;
-      b.parts.push(lathe([{ r: 0, z: 0 }, { r: R * 0.7, z: 0 }, { r: R, z: bowl }, { r: R - 2, z: bowl }, { r: R * 0.7 - 2, z: 3 }, { r: 0, z: 3 }], vec3(x, y, from), GLASS));
-      b.parts.push(cyl(R * 0.9, 6, vec3(x, y, from + bowl * 0.55), { colour: WATER, kind: "water", opacity: 0.75 }));
-      b.parts.push(cyl(r, h * 0.5, vec3(x, y, from + bowl * 0.55)));
-      b.parts[b.parts.length - 1].material = WAX_M;
+      // The bowl it floats in, and its water, are its guard.
+      b.parts.push(tagged("guards", lathe([{ r: 0, z: 0 }, { r: R * 0.7, z: 0 }, { r: R, z: bowl }, { r: R - 2, z: bowl }, { r: R * 0.7 - 2, z: 3 }, { r: 0, z: 3 }], vec3(x, y, from), GLASS)));
+      b.parts.push(tagged("guards", cyl(R * 0.9, 6, vec3(x, y, from + bowl * 0.55), { colour: WATER, kind: "water", opacity: 0.75 })));
+      b.parts.push(tagged("candles", cyl(r, h * 0.5, vec3(x, y, from + bowl * 0.55), WAX_M)));
       flameZ = from + bowl * 0.55 + h * 0.5;
       break;
     }
     default: {
       const cup = Math.min(25, h * 0.12);
-      b.parts.push(cyl(r * 1.15, cup, vec3(x, y, from), metal));
-      b.parts.push(cyl(r, h - cup, vec3(x, y, from + cup), WAX_M));
+      b.parts.push(tagged("frame", cyl(r * 1.15, cup, vec3(x, y, from), metal)));
+      b.parts.push(tagged("candles", cyl(r, h - cup, vec3(x, y, from + cup), WAX_M)));
       flameZ = from + h;
     }
   }
@@ -279,7 +282,7 @@ function tulipGlass(R: number, h: number, at: Vec3): Part {
   const outer: [number, number][] = [[0, 0], [0.42, 0], [0.4, 0.05], [0.82, 0.3], [1, 0.55], [0.86, 0.82], [0.94, 1]];
   const pts = [...outer.map(([r, z]) => ({ r: R * r, z: h * z })), ...[...outer].reverse().filter(([, z]) => z > 0.02).map(([r, z]) => ({ r: Math.max(0, R * r - t), z: h * z }))];
   pts.push({ r: 0, z: t });
-  return lathe(pts, at, GUARD_GLASS);
+  return tagged("guards", lathe(pts, at, GUARD_GLASS));
 }
 
 /** Crystal drops hanging from `at` (an arm's end or between arms): one pear, or — "full" — a short
@@ -290,9 +293,9 @@ function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number
   if (full)
     for (let k = 0; k < 3; k++) {
       at -= bead * 1.8;
-      b.parts.push(sphere(bead, vec3(x, y, at), CRYSTAL));
+      b.parts.push(tagged("drops", sphere(bead, vec3(x, y, at), CRYSTAL)));
     }
-  b.parts.push(sphere(size, vec3(x, y, at - size * 1.4), CRYSTAL));
+  b.parts.push(tagged("drops", sphere(size, vec3(x, y, at - size * 1.4), CRYSTAL)));
 }
 
 /** RODS ON A BASE (CandleStyle "rods" — Ravid's acrylic photograph): a low slab that is the
@@ -331,14 +334,14 @@ const GUARD_GLASS: MaterialRef = { colour: "#eef5f9", kind: "glass", opacity: 0.
 
 function hurricane(R: number, h: number, at: Vec3): Part {
   const t = Math.min(3, R * 0.15);
-  return lathe([
+  return tagged("guards", lathe([
     { r: 0, z: 0 },
     { r: R, z: 0 },
     { r: R, z: h },
     { r: R - t, z: h },
     { r: R - t, z: t },
     { r: 0, z: t },
-  ], at, GUARD_GLASS);
+  ], at, GUARD_GLASS));
 }
 
 /** A candle at the size it really is. The plan draws a candelabrum's candles fat enough to see from
@@ -366,12 +369,12 @@ function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, shape?: C
     for (let i = 0; i <= N; i++) {
       const s = i / N;
       const zs = z0 + (z - z0) * (s * s * (3 - 2 * s)) - len * 0.08 * Math.sin(2 * Math.PI * s);
-      b.parts.push(sphere(ARM_MM * 0.75, vec3(p.x * s, p.y * s, zs), material));
+      b.parts.push(tagged("arms", sphere(ARM_MM * 0.75, vec3(p.x * s, p.y * s, zs), material)));
     }
     return;
   }
   const deg = (Math.atan2(p.y, p.x) * 180) / Math.PI;
-  b.parts.push(box(len, ARM_MM, ARM_MM, vec3(p.x / 2, p.y / 2, z - ARM_MM / 2), material, deg));
+  b.parts.push(tagged("arms", box(len, ARM_MM, ARM_MM, vec3(p.x / 2, p.y / 2, z - ARM_MM / 2), material, deg)));
 }
 
 // ── the fallback ────────────────────────────────────────────────────────────────────────────────
@@ -471,12 +474,16 @@ export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
       const topZ = Math.max(...p.profile.map((q) => q.z));
       const lip = Math.max(...p.profile.filter((q) => q.z >= topZ - 0.5).map((q) => q.r));
       const tube = Math.min(3.5, Math.max(1.2, R * 0.012));
-      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: metalMaterial(spec.rimBand) });
+      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: metalMaterial(spec.rimBand), ...(bandPiece(p.piece) ? { piece: bandPiece(p.piece) } : {}) });
     }
     return next;
   });
   return { ...b, parts: [...parts, ...bands] };
 }
+
+/** The part a gold band round a pressed glass's lip is: a vessel's rim, a lamp shade's trim, else
+ *  the part it rims. */
+const bandPiece = (piece: PartKey | undefined): PartKey | undefined => (piece?.startsWith("body") ? "rim" : piece?.startsWith("shade") ? "trim" : piece);
 
 /** A turned body under this share of the widest one is a fitting (a bulb, a socket), not the glass. */
 const GLASS_MIN_SHARE = 0.3;
@@ -521,7 +528,7 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
       candle(picture, p.at.x, p.at.y, r, topZ, topZ + (look?.hMm ?? 150), p.material ?? picture.material, false, FLAME, look);
     }
     const wax = ctx.pieces?.candles?.colour;
-    if (wax) picture.parts = picture.parts.map((q) => (q.material === WAX_M ? { ...q, material: matte(wax) } : q));
+    if (wax) picture.parts = picture.parts.map((q) => (q.piece === "candles" ? { ...q, material: matte(wax) } : q));
   }
   return picture;
 }
@@ -543,7 +550,7 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
       return flowersBody(ctx, true);
     case "chair":
       // A round seat with a profile of its own is a pouf turned to it, in its fabric.
-      if (ctx.profile && isRound(ctx.footprint)) return { ...make(clothMaterial(ctx.tone)), parts: [turnedPart(ctx, ctx.profile, clothMaterial(ctx.tone))] };
+      if (ctx.profile && isRound(ctx.footprint)) return { ...make(clothMaterial(ctx.tone)), parts: [tagged("seat", turnedPart(ctx, ctx.profile, clothMaterial(ctx.tone)))] };
       return chairBody(ctx);
     case "sofa":
     case "bench":
@@ -646,6 +653,11 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   const body = L.seat;
   const frame = L.frame;
   const parts: Part[] = [];
+  /** Parts that are a named part of the chair (lib/catalog/part-registry.ts); whatever is left at the
+   *  end — posts, rails, rings, a back's frame — is its frame. */
+  const add = (piece: PartKey, ...ps: Part[]) => {
+    for (const p of ps) parts.push(tagged(piece, p));
+  };
   const round = D.seat === "round";
   /** Where the seat is, once laid (for the skirt): its middle, its half-extents or radius. */
   let seatSpot: { y: number; hw: number; hd: number } | null = null;
@@ -657,13 +669,13 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
     const cd = Math.max(40, (seatTo - seatFrom) * 0.92);
     if (round) {
       const r = Math.min(sw, seatTo - seatFrom) / 2;
-      parts.push(cyl(r * 0.94, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material, r * 0.86, 32));
-    } else parts.push(box(sw * 0.9, cd, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material));
+      add("cushion", cyl(r * 0.94, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material, r * 0.86, 32));
+    } else add("cushion", box(sw * 0.9, cd, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material));
     if (L.cushion.back && backAt !== undefined) {
       // The back's pad sits on the UPPER part of the back (the hard pass of 2026-11-26: on a crossback
       // it covered the X), from half its height to just under the top.
       const ch = (h - seatZ) * 0.42;
-      parts.push(box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + (h - seatZ) * 0.5), L.cushion.material));
+      add("cushion", box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + (h - seatZ) * 0.5), L.cushion.material));
     }
   };
 
@@ -674,13 +686,13 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // A round seat (ChairDesign.seat): a disc between the back and the front edge.
       const r = Math.min(sw, bottom - top) / 2;
       seatSpot = { y: (top + bottom) / 2, hw: r, hd: r };
-      parts.push(cyl(r, SEAT_THICK_MM, vec3(0, (top + bottom) / 2, seatBottom), mat, r, 32));
+      add("seat", cyl(r, SEAT_THICK_MM, vec3(0, (top + bottom) / 2, seatBottom), mat, r, 32));
       return;
     }
     seatSpot = { y: (top + bottom) / 2, hw: sw / 2, hd: (bottom - top) / 2 };
     const bw = (sw * (1 - taper)) / 2;
     const fw = sw / 2;
-    parts.push(extrude([{ x: -bw, y: top }, { x: bw, y: top }, { x: fw, y: bottom }, { x: -fw, y: bottom }], SEAT_THICK_MM, vec3(0, 0, seatBottom), mat));
+    add("seat", extrude([{ x: -bw, y: top }, { x: bw, y: top }, { x: fw, y: bottom }, { x: -fw, y: bottom }], SEAT_THICK_MM, vec3(0, 0, seatBottom), mat));
   };
   /** Four legs under the seat, `inset` in from the corners — or, folding (ChairDesign.legs "cross"),
    *  an X on each side. */
@@ -688,11 +700,11 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
     if (D.legs === "cross") {
       for (const sx of [-1, 1]) {
         const x = sx * (w / 2 - inset);
-        parts.push(rod(vec3(x, -d / 2 + inset, 0), vec3(x, d / 2 - inset, to), size / 2, mat), rod(vec3(x, d / 2 - inset, 0), vec3(x, -d / 2 + inset, to), size / 2, mat));
+        add("legs", rod(vec3(x, -d / 2 + inset, 0), vec3(x, d / 2 - inset, to), size / 2, mat), rod(vec3(x, d / 2 - inset, 0), vec3(x, -d / 2 + inset, to), size / 2, mat));
       }
       return;
     }
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) parts.push(box(size, size, to, vec3(sx * (w / 2 - inset), sy * (d / 2 - inset), 0), mat));
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", box(size, size, to, vec3(sx * (w / 2 - inset), sy * (d / 2 - inset), 0), mat));
   };
   /** Two back posts from the floor up to `top` at `py`, `at` in from the sides, round. */
   const posts = (py: number, top: number, at = 30, r = CHIAVARI_LEG_R_MM, mat = frame) => {
@@ -702,7 +714,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   const upright = (x: number, py: number, zc: number, r: number, tube: number, mat = frame): Part => ({ shape: "torus", r, tube, at: vec3(x, py, zc), segments: 40, tiltDeg: 90, material: mat });
   /** The back: a band `band` deep along the back edge, from the seat up to `top`. */
   const back = (bw: number, band: number, from: number, top: number, mat = body) => {
-    parts.push(box(bw, band, top - from, vec3(0, -d / 2 + band / 2, from), mat));
+    add("back", box(bw, band, top - from, vec3(0, -d / 2 + band / 2, from), mat));
   };
 
   switch (style) {
@@ -714,7 +726,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       cushionOn(-d / 2 + rail, d / 2, w * 0.9, -d / 2 + rail);
       const py = -d / 2 + rail / 2;
       for (const sx of [-1, 1]) {
-        parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+        add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
         // The back legs run on up as the posts, a ball at the top of each.
         parts.push(cyl(CHIAVARI_LEG_R_MM, h - post, vec3(sx * w * 0.42, py, 0), frame));
         parts.push(sphere(post, vec3(sx * w * 0.42, py, h - post), frame));
@@ -723,7 +735,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       parts.push(box(w * 0.84, rail * 0.6, 22, vec3(0, py, h - post - 22), frame));
       for (const f of [1 / 3, 2 / 3]) parts.push(box(w * 0.84, rail * 0.4, 14, vec3(0, py, seatZ + (h - post - 22 - seatZ) * f), frame));
       // A filled back (ChairDesign.backPanel): a cane panel behind the rails, in the seat's weave.
-      if (D.backPanel) parts.push(box(w * 0.8, 10, Math.max(40, h - post - 22 - seatZ - 24), vec3(0, py - rail * 0.3 - 5, seatZ + 12), body));
+      if (D.backPanel) add("backPanel", box(w * 0.8, 10, Math.max(40, h - post - 22 - seatZ - 24), vec3(0, py - rail * 0.3 - 5, seatZ + 12), body));
       break;
     }
     case "crossback": {
@@ -733,7 +745,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       cushionOn(-d / 2 + band, d / 2, w * 0.94, -d / 2 + band * 0.75);
       const py = -d / 2 + band / 2;
       for (const sx of [-1, 1]) {
-        parts.push(box(LEG_MM, LEG_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+        add("legs", box(LEG_MM, LEG_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
         parts.push(box(28, 28, h, vec3(sx * (w / 2 - 14), py, 0), frame));
       }
       const z0 = seatZ + 64;
@@ -758,7 +770,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       back(w * 0.92, band, seatZ, h, clear);
       legs(30, clear);
       cushionOn(-d / 2 + band, d / 2, w * 0.92, -d / 2 + band);
-      return { parts, material: clear };
+      return { parts: tagRest(parts, "frame"), material: clear };
     }
     case "folding": {
       // item-symbol.tsx:786: a slatted seat, a back h·0.12 standing clear of it by h·0.06.
@@ -766,18 +778,18 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const top = -d / 2 + band + d * 0.06;
       const run = d / 2 - top;
       const n = 4;
-      for (let i = 0; i < n; i++) parts.push(box(w, run / n - 6, 24, vec3(0, top + (run * (i + 0.5)) / n, seatZ - 24), body));
+      for (let i = 0; i < n; i++) add("seat", box(w, run / n - 6, 24, vec3(0, top + (run * (i + 0.5)) / n, seatZ - 24), body));
       cushionOn(top, d / 2, w * 0.92);
       const py = -d / 2 + band / 2;
       for (const sx of [-1, 1]) {
         // Folding legs (ChairDesign.legs "cross"): the front leg runs back to the seat's back, an X
         // with the post.
-        if (D.legs === "cross") parts.push(rod(vec3(sx * (w / 2 - 10), d / 2 - 20, 0), vec3(sx * (w / 2 - 10), py + band, seatZ - 24), 11, frame));
-        else parts.push(box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), frame));
+        if (D.legs === "cross") add("legs", rod(vec3(sx * (w / 2 - 10), d / 2 - 20, 0), vec3(sx * (w / 2 - 10), py + band, seatZ - 24), 11, frame));
+        else add("legs", box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), frame));
         parts.push(box(20, 20, h, vec3(sx * (w / 2 - 10), py, 0), frame));
       }
       const panel = (h - seatZ) * 0.42;
-      parts.push(box(w, band, panel, vec3(0, py, h - panel), body));
+      add("back", box(w, band, panel, vec3(0, py, h - panel), body));
       break;
     }
     case "armchair": {
@@ -786,21 +798,22 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const armW = w * 0.15;
       const feet = 60;
       legs(40, frame, LEG_MM, feet);
-      parts.push(box(w, d, seatZ - feet, vec3(0, 0, feet), body));
+      add("seat", box(w, d, seatZ - feet, vec3(0, 0, feet), body));
       back(w, band, seatZ, h);
       const armLen = d - band * 0.5;
-      for (const sx of [-1, 1]) parts.push(box(armW, armLen, h * 0.65 - seatZ, vec3(sx * (w / 2 - armW / 2), band / 4, seatZ), body));
+      // Its arms are the back's upholstery wrapped round to the front.
+      for (const sx of [-1, 1]) add("back", box(armW, armLen, h * 0.65 - seatZ, vec3(sx * (w / 2 - armW / 2), band / 4, seatZ), body));
       const cw = w - armW * 2 - w * 0.04;
       const cd = d - band - d * 0.06;
-      parts.push(box(cw, cd, 40, vec3(0, -d / 2 + band + d * 0.02 + cd / 2, seatZ), L.cushion?.material ?? body));
+      add(L.cushion ? "cushion" : "seat", box(cw, cd, 40, vec3(0, -d / 2 + band + d * 0.02 + cd / 2, seatZ), L.cushion?.material ?? body));
       break;
     }
     case "bench": {
       // item-symbol.tsx:840: a long seat, no back, planks along its length — one per 120 mm of depth.
       const n = Math.max(2, Math.round(d / 120));
-      for (let i = 0; i < n; i++) parts.push(box(w, d / n - 8, SEAT_THICK_MM, vec3(0, -d / 2 + (d * (i + 0.5)) / n, seatBottom), body));
+      for (let i = 0; i < n; i++) add("seat", box(w, d / n - 8, SEAT_THICK_MM, vec3(0, -d / 2 + (d * (i + 0.5)) / n, seatBottom), body));
       legs(40);
-      if (L.cushion) parts.push(box(w * 0.96, d * 0.9, 45, vec3(0, 0, seatZ), L.cushion.material));
+      if (L.cushion) add("cushion", box(w * 0.96, d * 0.9, 45, vec3(0, 0, seatZ), L.cushion.material));
       break;
     }
     // ── the supplier gaps round 5: כיס-אות's backs ───────────────────────────────────────────────
@@ -812,7 +825,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 18;
       seat(w * 0.96, -d / 2 + 30, d / 2, 0.1);
       cushionOn(-d / 2 + 30, d / 2, w * 0.9, -d / 2 + 30);
-      for (const sx of [-1, 1]) parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
       const space = h - seatZ;
       const tube = style === "scroll" ? 6 : 11;
       if (style === "ring") {
@@ -821,7 +834,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         parts.push(upright(0, py, h - r - tube, r, tube));
         for (const sx of [-1, 1]) parts.push(rod(vec3(sx * (w / 2 - 30), py, seatZ + space - 2 * r), vec3(sx * r * 0.5, py, h - 2 * r), tube * 0.8, frame));
         // A filled ring (ChairDesign.backPanel): a cane disc inside it, in the seat's weave.
-        if (D.backPanel) parts.push({ shape: "cylinder", rTop: r - tube * 0.6, rBottom: r - tube * 0.6, h: 12, at: vec3(0, py - 6, h - r - tube), tiltDeg: 90, segments: 32, material: body });
+        if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: r - tube * 0.6, rBottom: r - tube * 0.6, h: 12, at: vec3(0, py - 6, h - r - tube), tiltDeg: 90, segments: 32, material: body });
       } else {
         // Two loops FILL the back (the hard pass of 2026-11-26: at 0.22 w they were a third of it).
         const r = style === "loops" ? Math.min(w * 0.3, space * 0.42) : Math.min(w * 0.22, space * 0.3);
@@ -837,13 +850,13 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 22;
       const pr = Math.min(w, d) * 0.46;
       seatSpot = { y: d * 0.04, hw: pr, hd: pr };
-      parts.push(cyl(pr, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, pr, 32));
-      parts.push(cyl(pr * 0.96, 36, vec3(0, d * 0.04, seatZ), L.cushion?.material ?? body, pr * 0.9, 32));
-      for (const sx of [-1, 1]) parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      add("seat", cyl(pr, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, pr, 32));
+      add(L.cushion ? "cushion" : "seat", cyl(pr * 0.96, 36, vec3(0, d * 0.04, seatZ), L.cushion?.material ?? body, pr * 0.9, 32));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
       const padR = Math.min(90, (h - seatZ) * 0.22);
       const padZ = h - padR;
       posts(py, padZ, 40, 7);
-      parts.push(rod(vec3(-(w / 2 - 40), py, padZ), vec3(w / 2 - 40, py, padZ), padR, body, 20));
+      add("back", rod(vec3(-(w / 2 - 40), py, padZ), vec3(w / 2 - 40, py, padZ), padR, body, 20));
       break;
     }
     case "napoleon": {
@@ -851,7 +864,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 18;
       seat(w * 0.96, -d / 2 + 30, d / 2, 0.12);
       cushionOn(-d / 2 + 30, d / 2, w * 0.9, -d / 2 + 30);
-      for (const sx of [-1, 1]) parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
       posts(py, h - 20, 30);
       // The arch: a run of short bars rising to the middle.
       const steps = 8;
@@ -869,7 +882,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + 18;
       seat(w * 0.96, -d / 2 + 30, d / 2, 0.1);
       cushionOn(-d / 2 + 30, d / 2, w * 0.9, -d / 2 + 30);
-      for (const sx of [-1, 1]) parts.push(cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
+      for (const sx of [-1, 1]) add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), frame));
       posts(py, h, 30);
       const z0 = seatZ + 60;
       const z1 = h - 30;
@@ -880,7 +893,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         const xa = -(w / 2 - 30) + cw * i;
         parts.push(rod(vec3(xa, py, z0), vec3(xa + cw, py, z1), 6, frame), rod(vec3(xa + cw, py, z0), vec3(xa, py, z1), 6, frame));
       }
-      if (D.backPanel) parts.push(box(w - 70, 10, z1 - z0, vec3(0, py - 14, z0), body));
+      if (D.backPanel) add("backPanel", box(w - 70, 10, z1 - z0, vec3(0, py - 14, z0), body));
       break;
     }
     case "bentwood": {
@@ -888,16 +901,16 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // of steamed wood rising from the seat.
       const py = -d / 2 + 25;
       const r = Math.min(w, d) * 0.46;
-      parts.push(cyl(r, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, r, 32));
+      add("seat", cyl(r, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, r, 32));
       seatSpot = { y: d * 0.04, hw: r, hd: r };
       cushionOn(d * 0.04 - r, d * 0.04 + r, 2 * r);
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) parts.push(cyl(14, seatBottom, vec3(sx * r * 0.68, d * 0.04 + sy * r * 0.68, 0), frame, 11));
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", cyl(14, seatBottom, vec3(sx * r * 0.68, d * 0.04 + sy * r * 0.68, 0), frame, 11));
       parts.push({ shape: "torus", r: r * 0.66, tube: 9, at: vec3(0, d * 0.04, seatBottom * 0.42), segments: 40, material: frame });
       const loop = Math.min(w * 0.4, (h - seatZ) * 0.5);
       parts.push(upright(0, py, h - loop - 14, loop, 14));
       for (const sx of [-1, 1]) parts.push(cyl(13, h - loop - seatZ, vec3(sx * loop * 0.96, py, seatZ), frame, 13));
       // A filled loop (ChairDesign.backPanel): a cane disc inside it.
-      if (D.backPanel) parts.push({ shape: "cylinder", rTop: loop - 8, rBottom: loop - 8, h: 12, at: vec3(0, py - 6, h - loop - 14), tiltDeg: 90, segments: 32, material: body });
+      if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: loop - 8, rBottom: loop - 8, h: 12, at: vec3(0, py - 6, h - loop - 14), tiltDeg: 90, segments: 32, material: body });
       break;
     }
     case "wishbone": {
@@ -931,7 +944,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const boardW = w * 0.1;
       for (const sx of [-1, 1]) parts.push(box(boardW, 26, h - seatBottom, vec3(sx * (w / 2 - boardW / 2), py, seatBottom), frame));
       const br = Math.min(70, (h - seatZ) * 0.16);
-      parts.push(rod(vec3(-(w / 2 - boardW), py + 10, h - br * 1.2), vec3(w / 2 - boardW, py + 10, h - br * 1.2), br, body, 18));
+      add("back", rod(vec3(-(w / 2 - boardW), py + 10, h - br * 1.2), vec3(w / 2 - boardW, py + 10, h - br * 1.2), br, body, 18));
       break;
     }
     default: {
@@ -959,9 +972,9 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
           { x: -spot.hw, y: spot.y + spot.hd },
           { x: -spot.hw, y: spot.y - spot.hd },
         ];
-    parts.push({ shape: "ribbon", path, h: len, at: vec3(0, 0, seatZ - len), ...(D.skirt === "scalloped" ? { pleatMm: 70, amplitudeMm: 9 } : {}), material: { ...(L.cushion?.material ?? body), twoSided: true } });
+    add("skirt", { shape: "ribbon", path, h: len, at: vec3(0, 0, seatZ - len), ...(D.skirt === "scalloped" ? { pleatMm: 70, amplitudeMm: 9 } : {}), material: { ...(L.cushion?.material ?? body), twoSided: true } });
   }
-  return { parts, material: body };
+  return { parts: tagRest(parts, "frame"), material: body };
 }
 
 /** A round seat — a stool, a pouf: the cushion with its rim and button (item-symbol.tsx:911). */
@@ -973,10 +986,10 @@ function poufParts(w: number, d: number, h: number, look: ChairLook): { parts: P
   return {
     material: body,
     parts: [
-      cyl(r, seatZ - 20, vec3(0, 0, 0), body),
+      tagged("seat", cyl(r, seatZ - 20, vec3(0, 0, 0), body)),
       // The cushion's rim, a little proud of the body.
-      cyl(r * 1.03, 20, vec3(0, 0, seatZ - 20), top, r * 0.95),
-      sphere(Math.min(w, d) * 0.05, vec3(0, 0, seatZ), look.frame),
+      tagged(look.cushion ? "cushion" : "seat", cyl(r * 1.03, 20, vec3(0, 0, seatZ - 20), top, r * 0.95)),
+      tagged("frame", sphere(Math.min(w, d) * 0.05, vec3(0, 0, seatZ), look.frame)),
     ],
   };
 }
@@ -1013,13 +1026,17 @@ function chairBody(ctx: ItemContext): ItemBuild {
 /** A candle piece, its candles in the colour its `candles` piece says (lib/catalog/pieces.ts —
  *  black tapers, ivory pillars): every white-wax part of the picture re-dressed. */
 function candlestickBody(ctx: ItemContext): ItemBuild {
-  const b = ctx.candles?.shades ? candleShadesOn(candlestickPicture(ctx), ctx) : candlestickPicture(ctx);
+  // What the picture did not name is its frame: a foot, a stem, a hub, a bar, a tray, a lantern's
+  // posts and roof, a trough.
+  const picture = candlestickPicture(ctx);
+  tagRest(picture.parts, "frame");
+  const b = ctx.candles?.shades ? candleShadesOn(picture, ctx) : picture;
   const wax = ctx.pieces?.candles?.colour;
   if (!wax) return b;
   const waxM = matte(wax);
-  const swap = (p: Part): Part => (p.material === WAX_M ? { ...p, material: waxM } : p);
-  const waxy = (r: ItemBuild["instanced"][number]) => r.material === WAX_M || r.parts.some((p) => p.material === WAX_M);
-  return { ...b, parts: b.parts.map(swap), instanced: b.instanced.map((r) => (waxy(r) ? { ...r, key: `${r.key}:wax${wax}`, material: r.material === WAX_M ? waxM : r.material, parts: r.parts.map(swap) } : r)) };
+  const swap = (p: Part): Part => (p.piece === "candles" ? { ...p, material: waxM } : p);
+  const waxy = (r: ItemBuild["instanced"][number]) => r.parts.some((p) => p.piece === "candles");
+  return { ...b, parts: b.parts.map(swap), instanced: b.instanced.map((r) => (waxy(r) ? { ...r, key: `${r.key}:wax${wax}`, parts: r.parts.map(swap) } : r)) };
 }
 
 /** A small shade over every candle (CandleSpec.shades — the hard pass of 2026-11-26): over each wax
@@ -1030,12 +1047,12 @@ function candleShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
   const shade: MaterialRef = sp?.material ? { ...materialRefOf(sp.material, sp.colour), twoSided: true } : { colour: sp?.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
   const over = (parts: Part[]): Part[] =>
     parts.flatMap((p) => {
-      if (p.shape !== "cylinder" || p.material !== WAX_M) return [p];
+      if (p.shape !== "cylinder" || p.piece !== "candles") return [p];
       const rb = Math.min(90, Math.max(35, p.rTop * 2.8));
       const sh = Math.min(150, Math.max(60, p.h * 0.9));
-      return [p, lathe([{ r: rb, z: 0 }, { r: rb * 0.62, z: sh }], vec3(p.at.x, p.at.y, p.at.z + p.h * 0.5), shade)];
+      return [p, tagged("shades", lathe([{ r: rb, z: 0 }, { r: rb * 0.62, z: sh }], vec3(p.at.x, p.at.y, p.at.z + p.h * 0.5), shade))];
     });
-  return { ...b, parts: over(b.parts), instanced: b.instanced.map((r) => (r.parts.some((p) => p.shape === "cylinder" && p.material === WAX_M) ? { ...r, key: `${r.key}:shaded`, parts: over(r.parts) } : r)) };
+  return { ...b, parts: over(b.parts), instanced: b.instanced.map((r) => (r.parts.some((p) => p.shape === "cylinder" && p.piece === "candles") ? { ...r, key: `${r.key}:shaded`, parts: over(r.parts) } : r)) };
 }
 
 /** A candlestick's frame and arms as its pieces say — undefined where they say nothing (the recipe
@@ -1149,7 +1166,7 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
     const s = Math.sin(a) * reach;
     const z = hubZ + Math.cos(a) * reach * 0.85;
     const tip = alongX ? vec3(s, 0, z) : vec3(0, s, z);
-    b.parts.push(rod(vec3(0, 0, hubZ), tip, Math.max(4, ARM_MM * 0.45), arms));
+    b.parts.push(tagged("arms", rod(vec3(0, 0, hubZ), tip, Math.max(4, ARM_MM * 0.45), arms)));
     candle(b, tip.x, tip.y, r, z, z + candleH, metal, false, FLAME, o?.look);
   }
   return b;
@@ -1219,7 +1236,7 @@ function candleTiers(w: number, d: number, h: number, n: number, tone: string, m
     // A crystal drop hanging between the arms — none, or full chains, when the spec says so.
     const q = polar(R * 0.9, -90 + ((i + 0.5) * 360) / outer);
     const drops = o?.spec?.drops ?? "some";
-    if (drops === "some") b.parts.push(sphere(R * 0.035, vec3(q.x, q.y, zOuter - h * 0.08), GLASS));
+    if (drops === "some") b.parts.push(tagged("drops", sphere(R * 0.035, vec3(q.x, q.y, zOuter - h * 0.08), GLASS)));
     else if (drops === "full") {
       crystalDrop(b, q.x, q.y, zOuter - 10, Math.max(8, R * 0.035), true);
       crystalDrop(b, p.x, p.y, zOuter - 10, Math.max(8, R * 0.03), true);
@@ -1285,10 +1302,11 @@ function glassCluster(w: number, d: number, h: number, n: number, fill: "pillar"
     } else if (fill === "float") {
       const water = gh * 0.62;
       b.parts.push(cyl(r * 0.86, 8, vec3(x, y, water - 8), { colour: WATER, kind: "water", opacity: 0.75 }));
-      b.parts.push(cyl(r * 0.4, 18, vec3(x, y, water), WAX_M));
+      b.parts.push(tagged("candles", cyl(r * 0.4, 18, vec3(x, y, water), WAX_M)));
       b.emitters.push({ at: vec3(x, y, water + 18), radiusMm: FLAME_R_MM, colour: ENVELOPE.flame, strength: FLAME });
     } else {
-      b.parts.push(cyl(r * 0.86, gh * 0.55 - 10, vec3(x, y, 10), matte(POWDER)));
+      // Powdered wax round a wick is the candle.
+      b.parts.push(tagged("candles", cyl(r * 0.86, gh * 0.55 - 10, vec3(x, y, 10), matte(POWDER))));
       b.emitters.push({ at: vec3(x, y, gh * 0.55), radiusMm: FLAME_R_MM, colour: ENVELOPE.flame, strength: FLAME });
     }
   }
@@ -1313,7 +1331,7 @@ function pillarTray(ctx: ItemContext, n: number, long: boolean): ItemBuild {
   }
   const metal = metalMaterial(tone);
   const pillar = (into: ItemBuild, x: number, y: number, r: number, top: number) => {
-    into.parts.push(cyl(r, top - PLATE_MM, vec3(x, y, PLATE_MM), WAX_M));
+    into.parts.push(tagged("candles", cyl(r, top - PLATE_MM, vec3(x, y, PLATE_MM), WAX_M)));
     into.emitters.push({ at: vec3(x, y, top), radiusMm: FLAME_R_MM, colour: ENVELOPE.flame, strength: FLAME });
   };
   if (long) {
@@ -1344,7 +1362,7 @@ function lanterns(w: number, d: number, h: number, n: number, long: boolean, ton
     const roofZ = h * 0.85;
     b.parts.push(box(s, s, base, vec3(x, 0, 0), metal));
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) b.parts.push(box(s * 0.12, s * 0.12, roofZ - base, vec3(x + sx * s * 0.39, sy * s * 0.39, base), metal));
-    b.parts.push(box(s * 0.78, s * 0.78, roofZ - base, vec3(x, 0, base), GLASS));
+    b.parts.push(tagged("guards", box(s * 0.78, s * 0.78, roofZ - base, vec3(x, 0, base), GLASS)));
     b.parts.push(box(s, s, base, vec3(x, 0, roofZ), metal));
     // The peak: a four-sided cone.
     b.parts.push(cyl(s * 0.62, Math.max(10, h - roofZ - base), vec3(x, 0, roofZ + base), metal, 0, 4));
@@ -1404,15 +1422,16 @@ function fireBurner(ctx: ItemContext): ItemBuild {
         // A glass wind screen round the burner: four panes standing on the trough's top.
         const gx = lay.slot.halfL + 40;
         const gy = lay.slot.halfD + 40;
-        for (const sy of [-1, 1]) b.parts.push(box(gx * 2, 6, 260, vec3(0, sy * gy, H), GUARD_GLASS));
-        for (const sx of [-1, 1]) b.parts.push(box(6, gy * 2, 260, vec3(sx * gx, 0, H), GUARD_GLASS));
+        for (const sy of [-1, 1]) b.parts.push(tagged("guards", box(gx * 2, 6, 260, vec3(0, sy * gy, H), GUARD_GLASS)));
+        for (const sx of [-1, 1]) b.parts.push(tagged("guards", box(6, gy * 2, 260, vec3(sx * gx, 0, H), GUARD_GLASS)));
       }
     }
     // The pebbles — one shared pebble, instanced, each at its own size: half sunk in the trough's
     // bed, or lying on the table round it.
     const base = Math.max(4, (spec?.stoneSizeMm ?? 25) / 2);
     const colour = lay.colour.toLowerCase();
-    const pebble: Part[] = [lathe([{ r: 0, z: 0 }, { r: base * 0.82, z: base * 0.12 }, { r: base, z: base * 0.38 }, { r: base * 0.78, z: base * 0.7 }, { r: 0, z: base * 0.8 }], vec3(0, 0, 0))];
+    // The pebbles dress the trough: its frame's.
+    const pebble: Part[] = [tagged("frame", lathe([{ r: 0, z: 0 }, { r: base * 0.82, z: base * 0.12 }, { r: base, z: base * 0.38 }, { r: base * 0.78, z: base * 0.7 }, { r: 0, z: base * 0.8 }], vec3(0, 0, 0)))];
     const onTrough = (x: number, y: number) => (round ? Math.hypot(x, y) <= L / 2 : Math.abs(x) <= L / 2 && Math.abs(y) <= D / 2);
     lay.stones.forEach((st, i) => {
       const z = onTrough(st.x, st.y) ? H - st.r * 0.25 : 0;
@@ -1497,8 +1516,8 @@ function lampBody(ctx: ItemContext): ItemBuild {
   const turnedIn = (pts: readonly { r: number; z: number }[], material: MaterialRef): Part => ({ shape: "lathe", profile: pts.map((p) => ({ r: p.r * R, z: p.z * h })), at: vec3(0, 0, mount), material, ...(scaleY ? { scaleY } : {}) });
   const bulbAt = (x: number, y: number, z: number, br: number) => {
     const bh = br * 2.6;
-    b.parts.push(lathe(EDISON_BULB.map((q) => ({ r: q.r * br, z: q.z * bh })), vec3(x, y, z - bh / 2), BULB_GLASS_M));
-    b.parts.push(cyl(2.5, bh * 0.45, vec3(x, y, z - bh * 0.25), emissiveMaterial("#ffb347")));
+    b.parts.push(tagged("bulb", lathe(EDISON_BULB.map((q) => ({ r: q.r * br, z: q.z * bh })), vec3(x, y, z - bh / 2), BULB_GLASS_M)));
+    b.parts.push(tagged("bulb", cyl(2.5, bh * 0.45, vec3(x, y, z - bh * 0.25), emissiveMaterial("#ffb347"))));
   };
   /** One shade: the profile's shade part, `rs` its radius and `hs` its height, its foot at (x, y, z0) —
    *  its profile in the room's heights (the lathe stands at z 0, as the lamp's always did). */
@@ -1509,7 +1528,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
     if (spec?.bare) {
       // A bare bulb on its socket — the bulb IS the lamp.
       const br = Math.min(90, Math.max(30, rs * 0.45));
-      b.parts.push(cyl(Math.max(10, br * 0.35), br * 0.6, vec3(x, y, z0), metal, 12));
+      b.parts.push(tagged("base", cyl(Math.max(10, br * 0.35), br * 0.6, vec3(x, y, z0), metal, 12)));
       bulbAt(x, y, z0 + br * 0.6 + br * 1.3, br);
       b.emitters.push({ at: vec3(x, y, z0 + br * 1.9), radiusMm: br * 1.4, colour: ENVELOPE.bulb, strength: 1.2 });
       return;
@@ -1517,10 +1536,11 @@ function lampBody(ctx: ItemContext): ItemBuild {
     if (sp?.open) {
       // An OPEN shade (the supplier gaps round 3): ribs and rings turned to the shade's profile in its
       // material, and the bulb it hangs round seen through them.
-      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, weave: undefined }));
+      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, weave: undefined }).map((q) => tagged("shade.outside", q)));
       bulbAt(x, y, z0 + hs * 0.4, Math.min(34, Math.max(16, rs * 0.22)));
     } else {
-      const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, 0), material: shade, ...(scaleY && heads === 1 ? { scaleY } : {}) };
+      // One two-sided surface, its outside's (the inside is a shell of its own once it is finished apart).
+      const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, 0), material: shade, ...(scaleY && heads === 1 ? { scaleY } : {}), piece: "shade.outside" };
       if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
       // A plissé shade: its cloth pressed in fine flutes round it.
       else if (spec?.pleats) part.relief = { kind: "fluted", count: Math.min(90, Math.max(24, Math.round((2 * Math.PI * rs) / 25))), depthMm: Math.min(6, Math.max(2, rs * 0.02)) };
@@ -1528,7 +1548,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
     }
     // The trim — a band of colour at its lower and upper rims — and the fringe hanging off the lower.
     const tube = Math.min(6, Math.max(2, rs * 0.012));
-    if (spec?.trim) for (const q of [bottom, top]) if (q.r > tube * 2) b.parts.push({ shape: "torus", r: q.r, tube, at: vec3(x, y, q.z), segments: sides ?? 48, material: metalMaterial(spec.trim) });
+    if (spec?.trim) for (const q of [bottom, top]) if (q.r > tube * 2) b.parts.push({ shape: "torus", r: q.r, tube, at: vec3(x, y, q.z), segments: sides ?? 48, material: metalMaterial(spec.trim), piece: "trim" });
     if (spec?.fringe && bottom.r > 10) {
       const n = sides ?? 48;
       const ring = Array.from({ length: n + 1 }, (_, i) => {
@@ -1536,19 +1556,20 @@ function lampBody(ctx: ItemContext): ItemBuild {
         return { x: Math.sin(a) * bottom.r, y: Math.cos(a) * bottom.r };
       });
       const len = spec.fringe.lengthMm;
-      b.parts.push({ shape: "ribbon", path: ring, h: len, at: vec3(x, y, bottom.z - len), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(spec.fringe.colour ?? spec.trim ?? shadeColour), twoSided: true } });
+      b.parts.push({ shape: "ribbon", path: ring, h: len, at: vec3(x, y, bottom.z - len), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(spec.fringe.colour ?? spec.trim ?? shadeColour), twoSided: true }, piece: "fringe" });
     }
     b.emitters.push({ at: vec3(x, y, z0 + hs * 0.4), radiusMm: rs * 0.3, colour: ENVELOPE.bulb, strength: 1 });
   };
-  const stem = (x: number, y: number, to: number) => b.parts.push(cyl(Math.max(6, Math.min(w, d) * 0.05), Math.max(1, to - 50), vec3(x, y, 50), metal));
-  const foot = (x: number, y: number, r: number) => b.parts.push(lathe([{ r: r, z: 0 }, { r: r, z: 12 }, { r: r * 0.47, z: 30 }, { r: r * 0.23, z: 50 }], vec3(x, y, 0), metal));
+  const stem = (x: number, y: number, to: number) => b.parts.push(tagged("base", cyl(Math.max(6, Math.min(w, d) * 0.05), Math.max(1, to - 50), vec3(x, y, 50), metal)));
+  const foot = (x: number, y: number, r: number) => b.parts.push(tagged("base", lathe([{ r: r, z: 0 }, { r: r, z: 12 }, { r: r * 0.47, z: 30 }, { r: r * 0.23, z: 50 }], vec3(x, y, 0), metal)));
 
   if (wall) {
     // A WALL LAMP: a backplate on the wall behind it (−y), an arm out to the shade, `mount` up.
     const plateH = Math.max(80, shadeH * 0.5);
-    b.parts.push(box(Math.max(60, R * 0.5), 18, plateH, vec3(0, -d / 2 + 9, shadeZ - plateH * 0.3), metal));
+    // The backplate is what it stands on — on the wall, its base.
+    b.parts.push(tagged("base", box(Math.max(60, R * 0.5), 18, plateH, vec3(0, -d / 2 + 9, shadeZ - plateH * 0.3), metal)));
     const armZ = shadeZ + Math.min(40, shadeH * 0.2);
-    b.parts.push(rod(vec3(0, -d / 2 + 18, armZ), vec3(0, 0, armZ), Math.max(5, R * 0.035), metal));
+    b.parts.push(tagged("arm", rod(vec3(0, -d / 2 + 18, armZ), vec3(0, 0, armZ), Math.max(5, R * 0.035), metal)));
     shadeAt(0, 0, shadeZ, R, shadeH);
     return b;
   }
@@ -1573,17 +1594,17 @@ function lampBody(ctx: ItemContext): ItemBuild {
         const s = baseS + (headS - baseS) * (1 - Math.cos((t * Math.PI) / 2));
         const z = 50 + (topZ - 50) * Math.sin((t * Math.PI) / 2);
         const q = at(s, z);
-        b.parts.push(rod(prev, q, Math.max(6, rs * 0.04), metal));
+        b.parts.push(tagged("arm", rod(prev, q, Math.max(6, rs * 0.04), metal)));
         prev = q;
       }
-      b.parts.push(cyl(2.5, Math.max(1, topZ - (h - shadeH * 0.15) + shadeH * 0.15), vec3(prev.x, prev.y, h - shadeH * 0.15), metal, 6));
+      b.parts.push(tagged("arm", cyl(2.5, Math.max(1, topZ - (h - shadeH * 0.15) + shadeH * 0.15), vec3(prev.x, prev.y, h - shadeH * 0.15), metal, 6)));
       shadeAt(prev.x, prev.y, h - shadeH * 1.05, rs, shadeH * 0.9);
     } else {
       const armZ = h - shadeH * 0.6;
       const p = at(baseS, 0);
       stem(p.x, p.y, armZ);
       const q = at(headS, armZ);
-      b.parts.push(rod(vec3(p.x, p.y, armZ), q, Math.max(6, rs * 0.04), metal));
+      b.parts.push(tagged("arm", rod(vec3(p.x, p.y, armZ), q, Math.max(6, rs * 0.04), metal)));
       shadeAt(q.x, q.y, armZ - shadeH * 0.3, rs, shadeH);
     }
     return b;
@@ -1599,14 +1620,14 @@ function lampBody(ctx: ItemContext): ItemBuild {
       const topZ = shadeZ + shadeH * 0.15;
       for (const a of [90, 210, 330]) {
         const p = polar(reach, a);
-        b.parts.push(rod(vec3(p.x, p.y, 0), vec3(0, 0, topZ), legR, metal));
+        b.parts.push(tagged("base", rod(vec3(p.x, p.y, 0), vec3(0, 0, topZ), legR, metal)));
       }
-      b.parts.push(cyl(legR * 1.8, 30, vec3(0, 0, topZ - 15), metal));
+      b.parts.push(tagged("base", cyl(legR * 1.8, 30, vec3(0, 0, topZ - 15), metal)));
       return;
     }
     if (own) {
       if (own.base.length >= 2) {
-        const base = turnedIn(own.base, metal) as Extract<Part, { shape: "lathe" }>;
+        const base = tagged("base", turnedIn(own.base, metal) as Extract<Part, { shape: "lathe" }>);
         if (sides) Object.assign(base, { profile: base.profile.map((p) => ({ ...p, r: p.r * polyR })), segments: sides, phiStartDeg: 180 / sides, faceted: true });
         b.parts.push(base);
       }
@@ -1625,14 +1646,14 @@ function lampBody(ctx: ItemContext): ItemBuild {
       const a = (i / heads) * Math.PI * 2 + Math.PI / 2;
       const x = Math.cos(a) * ring;
       const y = Math.sin(a) * ring;
-      b.parts.push(rod(vec3(0, 0, armZ), vec3(x, y, armZ + hs * 0.1), Math.max(5, R * 0.025), metal));
+      b.parts.push(tagged("arm", rod(vec3(0, 0, armZ), vec3(x, y, armZ + hs * 0.1), Math.max(5, R * 0.025), metal)));
       shadeAt(x, y, armZ + hs * 0.1, rs, hs);
     }
   } else if (stack > 1) {
     // A TOTEM: `stack` shades one above the other up the stem, a gap of light between.
     const gap = Math.min(30, shadeH * 0.04);
     const each = (shadeH - gap * (stack - 1)) / stack;
-    b.parts.push(cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), metal, 8));
+    b.parts.push(tagged("base", cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), metal, 8)));
     // Round shades (globes) stay round, each a smaller ball; open ones keep their width (the
     // supplier audit of 2026-11-25: a three-ball totem was three flat discs).
     const widest = Math.max(...shadePts.map((p) => p.r));
@@ -1642,7 +1663,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
   } else shadeAt(0, 0, shadeZ, R, shadeH);
   onItsBase();
   const top = shadePts[shadePts.length - 1];
-  if (heads === 1 && !spec?.bare && top.r > 0.05) b.parts.push(sphere(R * 0.07, vec3(0, 0, h + mount), metal));
+  if (heads === 1 && !spec?.bare && top.r > 0.05) b.parts.push(tagged("finial", sphere(R * 0.07, vec3(0, 0, h + mount), metal)));
   return b;
 }
 
@@ -1753,21 +1774,21 @@ function vaseBody(ctx: ItemContext): ItemBuild {
   if (ctx.profile) {
     const outer = revolveProfileMm(ctx.profile, 1, 1).map((p): [number, number] => [p.r, p.z]);
     const inside = vesselInside(outer);
-    b.parts.push(shaped(outer));
-    if (inside.length) b.parts.push(shaped(inside));
+    b.parts.push(tagged("body.outside", shaped(outer)));
+    if (inside.length) b.parts.push(tagged("body.inside", shaped(inside)));
     return b;
   }
   // A plinth is a solid block in its own colour — a box on a square footprint, a drum on a round one
   // — never glass: a white stand is white, not clear.
   if (form === "plinth") {
     const solid = make(ctx.material ? materialRefOf(ctx.material, tone) : METAL_SHADE.test(shade) ? metalMaterial(tone) : matte(tone));
-    if (ctx.footprint.kind === "rect") solid.parts.push(box(w, d, h, at));
-    else solid.parts.push(shaped(VESSEL_PROFILES.plinth.outer));
+    if (ctx.footprint.kind === "rect") solid.parts.push(tagged("body.outside", box(w, d, h, at)));
+    else solid.parts.push(tagged("body.outside", shaped(VESSEL_PROFILES.plinth.outer)));
     return solid;
   }
   const { outer, inner } = VESSEL_PROFILES[form];
-  b.parts.push(shaped(outer), shaped(inner));
-  if (form === "urn") b.parts.push(...urnHandles(R, scaleY ?? 1, h));
+  b.parts.push(tagged("body.outside", shaped(outer)), tagged("body.inside", shaped(inner)));
+  if (form === "urn") b.parts.push(...urnHandles(R, scaleY ?? 1, h).map((q) => tagged("handles", q)));
   return b;
 }
 

@@ -35,7 +35,8 @@ import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
-import { type MaterialRef, type NodeTag, type Part, type Vec3, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, vec3 } from "./types";
+import { type PartKey, tierKey } from "@/lib/catalog/part-registry";
 import { frondSpan } from "./organic";
 import { cageParts, rod, wireOf } from "./cage";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
@@ -245,15 +246,20 @@ const CORD_R_MM = 2.5;
 /** A turned profile (bottom to top, body frame) standing at `at`. */
 const lathe = (profile: { r: number; z: number }[], at: Vec3, material?: MaterialRef, segments = 16): Part => (material ? { shape: "lathe", profile, at, segments, material } : { shape: "lathe", profile, at, segments });
 
+/** The part a bead is (lib/catalog/part-registry.ts): its tier's stones when it hangs from one, else
+ *  the piece's own crystal. */
+const stonesOf = (bd: CrystalBead): PartKey => (bd.tier !== undefined ? `${tierKey(String(bd.tier))}.stones` : "crystal");
+
 /** A bead of cut crystal where the layout hangs it (fractions of R and h): a round bead, or — the
  *  big ones, the PEARS under an arm, the balls of a spiral — a teardrop, its point up. */
 function crystalPart(b: ItemBuild, bd: CrystalBead, R: number, h: number, round = false) {
   const r = Math.max(5, bd.r * R);
   const at = vec3(bd.x * R, bd.y * R, bd.z * h);
+  const piece = stonesOf(bd);
   if (!round && bd.r >= 0.028 * 1.4) {
-    b.parts.push(sphere(r, at, CRYSTAL, 6));
-    b.parts.push({ shape: "cylinder", rTop: r * 0.12, rBottom: r * 0.9, h: r * 1.6, at: vec3(at.x, at.y, at.z + r * 0.15), segments: 6, material: CRYSTAL });
-  } else b.parts.push(sphere(r, at, CRYSTAL, 6));
+    b.parts.push(tagged(piece, sphere(r, at, CRYSTAL, 6)));
+    b.parts.push({ shape: "cylinder", rTop: r * 0.12, rBottom: r * 0.9, h: r * 1.6, at: vec3(at.x, at.y, at.z + r * 0.15), segments: 6, material: CRYSTAL, piece });
+  } else b.parts.push(tagged(piece, sphere(r, at, CRYSTAL, 6)));
 }
 
 /** Every strand's beads linked into one chain of crystal, bead to bead in hanging order: from the
@@ -265,7 +271,7 @@ function chains(b: ItemBuild, beads: readonly CrystalBead[], R: number, h: numbe
     const prev = last.get(bd.strand);
     last.set(bd.strand, bd);
     if (!prev) continue;
-    b.parts.push(rod(vec3(prev.x * R, prev.y * R, prev.z * h), vec3(bd.x * R, bd.y * R, bd.z * h), Math.max(1.5, Math.min(prev.r, bd.r) * R * 0.32), CRYSTAL, 4));
+    b.parts.push(tagged(stonesOf(bd), rod(vec3(prev.x * R, prev.y * R, prev.z * h), vec3(bd.x * R, bd.y * R, bd.z * h), Math.max(1.5, Math.min(prev.r, bd.r) * R * 0.32), CRYSTAL, 4)));
   }
 }
 
@@ -322,14 +328,21 @@ function columnProfile(r: number, z0: number, z1: number, tierZs: number[], h: n
  *    rings     — floating rings, each leaned its own way, an LED strip in it and an amber globe
  *                inside, hung by cables from the crown. */
 function chandelierBody(ctx: ItemContext): ItemBuild {
-  const b = armShadesOn(chandelierPicture(ctx), ctx);
+  // What the picture did not name is its frame: the column, the crown, the chain and the cables, a
+  // plate, the spokes, a pendant's cap, socket and cord.
+  const picture = chandelierPicture(ctx);
+  tagRest(picture.parts, "frame");
+  const b = armShadesOn(picture, ctx);
   // Its crystal in the colour or material its `crystal` piece says (amber crystal, smoked glass):
-  // every cut-glass part of the picture re-dressed.
+  // every stone of the picture re-dressed — the crystal's own and every tier's.
   const c = ctx.pieces?.crystal;
   if (!c) return b;
   const crystal = c.material ? materialRefOf(c.material, c.colour) : crystalMaterial(c.colour);
-  return { ...b, parts: b.parts.map((p) => (p.material === CRYSTAL ? { ...p, material: crystal } : p)) };
+  return { ...b, parts: b.parts.map((p) => (isStone(p.piece) ? { ...p, material: crystal } : p)) };
 }
+
+/** Is this part one of the chandelier's stones — its crystal, or a tier's? */
+const isStone = (piece: PartKey | undefined): boolean => piece === "crystal" || !!piece?.endsWith(".stones");
 
 /** A small shade on every candle (ChandelierSpec.armShades — the hard pass of 2026-11-26): over each
  *  candle sleeve the picture built, a truncated cone open top and bottom in the `shade` piece's
@@ -347,17 +360,18 @@ function armShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
         : { colour: sp?.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
   const added: Part[] = [];
   for (const p of b.parts) {
-    if (p.shape !== "cylinder" || p.material?.colour !== CANDLE_SLEEVE || p.material.kind !== "matte") continue;
+    // A candle's sleeve: the one cylinder of a candle (its flame is a sphere, its drip pan the arms').
+    if (p.shape !== "cylinder" || p.piece !== "candles") continue;
     const r = p.rTop;
     const ch = p.h;
     if (kind === "tube") {
       const R = clamp(r * 2.6, 25, 60);
       const H = clamp(ch * 1.5, 80, 220);
-      added.push(lathe([{ r: R, z: 0 }, { r: R, z: H }], vec3(p.at.x, p.at.y, p.at.z - r * 0.4), shade, 20));
+      added.push(tagged("armShades", lathe([{ r: R, z: 0 }, { r: R, z: H }], vec3(p.at.x, p.at.y, p.at.z - r * 0.4), shade, 20)));
     } else {
       const rb = clamp(r * 5, 40, 110);
       const sh = clamp(ch * 1.1, 60, 160);
-      added.push(lathe([{ r: rb, z: 0 }, { r: rb * 0.62, z: sh }], vec3(p.at.x, p.at.y, p.at.z + ch * 0.45), shade, 24));
+      added.push(tagged("armShades", lathe([{ r: rb, z: 0 }, { r: rb * 0.62, z: sh }], vec3(p.at.x, p.at.y, p.at.z + ch * 0.45), shade, 24)));
     }
   }
   return added.length ? { ...b, parts: [...b.parts, ...added] } : b;
@@ -391,7 +405,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
   const b = make(frame);
   const bulbM = emissiveMaterial(ENVELOPE.bulb);
   const light = (p: Point, z: number, r: number) => {
-    b.parts.push(sphere(r, vec3(p.x, p.y, z), bulbM, 8));
+    b.parts.push(tagged("bulb", sphere(r, vec3(p.x, p.y, z), bulbM, 8)));
     b.emitters.push({ at: vec3(p.x, p.y, z), radiusMm: r * 2, colour: ENVELOPE.bulb, strength: BULB });
   };
   /** A lamp you do not see as a bulb — an LED in a hoop, a downlight in a plate: its glow only. */
@@ -409,10 +423,11 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
   const candle = (p: Point, z: number) => {
     const cr = clamp(R * 0.02, 8, 14);
     const ch = clamp(h * 0.085, 40, 120);
-    b.parts.push(cyl(cr * 2.6, Math.max(4, cr * 0.4), vec3(p.x, p.y, z), armsM, 12));
-    b.parts.push(cyl(cr, ch, vec3(p.x, p.y, z + cr * 0.4), { colour: CANDLE_SLEEVE, kind: "matte" }, 10));
+    // The drip pan is the arm's; the sleeve and its flame-bulb the candle.
+    b.parts.push(tagged("arms", cyl(cr * 2.6, Math.max(4, cr * 0.4), vec3(p.x, p.y, z), armsM, 12)));
+    b.parts.push(tagged("candles", cyl(cr, ch, vec3(p.x, p.y, z + cr * 0.4), { colour: CANDLE_SLEEVE, kind: "matte" }, 10)));
     const fz = z + cr * 0.4 + ch + cr * 0.9;
-    b.parts.push(sphere(cr * 0.9, vec3(p.x, p.y, fz), bulbM, 8));
+    b.parts.push(tagged("candles", sphere(cr * 0.9, vec3(p.x, p.y, fz), bulbM, 8)));
     b.emitters.push({ at: vec3(p.x, p.y, fz), radiusMm: cr * 2, colour: ENVELOPE.bulb, strength: BULB });
   };
   /** Cables from the crown's rim down to points of a ring (body frame). */
@@ -443,7 +458,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const len = R * (0.6 + 0.36 * (((i * 7) % 5) / 4));
         const bearing = i * 137.508;
         const elev = ((i % 3) - 1) * 30;
-        b.parts.push({ shape: "cylinder", rTop: ARM_MM / 2, rBottom: ARM_MM / 2, h: len, at: vec3(0, 0, core), rotDeg: bearing - 90, tiltDeg: 90 - elev, segments: 6, material: armsM });
+        b.parts.push({ shape: "cylinder", rTop: ARM_MM / 2, rBottom: ARM_MM / 2, h: len, at: vec3(0, 0, core), rotDeg: bearing - 90, tiltDeg: 90 - elev, segments: 6, material: armsM, piece: "arms" });
         light(polar(len * Math.cos(rad(elev)), bearing), core + len * Math.sin(rad(elev)), R * 0.05);
       }
       b.parts.push(cyl(CHAIN_R_MM, h - core, vec3(0, 0, core), frame, 8));
@@ -524,9 +539,9 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           const pts = smoothProfile(revolveProfileMm(shape, sr * polyR, stack > 1 ? each * 0.94 : gh), sides ? 1 : 5);
           // A cage's sticks are the colour alone — a weave is a surface's (a dark bamboo trap's rods
           // came out in the basket texture's pale strand).
-          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined, weave: undefined } : fit));
+          if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined, weave: undefined } : fit).map((q) => tagged("globes", q)));
           else {
-            const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass };
+            const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass, piece: "globes" };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
             else if (L?.pleats) part.relief = { kind: "fluted", count: clamp(Math.round((2 * Math.PI * gr) / 25), 24, 90), depthMm: clamp(gr * 0.02, 2, 6) };
             b.parts.push(part);
@@ -534,14 +549,14 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           const bottom = pts[0];
           const topP = pts[pts.length - 1];
           const tube = clamp(gr * 0.012, 2, 6);
-          if (L?.trim) for (const q of [bottom, topP]) if (q.r > tube * 2) b.parts.push(torus(q.r, tube, vec3(x, y, z0 + q.z), metalMaterial(L.trim)));
+          if (L?.trim) for (const q of [bottom, topP]) if (q.r > tube * 2) b.parts.push(tagged("globes", torus(q.r, tube, vec3(x, y, z0 + q.z), metalMaterial(L.trim))));
           if (L?.fringe && bottom.r > 10 && k === 0) {
             const n = sides ?? 48;
             const ring = Array.from({ length: n + 1 }, (_, i) => {
               const a = (i / n) * Math.PI * 2 + (sides ? Math.PI / sides : 0);
               return { x: Math.sin(a) * bottom.r, y: Math.cos(a) * bottom.r };
             });
-            b.parts.push({ shape: "ribbon", path: ring, h: L.fringe.lengthMm, at: vec3(x, y, z0 + bottom.z - L.fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(L.fringe.colour ?? L.trim ?? ctx.tone), twoSided: true } });
+            b.parts.push({ shape: "ribbon", path: ring, h: L.fringe.lengthMm, at: vec3(x, y, z0 + bottom.z - L.fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(L.fringe.colour ?? L.trim ?? ctx.tone), twoSided: true }, piece: "globes" });
           }
           if (k > 0) b.emitters.push({ at: vec3(x, y, z0 + each * 0.45), radiusMm: gr * 0.6, colour: ENVELOPE.bulb, strength: BULB });
         }
@@ -551,7 +566,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           // A BARE BULB (ChandelierSpec.bare): the glass IS the bulb — no bulb inside it; its filament
           // a tall glowing loop down the middle, the light at the glass's heart.
           const fh = gh * 0.5;
-          b.parts.push(cyl(2.5, fh, vec3(x, y, zb + gh * 0.22), FILAMENT, 6));
+          b.parts.push(tagged("bulb", cyl(2.5, fh, vec3(x, y, zb + gh * 0.22), FILAMENT, 6)));
           b.parts.push(cyl(1.2, gh * 0.22, vec3(x, y, zb + gh * 0.22 + fh), fit, 4));
           b.emitters.push({ at: vec3(x, y, zb + gh * 0.45), radiusMm: gr * 0.8, colour: ENVELOPE.bulb, strength: BULB * 1.2 });
         } else {
@@ -562,8 +577,8 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           b.parts.push(cyl(Math.max(9, br * 0.45), sockH, vec3(x, y, capZ - sockH), fit, 12));
           const bulbTop = capZ - sockH;
           const bulbH = Math.max(br, Math.min(br * 2.6, (bulbTop - zb) * 0.9));
-          b.parts.push(lathe(EDISON.map((q) => ({ r: q.r * br, z: q.z * bulbH })), vec3(x, y, bulbTop - bulbH), BULB_GLASS, 16));
-          b.parts.push(cyl(2.5, bulbH * 0.45, vec3(x, y, bulbTop - bulbH * 0.72), FILAMENT, 6));
+          b.parts.push(tagged("bulb", lathe(EDISON.map((q) => ({ r: q.r * br, z: q.z * bulbH })), vec3(x, y, bulbTop - bulbH), BULB_GLASS, 16)));
+          b.parts.push(tagged("bulb", cyl(2.5, bulbH * 0.45, vec3(x, y, bulbTop - bulbH * 0.72), FILAMENT, 6)));
           b.emitters.push({ at: vec3(x, y, bulbTop - bulbH * 0.5), radiusMm: br * 1.5, colour: ENVELOPE.bulb, strength: BULB });
         }
         // A short rod over the cap, as the photographs' pendants have, then the cord.
@@ -591,8 +606,8 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         strandsAt.forEach((p, i) => {
           // a little longer and shorter by turns, as hand-hung strands are
           const foot = footZ + (i % 3) * h * 0.025;
-          b.parts.push(cyl(strandR, Math.max(1, topZ - foot), vec3(p.x, p.y, foot), CRYSTAL, 6));
-          b.parts.push(sphere(strandR * 1.6, vec3(p.x, p.y, foot), CRYSTAL, 6));
+          b.parts.push(tagged("crystal", cyl(strandR, Math.max(1, topZ - foot), vec3(p.x, p.y, foot), CRYSTAL, 6)));
+          b.parts.push(tagged("crystal", sphere(strandR * 1.6, vec3(p.x, p.y, foot), CRYSTAL, 6)));
         });
         const m = Math.max(1, Math.min(6, Math.round(Math.max(hw, hd) / 300)));
         for (let i = 0; i < m; i++) {
@@ -622,7 +637,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         b.parts.push(cyl(3, Math.max(1, drop - r), vec3(p.x, p.y, barZ - drop + r), frame, 6));
         if (built.crystals !== "none" && i < m - 1) {
           const q = at(-span / 2 + ((i + 0.5) * span) / (m - 1));
-          b.parts.push(sphere(Math.max(6, R * 0.028), vec3(q.x, q.y, barZ - D * 0.1), CRYSTAL, 6), sphere(Math.max(6, R * 0.04), vec3(q.x, q.y, barZ - D * 0.2), CRYSTAL, 6));
+          b.parts.push(tagged("crystal", sphere(Math.max(6, R * 0.028), vec3(q.x, q.y, barZ - D * 0.1), CRYSTAL, 6)), tagged("crystal", sphere(Math.max(6, R * 0.04), vec3(q.x, q.y, barZ - D * 0.2), CRYSTAL, 6)));
         }
       }
       for (const s of [-1, 1]) {
@@ -641,7 +656,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       const leaf = foliageMaterial(LEAF);
       for (let i = 0; i < 18; i++) {
         const p = polar(R * (i % 2 ? 0.86 : 0.74), i * 20);
-        b.parts.push({ shape: "blob", r: Math.max(20, R * 0.09), at: vec3(p.x, p.y, z), seed: i + 1, squash: 0.55, material: leaf });
+        b.parts.push({ shape: "blob", r: Math.max(20, R * 0.09), at: vec3(p.x, p.y, z), seed: i + 1, squash: 0.55, material: leaf, piece: "flowers" });
       }
       const petal: MaterialRef = { colour: FLORAL_BLOOM, kind: "petal" };
       for (let k = 0; k < 5; k++) {
@@ -649,7 +664,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const c = polar(ringR, a);
         for (let j = 0; j < 5; j++) {
           const o = polar(R * 0.08 * (j ? 1 : 0), j * 72 + k * 13);
-          b.parts.push({ shape: "bloom", form: j % 2 ? "rose" : "peony", r: Math.max(12, R * 0.065), at: vec3(c.x + o.x, c.y + o.y, z + R * (0.04 + (j % 2) * 0.03)), seed: k * 5 + j + 1, material: petal });
+          b.parts.push({ shape: "bloom", form: j % 2 ? "rose" : "peony", r: Math.max(12, R * 0.065), at: vec3(c.x + o.x, c.y + o.y, z + R * (0.04 + (j % 2) * 0.03)), seed: k * 5 + j + 1, material: petal, piece: "flowers" });
         }
         light(polar(ringR, a + 36), z + R * 0.05, Math.max(8, Math.min(LAMP_MAX_R_MM, R * 0.04)));
       }
@@ -681,23 +696,25 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           const a = (i / m) * Math.PI * 2 + (sides ? Math.PI / sides : 0);
           return { x: Math.sin(a) * r, y: Math.cos(a) * r };
         });
-        b.parts.push({ shape: "ribbon", path: ring, h: fringe.lengthMm, at: vec3(0, 0, z - fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(fringe.colour ?? sp?.colour ?? ctx.tone), twoSided: true } });
+        b.parts.push({ shape: "ribbon", path: ring, h: fringe.lengthMm, at: vec3(0, 0, z - fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(fringe.colour ?? sp?.colour ?? ctx.tone), twoSided: true }, piece: "drum" });
       };
-      for (const t of tiers) {
+      for (let k = 0; k < tiers.length; k++) {
+        const t = tiers[k];
         const r = R * t.r;
         const z = h * t.z;
         const hh = h * (t.h ?? 0.2);
         if (sides) {
           const pr = r / Math.cos(Math.PI / sides);
-          b.parts.push({ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: pr, z: 0 }, { r: pr, z: hh }, { r: 0, z: hh }], at: vec3(0, 0, z), segments: sides, phiStartDeg: 180 / sides, faceted: true, material: cloth });
+          b.parts.push({ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: pr, z: 0 }, { r: pr, z: hh }, { r: 0, z: hh }], at: vec3(0, 0, z), segments: sides, phiStartDeg: 180 / sides, faceted: true, material: cloth, piece: "drum" });
           for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3));
           fringeAt(pr, z);
           continue;
         }
         fringeAt(r, z);
-        b.parts.push(cyl(r, hh, vec3(0, 0, z), cloth, 40));
+        b.parts.push(tagged("drum", cyl(r, hh, vec3(0, 0, z), cloth, 40)));
         const tube = Math.max(4, R * 0.012);
-        b.parts.push(torus(r, tube, vec3(0, 0, z), rim), torus(r, tube, vec3(0, 0, z + hh), rim));
+        // The drum's two rims are its tier's ring.
+        b.parts.push(tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z), rim)), tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z + hh), rim)));
         const lr = Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3);
         for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, lr);
       }
@@ -716,11 +733,12 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // canopy, the chain.
       const rodR = Math.max(6, R * 0.03);
       const tube = clamp(R * 0.016, 5, 16);
-      for (const t of tiers) {
+      for (let k = 0; k < tiers.length; k++) {
+        const t = tiers[k];
         const r = R * t.r;
         const z = h * t.z;
         const hh = h * (t.h ?? 0.2);
-        b.parts.push(torus(r, tube, vec3(0, 0, z + hh), frame));
+        b.parts.push(tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z + hh), frame)));
         spokes(r, z + hh + tube, rodR, 4);
         const lr = lampR(Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3));
         for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, lr);
@@ -730,8 +748,8 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         // 2026-11-26) — at most ROD_MAX_R_MM across.
         const w = Math.min(ROD_MAX_R_MM, Math.max(5, bd.r * R * 0.9));
         const len = Math.max(1, (bd.h ?? 0) * h);
-        b.parts.push({ shape: "cylinder", rTop: w, rBottom: w, h: len, at: vec3(bd.x * R, bd.y * R, bd.z * h), segments: 6, material: CRYSTAL });
-        b.parts.push(sphere(w * 1.35, vec3(bd.x * R, bd.y * R, bd.z * h), CRYSTAL, 6));
+        b.parts.push({ shape: "cylinder", rTop: w, rBottom: w, h: len, at: vec3(bd.x * R, bd.y * R, bd.z * h), segments: 6, material: CRYSTAL, piece: stonesOf(bd) });
+        b.parts.push(tagged(stonesOf(bd), sphere(w * 1.35, vec3(bd.x * R, bd.y * R, bd.z * h), CRYSTAL, 6)));
       }
       const lowest = tiers[0];
       if (tiers.length > 1) {
@@ -739,7 +757,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const from = h * lowest.z;
         const tip = Math.max(h * 0.03, from - h * 0.12);
         b.parts.push(cyl(rodR, h * 0.97 - from, vec3(0, 0, from), frame, 8));
-        for (let z = from - h * 0.03; z > tip; z -= Math.max(20, h * 0.03)) b.parts.push(sphere(Math.max(6, R * 0.03), vec3(0, 0, z), CRYSTAL, 6));
+        for (let z = from - h * 0.03; z > tip; z -= Math.max(20, h * 0.03)) b.parts.push(tagged("crystal", sphere(Math.max(6, R * 0.03), vec3(0, 0, z), CRYSTAL, 6)));
         crystalPart(b, { x: 0, y: 0, z: tip / h, r: 0.06 }, R, h);
       } else {
         const top = h * (lowest.z + (lowest.h ?? 0));
@@ -757,8 +775,8 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       const rodR = Math.max(5, R * 0.025);
       const crownR = empireCrownR(tiers);
       b.parts.push(torus(R * crownR, Math.max(5, R * 0.015), vec3(0, 0, h * EMPIRE.crownZ), frame));
-      tiers.forEach((t) => {
-        b.parts.push(torus(R * t.r, Math.max(6, R * 0.02), vec3(0, 0, h * t.z), frame));
+      tiers.forEach((t, k) => {
+        b.parts.push(tagged(tierKey(String(k)), torus(R * t.r, Math.max(6, R * 0.02), vec3(0, 0, h * t.z), frame)));
         spokes(R * t.r, h * t.z, rodR, 4);
       });
       b.parts.push(torus(R * EMPIRE.bottomR, Math.max(4, R * 0.012), vec3(0, 0, h * EMPIRE.bottomZ), frame));
@@ -772,7 +790,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       });
       beads();
       const finial = Math.max(10, R * 0.06);
-      b.parts.push(sphere(finial, vec3(0, 0, finial), CRYSTAL, 10));
+      b.parts.push(tagged("crystal", sphere(finial, vec3(0, 0, finial), CRYSTAL, 10)));
       b.parts.push(cyl(rodR, Math.max(1, h * EMPIRE.crownZ - finial * 2), vec3(0, 0, finial * 2), frame, 8));
       b.parts.push(...chainParts(h, ctx.chainMm, R * 0.2, frame));
       return b;
@@ -784,12 +802,13 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       b.parts.push(cyl(R * 0.98, h * (1 - SPIRAL.plateZ), vec3(0, 0, h * SPIRAL.plateZ), frame, 40));
       for (const a of plate.angles) {
         const p = polar(R * plate.r, a);
-        b.parts.push(cyl(R * 0.045, 4, vec3(p.x, p.y, h * SPIRAL.plateZ - 4), bulbM, 10));
+        b.parts.push(tagged("bulb", cyl(R * 0.045, 4, vec3(p.x, p.y, h * SPIRAL.plateZ - 4), bulbM, 10)));
         glowAt(p, h * SPIRAL.plateZ - 10, R * 0.05);
       }
       const all = crystalBeads(built, tiers);
       const ends = all.filter((bd) => bd.r > 0.03);
-      for (const e of ends) b.parts.push(cyl(1.2, Math.max(1, h * SPIRAL.plateZ - e.z * h), vec3(e.x * R, e.y * R, e.z * h), { colour: "#e9eef3", kind: "glass", opacity: 0.5 }, 3));
+      // A strand's thread hangs its beads as a cable hangs a hoop: the frame's.
+      for (const e of ends) b.parts.push(tagged("frame", cyl(1.2, Math.max(1, h * SPIRAL.plateZ - e.z * h), vec3(e.x * R, e.y * R, e.z * h), { colour: "#e9eef3", kind: "glass", opacity: 0.5 }, 3)));
       for (const bd of all) crystalPart(b, bd, R, h, true);
       b.parts.push(...chainParts(h, ctx.chainMm, R * 0.2, frame));
       return b;
@@ -804,8 +823,8 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       tiers.forEach((t, k) => {
         const at = vec3(0, 0, h * t.z);
         const lean = { rotDeg: t.turnDeg ?? 0, tiltDeg: t.tiltDeg ?? 0 };
-        b.parts.push({ shape: "torus", r: R * t.r, tube, at, segments: 64, ...lean, material: frame });
-        b.parts.push({ shape: "torus", r: R * t.r - tube * 1.1, tube: tube * 0.45, at, segments: 64, ...lean, material: led });
+        b.parts.push({ shape: "torus", r: R * t.r, tube, at, segments: 64, ...lean, material: frame, piece: tierKey(String(k)) });
+        b.parts.push({ shape: "torus", r: R * t.r - tube * 1.1, tube: tube * 0.45, at, segments: 64, ...lean, material: led, piece: "bulb" });
         const tops = [90, 270].map((a) => ringPoint(t, (t.turnDeg ?? 0) + a, aspect));
         cables(tops.map((q) => vec3(q.x * R, q.y * R, q.z * h + tube)), crownR);
         for (const a of [0, 120, 240]) {
@@ -816,7 +835,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const gr = g.r * R;
         const gc = vec3(g.x * R, g.y * R, g.z * h);
         // A lit globe: amber light through its glass — it is the piece's lamp, seen by day too.
-        b.parts.push(sphere(gr, gc, { colour: GLOBE, kind: "emissive" }, 16));
+        b.parts.push(tagged("bulb", sphere(gr, gc, { colour: GLOBE, kind: "emissive" }, 16)));
         b.emitters.push({ at: gc, radiusMm: gr * 2, colour: ENVELOPE.bulb, strength: BULB });
         b.parts.push(cyl(CABLE_R_MM * 0.5, Math.max(1, h * 0.97 - (gc.z + gr)), vec3(gc.x, gc.y, gc.z + gr), frame, 4));
       });
@@ -829,14 +848,14 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // plan puts its lamps; crystal if asked; cables from the crown down to every hoop.
       const tube = clamp(R * 0.025, 6, 22);
       const led = emissiveMaterial(ENVELOPE.bulb);
-      for (const t of tiers) {
+      tiers.forEach((t, k) => {
         const ringR = R * t.r;
         const z = h * t.z;
-        b.parts.push(torus(ringR, tube, vec3(0, 0, z), frame));
-        b.parts.push(torus(ringR - tube * 1.1, tube * 0.45, vec3(0, 0, z), led));
+        b.parts.push(tagged(tierKey(String(k)), torus(ringR, tube, vec3(0, 0, z), frame)));
+        b.parts.push(tagged("bulb", torus(ringR - tube * 1.1, tube * 0.45, vec3(0, 0, z), led)));
         for (const a of t.angles) glowAt(polar(ringR, a), z + tube, tube * 2);
         cables([-60, 60, 180].map((a) => polar(ringR, a)).map((p) => vec3(p.x, p.y, z + tube * 2)), R * 0.12);
-      }
+      });
       beads();
       b.parts.push(cyl(R * 0.12, h * 0.03, vec3(0, 0, h * 0.97), frame));
       b.parts.push(...chainParts(h, ctx.chainMm, R * 0.2, frame));
@@ -855,7 +874,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       const finial = clamp(R * 0.05, 10, 40);
       b.parts.push(lathe(columnProfile(hubR, finial * 1.6, topZ, tierZs, h), vec3(0, 0, 0), frame));
       crystalPart(b, { x: 0, y: 0, z: finial / h, r: finial / R }, R, h);
-      for (const t of tiers) {
+      tiers.forEach((t, k) => {
         const ringR = R * t.r;
         const z = h * t.z;
         for (const a of t.angles) {
@@ -863,14 +882,14 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           const at = (r: number, zz: number) => vec3(d.x * r, d.y * r, zz);
           if (arms) {
             const path = [at(hubR * 1.6, z - h * 0.02), at(ringR * 0.5, z - h * 0.075), at(ringR * 0.88, z - h * 0.06), at(ringR, z - h * 0.012)];
-            for (let i = 1; i < path.length; i++) b.parts.push(rod(path[i - 1], path[i], armR, armsM));
+            for (let i = 1; i < path.length; i++) b.parts.push(tagged("arms", rod(path[i - 1], path[i], armR, armsM)));
           } else {
-            b.parts.push(rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, armsM));
+            b.parts.push(tagged("arms", rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, armsM)));
           }
           candle(polar(ringR, a), z - h * 0.012);
         }
-        if (!arms) b.parts.push(torus(ringR * 1.05, clamp(R * 0.008, 3, 8), vec3(0, 0, z - h * 0.02), frame));
-      }
+        if (!arms) b.parts.push(tagged(tierKey(String(k)), torus(ringR * 1.05, clamp(R * 0.008, 3, 8), vec3(0, 0, z - h * 0.02), frame)));
+      });
       if (arms && built.crystals !== "none") {
         // The garland round the lowest dip: a necklace of beads at 0.48 R — unless the row says the
         // piece carries no crystal at all (the hard pass of 2026-11-26: an all-gold iron piece).
@@ -878,7 +897,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const n = Math.max(16, Math.round((Math.PI * 2 * R * 0.48) / Math.max(20, R * 0.06)));
         for (let i = 0; i < n; i++) {
           const p = polar(R * 0.48, (i * 360) / n);
-          b.parts.push(sphere(Math.max(5, R * 0.016), vec3(p.x, p.y, Math.max(0, z)), CRYSTAL, 6));
+          b.parts.push(tagged("crystal", sphere(Math.max(5, R * 0.016), vec3(p.x, p.y, Math.max(0, z)), CRYSTAL, 6)));
         }
       }
       beads();
