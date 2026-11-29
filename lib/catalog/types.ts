@@ -424,6 +424,13 @@ export interface ShapePart {
   /** What this shape is MADE of (lib/catalog/material.ts) — over the shade's and the item's. Absent =
    *  theirs. A `Material` word; typed as string here so this file needs no import. */
   material?: string;
+  /** This shape's FINISH in the room (lib/catalog/finish.ts, the item editor round — DECIDE 26):
+   *  colour, material, shine, pattern, relief. Travels with the shape (shapes have no stable key).
+   *  In 3D its fields win over `material`/`style`/`texture`; the plan reads only those. Typed loosely
+   *  here; read through cleanFinish. */
+  finish?: Record<string, unknown>;
+  /** …per SHADE (variant id → its finish), over `finish`. */
+  shadeFinishes?: Record<string, Record<string, unknown>>;
 }
 
 // Map appearance (studio 2D plan). Footprint is always drawn at true scale; `content`
@@ -497,6 +504,18 @@ export interface MapAppearance {
   glass?: Record<string, unknown>;
   /** …per SHADE (variant id → its pieces), over `pieces`: the black chair's cushion is black. */
   shadePieces?: Record<string, Record<string, unknown>>;
+  /** Every PART's finish — colour, material, shine, pattern, relief, open — keyed by its part path
+   *  (lib/catalog/part-registry.ts: `item` the whole item, `seat`, `shade.inside`, `tier:<id>`).
+   *  Resolved up the part tree, the shade before the row at every level (lib/catalog/finish.ts
+   *  resolveFinish), with `pieces`/`chair`/`glass`/`lamp`/`material` read under it. Absent = the
+   *  picture it always was. Typed loosely here; read through cleanFinish. */
+  finishes?: Record<string, Record<string, unknown>>;
+  /** …per SHADE (variant id → part path → finish), over `finishes`. */
+  shadeFinishes?: Record<string, Record<string, Record<string, unknown>>>;
+  /** The BASE shape's own finish — ShapePart.finish for the first shape (lib/catalog/shape-list.ts). */
+  baseFinish?: Record<string, unknown>;
+  /** …per SHADE — ShapePart.shadeFinishes for the first shape. */
+  baseShadeFinishes?: Record<string, Record<string, unknown>>;
   /** A chair's cushion, back, seat height, skirt and fabric (lib/catalog/chair.ts ChairDesign).
    *  Absent = the chair its style always drew. Typed loosely here; read through chairDesignOf. */
   chair?: Record<string, unknown>;

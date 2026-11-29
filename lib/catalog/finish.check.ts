@@ -1,0 +1,123 @@
+// npm run check:finish — the self-check of ./finish.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import type { MapAppearance } from "./types";
+import { cleanFinish, finishesFor, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, withFinish, withShadeFinish, type Pattern } from "./finish";
+import { materialOf } from "./material";
+
+const assert = (ok: boolean, what: string) => {
+  if (!ok) throw new Error("FAIL: " + what);
+  console.log(`  ok   ${what}`);
+};
+type Stripes = Extract<Pattern, { kind: "stripes" }>;
+
+// — The brief's cases (Review Focus 1–3 and 5) —
+const a = { finishes: { frame: { colour: "#C9A24A", material: "metal" } }, shadeFinishes: { black: { seat: { colour: "#111111" } } } } as unknown as MapAppearance;
+assert(resolveFinish(a, "chair", "legs").colour === "#c9a24a", "legs inherit the frame");
+assert(resolveFinish(a, "chair", "back", "black").colour === "#111111", "the back inherits the shade's seat");
+assert(resolveFinish(a, "chair", "seat", "gone").colour === undefined, "an unknown shade id is ignored");
+// precedence: a shape-level row value beats a root-level shade value (today's shape > shade rule)
+assert(resolveFinish({ finishes: { seat: { material: "velvet" } }, shadeMaterials: { v: "metal" } } as unknown as MapAppearance, "chair", "seat", "v").material === "velvet", "part row beats root shade");
+// clamps
+const s = cleanFinish({ pattern: { kind: "stripes", colours: ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777"], widthsMm: [1, -4, 9999], direction: "along" } })!;
+assert(s.pattern!.kind === "stripes" && (s.pattern as Stripes).colours.length === 6 && (s.pattern as Stripes).widthsMm.every((w: number) => w >= 2 && w <= 500), "6 colours at most, widths 2–500");
+assert(cleanFinish({ pattern: { kind: "image", url: "", tileMm: 300, rotationDeg: 0 } }) === undefined, "an image with no url is nothing");
+// legacy + new together: the new wins field by field
+const both = { pieces: { seat: { colour: "#aaaaaa", material: "velvet" } }, finishes: { seat: { colour: "#bbbbbb" } } } as unknown as MapAppearance;
+const r = resolveFinish(both, "chair", "seat");
+assert(r.colour === "#bbbbbb" && r.material === "velvet", "new over old, old fills the rest");
+assert(resolveFinish({ chair: { pattern: "stripes", patternColour: "#E8B23A" } } as unknown as MapAppearance, "chair", "back").pattern?.kind === "stripes", "the chair's old pattern reaches the back");
+assert(Object.keys(finishesFor(undefined, "chair")).length === 0, "nothing set = nothing resolved");
+const moved = remapShadeKeys({ shadeFinishes: { old: { seat: { colour: "#111111" } }, lost: {} } } as unknown as MapAppearance, { old: "new" });
+assert(!!moved.shadeFinishes!.new && !("old" in moved.shadeFinishes!) && !("lost" in moved.shadeFinishes!), "shade keys remapped, unknown ones dropped");
+
+// — Resolution: field by field, a pattern whole, the shade before the row at every level —
+const stripes = { kind: "stripes", colours: ["#ffffff", "#1a2b3c"], widthsMm: [30, 30], direction: "around" };
+const layered = {
+  finishes: { item: { material: "wood", shine: "satin" }, seat: { pattern: stripes, colour: "#eeeeee" } },
+  shadeFinishes: { navy: { seat: { pattern: { kind: "boucle" } }, item: { colour: "#000080" } } },
+} as unknown as MapAppearance;
+const navySeat = resolveFinish(layered, "chair", "seat", "navy");
+assert(navySeat.pattern?.kind === "boucle" && navySeat.colour === "#eeeeee", "a shade's pattern is its own whole; the row's seat colour beats the shade's root colour");
+assert(navySeat.material === "wood" && navySeat.shine === "satin", "material and shine come down from the root");
+const rowSeat = resolveFinish(layered, "chair", "seat");
+assert(rowSeat.pattern?.kind === "stripes" && (rowSeat.pattern as Stripes).direction === "around", "no shade: the row's stripes");
+assert(resolveFinish(layered, "chair", "cushion", "navy").colour === "#000080", "a part with nothing of its own takes the shade's root");
+assert(resolveFinish(layered, "chair", "item", "navy").pattern === undefined, "a pattern never climbs DOWN the tree to the root");
+
+// — Legacy reads —
+const legacy = {
+  material: "ceramic",
+  shadeMaterials: { gold: "metal" },
+  pieces: { seat: { colour: "#AAAAAA" }, cushion: { colour: "#ffffff", material: "velvet" }, shade: { open: true, material: "rattan" } },
+  shadePieces: { gold: { seat: { colour: "#C9A24A" } } },
+} as unknown as MapAppearance;
+assert(resolveFinish(legacy, "chair", "seat", "gold").colour === "#c9a24a", "a shade's old piece beats the row's old piece");
+assert(resolveFinish(legacy, "chair", "back").colour === "#aaaaaa", "the old seat piece colours the back (it inherits the seat)");
+assert(resolveFinish(legacy, "chair", "seat", "gold").material === "metal" && resolveFinish(legacy, "chair", "seat").material === "ceramic", "shadeMaterials → the shade's item.material; material → the row's");
+assert(resolveFinish(legacy, "chandelier", "globes", undefined, "pendants").open === true, "an open shade reaches the globes under it");
+assert(resolveFinish(legacy, "lamp", "shade.inside").material === "rattan", "a slot inherits its part");
+for (const v of [undefined, "gold", "white"]) assert(resolveFinish(legacy, "chair", "item", v).material === materialOf(legacy, v), `the root's material is materialOf's (${v ?? "no shade"})`);
+
+const chairOf = (chair: Record<string, unknown>, pieces?: Record<string, unknown>) => ({ chair, ...(pieces ? { pieces } : {}) }) as unknown as MapAppearance;
+const oldStripes = resolveFinish(chairOf({ pattern: "stripes", patternColour: "#E8B23A" }), "chair", "seat").pattern as Stripes;
+assert(oldStripes.colours[0] === PATTERN_TONE && oldStripes.colours[1] === "#e8b23a" && oldStripes.widthsMm.join() === "45,45" && oldStripes.direction === "along", "old stripes: the part's tone, then the pattern colour, 45 mm each, along");
+const darkStripes = resolveFinish(chairOf({ pattern: "stripes" }, { seat: { colour: "#336699" } }), "chair", "back").pattern as Stripes;
+assert(darkStripes.colours[0] === "#336699" && darkStripes.colours[1] === PATTERN_DARKER, "a seat with a colour of its own puts it first; no pattern colour = a darker cut");
+const chevron = resolveFinish(chairOf({ pattern: "chevron" }), "chair", "seat").pattern;
+assert(chevron?.kind === "chevron" && chevron.sizeMm === 60 && chevron.colours[1] === PATTERN_DARKER, "old chevron: 60 mm, a darker cut");
+const cane = resolveFinish(chairOf({ pattern: "cane", patternColour: "#3B2A1A" }), "chair", "seat").pattern;
+assert(cane?.kind === "cane" && cane.colour === "#3b2a1a", "old cane keeps its colour");
+assert(resolveFinish(chairOf({ pattern: "boucle" }), "chair", "seat").pattern?.kind === "boucle", "old bouclé");
+assert(resolveFinish(chairOf({ pattern: "stripes" }), "lamp", "seat").pattern === undefined, "the chair's pattern is a chair's");
+assert(resolveFinish({ chair: { pattern: "stripes" }, finishes: { seat: { pattern: { kind: "cane" } } } } as unknown as MapAppearance, "chair", "seat").pattern?.kind === "cane", "a new pattern beats the old one whole");
+
+const glassy = { glass: { relief: "ribbed", rimBand: "#C9A24A" } } as unknown as MapAppearance;
+assert(resolveFinish(glassy, "vase", "body.outside").relief?.relief === "ribbed" && resolveFinish(glassy, "vase", "item").relief?.rimBand === "#c9a24a", "the row's glass is the root's relief, reaching every part");
+const lamp = { lamp: { trim: "#C9A24A", fringe: { lengthMm: 80, colour: "#7A3B4A" } } } as unknown as MapAppearance;
+assert(resolveFinish(lamp, "lamp", "trim").colour === "#c9a24a" && resolveFinish(lamp, "lamp", "fringe").colour === "#7a3b4a", "a lamp's trim and fringe colours");
+assert(resolveFinish(lamp, "lamp", "shade").colour === undefined, "…and nothing else of the lamp");
+
+// — finishesFor —
+const lampMetal = finishesFor({ material: "metal" } as unknown as MapAppearance, "lamp");
+assert(lampMetal.item?.material === "metal" && lampMetal["shade.inside"]?.material === "metal" && lampMetal.arm?.material === "metal", "the root's material reaches every registered part and slot");
+const tiered = finishesFor({ finishes: { "tier:0.stones": { colour: "#ff0000" } } } as unknown as MapAppearance, "chandelier", undefined, "arms");
+assert(tiered["tier:0.stones"]?.colour === "#ff0000" && !tiered.crystal, "a stored tier key is listed; it gives nothing to its parent");
+assert(Object.keys(finishesFor({ shape: "circle", content: "none" } as MapAppearance, "chair")).length === 0, "an appearance with nothing set resolves nothing");
+
+// — Cleaning —
+assert(cleanFinish(undefined) === undefined && cleanFinish({}) === undefined && cleanFinish({ colour: "red", material: "unobtainium", shine: "wet", open: 1 }) === undefined, "nothing valid = nothing");
+const c = cleanFinish({ colour: "#ABCDEF", shine: "gloss", open: true, relief: { relief: "smooth", lustre: true } })!;
+assert(c.colour === "#abcdef" && c.shine === "gloss" && c.open === true && c.relief?.lustre === true && !c.relief.relief, "colour lowercased, relief cleaned as a GlassSpec");
+assert(cleanFinish({ material: "linen" })?.material === "linen" && cleanFinish({ material: "leather" })?.material === "leather" && cleanFinish({ material: "paper" })?.material === "paper", "the three new materials");
+assert(cleanFinish({ pattern: { kind: "stripes", colours: ["#111111"], widthsMm: [10] } }) === undefined, "a stripe needs two colours");
+const angled = cleanFinish({ pattern: { kind: "stripes", colours: ["#111111", PATTERN_TONE, "nope", PATTERN_DARKER], widthsMm: [20], direction: -30 } })!.pattern as Stripes;
+assert(angled.colours.join() === `#111111,${PATTERN_TONE},${PATTERN_DARKER}` && angled.widthsMm.join() === "20,20,20" && angled.direction === 330, "a sentinel colour survives, a bad one is dropped, widths fill to the colours, an angle is 0–360");
+assert(cleanFinish({ pattern: { kind: "checks", colours: ["#111111"], sizeMm: 40 } }) === undefined, "checks need two colours");
+const dots = cleanFinish({ pattern: { kind: "dots", colours: ["#FFFFFF", "#000000"], dotMm: 0, gapMm: 99999 } })!.pattern;
+assert(dots?.kind === "dots" && dots.dotMm === 2 && dots.gapMm <= 500 && dots.colours[0] === "#ffffff", "dots clamped");
+const img = cleanFinish({ pattern: { kind: "image", url: " /api/files/x.png ", tileMm: 1, rotationDeg: 450 } })!.pattern;
+assert(img?.kind === "image" && img.url === "/api/files/x.png" && img.tileMm === 20 && img.rotationDeg === 90, "an image's tile and turn clamped");
+assert(cleanFinish({ pattern: { kind: "plaid" } }) === undefined, "an unknown pattern is nothing");
+
+// — Patches —
+assert((withFinish(undefined, "seat", { colour: "#ABCDEF" })?.seat as { colour?: string } | undefined)?.colour === "#abcdef", "a finish set, cleaned");
+assert(withFinish({ seat: { colour: "#111111" } }, "seat", null) === undefined && withFinish({ seat: { colour: "#111111" } }, "seat", {}) === undefined, "cleared, or set to nothing, = gone; empty = undefined");
+assert(withFinish({ seat: { colour: "#111111" } }, "frame", { colour: "#222222" })?.seat !== undefined, "another part's finish is kept");
+const sh = withShadeFinish(undefined, "v1", "seat", { material: "leather" });
+assert((sh?.v1?.seat as { material: string }).material === "leather" && withShadeFinish(sh, "v1", "seat", null) === undefined, "a shade's finish set and cleared");
+
+// — Remapping a copy's shade ids —
+const copyMe = {
+  shape: "circle",
+  content: "none",
+  shadeMaterials: { a: "metal", z: "wood" },
+  shadePieces: { a: { seat: { colour: "#111111" } } },
+  baseShadeFinishes: { a: { colour: "#222222" } },
+  parts: [{ id: "p", shape: "rect", x: 0, y: 0, rotation: 0, shadeFinishes: { a: { colour: "#333333" }, z: {} } }],
+} as unknown as MapAppearance;
+const copied = remapShadeKeys(copyMe, { a: "A" });
+assert(copied.shadeMaterials?.A === "metal" && !copied.shadeMaterials?.z && !!copied.shadePieces?.A && !!copied.baseShadeFinishes?.A, "every shade-keyed map follows the copy");
+assert(!!copied.parts?.[0].shadeFinishes?.A && !copied.parts?.[0].shadeFinishes?.z && copied.parts?.[0].id === "p", "…a shape's too");
+assert(!("shadeMaterials" in remapShadeKeys({ shape: "circle", content: "none", shadeMaterials: { z: "wood" } } as MapAppearance, {})), "a map left empty is gone");
+assert(copyMe.shadeMaterials?.a === "metal", "the source is untouched");
+
+console.log("check:finish ok");
