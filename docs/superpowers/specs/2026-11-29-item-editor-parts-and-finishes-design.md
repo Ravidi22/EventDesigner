@@ -444,6 +444,14 @@ Where the design is genuinely open, a board shows two variants side by side: the
 (compact rows vs rows with a finish line), and the finish panel (FoldRow groups vs one finish card).
 Ravid comments on the boards; the plan follows the board he picks.
 
+**Drawn 2026-11-29:** the canvas "עורך הפריט", https://claude.ai/artifact/WT95T8ZEWVdqea11qqBc5c (all
+nine boards, on Eve). **Ravid's picks:** the finish panel is **ב** — a sample swatch on top, every
+finish question open under it — "but it is different from the others", so (DECIDE 30) it is NOT a
+free-standing card: it is the "גימור" `FoldRow` like every other group (its folded summary is the
+swatch + words, "פשתן · מט · דמשק"), and opened it shows ב's layout. The tree rows are my call
+(DECIDE 31): two lines (name + its finish or numbers) under a LIST — a chandelier's tiers, where the
+numbers are what tells them apart — and one compact line everywhere else.
+
 ---
 
 ## 8. Build order
@@ -529,3 +537,6 @@ photos (the supplier audit's harness).
 28. A free strand is its sequence's length (cut above the tier below, except the lowest); a strand
     whose ends the frame fixes repeats its run to fill the span; the frame never moves.
 29. Copying a row (marketplace, "start from") remaps every shade-keyed map to the new variant ids.
+30. The finish panel is board ב (sample swatch on top, the questions under it) inside the ordinary
+    "גימור" FoldRow — consistent with every other group (Ravid's pick, with his consistency note).
+31. Tree rows: two lines under a list (tiers), one compact line elsewhere.
