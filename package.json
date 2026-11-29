@@ -117,6 +117,7 @@
     "check:csv": "tsx lib/catalog/csv.check.ts",
     "check:grid-columns": "tsx lib/ui/grid-columns.check.ts",
     "check:section-items": "tsx lib/ui/section-items.check.ts",
+    "check:ui-storage": "tsx lib/ui/storage.check.ts",
     "check:flowers": "tsx lib/catalog/flowers.check.ts",
     "check:vessel": "tsx lib/catalog/vessel.check.ts",
     "check:variant-refs": "tsx lib/catalog/variant-refs.check.ts",
