@@ -9,8 +9,8 @@
 // first and then turned −90° about x — a proper rotation, so winding and outward normals survive
 // (a bare axis swap would flip every face inside out).
 //
-// UVs are in METRES on every geometry — a box's and a cylinder's 0–1 faces are rescaled by their
-// real size; an extrude's and a plane's are three's own world units, which are metres here — so a
+// UVs are in METRES on every geometry — a box's, cylinder's, sphere's and lathe's 0–1 faces are
+// rescaled by their real size (a cylinder's and a lathe's v is the slant length up the side); an extrude's and a plane's are three's own world units, which are metres here — so a
 // material's texture repeat is one number per material (1 / its repeat size) and the same wood
 // material serves every table in the room. The one exception is a stretched image, whose group's
 // UVs are normalised to 0–1 over its footprint, because "one copy over the whole shape" is a
@@ -174,14 +174,21 @@ function cylinderGeometry(rTop: number, rBottom: number, h: number, segments: nu
   const g = new CylinderGeometry(RT, RB, H, segments, 1, false);
   const torso = 2 * (segments + 1);
   const around = Math.PI * (RT + RB);
+  const slant = Math.hypot(RB - RT, H); // metres up the SIDE, so a cone's pattern is not stretched
   const rMax = Math.max(RT, RB);
-  scaleUv(g, (i, u, v) => (i < torso ? [u * around, v * H] : [(u - 0.5) * 2 * rMax, (v - 0.5) * 2 * rMax]));
+  scaleUv(g, (i, u, v) => (i < torso ? [u * around, v * slant] : [(u - 0.5) * 2 * rMax, (v - 0.5) * 2 * rMax]));
   g.translate(0, H / 2, 0);
   return g;
 }
 
 function sphereGeometry(r: number, segments: number): BufferGeometry {
-  return new SphereGeometry(m(r), segments, Math.max(6, Math.ceil(segments / 2)));
+  const R = m(r);
+  const g = new SphereGeometry(R, segments, Math.max(6, Math.ceil(segments / 2)));
+  // u metres round the equator (2πR), v metres pole to pole (πR). three offsets the pole rows by half a
+  // segment; they are held inside 0–1 so the span is exactly the circumference.
+  const clamp = (t: number) => Math.min(1, Math.max(0, t));
+  scaleUv(g, (_i, u, v) => [clamp(u) * 2 * Math.PI * R, clamp(v) * Math.PI * R]);
+  return g;
 }
 
 /** A ring lying flat with its BASE at y = 0: three's torus stands in the x/y plane, so it is
@@ -268,9 +275,12 @@ function latheGeometry(profile: { r: number; z: number }[], segments: number, ph
   const pts = profile.map((p) => new Vector2(Math.max(0, m(p.r)), m(p.z)));
   const g = new LatheGeometry(pts, segments, phiStart);
   const rMax = Math.max(...pts.map((p) => p.x));
-  const zs = pts.map((p) => p.y);
-  const span = Math.max(...zs) - Math.min(...zs);
-  scaleUv(g, (_i, u, v) => [u * 2 * Math.PI * rMax, v * span]);
+  // v is the cumulative slant length up the profile (metres): LatheGeometry lays its vertices ring by
+  // ring, `pts.length` to a ring, and gives v = point index / (n − 1) — a pattern up a flared bowl
+  // would otherwise be squeezed or stretched by how the profile is sampled.
+  const along = [0];
+  for (let j = 1; j < pts.length; j++) along.push(along[j - 1] + pts[j].distanceTo(pts[j - 1]));
+  scaleUv(g, (i, u) => [u * 2 * Math.PI * rMax, along[i % pts.length]]);
   return g;
 }
 
