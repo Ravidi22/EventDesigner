@@ -30,6 +30,7 @@ import { Select } from "@/components/select";
 import { TagToggle } from "@/components/tag-toggle";
 import { TextField } from "@/components/text-field";
 import { DrawerSection } from "../dashboard/drawer-section";
+import { FadeImg } from "@/components/fade-img";
 
 type Tab = "dishes" | "packages";
 
@@ -243,8 +244,7 @@ function DishCard({ dish: d, menu, lifted, onMenu, onOpen }: { dish: Dish; menu:
       <div className="pointer-events-none relative flex flex-col">
         <div className="relative mb-2 aspect-[4/3] overflow-hidden rounded-md border border-border bg-inset">
           {d.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- see components/photo.tsx
-            <img src={d.imageUrl} alt="" className="h-full w-full object-cover" />
+            <FadeImg src={d.imageUrl} alt="" className="h-full w-full object-cover" />
           ) : (
             <span className="flex h-full items-center justify-center text-faint">
               <UtensilsCrossed className="h-7 w-7" strokeWidth={1.3} />

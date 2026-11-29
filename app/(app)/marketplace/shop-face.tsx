@@ -1,6 +1,7 @@
 import type { Product } from "@/lib/catalog/types";
 import type { MarketSupplier } from "@/lib/marketplace/types";
 import { ProductImage } from "../catalog/product-image";
+import { FadeImg } from "@/components/fade-img";
 
 // The two pictures a supplier is known by on the marketplace, shared by the shop card and the
 // shop's own header: a cover made of what they sell (a supplier uploads no banner — their products
@@ -33,8 +34,7 @@ export function ShopAvatar({ supplier, className = "" }: { supplier: MarketSuppl
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-surface bg-accent-tint shadow-lifted ${className}`}
     >
       {supplier.logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- user-supplied URLs, as ProductImage
-        <img src={supplier.logoUrl} alt="" className="h-full w-full object-cover" />
+        <FadeImg src={supplier.logoUrl} alt="" className="h-full w-full object-cover" />
       ) : (
         <span className="font-display text-xl font-bold text-accent" aria-hidden="true">
           {supplier.name.trim().charAt(0)}
