@@ -71,8 +71,9 @@ export function SharingSection({
   // out, so at most one result can ever be adopted.
   useEffect(() => {
     let live = true;
-    // A property you may open but not manage still answers here; anything else (it was deleted, it
-    // was never yours) leaves the list empty rather than showing the previous venue's people.
+    // Your studio's own property answers here whatever your role on it, and so does one you manage;
+    // anything else — another business's venue you can merely open, one that was deleted — is refused
+    // (canSeeGrants, EVE-23) and leaves the list empty rather than showing the previous venue's people.
     void (venueId ? fetchVenueGrants(venueId) : Promise.resolve([]))
       .then((list) => {
         if (live) setGrants(list);
@@ -268,7 +269,7 @@ export function SharingSection({
             </div>
           )}
 
-          {error && <p className="mt-2 text-xs text-alert">{error}</p>}
+          {error && <p className="mt-2 text-xs text-alert-ink">{error}</p>}
           <p className="mt-3 text-xs leading-relaxed text-muted">{VENUE_ROLE_SUMMARY[role]}</p>
         </div>
       </Panel>
@@ -287,7 +288,7 @@ export function SharingSection({
               {scope[key] ? (
                 <Check className="h-4 w-4 shrink-0 text-success" strokeWidth={2.5} aria-label="נכלל" />
               ) : (
-                <X className="h-4 w-4 shrink-0 text-faint" strokeWidth={2} aria-label="לא נכלל" />
+                <X className="h-4 w-4 shrink-0 text-quiet" strokeWidth={2} aria-label="לא נכלל" />
               )}
               <span className={scope[key] ? "text-ink-soft" : "text-muted line-through decoration-faint"}>
                 {SCOPE_LABEL[key]}

@@ -65,6 +65,7 @@ export function ColorField({
   // `change` — the colour settled — has no React prop of its own.
   const swatchRef = useRef<HTMLInputElement>(null);
   const commitRef = useRef(onCommit);
+  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the pointer-up listener reads; deliberate
   commitRef.current = onCommit;
   useEffect(() => {
     const el = swatchRef.current;
@@ -121,7 +122,7 @@ export function ColorField({
             setHexText(toHex(value)); // an incomplete hex (1–5 digits) snaps back to the last real value
           }}
           aria-label={`${label} — קוד צבע`}
-          className="w-0 min-w-0 flex-1 bg-transparent text-right text-xs nums text-ink placeholder:text-faint"
+          className="w-0 min-w-0 flex-1 bg-transparent text-right text-xs nums text-ink placeholder:text-quiet"
         />
 
         {hasColor && onOpacityChange && (

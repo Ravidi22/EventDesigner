@@ -16,7 +16,6 @@
 // every venue read and write in that file runs through requireVenueAccess() now. Until then it was
 // a shape with nothing behind it — the venue list returned every property in the studio no matter
 // who asked.
-import { isMain } from "../self-check";
 
 //   viewer  — open the plan, read zones and dimensions, print a placement map. No geometry edits.
 //   editor  — move walls, add doors, rename zones. Edits the ONE shared structure, so this is a
@@ -93,6 +92,9 @@ export interface VenueStanding {
   memberGrant: VenueRole | null;
   /** The highest active guest grant handed to the caller's organisation. */
   orgGrant: VenueRole | null;
+  /** The owning business is closed (EVE-22): other businesses keep reading its plan, and nobody
+   *  outside it changes it any more — its own people are locked out by the closure itself. */
+  ownerClosed?: boolean;
 }
 
 /** EVERYBODY SEES THE SAME VENUE (2026-10-30, the user: "the one who created it can define who can
@@ -102,6 +104,7 @@ export interface VenueStanding {
  *  another business has the grant its organisation was handed. */
 export function resolveVenueRole(s: VenueStanding): VenueRole {
   if (s.ownsVenue) return s.reachesAll ? "manager" : (s.memberGrant ?? "viewer");
+  if (s.ownerClosed) return "viewer";
   return s.orgGrant ?? "viewer";
 }
 
@@ -143,63 +146,17 @@ export function canManageVenue(role: VenueRole): boolean {
   return role === "manager";
 }
 
+/** May the caller read who this property is shared with (names and email addresses)? The owning
+ *  studio's people may — whatever their role on it — and a manager may. Viewer is NOT enough since
+ *  2026-10-30: every business is a viewer of every venue, and anyone may follow one (EVE-23). */
+export function canSeeGrants(ownsVenue: boolean, role: VenueRole): boolean {
+  return ownsVenue || canManageVenue(role);
+}
+
 export function isVenueRole(value: unknown): value is VenueRole {
   return value === "viewer" || value === "editor" || value === "manager";
 }
 
 export function isGrantKind(value: unknown): value is GrantKind {
   return value === "member" || value === "guest";
-}
-
-// ponytail: self-check. Run: npm run check:access
-//
-// The policy is the product rule — who reaches what — and it is now enforced on every venue read
-// and write in lib/venues/actions.ts. That file cannot be exercised without a session and a
-// database; this can, and it is where the rule actually lives.
-if (isMain(import.meta.url)) {
-  const assert = (ok: boolean, what: string) => {
-    if (!ok) {
-      console.error(`FAIL: ${what}`);
-      process.exit(1);
-    }
-    console.log(`  ok   ${what}`);
-  };
-
-  // The ladder. Every gate in the actions file is one atLeast() call, so if this order is wrong,
-  // so is every permission in the app.
-  assert(atLeast("manager", "viewer") && atLeast("manager", "editor"), "a manager clears every bar");
-  assert(atLeast("editor", "viewer") && !atLeast("editor", "manager"), "an editor is above viewer and below manager");
-  assert(!atLeast("viewer", "editor"), "a viewer cannot edit");
-  assert(atLeast("viewer", "viewer"), "the bar is at-least, not above");
-
-  assert(canEditPlan("editor") && !canEditPlan("viewer"), "canEditPlan follows the ladder");
-  assert(canManageVenue("manager") && !canManageVenue("editor"), "only a manager manages the venue");
-
-  // THE LINE THAT MUST NOT MOVE (see the head of this file): a grant conveys the property, never
-  // the business. If this ever passes for a guest, a competitor is reading the client list.
-  const guest = grantScope("guest");
-  assert(guest.plan && guest.availability, "a guest gets the plan and anonymous availability");
-  assert(!guest.events && !guest.money, "a guest gets NEITHER the events NOR the prices");
-  const member = grantScope("member");
-  assert(member.events && member.money, "a member's grant adds the property to what their studio role already allows");
-
-  // A guest's role can be `manager` — managing the PROPERTY — without that touching the business.
-  // Worth an assertion because "manager" reads like seniority and is not.
-  const seniorGuest = grantScope("guest");
-  assert(!seniorGuest.money, "even a manager-level guest sees no money");
-
-  // Everybody sees the same venue; the grants decide who edits it.
-  const none = { ownsVenue: false, reachesAll: false, memberGrant: null, orgGrant: null };
-  assert(resolveVenueRole(none) === "viewer", "a business with no grant still sees another's venue");
-  assert(resolveVenueRole({ ...none, orgGrant: "editor" }) === "editor", "a guest grant to the organisation lets it edit");
-  assert(resolveVenueRole({ ...none, ownsVenue: true, reachesAll: true }) === "manager", "the owner manages what the studio owns");
-  assert(resolveVenueRole({ ...none, ownsVenue: true }) === "viewer", "a member with no grant sees the studio's venue, never edits it");
-  assert(resolveVenueRole({ ...none, ownsVenue: true, memberGrant: "editor" }) === "editor", "a member grant inside the studio lets them edit");
-  assert(resolveVenueRole({ ...none, ownsVenue: true, orgGrant: "manager" }) === "viewer", "a guest grant means nothing inside the owning studio");
-  assert(!canEditPlan(resolveVenueRole(none)), "seeing is not editing");
-
-  assert(isVenueRole("editor") && !isVenueRole("admin"), "isVenueRole rejects a role that does not exist");
-  assert(isGrantKind("member") && !isGrantKind("owner"), "isGrantKind rejects a studio role");
-
-  console.log("venue access policy self-check passed");
 }

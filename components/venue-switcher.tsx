@@ -72,13 +72,17 @@ export function VenueSwitcher({
   /** Resolves to the refusal (e.g. "still has events on it", and how many) if the delete was refused. */
   onDelete: (id: string) => Promise<VenueDeleteRefusal | null>;
   /** Put an existing property — somebody else's — on this business's list and open it. */
-  onFollow: (id: string) => Promise<void>;
+  /** Resolves to null when the venue is on the list, else why not. */
+  onFollow: (id: string) => Promise<string | null>;
 }) {
   const [open, setOpen] = useState(false);
   // The platform's other venues, read when "מתחם קיים" is pressed — everybody sees the same venue
   // (lib/venues/access.ts), so a designer picks the hall its owner drew instead of tracing it.
   const [directory, setDirectory] = useState<VenueDirectoryEntry[] | null>(null);
   const [directoryQuery, setDirectoryQuery] = useState("");
+  // Why the venue picked from the directory could not be added — its business has closed since the
+  // list was read (PR #5 review). Never a silent failure.
+  const [followError, setFollowError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const draftRef = useRef<{ id: string; name: string; original: string } | null>(null);
@@ -285,7 +289,7 @@ export function VenueSwitcher({
                       aria-label={`הסרת התמונה של ${v.name}`}
                       title="הסרת תמונה"
                       onClick={() => clearLogo(v.id)}
-                      className="shrink-0 rounded-sm p-1 text-ink-soft hover:bg-canvas hover:text-alert"
+                      className="shrink-0 rounded-sm p-1 text-ink-soft hover:bg-canvas hover:text-alert-ink"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={2} />
                     </button>
@@ -351,7 +355,7 @@ export function VenueSwitcher({
                     setDeleteError(null);
                     setPendingDelete(v);
                   }}
-                  className="shrink-0 rounded-sm p-1 text-ink-soft opacity-0 transition-colors hover:bg-canvas hover:text-alert group-hover:opacity-100"
+                  className="shrink-0 rounded-sm p-1 text-ink-soft opacity-0 transition-colors hover:bg-canvas hover:text-alert-ink group-hover:opacity-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
                 </button>
@@ -362,7 +366,7 @@ export function VenueSwitcher({
 
           {deleteError && (
             <div className="w-full rounded-sm bg-alert-tint px-4 py-3 text-xs leading-relaxed">
-              <p className="break-words text-alert">{deleteError.error}</p>
+              <p className="break-words text-alert-ink">{deleteError.error}</p>
               {/* The way out of the refusal. /production scoped to this venue lists every event on
                   it — undated and archived ones included — with open and delete on each row. */}
               {deleteError.eventCount > 0 && (
@@ -379,7 +383,7 @@ export function VenueSwitcher({
           )}
 
           {editError && (
-            <p className="w-full break-words rounded-sm bg-alert-tint px-4 py-3 text-xs leading-relaxed text-alert">
+            <p className="w-full break-words rounded-sm bg-alert-tint px-4 py-3 text-xs leading-relaxed text-alert-ink">
               {editError.message}
             </p>
           )}
@@ -400,7 +404,10 @@ export function VenueSwitcher({
           {directory === null ? (
             <button
               type="button"
-              onClick={() => void fetchVenueDirectory().then(setDirectory)}
+              onClick={() => {
+                setFollowError(null);
+                void fetchVenueDirectory().then(setDirectory);
+              }}
               className="flex w-full items-center gap-2.5 rounded-sm px-3 py-2 text-sm text-accent transition-colors hover:bg-accent-tint"
             >
               <Search className="h-4 w-4 shrink-0" strokeWidth={2} />
@@ -429,10 +436,15 @@ export function VenueSwitcher({
                       key={d.id}
                       type="button"
                       onClick={() => {
-                        void onFollow(d.id).then(() => {
-                          setDirectory(null);
-                          closeMenu();
-                        });
+                        setFollowError(null);
+                        void onFollow(d.id).then(
+                          (refused) => {
+                            if (refused) return setFollowError(refused);
+                            setDirectory(null);
+                            closeMenu();
+                          },
+                          () => setFollowError("לא ניתן להוסיף את המתחם כרגע"),
+                        );
                       }}
                       className="flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-start text-sm text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover"
                     >
@@ -444,6 +456,11 @@ export function VenueSwitcher({
                     </button>
                   ))}
                 {directory.length === 0 && <p className="px-2 py-2 text-xs text-muted">אין מתחמים נוספים במאגר.</p>}
+                {followError && (
+                  <p role="alert" className="px-2 py-2 text-xs font-medium text-alert-ink">
+                    {followError}
+                  </p>
+                )}
               </div>
             </div>
           )}

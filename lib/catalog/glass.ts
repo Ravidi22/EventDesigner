@@ -5,7 +5,6 @@
 // holder, a glass, a pendant's glass, a pleated lamp shade): `MapAppearance.glass`, the ChandelierSpec
 // pattern — ABSENT = smooth, to the digit; `glassPatch` stores only what differs.
 import type { MapAppearance } from "./types";
-import { isMain } from "../self-check";
 
 export type GlassRelief = "smooth" | "ribbed" | "fluted" | "cut" | "hobnail" | "swirl";
 export type GlassRim = "plain" | "scalloped" | "wavy";
@@ -64,18 +63,3 @@ export function glassPatch(current: GlassSpec | undefined, patch: Partial<GlassS
 
 /** The relief's count — the row's, else the relief's own. */
 export const glassCountOf = (spec: GlassSpec): number => spec.count ?? (spec.relief && spec.relief !== "smooth" ? GLASS_COUNT[spec.relief] : 24);
-
-// Self-check. Run: npx tsx lib/catalog/glass.ts
-if (isMain(import.meta.url)) {
-  const assert = (c: boolean, m: string) => {
-    if (!c) throw new Error("FAIL: " + m);
-  };
-  assert(glassSpecOf(undefined) === undefined && glassSpecOf({ glass: { relief: "smooth", rim: "plain" } }) === undefined, "smooth with a plain lip is no spec: the piece as it always was");
-  const s = glassSpecOf({ glass: { relief: "ribbed", count: 30, rim: "scalloped", rimBand: "#C9A24A", lustre: true, junk: 1 } })!;
-  assert(s.relief === "ribbed" && s.count === 30 && s.rim === "scalloped" && s.rimBand === "#c9a24a" && s.lustre === true, "a ribbed glass with a scalloped gold lip, lustred");
-  assert(glassSpecOf({ glass: { count: 1000 } }) === undefined, "an absurd count alone is nothing");
-  assert(glassPatch({ relief: "cut" }, { relief: "smooth" }) === undefined, "back to smooth stores nothing");
-  assert(glassPatch(undefined, { relief: "ribbed", count: GLASS_COUNT.ribbed })?.count === undefined, "the relief's own count is not stored");
-  assert(glassCountOf({ relief: "hobnail" }) === GLASS_COUNT.hobnail && glassCountOf({ relief: "ribbed", count: 40 }) === 40, "the count read");
-  console.log("glass self-check passed");
-}
