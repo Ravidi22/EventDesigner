@@ -201,6 +201,7 @@
     "db:verify:isolation": "tsx lib/db/verify-isolation.ts",
     "db:verify:account": "tsx lib/account/verify.ts",
     "accounts:erase-due": "tsx scripts/accounts-erase-due.ts",
+    "accounts:reset-two-factor": "tsx scripts/reset-two-factor.ts",
     "db:verify:signup": "tsx lib/auth/verify-signup.ts",
     "db:verify:two-step": "tsx lib/auth/verify-two-step.ts",
     "check:envelope": "tsx lib/scene/envelope.check.ts",

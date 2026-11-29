@@ -17,6 +17,7 @@ import { auditLog, authAccounts, authRateLimits, authSessions, authTwoFactors, o
 import { GET as authRouteGet } from "@/app/api/auth/[...all]/route";
 import { AUTH_BASE_PATH, authOrigin, buildAuth } from "./auth";
 import { endOtherSessions } from "./other-sessions";
+import { resetTwoFactor } from "./reset-two-factor";
 import { hashPassword } from "./password";
 
 let failures = 0;
@@ -200,6 +201,31 @@ async function main() {
     const [mine] = await database.select({ email: users.email }).from(users).where(eq(users.id, userId));
     const [theirs] = await database.select({ email: users.email }).from(users).where(eq(users.id, otherId));
     check(taken.status === 200 && mine.email === newEmail && theirs.email === otherEmail, `10. a taken address answers ${taken.status} and changes nothing`);
+
+    // 12. Lost phone, no codes: the operator's reset (scripts/reset-two-factor.ts) — on the OTHER
+    //     person, turned on first.
+    step = 12;
+    const other = new Jar();
+    await post(a, other, "/sign-in/email", { email: otherEmail, password });
+    const otherUri = String((await post(a, other, "/two-factor/enable", { password })).body.totpURI ?? "");
+    await post(a, other, "/two-factor/verify-totp", { code: await totpOf(otherUri) });
+    const on = (await database.select({ on: users.twoFactorEnabled }).from(users).where(eq(users.id, otherId)))[0]?.on;
+    check(on === true, "12. the other person has two-step on");
+    check((await resetTwoFactor(database, "nobody-" + otherEmail)) === null, "12. an unknown address is refused");
+    const reset = await resetTwoFactor(database, otherEmail.toUpperCase());
+    const offAfter = (await database.select({ on: users.twoFactorEnabled }).from(users).where(eq(users.id, otherId)))[0]?.on;
+    const leftRows = await database.select().from(authTwoFactors).where(eq(authTwoFactors.userId, otherId));
+    check(reset?.userId === otherId && offAfter === false && leftRows.length === 0, "12. the reset turns it off and drops the row");
+    const resetRows = await database
+      .select({ actor: auditLog.actorUserId, summary: auditLog.summary })
+      .from(auditLog)
+      .where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "security.2fa_off")));
+    check(
+      resetRows.length === 1 && resetRows[0].actor === null && resetRows[0].summary.includes(`{{p:${otherId}}}`) && resetRows[0].summary.includes("צוות Eve"),
+      `12. …written to the log by "צוות Eve", the person by token (${resetRows.map((r) => r.summary).join(" | ")})`,
+    );
+    const signIn = await post(a, new Jar(), "/sign-in/email", { email: otherEmail, password });
+    check(signIn.status === 200 && signIn.body.twoFactorRedirect !== true, "12. …and the password alone signs in again");
 
     // 11. The person goes, and their second step with them.
     step = 11;
