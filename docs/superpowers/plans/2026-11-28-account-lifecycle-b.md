@@ -38,7 +38,7 @@
 1. **A person with two-step on signs in through the no-script form** (`signInFromForm`) — they must land on the code step, not on a page that 401s. → Task 4 Step 1 (case `formPathGoesToCode`).
 2. **The code step opened with no pending sign-in** (cookie expired after 10 minutes, or opened directly) → it sends them back to `/login` with one line, never a dead form. → Task 4 (`restart` mapping) + Task 6 Step 1.
 3. **A backup code typed with spaces, without its dash, or in a different case** → spaces and a missing dash are forgiven; case is NOT (Better Auth compares exactly), so the field never lower-cases. → Task 2 Step 1.
-4. **Turning two-step off on a session older than a day** (`SESSION_NOT_FRESH`) → "התחברו מחדש ונסו שוב", not a generic failure. → Task 2 Step 1 (`twoFactorError`).
+4. **Turning two-step off on a session older than a day** (`SESSION_NOT_FRESH`) → "התחברו מחדש ונסו שוב", not a generic failure. → Task 2 Step 1 (`twoFactorError`). *(Final review: Better Auth 1.7.10 makes no freshness check on these paths; `sessionIsFresh` in lib/auth/two-factor.ts makes it, on turning off, new codes and a new address.)*
 5. **Changing to an address another account already holds** → the same "we sent a link" answer, nothing changes, and no one learns the address is taken. Better Auth already does this; pinned so a refactor can't break it. → Task 5 Step 1.
 
 ---
