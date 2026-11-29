@@ -70,8 +70,8 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
-import { chairPatternOf, finishesFor, ownFinish, withTone, type Finish } from "@/lib/catalog/finish";
-import { parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { chairPatternOf, finishesFor, ownFinish, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
 
@@ -614,22 +614,25 @@ export interface ChairLook {
 const refKey = (m: MaterialRef): string =>
   `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}${m.twoSided ? "/2" : ""}${m.shine ? "/s" + m.shine : ""}${m.image ? "/i" + JSON.stringify(m.image) : ""}${m.pattern ? "/p" + JSON.stringify(m.pattern) : ""}`;
 
-/** Fill what `into` has not said from `from` — the fields a chair reads; a pattern whole (DECIDE 7). */
-function chairUnder(into: Finish, from: Finish | undefined): Finish {
-  if (!from) return into;
-  if (into.colour === undefined && from.colour !== undefined) into.colour = from.colour;
-  if (into.material === undefined && from.material !== undefined) into.material = from.material;
-  if (into.shine === undefined && from.shine !== undefined) into.shine = from.shine;
-  if (into.pattern === undefined && from.pattern !== undefined) into.pattern = from.pattern;
-  return into;
-}
-
 /** Whether a finish says anything a chair reads. */
 const saysChair = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
 
-/** What each part of a chair row says ITSELF, in one shade (lib/catalog/finish.ts ownFinish — its own
- *  level, never its parent's): the levels chairLookOf's exceptions read. */
-export function chairOwnOf(appearance: MapAppearance | undefined, variantId?: string): Record<PartKey, Finish> {
+/**
+ * What a chair's look is made from — BOTH records, so neither can be left out:
+ *  - `resolved`: every part up the chair's tree, the shade's over the row's (lib/catalog/finish.ts
+ *    finishesFor — `ctx.finishes`);
+ *  - `own`: what each PART says itself (ownFinish — its own level, never its parent's; the root is not
+ *    read here), which today's exceptions need: the resolved record alone cannot tell a frame that
+ *    names the row's own metal from one that inherits it, nor a cushion's velvet from the row's metal.
+ * Built from a row by chairFinishesOf — the one way in from data.
+ */
+export interface ChairFinishes {
+  resolved: Record<PartKey, Finish>;
+  own: Record<PartKey, Finish>;
+}
+
+/** What each part of a chair row says ITSELF, in one shade (lib/catalog/finish.ts ownFinish). */
+function chairOwnOf(appearance: MapAppearance | undefined, variantId?: string): Record<PartKey, Finish> {
   const out: Record<PartKey, Finish> = {};
   for (const p of partsOf("chair")) {
     const f = ownFinish(appearance, "chair", p.key, variantId);
@@ -638,51 +641,57 @@ export function chairOwnOf(appearance: MapAppearance | undefined, variantId?: st
   return out;
 }
 
+/** A chair row's finishes in one shade (`variantId`, else the row's own) — what chairLookOf is made
+ *  from. `resolved` may be handed in already resolved (`ctx.finishes`, lib/scene/tables.ts), so it is
+ *  not resolved twice. */
+export function chairFinishesOf(appearance: MapAppearance | undefined, variantId?: string, resolved: Record<PartKey, Finish> = finishesFor(appearance, "chair", variantId)): ChairFinishes {
+  return { resolved, own: chairOwnOf(appearance, variantId) };
+}
+
 /**
- * A chair's look from its tone and what the row says of its parts. `finishes` is what each part
- * resolves to (finishesFor) — or a record written by hand: a part missing from it is what its parent
- * in the chair's tree is (the back the seat's, the legs the frame's, the root the row's `material`).
- * `own` is what each part says ITSELF (chairOwnOf) — absent, the record's own entries are read as the
- * parts' own. With nothing said it is today's chair, to the digit: the seat in the tone and the frame
- * a step darker, both matte.
+ * A chair's look from its tone and what the row says of its parts (chairFinishesOf). Every part is
+ * read off the resolved record by the finish model's own walk (lib/catalog/finish.ts resolveIn): a
+ * part that says nothing is its parent's — the back the seat's, the legs the frame's, the root the
+ * row's `material` (the record's root first). With nothing said it is today's chair, to the digit:
+ * the seat in the tone and the frame a step darker, both matte.
  *
- * Today's exceptions, kept where the tree's inheritance would answer otherwise:
+ * Today's exceptions, read off `own` where the tree's inheritance would answer otherwise:
  *  - a material on the row or the shade (the root's) builds every piece in it, in the tone — the
  *    frame too, though the tree's frame says no colour;
  *  - a frame (or legs) with a material OF ITS OWN and no colour is in that material's tone — even
- *    the row's own material, named again on the frame (`own` tells the two apart);
+ *    the row's own material, named again on the frame;
  *  - the cushion (its parent is the root) is velvet in the seat's colour unless it says otherwise —
  *    never the row's metal;
  *  - the skirt is the cushion's cloth, else the seat's, unless it says.
  * The old weave (`design.pattern`) stands in for the seat's pattern when the record has none.
  */
-export function chairLookOf(tone: string, material?: Material, finishes?: Record<PartKey, Finish>, design: ChairCushion | ChairDesign = "none", own: Record<PartKey, Finish> | undefined = finishes): ChairLook {
+export function chairLookOf(tone: string, material?: Material, finishes?: ChairFinishes, design: ChairCushion | ChairDesign = "none"): ChairLook {
   const D: ChairDesign = typeof design === "string" ? (design === "none" ? {} : { cushion: design }) : design;
   const cushion = cushionOf(D);
   const shaped = !!(D.seatMm || D.seat || D.skirt || D.legs || D.pattern || D.backPanel);
-  const said = !!finishes && Object.values(finishes).some(saysChair);
-  if (!material && !said && cushion === "none" && !shaped) {
+  // Both records read defensively: a record handed in where a ChairFinishes belongs (the type refuses
+  // it) is read as nothing said — never as the parts' own.
+  const given = finishes?.resolved ?? {};
+  const own = finishes?.own ?? {};
+  if (!material && !Object.values(given).some(saysChair) && cushion === "none" && !shaped) {
     const seat = matte(tone);
     const frame = matte(darkened(tone));
     return { seat, back: seat, frame, legs: frame, key: tone };
   }
-  // The fabric's pattern on the seat and an upholstered back (stripes, cane, chevron, bouclé) when the
-  // record carries none: the finish model's reading of the old fields (lib/catalog/finish.ts
-  // chairPatternOf) — stripes two 45 mm bands, a 60 mm chevron, in the seat's own colour (the word
-  // "tone", settled to the seat's colour when it has one) and the row's second, else "darker". The
-  // words are read against the surface's colour by lib/scene/pattern.ts.
+  // The record the parts are read off: its root filled with the row's material, and — when the record
+  // carries no pattern on the seat — the fabric's old weave there (stripes, cane, chevron, bouclé: the
+  // finish model's reading of the old fields, lib/catalog/finish.ts chairPatternOf — stripes two 45 mm
+  // bands, a 60 mm chevron, in the seat's own colour (the word "tone", settled to the part's colour
+  // where it has one) and the row's second, else "darker"; the words are read against the surface's
+  // colour by lib/scene/pattern.ts).
+  const record: Record<PartKey, Finish> = { ...given, [ROOT]: { ...(material ? { material } : {}), ...given[ROOT] } };
   const legacy = chairPatternOf(D);
-  const record: Record<PartKey, Finish> = legacy && !finishes?.seat?.pattern ? { ...finishes, seat: { ...finishes?.seat, pattern: legacy } } : { ...finishes };
-  const root = chairUnder({ ...record[ROOT] }, material ? { material } : undefined);
-  /** Part `key` up the chair's tree: its own entry, its parent's … then the root; a pattern's "tone"
-   *  is the part's own colour where it has one. */
-  const resolved = (key: PartKey): Finish => {
-    const f: Finish = {};
-    for (let k: PartKey | undefined = key; k !== undefined && k !== ROOT; k = parentOf("chair", k)) chairUnder(f, record[k]);
-    chairUnder(f, root);
-    if (f.pattern && f.colour) f.pattern = withTone(f.pattern, f.colour as `#${string}`);
-    return f;
-  };
+  if (legacy && !given.seat?.pattern) record.seat = { ...given.seat, pattern: legacy };
+  const part = (key: PartKey): Finish => resolveIn(record, "chair", key);
+  /** What a part — and its parents below the root — say themselves. */
+  const ownParts: Record<PartKey, Finish> = { ...own };
+  delete ownParts[ROOT];
+  const mine = (key: PartKey): Finish => resolveIn(ownParts, "chair", key);
   const dress = (ref: MaterialRef, f: Finish): MaterialRef => {
     if (f.pattern) ref.pattern = f.pattern;
     if (f.shine) ref.shine = f.shine;
@@ -693,29 +702,29 @@ export function chairLookOf(tone: string, material?: Material, finishes?: Record
   /** A frame-like part (the frame, the legs): its colour, else — when it or the frame names a material
    *  of its own — that material's tone, else the tone in the row's material, else a step darker. */
   const framed = (key: PartKey): MaterialRef => {
-    const f = resolved(key);
-    let ownMaterial = false;
-    for (let k: PartKey | undefined = key; k !== undefined && k !== ROOT; k = parentOf("chair", k)) ownMaterial ||= own?.[k]?.material !== undefined;
-    const colour = f.colour ?? (ownMaterial ? undefined : f.material ? tone : darkened(tone));
+    const f = part(key);
+    const colour = f.colour ?? (mine(key).material !== undefined ? undefined : f.material ? tone : darkened(tone));
     return dress(f.material ? materialRefOf(f.material, colour) : matte(colour ?? darkened(tone)), f);
   };
   /** A part that looks as its parent does IS its parent's ref. */
   const or = (ref: MaterialRef, parent: MaterialRef): MaterialRef => (refKey(ref) === refKey(parent) ? parent : ref);
-  const seatFinish = resolved("seat");
+  const seatFinish = part("seat");
   const seat = upholstered(seatFinish);
-  const back = or(upholstered(resolved("back")), seat);
+  const back = or(upholstered(part("back")), seat);
   const frame = framed("frame");
   const legs = or(framed("legs"), frame);
   const look: ChairLook = { seat, back, frame, legs, key: `${refKey(seat)}|${refKey(frame)}` };
   if (back !== seat) look.key += `|b${refKey(back)}`;
   if (legs !== frame) look.key += `|l${refKey(legs)}`;
-  const backPanel = or(upholstered(resolved("backPanel")), seat);
+  const backPanel = or(upholstered(part("backPanel")), seat);
   if (backPanel !== seat) {
     look.backPanel = backPanel;
     look.key += `|bp${refKey(backPanel)}`;
   }
-  if (saysChair(own?.skirt)) {
-    look.skirt = upholstered(resolved("skirt"));
+  // The skirt's own LEVEL — not walked: its parent is the seat, and a seat of its own colour is no
+  // skirt of its own.
+  if (saysChair(own.skirt)) {
+    look.skirt = upholstered(part("skirt"));
     look.key += `|s${refKey(look.skirt)}`;
   }
   if (shaped) {
@@ -723,8 +732,8 @@ export function chairLookOf(tone: string, material?: Material, finishes?: Record
     look.key += `|d${chairDesignKey(D)}`;
   }
   if (cushion !== "none") {
-    const mine = own?.cushion;
-    const c = dress(materialRefOf(mine?.material ?? "velvet", mine?.colour ?? seatFinish.colour ?? tone), { ...mine, ...(mine?.pattern && mine.colour ? { pattern: withTone(mine.pattern, mine.colour as `#${string}`) } : {}) });
+    const c0 = mine("cushion");
+    const c = dress(materialRefOf(c0.material ?? "velvet", c0.colour ?? seatFinish.colour ?? tone), c0);
     look.cushion = { material: c, back: cushion === "seat-back" };
     look.key += `|c${cushion}:${refKey(c)}`;
   }
@@ -1098,9 +1107,8 @@ function poufParts(w: number, d: number, h: number, look: ChairLook): { parts: P
  *  says, in `tone` — what the ring round a table and a block of chairs in rows are built in, as a chair
  *  standing on its own is. The row's material is the finish model's root (materialOf(…, 0)'s answer). */
 export function chairLookOfRow(row: Product | undefined, variantId: string | undefined, tone: string): ChairLook {
-  const id = variantId ?? row?.id;
-  const finishes = finishesFor(row?.appearance, "chair", id);
-  return chairLookOf(tone, finishes[ROOT]?.material, finishes, chairDesignOf(row?.appearance) ?? "none", chairOwnOf(row?.appearance, id));
+  const finishes = chairFinishesOf(row?.appearance, variantId ?? row?.id);
+  return chairLookOf(tone, finishes.resolved[ROOT]?.material, finishes, chairDesignOf(row?.appearance) ?? "none");
 }
 
 /** A chair to be instanced: same style, size and look → one geometry for the whole room. `look` is a
@@ -1118,10 +1126,10 @@ function chairBody(ctx: ItemContext): ItemBuild {
   // TODO(B3): a block of chairs in rows (Placement.rows) — its footprint is the block's, far wider
   // than any chair; until chairRowsLayout lays it, it is the honest box.
   if (style !== "bench" && (ctx.widthMm > 1200 || ctx.depthMm > 1200)) return fallbackBody(ctx);
-  // Its parts' finishes (ctx.finishes, resolved by lib/scene/tables.ts) and what each says itself —
-  // read off the row when there is one; a context written by hand says its own in `finishes`.
-  const own = ctx.product ? chairOwnOf(ctx.product.appearance, ctx.resolved?.variant?.id ?? ctx.product.id) : undefined;
-  const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, ctx.finishes, ctx.chair ?? "none", own), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
+  // Its parts' finishes (ctx.finishes, resolved by lib/scene/tables.ts) and what each says itself, read
+  // off the row in the same shade (a context with no row says nothing of its own).
+  const finishes = chairFinishesOf(ctx.product?.appearance, ctx.resolved?.variant?.id ?? ctx.product?.id, ctx.finishes ?? {});
+  const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, finishes, ctx.chair ?? "none"), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
   return { parts: [], material: req.material, instanced: [req], emitters: [] };
 }
 

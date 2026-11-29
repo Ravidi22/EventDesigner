@@ -27,6 +27,8 @@
 //
 // `ownFinish` reads ONE level with no walk — for a recipe's own exceptions (a cushion is velvet in the
 // seat's colour unless it says otherwise; a fringe falls back to the trim, then the shade).
+// `resolveIn` reads a part off a RECORD (finishesFor's — a recipe's `ctx.finishes` — or one written by
+// hand) by the same walk and the same fill and tone rules: the one resolver a recipe calls.
 //
 // A pure model: nothing builds from it yet (the recipes read it in later tasks), so a row that sets
 // none of it is built exactly as before. Run: npm run check:finish
@@ -296,8 +298,27 @@ function settleTone(out: Finish): Finish {
 export function resolveFinish(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, key: PartKey, variantId?: string, style?: string): Finish {
   const out: Finish = {};
   if (!appearance) return out;
+  walkUp(kind, key, style, (level) => fillLevel(out, appearance, kind, level, variantId));
+  return settleTone(out);
+}
+
+/** `key`, then its parent … up to the root `item` — the one walk of the part tree. */
+function walkUp(kind: SymbolKind | undefined, key: PartKey, style: string | undefined, visit: (level: PartKey) => void): void {
   let level: PartKey | undefined = key;
-  for (let depth = 0; level !== undefined && depth < MAX_DEPTH; depth++, level = parentOf(kind, level, style)) fillLevel(out, appearance, kind, level, variantId);
+  for (let depth = 0; level !== undefined && depth < MAX_DEPTH; depth++, level = parentOf(kind, level, style)) visit(level);
+}
+
+/**
+ * Part `key` read off a RECORD of finishes, part key → finish, by the model's own rules: its entry,
+ * its parent's … up to the root's, each field from the first that sets it, a pattern whole, its
+ * "tone" settled to the part's colour. A part missing from the record is what its parent is — so a
+ * record written by hand ({ seat: …, item: … }) reads up the tree, and finishesFor's record (already
+ * resolved) reads back exactly as resolveFinish. What a recipe calls on `ctx.finishes`.
+ */
+export function resolveIn(record: Record<PartKey, Finish> | undefined, kind: SymbolKind | undefined, key: PartKey, style?: string): Finish {
+  const out: Finish = {};
+  if (!record) return out;
+  walkUp(kind, key, style, (level) => fillFrom(out, record[level]));
   return settleTone(out);
 }
 

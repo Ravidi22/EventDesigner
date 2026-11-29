@@ -1,6 +1,6 @@
 // npm run check:finish — the self-check of ./finish.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { MapAppearance } from "./types";
-import { cleanFinish, finishesFor, ownFinish, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, withFinish, withShadeFinish, type Pattern, type PatternColour } from "./finish";
+import { cleanFinish, finishesFor, ownFinish, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
 import { materialOf } from "./material";
 import { piecesOf } from "./pieces";
 
@@ -118,6 +118,24 @@ assert(lampMetal.item?.material === "metal" && lampMetal["shade.inside"]?.materi
 const tiered = finishesFor({ finishes: { "tier:0.stones": { colour: "#ff0000" } } } as unknown as MapAppearance, "chandelier", undefined, "arms");
 assert(tiered["tier:0.stones"]?.colour === "#ff0000" && !tiered.crystal, "a stored tier key is listed; it gives nothing to its parent");
 assert(Object.keys(finishesFor({ shape: "circle", content: "none" } as MapAppearance, "chair")).length === 0, "an appearance with nothing set resolves nothing");
+
+// — resolveIn: a part read off a RECORD (task 7 fix round 1) — the one walk a recipe uses, the
+// model's own: a record by hand reads up the tree, and finishesFor's record reads back as resolveFinish.
+const sparse = { seat: { pattern: { kind: "stripes", colours: [PATTERN_TONE, "#000000"], widthsMm: [30, 30], direction: "along" } as Pattern, colour: "#336699" }, back: { colour: "#ff0000" }, item: { material: "metal" as const } };
+const backIn = resolveIn(sparse, "chair", "back");
+assert(backIn.colour === "#ff0000" && backIn.material === "metal" && (backIn.pattern as Stripes).colours.join() === "#ff0000,#000000", "a sparse record: the back's own colour, the seat's stripes (their tone its own colour), the root's metal");
+assert(resolveIn(sparse, "chair", "legs").material === "metal" && resolveIn(sparse, "chair", "legs").colour === undefined, "…a part missing from it is what its parent is, up to the root");
+assert(Object.keys(resolveIn(undefined, "chair", "seat")).length === 0, "no record, nothing");
+const fixtures = [layered, legacy, a, both, own, glassy, lamp, chairOf({ pattern: "chevron", patternColour: "#E8B23A" }, { seat: { colour: "#336699" } })];
+/** A finish as text, its keys sorted (field order is no difference). */
+const text = (f: Finish): string => JSON.stringify(f, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v));
+for (const [kind, style] of [["chair"], ["lamp"], ["chandelier", "arms"], ["candlestick"], ["vase"]] as const)
+  for (const fx of fixtures)
+    for (const v of [undefined, "navy", "gold", "black"]) {
+      const record = finishesFor(fx, kind, v, style);
+      for (const key of Object.keys(record)) if (text(resolveIn(record, kind, key, style)) !== text(resolveFinish(fx, kind, key, v, style))) throw new Error(`FAIL: resolveIn over finishesFor ≠ resolveFinish: ${kind} ${key} ${v}`);
+    }
+assert(true, "resolveIn over finishesFor's record is resolveFinish, every part of five kinds × eight rows × four shades");
 
 // — Cleaning —
 assert(cleanFinish(undefined) === undefined && cleanFinish({}) === undefined && cleanFinish({ colour: "red", material: "unobtainium", shine: "wet", open: 1 }) === undefined, "nothing valid = nothing");

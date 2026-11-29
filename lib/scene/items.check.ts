@@ -1,7 +1,7 @@
 // npm run check:items — the self-check of ./items.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Footprint } from "@/lib/studio/footprint";
 import { resolveFootprint } from "@/lib/studio/footprint";
-import type { Product } from "@/lib/catalog/types";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { SYMBOL_STYLES, type SymbolKind, symbolOf } from "@/lib/catalog/symbols";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { DEFAULT_TONE } from "@/components/item-symbol";
@@ -14,11 +14,12 @@ import type { Material } from "@/lib/catalog/material";
 import type { PieceLooks } from "@/lib/catalog/pieces";
 import { RELIEF_MM, type GlassSpec } from "@/lib/catalog/glass";
 import { WALL_MOUNT_MM, type LampSpec } from "@/lib/catalog/lamp";
-import { chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX } from "./items";
+import { chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX } from "./items";
 import { SceneCollector } from "./collect";
 import { chairRing } from "./tables";
 import type { BodyNode, SceneNode } from "./types";
-import type { Pattern } from "@/lib/catalog/finish";
+import { finishesFor, type Pattern } from "@/lib/catalog/finish";
+import type { ChairFinishes, ChairLook } from "./items";
 import { MATERIAL_TONE } from "@/lib/catalog/material";
 import type { DesignTable } from "@/lib/design-document/types";
 
@@ -34,6 +35,8 @@ const ctxOf = (footprint: Footprint, heightMm: number, extra: Partial<ItemContex
   const d = footprint.kind === "circle" ? footprint.diameterMm : footprint.kind === "rect" || footprint.kind === "ellipse" ? footprint.depthMm : 0;
   return { product: undefined, resolved: undefined, footprint, widthMm: w, depthMm: d, heightMm, tone: DEFAULT_TONE.candlestick, count: 1, author: false, ...extra };
 };
+/** A chair's finishes read off an appearance — the one way in (chairFinishesOf). */
+const looksOf = (appearance: Record<string, unknown>): ChairFinishes => chairFinishesOf(appearance as unknown as MapAppearance);
 const waxCandles = (b: ItemBuild) => b.parts.filter((p) => p.shape === "cylinder" && p.material?.colour === WAX);
 
 // §5.3 — the candle spec (lib/catalog/candles.ts). No spec = the candles it always built.
@@ -264,14 +267,14 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(plain.key === "#8b2d3a" && plain.seat.kind === "matte" && plain.frame.colour === darkened("#8b2d3a") && !plain.cushion, "no pieces, no material: today's chair — the seat in the tone, the frame a step darker");
   const same = (a: { parts: Part[] }, b: { parts: Part[] }) => JSON.stringify(a.parts) === JSON.stringify(b.parts);
   assert(same(chairParts("chiavari", 450, 450, 900, "#c9a24a"), chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a"))), "a bare tone and its look build the same chair");
-  const velvet = chairLookOf("#8b2d3a", "velvet", { frame: { colour: "#c9a24a", material: "metal" } }, "seat");
+  const velvet = chairLookOf("#8b2d3a", "velvet", looksOf({ pieces: { frame: { colour: "#c9a24a", material: "metal" } } }), "seat");
   assert(velvet.seat.kind === "fabric" && velvet.seat.colour === "#8b2d3a" && velvet.frame.kind === "metal" && velvet.frame.colour === "#c9a24a", "a velvet chair on a gold frame: the seat velvet in the shade, the frame gold metal");
   assert(velvet.cushion?.material.colour === "#8b2d3a" && velvet.key !== plain.key, "…its cushion in the seat's colour; a key of its own");
-  const withCushion = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal", { cushion: { colour: "#ffffff" } }, "seat"));
+  const withCushion = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal", looksOf({ pieces: { cushion: { colour: "#ffffff" } } }), "seat"));
   const bare = chairParts("chiavari", 450, 450, 900, chairLookOf("#c9a24a", "metal"));
   assert(withCushion.parts.length === bare.parts.length + 1 && withCushion.parts.some((p) => p.material?.colour === "#ffffff" && p.material.kind === "fabric"), "a gold chiavari's white cushion is one more part, in cloth");
   assert(bare.parts.every((p) => !p.material || p.material.kind === "metal"), "…and a metal chair is metal throughout");
-  const ownFrame = chairLookOf("#ffffff", undefined, { frame: { material: "wood" } });
+  const ownFrame = chairLookOf("#ffffff", undefined, looksOf({ pieces: { frame: { material: "wood" } } }));
   assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "wood" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone");
   // Lamps: the base in its own material, the shade in its own.
   const lampOf = (pieces?: PieceLooks, material?: Material) => itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 400 }, 600, { tone: "#f4efe6", ...(pieces ? { pieces } : {}), ...(material ? { material } : {}) }));
@@ -343,7 +346,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(bar.parts.some((p) => p.shape === "ribbon" && p.pleatMm) && bar.parts.some((p) => p.shape === "torus" && p.at.z < 300), "…a scalloped skirt, and the ring for the feet");
   // The pattern is the finish model's reading (lib/catalog/finish.ts chairPatternOf): the seat's own
   // colour is the word "tone" — or the seat piece's colour when it has one, as resolveFinish settles it.
-  const ownSeat = chairLookOf("#ffffff", undefined, { seat: { colour: "#112233" } }, { pattern: "stripes" });
+  const ownSeat = chairLookOf("#ffffff", undefined, looksOf({ pieces: { seat: { colour: "#112233" } } }), { pattern: "stripes" });
   assert(ownSeat.seat.pattern?.kind === "stripes" && ownSeat.seat.pattern.colours.join() === "#112233,darker", "a seat in its own colour: the stripes' first colour is it, the second the darker cut");
   const chevron = chairLookOf("#f4f2ee", "wood", undefined, { pattern: "chevron", patternColour: "#f4f2ee" }).seat.pattern;
   assert(chevron?.kind === "chevron" && chevron.sizeMm === 60 && chevron.direction === "along", "a chevron: today's 60 mm, along");
@@ -362,9 +365,9 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [30, 30], direction: "along" };
   const plain = chairLookOf("#ffffff", undefined, undefined, "none");
   assert(plain.back === plain.seat && plain.legs === plain.frame, "nothing set: back = seat, legs = frame, as today");
-  const striped = chairLookOf("#ffffff", "velvet", { seat: { pattern: ST } }, "none");
+  const striped = chairLookOf("#ffffff", "velvet", looksOf({ finishes: { seat: { pattern: ST } } }), "none");
   assert(striped.back.pattern?.kind === "stripes", "the back inherits the seat's stripes");
-  assert(chairLookOf("#ffffff", "velvet", { seat: { pattern: ST } }, "none").key !== chairLookOf("#ffffff", "velvet", { seat: { pattern: { ...ST, colours: ["#000000", "#ffffff"] } } }, "none").key, "two patterns never share a chair");
+  assert(chairLookOf("#ffffff", "velvet", looksOf({ finishes: { seat: { pattern: ST } } }), "none").key !== chairLookOf("#ffffff", "velvet", looksOf({ finishes: { seat: { pattern: { ...ST, colours: ["#000000", "#ffffff"] } } } }), "none").key, "two patterns never share a chair");
   // A room of chairs, seated the way lib/scene/tables.ts seats a table: fifty rounds of twelve, every
   // chair of one row in one shade — a row whose seat is striped.
   const chairRow = (id: string, appearance: Record<string, unknown>): Product => ({ id, name: id, category: "chairs", variants: [], dimensions: { widthMm: 450, depthMm: 500, heightMm: 900 }, appearance: { symbolStyle: "chiavari", ...appearance } }) as unknown as Product;
@@ -400,6 +403,8 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const whiteCushion = look({ material: "metal", finishes: { cushion: { colour: "#ffffff" } }, chair: { cushion: "seat" } });
   assert(whiteCushion.cushion?.material.kind === "fabric" && whiteCushion.cushion.material.colour === "#ffffff", "…a cushion that says white is white velvet");
   // Each part its own.
+  const goldFrame = look({ finishes: { frame: { colour: "#c9a24a" } } });
+  assert(goldFrame.legs === goldFrame.frame && goldFrame.frame.colour === "#c9a24a" && chairParts("chiavari", 450, 480, 900, goldFrame).parts.filter((p) => p.piece === "legs").every((p) => p.material?.colour === "#c9a24a"), "a new frame colour reaches the legs through the model: the legs ARE the frame's");
   const goldLegs = look({ finishes: { legs: { colour: "#c9a24a", material: "metal" } } });
   assert(goldLegs.legs.kind === "metal" && goldLegs.legs.colour === "#c9a24a" && goldLegs.frame.colour === darkened("#8b2d3a") && goldLegs.key !== look({}).key, "gold legs under a frame a step darker; a key of their own");
   const chiavariGold = chairParts("chiavari", 450, 480, 900, goldLegs);
@@ -415,6 +420,16 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   // The shade before the row.
   const shaded = chairLookOfRow({ ...chairRow("s", { finishes: { seat: { colour: "#ffffff" } }, shadeFinishes: { v1: { seat: { colour: "#000000", shine: "gloss" } } } }), variants: [{ id: "v1", name: "שחור" }] } as Product, "v1", "#8b2d3a");
   assert(shaded.seat.colour === "#000000" && shaded.seat.shine === "gloss" && shaded.back === shaded.seat, "a shade's seat over the row's, its shine with it; the back follows");
+  // The resolved record alone is not what a chair is made from (fix round 1): `own` is required, so
+  // the call that once built a metal row's cushion and skirt in metal does not compile — and, forced,
+  // it gives today's answer, the record never read as the parts' own.
+  const trapRow = { material: "metal", chair: { cushion: "seat", skirt: "straight" } };
+  const good = look(trapRow, "#c9a24a");
+  const resolvedOnly = finishesFor({ symbolStyle: "chiavari", ...trapRow } as unknown as MapAppearance, "chair", "r");
+  // @ts-expect-error — a resolved record without `own` is no ChairFinishes.
+  const forced = chairLookOf("#c9a24a", resolvedOnly.item?.material, resolvedOnly, { cushion: "seat", skirt: "straight" });
+  const show = (l: ChairLook) => [l.frame.colour, l.frame.kind, l.cushion?.material.kind, l.skirt ? l.skirt.kind : "cushion cloth"].join();
+  assert(show(good) === "#c9a24a,metal,fabric,cushion cloth" && show(forced) === show(good), `a metal row: the frame in the tone, a velvet cushion, the skirt its cloth — and the forced resolved-only call the same (${show(forced)})`);
   // The chair standing on its own reads the same finishes (ctx.finishes, lib/scene/tables.ts).
   const alone = itemBody("chair", ctxOf({ kind: "rect", widthMm: 450, depthMm: 480 }, 900, { tone: "#ffffff", chairStyle: "dining", finishes: { seat: { pattern: ST } } }));
   assert(alone.instanced[0].parts.filter((p) => p.piece === "back").every((p) => p.material?.pattern?.kind === "stripes"), "a chair on its own: its back striped as its seat");
@@ -433,7 +448,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
 // The hard pass of 2026-11-26 — a floating pad back, a filled back, a tripod, shades on the candles,
 // see-through crystal vessels.
 {
-  const pad = chairParts("pad", 500, 550, 800, chairLookOf("#6e1e2e", "velvet", { frame: { colour: "#c9a24a", material: "metal" } }, { seat: "round" }));
+  const pad = chairParts("pad", 500, 550, 800, chairLookOf("#6e1e2e", "velvet", looksOf({ pieces: { frame: { colour: "#c9a24a", material: "metal" } } }), { seat: "round" }));
   const bolster = pad.parts.find((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.rTop >= 60 && p.at.z > 600);
   assert(!!bolster && bolster.material?.kind === "fabric", "a pad back: a velvet bolster floating high");
   assert(pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7).length === 2, "…on two thin posts");

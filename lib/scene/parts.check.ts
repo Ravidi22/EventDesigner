@@ -12,7 +12,7 @@ import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { CANDLE_STYLES, CHAIR_STYLES, SYMBOL_STYLES, type ChairStyle, type SymbolKind } from "@/lib/catalog/symbols";
 import { partsOf, tierKey } from "@/lib/catalog/part-registry";
 import type { ChairDesign } from "@/lib/catalog/chair";
-import { chairLookOf, chairParts, WAX } from "./items";
+import { chairFinishesOf, chairLookOf, chairParts, WAX } from "./items";
 import { CANDLE_SLEEVE, CRYSTAL } from "./overhead";
 import { itemScene } from "./item-scene";
 import type { BodyNode, Part } from "./types";
@@ -90,7 +90,7 @@ const WANT: Record<string, string> = { seat: SEAT, back: SEAT, backPanel: SEAT, 
 for (const style of CHAIR_STYLES) {
   if (style === "ghost") continue;
   for (const [name, chair] of Object.entries(CHAIR_DESIGNS)) {
-    const L = chairLookOf("#888888", undefined, looks, { cushion: "seat-back", ...(chair ?? {}) } as ChairDesign);
+    const L = chairLookOf("#888888", undefined, chairFinishesOf({ pieces: looks } as unknown as MapAppearance), { cushion: "seat-back", ...(chair ?? {}) } as ChairDesign);
     const { parts, material } = chairParts(style as ChairStyle, 450, 500, 900, L);
     const off = parts.filter((q) => q.piece && q.piece !== "skirt" && (q.material ?? material).colour !== WANT[q.piece]);
     if (off.length) throw new Error(`FAIL: chair ${style} · ${name}: ${off.map((q) => `${q.shape} tagged ${q.piece} is ${(q.material ?? material).colour}`).join("; ")}`);
