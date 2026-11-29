@@ -227,6 +227,7 @@
     "check:audit": "tsx lib/audit/render.check.ts",
     "check:list-objects": "tsx lib/files/list-objects.check.ts",
     "check:auth-routes": "tsx lib/auth/public-routes.check.ts",
+    "check:two-factor": "tsx lib/auth/two-factor.check.ts",
     "legal:export": "tsx scripts/legal-export.ts"
   },
   "dependencies": {

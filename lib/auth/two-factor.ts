@@ -1,7 +1,55 @@
 // Two-step sign-in (EVE-49): what is ours around Better Auth's twoFactor plugin (lib/auth/auth.ts).
 //
 // PLAIN — no server-only imports — so the sign-in code screen can print the same number the
-// plugin is configured with.
+// plugin is configured with. Self-checked: npm run check:two-factor.
 
 /** "לזכור את המכשיר הזה ל־30 יום": how long a trusted device skips the code. */
 export const TRUST_DEVICE_DAYS = 30;
+
+const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
+
+/** What the person typed into the ONE code field (B4): six digits is the app's code, a ten-character
+ *  code (with or without the dash it is printed with) is a backup code, anything else is nothing.
+ *  Spaces are forgiven anywhere; CASE IS NOT — Better Auth compares backup codes exactly. */
+export function readCode(input: string): { kind: "totp" | "backup"; code: string } | null {
+  const typed = input.replace(/\s+/g, "");
+  if (/^\d{6}$/.test(typed)) return { kind: "totp", code: typed };
+  if (/^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/.test(typed)) return { kind: "backup", code: typed };
+  if (/^[A-Za-z0-9]{10}$/.test(typed)) return { kind: "backup", code: `${typed.slice(0, 5)}-${typed.slice(5)}` };
+  return null;
+}
+
+/** A refused two-step call, in words a person can act on. `restart` means the pending sign-in is
+ *  gone (its ten minutes passed, or too many tries on it): the code step sends them back to /login. */
+export function twoFactorError(status: number, code: string | null): { error: string; restart?: true } {
+  switch (code) {
+    case "INVALID_CODE":
+    case "INVALID_BACKUP_CODE":
+      return { error: "הקוד שגוי. נסו שוב." };
+    case "INVALID_TWO_FACTOR_COOKIE":
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+      return { error: "הזמן להזנת הקוד עבר. התחברו שוב.", restart: true };
+    // The plugin locks an account for 900 seconds after ten wrong codes in a row.
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return { error: "יותר מדי קודים שגויים. נסו שוב בעוד רבע שעה." };
+    case "INVALID_PASSWORD":
+      return { error: "הסיסמה שגויה" };
+    // Turning two-step off asks for a session younger than a day (Better Auth's freshAge).
+    case "SESSION_NOT_FRESH":
+      return { error: "כדי לשנות את זה, התחברו מחדש ונסו שוב." };
+  }
+  if (status === 429) return { error: TOO_MANY };
+  return { error: "הפעולה לא הצליחה. נסו שוב." };
+}
+
+/** The authenticator secret out of its otpauth:// URI, in groups of four — for a person who adds
+ *  Eve by typing the key instead of scanning the code. */
+export function setupKey(totpURI: string): string {
+  let secret: string | null = null;
+  try {
+    secret = new URL(totpURI).searchParams.get("secret");
+  } catch {
+    return "";
+  }
+  return (secret ?? "").match(/.{1,4}/g)?.join(" ") ?? "";
+}
