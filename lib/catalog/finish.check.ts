@@ -1,7 +1,8 @@
 // npm run check:finish — the self-check of ./finish.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { MapAppearance } from "./types";
-import { cleanFinish, finishesFor, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, withFinish, withShadeFinish, type Pattern } from "./finish";
+import { cleanFinish, finishesFor, ownFinish, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, withFinish, withShadeFinish, type Pattern, type PatternColour } from "./finish";
 import { materialOf } from "./material";
+import { piecesOf } from "./pieces";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -56,6 +57,21 @@ assert(resolveFinish(legacy, "chair", "seat", "gold").material === "metal" && re
 assert(resolveFinish(legacy, "chandelier", "globes", undefined, "pendants").open === true, "an open shade reaches the globes under it");
 assert(resolveFinish(legacy, "lamp", "shade.inside").material === "rattan", "a slot inherits its part");
 for (const v of [undefined, "gold", "white"]) assert(resolveFinish(legacy, "chair", "item", v).material === materialOf(legacy, v), `the root's material is materialOf's (${v ?? "no shade"})`);
+// Fix round 1 (the task review): the FIRST SHAPE's own material (`baseMaterial`) is the most
+// specific old answer — materialOf(a, v, 0), what the chair and table recipes compute today — so it
+// is read at the root ahead of the shade's and the row's, for every combination of the three.
+for (const base of [undefined, "wood"])
+  for (const shade of [undefined, "metal"])
+    for (const row of [undefined, "ceramic"]) {
+      const m = { ...(base ? { baseMaterial: base } : {}), ...(shade ? { shadeMaterials: { v: shade } } : {}), ...(row ? { material: row } : {}) } as unknown as MapAppearance;
+      for (const v of [undefined, "v", "other"])
+        assert(resolveFinish(m, "chair", "item", v).material === materialOf(m, v, 0) && resolveFinish(m, "chair", "seat", v).material === materialOf(m, v, 0), `the root's material is materialOf(a, v, 0)'s — base ${base ?? "–"}, shade ${shade ?? "–"}, row ${row ?? "–"}, ${v ?? "no shade"}`);
+    }
+const probe = { baseMaterial: "wood", shadeMaterials: { v: "metal" }, material: "ceramic" } as unknown as MapAppearance;
+assert(resolveFinish(probe, "chair", "item", "v").material === "wood", "the reviewer's probe: the first shape's wood over the shade's metal");
+assert(resolveFinish({ ...probe, finishes: { item: { material: "velvet" } } } as unknown as MapAppearance, "chair", "item", "v").material === "velvet" && resolveFinish({ ...probe, shadeFinishes: { v: { item: { material: "leather" } } } } as unknown as MapAppearance, "chair", "item", "v").material === "leather", "a new root field, the row's or the shade's, still wins over every old one");
+// At one level the NEW fields come first (the shade's, then the row's), then the old ones.
+assert(resolveFinish({ shadePieces: { v: { seat: { colour: "#111111" } } }, finishes: { seat: { colour: "#222222" } } } as unknown as MapAppearance, "chair", "seat", "v").colour === "#222222", "a new row field beats an old shade field at the same level");
 
 const chairOf = (chair: Record<string, unknown>, pieces?: Record<string, unknown>) => ({ chair, ...(pieces ? { pieces } : {}) }) as unknown as MapAppearance;
 const oldStripes = resolveFinish(chairOf({ pattern: "stripes", patternColour: "#E8B23A" }), "chair", "seat").pattern as Stripes;
@@ -69,6 +85,26 @@ assert(cane?.kind === "cane" && cane.colour === "#3b2a1a", "old cane keeps its c
 assert(resolveFinish(chairOf({ pattern: "boucle" }), "chair", "seat").pattern?.kind === "boucle", "old bouclé");
 assert(resolveFinish(chairOf({ pattern: "stripes" }), "lamp", "seat").pattern === undefined, "the chair's pattern is a chair's");
 assert(resolveFinish({ chair: { pattern: "stripes" }, finishes: { seat: { pattern: { kind: "cane" } } } } as unknown as MapAppearance, "chair", "seat").pattern?.kind === "cane", "a new pattern beats the old one whole");
+
+// — ownFinish: one level, no walk (fix round 1) —
+const own = { finishes: { seat: { colour: "#336699" }, item: { material: "metal" } }, pieces: { seat: { material: "velvet" } } } as unknown as MapAppearance;
+assert(Object.keys(ownFinish(own, "chair", "cushion")).length === 0, "a cushion with nothing of its own owns nothing, whatever the seat and the item say");
+assert(ownFinish(own, "chair", "seat").colour === "#336699" && ownFinish(own, "chair", "seat").material === "velvet", "the seat's own: new over old, the old filling the rest");
+assert(ownFinish(own, "chair", "item").material === "metal" && !ownFinish(own, "chair", "item").colour, "the root's own is the root's alone");
+for (const v of [undefined, "gold", "white"]) {
+  const today = piecesOf(legacy, v)?.seat;
+  const mine = ownFinish(legacy, "chair", "seat", v);
+  assert(mine.colour === today?.colour && mine.material === today?.material && mine.open === today?.open, `the seat's own reads pieces.seat + shadePieces[v].seat as piecesOf does (${v ?? "no shade"})`);
+}
+const fringe = { lamp: { trim: "#C9A24A", fringe: { lengthMm: 80 } } } as unknown as MapAppearance;
+assert(ownFinish(fringe, "lamp", "fringe").colour === undefined && ownFinish(fringe, "lamp", "trim").colour === "#c9a24a", "a fringe with no colour of its own owns none (the recipe falls back to the trim)");
+const ownStripes = ownFinish(chairOf({ pattern: "stripes" }, { seat: { colour: "#336699" } }), "chair", "seat").pattern as Stripes;
+assert(ownStripes.colours[0] === "#336699", "the part's own colour stands in for the tone there too");
+// The two words are in the TYPE: a consumer of a pattern colour must handle them.
+const colours: PatternColour[] = [PATTERN_TONE, PATTERN_DARKER, "#c9a24a"];
+// @ts-expect-error — a colour word that is neither a hex nor one of the two is no pattern colour.
+const notOne: PatternColour = "red";
+assert(colours.length === 3 && typeof notOne === "string", "a pattern colour is a hex or one of the two words (and the type says so)");
 
 const glassy = { glass: { relief: "ribbed", rimBand: "#C9A24A" } } as unknown as MapAppearance;
 assert(resolveFinish(glassy, "vase", "body.outside").relief?.relief === "ribbed" && resolveFinish(glassy, "vase", "item").relief?.rimBand === "#c9a24a", "the row's glass is the root's relief, reaching every part");

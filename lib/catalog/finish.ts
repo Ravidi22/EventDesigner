@@ -10,17 +10,23 @@
 // and `open` are resolved field by field — a shade may pin the cushion's colour while the row says
 // velvet; a pattern is resolved WHOLE — a striped shade's stripes are its own (DECIDE 7).
 //
-// The OLD fields are read as finishes, under the new ones at the same place (the `stairs` →
-// `edgeItems` way — the new field wins field by field, the old fills the rest):
+// The OLD fields are read as finishes, UNDER the new ones at every level (the `stairs` →
+// `edgeItems` way — the new fields win field by field, the old fill the rest). One level reads, in
+// order: the shade's new finish, the row's new finish, then the old fields — the shade's before the
+// row's (a half-migrated row's new answers are never overridden by a stale old one):
 //   - `pieces[k]` / `shadePieces[v][k]` (lib/catalog/pieces.ts) → part `k`, same key — the old `seat`
 //     piece coloured seat AND back; in the tree the back inherits the seat, so `seat → seat` is enough;
-//   - `material` / `shadeMaterials[v]` (lib/catalog/material.ts) → the root's material, on the row /
-//     in the shade — which keeps materialOf's "shape > shade > product": a part's own beats the
-//     shade's root because the part level comes first;
+//   - `baseMaterial`, `shadeMaterials[v]`, `material` (lib/catalog/material.ts) → the root's
+//     material, in that order — materialOf(a, v, 0)'s "first shape > shade > product", which is what
+//     the chair and table recipes compute today; a part's own material beats all three, because the
+//     part's level comes before the root's;
 //   - `chair.pattern` + `patternColour` (lib/catalog/chair.ts) → the chair's `seat` pattern (see
 //     PATTERN_TONE for the colours it cannot know);
 //   - `glass` (lib/catalog/glass.ts) → the root's relief, reaching every part;
 //   - a lamp's `trim` and `fringe.colour` (lib/catalog/lamp.ts) → its `trim` and `fringe` colours.
+//
+// `ownFinish` reads ONE level with no walk — for a recipe's own exceptions (a cushion is velvet in the
+// seat's colour unless it says otherwise; a fringe falls back to the trim, then the shade).
 //
 // A pure model: nothing builds from it yet (the recipes read it in later tasks), so a row that sets
 // none of it is built exactly as before. Run: npm run check:finish
@@ -40,15 +46,19 @@ export type Shine = "matte" | "satin" | "gloss";
 export type Direction = "along" | "around" | number;
 
 /**
- * A pattern laid at real size — a 3 cm stripe is 3 cm on a stool and on a 3 m drum. A pattern colour
- * is #rrggbb, or one of the two words below.
+ * A pattern colour: #rrggbb (lowercase), or one of the two words PATTERN_TONE / PATTERN_DARKER — in
+ * the type, so whatever draws a pattern must say what it does with them. (The cleaner keeps the
+ * words in a stripe's, a check's, a chevron's and a dot pattern's colours, never in a weave's.)
  */
+export type PatternColour = `#${string}` | typeof PATTERN_TONE | typeof PATTERN_DARKER;
+
+/** A pattern laid at real size — a 3 cm stripe is 3 cm on a stool and on a 3 m drum. */
 export type Pattern =
-  | { kind: "stripes"; colours: string[]; widthsMm: number[]; direction: Direction }
-  | { kind: "checks"; colours: [string, string]; sizeMm: number }
-  | { kind: "chevron"; colours: [string, string]; sizeMm: number; direction: Direction }
-  | { kind: "dots"; colours: [string, string]; dotMm: number; gapMm: number }
-  | { kind: "cane" | "boucle"; colour?: string }
+  | { kind: "stripes"; colours: PatternColour[]; widthsMm: number[]; direction: Direction }
+  | { kind: "checks"; colours: [PatternColour, PatternColour]; sizeMm: number }
+  | { kind: "chevron"; colours: [PatternColour, PatternColour]; sizeMm: number; direction: Direction }
+  | { kind: "dots"; colours: [PatternColour, PatternColour]; dotMm: number; gapMm: number }
+  | { kind: "cane" | "boucle"; colour?: PatternColour }
   | { kind: "image"; url: string; tileMm: number; rotationDeg: number };
 
 export interface Finish {
@@ -94,13 +104,13 @@ export const SHINE_LABEL: Record<Shine, string> = { matte: "מט", satin: "סא�
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const URL_OK = /^(https?:\/\/|\/)\S+$/;
 
-const hexOf = (v: unknown): string | undefined => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : undefined);
-const patternColourOf = (v: unknown): string | undefined => hexOf(v) ?? (v === PATTERN_TONE || v === PATTERN_DARKER ? v : undefined);
+const hexOf = (v: unknown): `#${string}` | undefined => (typeof v === "string" && HEX.test(v) ? (v.toLowerCase() as `#${string}`) : undefined);
+const patternColourOf = (v: unknown): PatternColour | undefined => hexOf(v) ?? (v === PATTERN_TONE || v === PATTERN_DARKER ? v : undefined);
 const num = (v: unknown, lo: number, hi: number, fallback: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : fallback);
 const turnOf = (v: number): number => ((Math.round(v) % 360) + 360) % 360;
 const directionOf = (v: unknown): Direction => (v === "along" || v === "around" ? v : typeof v === "number" && Number.isFinite(v) ? turnOf(v) : "along");
 /** Two colours both valid, else nothing. */
-const pairOf = (v: unknown): [string, string] | undefined => {
+const pairOf = (v: unknown): [PatternColour, PatternColour] | undefined => {
   if (!Array.isArray(v)) return undefined;
   const [a, b] = [patternColourOf(v[0]), patternColourOf(v[1])];
   return a && b ? [a, b] : undefined;
@@ -112,7 +122,7 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
   const r = raw as Record<string, unknown>;
   switch (r.kind) {
     case "stripes": {
-      const colours = (Array.isArray(r.colours) ? r.colours : []).map(patternColourOf).filter((c): c is string => !!c).slice(0, STRIPE_COLOURS.max);
+      const colours = (Array.isArray(r.colours) ? r.colours : []).map(patternColourOf).filter((c): c is PatternColour => !!c).slice(0, STRIPE_COLOURS.max);
       if (colours.length < STRIPE_COLOURS.min) return undefined;
       const given = Array.isArray(r.widthsMm) ? r.widthsMm : [];
       const widthsMm: number[] = [];
@@ -179,7 +189,8 @@ const pieceFinish = (raw: unknown): Finish | undefined => {
  *  (PATTERN_TONE) and the row's pattern colour, else a darker cut; cane and bouclé as themselves. */
 function legacyChairPattern(appearance: MapAppearance): Pattern | undefined {
   const d = chairDesignOf(appearance);
-  const second = d?.patternColour ?? PATTERN_DARKER;
+  const own = hexOf(d?.patternColour);
+  const second: PatternColour = own ?? PATTERN_DARKER;
   switch (d?.pattern) {
     case "stripes":
       return { kind: "stripes", colours: [PATTERN_TONE, second], widthsMm: [LEGACY_STRIPE_MM, LEGACY_STRIPE_MM], direction: "along" };
@@ -187,7 +198,7 @@ function legacyChairPattern(appearance: MapAppearance): Pattern | undefined {
       return { kind: "chevron", colours: [PATTERN_TONE, second], sizeMm: LEGACY_CHEVRON_MM, direction: "along" };
     case "cane":
     case "boucle":
-      return { kind: d.pattern, ...(d.patternColour ? { colour: d.patternColour } : {}) };
+      return { kind: d.pattern, ...(own ? { colour: own } : {}) };
     default:
       return undefined;
   }
@@ -211,6 +222,12 @@ function legacyRow(appearance: MapAppearance, kind: SymbolKind | undefined, key:
     if (colour) f.colour = colour;
   }
   return Object.keys(f).length ? f : undefined;
+}
+
+/** What the FIRST SHAPE's old field says of the root: its own material (`baseMaterial`) — the most
+ *  specific of the three old materials (materialOf's shape index 0), so read ahead of the shade's. */
+function legacyShape(appearance: MapAppearance, key: PartKey): Finish | undefined {
+  return key === ROOT && isMaterial(appearance.baseMaterial) ? { material: appearance.baseMaterial } : undefined;
 }
 
 /** What one shade's OLD fields say of one part. */
@@ -237,7 +254,7 @@ function fillFrom(into: Finish, from: Finish | undefined): void {
 }
 
 /** A pattern with PATTERN_TONE replaced by `colour` (a copy; the stored one is never touched). */
-function withTone(p: Pattern, colour: string): Pattern {
+function withTone(p: Pattern, colour: `#${string}`): Pattern {
   if (p.kind === "stripes") return p.colours.includes(PATTERN_TONE) ? { ...p, colours: p.colours.map((c) => (c === PATTERN_TONE ? colour : c)) } : p;
   if (p.kind === "checks" || p.kind === "chevron" || p.kind === "dots") {
     if (!p.colours.includes(PATTERN_TONE)) return p;
@@ -250,27 +267,47 @@ function withTone(p: Pattern, colour: string): Pattern {
 /** Deeper than any part tree goes (tier:x.stones → crystal → item is three). */
 const MAX_DEPTH = 16;
 
+/** Fill `out` from ONE level of the tree: the shade's new finish, the row's new finish, then the old
+ *  fields — the first shape's, the shade's, the row's. */
+function fillLevel(out: Finish, appearance: MapAppearance, kind: SymbolKind | undefined, level: PartKey, variantId: string | undefined): void {
+  if (variantId) fillFrom(out, cleanFinish(appearance.shadeFinishes?.[variantId]?.[level]));
+  fillFrom(out, cleanFinish(appearance.finishes?.[level]));
+  fillFrom(out, legacyShape(appearance, level));
+  if (variantId) fillFrom(out, legacyShade(appearance, level, variantId));
+  fillFrom(out, legacyRow(appearance, kind, level));
+}
+
+/** "The part's own colour", where the part has one; else left for the recipe's tone. */
+function settleTone(out: Finish): Finish {
+  if (out.pattern && out.colour) out.pattern = withTone(out.pattern, out.colour as `#${string}`);
+  return out;
+}
+
 /**
  * The finish part `key` is built in, in the shade `variantId` (absent = the row's alone): this part's
- * finish in the shade, then on the row, then its parent's in the shade, then on the row … up to the
- * root `item`. Each field from the first that sets it; a pattern as a whole. At each place the new
- * field before the old one. An empty finish = the recipe's own default for every field.
+ * own level (see fillLevel), then its parent's … up to the root `item`. Each field from the first
+ * that sets it; a pattern as a whole. An empty finish = the recipe's own default for every field.
  */
 export function resolveFinish(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, key: PartKey, variantId?: string, style?: string): Finish {
   const out: Finish = {};
   if (!appearance) return out;
   let level: PartKey | undefined = key;
-  for (let depth = 0; level !== undefined && depth < MAX_DEPTH; depth++, level = parentOf(kind, level, style)) {
-    if (variantId) {
-      fillFrom(out, cleanFinish(appearance.shadeFinishes?.[variantId]?.[level]));
-      fillFrom(out, legacyShade(appearance, level, variantId));
-    }
-    fillFrom(out, cleanFinish(appearance.finishes?.[level]));
-    fillFrom(out, legacyRow(appearance, kind, level));
-  }
-  // "The part's own colour", where the part has one; else left for the recipe's tone.
-  if (out.pattern && out.colour) out.pattern = withTone(out.pattern, out.colour);
-  return out;
+  for (let depth = 0; level !== undefined && depth < MAX_DEPTH; depth++, level = parentOf(kind, level, style)) fillLevel(out, appearance, kind, level, variantId);
+  return settleTone(out);
+}
+
+/**
+ * What part `key` says ITSELF, in the shade `variantId` — its own level only (the shade's and the
+ * row's, new over old), never its parent's. For a recipe that keeps an exception of its own instead
+ * of the tree's inheritance: a chair's cushion is velvet in the seat's colour unless the cushion
+ * says otherwise, a lamp's fringe falls back to the trim, then the shade. `_style` is taken for the
+ * same call shape as resolveFinish; one level does not depend on it.
+ */
+export function ownFinish(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, key: PartKey, variantId?: string, _style?: string): Finish {
+  const out: Finish = {};
+  if (!appearance) return out;
+  fillLevel(out, appearance, kind, key, variantId);
+  return settleTone(out);
 }
 
 const TIER_KEY = /^tier:/;
