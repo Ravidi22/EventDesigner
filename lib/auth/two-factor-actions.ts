@@ -6,14 +6,13 @@
 // Offered to every studio-side account; a client has neither feature in v1 (DECIDE-11). Each action
 // acts on the caller's OWN account and takes no id. What a person can fix comes back as `{ error }`
 // in words from ./two-factor.ts, never as a throw.
-import { and, desc, eq, ne } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { authSessions } from "@/lib/db/schema";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { callAuth } from "./auth-call";
 import { hasPasswordLogin } from "./logins";
 import { homeOf } from "./home";
+import { endOtherSessions } from "./other-sessions";
 import { safeNext } from "./next-path";
 import { currentSession, type Session } from "./session";
 import { codePath, readCode, setupKey, twoFactorError } from "./two-factor";
@@ -51,8 +50,7 @@ export async function startTwoStep(input: {
 /**
  * Setup, step 2: the first code from the app. This is what turns two-step on — and, like a new
  * password, it signs out every OTHER device (B2): a person turns this on when they fear someone else
- * is in. Better Auth has just replaced this device's session with a new one, so the newest session
- * of the account is the caller's and every other one goes.
+ * is in (./other-sessions.ts).
  */
 export async function confirmTwoStep(input: { code: string }): Promise<{ ok: true } | { error: string }> {
   const who = await studioPerson();
@@ -65,16 +63,7 @@ export async function confirmTwoStep(input: { code: string }): Promise<{ ok: tru
   const result = await callAuth("/two-factor/verify-totp", { code: typed.code });
   if (!result.ok) return { error: twoFactorError(result.status, result.code).error };
 
-  const database = db();
-  const [newest] = await database
-    .select({ id: authSessions.id })
-    .from(authSessions)
-    .where(eq(authSessions.userId, session.userId))
-    .orderBy(desc(authSessions.createdAt))
-    .limit(1);
-  if (newest) {
-    await database.delete(authSessions).where(and(eq(authSessions.userId, session.userId), ne(authSessions.id, newest.id)));
-  }
+  await endOtherSessions(db(), session.userId);
   // A studio person who has not named the business yet has no log to write to.
   if (session.organizationId) {
     await recordAudit(db(), {
