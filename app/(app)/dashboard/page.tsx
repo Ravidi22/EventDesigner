@@ -8,6 +8,7 @@ import { fetchBookings } from "@/lib/hosting/actions";
 import { fetchMenu } from "@/lib/menus/actions";
 import { DashboardScreen } from "./dashboard-screen";
 import { VenueDashboard } from "./venue-dashboard";
+import { TwoStepNudge } from "@/components/two-step-nudge";
 
 export const metadata: Metadata = { title: "לוח בקרה · Eve" };
 
@@ -37,6 +38,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // already loaded" are the same range — see defaultBusyWindow.
   const today = new Date().toISOString().slice(0, 10);
   const busyWindow = defaultBusyWindow(today);
+  // An owner whose account is guarded by a password alone (EVE-49): one line above the screen.
+  const notice = session.kind === "studio" && session.role === "owner" && !session.twoFactor ? <TwoStepNudge /> : undefined;
 
   // A venue's home is the same screen on its own rows (./venue-dashboard.tsx): its bookings, the
   // menu they are sold from, the diary's tastings and tours, and the owner's Google busy blocks.
@@ -58,6 +61,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         suggestGoogle={google.configured && !google.connection?.pullEnabled}
         dishes={menu.dishes}
         packages={menu.packages}
+        notice={notice}
       />
     );
   }
@@ -84,6 +88,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       googleConnected={google.connection?.pullEnabled ?? false}
       suggestGoogle={google.configured && !google.connection?.pullEnabled}
       initialEventId={eventId}
+      notice={notice}
     />
   );
 }

@@ -9,6 +9,9 @@ import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { StatusChip } from "@/components/status-chip";
 import { DeleteAccountDialog } from "@/components/delete-account-dialog";
+import { useMounted } from "@/lib/use-mounted";
+import { ChangeEmailFields } from "./change-email-fields";
+import { TwoStepSection, type TwoStepFacts } from "./two-step-section";
 import { Avatar, Note, Panel, SavedFlag } from "./ui";
 
 // The signed-in person's own row — the real one.
@@ -18,15 +21,18 @@ import { Avatar, Note, Panel, SavedFlag } from "./ui";
 // with a real account was editing an invented person, and nothing they typed here had anything to
 // do with the row their session names. `fetchCurrentMember()` is that row.
 //
-// The email is READ-ONLY now, and that is not a limitation to fix later — it is the address the
-// account signs in with, so changing it is an identity change that needs the new address verified
-// before the old one stops working. A text field that silently swaps your login is worse than no
-// field at all.
+// The email field stays READ-ONLY: it is the address the account signs in with, so changing it is
+// an identity change that needs the new address verified before the old one stops working.
+// "שינוי כתובת" under it does exactly that, while the deployment can send mail (EVE-50).
 export function AccountSection({
   initialMe,
   needsPassword,
   studioName,
   onOpenClose,
+  emailEnabled,
+  twoFactor,
+  twoStepFacts,
+  googleSignIn,
 }: {
   initialMe: StudioMember | null;
   /** The account has a password to confirm a delete with (lib/auth/logins.ts). */
@@ -34,6 +40,13 @@ export function AccountSection({
   studioName: string;
   /** Opens סגירת העסק — the owner's way out, named in place of the delete they do not have. */
   onOpenClose: () => void;
+  /** The deployment sends mail — the change of address is offered only then (spec §3.12). */
+  emailEnabled: boolean;
+  /** Two-step sign-in is on for this account (EVE-49). */
+  twoFactor: boolean;
+  twoStepFacts: TwoStepFacts;
+  /** Google sign-in is offered on this deployment. */
+  googleSignIn: boolean;
 }) {
   // The row comes from page.tsx's server read — the same one the team and sharing sections use, so
   // opening all three costs one lookup rather than three.
@@ -49,6 +62,11 @@ export function AccountSection({
     },
     [],
   );
+
+  // Where a link landed them: the change-of-address link (?email=changed) or the dashboard's
+  // reminder (?setup=two-step). Read after mount, like the settings screen's hash.
+  const mounted = useMounted();
+  const query = mounted ? new URLSearchParams(window.location.search) : null;
 
   if (!me) return null;
 
@@ -89,26 +107,40 @@ export function AccountSection({
           <p className="me-2 ms-auto max-w-xs text-caption leading-relaxed text-muted">{ROLE_SUMMARY[me.role]}</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+        <div className="grid grid-cols-2 items-start gap-x-4 gap-y-5">
           <TextField label="שם מלא" value={me.name} onChange={rename} />
-          <TextField
-            label="אימייל — כתובת הכניסה"
-            type="email"
-            dir="ltr"
-            value={me.email}
-            onChange={() => {}}
-            readOnly
-            className="text-end"
-          />
+          <div className="flex flex-col gap-1.5">
+            <TextField
+              label="אימייל — כתובת הכניסה"
+              type="email"
+              dir="ltr"
+              value={me.email}
+              onChange={() => {}}
+              readOnly
+              className="text-end"
+            />
+            {emailEnabled && needsPassword && <ChangeEmailFields email={me.email} changed={query?.get("email") === "changed"} />}
+          </div>
         </div>
 
         <PasswordFields />
 
+        <TwoStepSection
+          initialOn={twoFactor}
+          initialFacts={twoStepFacts}
+          owner={me.role === "owner"}
+          email={me.email}
+          hasPassword={needsPassword}
+          googleSignIn={googleSignIn}
+          startSetup={query?.get("setup") === "two-step"}
+        />
+
         {me.role === "owner" ? null : <DeleteEntry email={me.email} studioName={studioName} needsPassword={needsPassword} />}
 
         <Note icon={<Lock className="h-4 w-4" strokeWidth={1.6} />}>
-          התפקיד שלכם נקבע על ידי בעלי הסטודיו, ולכן אינו נערך מכאן. שינוי כתובת הכניסה ואיפוס סיסמה
-          במייל (למי ששכח אותה) עדיין לא מחוברים — כתובת שמתחלפת בלי אימות היא דרך לאבד גישה לחשבון.
+          התפקיד שלכם נקבע על ידי בעלי הסטודיו, ולכן אינו נערך מכאן.
+          {!emailEnabled &&
+            " שינוי כתובת הכניסה ואיפוס סיסמה במייל (למי ששכח אותה) ייפתחו כשהמערכת תשלח מיילים: כתובת שמתחלפת בלי אימות היא דרך לאבד גישה לחשבון."}
         </Note>
 
         {me.role === "owner" && (

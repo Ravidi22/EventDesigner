@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { fetchBookings, type Booking } from "@/lib/hosting/actions";
 import { BOOKING_STATUS_LABEL, BOOKING_STATUS_TONE, bookingStatus, type BookingStatus } from "@/lib/hosting/types";
 import type { Dish, MenuPackage } from "@/lib/menus/types";
@@ -39,6 +39,7 @@ export function VenueDashboard({
   suggestGoogle = false,
   dishes,
   packages,
+  notice,
 }: {
   initialBookings: Booking[];
   initialAppointments: Appointment[];
@@ -50,6 +51,8 @@ export function VenueDashboard({
   suggestGoogle?: boolean;
   dishes: Dish[];
   packages: MenuPackage[];
+  /** A line above the screen for this person — the owner's two-step reminder (EVE-49). */
+  notice?: ReactNode;
 }) {
   const [bookings, setBookings] = useState(initialBookings);
   const { appointments, save, remove } = useAppointments(initialAppointments);
@@ -110,6 +113,7 @@ export function VenueDashboard({
 
   return (
     <div className={PAGE_GUTTER}>
+      {notice}
       {deleteError && (
         <p role="status" className="mb-6 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm font-medium text-alert-ink">
           {deleteError}

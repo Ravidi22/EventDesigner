@@ -68,6 +68,7 @@ export const PEOPLE_CASES: Cases = {
   "lib/auth/two-factor-actions.ts#stopTwoStep": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#newBackupCodes": { reason: `${CREDENTIALS}; the caller's own second step` },
   "lib/auth/two-factor-actions.ts#signInCode": { reason: `${CREDENTIALS}; the pending sign-in's signed cookie names the person` },
+  "lib/auth/two-factor-actions.ts#twoStepFacts": { reason: "the caller's own second step: a date and a count; takes no id" },
   "lib/auth/two-factor-actions.ts#signInCodeFromForm": { reason: `${CREDENTIALS}; a form post that redirects` },
 
   // ── the team ──

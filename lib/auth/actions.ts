@@ -30,6 +30,7 @@ import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { termsAcceptance } from "@/lib/legal/acceptance";
 import { LEGAL_STATUS, LEGAL_VERSION } from "@/lib/legal/status";
 import { callAuth } from "./auth-call";
+import { VERIFY_TTL_HOURS } from "./auth";
 import { hasPasswordLogin } from "./logins";
 import { hashInviteToken } from "./invite-token";
 import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
@@ -536,7 +537,10 @@ export async function changePassword(input: {
  * account holds gets the same "we sent a link" answer and nothing happens (Better Auth's own rule —
  * the answer must not say which addresses have accounts). Offered only while mail can be delivered.
  */
-export async function requestEmailChange(input: { newEmail: string; password: string }): Promise<{ ok: true } | AuthResult> {
+export async function requestEmailChange(input: {
+  newEmail: string;
+  password: string;
+}): Promise<{ ok: true; expiresInHours: number } | AuthResult> {
   const session = await currentSession();
   if (!session) return { error: "יש להתחבר מחדש" };
   if (session.kind !== "studio") return { error: "שינוי כתובת הכניסה אינו זמין לחשבון הזה." };
@@ -556,9 +560,10 @@ export async function requestEmailChange(input: { newEmail: string; password: st
     const { error } = twoFactorError(checked.status, checked.code);
     return checked.code === "INVALID_PASSWORD" ? { error, field: "password" } : { error };
   }
-  const result = await callAuth("/change-email", { newEmail, callbackURL: "/settings?section=account&email=changed" });
+  // Settings keeps its section in the hash (settings-screen.tsx); `email=changed` says it once there.
+  const result = await callAuth("/change-email", { newEmail, callbackURL: "/settings?email=changed#account" });
   if (!result.ok) return { error: twoFactorError(result.status, result.code).error };
-  return { ok: true };
+  return { ok: true, expiresInHours: VERIFY_TTL_HOURS };
 }
 
 /**

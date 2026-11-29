@@ -7,7 +7,11 @@
 // acts on the caller's OWN account and takes no id. What a person can fix comes back as `{ error }`
 // in words from ./two-factor.ts, never as a throw.
 import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { symmetricDecrypt } from "better-auth/crypto";
 import { db } from "@/lib/db";
+import { authTwoFactors } from "@/lib/db/schema";
+import { auth } from "./auth";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { callAuth } from "./auth-call";
 import { hasPasswordLogin } from "./logins";
@@ -27,6 +31,32 @@ async function studioPerson(): Promise<{ session: Session } | { error: string }>
   if (!session) return { error: SIGN_IN_AGAIN };
   if (session.kind !== "studio") return { error: NOT_HERE };
   return { session };
+}
+
+/**
+ * What the settings line says while two-step is on: since when (the setup's own row — begun and
+ * confirmed in one sitting, as the dialog runs it) and how many backup codes are left of the ten.
+ * The codes are stored encrypted; they are counted here and never sent.
+ */
+export async function twoStepFacts(): Promise<{ since: string | null; codesLeft: number | null }> {
+  const session = await currentSession();
+  if (!session?.twoFactor) return { since: null, codesLeft: null };
+  const [row] = await db()
+    .select({ createdAt: authTwoFactors.createdAt, backupCodes: authTwoFactors.backupCodes })
+    .from(authTwoFactors)
+    .where(eq(authTwoFactors.userId, session.userId))
+    .limit(1);
+  if (!row) return { since: null, codesLeft: null };
+  // The plugin stores them as one encrypted JSON list (its storeBackupCodes: "encrypted", the default;
+  // its own getBackupCodes is typed but not exported at runtime in 1.7.10).
+  let codesLeft: number | null = null;
+  try {
+    const list: unknown = JSON.parse(await symmetricDecrypt({ key: (await auth().$context).secretConfig, data: row.backupCodes }));
+    codesLeft = Array.isArray(list) ? list.length : null;
+  } catch {
+    codesLeft = null;
+  }
+  return { since: row.createdAt.toISOString(), codesLeft };
 }
 
 /**
