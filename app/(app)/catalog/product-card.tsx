@@ -13,6 +13,7 @@ import { SourcingChip } from "./sourcing-chip";
 import { canDelete, canDuplicate } from "@/lib/catalog/built-in";
 import { useIsSupplier } from "@/components/org-kind-context";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
+import { IconButton } from "@/components/icon-button";
 
 /** The card's frames, shared with ProductCardSkeleton below so the two cannot drift (spec 2026-11-29
  *  §3.2). The hover lift and the open-menu lift are the card's own, added on top. */
@@ -240,7 +241,7 @@ export function ProductCard({
 export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "list" }) {
   if (layout === "list") {
     return (
-      <div className={PRODUCT_CARD_ROW_FRAME} aria-hidden>
+      <div className={PRODUCT_CARD_ROW_FRAME} aria-hidden data-card-skeleton>
         <Skeleton className="h-14 w-14 shrink-0 rounded-md" />
         <div className="min-w-0 flex-1">
           <p className="font-display text-sm">
@@ -254,26 +255,30 @@ export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "li
         <span className="shrink-0 text-lg font-bold">
           <SkeletonText width="3.5rem" />
         </span>
-        <span className="h-8 w-8 shrink-0" />
+        <MenuSpace />
       </div>
     );
   }
   return (
-    <div className={PRODUCT_CARD_FRAME} aria-hidden>
+    <div className={PRODUCT_CARD_FRAME} aria-hidden data-card-skeleton>
       <Skeleton className="mb-2 aspect-[4/3] w-full rounded-md" />
       <div className="flex items-start justify-between gap-1">
         <h3 className="font-display min-w-0 flex-1 text-base leading-tight">
           <SkeletonText width="70%" />
         </h3>
-        {/* The "…" — an IconButton's 32px box. */}
-        <span className="-me-1 h-8 w-8 shrink-0" />
+        <MenuSpace />
       </div>
       <p className="mt-1 text-sm">
         <SkeletonText width="45%" />
       </p>
-      <div className="mt-1.5 flex items-center gap-1.5 text-sm">
-        <SkeletonText width="40%" />
-        <Skeleton className="ms-auto h-[22px] w-14" />
+      {/* Category · layer · sourcing wraps onto two lines at a card's width — on almost every card. */}
+      <div className="mt-1.5 text-sm">
+        <p>
+          <SkeletonText width="60%" />
+        </p>
+        <p>
+          <SkeletonText width="35%" />
+        </p>
       </div>
       <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
         <span className="text-xs">
@@ -283,6 +288,18 @@ export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "li
           <SkeletonText width="3rem" />
         </span>
       </div>
+    </div>
+  );
+}
+
+/** The room the "…" takes: the same IconButton the Menu draws, never seen and never focused, so the
+ *  title row is exactly as tall as a real card's. */
+function MenuSpace() {
+  return (
+    <div className="invisible relative -me-1 shrink-0">
+      <IconButton label="" tabIndex={-1}>
+        <span className="block h-4 w-4" />
+      </IconButton>
     </div>
   );
 }

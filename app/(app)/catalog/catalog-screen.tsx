@@ -28,21 +28,28 @@ import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { knownFlowersOf, type KnownFlower } from "@/lib/catalog/flowers";
 import { useIsSupplier } from "@/components/org-kind-context";
 import { usePref } from "@/components/use-pref";
+import { useResolved } from "@/components/use-resolved";
+import { CatalogSkeletonRegion } from "./catalog-pending";
 import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
 
+/** Until the marketplace answers, the drawer offers its own vocabulary — one stable empty list. */
+const NO_FLOWERS: KnownFlower[] = [];
+
 export function CatalogScreen({
-  initialProducts,
-  marketFlowers = [],
+  products: productsRead,
+  marketFlowers: flowersRead,
   initialSourcing = null,
 }: {
-  initialProducts: Product[];
-  marketFlowers?: KnownFlower[];
+  /** The read page.tsx started and did not wait for — the bar is drawn before it lands. */
+  products: Promise<Product[]>;
+  marketFlowers: Promise<KnownFlower[]>;
   /** From `?sourcing=` — the procurement tab's "שייכו ספק" lands here with the lens set. */
   initialSourcing?: SourcingFilter | null;
 }) {
   // The catalog comes from page.tsx's server-side read; the hook primes the studio's synchronous
   // cache with it and hands back the list plus the three write paths.
-  const { products, ready, error, save, saveExplained, remove, importMany, reload } = useCatalog(initialProducts);
+  const { products, ready, error, save, saveExplained, remove, importMany, reload } = useCatalog(productsRead);
+  const marketFlowers = useResolved(flowersRead).value ?? NO_FLOWERS;
   // A supplier sells LED strips and stage skirts; a studio has one built-in of each (lib/catalog/built-in.ts).
   const supplierOrg = useIsSupplier();
   const [filters, setFilters] = useState<FilterState>(() => ({ ...EMPTY_FILTERS, sourcing: initialSourcing }));
@@ -163,23 +170,22 @@ export function CatalogScreen({
 
   // "No products yet" and "not loaded yet" look identical in the data and mean opposite things —
   // showing the first-run screen to a designer with 300 products, for the length of one fetch, is
-  // the kind of flicker that reads as data loss. `ready` is what separates them.
-  if (!ready) {
-    return (
-      <div className={PAGE_GUTTER} aria-busy="true">
-        <p className="py-20 text-center text-sm text-muted">טוען את הקטלוג…</p>
-      </div>
-    );
-  }
+  // the kind of flicker that reads as data loss. `ready` is what separates them: until then the bar
+  // is drawn for real over card skeletons (catalog-pending.tsx), and the first-run screen only once
+  // the read has said there is nothing (spec DECIDE 5).
+  const firstRun = ready && !error && visible.length === 0;
 
   return (
-    <div className={PAGE_GUTTER}>
+    <div className={PAGE_GUTTER} aria-busy={!ready}>
       {error && (
-        <p className="mb-4 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
+        <p className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
           {error}
+          <Button variant="outline" size="sm" className="ms-auto" onClick={() => void reload()}>
+            נסו שוב
+          </Button>
         </p>
       )}
-      {visible.length === 0 ? (
+      {firstRun ? (
         // First run (F-2.3): an empty catalog is the adoption blocker, so this teaches what the
         // catalog is for and makes adding the first product the obvious next move.
         <EmptyState
@@ -227,13 +233,16 @@ export function CatalogScreen({
             onSearchChange={setSearch}
             sort={sort}
             onSortChange={setSort}
+            pending={!ready}
           />
 
           {/* Bulk procurement facts for the filtered set — only while something IS filtered, so
               the bar never offers to re-source the whole catalog by accident. */}
-          {hasActiveFilters({ ...filters, search }) && <BulkSourcingBar products={filtered} onDone={reload} />}
+          {ready && hasActiveFilters({ ...filters, search }) && <BulkSourcingBar products={filtered} onDone={reload} />}
 
-          {filtered.length === 0 ? (
+          {!ready ? (
+            <CatalogSkeletonRegion layout={viewMode} />
+          ) : error && visible.length === 0 ? null : filtered.length === 0 ? (
             <NoResults
               title="לא נמצאו מוצרים"
               body="נסה לשנות את החיפוש או להסיר חלק מהסינון."
