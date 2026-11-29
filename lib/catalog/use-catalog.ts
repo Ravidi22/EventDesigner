@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Product } from "./types";
 import { primeCatalog } from "./storage";
+import { CATALOG_READ_FAILED } from "./read-error";
 import { fetchProducts, saveProduct, removeProduct, importProducts, installStageBasics, installStageParts } from "./actions";
 
 export interface CatalogHandle {
@@ -86,7 +87,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
       },
       () => {
         if (!live) return;
-        setError("לא ניתן לטעון את הקטלוג");
+        setError(CATALOG_READ_FAILED);
         setReady(true);
       },
     );
@@ -99,7 +100,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
     try {
       adopt(await fetchProducts());
     } catch {
-      setError("לא ניתן לטעון את הקטלוג");
+      setError(CATALOG_READ_FAILED);
     } finally {
       setReady(true);
     }
@@ -115,7 +116,7 @@ export function useCatalog(initial?: Product[] | Promise<Product[]>): CatalogHan
         if (live) adopt(list);
       })
       .catch(() => {
-        if (live) setError("לא ניתן לטעון את הקטלוג");
+        if (live) setError(CATALOG_READ_FAILED);
       })
       .finally(() => {
         if (live) setReady(true);

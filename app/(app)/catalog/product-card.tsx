@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Copy, Globe, Layers, Palette, Pencil, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
@@ -39,7 +39,12 @@ export function shownPrice(product: Product): number | undefined {
 // ציבורי badge already is, they told a touch screen nothing at all, and a third action would have
 // had nowhere to go. The dot is always there, in the title row, at the weight of ordinary muted
 // text — one quiet affordance instead of an interface that appears and disappears.
-export function ProductCard({
+//
+// MEMO, because the virtual grid re-renders on every range change and every start and stop of a
+// scroll, handing each mounted card the same props again — without it, twelve short scroll steps
+// redrew the cards already on screen 1,100 times, every plan preview with them (review of PR #7).
+// Every prop the catalog passes is stable while it scrolls.
+export const ProductCard = memo(function ProductCard({
   product,
   layout = "grid",
   onEdit,
@@ -233,7 +238,7 @@ export function ProductCard({
       </div>
     </div>
   );
-}
+});
 
 /** A card before its row has arrived: the card's COMMON shape — photo, name (beside the "…"), size,
  *  category and sourcing, price — without the tag row or a flower line, which most cards do not have

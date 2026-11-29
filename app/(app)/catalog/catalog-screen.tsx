@@ -31,6 +31,7 @@ import { usePref } from "@/components/use-pref";
 import { useResolved } from "@/components/use-resolved";
 import { CatalogSkeletonRegion } from "./catalog-pending";
 import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
+import { offersReadRetry } from "@/lib/catalog/read-error";
 
 /** Until the marketplace answers, the drawer offers its own vocabulary — one stable empty list. */
 const NO_FLOWERS: KnownFlower[] = [];
@@ -180,9 +181,13 @@ export function CatalogScreen({
       {error && (
         <p className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
           {error}
-          <Button variant="outline" size="sm" className="ms-auto" onClick={() => void reload()}>
-            נסו שוב
-          </Button>
+          {/* Only a failed read is answered by reading again — under a failed save this button
+              would read as "save it again" and only reload the list (lib/catalog/read-error.ts). */}
+          {offersReadRetry(error) && (
+            <Button variant="outline" size="sm" className="ms-auto" onClick={() => void reload()}>
+              נסו שוב
+            </Button>
+          )}
         </p>
       )}
       {firstRun ? (

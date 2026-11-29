@@ -116,6 +116,7 @@
     "check:underlay": "tsx lib/venues/underlay.check.ts",
     "check:csv": "tsx lib/catalog/csv.check.ts",
     "check:catalog-order": "tsx lib/catalog/order.check.ts",
+    "check:catalog-read-error": "tsx lib/catalog/read-error.check.ts",
     "check:grid-columns": "tsx lib/ui/grid-columns.check.ts",
     "check:section-items": "tsx lib/ui/section-items.check.ts",
     "check:ui-storage": "tsx lib/ui/storage.check.ts",

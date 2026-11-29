@@ -65,8 +65,9 @@ export function matchesFilters(p: Product, f: FilterState): boolean {
 //   REFINE · SHOW  the style tags, then what the list shows and how: the count (out of how many, with
 //                  a way back to everything, once something is filtered), the order, the view.
 //
-// Narrow, the find group wraps inside itself while the actions hold the top end; the tags wrap the
-// same way beside a cluster that never breaks. The top header's own search box is hidden on this
+// Narrow (a tablet held upright), each row wraps rather than overflowing the card: the actions drop
+// to the end of a line of their own, and the count and the sort-and-view go under the tags, each pair
+// kept whole. The top header's own search box is hidden on this
 // page (AppShell), so the one here is still the only one.
 export function Filters({
   value,
@@ -141,8 +142,8 @@ export function Filters({
   return (
     <div className="rounded-lg border border-border bg-surface px-4 py-3">
       {/* FIND · ACT */}
-      <div className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-[22rem] flex-wrap items-center gap-2">
           <SearchInput
             value={searchValue}
             onChange={onSearchChange}
@@ -186,7 +187,7 @@ export function Filters({
           />
         </div>
 
-        <div className="flex h-10 shrink-0 items-center gap-1.5">
+        <div className="ms-auto flex h-10 shrink-0 items-center gap-1.5">
           <Menu label="עוד פעולות בקטלוג" items={more} panelClassName="w-64" />
           <Button size="sm" onClick={onAddProduct} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />}>
             מוצר חדש
@@ -195,8 +196,8 @@ export function Filters({
       </div>
 
       {/* REFINE · SHOW */}
-      <div className="mt-3 flex items-start gap-3 border-t border-border-soft pt-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-[3px]">
+      <div className="mt-3 flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-border-soft pt-3">
+        <div className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-1.5 py-[3px]">
           <TagToggle active={value.tags.length === 0} onClick={() => set({ tags: [] })}>
             הכל
           </TagToggle>
@@ -207,50 +208,52 @@ export function Filters({
           ))}
         </div>
 
-        <div className="flex h-10 shrink-0 items-center gap-2">
-          <span className="nums whitespace-nowrap text-sm text-muted" aria-live="polite">
-            {pending ? <SkeletonText width="4rem" /> : filtering ? `${resultCount} מתוך ${products.length}` : `${resultCount} מוצרים`}
-          </span>
-          {!pending && filtering && (
-            <button
-              type="button"
-              onClick={clearAll}
-              className="whitespace-nowrap rounded-sm text-sm font-semibold text-accent transition-colors hover:text-accent-hover"
-            >
-              ניקוי הסינון
-            </button>
-          )}
-
-          <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
-
-          <Select
-            value={sort}
-            onChange={(v) => onSortChange(v as CatalogSort)}
-            aria-label="מיון"
-            options={CATALOG_SORTS.map((s) => ({ value: s.id, label: s.label }))}
-            className="w-36 shrink-0"
-          />
-
-          <div className="flex shrink-0 gap-1 rounded-pill bg-bg p-1" role="group" aria-label="תצוגה">
-            {([
-              ["grid", Grid3x3, "תצוגת רשת"],
-              ["list", List, "תצוגת רשימה"],
-            ] as const).map(([m, Icon, label]) => (
+        <div className="ms-auto flex min-h-10 flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          <div className="flex items-center gap-2">
+            <span className="nums whitespace-nowrap text-sm text-muted" aria-live="polite">
+              {pending ? <SkeletonText width="4rem" /> : filtering ? `${resultCount} מתוך ${products.length}` : `${resultCount} מוצרים`}
+            </span>
+            {!pending && filtering && (
               <button
-                key={m}
                 type="button"
-                onClick={() => onViewModeChange(m)}
-                aria-pressed={viewMode === m}
-                aria-label={label}
-                title={label}
-                className={
-                  "rounded-pill p-1.5 transition-colors " +
-                  (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
-                }
+                onClick={clearAll}
+                className="whitespace-nowrap rounded-sm text-sm font-semibold text-accent transition-colors hover:text-accent-hover"
               >
-                <Icon className="h-4 w-4" strokeWidth={2} />
+                ניקוי הסינון
               </button>
-            ))}
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Select
+              value={sort}
+              onChange={(v) => onSortChange(v as CatalogSort)}
+              aria-label="מיון"
+              options={CATALOG_SORTS.map((s) => ({ value: s.id, label: s.label }))}
+              className="w-36 shrink-0"
+            />
+
+            <div className="flex shrink-0 gap-1 rounded-pill bg-bg p-1" role="group" aria-label="תצוגה">
+              {([
+                ["grid", Grid3x3, "תצוגת רשת"],
+                ["list", List, "תצוגת רשימה"],
+              ] as const).map(([m, Icon, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onViewModeChange(m)}
+                  aria-pressed={viewMode === m}
+                  aria-label={label}
+                  title={label}
+                  className={
+                    "rounded-pill p-1.5 transition-colors " +
+                    (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
+                  }
+                >
+                  <Icon className="h-4 w-4" strokeWidth={2} />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
