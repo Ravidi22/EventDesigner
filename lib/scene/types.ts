@@ -87,6 +87,12 @@ export interface MaterialRef {
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
   twoSided?: boolean;
+  /** Which faces of a one-sided surface are drawn, for a surface finished INSIDE and OUT (a lamp shade
+   *  whose `shade.inside` has a finish of its own — ./items.ts lampBody): "back" is the inner shell,
+   *  built on the outside's own lathe and drawn from its back faces only (their normals turned in —
+   *  three's BackSide); "front" is the outside over it, its front faces only even on a mirrored copy,
+   *  where every other one-sided surface is drawn from both. Absent = as before. */
+  side?: "front" | "back";
   /** The surface's own PATTERN, laid at real size (the item editor round, lib/catalog/finish.ts):
    *  stripes of any colours and widths, checks, a chevron, dots, cane, bouclé, a fabric photo — and
    *  rattan's basket weave. Its colour WORDS ("tone", "darker") are read against `colour` by

@@ -30,7 +30,9 @@ import { revolveProfileMm } from "@/lib/element/revolve";
 import { darkerShade } from "@/lib/catalog/border";
 import { packCircles } from "@/components/item-symbol";
 import type { InstanceRequest, ItemBuild } from "./collect";
-import { type ItemContext, fallbackBody } from "./item-context";
+import { type ItemContext, ctxFinishes, dressedIn, fallbackBody, saidBelowRoot } from "./item-context";
+import { fittedRound } from "./pattern";
+import type { Finish } from "@/lib/catalog/finish";
 import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
@@ -377,14 +379,19 @@ function armShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
   return added.length ? { ...b, parts: [...b.parts, ...added] } : b;
 }
 
-/** A pendant's shade in what its `shade` piece says it is made of (the supplier gaps round 1): glass
- *  of any kind is glass in that finish; anything else — linen, straw, metal, ceramic — is an opaque
- *  shade seen from inside too. Undefined = the glass its shade's name says (pendantGlass). */
-function pendantShadeOf(ctx: ItemContext, colour: string): MaterialRef | undefined {
-  const sp = ctx.pieces?.shade;
-  if (!sp?.material && !sp?.colour) return undefined;
-  if (!sp.material) return pendantGlass(ctx.resolved?.variant?.name ?? "", sp.colour ?? colour);
-  return { ...materialRefOf(sp.material, sp.colour ?? colour), twoSided: true };
+/** What a pendant's globes (or a drum) — and the shade above them in the tree — say THEMSELVES, the
+ *  root left out (./item-context.ts saidBelowRoot): a chandelier's root is its frame (the row's
+ *  material builds the frame, never the glass), so the globes and the drums keep today's reading —
+ *  their own finish, else the shade's (the old `shade` piece is read as the shade's finish). */
+const shadeSaid = (ctx: ItemContext, key: "globes" | "drum"): Finish => saidBelowRoot(ctxFinishes(ctx, "chandelier"), key, ctx.drawStyle);
+
+/** A pendant's shade in what its finish (`g`, shadeSaid) says it is made of (the supplier gaps round
+ *  1): glass of any kind is glass in that finish; anything else — linen, straw, metal, ceramic — is an
+ *  opaque shade seen from inside too. Undefined = the glass its shade's name says (pendantGlass). */
+function pendantShadeOf(ctx: ItemContext, colour: string, g: Finish): MaterialRef | undefined {
+  if (!g.material && !g.colour) return undefined;
+  if (!g.material) return pendantGlass(ctx.resolved?.variant?.name ?? "", g.colour ?? colour);
+  return { ...materialRefOf(g.material, g.colour ?? colour), twoSided: true };
 }
 
 /** Is a shade of this material see-through — glass to be closed round its bulb — or an opaque
@@ -473,13 +480,15 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // round its lit filament, and its own cord up to the canopy — at the ceiling when there is one.
       const n = Math.max(1, Math.round(ctx.count) || 8);
       const fit = fittingMaterial(built.fitting);
-      const ownShade = pendantShadeOf(ctx, ctx.tone);
+      // Its globes' finish (shadeSaid — the old shade piece read as the shade's).
+      const said = shadeSaid(ctx, "globes");
+      const ownShade = pendantShadeOf(ctx, ctx.tone, said);
       // An opaque shade (straw, linen, metal) is open underneath — its light comes out of it — so
       // the profile's closing points at the bottom are left off.
       const glassShape = built.profile ?? PENDANT_GLASS.globe;
       // An OPEN shade (a wire cage, a bamboo frame — the supplier gaps round 3) is ribs and rings
       // turned to the glass's shape, in the shade's material (else the fitting's metal), its bulb seen.
-      const open = !!ctx.pieces?.shade?.open;
+      const open = !!said.open;
       const shape = ownShade && !seeThrough(ownShade) && !open ? openBelow(glassShape) : glassShape;
       const palette = built.glassMix ? ctx.chandelier?.palette : undefined;
       const shades = palette?.length ? palette : [{ name: ctx.resolved?.variant?.name ?? "", swatch: ctx.tone }];
@@ -521,7 +530,8 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         // LEVEL hangs every one at the lowest.
         const zb = built.level ? 0 : Math.max(0, h - gh - capH) * globeRise(i, n, built.cloud);
         const shade = shades[i % shades.length];
-        const glass = (palette?.length ? undefined : ownShade) ?? pendantGlass(shade.name, shade.swatch);
+        // …dressed in the pattern and the shine its finish says (fitted round each turned shade below).
+        const glass = dressedIn((palette?.length ? undefined : ownShade) ?? pendantGlass(shade.name, shade.swatch), said);
         // The shade's construction (lib/catalog/lamp.ts — the supplier gaps round 4, read for a pendant's
         // shade as for a lamp's): a box or hexagon, pleats, a trim at its rims, a fringe, a totem of
         // `stack` shades down one cord.
@@ -541,7 +551,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           // came out in the basket texture's pale strand).
           if (open) b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), ownShade && !seeThrough(ownShade) ? { ...ownShade, twoSided: undefined, pattern: undefined } : fit).map((q) => tagged("globes", q)));
           else {
-            const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass, piece: "globes" };
+            const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: fittedRound(built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : glass, pts), piece: "globes" };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
             else if (L?.pleats) part.relief = { kind: "fluted", count: clamp(Math.round((2 * Math.PI * gr) / 25), 24, 90), depthMm: clamp(gr * 0.02, 2, 6) };
             b.parts.push(part);
@@ -679,8 +689,10 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // as the tone lit, never white), a metal rim top and bottom, its lamps inside — the rod down
       // the middle from the tail to the canopy plate, the chain.
       const rim = fp ? frame : metalMaterial(pale(ctx.tone) ? "#c9a24a" : ctx.tone);
-      const sp = ctx.pieces?.shade;
-      const cloth: MaterialRef = { colour: darkerShade(sp?.colour ?? ctx.tone, 0.45), kind: "emissive" };
+      // The drum's colour (shadeSaid — its own finish, else the shade's): a lit cloth, so its colour
+      // alone; a pattern on it waits for a lit texture.
+      const said = shadeSaid(ctx, "drum");
+      const cloth: MaterialRef = { colour: darkerShade(said.colour ?? ctx.tone, 0.45), kind: "emissive" };
       // A box or a hexagon of cloth (MapAppearance.lamp.sides — the supplier audit of 2026-11-25: a
       // cube of linen boxes, hexagonal lanterns): every tier that many flat faces, its FACES at the
       // tier's radius; round, the drum it always was.
@@ -696,7 +708,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           const a = (i / m) * Math.PI * 2 + (sides ? Math.PI / sides : 0);
           return { x: Math.sin(a) * r, y: Math.cos(a) * r };
         });
-        b.parts.push({ shape: "ribbon", path: ring, h: fringe.lengthMm, at: vec3(0, 0, z - fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(fringe.colour ?? sp?.colour ?? ctx.tone), twoSided: true }, piece: "drum" });
+        b.parts.push({ shape: "ribbon", path: ring, h: fringe.lengthMm, at: vec3(0, 0, z - fringe.lengthMm), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(fringe.colour ?? said.colour ?? ctx.tone), twoSided: true }, piece: "drum" });
       };
       for (let k = 0; k < tiers.length; k++) {
         const t = tiers[k];

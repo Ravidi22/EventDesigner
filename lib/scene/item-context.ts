@@ -5,15 +5,16 @@ import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import type { PieceLooks } from "@/lib/catalog/pieces";
-import type { Finish } from "@/lib/catalog/finish";
-import type { PartKey } from "@/lib/catalog/part-registry";
+import { finishesFor, ownFinish, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
 import type { LampSpec } from "@/lib/catalog/lamp";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
 import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
-import type { Product, RevolvePoint } from "@/lib/catalog/types";
+import type { MapAppearance, Product, RevolvePoint } from "@/lib/catalog/types";
 import type { ChandelierDraw } from "@/lib/catalog/chandelier";
 import type { ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
@@ -51,11 +52,14 @@ export interface ItemContext {
   /** A fire trough's stones, body and guard (lib/catalog/fire.ts). Absent = its defaults. */
   fire?: FireSpec;
   /** The picture's PIECES in their own colour and material — the shade's over the row's
-   *  (lib/catalog/pieces.ts piecesOf). Absent = every piece as the recipe always built it. */
+   *  (lib/catalog/pieces.ts piecesOf). Read by a chandelier's frame, arms, crystal and arm shades and
+   *  by the candlesticks until they move over to `finishes`. Absent = every piece as the recipe always
+   *  built it. */
   pieces?: PieceLooks;
   /** Every part's FINISH — colour, material, shine, pattern, relief — resolved up the part tree, the
-   *  shade's over the row's (lib/catalog/finish.ts finishesFor). Read by chairs; lamps and chandeliers
-   *  still read `pieces` until they move over. Absent = nothing set anywhere. */
+   *  shade's over the row's (lib/catalog/finish.ts finishesFor). Read through `partFinishesOf` (below,
+   *  with what each part says itself) by the chairs, the lamps, a pendant's shade and a drum. Absent =
+   *  nothing set anywhere. */
   finishes?: Record<PartKey, Finish>;
   /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack, bare bulb (lib/catalog/lamp.ts). */
   lamp?: LampSpec;
@@ -105,6 +109,60 @@ export interface ItemContext {
    *  and the height): what the kind's recipe reads as its own outline (lib/catalog/body-profiles.ts).
    *  Absent = none, and the recipe builds what it always did. */
   profile?: RevolvePoint[];
+}
+
+/**
+ * What a converted picture's look is made from — BOTH records, so neither can be left out:
+ *  - `resolved`: every part up its kind's tree to the root, the shade's over the row's
+ *    (lib/catalog/finish.ts finishesFor — `ctx.finishes`);
+ *  - `own`: what each PART says itself (ownFinish — its own level, never its parent's; the root is
+ *    not in it), which every recipe's own exceptions need: the resolved record alone cannot tell a
+ *    lamp's shade that inherits the row's ceramic from one that names it, nor a cushion's velvet from
+ *    the row's metal.
+ * `kind` brands the pair, so a lamp's cannot be handed to a chair. Built only by partFinishesOf.
+ */
+export interface PartFinishes<K extends SymbolKind = SymbolKind> {
+  readonly kind: K;
+  resolved: Record<PartKey, Finish>;
+  own: Record<PartKey, Finish>;
+}
+
+/** A row's finishes for a picture of `kind` in one shade (`variantId`, else the row's own) and draw
+ *  style — every part and slot the registry lists for it (lib/catalog/part-registry.ts). `resolved`
+ *  may be handed in already resolved (`ctx.finishes`, lib/scene/tables.ts) so it is not resolved
+ *  twice; a row with no appearance says nothing of its own. */
+export function partFinishesOf<K extends SymbolKind>(appearance: MapAppearance | undefined, kind: K, variantId?: string, resolved?: Record<PartKey, Finish>, style?: string): PartFinishes<K> {
+  const own: Record<PartKey, Finish> = {};
+  for (const p of partsOf(kind, style))
+    for (const key of [p.key, ...(p.slots ?? []).map((s) => s.key)]) {
+      const f = ownFinish(appearance, kind, key, variantId);
+      if (Object.keys(f).length) own[key] = f;
+    }
+  return { kind, resolved: resolved ?? finishesFor(appearance, kind, variantId, style), own };
+}
+
+/** An item's finishes as its context carries them: `ctx.finishes`, and the own levels read off the
+ *  same row in the same shade (a context with no row says nothing of its own). */
+export const ctxFinishes = <K extends SymbolKind>(ctx: ItemContext, kind: K): PartFinishes<K> =>
+  partFinishesOf(ctx.product?.appearance, kind, ctx.resolved?.variant?.id ?? ctx.product?.id, ctx.finishes ?? {}, ctx.drawStyle);
+
+/** What part `key` — and its parents BELOW the root — say themselves: the own levels walked up the
+ *  tree with the root left out, by the model's one walk (lib/catalog/finish.ts resolveIn). Read where
+ *  a recipe's own rule stands in for the root's: the row's material is a lamp's shade OR its base,
+ *  never both; a chandelier's root is its frame, never its globes. */
+export function saidBelowRoot(finishes: PartFinishes, key: PartKey, style?: string): Finish {
+  const own: Record<PartKey, Finish> = { ...finishes.own };
+  delete own[ROOT];
+  return resolveIn(own, finishes.kind, key, style);
+}
+
+/** Whether a finish says anything a surface is drawn in — its colour, material, shine or pattern. */
+export const saysSurface = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
+
+/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). */
+export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
+  if (!f.pattern && !f.shine) return ref;
+  return { ...ref, ...(f.pattern ? { pattern: f.pattern } : {}), ...(f.shine ? { shine: f.shine } : {}) };
 }
 
 /** The ADR-5 fallback: the item's PARTS, each stood up at its own z and height in its own surface

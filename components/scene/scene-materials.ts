@@ -8,6 +8,7 @@
 // METRES, because every geometry's UVs are metres (scene-geometry.ts), so one material serves
 // every body made of it; a stretched image repeats once and its body's UVs are normalised.
 import {
+  BackSide,
   CanvasTexture,
   ClampToEdgeWrapping,
   Color,
@@ -522,6 +523,9 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
         new MeshPhysicalMaterial({ color: colour, roughness: 0.82, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: colour.clone() })
       : new MeshStandardMaterial({ color: colour, roughness: 0.75, metalness: 0 });
   if (ref.twoSided) mat.side = DoubleSide;
+  // A surface finished inside and out (MaterialRef.side): the inner shell from its back faces only —
+  // three turns their normals in — and the outside over it from its front only.
+  if (ref.side === "back") mat.side = BackSide;
   switch (ref.kind) {
     case "matte":
     case "fabric":
@@ -771,7 +775,9 @@ export class MaterialCache {
         mat.bumpScale = 1.6;
       }
     } else if (!ref.image) this.photoPattern(ref, mat);
-    if (mirrored) mat.side = DoubleSide;
+    // Never on a surface that says its side: an inside and an outside on one lathe would fight over
+    // the same faces (a single mirrored copy is turned the right way round by three itself).
+    if (mirrored && !ref.side) mat.side = DoubleSide;
     if (floorRank) {
       const offset = polygonOffsetOf(floorRank);
       mat.polygonOffset = true;

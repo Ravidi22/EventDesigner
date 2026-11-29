@@ -13,7 +13,7 @@
 // when the row named none. They are resolved HERE, against the surface's base colour, so a texture
 // never receives a word (controller ruling R13).
 import { PATTERN_DARKER, PATTERN_TONE, type PatternColour } from "@/lib/catalog/finish";
-import type { ScenePattern } from "./types";
+import type { MaterialRef, ScenePattern } from "./types";
 
 /** A pattern as a reader takes it: any of the scene's patterns, its lists read-only (so a constant
  *  written `as const` is one too). */
@@ -129,4 +129,18 @@ export function fitAround<P extends PatternIn>(p: P, circumferenceMm: number): P
   if (k === 1) return p;
   if (p.kind === "stripes") return { ...p, widthsMm: p.widthsMm.map((w) => w * k) } as P;
   return { ...p, sizeMm: p.sizeMm * k } as P;
+}
+
+/**
+ * A surface turned round `profile` (a lathe's, mm — bottom to top) with its pattern fitted round it:
+ * the lathe's u runs once round its WIDEST circle (components/scene/scene-geometry.ts latheGeometry),
+ * so `fitAround` at 2π·rMax puts the seam between two repeats. The same ref when there is nothing to
+ * fit (no pattern, or one fitAround leaves as it is) — a copy otherwise; the stored pattern is never
+ * touched.
+ */
+export function fittedRound(ref: MaterialRef, profile: readonly { r: number }[]): MaterialRef {
+  const p = ref.pattern;
+  if (!p) return ref;
+  const fit = fitAround(p, 2 * Math.PI * Math.max(0, ...profile.map((q) => q.r)));
+  return fit === p ? ref : { ...ref, pattern: fit };
 }

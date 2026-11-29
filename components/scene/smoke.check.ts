@@ -3,7 +3,7 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { DoubleSide, Vector3 } from "three";
+import { BackSide, DoubleSide, FrontSide, Vector3 } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
 import { MaterialCache, tint } from "@/components/scene/scene-materials";
@@ -277,6 +277,12 @@ assert((cloth.sheen ?? 0) > 0, "fabric: physical, with a sheen");
 assert(near(materials.get({ colour: "#2b2a2e", kind: "matte", texture: "tile" }, false).roughness, 0.27), "a tiled floor is polished");
 assert(materials.get({ colour: "#ff0000", kind: "metal" }, true) === metal, "materials: cached by (ref, mirrored)");
 assert(materials.get({ colour: "#ff0000", kind: "metal" }, false) !== metal, "materials: the unmirrored one is another material");
+// A lamp shade finished inside and out (lib/scene/items.ts): the inner shell is drawn from its back
+// faces only (three flips their normals), the outside from its front only — mirrored or not, or the
+// two would fight over the same faces.
+assert(materials.get({ colour: "#c9a24a", kind: "metal", side: "back" }, false).side === BackSide, "an inner shell: its back faces only");
+assert(materials.get({ colour: "#c9a24a", kind: "metal", side: "back" }, true).side === BackSide, "…on a mirrored copy too");
+assert(materials.get({ colour: "#f4efe6", kind: "fabric", side: "front" }, true).side === FrontSide, "the outside over a shell: its front only, even mirrored");
 const glass = materials.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.35 }, false);
 assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === false, "glass: transparent, no depth write");
 const wood = materials.get({ colour: "#b98a5e", kind: "matte", texture: "wood" }, false);

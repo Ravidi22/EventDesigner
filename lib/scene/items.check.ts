@@ -14,7 +14,9 @@ import type { Material } from "@/lib/catalog/material";
 import type { PieceLooks } from "@/lib/catalog/pieces";
 import { RELIEF_MM, type GlassSpec } from "@/lib/catalog/glass";
 import { WALL_MOUNT_MM, type LampSpec } from "@/lib/catalog/lamp";
-import { chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX } from "./items";
+import { chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX, withGlass } from "./items";
+import { itemScene } from "./item-scene";
+import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
 import { chairRing } from "./tables";
 import type { BodyNode, SceneNode } from "./types";
@@ -34,6 +36,14 @@ const ctxOf = (footprint: Footprint, heightMm: number, extra: Partial<ItemContex
   const w = footprint.kind === "circle" ? footprint.diameterMm : footprint.kind === "rect" || footprint.kind === "ellipse" ? footprint.widthMm : 0;
   const d = footprint.kind === "circle" ? footprint.diameterMm : footprint.kind === "rect" || footprint.kind === "ellipse" ? footprint.depthMm : 0;
   return { product: undefined, resolved: undefined, footprint, widthMm: w, depthMm: d, heightMm, tone: DEFAULT_TONE.candlestick, count: 1, author: false, ...extra };
+};
+/** A lamp ROW's context, as lib/scene/tables.ts builds one: the appearance on its product and its
+ *  finishes resolved off it (a lamp reads its parts' own levels off the row). */
+const lampRowCtx = (footprint: Footprint, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext => {
+  const a = appearance as unknown as MapAppearance;
+  const product: Product = { id: "lamp-ctx", name: "מנורה", category: "lamps", layer: "table", dimensions: { widthMm: 400, depthMm: 400, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
+  const finishes = finishesFor(a, "lamp", product.id);
+  return ctxOf(footprint, heightMm, { product, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
 };
 /** A chair's finishes read off an appearance — the one way in (chairFinishesOf). */
 const looksOf = (appearance: Record<string, unknown>): ChairFinishes => chairFinishesOf(appearance as unknown as MapAppearance);
@@ -277,7 +287,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const ownFrame = chairLookOf("#ffffff", undefined, looksOf({ pieces: { frame: { material: "wood" } } }));
   assert(ownFrame.frame.kind === "matte" && ownFrame.frame.texture === "wood" && ownFrame.seat.kind === "matte", "a frame with a material of its own and no colour is in that material's tone");
   // Lamps: the base in its own material, the shade in its own.
-  const lampOf = (pieces?: PieceLooks, material?: Material) => itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 400 }, 600, { tone: "#f4efe6", ...(pieces ? { pieces } : {}), ...(material ? { material } : {}) }));
+  const lampOf = (pieces?: PieceLooks, material?: Material) => itemBody("lamp", lampRowCtx({ kind: "circle", diameterMm: 400 }, 600, { ...(pieces ? { pieces } : {}), ...(material ? { material } : {}) }, { tone: "#f4efe6", ...(material ? { material } : {}) }));
   const lathesOf = (b: ItemBuild) => b.parts.filter((p) => p.shape === "lathe");
   assert(lathesOf(lampOf())[0].material?.kind === "fabric" && lathesOf(lampOf()).length === 2, "a plain lamp: a cloth shade over its base");
   const ceramic = lampOf({ base: { colour: "#1f4e79", material: "ceramic" }, shade: { material: "rattan", colour: "#c9a66b" } });
@@ -307,7 +317,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
 
 // The supplier gaps round 3 — an open lamp shade is a cage with its bulb seen.
 {
-  const cage = itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 400 }, 600, { tone: "#c9a66b", pieces: { shade: { material: "rattan", open: true } } }));
+  const cage = itemBody("lamp", lampRowCtx({ kind: "circle", diameterMm: 400 }, 600, { pieces: { shade: { material: "rattan", open: true } } }, { tone: "#c9a66b" }));
   assert(cage.parts.filter((p) => p.shape === "torus").length >= 2 && cage.parts.some((p) => p.shape === "lathe" && p.material?.kind === "glass"), "an open straw shade: ribs and rings round a bulb you can see");
   assert(cage.parts.filter((p) => p.shape === "torus").every((p) => !p.material?.pattern), "…its sticks the colour alone, never the basket's weave");
 }
@@ -463,5 +473,117 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(cones.length === 5 && cones.every((p) => p.material?.kind === "fabric"), `shades on the candles: a cloth cone over every one (${cones.length})`);
   const vase = itemBody("vase", ctxOf({ kind: "circle", diameterMm: 150 }, 300, { material: "crystal", tone: "#eef3f6" }));
   assert(vase.material.kind === "crystal" && (vase.material.opacity ?? 1) < 0.6, "a crystal vessel is seen through");
+}
+
+// Item editor plan 1, task 8 — a lamp's base, shade inside and out, trim, fringe, bulb, finial and arm
+// in their own finishes (lib/catalog/finish.ts), read off the row the way the room reads it
+// (./item-scene.ts — lib/scene/tables.ts resolves `ctx.finishes`).
+{
+  const TONE = "#f4efe6";
+  const lampRow = (appearance: Record<string, unknown>, extra: Partial<Product> = {}): Product => ({
+    id: "lamp-row",
+    name: "מנורת שולחן",
+    category: "lamps",
+    layer: "table",
+    dimensions: { widthMm: 400, depthMm: 400, heightMm: 600 },
+    categoryFields: {},
+    styleTags: [],
+    variants: [],
+    appearance: { shape: "circle", content: "none", style: { fill: TONE }, ...appearance } as unknown as MapAppearance,
+    ...extra,
+  });
+  /** Every part of the lamp's bodies, each with the material it is drawn in. */
+  const partsOfRow = (p: Product): Part[] =>
+    itemScene(p)
+      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+      .flatMap((n) => n.parts.map((q) => ({ ...q, material: q.material ?? n.material })));
+  const tagged = (p: Product, piece: string) => partsOfRow(p).filter((q) => q.piece === piece);
+  const outside = (p: Product) => tagged(p, "shade.outside").find((q): q is Extract<Part, { shape: "lathe" }> => q.shape === "lathe")!;
+  const one = (parts: Part[]) => (parts.length ? parts.every((q) => JSON.stringify(q.material) === JSON.stringify(parts[0].material)) && parts[0].material : undefined);
+
+  // No finishes: the lamp it always was — a cloth shade in the tone, seen from inside too, on a turned
+  // foot and stem a step darker in metal, its finial in the same metal; nothing tagged inside.
+  const plain = partsOfRow(lampRow({}));
+  const plainShade = plain.find((q) => q.piece === "shade.outside")!;
+  const metalDark = { colour: darkened(TONE), kind: "metal" };
+  assert(plain.length === 4 && plainShade.shape === "lathe" && JSON.stringify(plainShade.material) === JSON.stringify({ colour: TONE, kind: "fabric", twoSided: true }), `no finishes: one two-sided cloth shade in the tone (${plain.length} parts)`);
+  assert(plain.filter((q) => q.piece === "base").length === 2 && plain.filter((q) => q.piece === "base" || q.piece === "finial").every((q) => JSON.stringify(q.material) === JSON.stringify(metalDark)), "…on its base and under its finial, metal a step darker than the tone");
+  assert(!plain.some((q) => q.piece === "shade.inside"), "…and no inside of its own");
+  // The old fields and the new say the same thing, and build the same lamp.
+  const scene = (p: Product) => normalizeScene(itemScene(p).scene);
+  const legacy = lampRow({ pieces: { base: { colour: "#1f4e79", material: "ceramic" }, shade: { material: "rattan", colour: "#c9a66b", open: true } }, lamp: { fringe: { lengthMm: 80, colour: "#222222" }, trim: "#c9a24a" } });
+  const rewritten = lampRow({ finishes: { base: { colour: "#1f4e79", material: "ceramic" }, shade: { material: "rattan", colour: "#c9a66b", open: true }, fringe: { colour: "#222222" }, trim: { colour: "#c9a24a" } }, lamp: { fringe: { lengthMm: 80 }, trim: "#c9a24a" } });
+  assert(scene(legacy) === scene(rewritten), "the old pieces, trim and fringe colours read as finishes build the same lamp as the finishes written out");
+
+  // The inside, finished apart: ONE inner shell on the outside's own lathe, seen only from within.
+  const lined = lampRow({ finishes: { "shade.inside": { colour: "#c9a24a", material: "metal" } } });
+  const inner = tagged(lined, "shade.inside");
+  const lout = outside(lined);
+  assert(inner.length === 1 && inner[0].shape === "lathe" && inner[0].material?.kind === "metal" && inner[0].material.colour === "#c9a24a" && inner[0].material.side === "back", "a gold inside: exactly one inner shell, metal, seen from its back");
+  assert(inner[0].shape === "lathe" && JSON.stringify(inner[0].profile) === JSON.stringify(lout.profile) && JSON.stringify(inner[0].at) === JSON.stringify(lout.at), "…on the outside's own lathe");
+  assert(!lout.material?.twoSided && lout.material?.side === "front" && lout.material.kind === "fabric", "…and the outside one-sided, its cloth unchanged");
+  assert(partsOfRow(lined).length === plain.length + 1, "…one part more than the plain lamp");
+  // A colour on the whole shade reaches the inside (its parent); the outside's own does not.
+  const greenShade = lampRow({ finishes: { shade: { colour: "#2f5d3a" }, "shade.inside": { material: "velvet" }, "shade.outside": { colour: "#ffffff" } } });
+  assert(tagged(greenShade, "shade.inside")[0].material?.colour === "#2f5d3a" && outside(greenShade).material?.colour === "#ffffff", "the inside takes the shade's colour, the outside its own");
+
+  // Stripes running down a shade are fitted round it: a whole number of repeats round its widest circle.
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [30, 30], direction: "along" };
+  const striped = outside(lampRow({ finishes: { "shade.outside": { pattern: ST } } }));
+  const fitted = striped.material?.pattern;
+  const round = 2 * Math.PI * Math.max(...striped.profile.map((q) => q.r));
+  const repeats = fitted?.kind === "stripes" ? round / fitted.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+  assert(fitted?.kind === "stripes" && Math.abs(repeats - Math.round(repeats)) < 1e-6 && fitted.widthsMm[0] !== 30, `a striped shade: its repeat divides the circumference (${repeats.toFixed(4)} repeats)`);
+  assert(ST.widthsMm[0] === 30, "…the stored pattern untouched");
+
+  // Today's exceptions, kept.
+  // The ROOT's material goes to the piece it can be: a ceramic row is a ceramic base under a cloth
+  // shade, a velvet row a velvet shade on a metal base — never the tree's "every part the root's".
+  const ceramicRow = lampRow({ material: "ceramic" });
+  assert(outside(ceramicRow).material?.kind === "fabric" && tagged(ceramicRow, "base").every((q) => q.material?.kind === "gloss"), "a ceramic row: a ceramic base under a cloth shade");
+  const velvetRow = lampRow({ material: "velvet" });
+  assert(outside(velvetRow).material?.kind === "fabric" && tagged(velvetRow, "base").every((q) => q.material?.kind === "metal"), "a velvet row: a velvet shade on a metal base");
+  // The base is the tone a step darker when it says nothing — not the shade's colour.
+  const blueShade = lampRow({ finishes: { shade: { colour: "#1f3a5f" } } });
+  assert(outside(blueShade).material?.colour === "#1f3a5f" && tagged(blueShade, "base").every((q) => q.material?.colour === darkened(TONE)), "a blue shade: the base still a step darker than the tone");
+  // A fringe falls back to the trim's colour, then the shade's — its own level, not the tree's root.
+  const fringeOf = (a: Record<string, unknown>) => tagged(lampRow({ lamp: { fringe: { lengthMm: 80 } }, ...a }), "fringe")[0]?.material?.colour;
+  assert(fringeOf({ finishes: { trim: { colour: "#c9a24a" } } }) === "#c9a24a", "a fringe with nothing of its own is the trim's colour");
+  assert(fringeOf({ finishes: { trim: { colour: "#c9a24a" }, fringe: { colour: "#222222" } } }) === "#222222", "…its own colour first");
+  assert(fringeOf({ finishes: { item: { colour: "#ff0000" }, shade: { colour: "#334455" } } }) === "#334455", "…else the shade's — never the root's, which the tree would hand it");
+  assert(fringeOf({}) === TONE, "…and with nothing said anywhere, the shade's tone");
+  // A trim finish of its own builds a trim, in its own material.
+  const velvetTrim = tagged(lampRow({ finishes: { trim: { colour: "#222222", material: "velvet" } } }), "trim");
+  assert(velvetTrim.length === 2 && velvetTrim.every((q) => q.shape === "torus" && q.material?.kind === "fabric" && q.material.colour === "#222222"), "a velvet trim: two bands of black velvet at the rims");
+  // An open shade is read off the finish: on the shade, or on its outside.
+  for (const f of [{ shade: { open: true, material: "rattan" } }, { "shade.outside": { open: true } }]) {
+    const cage = partsOfRow(lampRow({ finishes: f }));
+    assert(cage.filter((q) => q.shape === "torus" && q.piece === "shade.outside").length >= 2 && cage.some((q) => q.piece === "bulb" && q.shape === "lathe"), `an open shade (${Object.keys(f)[0]}): ribs and rings round its bulb`);
+  }
+  // The bulb in its own glass; the filament still the light.
+  const amber = partsOfRow(lampRow({ finishes: { shade: { open: true }, bulb: { colour: "#e0a040" } } })).filter((q) => q.piece === "bulb");
+  assert(amber.some((q) => q.shape === "lathe" && q.material?.kind === "glass" && q.material.colour === "#e0a040") && amber.some((q) => q.material?.kind === "emissive"), "an amber bulb: its glass amber, its filament lit");
+  // The arm and the finial are the base's until they say otherwise.
+  const arcRow = (a: Record<string, unknown>) => lampRow({ lamp: { arms: "arc" }, ...a }, { dimensions: { widthMm: 1600, depthMm: 400, heightMm: 2000 }, appearance: { shape: "rect", content: "none", style: { fill: TONE }, lamp: { arms: "arc" }, ...a } as unknown as MapAppearance });
+  const arcPlain = partsOfRow(arcRow({}));
+  assert(one(arcPlain.filter((q) => q.piece === "arm")) !== undefined && JSON.stringify(one(arcPlain.filter((q) => q.piece === "arm"))) === JSON.stringify(one(arcPlain.filter((q) => q.piece === "base"))), "an arc lamp's arm is its base's metal");
+  const goldArm = partsOfRow(arcRow({ finishes: { arm: { colour: "#c9a24a", material: "metal" } } }));
+  assert(goldArm.filter((q) => q.piece === "arm").every((q) => q.material?.colour === "#c9a24a") && goldArm.filter((q) => q.piece === "base").every((q) => q.material?.colour !== "#c9a24a"), "…a gold arm of its own, the base unchanged");
+
+  // Glass relief presses the SHADE, never the base (the allowed break: a lamp's foot was pressed too).
+  const globeGlass = lampRow({ symbolStyle: "globe", material: "glass-clear", glass: { relief: "ribbed", rimBand: "#c9a24a" } });
+  const gp = partsOfRow(globeGlass);
+  assert(gp.some((q) => q.piece === "shade.outside" && q.shape === "lathe" && q.relief?.kind === "ribbed"), "a ribbed glass globe: its shade pressed");
+  assert(gp.filter((q) => q.piece === "base").every((q) => q.shape !== "lathe" || !q.relief), "…its foot never");
+  // A lined pressed shade: the inside pressed with it (the same surface) in its own finish, one band.
+  const linedGlass = partsOfRow(lampRow({ symbolStyle: "globe", material: "glass-clear", glass: { relief: "ribbed", rimBand: "#c9a24a" }, finishes: { "shade.inside": { colour: "#c9a24a", material: "metal" } } }));
+  const lin = linedGlass.find((q) => q.piece === "shade.inside");
+  const lo = linedGlass.find((q) => q.piece === "shade.outside");
+  assert(lin?.shape === "lathe" && lo?.shape === "lathe" && JSON.stringify(lin.relief) === JSON.stringify(lo.relief) && lin.material?.kind === "metal" && lin.material.side === "back", "a lined ribbed shade: its inside pressed as its outside, in its own gold");
+  assert(linedGlass.filter((q) => q.shape === "torus" && q.piece === "trim").length === gp.filter((q) => q.shape === "torus" && q.piece === "trim").length, "…and no second band round the lip");
+  // A band round a lip is the part's: a vessel's rim, a lamp shade's trim, a candlestick's shades its
+  // own (`shades` is not `shade`).
+  const banded = (piece: string) => withGlass({ material: { colour: "#ffffff", kind: "glass" }, parts: [{ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 50, z: 0 }, { r: 50, z: 80 }], at: vec3(0, 0, 0), piece }], instanced: [], emitters: [] }, { rimBand: "#c9a24a" }).parts.find((q) => q.shape === "torus")?.piece;
+  assert(banded("body.outside") === "rim" && banded("body") === "rim" && banded("shade.outside") === "trim" && banded("shade") === "trim" && banded("shades") === "shades" && banded("bodyguard") === "bodyguard", "a band is the rim of a body, the trim of a shade, else its own part's — never by a prefix");
 }
 console.log("scene items ok");

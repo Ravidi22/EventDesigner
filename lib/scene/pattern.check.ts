@@ -1,6 +1,7 @@
 // npm run check:scene-pattern — the self-check of ./pattern.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
-import { darkerOf, fitAround, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
+import { darkerOf, fitAround, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
+import type { MaterialRef } from "./types";
 
 let failed = 0;
 const assert = (ok: unknown, msg: string) => {
@@ -64,6 +65,17 @@ assert(chev.kind === "chevron" && Math.abs(1000 / chev.sizeMm - 14) < 1e-9, "a c
 const dots = { kind: "dots", colours: ["#ffffff", "#000000"], dotMm: 8, gapMm: 20 } as const;
 assert(fitAround(dots, 1000) === dots, "dots are not fitted");
 assert(fitAround(st, 0) === st && fitAround(st, Number.NaN) === st, "no circumference, nothing to fit");
+
+// — fittedRound: a lathe surface's pattern fitted round its widest circle —
+const gores: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 30], direction: "along" } };
+const drum = [{ r: 150, z: 0 }, { r: 200, z: 300 }, { r: 120, z: 400 }];
+const onDrum = fittedRound(gores, drum);
+const goreW = onDrum.pattern?.kind === "stripes" ? onDrum.pattern.widthsMm[0] + onDrum.pattern.widthsMm[1] : 0;
+assert(onDrum !== gores && Math.abs((2 * Math.PI * 200) / goreW - Math.round((2 * Math.PI * 200) / goreW)) < 1e-9, "a lathe's gores fitted round its WIDEST circle (2π·200)");
+assert(gores.pattern?.kind === "stripes" && gores.pattern.widthsMm[0] === 30, "…the ref handed in untouched");
+const plainRef: MaterialRef = { colour: "#ffffff", kind: "fabric" };
+const woven: MaterialRef = { colour: "#c9a66b", kind: "fabric", pattern: { kind: "basket" } };
+assert(fittedRound(plainRef, drum) === plainRef && fittedRound(woven, drum) === woven, "no pattern, or one that is not fitted: the same ref back");
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");
 process.exit(failed ? 1 : 0);

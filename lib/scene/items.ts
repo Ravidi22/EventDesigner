@@ -31,7 +31,7 @@ import { packCircles } from "@/components/item-symbol";
 import type { PlacementClimb } from "@/lib/design-document/types";
 import type { BenchLayout } from "@/lib/design-document/bench";
 import { type InstanceRequest, type ItemBuild } from "./collect";
-import { type ItemContext, fallbackBody } from "./item-context";
+import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface } from "./item-context";
 import { hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
@@ -55,6 +55,7 @@ import { fireLayout } from "@/lib/catalog/fire";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
 import { RELIEF_MM, RELIEF_SHARE, glassCountOf, type GlassSpec } from "@/lib/catalog/glass";
 import { cageParts, rod, wireOf } from "./cage";
+import { fittedRound } from "./pattern";
 import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
 
 /** What a candlestick's spec asks of every recipe (lib/catalog/candles.ts) — absent fields = the
@@ -70,8 +71,8 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
-import { chairPatternOf, finishesFor, ownFinish, resolveIn, type Finish } from "@/lib/catalog/finish";
-import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { chairPatternOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
 
@@ -442,11 +443,15 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
 
 /** A piece's glass as its spec says (lib/catalog/glass.ts, the supplier gaps round 2): every TURNED body
  *  of it that is a real part of the piece — a lathe at least `GLASS_MIN_SHARE` of the widest one, never
- *  a glowing bulb or filament — pressed with its relief and its lip shaped (types.ts LatheRelief, built
- *  in the geometry); a band of colour round each one's lip (the gold rim); lustre turns the glass a
- *  see-through metallic sheen. The candles, a cord or a socket are never touched. */
+ *  a glowing bulb or filament, and never a part tagged `base` (a lamp's foot, stem or turned base is
+ *  its metal or its ceramic, not its glass — the item editor round's one allowed correction: the foot
+ *  used to be pressed with its shade) — pressed with its relief and its lip shaped (types.ts
+ *  LatheRelief, built in the geometry); a band of colour round each one's lip (the gold rim); lustre
+ *  turns the glass a see-through metallic sheen. The candles, a cord or a socket are never touched. A
+ *  lamp shade's inner shell (`shade.inside`, the same surface seen from within) is pressed with it, in
+ *  its own finish, and wears no band of its own. */
 export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
-  const lathes = b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && (p.material ?? b.material).kind !== "emissive");
+  const lathes = b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece !== "base" && (p.material ?? b.material).kind !== "emissive");
   if (!lathes.length) return b;
   const radius = (p: Extract<Part, { shape: "lathe" }>) => Math.max(0, ...p.profile.map((q) => q.r));
   const widest = Math.max(...lathes.map(radius));
@@ -464,6 +469,7 @@ export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
         depthMm: Math.min(RELIEF_MM.max, Math.max(RELIEF_MM.min, R * RELIEF_SHARE)),
         ...(spec.rim && spec.rim !== "plain" ? { rim: spec.rim, rimCount: spec.relief === "ribbed" || spec.relief === "fluted" ? count : 12 } : {}),
       };
+    if (p.piece === "shade.inside") return next;
     // Pressed CLEAR glass catches the light like cut crystal — at a window pane's fifth opacity its
     // facets and ribs were invisible (headless, Decor's DIAMOND and ECHO).
     const own = p.material ?? b.material;
@@ -473,16 +479,20 @@ export function withGlass(b: ItemBuild, spec: GlassSpec): ItemBuild {
       const topZ = Math.max(...p.profile.map((q) => q.z));
       const lip = Math.max(...p.profile.filter((q) => q.z >= topZ - 0.5).map((q) => q.r));
       const tube = Math.min(3.5, Math.max(1.2, R * 0.012));
-      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: metalMaterial(spec.rimBand), ...(bandPiece(p.piece) ? { piece: bandPiece(p.piece) } : {}) });
+      const piece = bandPiece(p.piece);
+      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: metalMaterial(spec.rimBand), ...(piece ? { piece } : {}) });
     }
     return next;
   });
   return { ...b, parts: [...parts, ...bands] };
 }
 
+/** Is `piece` the part `part`, or one of its slots (`body`, `body.outside`) — never a key that only
+ *  begins with its letters (a candlestick's `shades` is not a `shade`). */
+const isPartOrSlot = (piece: PartKey | undefined, part: PartKey): boolean => piece === part || !!piece?.startsWith(`${part}.`);
 /** The part a gold band round a pressed glass's lip is: a vessel's rim, a lamp shade's trim, else
  *  the part it rims. */
-const bandPiece = (piece: PartKey | undefined): PartKey | undefined => (piece?.startsWith("body") ? "rim" : piece?.startsWith("shade") ? "trim" : piece);
+const bandPiece = (piece: PartKey | undefined): PartKey | undefined => (isPartOrSlot(piece, "body") ? "rim" : isPartOrSlot(piece, "shade") ? "trim" : piece);
 
 /** A turned body under this share of the widest one is a fitting (a bulb, a socket), not the glass. */
 const GLASS_MIN_SHARE = 0.3;
@@ -612,41 +622,20 @@ export interface ChairLook {
 /** Everything a MaterialRef draws with — two refs with one key look the same (a pattern, a shine and a
  *  photo included: two chairs that differ only by their stripes never share a geometry). */
 const refKey = (m: MaterialRef): string =>
-  `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}${m.twoSided ? "/2" : ""}${m.shine ? "/s" + m.shine : ""}${m.image ? "/i" + JSON.stringify(m.image) : ""}${m.pattern ? "/p" + JSON.stringify(m.pattern) : ""}`;
-
-/** Whether a finish says anything a chair reads. */
-const saysChair = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
+  `${m.kind}/${m.colour}${m.texture ? "/" + m.texture : ""}${m.opacity !== undefined ? "/" + m.opacity : ""}${m.twoSided ? "/2" : ""}${m.side ? "/" + m.side : ""}${m.shine ? "/s" + m.shine : ""}${m.image ? "/i" + JSON.stringify(m.image) : ""}${m.pattern ? "/p" + JSON.stringify(m.pattern) : ""}`;
 
 /**
- * What a chair's look is made from — BOTH records, so neither can be left out:
- *  - `resolved`: every part up the chair's tree, the shade's over the row's (lib/catalog/finish.ts
- *    finishesFor — `ctx.finishes`);
- *  - `own`: what each PART says itself (ownFinish — its own level, never its parent's; the root is not
- *    read here), which today's exceptions need: the resolved record alone cannot tell a frame that
- *    names the row's own metal from one that inherits it, nor a cushion's velvet from the row's metal.
- * Built from a row by chairFinishesOf — the one way in from data.
+ * What a chair's look is made from — BOTH records (./item-context.ts PartFinishes): the resolved one
+ * and what each PART says itself, which today's exceptions need: the resolved record alone cannot
+ * tell a frame that names the row's own metal from one that inherits it, nor a cushion's velvet from
+ * the row's metal. Built from a row by chairFinishesOf — the one way in from data.
  */
-export interface ChairFinishes {
-  resolved: Record<PartKey, Finish>;
-  own: Record<PartKey, Finish>;
-}
-
-/** What each part of a chair row says ITSELF, in one shade (lib/catalog/finish.ts ownFinish). */
-function chairOwnOf(appearance: MapAppearance | undefined, variantId?: string): Record<PartKey, Finish> {
-  const out: Record<PartKey, Finish> = {};
-  for (const p of partsOf("chair")) {
-    const f = ownFinish(appearance, "chair", p.key, variantId);
-    if (saysChair(f)) out[p.key] = f;
-  }
-  return out;
-}
+export type ChairFinishes = PartFinishes<"chair">;
 
 /** A chair row's finishes in one shade (`variantId`, else the row's own) — what chairLookOf is made
  *  from. `resolved` may be handed in already resolved (`ctx.finishes`, lib/scene/tables.ts), so it is
  *  not resolved twice. */
-export function chairFinishesOf(appearance: MapAppearance | undefined, variantId?: string, resolved: Record<PartKey, Finish> = finishesFor(appearance, "chair", variantId)): ChairFinishes {
-  return { resolved, own: chairOwnOf(appearance, variantId) };
-}
+export const chairFinishesOf = (appearance: MapAppearance | undefined, variantId?: string, resolved?: Record<PartKey, Finish>): ChairFinishes => partFinishesOf(appearance, "chair", variantId, resolved);
 
 /**
  * A chair's look from its tone and what the row says of its parts (chairFinishesOf). Every part is
@@ -673,7 +662,7 @@ export function chairLookOf(tone: string, material?: Material, finishes?: ChairF
   // it) is read as nothing said — never as the parts' own.
   const given = finishes?.resolved ?? {};
   const own = finishes?.own ?? {};
-  if (!material && !Object.values(given).some(saysChair) && cushion === "none" && !shaped) {
+  if (!material && !Object.values(given).some(saysSurface) && cushion === "none" && !shaped) {
     const seat = matte(tone);
     const frame = matte(darkened(tone));
     return { seat, back: seat, frame, legs: frame, key: tone };
@@ -723,7 +712,7 @@ export function chairLookOf(tone: string, material?: Material, finishes?: ChairF
   }
   // The skirt's own LEVEL — not walked: its parent is the seat, and a seat of its own colour is no
   // skirt of its own.
-  if (saysChair(own.skirt)) {
+  if (saysSurface(own.skirt)) {
     look.skirt = upholstered(part("skirt"));
     look.key += `|s${refKey(look.skirt)}`;
   }
@@ -1128,7 +1117,7 @@ function chairBody(ctx: ItemContext): ItemBuild {
   if (style !== "bench" && (ctx.widthMm > 1200 || ctx.depthMm > 1200)) return fallbackBody(ctx);
   // Its parts' finishes (ctx.finishes, resolved by lib/scene/tables.ts) and what each says itself, read
   // off the row in the same shade (a context with no row says nothing of its own).
-  const finishes = chairFinishesOf(ctx.product?.appearance, ctx.resolved?.variant?.id ?? ctx.product?.id, ctx.finishes ?? {});
+  const finishes = ctxFinishes(ctx, "chair");
   const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, finishes, ctx.chair ?? "none"), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
   return { parts: [], material: req.material, instanced: [req], emitters: [] };
 }
@@ -1584,29 +1573,137 @@ const BULB_GLASS_M: MaterialRef = { colour: "#f6ead2", kind: "glass", opacity: 0
 /** What a lamp's SHADE can be made of — a row's material that is one of these dresses the shade. */
 const SHADE_STUFF: ReadonlySet<Material> = new Set<Material>(["velvet", "rattan", "glass-clear", "glass-frosted", "glass-tinted"]);
 
+/** A lamp's finishes (./item-context.ts PartFinishes) — BOTH records, so the lamp's own rules below
+ *  can never be read off the resolved one alone (where the row's ceramic reaches the shade as well
+ *  as the base). */
+export type LampFinishes = PartFinishes<"lamp">;
+/** A lamp row's finishes in one shade (`variantId`, else the row's own) — what lampLookOf is made from. */
+export const lampFinishesOf = (appearance: MapAppearance | undefined, variantId?: string, resolved?: Record<PartKey, Finish>): LampFinishes => partFinishesOf(appearance, "lamp", variantId, resolved);
+
+/** What each part of a lamp is built in (lampLookOf). */
+export interface LampLook {
+  /** The shade's outside — seen from inside too (two-sided), unless its inside is finished apart. */
+  shade: MaterialRef;
+  /** The shade's inside, when `shade.inside` has a finish OF ITS OWN: an inner shell on the outside's
+   *  own lathe, seen only from within (MaterialRef.side "back"). Absent = the outside seen from both. */
+  inside?: MaterialRef;
+  /** An open shade — ribs and rings round its bulb (Finish.open, on the shade or its outside). */
+  open: boolean;
+  /** The base: the foot and stem, a turned base, a tripod, a wall lamp's backplate, a bare bulb's socket. */
+  base: MaterialRef;
+  arm: MaterialRef;
+  finial: MaterialRef;
+  /** The band at the shade's rims — when the lamp has one (LampSpec.trim, or a trim finish of its own). */
+  trim?: MaterialRef;
+  /** The fringe's cloth (built where LampSpec.fringe says, at its length). */
+  fringe: MaterialRef;
+  /** The bulb's glass (its filament is the light, never finished). */
+  bulb: MaterialRef;
+}
+
+/**
+ * A lamp's parts in their finishes (lampFinishesOf): every part read off the resolved record by the
+ * model's own walk (lib/catalog/finish.ts resolveIn), with nothing said the lamp it always was — a
+ * cloth shade in the tone, seen from both sides, on metal a step darker.
+ *
+ * Today's rules, read off the parts' OWN levels (saidBelowRoot) where the tree's inheritance would
+ * answer otherwise:
+ *  - the ROOT's material (the row's, the shade's — `material` when the record has no root) goes to
+ *    the piece it can be: cloth, straw and glass are a shade's (SHADE_STUFF), anything else a base's —
+ *    a velvet lamp is a velvet shade on a metal base, a ceramic one a ceramic base under cloth. The
+ *    root's colour stands in for the tone; its pattern and shine dress the shade and the base;
+ *  - the base is the tone a step darker when it says no colour (in a material of its own and no
+ *    colour, that material's tone);
+ *  - the arm and the finial are the base's until they say otherwise;
+ *  - the trim is metal in its colour; the fringe is cloth in its own colour, else the TRIM's, else the
+ *    shade's — its own level, never the root's the tree would hand it;
+ *  - the bulb is its clear glass;
+ *  - the inside is a shell of its own only when `shade.inside` says something itself; it is then the
+ *    shade's stuff in its own colour (its parent is the shade — the outside's own finish is not its).
+ */
+export function lampLookOf(tone: string, material: Material | undefined, finishes: LampFinishes | undefined, opts: { globe?: boolean; spec?: LampSpec } = {}): LampLook {
+  const resolved = finishes?.resolved ?? {};
+  const part = (key: PartKey): Finish => resolveIn(resolved, "lamp", key);
+  const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
+  const root = resolved[ROOT] ?? {};
+  const rootMat = root.material ?? material;
+  const toShade = !!rootMat && SHADE_STUFF.has(rootMat);
+  const ground = root.colour ?? tone;
+  /** The shade's outside or inside: its own stuff, else the root's when a shade can be made of it,
+   *  else glass on a globe and cloth on anything else — in its colour, else the tone. */
+  const shadeSurface = (key: "shade.outside" | "shade.inside"): MaterialRef => {
+    const f = part(key);
+    const m = mine(key).material ?? (toShade ? rootMat : undefined);
+    const colour = f.colour ?? tone;
+    return dressedIn(m ? materialRefOf(m, colour) : opts.globe ? glassMaterial(colour) : clothMaterial(colour), f);
+  };
+  const lined = saysSurface(finishes?.own["shade.inside"]);
+  const outside = shadeSurface("shade.outside");
+  const shade: MaterialRef = lined ? { ...outside, side: "front" } : { ...outside, twoSided: true };
+  const shadeColour = part("shade.outside").colour ?? tone;
+
+  const baseOwn = mine("base");
+  const baseMat = baseOwn.material ?? (toShade ? undefined : rootMat);
+  const baseColour = baseOwn.colour ?? (baseMat && baseMat !== "metal" ? undefined : darkened(ground));
+  const base = dressedIn(baseMat ? materialRefOf(baseMat, baseColour) : metalMaterial(baseColour ?? darkened(ground)), part("base"));
+  /** The arm and the finial: the base's, unless they say otherwise. */
+  const fitting = (key: "arm" | "finial"): MaterialRef => {
+    const f = mine(key);
+    if (!saysSurface(f)) return base;
+    const m = f.material ?? baseMat;
+    const colour = f.colour ?? (f.material ? undefined : baseColour);
+    return dressedIn(m ? materialRefOf(m, colour) : metalMaterial(colour ?? darkened(ground)), f);
+  };
+
+  const trimOwn = mine("trim");
+  const trimColour = trimOwn.colour ?? opts.spec?.trim;
+  const trim = opts.spec?.trim || saysSurface(trimOwn) ? dressedIn(trimOwn.material ? materialRefOf(trimOwn.material, trimColour) : metalMaterial(trimColour ?? baseColour ?? darkened(ground)), trimOwn) : undefined;
+  const fringeOwn = mine("fringe");
+  // (A row's own levels carry its old `lamp.fringe.colour` and `lamp.trim` already; the spec's are read
+  // for a context with no row, in the same order.)
+  const fringeColour = fringeOwn.colour ?? opts.spec?.fringe?.colour ?? trimColour ?? shadeColour;
+  const fringe: MaterialRef = { ...dressedIn(fringeOwn.material ? materialRefOf(fringeOwn.material, fringeColour) : clothMaterial(fringeColour), fringeOwn), twoSided: true };
+  const bulbOwn = mine("bulb");
+  const bulb = saysSurface(bulbOwn) ? dressedIn(bulbOwn.material ? materialRefOf(bulbOwn.material, bulbOwn.colour) : { ...BULB_GLASS_M, colour: bulbOwn.colour ?? BULB_GLASS_M.colour }, bulbOwn) : BULB_GLASS_M;
+
+  return {
+    shade,
+    ...(lined ? { inside: { ...shadeSurface("shade.inside"), side: "back" as const } } : {}),
+    open: part("shade.outside").open === true,
+    base,
+    arm: fitting("arm"),
+    finial: fitting("finial"),
+    ...(trim ? { trim } : {}),
+    fringe,
+    bulb,
+  };
+}
+
+/** A lamp (lampBuild) with every turned part's pattern fitted round it (lib/scene/pattern.ts
+ *  fittedRound): stripes running down a shade — or its base — a whole number of gores round its
+ *  widest circle, the seam between two of them. */
 function lampBody(ctx: ItemContext): ItemBuild {
+  const b = lampBuild(ctx);
+  const parts = b.parts.map((p) => {
+    if (p.shape !== "lathe" || !p.material?.pattern) return p;
+    const material = fittedRound(p.material, p.profile);
+    return material === p.material ? p : { ...p, material };
+  });
+  return { ...b, parts };
+}
+
+function lampBuild(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const spec = ctx.lamp;
   const round = isRound(ctx.footprint);
   const R = round ? w / 2 : Math.min(w, d) / 2;
   const own = ctx.profile ? lampParts(cleanRevolve(ctx.profile)) : null;
-  const glass = !own && ctx.drawStyle === "globe";
-  // Its pieces (lib/catalog/pieces.ts, the supplier gaps round 1): the shade in its own colour and
-  // material (straw, linen, metal, glass) — cloth in the shade's colour when it says nothing — and
-  // the base in its own (ceramic, marble, wood, crystal) — the product's material when the row has
-  // one, else metal a step darker than the shade. A shade is seen from inside too.
-  // The ROW's material goes to the piece it can be (DECIDE: cloth, straw and glass are a shade's;
-  // metal, ceramic, stone, wood and crystal a base's) — a "velvet" lamp is a velvet shade on its
-  // metal base, never a velvet base.
-  const sp = ctx.pieces?.shade;
-  const bp = ctx.pieces?.base;
-  const rowToShade = !!ctx.material && SHADE_STUFF.has(ctx.material);
-  const shadeMat = sp?.material ?? (rowToShade ? ctx.material : undefined);
-  const shadeColour = sp?.colour ?? tone;
-  const shade: MaterialRef = { ...(shadeMat ? materialRefOf(shadeMat, shadeColour) : glass ? glassMaterial(shadeColour) : clothMaterial(shadeColour)), twoSided: true };
-  const baseMat = bp?.material ?? (rowToShade ? undefined : ctx.material);
-  const baseColour = bp?.colour ?? (baseMat && baseMat !== "metal" ? undefined : darkened(tone));
-  const metal = baseMat ? materialRefOf(baseMat, baseColour) : metalMaterial(baseColour ?? darkened(tone));
+  // Its parts in their finishes (lampLookOf — the shade in its own stuff and colour, inside and out;
+  // the base, the arm, the finial; the trim, the fringe, the bulb), the row's material going to the
+  // piece it can be.
+  const look = lampLookOf(tone, ctx.material, ctxFinishes(ctx, "lamp"), { globe: !own && ctx.drawStyle === "globe", ...(spec ? { spec } : {}) });
+  const shade = look.shade;
+  const baseM = look.base;
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
 
@@ -1628,7 +1725,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
   const turnedIn = (pts: readonly { r: number; z: number }[], material: MaterialRef): Part => ({ shape: "lathe", profile: pts.map((p) => ({ r: p.r * R, z: p.z * h })), at: vec3(0, 0, mount), material, ...(scaleY ? { scaleY } : {}) });
   const bulbAt = (x: number, y: number, z: number, br: number) => {
     const bh = br * 2.6;
-    b.parts.push(tagged("bulb", lathe(EDISON_BULB.map((q) => ({ r: q.r * br, z: q.z * bh })), vec3(x, y, z - bh / 2), BULB_GLASS_M)));
+    b.parts.push(tagged("bulb", lathe(EDISON_BULB.map((q) => ({ r: q.r * br, z: q.z * bh })), vec3(x, y, z - bh / 2), look.bulb)));
     b.parts.push(tagged("bulb", cyl(2.5, bh * 0.45, vec3(x, y, z - bh * 0.25), emissiveMaterial("#ffb347"))));
   };
   /** One shade: the profile's shade part, `rs` its radius and `hs` its height, its foot at (x, y, z0) —
@@ -1640,27 +1737,29 @@ function lampBody(ctx: ItemContext): ItemBuild {
     if (spec?.bare) {
       // A bare bulb on its socket — the bulb IS the lamp.
       const br = Math.min(90, Math.max(30, rs * 0.45));
-      b.parts.push(tagged("base", cyl(Math.max(10, br * 0.35), br * 0.6, vec3(x, y, z0), metal, 12)));
+      b.parts.push(tagged("base", cyl(Math.max(10, br * 0.35), br * 0.6, vec3(x, y, z0), baseM, 12)));
       bulbAt(x, y, z0 + br * 0.6 + br * 1.3, br);
       b.emitters.push({ at: vec3(x, y, z0 + br * 1.9), radiusMm: br * 1.4, colour: ENVELOPE.bulb, strength: 1.2 });
       return;
     }
-    if (sp?.open) {
+    if (look.open) {
       // An OPEN shade (the supplier gaps round 3): ribs and rings turned to the shade's profile in its
-      // material, and the bulb it hangs round seen through them.
-      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, pattern: undefined }).map((q) => tagged("shade.outside", q)));
+      // material, and the bulb it hangs round seen through them. A cage has no inside to finish.
+      b.parts.push(...cageParts(pts, vec3(x, y, 0), Math.max(8, Math.min(16, Math.round(rs / 20))), wireOf(rs), { ...shade, twoSided: undefined, side: undefined, pattern: undefined }).map((q) => tagged("shade.outside", q)));
       bulbAt(x, y, z0 + hs * 0.4, Math.min(34, Math.max(16, rs * 0.22)));
     } else {
-      // One two-sided surface, its outside's (the inside is a shell of its own once it is finished apart).
+      // One two-sided surface, its outside's — or, its inside finished apart, the outside one-sided and
+      // a shell on the same lathe seen only from within.
       const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, 0), material: shade, ...(scaleY && heads === 1 ? { scaleY } : {}), piece: "shade.outside" };
       if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
       // A plissé shade: its cloth pressed in fine flutes round it.
       else if (spec?.pleats) part.relief = { kind: "fluted", count: Math.min(90, Math.max(24, Math.round((2 * Math.PI * rs) / 25))), depthMm: Math.min(6, Math.max(2, rs * 0.02)) };
       b.parts.push(part);
+      if (look.inside) b.parts.push({ ...part, material: look.inside, piece: "shade.inside" });
     }
     // The trim — a band of colour at its lower and upper rims — and the fringe hanging off the lower.
     const tube = Math.min(6, Math.max(2, rs * 0.012));
-    if (spec?.trim) for (const q of [bottom, top]) if (q.r > tube * 2) b.parts.push({ shape: "torus", r: q.r, tube, at: vec3(x, y, q.z), segments: sides ?? 48, material: metalMaterial(spec.trim), piece: "trim" });
+    if (look.trim) for (const q of [bottom, top]) if (q.r > tube * 2) b.parts.push({ shape: "torus", r: q.r, tube, at: vec3(x, y, q.z), segments: sides ?? 48, material: look.trim, piece: "trim" });
     if (spec?.fringe && bottom.r > 10) {
       const n = sides ?? 48;
       const ring = Array.from({ length: n + 1 }, (_, i) => {
@@ -1668,20 +1767,20 @@ function lampBody(ctx: ItemContext): ItemBuild {
         return { x: Math.sin(a) * bottom.r, y: Math.cos(a) * bottom.r };
       });
       const len = spec.fringe.lengthMm;
-      b.parts.push({ shape: "ribbon", path: ring, h: len, at: vec3(x, y, bottom.z - len), pleatMm: 10, amplitudeMm: 2.5, material: { ...clothMaterial(spec.fringe.colour ?? spec.trim ?? shadeColour), twoSided: true }, piece: "fringe" });
+      b.parts.push({ shape: "ribbon", path: ring, h: len, at: vec3(x, y, bottom.z - len), pleatMm: 10, amplitudeMm: 2.5, material: look.fringe, piece: "fringe" });
     }
     b.emitters.push({ at: vec3(x, y, z0 + hs * 0.4), radiusMm: rs * 0.3, colour: ENVELOPE.bulb, strength: 1 });
   };
-  const stem = (x: number, y: number, to: number) => b.parts.push(tagged("base", cyl(Math.max(6, Math.min(w, d) * 0.05), Math.max(1, to - 50), vec3(x, y, 50), metal)));
-  const foot = (x: number, y: number, r: number) => b.parts.push(tagged("base", lathe([{ r: r, z: 0 }, { r: r, z: 12 }, { r: r * 0.47, z: 30 }, { r: r * 0.23, z: 50 }], vec3(x, y, 0), metal)));
+  const stem = (x: number, y: number, to: number) => b.parts.push(tagged("base", cyl(Math.max(6, Math.min(w, d) * 0.05), Math.max(1, to - 50), vec3(x, y, 50), baseM)));
+  const foot = (x: number, y: number, r: number) => b.parts.push(tagged("base", lathe([{ r: r, z: 0 }, { r: r, z: 12 }, { r: r * 0.47, z: 30 }, { r: r * 0.23, z: 50 }], vec3(x, y, 0), baseM)));
 
   if (wall) {
     // A WALL LAMP: a backplate on the wall behind it (−y), an arm out to the shade, `mount` up.
     const plateH = Math.max(80, shadeH * 0.5);
     // The backplate is what it stands on — on the wall, its base.
-    b.parts.push(tagged("base", box(Math.max(60, R * 0.5), 18, plateH, vec3(0, -d / 2 + 9, shadeZ - plateH * 0.3), metal)));
+    b.parts.push(tagged("base", box(Math.max(60, R * 0.5), 18, plateH, vec3(0, -d / 2 + 9, shadeZ - plateH * 0.3), baseM)));
     const armZ = shadeZ + Math.min(40, shadeH * 0.2);
-    b.parts.push(tagged("arm", rod(vec3(0, -d / 2 + 18, armZ), vec3(0, 0, armZ), Math.max(5, R * 0.035), metal)));
+    b.parts.push(tagged("arm", rod(vec3(0, -d / 2 + 18, armZ), vec3(0, 0, armZ), Math.max(5, R * 0.035), look.arm)));
     shadeAt(0, 0, shadeZ, R, shadeH);
     return b;
   }
@@ -1706,17 +1805,17 @@ function lampBody(ctx: ItemContext): ItemBuild {
         const s = baseS + (headS - baseS) * (1 - Math.cos((t * Math.PI) / 2));
         const z = 50 + (topZ - 50) * Math.sin((t * Math.PI) / 2);
         const q = at(s, z);
-        b.parts.push(tagged("arm", rod(prev, q, Math.max(6, rs * 0.04), metal)));
+        b.parts.push(tagged("arm", rod(prev, q, Math.max(6, rs * 0.04), look.arm)));
         prev = q;
       }
-      b.parts.push(tagged("arm", cyl(2.5, Math.max(1, topZ - (h - shadeH * 0.15) + shadeH * 0.15), vec3(prev.x, prev.y, h - shadeH * 0.15), metal, 6)));
+      b.parts.push(tagged("arm", cyl(2.5, Math.max(1, topZ - (h - shadeH * 0.15) + shadeH * 0.15), vec3(prev.x, prev.y, h - shadeH * 0.15), look.arm, 6)));
       shadeAt(prev.x, prev.y, h - shadeH * 1.05, rs, shadeH * 0.9);
     } else {
       const armZ = h - shadeH * 0.6;
       const p = at(baseS, 0);
       stem(p.x, p.y, armZ);
       const q = at(headS, armZ);
-      b.parts.push(tagged("arm", rod(vec3(p.x, p.y, armZ), q, Math.max(6, rs * 0.04), metal)));
+      b.parts.push(tagged("arm", rod(vec3(p.x, p.y, armZ), q, Math.max(6, rs * 0.04), look.arm)));
       shadeAt(q.x, q.y, armZ - shadeH * 0.3, rs, shadeH);
     }
     return b;
@@ -1732,14 +1831,14 @@ function lampBody(ctx: ItemContext): ItemBuild {
       const topZ = shadeZ + shadeH * 0.15;
       for (const a of [90, 210, 330]) {
         const p = polar(reach, a);
-        b.parts.push(tagged("base", rod(vec3(p.x, p.y, 0), vec3(0, 0, topZ), legR, metal)));
+        b.parts.push(tagged("base", rod(vec3(p.x, p.y, 0), vec3(0, 0, topZ), legR, baseM)));
       }
-      b.parts.push(tagged("base", cyl(legR * 1.8, 30, vec3(0, 0, topZ - 15), metal)));
+      b.parts.push(tagged("base", cyl(legR * 1.8, 30, vec3(0, 0, topZ - 15), baseM)));
       return;
     }
     if (own) {
       if (own.base.length >= 2) {
-        const base = tagged("base", turnedIn(own.base, metal) as Extract<Part, { shape: "lathe" }>);
+        const base = tagged("base", turnedIn(own.base, baseM) as Extract<Part, { shape: "lathe" }>);
         if (sides) Object.assign(base, { profile: base.profile.map((p) => ({ ...p, r: p.r * polyR })), segments: sides, phiStartDeg: 180 / sides, faceted: true });
         b.parts.push(base);
       }
@@ -1758,14 +1857,14 @@ function lampBody(ctx: ItemContext): ItemBuild {
       const a = (i / heads) * Math.PI * 2 + Math.PI / 2;
       const x = Math.cos(a) * ring;
       const y = Math.sin(a) * ring;
-      b.parts.push(tagged("arm", rod(vec3(0, 0, armZ), vec3(x, y, armZ + hs * 0.1), Math.max(5, R * 0.025), metal)));
+      b.parts.push(tagged("arm", rod(vec3(0, 0, armZ), vec3(x, y, armZ + hs * 0.1), Math.max(5, R * 0.025), look.arm)));
       shadeAt(x, y, armZ + hs * 0.1, rs, hs);
     }
   } else if (stack > 1) {
     // A TOTEM: `stack` shades one above the other up the stem, a gap of light between.
     const gap = Math.min(30, shadeH * 0.04);
     const each = (shadeH - gap * (stack - 1)) / stack;
-    b.parts.push(tagged("base", cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), metal, 8)));
+    b.parts.push(tagged("base", cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), baseM, 8)));
     // Round shades (globes) stay round, each a smaller ball; open ones keep their width (the
     // supplier audit of 2026-11-25: a three-ball totem was three flat discs).
     const widest = Math.max(...shadePts.map((p) => p.r));
@@ -1775,7 +1874,7 @@ function lampBody(ctx: ItemContext): ItemBuild {
   } else shadeAt(0, 0, shadeZ, R, shadeH);
   onItsBase();
   const top = shadePts[shadePts.length - 1];
-  if (heads === 1 && !spec?.bare && top.r > 0.05) b.parts.push(tagged("finial", sphere(R * 0.07, vec3(0, 0, h + mount), metal)));
+  if (heads === 1 && !spec?.bare && top.r > 0.05) b.parts.push(tagged("finial", sphere(R * 0.07, vec3(0, 0, h + mount), look.finial)));
   return b;
 }
 

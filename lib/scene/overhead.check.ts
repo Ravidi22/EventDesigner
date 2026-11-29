@@ -2,6 +2,9 @@
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { CASCADE, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierOf, chandelierTiers, profileAt } from "@/lib/catalog/chandelier";
 import { darkerShade } from "@/lib/catalog/border";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
+import { piecesOf } from "@/lib/catalog/pieces";
+import { finishesFor, type Pattern } from "@/lib/catalog/finish";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext } from "./item-context";
 import { flowerBuild } from "./flowers";
@@ -33,6 +36,16 @@ const ctxOf = (diameterMm: number, heightMm: number, extra: Partial<ItemContext>
   author: false,
   ...extra,
 });
+/** A context as lib/scene/tables.ts builds one for a chandelier ROW: the appearance on its product, and
+ *  its pieces and finishes resolved off it — the recipes read the row's own levels off the product. */
+const rowCtxOf = (diameterMm: number, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext => {
+  const a = appearance as unknown as MapAppearance;
+  const style = (extra.drawStyle ?? a.symbolStyle) as string | undefined;
+  const product: Product = { id: "row", name: "נברשת", category: "chandeliers", layer: "ceiling", dimensions: { widthMm: diameterMm, depthMm: diameterMm, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
+  const pieces = piecesOf(a, product.id);
+  const finishes = finishesFor(a, "chandelier", product.id, style);
+  return ctxOf(diameterMm, heightMm, { product, ...(pieces ? { pieces } : {}), ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
+};
 const top = (p: Part) => partSpan(p)[1];
 const cylinders = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder");
 const crystals = (b: ItemBuild) => b.parts.filter((p) => p.material?.kind === "crystal");
@@ -329,7 +342,7 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
 // The supplier gaps round 1 — pieces: a straw pendant is open underneath, a Maria Theresa's arms are
 // glass, amber crystal is amber.
 {
-  const straw = overheadKindBody("chandelier", ctxOf(400, 400, { count: 1, drawStyle: "pendants", pieces: { shade: { material: "rattan", colour: "#c9a66b" } } }));
+  const straw = overheadKindBody("chandelier", rowCtxOf(400, 400, { pieces: { shade: { material: "rattan", colour: "#c9a66b" } } }, { count: 1, drawStyle: "pendants" }));
   const shell = straw.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.material?.colour === "#c9a66b");
   assert(!!shell && shell.material?.kind === "fabric" && shell.material.twoSided === true && shell.profile[0].r > 30, "a straw pendant: an opaque woven shade, seen from inside, open underneath");
   const glassy = overheadKindBody("chandelier", ctxOf(400, 400, { count: 1, drawStyle: "pendants" }));
@@ -345,7 +358,7 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const lathes = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe");
   const bare = overheadKindBody("chandelier", ctxOf(200, 400, { count: 1, drawStyle: "pendants", chandelier: { profile: PENDANT_GLASS.edison, bare: true } }));
   assert(lathes(bare).length === 1 && bare.parts.some((p) => p.material?.kind === "emissive") && bare.emitters.length === 1, "a bare Edison bulb: one glass, its own filament lit, no bulb inside it");
-  const caged = overheadKindBody("chandelier", ctxOf(300, 400, { count: 1, drawStyle: "pendants", pieces: { shade: { material: "metal", colour: "#1f1f1f", open: true } } }));
+  const caged = overheadKindBody("chandelier", rowCtxOf(300, 400, { pieces: { shade: { material: "metal", colour: "#1f1f1f", open: true } } }, { count: 1, drawStyle: "pendants" }));
   assert(caged.parts.filter((p) => p.shape === "torus").length >= 3 && lathes(caged).length === 1 && lathes(caged)[0].material?.kind === "glass", "a wire cage: ribs and rings, the bulb inside it seen");
   const cloudZ = (cloud: boolean) => {
     const b = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 12, drawStyle: "pendants", chandelier: { equal: true, ...(cloud ? { drops: "cloud" as const } : {}) } }));
@@ -370,5 +383,34 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const ball = overheadKindBody("chandelier", ctxOf(160, 1000, { count: 1, drawStyle: "pendants" }));
   const globe = lathes(ball).find((p) => p.profile.length > 10)!;
   assert(partSpan(globe)[1] - partSpan(globe)[0] <= 160 + 1e-6, "…a closed ball still hangs at most twice its radius tall");
+}
+
+// Item editor plan 1, task 8 — a pendant's shade and a drum read their finishes (lib/catalog/finish.ts):
+// the globes (and the shade they inherit from) and the drum, read off the row's own levels.
+{
+  const lathes = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe");
+  const pendant = (appearance: Record<string, unknown>, d = 400) => overheadKindBody("chandelier", rowCtxOf(d, 400, appearance, { count: 1, drawStyle: "pendants" }));
+  const globes = (b: ItemBuild) => lathes(b).filter((p) => p.piece === "globes");
+  // The old shade piece and the new finish are the same pendant.
+  const same = (a: ItemBuild, b: ItemBuild) => JSON.stringify(a) === JSON.stringify(b);
+  assert(same(pendant({ pieces: { shade: { material: "rattan", colour: "#c9a66b" } } }), pendant({ finishes: { shade: { material: "rattan", colour: "#c9a66b" } } })), "a straw pendant: the old shade piece and the new finish build the same");
+  const straw = globes(pendant({ finishes: { globes: { material: "rattan", colour: "#c9a66b" } } }))[0];
+  assert(straw.material?.kind === "fabric" && straw.material.colour === "#c9a66b" && straw.material.twoSided === true && straw.profile[0].r > 30, "a straw globe finish of its own: woven, seen from inside, open underneath");
+  // The ROOT is the frame's: a metal row's globes are still glass (the tree would hand them its metal).
+  assert(globes(pendant({ material: "metal" })).every((p) => p.material?.kind === "glass"), "a metal pendant row: its globes glass, as before");
+  // Open on the finish: a cage.
+  const cage = pendant({ finishes: { shade: { open: true, material: "metal", colour: "#1f1f1f" } } });
+  assert(cage.parts.filter((p) => p.shape === "torus" && p.piece === "globes").length >= 3 && lathes(cage).some((p) => p.piece === "bulb" && p.material?.kind === "glass"), "an open shade finish: a wire cage round its bulb");
+  // Stripes down a pendant's shade fitted round it.
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [30, 30], direction: "along" };
+  const striped = globes(pendant({ finishes: { globes: { material: "velvet", colour: "#ffffff", pattern: ST } } }))[0];
+  const rep = striped.material?.pattern?.kind === "stripes" ? striped.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+  const n = (2 * Math.PI * Math.max(...striped.profile.map((q) => q.r))) / rep;
+  assert(Math.abs(n - Math.round(n)) < 1e-6 && rep !== 60, `a striped pendant shade: a whole number of repeats round it (${n.toFixed(4)})`);
+  // A drum in its own colour, lit; the old shade piece the same as the finish.
+  const drum = (appearance: Record<string, unknown>) => overheadKindBody("chandelier", rowCtxOf(1000, 1400, appearance, { count: 6, drawStyle: "drums", chandelier: { tiers: 3 } }));
+  const cloth = (b: ItemBuild) => b.parts.filter((p) => p.piece === "drum" && p.material?.kind === "emissive");
+  assert(cloth(drum({ finishes: { drum: { colour: "#334455" } } })).length === 3 && cloth(drum({ finishes: { drum: { colour: "#334455" } } })).every((p) => p.material?.colour === darkerShade("#334455", 0.45)), "a drum finish of its own: every drum that colour, lit");
+  assert(same(drum({ pieces: { shade: { colour: "#334455" } } }), drum({ finishes: { shade: { colour: "#334455" } } })), "…the old shade piece and the new shade finish build the same drums");
 }
 console.log("scene overhead ok");
