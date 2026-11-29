@@ -24,10 +24,18 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { authAccounts, authRateLimits, authSessions, authVerifications, users } from "@/lib/db/schema";
+import {
+  authAccounts,
+  authRateLimits,
+  authSessions,
+  authTwoFactors,
+  authVerifications,
+  users,
+} from "@/lib/db/schema";
 import { appOrigin } from "@/lib/app-url";
 import { emailEnabled } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
@@ -36,6 +44,7 @@ import { resetPasswordEmail, verifyEmailEmail } from "@/lib/email/templates";
 import { googleConfig } from "@/lib/google/config";
 import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
+import { TRUST_DEVICE_DAYS } from "./two-factor";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -53,8 +62,15 @@ export function authOrigin(): string {
 
 type Database = ReturnType<typeof db>;
 
+/** What a verification script may switch on that the app decides from its environment. */
+export type BuildAuthOptions = {
+  /** Change of sign-in address (EVE-50). Default: only while mail can be delivered — a change
+   *  nobody can confirm would lock the person out (spec §3.12). */
+  changeEmail?: boolean;
+};
+
 /** Exported for verification scripts, which hand it a throwaway database; the app uses auth(). */
-export function buildAuth(database: Database = db()) {
+export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}) {
   const google = googleConfig();
   const origin = authOrigin();
   // A self-delete's after-work (lib/account/member.ts AfterErased), from beforeDelete to afterDelete —
@@ -79,10 +95,14 @@ export function buildAuth(database: Database = db()) {
         account: authAccounts,
         verification: authVerifications,
         rateLimit: authRateLimits,
+        twoFactor: authTwoFactors,
       },
     }),
 
     user: {
+      // A new sign-in address is used only once the link sent TO it is clicked; until then the old
+      // one keeps working. lib/auth/actions.ts requestEmailChange asks for the password first (B1).
+      changeEmail: { enabled: opts.changeEmail ?? emailEnabled(), updateEmailWithoutVerification: false },
       additionalFields: {
         // Server-owned. A sign-up is a client until lib/auth/actions.ts says otherwise — the least
         // a mistake can grant.
@@ -209,8 +229,20 @@ export function buildAuth(database: Database = db()) {
       },
     },
 
-    // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
-    plugins: [nextCookies()],
+    plugins: [
+      // Two-step sign-in (EVE-49): an authenticator app's code after the password, ten backup codes.
+      // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
+      // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
+      // asked (DECIDE-9). Turning it off needs a fresh session (Better Auth's freshAge).
+      twoFactor({
+        issuer: "Eve",
+        trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
+        twoFactorCookieMaxAge: 10 * 60,
+        backupCodeOptions: { amount: 10, length: 10 },
+      }),
+      // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
+      nextCookies(),
+    ],
   });
 }
 
