@@ -26,6 +26,8 @@ import { blankComposite } from "./composite-drawer";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { knownFlowersOf, type KnownFlower } from "@/lib/catalog/flowers";
 import { useIsSupplier } from "@/components/org-kind-context";
+import { usePref } from "@/components/use-pref";
+import { CATALOG_SORT_IDS } from "@/lib/catalog/order";
 
 export function CatalogScreen({
   initialProducts,
@@ -43,7 +45,9 @@ export function CatalogScreen({
   // A supplier sells LED strips and stage skirts; a studio has one built-in of each (lib/catalog/built-in.ts).
   const supplierOrg = useIsSupplier();
   const [filters, setFilters] = useState<FilterState>(() => ({ ...EMPTY_FILTERS, sourcing: initialSourcing }));
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  // How this device likes the list shown and ordered (spec 2026-11-29 §4.3).
+  const [viewMode, setViewMode] = usePref("catalog.view", "grid", ["grid", "list"] as const);
+  const [sort, setSort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
   const [editing, setEditing] = useState<Product | null>(null);
   // The product the "…" menu has asked to delete. ONE dialog for the whole screen rather than one
   // per card, and it is here because this is where the delete itself already lives.
@@ -220,6 +224,8 @@ export function CatalogScreen({
             onExportCsv={() => void exportInventory()}
             searchValue={search}
             onSearchChange={setSearch}
+            sort={sort}
+            onSortChange={setSort}
           />
 
           {/* Bulk procurement facts for the filtered set — only while something IS filtered, so

@@ -11,6 +11,8 @@ import { Select } from "@/components/select";
 import { IconButton } from "@/components/icon-button";
 import { SearchInput } from "@/components/search-input";
 import { matchesSourcing, SOURCING_FILTER_LABEL, SOURCING_FILTERS, type SourcingFilter } from "./sourcing";
+import { CATALOG_SORTS, type CatalogSort } from "@/lib/catalog/order";
+import { SkeletonText } from "@/components/skeleton";
 
 export type { SourcingFilter } from "./sourcing";
 
@@ -68,6 +70,9 @@ export function Filters({
   onExportCsv,
   searchValue,
   onSearchChange,
+  sort,
+  onSortChange,
+  pending = false,
 }: {
   value: FilterState;
   onChange: (next: FilterState) => void;
@@ -84,6 +89,12 @@ export function Filters({
   onExportCsv: () => void;
   searchValue: string;
   onSearchChange: (v: string) => void;
+  /** The catalog's order (lib/catalog/order.ts), remembered per device by the screen. */
+  sort: CatalogSort;
+  onSortChange: (sort: CatalogSort) => void;
+  /** The rows have not arrived: the count is a bar in its place and there is nothing to export yet.
+   *  Every other control is real (spec 2026-11-29 §4.6). */
+  pending?: boolean;
 }) {
   const supplierOrg = useIsSupplier();
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
@@ -103,7 +114,7 @@ export function Filters({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5">
-        <span className="nums shrink-0 text-sm text-muted">{resultCount} מוצרים</span>
+        <span className="nums shrink-0 text-sm text-muted">{pending ? <SkeletonText width="4rem" /> : `${resultCount} מוצרים`}</span>
 
         <Select
           value={value.category ?? ""}
@@ -153,7 +164,7 @@ export function Filters({
           <IconButton
             label="ייצוא מלאי לקובץ CSV"
             onClick={onExportCsv}
-            disabled={resultCount === 0}
+            disabled={pending || resultCount === 0}
           >
             <FileDown className="h-4 w-4" strokeWidth={2} />
           </IconButton>
@@ -170,7 +181,16 @@ export function Filters({
           )}
         </div>
 
-        <div className="ms-auto flex shrink-0 gap-1 rounded-pill bg-bg p-1">
+        {/* The order, then the view — the two things about how the list is SHOWN, together at the end. */}
+        <Select
+          value={sort}
+          onChange={(v) => onSortChange(v as CatalogSort)}
+          aria-label="מיון"
+          options={CATALOG_SORTS.map((s) => ({ value: s.id, label: s.label }))}
+          className="ms-auto w-40 shrink-0"
+        />
+
+        <div className="flex shrink-0 gap-1 rounded-pill bg-bg p-1">
           {([
             ["grid", Grid3x3, "תצוגת רשת"],
             ["list", List, "תצוגת רשימה"],
