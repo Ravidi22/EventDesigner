@@ -8,7 +8,8 @@ import { useIsSupplier } from "@/components/org-kind-context";
 import type { Layer, Product } from "@/lib/catalog/types";
 import { TagToggle } from "@/components/tag-toggle";
 import { Select } from "@/components/select";
-import { IconButton } from "@/components/icon-button";
+import { Button } from "@/components/button";
+import { Menu, type MenuItem } from "@/components/menu";
 import { SearchInput } from "@/components/search-input";
 import { matchesSourcing, SOURCING_FILTER_LABEL, SOURCING_FILTERS, type SourcingFilter } from "./sourcing";
 import { CATALOG_SORTS, type CatalogSort } from "@/lib/catalog/order";
@@ -53,10 +54,20 @@ export function matchesFilters(p: Product, f: FilterState): boolean {
   return true;
 }
 
-// The bordered white bar holds count → category dropdown → product dropdown → layer dropdown →
-// search → the page actions (export/import/add) → view mode at the far end (`ms-auto`) — the top
-// header's own search box is hidden on this page (AppShell), so this is still the only one, just
-// moved down here. Style pills sit outside that white frame, as their own plain row underneath.
+// ONE white card in two rows, each read start → end (the user, after round 2 of the lists-and-loading
+// spec: "didn't like the header — rearrange it"). It had been one long row of eleven equal controls —
+// the count, four dropdowns, the search, four bare icons, the sort pushed alone to the far end and the
+// view toggle wrapping onto a line of its own.
+//
+//   FIND · ACT     the search and the four dropdowns that narrow the list, then the page's own
+//                  actions at the end: "מוצר חדש" as a labelled button (it was an anonymous +) and
+//                  the rare ones — a composite, CSV in and out — behind one "…".
+//   REFINE · SHOW  the style tags, then what the list shows and how: the count (out of how many, with
+//                  a way back to everything, once something is filtered), the order, the view.
+//
+// Narrow, the find group wraps inside itself while the actions hold the top end; the tags wrap the
+// same way beside a cluster that never breaks. The top header's own search box is hidden on this
+// page (AppShell), so the one here is still the only one.
 export function Filters({
   value,
   onChange,
@@ -76,8 +87,9 @@ export function Filters({
 }: {
   value: FilterState;
   onChange: (next: FilterState) => void;
-  /** The whole catalog, unfiltered — read only for the style pills, which are the built-in
-   *  vocabulary plus whatever tags this studio has typed on its own products (styleTagsOf). */
+  /** The whole catalog, unfiltered — read for the style pills, which are the built-in vocabulary
+   *  plus whatever tags this studio has typed on its own products (styleTagsOf), and for the total
+   *  the count is read against. */
   products: Product[];
   resultCount: number;
   viewMode: "grid" | "list";
@@ -100,6 +112,11 @@ export function Filters({
   const set = (patch: Partial<FilterState>) => onChange({ ...value, ...patch });
   const toggleTag = (tag: string) =>
     set({ tags: value.tags.includes(tag) ? value.tags.filter((t) => t !== tag) : [...value.tags, tag] });
+  const filtering = hasActiveFilters({ ...value, search: searchValue });
+  const clearAll = () => {
+    onChange(EMPTY_FILTERS);
+    onSearchChange("");
+  };
 
   // The departments and categories THIS organisation browses by: a supplier's categories (the cut
   // stems, lib/catalog/built-in.ts) are not a studio's — unless a row of its own is filed there.
@@ -111,117 +128,131 @@ export function Filters({
   // belong to the new one.
   const subcategoryOptions = value.category ? categoryOptions.filter((c) => c.group === value.category) : categoryOptions;
 
+  // The rare page actions, behind one "…". Export writes exactly the rows the count reports — the
+  // filters narrow the sheet the way they narrow the screen — so it is offered only when some match.
+  const more: MenuItem[] = [
+    ...(onAddComposite ? [{ label: "פריט מורכב חדש", icon: Combine, onSelect: onAddComposite, hint: "כמה פריטים כאחד" }] : []),
+    { label: "ייבוא מוצרים מקובץ CSV", icon: FileUp, onSelect: onImportCsv, separated: !!onAddComposite },
+    ...(!pending && resultCount > 0
+      ? [{ label: filtering ? "ייצוא המסוננים לקובץ CSV" : "ייצוא הקטלוג לקובץ CSV", icon: FileDown, onSelect: onExportCsv }]
+      : []),
+  ];
+
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5">
-        <span className="nums shrink-0 text-sm text-muted">{pending ? <SkeletonText width="4rem" /> : `${resultCount} מוצרים`}</span>
+    <div className="rounded-lg border border-border bg-surface px-4 py-3">
+      {/* FIND · ACT */}
+      <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <SearchInput
+            value={searchValue}
+            onChange={onSearchChange}
+            placeholder="חיפוש מוצר..."
+            aria-label="חיפוש מוצר"
+            className="min-w-48 max-w-80 grow basis-56"
+          />
 
-        <Select
-          value={value.category ?? ""}
-          onChange={(v) => set({ category: v || null, subcategory: null })}
-          aria-label="קטגוריה"
-          options={[{ value: "", label: "כל הקטגוריות" }, ...groupOptions.map((g) => ({ value: g.id, label: g.label }))]}
-          className="w-40 shrink-0"
-        />
+          <Select
+            value={value.category ?? ""}
+            onChange={(v) => set({ category: v || null, subcategory: null })}
+            aria-label="קטגוריה"
+            options={[{ value: "", label: "כל הקטגוריות" }, ...groupOptions.map((g) => ({ value: g.id, label: g.label }))]}
+            className="w-36 shrink-0"
+          />
 
-        <Select
-          value={value.subcategory ?? ""}
-          onChange={(v) => set({ subcategory: v || null })}
-          aria-label="מוצר"
-          options={[{ value: "", label: "כל המוצרים" }, ...subcategoryOptions.map((c) => ({ value: c.id, label: c.label }))]}
-          className="w-40 shrink-0"
-        />
+          <Select
+            value={value.subcategory ?? ""}
+            onChange={(v) => set({ subcategory: v || null })}
+            aria-label="מוצר"
+            options={[{ value: "", label: "כל המוצרים" }, ...subcategoryOptions.map((c) => ({ value: c.id, label: c.label }))]}
+            className="w-36 shrink-0"
+          />
 
-        <Select
-          value={value.layer ?? ""}
-          onChange={(v) => set({ layer: (v as Layer) || null })}
-          aria-label="שכבה"
-          options={[{ value: "", label: "כל השכבות" }, ...LAYERS.map((l) => ({ value: l.id, label: l.label }))]}
-          className="w-32 shrink-0"
-        />
+          <Select
+            value={value.layer ?? ""}
+            onChange={(v) => set({ layer: (v as Layer) || null })}
+            aria-label="שכבה"
+            options={[{ value: "", label: "כל השכבות" }, ...LAYERS.map((l) => ({ value: l.id, label: l.label }))]}
+            className="w-32 shrink-0"
+          />
 
-        {/* The procurement lens — the same three words the drawer's chip uses, and the two states
-            the רכש screen sends the designer here to fix. */}
-        <Select
-          value={value.sourcing ?? ""}
-          onChange={(v) => set({ sourcing: (v as SourcingFilter) || null })}
-          aria-label="רכש"
-          options={[{ value: "", label: "רכש: הכול" }, ...SOURCING_FILTERS.map((s) => ({ value: s, label: SOURCING_FILTER_LABEL[s] }))]}
-          className="w-40 shrink-0"
-        />
-
-        <SearchInput
-          value={searchValue}
-          onChange={onSearchChange}
-          placeholder="חיפוש מוצר..."
-          aria-label="חיפוש מוצר"
-          className="w-48 shrink-0"
-        />
-
-        <div className="flex shrink-0 items-center gap-1">
-          {/* Exports exactly the rows the count at the start of this bar reports — the filters
-              narrow the sheet the way they narrow the screen. Nothing to write when none matched. */}
-          <IconButton
-            label="ייצוא מלאי לקובץ CSV"
-            onClick={onExportCsv}
-            disabled={pending || resultCount === 0}
-          >
-            <FileDown className="h-4 w-4" strokeWidth={2} />
-          </IconButton>
-          <IconButton label="ייבוא מוצרים מקובץ CSV" onClick={onImportCsv}>
-            <FileUp className="h-4 w-4" strokeWidth={2} />
-          </IconButton>
-          <IconButton label="הוספת מוצר חדש" onClick={onAddProduct}>
-            <Plus className="h-4 w-4" strokeWidth={2.5} />
-          </IconButton>
-          {onAddComposite && (
-            <IconButton label="פריט מורכב חדש — כמה פריטים מהקטלוג כפריט אחד" onClick={onAddComposite}>
-              <Combine className="h-4 w-4" strokeWidth={2} />
-            </IconButton>
-          )}
+          {/* The procurement lens — the same three words the drawer's chip uses, and the two states
+              the רכש screen sends the designer here to fix. */}
+          <Select
+            value={value.sourcing ?? ""}
+            onChange={(v) => set({ sourcing: (v as SourcingFilter) || null })}
+            aria-label="רכש"
+            options={[{ value: "", label: "רכש: הכול" }, ...SOURCING_FILTERS.map((s) => ({ value: s, label: SOURCING_FILTER_LABEL[s] }))]}
+            className="w-36 shrink-0"
+          />
         </div>
 
-        {/* The order, then the view — the two things about how the list is SHOWN, together at the end. */}
-        <Select
-          value={sort}
-          onChange={(v) => onSortChange(v as CatalogSort)}
-          aria-label="מיון"
-          options={CATALOG_SORTS.map((s) => ({ value: s.id, label: s.label }))}
-          className="ms-auto w-40 shrink-0"
-        />
-
-        <div className="flex shrink-0 gap-1 rounded-pill bg-bg p-1">
-          {([
-            ["grid", Grid3x3, "תצוגת רשת"],
-            ["list", List, "תצוגת רשימה"],
-          ] as const).map(([m, Icon, label]) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onViewModeChange(m)}
-              aria-pressed={viewMode === m}
-              aria-label={label}
-              title={label}
-              className={
-                "rounded-pill p-1.5 transition-colors " +
-                (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
-              }
-            >
-              <Icon className="h-4 w-4" strokeWidth={2} />
-            </button>
-          ))}
+        <div className="flex h-10 shrink-0 items-center gap-1.5">
+          <Menu label="עוד פעולות בקטלוג" items={more} panelClassName="w-64" />
+          <Button size="sm" onClick={onAddProduct} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />}>
+            מוצר חדש
+          </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 px-1">
-        <TagToggle active={value.tags.length === 0} onClick={() => set({ tags: [] })}>
-          הכל
-        </TagToggle>
-        {styleTagsOf(products).map((tag) => (
-          <TagToggle key={tag} active={value.tags.includes(tag)} onClick={() => toggleTag(tag)}>
-            {tag}
+      {/* REFINE · SHOW */}
+      <div className="mt-3 flex items-start gap-3 border-t border-border-soft pt-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-[3px]">
+          <TagToggle active={value.tags.length === 0} onClick={() => set({ tags: [] })}>
+            הכל
           </TagToggle>
-        ))}
+          {styleTagsOf(products).map((tag) => (
+            <TagToggle key={tag} active={value.tags.includes(tag)} onClick={() => toggleTag(tag)}>
+              {tag}
+            </TagToggle>
+          ))}
+        </div>
+
+        <div className="flex h-10 shrink-0 items-center gap-2">
+          <span className="nums whitespace-nowrap text-sm text-muted" aria-live="polite">
+            {pending ? <SkeletonText width="4rem" /> : filtering ? `${resultCount} מתוך ${products.length}` : `${resultCount} מוצרים`}
+          </span>
+          {!pending && filtering && (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="whitespace-nowrap rounded-sm text-sm font-semibold text-accent transition-colors hover:text-accent-hover"
+            >
+              ניקוי הסינון
+            </button>
+          )}
+
+          <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+
+          <Select
+            value={sort}
+            onChange={(v) => onSortChange(v as CatalogSort)}
+            aria-label="מיון"
+            options={CATALOG_SORTS.map((s) => ({ value: s.id, label: s.label }))}
+            className="w-36 shrink-0"
+          />
+
+          <div className="flex shrink-0 gap-1 rounded-pill bg-bg p-1" role="group" aria-label="תצוגה">
+            {([
+              ["grid", Grid3x3, "תצוגת רשת"],
+              ["list", List, "תצוגת רשימה"],
+            ] as const).map(([m, Icon, label]) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onViewModeChange(m)}
+                aria-pressed={viewMode === m}
+                aria-label={label}
+                title={label}
+                className={
+                  "rounded-pill p-1.5 transition-colors " +
+                  (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
+                }
+              >
+                <Icon className="h-4 w-4" strokeWidth={2} />
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
