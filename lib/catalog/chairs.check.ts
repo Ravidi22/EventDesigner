@@ -1,6 +1,6 @@
 // npm run check:chairs — the self-check of ./chairs.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Product } from "./types";
-import { chairLookFrom } from "./chairs";
+import { carryChair, chairLookFrom } from "./chairs";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -33,5 +33,14 @@ assert(chairLookFrom(filled).tone === "#ffffff", "…else the row's fill");
 // A round stool: only a diameter — a round chair at its diameter.
 const stool = chairLookFrom(chair({ diameterMm: 400, heightMm: 750 }));
 assert(stool.widthMm === 400 && stool.depthMm === 400, "a ⌀40 stool is 40×40");
+
+// CARRYING A CHAIR (patterns, table designs): "replace" makes every target sit in the source's chair
+// — the studio default included (null) — and "add" never touches chairs.
+const carried = carryChair({ chairVariantId: "c1" }, ["t2", "t3"], "replace");
+assert(carried?.type === "setTableChair" && carried.ids.join() === "t2,t3" && carried.variantId === "c1", "replace carries the source's chair onto every target");
+const toDefault = carryChair({}, ["t2"], "replace");
+assert(toDefault?.type === "setTableChair" && toDefault.variantId === null, "a source on the default chair puts the targets back on the default");
+assert(carryChair({ chairVariantId: "c1" }, ["t2"], "add") === null, "add leaves chairs alone");
+assert(carryChair({ chairVariantId: "c1" }, [], "replace") === null, "no targets, no action");
 
 console.log("chairs: ok");

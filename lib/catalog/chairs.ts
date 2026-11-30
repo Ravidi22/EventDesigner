@@ -6,6 +6,7 @@
 // DEFAULT chair: the first unarchived row of the `chairs` category, the same rule a stage's
 // banquette chairs have always been packed by (lib/outputs/lookup.ts, stagePart "chair").
 import type { DesignTable } from "@/lib/design-document/types";
+import type { Action } from "@/lib/design-document/actions";
 import { catalogBox } from "@/lib/studio/footprint";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { STANDARD_CHAIR, type ChairSize } from "@/lib/studio/seating";
@@ -60,6 +61,14 @@ export function chairLookFrom(row: Product | undefined, swatch?: string): ChairL
     ...((swatch || row?.appearance?.style?.fill) && { tone: swatch || row?.appearance?.style?.fill }),
     ...(d?.heightMm ? { heightMm: d.heightMm } : {}),
   };
+}
+
+/** A table's chair carried onto other tables by a pattern or a table design: "replace" makes every
+ *  target sit in the source's chair (its default too — null), "add" leaves chairs as they are. One
+ *  action, to ride in the apply's own batch. */
+export function carryChair(source: Pick<DesignTable, "chairVariantId">, targetIds: string[], mode: "add" | "replace"): Extract<Action, { type: "setTableChair" }> | null {
+  if (mode !== "replace" || targetIds.length === 0) return null;
+  return { type: "setTableChair", ids: targetIds, variantId: source.chairVariantId ?? null };
 }
 
 /** The chair round this table — its own, else the studio's default — as it is drawn. */

@@ -81,6 +81,7 @@ import { SearchInput } from "@/components/search-input";
 import { ProductImage } from "../catalog/product-image";
 import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
 import { ChairRowsPopover } from "@/components/chair-rows-popover";
+import { Popover } from "@/components/popover";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
 import { kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
@@ -432,6 +433,9 @@ export type InspectorProps = {
   /** The "which tables" panel (TablePatternPicker), bound to a source table and — when one item is
    *  being applied rather than the table's whole dressing — that item. */
   renderPattern: (sourceTableId: string, placementId?: string, asBlock?: boolean) => ReactNode;
+  /** The same panel for the CHAIR alone — this table's chair onto the tables a pattern picks (ישיבה's
+   *  "החלה על שולחנות נוספים…"); `done` closes the panel it opens in. Absent = not offered. */
+  renderChairPattern?: (sourceTableId: string, done: () => void) => ReactNode;
   /** The saved table designs panel (TableDesignsPanel), bound to a table. */
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
@@ -688,6 +692,7 @@ export function Inspector({
   onDressTable,
   onTablesNumbered,
   renderPattern,
+  renderChairPattern,
   renderDesigns,
   onScale,
   onEdgeSides,
@@ -971,6 +976,7 @@ export function Inspector({
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
+            chairPattern={renderChairPattern && group.tableIds[0] ? (done) => renderChairPattern(group.tableIds[0], done) : undefined}
             note="הכסאות מסודרים סביב הבלוק כולו ומתחלקים בין השולחנות שבו; התפוסה ממלאת כל שולחן עד מלוא הכסאות שלו."
           />,
         ),
@@ -2726,6 +2732,7 @@ export function Inspector({
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
+          chairPattern={renderChairPattern ? (done) => renderChairPattern(t.id, done) : undefined}
         >
           {/* Which sides are laid. The catalog row says what a table of this kind does (a head table
               faces the room); a table pushed against a wall on THIS plan says so here, for itself.
@@ -2877,6 +2884,7 @@ function SeatingFields({
   chair,
   chairLabel,
   onChair,
+  chairPattern,
   note,
   children,
 }: {
@@ -2890,6 +2898,9 @@ function SeatingFields({
   chairLabel: string;
   /** Absent = no chair question. null = the studio's default again. */
   onChair?: (variantId: string | null) => void;
+  /** "Put this chair on other tables too" — the pattern panel, handed the close of the panel it
+   *  opens in (renderChairPattern). Absent = not offered. */
+  chairPattern?: (done: () => void) => ReactNode;
   note?: string;
   children?: ReactNode;
 }) {
@@ -2916,6 +2927,13 @@ function SeatingFields({
             options={[...(chair === null ? [{ value: "__mixed", label: "כיסאות שונים" }] : []), { value: "", label: defaultChairLabel() }, ...chairOptions()]}
             onChange={(v) => v !== "__mixed" && onChair(v || null)}
           />
+          {/* The chair onto other tables by pattern — all, zig-zag, rows… — in both passes (the
+              דפוס group, which carries the chair with the whole dressing, is the design pass's). */}
+          {chairPattern && chair !== null && (
+            <Popover label="החלת הכיסא על שולחנות נוספים" trigger="pill" triggerText="החלה על שולחנות נוספים…" chevron={false} side="beside" variant="picker">
+              {(close) => chairPattern(close)}
+            </Popover>
+          )}
         </PanelRow>
       )}
       {seats > 0 && children}

@@ -61,11 +61,12 @@ export const DRAWING_VARIANT_PATHS: readonly VariantPath[] = [
 ];
 
 /** …a composite's, which also keeps the list it was laid out from (Composition.recipe): a row there
- *  by its own id, and the shade it was picked in. */
+ *  by its own id, and the shade it was picked in — and a table design's chair (Composition.chairVariantId). */
 export const COMPOSITION_VARIANT_PATHS: readonly VariantPath[] = [
   ...DRAWING_VARIANT_PATHS,
   "$.recipe[*].productId",
   "$.recipe[*].variantId",
+  "$.chairVariantId",
 ];
 
 /** …and the studio's saved stages (studio_settings.stage_templates — a list of StageTemplate): the

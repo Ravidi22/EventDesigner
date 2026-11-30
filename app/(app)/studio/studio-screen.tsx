@@ -139,6 +139,7 @@ import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copySelection, heldClip, holdClip, nextPasteStep, pasteInto, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta } from "@/lib/studio/nudge";
+import { carryChair } from "@/lib/catalog/chairs";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -5191,6 +5192,11 @@ export function StudioScreen({
     }
     const hung = hungOver(from);
     if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
+    // The chair is part of the table's design: "replace" seats every target in the source's chair
+    // (lib/catalog/chairs.ts carryChair); "add" leaves chairs alone.
+    const source = doc.tables.find((t) => t.id === from.ids[0]);
+    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
+    if (chair) actions.push(chair);
     batch(actions);
     return to.length;
   };
@@ -5238,13 +5244,15 @@ export function StudioScreen({
     const lone = !isBlock(unit) ? doc.tables.find((x) => x.id === unit.ids[0]) : undefined;
     const round = !!lone && ["circle", "ellipse"].includes(tableFootprint(lone).kind);
     const frame = { widthMm: Math.round(unit.frame.widthMm), depthMm: Math.round(unit.frame.depthMm), ...(round ? { round: true } : {}) };
+    // The chair the table sat in, when it named one — worn "במקום", the design brings it along.
+    const chairVariantId = doc.tables.find((x) => x.id === unit.ids[0])?.chairVariantId;
     const product: Product = {
       id: uid(),
       name,
       styleTags: [],
       ...compositeShell(frame.widthMm, frame.depthMm),
       layer: "table",
-      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}) },
+      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}) },
     };
     if (await saveProduct(product)) showHint(`״${name}״ נשמר בקטלוג — מלבישים בו כל שולחן מכאן, או גוררים אותו מהקטלוג`);
     else showHint("השמירה בקטלוג נכשלה — נסו שוב");
@@ -5286,6 +5294,11 @@ export function StudioScreen({
     const arranged = set.frame ? !!set.arranged : true;
     const actions: Action[] = [...per].map(([id, items]): Action => ({ type: "wearItems", tableId: id, items, arranged, mode, replaces: coverIds }));
     if (hung.length) actions.push(...hangCopies(hung, from, [{ unit }], mode));
+    // A design that names its chair seats the unit in it when worn in place of what was there.
+    if (set.chairVariantId) {
+      const chair = carryChair({ chairVariantId: set.chairVariantId }, unit.ids, mode);
+      if (chair) actions.push(chair);
+    }
     batch(actions);
     showHint(
       mode === "replace"
@@ -5334,6 +5347,31 @@ export function StudioScreen({
       onApply={(groups, mode, inBlock) =>
         placementId ? applyItemTo(placementId, groups, inBlock) : applyDressingFrom(sourceTableId, groups, mode, inBlock)
       }
+    />
+  );
+
+  /** The same "which tables" panel for the CHAIR alone (the ישיבה group's "החלה על שולחנות נוספים…"):
+   *  this table's chair — the default included — onto every table the pattern picks, a block whole.
+   *  In both passes: a chair is the hall's as much as the design's. One entry. */
+  const renderChairPattern = (sourceTableId: string, done: () => void) => (
+    <TablePatternPicker
+      tables={doc.tables}
+      units={units}
+      sourceId={sourceTableId}
+      selectedTableIds={selected.filter((r) => r.kind === "table").map((r) => r.id)}
+      whole={false}
+      onApply={(groups, _mode, inBlock) => {
+        const source = doc.tables.find((t) => t.id === sourceTableId);
+        if (!source) return;
+        const ids = targetUnits(groups.flatMap((g) => g.keys), inBlock)
+          .flatMap((u) => u.ids)
+          .filter((id) => id !== sourceTableId);
+        const chair = carryChair(source, [...new Set(ids)], "replace");
+        if (!chair) return;
+        act(chair);
+        showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
+        done();
+      }}
     />
   );
 
@@ -5853,6 +5891,7 @@ export function StudioScreen({
     onDressTable: mode === "hall" ? undefined : dressTable,
     onTablesNumbered: (tableIds, numbered) => act({ type: "setTablesNumbered", tableIds, numbered }),
     renderPattern,
+    renderChairPattern,
     renderDesigns,
     onScale: (id, scale) => act({ type: "setPlacementScale", id, scale }),
     onEdgeSides: (id, sides) => act({ type: "setPlacementEdgeSides", id, sides }),
