@@ -105,6 +105,7 @@
     "check:part-registry": "tsx lib/catalog/part-registry.check.ts",
     "check:finish": "tsx lib/catalog/finish.check.ts",
     "check:finish-edit": "tsx lib/catalog/finish-edit.check.ts",
+    "check:part-fields": "tsx scripts/part-fields.check.ts",
     "check:chair": "tsx lib/catalog/chair.check.ts",
     "check:glass": "tsx lib/catalog/glass.check.ts",
     "check:lamp": "tsx lib/catalog/lamp.check.ts",
