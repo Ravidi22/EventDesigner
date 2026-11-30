@@ -2060,8 +2060,8 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | un
   return vesselForm(vessel.name, w, d.diameterMm ?? d.depthMm ?? w, d.heightMm ?? 0) === "plinth" ? 1 : 0.9;
 }
 
-/** A vessel's finishes (./item-context.ts PartFinishes) — BOTH records: an inside or handles that say
- *  nothing of their own are the outside's, which the resolved record alone cannot tell. */
+/** A vessel's finishes (./item-context.ts PartFinishes) — BOTH records: handles that say nothing of
+ *  their own are the outside's, which the resolved record alone cannot tell. */
 export type VesselFinishes = PartFinishes<"vase">;
 /** A vessel row's finishes in one shade (`variantId`, else the row's own). */
 export const vesselFinishesOf = (appearance: MapAppearance | undefined, variantId?: string, resolved?: Record<PartKey, Finish>): VesselFinishes => partFinishesOf(appearance, "vase", variantId, resolved);
@@ -2071,8 +2071,9 @@ export const vesselFinishesOf = (appearance: MapAppearance | undefined, variantI
 export interface VesselLook {
   /** The body's outside — the build's own material: its glass, metal or glaze (a plinth's solid). */
   outside: MaterialRef;
-  /** The body's inside: the outside (the same object) until the inside says something itself — then
-   *  its own, read up the tree (body.inside → body → the item). */
+  /** The body's inside, read up the TREE (body.inside → body → the item → the vessel's own rule) — never
+   *  off the outside's own finish: a gilded outside on plain glass is plain glass inside. The outside
+   *  itself (the same object) wherever the two resolve alike, as on every row that finishes no slot. */
   inside: MaterialRef;
   /** A jar's handles: the outside (the same object) until they say something themselves. */
   handles: MaterialRef;
@@ -2087,8 +2088,10 @@ export interface VesselLook {
  * in its colour (bug round 2026-11-21 §4, QA MT-1: a white vase was always CLEAR glass) — else the
  * guess by its colour and shade: glass when pale, metal when its shade's name is a metal, glazed
  * otherwise. A PLINTH is a solid block, never glass: its material, else metal by its shade, else
- * matte. Its colour is its own, else the tone. The inside and the handles are the outside's until they
- * say something themselves (as a lamp's lining is its shade's).
+ * matte. Its colour is its own, else the tone. The inside is read up the tree as its slot's parent is
+ * its part (DECIDE 24): `{ body: red, "body.outside": gold }` is red inside, `{ "body.outside": gold }`
+ * alone the vessel's own glass inside. The handles are the outside's until they say something
+ * themselves.
  */
 export function vesselLookOf(tone: string, material: Material | undefined, finishes: VesselFinishes | undefined, opts: { shade?: string; plinth?: boolean } = {}): VesselLook {
   const resolved = finishes?.resolved ?? {};
@@ -2105,9 +2108,10 @@ export function vesselLookOf(tone: string, material: Material | undefined, finis
   };
   const surface = (f: Finish): MaterialRef => dressedIn(stuff(f), f);
   const outside = surface(part("body.outside"));
+  const inside = surface(part("body.inside"));
   return {
     outside,
-    inside: saysSurface(finishes?.own["body.inside"]) ? surface(part("body.inside")) : outside,
+    inside: refKey(inside) === refKey(outside) ? outside : inside,
     handles: saysSurface(finishes?.own.handles) ? surface(part("handles")) : outside,
   };
 }

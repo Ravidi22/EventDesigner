@@ -752,11 +752,14 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const CIRCLE: Footprint = { kind: "circle", diameterMm: 250 };
 
   // The look itself (vesselLookOf): nothing said, the inside and the handles ARE the outside (the same
-  // object — one surface, as a vessel always was); a gold outside alone, still one surface.
+  // object — one surface, as a vessel always was). The inside is read up the TREE (body.inside → body →
+  // the item), never off the outside's own finish: a gilded outside is plain glass inside.
   const V0 = vesselLookOf("#ffffff", undefined, undefined);
   assert(V0.inside === V0.outside && V0.handles === V0.outside && V0.outside.kind === "glass", "the look with nothing said: one pale glass, inside, outside and handles");
   const VG = vesselLookOf("#ffffff", undefined, vesselFinishesOf({ finishes: { "body.outside": { colour: "#c9a24a", material: "metal" } } } as unknown as MapAppearance));
-  assert(VG.inside === VG.outside && VG.handles === VG.outside && VG.outside.kind === "metal" && VG.outside.colour === "#c9a24a", "…a gold outside: the same one surface, gold");
+  assert(VG.outside.kind === "metal" && VG.outside.colour === "#c9a24a" && VG.inside !== VG.outside && JSON.stringify(VG.inside) === JSON.stringify(V0.inside), '{ "body.outside": gold } alone: gold outside, the vessel\'s own glass inside');
+  const VR = vesselLookOf("#ffffff", undefined, vesselFinishesOf({ finishes: { body: { colour: "#aa2222" }, "body.outside": { colour: "#c9a24a", material: "metal" } } } as unknown as MapAppearance));
+  assert(VR.outside.kind === "metal" && VR.outside.colour === "#c9a24a" && VR.inside.colour === "#aa2222" && VR.inside.kind === "gloss", '{ body: red, "body.outside": gold }: gold outside, red inside (its part\'s)');
   const VI = vesselLookOf("#ffffff", undefined, vesselFinishesOf({ finishes: { "body.inside": { colour: "#1f3a5f" } } } as unknown as MapAppearance));
   assert(VI.inside !== VI.outside && VI.inside.colour === "#1f3a5f" && VI.inside.kind === "gloss" && VI.outside.kind === "glass", "…an inside of its own: navy glaze inside clear glass");
 
@@ -806,9 +809,13 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const lampOwn = partsOfRow({ ...vaseRow({ symbolStyle: "globe", material: "glass-clear", finishes: { "shade.outside": { relief: RIBBED }, "shade.inside": { colour: "#c9a24a", material: "metal" } } }), id: "lamp-row", category: "lamps", name: "מנורה" });
   assert(lathes(tagged(lampOwn, "shade.outside"))[0]?.relief?.count === 24 && lathes(tagged(lampOwn, "shade.inside"))[0]?.relief?.count === 24 && lathes(tagged(lampOwn, "base")).every((q) => !q.relief), '{ "shade.outside": ribbed }: a lamp\'s shade pressed, its lining with it, its base never');
 
-  // The body in its own finish — outside, and inside only when the inside says so (as a lamp's shade).
+  // The body in its own finish, each slot read up the tree from its part (DECIDE 24): the outside's own
+  // finish is the outside's alone.
+  const plainInside = JSON.stringify(lathes(tagged(partsOfRow(vaseRow({})), "body.inside"))[0]?.material);
   const gold = partsOfRow(vaseRow({ finishes: { "body.outside": { colour: "#c9a24a", material: "metal" } } }));
-  assert(lathes(gold).length === 2 && lathes(gold).every((q) => is(q, "#c9a24a", "metal")), '{ "body.outside": gold metal }: the outside gold — and the inside the same surface until it says otherwise');
+  assert(is(lathes(tagged(gold, "body.outside"))[0], "#c9a24a", "metal") && JSON.stringify(lathes(tagged(gold, "body.inside"))[0]?.material) === plainInside && lathes(tagged(gold, "body.inside"))[0]?.material?.kind === "glass", '{ "body.outside": gold metal }: a gilded outside, the vessel\'s own glass inside');
+  const redGold = partsOfRow(vaseRow({ finishes: { body: { colour: "#aa2222" }, "body.outside": { colour: "#c9a24a", material: "metal" } } }));
+  assert(is(lathes(tagged(redGold, "body.outside"))[0], "#c9a24a", "metal") && is(lathes(tagged(redGold, "body.inside"))[0], "#aa2222", "gloss"), '{ body: red, "body.outside": gold }: gold outside, red inside — the inside is its part\'s, not the outside\'s');
   const lined = partsOfRow(vaseRow({ finishes: { "body.outside": { colour: "#c9a24a", material: "metal" }, "body.inside": { colour: "#ffffff", material: "ceramic" } } }));
   assert(is(lathes(tagged(lined, "body.outside"))[0], "#c9a24a", "metal") && is(lathes(tagged(lined, "body.inside"))[0], "#ffffff", "gloss"), "…an inside of its own: white glaze in a gold vase");
   const navy = partsOfRow(vaseRow({ finishes: { body: { colour: "#1f3a5f" } } }));
@@ -816,19 +823,23 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const item = partsOfRow(vaseRow({ finishes: { item: { colour: "#334455" } } }));
   assert(lathes(item).length === 2 && lathes(item).every((q) => is(q, "#334455", "gloss")), "{ item: colour }: the whole vessel in it");
   const crystalBody = partsOfRow(vaseRow({ material: "crystal", finishes: { "body.outside": { colour: "#d9a441" } } }));
-  assert(lathes(crystalBody).length === 2 && lathes(crystalBody).every((q) => is(q, "#d9a441", "crystal") && (q.material?.opacity ?? 1) < 0.6), "a crystal vessel in a colour: still seen through");
+  const crystalIn = lathes(tagged(crystalBody, "body.inside"))[0];
+  assert(lathes(crystalBody).length === 2 && lathes(crystalBody).every((q) => q.material?.kind === "crystal" && (q.material.opacity ?? 1) < 0.6) && is(lathes(tagged(crystalBody, "body.outside"))[0], "#d9a441", "crystal") && crystalIn?.material?.colour !== "#d9a441", "a crystal vessel with an amber outside: still seen through, its inside the clear crystal");
   const plinth = partsOfRow(vaseRow({ shape: "rect", finishes: { "body.outside": { colour: "#111111" } } }, { name: "פודיום 60×45", dimensions: { widthMm: 450, depthMm: 450, heightMm: 600 } }));
   assert(plinth.length === 1 && plinth[0].shape === "box" && is(plinth[0], "#111111", "matte"), "a plinth in its own colour: a matte black block");
-  // A striped body: its stripes fitted round each turned wall.
+  // A striped body: its stripes fitted round each turned wall — the body's on both walls, the outside's
+  // on the outside alone.
   const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [20, 20], direction: "along" };
-  const striped = lathes(partsOfRow(vaseRow({ finishes: { "body.outside": { pattern: ST } } })));
   const wholeTurns = (q: Extract<Part, { shape: "lathe" }>) => {
     const pt = q.material?.pattern;
     const rep = pt?.kind === "stripes" ? pt.widthsMm.reduce((a, b) => a + b, 0) : NaN;
     const turns = (2 * Math.PI * Math.max(...q.profile.map((x) => x.r))) / rep;
     return Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 40;
   };
-  assert(striped.length === 2 && striped.every(wholeTurns), "a striped vessel: a whole number of stripes round its outside and its inside");
+  const striped = lathes(partsOfRow(vaseRow({ finishes: { body: { pattern: ST } } })));
+  assert(striped.length === 2 && striped.every(wholeTurns), "{ body: stripes }: a whole number of stripes round its outside and its inside, each fitted to its own wall");
+  const stripedOut = partsOfRow(vaseRow({ finishes: { "body.outside": { pattern: ST } } }));
+  assert(lathes(tagged(stripedOut, "body.outside")).every(wholeTurns) && lathes(tagged(stripedOut, "body.inside")).every((q) => !q.material?.pattern), '{ "body.outside": stripes }: the outside striped and fitted, the inside plain');
   assert(ST.widthsMm[0] === 20, "…the stored pattern untouched");
 
   // Handles in their own finish; the jar in its own.
