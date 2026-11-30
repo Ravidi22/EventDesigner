@@ -139,11 +139,11 @@ const patternWord = (p: Pattern): string => {
     case "dots":
       return "נקודות";
     case "cane":
-      return "קליעה";
+      return "קש";
     case "boucle":
       return "בוקלה";
     case "image":
-      return "תמונה";
+      return "תמונת בד";
     case "plain":
       return "חלק";
   }

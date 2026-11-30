@@ -71,6 +71,17 @@ assert(shownShadeOf(null, live("v1", "v2")) === null, "null stays the row");
 // — Words and repeat —
 assert(finishWords({ material: "velvet", shine: "satin", pattern: stripes3 }) === "קטיפה · סאטן · פסים 3 צבעים", "the finish in words");
 assert(finishWords({}) === "" && finishWords({ shine: "gloss" }) === "מבריק", "absent parts are left out");
+const pair: [`#${string}`, `#${string}`] = ["#111111", "#222222"];
+const words = (pattern: Pattern) => finishWords({ pattern });
+assert(
+  words({ kind: "plain" }) === "חלק" && words({ kind: "checks", colours: pair, sizeMm: 40 }) === "משבצות" && words({ kind: "chevron", colours: pair, sizeMm: 60, direction: "along" }) === "שברון" && words({ kind: "dots", colours: pair, dotMm: 8, gapMm: 20 }) === "נקודות",
+  "plain, checks, chevron and dots take the boards' words",
+);
+assert(words({ kind: "cane" }) === "קש" && words({ kind: "boucle" }) === "בוקלה" && words({ kind: "image", url: "/x.png", tileMm: 300, rotationDeg: 0 }) === "תמונת בד" && words(stripes3) === "פסים 3 צבעים", "cane is קש, bouclé בוקלה, image תמונת בד, stripes פסים");
+const keptShape = patchShapeFinish(patchShapeFinish(shape, row, { pattern: { kind: "stripes", colours: ["#111111", "#222222"], widthsMm: [30, 30], direction: "along" } }), row, { pattern: { kind: "stripes", colours: ["#111111"], widthsMm: [30], direction: "along" } });
+assert((shapeFinishAt(keptShape, row).pattern as { colours: string[] }).colours.length === 2, "a shape's refused pattern keeps the previous one");
+const loudShape = patchShapeFinish(shape, v1, { colour: "#AABBCC", pattern: { kind: "checks", colours: ["#AA0000", "#00BB00"], sizeMm: 40 } });
+assert(shapeFinishAt(loudShape, v1).colour === "#aabbcc" && (shapeFinishAt(loudShape, v1).pattern as { colours: string[] }).colours.join() === "#aa0000,#00bb00", "a shape's colours are lower-cased, pattern colours too");
 assert(patternRepeatMm(stripes3) === 50, "stripes repeat by the sum of their widths");
 assert(patternRepeatMm({ kind: "checks", colours: ["#111111", "#222222"], sizeMm: 40 }) === 40 && patternRepeatMm({ kind: "dots", colours: ["#111111", "#222222"], dotMm: 8, gapMm: 20 }) === 28, "checks size, dots dot + gap");
 assert(patternRepeatMm({ kind: "image", url: "/x.png", tileMm: 300, rotationDeg: 0 }) === 300 && patternRepeatMm({ kind: "cane" }) === null && patternRepeatMm({ kind: "plain" }) === null, "image tile; cane and plain none");
