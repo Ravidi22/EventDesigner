@@ -209,15 +209,45 @@ export function pasteInto(
 // ── the held clip ───────────────────────────────────────────────────────────────────────────────
 
 let held: Clip = EMPTY_CLIP;
+let heldByCut = false;
 let pastes = 0;
 
-export function holdClip(c: Clip): void {
+/** `cut`: the clip was CUT — its originals are gone, so a paste has nothing to land beside. */
+export function holdClip(c: Clip, opts?: { cut?: boolean }): void {
   held = c;
+  heldByCut = !!opts?.cut;
   pastes = 0;
 }
 
 export function heldClip(): Clip {
   return held;
+}
+
+/** Whether the held clip came from a cut (holdClip's `cut`). */
+export function heldClipWasCut(): boolean {
+  return heldByCut;
+}
+
+/** The gap between a table and its copy, edge to edge (2026-11-30, the test evaluation: "the default
+ *  distance between tables is 150"). */
+export const TABLE_COPY_GAP_MM = 1500;
+
+/** Where the `k`th paste of a clip of TABLES lands, as a shift from the originals: beside them, a gap
+ *  of TABLE_COPY_GAP_MM edge to edge — to the right (screen right, +x: a plan is a picture), else the
+ *  first side `blocked` says is free of left, below, above; every side blocked → right anyway. `box` is
+ *  the copied tables' box (without chairs); null — the originals are not on the plan any more — asks
+ *  for the old screen-sized step instead. */
+export function pasteOffset(box: { widthMm: number; depthMm: number } | null, k: number, blocked: (dx: number, dy: number) => boolean): { dx: number; dy: number } | null {
+  if (!box) return null;
+  const across = k * (box.widthMm + TABLE_COPY_GAP_MM);
+  const down = k * (box.depthMm + TABLE_COPY_GAP_MM);
+  const sides = [
+    { dx: across, dy: 0 },
+    { dx: -across, dy: 0 },
+    { dx: 0, dy: down },
+    { dx: 0, dy: -down },
+  ];
+  return sides.find((s) => !blocked(s.dx, s.dy)) ?? sides[0];
 }
 
 /** How many times the held clip has been pasted, counting this one. Each paste steps one offset

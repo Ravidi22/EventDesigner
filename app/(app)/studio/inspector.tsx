@@ -82,6 +82,7 @@ import { ProductImage } from "../catalog/product-image";
 import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
 import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { Popover } from "@/components/popover";
+import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
 import { MAX_PER_ROW, MAX_ROWS } from "@/lib/design-document/chair-rows";
 import { BENCH_SIDE_KINDS, BENCH_SIDE_LABEL, BENCH_TOP_RANGE_MM, SOFA_SEAT_RANGE_MM, type BenchLayout, type BenchSideLayout } from "@/lib/design-document/bench";
 import { kantTableOfTable, placementFootprint, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
@@ -3922,8 +3923,9 @@ function SpacingFields({
   const current = spacingGap(spacing, axis);
   // The field reads the gap there is now — the bar's number — until something is typed into it; a
   // new reading (another axis, a gap applied from the bar, a drag) puts the field back on it. With
-  // no one gap to read, it offers a metre.
-  const seed = Math.max(0, cm(current ?? 1000));
+  // no one gap to read, it offers 150cm — the studio's default distance between tables (2026-11-30,
+  // the test evaluation), the same gap a copied table lands at.
+  const seed = Math.max(0, cm(current ?? TABLE_COPY_GAP_MM));
   const [gapCm, setGapCm] = useState(seed);
   const [seededFrom, setSeededFrom] = useState(seed);
   if (seed !== seededFrom) {
