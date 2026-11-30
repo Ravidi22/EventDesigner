@@ -17,16 +17,22 @@
 // compile of plan A froze the page for 7.6 s (2026-10-27 — a freshly installed machine has an empty
 // shader cache). `compileAsync` hands the programs to the driver's parallel compiler and polls; the
 // loop is held at "never" until they are ready, so the page stays live and shows "מכין את החלל…".
+//
+// PICKING (the item editor, `onPick`): a press let go where it went down picks the part under it
+// (`Picker`); the part the host names (`highlight`) is outlined in the page's accent. A host that
+// passes neither mounts nothing for either — the /scene tab and the sketch's card are as they were.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree } from "@react-three/fiber";
-import { NeutralToneMapping, SRGBColorSpace } from "three";
+import { type Object3D, NeutralToneMapping, Raycaster, SRGBColorSpace, Vector2 } from "three";
 import { Box } from "lucide-react";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type Tour, type Viewpoint } from "@/lib/scene/types";
+import type { PieceHit } from "@/lib/scene/pieces";
 import { type DeviceProfile, resolveDevice } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { EmitterLights, SceneLights } from "./scene-lights";
-import { SceneNodes } from "./scene-nodes";
+import { SceneNodes, pieceOfHit } from "./scene-nodes";
+import { isClick } from "./scene-rules";
 
 export interface SceneViewerProps {
   scene: Scene;
@@ -68,6 +74,12 @@ export interface SceneViewerProps {
   hidden?: boolean;
   /** A small box (the studio's corner pane): the author camera's hint pill is left out. */
   compact?: boolean;
+  /** A click (a press let go under 4 px from where it went down) picked this part — null for a click
+   *  on anything no recipe named: the floor, the sky. An orbit drag picks nothing. Absent = no
+   *  picking. */
+  onPick?: (hit: PieceHit | null) => void;
+  /** The part to outline, on the body that owns it; null or absent = none. */
+  highlight?: PieceHit | null;
 }
 
 let webglSupport: boolean | null = null;
@@ -171,6 +183,70 @@ export function FrameGate({ scene, hidden, onWarm }: { scene: Scene; hidden: boo
   return null;
 }
 
+/** The first mesh a ray meets that is drawn — not inside a hidden group (a far box, a level of
+ *  detail put away), not a halo (a point cloud). The sky is a mesh and answers for itself
+ *  (`noPick`). */
+function firstShownMesh(raycaster: Raycaster, graph: Object3D): Object3D | null {
+  const shown = (o: Object3D | null): boolean => {
+    for (let p = o; p; p = p.parent) if (!p.visible) return false;
+    return true;
+  };
+  for (const hit of raycaster.intersectObject(graph, true)) if ((hit.object as { isMesh?: boolean }).isMesh && shown(hit.object)) return hit.object;
+  return null;
+}
+
+/** Inside the Canvas, while the host picks parts: the primary button's press is remembered, and
+ *  let go where it went down (`isClick`) it raycasts the drawn meshes and hands `onPick` the first
+ *  one's part (./scene-nodes.tsx pieceOfHit). Anything that travelled — an orbit, a pan — picks
+ *  nothing; a double-click is two clicks on one part, and the camera still flies to it
+ *  (./scene-camera.tsx). Two listeners on the canvas, nothing per move, no state. */
+function Picker({ onPick }: { onPick: (hit: PieceHit | null) => void }) {
+  const get = useThree((s) => s.get);
+  const latest = useRef(onPick);
+  useLayoutEffect(() => {
+    latest.current = onPick;
+  }, [onPick]);
+  useEffect(() => {
+    const el = get().gl.domElement;
+    const raycaster = new Raycaster();
+    const ndc = new Vector2();
+    let press: { id: number; x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      press = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    };
+    const up = (e: PointerEvent) => {
+      const from = press;
+      press = null;
+      if (!from || e.pointerId !== from.id || !isClick(from, { x: e.clientX, y: e.clientY })) return;
+      const { camera, scene } = get();
+      const rect = el.getBoundingClientRect();
+      ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = firstShownMesh(raycaster, scene);
+      latest.current(hit ? pieceOfHit(hit) : null);
+    };
+    const cancel = () => {
+      press = null;
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", cancel);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", cancel);
+    };
+  }, [get]);
+  return null;
+}
+
+/** The page's accent (app/globals.css `--color-accent`), read once: the picked part's outline wears
+ *  it. Absent (no stylesheet) = undefined, and the outline takes drei's own colour. */
+function accentColour(): string | undefined {
+  if (typeof document === "undefined") return undefined;
+  return getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || undefined;
+}
+
 /** Inside the Canvas: the numbers for the readout, written into its element after every frame.
  *  `useFrame` marks the frame's start (it runs before the render); the global after-effect reads
  *  `renderer.info` once the frame is drawn. No state, no re-render. */
@@ -222,10 +298,13 @@ export default function SceneViewer({
   className = "",
   hidden = false,
   compact = false,
+  onPick,
+  highlight = null,
 }: SceneViewerProps) {
   const webgl = useMemo(() => hasWebGL(), []);
   const profile = useMemo(() => resolveDevice(device), [device]);
   const [perf] = useState(perfAsked);
+  const [accent] = useState(accentColour);
   // False only while a compile has been running a moment (FrameGate) — the pill, not a blank box.
   const [warm, setWarm] = useState(true);
   const readout = useRef<HTMLSpanElement>(null);
@@ -253,7 +332,7 @@ export default function SceneViewer({
       >
         <SceneLights mood={settings.mood} bounds={scene.bounds} roofedMm={scene.roofedMm} shadows={profile.shadows} fogScale={profile.fogScale} />
         <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} />
-        <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} />
+        <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} />
         <SceneCamera
           mode={mode}
           bounds={scene.bounds}
@@ -270,6 +349,7 @@ export default function SceneViewer({
           onCamera={onCamera}
         />
         {perf && <PerfProbe target={readout} stats={scene.stats} />}
+        {onPick && <Picker onPick={onPick} />}
         <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
       </Canvas>
       {mode === "author" && !compact && (

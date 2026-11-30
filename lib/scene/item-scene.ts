@@ -144,7 +144,7 @@ export const DRAFT_ITEM_ID = "shape-editor-draft";
 /** `scene` with every body whose recipe named its parts marked `keepPieces`: the viewer then builds
  *  each part as a mesh of its own (so a click can say which one) — in THIS scene only; a room built by
  *  buildScene keeps merging by material, which is what keeps it fast. */
-function keepingPieces(scene: Scene): Scene {
+export function keepingPieces(scene: Scene): Scene {
   return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.parts.some((p) => p.piece !== undefined) ? { ...n, keepPieces: true } : n)) };
 }
 

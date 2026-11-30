@@ -23,16 +23,25 @@
 // COPLANAR FLOORS (the ground a millimetre under the zone floors, surface features a millimetre
 // over them) are ranked by `floorRank`: the material takes a polygon offset by rank and the mesh a
 // render order, so three planes at the same depth never z-fight at distance.
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, type InstancedMesh, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
-import { Html } from "@react-three/drei";
+//
+// PICKING (the item editor): every body mesh carries `userData = { piece, owner }` — the part a recipe
+// named (null for one it did not) and the body that owns it (lib/scene/pieces.ts ownerOf) — read back
+// by `pieceOfHit`. Always an object, never undefined: R3F leaves the last value on a mesh when a prop
+// goes away, and a kept-pieces mesh reused for another part would keep answering with the old one.
+// The part the host highlights wears drei's outline (`PieceOutline`); with no highlight nothing extra
+// is mounted.
+import { type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, Matrix4, Object3D, Quaternion, Vector3 } from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { Html, Outlines } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { fromWorld, toWorld, worldRotationY } from "@/lib/scene/frame";
 import type { BodyNode, EmitterNode, LabelNode, Mood, NodeType, Scene, Transform } from "@/lib/scene/types";
+import { ownerOf, type PieceHit } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { GeometryCache, geometrySignature } from "./scene-geometry";
 import { MaterialCache } from "./scene-materials";
-import { GLOW_BY_MOOD } from "./scene-rules";
+import { GLOW_BY_MOOD, OUTLINE_PX } from "./scene-rules";
 import { HALO_BY_MOOD, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
@@ -146,6 +155,8 @@ function Instanced({
   renderOrder,
   vary = false,
   piece,
+  owner,
+  children,
 }: {
   geometry: BufferGeometry;
   material: ReturnType<MaterialCache["get"]>;
@@ -159,6 +170,10 @@ function Instanced({
   vary?: boolean;
   /** The part this mesh is (a one-item scene keeps them apart); read back by `pieceOfHit`. */
   piece?: PartKey;
+  /** The body it belongs to, for the same read. */
+  owner: string;
+  /** The picked part's outline, when it is this one. */
+  children?: ReactNode;
 }) {
   const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -181,21 +196,81 @@ function Instanced({
     mesh.computeBoundingSphere();
   }, [instances, geometry, vary]);
   return (
-    <instancedMesh ref={ref} args={[geometry, material, instances.length]} castShadow={castShadow} receiveShadow={receiveShadow} renderOrder={renderOrder} userData={piece === undefined ? undefined : { piece }} />
+    <instancedMesh ref={ref} args={[geometry, material, instances.length]} castShadow={castShadow} receiveShadow={receiveShadow} renderOrder={renderOrder} userData={{ piece: piece ?? null, owner }}>
+      {children}
+    </instancedMesh>
   );
 }
 
-/** The part a pick landed on: the first `userData.piece` on the hit object or above it, null for
- *  anything a recipe did not name (the floor, a merged room body). For the editor's click-to-select. */
-export function pieceOfHit(object: Object3D): PartKey | null {
+/** The part a pick landed on, and its owner: the nearest `userData.piece` on the hit object or above
+ *  it, with the nearest `userData.owner` from there up. Null for a part no recipe named (`piece:
+ *  null` — the floor, a merged room body), for anything carrying no piece at all, for a piece nobody
+ *  owns, and for the sky (`noPick`). For the editor's click-to-select. */
+export function pieceOfHit(object: Object3D): PieceHit | null {
   for (let o: Object3D | null = object; o; o = o.parent) {
-    const piece = o.userData?.piece;
-    if (typeof piece === "string") return piece;
+    const data = o.userData;
+    if (!data) continue;
+    if (data.noPick) return null;
+    if (!("piece" in data)) continue;
+    if (typeof data.piece !== "string") return null;
+    for (let p: Object3D | null = o; p; p = p.parent) if (typeof p.userData?.owner === "string") return { piece: data.piece, owner: p.userData.owner };
+    return null;
   }
   return null;
 }
 
-const BodyView = memo(function BodyView({ body, caches, registry }: { body: BodyNode; caches: Caches; registry: LodRegistry }) {
+/** What drei's Outlines reads off its parent: a geometry, and for an instanced part its instances. */
+type OutlineCarrier = Object3D & { geometry: BufferGeometry; isInstancedMesh?: boolean; count?: number; instanceMatrix?: InstancedBufferAttribute };
+
+/** The picked part's outline: drei's back-face shell, `OUTLINE_PX` CSS px wide, hung on a CARRIER —
+ *  a bare Object3D where the part stands, drawn and picked as nothing, holding a COPY of the part's
+ *  geometry with its normals creased smooth (so the shell closes over a hard edge: on the part's own
+ *  normals a pad's end, seen edge-on, had no outline at all) and, for an instanced part, the same
+ *  instance matrices. Never drei's own crease (`angle`) on the part itself: three's toCreasedNormals
+ *  rewrites a NON-indexed geometry's normals in place — every merged part here is one
+ *  (./scene-geometry.ts mergeNonIndexed) — and drei then disposes it when the outline goes. The shell
+ *  is a small unlit shader, compiled on the frame the first outline shows (once per GL context); no
+ *  program of the room's is touched. */
+function PieceOutline({ geometry, instances, colour }: { geometry: BufferGeometry; instances?: Transform[]; colour?: string }) {
+  const dpr = useThree((s) => s.viewport.dpr);
+  const carrier = useMemo(() => {
+    const o = new Object3D() as OutlineCarrier;
+    o.geometry = toCreasedNormals(geometry.clone(), Math.PI);
+    if (instances) {
+      const m = new InstancedBufferAttribute(new Float32Array(instances.length * 16), 16);
+      instances.forEach((t, i) => instanceMatrix(t, scratchM).toArray(m.array, i * 16));
+      o.isInstancedMesh = true;
+      o.count = instances.length;
+      o.instanceMatrix = m;
+    }
+    return o;
+  }, [geometry, instances]);
+  useEffect(() => () => carrier.geometry.dispose(), [carrier]);
+  return (
+    <primitive object={carrier}>
+      <Outlines angle={0} color={colour} thickness={OUTLINE_PX * dpr} />
+    </primitive>
+  );
+}
+
+/** A body as the viewer draws it — merged with its twins (`mergeBodies`) — and the owner its picks
+ *  name: the builder's node's (lib/scene/pieces.ts ownerOf), read BEFORE the merge renames it. */
+export type DrawnBody = BodyNode & { owner: string };
+
+const BodyView = memo(function BodyView({
+  body,
+  caches,
+  registry,
+  lit,
+  outlineColour,
+}: {
+  body: DrawnBody;
+  caches: Caches;
+  registry: LodRegistry;
+  /** The part of this body the host highlights; null = none. */
+  lit: PartKey | null;
+  outlineColour?: string;
+}) {
   const built = caches.geometry.get(body);
   const n = body.instances.length;
   const castShadow = body.castShadow ?? true;
@@ -235,8 +310,10 @@ const BodyView = memo(function BodyView({ body, caches, registry }: { body: Body
               castShadow={castShadow && b.material.kind !== "leaves"}
               receiveShadow={receiveShadow}
               renderOrder={renderOrder}
-              userData={b.piece === undefined ? undefined : { piece: b.piece }}
-            />
+              userData={{ piece: b.piece ?? null, owner: body.owner }}
+            >
+              {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} colour={outlineColour} />}
+            </mesh>
           ))}
         </group>
         {proxy && (
@@ -261,13 +338,16 @@ const BodyView = memo(function BodyView({ body, caches, registry }: { body: Body
             receiveShadow={receiveShadow}
             renderOrder={renderOrder}
             piece={b.piece}
+            owner={body.owner}
             vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
-          />
+          >
+            {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} instances={body.instances} colour={outlineColour} />}
+          </Instanced>
         ))}
       </group>
       {proxy && (
         <group ref={farRef}>
-          <Instanced geometry={proxy} material={caches.material.get(body.material, anyMirrored)} instances={body.instances} castShadow={castShadow} receiveShadow={receiveShadow} />
+          <Instanced geometry={proxy} material={caches.material.get(body.material, anyMirrored)} instances={body.instances} castShadow={castShadow} receiveShadow={receiveShadow} owner={body.owner} />
         </group>
       )}
     </>
@@ -329,8 +409,8 @@ const EmitterCloudView = memo(function EmitterCloudView({ cloud, mood, caches }:
  *  detail behaviour are drawn as ONE instanced mesh: forty identical candlesticks, thirty tables of
  *  one type. The builder keeps them apart (each has its own tag for the checks and the author's
  *  hover name); the viewer is where the draw calls are counted. */
-export function mergeBodies(nodes: readonly BodyNode[]): BodyNode[] {
-  const out = new Map<string, BodyNode>();
+export function mergeBodies(nodes: readonly BodyNode[]): DrawnBody[] {
+  const out = new Map<string, DrawnBody>();
   for (const b of nodes) {
     // A body that hides past a distance was cut by REGION on purpose (lib/scene/tableware.ts: the
     // settings of each part of the room): merged, its nearest instance would always be close.
@@ -341,7 +421,7 @@ export function mergeBodies(nodes: readonly BodyNode[]): BodyNode[] {
       have.instances.push(...b.instances);
       continue;
     }
-    out.set(key, { ...b, id: `m:${key}`, instances: [...b.instances] });
+    out.set(key, { ...b, id: `m:${key}`, owner: ownerOf(b), instances: [...b.instances] });
   }
   return [...out.values()];
 }
@@ -356,7 +436,24 @@ const LabelView = memo(function LabelView({ node }: { node: LabelNode }) {
   );
 });
 
-export function SceneNodes({ scene, mood, author, lodScale = 1 }: { scene: Scene; mood: Mood; author: boolean; lodScale?: number }) {
+export function SceneNodes({
+  scene,
+  mood,
+  author,
+  lodScale = 1,
+  highlight = null,
+  outlineColour,
+}: {
+  scene: Scene;
+  mood: Mood;
+  author: boolean;
+  lodScale?: number;
+  /** The part to outline, on the body that owns it — every mesh of it (a part may be built in
+   *  several materials); null = none. */
+  highlight?: PieceHit | null;
+  /** The outline's colour — the page's accent, read by the viewer. */
+  outlineColour?: string;
+}) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   // Created once per mount; disposed on unmount. A disposed geometry or texture is re-uploaded by
@@ -398,7 +495,14 @@ export function SceneNodes({ scene, mood, author, lodScale = 1 }: { scene: Scene
   return (
     <>
       {bodies.map((body) => (
-        <BodyView key={`b:${body.id}`} body={body} caches={caches} registry={registry} />
+        <BodyView
+          key={`b:${body.id}`}
+          body={body}
+          caches={caches}
+          registry={registry}
+          lit={highlight !== null && highlight.owner === body.owner ? highlight.piece : null}
+          outlineColour={outlineColour}
+        />
       ))}
       {clouds.map((cloud) => (
         <EmitterCloudView key={`c:${cloud.key}`} cloud={cloud} mood={mood} caches={caches} />

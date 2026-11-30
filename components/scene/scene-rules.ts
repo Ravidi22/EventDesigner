@@ -136,6 +136,21 @@ export function renderOrderOf(rank: number): number {
   return rank - 10;
 }
 
+// --- picking --------------------------------------------------------------------------------------
+
+/** A press that travels less than this, down to up, is a CLICK and picks a part; anything further
+ *  was an orbit, a pan or a look round, and picks nothing. */
+export const CLICK_TRAVEL_PX = 4;
+
+/** Whether a press that went down at `down` and was let go at `up` (client px) was a click. */
+export function isClick(down: { x: number; y: number }, up: { x: number; y: number }): boolean {
+  return Math.hypot(up.x - down.x, up.y - down.y) < CLICK_TRAVEL_PX;
+}
+
+/** How wide the picked part's outline is, in CSS px (drei's Outlines takes drawing-buffer px: the
+ *  viewer multiplies by the pixel ratio). */
+export const OUTLINE_PX = 2.5;
+
 // --- surfaces -------------------------------------------------------------------------------------
 
 /** How rough a surface is by its SHINE (MaterialRef.shine, the finish's מט · סאטן · מבריק): a matte
