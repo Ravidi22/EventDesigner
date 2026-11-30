@@ -19,6 +19,7 @@
 
 **Not in this plan:**
 - Part sizes and the גודל group, tiers, stones (Plan 3).
+- A shade's own photo field in the drawer (§2.7).
 - The supplier's photo, the "תמונת הספק", "ערב", "דגימה מהתמונה" and "שמירת הגימור" pills, the library and start-from (Plan 4).
 - Export and the header's ⋯ (Plan 5).
 
@@ -55,6 +56,7 @@ Nothing that does nothing is shown: the header has no ⋯ in this plan, and the 
 - **A WebGL view is hidden, never unmounted** (shaders compile once per GL context). No `setState` per pointermove; every drag goes through `startPointerGesture`.
 - **Work location:** the worktree `c:\dev\EventDesigner\.claude\worktrees\item-editor`, branch `feat/2026-11-30-item-editor` (stacked on `feat/2026-11-25-supplier-gaps`, PR #8). Commit after every task; never push.
 - **Every task ends green on:** `npm run typecheck`, `npm run lint` (0 errors), `npm run checks`.
+- **The dev server for headless looks runs FROM THIS WORKTREE** on its own port: `npx next dev -p 3100` (port 3000 may be another session's checkout). If Next refuses the junctioned `node_modules` (a symlink outside the root), replace the junction with a real install (`npm ci` in the worktree; `node_modules` is git-ignored) and say so in the report.
 - **Headless looks** use the recipe in memory `headless-browser-check` (Playwright installed in the scratchpad, system Chrome, SwiftShader). Logins:
 
   | Login | Password | Rows |
@@ -394,6 +396,7 @@ What `migrateLegacy` does (Plan 1's must-do):
   - Signature: `useShapeEditor(hist: History<Draft>, opts: { stretch: boolean; showHint: (s: string) => void })`, returning an object the views and bars take.
 - Modify: `app/(app)/catalog/appearance-modal.tsx`. It keeps the shell exactly as today, importing all of the above.
 
+- [ ] **Step 0:** BEFORE moving anything, run the Step 3 smoke and keep its screenshots as "before".
 - [ ] **Step 1:** Move the code only. Rename where the table says; no logic edits, and the props stay the same shape.
 - [ ] **Step 2:** Run the green trio.
 - [ ] **Step 3: Headless smoke** (recipe; kiss login; never save):
@@ -403,7 +406,7 @@ What `migrateLegacy` does (Plan 1's must-do):
   - Ctrl+Z removes it;
   - switch to חזית and back;
   - toggle the 3D pane.
-  - Screenshots before (from `feat/2026-11-25-supplier-gaps`, the parent branch) and after must match. Report both paths.
+  - The "after" screenshots must match Step 0's "before". Report both paths.
 - [ ] **Step 4:** Commit `refactor(catalog): the shape editor split into focused files — no change in behaviour`.
 
 ### Task 10: The shell — header, shade switcher, three columns, view tabs with a full 3D view
