@@ -69,6 +69,7 @@
     "check:save-queue": "tsx lib/studio/save-queue.check.ts",
     "check:seating": "tsx lib/venues/seating.check.ts",
     "check:seats": "tsx lib/studio/seating.check.ts",
+    "check:nudge": "tsx lib/studio/nudge.check.ts",
     "check:column": "tsx lib/venues/column.check.ts",
     "check:led": "tsx lib/venues/led.check.ts",
     "check:scene-led": "tsx lib/scene/led.check.ts",

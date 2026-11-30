@@ -138,6 +138,7 @@ import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copySelection, heldClip, holdClip, nextPasteStep, pasteInto, type Clip } from "@/lib/studio/clipboard";
+import { arrowDelta } from "@/lib/studio/nudge";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -463,6 +464,8 @@ export function StudioScreen({
   // The canvas column: where a drag holds the end panel still (./hold-while-dragging.tsx), and whose
   // start edge — the catalog rail's — the 3D card is never dragged past.
   const columnRef = useRef<HTMLDivElement>(null);
+  /** The canvas's "step the selection" (CanvasStage nudgeRef) — what the page's arrow keys call. */
+  const canvasNudge = useRef<((dx: number, dy: number) => boolean) | null>(null);
   const patchScene = useCallback((patch: Partial<ScenePreviewPrefs>) => setScenePrefs((cur) => ({ ...(cur ?? DEFAULT_SCENE_PREVIEW), ...patch })), []);
   const toggleScene = useCallback(() => {
     setSceneMounted(true);
@@ -5580,6 +5583,13 @@ export function StudioScreen({
         } else deleteSelection();
       } else if (!typing && !mod && !e.defaultPrevented && e.key.startsWith("Arrow") && nudgeDressing(e.key, e.shiftKey)) {
         e.preventDefault();
+      } else if (!typing && !mod && !e.defaultPrevented && !dressing && !stageFill && arrowDelta(e)) {
+        // The arrows step WHAT IS SELECTED wherever the keyboard focus is — after a band, Ctrl+A, a
+        // pick in the list or a click in the panel, not only while one table's <g> holds the focus
+        // (a focused node steps itself and says so with preventDefault, so this does not run twice).
+        // preventDefault on every arrow we take, which also keeps Alt+← from going Back.
+        const d = arrowDelta(e)!;
+        if (canvasNudge.current?.(d.dx, d.dy)) e.preventDefault();
       } else if (!typing && e.key === "Escape" && !e.defaultPrevented) {
         // (Not when the canvas already spent this Escape putting its tape measure away, or ending
         // the area being drawn — both take it in the capture phase.)
@@ -6060,6 +6070,7 @@ export function StudioScreen({
               })
             }
             onRotateMany={rotateMany}
+            nudgeRef={canvasNudge}
             onEndDrag={(moved) => {
               // A drag is not the click that collapses a stage group to one member (see pick).
               pressExpanded.current = null;

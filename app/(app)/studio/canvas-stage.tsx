@@ -9,6 +9,7 @@ import type { DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/
 import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatsAround, seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
+import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats } from "@/lib/design-document/block";
 import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
@@ -270,6 +271,7 @@ export function CanvasStage({
   onMoveMany,
   onRotateMany,
   onEndDrag,
+  nudgeRef,
   alignKeyBox,
   alignGuide,
   onResizePlacement,
@@ -355,6 +357,10 @@ export function CanvasStage({
   onMoveFeature: (id: string, pos: Point) => void;
   /** A whole selection dragged by one shared delta — one action, so one undo step. */
   onMoveMany: (moves: { kind: SelectionKind; id: string; position: Point }[]) => void;
+  /** Filled with "step the selection by (dx, dy) mm" — what the PAGE's arrow keys call (studio-screen),
+   *  so an arrow moves what is selected wherever the keyboard focus is, not only while one node holds
+   *  it. Answers false when nothing selected can move. */
+  nudgeRef?: { current: ((dx: number, dy: number) => boolean) | null };
   /** A whole selection turned about one pivot: each member's new centre AND new facing, absolute.
    *  One item turns about itself; several turn about the box they share, which is what makes a
    *  block of tables swing round the room without coming apart. */
@@ -1987,6 +1993,31 @@ export function CanvasStage({
   // call time. A node that skipped a render still drives the current gesture, and a frame of a drag
   // re-renders the thing being dragged and nothing else.
   const ctxRef = useRef<CanvasLayerContext | null>(null);
+  /** Where a nudgeable thing stands now (a feature by its absolute place, like a drag). */
+  const nudgeAt = (r: SelectionRef): Point | undefined =>
+    r.kind === "table"
+      ? tableById.get(r.id)?.position
+      : r.kind === "placement"
+        ? placementById.get(r.id)?.position
+        : (() => {
+            const f = structure.features.find((x) => x.id === r.id);
+            return f ? { x: f.x, y: f.y } : undefined;
+          })();
+  /** Step everything selected that a drag would move — live plane, unlocked — by (dx, dy): one
+   *  moveMany, one settle, one undo entry. False when nothing selected can move. The page's arrows
+   *  reach it through `nudgeRef`; a focused node's arrows through `hostNow.nudge`. */
+  const nudgeSelection = (dx: number, dy: number): boolean => {
+    const moves = movable
+      .filter((m) => isSel(m.ref.kind, m.ref.id) && !isLocked(m.ref))
+      .flatMap((m) => {
+        const p = nudgeAt(m.ref);
+        return p ? [{ kind: m.ref.kind, id: m.ref.id, position: { x: Math.round(p.x + dx), y: Math.round(p.y + dy) } }] : [];
+      });
+    if (moves.length === 0) return false;
+    onMoveMany(moves);
+    onEndDrag(moves.map((m) => ({ kind: m.kind, id: m.id })));
+    return true;
+  };
   const hostNow = {
     press: pressFor,
     click: clickFor,
@@ -2001,31 +2032,10 @@ export function CanvasStage({
     },
     /** An arrow-key step. Discrete, so it closes its own history entry immediately. */
     nudge: (ref: SelectionRef, pos: Point) => {
-      // A step of something in a selection of several steps the whole selection — a block of
-      // tables is one thing, and an arrow that moved only the focused half pulled it apart.
-      const at = (r: SelectionRef): Point | undefined =>
-        r.kind === "table"
-          ? tableById.get(r.id)?.position
-          : r.kind === "placement"
-            ? placementById.get(r.id)?.position
-            : (() => {
-                const f = structure.features.find((x) => x.id === r.id);
-                return f ? { x: f.x, y: f.y } : undefined;
-              })();
-      const from = at(ref);
-      if (from && selection.length > 1 && isSel(ref.kind, ref.id)) {
-        const dx = pos.x - from.x;
-        const dy = pos.y - from.y;
-        const moves = movable
-          .filter((m) => isSel(m.ref.kind, m.ref.id) && !isLocked(m.ref))
-          .flatMap((m) => {
-            const p = at(m.ref);
-            return p ? [{ kind: m.ref.kind, id: m.ref.id, position: { x: Math.round(p.x + dx), y: Math.round(p.y + dy) } }] : [];
-          });
-        onMoveMany(moves);
-        onEndDrag(moves.map((m) => ({ kind: m.kind, id: m.id })));
-        return;
-      }
+      // A step of something selected steps the whole selection — a block of tables is one thing,
+      // and an arrow that moved only the focused half pulled it apart.
+      const from = nudgeAt(ref);
+      if (from && isSel(ref.kind, ref.id) && nudgeSelection(pos.x - from.x, pos.y - from.y)) return;
       if (ref.kind === "table") onMoveTable(ref.id, pos);
       else if (ref.kind === "feature") onMoveFeature(ref.id, pos);
       else onMovePlacement(ref.id, pos);
@@ -2046,6 +2056,7 @@ export function CanvasStage({
   const hostRef = useRef(hostNow);
   useLayoutEffect(() => {
     hostRef.current = hostNow;
+    if (nudgeRef) nudgeRef.current = nudgeSelection;
   });
   /** The host's own callbacks with one identity each, for the node props that are not a drag. */
   const stable = useMemo(
@@ -4207,13 +4218,9 @@ const TableNode = memo(function TableNode({
       }
       onKeyDown={(e) => {
         const onNudge = drag.onNudge;
-        if (!onNudge) return;
-        const step = e.shiftKey ? 500 : 100;
-        if (e.key === "ArrowLeft") onNudge({ x: table.position.x - step, y: table.position.y });
-        else if (e.key === "ArrowRight") onNudge({ x: table.position.x + step, y: table.position.y });
-        else if (e.key === "ArrowUp") onNudge({ x: table.position.x, y: table.position.y - step });
-        else if (e.key === "ArrowDown") onNudge({ x: table.position.x, y: table.position.y + step });
-        else return;
+        const d = onNudge ? arrowDelta(e) : null;
+        if (!d || !onNudge) return;
+        onNudge({ x: table.position.x + d.dx, y: table.position.y + d.dy });
         e.preventDefault();
       }}
     >
@@ -4939,18 +4946,14 @@ function PlacementNodeView({
             }
           : undefined
       }
-      // The arrows step it, as they step a table (TableNode) — 10cm, Shift 50cm. Only what moves on
-      // its own takes them: an item on a table is moved in its table's focus mode.
+      // The arrows step it, as they step a table (TableNode) — 10cm, Shift 50cm, Alt 1cm
+      // (lib/studio/nudge.ts). Only what moves on its own takes them: an item on a table is moved in
+      // its table's focus mode.
       onKeyDown={(e) => {
         const onNudge = drag.onNudge;
-        if (!onNudge || dragOrigin) return;
-        const step = e.shiftKey ? 500 : 100;
-        const at = placement.position;
-        if (e.key === "ArrowLeft") onNudge({ x: at.x - step, y: at.y });
-        else if (e.key === "ArrowRight") onNudge({ x: at.x + step, y: at.y });
-        else if (e.key === "ArrowUp") onNudge({ x: at.x, y: at.y - step });
-        else if (e.key === "ArrowDown") onNudge({ x: at.x, y: at.y + step });
-        else return;
+        const d = onNudge && !dragOrigin ? arrowDelta(e) : null;
+        if (!d || !onNudge) return;
+        onNudge({ x: placement.position.x + d.dx, y: placement.position.y + d.dy });
         e.preventDefault();
       }}
     >
