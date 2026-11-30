@@ -43,11 +43,12 @@ import { SceneCollector } from "./collect";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import { finishesFor } from "@/lib/catalog/finish";
+import { ROOT } from "@/lib/catalog/part-registry";
 import { chairDesignOf } from "@/lib/catalog/chair";
 import { glassSpecOf } from "@/lib/catalog/glass";
 import { lampSpecOf } from "@/lib/catalog/lamp";
 import { clothMaterial, hexOf, swatchMaterial } from "./materials";
-import { MATERIAL_TONE, materialOf } from "@/lib/catalog/material";
+import { MATERIAL_TONE } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
@@ -428,9 +429,16 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
   // when neither says — and the flowers get `own` alone, so an arrangement with no shade draws its
   // default mix rather than a row tinted the kind's pink.
   const own = hexOf(resolved?.swatch) ?? hexOf(product?.appearance?.style?.fill);
-  // What it is made of — its first shape's (the body the picture is built as), else the shade's,
-  // else the row's (§4); the material's tone when nothing gives a colour.
-  const material = materialOf(product?.appearance, resolved?.variant?.id ?? product?.id, 0);
+  // Every part's finish, the shade's over the row's, up the part tree (lib/catalog/finish.ts) — the old
+  // `pieces` read as finishes there.
+  const drawStyle = drawStyleOf(product);
+  const finishes = finishesFor(product?.appearance, kind ?? undefined, resolved?.variant?.id ?? product?.id, drawStyle);
+  // What it is made of — the root's material: its new finish (the shade's, then the row's), else its
+  // first shape's, else the shade's old one, else the row's old one (finish.ts, R12 — for a row with
+  // only the old fields, exactly materialOf(…, 0): the first shape's > the shade's > the row's); the
+  // material's tone when nothing gives a colour. Read through the finish model, so a row whose old
+  // fields were rewritten as finishes (lib/catalog/finish-migrate.ts) is built in the same stuff.
+  const material = finishes[ROOT]?.material;
   const ctx: ItemContext = {
     product,
     resolved,
@@ -453,11 +461,7 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
   if (lamp) ctx.lamp = lamp;
   const chairStyle = chairStyleOf(product);
   if (chairStyle) ctx.chairStyle = chairStyle;
-  const drawStyle = drawStyleOf(product);
   if (drawStyle) ctx.drawStyle = drawStyle;
-  // Every part's finish, the shade's over the row's, up the part tree (lib/catalog/finish.ts) — the old
-  // `pieces` read as finishes there.
-  const finishes = finishesFor(product?.appearance, kind ?? undefined, resolved?.variant?.id ?? product?.id, drawStyle);
   if (Object.keys(finishes).length) ctx.finishes = finishes;
   const chandelier = chandelierDrawOf(product?.appearance, product?.variants);
   if (chandelier) ctx.chandelier = chandelier;

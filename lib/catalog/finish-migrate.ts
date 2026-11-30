@@ -1,0 +1,175 @@
+// THE OLD FIELDS REWRITTEN AS FINISHES, IN ONE STEP (2026-11-30, the item editor plan 2 task 3; spec
+// docs/superpowers/specs/2026-11-29-item-editor-parts-and-finishes-design.md §2.3, plan 1's "Plan 2
+// must").
+//
+// lib/catalog/finish.ts reads the OLD fields as finishes, under the new ones, in the level order R12:
+// the shade's new finish → the row's new finish → `baseMaterial` → the shade's old fields → the row's.
+// A row that holds both vocabularies is therefore ambiguous to edit: a new ROW material written beside
+// old SHADE materials beats every one of them. `migrateLegacy` moves every old field into the new
+// maps at once, so the drawer and the editor only ever hold one vocabulary — and it moves them so that
+// every part resolves EXACTLY as it did, in the row and in every shade (checked part by part in
+// ./finish-migrate.check.ts, and by building every real row in scripts/finish-migrate.check.ts):
+//   - `pieces` / `shadePieces` → `finishes` / `shadeFinishes`, each piece under the part it is read as
+//     (finish.ts partOfPiece — a candlestick's `shade` piece is its part `shades`): its colour,
+//     material and open frame;
+//   - `chair.pattern` / `patternColour` → the `seat`'s pattern (finish.ts chairPatternOf); every other
+//     chair field stays, and a design that was only its weave leaves no empty `chair`;
+//   - the row's `glass` → `item.relief`;
+//   - on a LAMP, `lamp.trim` / `lamp.fringe.colour` → the `trim` / `fringe` colours; the fringe's
+//     colour leaves the spec, while `lamp.trim` and the fringe itself stay, because they decide what is
+//     BUILT. One exception: on a row that draws a gold band round a pressed glass lip anywhere (an old
+//     `glass.rimBand`, or a relief's in any finish), the trim's colour is NOT written as the trim's
+//     finish — ruling R17 keeps an old band's gold against an old trim, and the band wears what its
+//     part (the trim) states in the NEW fields (finish.ts statedFinish), so a trim colour written there
+//     would recolour the band. It stays in `lamp.trim`, read as the trim's colour under the new fields
+//     as it always was. On any other kind the spec's colours stay where they are: the finish model reads
+//     them for a lamp only, and a chandelier's pendants and drums read them off the spec
+//     (lib/scene/overhead.ts);
+//   - `baseMaterial` set → it is the root's material, and every `shadeMaterials` is dropped (none ever
+//     won over it). `baseMaterial` itself stays: it is the first shape's field (DECIDE 26);
+//   - else the row's `material` → `item.material`, each `shadeMaterials[v]` → `shadeFinishes[v].item`;
+//   - `material` and `shadeMaterials` are removed either way.
+// A field the new maps already state wins, field by field (a pattern whole) — so a second migration
+// changes nothing. And an old SHADE field is written only where nothing above it in R12 answered: a
+// shade's old field that the row's new finish (or `baseMaterial`) beat is dropped, never promoted over
+// it. A shade that is no variant of the row is dropped; an archived one is kept (its placements still
+// wear it — removeVariant archives exactly the shades that are placed).
+//
+// Pure: no React, no three. Run: npm run check:finish-migrate (and check:finish-migrate-rows).
+import type { MapAppearance, Variant } from "./types";
+import type { SymbolKind } from "./symbols";
+import { chairPatternOf, cleanFinish, fillFrom, partOfPiece, pieceFinish, withFinish, withShadeFinish, type Finish } from "./finish";
+import { chairDesignOf } from "./chair";
+import { glassSpecOf } from "./glass";
+import { lampSpecOf } from "./lamp";
+import { isMaterial } from "./material";
+import { PIECE_KEYS } from "./pieces";
+import { ROOT, type PartKey } from "./part-registry";
+
+type Said = Record<PartKey, Finish>;
+
+const isPiece = (k: string): boolean => (PIECE_KEYS as string[]).includes(k);
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** `f` added to what `out` says of `key`. */
+function put(out: Said, key: PartKey, f: Finish | undefined): void {
+  if (f && Object.keys(f).length) out[key] = { ...out[key], ...f };
+}
+
+/** Whether the row draws a gold band round a pressed glass lip anywhere: its old `glass`, or a relief
+ *  stated in any finish — the row's or a shade's, the root's or a part's. */
+function drawsBand(a: MapAppearance): boolean {
+  if (glassSpecOf(a)?.rimBand) return true;
+  return [a.finishes, ...Object.values(a.shadeFinishes ?? {})].some((map) => isObject(map) && Object.values(map).some((f) => !!cleanFinish(f)?.relief?.rimBand));
+}
+
+/** What the row's OLD fields say, part by part — what finish.ts reads them as (legacyRow), the weave
+ *  on any kind (where nothing is drawn as a chair it is read nowhere, and it is the seat's once it is). */
+function oldRow(a: MapAppearance, kind: SymbolKind | undefined): Said {
+  const out: Said = {};
+  if (isObject(a.pieces)) for (const [piece, raw] of Object.entries(a.pieces)) if (isPiece(piece)) put(out, partOfPiece(kind, piece), pieceFinish(raw));
+  put(out, ROOT, { ...(isMaterial(a.material) ? { material: a.material } : {}), ...(glassSpecOf(a) ? { relief: glassSpecOf(a) } : {}) });
+  const weave = chairPatternOf(chairDesignOf(a));
+  if (weave) put(out, "seat", { pattern: weave });
+  if (kind === "lamp") {
+    const lamp = lampSpecOf(a);
+    if (lamp?.trim && !drawsBand(a)) put(out, "trim", { colour: lamp.trim });
+    if (lamp?.fringe?.colour) put(out, "fringe", { colour: lamp.fringe.colour });
+  }
+  return out;
+}
+
+/** What one shade's OLD fields say, part by part (legacyShade). */
+function oldShade(a: MapAppearance, kind: SymbolKind | undefined, variantId: string): Said {
+  const out: Said = {};
+  const pieces = a.shadePieces?.[variantId];
+  if (isObject(pieces)) for (const [piece, raw] of Object.entries(pieces)) if (isPiece(piece)) put(out, partOfPiece(kind, piece), pieceFinish(raw));
+  const m = a.shadeMaterials?.[variantId];
+  if (isMaterial(m)) put(out, ROOT, { material: m });
+  return out;
+}
+
+/** `from` without the fields `stated` sets (a pattern as one field). */
+function unstated(from: Finish, stated: Finish): Finish {
+  const out: Finish = { ...from };
+  for (const field of Object.keys(stated) as (keyof Finish)[]) delete out[field];
+  return out;
+}
+
+/**
+ * `appearance` with every old field rewritten as finishes (see the head of this file): the row's
+ * and each shade's in `variants` (a shade id that is none of them is dropped). `kind` is the picture it
+ * is drawn as (symbolOf) — it decides a candlestick's `shades` and whether the lamp spec's colours are
+ * a lamp's parts. `_style` is taken for the same call shape as resolveFinish: the old fields map key for
+ * key whatever the style. A new object; the argument is never touched. Idempotent.
+ */
+export function migrateLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variants: readonly Variant[], _style?: string): MapAppearance {
+  // A bare row has no shape yet: the cast says the old fields are all this touches.
+  const next = { ...appearance } as MapAppearance;
+  if (!appearance) return next;
+  const a = appearance;
+  const stated = (key: PartKey): Finish => cleanFinish(a.finishes?.[key]) ?? {};
+  // `baseMaterial`: the root's material between the row's new finish and every old field (R12).
+  const base: Said = isMaterial(a.baseMaterial) ? { [ROOT]: { material: a.baseMaterial } } : {};
+  /** What answers a part in the row before any shade's old field: its new finish, then the base. */
+  const above = (key: PartKey): Finish => {
+    const f = stated(key);
+    fillFrom(f, base[key]);
+    return f;
+  };
+
+  // The row: its new finish, then the base, then its old fields.
+  let finishes = a.finishes;
+  const row = oldRow(a, kind);
+  for (const key of new Set([...Object.keys(row), ...Object.keys(base)])) {
+    const f = above(key);
+    fillFrom(f, row[key]);
+    finishes = withFinish(finishes, key, f);
+  }
+
+  // Each shade: its new finish, then whatever of its old fields nothing above it in R12 answered.
+  let shadeFinishes = a.shadeFinishes;
+  for (const v of new Set(variants.map((x) => x.id))) {
+    const old = oldShade(a, kind, v);
+    for (const key of Object.keys(old)) {
+      const f = cleanFinish(a.shadeFinishes?.[v]?.[key]) ?? {};
+      fillFrom(f, unstated(old[key], above(key)));
+      if (Object.keys(f).length) shadeFinishes = withShadeFinish(shadeFinishes, v, key, f);
+    }
+  }
+
+  if (finishes) next.finishes = finishes;
+  else delete next.finishes;
+  if (shadeFinishes) next.shadeFinishes = shadeFinishes;
+  else delete next.shadeFinishes;
+  delete next.pieces;
+  delete next.shadePieces;
+  delete next.material;
+  delete next.shadeMaterials;
+  delete next.glass;
+  if (isObject(a.chair) && (a.chair.pattern !== undefined || a.chair.patternColour !== undefined)) {
+    const { pattern: _pattern, patternColour: _colour, ...chair } = a.chair;
+    if (Object.keys(chair).length) next.chair = chair;
+    else delete next.chair;
+  }
+  if (kind === "lamp" && isObject(a.lamp) && isObject(a.lamp.fringe) && a.lamp.fringe.colour !== undefined) {
+    // The fringe stays — an empty one is still built, at its default length.
+    const { colour: _colour, ...fringe } = a.lamp.fringe;
+    next.lamp = { ...a.lamp, fringe };
+  }
+  return next;
+}
+
+/**
+ * Whether `appearance` still holds an old field migrateLegacy rewrites: `pieces`, `shadePieces`,
+ * `material`, `shadeMaterials`, `glass`, a chair's `pattern` / `patternColour` — and, on a LAMP
+ * (`kind`), its fringe's colour (on any other kind, or with no kind given, the lamp spec's colours are
+ * the spec's own). `lamp.trim` and `baseMaterial` are never old: they stay.
+ */
+export function hasLegacy(appearance: MapAppearance | undefined, kind?: SymbolKind): boolean {
+  if (!appearance) return false;
+  const a = appearance;
+  if (a.pieces !== undefined || a.shadePieces !== undefined || a.material !== undefined || a.shadeMaterials !== undefined || a.glass !== undefined) return true;
+  if (isObject(a.chair) && (a.chair.pattern !== undefined || a.chair.patternColour !== undefined)) return true;
+  return kind === "lamp" && isObject(a.lamp) && isObject(a.lamp.fringe) && a.lamp.fringe.colour !== undefined;
+}

@@ -73,7 +73,10 @@ import { TagToggle } from "@/components/tag-toggle";
 import { SwitchRow } from "@/components/toggle";
 import { Select } from "@/components/select";
 import { PanelRow } from "@/components/inspector-bar";
-import { isMaterial, MATERIAL_LABEL, MATERIALS, withShadeMaterial } from "@/lib/catalog/material";
+import { isMaterial, MATERIAL_LABEL, MATERIALS, type Material } from "@/lib/catalog/material";
+import { migrateLegacy } from "@/lib/catalog/finish-migrate";
+import { finishAt, patchFinish } from "@/lib/catalog/finish-edit";
+import { ROOT } from "@/lib/catalog/part-registry";
 import { loadProducts } from "@/lib/catalog/storage";
 import { VESSEL_HOLDERS } from "@/lib/catalog/vessel";
 import { AISLE_CATEGORY, AISLE_PIECE_FIELD, aislePatch, aisleSpecOf, aisleWords } from "@/lib/catalog/aisle";
@@ -110,11 +113,19 @@ const contentOf = (p: Product): MapAppearance["content"] => p.appearance?.conten
 /** Every material, and "none" — the room's own guess (lib/catalog/material.ts). */
 const MATERIAL_OPTIONS = [{ value: "", label: "לא נבחר — לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))];
 
-/** The row with its look patched. A row with no look yet gets its drawn shape and content first, so
- *  nothing it draws changes because a material was picked. */
-const withLook = (d: Product, p: Partial<MapAppearance>): Product => ({
+/** The row's appearance with its old finish fields rewritten as finishes (lib/catalog/finish-migrate.ts)
+ *  — what the material Selects read their level off, and write onto. */
+const migratedLook = (d: Product): MapAppearance => migrateLegacy(d.appearance, symbolOf(d, resolveFootprint(d)) ?? undefined, d.variants, drawStyleOf(d));
+
+/** The row with the ROOT's material at one level — the row's (`shade` null) or one shade's — written as
+ *  a finish. The old fields are rewritten first, so a shade's own material is never beaten by a row's
+ *  written beside it (R12: the row's new finish beats a shade's old one); the appearance is REPLACED by
+ *  the rewritten one, never spread over the old, or the old fields it removed would come back. A row
+ *  with no look yet gets its drawn shape and content, so nothing it draws changes because a material
+ *  was picked; one with a look keeps its own (the rewrite carried them over). */
+const withMaterial = (d: Product, shade: string | null, material: Material | undefined): Product => ({
   ...d,
-  appearance: { shape: d.appearance?.shape ?? (d.dimensions.diameterMm ? "circle" : "rect"), content: contentOf(d), ...d.appearance, ...p },
+  appearance: { ...patchFinish(migratedLook(d), ROOT, { shade }, { material }), shape: d.appearance?.shape ?? (d.dimensions.diameterMm ? "circle" : "rect"), content: contentOf(d) },
 });
 
 // What the tile says sits inside the footprint, so the drawer states the whole answer the modal
@@ -874,6 +885,11 @@ export function ProductDrawer({
       return { ...d, categoryFields: v ? { ...rest, vessel: v } : rest };
     });
   const liveVariants = draft.variants.filter((v) => !v.archived);
+  // The root's material at each level, read off the row with its old fields rewritten as finishes — the
+  // level's own answer (a shade that says nothing reads "כמו הפריט"), as resolveFinish would read the
+  // old fields (lib/catalog/finish-migrate.ts proves the two the same).
+  const looked = migratedLook(draft);
+  const materialAt = (shade: string | null): string => finishAt(looked, ROOT, { shade }).material ?? "";
   // AN AISLE (lib/catalog/aisle.ts): the piece that lines it — another row of this catalog, by variant
   // — and how it is laid. Read back through the same view the plan draws.
   const isAisle = draft.category === AISLE_CATEGORY;
@@ -1433,12 +1449,13 @@ export function ProductDrawer({
               <div className="space-y-2">
                 {/* What it is MADE of (lib/catalog/material.ts, bug round 2026-11-21 §4) — the item's,
                     and each shade's beside it below: the room builds it in that. Empty = the room's
-                    own guess, as before. Never a texture (DECIDE 8). */}
+                    own guess, as before. Never a texture (DECIDE 8). Written as the root's finish
+                    (`finishes.item` / `shadeFinishes[v].item`), the row's old fields rewritten first. */}
                 <PanelRow label="חומר" htmlFor="p-material">
                   <Select
                     id="p-material"
-                    value={isMaterial(draft.appearance?.material) ? draft.appearance!.material! : ""}
-                    onChange={(v) => setDraft((d) => withLook(d, { material: isMaterial(v) ? v : undefined }))}
+                    value={materialAt(null)}
+                    onChange={(v) => setDraft((d) => withMaterial(d, null, isMaterial(v) ? v : undefined))}
                     options={MATERIAL_OPTIONS}
                     className="w-44"
                   />
@@ -1457,11 +1474,8 @@ export function ProductDrawer({
                       <TextField value={v.name} onChange={(name) => setVariant(v.id, { name })} placeholder="שם הגוון (זהב…)" aria-label="שם הגוון" className="flex-1" />
                       {/* This shade's own material — one vase in clear glass and in gold (§4). */}
                       <Select
-                        value={(() => {
-                          const m = draft.appearance?.shadeMaterials?.[v.id];
-                          return isMaterial(m) ? m : "";
-                        })()}
-                        onChange={(m) => setDraft((d) => withLook(d, { shadeMaterials: withShadeMaterial(d.appearance?.shadeMaterials, v.id, isMaterial(m) ? m : null) }))}
+                        value={materialAt(v.id)}
+                        onChange={(m) => setDraft((d) => withMaterial(d, v.id, isMaterial(m) ? m : undefined))}
                         options={[{ value: "", label: "כמו הפריט" }, ...MATERIAL_OPTIONS.slice(1)]}
                         aria-label={`החומר של הגוון ${v.name || ""}`.trim()}
                         className="w-32"

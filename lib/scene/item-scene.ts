@@ -9,6 +9,7 @@
 //
 // Pure. Run: npm run check:item-scene
 import { lampSpecOf, mountOf } from "@/lib/catalog/lamp";
+import { ROOT } from "@/lib/catalog/part-registry";
 import type { Product } from "@/lib/catalog/types";
 import { emptyDocument, type DesignDocumentContent, type DesignTable, type Placement } from "@/lib/design-document/types";
 import { EMPTY_PLAN, type EventPlan } from "@/lib/events/plan";
@@ -41,14 +42,17 @@ export function withStudioFloor(scene: Scene): Scene {
 
 /** Is this row's look mostly clear glass, crystal or acrylic — what the studio backdrop is for? Its
  *  material, the first shape's, a shape's or a piece's — or EVERY shade's (a gold chair with one clear
- *  shade is not a glass piece). */
+ *  shade is not a glass piece). Read in both vocabularies: the old fields, and the finishes they are
+ *  rewritten as (lib/catalog/finish-migrate.ts — the row's `material` is its root's, a piece's is its
+ *  part's, a shade's material is that shade's root's). */
 export function isGlassy(product: Product | undefined): boolean {
   const a = product?.appearance;
   if (!a) return false;
   const clear = (m: unknown) => m === "glass-clear" || m === "glass-frosted" || m === "glass-tinted" || m === "crystal" || m === "acrylic";
   if (clear(a.material) || clear(a.baseMaterial)) return true;
+  if (Object.values(a.finishes ?? {}).some((f) => clear(f?.material))) return true;
   const shades = product?.variants?.filter((v) => !v.archived) ?? [];
-  if (shades.length && shades.every((v) => clear(a.shadeMaterials?.[v.id]))) return true;
+  if (shades.length && shades.every((v) => clear(a.shadeMaterials?.[v.id]) || clear(a.shadeFinishes?.[v.id]?.[ROOT]?.material))) return true;
   if (a.parts?.some((p) => clear(p.material))) return true;
   const pieces = a.pieces as Record<string, { material?: unknown }> | undefined;
   if (pieces && Object.values(pieces).some((l) => clear(l?.material))) return true;

@@ -73,8 +73,9 @@ export interface ItemContext {
   heightMm: number;
   /** The resolved colour: swatch → row fill → the material's tone → the kind's DEFAULT_TONE. */
   tone: string;
-  /** What the item is made of — the shade's, else the row's (lib/catalog/material.ts materialOf).
-   *  Absent = every recipe's own guess, as before. */
+  /** What the item is made of — the ROOT's material as the finish model resolves it (./tables.ts
+   *  contextFor: the shade's and the row's new finish, then the first shape's, the shade's and the row's
+   *  old fields — lib/catalog/finish.ts). Absent = every recipe's own guess, as before. */
   material?: Material;
   /** A candlestick's candles, guards, arm heights and crystal (lib/catalog/candles.ts). Absent = the
    *  candles it always built. */

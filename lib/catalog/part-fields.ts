@@ -78,15 +78,17 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
       rods: { frame: SURFACE },
       // A cluster of glasses (pillar, floating or powder candles), a tray of pillars, a lantern and a
       // fire trough build their own body as they always did: no frame finish, and the item's material,
-      // shine and pattern reach nothing (the candles are wax). The floating and powder candles' glasses
-      // and a round trough's glass chimney still take the item's relief; a lantern's flat panes are its
-      // guards' — never pressed. The tray's 12 mm lip does turn ribbed under a relief (the glass rule
-      // reaches any wide lathe), but a tray is not a glass to press — withheld (NOT_OFFERED in
-      // scripts/part-fields.check.ts).
+      // shine and pattern reach nothing (the candles are wax) — but a fire trough's low body is built in
+      // the item's material (concrete unless it says; read through the finish model since plan 2 task 3,
+      // so the root's new material reaches it as the old `material` always did). The floating and
+      // powder candles' glasses and a round trough's glass chimney still take the item's relief; a
+      // lantern's flat panes are its guards' — never pressed. The tray's 12 mm lip does turn ribbed
+      // under a relief (the glass rule reaches any wide lathe), but a tray is not a glass to press —
+      // withheld (NOT_OFFERED in scripts/part-fields.check.ts).
       cluster: { [ROOT]: NONE, frame: NONE },
       floating: { [ROOT]: ["relief"], frame: NONE },
       powder: { [ROOT]: ["relief"], frame: NONE },
-      fire: { [ROOT]: ["relief"], frame: NONE },
+      fire: { [ROOT]: ["material", "relief"], frame: NONE },
       pillars: { [ROOT]: NONE, frame: NONE },
       lantern: { [ROOT]: NONE, frame: NONE, guards: SURFACE },
     },

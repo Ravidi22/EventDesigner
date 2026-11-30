@@ -25,6 +25,8 @@
 //     PATTERN_TONE for the colours it cannot know);
 //   - `glass` (lib/catalog/glass.ts) → the root's relief, reaching every part;
 //   - a lamp's `trim` and `fringe.colour` (lib/catalog/lamp.ts) → its `trim` and `fringe` colours.
+// ./finish-migrate.ts rewrites them as the new fields in one step, every part resolving as before
+// (the drawer and the editor migrate before they write, so a row never holds both vocabularies).
 //
 // `ownFinish` reads ONE level with no walk — for a recipe's own exceptions (a cushion is velvet in the
 // seat's colour unless it says otherwise; a fringe falls back to the trim, then the shade).
@@ -199,8 +201,14 @@ const isPieceKey = (k: string): boolean => (PIECE_KEYS as string[]).includes(k);
  *  of its own key. */
 const OLD_PIECE: Partial<Record<SymbolKind, Record<PartKey, string>>> = { candlestick: { shades: "shade" } };
 const oldPieceOf = (kind: SymbolKind | undefined, key: PartKey): string => (kind && OLD_PIECE[kind]?.[key]) || key;
+/** The part an old PIECE is read as, for `kind` — oldPieceOf the other way round: a candlestick's
+ *  `shade` piece is its part `shades`; every other piece is the part of its own key. */
+export function partOfPiece(kind: SymbolKind | undefined, piece: string): PartKey {
+  const renamed = kind ? OLD_PIECE[kind] : undefined;
+  return (renamed && Object.keys(renamed).find((part) => renamed[part] === piece)) || piece;
+}
 /** An old piece look (PieceLook): only its colour, material and open frame. */
-const pieceFinish = (raw: unknown): Finish | undefined => {
+export const pieceFinish = (raw: unknown): Finish | undefined => {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   return cleanFinish({ colour: r.colour, material: r.material, open: r.open });
@@ -270,7 +278,7 @@ function legacyShade(appearance: MapAppearance, kind: SymbolKind | undefined, ke
 // ── Resolution ───────────────────────────────────────────────────────────────────────────────────
 
 /** Fill what `into` has not set yet from `from` — field by field, a pattern whole. */
-function fillFrom(into: Finish, from: Finish | undefined): void {
+export function fillFrom(into: Finish, from: Finish | undefined): void {
   if (!from) return;
   if (into.colour === undefined && from.colour !== undefined) into.colour = from.colour;
   if (into.material === undefined && from.material !== undefined) into.material = from.material;
