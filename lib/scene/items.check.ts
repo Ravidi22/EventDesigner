@@ -860,9 +860,100 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const shadeBand = withGlass(
     { material: { colour: "#ffffff", kind: "glass" }, parts: [{ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 50, z: 0 }, { r: 50, z: 80 }], at: vec3(0, 0, 0), piece: "shades" }], instanced: [], emitters: [] },
     { rimBand: "#c9a24a" },
-    candlestickFinishesOf({ finishes: { shades: { material: "velvet", colour: "#ede3cf" } } } as unknown as MapAppearance),
+    { finishes: candlestickFinishesOf({ finishes: { shades: { material: "velvet", colour: "#ede3cf" } } } as unknown as MapAppearance), band: () => ({ material: "velvet", colour: "#ede3cf" }) },
   ).parts.find((q) => q.shape === "torus");
   assert(shadeBand?.material?.kind === "metal" && shadeBand.material.colour === "#c9a24a", "…a band that is its part's own (a candlestick's shades) stays the glass's gold");
+
+  // Ruling R17: an old `glass.rimBand` keeps its own colour against an old lamp `trim` colour — only a
+  // trim finish written as one recolours the band.
+  const lampRowOf = (appearance: Record<string, unknown>): Product => ({ ...vaseRow({ symbolStyle: "globe", material: "glass-clear", glass: { relief: "ribbed", rimBand: "#c9a24a" }, ...appearance }), id: "lamp-band", category: "lamps", name: "מנורה" });
+  const trimTori = (p: Product) => tagged(partsOfRow(p), "trim").filter((q) => q.shape === "torus");
+  const goldBands = trimTori(lampRowOf({})).length;
+  const oldTrim = trimTori(lampRowOf({ lamp: { trim: "#aa0000" } }));
+  assert(goldBands > 0 && oldTrim.filter((q) => is(q, "#c9a24a", "metal")).length === goldBands && oldTrim.some((q) => is(q, "#aa0000", "metal")), "an old rimBand beside an old lamp trim: the glass's band still gold, the lamp's trim its red — today's look");
+  const newTrim = trimTori(lampRowOf({ finishes: { trim: { colour: "#b0b0b0" } } }));
+  assert(newTrim.length >= goldBands && newTrim.every((q) => is(q, "#b0b0b0", "metal")), "…a trim finish written as one recolours the band, and the trim with it");
+
+  // Every part is read up the tree (DECIDE 24): a jar's handles are the whole vessel's (their parent is
+  // the root), not the outside's.
+  const gildedJar = partsOfRow(urnRow({ "body.outside": { colour: "#c9a24a", material: "metal" } }));
+  assert(is(lathes(tagged(gildedJar, "body.outside"))[0], "#c9a24a", "metal") && tagged(gildedJar, "handles").every((q) => JSON.stringify(q.material) === jar), '{ "body.outside": gold }: a gilded jar on its own handles — the outside\'s finish never reaches them');
+}
+
+// Item editor plan 1, task 10, fix round 1 — a FOOTED vessel's foot (a shape of its own, the element
+// model's) is the WHOLE vessel's, never a slot's: neither the outside's colour nor the body's stripes
+// reach it, and a pattern on the whole vessel is fitted round it.
+{
+  const BOWL = [{ r: 0.3, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }];
+  const FOOT = [{ r: 1, z: 0 }, { r: 0.6, z: 1 }];
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [20, 20], direction: "along" };
+  const footedRow = (finishes?: Record<string, unknown>): Product => ({
+    id: "vase-footed",
+    name: "אגרטל",
+    category: "vases",
+    layer: "table",
+    dimensions: { diameterMm: 250, heightMm: 400 },
+    categoryFields: {},
+    styleTags: [],
+    variants: [],
+    appearance: { shape: "circle", content: "none", revolve: BOWL, parts: [{ id: "foot", shape: "circle", diameterMm: 180, widthMm: 180, depthMm: 180, x: 0, y: 0, rotation: 0, heightMm: 40, revolve: FOOT }], ...(finishes ? { finishes } : {}) } as unknown as MapAppearance,
+  });
+  const lathesOf = (p: Product) =>
+    itemScene(p)
+      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+      .flatMap((n) => n.parts.map((q): Part => ({ ...q, material: q.material ?? n.material })))
+      .filter((q): q is Extract<Part, { shape: "lathe" }> => q.shape === "lathe");
+  const foot = (p: Product) => lathesOf(p).find((q) => !q.piece?.startsWith("body"));
+  const turns = (q: Extract<Part, { shape: "lathe" }> | undefined) => {
+    const pt = q?.material?.pattern;
+    const rep = pt?.kind === "stripes" ? pt.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+    return q ? (2 * Math.PI * Math.max(...q.profile.map((x) => x.r))) / rep : NaN;
+  };
+  const plainFoot = JSON.stringify(foot(footedRow())?.material);
+  const gilded = footedRow({ "body.outside": { colour: "#c9a24a", material: "metal" } });
+  const gOut = lathesOf(gilded).find((q) => q.piece === "body.outside");
+  assert(gOut?.material?.kind === "metal" && gOut.material.colour === "#c9a24a" && JSON.stringify(foot(gilded)?.material) === plainFoot && foot(gilded)?.material?.kind === "glass", '{ "body.outside": gold }: a gilded body on its own glass foot');
+  const stripedBody = footedRow({ body: { pattern: ST } });
+  assert(lathesOf(stripedBody).filter((q) => q.piece?.startsWith("body")).every((q) => Math.abs(turns(q) - Math.round(turns(q))) < 1e-6) && !foot(stripedBody)?.material?.pattern, "{ body: stripes }: the body striped and fitted, the foot plain");
+  const stripedAll = foot(footedRow({ item: { pattern: ST } }));
+  assert(!!stripedAll?.material?.pattern && Math.abs(turns(stripedAll) - Math.round(turns(stripedAll))) < 1e-6, `{ item: stripes }: the whole vessel striped — its foot too, a whole number of stripes round it (${turns(stripedAll).toFixed(3)})`);
+}
+
+// Item editor plan 1, task 10, fix round 1 — a SET of holders whose second holder has no surface of
+// its own wears the frame's stripes FITTED round it, as the first does.
+{
+  const baluster = [{ r: 0.6, z: 0 }, { r: 0.3, z: 0.5 }, { r: 0.5, z: 1 }];
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [7, 7], direction: "along" };
+  const setRow: Product = {
+    id: "set-row-frame",
+    name: "סט פמוטים",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 100, heightMm: 300 },
+    categoryFields: { arms: 1 },
+    styleTags: [],
+    variants: [],
+    appearance: {
+      shape: "circle",
+      content: "none",
+      symbolStyle: "ring",
+      revolve: baluster,
+      candles: { kind: "pillar", holderOnly: true },
+      parts: [{ id: "piece-2", shape: "circle", diameterMm: 100, widthMm: 100, depthMm: 100, x: 125, y: 0, rotation: 0, heightMm: 200, revolve: baluster }],
+      finishes: { frame: { colour: "#111111", pattern: ST } },
+    } as unknown as MapAppearance,
+  };
+  const bodies = itemScene(setRow)
+    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+    .flatMap((n) => n.parts.map((q): Part => ({ ...q, material: q.material ?? n.material })))
+    .filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece !== "candles" && !!p.material?.pattern);
+  const turnsOf = (q: Extract<Part, { shape: "lathe" }>) => {
+    const pt = q.material?.pattern;
+    const rep = pt?.kind === "stripes" ? pt.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+    return (2 * Math.PI * Math.max(...q.profile.map((x) => x.r))) / rep;
+  };
+  const xs = new Set(bodies.map((q) => Math.round(q.at.x)));
+  assert(xs.size === 2 && bodies.every((q) => Math.abs(turnsOf(q) - Math.round(turnsOf(q))) < 1e-6 && q.material?.colour === "#111111"), `a set of holders in a striped black frame: BOTH holders' bodies fitted (${bodies.map((q) => turnsOf(q).toFixed(3)).join(", ")})`);
 }
 
 // Item editor plan 1, task 10 — withGlass as today's rule reads literally (controller ruling R14): the

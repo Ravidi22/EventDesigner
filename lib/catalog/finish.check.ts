@@ -1,6 +1,6 @@
 // npm run check:finish — the self-check of ./finish.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { MapAppearance } from "./types";
-import { cleanFinish, finishesFor, ownFinish, partKeysOf, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
+import { cleanFinish, finishesFor, ownFinish, partKeysOf, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, statedFinish, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
 import { materialOf } from "./material";
 import { piecesOf } from "./pieces";
 
@@ -99,6 +99,10 @@ const own = { finishes: { seat: { colour: "#336699" }, item: { material: "metal"
 assert(Object.keys(ownFinish(own, "chair", "cushion")).length === 0, "a cushion with nothing of its own owns nothing, whatever the seat and the item say");
 assert(ownFinish(own, "chair", "seat").colour === "#336699" && ownFinish(own, "chair", "seat").material === "velvet", "the seat's own: new over old, the old filling the rest");
 assert(ownFinish(own, "chair", "item").material === "metal" && !ownFinish(own, "chair", "item").colour, "the root's own is the root's alone");
+// — statedFinish: one level, the NEW fields alone (ruling R17) —
+const stated = { lamp: { trim: "#aa0000" }, finishes: { trim: { material: "velvet" } }, shadeFinishes: { gold: { trim: { colour: "#c9a24a" } } } } as unknown as MapAppearance;
+assert(ownFinish(stated, "lamp", "trim").colour === "#aa0000" && statedFinish(stated, "trim").colour === undefined && statedFinish(stated, "trim").material === "velvet", "the trim's own level reads the old lamp trim colour; its stated finish never does");
+assert(statedFinish(stated, "trim", "gold").colour === "#c9a24a" && statedFinish(stated, "trim", "gold").material === "velvet" && Object.keys(statedFinish({ lamp: { trim: "#aa0000" } } as unknown as MapAppearance, "trim")).length === 0, "…the shade's over the row's; nothing stated, nothing");
 for (const v of [undefined, "gold", "white"]) {
   const today = piecesOf(legacy, v)?.seat;
   const mine = ownFinish(legacy, "chair", "seat", v);

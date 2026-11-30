@@ -143,6 +143,10 @@ export function partFinishesOf<K extends SymbolKind>(appearance: MapAppearance |
 export const ctxFinishes = <K extends SymbolKind>(ctx: ItemContext, kind: K): PartFinishes<K> =>
   partFinishesOf(ctx.product?.appearance, kind, ctx.resolved?.variant?.id ?? ctx.product?.id, ctx.finishes ?? {}, ctx.drawStyle);
 
+/** `f` as a picture of `kind`'s finishes — undefined when it is another kind's, or absent (the recipe
+ *  then reads its own): the dispatch hands the finishes it read once on to the recipe it calls. */
+export const finishesAs = <K extends SymbolKind>(f: PartFinishes | undefined, kind: K): PartFinishes<K> | undefined => (f?.kind === kind ? (f as PartFinishes<K>) : undefined);
+
 /** What part `key` — and its parents BELOW the root — say themselves: the own levels walked up the
  *  tree with the root left out, by the model's one walk (lib/catalog/finish.ts resolveIn). Read where
  *  a recipe's own rule stands in for the root's: the row's material is a lamp's shade OR its base,

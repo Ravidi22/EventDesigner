@@ -156,3 +156,15 @@ export function fittedPart<P extends Part>(part: P): P {
   const material = fittedRound(part.material, part.profile);
   return material === part.material ? part : { ...part, material };
 }
+
+/**
+ * A part fitted as it is DRAWN: in its own surface (fittedPart), or — a part with none of its own —
+ * in `surface`, the build's, which it would otherwise wear unfitted (a holder beside the first, a
+ * shape of the element model's, a wall in the build's own stuff): it then carries the fitted surface
+ * itself. The same part back when nothing is fitted, so a build with no pattern is untouched.
+ */
+export function fittedIn<P extends Part>(part: P, surface: MaterialRef): P {
+  if (part.material) return fittedPart(part);
+  const fitted = fittedPart({ ...part, material: surface });
+  return fitted.material === surface ? part : fitted;
+}

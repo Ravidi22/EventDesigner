@@ -31,7 +31,7 @@ import { packCircles } from "@/components/item-symbol";
 import type { PlacementClimb } from "@/lib/design-document/types";
 import type { BenchLayout } from "@/lib/design-document/bench";
 import { type InstanceRequest, type ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
+import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, finishesAs, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
 import { hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
@@ -55,7 +55,7 @@ import { fireLayout } from "@/lib/catalog/fire";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
 import { RELIEF_MM, RELIEF_SHARE, glassCountOf, type GlassSpec } from "@/lib/catalog/glass";
 import { cageParts, rod, wireOf } from "./cage";
-import { fittedPart } from "./pattern";
+import { fittedIn, fittedPart } from "./pattern";
 import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
 
 /** What a candlestick's spec asks of every recipe (lib/catalog/candles.ts) — absent fields = the
@@ -70,7 +70,7 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
-import { chairPatternOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
@@ -436,14 +436,18 @@ const ownMaterial = (ctx: ItemContext): MaterialRef => ({ colour: ctx.tone, kind
  *  (ItemContext.profile), and nothing is added for it. The bar keeps its recipe, which honours a back
  *  piece's own height itself (floor-kinds shapedBar). */
 export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
-  const b = itemBuild(kind, ctx);
+  // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
+  const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
+  const b = itemBuild(kind, ctx, finishes);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
-  // shade): withGlass presses what each says.
+  // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new
+  // fields alone — ruling R17: an old `glass.rimBand` keeps its colour against an old lamp trim).
   const relief = ctx.finishes?.[ROOT]?.relief ?? ctx.glass;
-  const finishes = kind && ctx.finishes ? ctxFinishes(ctx, kind) : undefined;
   const ownRelief = !!finishes && Object.values(finishes.own).some((f) => f.relief);
-  return relief || ownRelief ? withGlass(b, relief, finishes) : b;
+  if (!relief && !ownRelief) return b;
+  const variantId = ctx.resolved?.variant?.id ?? ctx.product?.id;
+  return withGlass(b, relief, { finishes, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId) });
 }
 
 /**
@@ -465,8 +469,9 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
  * outside is, in its own finish, and wears no band of its own. The band round a lip is its part's
  * (bandPiece): a vessel's rim, a lamp shade's trim — in that part's own finish where it says one.
  */
-export function withGlass(b: ItemBuild, spec: GlassSpec | undefined, finishes?: PartFinishes): ItemBuild {
+export function withGlass(b: ItemBuild, spec: GlassSpec | undefined, reads: GlassReads = {}): ItemBuild {
   type Lathe = Extract<Part, { shape: "lathe" }>;
+  const { finishes } = reads;
   const said = (piece: PartKey | undefined): Finish => (finishes && piece ? saidBelowRoot(finishes, piece) : {});
   const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && (p.material ?? b.material).kind !== "emissive"));
   if (!turned.size) return b;
@@ -504,16 +509,25 @@ export function withGlass(b: ItemBuild, spec: GlassSpec | undefined, finishes?: 
       const lip = Math.max(...p.profile.filter((q) => q.z >= topZ - 0.5).map((q) => q.r));
       const tube = Math.min(3.5, Math.max(1.2, R * 0.012));
       const piece = bandPiece(p.piece);
-      // A band that is a part of its own (a rim, a trim) wears that part's finish; one that is its
+      // A band that is a part of its own (a rim, a trim) wears what that part states; one that is its
       // part's own (a candlestick's shades) is the glass's gold.
-      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: bandIn(g.rimBand, piece !== p.piece ? said(piece) : {}), ...(piece ? { piece } : {}) });
+      bands.push({ shape: "torus", r: Math.max(tube, lip - tube * 0.3), tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material: bandIn(g.rimBand, piece && piece !== p.piece && reads.band ? reads.band(piece) : {}), ...(piece ? { piece } : {}) });
     }
     return next;
   });
   return pressed ? { ...b, parts: [...parts, ...bands] } : b;
 }
 
-/** The band round a pressed glass's lip in `colour` (GlassSpec.rimBand): metal, unless its part says
+/** What withGlass reads beside the specs. */
+export interface GlassReads {
+  /** Every part's finishes (./item-context.ts PartFinishes): a part's own relief presses it. */
+  finishes?: PartFinishes;
+  /** What a band's part (a vessel's rim, a lamp shade's trim) STATES — the new fields alone
+   *  (lib/catalog/finish.ts statedFinish; ruling R17). Absent = every band the glass's own colour. */
+  band?: (piece: PartKey) => Finish;
+}
+
+/** The band round a pressed glass's lip in `colour` (GlassSpec.rimBand): metal, unless its part states
  *  otherwise (`f` — a vessel's rim, a lamp shade's trim); a material alone keeps the band's colour. */
 const bandIn = (colour: string, f: Finish): MaterialRef => dressedIn(f.material ? materialRefOf(f.material, f.colour ?? colour) : metalMaterial(f.colour ?? colour), f);
 
@@ -530,16 +544,16 @@ const GLASS_MIN_SHARE = 0.3;
  *  viewer eases its metal and glow under 0.6, components/scene/scene-materials.ts). */
 const VESSEL_CRYSTAL: MaterialRef = { colour: "#f4f8fc", kind: "crystal", opacity: 0.42 };
 
-function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
+function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFinishes): ItemBuild {
   // A bar keeps its recipe (it honours its back pieces' own heights); a FRONT panel added to it
   // (backdrops S2) is the element model's, beside it — bar-draw leaves the panel out of the backs.
   if (kind === "bar" && ctx.product && hasFront(ctx.product)) {
-    const picture = pictureBody(kind, ctx);
+    const picture = pictureBody(kind, ctx, finishes);
     const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { only: (p) => p.part.op.kind === "panel" });
     if (own) picture.parts.push(...own.parts);
     return picture;
   }
-  if (kind === null) return ctx.product && hasOwnBody(ctx.product) ? fallbackBody(ctx) : pictureBody(kind, ctx);
+  if (kind === null) return ctx.product && hasOwnBody(ctx.product) ? fallbackBody(ctx) : pictureBody(kind, ctx, finishes);
   // FLOWERS FOLLOW THEIR SHAPES (./flower-cover.ts): a ring, an arc, a spiral, lines, several shapes
   // at their own heights, a wall drawn on the front plane — every one covered, none built as a box.
   if ((kind === "flowers" || kind === "centerpiece") && ctx.flowers?.form === "shape") return shapedFlowersBody(ctx, tagOf(ctx, "flowers"));
@@ -548,17 +562,19 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // recipe is handed that box and built where it stands; every other shape is the element model's.
   const frame = FOLLOWS_OUTLINE.has(kind) || (kind === "chuppah" && ctx.footprint.kind === "custom") ? null : pictureFrame(ctx.footprint);
   const framed = frame && !frame.plain ? frame : null;
-  if (!ctx.product || kind === "bar" || (!framed && !hasOwnBody(ctx.product))) return pictureBody(kind, ctx);
+  if (!ctx.product || kind === "bar" || (!framed && !hasOwnBody(ctx.product))) return pictureBody(kind, ctx, finishes);
   const pctx: ItemContext = framed ? { ...ctx, footprint: frameFootprint(framed), widthMm: framed.w, depthMm: framed.h } : ctx;
   // A candlestick's parts in their finishes, read once: for the picture and for every holder beside it.
-  const candles = kind === "candlestick" ? candlestickLookOf(ctx.tone, ctx.material, ctxFinishes(ctx, "candlestick")) : undefined;
-  const picture = framed ? shifted(pictureBody(kind, pctx, candles), framed.x, framed.y) : pictureBody(kind, pctx, candles);
+  const candles = kind === "candlestick" ? candlestickLookOf(ctx.tone, ctx.material, finishesAs(finishes, "candlestick") ?? ctxFinishes(ctx, "candlestick")) : undefined;
+  const picture = framed ? shifted(pictureBody(kind, pctx, finishes, candles), framed.x, framed.y) : pictureBody(kind, pctx, finishes, candles);
   // What the shapes said about their own bodies (a shelf a metre up, a raised tier), every shape added
   // beside the first — and the first shape's own profile, unless the picture reads it itself.
   const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
   if (!own) return picture;
   if (!candles) {
-    picture.parts.push(...own.parts);
+    // A shape of the element model's with no surface of its own is drawn in the picture's — the
+    // WHOLE item's (a vessel's foot is never its outside's) — its pattern fitted round it.
+    picture.parts.push(...own.parts.map((p) => fittedIn(p, picture.material)));
     return picture;
   }
   // A SET of holders (several turned shapes on one row — the supplier gaps round 6): a candle on every
@@ -581,16 +597,16 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   return picture;
 }
 
-/** The category's picture, as it was always built — a candlestick in `candles`, its parts' look, when
- *  the caller has read it already. */
-function pictureBody(kind: SymbolKind | null, ctx: ItemContext, candles?: CandlestickLook): ItemBuild {
+/** The category's picture, as it was always built — in `finishes` (its parts' finishes, ./item-context.ts
+ *  ctxFinishes) and, for a candlestick, `candles` (its look) when the caller has read them already. */
+function pictureBody(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFinishes, candles?: CandlestickLook): ItemBuild {
   switch (kind) {
     case "candlestick":
-      return candlestickBody(ctx, candles);
+      return candlestickBody(ctx, finishesAs(finishes, "candlestick"), candles);
     case "lamp":
-      return lampBody(ctx);
+      return lampBody(ctx, finishesAs(finishes, "lamp"));
     case "vase":
-      return vaseBody(ctx);
+      return vaseBody(ctx, finishesAs(finishes, "vase"));
     case "runner":
       return runnerBody(ctx);
     case "flowers":
@@ -600,7 +616,7 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext, candles?: Candle
     case "chair":
       // A round seat with a profile of its own is a pouf turned to it, in its fabric.
       if (ctx.profile && isRound(ctx.footprint)) return { ...make(clothMaterial(ctx.tone)), parts: [tagged("seat", turnedPart(ctx, ctx.profile, clothMaterial(ctx.tone)))] };
-      return chairBody(ctx);
+      return chairBody(ctx, finishesAs(finishes, "chair"));
     case "sofa":
     case "bench":
     case "column":
@@ -616,7 +632,7 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext, candles?: Candle
     case "billiard":
       return floorKindBody(kind, ctx);
     case "chandelier":
-      return overheadKindBody(kind, ctx);
+      return overheadKindBody(kind, ctx, finishes);
     // An LED screen: its dark box and the face that glows (./led.ts).
     case "screen":
       return screenBody(ctx);
@@ -1143,14 +1159,13 @@ export function chairRequest(style: ChairStyle, widthMm: number, depthMm: number
 
 /** A chair standing on its own: one instance of its style at the item's origin, facing +y like
  *  every chair; a round footprint is a pouf (item-symbol.tsx:148). */
-function chairBody(ctx: ItemContext): ItemBuild {
+function chairBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "chair")): ItemBuild {
   const style: ChairStyle = isRound(ctx.footprint) ? "stool" : (ctx.chairStyle ?? "dining");
   // TODO(B3): a block of chairs in rows (Placement.rows) — its footprint is the block's, far wider
   // than any chair; until chairRowsLayout lays it, it is the honest box.
   if (style !== "bench" && (ctx.widthMm > 1200 || ctx.depthMm > 1200)) return fallbackBody(ctx);
   // Its parts' finishes (ctx.finishes, resolved by lib/scene/tables.ts) and what each says itself, read
-  // off the row in the same shade (a context with no row says nothing of its own).
-  const finishes = ctxFinishes(ctx, "chair");
+  // off the row in the same shade (a context with no row says nothing of its own) — `finishes`.
   const req = chairRequest(style, ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOf(ctx.tone, ctx.material, finishes, ctx.chair ?? "none"), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
   return { parts: [], material: req.material, instanced: [req], emitters: [] };
 }
@@ -1160,7 +1175,7 @@ function chairBody(ctx: ItemContext): ItemBuild {
 /** A candle piece in its parts' finishes (candlestickLookOf): its frame and arms built in them, then
  *  every candle, guard and drop of the picture in its own (black tapers, ivory pillars, a smoked
  *  hurricane, gold drops) and a turned part's pattern fitted round it. */
-function candlestickBody(ctx: ItemContext, look = candlestickLookOf(ctx.tone, ctx.material, ctxFinishes(ctx, "candlestick"))): ItemBuild {
+function candlestickBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "candlestick"), look = candlestickLookOf(ctx.tone, ctx.material, finishes)): ItemBuild {
   // What the picture did not name is its frame: a foot, a stem, a hub, a bar, a tray, a lantern's
   // posts and roof, a trough.
   const picture = candlestickPicture(ctx, look);
@@ -1169,11 +1184,12 @@ function candlestickBody(ctx: ItemContext, look = candlestickLookOf(ctx.tone, ct
 }
 
 /** A candle piece's build in its look: every candle, guard and drop in its own finish (candleDress)
- *  and every turned part's pattern fitted round it (lib/scene/pattern.ts fittedPart) — loose parts and
- *  instanced requests alike, a request dressed in something being another geometry's. */
+ *  and every turned part's pattern fitted round it as it is drawn — a holder in the build's own
+ *  surface too (lib/scene/pattern.ts fittedIn) — loose parts and instanced requests alike, a request
+ *  dressed in something being another geometry's. */
 function candlesIn(b: ItemBuild, look: CandlestickLook): ItemBuild {
   const dress = candleDress(look);
-  const fit = (p: Part): Part => fittedPart(dress(p));
+  const fit = (p: Part): Part => fittedIn(dress(p), b.material);
   const parts = b.parts.map(fit);
   const instanced = b.instanced.map((r) => {
     const next = r.parts.map(fit);
@@ -1781,15 +1797,15 @@ export function lampLookOf(tone: string, material: Material | undefined, finishe
   };
 }
 
-/** A lamp (lampBuild) with every turned part's pattern fitted round it (lib/scene/pattern.ts
- *  fittedPart): stripes running down a shade — or its base — a whole number of gores round its
+/** A lamp (lampBuild) with every turned part's pattern fitted round it as it is drawn (lib/scene/
+ *  pattern.ts fittedIn): stripes running down a shade — or its base — a whole number of gores round its
  *  widest circle, the seam between two of them. */
-function lampBody(ctx: ItemContext): ItemBuild {
-  const b = lampBuild(ctx);
-  return { ...b, parts: b.parts.map(fittedPart) };
+function lampBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "lamp")): ItemBuild {
+  const b = lampBuild(ctx, finishes);
+  return { ...b, parts: b.parts.map((p) => fittedIn(p, b.material)) };
 }
 
-function lampBuild(ctx: ItemContext): ItemBuild {
+function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const spec = ctx.lamp;
   const round = isRound(ctx.footprint);
@@ -1798,7 +1814,7 @@ function lampBuild(ctx: ItemContext): ItemBuild {
   // Its parts in their finishes (lampLookOf — the shade in its own stuff and colour, inside and out;
   // the base, the arm, the finial; the trim, the fringe, the bulb), the row's material going to the
   // piece it can be.
-  const look = lampLookOf(tone, ctx.material, ctxFinishes(ctx, "lamp"), { globe: !own && ctx.drawStyle === "globe", ...(spec ? { spec } : {}) });
+  const look = lampLookOf(tone, ctx.material, finishes, { globe: !own && ctx.drawStyle === "globe", ...(spec ? { spec } : {}) });
   const shade = look.shade;
   const baseM = look.base;
   const b = make(shade);
@@ -2060,22 +2076,28 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | un
   return vesselForm(vessel.name, w, d.diameterMm ?? d.depthMm ?? w, d.heightMm ?? 0) === "plinth" ? 1 : 0.9;
 }
 
-/** A vessel's finishes (./item-context.ts PartFinishes) — BOTH records: handles that say nothing of
- *  their own are the outside's, which the resolved record alone cannot tell. */
+/** A vessel's finishes (./item-context.ts PartFinishes) — both records, as every converted picture's;
+ *  the look reads the resolved one (every part of a vessel follows the tree). */
 export type VesselFinishes = PartFinishes<"vase">;
 /** A vessel row's finishes in one shade (`variantId`, else the row's own). */
 export const vesselFinishesOf = (appearance: MapAppearance | undefined, variantId?: string, resolved?: Record<PartKey, Finish>): VesselFinishes => partFinishesOf(appearance, "vase", variantId, resolved);
 
-/** What each part of a vessel is built in (vesselLookOf). The rim — the band round a pressed glass's
- *  lip (GlassSpec.rimBand) — is withGlass's, in the rim's own finish. */
+/** What each part of a vessel is built in (vesselLookOf), every one by the vessel's rule on what it
+ *  resolves to up the TREE (DECIDE 24) — never off another part's own finish, so nothing a slot says
+ *  reaches a part beside it. Where two resolve alike they are the same object. The rim — the band
+ *  round a pressed glass's lip (GlassSpec.rimBand) — is withGlass's, in what the rim states. */
 export interface VesselLook {
-  /** The body's outside — the build's own material: its glass, metal or glaze (a plinth's solid). */
+  /** The WHOLE vessel (the root): the build's own material — what a shape of its own beside the body
+   *  (a turned foot) is drawn in, never a slot's. */
+  item: MaterialRef;
+  /** The body's outside (body.outside → body → the item): its glass, metal or glaze (a plinth's
+   *  solid). */
   outside: MaterialRef;
   /** The body's inside, read up the TREE (body.inside → body → the item → the vessel's own rule) — never
    *  off the outside's own finish: a gilded outside on plain glass is plain glass inside. The outside
    *  itself (the same object) wherever the two resolve alike, as on every row that finishes no slot. */
   inside: MaterialRef;
-  /** A jar's handles: the outside (the same object) until they say something themselves. */
+  /** A jar's handles (handles → the item — their parent is the root, not the body). */
   handles: MaterialRef;
 }
 
@@ -2088,10 +2110,10 @@ export interface VesselLook {
  * in its colour (bug round 2026-11-21 §4, QA MT-1: a white vase was always CLEAR glass) — else the
  * guess by its colour and shade: glass when pale, metal when its shade's name is a metal, glazed
  * otherwise. A PLINTH is a solid block, never glass: its material, else metal by its shade, else
- * matte. Its colour is its own, else the tone. The inside is read up the tree as its slot's parent is
- * its part (DECIDE 24): `{ body: red, "body.outside": gold }` is red inside, `{ "body.outside": gold }`
- * alone the vessel's own glass inside. The handles are the outside's until they say something
- * themselves.
+ * matte. Its colour is its own, else the tone. Every part is read up the tree (DECIDE 24 — a slot's
+ * parent is its part): `{ body: red, "body.outside": gold }` is red inside, `{ "body.outside": gold }`
+ * alone the vessel's own glass inside, and a foot beside the body is the whole vessel's, whatever the
+ * body's slots say.
  */
 export function vesselLookOf(tone: string, material: Material | undefined, finishes: VesselFinishes | undefined, opts: { shade?: string; plinth?: boolean } = {}): VesselLook {
   const resolved = finishes?.resolved ?? {};
@@ -2107,51 +2129,48 @@ export function vesselLookOf(tone: string, material: Material | undefined, finis
     return pale(colour) && !metal ? glassMaterial(colour) : metal ? metalMaterial(colour) : glossMaterial(colour);
   };
   const surface = (f: Finish): MaterialRef => dressedIn(stuff(f), f);
-  const outside = surface(part("body.outside"));
-  const inside = surface(part("body.inside"));
-  return {
-    outside,
-    inside: refKey(inside) === refKey(outside) ? outside : inside,
-    handles: saysSurface(finishes?.own.handles) ? surface(part("handles")) : outside,
-  };
+  /** `ref`, or the first of `like` it reads exactly as (that object). */
+  const alike = (ref: MaterialRef, ...like: MaterialRef[]): MaterialRef => like.find((l) => refKey(l) === refKey(ref)) ?? ref;
+  const item = surface(part(ROOT));
+  const outside = alike(surface(part("body.outside")), item);
+  return { item, outside, inside: alike(surface(part("body.inside")), outside, item), handles: alike(surface(part("handles")), item) };
 }
 
 /** A vessel: its form's profile (vesselForm) lathed on its width — an oval one stretched to its
  *  depth — outside and in, each wall in its own finish (vesselLookOf) with its pattern fitted round it;
  *  a jar's handles in theirs. */
-function vaseBody(ctx: ItemContext): ItemBuild {
+function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const R = w / 2;
   const form = vesselFormOf(ctx.drawStyle, ctx.product?.name, w, d, h);
-  const look = vesselLookOf(tone, ctx.material, ctxFinishes(ctx, "vase"), { shade: ctx.resolved?.variant?.name, plinth: !ctx.profile && form === "plinth" });
-  const b = make(look.outside);
+  const look = vesselLookOf(tone, ctx.material, finishes, { shade: ctx.resolved?.variant?.name, plinth: !ctx.profile && form === "plinth" });
+  // The build is the WHOLE vessel's surface: a shape of its own beside the body (a foot) wears it, never
+  // the outside's.
+  const b = make(look.item);
   const scaleY = w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
   const at = vec3(0, 0, 0);
-  /** A wall turned to `pts` in `material`: drawn in the build's own (no surface of its own) while that
-   *  is the outside and nothing is fitted; else it carries its surface, its pattern fitted round it. */
-  const shaped = (pts: [number, number][], material: MaterialRef = look.outside): Part => {
-    const part: Part = { shape: "lathe", profile: pts.map(([r, z]) => ({ r: R * r, z: h * z })), at, segments: 32, ...(scaleY ? { scaleY } : {}) };
-    const fitted = fittedPart({ ...part, material });
-    return fitted.material === look.outside ? part : fitted;
-  };
-  const inOwn = (p: Part, material: MaterialRef): Part => (material === look.outside ? p : { ...p, material });
+  /** `p` in `material`: drawn in the build's own (no surface of its own) while that is the whole
+   *  vessel's and nothing is fitted; else it carries its surface, its pattern fitted round it. */
+  const inOwn = (p: Part, material: MaterialRef): Part => (material === look.item ? fittedIn(p, material) : fittedPart({ ...p, material }));
+  /** A wall turned to `pts` in `material`. */
+  const shaped = (pts: [number, number][], material: MaterialRef): Part => inOwn({ shape: "lathe", profile: pts.map(([r, z]) => ({ r: R * r, z: h * z })), at, segments: 32, ...(scaleY ? { scaleY } : {}) }, material);
   // A vessel turned to its OWN profile (ItemContext.profile, the editor's ״צורת הכלי״): that outline
   // in the vessel's own glass, metal or glaze — and hollow, its inside a wall's thickness in from it.
   if (ctx.profile) {
     const outer = revolveProfileMm(ctx.profile, 1, 1).map((p): [number, number] => [p.r, p.z]);
     const inside = vesselInside(outer);
-    b.parts.push(tagged("body.outside", shaped(outer)));
+    b.parts.push(tagged("body.outside", shaped(outer, look.outside)));
     if (inside.length) b.parts.push(tagged("body.inside", shaped(inside, look.inside)));
     return b;
   }
   // A plinth is a solid block in its own colour — a box on a square footprint, a drum on a round one
   // — never glass: a white stand is white, not clear.
   if (form === "plinth") {
-    b.parts.push(tagged("body.outside", ctx.footprint.kind === "rect" ? box(w, d, h, at) : shaped(VESSEL_PROFILES.plinth.outer)));
+    b.parts.push(tagged("body.outside", ctx.footprint.kind === "rect" ? inOwn(box(w, d, h, at), look.outside) : shaped(VESSEL_PROFILES.plinth.outer, look.outside)));
     return b;
   }
   const { outer, inner } = VESSEL_PROFILES[form];
-  b.parts.push(tagged("body.outside", shaped(outer)), tagged("body.inside", shaped(inner, look.inside)));
+  b.parts.push(tagged("body.outside", shaped(outer, look.outside)), tagged("body.inside", shaped(inner, look.inside)));
   if (form === "urn") b.parts.push(...urnHandles(R, scaleY ?? 1, h).map((q) => tagged("handles", inOwn(q, look.handles))));
   return b;
 }

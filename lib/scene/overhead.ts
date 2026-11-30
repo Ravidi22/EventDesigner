@@ -30,8 +30,8 @@ import { revolveProfileMm } from "@/lib/element/revolve";
 import { darkerShade } from "@/lib/catalog/border";
 import { packCircles } from "@/components/item-symbol";
 import type { InstanceRequest, ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
-import { fittedPart, fittedRound } from "./pattern";
+import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, finishesAs, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
+import { fittedIn, fittedRound } from "./pattern";
 import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
@@ -329,10 +329,9 @@ function columnProfile(r: number, z0: number, z1: number, tierZs: number[], h: n
  *                balls winding down in a helix.
  *    rings     — floating rings, each leaned its own way, an LED strip in it and an amber globe
  *                inside, hung by cables from the crown. */
-function chandelierBody(ctx: ItemContext): ItemBuild {
+function chandelierBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "chandelier")): ItemBuild {
   // Its parts in their finishes (chandelierLookOf — the frame, the root's; the arms, the candles, the
   // arm shades, every tier's ring and stones in their own).
-  const finishes = ctxFinishes(ctx, "chandelier");
   const look = chandelierLookOf(ctx.tone, ctx.material, finishes, ctx.drawStyle);
   // What the picture did not name is its frame: the column, the crown, the chain and the cables, a
   // plate, the spokes, a pendant's cap, socket and cord.
@@ -341,12 +340,12 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
   const b = armShadesOn(picture, ctx, look);
   // Every stone of the picture in its own finish — its tier's stones', else the crystal's (amber
   // crystal, smoked glass, wooden beads), else what the picture built it in — and a turned part's
-  // pattern fitted round it (lib/scene/pattern.ts fittedPart; a pendant's globes are fitted where they
-  // are built).
+  // pattern fitted round it as it is drawn (lib/scene/pattern.ts fittedIn; a pendant's globes are
+  // fitted where they are built).
   const parts = b.parts.map((p) => {
     const m = p.material && isStone(p.piece) ? look.stone(p.piece!, p.material) : p.material;
     const q = m === p.material ? p : { ...p, material: m };
-    return p.piece === "globes" ? q : fittedPart(q);
+    return p.piece === "globes" ? q : fittedIn(q, b.material);
   });
   return { ...b, parts };
 }
@@ -1247,10 +1246,10 @@ function hangStrands(build: ItemBuild, trailMm: number, H: number, tag: NodeTag)
 /** The body of a ceiling kind. items.ts hands "chandelier" here; build.ts hands a flowers kind on
  *  the ceiling layer to `hungFlowersBody` (routed here too, for a caller that only has the kind).
  *  Anything else overhead is the honest box. */
-export function overheadKindBody(kind: SymbolKind, ctx: ItemContext): ItemBuild {
+export function overheadKindBody(kind: SymbolKind, ctx: ItemContext, finishes?: PartFinishes): ItemBuild {
   switch (kind) {
     case "chandelier":
-      return chandelierBody(ctx);
+      return chandelierBody(ctx, finishesAs(finishes, "chandelier"));
     case "flowers":
     case "centerpiece":
       return hungFlowersBody(ctx);

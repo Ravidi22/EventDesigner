@@ -1,6 +1,6 @@
 // npm run check:scene-pattern — the self-check of ./pattern.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
-import { darkerOf, fitAround, fittedPart, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
+import { darkerOf, fitAround, fittedIn, fittedPart, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
 import { type MaterialRef, type Part, vec3 } from "./types";
 
 let failed = 0;
@@ -88,6 +88,12 @@ const bare: Part = { shape: "lathe", profile: drum, at: vec3(0, 0, 0) };
 const plainTurned: Part = { ...bare, material: plainRef };
 const wovenTurned: Part = { ...bare, material: woven };
 assert(fittedPart(flat) === flat && fittedPart(bare) === bare && fittedPart(plainTurned) === plainTurned && fittedPart(wovenTurned) === wovenTurned, "a flat part, a part with no surface of its own, no pattern or one never fitted: the same part back");
+
+// — fittedIn: a part fitted as it is DRAWN — in its own surface, else in the build's it would wear —
+const inBuild = fittedIn(bare, gores);
+assert(inBuild !== bare && JSON.stringify(inBuild.material) === JSON.stringify(onDrum) && bare.material === undefined, "a turned part drawn in the build's striped surface carries it, fitted round it");
+assert(fittedIn(bare, plainRef) === bare && fittedIn(flat, plainRef) === flat && fittedIn({ ...bare, piece: "x" }, woven).material === undefined, "…nothing to fit in the build's surface: the same part back, still drawn in it");
+assert(JSON.stringify(fittedIn(turnedPart, plainRef).material) === JSON.stringify(onDrum), "…a surface of its own is fitted as fittedPart fits it, whatever the build's");
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");
 process.exit(failed ? 1 : 0);

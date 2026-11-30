@@ -344,6 +344,20 @@ export function ownFinish(appearance: MapAppearance | undefined, kind: SymbolKin
   return settleTone(out);
 }
 
+/**
+ * What part `key` says ITSELF in the NEW fields alone, in the shade `variantId` — the shade's finish,
+ * then the row's — never the old fields read as finishes. For a reading the old fields must stay out
+ * of: an old row `glass.rimBand` keeps its own colour against an old lamp `trim` colour, and only a
+ * trim finish written as one recolours the band (controller ruling R17).
+ */
+export function statedFinish(appearance: MapAppearance | undefined, key: PartKey, variantId?: string): Finish {
+  const out: Finish = {};
+  if (!appearance) return out;
+  if (variantId) fillFrom(out, cleanFinish(appearance.shadeFinishes?.[variantId]?.[key]));
+  fillFrom(out, cleanFinish(appearance.finishes?.[key]));
+  return settleTone(out);
+}
+
 const TIER_KEY = /^tier:/;
 
 /**
