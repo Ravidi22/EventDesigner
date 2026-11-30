@@ -9,10 +9,10 @@ what the app cannot show of them yet, paying attention to shapes, materials and 
 
 **Update, 2026-11-25.** Ravid asked to close the gaps in the app itself. Eight rounds were built
 (plan: [docs/superpowers/specs/2026-11-25-supplier-gaps-design.md](../superpowers/specs/2026-11-25-supplier-gaps-design.md)).
-The rows were re-seeded with the new fields, and the list went from 60 gaps to 31 (30 since
-2026-11-30, when San Tropez's striped shades became striped — a shade's own finish, the item editor
-round). "What the app gained" below says what each round built; the short version and the full list
-are what is still missing.
+The rows were re-seeded with the new fields, and the list went from 60 gaps to 31. "What the app
+gained" below says what each round built; the short version and the full list are what is still
+missing. (On 2026-11-30 the item editor round gave San Tropez's striped shades their stripes; the
+gap "דוגמת בד לגוון אחד" stays on the list as בקירוב — see item 2 below.)
 
 ---
 
@@ -89,10 +89,20 @@ After the eight rounds, the gaps left are ordered by how many rows they touch:
    and crystal-drop edges on a shade, printed and textured shade fabrics, blown and Tiffany glass,
    open structures that are no turned body (bundles of rods, spirals of slats), little shades on a
    chandelier's candles, irregular K9 crystal and rectangular bead curtains.
-2. **One shade differs from the others in more than colour**: a hurricane whose "ribbed" shade is
-   ribbed, a honey shade with lustre. A shade can carry its own colour, material and pieces — and,
-   since the item editor round's finishes, its own pattern, relief and lustre. San Tropez's striped
-   shades were re-seeded with theirs (2026-11-30); the hurricanes have not been yet.
+2. **One shade differs from the others in more than colour**: a chair whose striped shades are
+   striped, a hurricane whose "ribbed" shade is ribbed, a honey shade with lustre. A shade can carry
+   its own colour, material and pieces — and, since the item editor round's finishes, its own
+   pattern, relief and lustre. San Tropez's striped shades were re-seeded with theirs (2026-11-30),
+   and what is proven is the data the room is handed, asserted in Node (`check:kiss-stripes`): in
+   the striped shades the seat and the back are striped (the shade's band and a cream one, 41 / 16
+   mm, read off the photographs), and the bar chair's scalloped skirt is plain in the shade's colour
+   (the finish model's explicit "plain", as its photographs show). How it looks in the room beside
+   the photographs has not been seen — that waits for Plan 2's shade switcher in the catalog's 3D
+   pane. Two differences are known: the seat's side band reads as horizontal rings where the
+   photographs continue the stripes down it (the along/around reading is per primitive until Plan 2
+   defines directions in the item's frame), and the dining chair builds a skirt its striped
+   photographs lack (as before this round). So the gap stays, as בקירוב. The hurricanes have not
+   been re-seeded yet.
 3. **Not a turned body**: a rectangular tray on a foot (its relief and scalloped lip), a half-cylinder
    wall lamp, a rectangular box shade (a square one is built).
 4. **Light beyond a pendant**: bare bulbs on a bar, a ring or a beam; a festoon strung between two
@@ -407,6 +417,15 @@ npx tsx scripts/supplier-profiles.ts <key> <out.json>  # the traced silhouettes,
 Each heading reads `<gap> — <kind> (<how many products>)`. The kinds:
 - **חסר** — no field or picture says it.
 - **בקירוב** — drawn by the nearest thing the app has.
+
+## כיסאות
+
+### דוגמת בד לגוון אחד — בקירוב (2)
+
+דוגמת בד למושב ולגב בנויה (״כיסא″ → דוגמת הבד: פסים, רשת קש, שברון, בוקלה — סבב 5 של 2026-11-25), ומסבב עורך הפריטים (2026-11-30) גם גוון יכול לשאת דוגמה משלו. בגווני הפסים של סן טרופז המושב והגב בפסים, ובכיסא הבר החצאית חלקה — נבדק בנתונים שהחדר מקבל (check:kiss-stripes), לא מול התמונות בחדר עצמו; זה מחכה למחליף הגוונים של תוכנית 2. ידוע: בפס הצד של המושב הפסים נראים כטבעות אופקיות (לאורך/סביב נקרא לכל צורה בנפרד, עד שתוכנית 2 תגדיר כיוונים במסגרת הפריט), וכיסא האוכל בונה חצאית שאין בתמונות הפסים שלו.
+
+**מוצרים:** כיסא סן טרופז · כיסא בר סן טרופז
+
 
 ## זכוכית וכלים
 

@@ -54,10 +54,15 @@ function stSeat(colour: `#${string}`): Record<string, Finish> {
   return { seat: { pattern: { kind: "stripes", colours: [colour, ST_CREAM], widthsMm: ST_STRIPE_MM, direction: "around" } } };
 }
 /** A striped shade: its colour band read off its own photographs (the dining and the bar chair's,
- *  back and seat, averaged). */
+ *  back and seat, averaged). The BAR chair's scalloped skirt is plain in the shade's colour in every
+ *  striped photograph (seen 2026-11-30), so its shades stop the seat's stripes there with the finish
+ *  model's explicit "plain" (`skirt: "plain"`); the dining chair's striped photographs show no skirt
+ *  at all, so its skirt is left as it was. */
 const ST_BAND = { beige: "#ccbdaa", black: "#2a2927", yellow: "#e8b255", green: "#a2af74" } as const;
-function stStriped(key: keyof typeof ST_BAND, name: string, swatch: string, id: number): ShadeDef {
-  return { ...shade(`${key}-stripes`, name, swatch, id), finishes: stSeat(ST_BAND[key]) };
+function stStriped(key: keyof typeof ST_BAND, name: string, swatch: string, id: number, opts: { skirt?: "plain" } = {}): ShadeDef {
+  const finishes = stSeat(ST_BAND[key]);
+  if (opts.skirt === "plain") finishes.skirt = { pattern: { kind: "plain" } };
+  return { ...shade(`${key}-stripes`, name, swatch, id), finishes };
 }
 
 interface ChairSpec {
@@ -143,8 +148,8 @@ const BUILT: Record<string, { style?: string; chair?: Record<string, unknown>; c
   belmond: { style: "pad", chair: { seat: "round" }, closes: ["chair-round-seat"] },
   "belmond-boucle": { style: "pad", chair: { seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
   // Stripes are some of its SHADES — each striped shade carries its own pattern (stStriped).
-  "saint-tropez": { style: "pad", chair: { seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt", "chair-fabric-pattern"] },
-  "saint-tropez-bar": { style: "pad", chair: { seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height", "chair-fabric-pattern"] },
+  "saint-tropez": { style: "pad", chair: { seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
+  "saint-tropez-bar": { style: "pad", chair: { seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
   "chiavari-wood-cane": { chair: { pattern: "cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
   "chiavari-white-cane": { chair: { pattern: "cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
   "cross-light": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
@@ -619,10 +624,10 @@ const products: ProductDef[] = [
       shade("beige", "בז׳", C.beige, 1857),
       shade("black", "שחור", C.black, 1855),
       shade("green", "ירוק", C.stGreen, 1854),
-      stStriped("beige", "בז׳ פסים", C.beige, 1861),
-      stStriped("black", "שחור פסים", C.black, 1860),
-      stStriped("yellow", "צהוב פסים", C.stYellow, 1859),
-      stStriped("green", "ירוק פסים", C.stGreen, 1858),
+      stStriped("beige", "בז׳ פסים", C.beige, 1861, { skirt: "plain" }),
+      stStriped("black", "שחור פסים", C.black, 1860, { skirt: "plain" }),
+      stStriped("yellow", "צהוב פסים", C.stYellow, 1859, { skirt: "plain" }),
+      stStriped("green", "ירוק פסים", C.stGreen, 1858, { skirt: "plain" }),
     ],
     gaps: ["chair-bar-height", "chair-round-seat", "chair-skirt", "chair-fabric-pattern", "chair-two-tone"],
     ids: [1856, 1857, 1855, 1854, 1861, 1860, 1859, 1858],
