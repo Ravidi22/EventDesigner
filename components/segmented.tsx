@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { fieldLabelClassName } from "./control";
 
@@ -24,8 +25,9 @@ export function Segmented<T extends string>({
    *  group for a screen reader. */
   hideLabel?: boolean;
   value: T;
-  /** Value, label, and an optional icon drawn before the label. */
-  options: readonly (readonly [T, string] | readonly [T, string, LucideIcon])[];
+  /** Value, label, and an optional icon drawn before the label. A label is usually words; it may
+   *  carry a count that is still loading (/halls' "מהקטלוג", a skeleton bar in the number's place). */
+  options: readonly (readonly [T, ReactNode] | readonly [T, ReactNode, LucideIcon])[];
   onChange: (value: T) => void;
 }) {
   return (

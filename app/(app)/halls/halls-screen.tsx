@@ -1963,6 +1963,7 @@ export function HallsScreen() {
         {!readOnly && (
           <HallsRail
             tools={tools}
+            catalogReady={catalog.ready}
             structure={structure}
             armedId={armedTool?.id ?? null}
             drawingWalls={mode === "walls"}
