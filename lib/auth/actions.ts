@@ -36,7 +36,7 @@ import { hashInviteToken } from "./invite-token";
 import { ORG_HOME, isOrgKind, type AccountKind, type OrgKind } from "./kinds";
 import { hashPassword, passwordProblem } from "./password";
 import { safeNext } from "./next-path";
-import { codePath, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
+import { codePath, mayChangePassword, sessionIsFresh, signInOutcome, twoFactorError } from "./two-factor";
 import { homeOf } from "./home";
 import { currentSession, sessionStartedAt, type Session } from "./session";
 
@@ -505,6 +505,12 @@ export async function changePassword(input: {
   const problem = passwordProblem(newPassword);
   if (problem) return { error: problem, field: "password" };
   if (newPassword === currentPassword) return { error: "הסיסמה החדשה זהה לנוכחית", field: "password" };
+  // With two-step on, a recent sign-in too (PR #6 review): Better Auth answers this call with a NEW
+  // session, so an old cookie plus the password would come out of it fresh enough to turn two-step
+  // off and move the sign-in address — what sessionIsFresh guards those two against.
+  if (!mayChangePassword({ twoFactor: session.twoFactor, startedAt: await sessionStartedAt(), now: new Date() })) {
+    return { error: twoFactorError(403, "SESSION_NOT_FRESH").error };
+  }
 
   const result = await callAuth("/change-password", { currentPassword, newPassword, revokeOtherSessions: true });
   if (!result.ok) {

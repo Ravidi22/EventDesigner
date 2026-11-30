@@ -168,6 +168,8 @@ function SetupDialog({ onClose, onOn }: { onClose: () => void; onOn: () => void 
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<{ totpURI: string; key: string; backupCodes: string[] } | null>(null);
+  /** Two-step went on but the other devices were not signed out (confirmTwoStep's follow-up failed). */
+  const [othersLeft, setOthersLeft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useModal();
@@ -198,6 +200,7 @@ function SetupDialog({ onClose, onOn }: { onClose: () => void; onOn: () => void 
       const result = await confirmTwoStep({ code }).catch(() => ({ error: "הפעולה לא הצליחה. נסו שוב." }));
       setBusy(false);
       if ("error" in result) return setError(result.error);
+      setOthersLeft(!result.othersSignedOut);
       setStep(3);
       onOn();
       return;
@@ -283,6 +286,11 @@ function SetupDialog({ onClose, onOn }: { onClose: () => void; onOn: () => void 
           )}
           {step === 3 && setup && (
             <BackupCodes codes={setup.backupCodes} lede="אם הטלפון ילך לאיבוד, כל קוד כאן מכניס פעם אחת במקום הקוד מהאפליקציה. שמרו אותם במקום בטוח: הם לא יוצגו שוב." />
+          )}
+          {step === 3 && othersLeft && (
+            <p role="alert" className="rounded-md bg-alert-tint px-3.5 py-2.5 text-[13px] font-medium leading-normal text-alert-ink">
+              האימות הדו־שלבי פעיל, אבל המכשירים האחרים שבהם אתם מחוברים לא נותקו. כדי לנתק אותם, החליפו את הסיסמה.
+            </p>
           )}
         </div>
         <ModalFooter>
@@ -422,6 +430,7 @@ function OffDialog({
       <form onSubmit={submit} className="w-[min(92vw,27.5rem)] text-right" noValidate>
         <ModalHeader
           tile={<ShieldOff className="h-[18px] w-[18px]" strokeWidth={1.75} />}
+          tileClassName="bg-alert-tint text-alert-ink"
           titleId="two-step-off-title"
           title="לכבות את האימות הדו־שלבי?"
           facts={<span dir="ltr">{email}</span>}
@@ -449,7 +458,7 @@ function OffDialog({
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint disabled:opacity-50"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:opacity-50"
           >
             {busy ? "מכבים…" : "כיבוי"}
           </button>
@@ -465,11 +474,16 @@ function BackupCodes({ codes, lede }: { codes: string[]; lede: string }) {
   const download = () => {
     const text = ["Eve — קודי גיבוי לכניסה", "כל קוד עובד פעם אחת.", "", ...codes, ""].join("\n");
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    // In the document while it is clicked, and the URL kept a moment after: some browsers (older
+    // Safari, some Firefox setups) cancel a download whose link is detached or already revoked.
     const a = document.createElement("a");
     a.href = url;
     a.download = "eve-backup-codes.txt";
+    a.style.display = "none";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <>

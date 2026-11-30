@@ -16,9 +16,10 @@ import { db } from "@/lib/db";
 import { auditLog, authAccounts, authRateLimits, authSessions, authTwoFactors, authVerifications, organizations, users } from "@/lib/db/schema";
 import { GET as authRouteGet } from "@/app/api/auth/[...all]/route";
 import { AUTH_BASE_PATH, authOrigin, buildAuth } from "./auth";
-import { endOtherSessions, forgetTrustedDevices } from "./other-sessions";
+import { forgetTrustedDevices, settleTwoStepOn } from "./other-sessions";
 import { resetTwoFactor } from "./reset-two-factor";
 import { hashPassword } from "./password";
+import { sessionTokenOf } from "./two-factor";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -42,6 +43,10 @@ class Jar {
   }
   has(suffix: string) {
     return [...this.cookies.keys()].some((k) => k.endsWith(suffix));
+  }
+  /** The value of the cookie whose name ends so, as the browser holds it. */
+  value(suffix: string) {
+    return [...this.cookies].find(([k]) => k.endsWith(suffix))?.[1];
   }
   header() {
     return [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
@@ -118,21 +123,40 @@ async function main() {
     check((await flag()) === false, "2. …and two-step is not on yet");
 
     // 3. The first code typed back turns it on — and every OTHER device is signed out (B2), as
-    //    confirmTwoStep does it.
+    //    confirmTwoStep does it: settleTwoStepOn, keeping the session the code's own response set.
     step = 3;
     const elsewhere = new Jar();
     await post(a, elsewhere, "/sign-in/email", { email, password });
+    // A setup begun long ago and left at step 2: Better Auth UPDATEs that row on the next start, so
+    // its createdAt is the abandoned start's (PR #6 review) — "הופעל" must read the day it went on.
+    await database.update(authTwoFactors).set({ createdAt: new Date("2026-03-01T00:00:00Z") }).where(eq(authTwoFactors.userId, userId));
     const confirmed = await post(a, browser, "/two-factor/verify-totp", { code: await totpOf(uri) });
-    await endOtherSessions(database, userId);
+    // A sign-in that lands after the code and before the sign-out (the person's phone, or someone
+    // else): the NEWEST session, and not the caller's (PR #6 review). On an address of its own, so
+    // the router's per-address limits leave the steps below alone.
+    step = 30;
+    const racing = new Jar();
+    await post(a, racing, "/sign-in/email", { email, password });
+    await post(a, racing, "/two-factor/verify-totp", { code: await totpOf(uri) });
+    const racingToken = sessionTokenOf(racing.value("session_token"));
+    check(!!racingToken, "3. a sign-in lands between the code and the sign-out of other devices");
+    step = 3;
+    await settleTwoStepOn(database, userId, sessionTokenOf(browser.value("session_token")));
     const here = await post(a, browser, "/two-factor/generate-backup-codes", { password });
     const there = await post(a, elsewhere, "/two-factor/generate-backup-codes", { password });
     check(here.status === 200 && there.status === 401, `3. this device keeps its session, the other one is signed out (${here.status} / ${there.status})`);
+    const raced = racingToken ? await database.select({ id: authSessions.id }).from(authSessions).where(eq(authSessions.token, racingToken)) : [];
+    check(raced.length === 0, `3. …and so is the newer sign-in that raced it (${raced.length} left)`);
     // (Asking for new codes replaced the ten from step 2.)
     codes = (here.body.backupCodes as string[] | undefined) ?? [];
     const afterConfirm = await rows();
     check(confirmed.status === 200 && (await flag()) === true, `3. the first code turns two-step on (${confirmed.status})`);
     check(afterConfirm.length === 1 && afterConfirm[0].verified === true, "3. …one verified row");
     check(!!afterConfirm[0] && !afterConfirm[0].secret.includes(secretOf(uri)), "3. …and the secret is not stored in the clear");
+    check(
+      !!afterConfirm[0] && Date.now() - afterConfirm[0].createdAt.getTime() < 60_000,
+      `3. …dated the day it went on, not the abandoned start (${afterConfirm[0]?.createdAt.toISOString()})`,
+    );
 
     // 4. A fresh sign-in stops at the code step: a pending cookie, no session.
     step = 4;
@@ -175,8 +199,7 @@ async function main() {
     check(off.status === 200 && (await flag()) === false && (await rows()).length === 0, `8. disable turns it off and drops the row (${off.status})`);
     const again = String((await post(a, browser, "/two-factor/enable", { password })).body.totpURI ?? "");
     await post(a, browser, "/two-factor/verify-totp", { code: await totpOf(again) });
-    await endOtherSessions(database, userId);
-    await forgetTrustedDevices(database, userId);
+    await settleTwoStepOn(database, userId, sessionTokenOf(browser.value("session_token")));
     const retrusted = await post(a, second, "/sign-in/email", { email, password });
     check(retrusted.body.twoFactorRedirect === true, `8. a device trusted before off→on is asked for a code again (${retrusted.body.twoFactorRedirect === true ? "asked" : "let in"})`);
     await post(a, browser, "/two-factor/disable", { password });

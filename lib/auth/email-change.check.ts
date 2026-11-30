@@ -2,7 +2,7 @@
 import { signJWT } from "better-auth/crypto";
 import { AUDIT_GROUP } from "@/lib/audit/types";
 import { emailChangeOf, tokenPurpose } from "./email-change";
-import { changeLinkOutcome } from "./change-link";
+import { accountLanding, changeLinkOutcome, withoutLanding } from "./change-link";
 
 void (async () => {
   let failed = 0;
@@ -42,6 +42,19 @@ void (async () => {
   check("a used or foreign link is a failure", changeLinkOutcome("?email=changed&error=INVALID_USER") === "failed");
   check("no landing at all says nothing", changeLinkOutcome("") === null);
   check("an error without the landing says nothing", changeLinkOutcome("?error=TOKEN_EXPIRED") === null);
+
+  // ── a link into החשבון שלי is read ONCE (PR #6 review): the dashboard reminder's ?setup=two-step
+  //    and the change link's ?email=changed[&error=] are taken out of the URL after the read, or every
+  //    remount of the section re-opens the setup or says the address changed again ──
+  check("the reminder's landing", same(accountLanding("?setup=two-step"), { setup: true, email: null }));
+  check("a change link's landing", same(accountLanding("?email=changed"), { setup: false, email: "changed" }));
+  check("a failed change link's landing", same(accountLanding("?email=changed&error=TOKEN_EXPIRED"), { setup: false, email: "failed" }));
+  check("no landing", accountLanding("") === null && accountLanding("?google=connected") === null);
+  check("the reminder's parameter goes", withoutLanding("?setup=two-step") === "");
+  check("a change link's parameters go, error with them", withoutLanding("?email=changed&error=TOKEN_EXPIRED") === "");
+  check("anything else stays", withoutLanding("?setup=two-step&google=connected") === "?google=connected");
+  check("an error that is not the change link's stays", withoutLanding("?error=x") === "?error=x");
+  check("an empty query stays empty", withoutLanding("") === "");
 
   // ── the audit vocabulary ──
   check("email_changed is an account action", AUDIT_GROUP["security.email_changed"] === "account");

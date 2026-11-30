@@ -20,6 +20,30 @@ export function sessionIsFresh(createdAt: Date | string | null | undefined, now:
   return Number.isFinite(started) && now.getTime() - started < FRESH_HOURS * 60 * 60 * 1000;
 }
 
+/** A password change while two-step is on needs a fresh sign-in too: Better Auth's /change-password
+ *  with revokeOtherSessions mints a NEW session, so an old cookie plus the password would come out of
+ *  it fresh enough to turn two-step off and move the sign-in address (PR #6 review). With two-step
+ *  off the password alone signs in fresh, so the rule would cost a sign-in and protect nothing. */
+export function mayChangePassword(input: { twoFactor: boolean; startedAt: Date | string | null | undefined; now: Date }): boolean {
+  return !input.twoFactor || sessionIsFresh(input.startedAt, input.now);
+}
+
+/** The session token inside a signed session cookie's value. better-call signs a cookie as
+ *  encodeURIComponent(`${token}.${hmac}`), the hmac in base64 (no dots), so the token is everything
+ *  before the last dot. Takes the value raw (as a Set-Cookie header carries it) or decoded (as
+ *  parseSetCookieHeader hands it back). */
+export function sessionTokenOf(signed: string | null | undefined): string | null {
+  if (!signed) return null;
+  let value = signed;
+  try {
+    value = decodeURIComponent(signed);
+  } catch {
+    // Not encoded after all: read it as it is.
+  }
+  const dot = value.lastIndexOf(".");
+  return dot > 0 ? value.slice(0, dot) : null;
+}
+
 /** What the person typed into the ONE code field (B4): six digits is the app's code, a ten-character
  *  code (with or without the dash it is printed with) is a backup code, anything else is nothing.
  *  Spaces are forgiven anywhere; CASE IS NOT — Better Auth compares backup codes exactly. */

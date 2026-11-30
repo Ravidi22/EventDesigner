@@ -11,7 +11,7 @@ import { StatusChip } from "@/components/status-chip";
 import { DeleteAccountDialog } from "@/components/delete-account-dialog";
 import { useMounted } from "@/lib/use-mounted";
 import { ChangeEmailFields } from "./change-email-fields";
-import { changeLinkOutcome } from "@/lib/auth/change-link";
+import { accountLanding, withoutLanding, type AccountLanding } from "@/lib/auth/change-link";
 import { TwoStepSection, type TwoStepFacts } from "./two-step-section";
 import { Avatar, Note, Panel, SavedFlag } from "./ui";
 
@@ -65,9 +65,25 @@ export function AccountSection({
   );
 
   // Where a link landed them: the change-of-address link (?email=changed) or the dashboard's
-  // reminder (?setup=two-step). Read after mount, like the settings screen's hash.
+  // reminder (?setup=two-step). Read after mount, like the settings screen's hash, latched into
+  // state, and then taken out of the URL — once, so remounting this section (another section and
+  // back), a refresh or going back does not open the setup or announce the change again (as the
+  // calendar section does with ?google=).
   const mounted = useMounted();
-  const query = mounted ? new URLSearchParams(window.location.search) : null;
+  const fromUrl = mounted ? accountLanding(window.location.search) : null;
+  const [latched, setLatched] = useState<AccountLanding | null>(null);
+  if (fromUrl && !latched) setLatched(fromUrl);
+  const landing = latched ?? fromUrl;
+  useEffect(() => {
+    if (!latched) return;
+    const rest = withoutLanding(window.location.search);
+    if (rest === window.location.search) return;
+    try {
+      window.history.replaceState(null, "", `${window.location.pathname}${rest}${window.location.hash}`);
+    } catch {
+      // non-fatal: the parameters stay, as before
+    }
+  }, [latched]);
 
   if (!me) return null;
 
@@ -120,7 +136,7 @@ export function AccountSection({
               readOnly
               className="text-end"
             />
-            {emailEnabled && needsPassword && <ChangeEmailFields email={me.email} landed={mounted ? changeLinkOutcome(window.location.search) : null} />}
+            {emailEnabled && needsPassword && <ChangeEmailFields email={me.email} landed={landing?.email ?? null} />}
           </div>
         </div>
 
@@ -133,7 +149,7 @@ export function AccountSection({
           email={me.email}
           hasPassword={needsPassword}
           googleSignIn={googleSignIn}
-          startSetup={query?.get("setup") === "two-step"}
+          startSetup={landing?.setup === true}
         />
 
         {me.role === "owner" ? null : <DeleteEntry email={me.email} studioName={studioName} needsPassword={needsPassword} />}

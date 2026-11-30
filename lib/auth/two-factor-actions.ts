@@ -16,10 +16,10 @@ import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { callAuth } from "./auth-call";
 import { hasPasswordLogin } from "./logins";
 import { homeOf } from "./home";
-import { endOtherSessions, forgetTrustedDevices } from "./other-sessions";
+import { forgetTrustedDevices, settleTwoStepOn } from "./other-sessions";
 import { safeNext } from "./next-path";
 import { currentSession, sessionStartedAt, type Session } from "./session";
-import { codePath, readCode, sessionIsFresh, setupKey, twoFactorError } from "./two-factor";
+import { codePath, readCode, sessionIsFresh, sessionTokenOf, setupKey, twoFactorError } from "./two-factor";
 
 const SIGN_IN_AGAIN = "יש להתחבר מחדש";
 const NOT_HERE = "אימות דו־שלבי אינו זמין לחשבון הזה.";
@@ -37,8 +37,9 @@ async function studioPerson(): Promise<{ session: Session } | { error: string }>
 }
 
 /**
- * What the settings line says while two-step is on: since when (the setup's own row — begun and
- * confirmed in one sitting, as the dialog runs it) and how many backup codes are left of the ten.
+ * What the settings line says while two-step is on: since when (the setup row's createdAt, which
+ * confirmTwoStep stamps when the first code turns it on — ./other-sessions.ts settleTwoStepOn) and
+ * how many backup codes are left of the ten.
  * The codes are stored encrypted; they are counted here and never sent.
  */
 export async function twoStepFacts(): Promise<{ since: string | null; codesLeft: number | null }> {
@@ -84,8 +85,13 @@ export async function startTwoStep(input: {
  * Setup, step 2: the first code from the app. This is what turns two-step on — and, like a new
  * password, it signs out every OTHER device (B2): a person turns this on when they fear someone else
  * is in (./other-sessions.ts).
+ *
+ * Once the code is accepted two-step IS on, and the ten codes the dialog holds from step 1 are the
+ * only way back in without the phone — so nothing after that point may answer an error (a retry
+ * would only hear "already on" and the codes would never be shown; PR #6 review). The work after it
+ * is one transaction; if it fails it is logged and `othersSignedOut: false` lets the dialog say so.
  */
-export async function confirmTwoStep(input: { code: string }): Promise<{ ok: true } | { error: string }> {
+export async function confirmTwoStep(input: { code: string }): Promise<{ ok: true; othersSignedOut: boolean } | { error: string }> {
   const who = await studioPerson();
   if ("error" in who) return who;
   const { session } = who;
@@ -96,19 +102,28 @@ export async function confirmTwoStep(input: { code: string }): Promise<{ ok: tru
   const result = await callAuth("/two-factor/verify-totp", { code: typed.code });
   if (!result.ok) return { error: twoFactorError(result.status, result.code).error };
 
-  await endOtherSessions(db(), session.userId);
-  await forgetTrustedDevices(db(), session.userId);
-  // A studio person who has not named the business yet has no log to write to.
-  if (session.organizationId) {
-    await recordAudit(db(), {
-      organizationId: session.organizationId,
-      actorUserId: session.userId,
-      action: "security.2fa_on",
-      summary: "הפעלת אימות דו־שלבי",
-      people: await peopleOf(db(), [session.userId]),
+  // The session Better Auth just made for this browser, out of the cookie its response set — the one
+  // B2 keeps (never "the newest": a sign-in landing meanwhile would be kept in its place).
+  const keep = sessionTokenOf(Object.entries(result.cookies).find(([name]) => name.endsWith("session_token"))?.[1]);
+  try {
+    await db().transaction(async (tx) => {
+      await settleTwoStepOn(tx, session.userId, keep);
+      // A studio person who has not named the business yet has no log to write to.
+      if (session.organizationId) {
+        await recordAudit(tx, {
+          organizationId: session.organizationId,
+          actorUserId: session.userId,
+          action: "security.2fa_on",
+          summary: "הפעלת אימות דו־שלבי",
+          people: await peopleOf(tx, [session.userId]),
+        });
+      }
     });
+  } catch (e) {
+    console.error("two-step: on, but the sign-out of other devices did not run", e);
+    return { ok: true, othersSignedOut: false };
   }
-  return { ok: true };
+  return { ok: true, othersSignedOut: true };
 }
 
 /** Turn it off. The password again, and a session younger than a day (FRESH_HOURS — our check). */

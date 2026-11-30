@@ -1,6 +1,6 @@
 // npm run check:two-factor — the self-check of ./two-factor.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { AUDIT_GROUP } from "@/lib/audit/types";
-import { codePath, readCode, sessionIsFresh, setupKey, signInOutcome, twoFactorError } from "./two-factor";
+import { codePath, mayChangePassword, readCode, sessionIsFresh, sessionTokenOf, setupKey, signInOutcome, twoFactorError } from "./two-factor";
 
 let failed = 0;
 const check = (label: string, ok: boolean, detail = "") => {
@@ -63,6 +63,29 @@ check("a day old is not", !sessionIsFresh(new Date("2026-11-28T12:00:00Z"), now)
 check("a month-old remembered session is not", !sessionIsFresh(new Date("2026-10-30T12:00:00Z"), now));
 check("an ISO string reads the same", sessionIsFresh("2026-11-29T08:00:00Z", now));
 check("no date is not fresh", !sessionIsFresh(null, now));
+
+// ── a password change while two-step is on (PR #6 review, must-fix 1): Better Auth's /change-password
+//    with revokeOtherSessions mints a NEW session, so an old cookie plus the password would come out
+//    of it fresh enough to turn two-step off and move the address. With two-step off the password
+//    alone signs in fresh, so asking there would cost a sign-in and protect nothing. ──
+const stale = new Date("2026-10-30T12:00:00Z");
+const morning = new Date("2026-11-29T08:00:00Z");
+check("two-step on, a month-old session: no password change", !mayChangePassword({ twoFactor: true, startedAt: stale, now }));
+check("two-step on, a session from this morning: allowed", mayChangePassword({ twoFactor: true, startedAt: morning, now }));
+check("two-step off, a month-old session: allowed", mayChangePassword({ twoFactor: false, startedAt: stale, now }));
+check("two-step on, no session date: refused", !mayChangePassword({ twoFactor: true, startedAt: null, now }));
+
+// ── the session a response set, out of its signed cookie (PR #6 review, nit: B2 keeps the CALLER'S
+//    session, not whichever is newest). better-call signs a cookie as encodeURIComponent(`${token}.${hmac}`),
+//    the hmac in base64 (no dots); parseSetCookieHeader hands it back decoded. ──
+check("a decoded signed value", sessionTokenOf("Kx9tQ2bLmN4pR7sV1wY3zA5cE8fH0jJ6.AbC+/dEf=") === "Kx9tQ2bLmN4pR7sV1wY3zA5cE8fH0jJ6");
+check(
+  "the same value as the Set-Cookie header carries it",
+  sessionTokenOf("Kx9tQ2bLmN4pR7sV1wY3zA5cE8fH0jJ6.AbC%2B%2FdEf%3D") === "Kx9tQ2bLmN4pR7sV1wY3zA5cE8fH0jJ6",
+);
+check("an unsigned value is nothing", sessionTokenOf("Kx9tQ2bLmN4pR7sV1wY3zA5cE8fH0jJ6") === null);
+check("an empty value is nothing", sessionTokenOf("") === null && sessionTokenOf(undefined) === null);
+check("a value that is all signature is nothing", sessionTokenOf(".AbC") === null);
 
 // ── the audit vocabulary ──
 check("2fa_on is an account action", AUDIT_GROUP["security.2fa_on"] === "account");
