@@ -65,9 +65,11 @@ export function isGlassy(product: Product | undefined): boolean {
 
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
  *  table); a ceiling row hangs at its row's hang height under open sky; anything else — a table
- *  item too, whose own shape is what is being judged — stands on the floor at the origin. */
-export function itemDocument(product: Product): DesignDocumentContent {
+ *  item too, whose own shape is what is being judged — stands on the floor at the origin. Drawn in
+ *  the shade `variantId` — absent = the one a drop would take (defaultVariantId), the pane's. */
+export function itemDocument(product: Product, variantId?: string): DesignDocumentContent {
   const doc = emptyDocument();
+  const shade = variantId ?? defaultVariantId(product);
   if (product.category === "tables") {
     const d = product.dimensions;
     const seats = Number(product.categoryFields?.seats);
@@ -77,7 +79,7 @@ export function itemDocument(product: Product): DesignDocumentContent {
       number: 1,
       position: { x: 0, y: 0 },
       rotation: 0,
-      variantId: defaultVariantId(product),
+      variantId: shade,
       ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm ?? 0, depthMm: d.depthMm ?? 0 }),
       ...(seats > 0 ? { seats } : {}),
     };
@@ -86,7 +88,7 @@ export function itemDocument(product: Product): DesignDocumentContent {
   }
   const p: Placement = {
     id: ITEM_ID,
-    variantId: defaultVariantId(product),
+    variantId: shade,
     layer: product.layer === "ceiling" ? "ceiling" : "floor",
     quantity: 1,
     position: { x: 0, y: 0 },
@@ -142,10 +144,11 @@ function keepingPieces(scene: Scene): Scene {
   return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.parts.some((p) => p.piece !== undefined) ? { ...n, keepPieces: true } : n)) };
 }
 
-/** The room and the place to look at it from, for `product` as it stands. */
-export function itemScene(draft: Product): { scene: Scene; focus: Viewpoint | null } {
+/** The room and the place to look at it from, for `product` as it stands — in the shade `variantId`
+ *  (absent = the pane's own, itemDocument). */
+export function itemScene(draft: Product, variantId?: string): { scene: Scene; focus: Viewpoint | null } {
   const product = draft.id ? draft : { ...draft, id: DRAFT_ITEM_ID };
-  const doc = itemDocument(product);
+  const doc = itemDocument(product, variantId);
   const plan = itemPlan(product);
   return withResolved([product], () => {
     const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
