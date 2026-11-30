@@ -2097,7 +2097,8 @@ export interface VesselLook {
    *  off the outside's own finish: a gilded outside on plain glass is plain glass inside. The outside
    *  itself (the same object) wherever the two resolve alike, as on every row that finishes no slot. */
   inside: MaterialRef;
-  /** A jar's handles (handles → the item — their parent is the root, not the body). */
+  /** A jar's handles (handles → body → the item — lib/catalog/part-registry.ts): the body's finish
+   *  reaches them, an outside's stays on its wall. */
   handles: MaterialRef;
 }
 
@@ -2133,7 +2134,7 @@ export function vesselLookOf(tone: string, material: Material | undefined, finis
   const alike = (ref: MaterialRef, ...like: MaterialRef[]): MaterialRef => like.find((l) => refKey(l) === refKey(ref)) ?? ref;
   const item = surface(part(ROOT));
   const outside = alike(surface(part("body.outside")), item);
-  return { item, outside, inside: alike(surface(part("body.inside")), outside, item), handles: alike(surface(part("handles")), item) };
+  return { item, outside, inside: alike(surface(part("body.inside")), outside, item), handles: alike(surface(part("handles")), outside, item) };
 }
 
 /** A vessel: its form's profile (vesselForm) lathed on its width — an oval one stretched to its

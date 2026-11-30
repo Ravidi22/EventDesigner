@@ -874,10 +874,12 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const newTrim = trimTori(lampRowOf({ finishes: { trim: { colour: "#b0b0b0" } } }));
   assert(newTrim.length >= goldBands && newTrim.every((q) => is(q, "#b0b0b0", "metal")), "…a trim finish written as one recolours the band, and the trim with it");
 
-  // Every part is read up the tree (DECIDE 24): a jar's handles are the whole vessel's (their parent is
-  // the root), not the outside's.
+  // Every part is read up the tree (DECIDE 24): a jar's handles are its BODY's (their parent is `body`,
+  // lib/catalog/part-registry.ts) — the body's finish reaches them, the outside's never does.
   const gildedJar = partsOfRow(urnRow({ "body.outside": { colour: "#c9a24a", material: "metal" } }));
-  assert(is(lathes(tagged(gildedJar, "body.outside"))[0], "#c9a24a", "metal") && tagged(gildedJar, "handles").every((q) => JSON.stringify(q.material) === jar), '{ "body.outside": gold }: a gilded jar on its own handles — the outside\'s finish never reaches them');
+  assert(is(lathes(tagged(gildedJar, "body.outside"))[0], "#c9a24a", "metal") && tagged(gildedJar, "handles").length > 20 && tagged(gildedJar, "handles").every((q) => JSON.stringify(q.material) === jar), '{ "body.outside": gold }: a gilded jar on its own handles — the outside\'s finish never reaches them');
+  const redJar = partsOfRow(urnRow({ body: { colour: "#aa2222" } }));
+  assert(tagged(redJar, "handles").length > 20 && tagged(redJar, "handles").every((q) => is(q, "#aa2222", "gloss")) && lathes(redJar).every((q) => is(q, "#aa2222", "gloss")), "{ body: red }: a red jar on red handles — the body's finish reaches them through the tree");
 }
 
 // Item editor plan 1, task 10, fix round 1 — a FOOTED vessel's foot (a shape of its own, the element

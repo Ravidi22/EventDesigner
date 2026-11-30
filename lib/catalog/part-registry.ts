@@ -68,7 +68,8 @@ const CANDLESTICK: PartDef[] = [
 const VASE: PartDef[] = [
   { key: "body", label: "גוף", slots: slots("body", ["outside", "חוץ"], ["inside", "פנים"]) },
   { key: "rim", label: "שפה" },
-  { key: "handles", label: "ידיות" },
+  // A jar's handles are its body's: the body's finish reaches them, an outside's stays on its wall.
+  { key: "handles", label: "ידיות", parent: "body" },
 ];
 
 /** A chandelier's parts depend on its style (DECIDE 27): only the tiered styles have a list of tiers;

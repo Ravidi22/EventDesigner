@@ -24,6 +24,7 @@ assert(parentOf("chandelier", "globes") === "shade" && parentOf("chandelier", "a
 assert(parentOf("chandelier", "arms") === "frame" && parentOf("candlestick", "arms") === "frame", "arms inherit the frame");
 assert(partsOf("candlestick").map((p) => p.key).join() === "frame,arms,candles,guards,drops,shades", "a candlestick's parts");
 assert(partsOf("vase").map((p) => p.key).join() === "body,rim,handles" && parentOf("vase", "body.inside") === "body", "a vessel's parts, its body inside and out");
+assert(parentOf("vase", "handles") === "body" && parentOf("vase", "body") === "item" && parentOf("vase", "rim") === "item", "a jar's handles are its body's; the body and the rim the item's");
 assert(partsOf("sofa").length === 0 && parentOf("sofa", "item") === undefined, "an unconverted kind has only its root");
 assert(partsOf(undefined).length === 0 && parentOf("chair", ROOT) === undefined, "no kind, no parts; the root has no parent");
 assert(partsOf("chair").every((p) => p.label.length > 0) && partsOf("chandelier", "pendants").every((p) => p.label.length > 0), "every part has its label");
