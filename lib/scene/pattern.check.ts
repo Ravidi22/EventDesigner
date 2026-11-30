@@ -1,7 +1,7 @@
 // npm run check:scene-pattern — the self-check of ./pattern.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
-import { darkerOf, fitAround, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
-import type { MaterialRef } from "./types";
+import { darkerOf, fitAround, fittedPart, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
+import { type MaterialRef, type Part, vec3 } from "./types";
 
 let failed = 0;
 const assert = (ok: unknown, msg: string) => {
@@ -76,6 +76,18 @@ assert(gores.pattern?.kind === "stripes" && gores.pattern.widthsMm[0] === 30, "�
 const plainRef: MaterialRef = { colour: "#ffffff", kind: "fabric" };
 const woven: MaterialRef = { colour: "#c9a66b", kind: "fabric", pattern: { kind: "basket" } };
 assert(fittedRound(plainRef, drum) === plainRef && fittedRound(woven, drum) === woven, "no pattern, or one that is not fitted: the same ref back");
+
+// — fittedPart: the ONE "fit a turned part's pattern round it" (a lamp's shade, a candlestick's body, a
+//   chandelier's column, a vessel's body all go through it) —
+const turnedPart: Part = { shape: "lathe", profile: drum, at: vec3(0, 0, 0), material: gores, piece: "body.outside" };
+const fittedP = fittedPart(turnedPart);
+assert(fittedP !== turnedPart && fittedP.shape === "lathe" && JSON.stringify(fittedP.material) === JSON.stringify(onDrum) && fittedP.piece === "body.outside", "a turned part wears its pattern fitted round its widest circle, its piece kept");
+assert(turnedPart.material === gores, "…the part handed in untouched");
+const flat: Part = { shape: "box", w: 100, d: 100, h: 100, at: vec3(0, 0, 0), material: gores };
+const bare: Part = { shape: "lathe", profile: drum, at: vec3(0, 0, 0) };
+const plainTurned: Part = { ...bare, material: plainRef };
+const wovenTurned: Part = { ...bare, material: woven };
+assert(fittedPart(flat) === flat && fittedPart(bare) === bare && fittedPart(plainTurned) === plainTurned && fittedPart(wovenTurned) === wovenTurned, "a flat part, a part with no surface of its own, no pattern or one never fitted: the same part back");
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");
 process.exit(failed ? 1 : 0);

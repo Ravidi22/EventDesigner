@@ -42,7 +42,6 @@ import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
 import { SceneCollector } from "./collect";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
-import { piecesOf } from "@/lib/catalog/pieces";
 import { finishesFor } from "@/lib/catalog/finish";
 import { chairDesignOf } from "@/lib/catalog/chair";
 import { glassSpecOf } from "@/lib/catalog/glass";
@@ -446,8 +445,6 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
     count: product && kind ? symbolCount(product, kind) : 1,
     author,
   };
-  const pieces = piecesOf(product?.appearance, resolved?.variant?.id ?? product?.id);
-  if (pieces) ctx.pieces = pieces;
   const chair = chairDesignOf(product?.appearance);
   if (chair) ctx.chair = chair;
   const glass = glassSpecOf(product?.appearance);
@@ -458,8 +455,8 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
   if (chairStyle) ctx.chairStyle = chairStyle;
   const drawStyle = drawStyleOf(product);
   if (drawStyle) ctx.drawStyle = drawStyle;
-  // Every part's finish, the shade's over the row's, up the part tree (lib/catalog/finish.ts) — beside
-  // `pieces`, which the lamps and chandeliers still read.
+  // Every part's finish, the shade's over the row's, up the part tree (lib/catalog/finish.ts) — the old
+  // `pieces` read as finishes there.
   const finishes = finishesFor(product?.appearance, kind ?? undefined, resolved?.variant?.id ?? product?.id, drawStyle);
   if (Object.keys(finishes).length) ctx.finishes = finishes;
   const chandelier = chandelierDrawOf(product?.appearance, product?.variants);

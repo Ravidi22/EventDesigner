@@ -4,7 +4,6 @@
 import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import type { PieceLooks } from "@/lib/catalog/pieces";
 import { finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
@@ -51,15 +50,11 @@ export interface ItemContext {
   candles?: CandleSpec;
   /** A fire trough's stones, body and guard (lib/catalog/fire.ts). Absent = its defaults. */
   fire?: FireSpec;
-  /** The picture's PIECES in their own colour and material — the shade's over the row's
-   *  (lib/catalog/pieces.ts piecesOf). Read by a chandelier's frame, arms, crystal and arm shades and
-   *  by the candlesticks until they move over to `finishes`. Absent = every piece as the recipe always
-   *  built it. */
-  pieces?: PieceLooks;
   /** Every part's FINISH — colour, material, shine, pattern, relief — resolved up the part tree, the
-   *  shade's over the row's (lib/catalog/finish.ts finishesFor). Read through `partFinishesOf` (below,
-   *  with what each part says itself) by the chairs, the lamps, a pendant's shade and a drum. Absent =
-   *  nothing set anywhere. */
+   *  shade's over the row's (lib/catalog/finish.ts finishesFor; the old `pieces` are read there as
+   *  finishes). Read through `ctxFinishes` (below, with what each part says itself) by every converted
+   *  picture — the chairs, the lamps, the chandeliers and the candlesticks, the vessels — and by a
+   *  turned glass's relief (./items.ts withGlass). Absent = nothing set anywhere. */
   finishes?: Record<PartKey, Finish>;
   /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack, bare bulb (lib/catalog/lamp.ts). */
   lamp?: LampSpec;
@@ -178,6 +173,13 @@ export function surfaceIn(ref: MaterialRef, f: Finish): MaterialRef {
   if (!saysSurface(f)) return ref;
   const base = f.material ? materialRefOf(f.material, f.colour) : f.colour ? { ...ref, colour: f.colour } : ref;
   return dressedIn(base, f);
+}
+
+/** A small shade over a candle — a candlestick's shades, a chandelier's arm shades (a cone) — in what
+ *  it says itself (`f`): a material builds it in that stuff, seen from both sides; with none it is a
+ *  lit cloth in its colour, else cream (a pattern waits for a lit texture, as a drum's does). */
+export function candleShadeIn(f: Finish): MaterialRef {
+  return f.material ? dressedIn({ ...materialRefOf(f.material, f.colour), twoSided: true }, f) : { colour: f.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
 }
 
 /** The ADR-5 fallback: the item's PARTS, each stood up at its own z and height in its own surface

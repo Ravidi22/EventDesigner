@@ -3,7 +3,6 @@ import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierOf, chandelierTiers, profileAt } from "@/lib/catalog/chandelier";
 import { darkerShade } from "@/lib/catalog/border";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
-import { piecesOf } from "@/lib/catalog/pieces";
 import { finishesFor, type Pattern } from "@/lib/catalog/finish";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext } from "./item-context";
@@ -37,14 +36,13 @@ const ctxOf = (diameterMm: number, heightMm: number, extra: Partial<ItemContext>
   ...extra,
 });
 /** A context as lib/scene/tables.ts builds one for a chandelier ROW: the appearance on its product, and
- *  its pieces and finishes resolved off it — the recipes read the row's own levels off the product. */
+ *  its finishes resolved off it — the recipes read the row's own levels off the product. */
 const rowCtxOf = (diameterMm: number, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext => {
   const a = appearance as unknown as MapAppearance;
   const style = (extra.drawStyle ?? a.symbolStyle) as string | undefined;
   const product: Product = { id: "row", name: "נברשת", category: "chandeliers", layer: "ceiling", dimensions: { widthMm: diameterMm, depthMm: diameterMm, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
-  const pieces = piecesOf(a, product.id);
   const finishes = finishesFor(a, "chandelier", product.id, style);
-  return ctxOf(diameterMm, heightMm, { product, ...(pieces ? { pieces } : {}), ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
+  return ctxOf(diameterMm, heightMm, { product, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
 };
 const top = (p: Part) => partSpan(p)[1];
 const cylinders = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder");
@@ -535,5 +533,16 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const rep = col.material?.pattern?.kind === "stripes" ? col.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
   const turns = (2 * Math.PI * Math.max(...col.profile.map((q) => q.r))) / rep;
   assert(col.material?.kind === "metal" && Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 60, `a striped frame: the column wears its stripes a whole number of times round (${turns.toFixed(4)})`);
+  // Item editor plan 1, task 10 — a tier's ring given a material alone keeps the colour it inherits
+  // (its tier's, else the frame's): a black chandelier's wooden ring is black wood, not wood's own tone.
+  const woodRing = ch({ finishes: { item: { colour: "#111111" }, "tier:1": { material: "wood" } } }, { drawStyle: "crystal" });
+  assert(tagged(woodRing, "tier:1").length > 0 && tagged(woodRing, "tier:1").every((p) => p.material?.colour === "#111111" && p.material.texture === "wood") && tagged(woodRing, "tier:0").every((p) => is(p, "#111111", "metal")), '{ item: black, "tier:1": wood }: the upper ring black wood, the lower the black frame');
+  const LW = chandelierLookOf(GOLD, undefined, chandelierFinishesOf({ finishes: { "tier:1": { material: "wood" } } } as unknown as MapAppearance, "row", undefined, "crystal"), "crystal");
+  assert(LW.ring(1, LW.frame).colour === GOLD && LW.ring(1, LW.frame).texture === "wood", "…with nothing above it saying a colour, the ring's base's (the gold frame) in wood");
+  // A stone whose own level says nothing keeps what it was built in — never the constant crystal.
+  const BUILT = { colour: "#88aacc", kind: "glass" as const, opacity: 0.5 };
+  assert(L0.stone("crystal", BUILT) === BUILT && L0.stone("tier:1.stones", BUILT) === BUILT && L0.stone("crystal") === CRYSTAL, "a stone with nothing said: the surface it was built in, the same object");
+  const LA = chandelierLookOf(GOLD, undefined, chandelierFinishesOf({ finishes: { crystal: { colour: "#d9a441" } } } as unknown as MapAppearance, "row"));
+  assert(LA.stone("crystal", BUILT).colour === "#d9a441" && LA.stone("crystal", BUILT).kind === "glass" && LA.stone("crystal").kind === "crystal", "…a colour said: what it was built in, in that colour");
 }
 console.log("scene overhead ok");

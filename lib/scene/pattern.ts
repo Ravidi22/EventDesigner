@@ -13,7 +13,7 @@
 // when the row named none. They are resolved HERE, against the surface's base colour, so a texture
 // never receives a word (controller ruling R13).
 import { PATTERN_DARKER, PATTERN_TONE, type PatternColour } from "@/lib/catalog/finish";
-import type { MaterialRef, ScenePattern } from "./types";
+import type { MaterialRef, Part, ScenePattern } from "./types";
 
 /** A pattern as a reader takes it: any of the scene's patterns, its lists read-only (so a constant
  *  written `as const` is one too). */
@@ -143,4 +143,16 @@ export function fittedRound(ref: MaterialRef, profile: readonly { r: number }[])
   if (!p) return ref;
   const fit = fitAround(p, 2 * Math.PI * Math.max(0, ...profile.map((q) => q.r)));
   return fit === p ? ref : { ...ref, pattern: fit };
+}
+
+/**
+ * A part with its pattern fitted round it when it is TURNED (a lathe in a surface of its own —
+ * fittedRound): the one fitting a lamp's shade, a candlestick's body, a chandelier's column and a
+ * vessel's walls all go through. Anything else — a flat part, a part drawn in its body's surface, a
+ * surface with nothing to fit — is the same part back; a copy otherwise, the part handed in untouched.
+ */
+export function fittedPart<P extends Part>(part: P): P {
+  if (part.shape !== "lathe" || !part.material?.pattern) return part;
+  const material = fittedRound(part.material, part.profile);
+  return material === part.material ? part : { ...part, material };
 }

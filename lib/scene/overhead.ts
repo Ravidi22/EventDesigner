@@ -30,8 +30,8 @@ import { revolveProfileMm } from "@/lib/element/revolve";
 import { darkerShade } from "@/lib/catalog/border";
 import { packCircles } from "@/components/item-symbol";
 import type { InstanceRequest, ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
-import { fittedRound } from "./pattern";
+import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
+import { fittedPart, fittedRound } from "./pattern";
 import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
@@ -340,12 +340,13 @@ function chandelierBody(ctx: ItemContext): ItemBuild {
   tagRest(picture.parts, "frame");
   const b = armShadesOn(picture, ctx, look);
   // Every stone of the picture in its own finish — its tier's stones', else the crystal's (amber
-  // crystal, smoked glass, wooden beads) — and a turned part's pattern fitted round it (a pendant's
-  // globes are fitted where they are built).
+  // crystal, smoked glass, wooden beads), else what the picture built it in — and a turned part's
+  // pattern fitted round it (lib/scene/pattern.ts fittedPart; a pendant's globes are fitted where they
+  // are built).
   const parts = b.parts.map((p) => {
-    const m = p.material && isStone(p.piece) ? look.stone(p.piece!) : p.material;
-    const fitted = m && p.shape === "lathe" && p.piece !== "globes" ? fittedRound(m, p.profile) : m;
-    return fitted === p.material ? p : { ...p, material: fitted };
+    const m = p.material && isStone(p.piece) ? look.stone(p.piece!, p.material) : p.material;
+    const q = m === p.material ? p : { ...p, material: m };
+    return p.piece === "globes" ? q : fittedPart(q);
   });
   return { ...b, parts };
 }
@@ -378,10 +379,12 @@ export interface ChandelierLook {
   candles: MaterialRef;
   /** The small shade on every candle (ChandelierSpec.armShades): a cone, or a tube of glass. */
   armShade: (kind: true | "tube") => MaterialRef;
-  /** A stone — the crystal's own, or tier k's (`tier:<k>.stones`) — in its own finish, else the
-   *  crystal's, else cut crystal. */
-  stone: (piece: PartKey) => MaterialRef;
-  /** Tier k's ring, over `base` (the frame; a drum's rim) — in its own finish, else the tiers'. */
+  /** A stone — the crystal's own, or tier k's (`tier:<k>.stones`) — built in `built` (cut crystal,
+   *  unless the picture built it in something else): in its own finish, else the crystal's, else
+   *  `built` itself. */
+  stone: (piece: PartKey, built?: MaterialRef) => MaterialRef;
+  /** Tier k's ring, over `base` (the frame; a drum's rim) — in its own finish, else the tiers'; a
+   *  material alone in the colour the ring inherits. */
   ring: (k: number, base: MaterialRef) => MaterialRef;
 }
 
@@ -398,11 +401,14 @@ export interface ChandelierLook {
  * Today's rules, kept:
  *  - the arms are the frame (the same object) until they say something themselves; then the frame's
  *    rule in their own colour and stuff, else the frame's (Maria Theresa's glass arms on gold);
- *  - a stone with nothing of its own is the clear crystal; a colour alone is cut crystal in it; a
- *    material builds it (wooden beads, metal chains) — a tier's stones over the crystal's;
+ *  - a stone with nothing of its own is what the picture built it in (the clear crystal); a colour
+ *    alone is that in the colour (cut crystal in it); a material builds it (wooden beads, metal
+ *    chains) — a tier's stones over the crystal's;
  *  - an arm shade is its own, else the shade's: a material builds it seen from both sides; a cone
  *    with none is a lit cream cloth, a tube frosted glass;
- *  - a tier's ring is its base (the frame, a drum's rim) until the tier or the tiers say otherwise.
+ *  - a tier's ring is its base (the frame, a drum's rim) until the tier or the tiers say otherwise; a
+ *    material alone keeps the colour it inherits — its tier's up the tree, else its base's (a black
+ *    chandelier's wooden ring is black wood, not wood's own tone).
  */
 export function chandelierLookOf(tone: string, material: Material | undefined, finishes: ChandelierFinishes | undefined, style?: string): ChandelierLook {
   const resolved = finishes?.resolved ?? {};
@@ -414,13 +420,9 @@ export function chandelierLookOf(tone: string, material: Material | undefined, f
   const a = part("arms");
   const arms = saysSurface(finishes?.own.arms) ? dressedIn(frameMaterial(a.colour ?? tone, a.material ?? material), a) : frame;
   const sp = mine("armShades");
-  const armShade = (kind: true | "tube"): MaterialRef =>
-    kind === "tube"
-      ? dressedIn({ ...materialRefOf(sp.material ?? "glass-frosted", sp.colour), twoSided: true }, sp)
-      : sp.material
-        ? dressedIn({ ...materialRefOf(sp.material, sp.colour), twoSided: true }, sp)
-        : // A lit cloth: its colour alone (a pattern waits for a lit texture, as a drum's does).
-          { colour: sp.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  // A tube is frosted glass unless it says otherwise; a cone is a small candle shade, as a
+  // candlestick's are (candleShadeIn).
+  const armShade = (kind: true | "tube"): MaterialRef => (kind === "tube" ? dressedIn({ ...materialRefOf(sp.material ?? "glass-frosted", sp.colour), twoSided: true }, sp) : candleShadeIn(sp));
   // One surface per stone part and per ring, however many beads and rims wear it.
   const stones = new Map<PartKey, MaterialRef>();
   const rings = new Map<string, MaterialRef>();
@@ -430,17 +432,21 @@ export function chandelierLookOf(tone: string, material: Material | undefined, f
     arms,
     candles: surfaceIn(SLEEVE_M, mine("candles")),
     armShade,
-    stone: (piece) => {
-      let m = stones.get(piece);
-      if (!m) stones.set(piece, (m = surfaceIn(CRYSTAL, mine(piece))));
+    stone: (piece, built = CRYSTAL) => {
+      const said = mine(piece);
+      if (!saysSurface(said)) return built;
+      const key = built === CRYSTAL ? piece : `${piece}|${JSON.stringify(built)}`;
+      let m = stones.get(key);
+      if (!m) stones.set(key, (m = surfaceIn(built, said)));
       return m;
     },
     ring: (k, base) => {
-      const t = mine(tierKey(String(k)));
+      const tier = tierKey(String(k));
+      const t = mine(tier);
       if (!saysSurface(t)) return base;
       const key = `${k}:${base === frame ? "frame" : JSON.stringify(base)}`;
       let m = rings.get(key);
-      if (!m) rings.set(key, (m = surfaceIn(base, t)));
+      if (!m) rings.set(key, (m = surfaceIn(base, t.material && !t.colour ? { ...t, colour: part(tier).colour ?? base.colour } : t)));
       return m;
     },
   };

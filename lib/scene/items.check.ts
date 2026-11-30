@@ -11,11 +11,11 @@ import { polygonAreaMm2 } from "@/lib/studio/geometry";
 import { ENVELOPE } from "./materials";
 import { type MaterialRef, type Part, transform, vec3 } from "./types";
 import type { Material } from "@/lib/catalog/material";
-import { piecesOf, type PieceLooks } from "@/lib/catalog/pieces";
+import type { PieceLooks } from "@/lib/catalog/pieces";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import { RELIEF_MM, type GlassSpec } from "@/lib/catalog/glass";
 import { WALL_MOUNT_MM, type LampSpec } from "@/lib/catalog/lamp";
-import { candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX, withGlass } from "./items";
+import { candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselFinishesOf, vesselForm, vesselFormOf, vesselInside, vesselLookOf, vesselRimShare, WAX, withGlass } from "./items";
 import { itemScene } from "./item-scene";
 import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
@@ -46,15 +46,14 @@ const lampRowCtx = (footprint: Footprint, heightMm: number, appearance: Record<s
   const finishes = finishesFor(a, "lamp", product.id);
   return ctxOf(footprint, heightMm, { product, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
 };
-/** A candlestick ROW's context, as lib/scene/tables.ts builds one: the appearance on its product, its
- *  pieces and finishes resolved off it (a candlestick reads its parts' own levels off the row). */
+/** A candlestick ROW's context, as lib/scene/tables.ts builds one: the appearance on its product and
+ *  its finishes resolved off it (a candlestick reads its parts' own levels off the row). */
 const candleRowCtx = (footprint: Footprint, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext => {
   const a = appearance as unknown as MapAppearance;
   const style = (extra.drawStyle ?? a.symbolStyle) as string | undefined;
   const product: Product = { id: "candle-ctx", name: "פמוט", category: "candlesticks", layer: "table", dimensions: { widthMm: 400, depthMm: 400, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
-  const pieces = piecesOf(a, product.id);
   const finishes = finishesFor(a, "candlestick", product.id, style);
-  return ctxOf(footprint, heightMm, { product, ...(pieces ? { pieces } : {}), ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
+  return ctxOf(footprint, heightMm, { product, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
 };
 /** A chair's finishes read off an appearance — the one way in (chairFinishesOf). */
 const looksOf = (appearance: Record<string, unknown>): ChairFinishes => chairFinishesOf(appearance as unknown as MapAppearance);
@@ -722,4 +721,191 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const setWax = setParts(setRow({ candles: { colour: "#111111" } })).filter((p) => p.piece === "candles");
   assert(setWax.length === setParts(setRow()).filter((p) => p.piece === "candles").length && setWax.length >= 2 && setWax.every((p) => is(p, "#111111", "matte")), `a set of holders: every holder's candle in the candles' colour (${setWax.length})`);
 }
+// Item editor plan 1, task 10 — a vessel's body inside and out, its rim and its handles in their own
+// finishes (lib/catalog/finish.ts), and glass relief on the part that says it: a part whose own finish
+// (or a parent's below the root — `body` for `body.outside`) carries a relief is pressed with it, and
+// only it; the row's old `glass` — the whole item's relief — presses by today's rule.
+{
+  const vaseRow = (appearance: Record<string, unknown>, extra: Partial<Product> = {}): Product => ({
+    id: "vase-row",
+    name: "אגרטל",
+    category: "vases",
+    layer: "table",
+    dimensions: { diameterMm: 250, heightMm: 400 },
+    categoryFields: {},
+    styleTags: [],
+    variants: [],
+    appearance: { shape: "circle", content: "none", ...appearance } as unknown as MapAppearance,
+    ...extra,
+  });
+  /** Every part of the vessel's bodies, each with the material it is drawn in. */
+  const partsOfRow = (p: Product): Part[] =>
+    itemScene(p)
+      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+      .flatMap((n) => n.parts.map((q) => ({ ...q, material: q.material ?? n.material })));
+  const scene = (p: Product) => normalizeScene(itemScene(p).scene);
+  const tagged = (parts: Part[], piece: string) => parts.filter((q) => q.piece === piece);
+  const lathes = (parts: Part[]) => parts.filter((q): q is Extract<Part, { shape: "lathe" }> => q.shape === "lathe");
+  const is = (p: Part | undefined, colour: string, kind: string) => p?.material?.colour === colour && p.material.kind === kind;
+  const json = (b: ItemBuild) => JSON.stringify(b, (k, v) => (k === "tag" ? undefined : v));
+  const RIBBED: GlassSpec = { relief: "ribbed", count: 24 };
+  const CIRCLE: Footprint = { kind: "circle", diameterMm: 250 };
+
+  // The look itself (vesselLookOf): nothing said, the inside and the handles ARE the outside (the same
+  // object — one surface, as a vessel always was); a gold outside alone, still one surface.
+  const V0 = vesselLookOf("#ffffff", undefined, undefined);
+  assert(V0.inside === V0.outside && V0.handles === V0.outside && V0.outside.kind === "glass", "the look with nothing said: one pale glass, inside, outside and handles");
+  const VG = vesselLookOf("#ffffff", undefined, vesselFinishesOf({ finishes: { "body.outside": { colour: "#c9a24a", material: "metal" } } } as unknown as MapAppearance));
+  assert(VG.inside === VG.outside && VG.handles === VG.outside && VG.outside.kind === "metal" && VG.outside.colour === "#c9a24a", "…a gold outside: the same one surface, gold");
+  const VI = vesselLookOf("#ffffff", undefined, vesselFinishesOf({ finishes: { "body.inside": { colour: "#1f3a5f" } } } as unknown as MapAppearance));
+  assert(VI.inside !== VI.outside && VI.inside.colour === "#1f3a5f" && VI.inside.kind === "gloss" && VI.outside.kind === "glass", "…an inside of its own: navy glaze inside clear glass");
+
+  // A row that says nothing new builds the vessel a context with no finishes builds: every style, in
+  // the row's glass, metal, glaze or crystal and by its tone — and a plinth by its name.
+  for (const name of ["אגרטל", "פודיום עגול"])
+    for (const drawStyle of [undefined, ...SYMBOL_STYLES.vase!.styles])
+      for (const material of [undefined, "metal", "ceramic", "crystal", "glass-clear", "wood"] as (Material | undefined)[])
+        for (const tone of ["#ffffff", "#c9a24a"]) {
+          const extra: Partial<ItemContext> = { tone, ...(drawStyle ? { drawStyle: drawStyle as ItemContext["drawStyle"] } : {}), ...(material ? { material } : {}) };
+          const row = vaseRow(material ? { material } : {}, { name });
+          const finishes = finishesFor(row.appearance, "vase", row.id, drawStyle);
+          const withRow = itemBody("vase", ctxOf(CIRCLE, 400, { product: row, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra }));
+          const bare = itemBody("vase", ctxOf(CIRCLE, 400, { product: vaseRow({}, { name }), ...extra }));
+          assert(json(withRow) === json(bare), `no finishes, the vessel it always was: ${name} ${drawStyle ?? "-"} ${material ?? "-"} ${tone}`);
+        }
+
+  // The old `glass` is the whole item's relief: the same vessel as the relief written on the root.
+  for (const glass of [RIBBED, { relief: "cut", rim: "scalloped", rimBand: "#c9a24a" }, { lustre: true, relief: "fluted" }] as GlassSpec[])
+    for (const material of [undefined, "glass-clear", "crystal"] as (Material | undefined)[]) {
+      const m = material ? { material } : {};
+      assert(scene(vaseRow({ glass, ...m })) === scene(vaseRow({ finishes: { item: { relief: glass } }, ...m })), `the old glass and the item's relief build the same vessel: ${JSON.stringify(glass)} ${material ?? "-"}`);
+    }
+  // …by today's rule: every turned part of the glass pressed, its inside with its outside.
+  const legacyVase = partsOfRow(vaseRow({ glass: RIBBED }));
+  assert(lathes(legacyVase).length === 2 && lathes(legacyVase).every((q) => q.relief?.kind === "ribbed" && q.relief.count === 24), "a legacy ribbed vase: its outside and its inside pressed, 24 ribs");
+
+  // A FOOTED vessel — a bowl turned to its own profile, standing on a turned foot of its own (a second
+  // shape, the element model's): the row's glass presses the foot too (today's rule); a relief on the
+  // body's OUTSIDE presses the outside alone — not the foot, not the inside.
+  const BOWL = [{ r: 0.3, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }];
+  const FOOT = [{ r: 1, z: 0 }, { r: 0.6, z: 1 }];
+  const footed = (appearance: Record<string, unknown>) =>
+    vaseRow({ revolve: BOWL, parts: [{ id: "foot", shape: "circle", diameterMm: 180, widthMm: 180, depthMm: 180, x: 0, y: 0, rotation: 0, heightMm: 40, revolve: FOOT }], ...appearance });
+  const footOf = (parts: Part[]) => lathes(parts).filter((q) => !q.piece?.startsWith("body"));
+  const old = partsOfRow(footed({ glass: RIBBED }));
+  assert(footOf(old).length === 1 && footOf(old)[0].relief?.kind === "ribbed" && lathes(tagged(old, "body.outside"))[0]?.relief?.kind === "ribbed", "a footed vessel with the row's glass: its foot pressed with its body (today's rule)");
+  const own = partsOfRow(footed({ finishes: { "body.outside": { relief: RIBBED } } }));
+  const ownBody = lathes(tagged(own, "body.outside"));
+  assert(ownBody.length === 1 && ownBody[0].relief?.kind === "ribbed" && ownBody[0].relief.count === 24 && ownBody[0].relief.depthMm >= RELIEF_MM.min, '{ "body.outside": ribbed ×24 }: the body\'s outside pressed, 24 ribs');
+  assert(footOf(own).length === 1 && !footOf(own)[0].relief, "…and not the foot");
+  assert(lathes(tagged(own, "body.inside")).every((q) => !q.relief), "…nor the inside: only the outside says it");
+  const whole = partsOfRow(footed({ finishes: { body: { relief: RIBBED } } }));
+  const wholeBody = lathes(whole).filter((q) => q.piece?.startsWith("body"));
+  assert(wholeBody.length === 2 && wholeBody.every((q) => q.relief?.count === 24) && !footOf(whole)[0].relief, "{ body: ribbed }: the outside and the inside, never the foot");
+  // A relief on a part of a lamp: its shade alone, its inner shell with it (the same surface).
+  const lampOwn = partsOfRow({ ...vaseRow({ symbolStyle: "globe", material: "glass-clear", finishes: { "shade.outside": { relief: RIBBED }, "shade.inside": { colour: "#c9a24a", material: "metal" } } }), id: "lamp-row", category: "lamps", name: "מנורה" });
+  assert(lathes(tagged(lampOwn, "shade.outside"))[0]?.relief?.count === 24 && lathes(tagged(lampOwn, "shade.inside"))[0]?.relief?.count === 24 && lathes(tagged(lampOwn, "base")).every((q) => !q.relief), '{ "shade.outside": ribbed }: a lamp\'s shade pressed, its lining with it, its base never');
+
+  // The body in its own finish — outside, and inside only when the inside says so (as a lamp's shade).
+  const gold = partsOfRow(vaseRow({ finishes: { "body.outside": { colour: "#c9a24a", material: "metal" } } }));
+  assert(lathes(gold).length === 2 && lathes(gold).every((q) => is(q, "#c9a24a", "metal")), '{ "body.outside": gold metal }: the outside gold — and the inside the same surface until it says otherwise');
+  const lined = partsOfRow(vaseRow({ finishes: { "body.outside": { colour: "#c9a24a", material: "metal" }, "body.inside": { colour: "#ffffff", material: "ceramic" } } }));
+  assert(is(lathes(tagged(lined, "body.outside"))[0], "#c9a24a", "metal") && is(lathes(tagged(lined, "body.inside"))[0], "#ffffff", "gloss"), "…an inside of its own: white glaze in a gold vase");
+  const navy = partsOfRow(vaseRow({ finishes: { body: { colour: "#1f3a5f" } } }));
+  assert(lathes(navy).length === 2 && lathes(navy).every((q) => is(q, "#1f3a5f", "gloss")), "{ body: navy }: outside and inside, glazed (not pale, not metal)");
+  const item = partsOfRow(vaseRow({ finishes: { item: { colour: "#334455" } } }));
+  assert(lathes(item).length === 2 && lathes(item).every((q) => is(q, "#334455", "gloss")), "{ item: colour }: the whole vessel in it");
+  const crystalBody = partsOfRow(vaseRow({ material: "crystal", finishes: { "body.outside": { colour: "#d9a441" } } }));
+  assert(lathes(crystalBody).length === 2 && lathes(crystalBody).every((q) => is(q, "#d9a441", "crystal") && (q.material?.opacity ?? 1) < 0.6), "a crystal vessel in a colour: still seen through");
+  const plinth = partsOfRow(vaseRow({ shape: "rect", finishes: { "body.outside": { colour: "#111111" } } }, { name: "פודיום 60×45", dimensions: { widthMm: 450, depthMm: 450, heightMm: 600 } }));
+  assert(plinth.length === 1 && plinth[0].shape === "box" && is(plinth[0], "#111111", "matte"), "a plinth in its own colour: a matte black block");
+  // A striped body: its stripes fitted round each turned wall.
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [20, 20], direction: "along" };
+  const striped = lathes(partsOfRow(vaseRow({ finishes: { "body.outside": { pattern: ST } } })));
+  const wholeTurns = (q: Extract<Part, { shape: "lathe" }>) => {
+    const pt = q.material?.pattern;
+    const rep = pt?.kind === "stripes" ? pt.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+    const turns = (2 * Math.PI * Math.max(...q.profile.map((x) => x.r))) / rep;
+    return Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 40;
+  };
+  assert(striped.length === 2 && striped.every(wholeTurns), "a striped vessel: a whole number of stripes round its outside and its inside");
+  assert(ST.widthsMm[0] === 20, "…the stored pattern untouched");
+
+  // Handles in their own finish; the jar in its own.
+  const urnRow = (finishes?: Record<string, unknown>) => vaseRow({ symbolStyle: "urn", ...(finishes ? { finishes } : {}) }, { dimensions: { diameterMm: 300, heightMm: 500 } });
+  const plainUrn = partsOfRow(urnRow());
+  const jar = JSON.stringify(lathes(tagged(plainUrn, "body.outside"))[0]?.material);
+  assert(tagged(plainUrn, "handles").length > 20 && tagged(plainUrn, "handles").every((q) => JSON.stringify(q.material) === jar), "a jar's handles in the jar's own material, as before");
+  const goldHandles = partsOfRow(urnRow({ handles: { colour: "#c9a24a", material: "metal" } }));
+  assert(tagged(goldHandles, "handles").length > 20 && tagged(goldHandles, "handles").every((q) => is(q, "#c9a24a", "metal")) && JSON.stringify(lathes(goldHandles).map((q) => q.material)) === JSON.stringify(lathes(plainUrn).map((q) => q.material)), "{ handles: gold metal }: gold handles on the same jar");
+
+  // The rim — the gold band round a pressed glass's lip — in its own finish; a material alone keeps
+  // the band's colour.
+  const bandOf = (finishes?: Record<string, unknown>) => tagged(partsOfRow(vaseRow({ material: "glass-clear", glass: { relief: "ribbed", rimBand: "#c9a24a" }, ...(finishes ? { finishes } : {}) })), "rim").filter((q) => q.shape === "torus");
+  assert(bandOf().length > 0 && bandOf().every((q) => is(q, "#c9a24a", "metal")), "a gold rim, as before");
+  assert(bandOf({ rim: { colour: "#b0b0b0" } }).length > 0 && bandOf({ rim: { colour: "#b0b0b0" } }).every((q) => is(q, "#b0b0b0", "metal")), "{ rim: silver }: a silver band");
+  assert(bandOf({ rim: { material: "ceramic" } }).length > 0 && bandOf({ rim: { material: "ceramic" } }).every((q) => is(q, "#c9a24a", "gloss")), "{ rim: ceramic }: a glazed band, still its gold");
+  // The band a candlestick's shade wears is its part's own (`shades`), never re-dressed in the shades'.
+  const shadeBand = withGlass(
+    { material: { colour: "#ffffff", kind: "glass" }, parts: [{ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 50, z: 0 }, { r: 50, z: 80 }], at: vec3(0, 0, 0), piece: "shades" }], instanced: [], emitters: [] },
+    { rimBand: "#c9a24a" },
+    candlestickFinishesOf({ finishes: { shades: { material: "velvet", colour: "#ede3cf" } } } as unknown as MapAppearance),
+  ).parts.find((q) => q.shape === "torus");
+  assert(shadeBand?.material?.kind === "metal" && shadeBand.material.colour === "#c9a24a", "…a band that is its part's own (a candlestick's shades) stays the glass's gold");
+}
+
+// Item editor plan 1, task 10 — withGlass as today's rule reads literally (controller ruling R14): the
+// widest turned part is counted over EVERY one, a lamp's foot too, and only the pressing skips it; a
+// swap to crystal or lustre keeps the side a lined shade is seen from.
+{
+  const GLASSY: MaterialRef = { colour: "#ffffff", kind: "glass", opacity: 0.3 };
+  const turned = (r: number, piece?: string, material?: MaterialRef): Part => ({ shape: "lathe", profile: [{ r: 0, z: 0 }, { r, z: 0 }, { r, z: 100 }], at: vec3(0, 0, 0), ...(piece ? { piece } : {}), ...(material ? { material } : {}) });
+  const pressed = (parts: Part[]) => parts.map((q) => q.shape === "lathe" && !!q.relief);
+  const footed = withGlass({ material: GLASSY, parts: [turned(200, "base"), turned(80, "shade.outside"), turned(50, "finial")], instanced: [], emitters: [] }, { relief: "ribbed" });
+  assert(JSON.stringify(pressed(footed.parts)) === JSON.stringify([false, true, false]), "the foot counts toward the widest (a 50 under 0.3 of a 200 foot is a fitting) but is never pressed itself");
+  const lined = (spec: GlassSpec) => withGlass({ material: GLASSY, parts: [turned(100, "shade.outside", { ...GLASSY, side: "front" })], instanced: [], emitters: [] }, spec).parts[0].material;
+  assert(lined({ relief: "cut" })?.kind === "crystal" && lined({ relief: "cut" })?.side === "front", "a lined shade pressed into cut crystal: still seen from its front only");
+  assert(lined({ lustre: true })?.kind === "metal" && lined({ lustre: true })?.side === "front", "…lustred: still its front only");
+  assert(lined({ relief: "ribbed" })?.side === "front", "…ribbed: still its front only");
+}
+
+// Item editor plan 1, task 10 — a SET of holders: every holder's candle dressed once, and every turned
+// guard's pattern fitted round it (the first holder's too — a second dressing used to put the stored,
+// unfitted stripes back on it).
+{
+  const baluster = [{ r: 0.6, z: 0 }, { r: 0.3, z: 0.5 }, { r: 0.5, z: 1 }];
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [7, 7], direction: "along" };
+  const setRow: Product = {
+    id: "set-row-guards",
+    name: "סט פמוטים",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 100, heightMm: 300 },
+    categoryFields: { arms: 1 },
+    styleTags: [],
+    variants: [],
+    appearance: {
+      shape: "circle",
+      content: "none",
+      symbolStyle: "ring",
+      revolve: baluster,
+      material: "glass-clear",
+      candles: { kind: "pillar", holderOnly: true, guard: "cylinder" },
+      parts: [{ id: "piece-2", shape: "circle", diameterMm: 100, widthMm: 100, depthMm: 100, x: 125, y: 0, rotation: 0, heightMm: 200, revolve: baluster, material: "glass-clear" }],
+      finishes: { guards: { pattern: ST } },
+    } as unknown as MapAppearance,
+  };
+  const guards = itemScene(setRow)
+    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+    .flatMap((n) => n.parts)
+    .filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "guards");
+  const whole = (q: Extract<Part, { shape: "lathe" }>) => {
+    const pt = q.material?.pattern;
+    const rep = pt?.kind === "stripes" ? pt.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+    const turns = (2 * Math.PI * Math.max(...q.profile.map((x) => x.r))) / rep;
+    return Math.abs(turns - Math.round(turns)) < 1e-6;
+  };
+  assert(guards.length >= 2 && guards.every(whole), `a set of holders: every holder's guard wears its stripes a whole number of times round (${guards.filter(whole).length}/${guards.length})`);
+}
+
 console.log("scene items ok");
