@@ -47,7 +47,8 @@ function shade(key: string, name: string, swatch: string, id: number, material?:
  *  back; on the pad chair's round seat (a disc) and rolled back pad (a rod lying across) the room lays
  *  that as "around" — "along" would run them side to side, since a cylinder's top takes its
  *  texture's u front to back and a rod's side takes it round the rod (components/scene/
- *  scene-geometry.ts cylinderGeometry, read 2026-11-30). */
+ *  scene-geometry.ts cylinderGeometry, read 2026-11-30 — pinned by check:scene-geometry, so a UV change
+ *  that would turn these stripes 90° fails there). */
 const ST_CREAM = "#e2ded4";
 const ST_STRIPE_MM = [41, 16];
 function stSeat(colour: `#${string}`): Record<string, Finish> {
