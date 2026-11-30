@@ -6,7 +6,12 @@
 // DEFAULT chair: the first unarchived row of the `chairs` category, the same rule a stage's
 // banquette chairs have always been packed by (lib/outputs/lookup.ts, stagePart "chair").
 import type { DesignTable } from "@/lib/design-document/types";
+import { catalogBox } from "@/lib/studio/footprint";
+import { resolve } from "@/lib/studio/catalog-resolver";
+import { STANDARD_CHAIR, type ChairSize } from "@/lib/studio/seating";
 import { loadProducts } from "./storage";
+import { chairStyleOf, type ChairStyle } from "./symbols";
+import type { Product } from "./types";
 
 const CHAIRS = "chairs";
 
@@ -31,4 +36,35 @@ export function defaultChair(): string | undefined {
 /** The chair round this table: its own, else the default. */
 export function chairOf(table: Pick<DesignTable, "chairVariantId">, fallback: string | undefined = defaultChair()): string | undefined {
   return table.chairVariantId ?? fallback;
+}
+
+/** How a table's chair LOOKS — one answer for the canvas, the printed sheets and the 3D room
+ *  (lib/scene/tables.ts chairSpecOf), so they cannot disagree (2026-11-30 evaluation, B2: "the chair
+ *  at its real size"). Size from the row's catalog box, style from its appearance, colour from the
+ *  shade picked, else the row's fill; `tone` absent = the plan's neutral chair. */
+export interface ChairLook extends ChairSize {
+  style: ChairStyle;
+  tone?: string;
+  heightMm?: number;
+}
+
+/** A chair row (and the swatch of the shade picked) as it is drawn. Pure: no row, or a row with no
+ *  size, is the plan's standard chair. */
+export function chairLookFrom(row: Product | undefined, swatch?: string): ChairLook {
+  const d = row?.dimensions;
+  const size = row && d && (d.widthMm || d.diameterMm) ? catalogBox(row) : STANDARD_CHAIR;
+  return {
+    widthMm: size.widthMm,
+    depthMm: size.depthMm,
+    style: chairStyleOf(row) ?? "dining",
+    ...((swatch || row?.appearance?.style?.fill) && { tone: swatch || row?.appearance?.style?.fill }),
+    ...(d?.heightMm ? { heightMm: d.heightMm } : {}),
+  };
+}
+
+/** The chair round this table — its own, else the studio's default — as it is drawn. */
+export function chairLookOf(table: Pick<DesignTable, "chairVariantId">): ChairLook {
+  const id = chairOf(table);
+  const resolved = id ? resolve(id) : undefined;
+  return chairLookFrom(resolved?.product, resolved?.swatch);
 }

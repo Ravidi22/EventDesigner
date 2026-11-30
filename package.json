@@ -121,6 +121,7 @@
     "check:variant-refs": "tsx lib/catalog/variant-refs.check.ts",
     "check:product-rules": "tsx lib/catalog/product-rules.check.ts",
     "check:composition": "tsx lib/catalog/composition.check.ts",
+    "check:chairs": "tsx lib/catalog/chairs.check.ts",
     "check:flower-kinds": "tsx lib/catalog/flower-kinds.check.ts",
     "check:flower-draw": "tsx lib/catalog/flower-draw.check.ts",
     "check:flower-cover": "tsx lib/catalog/flower-cover.check.ts",

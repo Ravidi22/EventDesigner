@@ -8,7 +8,7 @@ import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
-import { seatsAround, seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
+import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats } from "@/lib/design-document/block";
 import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
@@ -41,7 +41,8 @@ import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
-import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type DressBlock, sameFootprint, tableBlock, tableBlockedSides, tableBox, tableFootprint, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
@@ -161,14 +162,19 @@ function cachedSpots(t: DesignTable, chips: Placement[], block?: DressBlock): Dr
   spotsCache.set(t, { version: catalogVersion, chips, spots });
   return spots;
 }
-const seatsCache = new WeakMap<DesignTable, { version: number; seats: Seat[] }>();
-function cachedSeats(t: DesignTable): Seat[] {
+// A table's ring AND the chair it is laid in, remembered together per table object: the chair look
+// is one object for as long as the ring is, so the memo'd SeatRing it is handed holds.
+const seatsCache = new WeakMap<DesignTable, { version: number; seats: Seat[]; look: ChairLook }>();
+function cachedRing(t: DesignTable): { seats: Seat[]; look: ChairLook } {
   const hit = seatsCache.get(t);
-  if (hit && hit.version === catalogVersion) return hit.seats;
-  const seats = seatsAround(tableFootprint(t), t.seats ?? 0, undefined, tableBlockedSides(t));
-  seatsCache.set(t, { version: catalogVersion, seats });
-  return seats;
+  if (hit && hit.version === catalogVersion) return hit;
+  const entry = { version: catalogVersion, seats: tableSeats(t), look: chairLookOf(t) };
+  seatsCache.set(t, entry);
+  return entry;
 }
+const cachedSeats = (t: DesignTable): Seat[] => cachedRing(t).seats;
+/** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
+const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
 /** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts) —
  *  remembered per table object like its seats, so a drag frame re-derives only the table it moved. */
 type HoldBox = ReturnType<typeof ringInRoom>;
@@ -176,18 +182,16 @@ const holdCache = new WeakMap<DesignTable, { version: number; hold: HoldBox }>()
 function cachedHold(t: DesignTable): HoldBox {
   const hit = holdCache.get(t);
   if (hit && hit.version === catalogVersion) return hit.hold;
-  const f = tableFootprint(t);
-  const b = footprintBounds(f);
-  const hold = ringInRoom(seatRing({ widthMm: b.w, depthMm: b.h, round: f.kind === "circle" }, cachedSeats(t)), t.position, t.rotation ?? 0, !!t.mirrored);
+  const hold = holdOfTable(t, cachedSeats(t));
   holdCache.set(t, { version: catalogVersion, hold });
   return hold;
 }
 /** …and a BLOCK's, off the ring its group's chairs make (remembered per seats array). */
 const blockHoldCache = new WeakMap<readonly Seat[], HoldBox>();
-function blockHold(g: { centre: Point; rotation: number; widthMm: number; depthMm: number }, seats: readonly Seat[]): HoldBox {
+function blockHold(g: { centre: Point; rotation: number; widthMm: number; depthMm: number }, seats: readonly Seat[], chair?: ChairLook): HoldBox {
   const hit = blockHoldCache.get(seats);
   if (hit) return hit;
-  const hold = ringInRoom(seatRing({ widthMm: g.widthMm, depthMm: g.depthMm }, seats), g.centre, g.rotation);
+  const hold = ringInRoom(seatRing({ widthMm: g.widthMm, depthMm: g.depthMm }, seats, chair), g.centre, g.rotation);
   blockHoldCache.set(seats, hold);
   return hold;
 }
@@ -1383,6 +1387,8 @@ export function CanvasStage({
           widthMm: block.widthMm,
           depthMm: block.depthMm,
           block,
+          /** The chair its ring is laid in — its first member's, as its frame is. */
+          chair: blockChair(tables[0]),
           seats: groupSeats(doc, g.id),
           seated: groupSeated(doc, g.id),
           selected: tables.some((t) => isSel("table", t.id)),
@@ -1399,17 +1405,19 @@ export function CanvasStage({
     // `forTable` is what lets the merged pass below draw a table's own chairs immediately under that
     // table, wherever in the stack it has been put. A GROUP's ring belongs to no single member, so it
     // keeps a pass of its own.
-    const rings: { key: string; transform: string; seats: Seat[]; forTable: boolean }[] = [];
+    const rings: { key: string; transform: string; seats: Seat[]; look?: ChairLook; forTable: boolean }[] = [];
     for (const t of doc.tables) {
       if (t.groupId || !t.seats) continue;
+      // Remembered per table: a moved table is a new object and seats itself again; the rest keep
+      // their rings (and the one chair-look object each), and the memoised SeatRing skips the frame.
+      const { seats, look } = cachedRing(t);
       rings.push({
         key: t.id,
         // Flipped with its table: the chairs are drawn in the table's own frame, so a mirrored ח
         // seats the side it is actually open on.
         transform: `translate(${t.position.x} ${t.position.y})${t.rotation ? ` rotate(${t.rotation})` : ""}${t.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`,
-        // Remembered per table: a moved table is a new object and seats itself again; the rest keep
-        // their rings, and the memoised SeatRing drawing them skips the frame.
-        seats: cachedSeats(t),
+        seats,
+        look,
         forTable: true,
       });
     }
@@ -1419,7 +1427,8 @@ export function CanvasStage({
         key: g.id,
         // In the block's own frame, so the ring turns with the block.
         transform: `translate(${g.centre.x} ${g.centre.y})${g.rotation ? ` rotate(${g.rotation})` : ""}`,
-        seats: blockSeats(g.block, g.seats),
+        seats: blockSeats(g.block, g.seats, g.chair),
+        look: g.chair,
         forTable: false,
       });
     }
@@ -1481,7 +1490,7 @@ export function CanvasStage({
     if (t.groupId) {
       const g = tableGroupById.get(t.groupId);
       const ring = g ? groupRingById.get(g.id) : undefined;
-      return g && ring?.seats.length ? blockHold(g, ring.seats) : undefined;
+      return g && ring?.seats.length ? blockHold(g, ring.seats, g.chair) : undefined;
     }
     return t.seats ? cachedHold(t) : undefined;
   };
@@ -2462,8 +2471,8 @@ export function CanvasStage({
               const groupRing = t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupRingById.get(t.groupId) : undefined;
               return (
                 <g key={`t-${t.id}`} {...layerAttrs("tables")}>
-                  {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} />}
-                  {ring && <SeatRing transform={ring.transform} seats={ring.seats} />}
+                  {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
+                  {ring && <SeatRing transform={ring.transform} seats={ring.seats} look={ring.look} />}
                   <TableNode
                     table={t}
                     selected={isSel("table", t.id)}
@@ -3874,22 +3883,25 @@ const CarpetNode = memo(function CarpetNode({
  *
  *  Sized in world millimetres, so chairs shrink with the plan like the tables they belong to; only
  *  the hairline holds a constant screen width, which is what keeps a room of 400 legible zoomed out. */
-function Chair({ seat }: { seat: Seat }) {
+function Chair({ seat, look }: { seat: Seat; look?: ChairLook }) {
   return (
     <g transform={seatTransform(seat)}>
-      <SeatChair widthMm={CHAIR_W_MM} depthMm={CHAIR_D_MM} />
+      {/* The table's own chair (chairLookOf) at its real size, in its style and shade — or the
+          standard chair where none is handed (a banquette's). */}
+      <SeatChair widthMm={look?.widthMm ?? CHAIR_W_MM} depthMm={look?.depthMm ?? CHAIR_D_MM} style={look?.style} tone={look?.tone} />
     </g>
   );
 }
 
-/** A table's (or a block's) ring of chairs, in the frame it is drawn in. Memoised on its two plain
- *  props: the seats are cached per table (cachedSeats), so a ring whose table did not move is the
- *  same `seats` array and the same transform string, and a drag frame skips every ring but one. */
-const SeatRing = memo(function SeatRing({ transform, seats }: { transform: string; seats: Seat[] }) {
+/** A table's (or a block's) ring of chairs, in the frame it is drawn in. Memoised on its plain
+ *  props: the seats and the chair look are cached per table (cachedRing), so a ring whose table did
+ *  not move is the same `seats` array, the same `look` and the same transform string, and a drag
+ *  frame skips every ring but one. */
+const SeatRing = memo(function SeatRing({ transform, seats, look }: { transform: string; seats: Seat[]; look?: ChairLook }) {
   return (
     <g transform={transform} className="pointer-events-none">
       {seats.map((seat, i) => (
-        <Chair key={i} seat={seat} />
+        <Chair key={i} seat={seat} look={look} />
       ))}
     </g>
   );
@@ -4427,9 +4439,9 @@ function DressingOverlay({
   hung = [],
   onBand,
 }: {
-  members: { table: DesignTable; chips: Placement[]; cloth?: Placement; ring?: { transform: string; seats: Seat[] }; util: number; drag: DragProps }[];
+  members: { table: DesignTable; chips: Placement[]; cloth?: Placement; ring?: { transform: string; seats: Seat[]; look?: ChairLook }; util: number; drag: DragProps }[];
   activeId: string;
-  groupRing?: { transform: string; seats: Seat[] };
+  groupRing?: { transform: string; seats: Seat[]; look?: ChairLook };
   ctx: CanvasLayerContext;
   isSelected: (placementId: string) => boolean;
   selectedIds: string[];
@@ -4584,8 +4596,8 @@ function DressingOverlay({
         }}
         aria-hidden
       />
-      {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} />}
-      {members.map((m) => m.ring && <SeatRing key={`ring-${m.table.id}`} transform={m.ring.transform} seats={m.ring.seats} />)}
+      {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
+      {members.map((m) => m.ring && <SeatRing key={`ring-${m.table.id}`} transform={m.ring.transform} seats={m.ring.seats} look={m.ring.look} />)}
       {/* The tables take the press first (a click picks one), and a drag from their top draws the band. */}
       <g onPointerDownCapture={startBand}>
         {members.map((m) => (

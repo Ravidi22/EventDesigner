@@ -10,8 +10,9 @@ import { resolveStyle } from "@/lib/element-style";
 import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import { blockSeats } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
-import { CHAIR_D_MM, CHAIR_W_MM, seatsAround, seatTransform, type Seat } from "@/lib/studio/seating";
-import { FootprintShape, dressBlockOf, dressingSpots, placementFootprint, productStyle, tableBlock, tableBlockedSides, tableFootprint } from "./footprint-shape";
+import { CHAIR_D_MM, seatTransform, type Seat } from "@/lib/studio/seating";
+import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
+import { FootprintShape, dressBlockOf, dressingSpots, placementFootprint, productStyle, tableBlock, tableFootprint, tableSeats } from "./footprint-shape";
 import { ClothDrape, SeatChair } from "./item-symbol";
 import { PlacedPiece as Piece } from "./placed-piece";
 import { borderOf } from "@/lib/catalog/border";
@@ -62,18 +63,20 @@ export function CompositionPieces({
   const box = compositionBox(composition);
 
   // Chairs: a block's round the block, a lone table's round itself (the canvas's two passes).
-  const rings: { key: string; transform: string; seats: Seat[] }[] = [];
+  // Each in the chair its table names (chairLookOf; a block's first member's), at its real size.
+  const rings: { key: string; transform: string; seats: Seat[]; look: ChairLook }[] = [];
   for (const g of composition.groups) {
     const members = composition.tables.filter((t) => t.groupId === g.id);
     const blk = tableBlock(members);
     const seats = groupSeats(doc, g.id);
-    if (blk && seats > 0) rings.push({ key: `g-${g.id}`, transform: `translate(${blk.centre.x} ${blk.centre.y})${blk.rotation ? ` rotate(${blk.rotation})` : ""}`, seats: blockSeats(blk, seats) });
+    const look = chairLookOf(members[0] ?? {});
+    if (blk && seats > 0) rings.push({ key: `g-${g.id}`, transform: `translate(${blk.centre.x} ${blk.centre.y})${blk.rotation ? ` rotate(${blk.rotation})` : ""}`, seats: blockSeats(blk, seats, look), look });
   }
   const blocked = new Set(rings.map((r) => r.key));
   for (const t of composition.tables) {
     if (t.groupId && blocked.has(`g-${t.groupId}`)) continue;
     if (!t.seats) continue;
-    rings.push({ key: t.id, transform: tableTransform(t.position, t.rotation, t.mirrored), seats: seatsAround(tableFootprint(t), t.seats, undefined, tableBlockedSides(t)) });
+    rings.push({ key: t.id, transform: tableTransform(t.position, t.rotation, t.mirrored), seats: tableSeats(t), look: chairLookOf(t) });
   }
 
   const onTable = (tableId: string) => composition.placements.filter((p) => p.layer === "table" && p.tableId === tableId && resolve(p.variantId)?.anchor !== "table");
@@ -92,7 +95,7 @@ export function CompositionPieces({
         <g key={r.key} transform={r.transform}>
           {r.seats.map((seat, i) => (
             <g key={i} transform={seatTransform(seat)}>
-              <SeatChair widthMm={CHAIR_W_MM} depthMm={CHAIR_D_MM} />
+              <SeatChair widthMm={r.look.widthMm} depthMm={r.look.depthMm} style={r.look.style} tone={r.look.tone} />
             </g>
           ))}
         </g>
