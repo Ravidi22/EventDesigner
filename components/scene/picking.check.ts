@@ -1,9 +1,9 @@
-// npm run check:picking — a click in the viewer names the part it landed on (./scene-nodes.tsx
+// npm run check:picking — a click in the viewer names the part it landed on (./drawn-bodies.ts
 // pieceOfHit, over the userData every body mesh carries), a drag never does (./scene-rules.ts
 // isClick), and only the one-item scene keeps its parts apart to be picked (lib/scene/item-scene.ts
 // keepingPieces). Three's objects in Node — no renderer, no GPU.
 import { Group, Mesh } from "three";
-import { pieceOfHit, mergeBodies } from "@/components/scene/scene-nodes";
+import { pieceOfHit, mergeBodies } from "@/components/scene/drawn-bodies";
 import { isClick } from "@/components/scene/scene-rules";
 import { keepingPieces } from "@/lib/scene/item-scene";
 import { body, vec3, type BodyNode, type MaterialRef, type Part, type Scene } from "@/lib/scene/types";
@@ -75,3 +75,7 @@ assert(!isClick({ x: 100, y: 100 }, { x: 103, y: 103 }), "…and the travel is m
 }
 
 console.log("check:picking — ok");
+// Done: leave now. tsx runs this file as CommonJS, so three is loaded through its CJS entry, which
+// queues a deprecation notice for the next tick — exiting first keeps the output the check's own
+// (as smoke.check.ts does).
+process.exit(0);

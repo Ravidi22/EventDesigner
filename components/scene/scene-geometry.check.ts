@@ -2,7 +2,7 @@
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
 import { bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
-import { mergeBodies } from "@/components/scene/scene-nodes";
+import { mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
 
@@ -128,3 +128,7 @@ if (failed) {
   process.exit(1);
 }
 console.log("check:scene-geometry — ok");
+// Done: leave now. tsx runs this file as CommonJS, so three is loaded through its CJS entry, which
+// queues a deprecation notice for the next tick — exiting first keeps the output the check's own
+// (as smoke.check.ts does).
+process.exit(0);

@@ -8,7 +8,14 @@
 // lifetime (built on first use, disposed on unmount; a body whose signature holds across rebuilds
 // keeps its geometry). Instance matrices are composed as three's own T·R·S from `toWorld` and
 // `worldRotationY`: position = toWorld(at), rotation about +y, and a scale of (mirrored ? −1 : 1)·s
-// on x and s on depth — the plan's translate · rotate · mirror · scale, in metres.
+// on x and s on depth — the plan's translate · rotate · mirror · scale, in metres (./drawn-bodies.ts).
+//
+// MIRRORED INSTANCES are drawn as a set of their own (./scene-rules.ts splitMirrored). Three turns the
+// front faces round per OBJECT (its world matrix's determinant), never per instance, so a mirrored
+// instance in a plain set showed its back faces — a lined lamp its lining outside, everything lit
+// from the wrong side. A mirrored set's mesh wears the mirror itself (SET_MIRROR) and its instances
+// are the proper matrices left once it is taken off, so three draws the set as it draws one mirrored
+// mesh: right side out, in the same materials as the plain set. Its outline does the same.
 //
 // LEVEL OF DETAIL is a visibility toggle, never a geometry swap: a body with `lod` (a flower
 // fill's `near`/15 m) or a box stand-in (every chair past 25 m, scene-rules.ts) registers its
@@ -26,22 +33,24 @@
 //
 // PICKING (the item editor): every body mesh carries `userData = { piece, owner }` — the part a recipe
 // named (null for one it did not) and the body that owns it (lib/scene/pieces.ts ownerOf) — read back
-// by `pieceOfHit`. Always an object, never undefined: R3F leaves the last value on a mesh when a prop
-// goes away, and a kept-pieces mesh reused for another part would keep answering with the old one.
-// The part the host highlights wears drei's outline (`PieceOutline`); with no highlight nothing extra
-// is mounted.
+// by ./drawn-bodies.ts pieceOfHit. Always an object, never undefined: R3F leaves the last value on a
+// mesh when a prop goes away, and a kept-pieces mesh reused for another part would keep answering with
+// the old one. The part the host highlights wears drei's outline (`PieceOutline`); with no highlight
+// nothing extra is mounted. A viewer that picks keeps the outline's programs compiled from the start
+// (`OutlineWarmup`), so the first click draws its outline without compiling anything.
 import { type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, Matrix4, Object3D, Quaternion, Vector3 } from "three";
+import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, type Material, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Html, Outlines } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
-import { fromWorld, toWorld, worldRotationY } from "@/lib/scene/frame";
-import type { BodyNode, EmitterNode, LabelNode, Mood, NodeType, Scene, Transform } from "@/lib/scene/types";
-import { ownerOf, type PieceHit } from "@/lib/scene/pieces";
+import { fromWorld, toWorld } from "@/lib/scene/frame";
+import { vec3, type BodyNode, type EmitterNode, type LabelNode, type Mood, type NodeType, type Scene, type Transform } from "@/lib/scene/types";
+import type { PieceHit } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
-import { GeometryCache, geometrySignature } from "./scene-geometry";
+import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
+import { GeometryCache } from "./scene-geometry";
 import { MaterialCache } from "./scene-materials";
-import { GLOW_BY_MOOD, OUTLINE_PX } from "./scene-rules";
+import { GLOW_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
@@ -49,37 +58,11 @@ import { useCameraSettle } from "./scene-settle";
  *  the builder decides that per body. */
 const RECEIVES = new Set<NodeType>(["ground", "floor", "ceiling", "wall", "deck", "stage", "table", "cloth", "feature"]);
 
-const UP = new Vector3(0, 1, 0);
-const ACROSS = new Vector3(1, 0, 0);
 const scratchM = new Matrix4();
-const scratchP = new Vector3();
-const scratchQ = new Quaternion();
-const scratchLean = new Quaternion();
-const scratchSpin = new Quaternion();
-const scratchS = new Vector3();
 const scratchC = new Color();
 
 /** A camera distance read in metres, back to plan mm — through the one mapping. */
 const lengthMm = (metres: number) => fromWorld(metres, 0, 0).x;
-
-/** A transform's turn as three's quaternion: the plan's rotation about +y, then its lean about the
- *  thing's own x (plan +z toward +y is three's +y toward +z, a positive turn about x — the box
- *  part's tilt rule), then its spin about its own up axis (lib/scene/frame.ts applyTransform). */
-function instanceQuaternion(t: Transform, out: Quaternion): Quaternion {
-  out.setFromAxisAngle(UP, worldRotationY(t.rotationDeg));
-  if (t.tiltDeg) out.multiply(scratchLean.setFromAxisAngle(ACROSS, (t.tiltDeg * Math.PI) / 180));
-  if (t.spinDeg) out.multiply(scratchSpin.setFromAxisAngle(UP, worldRotationY(t.spinDeg)));
-  return out;
-}
-
-function instanceMatrix(t: Transform, out: Matrix4): Matrix4 {
-  const [x, y, z] = toWorld(t.at);
-  scratchP.set(x, y, z);
-  instanceQuaternion(t, scratchQ);
-  const s = t.scale ?? 1;
-  scratchS.set(t.mirrored ? -s : s, 1, s);
-  return out.compose(scratchP, scratchQ, scratchS);
-}
 
 interface Caches {
   geometry: GeometryCache;
@@ -157,6 +140,7 @@ function Instanced({
   piece,
   owner,
   children,
+  mirroredSet = false,
 }: {
   geometry: BufferGeometry;
   material: ReturnType<MaterialCache["get"]>;
@@ -174,12 +158,15 @@ function Instanced({
   owner: string;
   /** The picked part's outline, when it is this one. */
   children?: ReactNode;
+  /** These are a body's MIRRORED instances (./scene-rules.ts splitMirrored): the mesh wears the mirror
+   *  (SET_MIRROR) and each instance the proper matrix left under it, so the set is right side out. */
+  mirroredSet?: boolean;
 }) {
   const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
-    instances.forEach((t, i) => mesh.setMatrixAt(i, instanceMatrix(t, scratchM)));
+    instances.forEach((t, i) => mesh.setMatrixAt(i, instanceMatrixIn(t, mirroredSet, scratchM)));
     if (vary) {
       instances.forEach((_, i) => {
         // A hash of the index → lightness 0.82–1.06, and a faint warm/cool lean per head.
@@ -194,30 +181,24 @@ function Instanced({
     mesh.count = instances.length;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [instances, geometry, vary]);
+  }, [instances, geometry, vary, mirroredSet]);
   return (
-    <instancedMesh ref={ref} args={[geometry, material, instances.length]} castShadow={castShadow} receiveShadow={receiveShadow} renderOrder={renderOrder} userData={{ piece: piece ?? null, owner }}>
+    <instancedMesh
+      ref={ref}
+      args={[geometry, material, instances.length]}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+      renderOrder={renderOrder}
+      userData={{ piece: piece ?? null, owner }}
+      {...(mirroredSet ? { scale: MIRRORED_SET_SCALE } : {})}
+    >
       {children}
     </instancedMesh>
   );
 }
 
-/** The part a pick landed on, and its owner: the nearest `userData.piece` on the hit object or above
- *  it, with the nearest `userData.owner` from there up. Null for a part no recipe named (`piece:
- *  null` — the floor, a merged room body), for anything carrying no piece at all, for a piece nobody
- *  owns, and for the sky (`noPick`). For the editor's click-to-select. */
-export function pieceOfHit(object: Object3D): PieceHit | null {
-  for (let o: Object3D | null = object; o; o = o.parent) {
-    const data = o.userData;
-    if (!data) continue;
-    if (data.noPick) return null;
-    if (!("piece" in data)) continue;
-    if (typeof data.piece !== "string") return null;
-    for (let p: Object3D | null = o; p; p = p.parent) if (typeof p.userData?.owner === "string") return { piece: data.piece, owner: p.userData.owner };
-    return null;
-  }
-  return null;
-}
+/** SET_MIRROR as fiber's scale prop. */
+const MIRRORED_SET_SCALE: [number, number, number] = [...SET_MIRROR];
 
 /** What drei's Outlines reads off its parent: a geometry, and for an instanced part its instances. */
 type OutlineCarrier = Object3D & { geometry: BufferGeometry; isInstancedMesh?: boolean; count?: number; instanceMatrix?: InstancedBufferAttribute };
@@ -228,34 +209,81 @@ type OutlineCarrier = Object3D & { geometry: BufferGeometry; isInstancedMesh?: b
  *  normals a pad's end, seen edge-on, had no outline at all) and, for an instanced part, the same
  *  instance matrices. Never drei's own crease (`angle`) on the part itself: three's toCreasedNormals
  *  rewrites a NON-indexed geometry's normals in place — every merged part here is one
- *  (./scene-geometry.ts mergeNonIndexed) — and drei then disposes it when the outline goes. The shell
- *  is a small unlit shader, compiled on the frame the first outline shows (once per GL context); no
- *  program of the room's is touched. */
-function PieceOutline({ geometry, instances, colour }: { geometry: BufferGeometry; instances?: Transform[]; colour?: string }) {
+ *  (./scene-geometry.ts mergeNonIndexed) — and drei then disposes it when the outline goes. A MIRRORED
+ *  set's carrier holds the set's own instance matrices and hangs under the set's mirrored mesh, so its
+ *  back-face shell is a shell round the part, never drawn over it. The shell is a small unlit shader
+ *  in the accent as it is (`toneMapped` off), its programs compiled before the first click
+ *  (`OutlineWarmup`); no program of the room's is touched. */
+function PieceOutline({ geometry, instances, mirroredSet = false, colour }: { geometry: BufferGeometry; instances?: Transform[]; mirroredSet?: boolean; colour?: string }) {
   const dpr = useThree((s) => s.viewport.dpr);
   const carrier = useMemo(() => {
     const o = new Object3D() as OutlineCarrier;
     o.geometry = toCreasedNormals(geometry.clone(), Math.PI);
     if (instances) {
       const m = new InstancedBufferAttribute(new Float32Array(instances.length * 16), 16);
-      instances.forEach((t, i) => instanceMatrix(t, scratchM).toArray(m.array, i * 16));
+      instances.forEach((t, i) => instanceMatrixIn(t, mirroredSet, scratchM).toArray(m.array, i * 16));
       o.isInstancedMesh = true;
       o.count = instances.length;
       o.instanceMatrix = m;
     }
     return o;
-  }, [geometry, instances]);
+  }, [geometry, instances, mirroredSet]);
   useEffect(() => () => carrier.geometry.dispose(), [carrier]);
+  // drei makes one material per <Outlines> and never disposes it: every highlight change left one
+  // behind. It is gathered off the carrier once drei has hung its shell there (a child's layout effect
+  // runs first) and let go with the outline. (Drei moves the same material onto a new carrier, so it
+  // is never let go before then.)
+  const made = useRef<Set<Material>>(new Set());
+  useLayoutEffect(() => {
+    carrier.traverse((o) => {
+      if (o !== carrier && (o as Mesh).isMesh) made.current.add((o as Mesh).material as Material);
+    });
+  });
+  useLayoutEffect(() => {
+    const materials = made.current;
+    return () => {
+      for (const m of materials) m.dispose();
+      materials.clear();
+    };
+  }, []);
   return (
     <primitive object={carrier}>
-      <Outlines angle={0} color={colour} thickness={OUTLINE_PX * dpr} />
+      <Outlines angle={0} color={colour} thickness={OUTLINE_PX * dpr} toneMapped={false} />
     </primitive>
   );
 }
 
-/** A body as the viewer draws it — merged with its twins (`mergeBodies`) — and the owner its picks
- *  name: the builder's node's (lib/scene/pieces.ts ownerOf), read BEFORE the merge renames it. */
-export type DrawnBody = BodyNode & { owner: string };
+/** The warm-up's one instance. */
+const AT_ORIGIN: Transform[] = [{ at: vec3(0, 0, 0), rotationDeg: 0 }];
+
+/** For a viewer that picks: both outline programs — a part's shell, an instanced part's — compiled
+ *  with `compileAsync` as the viewer mounts, so the first click draws its outline at once instead of
+ *  compiling on the spot. Two shells round a speck, in a group that is never shown (compile walks
+ *  hidden objects; a frame does not), kept mounted while the host picks: a material keeps its
+ *  program alive, so a picked part's shell let go (PieceOutline) never sends the next click back to
+ *  the compiler. */
+export function OutlineWarmup({ colour }: { colour?: string }) {
+  const get = useThree((s) => s.get);
+  const shells = useRef<Group>(null);
+  const speck = useMemo(() => {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute([0, 0, 0, 0.001, 0, 0, 0, 0, 0.001], 3));
+    return g;
+  }, []);
+  useEffect(() => () => speck.dispose(), [speck]);
+  useLayoutEffect(() => {
+    const group = shells.current;
+    if (!group) return;
+    const { gl, camera, scene } = get();
+    gl.compileAsync(group, camera, scene).catch(() => undefined);
+  }, [get]);
+  return (
+    <group ref={shells} visible={false}>
+      <PieceOutline geometry={speck} colour={colour} />
+      <PieceOutline geometry={speck} instances={AT_ORIGIN} colour={colour} />
+    </group>
+  );
+}
 
 const BodyView = memo(function BodyView({
   body,
@@ -278,11 +306,19 @@ const BodyView = memo(function BodyView({
   const rank = floorRank(body);
   const renderOrder = rank === null ? undefined : renderOrderOf(rank);
   const offsetRank = rank ?? 0;
-  const anyMirrored = body.instances.some((t) => t.mirrored);
   const proxy = n > 0 && built.length > 0 && hasFarBox(body) ? caches.geometry.proxy(body) : null;
   const tracked = n > 0 && built.length > 0 && lodMatters(body);
   const mainRef = useRef<Group>(null);
   const farRef = useRef<Group>(null);
+  // The instances as the sets they are drawn in: the plain ones, and the mirrored ones in a mesh of
+  // their own (none when there are none — most bodies are one plain set, as before).
+  const sets = useMemo(() => {
+    const { plain, mirrored } = splitMirrored(body.instances);
+    return [
+      { key: "p", instances: plain, mirroredSet: false },
+      { key: "m", instances: mirrored, mirroredSet: true },
+    ].filter((s) => s.instances.length > 0);
+  }, [body.instances]);
 
   useLayoutEffect(() => {
     if (!tracked) return;
@@ -324,30 +360,46 @@ const BodyView = memo(function BodyView({
       </group>
     );
   }
+  // Both sets in the plain material: the mirrored set is right side out by its own mesh's mirror, so
+  // it needs no two-sided stand-in (which showed a mirrored instance's back faces, lit from behind).
   return (
     <>
       <group ref={mainRef}>
-        {built.map((b, i) => (
-          <Instanced
-            key={i}
-            geometry={b.geometry}
-            material={caches.material.get(b.material, anyMirrored, offsetRank)}
-            instances={body.instances}
-            // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's.
-            castShadow={castShadow && b.material.kind !== "leaves"}
-            receiveShadow={receiveShadow}
-            renderOrder={renderOrder}
-            piece={b.piece}
-            owner={body.owner}
-            vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
-          >
-            {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} instances={body.instances} colour={outlineColour} />}
-          </Instanced>
-        ))}
+        {built.map((b, i) =>
+          sets.map((set) => (
+            <Instanced
+              key={`${i}${set.key}`}
+              geometry={b.geometry}
+              material={caches.material.get(b.material, false, offsetRank)}
+              instances={set.instances}
+              mirroredSet={set.mirroredSet}
+              // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's.
+              castShadow={castShadow && b.material.kind !== "leaves"}
+              receiveShadow={receiveShadow}
+              renderOrder={renderOrder}
+              piece={b.piece}
+              owner={body.owner}
+              vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
+            >
+              {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} instances={set.instances} mirroredSet={set.mirroredSet} colour={outlineColour} />}
+            </Instanced>
+          )),
+        )}
       </group>
       {proxy && (
         <group ref={farRef}>
-          <Instanced geometry={proxy} material={caches.material.get(body.material, anyMirrored)} instances={body.instances} castShadow={castShadow} receiveShadow={receiveShadow} owner={body.owner} />
+          {sets.map((set) => (
+            <Instanced
+              key={set.key}
+              geometry={proxy}
+              material={caches.material.get(body.material, false)}
+              instances={set.instances}
+              mirroredSet={set.mirroredSet}
+              castShadow={castShadow}
+              receiveShadow={receiveShadow}
+              owner={body.owner}
+            />
+          ))}
         </group>
       )}
     </>
@@ -404,27 +456,6 @@ const EmitterCloudView = memo(function EmitterCloudView({ cloud, mood, caches }:
     </points>
   );
 });
-
-/** Bodies that would draw the same geometry in the same material with the same shadow and level-of-
- *  detail behaviour are drawn as ONE instanced mesh: forty identical candlesticks, thirty tables of
- *  one type. The builder keeps them apart (each has its own tag for the checks and the author's
- *  hover name); the viewer is where the draw calls are counted. */
-export function mergeBodies(nodes: readonly BodyNode[]): DrawnBody[] {
-  const out = new Map<string, DrawnBody>();
-  for (const b of nodes) {
-    // A body that hides past a distance was cut by REGION on purpose (lib/scene/tableware.ts: the
-    // settings of each part of the room): merged, its nearest instance would always be close.
-    // A `keepPieces` body (the one-item scene) is its own mesh per part: never merged with another.
-    const key = `${b.keepPieces ? `${b.id}|` : ""}${geometrySignature(b)}|${b.tag.type}|${b.castShadow ?? true}|${b.lod ? `${b.lod.tier}:${b.lod.beyondMm}${b.lod.tier === "near" ? `|${b.id}` : ""}` : ""}`;
-    const have = out.get(key);
-    if (have) {
-      have.instances.push(...b.instances);
-      continue;
-    }
-    out.set(key, { ...b, id: `m:${key}`, owner: ownerOf(b), instances: [...b.instances] });
-  }
-  return [...out.values()];
-}
 
 const LabelView = memo(function LabelView({ node }: { node: LabelNode }) {
   return (

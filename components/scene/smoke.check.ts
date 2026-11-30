@@ -3,11 +3,12 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { BackSide, DoubleSide, FrontSide, Vector3 } from "three";
+import { BackSide, DoubleSide, FrontSide, Matrix4, SRGBColorSpace, Texture, Vector3, type DataTexture } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
-import { MaterialCache, tint } from "@/components/scene/scene-materials";
-import { GLOW_BY_MOOD, SHINE_ROUGHNESS } from "@/components/scene/scene-rules";
+import { MaterialCache, tint, wearPhoto } from "@/components/scene/scene-materials";
+import { GLOW_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
+import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
 import { COMPOSED_ASPECT, fitFov,
@@ -28,7 +29,7 @@ import { COMPOSED_ASPECT, fitFov,
   zoomedFov,
 } from "@/components/scene/camera-rules";
 import { toWorld } from "@/lib/scene/frame";
-import { vec3, type BodyNode, type Part } from "@/lib/scene/types";
+import { vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -313,18 +314,76 @@ assert(materials.get(paving, false) === floorMat, "materials: rank 0 is the plai
   assert(near(materials.get({ colour: "#ff0000", kind: "metal", shine: "matte" }, false).roughness, SHINE_ROUGHNESS.matte), "shine: a brushed (matte) metal is rough");
   assert(near(materials.get({ colour: "#b98a5e", kind: "matte", texture: "wood", shine: "satin" }, false).roughness, SHINE_ROUGHNESS.satin), "shine: beats a texture's own finish");
   assert(materials.get({ colour: "#ff0000", kind: "metal", shine: "matte" }, false) !== materials.get({ colour: "#ff0000", kind: "metal" }, false), "shine: part of the material's key");
+  // …only where it means something: a surface that is its own light, or water, or cut crystal, is
+  // what it is — a shine on it is ignored (the builder may still carry one up the finish tree).
+  assert(!shineApplies("glow") && shineApplies("fabric"), "shineApplies: not on a glowing face, yes on a cloth");
+  assert(!shineApplies("water") && !shineApplies("emissive") && !shineApplies("crystal"), "shineApplies: not on water, a lit (emissive) surface or cut crystal");
+  const shone: MaterialKind[] = ["matte", "fabric", "gloss", "glass", "metal", "foliage", "leaves", "petal"];
+  assert(shone.every(shineApplies), "shineApplies: every other kind takes it");
+  assert(near(materials.get({ colour: "#ff8800", kind: "glow", shine: "matte" }, false).roughness, 0.5), "shine on a glowing face: its own roughness kept");
+  assert(near(materials.get({ colour: "#3b6e8f", kind: "water", shine: "matte" }, false).roughness, 0.08), "shine on water: its own roughness kept");
+  assert(near(materials.get({ colour: "#ffd27a", kind: "emissive", shine: "gloss" }, false).roughness, 0.6), "shine on a lit surface: its own roughness kept");
+  assert(near(materials.get({ colour: "#eef4f8", kind: "crystal", shine: "matte" }, false).roughness, 0.02), "shine on cut crystal: mirror-smooth as ever");
 }
 // Patterns: without a document there is no canvas — no map, the plain colour kept; a fabric photo
 // that has not loaded (or never will) leaves the part in its colour, never black, never white.
 {
   const striped = materials.get({ colour: "#8b2d3a", kind: "fabric", pattern: { kind: "stripes", colours: ["tone", "darker"], widthsMm: [45, 45], direction: "along" } }, false);
   assert(striped.map === null && striped.color.getHexString() === "8b2d3a", "a pattern without a document: no map, the colour kept");
-  const photo = materials.get({ colour: "#8b2d3a", kind: "fabric", pattern: { kind: "image", url: "/api/files/org/product/a.jpg", tileMm: 300, rotationDeg: 30 } }, false);
-  assert(photo.map === null && photo.color.getHexString() === "8b2d3a", "a fabric photo not (yet) loaded: the plain colour, no empty map");
+  const photoRef = { colour: "#8b2d3a", kind: "fabric", pattern: { kind: "image", url: "/api/files/org/product/a.jpg", tileMm: 300, rotationDeg: 30 } } as const;
+  const photo = materials.get(photoRef, false);
+  const swatch = photo.map as DataTexture | null;
+  assert(
+    !!swatch?.isDataTexture && swatch.image.width === 1 && swatch.image.height === 1 && Array.from(swatch.image.data as Uint8Array).join() === "139,45,58,255" && swatch.colorSpace === SRGBColorSpace,
+    "a fabric photo not (yet) loaded: a 1×1 map of its own colour, in sRGB — the program is compiled with its map from the start",
+  );
+  assert(photo.color.getHexString() === "ffffff", "…over white, so the part shows exactly its colour (never black, never white) until the photo is in — and for good if it never comes");
+  assert(materials.get({ ...photoRef, shine: "gloss" }, false).map === swatch, "…one 1×1 map per colour, shared");
+  const version = photo.version;
+  const arrived = new Texture();
+  wearPhoto(photo, arrived);
+  assert(photo.map === arrived && photo.version === version && photo.color.getHexString() === "ffffff", "the photo, once in, takes the 1×1 map's place — no needsUpdate, so the program stays the one compiled behind the gate");
   const basket = materials.get({ colour: "#c8a165", kind: "fabric", pattern: { kind: "basket" } }, false);
   assert(basket !== materials.get({ colour: "#c8a165", kind: "fabric" }, false), "a woven surface is its own material");
 }
 materials.dispose();
+
+// --- mirrored instances: drawn as a set of their own, right side out ---
+{
+  const identity: Transform = { at: vec3(0, 0, 0), rotationDeg: 0 };
+  const flipped: Transform = { at: vec3(0, 0, 0), rotationDeg: 0, mirrored: true };
+  const quarter: Transform = { at: vec3(0, 0, 0), rotationDeg: 90 };
+  const sets = splitMirrored([identity, flipped, quarter]);
+  assert(sets.plain.length === 2 && sets.mirrored.length === 1, "splitMirrored: [identity, a mirror, a quarter turn] is 2 plain and 1 mirrored");
+  assert(sets.plain[0] === identity && sets.plain[1] === quarter && sets.mirrored[0] === flipped, "…the transforms themselves, each set in its order");
+  // Every other way a transform is written: by the sign of its instance matrix's determinant, as three
+  // composes it (./drawn-bodies.ts instanceMatrix) — a lean and a spin are proper turns, a negative
+  // scale on its own scales both plan axes (a half turn, not a mirror).
+  const sweep: Transform[] = [
+    { at: vec3(1200, -300, 50), rotationDeg: 37 },
+    { at: vec3(1200, -300, 50), rotationDeg: 37, mirrored: true, scale: 0.6 },
+    { at: vec3(0, 0, 0), rotationDeg: 0, scale: -1 },
+    { at: vec3(0, 0, 0), rotationDeg: 0, scale: -1, mirrored: true },
+    { at: vec3(-50, 80, 900), rotationDeg: 200, tiltDeg: 35, spinDeg: 70 },
+    { at: vec3(-50, 80, 900), rotationDeg: 200, tiltDeg: 35, spinDeg: 70, mirrored: true },
+  ];
+  const swept = splitMirrored(sweep);
+  const det = (t: Transform) => instanceMatrix(t, new Matrix4()).determinant();
+  assert(sweep.every((t) => (det(t) < 0) === swept.mirrored.includes(t)) && swept.plain.length + swept.mirrored.length === sweep.length, "splitMirrored: by the sign of each instance matrix's determinant (tilt, spin, scale, a negative scale)");
+  // The mirrored set's mesh wears the mirror itself (three then winds its front faces clockwise, as it
+  // does for one mirrored mesh): each instance inside it is a PROPER matrix, and the two together are
+  // the instance where it stands.
+  const mirror = new Matrix4().makeScale(...SET_MIRROR);
+  assert(mirror.determinant() < 0, "a mirrored set's mesh is itself mirrored (a negative determinant: three flips its front faces)");
+  const placed = swept.mirrored.every((t) => {
+    const inSet = instanceMatrixIn(t, true, new Matrix4());
+    const whole = mirror.clone().multiply(inSet);
+    const own = instanceMatrix(t, new Matrix4());
+    return inSet.determinant() > 0 && whole.elements.every((e, i) => near(e, own.elements[i], 1e-9));
+  });
+  assert(placed, "…each instance in it a proper matrix, the set's mirror × it = the instance as it stands");
+  assert(swept.plain.every((t) => instanceMatrixIn(t, false, new Matrix4()).equals(instanceMatrix(t, new Matrix4()))), "a plain set's instance is its own matrix");
+}
 
 // --- the viewer's rules ---
 assert(near(intensityOf(0.4), 1.5) && near(intensityOf(0.7), 5) && near(intensityOf(1), 7.5), "lights: a candle 1.5 cd, a bulb 5, a lamp 7.5");

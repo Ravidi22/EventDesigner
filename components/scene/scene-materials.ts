@@ -12,6 +12,7 @@ import {
   CanvasTexture,
   ClampToEdgeWrapping,
   Color,
+  DataTexture,
   DoubleSide,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -26,7 +27,7 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { polygonOffsetOf, SHINE_ROUGHNESS } from "./scene-rules";
+import { polygonOffsetOf, SHINE_ROUGHNESS, shineApplies } from "./scene-rules";
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
@@ -616,8 +617,9 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
   }
   // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
-  // only when it says one; absent = both as they were.
-  if (ref.shine) mat.roughness = SHINE_ROUGHNESS[ref.shine];
+  // only when it says one, and never on a kind that is its own finish (water, a lit surface, an LED's
+  // face, cut crystal — ./scene-rules.ts shineApplies); absent = both as they were.
+  if (ref.shine && shineApplies(ref.kind)) mat.roughness = SHINE_ROUGHNESS[ref.shine];
   if (ref.kind !== "glass" && ref.kind !== "crystal" && ref.opacity !== undefined && ref.opacity < 1) {
     mat.transparent = true;
     mat.opacity = ref.opacity;
@@ -625,16 +627,30 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
   return mat;
 }
 
-/** Put a loaded picture on a material that was drawn in its plain colour: the photo as it is (the
- *  colour white under it), and the program rebuilt for its map. */
-function dressWith(mat: MeshStandardMaterial, map: ThreeTexture): void {
-  mat.map = map;
-  mat.color.set("#ffffff");
-  mat.needsUpdate = true;
+/** A colour as a 1×1 map: what a fabric photo's material wears until the photo is in (and for good if
+ *  it never comes). Its one texel is the colour's own sRGB bytes, decoded like the photo's, over a
+ *  white material colour — so the part is exactly its colour, and the program is compiled WITH a map
+ *  behind the frame gate (`USE_MAP`). Needs no document: a DataTexture is bytes. */
+function swatchTexture(colour: string): DataTexture {
+  const hex = new Color(colour).getHex();
+  const t = new DataTexture(new Uint8Array([(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 255]), 1, 1);
+  t.colorSpace = SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Put a fabric photo that has arrived on a material made for it (MaterialCache.photoPattern): it takes
+ *  the 1×1 swatch's place as the map. Only `!!material.map` enters three's program key, so the program
+ *  compiled behind the gate draws the photo as it is — no needsUpdate, no recompile, and one GPU copy
+ *  of the photo however many colours wear it. (Never the swatch's own `image` swapped for the photo:
+ *  three uploads a DataTexture from its bytes, and a texture's storage keeps its first size.)
+ *  Exported for the smoke check. */
+export function wearPhoto(mat: MeshStandardMaterial, photo: ThreeTexture): void {
+  mat.map = photo;
 }
 
 /** A picture fetched once per (url, tile, turn): its texture, and whether it has arrived — a fabric
- *  photo waits for it before it is put on a material (MaterialCache.photoPattern). */
+ *  photo goes on a material only once it has (MaterialCache.photoPattern). */
 interface Picture {
   texture: ThreeTexture;
   state: "loading" | "ready" | "failed";
@@ -665,12 +681,12 @@ export class MaterialCache {
       sameOriginUrl(url),
       () => {
         pic.state = "ready";
-        for (const m of pic.waiting) dressWith(m, t);
+        for (const m of pic.waiting) wearPhoto(m, t);
         pic.waiting.clear();
         this.onLoad?.();
       },
       undefined,
-      // An unloadable picture leaves every material waiting for it in its own colour.
+      // An unloadable picture leaves every material waiting for it on its swatch: its own colour.
       () => {
         pic.state = "failed";
         pic.waiting.clear();
@@ -701,14 +717,32 @@ export class MaterialCache {
   }
 
   /** A FABRIC PHOTO pattern (MaterialRef.pattern kind `image`): tiled at its real size, turned by its
-   *  rotation, and put on `mat` only once it has loaded — until then, and for good if it never does,
-   *  the part is its plain colour (an empty map would draw it black). No document (Node), no load. */
+   *  rotation. The material is MADE with a map, so its program has one when the gate compiles it: the
+   *  photo when it is already in, else the colour's 1×1 swatch, which the photo replaces the moment it
+   *  arrives (`wearPhoto`, no recompile) — and keeps for good if it never does. Over white either way:
+   *  the part is its colour until then, never black (an empty map), never white. No document (Node),
+   *  no load: the swatch stays. */
   private photoPattern(ref: MaterialRef, mat: MeshStandardMaterial): void {
     const p = ref.pattern;
-    if (p?.kind !== "image" || !p.url || typeof document === "undefined") return;
-    const pic = this.picture(p.url, p.tileMm, p.rotationDeg);
-    if (pic.state === "ready") dressWith(mat, pic.texture);
-    else if (pic.state === "loading") pic.waiting.add(mat);
+    if (p?.kind !== "image" || !p.url) return;
+    const pic = typeof document === "undefined" ? null : this.picture(p.url, p.tileMm, p.rotationDeg);
+    mat.color.set("#ffffff");
+    if (pic?.state === "ready") {
+      mat.map = pic.texture;
+      return;
+    }
+    mat.map = this.swatch(ref.colour);
+    if (pic?.state === "loading") pic.waiting.add(mat);
+  }
+
+  /** One 1×1 swatch per colour (`swatchTexture`), shared: it is never written to, only replaced. */
+  private swatch(colour: string): ThreeTexture {
+    const key = `swatch:${colour}`;
+    const hit = this.textures.get(key);
+    if (hit) return hit;
+    const t = swatchTexture(colour);
+    this.textures.set(key, t);
+    return t;
   }
 
   private textureFor(ref: MaterialRef): ThreeTexture | null {
@@ -750,8 +784,11 @@ export class MaterialCache {
     return t;
   }
 
-  /** The material for `ref`. A mirrored instance (negative scale) shows its back faces, so it is
-   *  drawn two-sided; a foliage material always is. `floorRank` (scene-rules.ts floorRank, 0 =
+  /** The material for `ref`. `mirrored` is a single mirrored copy (./scene-nodes.tsx — three turns it
+   *  right side out itself, but it has always been drawn two-sided, and still is); an instanced set
+   *  never asks for it, since a mirrored set's mesh is mirrored itself (./drawn-bodies.ts SET_MIRROR)
+   *  and comes out right side out. A foliage material is always two-sided. `floorRank` (scene-rules.ts
+   *  floorRank, 0 =
    *  not a ranked floor) gives a coplanar floor its polygon offset — the ground pushed back, a
    *  surface laid on the floor pulled in — and is part of the key, because the same paving in the
    *  same tint may be the ground under one venue and a zone's floor in the next. */

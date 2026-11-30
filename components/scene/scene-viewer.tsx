@@ -19,8 +19,9 @@
 // loop is held at "never" until they are ready, so the page stays live and shows "מכין את החלל…".
 //
 // PICKING (the item editor, `onPick`): a press let go where it went down picks the part under it
-// (`Picker`); the part the host names (`highlight`) is outlined in the page's accent. A host that
-// passes neither mounts nothing for either — the /scene tab and the sketch's card are as they were.
+// (`Picker`); the part the host names (`highlight`) is outlined in the page's accent, its programs
+// compiled before the first click (`OutlineWarmup`). A host that passes neither mounts nothing for
+// either — the /scene tab and the sketch's card are as they were.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree } from "@react-three/fiber";
 import { type Object3D, NeutralToneMapping, Raycaster, SRGBColorSpace, Vector2 } from "three";
@@ -31,7 +32,8 @@ import type { PieceHit } from "@/lib/scene/pieces";
 import { type DeviceProfile, resolveDevice } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { EmitterLights, SceneLights } from "./scene-lights";
-import { SceneNodes, pieceOfHit } from "./scene-nodes";
+import { pieceOfHit } from "./drawn-bodies";
+import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick } from "./scene-rules";
 
 export interface SceneViewerProps {
@@ -197,7 +199,7 @@ function firstShownMesh(raycaster: Raycaster, graph: Object3D): Object3D | null 
 
 /** Inside the Canvas, while the host picks parts: the primary button's press is remembered, and
  *  let go where it went down (`isClick`) it raycasts the drawn meshes and hands `onPick` the first
- *  one's part (./scene-nodes.tsx pieceOfHit). Anything that travelled — an orbit, a pan — picks
+ *  one's part (./drawn-bodies.ts pieceOfHit). Anything that travelled — an orbit, a pan — picks
  *  nothing; a double-click is two clicks on one part, and the camera still flies to it
  *  (./scene-camera.tsx). Two listeners on the canvas, nothing per move, no state. */
 function Picker({ onPick }: { onPick: (hit: PieceHit | null) => void }) {
@@ -315,7 +317,13 @@ export default function SceneViewer({
       <Canvas
         frameloop="demand"
         dpr={[1, profile.maxDpr]}
-        shadows={profile.shadows}
+        // The shadow map's type is part of every program too, and must be the one the frames draw
+        // with when FrameGate compiles: fiber's `shadows` (true) asks for PCFSoftShadowMap, which three
+        // swaps for PCFShadowMap on the first shadow pass — so every program compiled behind the gate
+        // was compiled AGAIN, synchronously, on the first frame (and the outline's warmed programs on
+        // the first click; seen headless 2026-12-01). "percentage" is PCFShadowMap from the start: the
+        // same shadows, compiled once.
+        shadows={profile.shadows ? "percentage" : false}
         // Tone mapping is part of every lit program: set with the renderer, before anything compiles.
         gl={{ antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping, outputColorSpace: SRGBColorSpace }}
         camera={{ fov: DEFAULT_FOV_DEG, near: 0.05, far: 800 }}
@@ -350,6 +358,7 @@ export default function SceneViewer({
         />
         {perf && <PerfProbe target={readout} stats={scene.stats} />}
         {onPick && <Picker onPick={onPick} />}
+        {onPick && <OutlineWarmup colour={accent} />}
         <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
       </Canvas>
       {mode === "author" && !compact && (

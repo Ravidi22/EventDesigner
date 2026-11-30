@@ -1,7 +1,7 @@
 // THE PARTS A ROOM BUILT — what the item editor's tree lists (every part a recipe named and the
 // one-item scene drew) and the look each was drawn in (its row's swatch), and who a click in the
 // viewer names: the part (`Part.piece`, lib/catalog/part-registry.ts) and the body it belongs to.
-// The picking itself is the viewer's (components/scene/scene-nodes.tsx pieceOfHit).
+// The picking itself is the viewer's (components/scene/drawn-bodies.ts pieceOfHit).
 //
 // Pure. Run: npm run check:scene-pieces
 import type { PartKey } from "@/lib/catalog/part-registry";
