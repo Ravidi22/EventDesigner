@@ -5,8 +5,8 @@ import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import type { PieceLooks } from "@/lib/catalog/pieces";
-import { finishesFor, ownFinish, resolveIn, type Finish } from "@/lib/catalog/finish";
-import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
@@ -128,16 +128,18 @@ export interface PartFinishes<K extends SymbolKind = SymbolKind> {
 }
 
 /** A row's finishes for a picture of `kind` in one shade (`variantId`, else the row's own) and draw
- *  style — every part and slot the registry lists for it (lib/catalog/part-registry.ts). `resolved`
- *  may be handed in already resolved (`ctx.finishes`, lib/scene/tables.ts) so it is not resolved
- *  twice; a row with no appearance says nothing of its own. */
+ *  style — every part and slot the registry lists for it (lib/catalog/part-registry.ts), and the tier
+ *  keys (a chandelier's tier, its stones) stored on the row or in that shade: the list finishesFor
+ *  resolves (lib/catalog/finish.ts partKeysOf), the root left out of `own`. `resolved` may be handed
+ *  in already resolved (`ctx.finishes`, lib/scene/tables.ts) so it is not resolved twice; a row with
+ *  no appearance says nothing of its own. */
 export function partFinishesOf<K extends SymbolKind>(appearance: MapAppearance | undefined, kind: K, variantId?: string, resolved?: Record<PartKey, Finish>, style?: string): PartFinishes<K> {
   const own: Record<PartKey, Finish> = {};
-  for (const p of partsOf(kind, style))
-    for (const key of [p.key, ...(p.slots ?? []).map((s) => s.key)]) {
-      const f = ownFinish(appearance, kind, key, variantId);
-      if (Object.keys(f).length) own[key] = f;
-    }
+  for (const key of partKeysOf(appearance, kind, variantId, style)) {
+    if (key === ROOT) continue;
+    const f = ownFinish(appearance, kind, key, variantId);
+    if (Object.keys(f).length) own[key] = f;
+  }
   return { kind, resolved: resolved ?? finishesFor(appearance, kind, variantId, style), own };
 }
 
@@ -163,6 +165,19 @@ export const saysSurface = (f: Finish | undefined): boolean => !!f && (f.colour 
 export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
   if (!f.pattern && !f.shine) return ref;
   return { ...ref, ...(f.pattern ? { pattern: f.pattern } : {}), ...(f.shine ? { shine: f.shine } : {}) };
+}
+
+/**
+ * A part whose recipe builds it in ONE surface of its own (a crystal bead, white wax, a guard's
+ * glass, a ring of the frame) in what its finish (`f` — what the part says itself) says: nothing →
+ * `ref` itself, the same object; a material → that material in the finish's colour (else the
+ * material's own tone); a colour alone → `ref` in that colour, as it was otherwise (cut crystal stays
+ * cut crystal, wax stays matte, a hurricane as see-through as it was); its pattern and shine on top.
+ */
+export function surfaceIn(ref: MaterialRef, f: Finish): MaterialRef {
+  if (!saysSurface(f)) return ref;
+  const base = f.material ? materialRefOf(f.material, f.colour) : f.colour ? { ...ref, colour: f.colour } : ref;
+  return dressedIn(base, f);
 }
 
 /** The ADR-5 fallback: the item's PARTS, each stood up at its own z and height in its own surface

@@ -16,6 +16,7 @@
 // row's (a half-migrated row's new answers are never overridden by a stale old one):
 //   - `pieces[k]` / `shadePieces[v][k]` (lib/catalog/pieces.ts) → part `k`, same key — the old `seat`
 //     piece coloured seat AND back; in the tree the back inherits the seat, so `seat → seat` is enough;
+//     a candlestick's `shades` reads its old `shade` piece (OLD_PIECE — the one part renamed);
 //   - `baseMaterial`, `shadeMaterials[v]`, `material` (lib/catalog/material.ts) → the root's
 //     material, in that order — materialOf(a, v, 0)'s "first shape > shade > product", which is what
 //     the chair and table recipes compute today; a part's own material beats all three, because the
@@ -181,6 +182,11 @@ export function cleanFinish(raw: unknown): Finish | undefined {
 // ── The old fields, read as finishes ─────────────────────────────────────────────────────────────
 
 const isPieceKey = (k: string): boolean => (PIECE_KEYS as string[]).includes(k);
+/** The old piece a part was, where its key is not the piece's own: a candlestick's small shades
+ *  (CandleSpec.shades) were its `shade` piece; its part is `shades`. Every other part reads the piece
+ *  of its own key. */
+const OLD_PIECE: Partial<Record<SymbolKind, Record<PartKey, string>>> = { candlestick: { shades: "shade" } };
+const oldPieceOf = (kind: SymbolKind | undefined, key: PartKey): string => (kind && OLD_PIECE[kind]?.[key]) || key;
 /** An old piece look (PieceLook): only its colour, material and open frame. */
 const pieceFinish = (raw: unknown): Finish | undefined => {
   if (!raw || typeof raw !== "object") return undefined;
@@ -213,7 +219,8 @@ const legacyChairPattern = (appearance: MapAppearance): Pattern | undefined => c
 
 /** What the row's OLD fields say of one part. */
 function legacyRow(appearance: MapAppearance, kind: SymbolKind | undefined, key: PartKey): Finish | undefined {
-  const f: Finish = { ...(isPieceKey(key) ? pieceFinish(appearance.pieces?.[key]) : undefined) };
+  const old = oldPieceOf(kind, key);
+  const f: Finish = { ...(isPieceKey(old) ? pieceFinish(appearance.pieces?.[old]) : undefined) };
   if (key === ROOT) {
     if (isMaterial(appearance.material)) f.material = appearance.material;
     const relief = glassSpecOf(appearance);
@@ -238,8 +245,9 @@ function legacyShape(appearance: MapAppearance, key: PartKey): Finish | undefine
 }
 
 /** What one shade's OLD fields say of one part. */
-function legacyShade(appearance: MapAppearance, key: PartKey, variantId: string): Finish | undefined {
-  const f: Finish = { ...(isPieceKey(key) ? pieceFinish(appearance.shadePieces?.[variantId]?.[key]) : undefined) };
+function legacyShade(appearance: MapAppearance, kind: SymbolKind | undefined, key: PartKey, variantId: string): Finish | undefined {
+  const old = oldPieceOf(kind, key);
+  const f: Finish = { ...(isPieceKey(old) ? pieceFinish(appearance.shadePieces?.[variantId]?.[old]) : undefined) };
   if (key === ROOT) {
     const m = appearance.shadeMaterials?.[variantId];
     if (isMaterial(m)) f.material = m;
@@ -280,7 +288,7 @@ function fillLevel(out: Finish, appearance: MapAppearance, kind: SymbolKind | un
   if (variantId) fillFrom(out, cleanFinish(appearance.shadeFinishes?.[variantId]?.[level]));
   fillFrom(out, cleanFinish(appearance.finishes?.[level]));
   fillFrom(out, legacyShape(appearance, level));
-  if (variantId) fillFrom(out, legacyShade(appearance, level, variantId));
+  if (variantId) fillFrom(out, legacyShade(appearance, kind, level, variantId));
   fillFrom(out, legacyRow(appearance, kind, level));
 }
 
@@ -339,20 +347,31 @@ export function ownFinish(appearance: MapAppearance | undefined, kind: SymbolKin
 const TIER_KEY = /^tier:/;
 
 /**
+ * The keys a row's finishes are read for, for a picture of `kind` in `style`, in the shade
+ * `variantId`: the root, every part of the kind and every slot — and, for a kind with tiers, every
+ * tier key (a tier, a tier's stones) stored on the row or in that shade. The one list: finishesFor
+ * resolves these, and a recipe's own levels (lib/scene/item-context.ts partFinishesOf) are read over
+ * them, so a tier's stones can say something of their own.
+ */
+export function partKeysOf(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variantId?: string, style?: string): PartKey[] {
+  const parts = partsOf(kind, style);
+  const keys = [ROOT, ...parts.flatMap((p) => [p.key, ...(p.slots ?? []).map((s) => s.key)])];
+  if (appearance && parts.some((p) => p.list === "tiers")) {
+    const stored = [...Object.keys(appearance.finishes ?? {}), ...Object.keys((variantId && appearance.shadeFinishes?.[variantId]) || {})];
+    for (const k of stored) if (TIER_KEY.test(k) && !keys.includes(k)) keys.push(k);
+  }
+  return keys;
+}
+
+/**
  * Every part of `kind` (and every slot, and the root) with anything resolved, in the shade
- * `variantId` — and, for a kind with tiers, every tier key stored on the row or in that shade. An
- * empty record = nothing set anywhere: the picture it always was.
+ * `variantId` — and, for a kind with tiers, every tier key stored on the row or in that shade
+ * (partKeysOf). An empty record = nothing set anywhere: the picture it always was.
  */
 export function finishesFor(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variantId?: string, style?: string): Record<PartKey, Finish> {
   const out: Record<PartKey, Finish> = {};
   if (!appearance) return out;
-  const parts = partsOf(kind, style);
-  const keys = [ROOT, ...parts.flatMap((p) => [p.key, ...(p.slots ?? []).map((s) => s.key)])];
-  if (parts.some((p) => p.list === "tiers")) {
-    const stored = [...Object.keys(appearance.finishes ?? {}), ...Object.keys((variantId && appearance.shadeFinishes?.[variantId]) || {})];
-    for (const k of stored) if (TIER_KEY.test(k) && !keys.includes(k)) keys.push(k);
-  }
-  for (const k of keys) {
+  for (const k of partKeysOf(appearance, kind, variantId, style)) {
     const f = resolveFinish(appearance, kind, k, variantId, style);
     if (Object.keys(f).length) out[k] = f;
   }

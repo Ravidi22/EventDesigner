@@ -25,20 +25,20 @@ import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { CASCADE, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, type CrystalBead, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrands, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
-import type { PendantFitting } from "@/lib/catalog/types";
+import type { MapAppearance, PendantFitting } from "@/lib/catalog/types";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { darkerShade } from "@/lib/catalog/border";
 import { packCircles } from "@/components/item-symbol";
 import type { InstanceRequest, ItemBuild } from "./collect";
-import { type ItemContext, ctxFinishes, dressedIn, fallbackBody, saidBelowRoot } from "./item-context";
+import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
 import { fittedRound } from "./pattern";
-import type { Finish } from "@/lib/catalog/finish";
+import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, vec3 } from "./types";
-import { type PartKey, tierKey } from "@/lib/catalog/part-registry";
+import { ROOT, type PartKey, tierKey } from "@/lib/catalog/part-registry";
 import { frondSpan } from "./organic";
 import { cageParts, rod, wireOf } from "./cage";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
@@ -330,36 +330,130 @@ function columnProfile(r: number, z0: number, z1: number, tierZs: number[], h: n
  *    rings     — floating rings, each leaned its own way, an LED strip in it and an amber globe
  *                inside, hung by cables from the crown. */
 function chandelierBody(ctx: ItemContext): ItemBuild {
+  // Its parts in their finishes (chandelierLookOf — the frame, the root's; the arms, the candles, the
+  // arm shades, every tier's ring and stones in their own).
+  const finishes = ctxFinishes(ctx, "chandelier");
+  const look = chandelierLookOf(ctx.tone, ctx.material, finishes, ctx.drawStyle);
   // What the picture did not name is its frame: the column, the crown, the chain and the cables, a
   // plate, the spokes, a pendant's cap, socket and cord.
-  const picture = chandelierPicture(ctx);
+  const picture = chandelierPicture(ctx, look, finishes);
   tagRest(picture.parts, "frame");
-  const b = armShadesOn(picture, ctx);
-  // Its crystal in the colour or material its `crystal` piece says (amber crystal, smoked glass):
-  // every stone of the picture re-dressed — the crystal's own and every tier's.
-  const c = ctx.pieces?.crystal;
-  if (!c) return b;
-  const crystal = c.material ? materialRefOf(c.material, c.colour) : crystalMaterial(c.colour);
-  return { ...b, parts: b.parts.map((p) => (isStone(p.piece) ? { ...p, material: crystal } : p)) };
+  const b = armShadesOn(picture, ctx, look);
+  // Every stone of the picture in its own finish — its tier's stones', else the crystal's (amber
+  // crystal, smoked glass, wooden beads) — and a turned part's pattern fitted round it (a pendant's
+  // globes are fitted where they are built).
+  const parts = b.parts.map((p) => {
+    const m = p.material && isStone(p.piece) ? look.stone(p.piece!) : p.material;
+    const fitted = m && p.shape === "lathe" && p.piece !== "globes" ? fittedRound(m, p.profile) : m;
+    return fitted === p.material ? p : { ...p, material: fitted };
+  });
+  return { ...b, parts };
 }
 
 /** Is this part one of the chandelier's stones — its crystal, or a tier's? */
 const isStone = (piece: PartKey | undefined): boolean => piece === "crystal" || !!piece?.endsWith(".stones");
 
+/** A chandelier's finishes (./item-context.ts PartFinishes) — BOTH records: the resolved one alone
+ *  would hand the row's metal to the crystal and the candles, which are never the frame's. */
+export type ChandelierFinishes = PartFinishes<"chandelier">;
+/** A chandelier row's finishes in one shade (`variantId`, else the row's own) and style. */
+export const chandelierFinishesOf = (appearance: MapAppearance | undefined, variantId?: string, resolved?: Record<PartKey, Finish>, style?: string): ChandelierFinishes => partFinishesOf(appearance, "chandelier", variantId, resolved, style);
+
+/** A candle's sleeve when nothing says otherwise: cream wax. */
+const SLEEVE_M: MaterialRef = { colour: CANDLE_SLEEVE, kind: "matte" };
+
+/** What each part of a chandelier is built in (chandelierLookOf). */
+export interface ChandelierLook {
+  /** The FRAME — the column, the crown, the chain and the cables, a plate, the spokes, every ring a
+   *  tier hangs from until it says otherwise, and what the picture did not name. The root is its: the
+   *  whole item's colour, material, pattern and shine build it. */
+  frame: MaterialRef;
+  /** Whether the frame says anything — its own finish, or a colour, a pattern or a shine on the whole
+   *  item. A drum's rims are the frame only then (the row's material alone was always the drums'
+   *  metal, and its rims stayed gold on a pale cloth). */
+  frameSaid: boolean;
+  /** The arms — and the drip pan at each one's end: the frame's until they say otherwise. */
+  arms: MaterialRef;
+  /** A candle's sleeve, its wax (its flame is the light, never finished). */
+  candles: MaterialRef;
+  /** The small shade on every candle (ChandelierSpec.armShades): a cone, or a tube of glass. */
+  armShade: (kind: true | "tube") => MaterialRef;
+  /** A stone — the crystal's own, or tier k's (`tier:<k>.stones`) — in its own finish, else the
+   *  crystal's, else cut crystal. */
+  stone: (piece: PartKey) => MaterialRef;
+  /** Tier k's ring, over `base` (the frame; a drum's rim) — in its own finish, else the tiers'. */
+  ring: (k: number, base: MaterialRef) => MaterialRef;
+}
+
+/**
+ * A chandelier's parts in their finishes (chandelierFinishesOf): every part read off the resolved
+ * record by the model's own walk (lib/catalog/finish.ts resolveIn), with nothing said the chandelier
+ * it always was — a frame in the tone's metal (faint glass when the tone is crystal-white), cream
+ * candles, cut crystal.
+ *
+ * The ROOT is the frame's (as in the pendants and the drums, ./item-context.ts saidBelowRoot): the
+ * frame is read up the tree to the root, and the arms and every tier's ring through it — but the
+ * crystal, the candles and the arm shades read only what they and their parents below the root say
+ * themselves, so the row's metal never reaches the crystal (the tree would hand it every part).
+ * Today's rules, kept:
+ *  - the arms are the frame (the same object) until they say something themselves; then the frame's
+ *    rule in their own colour and stuff, else the frame's (Maria Theresa's glass arms on gold);
+ *  - a stone with nothing of its own is the clear crystal; a colour alone is cut crystal in it; a
+ *    material builds it (wooden beads, metal chains) — a tier's stones over the crystal's;
+ *  - an arm shade is its own, else the shade's: a material builds it seen from both sides; a cone
+ *    with none is a lit cream cloth, a tube frosted glass;
+ *  - a tier's ring is its base (the frame, a drum's rim) until the tier or the tiers say otherwise.
+ */
+export function chandelierLookOf(tone: string, material: Material | undefined, finishes: ChandelierFinishes | undefined, style?: string): ChandelierLook {
+  const resolved = finishes?.resolved ?? {};
+  const part = (key: PartKey): Finish => resolveIn(resolved, "chandelier", key, style);
+  const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key, style) : {});
+  const root = resolved[ROOT] ?? {};
+  const f = part("frame");
+  const frame = dressedIn(frameMaterial(f.colour ?? tone, f.material ?? material), f);
+  const a = part("arms");
+  const arms = saysSurface(finishes?.own.arms) ? dressedIn(frameMaterial(a.colour ?? tone, a.material ?? material), a) : frame;
+  const sp = mine("armShades");
+  const armShade = (kind: true | "tube"): MaterialRef =>
+    kind === "tube"
+      ? dressedIn({ ...materialRefOf(sp.material ?? "glass-frosted", sp.colour), twoSided: true }, sp)
+      : sp.material
+        ? dressedIn({ ...materialRefOf(sp.material, sp.colour), twoSided: true }, sp)
+        : // A lit cloth: its colour alone (a pattern waits for a lit texture, as a drum's does).
+          { colour: sp.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  // One surface per stone part and per ring, however many beads and rims wear it.
+  const stones = new Map<PartKey, MaterialRef>();
+  const rings = new Map<string, MaterialRef>();
+  return {
+    frame,
+    frameSaid: saysSurface(finishes?.own.frame) || saysSurface({ ...root, material: undefined }),
+    arms,
+    candles: surfaceIn(SLEEVE_M, mine("candles")),
+    armShade,
+    stone: (piece) => {
+      let m = stones.get(piece);
+      if (!m) stones.set(piece, (m = surfaceIn(CRYSTAL, mine(piece))));
+      return m;
+    },
+    ring: (k, base) => {
+      const t = mine(tierKey(String(k)));
+      if (!saysSurface(t)) return base;
+      const key = `${k}:${base === frame ? "frame" : JSON.stringify(base)}`;
+      let m = rings.get(key);
+      if (!m) rings.set(key, (m = surfaceIn(base, t)));
+      return m;
+    },
+  };
+}
+
 /** A small shade on every candle (ChandelierSpec.armShades — the hard pass of 2026-11-26): over each
- *  candle sleeve the picture built, a truncated cone open top and bottom in the `shade` piece's
- *  colour and material (else a lit cream cloth), or a tall frosted glass tube round it. The candle,
- *  its flame and its glow stay as they are. */
-function armShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
+ *  candle sleeve the picture built, a truncated cone open top and bottom in the arm shades' finish
+ *  (else the shade's; else a lit cream cloth), or a tall frosted glass tube round it. The candle, its
+ *  flame and its glow stay as they are. */
+function armShadesOn(b: ItemBuild, ctx: ItemContext, look: ChandelierLook): ItemBuild {
   const kind = chandelierOf(ctx.drawStyle, ctx.chandelier).armShades;
   if (!kind) return b;
-  const sp = ctx.pieces?.shade;
-  const shade: MaterialRef =
-    kind === "tube"
-      ? { ...materialRefOf(sp?.material ?? "glass-frosted", sp?.colour), twoSided: true }
-      : sp?.material
-        ? { ...materialRefOf(sp.material, sp.colour), twoSided: true }
-        : { colour: sp?.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  const shade = look.armShade(kind);
   const added: Part[] = [];
   for (const p of b.parts) {
     // A candle's sleeve: the one cylinder of a candle (its flame is a sphere, its drip pan the arms').
@@ -383,7 +477,7 @@ function armShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
  *  root left out (./item-context.ts saidBelowRoot): a chandelier's root is its frame (the row's
  *  material builds the frame, never the glass), so the globes and the drums keep today's reading —
  *  their own finish, else the shade's (the old `shade` piece is read as the shade's finish). */
-const shadeSaid = (ctx: ItemContext, key: "globes" | "drum"): Finish => saidBelowRoot(ctxFinishes(ctx, "chandelier"), key, ctx.drawStyle);
+const shadeSaid = (finishes: ChandelierFinishes, key: "globes" | "drum", style: string | undefined): Finish => saidBelowRoot(finishes, key, style);
 
 /** A pendant's shade in what its finish (`g`, shadeSaid) says it is made of (the supplier gaps round
  *  1): glass of any kind is glass in that finish; anything else — linen, straw, metal, ceramic — is an
@@ -398,17 +492,15 @@ function pendantShadeOf(ctx: ItemContext, colour: string, g: Finish): MaterialRe
  *  shade, open underneath for its light? */
 const seeThrough = (m: MaterialRef): boolean => m.kind === "glass" || m.kind === "crystal";
 
-function chandelierPicture(ctx: ItemContext): ItemBuild {
+function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: ChandelierFinishes): ItemBuild {
   const R = Math.max(50, Math.min(ctx.widthMm, ctx.depthMm) / 2); // item-symbol.tsx:924
   const h = ctx.heightMm > 0 ? ctx.heightMm : CHANDELIER_H_MM;
   const built = chandelierOf(ctx.drawStyle, ctx.chandelier);
   const tiers = chandelierTiers(built, ctx.count);
-  // Its pieces (lib/catalog/pieces.ts): the frame in its own colour and material, the arms in
-  // theirs (Maria Theresa's glass arms) — each, unsaid, what the recipe always built.
-  const fp = ctx.pieces?.frame;
-  const frame = fp ? frameMaterial(fp.colour ?? ctx.tone, fp.material ?? ctx.material) : frameMaterial(ctx.tone, ctx.material);
-  const ap = ctx.pieces?.arms;
-  const armsM = ap ? frameMaterial(ap.colour ?? fp?.colour ?? ctx.tone, ap.material ?? fp?.material ?? ctx.material) : frame;
+  // Its parts in their finishes (chandelierLookOf): the frame, the arms (Maria Theresa's glass arms),
+  // the candles' wax, each tier's ring — each, unsaid, what the recipe always built.
+  const { frame, arms: armsM } = look;
+  const ring = look.ring;
   const b = make(frame);
   const bulbM = emissiveMaterial(ENVELOPE.bulb);
   const light = (p: Point, z: number, r: number) => {
@@ -432,7 +524,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
     const ch = clamp(h * 0.085, 40, 120);
     // The drip pan is the arm's; the sleeve and its flame-bulb the candle.
     b.parts.push(tagged("arms", cyl(cr * 2.6, Math.max(4, cr * 0.4), vec3(p.x, p.y, z), armsM, 12)));
-    b.parts.push(tagged("candles", cyl(cr, ch, vec3(p.x, p.y, z + cr * 0.4), { colour: CANDLE_SLEEVE, kind: "matte" }, 10)));
+    b.parts.push(tagged("candles", cyl(cr, ch, vec3(p.x, p.y, z + cr * 0.4), look.candles, 10)));
     const fz = z + cr * 0.4 + ch + cr * 0.9;
     b.parts.push(tagged("candles", sphere(cr * 0.9, vec3(p.x, p.y, fz), bulbM, 8)));
     b.emitters.push({ at: vec3(p.x, p.y, fz), radiusMm: cr * 2, colour: ENVELOPE.bulb, strength: BULB });
@@ -481,7 +573,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       const n = Math.max(1, Math.round(ctx.count) || 8);
       const fit = fittingMaterial(built.fitting);
       // Its globes' finish (shadeSaid — the old shade piece read as the shade's).
-      const said = shadeSaid(ctx, "globes");
+      const said = shadeSaid(finishes, "globes", ctx.drawStyle);
       const ownShade = pendantShadeOf(ctx, ctx.tone, said);
       // An opaque shade (straw, linen, metal) is open underneath — its light comes out of it — so
       // the profile's closing points at the bottom are left off.
@@ -687,11 +779,13 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       // Stacked drum shades, the widest on top (lib/catalog/chandelier.ts CASCADE): every band a lit
       // drum of the row's cloth — its own light (emissive, in a darker cut of the tone so it reads
       // as the tone lit, never white), a metal rim top and bottom, its lamps inside — the rod down
-      // the middle from the tail to the canopy plate, the chain.
-      const rim = fp ? frame : metalMaterial(pale(ctx.tone) ? "#c9a24a" : ctx.tone);
+      // the middle from the tail to the canopy plate, the chain. The rims (each its tier's ring) and the
+      // rod are the frame when the frame says anything; else gold on a pale cloth, the tone's metal on
+      // any other.
+      const rim = look.frameSaid ? frame : metalMaterial(pale(ctx.tone) ? "#c9a24a" : ctx.tone);
       // The drum's colour (shadeSaid — its own finish, else the shade's): a lit cloth, so its colour
       // alone; a pattern on it waits for a lit texture.
-      const said = shadeSaid(ctx, "drum");
+      const said = shadeSaid(finishes, "drum", ctx.drawStyle);
       const cloth: MaterialRef = { colour: darkerShade(said.colour ?? ctx.tone, 0.45), kind: "emissive" };
       // A box or a hexagon of cloth (MapAppearance.lamp.sides — the supplier audit of 2026-11-25: a
       // cube of linen boxes, hexagonal lanterns): every tier that many flat faces, its FACES at the
@@ -726,7 +820,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         b.parts.push(tagged("drum", cyl(r, hh, vec3(0, 0, z), cloth, 40)));
         const tube = Math.max(4, R * 0.012);
         // The drum's two rims are its tier's ring.
-        b.parts.push(tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z), rim)), tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z + hh), rim)));
+        b.parts.push(tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z), ring(k, rim))), tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z + hh), ring(k, rim))));
         const lr = Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3);
         for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, lr);
       }
@@ -750,7 +844,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
         const r = R * t.r;
         const z = h * t.z;
         const hh = h * (t.h ?? 0.2);
-        b.parts.push(tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z + hh), frame)));
+        b.parts.push(tagged(tierKey(String(k)), torus(r, tube, vec3(0, 0, z + hh), ring(k, frame))));
         spokes(r, z + hh + tube, rodR, 4);
         const lr = lampR(Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3));
         for (const a of t.angles) light(polar(r * CASCADE.lightR, a), z + hh * 0.5, lr);
@@ -788,7 +882,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       const crownR = empireCrownR(tiers);
       b.parts.push(torus(R * crownR, Math.max(5, R * 0.015), vec3(0, 0, h * EMPIRE.crownZ), frame));
       tiers.forEach((t, k) => {
-        b.parts.push(tagged(tierKey(String(k)), torus(R * t.r, Math.max(6, R * 0.02), vec3(0, 0, h * t.z), frame)));
+        b.parts.push(tagged(tierKey(String(k)), torus(R * t.r, Math.max(6, R * 0.02), vec3(0, 0, h * t.z), ring(k, frame))));
         spokes(R * t.r, h * t.z, rodR, 4);
       });
       b.parts.push(torus(R * EMPIRE.bottomR, Math.max(4, R * 0.012), vec3(0, 0, h * EMPIRE.bottomZ), frame));
@@ -835,7 +929,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       tiers.forEach((t, k) => {
         const at = vec3(0, 0, h * t.z);
         const lean = { rotDeg: t.turnDeg ?? 0, tiltDeg: t.tiltDeg ?? 0 };
-        b.parts.push({ shape: "torus", r: R * t.r, tube, at, segments: 64, ...lean, material: frame, piece: tierKey(String(k)) });
+        b.parts.push({ shape: "torus", r: R * t.r, tube, at, segments: 64, ...lean, material: ring(k, frame), piece: tierKey(String(k)) });
         b.parts.push({ shape: "torus", r: R * t.r - tube * 1.1, tube: tube * 0.45, at, segments: 64, ...lean, material: led, piece: "bulb" });
         const tops = [90, 270].map((a) => ringPoint(t, (t.turnDeg ?? 0) + a, aspect));
         cables(tops.map((q) => vec3(q.x * R, q.y * R, q.z * h + tube)), crownR);
@@ -863,7 +957,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
       tiers.forEach((t, k) => {
         const ringR = R * t.r;
         const z = h * t.z;
-        b.parts.push(tagged(tierKey(String(k)), torus(ringR, tube, vec3(0, 0, z), frame)));
+        b.parts.push(tagged(tierKey(String(k)), torus(ringR, tube, vec3(0, 0, z), ring(k, frame))));
         b.parts.push(tagged("bulb", torus(ringR - tube * 1.1, tube * 0.45, vec3(0, 0, z), led)));
         for (const a of t.angles) glowAt(polar(ringR, a), z + tube, tube * 2);
         cables([-60, 60, 180].map((a) => polar(ringR, a)).map((p) => vec3(p.x, p.y, z + tube * 2)), R * 0.12);
@@ -900,7 +994,7 @@ function chandelierPicture(ctx: ItemContext): ItemBuild {
           }
           candle(polar(ringR, a), z - h * 0.012);
         }
-        if (!arms) b.parts.push(tagged(tierKey(String(k)), torus(ringR * 1.05, clamp(R * 0.008, 3, 8), vec3(0, 0, z - h * 0.02), frame)));
+        if (!arms) b.parts.push(tagged(tierKey(String(k)), torus(ringR * 1.05, clamp(R * 0.008, 3, 8), vec3(0, 0, z - h * 0.02), ring(k, frame))));
       });
       if (arms && built.crystals !== "none") {
         // The garland round the lowest dip: a necklace of beads at 0.48 R — unless the row says the

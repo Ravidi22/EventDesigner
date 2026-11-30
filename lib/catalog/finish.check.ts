@@ -1,6 +1,6 @@
 // npm run check:finish — the self-check of ./finish.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { MapAppearance } from "./types";
-import { cleanFinish, finishesFor, ownFinish, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
+import { cleanFinish, finishesFor, ownFinish, partKeysOf, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
 import { materialOf } from "./material";
 import { piecesOf } from "./pieces";
 
@@ -86,6 +86,14 @@ assert(resolveFinish(chairOf({ pattern: "boucle" }), "chair", "seat").pattern?.k
 assert(resolveFinish(chairOf({ pattern: "stripes" }), "lamp", "seat").pattern === undefined, "the chair's pattern is a chair's");
 assert(resolveFinish({ chair: { pattern: "stripes" }, finishes: { seat: { pattern: { kind: "cane" } } } } as unknown as MapAppearance, "chair", "seat").pattern?.kind === "cane", "a new pattern beats the old one whole");
 
+// Task 9: a candlestick's small shades were the old `shade` piece (CandleSpec.shades — Sami's
+// candelabra with cream cones); its part is `shades` now, which reads it, the shade's over the row's.
+const candleShades = { pieces: { shade: { material: "velvet", colour: "#EDE3CF" } }, shadePieces: { black: { shade: { colour: "#111111" } } } } as unknown as MapAppearance;
+assert(resolveFinish(candleShades, "candlestick", "shades").material === "velvet" && resolveFinish(candleShades, "candlestick", "shades").colour === "#ede3cf", "a candlestick's old shade piece is its shades' finish");
+assert(resolveFinish(candleShades, "candlestick", "shades", "black").colour === "#111111" && resolveFinish(candleShades, "candlestick", "shades", "black").material === "velvet", "…the shade's old piece over the row's");
+assert(ownFinish(candleShades, "candlestick", "shades").material === "velvet" && finishesFor(candleShades, "candlestick").shades?.material === "velvet", "…read as the part's own level, and resolved with the rest");
+assert(resolveFinish(candleShades, "lamp", "shades").material === undefined && resolveFinish(candleShades, "chandelier", "armShades").material === "velvet", "…a candlestick's alone (a chandelier's arm shades read the shade piece through their parent)");
+
 // — ownFinish: one level, no walk (fix round 1) —
 const own = { finishes: { seat: { colour: "#336699" }, item: { material: "metal" } }, pieces: { seat: { material: "velvet" } } } as unknown as MapAppearance;
 assert(Object.keys(ownFinish(own, "chair", "cushion")).length === 0, "a cushion with nothing of its own owns nothing, whatever the seat and the item say");
@@ -117,6 +125,14 @@ const lampMetal = finishesFor({ material: "metal" } as unknown as MapAppearance,
 assert(lampMetal.item?.material === "metal" && lampMetal["shade.inside"]?.material === "metal" && lampMetal.arm?.material === "metal", "the root's material reaches every registered part and slot");
 const tiered = finishesFor({ finishes: { "tier:0.stones": { colour: "#ff0000" } } } as unknown as MapAppearance, "chandelier", undefined, "arms");
 assert(tiered["tier:0.stones"]?.colour === "#ff0000" && !tiered.crystal, "a stored tier key is listed; it gives nothing to its parent");
+// Task 9: the keys finishesFor resolves are ONE list (partKeysOf) — the root, every part and slot of
+// the kind in its style, and the tier keys stored on the row or in the shade (a recipe's own levels
+// are read over the same list, so a tier's stones say something of their own).
+const tierRow = { finishes: { "tier:1.stones": { colour: "#d9a441" } }, shadeFinishes: { v: { "tier:2": { colour: "#aa0000" } } } } as unknown as MapAppearance;
+const keysArms = partKeysOf(tierRow, "chandelier", "v", "arms");
+assert(keysArms[0] === "item" && keysArms.includes("crystal") && keysArms.includes("tier:1.stones") && keysArms.includes("tier:2"), "partKeysOf: the root, the parts, the stored tier keys — the row's and the shade's");
+assert(!partKeysOf(tierRow, "chandelier", undefined, "arms").includes("tier:2") && !partKeysOf(tierRow, "chandelier", "v", "spiral").some((k) => k.startsWith("tier:")), "…another shade's tier keys are not listed, and a style with no tiers lists none");
+assert(Object.keys(finishesFor(tierRow, "chandelier", "v", "arms")).every((k) => keysArms.includes(k)), "…and finishesFor resolves no key outside it");
 assert(Object.keys(finishesFor({ shape: "circle", content: "none" } as MapAppearance, "chair")).length === 0, "an appearance with nothing set resolves nothing");
 
 // — resolveIn: a part read off a RECORD (task 7 fix round 1) — the one walk a recipe uses, the

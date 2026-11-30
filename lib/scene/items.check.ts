@@ -2,7 +2,7 @@
 import type { Footprint } from "@/lib/studio/footprint";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
-import { SYMBOL_STYLES, type SymbolKind, symbolOf } from "@/lib/catalog/symbols";
+import { CANDLE_STYLES, SYMBOL_STYLES, type SymbolKind, symbolOf } from "@/lib/catalog/symbols";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { type ItemBuild } from "./collect";
@@ -11,10 +11,11 @@ import { polygonAreaMm2 } from "@/lib/studio/geometry";
 import { ENVELOPE } from "./materials";
 import { type MaterialRef, type Part, transform, vec3 } from "./types";
 import type { Material } from "@/lib/catalog/material";
-import type { PieceLooks } from "@/lib/catalog/pieces";
+import { piecesOf, type PieceLooks } from "@/lib/catalog/pieces";
+import type { CandleSpec } from "@/lib/catalog/candles";
 import { RELIEF_MM, type GlassSpec } from "@/lib/catalog/glass";
 import { WALL_MOUNT_MM, type LampSpec } from "@/lib/catalog/lamp";
-import { chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX, withGlass } from "./items";
+import { candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselForm, vesselFormOf, vesselInside, vesselRimShare, WAX, withGlass } from "./items";
 import { itemScene } from "./item-scene";
 import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
@@ -44,6 +45,16 @@ const lampRowCtx = (footprint: Footprint, heightMm: number, appearance: Record<s
   const product: Product = { id: "lamp-ctx", name: "מנורה", category: "lamps", layer: "table", dimensions: { widthMm: 400, depthMm: 400, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
   const finishes = finishesFor(a, "lamp", product.id);
   return ctxOf(footprint, heightMm, { product, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
+};
+/** A candlestick ROW's context, as lib/scene/tables.ts builds one: the appearance on its product, its
+ *  pieces and finishes resolved off it (a candlestick reads its parts' own levels off the row). */
+const candleRowCtx = (footprint: Footprint, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext => {
+  const a = appearance as unknown as MapAppearance;
+  const style = (extra.drawStyle ?? a.symbolStyle) as string | undefined;
+  const product: Product = { id: "candle-ctx", name: "פמוט", category: "candlesticks", layer: "table", dimensions: { widthMm: 400, depthMm: 400, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
+  const pieces = piecesOf(a, product.id);
+  const finishes = finishesFor(a, "candlestick", product.id, style);
+  return ctxOf(footprint, heightMm, { product, ...(pieces ? { pieces } : {}), ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
 };
 /** A chair's finishes read off an appearance — the one way in (chairFinishesOf). */
 const looksOf = (appearance: Record<string, unknown>): ChairFinishes => chairFinishesOf(appearance as unknown as MapAppearance);
@@ -297,7 +308,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const velvetLamp = lampOf(undefined, "velvet");
   assert(lathesOf(velvetLamp)[0].material?.kind === "fabric" && velvetLamp.parts.some((p) => p.material?.kind === "metal"), "a velvet lamp row: a velvet shade on a metal base, never a velvet base");
   // Candlesticks: black tapers, glass arms.
-  const black = ring5({ pieces: { candles: { colour: "#111111" }, arms: { material: "glass-clear" } } });
+  const black = itemBody("candlestick", candleRowCtx({ kind: "circle", diameterMm: 400 }, 600, { pieces: { candles: { colour: "#111111" }, arms: { material: "glass-clear" } } }, { count: 5, drawStyle: "ring" }));
   assert(waxCandles(black).length === 0 && black.parts.filter((p) => p.material?.colour === "#111111").length === 5, "black tapers: every candle in its colour, none left white");
   assert(black.parts.some((p) => p.shape === "box" && p.material?.kind === "glass"), "…on clear glass arms");
 }
@@ -468,7 +479,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(chairParts("chiavari", 420, 340, 900, chairLookOf("#b98c5e", "wood", undefined, { backPanel: true })).parts.length === chiavari.parts.length + 1, "a filled chiavari: one panel behind the rails");
   const tripod = itemBody("lamp", ctxOf({ kind: "circle", diameterMm: 450 }, 1600, { tone: "#f4efe6", lamp: { base: "tripod" } }));
   assert(tripod.parts.filter((p) => p.shape === "cylinder" && p.tiltDeg && p.at.z === 0).length === 3, "a tripod: three legs leaning in from the floor");
-  const shaded = ring5({ candles: { shades: true }, pieces: { shade: { material: "velvet", colour: "#ede3cf" } } });
+  const shaded = itemBody("candlestick", candleRowCtx({ kind: "circle", diameterMm: 400 }, 600, { pieces: { shade: { material: "velvet", colour: "#ede3cf" } } }, { count: 5, drawStyle: "ring", candles: { shades: true } }));
   const cones = shaded.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.profile.length === 2 && p.profile[0].r > p.profile[1].r);
   assert(cones.length === 5 && cones.every((p) => p.material?.kind === "fabric"), `shades on the candles: a cloth cone over every one (${cones.length})`);
   const vase = itemBody("vase", ctxOf({ kind: "circle", diameterMm: 150 }, 300, { material: "crystal", tone: "#eef3f6" }));
@@ -585,5 +596,130 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   // own (`shades` is not `shade`).
   const banded = (piece: string) => withGlass({ material: { colour: "#ffffff", kind: "glass" }, parts: [{ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 50, z: 0 }, { r: 50, z: 80 }], at: vec3(0, 0, 0), piece }], instanced: [], emitters: [] }, { rimBand: "#c9a24a" }).parts.find((q) => q.shape === "torus")?.piece;
   assert(banded("body.outside") === "rim" && banded("body") === "rim" && banded("shade.outside") === "trim" && banded("shade") === "trim" && banded("shades") === "shades" && banded("bodyguard") === "bodyguard", "a band is the rim of a body, the trim of a shade, else its own part's — never by a prefix");
+}
+
+// Item editor plan 1, task 9 — a candlestick's frame, arms, candles, guards, drops and shades in their
+// own finishes (lib/catalog/finish.ts), read off the row's own levels. The ROOT is the frame's: the
+// whole item's colour builds the foot, the stem and the cups (and the arms with them) — never the wax,
+// the glass round it, the crystal or the shades.
+{
+  const CIRCLE: Footprint = { kind: "circle", diameterMm: 400 };
+  const LONG: Footprint = { kind: "rect", widthMm: 600, depthMm: 160 };
+  const stick = (appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}, fp: Footprint = CIRCLE, h = 600) => itemBody("candlestick", candleRowCtx(fp, h, appearance, { count: 5, ...extra }));
+  const bare = (extra: Partial<ItemContext> = {}, fp: Footprint = CIRCLE, h = 600) => itemBody("candlestick", ctxOf(fp, h, { count: 5, ...extra }));
+  // (An instanced request names its row — a context with no row has none to name: not what is built.)
+  const json = (b: ItemBuild) => JSON.stringify(b, (k, v) => (k === "tag" ? undefined : v));
+  const tagged = (b: ItemBuild, piece: string) => b.parts.filter((p) => p.piece === piece);
+  const is = (p: Part, colour: string, kind: string) => p.material?.colour === colour && p.material.kind === kind;
+  const SPECS: (CandleSpec | undefined)[] = [undefined, { shades: true }, { drops: "full" }, { drops: "some" }, { guard: "tulip" }, { guard: "cylinder", kind: "pillar" }, { kind: "hadorit" }, { kind: "floating" }, { kind: "led", shades: true }];
+  // The old pieces, and the same written as finishes (the old `shade` piece is the shades').
+  const OLD = [
+    { frame: { colour: "#1f1f1f", material: "metal" }, arms: { material: "glass-clear" }, candles: { colour: "#111111" }, shade: { material: "velvet", colour: "#ede3cf" } },
+    { frame: { material: "crystal" }, candles: { colour: "#f0e6d2" }, shade: { colour: "#a3182a" } },
+    { frame: { colour: "#f4f2ee" }, arms: { colour: "#334455" } },
+  ];
+  const asFinishes = (old: Record<string, unknown>) => {
+    const { shade, ...rest } = old;
+    return { ...rest, ...(shade ? { shades: shade } : {}) };
+  };
+  for (const style of CANDLE_STYLES)
+    for (const spec of SPECS)
+      for (const tone of [DEFAULT_TONE.candlestick, "#f7f6fc"]) {
+        const fp = style === "row" || style === "rods" || style === "fan" ? LONG : CIRCLE;
+        const extra: Partial<ItemContext> = { drawStyle: style, tone, count: style === "tiered" ? 9 : 5, ...(spec ? { candles: spec } : {}) };
+        const what = `${style} ${JSON.stringify(spec ?? {})} ${tone}`;
+        // No finishes: a row that says nothing builds the candlestick a context with no row builds.
+        assert(json(stick({}, extra, fp)) === json(bare(extra, fp)), `no finishes, the candlestick it always was: ${what}`);
+        for (const old of OLD) assert(json(stick({ pieces: old }, extra, fp)) === json(stick({ finishes: asFinishes(old) }, extra, fp)), `the old pieces and the same finishes build the same candlestick: ${what} ${JSON.stringify(old)}`);
+      }
+
+  // The look itself (candlestickLookOf): nothing said, every surface the one its recipe built (the
+  // same object); a metal row, the metal the frame's — never the wax's, the glass's or the shades'.
+  const WAX_REF: MaterialRef = { colour: WAX, kind: "matte" };
+  const GLASS_REF: MaterialRef = { colour: "#eef5f9", kind: "glass", opacity: 0.34 };
+  const C0 = candlestickLookOf(DEFAULT_TONE.candlestick, undefined, undefined);
+  assert(C0.candles(WAX_REF) === WAX_REF && C0.guards(GLASS_REF) === GLASS_REF && C0.drops(GLASS_REF) === GLASS_REF && C0.shade.kind === "emissive" && C0.frame.kind === "metal" && C0.arms.kind === "metal", "the look with nothing said: every candle, guard and drop as built, a lit cream shade, a metal frame and arms");
+  const CM = candlestickLookOf(DEFAULT_TONE.candlestick, "metal", candlestickFinishesOf({ material: "metal", pieces: { candles: { colour: "#111111" } } } as unknown as MapAppearance, "row"));
+  assert(CM.candles(WAX_REF).colour === "#111111" && CM.candles(WAX_REF).kind === "matte" && CM.guards(GLASS_REF) === GLASS_REF && CM.shade.kind === "emissive", "a metal row with black candles: black wax, the glass and the shades untouched");
+
+  // The candles' colour reaches the wax: every candle, none left white, the flames as they were.
+  for (const extra of [{ drawStyle: "ring" }, { drawStyle: "tiered", count: 9 }, { drawStyle: "pillars" }, { drawStyle: "cluster" }, { drawStyle: "floating" }, { drawStyle: "lantern" }, { drawStyle: "ring", candles: { kind: "hadorit" } }, { drawStyle: "ring", candles: { kind: "led" } }, { drawStyle: "ring", candles: { kind: "floating" } }, { drawStyle: "sleeves" }] as Partial<ItemContext>[]) {
+    const what = `${extra.drawStyle} ${JSON.stringify(extra.candles ?? {})}`;
+    const plain = stick({}, extra);
+    const black = stick({ finishes: { candles: { colour: "#111111" } } }, extra);
+    assert(tagged(black, "candles").length === tagged(plain, "candles").length && tagged(black, "candles").length > 0 && tagged(black, "candles").every((p) => is(p, "#111111", "matte")) && waxCandles(black).length === 0, `candle colour reaches the wax: ${what}`);
+    assert(JSON.stringify(black.emitters) === JSON.stringify(plain.emitters) && JSON.stringify(black.parts.filter((p) => p.piece !== "candles")) === JSON.stringify(plain.parts.filter((p) => p.piece !== "candles")), `…nothing else changed: ${what}`);
+  }
+  // Powdered wax IS the candle (ruling R7): its colour colours the powder, never the glass it fills; and
+  // a shade still stands over every glass, in the shades' own colour — never the candles'.
+  const powder = (appearance: Record<string, unknown>, candles?: CandleSpec) => stick(appearance, { drawStyle: "powder", ...(candles ? { candles } : {}) });
+  const p0 = powder({});
+  const pBlack = powder({ finishes: { candles: { colour: "#3b2a1a" } } });
+  assert(tagged(pBlack, "candles").length === 5 && tagged(pBlack, "candles").every((p) => is(p, "#3b2a1a", "matte")), "powder: a candles colour colours the powdered wax in all five glasses");
+  assert(JSON.stringify(pBlack.parts.filter((p) => p.piece !== "candles")) === JSON.stringify(p0.parts.filter((p) => p.piece !== "candles")), "…the glasses it fills as they were");
+  const pShaded = powder({ finishes: { candles: { colour: "#3b2a1a" } } }, { shades: true });
+  assert(tagged(pShaded, "shades").length === 5 && tagged(pShaded, "shades").every((p) => is(p, "#efe7d6", "emissive")), "…with candle shades: a lit cream cone over every glass, never in the candles' colour");
+  const pOwnShades = powder({ finishes: { candles: { colour: "#3b2a1a" }, shades: { colour: "#ede3cf" } } }, { shades: true });
+  assert(tagged(pOwnShades, "shades").every((p) => is(p, "#ede3cf", "emissive")) && tagged(pOwnShades, "candles").every((p) => is(p, "#3b2a1a", "matte")), "…a shades colour of their own on the cones, the powder its own");
+
+  // Guards: the glass in its own colour, as clear as it was; a floating candle's water stays water.
+  const guarded = stick({ finishes: { guards: { colour: "#88aacc" } } }, { drawStyle: "ring", candles: { guard: "cylinder" } });
+  const plainG = stick({}, { drawStyle: "ring", candles: { guard: "cylinder" } });
+  assert(tagged(guarded, "guards").length === 5 && tagged(guarded, "guards").every((p, i) => is(p, "#88aacc", "glass") && p.material?.opacity === tagged(plainG, "guards")[i].material?.opacity), "a guards colour: every hurricane tinted, as see-through as it was");
+  const floated = stick({ finishes: { guards: { colour: "#88aacc" } } }, { drawStyle: "ring", candles: { kind: "floating" } });
+  assert(tagged(floated, "guards").filter((p) => p.material?.kind === "water").length === 5 && tagged(floated, "guards").filter((p) => p.material?.kind === "glass").every((p) => p.material?.colour === "#88aacc"), "…a floating candle's bowl tinted, its water untouched");
+  const frosted = stick({ finishes: { guards: { material: "glass-frosted" } } }, { drawStyle: "lantern" }, { kind: "rect", widthMm: 200, depthMm: 200 }, 350);
+  assert(tagged(frosted, "guards").length === 1 && tagged(frosted, "guards").every((p) => p.material?.kind === "glass" && p.material.opacity === 0.72), "…a lantern's pane in frosted glass");
+  // Drops: crystal of their own.
+  const goldDrops = stick({ finishes: { drops: { material: "metal", colour: "#c9a24a" } } }, { drawStyle: "ring", candles: { drops: "full" } });
+  assert(tagged(goldDrops, "drops").length === 4 * 8 && tagged(goldDrops, "drops").every((p) => is(p, "#c9a24a", "metal")), "drops of their own: every bead gold metal");
+  const amberDrops = stick({ finishes: { drops: { colour: "#d9a441" } } }, { drawStyle: "tiered", count: 9 });
+  assert(tagged(amberDrops, "drops").length > 0 && tagged(amberDrops, "drops").every((p) => is(p, "#d9a441", "glass")), "…a tiered piece's glass drops amber, still glass");
+  // Shades of their own.
+  const velvet = stick({ finishes: { shades: { material: "velvet", colour: "#ede3cf" } } }, { drawStyle: "ring", candles: { shades: true } });
+  assert(tagged(velvet, "shades").length === 5 && tagged(velvet, "shades").every((p) => is(p, "#ede3cf", "fabric") && p.material?.twoSided === true), "shades of their own: a velvet cone over every candle");
+
+  // The root is the frame's: a black item is a black foot, stem, cups and arms — white wax on it.
+  const blackItem = stick({ finishes: { item: { colour: "#1f1f1f" } } }, { drawStyle: "ring", candles: { drops: "full" } });
+  assert(tagged(blackItem, "frame").length > 0 && [...tagged(blackItem, "frame"), ...tagged(blackItem, "arms")].every((p) => is(p, "#1f1f1f", "metal")) && blackItem.material.colour === "#1f1f1f", "{ item: black }: a black frame and arms");
+  assert(waxCandles(blackItem).length === 5 && tagged(blackItem, "drops").every((p) => p.material?.kind === "glass" && p.material.colour !== "#1f1f1f"), "…its candles white wax, its drops crystal");
+  const ownArms = stick({ finishes: { frame: { colour: "#1f1f1f", material: "metal" }, arms: { material: "glass-clear" } } }, { drawStyle: "ring" });
+  assert(tagged(ownArms, "arms").every((p) => p.material?.kind === "glass") && tagged(ownArms, "frame").every((p) => is(p, "#1f1f1f", "metal")), "clear glass arms on a black frame");
+  // A body of its own — a cluster's glasses, a tray, a lantern, a fire trough — is not the frame's yet
+  // (Plan 2 decides): neither the frame's finish nor the item's moves it.
+  for (const style of ["cluster", "floating", "powder", "pillars", "lantern", "fire"] as const)
+    assert(json(stick({ finishes: { frame: { colour: "#1f1f1f", material: "metal" }, item: { colour: "#1f1f1f" } } }, { drawStyle: style })) === json(stick({}, { drawStyle: style })), `a ${style}'s body is its own: the frame's finish leaves it`);
+  // A pattern on a turned candlestick runs a whole number of times round it.
+  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [20, 20], direction: "along" };
+  const baluster = [{ r: 0.6, z: 0 }, { r: 0.3, z: 0.5 }, { r: 0.5, z: 1 }];
+  const turned = stick({ finishes: { frame: { pattern: ST } } }, { drawStyle: "ring", count: 1, profile: baluster }, { kind: "circle", diameterMm: 120 }, 400);
+  const body = turned.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "frame")!;
+  const rep = body.material?.pattern?.kind === "stripes" ? body.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
+  const turns = (2 * Math.PI * Math.max(...body.profile.map((q) => q.r))) / rep;
+  assert(Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 40, `a striped turned body: a whole number of stripes round it (${turns.toFixed(4)})`);
+  // A SET of holders: the candle on every holder in the candles' colour.
+  const setRow = (finishes?: Record<string, unknown>): Product => ({
+    id: "set-row",
+    name: "סט פמוטים",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 100, heightMm: 300 },
+    categoryFields: { arms: 1 },
+    styleTags: [],
+    variants: [],
+    appearance: {
+      shape: "circle",
+      content: "none",
+      symbolStyle: "ring",
+      revolve: baluster,
+      material: "glass-clear",
+      candles: { kind: "pillar", holderOnly: true },
+      parts: [{ id: "piece-2", shape: "circle", diameterMm: 100, widthMm: 100, depthMm: 100, x: 125, y: 0, rotation: 0, heightMm: 200, revolve: baluster, material: "glass-clear" }],
+      ...(finishes ? { finishes } : {}),
+    } as unknown as MapAppearance,
+  });
+  const setParts = (p: Product) => itemScene(p).scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground").flatMap((n) => n.parts);
+  const setWax = setParts(setRow({ candles: { colour: "#111111" } })).filter((p) => p.piece === "candles");
+  assert(setWax.length === setParts(setRow()).filter((p) => p.piece === "candles").length && setWax.length >= 2 && setWax.every((p) => is(p, "#111111", "matte")), `a set of holders: every holder's candle in the candles' colour (${setWax.length})`);
 }
 console.log("scene items ok");

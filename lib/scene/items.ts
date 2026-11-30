@@ -31,7 +31,7 @@ import { packCircles } from "@/components/item-symbol";
 import type { PlacementClimb } from "@/lib/design-document/types";
 import type { BenchLayout } from "@/lib/design-document/bench";
 import { type InstanceRequest, type ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface } from "./item-context";
+import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
 import { hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
@@ -59,14 +59,13 @@ import { fittedRound } from "./pattern";
 import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
 
 /** What a candlestick's spec asks of every recipe (lib/catalog/candles.ts) — absent fields = the
- *  recipe's own, as before. `frame`, `arms` and `wax` are its PIECES (lib/catalog/pieces.ts): absent
- *  = the frame and arms the recipe resolves from the tone and material, white wax. */
+ *  recipe's own, as before. `frame` and `arms` are its parts in their finishes (candlestickLookOf):
+ *  absent = the frame and arms the recipe resolves from the tone and material. */
 interface CandleOpts {
   look: CandleLook | null;
   spec?: CandleSpec;
   frame?: MaterialRef;
   arms?: MaterialRef;
-  wax?: MaterialRef;
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
@@ -528,16 +527,16 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // A SET of holders (several turned shapes on one row — the supplier gaps round 6): a candle on every
   // holder, not only the first.
   if (own && kind === "candlestick") {
-    const look = candleLook(ctx.candles, false);
+    const spec = candleLook(ctx.candles, false);
     for (const p of own.parts) {
       if (p.shape !== "lathe") continue;
       const topZ = p.at.z + Math.max(...p.profile.map((q) => q.z));
       const lip = Math.max(0, ...p.profile.filter((q) => q.z >= topZ - p.at.z - 2).map((q) => q.r));
       const r = Math.min(PILLAR_R_MM, Math.max(TAPER_R_MM, lip * 0.8));
-      candle(picture, p.at.x, p.at.y, r, topZ, topZ + (look?.hMm ?? 150), p.material ?? picture.material, false, FLAME, look);
+      candle(picture, p.at.x, p.at.y, r, topZ, topZ + (spec?.hMm ?? 150), p.material ?? picture.material, false, FLAME, spec);
     }
-    const wax = ctx.pieces?.candles?.colour;
-    if (wax) picture.parts = picture.parts.map((q) => (q.piece === "candles" ? { ...q, material: matte(wax) } : q));
+    // …each in the candles', guards' and drops' finishes, as the first holder's are.
+    picture.parts = picture.parts.map(candleDress(candlestickLookOf(ctx.tone, ctx.material, ctxFinishes(ctx, "candlestick"))));
   }
   return picture;
 }
@@ -1124,28 +1123,109 @@ function chairBody(ctx: ItemContext): ItemBuild {
 
 // ── candlesticks (item-symbol.tsx:318 candlestick) ──────────────────────────────────────────────
 
-/** A candle piece, its candles in the colour its `candles` piece says (lib/catalog/pieces.ts —
- *  black tapers, ivory pillars): every white-wax part of the picture re-dressed. */
+/** A candle piece in its parts' finishes (candlestickLookOf): its frame and arms built in them, then
+ *  every candle, guard and drop of the picture in its own (black tapers, ivory pillars, a smoked
+ *  hurricane, gold drops) and a turned part's pattern fitted round it. */
 function candlestickBody(ctx: ItemContext): ItemBuild {
+  const look = candlestickLookOf(ctx.tone, ctx.material, ctxFinishes(ctx, "candlestick"));
   // What the picture did not name is its frame: a foot, a stem, a hub, a bar, a tray, a lantern's
   // posts and roof, a trough.
-  const picture = candlestickPicture(ctx);
+  const picture = candlestickPicture(ctx, look);
   tagRest(picture.parts, "frame");
-  const b = ctx.candles?.shades ? candleShadesOn(picture, ctx) : picture;
-  const wax = ctx.pieces?.candles?.colour;
-  if (!wax) return b;
-  const waxM = matte(wax);
-  const swap = (p: Part): Part => (p.piece === "candles" ? { ...p, material: waxM } : p);
-  const waxy = (r: ItemBuild["instanced"][number]) => r.parts.some((p) => p.piece === "candles");
-  return { ...b, parts: b.parts.map(swap), instanced: b.instanced.map((r) => (waxy(r) ? { ...r, key: `${r.key}:wax${wax}`, parts: r.parts.map(swap) } : r)) };
+  const b = ctx.candles?.shades ? candleShadesOn(picture, look) : picture;
+  const dress = candleDress(look);
+  const fit = (p: Part): Part => {
+    const q = dress(p);
+    if (q.shape !== "lathe" || !q.material?.pattern) return q;
+    const m = fittedRound(q.material, q.profile);
+    return m === q.material ? q : { ...q, material: m };
+  };
+  const parts = b.parts.map(fit);
+  const instanced = b.instanced.map((r) => {
+    const next = r.parts.map(fit);
+    return next.some((p, i) => p !== r.parts[i]) ? { ...r, key: `${r.key}:${look.key}`, parts: next } : r;
+  });
+  return { ...b, parts, instanced };
+}
+
+/** Every candle, guard and drop of a picture in its own finish (the look's) — the water a floating
+ *  candle stands on, and anything lit, as they are. The same part where nothing changes. */
+function candleDress(look: CandlestickLook): (p: Part) => Part {
+  return (p) => {
+    const m = p.material;
+    if (!m || m.kind === "water" || m.kind === "emissive") return p;
+    const next = p.piece === "candles" ? look.candles(m) : p.piece === "guards" ? look.guards(m) : p.piece === "drops" ? look.drops(m) : m;
+    return next === m ? p : { ...p, material: next };
+  };
+}
+
+/** A candlestick's finishes (./item-context.ts PartFinishes) — BOTH records: the resolved one alone
+ *  would hand the row's metal to the wax and the glass round it. */
+export type CandlestickFinishes = PartFinishes<"candlestick">;
+/** A candlestick row's finishes in one shade (`variantId`, else the row's own). */
+export const candlestickFinishesOf = (appearance: MapAppearance | undefined, variantId?: string, resolved?: Record<PartKey, Finish>): CandlestickFinishes => partFinishesOf(appearance, "candlestick", variantId, resolved);
+
+/** What each part of a candlestick is built in (candlestickLookOf). Not the candle's own spec — its
+ *  kind and size are lib/catalog/candles.ts's CandleLook. */
+export interface CandlestickLook {
+  /** The FRAME — the foot, the stem, the hub, the bar, a candle's cup, a turned body. The root is its:
+   *  the whole item's colour, material, pattern and shine build it. */
+  frame: MaterialRef;
+  /** The arms: the frame's when the frame says something and they say nothing; else the arms' rule
+   *  (faint glass on a crystal-white piece) in their own, else the frame's. */
+  arms: MaterialRef;
+  /** A candle's wax (powdered wax too — it is the candle, ruling R7), from what it was built in. */
+  candles: (built: MaterialRef) => MaterialRef;
+  /** A guard's glass (a hurricane, a tulip, a bowl, a lantern's pane, a הידורית's cup). */
+  guards: (built: MaterialRef) => MaterialRef;
+  /** A crystal drop. */
+  drops: (built: MaterialRef) => MaterialRef;
+  /** The small shade over every candle (CandleSpec.shades). */
+  shade: MaterialRef;
+  /** What the candles, guards and drops say, as text — an instanced request dressed in them is
+   *  another geometry's. */
+  key: string;
+}
+
+/**
+ * A candlestick's parts in their finishes (candlestickFinishesOf), with nothing said the candlestick it
+ * always was — a frame in the tone's metal (crystal when the tone is crystal-white), white wax, clear
+ * glass and crystal.
+ *
+ * The ROOT is the frame's (as a chandelier's is): the frame is read up the tree to the root and the
+ * arms through it; the candles, guards, drops and shades read only what they say themselves, so the
+ * row's metal never reaches the wax. Each of those is the surface its recipe built until it says
+ * something (./item-context.ts surfaceIn): a colour alone tints it as it was (matte wax, see-through
+ * glass), a material builds it. The shades are their own, else a lit cream cloth — a material builds
+ * them seen from both sides.
+ */
+export function candlestickLookOf(tone: string, material: Material | undefined, finishes: CandlestickFinishes | undefined): CandlestickLook {
+  const resolved = finishes?.resolved ?? {};
+  const part = (key: PartKey): Finish => resolveIn(resolved, "candlestick", key);
+  const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
+  const f = part("frame");
+  const frame = dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f);
+  const a = part("arms");
+  const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(armMaterial(a.colour ?? tone, a.material ?? material), a);
+  const said = { candles: mine("candles"), guards: mine("guards"), drops: mine("drops") };
+  const sp = mine("shades");
+  const shade: MaterialRef = sp.material ? dressedIn({ ...materialRefOf(sp.material, sp.colour), twoSided: true }, sp) : { colour: sp.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  return {
+    frame,
+    arms,
+    candles: (built) => surfaceIn(built, said.candles),
+    guards: (built) => surfaceIn(built, said.guards),
+    drops: (built) => surfaceIn(built, said.drops),
+    shade,
+    key: JSON.stringify(said),
+  };
 }
 
 /** A small shade over every candle (CandleSpec.shades — the hard pass of 2026-11-26): over each wax
  *  cylinder the picture built (loose or instanced), a truncated cone open top and bottom in the
- *  `shade` piece's colour and material, else lit cream cloth. The candle and its flame stay. */
-function candleShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
-  const sp = ctx.pieces?.shade;
-  const shade: MaterialRef = sp?.material ? { ...materialRefOf(sp.material, sp.colour), twoSided: true } : { colour: sp?.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+ *  shades' finish (candlestickLookOf), else lit cream cloth. The candle and its flame stay. */
+function candleShadesOn(b: ItemBuild, look: CandlestickLook): ItemBuild {
+  const shade = look.shade;
   const over = (parts: Part[]): Part[] =>
     parts.flatMap((p) => {
       if (p.shape !== "cylinder" || p.piece !== "candles") return [p];
@@ -1156,22 +1236,11 @@ function candleShadesOn(b: ItemBuild, ctx: ItemContext): ItemBuild {
   return { ...b, parts: over(b.parts), instanced: b.instanced.map((r) => (r.parts.some((p) => p.shape === "cylinder" && p.piece === "candles") ? { ...r, key: `${r.key}:shaded`, parts: over(r.parts) } : r)) };
 }
 
-/** A candlestick's frame and arms as its pieces say — undefined where they say nothing (the recipe
- *  resolves it from the tone and the material, as before). A piece with a colour and no material is
- *  that colour in the product's material (or the recipe's guess for it). */
-function candlePieces(ctx: ItemContext): Pick<CandleOpts, "frame" | "arms"> {
-  const out: Pick<CandleOpts, "frame" | "arms"> = {};
-  const f = ctx.pieces?.frame;
-  if (f) out.frame = frameOf(f.colour ?? ctx.tone, f.material ?? ctx.material);
-  const a = ctx.pieces?.arms;
-  if (a) out.arms = armMaterial(a.colour ?? f?.colour ?? ctx.tone, a.material ?? f?.material ?? ctx.material);
-  else if (out.frame) out.arms = out.frame;
-  return out;
-}
-
 /** A candle piece in its style, or by its footprint: a long piece is a row of candles on a bar,
- *  anything else its candles round a stem (item-symbol.tsx:318–343). `count` is the row's arms. */
-function candlestickPicture(ctx: ItemContext): ItemBuild {
+ *  anything else its candles round a stem (item-symbol.tsx:318–343). `count` is the row's arms. Its
+ *  frame and arms are the look's (candlestickLookOf) wherever the recipe builds a frame; a cluster of
+ *  glasses, a tray of pillars, a lantern and a fire trough build their own body as they always did. */
+function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const n = Math.max(1, Math.round(ctx.count));
   const round = isRound(ctx.footprint);
@@ -1180,7 +1249,7 @@ function candlestickPicture(ctx: ItemContext): ItemBuild {
   // A turned body of its own (ItemContext.profile): the candlestick itself in its metal or crystal,
   // its candles standing on it — never a solid beside the recipe's stem and foot.
   // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
-  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, ...candlePieces(ctx) };
+  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, frame: finish.frame, arms: finish.arms };
   if (ctx.profile && round && (style === "ring" || style === "sleeves" || style === "tiered")) return turnedCandlestick(ctx, n, style === "sleeves", o);
   switch (style) {
     case "row":
