@@ -10,9 +10,12 @@
 // (Kept as a *.check.ts so it never ships in the browser bundle — EVE-54.)
 import { buildScene, wallCurtainTop } from "./build";
 import { fixtureInput, SECRET_PRICE } from "./fixture";
-import { DOOR_HEIGHT_MM, KERB_MM, type BodyNode } from "./types";
+import { DEFAULT_SETTINGS, DOOR_HEIGHT_MM, KERB_MM, transform, vec3, type BodyNode } from "./types";
+import { chairLookOfRow, chairRequest } from "./items";
+import { emptyDocument, type Placement } from "@/lib/design-document/types";
+import { EMPTY_PLAN } from "@/lib/events/plan";
 import type { Product } from "@/lib/catalog/types";
-import { resolve } from "@/lib/studio/catalog-resolver";
+import { resolve, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductId } from "@/lib/venues/item";
 import { newItemFeature } from "@/lib/venues/structure";
 
@@ -224,5 +227,55 @@ assert(venueChand.length > 0 && venueChand.flatMap((b) => b.instances).every((t)
 assert(withItems.nodes.filter((n) => n.kind === "emitter").length === scene.nodes.filter((n) => n.kind === "emitter").length + 6, "…its six bulbs glowing");
 assert(!JSON.stringify(withItems).includes(String(SECRET_PRICE)), "…and no price came with either");
 assert(resolve(itemProductId("vi-sofa")) === undefined && resolve("venue-item:vi-sofa:shade") === undefined, "the copies resolved for the build alone");
+
+// ── a block of chairs in rows (Placement.rows) — ONE chair, resolved once ─────────────────────────
+// A 600-seat ceremony block is one instanced body of the chair its row builds alone (the same parts,
+// in the shade's finishes) — and its look is resolved and its parts built ONCE for the block, not
+// per chair (the final review of the item editor plan 1: 600 resolutions of a striped shade cost
+// ~18 ms per build). Measured against the per-chair work itself, so the bound holds on any machine:
+// the block costs a fraction of what 600 resolutions cost (measured 2026-11-30: ~450× one chair's
+// look and parts before, ~4× after).
+{
+  const rowChair: Product = {
+    id: "row-chair",
+    name: "כיסא פסים",
+    category: "chairs",
+    layer: "floor",
+    dimensions: { widthMm: 450, depthMm: 500, heightMm: 920 },
+    categoryFields: {},
+    styleTags: [],
+    variants: [{ id: "v-st", name: "פסים", swatch: "#ccbdaa" }],
+    appearance: {
+      shape: "rect",
+      content: "none",
+      symbolStyle: "pad",
+      material: "velvet",
+      chair: { seat: "round", skirt: "scalloped" },
+      shadeFinishes: { "v-st": { seat: { pattern: { kind: "stripes", colours: ["#ccbdaa", "#e2ded4"], widthsMm: [41, 16], direction: "around" } }, skirt: { pattern: { kind: "plain" } } } },
+    } as unknown as Product["appearance"],
+  };
+  const block: Placement = { id: "rows-600", variantId: "v-st", layer: "floor", quantity: 600, position: { x: 0, y: 0 }, rotation: 0, scale: 1, rows: { rows: 20, perRow: 30 } };
+  const doc = emptyDocument();
+  doc.placements.push(block);
+  const plan = { ...EMPTY_PLAN, bounds: { minX: -20000, minY: -20000, maxX: 20000, maxY: 20000, widthMm: 40000, heightMm: 40000 } };
+  const buildBlock = () => withResolved([rowChair], () => buildScene({ doc, plan, structure: plan.structure, settings: DEFAULT_SETTINGS, author: true, railingAboveMm: null }));
+  const chairs = buildBlock().nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type === "chair");
+  const alone = chairRequest("pad", 450, 500, 920, chairLookOfRow(rowChair, "v-st", "#ccbdaa"), transform(vec3(0, 0, 0), 0), { type: "chair" });
+  assert(chairs.length === 1 && chairs[0].instances.length === 600, `a 600-seat block is one chair body, 600 times (got ${chairs.length} bodies, ${chairs[0]?.instances.length} instances)`);
+  assert(JSON.stringify(chairs[0].parts) === JSON.stringify(alone.parts) && JSON.stringify(chairs[0].material) === JSON.stringify(alone.material), "…the very chair its row builds alone, in the shade's finishes");
+  const median = (f: () => unknown, n: number) => {
+    for (let i = 0; i < 3; i++) f();
+    const ts: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = performance.now();
+      f();
+      ts.push(performance.now() - t);
+    }
+    return ts.sort((a, b) => a - b)[n >> 1];
+  };
+  const perChair = median(() => chairRequest("pad", 450, 500, 920, chairLookOfRow(rowChair, "v-st", "#ccbdaa"), transform(vec3(0, 0, 0), 0), { type: "chair" }), 41);
+  const whole = median(buildBlock, 15);
+  assert(whole < 100 * perChair, `the block resolves its chair once: a 600-seat build costs ${(whole / perChair).toFixed(1)}× one chair's look and parts (under 100×; resolved per chair it was ~450×)`);
+}
 
 console.log(`scene ok: ${scene.stats.bodies} bodies, ${scene.stats.instances} instances, ${scene.stats.emitters} emitters`);

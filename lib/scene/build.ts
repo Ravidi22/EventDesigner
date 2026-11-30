@@ -149,10 +149,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const style = chairStyleOf(block.product) ?? "dining";
     const h = block.product.dimensions.heightMm || 900;
     const at = roomTransform(p, z);
-    // Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
-    for (const c of layout.chairs) {
-      out.instance(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(c.x, c.y, 0), 0), { type: "chair", id: p.id }), at);
-    }
+    // ONE chair — its look resolved and its parts built once for the whole block; only where each
+    // stands differs. Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
+    const chair = chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id });
+    for (const c of layout.chairs) out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
     return;
   }
   // AN AISLE (lib/catalog/aisle.ts) is its runner and the piece that lines it at every spot — each one
