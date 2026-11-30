@@ -76,6 +76,7 @@ import { PanelRow } from "@/components/inspector-bar";
 import { isMaterial, MATERIAL_LABEL, MATERIALS, type Material } from "@/lib/catalog/material";
 import { migrateLegacy } from "@/lib/catalog/finish-migrate";
 import { finishAt, patchFinish } from "@/lib/catalog/finish-edit";
+import { resolveFinish } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
 import { loadProducts } from "@/lib/catalog/storage";
 import { VESSEL_HOLDERS } from "@/lib/catalog/vessel";
@@ -113,9 +114,24 @@ const contentOf = (p: Product): MapAppearance["content"] => p.appearance?.conten
 /** Every material, and "none" — the room's own guess (lib/catalog/material.ts). */
 const MATERIAL_OPTIONS = [{ value: "", label: "לא נבחר — לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))];
 
+/** What the old-field rewrite and the picture's kind are read from. symbolOf, resolveFootprint and
+ *  drawStyleOf read only these and the NAME, which tells a runner from a cloth (isRunner) — never a
+ *  candlestick or a lamp, the only kinds the rewrite tells apart — so it is left out, and typing a
+ *  name rewrites nothing. */
+type LookSource = Pick<Product, "appearance" | "variants" | "category" | "dimensions">;
+
 /** The row's appearance with its old finish fields rewritten as finishes (lib/catalog/finish-migrate.ts)
- *  — what the material Selects read their level off, and write onto. */
-const migratedLook = (d: Product): MapAppearance => migrateLegacy(d.appearance, symbolOf(d, resolveFootprint(d)) ?? undefined, d.variants, drawStyleOf(d));
+ *  — what the material Selects read their level off, and write onto. Undefined for a row with no look. */
+const migratedLook = (d: LookSource): MapAppearance | undefined => {
+  const row: Product = { ...blankProduct(), appearance: d.appearance, variants: d.variants, category: d.category, dimensions: d.dimensions };
+  return migrateLegacy(d.appearance, symbolOf(row, resolveFootprint(row)) ?? undefined, d.variants, drawStyleOf(row));
+};
+
+/** The row-level material Select's options: its empty choice says what the item is made of when the
+ *  row states nothing — `inherited`, the first shape's material, which R12 reads under the row's own —
+ *  else the recipe's own guess. */
+const rowMaterialOptions = (inherited: Material | undefined) =>
+  inherited ? [{ value: "", label: `לא נבחר — לפי הצורה: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
 
 /** The row with the ROOT's material at one level — the row's (`shade` null) or one shade's — written as
  *  a finish. The old fields are rewritten first, so a shade's own material is never beaten by a row's
@@ -581,6 +597,14 @@ export function ProductDrawer({
   // compares the draft with before it asks (QA PR-10).
   const [baseline, setBaseline] = useState<Product>(blankProduct);
   const dirty = useMemo(() => !sameDraft(draft, baseline), [draft, baseline]);
+  // The row's look with its old finish fields rewritten (migratedLook): what the material Selects read
+  // their levels off. It resolves the footprint and the picture's kind, so it is kept until the look,
+  // the shades, the category or the size change — never re-read on a keystroke in another field.
+  const { appearance: draftLook, variants: draftVariants, category: draftCategory, dimensions: draftDimensions } = draft;
+  const looked = useMemo(
+    () => migratedLook({ appearance: draftLook, variants: draftVariants, category: draftCategory, dimensions: draftDimensions }),
+    [draftLook, draftVariants, draftCategory, draftDimensions],
+  );
   const exit = useDrawerExit({ dirty, onSave, onClose });
   const [submitted, setSubmitted] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -885,11 +909,12 @@ export function ProductDrawer({
       return { ...d, categoryFields: v ? { ...rest, vessel: v } : rest };
     });
   const liveVariants = draft.variants.filter((v) => !v.archived);
-  // The root's material at each level, read off the row with its old fields rewritten as finishes — the
-  // level's own answer (a shade that says nothing reads "כמו הפריט"), as resolveFinish would read the
-  // old fields (lib/catalog/finish-migrate.ts proves the two the same).
-  const looked = migratedLook(draft);
+  // The root's material at each level, read off the row with its old fields rewritten as finishes
+  // (`looked`, above): what the level STATES — a shade that says nothing reads "כמו הפריט", a row that
+  // says nothing reads what it is made of then (the first shape's material, resolveFinish under the
+  // row's own — R12), so clearing it really clears.
   const materialAt = (shade: string | null): string => finishAt(looked, ROOT, { shade }).material ?? "";
+  const inheritedMaterial = resolveFinish(patchFinish(looked, ROOT, { shade: null }, { material: undefined }), undefined, ROOT).material;
   // AN AISLE (lib/catalog/aisle.ts): the piece that lines it — another row of this catalog, by variant
   // — and how it is laid. Read back through the same view the plan draws.
   const isAisle = draft.category === AISLE_CATEGORY;
@@ -1456,7 +1481,7 @@ export function ProductDrawer({
                     id="p-material"
                     value={materialAt(null)}
                     onChange={(v) => setDraft((d) => withMaterial(d, null, isMaterial(v) ? v : undefined))}
-                    options={MATERIAL_OPTIONS}
+                    options={rowMaterialOptions(inheritedMaterial)}
                     className="w-44"
                   />
                 </PanelRow>

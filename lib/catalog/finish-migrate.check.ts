@@ -7,7 +7,7 @@ import type { MapAppearance, Variant } from "./types";
 import type { SymbolKind } from "./symbols";
 import { hasLegacy, migrateLegacy } from "./finish-migrate";
 import { chairPatternOf, ownFinish, partKeysOf, resolveFinish, statedFinish } from "./finish";
-import { patchFinish } from "./finish-edit";
+import { finishAt, patchFinish } from "./finish-edit";
 import { glassSpecOf } from "./glass";
 import { lampSpecOf } from "./lamp";
 import { ROOT } from "./part-registry";
@@ -113,8 +113,17 @@ add("a chandelier's pieces", "chandelier", { ...plain, pieces: { shade: { colour
 {
   const a: MapAppearance = { ...plain, baseMaterial: "wood", material: "metal", shadeMaterials: { v1: "glass-clear" } };
   const m = add("a first shape's material over the row's and a shade's", undefined, a);
-  assert(m.finishes?.[ROOT]?.material === "wood" && m.baseMaterial === "wood", "baseMaterial: it is the root's material, and stays the base shape's field");
+  assert(m.baseMaterial === "wood" && !m.finishes && resolveFinish(m, undefined, ROOT, "v1").material === "wood", "baseMaterial: it stays where it is, never copied into the root's finish — R12 reads it there, in every shade");
   assert(!("material" in m) && !("shadeMaterials" in m) && !m.shadeFinishes, "baseMaterial: the row's material and every shade's are dropped — neither ever won over it");
+  // The shape editor still writes the first shape's material to `baseMaterial`: after a migration a
+  // change there reaches the item, because nothing new stands over it.
+  assert(resolveFinish({ ...m, baseMaterial: "stone" }, undefined, ROOT).material === "stone", "baseMaterial: changed after the migration, the first shape's material still reaches the item");
+  // The drawer's row material over it, then cleared: the base again, and a second migration writes
+  // nothing back over it.
+  const set = patchFinish(m, ROOT, { shade: null }, { material: "metal" });
+  const cleared = patchFinish(set, ROOT, { shade: null }, { material: undefined });
+  assert(resolveFinish(set, undefined, ROOT).material === "metal" && resolveFinish(cleared, undefined, ROOT).material === "wood", "baseMaterial: a row material stated over it wins, and cleared, the first shape's is back");
+  assert(finishAt(migrateLegacy(cleared, undefined, variants), ROOT, { shade: null }).material === undefined, "baseMaterial: a cleared row material stays cleared — the migration copies nothing back");
 }
 {
   const a: MapAppearance = { ...plain, material: "metal", shadeMaterials: { v1: "glass-clear", v2: "ceramic", v3: "stone", gone: "wood", v4: "nonsense" } };
@@ -159,7 +168,7 @@ for (const { what, kind, a } of cases) {
   const m = migrateLegacy(a, kind, variants);
   assert(JSON.stringify(a) === before, `${what}: the argument is never touched`);
   assert(same(migrateLegacy(m, kind, variants), m), `${what}: migrating twice is migrating once`);
-  assert(!hasLegacy(m, kind) && !hasLegacy(m), `${what}: nothing old is left`);
+  assert(!hasLegacy(m, kind) && !hasLegacy(m, undefined), `${what}: nothing old is left, for its kind and with no kind known`);
   let resolved = true;
   for (const v of shades)
     for (const key of new Set([...partKeysOf(a, kind, v), ...partKeysOf(m, kind, v)]))
@@ -170,7 +179,7 @@ for (const { what, kind, a } of cases) {
   assert(resolved, `${what}: every part resolves as it did, in the row and in every shade`);
 }
 assert(cases.filter((c) => hasLegacy(c.a, c.kind)).length === cases.length - 2, "hasLegacy: every case but the two with nothing old (a chandelier's lamp colours, new fields alone) says it has legacy");
-assert(same(migrateLegacy(undefined, "chair", variants), {}) && !hasLegacy(undefined), "no appearance: nothing to migrate, nothing old");
+assert(migrateLegacy(undefined, "chair", variants) === undefined && !hasLegacy(undefined, "chair"), "no appearance: nothing to migrate (undefined back, never a shapeless look), nothing old");
 
 // ── Review Focus 1: the drawer writes a row material on a row whose shades have their own ────────────
 {

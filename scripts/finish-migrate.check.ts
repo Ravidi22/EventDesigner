@@ -31,7 +31,7 @@ function compare(label: string, product: Product, kind: SymbolKind | undefined):
   const appearance = migrateLegacy(product.appearance, kind, product.variants, drawStyleOf(product));
   if (hasLegacy(appearance, kind)) leftOld.push(label);
   // An appearance the migration left as it was builds as it did: nothing to compare.
-  if (JSON.stringify(appearance) === JSON.stringify(product.appearance ?? {})) return;
+  if (JSON.stringify(appearance) === JSON.stringify(product.appearance)) return;
   migrated++;
   const after = { ...product, appearance };
   if (isGlassy(after) !== isGlassy(product)) moved.push(`MOOD  ${label} ${product.name} — the pane's glass backdrop ${isGlassy(product) ? "lost" : "gained"}`);
