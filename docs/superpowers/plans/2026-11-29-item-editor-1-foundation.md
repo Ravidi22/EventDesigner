@@ -307,3 +307,24 @@ Each gets its own plan once the one before it is built:
 - **Plan 4 — photo, evening, library, start-from (§2.8–2.11):** boards B6–B7; `library_items` (migration, isolation case, account-tables entry).
 - **Plan 5 — export (§4):** the build sheet (B8), then GLB / OBJ / STL.
 - **Plan 6 — re-seed and close:** the suppliers' rows that the new fields can now say; the report and CLAUDE.md.
+
+---
+
+## Built — and what it hands to Plan 2 (2026-11-30)
+
+Built subagent-driven, every task reviewed, final whole-branch review "with fixes" → one fix wave → clean (a60a856..1ea9b62). The parity guard is in CI (`check:item-parity`, every shade, 772 scenes).
+
+Rulings that changed the plan: R4 (no chandelier style "classic" — "arms"); R5 (chandelier parts `bulb`, `flowers`); R12 (level order shade-new → row-new → baseMaterial → shade-old → row-old); R14 (`withGlass` = today's rule minus `base`, not the strict tag rule); R15/R18 (a vessel's inside follows `body`, its handles' parent is `body`); R17 (a legacy rimBand keeps its gold); R19 (San Tropez seeded "around"); R20 (`pattern: { kind: "plain" }` stops inheritance; the San Tropez claim kept to what is asserted).
+
+**Plan 2 must:**
+- Rewrite EVERY legacy field into finishes in ONE save (pieces, shadePieces, chair.pattern, glass, lamp trim/fringe colours, shadeMaterials) — R12 makes a half-migrated row ambiguous; keep `lamp.trim`/`fringe.lengthMm` (they decide what is BUILT); write a candlestick's `shades`, not `shade`; decide who owns "the item's material" (`baseMaterial` is both the root's legacy material and the base shape's plan field).
+- Define along / around in the ITEM's frame, not per primitive (a cap, a box face and a lying rod read differently today — pinned in scene-geometry.check.ts); then re-check San Tropez's "around".
+- Picking: `pieceOfHit` needs an owner id (several products share keys in a composite); always set `userData` (R3F keeps a stale one when the prop goes undefined); checks for `pieceOfHit` and `keepingPieces`.
+- Build the shown shade in the editor (allowed break (b)); then shoot San Tropez's striped shades beside their photos.
+- Before offering `shade.inside`: mirrored instanced lined lamps draw inside-out.
+- Prime fabric photos before the shader-compile gate; image URLs only the org's own `/api/files` keys, copied on a marketplace copy (with `textureImage`).
+- Guard shine by kind (water, glow, emissive).
+- Do not offer what does nothing (or wire it): a pattern on a drum; relief on `shade.inside` alone; a tier-ring finish on the arms style; a frame finish on candlestick cluster / tray / lantern / fire and pendant fittings; a `rim` finish where no band is built.
+- Read a drawn shape's `ShapePart.finish` in 3D (DECIDE 26); an unconverted category's root colour/material.
+
+**Can wait (Plan 2–3):** pendants' trim/fringe in the registry; freeze `partsOf`'s arrays; per-bead `mine()`/`fittedIn` allocations and a `finishesFor` WeakMap memo; fit checks/dots/photos round lathes (`fitAround` fits stripes/chevrons only) and extrude-side UVs (§6.4); a denylist parity record (today an allowlist of BodyNode fields); fold the five `…FinishesOf` wrappers / `part`/`mine` closures into `PartFinishes`; migrate positional tier keys (`tier:0`) to minted ids (Plan 3); the dining San Tropez's skirt (pre-existing).
