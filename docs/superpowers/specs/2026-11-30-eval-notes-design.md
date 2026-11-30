@@ -111,8 +111,8 @@ the composite card draw `SeatChair` at the fixed `CHAIR_W_MM` 420 × `CHAIR_D_MM
   (`setTableChair`, the default included — replace means "make it match"). "add" leaves chairs alone.
   Same for the copied-table "החל על הנבחרים". All in the apply's one batch.
 - **Table designs** (עיצובי שולחן, framed sets): saving records the source's chair when it names one
-  (`Composition.chair`, a variant id; `cleanComposition` keeps it; the variant-ref guard learns the
-  key; a chair named by a set counts as in use for `isPlacedAnywhere`). Wearing a set "במקום מה שעליו"
+  (`Composition.chairVariantId`; `COMPOSITION_VARIANT_PATHS` learns `$.chairVariantId`, so a chair
+  named by a set counts as in use for `isPlacedAnywhere`). Wearing a set "במקום מה שעליו"
   (replace — also the rail drop, `dropDesign`) sets that chair on every member of the unit; "בנוסף למה
   שעליו" (add) leaves chairs alone **(my call, the pattern's rule)**; a set with no chair leaves chairs
   as they are either way.
