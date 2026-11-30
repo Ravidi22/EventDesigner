@@ -55,14 +55,23 @@ export type Direction = "along" | "around" | number;
  */
 export type PatternColour = `#${string}` | typeof PATTERN_TONE | typeof PATTERN_DARKER;
 
-/** A pattern laid at real size — a 3 cm stripe is 3 cm on a stool and on a 3 m drum. */
-export type Pattern =
+/** A pattern laid at real size — a 3 cm stripe is 3 cm on a stool and on a 3 m drum — or PLAIN:
+ *  the explicit "no pattern here" (controller ruling R20). Plain is a value like any other: a part
+ *  that says it stops the walk up the tree (a pattern resolves whole), so a bar chair's skirt can be
+ *  plain under a striped seat; it is drawn as no pattern at all (drawnPattern — a surface never
+ *  carries it). */
+export type Pattern = DrawnPattern | { kind: "plain" };
+/** A pattern something is drawn in — every kind but plain. */
+export type DrawnPattern =
   | { kind: "stripes"; colours: PatternColour[]; widthsMm: number[]; direction: Direction }
   | { kind: "checks"; colours: [PatternColour, PatternColour]; sizeMm: number }
   | { kind: "chevron"; colours: [PatternColour, PatternColour]; sizeMm: number; direction: Direction }
   | { kind: "dots"; colours: [PatternColour, PatternColour]; dotMm: number; gapMm: number }
   | { kind: "cane" | "boucle"; colour?: PatternColour }
   | { kind: "image"; url: string; tileMm: number; rotationDeg: number };
+
+/** The pattern a surface is drawn in: `p` — or nothing, for plain (and for none). */
+export const drawnPattern = (p: Pattern | undefined): DrawnPattern | undefined => (p && p.kind !== "plain" ? p : undefined);
 
 export interface Finish {
   /** #rrggbb, lowercase. */
@@ -120,11 +129,14 @@ const pairOf = (v: unknown): [PatternColour, PatternColour] | undefined => {
   return a && b ? [a, b] : undefined;
 };
 
-/** One stored pattern, cleaned; undefined when it says nothing that can be drawn. */
+/** One stored pattern, cleaned; undefined when it says nothing that can be drawn. Plain is kept — it
+ *  says something: no pattern here, whatever the parent's. */
 export function cleanPattern(raw: unknown): Pattern | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   switch (r.kind) {
+    case "plain":
+      return { kind: "plain" };
     case "stripes": {
       const colours = (Array.isArray(r.colours) ? r.colours : []).map(patternColourOf).filter((c): c is PatternColour => !!c).slice(0, STRIPE_COLOURS.max);
       if (colours.length < STRIPE_COLOURS.min) return undefined;

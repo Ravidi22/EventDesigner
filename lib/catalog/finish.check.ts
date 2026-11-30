@@ -1,6 +1,6 @@
 // npm run check:finish — the self-check of ./finish.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { MapAppearance } from "./types";
-import { cleanFinish, finishesFor, ownFinish, partKeysOf, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, statedFinish, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
+import { cleanFinish, drawnPattern, finishesFor, ownFinish, partKeysOf, PATTERN_DARKER, PATTERN_TONE, remapShadeKeys, resolveFinish, resolveIn, statedFinish, withFinish, withShadeFinish, type Finish, type Pattern, type PatternColour } from "./finish";
 import { materialOf } from "./material";
 import { piecesOf } from "./pieces";
 
@@ -171,6 +171,24 @@ assert(dots?.kind === "dots" && dots.dotMm === 2 && dots.gapMm <= 500 && dots.co
 const img = cleanFinish({ pattern: { kind: "image", url: " /api/files/x.png ", tileMm: 1, rotationDeg: 450 } })!.pattern;
 assert(img?.kind === "image" && img.url === "/api/files/x.png" && img.tileMm === 20 && img.rotationDeg === 90, "an image's tile and turn clamped");
 assert(cleanFinish({ pattern: { kind: "plaid" } }) === undefined, "an unknown pattern is nothing");
+
+// — PLAIN: the explicit "no pattern here" (controller ruling R20) — kept, resolved as a value, never drawn —
+const PLAIN: Pattern = { kind: "plain" };
+assert(JSON.stringify(cleanFinish({ pattern: { kind: "plain", colours: ["#111111", "#222222"], widthsMm: [9] } })) === JSON.stringify({ pattern: PLAIN }), "the cleaner keeps plain, and only its kind");
+assert(withFinish(undefined, "skirt", { pattern: PLAIN })?.skirt !== undefined, "a finish that says only 'plain' says something — it is stored");
+const plainSkirt = { finishes: { seat: { pattern: stripes }, skirt: { pattern: PLAIN } } } as unknown as MapAppearance;
+assert(resolveFinish(plainSkirt, "chair", "skirt").pattern?.kind === "plain", "a plain skirt under a striped seat stops the walk: the skirt is plain");
+assert(resolveFinish(plainSkirt, "chair", "back").pattern?.kind === "stripes", "…the back, which says nothing, still inherits the seat's stripes");
+const shadePlain = { finishes: { skirt: { pattern: stripes } }, shadeFinishes: { v: { skirt: { pattern: PLAIN } } } } as unknown as MapAppearance;
+assert(resolveFinish(shadePlain, "chair", "skirt", "v").pattern?.kind === "plain" && resolveFinish(shadePlain, "chair", "skirt").pattern?.kind === "stripes", "a shade's plain beats the row's stripes on the same part (the shade before the row); the row alone keeps them");
+const rowPlainShadeStripes = { finishes: { skirt: { pattern: PLAIN } }, shadeFinishes: { v: { seat: { pattern: stripes } } } } as unknown as MapAppearance;
+assert(resolveFinish(rowPlainShadeStripes, "chair", "skirt", "v").pattern?.kind === "plain", "a part's own plain beats a parent's stripes, even the shade's (the part's level first)");
+const plainOverWeave = { chair: { pattern: "stripes" }, shadeFinishes: { v: { seat: { pattern: PLAIN } } } } as unknown as MapAppearance;
+assert(resolveFinish(plainOverWeave, "chair", "seat", "v").pattern?.kind === "plain" && resolveFinish(plainOverWeave, "chair", "back", "v").pattern?.kind === "plain", "a plain seat in a shade stops the old weave too — seat and back");
+const plainWithColour = resolveFinish({ finishes: { seat: { colour: "#123456", pattern: PLAIN } } } as unknown as MapAppearance, "chair", "seat");
+assert(plainWithColour.colour === "#123456" && plainWithColour.pattern?.kind === "plain", "a plain part keeps its colour; the tone settling leaves plain as it is");
+assert(resolveIn({ seat: { pattern: stripes as Pattern }, skirt: { pattern: PLAIN } }, "chair", "skirt").pattern?.kind === "plain" && ownFinish(plainSkirt, "chair", "skirt").pattern?.kind === "plain" && statedFinish(plainSkirt, "skirt").pattern?.kind === "plain", "resolveIn, ownFinish and statedFinish read plain as a value too");
+assert(drawnPattern(PLAIN) === undefined && drawnPattern(undefined) === undefined && drawnPattern(stripes as Pattern) === (stripes as Pattern), "drawnPattern: plain and none draw nothing; any other pattern is itself");
 
 // — Patches —
 assert((withFinish(undefined, "seat", { colour: "#ABCDEF" })?.seat as { colour?: string } | undefined)?.colour === "#abcdef", "a finish set, cleaned");

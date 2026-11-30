@@ -19,7 +19,7 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
-import type { Pattern, Shine } from "@/lib/catalog/finish";
+import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -103,9 +103,10 @@ export interface MaterialRef {
   shine?: Shine;
 }
 
-/** A pattern the room draws: a finish's, or a woven material's basket weave (rattan, straw), which
- *  no finish offers — it is the material's own surface. */
-export type ScenePattern = Pattern | { kind: "basket"; colour?: string };
+/** A pattern the room draws: a finish's (never plain — a plain finish is a surface with NO pattern,
+ *  lib/catalog/finish.ts drawnPattern), or a woven material's basket weave (rattan, straw), which no
+ *  finish offers — it is the material's own surface. */
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string };
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.

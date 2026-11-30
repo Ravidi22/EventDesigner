@@ -4,7 +4,7 @@
 import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { drawnPattern, finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
@@ -160,10 +160,15 @@ export function saidBelowRoot(finishes: PartFinishes, key: PartKey, style?: stri
 /** Whether a finish says anything a surface is drawn in — its colour, material, shine or pattern. */
 export const saysSurface = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
 
-/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). */
+/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). A
+ *  PLAIN pattern takes any pattern `ref` carries away: the part is drawn in no pattern at all. */
 export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
   if (!f.pattern && !f.shine) return ref;
-  return { ...ref, ...(f.pattern ? { pattern: f.pattern } : {}), ...(f.shine ? { shine: f.shine } : {}) };
+  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}) };
+  const pattern = drawnPattern(f.pattern);
+  if (pattern) out.pattern = pattern;
+  else if (f.pattern) delete out.pattern;
+  return out;
 }
 
 /**

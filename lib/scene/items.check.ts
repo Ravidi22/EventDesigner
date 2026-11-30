@@ -435,6 +435,14 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(arm.parts.filter((p) => p.piece === "back").length === 3 && arm.parts.filter((p) => p.piece === "back").every((p) => p.material?.colour === "#111111"), "an armchair's back and both arms (its upholstery wrapped round) in the back's colour");
   const skirted = (extra: Record<string, unknown>) => chairParts("dining", 450, 480, 900, look({ chair: { skirt: "straight", cushion: "seat" }, ...extra })).parts.find((p) => p.piece === "skirt")?.material;
   assert(skirted({})?.kind === "fabric" && skirted({ finishes: { skirt: { colour: "#ffffff", material: "linen" } } })?.colour === "#ffffff", "a skirt: the cushion's cloth, unless it says");
+  // A plain skirt under a striped seat (controller ruling R20 — San Tropez bar): the skirt is drawn in
+  // no pattern, in the seat's colour and stuff; seat and back keep their stripes.
+  const plainSkirt = chairParts("dining", 450, 480, 900, look({ material: "velvet", chair: { skirt: "scalloped" }, finishes: { seat: { pattern: ST }, skirt: { pattern: { kind: "plain" } } } }));
+  const skirtM = plainSkirt.parts.filter((p) => p.piece === "skirt").map((p) => p.material ?? plainSkirt.material);
+  assert(skirtM.length > 0 && skirtM.every((m) => m.pattern === undefined && m.kind === "fabric" && m.colour === "#8b2d3a"), "a plain skirt under a striped seat: no pattern, the seat's velvet in the tone");
+  assert(["seat", "back"].every((k) => plainSkirt.parts.filter((p) => p.piece === k).every((p) => (p.material ?? plainSkirt.material).pattern?.kind === "stripes")), "…the seat and the back still striped");
+  const inheritedSkirt = chairParts("dining", 450, 480, 900, look({ material: "velvet", chair: { skirt: "scalloped" }, finishes: { seat: { pattern: ST } } }));
+  assert(inheritedSkirt.parts.filter((p) => p.piece === "skirt").every((p) => (p.material ?? inheritedSkirt.material).pattern?.kind === "stripes"), "…without the stop the skirt wears the seat's stripes, as before");
   const panel = look({ chair: { backPanel: true }, finishes: { backPanel: { material: "rattan", colour: "#c9a66b" } } });
   assert(chairParts("ring", 450, 480, 950, panel).parts.find((p) => p.piece === "backPanel")?.material?.pattern?.kind === "basket", "a filled back of its own: woven straw in a painted ring");
   // The shade before the row.

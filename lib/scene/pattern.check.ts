@@ -2,6 +2,7 @@
 import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
 import { darkerOf, fitAround, fittedIn, fittedPart, fittedRound, patternAngle, patternColour, patternRepeat, stripeBands, tint } from "./pattern";
 import { type MaterialRef, type Part, vec3 } from "./types";
+import { dressedIn, saysSurface, surfaceIn } from "./item-context";
 
 let failed = 0;
 const assert = (ok: unknown, msg: string) => {
@@ -94,6 +95,26 @@ const inBuild = fittedIn(bare, gores);
 assert(inBuild !== bare && JSON.stringify(inBuild.material) === JSON.stringify(onDrum) && bare.material === undefined, "a turned part drawn in the build's striped surface carries it, fitted round it");
 assert(fittedIn(bare, plainRef) === bare && fittedIn(flat, plainRef) === flat && fittedIn({ ...bare, piece: "x" }, woven).material === undefined, "…nothing to fit in the build's surface: the same part back, still drawn in it");
 assert(JSON.stringify(fittedIn(turnedPart, plainRef).material) === JSON.stringify(onDrum), "…a surface of its own is fitted as fittedPart fits it, whatever the build's");
+
+// — PLAIN (controller ruling R20): a finish that says "no pattern" is a surface drawn in none —
+{
+  const PLAIN = { kind: "plain" } as const;
+  const striped: MaterialRef = { colour: "#2f3e6b", kind: "fabric", pattern: { ...st, colours: [...st.colours], widthsMm: [...st.widthsMm] } };
+  const dressed = dressedIn(striped, { pattern: PLAIN });
+  assert(!("pattern" in dressed) && dressed.colour === "#2f3e6b" && dressed.kind === "fabric" && "pattern" in striped, "dressedIn: a plain finish takes the surface's stripes away (no pattern key left), the rest of it kept, the ref handed in untouched");
+  assert(!("pattern" in dressedIn({ colour: "#ffffff", kind: "matte" }, { pattern: PLAIN, shine: "gloss" })) && dressedIn({ colour: "#ffffff", kind: "matte" }, { pattern: PLAIN, shine: "gloss" }).shine === "gloss", "…on a plain surface it adds no pattern, and its shine still comes");
+  const own = surfaceIn(striped, { pattern: PLAIN });
+  assert(!("pattern" in own) && own.colour === striped.colour, "surfaceIn: a part that says only 'plain' is the build's surface without its pattern");
+  assert(saysSurface({ pattern: PLAIN }), "…plain says something of the surface (a skirt that says it is a skirt of its own)");
+  const coloured = surfaceIn(striped, { pattern: PLAIN, material: "velvet", colour: "#111111" });
+  assert(!("pattern" in coloured) && coloured.colour === "#111111", "…with a material and a colour: that material in that colour, no pattern");
+  assert(fittedRound(dressed, drum) === dressed && fittedIn(bare, dressed) === bare, "nothing to fit round a turned part in a plain surface: the same ref and part back");
+  // A surface can never carry plain: the texture path (components/scene/scene-materials.ts) only ever
+  // sees a pattern it draws.
+  // @ts-expect-error — plain is no ScenePattern.
+  const never: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: PLAIN };
+  assert(!!never, "plain is refused as a surface's pattern by its type");
+}
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");
 process.exit(failed ? 1 : 0);
