@@ -172,6 +172,7 @@
     "check:bundle-size": "tsx scripts/bundle-size.check.ts",
     "check:split-self-checks": "tsx scripts/split-self-checks.check.ts",
     "check:check-files": "tsx scripts/check-files.check.ts",
+    "check:kiss-stripes": "tsx scripts/data/suppliers/kiss-stripes.check.ts",
     "bundle:report": "tsx scripts/bundle-report.ts",
     "check:run-checks": "tsx scripts/run-checks.check.ts",
     "check:shrink": "tsx lib/files/shrink-rules.check.ts",

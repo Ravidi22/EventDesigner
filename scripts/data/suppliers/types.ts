@@ -6,6 +6,7 @@
 // `gaps` names what the app cannot yet say about a product (GAPS in ./gaps.ts): the report the
 // seed prints at the end is built from it, so the list of what is missing is the data's own.
 import type { Dimensions, Layer, MapAppearance, ShapePart, StockKind } from "@/lib/catalog/types";
+import type { Finish } from "@/lib/catalog/finish";
 
 /** What a thing is MADE of — lib/catalog/material.ts (bug round 2026-11-21 §4). Kept as a string
  *  here so the seed does not depend on the material module's own type. */
@@ -50,6 +51,10 @@ export interface ShadeDef {
   /** This shade's PIECES over the product's (lib/catalog/pieces.ts): the black chair's black cushion, the
    *  gold-framed shade's gold frame. */
   pieces?: PieceLooksDef;
+  /** This shade's FINISHES over the row's (lib/catalog/finish.ts — part key → finish): the striped
+   *  shade's stripes on the seat (and so the back, which inherits it). Written as
+   *  `shadeFinishes[variantId]`. */
+  finishes?: Record<string, Finish>;
 }
 
 export interface ProductDef {
@@ -67,6 +72,9 @@ export interface ProductDef {
   /** The row's own photograph — absent = the first shade's. */
   photo?: string;
   shades: ShadeDef[];
+  /** The row's own FINISHES (lib/catalog/finish.ts — part key → finish), over any the appearance
+   *  carries. Written as `appearance.finishes`. */
+  finishes?: Record<string, Finish>;
   stockKind?: StockKind;
   /** What the app cannot yet show of this product (ids in ./gaps.ts). */
   gaps?: string[];

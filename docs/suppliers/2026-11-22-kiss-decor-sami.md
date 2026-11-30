@@ -9,9 +9,10 @@ what the app cannot show of them yet, paying attention to shapes, materials and 
 
 **Update, 2026-11-25.** Ravid asked to close the gaps in the app itself. Eight rounds were built
 (plan: [docs/superpowers/specs/2026-11-25-supplier-gaps-design.md](../superpowers/specs/2026-11-25-supplier-gaps-design.md)).
-The rows were re-seeded with the new fields, and the list went from 60 gaps to 31. "What the app
-gained" below says what each round built; the short version and the full list are what is still
-missing.
+The rows were re-seeded with the new fields, and the list went from 60 gaps to 31 (30 since
+2026-11-30, when San Tropez's striped shades became striped — a shade's own finish, the item editor
+round). "What the app gained" below says what each round built; the short version and the full list
+are what is still missing.
 
 ---
 
@@ -88,9 +89,10 @@ After the eight rounds, the gaps left are ordered by how many rows they touch:
    and crystal-drop edges on a shade, printed and textured shade fabrics, blown and Tiffany glass,
    open structures that are no turned body (bundles of rods, spirals of slats), little shades on a
    chandelier's candles, irregular K9 crystal and rectangular bead curtains.
-2. **One shade differs from the others in more than colour**: a chair whose striped shades are
-   striped, a hurricane whose "ribbed" shade is ribbed, a honey shade with lustre. A shade can carry
-   its own colour, material and pieces, but not its own pattern, relief or lustre.
+2. **One shade differs from the others in more than colour**: a hurricane whose "ribbed" shade is
+   ribbed, a honey shade with lustre. A shade can carry its own colour, material and pieces — and,
+   since the item editor round's finishes, its own pattern, relief and lustre. San Tropez's striped
+   shades were re-seeded with theirs (2026-11-30); the hurricanes have not been yet.
 3. **Not a turned body**: a rectangular tray on a foot (its relief and scalloped lip), a half-cylinder
    wall lamp, a rectangular box shade (a square one is built).
 4. **Light beyond a pendant**: bare bulbs on a bar, a ring or a beam; a festoon strung between two
@@ -405,15 +407,6 @@ npx tsx scripts/supplier-profiles.ts <key> <out.json>  # the traced silhouettes,
 Each heading reads `<gap> — <kind> (<how many products>)`. The kinds:
 - **חסר** — no field or picture says it.
 - **בקירוב** — drawn by the nearest thing the app has.
-
-## כיסאות
-
-### דוגמת בד לגוון אחד — חסר (2)
-
-דוגמת בד למושב ולגב בנויה עכשיו (״כיסא″ → דוגמת הבד: פסים, רשת קש, שברון, בוקלה — סבב 5 של 2026-11-25). נשאר: סן טרופז, שבו רק חלק מהגוונים בפסים — דוגמה לגוון בלבד אין.
-
-**מוצרים:** כיסא סן טרופז · כיסא בר סן טרופז
-
 
 ## זכוכית וכלים
 
