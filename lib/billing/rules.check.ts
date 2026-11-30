@@ -1,6 +1,6 @@
 // npm run check:billing — the self-check of ./rules.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { type BillingDocument, type DocumentKind, type DocumentLine, type DocumentPayment } from "./types";
-import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
+import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, customerFrom, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, needsIdentity, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
 
 // ponytail: self-check. Run: npm run check:billing
 const assert = (c: boolean, m: string) => {
@@ -92,8 +92,25 @@ assert(led.installments[0].state === "partial" && led.installments[0].paid === 4
 assert(creditable(docs[1], docs) === 40000, "what is left to credit");
 
 // Completeness and the hash text.
-assert(missingFields({ kind: "tax_invoice", customer: { name: "a", address: "" }, lines: [], totals: amountTotals(1, 0.18) }).join() === "כתובת הלקוח,לפחות שורה אחת", "the missing list");
-assert(missingFields({ kind: "order", customer: { name: "a", address: "" }, lines: [line(1)], totals: amountTotals(1, 0.18) }).length === 0, "an order needs no address");
+assert(missingFields({ kind: "tax_invoice", customer: { name: "a", address: "" }, lines: [], totals: amountTotals(1, 0.18) }).join() === "כתובת הלקוח,ת.ז / ח.פ של הלקוח,לפחות שורה אחת", "the missing list");
+// 2026-11-30 (Ravid: "required only to send a הזמנה, then a קבלה — then you need the ID and the rest"):
+// an order and every document money comes in on name the client in full — name, ת.ז / ח.פ, address.
+assert(
+  missingFields({ kind: "order", customer: { name: "a", address: "" }, lines: [line(1)], totals: amountTotals(1, 0.18) }).join() === "כתובת הלקוח,ת.ז / ח.פ של הלקוח",
+  "an order needs the client's address and ת.ז",
+);
+assert(missingFields({ kind: "order", customer: { name: "a", address: "רחוב 1", number: "123456789" }, lines: [line(1)], totals: amountTotals(1, 0.18) }).length === 0, "…and with them it is complete");
+for (const kind of ["receipt", "tax_invoice_receipt", "tax_invoice"] as const) {
+  assert(needsIdentity(kind), `a ${kind} names the client in full`);
+}
+assert(!needsIdentity("payment_request") && !needsIdentity("credit"), "a payment request (not a tax document) and a credit (it copies its invoice) do not");
+assert(missingFields({ kind: "payment_request", customer: { name: "a", address: "" }, lines: [line(1)], totals: amountTotals(1, 0.18) }).length === 0, "a payment request asks for no ת.ז");
+// The customer of a receipt: the order's, any empty field filled from the event (an order issued
+// before this rule may lack its ת.ז) — the first non-empty value of each field.
+const filled = customerFrom({ name: "א", address: "" }, { address: "רחוב 1", number: "123" }, { number: "999", name: "ב" });
+assert(filled.name === "א" && filled.address === "רחוב 1" && filled.number === "123", "each field from the first layer that has it");
+assert(customerFrom().name === "" && customerFrom().address === "", "no layers: empty name and address");
+assert(customerFrom({ name: "א", phone: "050" }).phone === "050", "the phone rides along");
 assert(frozenText(order) === frozenText({ ...order, status: "sent", contentHash: "zzz" } as BillingDocument), "the hash text ignores what may change");
 
 console.log("billing rules self-check passed");

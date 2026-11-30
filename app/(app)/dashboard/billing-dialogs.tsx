@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { EventSummary } from "@/lib/events/types";
+import { peopleOf, primaryPhone, type EventPerson } from "@/lib/events/people";
 import {
   creditDocument,
   issueInvoice,
@@ -33,6 +34,7 @@ import {
   amountTotals,
   cashCap,
   creditable,
+  customerFrom,
   defaultSchedule,
   money,
   nextInstallment,
@@ -335,6 +337,92 @@ function AllocationField({ required, value, onChange }: { required: boolean; val
   );
 }
 
+// ── הלקוח על המסמך ─────────────────────────────────────────────────────────────────────────────
+// A הזמנה and every document money comes in on name the client IN FULL — name, ת.ז / ח.פ, address
+// (lib/billing/rules.ts needsIdentity; 2026-11-30, Ravid: the details form asks none of it). One
+// document, one customer: "על שם" picks one of the event's clients — its name and ת.ז — or "אחר"
+// (a company, typed for the document alone).
+
+/** What the customer still lacks, in the words the footer says it in. */
+function customerLacking(c: DocumentCustomer): string[] {
+  return [!c.name.trim() && "שם לחיוב", !c.number?.trim() && "ת.ז / ח.פ", !c.address.trim() && "כתובת"].filter((x): x is string => !!x);
+}
+
+/** The customer a document starts from: the given order's, else the event's billing details, else its
+ *  first client — and the client whose name it is, when one is. */
+function customerOfEvent(event: EventSummary, order?: { customer: DocumentCustomer }): { customer: DocumentCustomer; personId: string } {
+  const clients = peopleOf(event).clients;
+  const first = clients[0];
+  const customer = customerFrom(
+    order?.customer,
+    { name: event.billingName, address: event.billingAddress, number: event.billingNumber },
+    { name: first?.name, number: first?.idNumber },
+    { name: event.clientName, phone: primaryPhone(event) },
+  );
+  return { customer, personId: clients.find((c) => c.name && c.name === customer.name)?.id ?? "" };
+}
+
+/** The three fields, each required — what is still missing is said in the dialog's footer
+ *  ("חובה: ת.ז / ח.פ, כתובת"), which is where every modal here says it. */
+function CustomerFields({
+  value,
+  onChange,
+  clients,
+  personId,
+  onPerson,
+}: {
+  value: DocumentCustomer;
+  onChange: (c: DocumentCustomer) => void;
+  clients: EventPerson[];
+  personId: string;
+  onPerson: (id: string) => void;
+}) {
+  const named = clients.filter((c) => c.name.trim());
+  return (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold text-muted">הלקוח, כפי שיופיע על המסמכים</h3>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        {named.length > 0 && (
+          <div className="col-span-2">
+            <span className={fieldLabelClassName}>על שם</span>
+            <Select
+              aria-label="על שם"
+              value={personId}
+              onChange={(id) => {
+                onPerson(id);
+                const p = named.find((c) => c.id === id);
+                if (p) onChange({ ...value, name: p.name, number: p.idNumber ?? "" });
+              }}
+              options={[...named.map((c) => ({ value: c.id, label: c.name })), { value: "", label: "אחר" }]}
+              className="w-full"
+            />
+          </div>
+        )}
+        <TextField label="שם לחיוב" value={value.name} onChange={(name) => onChange({ ...value, name })} required />
+        <TextField label="ת.ז / ח.פ" dir="ltr" value={value.number ?? ""} onChange={(number) => onChange({ ...value, number })} className="text-end" required />
+        <TextField label="כתובת" value={value.address} onChange={(address) => onChange({ ...value, address })} wrapperClassName="col-span-2" required />
+      </div>
+    </section>
+  );
+}
+
+/** The customer a receipt or an invoice would carry, and whether its dialog has to ASK for it — only
+ *  when the order and the event between them lack a name, a ת.ז or an address (the same layers the
+ *  server reads, lib/billing/actions.ts documentCustomer). Asked or not is settled when the dialog
+ *  opens, so clearing a field does not make the block vanish under the cursor. */
+function useAskedCustomer(event: EventSummary, order?: { customer: DocumentCustomer }): { customer?: DocumentCustomer; lacking: string[]; fields: ReactNode } {
+  const [start] = useState(() => customerOfEvent(event, order));
+  const [customer, setCustomer] = useState(start.customer);
+  const [personId, setPersonId] = useState(start.personId);
+  const [ask] = useState(() => customerLacking(start.customer).length > 0);
+  if (!ask) return { lacking: [], fields: null };
+  return {
+    customer,
+    lacking: customerLacking(customer),
+    fields: <CustomerFields value={customer} onChange={setCustomer} clients={peopleOf(event).clients} personId={personId} onPerson={setPersonId} />,
+  };
+}
+
 // ── הזמנה ──────────────────────────────────────────────────────────────────────────────────────
 
 interface Line {
@@ -359,12 +447,12 @@ export function OrderDialog({
 }) {
   const quote = billing.quote;
   const previous = billing.ledger.order;
-  const [customer, setCustomer] = useState<DocumentCustomer>(() => ({
-    name: previous?.customer.name || event.billingName || event.clientName,
-    address: previous?.customer.address || event.billingAddress || "",
-    number: previous?.customer.number || event.billingNumber || "",
-    phone: event.phone || undefined,
-  }));
+  // The previous order's customer, else the event's billing details, else its first client — and
+  // that client picked under "על שם", so its ת.ז is written back onto it when the order is issued.
+  const [start] = useState(() => customerOfEvent(event, previous));
+  const [customer, setCustomer] = useState<DocumentCustomer>(start.customer);
+  const [personId, setPersonId] = useState(start.personId);
+  const lacking = customerLacking(customer);
   // The quote's total as ONE line in the client's words, the typed extras as their own, so an order
   // reads like the quote it follows — editable, because a change after the quote ("בלי החופה") is
   // exactly what a superseding order records.
@@ -406,6 +494,7 @@ export function OrderDialog({
     try {
       const out = await issueOrder(event.id, {
         customer: { ...customer, number: customer.number || undefined },
+        ...(personId ? { personId } : {}),
         lines: lines.map((l): DocumentLine => ({ key: l.id, label: l.label, quantity: 1, unit: "unit", unitPrice: l.amount, total: l.amount })),
         schedule,
         note,
@@ -421,28 +510,21 @@ export function OrderDialog({
     }
   };
 
-  const canIssue = !!quote && lines.length > 0 && total > 0 && Math.abs(gap) < 0.005 && customer.name.trim().length > 0;
+  const canIssue = !!quote && lines.length > 0 && total > 0 && Math.abs(gap) < 0.005 && lacking.length === 0;
 
   return (
     <Modal
       title={previous ? `הזמנה מתוקנת (במקום הזמנה ${previous.number})` : "אישור ההזמנה"}
       tile={ClipboardCheck}
       facts={ledgerFacts(event, billing)}
-      status="הזמנה שהופקה משתנה רק בהזמנה מתוקנת"
+      status={lacking.length ? `חובה: ${lacking.join(", ")}` : "הזמנה שהופקה משתנה רק בהזמנה מתוקנת"}
       onClose={onClose}
       wide
       footer={<Issue label="הפקת ההזמנה" onClick={() => setConfirm(true)} disabled={!canIssue || busy} error={error} />}
     >
       {!quote && <p className="rounded-md border border-warn bg-warn-tint px-4 py-2.5 text-sm text-ink">הזמנה מופקת על הצעת מחיר שנשלחה — שלחו קודם את ההצעה מהפלטים.</p>}
 
-      <section>
-        <h3 className="mb-2 text-xs font-semibold text-muted">הלקוח, כפי שיופיע על המסמכים</h3>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <TextField label="שם לחיוב" value={customer.name} onChange={(name) => setCustomer({ ...customer, name })} required />
-          <TextField label="ת.ז / ח.פ" dir="ltr" value={customer.number ?? ""} onChange={(number) => setCustomer({ ...customer, number })} className="text-end" placeholder="ללקוח עסקי" />
-          <TextField label="כתובת" value={customer.address} onChange={(address) => setCustomer({ ...customer, address })} wrapperClassName="col-span-2" placeholder="נדרשת על חשבונית מס" />
-        </div>
-      </section>
+      <CustomerFields value={customer} onChange={setCustomer} clients={peopleOf(event).clients} personId={personId} onPerson={setPersonId} />
 
       <section>
         <h3 className="mb-2 text-xs font-semibold text-muted">מה הוזמן (הסכומים כוללים מע״מ)</h3>
@@ -597,6 +679,7 @@ export function PaymentDialog({ event, billing, onClose, onDone }: { event: Even
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const asked = useAskedCustomer(event, ledger.order);
 
   const kind = receiptKindFor(basis.vatStatus, !!against);
   const rate = kind === "receipt" ? 0 : rateFor(basis.vatStatus, basis.vatRate);
@@ -611,6 +694,7 @@ export function PaymentDialog({ event, billing, onClose, onDone }: { event: Even
     setError(null);
     try {
       const out = await recordPayment(event.id, {
+        customer: asked.customer,
         payment,
         label: payment.scheduleItemId ? ledger.installments.find((i) => i.id === payment.scheduleItemId)?.label : undefined,
         againstInvoiceId: against || undefined,
@@ -632,10 +716,11 @@ export function PaymentDialog({ event, billing, onClose, onDone }: { event: Even
       title="התקבל תשלום"
       tile={HandCoins}
       facts={ledgerFacts(event, billing)}
-      status="מספר המסמך סופי — תיקון בזיכוי"
+      status={asked.lacking.length ? `חובה: ${asked.lacking.join(", ")}` : "מספר המסמך סופי — תיקון בזיכוי"}
       onClose={onClose}
-      footer={<Issue label={`הפקת ${KIND_LABEL[kind]}`} onClick={() => setConfirm(true)} disabled={busy || !(payment.amount > 0)} error={error} />}
+      footer={<Issue label={`הפקת ${KIND_LABEL[kind]}`} onClick={() => setConfirm(true)} disabled={busy || !(payment.amount > 0) || asked.lacking.length > 0} error={error} />}
     >
+      {asked.fields}
       {ledger.installments.length > 0 && (
         <LedgerChoice
           list={ledger.installments}
@@ -691,6 +776,7 @@ export function InvoiceDialog({ event, billing, onClose, onDone }: { event: Even
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const asked = useAskedCustomer(event, ledger.order);
   const totals = amountTotals(amount, rateFor(basis.vatStatus, basis.vatRate));
   const needsAllocation = allocationRequired("tax_invoice", totals.net, date);
 
@@ -698,7 +784,7 @@ export function InvoiceDialog({ event, billing, onClose, onDone }: { event: Even
     setBusy(true);
     setError(null);
     try {
-      const out = await issueInvoice(event.id, { amount, label, documentDate: date, allocationNumber: allocation || undefined, note });
+      const out = await issueInvoice(event.id, { customer: asked.customer, amount, label, documentDate: date, allocationNumber: allocation || undefined, note });
       if ("error" in out) setError(out.error);
       else onDone(out);
     } catch {
@@ -714,10 +800,11 @@ export function InvoiceDialog({ event, billing, onClose, onDone }: { event: Even
       title="חשבונית מס לתשלום"
       tile={ReceiptText}
       facts={ledgerFacts(event, billing)}
-      status="מספר המסמך סופי — תיקון בזיכוי"
+      status={asked.lacking.length ? `חובה: ${asked.lacking.join(", ")}` : "מספר המסמך סופי — תיקון בזיכוי"}
       onClose={onClose}
-      footer={<Issue label="הפקת חשבונית מס" onClick={() => setConfirm(true)} disabled={busy || !(amount > 0)} error={error} />}
+      footer={<Issue label="הפקת חשבונית מס" onClick={() => setConfirm(true)} disabled={busy || !(amount > 0) || asked.lacking.length > 0} error={error} />}
     >
+      {asked.fields}
       <p className="text-[13px] leading-relaxed text-ink-soft">ללקוח שמשלם אחרי קבלת החשבונית. כשהכסף יגיע — ״התקבל תשלום״ על החשבונית הזו מפיק קבלה.</p>
       <div className="grid grid-cols-2 gap-3">
         <NumberField label="סכום כולל מע״מ" min={0} value={amount} onChange={setAmount} />

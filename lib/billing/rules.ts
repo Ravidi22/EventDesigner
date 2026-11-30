@@ -14,6 +14,7 @@ import {
   isFiscal,
   recordsPayment,
   type BillingDocument,
+  type DocumentCustomer,
   type DocumentKind,
   type DocumentLine,
   type DocumentPayment,
@@ -321,11 +322,37 @@ export function creditable(invoice: BillingDocument, credits: BillingDocument[])
 
 // ── Completeness ───────────────────────────────────────────────────────────────────────────────
 
+/** The documents that name the client IN FULL — name, ת.ז / ח.פ and address (2026-11-30, Ravid: the
+ *  details form asks none of it; "required only to send a הזמנה, then a קבלה"): the order, and every
+ *  document money comes in on. Not a payment request (not a tax document), not a credit (it copies
+ *  the invoice it credits). */
+export function needsIdentity(kind: DocumentKind): boolean {
+  return kind === "order" || kind === "receipt" || kind === "tax_invoice_receipt" || kind === "tax_invoice";
+}
+
+/** The customer a document is issued to, put together from LAYERS — the order's, what the dialog
+ *  typed, the event's billing columns, the event's first client — each field the first non-empty one.
+ *  An order issued before the identity rule may lack a ת.ז the event has since been given. */
+export function customerFrom(...layers: (Partial<DocumentCustomer> | undefined)[]): DocumentCustomer {
+  const first = (k: keyof DocumentCustomer) => {
+    for (const l of layers) {
+      const v = l?.[k];
+      if (typeof v === "string" && v.trim()) return v.trim();
+    }
+    return undefined;
+  };
+  const number = first("number");
+  const phone = first("phone");
+  const email = first("email");
+  return { name: first("name") ?? "", address: first("address") ?? "", ...(number ? { number } : {}), ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+}
+
 /** What the regulation requires and the document lacks — refused at issue, never printed blank. */
 export function missingFields(d: Pick<BillingDocument, "kind" | "customer" | "lines" | "payment" | "credit" | "totals">): string[] {
   const out: string[] = [];
   if (!d.customer.name.trim()) out.push("שם הלקוח");
-  if (isFiscal(d.kind) && !d.customer.address.trim()) out.push("כתובת הלקוח");
+  if ((isFiscal(d.kind) || needsIdentity(d.kind)) && !d.customer.address.trim()) out.push("כתובת הלקוח");
+  if (needsIdentity(d.kind) && !d.customer.number?.trim()) out.push("ת.ז / ח.פ של הלקוח");
   if (d.lines.length === 0) out.push("לפחות שורה אחת");
   if (recordsPayment(d.kind) && !d.payment) out.push("פרטי התשלום");
   if (d.kind === "credit" && !d.credit?.reason.trim()) out.push("סיבת הזיכוי");
