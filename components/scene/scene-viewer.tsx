@@ -256,6 +256,10 @@ export default function SceneViewer({
         <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} />
         <SceneCamera
           mode={mode}
+          // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the
+          // pointer is on it — the page's arrows move the sketch's selection (walkKeysLive).
+          hidden={hidden}
+          keysOnlyWhileOver={compact}
           bounds={scene.bounds}
           roofedMm={scene.roofedMm}
           viewpoints={viewpoints}

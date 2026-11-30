@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { EventSummary } from "./types";
-import { cleanPeople, displayName, forRole, keepHidden, legacyMirror, peopleOf, primaryPhone, ROLE_SUGGESTIONS } from "./people";
+import { cleanPeople, displayName, forRole, keepHidden, legacyMirror, numberOntoPerson, peopleOf, primaryPhone, ROLE_SUGGESTIONS } from "./people";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -76,6 +76,21 @@ const restored = keepHidden(crew, books, "crew");
 assert(restored.clients?.[0].idNumber === "123456789" && restored.billingNumber === "123456789" && restored.billingAddress === "הרצל 1", "crew's save keeps the stored ת.ז and billing details");
 assert(keepHidden(crew, books, "designer") === crew, "a designer's save is taken as sent");
 assert(keepHidden(crew, null, "crew") === crew, "a new event (nothing stored) is taken as sent");
+
+// THE ORDER'S ת.ז WRITTEN BACK (2026-11-30 review): only onto lists the event already has — an event
+// never saved as lists (every venue booking: its form writes the single columns) is left as it is, or
+// the next booking save would mirror stale lists over the phone and contact it typed — and cleaned
+// as the form cleans it.
+assert(numberOntoPerson(undefined, "legacy-1", "123456789") === null, "no stored lists: nothing written");
+assert(numberOntoPerson([{ id: "c1", name: "נועה" }], "c9", "123") === null, "a person not on the list: nothing written");
+const written = numberOntoPerson([{ id: "c1", name: "נועה" }, { id: "c2", name: "איתי" }], "c1", "12a3-45 6");
+assert(written?.[0].idNumber === "123-456" && written[1].idNumber === undefined, "the picked client gets the ת.ז, digits and dashes only");
+
+// Every read that hands whole events to a member's browser filters them by role — the studio's AND a
+// venue's (its bookings list is read by its crew too; 2026-11-30 review).
+for (const file of ["lib/events/actions.ts", "lib/hosting/actions.ts"]) {
+  assert(readFileSync(join(__dirname, "..", "..", file), "utf8").includes("forRole("), `${file} sends events through forRole`);
+}
 
 // No client-facing or printing surface may even name a ת.ז.
 const root = join(__dirname, "..", "..");

@@ -26,7 +26,7 @@ import { billingDocuments, documentCounters, events, issuedQuotes, studioSetting
 import { assertEventOwned } from "@/lib/events/ownership";
 import { fetchEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
-import { peopleOf as eventPeopleOf, primaryPhone, type EventContact, type EventPerson } from "@/lib/events/people";
+import { numberOntoPerson, peopleOf as eventPeopleOf, primaryPhone, type EventPerson } from "@/lib/events/people";
 import { toDocument } from "./db-mapping";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import {
@@ -567,33 +567,18 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
   return doc;
 }
 
-/** The event's people with `number` written onto the client `personId` — the lists to store, or null
- *  when that person is not among them. An event saved before the lists has them read off its single
- *  columns (peopleOf) and is stored as lists from here on, contacts included. */
-async function peopleWithNumber(
-  tx: Tx,
-  organizationId: string,
-  eventId: string,
-  personId: string,
-  number: string,
-): Promise<{ clients: EventPerson[]; contacts: EventContact[] } | null> {
+/** The event's clients with `number` written onto `personId` — the list to store, or null to write
+ *  nothing (lib/events/people.ts numberOntoPerson): only an event ALREADY saved as lists. One never
+ *  saved as lists — every venue booking — keeps its single columns; the order's number is on its
+ *  billing columns either way. */
+async function peopleWithNumber(tx: Tx, organizationId: string, eventId: string, personId: string, number: string): Promise<{ clients: EventPerson[] } | null> {
   const [row] = await tx
-    .select({ clientName: events.clientName, phone: events.phone, contactName: events.contactName, contact2Name: events.contact2Name, contact2Phone: events.contact2Phone, clients: events.clients, contacts: events.contacts })
+    .select({ clients: events.clients })
     .from(events)
     .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
     .limit(1);
-  if (!row) return null;
-  const people = eventPeopleOf({
-    clientName: row.clientName,
-    phone: row.phone,
-    contactName: row.contactName ?? undefined,
-    contact2Name: row.contact2Name ?? undefined,
-    contact2Phone: row.contact2Phone ?? undefined,
-    clients: row.clients ?? undefined,
-    contacts: row.contacts ?? undefined,
-  });
-  if (!people.clients.some((c) => c.id === personId)) return null;
-  return { clients: people.clients.map((c) => (c.id === personId ? { ...c, idNumber: number } : c)), contacts: people.contacts };
+  const clients = numberOntoPerson(row?.clients, personId, number);
+  return clients ? { clients } : null;
 }
 
 /** Whom a document after the order is issued to, field by field (customerFrom): what the dialog typed

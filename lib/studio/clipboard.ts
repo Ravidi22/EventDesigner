@@ -1,6 +1,8 @@
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "../design-document/types";
 import { railMoved, type Rail } from "./rail";
 import { sailIsFree } from "./ceiling-cloth";
+import type { Point } from "./hall";
+import { crossesWalls, segmentCrossing } from "./wall-clip";
 
 /** A rail made of its own points — a rod, a run, a canopy — names nothing in the room. */
 function ownsItsRail(p: Pick<Placement, "rail">): boolean {
@@ -231,6 +233,34 @@ export function heldClipWasCut(): boolean {
 /** The gap between a table and its copy, edge to edge (2026-11-30, the test evaluation: "the default
  *  distance between tables is 150"). */
 export const TABLE_COPY_GAP_MM = 1500;
+
+/** A table's room with its chairs, in the room (lib/studio/seat-ring.ts ringInRoom): centre and box. */
+export interface HoldBox {
+  x: number;
+  y: number;
+  widthMm: number;
+  depthMm: number;
+}
+
+/** The `blocked` test pasteOffset is handed for a clip of tables: shifted by (dx, dy), does any copied
+ *  table's hold land on another table's hold, cross a wall, or get there THROUGH one — the way from
+ *  the original to its copy crossing a wall is a copy on the far side of it, outside the hall, though
+ *  no wall lies inside the copy's own box (2026-11-30 review). */
+export function copyBlocked(holds: readonly HoldBox[], others: readonly HoldBox[], walls: readonly (readonly Point[])[]): (dx: number, dy: number) => boolean {
+  const overlap = (a: HoldBox, b: HoldBox) => Math.abs(a.x - b.x) * 2 < a.widthMm + b.widthMm && Math.abs(a.y - b.y) * 2 < a.depthMm + b.depthMm;
+  const through = (p: Point, q: Point) => walls.some((w) => w.some((a, i) => i + 1 < w.length && segmentCrossing(p, q, a, w[i + 1]) !== null));
+  return (dx, dy) =>
+    holds.some((h) => {
+      const moved = { ...h, x: h.x + dx, y: h.y + dy };
+      const corners = [
+        { x: moved.x - moved.widthMm / 2, y: moved.y - moved.depthMm / 2 },
+        { x: moved.x + moved.widthMm / 2, y: moved.y - moved.depthMm / 2 },
+        { x: moved.x + moved.widthMm / 2, y: moved.y + moved.depthMm / 2 },
+        { x: moved.x - moved.widthMm / 2, y: moved.y + moved.depthMm / 2 },
+      ];
+      return others.some((o) => overlap(moved, o)) || (walls.length > 0 && (through(h, moved) || crossesWalls(corners, walls)));
+    });
+}
 
 /** Where the `k`th paste of a clip of TABLES lands, as a shift from the originals: beside them, a gap
  *  of TABLE_COPY_GAP_MM edge to edge — to the right (screen right, +x: a plan is a picture), else the

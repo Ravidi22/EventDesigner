@@ -137,8 +137,8 @@ import { featureFootprint, type StructureFeature } from "@/lib/venues/structure"
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
-import { clipCount, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
-import { arrowDelta } from "@/lib/studio/nudge";
+import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
+import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair } from "@/lib/catalog/chairs";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
@@ -1773,22 +1773,13 @@ export function StudioScreen({
         box.minY = Math.min(box.minY, t.position.y - d / 2);
         box.maxY = Math.max(box.maxY, t.position.y + d / 2);
       }
-      const holds = clip.tables.map((t) => tableHold(t));
-      const others = doc.tables.map((t) => tableHold(t));
-      const walls = wallPolylines(plan.structure);
-      const overlap = (a: { x: number; y: number; widthMm: number; depthMm: number }, b: typeof a) =>
-        Math.abs(a.x - b.x) * 2 < a.widthMm + b.widthMm && Math.abs(a.y - b.y) * 2 < a.depthMm + b.depthMm;
-      const blocked = (dx: number, dy: number) =>
-        holds.some((h) => {
-          const moved = { ...h, x: h.x + dx, y: h.y + dy };
-          const corners = [
-            { x: moved.x - moved.widthMm / 2, y: moved.y - moved.depthMm / 2 },
-            { x: moved.x + moved.widthMm / 2, y: moved.y - moved.depthMm / 2 },
-            { x: moved.x + moved.widthMm / 2, y: moved.y + moved.depthMm / 2 },
-            { x: moved.x - moved.widthMm / 2, y: moved.y + moved.depthMm / 2 },
-          ];
-          return others.some((o) => overlap(moved, o)) || (walls.length > 0 && crossesWalls(corners, walls));
-        });
+      // Free = the copies' seat rings land on no table's and neither cross a wall nor get there
+      // THROUGH one (lib/studio/clipboard.ts copyBlocked).
+      const blocked = copyBlocked(
+        clip.tables.map((t) => tableHold(t)),
+        doc.tables.map((t) => tableHold(t)),
+        wallPolylines(plan.structure),
+      );
       return pasteOffset({ widthMm: box.maxX - box.minX, depthMm: box.maxY - box.minY }, k, blocked);
     })();
     const fresh = pasteInto(clip, { dx: beside?.dx ?? step, dy: beside?.dy ?? step, firstNumber: nextNumber(), newId: uid });
@@ -5659,7 +5650,9 @@ export function StudioScreen({
         } else deleteSelection();
       } else if (!typing && !mod && !e.defaultPrevented && e.key.startsWith("Arrow") && nudgeDressing(e.key, e.shiftKey)) {
         e.preventDefault();
-      } else if (!typing && !mod && !e.defaultPrevented && !dressing && !stageFill && arrowDelta(e)) {
+      } else if (!typing && !mod && !e.defaultPrevented && !dressing && !stageFill && !activeEdge && !arrowsOwnedByControl(e.target as Element | null) && arrowDelta(e)) {
+        // (Not while one stair or banquette is picked out — Delete and the clipboard act on THAT item
+        // there, and an arrow that moved the whole stage under it would be the wrong thing.)
         // The arrows step WHAT IS SELECTED wherever the keyboard focus is — after a band, Ctrl+A, a
         // pick in the list or a click in the panel, not only while one table's <g> holds the focus
         // (a focused node steps itself and says so with preventDefault, so this does not run twice).

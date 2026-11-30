@@ -9,6 +9,13 @@ const STEP_MM = 100;
 const BIG_MM = 500;
 const FINE_MM = 10;
 
+/** Whether a key went to a CONTROL whose own arrows move inside it — a popover (role=dialog), a list,
+ *  a menu, a radio row, a select, a slider — so the plan's selection behind it must not move. A
+ *  field or a <dialog> is `isTypingTarget`'s / the studio's own guard. */
+export function arrowsOwnedByControl(target: { closest?: (selector: string) => unknown } | null | undefined): boolean {
+  return !!target?.closest?.("[role='dialog'], [role='listbox'], [role='menu'], [role='radiogroup'], [role='slider'], [role='combobox'], select");
+}
+
 /** The step an arrow key asks for, in plan mm — or null for any other key. Alt (fine) wins over
  *  Shift (big). */
 export function arrowDelta(e: { key: string; shiftKey: boolean; altKey: boolean }): { dx: number; dy: number } | null {

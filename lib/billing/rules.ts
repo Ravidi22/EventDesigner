@@ -330,9 +330,12 @@ export function needsIdentity(kind: DocumentKind): boolean {
   return kind === "order" || kind === "receipt" || kind === "tax_invoice_receipt" || kind === "tax_invoice";
 }
 
-/** The customer a document is issued to, put together from LAYERS — the order's, what the dialog
- *  typed, the event's billing columns, the event's first client — each field the first non-empty one.
- *  An order issued before the identity rule may lack a ת.ז the event has since been given. */
+/** The customer a document is issued to, put together from LAYERS — what the dialog typed, the
+ *  order's, the event's billing columns, the event's first client — each field the first non-empty
+ *  one, EXCEPT that the ת.ז / ח.פ belongs to the name: it is taken only from a layer naming that same
+ *  person (the name's own layer first). An order issued before the identity rule may lack a ת.ז the
+ *  event has since been given for that person; one naming "משה ורחל כהן" never borrows the bride's —
+ *  the document then lacks a number and its dialog asks. */
 export function customerFrom(...layers: (Partial<DocumentCustomer> | undefined)[]): DocumentCustomer {
   const first = (k: keyof DocumentCustomer) => {
     for (const l of layers) {
@@ -341,10 +344,18 @@ export function customerFrom(...layers: (Partial<DocumentCustomer> | undefined)[
     }
     return undefined;
   };
-  const number = first("number");
+  const name = first("name");
+  const number = name ? layers.find((l) => l?.name?.trim() === name && l.number?.trim())?.number?.trim() : undefined;
   const phone = first("phone");
   const email = first("email");
-  return { name: first("name") ?? "", address: first("address") ?? "", ...(number ? { number } : {}), ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+  return { name: name ?? "", address: first("address") ?? "", ...(number ? { number } : {}), ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+}
+
+/** The customer after "על שם" is changed: a client puts their name AND their ת.ז (none = empty, to
+ *  be typed); "אחר" (undefined) clears both — a company typed for the document alone must never keep
+ *  the person's ID it replaced. The address stays: it is the event's. */
+export function customerForPick(customer: DocumentCustomer, person: { name: string; idNumber?: string } | undefined): DocumentCustomer {
+  return person ? { ...customer, name: person.name, number: person.idNumber ?? "" } : { ...customer, name: "", number: "" };
 }
 
 /** What the regulation requires and the document lacks — refused at issue, never printed blank. */

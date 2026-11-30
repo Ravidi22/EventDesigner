@@ -120,6 +120,16 @@ export function cleanPeople(value: unknown): EventPeople {
   return { clients, contacts };
 }
 
+/** The clients with an order's ת.ז written onto the one it was issued to (OrderInput.personId), cleaned
+ *  as the form cleans it — or null to write nothing: no stored lists (an event never saved as lists —
+ *  every venue booking, whose form writes the single columns; storing lists there would have the next
+ *  booking save mirror them back over the phone and contact it typed), or no such person. */
+export function numberOntoPerson(stored: EventPerson[] | null | undefined, personId: string, number: string): EventPerson[] | null {
+  if (!stored || !stored.some((c) => c.id === personId)) return null;
+  const idNumber = number.replace(/[^\d-]/g, "").slice(0, 20);
+  return stored.map((c) => (c.id === personId ? { ...c, ...(idNumber ? { idNumber } : {}) } : c));
+}
+
 /** The event as THIS member may receive it: crew get no ת.ז and no billing details. */
 export function forRole(e: EventSummary, role: StudioRole): EventSummary {
   if (role !== "crew") return e;

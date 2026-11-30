@@ -34,6 +34,7 @@ import {
   amountTotals,
   cashCap,
   creditable,
+  customerForPick,
   customerFrom,
   defaultSchedule,
   money,
@@ -390,8 +391,7 @@ function CustomerFields({
               value={personId}
               onChange={(id) => {
                 onPerson(id);
-                const p = named.find((c) => c.id === id);
-                if (p) onChange({ ...value, name: p.name, number: p.idNumber ?? "" });
+                onChange(customerForPick(value, named.find((c) => c.id === id)));
               }}
               options={[...named.map((c) => ({ value: c.id, label: c.name })), { value: "", label: "אחר" }]}
               className="w-full"

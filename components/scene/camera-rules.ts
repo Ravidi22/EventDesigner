@@ -174,3 +174,11 @@ export function tourFrom(tour: Tour, start: number): { tour: Tour; indexOf: (pla
   const stops = tour.loop ? [...tour.stops.slice(s), ...tour.stops.slice(0, s)] : tour.stops.slice(s);
   return { tour: { stops, loop: tour.loop }, indexOf: (k) => (tour.loop ? (k + s) % n : k + s) };
 }
+
+/** Whether the author camera takes its walking keys (WASD, the arrows, Q/E) at all. A hidden viewer
+ *  takes none — the studio keeps its 3D card mounted when closed, and its camera used to take every
+ *  arrow on the page from the sketch, whose arrows move the selection. The studio's card
+ *  (`onlyWhileOver`) walks only while the pointer is on it; a full viewer (/scene) wherever it is. */
+export function walkKeysLive(at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): boolean {
+  return !at.hidden && (!at.onlyWhileOver || at.over);
+}

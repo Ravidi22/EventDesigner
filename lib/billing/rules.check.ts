@@ -1,6 +1,6 @@
 // npm run check:billing — the self-check of ./rules.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { type BillingDocument, type DocumentKind, type DocumentLine, type DocumentPayment } from "./types";
-import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, customerFrom, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, needsIdentity, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
+import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, customerForPick, customerFrom, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, needsIdentity, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
 
 // ponytail: self-check. Run: npm run check:billing
 const assert = (c: boolean, m: string) => {
@@ -107,8 +107,18 @@ assert(!needsIdentity("payment_request") && !needsIdentity("credit"), "a payment
 assert(missingFields({ kind: "payment_request", customer: { name: "a", address: "" }, lines: [line(1)], totals: amountTotals(1, 0.18) }).length === 0, "a payment request asks for no ת.ז");
 // The customer of a receipt: the order's, any empty field filled from the event (an order issued
 // before this rule may lack its ת.ז) — the first non-empty value of each field.
-const filled = customerFrom({ name: "א", address: "" }, { address: "רחוב 1", number: "123" }, { number: "999", name: "ב" });
-assert(filled.name === "א" && filled.address === "רחוב 1" && filled.number === "123", "each field from the first layer that has it");
+const filled = customerFrom({ name: "א", address: "" }, { address: "רחוב 1" }, { number: "999", name: "א" });
+assert(filled.name === "א" && filled.address === "רחוב 1" && filled.number === "999", "each field from the first layer that has it — the number from a layer naming the same person");
+// NAME AND ת.ז ARE ONE IDENTITY (2026-11-30 review): an order to "משה ורחל כהן" with no number must
+// never borrow the bride's ת.ז off the event — that receipt would name one person by another's ID.
+const mixed = customerFrom({ name: "משה ורחל כהן", address: "רחוב 1" }, { name: "נועה", number: "123456789" });
+assert(mixed.name === "משה ורחל כהן" && mixed.number === undefined, "a number is never taken from a layer naming someone else — the dialog asks");
+assert(customerFrom({ name: "א" }, { number: "555" }).number === undefined, "…nor from a layer that names nobody");
+// "על שם": a client puts their name and ת.ז; "אחר" clears both — never a company with a person's ID.
+const picked = customerForPick({ name: "", address: "רחוב 1" }, { name: "נועה", idNumber: "123456789" });
+assert(picked.name === "נועה" && picked.number === "123456789" && picked.address === "רחוב 1", "picking a client takes their name and ת.ז, keeps the address");
+const other = customerForPick(picked, undefined);
+assert(other.name === "" && !other.number && other.address === "רחוב 1", "picking אחר clears the name and the ת.ז, keeps the address");
 assert(customerFrom().name === "" && customerFrom().address === "", "no layers: empty name and address");
 assert(customerFrom({ name: "א", phone: "050" }).phone === "050", "the phone rides along");
 assert(frozenText(order) === frozenText({ ...order, status: "sent", contentHash: "zzz" } as BillingDocument), "the hash text ignores what may change");
