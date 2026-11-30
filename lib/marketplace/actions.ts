@@ -23,6 +23,7 @@ import { organizations, productVariants, products, studioSettings, suppliers } f
 import { toProducts, toProductRow, toVariantRows } from "@/lib/catalog/db-mapping";
 import type { Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
+import { appearanceFileUrls, mapAppearanceFiles } from "@/lib/catalog/appearance-files";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { SUPPLIER_CATEGORY_REFUSAL, isSupplierCategory } from "@/lib/catalog/built-in";
 import { knownFlowerOfProduct, type KnownFlower } from "@/lib/catalog/flowers";
@@ -225,10 +226,18 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
   // "shade" is the product's own id.
   const shadeIds: Record<string, string> = { [source.id]: id };
   sourceProduct.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
+  // The look's own pictures — a fabric photo, a texture — come across the same way, on the appearance
+  // as it is after the shade ids moved; one that cannot be copied is dropped and its part keeps its
+  // colour (lib/catalog/appearance-files.ts).
+  const remapped = copyable.appearance && remapShadeKeys(copyable.appearance, shadeIds);
+  const copiedFiles = new Map<string, string | null>();
+  await Promise.all(
+    [...new Set(appearanceFileUrls(remapped))].map(async (url) => copiedFiles.set(url, await copyFileInto(url, organizationId, "product").catch(() => null))),
+  );
   const copy: Product = {
     ...copyable,
     id,
-    appearance: copyable.appearance && remapShadeKeys(copyable.appearance, shadeIds),
+    appearance: mapAppearanceFiles(remapped, (url) => copiedFiles.get(url) ?? null),
     imageUrl: image ?? undefined,
     // Their price is our cost. The client price is the designer's to type — a product with none
     // shows the catalog's own "חסר מחיר" state until they do.
