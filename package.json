@@ -146,6 +146,7 @@
     "check:quote-sections": "tsx lib/outputs/quote-sections.check.ts",
     "check:quote-layout": "tsx lib/quotes/layout.check.ts",
     "check:billing": "tsx lib/billing/rules.check.ts",
+    "check:event-people": "tsx lib/events/people.check.ts",
     "check:paginate": "tsx lib/outputs/paginate.check.ts",
     "check:doc-style": "tsx lib/documents/style.check.ts",
     "check:doc-theme": "tsx lib/documents/theme.check.ts",

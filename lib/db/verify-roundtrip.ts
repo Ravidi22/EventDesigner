@@ -38,7 +38,7 @@ import {
 } from "@/lib/venues/actions";
 import { emptyStructure, type VenueStructure } from "@/lib/venues/structure";
 import type { Zone } from "@/lib/venues/zone";
-import { fetchMembers, inviteMember, regenerateInvite, removeMember } from "@/lib/team/actions";
+import { fetchMembers, inviteMember, regenerateInvite } from "@/lib/team/actions";
 import { inviteInfo, signUp } from "@/lib/auth/actions";
 import { confirmEvent, fetchEvents, saveEvent as saveEventAction, patchEvent as patchEventAction, reachStep } from "@/lib/events/actions";
 // The two answer { error } for a correction the designer can make; here that is a failed run.
@@ -97,7 +97,7 @@ import type { Expense, Supplier } from "@/lib/suppliers/types";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import type { GalleryImage, Presentation } from "@/lib/gallery/types";
 import { db } from "@/lib/db";
-import { venues, events, designDocuments, galleryImages } from "@/lib/db/schema";
+import { venues, events, designDocuments, galleryImages, users } from "@/lib/db/schema";
 
 /** There is no deleteVenue or deleteEvent action — the app has no such button, only archive — so
  *  fixtures are removed directly. A test must not be the reason a destructive production action
@@ -347,7 +347,11 @@ async function verifyInvites() {
   check("…and the OLD token is dead", (await inviteInfo(token)) === null);
   check("…while the new one works", (await inviteInfo(reissued.link!.split("/").pop()!))?.email === address);
 
-  await removeMember(invited.members.find((m) => m.email === address)!.id);
+  // removeMember needs a signed-in person since the account round (EVE-22: the erase records who did
+  // it), and a script is nobody — so the pending invitation, which holds nothing to erase, is deleted
+  // as the row it is. Before this the run stopped here and left the invitation behind.
+  const invitedId = invited.members.find((m) => m.email === address)!.id;
+  await db().delete(users).where(and(eq(users.id, invitedId), eq(users.organizationId, SINGLE_ORG_ID), eq(users.state, "pending")));
   check("cleanup: the invitation is gone", (await fetchMembers()).every((m) => m.email !== address));
 }
 

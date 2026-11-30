@@ -218,6 +218,13 @@
       "when": 1795813619659,
       "tag": "0030_account_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796071517795,
+      "tag": "0031_event_people",
+      "breakpoints": true
     }
   ]
 }

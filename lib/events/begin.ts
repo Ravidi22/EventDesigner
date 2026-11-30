@@ -10,6 +10,7 @@ import { seedEventDocument } from "@/lib/studio/sketch-actions";
 import { saveEvent } from "./actions";
 import { setActiveEventId } from "./storage";
 import type { EventSummary } from "./types";
+import type { EventContact, EventPerson } from "./people";
 
 export async function beginEvent(input: {
   /** The id to create it under — the details form mints ONE per create and sends it again on a retry,
@@ -21,6 +22,11 @@ export async function beginEvent(input: {
   contactName?: string;
   contact2Name?: string;
   contact2Phone?: string;
+  /** The clients and contacts as lists, and the address (lib/events/people.ts) — the details form
+   *  sends these; the single columns above are then written from them. */
+  clients?: EventPerson[];
+  contacts?: EventContact[];
+  billingAddress?: string;
   date: string;
   /** Load-in day (ISO yyyy-mm-dd). Absent = the event day itself — see EventSummary.setupDate. */
   setupDate?: string;
@@ -44,6 +50,8 @@ export async function beginEvent(input: {
     contactName: input.contactName,
     contact2Name: input.contact2Name,
     contact2Phone: input.contact2Phone,
+    ...(input.clients ? { clients: input.clients, contacts: input.contacts ?? [] } : {}),
+    ...(input.billingAddress !== undefined ? { billingAddress: input.billingAddress } : {}),
     date: input.date,
     setupDate: input.setupDate,
     venueId: input.venueId,

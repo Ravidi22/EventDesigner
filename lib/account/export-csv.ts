@@ -2,6 +2,7 @@
 // Pure; `check:export-csv` holds it. UTF-8 with a BOM (Excel reads Hebrew only with one), CRLF rows,
 // every cell that could run as a formula defused with a leading apostrophe.
 import type { ExportData, Row } from "./export-types";
+import { peopleOf, type EventContact, type EventPerson } from "@/lib/events/people";
 
 export function csvCell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -21,10 +22,28 @@ function csv(header: string[], rows: unknown[][]): string {
 const rowsOf = (d: ExportData, table: string): Row[] => d.tables[table] ?? [];
 const money = (n: unknown) => (typeof n === "number" ? n.toFixed(2) : "");
 
+/** An event row's people (lib/events/people.ts) as two cells: every client "name · phone · ת.ז", every
+ *  contact "name · role · phone", "; " between people. An event saved before the lists reads its
+ *  single columns, as the app does. */
+function peopleCells(e: Row): [clients: string, contacts: string] {
+  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  const p = peopleOf({
+    clientName: str(e.client_name) ?? "",
+    phone: str(e.phone) ?? "",
+    contactName: str(e.contact_name),
+    contact2Name: str(e.contact2_name),
+    contact2Phone: str(e.contact2_phone),
+    clients: Array.isArray(e.clients) ? (e.clients as EventPerson[]) : undefined,
+    contacts: Array.isArray(e.contacts) ? (e.contacts as EventContact[]) : undefined,
+  });
+  const join = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ");
+  return [p.clients.map((c) => join([c.name, c.phone, c.idNumber])).join("; "), p.contacts.map((c) => join([c.name, c.role, c.phone])).join("; ")];
+}
+
 export function eventsCsv(d: ExportData): string {
   return csv(
-    ["לקוח", "תאריך", "סוג האירוע", "אורחים", "אזורים", "טלפון", "איש קשר"],
-    rowsOf(d, "events").map((e) => [e.client_name, e.event_date, e.event_type, e.guests, e.zones_label, e.phone, e.contact_name]),
+    ["לקוח", "תאריך", "סוג האירוע", "אורחים", "אזורים", "טלפון", "איש קשר", "אנשי קשר"],
+    rowsOf(d, "events").map((e) => [e.client_name, e.event_date, e.event_type, e.guests, e.zones_label, e.phone, e.contact_name, peopleCells(e)[1]]),
   );
 }
 
@@ -32,17 +51,22 @@ export function clientsCsv(d: ExportData): string {
   const accounts = new Map<string, string[]>();
   for (const a of d.clientAccounts) accounts.set(a.eventId, [...(accounts.get(a.eventId) ?? []), a.name ? `${a.name} <${a.email}>` : a.email]);
   return csv(
-    ["לקוח", "טלפון", "איש קשר", "שם לחשבונית", "ח״פ / ת״ז", "כתובת לחשבונית", "חשבונות לקוח", "תאריך האירוע"],
-    rowsOf(d, "events").map((e) => [
-      e.client_name,
-      e.phone,
-      e.contact_name,
-      e.billing_name,
-      e.billing_number,
-      e.billing_address,
-      (accounts.get(String(e.id)) ?? []).join("; "),
-      e.event_date,
-    ]),
+    ["לקוח", "טלפון", "איש קשר", "הלקוחות (שם · טלפון · ת״ז)", "אנשי קשר (שם · תפקיד · טלפון)", "שם לחשבונית", "ח״פ / ת״ז", "כתובת לחשבונית", "חשבונות לקוח", "תאריך האירוע"],
+    rowsOf(d, "events").map((e) => {
+      const [people, contacts] = peopleCells(e);
+      return [
+        e.client_name,
+        e.phone,
+        e.contact_name,
+        people,
+        contacts,
+        e.billing_name,
+        e.billing_number,
+        e.billing_address,
+        (accounts.get(String(e.id)) ?? []).join("; "),
+        e.event_date,
+      ];
+    }),
   );
 }
 

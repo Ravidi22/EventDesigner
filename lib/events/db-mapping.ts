@@ -8,6 +8,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { events, eventZones } from "@/lib/db/schema";
 import type { EventSummary } from "./types";
 import { cleanShades } from "@/lib/catalog/shades";
+import { cleanPeople, legacyMirror } from "./people";
 
 export type EventRow = InferSelectModel<typeof events>;
 export type EventZoneRow = InferSelectModel<typeof eventZones>;
@@ -31,6 +32,10 @@ export function toEvent(row: EventRow, zoneIds: string[]): EventSummary {
     contactName: orUndefined(row.contactName),
     contact2Name: orUndefined(row.contact2Name),
     contact2Phone: orUndefined(row.contact2Phone),
+    // The people as lists (lib/events/people.ts) — absent on an event saved before them, which
+    // `peopleOf` then reads off the four columns above.
+    ...(row.clients ? { clients: row.clients } : {}),
+    ...(row.contacts ? { contacts: row.contacts } : {}),
     // `date` is a Postgres `date` column and arrives as a plain "yyyy-mm-dd" string, which is
     // exactly what the app stores and what the date field reads and writes. Nothing here constructs
     // a Date, and nothing should: `new Date("2026-08-09")` is parsed as MIDNIGHT UTC, so formatting
@@ -68,14 +73,21 @@ export function toEvent(row: EventRow, zoneIds: string[]): EventSummary {
 }
 
 export function toEventRow(e: EventSummary, organizationId: string): EventInsert {
+  // Saved as lists, the people are cleaned and their single columns written FROM them (legacyMirror),
+  // so every reader of the old columns — the venue's booking form, a link's copy on accept — still
+  // reads sense. Not saved as lists (an event from before, the venue's own form): the columns as sent.
+  const people = e.clients ? cleanPeople({ clients: e.clients, contacts: e.contacts }) : null;
+  const mirror = people ? legacyMirror(people) : null;
   return {
     id: e.id,
     organizationId,
     clientName: e.clientName,
-    phone: e.phone,
-    contactName: e.contactName ?? null,
-    contact2Name: e.contact2Name ?? null,
-    contact2Phone: e.contact2Phone ?? null,
+    phone: mirror ? mirror.phone : e.phone,
+    contactName: (mirror ? mirror.contactName : e.contactName) ?? null,
+    contact2Name: (mirror ? mirror.contact2Name : e.contact2Name) ?? null,
+    contact2Phone: (mirror ? mirror.contact2Phone : e.contact2Phone) ?? null,
+    clients: people ? people.clients : null,
+    contacts: people ? people.contacts : null,
     // `|| null` rather than `?? null`: the app's "not set yet" is the empty string, and "" is not a
     // date Postgres will accept.
     eventDate: e.date || null,
