@@ -12,6 +12,19 @@ export function gridColumns(widthPx: number, minCellPx: number, gapPx: number): 
   return Math.max(1, Math.floor((widthPx + gapPx) / (minCellPx + gapPx)));
 }
 
+/** Where a virtual grid's scroller stands: no shell above it at all, a shell still mounting its
+ *  <main>, or the <main> in hand (components/main-scroll.tsx). */
+export type ScrollerState = "absent" | "pending" | "ready";
+
+/** How a virtual grid draws. With no shell above it (a modal, the meeting, /present) there is no
+ *  scroller to virtualise against, so it draws EVERY item as the plain grid — never a silent slice
+ *  (PR #7 review). Inside the shell, the first items as the plain grid until it is measured and the
+ *  scroller is known, then only the rows on screen. */
+export function gridDraw(widthPx: number, scroller: ScrollerState): "first-paint" | "all" | "virtual" {
+  if (scroller === "absent") return "all";
+  return widthPx > 0 && scroller === "ready" ? "virtual" : "first-paint";
+}
+
 /** The items in rows of `cols`, the last row taking what is left. */
 export function chunkRows<T>(items: readonly T[], cols: number): T[][] {
   if (!(cols >= 1)) throw new Error(`chunkRows: cols must be at least 1, got ${cols}`);

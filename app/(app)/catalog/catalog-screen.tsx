@@ -31,7 +31,7 @@ import { usePref } from "@/components/use-pref";
 import { useResolved } from "@/components/use-resolved";
 import { CatalogSkeletonRegion } from "./catalog-pending";
 import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
-import { offersReadRetry } from "@/lib/catalog/read-error";
+import { catalogBody, offersReadRetry } from "@/lib/catalog/read-error";
 
 /** Until the marketplace answers, the drawer offers its own vocabulary — one stable empty list. */
 const NO_FLOWERS: KnownFlower[] = [];
@@ -173,8 +173,10 @@ export function CatalogScreen({
   // showing the first-run screen to a designer with 300 products, for the length of one fetch, is
   // the kind of flicker that reads as data loss. `ready` is what separates them: until then the bar
   // is drawn for real over card skeletons (catalog-pending.tsx), and the first-run screen only once
-  // the read has said there is nothing (spec DECIDE 5).
-  const firstRun = ready && !error && visible.length === 0;
+  // the read has said there is nothing (spec DECIDE 5). A failed save or import on an empty catalog
+  // keeps that screen under its error line; only a failed READ leaves the body empty (catalogBody).
+  const body = catalogBody({ ready, error, visible: visible.length, filtered: filtered.length });
+  const firstRun = body === "first-run";
 
   return (
     <div className={PAGE_GUTTER} aria-busy={!ready}>
@@ -245,9 +247,9 @@ export function CatalogScreen({
               the bar never offers to re-source the whole catalog by accident. */}
           {ready && hasActiveFilters({ ...filters, search }) && <BulkSourcingBar products={filtered} onDone={reload} />}
 
-          {!ready ? (
+          {body === "pending" ? (
             <CatalogSkeletonRegion layout={viewMode} />
-          ) : error && visible.length === 0 ? null : filtered.length === 0 ? (
+          ) : body === "read-failed" ? null : body === "no-results" ? (
             <NoResults
               title="לא נמצאו מוצרים"
               body="נסה לשנות את החיפוש או להסיר חלק מהסינון."

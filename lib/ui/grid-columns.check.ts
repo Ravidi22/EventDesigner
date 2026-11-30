@@ -1,5 +1,5 @@
 // npm run check:grid-columns — the self-check of ./grid-columns.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { chunkRows, gridColumns } from "./grid-columns";
+import { chunkRows, gridColumns, gridDraw } from "./grid-columns";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -20,5 +20,13 @@ try {
   threw = true;
 }
 assert(threw, "zero columns is a bug, not a layout");
+
+// How a virtual grid draws (PR #7 review: outside the shell it drew its first 24 items and never more).
+assert(gridDraw(0, "ready") === "first-paint", "unmeasured, it draws the first items as the plain grid");
+assert(gridDraw(0, "pending") === "first-paint", "so it does while the shell is still mounting");
+assert(gridDraw(1100, "pending") === "first-paint", "measured, but no scroller yet: still the first items");
+assert(gridDraw(1100, "ready") === "virtual", "measured, with the shell's scroller: only the rows on screen");
+assert(gridDraw(0, "absent") === "all", "no shell above it at all: every item, never a silent 24");
+assert(gridDraw(1100, "absent") === "all", "measured or not");
 
 console.log("check:grid-columns ok");

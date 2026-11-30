@@ -34,12 +34,19 @@ export function ShopAvatar({ supplier, className = "" }: { supplier: MarketSuppl
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-surface bg-accent-tint shadow-lifted ${className}`}
     >
       {supplier.logoUrl ? (
-        <FadeImg src={supplier.logoUrl} alt="" className="h-full w-full object-cover" />
+        <FadeImg src={supplier.logoUrl} alt="" className="h-full w-full object-cover" fallback={<ShopInitial supplier={supplier} />} />
       ) : (
-        <span className="font-display text-xl font-bold text-accent" aria-hidden="true">
-          {supplier.name.trim().charAt(0)}
-        </span>
+        <ShopInitial supplier={supplier} />
       )}
+    </span>
+  );
+}
+
+// A shop with no logo — or one whose logo will not load — wears the first letter of its name.
+function ShopInitial({ supplier }: { supplier: MarketSupplier }) {
+  return (
+    <span className="font-display text-xl font-bold text-accent" aria-hidden="true">
+      {supplier.name.trim().charAt(0)}
     </span>
   );
 }

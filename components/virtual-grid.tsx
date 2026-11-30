@@ -3,7 +3,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { chunkRows, gridColumns } from "@/lib/ui/grid-columns";
+import { chunkRows, gridColumns, gridDraw, type ScrollerState } from "@/lib/ui/grid-columns";
 import { useMainScroll } from "./main-scroll";
 
 // A long grid or list that draws only the rows on screen (spec 2026-11-29 §4.4), scrolled by the
@@ -19,7 +19,8 @@ import { useMainScroll } from "./main-scroll";
 //    the row below, and `Menu fixed` measures against the window; both break under a transform.
 //  - Before its width is measured (the server's render, the first client frame) it draws the first
 //    items as the plain CSS grid, so a hard reload paints cards in the right columns at once rather
-//    than one column and then five.
+//    than one column and then five. With no shell above it at all (no <main> to scroll) it draws
+//    every item that way — never a silent first 24 (lib/ui/grid-columns.ts gridDraw).
 //  - `inset-inline: 0`, never `left`: the page is right-to-left.
 //
 // "use no memo": useVirtualizer hands back functions the React Compiler cannot memoise safely — the
@@ -56,6 +57,7 @@ export function VirtualGrid<T>({
   className = "",
 }: VirtualGridProps<T>) {
   const scroller = useMainScroll();
+  const scrollerState: ScrollerState = scroller === undefined ? "absent" : scroller ? "ready" : "pending";
   const listRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // Where the list starts inside the scroller's content — the bar above it is not part of it.
@@ -69,28 +71,32 @@ export function VirtualGrid<T>({
     return () => ro.disconnect();
   }, []);
 
-  // Re-read after every render: a notice or a wrapped bar above moves the list without resizing it.
-  // No dependency list on purpose; the equality check below is what ends the chain.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (!el || !scroller) return;
-    const next = Math.round(el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
-    if (next !== margin) setMargin(next);
-  });
-
   const cols = layout === "list" ? 1 : gridColumns(width, minCellPx, gapPx);
   const rows = chunkRows(items, cols);
 
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scroller,
+    getScrollElement: () => scroller ?? null,
     estimateSize: () => estimateRowPx,
     overscan: 3,
     gap: gapPx,
     scrollMargin: margin,
     // A row is a different set of cards once the column count changes: its old measurement is stale.
     getItemKey: (i) => `${cols}:${i}`,
+  });
+
+  // Re-read after every render: a notice or a wrapped bar above moves the list without resizing it.
+  // No dependency list on purpose; the equality check below is what ends the chain. Never while the
+  // page scrolls (PR #7 review): the grid re-renders on every range change, and two rect reads right
+  // after the virtualizer wrote its rows force a layout each time. Nothing above the list moves in
+  // the middle of a scroll, and the scroll's end is a render of its own, which reads once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (virtualizer.isScrolling) return;
+    const el = listRef.current;
+    if (!el || !scroller) return;
+    const next = Math.round(el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
+    if (next !== margin) setMargin(next);
   });
 
   const lastReset = useRef(resetKey);
@@ -102,10 +108,12 @@ export function VirtualGrid<T>({
 
   const template = layout === "list" ? "minmax(0, 1fr)" : `repeat(auto-fill, minmax(${minCellPx}px, 1fr))`;
 
-  if (width === 0 || !scroller) {
+  const draw = gridDraw(width, scrollerState);
+  if (draw !== "virtual") {
+    const shown = draw === "all" ? items : items.slice(0, initialCount);
     return (
       <div ref={listRef} className={className} style={{ display: "grid", gridTemplateColumns: template, gap: gapPx }}>
-        {items.slice(0, initialCount).map((item, i) => (
+        {shown.map((item, i) => (
           <Fragment key={getKey(item, i)}>{renderItem(item, i)}</Fragment>
         ))}
       </div>

@@ -10,13 +10,23 @@ import { FadeImg } from "@/components/fade-img";
 // and it is the picture the designer will meet on the sketch.
 export function ProductImage({ product, className = "" }: { product: Product; className?: string }) {
   if (product.imageUrl) {
-    // Loads as its card nears the screen and fades in over the inset tile (spec 2026-11-29 §4.5).
+    // Loads as its card nears the screen and fades in over the inset tile (spec 2026-11-29 §4.5). A
+    // photo that will not load (gone from the bucket, a stale URL) gives way to the drawing.
     return (
       <span className={`block h-full w-full bg-inset ${className}`}>
-        <FadeImg src={product.imageUrl} alt={product.name} className="h-full w-full object-cover" />
+        <FadeImg
+          src={product.imageUrl}
+          alt={product.name}
+          className="h-full w-full object-cover"
+          fallback={<DrawnProduct product={product} />}
+        />
       </span>
     );
   }
+  return <DrawnProduct product={product} className={className} />;
+}
+
+function DrawnProduct({ product, className = "" }: { product: Product; className?: string }) {
   return (
     <div
       className={`flex h-full w-full items-center justify-center bg-canvas p-[8%] ${className}`}
