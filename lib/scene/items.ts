@@ -1186,13 +1186,14 @@ function candlestickBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "candlest
 /** A candle piece's build in its look: every candle, guard and drop in its own finish (candleDress)
  *  and every turned part's pattern fitted round it as it is drawn — a holder in the build's own
  *  surface too (lib/scene/pattern.ts fittedIn) — loose parts and instanced requests alike, a request
- *  dressed in something being another geometry's. */
-function candlesIn(b: ItemBuild, look: CandlestickLook): ItemBuild {
+ *  dressed in something being another geometry's. A loose part with no surface of its own is drawn in
+ *  the build's; a request's part in the REQUEST's (ruling R21) — never fitted in the frame's. Exported
+ *  for its check. */
+export function candlesIn(b: ItemBuild, look: CandlestickLook): ItemBuild {
   const dress = candleDress(look);
-  const fit = (p: Part): Part => fittedIn(dress(p), b.material);
-  const parts = b.parts.map(fit);
+  const parts = b.parts.map((p) => fittedIn(dress(p), b.material));
   const instanced = b.instanced.map((r) => {
-    const next = r.parts.map(fit);
+    const next = r.parts.map((p) => fittedIn(dress(p), r.material));
     return next.some((p, i) => p !== r.parts[i]) ? { ...r, key: `${r.key}:${look.key}`, parts: next } : r;
   });
   return { ...b, parts, instanced };

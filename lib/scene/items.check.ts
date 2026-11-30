@@ -15,7 +15,7 @@ import type { PieceLooks } from "@/lib/catalog/pieces";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import { RELIEF_MM, type GlassSpec } from "@/lib/catalog/glass";
 import { WALL_MOUNT_MM, type LampSpec } from "@/lib/catalog/lamp";
-import { candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselFinishesOf, vesselForm, vesselFormOf, vesselInside, vesselLookOf, vesselRimShare, WAX, withGlass } from "./items";
+import { candlesIn, candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselFinishesOf, vesselForm, vesselFormOf, vesselInside, vesselLookOf, vesselRimShare, WAX, withGlass } from "./items";
 import { itemScene } from "./item-scene";
 import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
@@ -704,6 +704,20 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const rep = body.material?.pattern?.kind === "stripes" ? body.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
   const turns = (2 * Math.PI * Math.max(...body.profile.map((q) => q.r))) / rep;
   assert(Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 40, `a striped turned body: a whole number of stripes round it (${turns.toFixed(4)})`);
+  // An INSTANCED request's parts are fitted in the request's own surface, never the frame's (ruling
+  // R21): a lathe with no surface of its own in a plain request stays as it is — it is drawn in that
+  // request's material — however striped the frame round it; in a striped request it is fitted round.
+  {
+    const stripedLook = candlestickLookOf(DEFAULT_TONE.candlestick, undefined, candlestickFinishesOf({ finishes: { frame: { pattern: ST } } } as unknown as MapAppearance, "row"));
+    const lathe: Part = { shape: "lathe", profile: [{ r: 30, z: 0 }, { r: 30, z: 60 }], at: vec3(0, 0, 0) };
+    const plainReq = { key: "pebble", parts: [lathe], material: { colour: "#eeeeee", kind: "matte" } as MaterialRef, tag: { type: "item" as const }, at: transform(vec3(0, 0, 0)) };
+    const stripedReq = { ...plainReq, key: "striped", material: { colour: "#eeeeee", kind: "fabric", pattern: ST } as MaterialRef };
+    const built = candlesIn({ parts: [], material: stripedLook.frame, instanced: [plainReq, stripedReq], emitters: [] }, stripedLook);
+    assert(stripedLook.frame.pattern?.kind === "stripes", "(the frame round them is striped)");
+    assert(built.instanced[0] === plainReq && built.instanced[0].parts[0] === lathe && lathe.material === undefined, "a material-less lathe in a plain instanced request is not dressed in the striped frame's surface");
+    const fitted = built.instanced[1].parts[0];
+    assert(fitted !== lathe && fitted.material?.pattern?.kind === "stripes" && fitted.material.colour === "#eeeeee" && built.instanced[1].key === `striped:${stripedLook.key}`, "…in a striped request it is fitted round in THAT surface, a geometry of its own");
+  }
   // A SET of holders: the candle on every holder in the candles' colour.
   const setRow = (finishes?: Record<string, unknown>): Product => ({
     id: "set-row",
