@@ -1,6 +1,37 @@
 // What every kind's builder is handed, and the one body every kind falls back to. Its own module
 // so ./items.ts (the dispatch and the table kinds), ./floor-kinds.ts and ./overhead.ts can all
 // import it without importing each other.
+//
+// READING A FINISH — the five read modes (lib/catalog/finish.ts; the item editor round, rulings
+// R12–R18) and when a recipe uses each:
+//
+//   mode           what it reads                                  a recipe uses it
+//   ────────────── ────────────────────────────────────────────── ───────────────────────────────────
+//   resolveFinish  one part off the ROW: its level, its parent's … never itself: finishesFor resolves
+//                  up to the root; shade before row, new fields    every part with it once per item
+//                  over old; a pattern whole                       (./tables.ts → ctx.finishes)
+//   resolveIn      one part off a RECORD (ctx.finishes, or one     BY DEFAULT, for every part it
+//                  written by hand) by the same walk               builds: `part(key)` in chairLookOf,
+//                                                                  candlestickLookOf, lampLookOf,
+//                                                                  vesselLookOf, chandelierLookOf
+//   ownFinish      ONE level of the row, no walk (the shade's and  never itself: partFinishesOf (below)
+//                  the row's, new over old)                        builds PartFinishes.own with it
+//   saidBelowRoot  the own levels walked up the tree with the      for a recipe's documented EXCEPTION,
+//                  ROOT left out                                   where the tree would answer
+//                                                                  otherwise — `mine(key)` beside
+//                                                                  `part(key)`: the row's material is a
+//                                                                  lamp's shade OR its base; a cushion
+//                                                                  is velvet unless it says; a
+//                                                                  chandelier's root is its frame,
+//                                                                  never its globes
+//   statedFinish   one part's NEW fields alone (the shade's, the   only where the old fields must stay
+//                  row's), no walk, no legacy                      out (R17): an old glass rimBand keeps
+//                                                                  its colour against an old lamp trim
+//                                                                  (./items.ts withGlass `band`)
+//
+// So: `part()` unless the recipe names an exception, which reads `mine()`; statedFinish only for a
+// reading the legacy fields must not reach. A recipe takes both records together, as PartFinishes
+// (ctxFinishes, or its kind's <kind>FinishesOf) — never the resolved one alone.
 import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
