@@ -22,8 +22,12 @@ export function OrderRowSkeleton() {
           <div className="text-sm font-bold">
             <SkeletonText width="80%" />
           </div>
+          {/* The window, "yyyy-mm-dd – yyyy-mm-dd", always wraps in this column: two lines. */}
           <div className="text-[11px]">
             <SkeletonText width="95%" />
+          </div>
+          <div className="text-[11px]">
+            <SkeletonText width="55%" />
           </div>
         </div>
         <div className="min-w-0 flex-1">

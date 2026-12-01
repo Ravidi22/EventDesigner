@@ -12,21 +12,14 @@ import { EmptyState, NoResults } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SupplierCard } from "./supplier-card";
 import { SupplierDrawer, blankSupplier } from "./supplier-drawer";
-import { ExpensesTab } from "./expenses-tab";
+import { ExpensesSkeleton, ExpensesTab } from "./expenses-tab";
 import { ExpenseDrawer, blankExpense } from "./expense-drawer";
 import { ProcurementTab } from "./procurement-tab";
 import { OrdersTab } from "./orders-tab";
+import { SUPPLIER_GRID, SUPPLIERS_TABS, SupplierGridSkeleton, SuppliersTabs, type SuppliersTab } from "./suppliers-pending";
 
-type Tab = "suppliers" | "expenses" | "procurement" | "orders";
-
-// The derived tab first, the typed ledger last (2026-10-30): רכש is what the screen is for, and it
-// is the one tab that fills itself.
-const TABS: { id: Tab; label: string }[] = [
-  { id: "procurement", label: "רכש" },
-  { id: "orders", label: "הזמנות" },
-  { id: "suppliers", label: "ספקים" },
-  { id: "expenses", label: "הוצאות" },
-];
+type Tab = SuppliersTab;
+const TABS = SUPPLIERS_TABS;
 
 const DEFAULT_TAB: Tab = "procurement";
 
@@ -77,15 +70,10 @@ export function SuppliersScreen({
     );
   };
 
-  // "No suppliers" and "not loaded yet" look identical in the data and mean opposite things.
-  if (!ready) {
-    return (
-      <div className={PAGE_GUTTER} aria-busy="true">
-        <p className="py-20 text-center text-sm text-muted">טוען את הספקים…</p>
-      </div>
-    );
-  }
-
+  // "No suppliers" and "not loaded yet" look identical in the data and mean opposite things — so
+  // until `ready` the tabs that need the list draw their skeletons (./suppliers-pending.tsx), never
+  // the first-run screen; רכש and הזמנות read for themselves and show their own. The pills are drawn
+  // at once, and "הצג ארכיון" / "ספק חדש" wait for the list (they read it — spec §3.3).
   return (
     <div className={PAGE_GUTTER}>
       {error && (
@@ -95,24 +83,7 @@ export function SuppliersScreen({
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex shrink-0 gap-1 rounded-pill bg-bg p-1">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              aria-pressed={tab === t.id}
-              className={
-                "rounded-pill px-4 py-1.5 text-sm transition-colors " +
-                (tab === t.id
-                  ? "bg-surface font-bold text-accent shadow-floating"
-                  : "font-semibold text-muted hover:text-accent-hover")
-              }
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SuppliersTabs tab={tab} onTab={setTab} />
 
         {tab === "suppliers" && archivedCount > 0 && (
           <button
@@ -139,7 +110,9 @@ export function SuppliersScreen({
       )}
 
       {tab === "suppliers" &&
-        (live.length === 0 ? (
+        (!ready ? (
+          <SupplierGridSkeleton />
+        ) : live.length === 0 ? (
           <EmptyState
             icon={Truck}
             title="עדיין אין ספקים"
@@ -158,7 +131,7 @@ export function SuppliersScreen({
             onClear={search ? () => setSearch("") : undefined}
           />
         ) : (
-          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
+          <div className="grid gap-4" style={SUPPLIER_GRID}>
             {visible.map((s) => (
               <SupplierCard key={s.id} supplier={s} onEdit={setEditingSupplier} />
             ))}
@@ -166,7 +139,9 @@ export function SuppliersScreen({
         ))}
 
       {tab === "expenses" &&
-        (suppliers.length === 0 ? (
+        (!ready ? (
+          <ExpensesSkeleton />
+        ) : suppliers.length === 0 ? (
           <EmptyState
             icon={Truck}
             title="קודם ספק, אחר כך הוצאה"

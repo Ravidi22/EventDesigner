@@ -1,9 +1,14 @@
 import { Archive, Boxes, Phone, User } from "lucide-react";
 import type { SupplierSummary } from "@/lib/suppliers/types";
 import { formatPrice } from "@/lib/catalog/format";
+import { SkeletonText } from "@/components/skeleton";
 
 // Same construction as ProductCard: the whole card is one click target (a cover <button> behind
 // pointer-events-none content), because nesting a button inside a button is not valid HTML.
+
+/** The card's frame — shared with SupplierCardSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
+export const SUPPLIER_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-4 text-right";
+
 export function SupplierCard({
   supplier,
   onEdit,
@@ -12,7 +17,7 @@ export function SupplierCard({
   onEdit: (s: SupplierSummary) => void;
 }) {
   return (
-    <div className="group relative flex flex-col rounded-lg border border-border bg-surface p-4 text-right transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating">
+    <div className={`group ${SUPPLIER_CARD_FRAME} transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating`}>
       <button
         type="button"
         onClick={() => onEdit(supplier)}
@@ -68,6 +73,34 @@ export function SupplierCard({
             </span>
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** A supplier before the list has arrived: the name, the contact line, the foot with the product
+ *  count and the figure — the common card, without the optional "what they supply" line (DECIDE 2). Every line sits in an element with the real line's typography. */
+export function SupplierCardSkeleton() {
+  return (
+    <div className={SUPPLIER_CARD_FRAME} aria-hidden data-card-skeleton>
+      <h3 className="font-display text-base leading-tight">
+        <SkeletonText width="55%" />
+      </h3>
+      <div className="mt-2.5 text-sm">
+        <SkeletonText width="45%" />
+      </div>
+      <div className="-mx-4 mt-auto flex items-end justify-between gap-2 border-t border-border px-4 pb-0.5 pt-3">
+        <span className="text-xs">
+          <SkeletonText width="4rem" />
+        </span>
+        <span className="flex flex-col items-end">
+          <span className="text-lg font-bold">
+            <SkeletonText width="4.5rem" />
+          </span>
+          <span className="text-xs">
+            <SkeletonText width="3rem" />
+          </span>
+        </span>
       </div>
     </div>
   );
