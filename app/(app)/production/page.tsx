@@ -3,11 +3,13 @@ import { requireDesigner } from "@/lib/auth/guard";
 import { fetchRunway } from "@/lib/production/actions";
 import { fetchEvents } from "@/lib/events/actions";
 import { fetchAppointments } from "@/lib/appointments/actions";
-import { ProductionScreen } from "./production-screen";
+import { ProductionScreen, type ProductionData } from "./production-screen";
 
 export const metadata: Metadata = { title: "הפקה · Eve" };
 
-// Read on the server, during the request that renders the runway — not from a mount effect. The
+// Read on the server, during the request that renders the runway — and NOT waited for (spec
+// 2026-11-29 §3.6): the three reads go to the screen as one pending promise that Next streams in the
+// same response, so the bar is drawn at once and the rows when they land. Not from a mount effect: the
 // note in ../dashboard/page.tsx spells out why that distinction is worth a file each: a server
 // action dispatched from the client is a POST, so it cannot start until React has mounted and it
 // can never be prefetched by <Link>.
@@ -40,14 +42,8 @@ export default async function ProductionPage({
   await requireDesigner();
   const params = await searchParams;
   const venueId = (Array.isArray(params.venue) ? params.venue[0] : params.venue) || undefined;
-  const [runway, events, appointments] = await Promise.all([fetchRunway(), fetchEvents(), fetchAppointments()]);
-  return (
-    <ProductionScreen
-      key={venueId ?? "all"}
-      runway={runway}
-      venueId={venueId}
-      initialEvents={events}
-      initialAppointments={appointments}
-    />
+  const data: Promise<ProductionData> = Promise.all([fetchRunway(), fetchEvents(), fetchAppointments()]).then(
+    ([runway, events, appointments]) => ({ runway, events, appointments }),
   );
+  return <ProductionScreen key={venueId ?? "all"} data={data} venueId={venueId} />;
 }

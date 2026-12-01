@@ -20,6 +20,8 @@ import {
   Users,
 } from "lucide-react";
 import type { ActionTarget, Runway, RunwayRow } from "@/lib/production/runway";
+import { openingLane, scopeRunway, type ScopedRunway } from "@/lib/production/scope";
+import { useResolved } from "@/components/use-resolved";
 import { LANE_HINT, LANE_LABEL, type LaneId } from "@/lib/production/runway";
 import { confirmEvent, markEventLost, patchEvent, reopenEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
@@ -29,7 +31,6 @@ import type { Appointment } from "@/lib/appointments/types";
 import { useAppointments } from "@/lib/appointments/use-appointments";
 import { useVenues } from "@/lib/venues/use-venues";
 import type { MenuItem } from "@/components/menu";
-import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/button";
 import { EmptyState, NoResults } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -39,7 +40,8 @@ import { PAGE_GUTTER } from "@/components/page-gutter";
 import { EventDetailDrawer } from "../dashboard/event-detail-drawer";
 import { AppointmentDialog } from "../dashboard/appointment-dialog";
 import { toISODate } from "../dashboard/dashboard-view-utils";
-import { LaneFilter, type FilterId } from "./lane-filter";
+import type { FilterId } from "./lane-filter";
+import { ProductionBar, ProductionSkeletonRegion } from "./production-pending";
 import { CollisionBand, RunwayRowCard } from "./runway-row";
 import { groupByMonth, planCollisions } from "./view-utils";
 
@@ -75,17 +77,89 @@ import { groupByMonth, planCollisions } from "./view-utils";
 // orders, printed sheets). The row used to jump straight into /studio, a design surface; from a
 // screen about deadlines the first click should be a look. The alert's button goes where the slip
 // is fixed (`row.action`, decided in runway.ts; `act` below decides how each target is reached).
-export function ProductionScreen({
+//
+// ── WHILE THE RUNWAY IS OUT ────────────────────────────────────────────────────────────────────
+//
+// The page hands over its three reads as ONE pending promise (spec 2026-11-29 §3.6). Until it lands
+// the screen draws its real bar — the lane labels, the search — with bars for the counts, over row
+// skeletons (./production-pending.tsx); the opening lane is applied once, when the counts exist.
+// Everything that needs the rows lives in ProductionBody below.
+
+/** What page.tsx reads, together: the runway for the list, the events and the diary for the drawer. */
+export interface ProductionData {
+  runway: Runway;
+  events: EventSummary[];
+  appointments: Appointment[];
+}
+
+export function ProductionScreen({ data, venueId }: { data: ProductionData | Promise<ProductionData>; venueId?: string }) {
+  const { value, error, retry } = useResolved(data);
+  const scope = useMemo(() => (value ? scopeRunway(value.runway, venueId) : null), [value, venueId]);
+  // `production` by default: the lane the designer is being PAID for — but never onto an empty lane
+  // (lib/production/scope.ts openingLane). Applied ONCE, when the runway first lands, during render
+  // like useCatalog's seed; a lane picked while it was out stands.
+  const [filter, setFilter] = useState<FilterId | null>(null);
+  if (scope && filter === null) setFilter(openingLane(scope.counts));
+  const [query, setQuery] = useState("");
+
+  const readFailed = error && (
+    <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+      לא ניתן לטעון את ההפקה
+      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+        נסו שוב
+      </Button>
+    </p>
+  );
+
+  if (!value || !scope) {
+    return (
+      <div className={`flex h-full flex-col ${PAGE_GUTTER}`} aria-busy={!error}>
+        {readFailed}
+        <ProductionBar filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
+        <div className="min-h-0 flex-1 overflow-hidden">{!error && <ProductionSkeletonRegion />}</div>
+      </div>
+    );
+  }
+  return (
+    <ProductionBody
+      runway={value.runway}
+      scope={scope}
+      venueId={venueId}
+      initialEvents={value.events}
+      initialAppointments={value.appointments}
+      filter={filter ?? openingLane(scope.counts)}
+      setFilter={setFilter}
+      query={query}
+      setQuery={setQuery}
+      readFailed={readFailed}
+    />
+  );
+}
+
+function ProductionBody({
   runway,
+  scope,
   venueId,
   initialEvents,
   initialAppointments,
+  filter,
+  setFilter,
+  query,
+  setQuery,
+  readFailed,
 }: {
   runway: Runway;
+  scope: ScopedRunway;
   venueId?: string;
   /** For the drawer. Both read on the server with the runway (page.tsx). */
   initialEvents: EventSummary[];
   initialAppointments: Appointment[];
+  filter: FilterId;
+  setFilter: (next: FilterId) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  /** A later read that failed (a refresh), said under the bar; the rows on screen stay. */
+  readFailed: React.ReactNode;
 }) {
   const router = useRouter();
   const { venues, remove: removeVenue } = useVenues();
@@ -96,35 +170,10 @@ export function ProductionScreen({
 
   // `?venue=` (see page.tsx): "what is still on this property", asked when deleting it was refused.
   // Every count on the screen is taken from the scoped rows, so the lane badges and the list agree.
+  // Scoped by lib/production/scope.ts, so the badges and the list agree.
   const venue = venueId ? venues.find((v) => v.id === venueId) : undefined;
-  const rows = useMemo(
-    () => (venueId ? runway.rows.filter((r) => r.event.venueId === venueId) : runway.rows),
-    [runway.rows, venueId],
-  );
-  const counts = useMemo(() => {
-    if (!venueId) return runway.counts;
-    const scoped: Record<LaneId, number> = { production: 0, proposal: 0, early: 0, closed: 0 };
-    for (const r of rows) scoped[r.lane]++;
-    return scoped;
-  }, [rows, runway.counts, venueId]);
-  const needsAttention = venueId ? rows.filter((r) => r.alert).length : runway.needsAttention;
+  const { rows, counts, needsAttention } = scope;
 
-  // `production` by default: the lane the designer is being PAID for. An event the client has said
-  // yes to is work with a delivery date; everything else is still a conversation.
-  //
-  // ⚠ BUT NOT ONTO AN EMPTY LANE. A studio between seasons, or one that files everything the week
-  // after, lands on a lane reading "0" — and a screen that opens on nothing looks broken. So the
-  // opening lane is the first one that has anything in it, in the order the filter bar already
-  // puts them. This is a DEFAULT, not a redirect — `setFilter` still goes wherever it is told, an
-  // empty lane reached by clicking still renders its own empty state (that is an answer to a
-  // question the designer asked), and the fallback is computed once at mount rather than tracking
-  // `counts`, so confirming the last event in a lane cannot yank the view out from under the click
-  // that confirmed it.
-  const [filter, setFilter] = useState<FilterId>(() => {
-    const order: LaneId[] = ["production", "proposal", "early", "closed"];
-    return order.find((lane) => counts[lane] > 0) ?? "production";
-  });
-  const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   // Which row has a mutation in the air, so it can be dimmed and its menu left alone. One at a
   // time is enough — these are single clicks on single rows, not a batch surface.
@@ -425,25 +474,16 @@ export function ProductionScreen({
         </div>
       )}
 
-      <div className="mb-4 flex shrink-0 flex-wrap items-center gap-3">
-        <LaneFilter
-          value={filter}
-          counts={counts}
-          needsAttention={needsAttention}
-          onChange={setFilter}
-        />
-        {/* The shared component as-is, same bordered white field as every other search box in the
-            app. An earlier pass elsewhere gave a search a one-off borderless look and it was
-            reverted; there is no reason for this screen to be the place that tries it again. */}
-        <SearchInput
-          className="min-w-56 flex-1"
-          value={query}
-          onChange={setQuery}
-          placeholder="חיפוש לפי לקוח או אזור…"
-          aria-label="חיפוש אירועים ברשימת ההפקה"
-        />
-        <span className="nums shrink-0 text-sm text-muted">{visible.length} אירועים</span>
-      </div>
+      <ProductionBar
+        filter={filter}
+        onFilter={setFilter}
+        counts={counts}
+        needsAttention={needsAttention}
+        query={query}
+        onQuery={setQuery}
+        shown={visible.length}
+      />
+      {readFailed}
 
       <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
 

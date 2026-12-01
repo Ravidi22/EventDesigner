@@ -3,6 +3,7 @@
 import { Fragment, useRef, type KeyboardEvent } from "react";
 import { TriangleAlert } from "lucide-react";
 import { LANE_LABEL, type LaneId, type Runway } from "@/lib/production/runway";
+import { SkeletonText } from "@/components/skeleton";
 
 /** What the list is currently showing. The four lanes, plus the one cross-lane view. */
 export type FilterId = LaneId | "attention";
@@ -28,15 +29,24 @@ const LANES: LaneId[] = ["production", "proposal", "early", "closed"];
 // Because five columns at 288px is what the board this screen replaces did, and it is why nothing
 // on it could ever be read at a glance. One lane at full content width, and no horizontal scroll
 // anywhere — see the note on LaneId in lib/production/runway.ts.
+//
+// ── BEFORE THE RUNWAY HAS LANDED ───────────────────────────────────────────────────────────────
+//
+// The labels are real at once; the counts are a bar each (spec 2026-11-29 §3.3), and no lane is
+// pressed — the opening lane is DERIVED from the counts (lib/production/scope.ts openingLane), so
+// pressing one before they exist would be a guess. A lane the designer picks meanwhile is pressed:
+// that is their choice, not a derivation.
 export function LaneFilter({
   value,
   counts,
   needsAttention,
   onChange,
 }: {
-  value: FilterId;
-  counts: Runway["counts"];
-  needsAttention: number;
+  /** Null until a lane is chosen or the runway lands. */
+  value: FilterId | null;
+  /** Absent while the runway is out. */
+  counts?: Runway["counts"];
+  needsAttention?: number;
   onChange: (next: FilterId) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -44,10 +54,12 @@ export function LaneFilter({
   // Attention with nothing in it is not a place to go. Disabled rather than hidden: a control that
   // vanishes when the news is good takes the good news with it — a greyed "0" says "nothing is
   // late", which is a thing the designer actively wants to be told.
-  const options: { id: FilterId; label: string; count: number; disabled: boolean }[] = [
-    ...LANES.map((id) => ({ id: id as FilterId, label: LANE_LABEL[id], count: counts[id], disabled: false })),
+  const options: { id: FilterId; label: string; count: number | undefined; disabled: boolean }[] = [
+    ...LANES.map((id) => ({ id: id as FilterId, label: LANE_LABEL[id], count: counts?.[id], disabled: false })),
     { id: "attention", label: "דורשים טיפול", count: needsAttention, disabled: needsAttention === 0 },
   ];
+  // With nothing pressed yet, the first option is the one tab stop, or Tab could not reach the group.
+  const tabStop = value ?? options[0].id;
 
   const enabled = options.filter((o) => !o.disabled);
 
@@ -115,7 +127,7 @@ export function LaneFilter({
               disabled={option.disabled}
               // Only the selected option is a tab stop; the arrow keys reach the rest. One Tab press
               // crosses the whole control instead of five.
-              tabIndex={active ? 0 : -1}
+              tabIndex={option.id === tabStop ? 0 : -1}
               onClick={() => onChange(option.id)}
               className={
                 "flex items-center gap-1.5 rounded-sm px-3.5 py-1.5 text-sm transition-colors disabled:cursor-default " +
@@ -128,21 +140,22 @@ export function LaneFilter({
             >
               {/* The glyph is not decoration: it is what tells the attention option from the four
                   lanes in black and white, where its alert ink is just another grey. */}
-              {attention && option.count > 0 && (
+              {attention && !!option.count && (
                 <TriangleAlert className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
               )}
               {option.label}
               <span
                 className={
                   "nums text-xs font-semibold " +
-                  (attention && option.count > 0 && !active
+                  (attention && !!option.count && !active
                     ? "text-alert-ink"
                     : active
                       ? "text-accent"
                       : "text-muted")
                 }
               >
-                {option.count}
+                {/* One digit wide — the width of the count most lanes show. */}
+                {option.count ?? <SkeletonText width="1ch" />}
               </span>
             </button>
           </Fragment>

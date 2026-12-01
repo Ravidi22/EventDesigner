@@ -169,6 +169,7 @@
     "check:labels": "tsx lib/outputs/labels.check.ts",
     "check:procurement": "tsx lib/suppliers/procurement.check.ts",
     "check:runway": "tsx lib/production/runway.check.ts",
+    "check:production-scope": "tsx lib/production/scope.check.ts",
     "check:readiness": "tsx lib/production/readiness.check.ts",
     "check:costs": "tsx lib/suppliers/cost-boundary.check.ts",
     "check:headers": "tsx lib/security/headers.check.ts",
