@@ -1069,23 +1069,53 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(set.emitters === 2 && set.candles === 2, `a SET of holders: a candle and a flame on the turned shape too (${set.candles}, ${set.emitters})`);
 }
 
-// An UNCONVERTED kind's root (plan 2 task 8): its finish's material and shine dress the body, the
-// colour staying the shade's tone; with nothing set it is what it was.
+// An UNCONVERTED kind's root (plan 2 task 8): its finish's material and shine — STATED, in the new
+// fields — dress the recipe's body, the colour staying the shade's tone; with nothing stated (an old
+// `material` included) it is what it was; a drawn shape's own finish is never overridden.
 {
   const fp: Footprint = { kind: "rect", widthMm: 1800, depthMm: 900 };
-  const plainSofa = itemBody("sofa", ctxOf(fp, 800, { tone: DEFAULT_TONE.sofa }));
-  const rootSofa = (item: Record<string, unknown>) => itemBody("sofa", ctxOf(fp, 800, { tone: DEFAULT_TONE.sofa, finishes: { item }, ...(item.material ? { material: item.material as Material } : {}) }));
-  assert(JSON.stringify(rootSofa({})) === JSON.stringify(plainSofa), "a sofa whose root says nothing is the sofa it was");
-  const glossy = rootSofa({ material: "leather", shine: "gloss" });
+  const sofaRow = (appearance: Record<string, unknown>): Product => ({ id: "sofa-row", name: "ספה", category: "sofas", layer: "floor", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 800 }, categoryFields: {}, styleTags: [], variants: [], appearance: appearance as unknown as MapAppearance });
+  /** A sofa row as the room builds it: the context carries the row, its resolved finishes and its material. */
+  const sofaOf = (appearance: Record<string, unknown>) => {
+    const product = sofaRow(appearance);
+    const finishes = finishesFor(product.appearance, "sofa", product.id);
+    const material = finishes.item?.material;
+    return itemBody("sofa", ctxOf(resolveFootprint(product), 800, { tone: DEFAULT_TONE.sofa, product, ...(Object.keys(finishes).length ? { finishes } : {}), ...(material ? { material } : {}) }));
+  };
+  const plainSofa = sofaOf({ shape: "rect", content: "none" });
+  assert(JSON.stringify(sofaOf({ shape: "rect", content: "none", finishes: { item: {} } })) === JSON.stringify(plainSofa), "a sofa whose root says nothing is the sofa it was");
+  const glossy = sofaOf({ shape: "rect", content: "none", finishes: { item: { material: "leather", shine: "gloss" } } });
   assert(glossy.material.shine === "gloss" && glossy.parts.every((q) => (q.material ?? glossy.material).shine === "gloss"), "a sofa with a gloss root: every part of it is glossy");
   assert(glossy.parts.length === plainSofa.parts.length && glossy.parts.every((q, i) => (q.material?.colour ?? glossy.material.colour) === (plainSofa.parts[i].material?.colour ?? plainSofa.material.colour).toLowerCase()), "…in the shade's tone, each part its own colour");
-  const marble = rootSofa({ material: "marble" });
+  const marble = sofaOf({ shape: "rect", content: "none", finishes: { item: { material: "marble" } } });
   assert(marble.parts.every((q) => (q.material ?? marble.material).texture === "marble"), "a sofa made of marble wears marble on every part");
-  const shineOnly = rootSofa({ shine: "matte" });
+  const shineOnly = sofaOf({ shape: "rect", content: "none", finishes: { item: { shine: "matte" } } });
   assert(shineOnly.material.shine === "matte" && !shineOnly.material.texture, "a shine alone leaves the material as it was");
+  // A shade's own finish over the row's, in the shown shade.
+  const shaded = () => {
+    const product = { ...sofaRow({ shape: "rect", content: "none", finishes: { item: { shine: "satin" } }, shadeFinishes: { v2: { item: { shine: "gloss" } } } }), variants: [{ id: "v2", name: "ב", swatch: "#223344" }] } as Product;
+    return itemBody("sofa", ctxOf(fp, 800, { tone: DEFAULT_TONE.sofa, product, resolved: { product, variant: product.variants[0], swatch: "#223344" } as unknown as ItemContext["resolved"] })).material.shine;
+  };
+  assert(shaded() === "gloss", "the shown shade's root finish is read over the row's");
+  // DECIDE 23: an OLD root material (material, baseMaterial, a shade's) builds nothing on such a kind.
+  for (const old of [{ material: "marble" }, { baseMaterial: "marble" }, { shadeMaterials: { v2: "marble" } }]) {
+    const b = sofaOf({ shape: "rect", content: "none", ...old });
+    assert(JSON.stringify(b) === JSON.stringify(plainSofa), `a sofa with only an old root material (${Object.keys(old)[0]}) builds exactly as before`);
+  }
+  // DECIDE 26: a drawn shape's own finish is the model's, whatever the root says.
+  const shaped = sofaOf({
+    shape: "rect",
+    content: "none",
+    finishes: { item: { material: "marble", shine: "gloss" } },
+    parts: [{ id: "end", shape: "rect", widthMm: 400, depthMm: 400, x: 1100, y: 0, rotation: 0, zMm: 0, heightMm: 300, finish: { material: "wood", colour: "#7a4b21", shine: "satin" } }],
+  });
+  const own = shaped.parts.filter((q) => q.material?.texture === "wood");
+  assert(own.length > 0 && own.every((q) => q.material?.shine === "satin" && q.material?.colour === "#7a4b21"), "an added shape's own finish keeps its material, colour and shine under a root finish");
+  assert(shaped.parts.some((q) => (q.material ?? shaped.material).texture === "marble" && (q.material ?? shaped.material).shine === "gloss"), "…and the recipe's parts still wear the root's");
   // Water takes no shine.
-  const fountain = itemBody("fountain", ctxOf({ kind: "circle", diameterMm: 1200 }, 900, { tone: DEFAULT_TONE.fountain, finishes: { item: { shine: "gloss" } } }));
-  assert(fountain.parts.filter((q) => (q.material ?? fountain.material).kind === "water").every((q) => !(q.material ?? fountain.material).shine), "a fountain's water takes no shine");
+  const fountainProduct: Product = { ...sofaRow({ shape: "circle", content: "none", finishes: { item: { shine: "gloss" } } }), category: "fountains", dimensions: { diameterMm: 1200, heightMm: 900 } };
+  const fountain = itemBody("fountain", ctxOf({ kind: "circle", diameterMm: 1200 }, 900, { tone: DEFAULT_TONE.fountain, product: fountainProduct }));
+  assert(fountain.parts.some((q) => (q.material ?? fountain.material).kind === "water") && fountain.parts.filter((q) => (q.material ?? fountain.material).kind === "water").every((q) => !(q.material ?? fountain.material).shine), "a fountain's water takes no shine");
 }
 
 console.log("scene items ok");

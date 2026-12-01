@@ -18,6 +18,7 @@
 // Pure: no React, no three. Run: npm run check:part-fields
 import type { SymbolKind } from "./symbols";
 import { partsOf, ROOT, type PartDef, type PartKey } from "./part-registry";
+import { CATEGORY_BY_ID } from "./categories";
 
 export type FinishField = "colour" | "material" | "shine" | "pattern" | "relief" | "open";
 /** Every field, in the finish card's order. */
@@ -26,15 +27,24 @@ export const FINISH_FIELDS: readonly FinishField[] = ["colour", "material", "shi
  *  and never an open frame, which is a shade's. */
 export const ROOT_FIELDS: readonly FinishField[] = ["material", "shine", "pattern", "relief"];
 
+/** Whether a picture has no parts of its own in the registry (lib/catalog/part-registry.ts partsOf) —
+ *  its root alone; a row with no picture (`kind` absent) counts. The one predicate: the room's generic
+ *  root dressing (lib/scene/items.ts rootDressed), the migration (./finish-migrate.ts) and the table
+ *  below all ask it. */
+export const isUnconverted = (kind: SymbolKind | undefined | null, style?: string): boolean => !kind || partsOf(kind, style).length === 0;
+
 /** The unconverted kinds whose root MATERIAL the room's generic dressing leaves alone (lib/scene/
  *  items.ts rootDressed): a recipe that builds in it already or keeps its own (a bar, the no-picture
- *  fallback's extrude, a column's metal), and a pergola, whose old shade materials (gold, black, timber)
- *  were never built in. Their shine is still dressed, so the root offers it alone. */
-export const ROOT_MATERIAL_ELSEWHERE: ReadonlySet<SymbolKind | null> = new Set<SymbolKind | null>([null, "bar", "column", "pergola"]);
+ *  fallback's extrude, a column's metal). Their shine is still dressed, so the root offers it alone. And
+ *  the migration (./finish-migrate.ts) promotes an old root material into the root's finish for these
+ *  alone — on every other unconverted kind it was never built in, and is dropped. */
+export const ROOT_MATERIAL_ELSEWHERE: ReadonlySet<SymbolKind | null> = new Set<SymbolKind | null>([null, "bar", "column"]);
 
-/** The unconverted kinds whose root takes no finish at all: what they are is flowers (each bloom its
- *  own colour, instanced) or light (an LED strip's glowing face) — neither is "made of" a material. */
-export const NO_ROOT_FINISH: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["flowers", "centerpiece", "led"]);
+/** The unconverted kinds whose root takes no finish at all: flowers (each bloom its own colour,
+ *  instanced), light (an LED strip's glowing face) and the cloth on a rail — a sail and a ceiling drape,
+ *  which the event room builds along their ties (./build.ts sailBody, ceilingDrapeBody) without the
+ *  generic dressing, as it does a curtain. */
+export const NO_ROOT_FINISH: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["flowers", "centerpiece", "led", "sail", "ceiling-drape", "curtain"]);
 
 /** The style a kind is built in when its row names none — the recipe reads "no style" as this one
  *  (chairStyleOf, chandelierOf, lampShadeOf), so the table does too. A kind not here builds "no style"
@@ -142,13 +152,14 @@ const keysOf = (kind: SymbolKind | undefined, style: string | undefined): PartKe
  * shows for it; [] = the editor does not offer the part. A key the registry does not list for that
  * kind and style takes nothing.
  */
-export function finishFieldsOf(kind: SymbolKind | undefined, style: string | undefined, key: PartKey): readonly FinishField[] {
+export function finishFieldsOf(kind: SymbolKind | undefined, style: string | undefined, key: PartKey, category?: string): readonly FinishField[] {
   const table = kind && TABLE[kind];
-  if (!kind || !table) {
+  if (isUnconverted(kind, style) || !table) {
     // An unconverted kind, or no picture: its root alone — its material and its shine, which the room
     // builds its body in (lib/scene/items.ts rootDressed; scripts/part-fields.check.ts proves each on
     // the kind's first row). A kind whose recipe keeps its own material says so (ROOT_MATERIAL_ELSEWHERE).
-    if (key !== ROOT || (kind && NO_ROOT_FINISH.has(kind))) return NONE;
+    // A row hung on a rail (a curtain, a rod, a strip) is built along it, never by the generic dressing.
+    if (key !== ROOT || (kind && NO_ROOT_FINISH.has(kind)) || (category && CATEGORY_BY_ID[category]?.rails?.length)) return NONE;
     return ROOT_MATERIAL_ELSEWHERE.has(kind ?? null) ? ["shine"] : ["material", "shine"];
   }
   if (key !== ROOT && !keysOf(kind, style).includes(key)) return NONE;

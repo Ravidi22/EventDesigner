@@ -318,7 +318,7 @@ let othersOffered = 0;
 for (const kind of [...new Set(rows.map((r) => r.kind))].filter((k) => !k || !CONVERTED.includes(k))) {
   const r = rows.find((x) => x.kind === kind)!;
   const style = styleOf(kind, r.product);
-  const fields = finishFieldsOf(kind, style, ROOT);
+  const fields = finishFieldsOf(kind, style, ROOT, r.product.category);
   others.push(label(kind, style));
   othersOffered += fields.length;
   if (!fields.length) continue;
@@ -376,3 +376,13 @@ assert(
   finishFieldsOf("sofa", undefined, "seat").length === 0 && finishFieldsOf("chair", "dining", "nope").length === 0 && finishFieldsOf("chandelier", "hoop", "drum").length === 0,
   "a part an unconverted kind, or the registry for that style, does not have takes nothing",
 );
+// A root the room never dresses offers nothing: the cloth on a rail (a sail, a ceiling drape, a curtain
+// or a rod's row — built along its ties, never by the generic dressing) and flowers; a sofa, a pergola
+// and a row with no picture offer their dressing — material and shine, or shine alone where the recipe
+// keeps its own material.
+const rootOf = (kind: SymbolKind | undefined, category?: string) => finishFieldsOf(kind, undefined, ROOT, category).join(",");
+assert(
+  rootOf("sail") === "" && rootOf("ceiling-drape") === "" && rootOf("curtain") === "" && rootOf(undefined, "curtains") === "" && rootOf(undefined, "curtain-rods") === "" && rootOf(undefined, "led-strips") === "",
+  "a root hung on a rail offers nothing",
+);
+assert(rootOf("sofa") === "material,shine" && rootOf("pergola") === "material,shine" && rootOf(undefined) === "shine" && rootOf("bar") === "shine" && rootOf("column") === "shine", "a sofa and a pergola offer their material and shine; the no-picture fallback, a bar and a column their shine alone");

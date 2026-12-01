@@ -30,9 +30,9 @@ const variants: Variant[] = [
 const plain: MapAppearance = { shape: "rect", content: "none" };
 
 /** Every case: the appearance, the kind it is drawn as, and what is said of it. */
-const cases: { what: string; kind: SymbolKind | undefined; a: MapAppearance }[] = [];
-const add = (what: string, kind: SymbolKind | undefined, a: MapAppearance): MapAppearance => {
-  cases.push({ what, kind, a });
+const cases: { what: string; kind: SymbolKind | undefined; a: MapAppearance; dropsRoot?: boolean }[] = [];
+const add = (what: string, kind: SymbolKind | undefined, a: MapAppearance, dropsRoot = false): MapAppearance => {
+  cases.push({ what, kind, a, dropsRoot });
   return migrateLegacy(a, kind, variants);
 };
 
@@ -125,6 +125,20 @@ add("a chandelier's pieces", "chandelier", { ...plain, pieces: { shade: { colour
   assert(resolveFinish(set, undefined, ROOT).material === "metal" && resolveFinish(cleared, undefined, ROOT).material === "wood", "baseMaterial: a row material stated over it wins, and cleared, the first shape's is back");
   assert(finishAt(migrateLegacy(cleared, undefined, variants), ROOT, { shade: null }).material === undefined, "baseMaterial: a cleared row material stays cleared — the migration copies nothing back");
 }
+// An unconverted kind's old root material was never built in — the root's new material now dresses such
+// a body, so promoting the old one would change how the row looks: dropped. A bar, a column and a row
+// with no picture built in it (or keep their own), so for them it is promoted as above.
+{
+  const a: MapAppearance = { ...plain, material: "marble", shadeMaterials: { v1: "wood" }, finishes: { item: { shine: "gloss" } } };
+  for (const kind of ["sofa", "pergola", "tree"] as const) {
+    const m = add(`a ${kind}'s old root material`, kind, a, true);
+    assert(!("material" in m) && !("shadeMaterials" in m) && same(m.finishes, { item: { shine: "gloss" } }) && !m.shadeFinishes, `${kind}: no root material is promoted — the old fields never built, and what the row states stays`);
+  }
+  for (const kind of ["bar", "column", undefined] as const) {
+    const m = add(`a ${kind ?? "no-picture"} row's old root material`, kind, a);
+    assert(m.finishes?.item?.material === "marble" && m.finishes.item.shine === "gloss" && m.shadeFinishes?.v1?.item?.material === "wood", `${kind ?? "no picture"}: its recipe builds in the old material, so it is promoted`);
+  }
+}
 {
   const a: MapAppearance = { ...plain, material: "metal", shadeMaterials: { v1: "glass-clear", v2: "ceramic", v3: "stone", gone: "wood", v4: "nonsense" } };
   const m = add("a row's material and its shades'", undefined, a);
@@ -163,8 +177,10 @@ add("a chandelier's pieces", "chandelier", { ...plain, pieces: { shade: { colour
 
 // ── every case: idempotent, legacy-free, resolved as before, the argument untouched ──────────────────
 const shades = [undefined, ...variants.map((v) => v.id)];
-for (const { what, kind, a } of cases) {
+for (const { what, kind, a, dropsRoot } of cases) {
   const before = JSON.stringify(a);
+  // An old root material dropped (an unconverted kind never built in it) is not part of "as it did".
+  const asWas: MapAppearance = dropsRoot ? (({ material: _m, shadeMaterials: _s, ...rest }) => rest)(a) : a;
   const m = migrateLegacy(a, kind, variants);
   assert(JSON.stringify(a) === before, `${what}: the argument is never touched`);
   assert(same(migrateLegacy(m, kind, variants), m), `${what}: migrating twice is migrating once`);
@@ -172,9 +188,9 @@ for (const { what, kind, a } of cases) {
   let resolved = true;
   for (const v of shades)
     for (const key of new Set([...partKeysOf(a, kind, v), ...partKeysOf(m, kind, v)]))
-      if (!same(resolveFinish(a, kind, key, v), resolveFinish(m, kind, key, v)) || !same(ownFinish(a, kind, key, v), ownFinish(m, kind, key, v))) {
+      if (!same(resolveFinish(asWas, kind, key, v), resolveFinish(m, kind, key, v)) || !same(ownFinish(asWas, kind, key, v), ownFinish(m, kind, key, v))) {
         resolved = false;
-        console.error(`  ${what}: ${key} in ${v ?? "the row"} was ${JSON.stringify(resolveFinish(a, kind, key, v))}, now ${JSON.stringify(resolveFinish(m, kind, key, v))}`);
+        console.error(`  ${what}: ${key} in ${v ?? "the row"} was ${JSON.stringify(resolveFinish(asWas, kind, key, v))}, now ${JSON.stringify(resolveFinish(m, kind, key, v))}`);
       }
   assert(resolved, `${what}: every part resolves as it did, in the row and in every shade`);
 }

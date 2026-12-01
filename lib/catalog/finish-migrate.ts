@@ -32,7 +32,12 @@
 //     editor still writes to `baseMaterial` (until the base shape edits its own finish, plan 2 task 12)
 //     — and would come back after the drawer's row material was cleared;
 //   - else the row's `material` → `item.material`, each `shadeMaterials[v]` → `shadeFinishes[v].item`;
-//   - `material` and `shadeMaterials` are removed either way.
+//   - `material` and `shadeMaterials` are removed either way — and on a kind with no parts of its own
+//     whose recipe never built in an old root material (a sofa, a tree, a pergola…: everything but a bar,
+//     a column and a row with no picture, part-fields.ts ROOT_MATERIAL_ELSEWHERE), they are DROPPED, not
+//     promoted: the root's new material now dresses such a body, and promoting a field that never did
+//     anything would change how the row looks (the 3D reads the root of those kinds in the new fields
+//     alone, lib/scene/items.ts rootDressed).
 // A field the new maps already state wins, field by field (a pattern whole) — so a second migration
 // changes nothing. And an old SHADE field is written only where nothing above it in R12 answered: a
 // shade's old field that the row's new finish (or `baseMaterial`) beat is dropped, never promoted over
@@ -49,6 +54,7 @@ import { lampSpecOf } from "./lamp";
 import { isMaterial } from "./material";
 import { PIECE_KEYS } from "./pieces";
 import { ROOT, type PartKey } from "./part-registry";
+import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "./part-fields";
 
 type Said = Record<PartKey, Finish>;
 
@@ -69,10 +75,10 @@ function drawsBand(a: MapAppearance): boolean {
 
 /** What the row's OLD fields say, part by part — what finish.ts reads them as (legacyRow), the weave
  *  on any kind (where nothing is drawn as a chair it is read nowhere, and it is the seat's once it is). */
-function oldRow(a: MapAppearance, kind: SymbolKind | undefined): Said {
+function oldRow(a: MapAppearance, kind: SymbolKind | undefined, material: boolean): Said {
   const out: Said = {};
   if (isObject(a.pieces)) for (const [piece, raw] of Object.entries(a.pieces)) if (isPiece(piece)) put(out, partOfPiece(kind, piece), pieceFinish(raw));
-  put(out, ROOT, { ...(isMaterial(a.material) ? { material: a.material } : {}), ...(glassSpecOf(a) ? { relief: glassSpecOf(a) } : {}) });
+  put(out, ROOT, { ...(material && isMaterial(a.material) ? { material: a.material } : {}), ...(glassSpecOf(a) ? { relief: glassSpecOf(a) } : {}) });
   const weave = chairPatternOf(chairDesignOf(a));
   if (weave) put(out, "seat", { pattern: weave });
   if (kind === "lamp") {
@@ -84,12 +90,12 @@ function oldRow(a: MapAppearance, kind: SymbolKind | undefined): Said {
 }
 
 /** What one shade's OLD fields say, part by part (legacyShade). */
-function oldShade(a: MapAppearance, kind: SymbolKind | undefined, variantId: string): Said {
+function oldShade(a: MapAppearance, kind: SymbolKind | undefined, variantId: string, material: boolean): Said {
   const out: Said = {};
   const pieces = a.shadePieces?.[variantId];
   if (isObject(pieces)) for (const [piece, raw] of Object.entries(pieces)) if (isPiece(piece)) put(out, partOfPiece(kind, piece), pieceFinish(raw));
   const m = a.shadeMaterials?.[variantId];
-  if (isMaterial(m)) put(out, ROOT, { material: m });
+  if (material && isMaterial(m)) put(out, ROOT, { material: m });
   return out;
 }
 
@@ -104,13 +110,13 @@ function unstated(from: Finish, stated: Finish): Finish {
  * `appearance` with every old field rewritten as finishes (see the head of this file): the row's
  * and each shade's in `variants` (a shade id that is none of them is dropped). `kind` is the picture it
  * is drawn as (symbolOf) — it decides a candlestick's `shades` and whether the lamp spec's colours are
- * a lamp's parts. `_style` is taken for the same call shape as resolveFinish: the old fields map key for
+ * a lamp's parts. `style` says whether the kind has parts (isUnconverted); the old fields map key for
  * key whatever the style. A new object; the argument is never touched. Idempotent. A row with no
  * appearance has nothing to rewrite: undefined.
  */
-export function migrateLegacy(appearance: MapAppearance, kind: SymbolKind | undefined, variants: readonly Variant[], _style?: string): MapAppearance;
-export function migrateLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variants: readonly Variant[], _style?: string): MapAppearance | undefined;
-export function migrateLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variants: readonly Variant[], _style?: string): MapAppearance | undefined {
+export function migrateLegacy(appearance: MapAppearance, kind: SymbolKind | undefined, variants: readonly Variant[], style?: string): MapAppearance;
+export function migrateLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variants: readonly Variant[], style?: string): MapAppearance | undefined;
+export function migrateLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variants: readonly Variant[], style?: string): MapAppearance | undefined {
   if (!appearance) return undefined;
   const a = appearance;
   const next: MapAppearance = { ...a };
@@ -127,7 +133,12 @@ export function migrateLegacy(appearance: MapAppearance | undefined, kind: Symbo
   // The row: its new finish, then whatever of its old fields the base did not beat — the base itself
   // stays where it is, read by R12 between the two.
   let finishes = a.finishes;
-  const row = oldRow(a, kind);
+  // The row's old root material and each shade's: promoted into the root's finish only where the room
+  // ever built in them. A kind with no parts of its own whose recipe keeps no material of its own (a sofa,
+  // a tree, an arch…) NEVER did — and the new finish now dresses such a body — so promoting them would
+  // change the look: they are dropped (DECIDE 23). `baseMaterial` stays where it is, read by nothing.
+  const built = !isUnconverted(kind, style) || ROOT_MATERIAL_ELSEWHERE.has(kind ?? null);
+  const row = oldRow(a, kind, built);
   for (const key of Object.keys(row)) {
     const f = stated(key);
     fillFrom(f, unstated(row[key], base[key] ?? {}));
@@ -137,7 +148,7 @@ export function migrateLegacy(appearance: MapAppearance | undefined, kind: Symbo
   // Each shade: its new finish, then whatever of its old fields nothing above it in R12 answered.
   let shadeFinishes = a.shadeFinishes;
   for (const v of new Set(variants.map((x) => x.id))) {
-    const old = oldShade(a, kind, v);
+    const old = oldShade(a, kind, v, built);
     for (const key of Object.keys(old)) {
       const f = cleanFinish(a.shadeFinishes?.[v]?.[key]) ?? {};
       fillFrom(f, unstated(old[key], above(key)));
