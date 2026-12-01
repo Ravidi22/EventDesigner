@@ -7,16 +7,43 @@ import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { useHeaderSearch } from "@/components/header-search-context";
 import { EmptyState, NoResults } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { TagToggle } from "@/components/tag-toggle";
+import { Button } from "@/components/button";
+import { useResolved } from "@/components/use-resolved";
 import { ShopCard } from "./shop-card";
+import { MarketplaceChips, MarketplaceSkeletonRegion, SHOP_GRID } from "./marketplace-pending";
 
 // The marketplace's first page is the SUPPLIERS, not a wall of every row they publish: a designer
 // buys from a supplier, so the supplier is what they choose first, then what that supplier has
 // (./[supplierId]). The search and the category chip still look inside the shops — typing "ורד"
 // keeps the suppliers who sell roses and says how many — and both are carried into the shop opened.
-export function MarketplaceScreen({ shops }: { shops: MarketShop[] }) {
-  const { value: search, setValue: setSearch } = useHeaderSearch();
+//
+// The page hands over the shops as the read it started and did not wait for (spec 2026-11-29 §3.6):
+// until it lands, "כל הספקים" over shop card skeletons (./marketplace-pending.tsx).
+export function MarketplaceScreen({ data }: { data: MarketShop[] | Promise<MarketShop[]> }) {
+  const { value, error, retry } = useResolved(data);
   const [category, setCategory] = useState("");
+  if (!value) {
+    return (
+      <div className={PAGE_GUTTER} aria-busy={!error}>
+        <MarketplaceChips category={category} onCategory={setCategory} />
+        {error ? (
+          <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+            לא ניתן לטעון את הספקים
+            <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+              נסו שוב
+            </Button>
+          </p>
+        ) : (
+          <MarketplaceSkeletonRegion />
+        )}
+      </div>
+    );
+  }
+  return <MarketplaceBody shops={value} category={category} setCategory={setCategory} />;
+}
+
+function MarketplaceBody({ shops, category, setCategory }: { shops: MarketShop[]; category: string; setCategory: (id: string) => void }) {
+  const { value: search, setValue: setSearch } = useHeaderSearch();
 
   // Only what is actually on offer, the most widely supplied first.
   const categories = useMemo(() => {
@@ -59,17 +86,7 @@ export function MarketplaceScreen({ shops }: { shops: MarketShop[] }) {
 
   return (
     <div className={PAGE_GUTTER}>
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <TagToggle active={!category} onClick={() => setCategory("")}>
-          כל הספקים
-        </TagToggle>
-        {categories.map((c) => (
-          <TagToggle key={c.id} active={category === c.id} onClick={() => setCategory(category === c.id ? "" : c.id)}>
-            {c.label}
-          </TagToggle>
-        ))}
-        <span className="nums ms-auto text-sm text-muted">{visible.length} ספקים</span>
-      </div>
+      <MarketplaceChips category={category} onCategory={setCategory} categories={categories} shown={visible.length} />
 
       {visible.length === 0 ? (
         <NoResults
@@ -81,7 +98,7 @@ export function MarketplaceScreen({ shops }: { shops: MarketShop[] }) {
           }}
         />
       ) : (
-        <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
+        <div className="grid gap-5" style={SHOP_GRID}>
           {visible.map(({ shop, matches }) => (
             <ShopCard key={shop.supplier.orgId} shop={shop} matches={matches} href={hrefOf(shop, matches !== undefined)} />
           ))}

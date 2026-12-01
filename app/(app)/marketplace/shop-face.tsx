@@ -12,10 +12,13 @@ import { FadeImg } from "@/components/fade-img";
 export function ShopCover({ products, className = "" }: { products: Product[]; className?: string }) {
   const [first, ...rest] = products;
   if (!first) return <div className={`bg-inset ${className}`} aria-hidden="true" />;
+  // Rows of minmax(0, 1fr) and `overflow-hidden`, so the cover is the size its caller gives it (16:9
+  // on a card, h-36 in the shop's header) and the photos fill it, cropped. Without them each photo's
+  // own height grew the cover past its aspect ratio — every card a different, taller height.
   const layout =
-    products.length === 1 ? "grid-cols-1" : products.length === 2 ? "grid-cols-2" : "grid-cols-3 grid-rows-2";
+    products.length === 1 ? "grid-cols-1 grid-rows-1" : products.length === 2 ? "grid-cols-2 grid-rows-1" : "grid-cols-3 grid-rows-2";
   return (
-    <div className={`grid gap-0.5 bg-border ${layout} ${className}`} aria-hidden="true">
+    <div className={`grid gap-0.5 overflow-hidden bg-border ${layout} ${className}`} aria-hidden="true">
       <div className={`overflow-hidden ${products.length >= 3 ? "col-span-2 row-span-2" : ""}`}>
         <ProductImage product={first} />
       </div>
