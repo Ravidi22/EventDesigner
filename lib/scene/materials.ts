@@ -109,16 +109,8 @@ export function materialRefOf(material: Material, colour?: string): MaterialRef 
       return glossMaterial(c);
     case "velvet":
       return clothMaterial(c);
-    // The item editor round (DECIDE 5). Linen is cloth, with cloth's sheen; leather and paper are
-    // matte surfaces in their colour (a leather's polish is the finish's shine, not the material's).
-    case "linen":
-      return clothMaterial(c);
-    case "leather":
-    case "paper":
-      return { colour: c, kind: "matte" };
     case "rattan":
-      // Woven (the supplier gaps round 5): a basket weave in its own colour, not a flat cloth.
-      return { colour: c, kind: "fabric", pattern: { kind: "basket" } };
+      return { colour: c, kind: "fabric" };
   }
 }
 

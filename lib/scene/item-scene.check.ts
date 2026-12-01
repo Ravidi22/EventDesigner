@@ -4,7 +4,7 @@ import { emptyDocument } from "@/lib/design-document/types";
 import { resolve, withResolved } from "@/lib/studio/catalog-resolver";
 import { ceilingUndersideMm } from "./overhead";
 import { type BodyNode, type Viewpoint } from "./types";
-import { CLOSE_UP, closeUp, isGlassy, compositionScene, compositionSceneKey, ITEM_ID, ITEM_ROOM_MARGIN_MM, itemBaseZ, itemScene } from "./item-scene";
+import { CLOSE_UP, closeUp, compositionScene, compositionSceneKey, ITEM_ID, ITEM_ROOM_MARGIN_MM, itemBaseZ, itemScene } from "./item-scene";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -167,8 +167,4 @@ assert(walked.some((n) => n.parts.some((q) => q.shape === "box" && q.w === 8000 
 const bare = itemScene(row({ ...walk, id: "aisle-bare", categoryFields: {} })).scene.nodes.filter((n): n is BodyNode => n.kind === "body");
 assert(bare.some((n) => idOf(n) === ITEM_ID) && !bare.some((n) => idOf(n).startsWith(`${ITEM_ID}~`)), "an aisle with no piece chosen is its runner alone");
 
-// A gold-framed crystal chandelier opens on the dark studio, where its crystal shows; a gold
-// frame alone does not (the supplier audit of 2026-11-25).
-const gilded = { id: "g", name: "g", category: "chandeliers", appearance: { material: "metal", chandelier: { crystals: "drops" } } } as unknown as Product;
-assert(isGlassy(gilded) && !isGlassy({ ...gilded, appearance: { material: "metal" } } as unknown as Product) && !isGlassy({ ...gilded, appearance: { material: "metal", chandelier: { crystals: "none" } } } as unknown as Product), "crystal in a metal frame is glassy; the frame alone is not");
 console.log("item scene self-check passed");

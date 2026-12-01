@@ -104,20 +104,6 @@ const RIGS: Record<Mood, Rig> = {
     dome: { zenith: "#040819", mid: "#0c1636", horizon: "#232c55", haze: 0.45, discRad: 0.02, glow: 0.35, moon: true, clouds: 0.18, cloudLit: "#3a4670", cloudShade: "#10162e", stars: 1 },
     fog: "#151b3d",
   },
-  // The catalog pane's photo studio (the supplier gaps round 2): glass is photographed on black, so a
-  // charcoal sweep with a strong key light and a bright environment for the reflections — clear
-  // glass and crystal read by their edges and highlights, as in the suppliers' pictures.
-  studio: {
-    sky: "#3a3a40",
-    ground: "#141416",
-    hemisphere: 0.32,
-    environment: 1.25,
-    interior: { colour: "#ffffff", intensity: 0.35 },
-    exposure: 1.05,
-    sun: { colour: "#ffffff", intensity: 2.6, elevationDeg: 48 },
-    dome: { zenith: "#0e0e11", mid: "#1d1d22", horizon: "#2e2e34", haze: 0.2, discRad: 0.0001, glow: 0, moon: false, clouds: 0, cloudLit: "#2e2e34", cloudShade: "#1d1d22", stars: 0 },
-    fog: "#1d1d22",
-  },
 };
 
 const SKY_RADIUS_M = 400;

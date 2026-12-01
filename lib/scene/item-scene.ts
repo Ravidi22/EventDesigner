@@ -8,7 +8,6 @@
 // are catalog rows already.
 //
 // Pure. Run: npm run check:item-scene
-import { lampSpecOf, mountOf } from "@/lib/catalog/lamp";
 import type { Product } from "@/lib/catalog/types";
 import { emptyDocument, type DesignDocumentContent, type DesignTable, type Placement } from "@/lib/design-document/types";
 import { EMPTY_PLAN, type EventPlan } from "@/lib/events/plan";
@@ -28,48 +27,11 @@ export const ITEM_ID = "shape-editor-item";
 /** Daylight: a shape is judged by its form, not by its candles. */
 export const ITEM_SCENE_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "day" };
 
-/** The pane's photo studio (the supplier gaps round 2): the suppliers photograph glass on black, and a
- *  cream floor in daylight swallows clear glass — so the "studio" mood (a charcoal sweep, a strong key
- *  light) over a near-black floor. */
-export const ITEM_STUDIO_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "studio" };
-export const STUDIO_FLOOR = "#1b1b1e";
-
-/** The room with its ground laid in the studio's near-black — nothing else changes. */
-export function withStudioFloor(scene: Scene): Scene {
-  return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.tag.type === "ground" ? { ...n, material: { colour: STUDIO_FLOOR, kind: "matte" } } : n)) };
-}
-
-/** Is this row's look mostly clear glass, crystal or acrylic — what the studio backdrop is for? Its
- *  material, the first shape's, a shape's or a piece's — or EVERY shade's (a gold chair with one clear
- *  shade is not a glass piece). */
-export function isGlassy(product: Product | undefined): boolean {
-  const a = product?.appearance;
-  if (!a) return false;
-  const clear = (m: unknown) => m === "glass-clear" || m === "glass-frosted" || m === "glass-tinted" || m === "crystal" || m === "acrylic";
-  if (clear(a.material) || clear(a.baseMaterial)) return true;
-  const shades = product?.variants?.filter((v) => !v.archived) ?? [];
-  if (shades.length && shades.every((v) => clear(a.shadeMaterials?.[v.id]))) return true;
-  if (a.parts?.some((p) => clear(p.material))) return true;
-  const pieces = a.pieces as Record<string, { material?: unknown }> | undefined;
-  if (pieces && Object.values(pieces).some((l) => clear(l?.material))) return true;
-  // A chandelier hung with crystal in a metal frame (a gold empire, a gilded Bakara): its material is
-  // the frame's, its crystal is the spec's — and clear crystal vanishes against the daylight sky
-  // (the supplier audit of 2026-11-25).
-  const crystals = (a.chandelier as { crystals?: string } | undefined)?.crystals;
-  if (product?.category !== "chandeliers") return false;
-  // A cascade of rods, a crystal basket and a spiral ARE crystal by their style (CRYSTAL_STYLES
-  // leaves them out of the choice).
-  if (a.symbolStyle === "prisms" || a.symbolStyle === "empire" || a.symbolStyle === "spiral") return crystals !== "none";
-  return !!crystals && crystals !== "none";
-}
-
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
  *  table); a ceiling row hangs at its row's hang height under open sky; anything else — a table
- *  item too, whose own shape is what is being judged — stands on the floor at the origin. Drawn in
- *  the shade `variantId` — absent = the one a drop would take (defaultVariantId), the pane's. */
-export function itemDocument(product: Product, variantId?: string): DesignDocumentContent {
+ *  item too, whose own shape is what is being judged — stands on the floor at the origin. */
+export function itemDocument(product: Product): DesignDocumentContent {
   const doc = emptyDocument();
-  const shade = variantId ?? defaultVariantId(product);
   if (product.category === "tables") {
     const d = product.dimensions;
     const seats = Number(product.categoryFields?.seats);
@@ -79,7 +41,7 @@ export function itemDocument(product: Product, variantId?: string): DesignDocume
       number: 1,
       position: { x: 0, y: 0 },
       rotation: 0,
-      variantId: shade,
+      variantId: defaultVariantId(product),
       ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm ?? 0, depthMm: d.depthMm ?? 0 }),
       ...(seats > 0 ? { seats } : {}),
     };
@@ -88,7 +50,7 @@ export function itemDocument(product: Product, variantId?: string): DesignDocume
   }
   const p: Placement = {
     id: ITEM_ID,
-    variantId: shade,
+    variantId: defaultVariantId(product),
     layer: product.layer === "ceiling" ? "ceiling" : "floor",
     quantity: 1,
     position: { x: 0, y: 0 },
@@ -137,21 +99,13 @@ export function closeUp(focus: Viewpoint, sizeMm: number): Viewpoint {
  *  75 cm whatever the editor drew (SH-1, QA 2026-11-20). */
 export const DRAFT_ITEM_ID = "shape-editor-draft";
 
-/** `scene` with every body whose recipe named its parts marked `keepPieces`: the viewer then builds
- *  each part as a mesh of its own (so a click can say which one) — in THIS scene only; a room built by
- *  buildScene keeps merging by material, which is what keeps it fast. */
-function keepingPieces(scene: Scene): Scene {
-  return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.parts.some((p) => p.piece !== undefined) ? { ...n, keepPieces: true } : n)) };
-}
-
-/** The room and the place to look at it from, for `product` as it stands — in the shade `variantId`
- *  (absent = the pane's own, itemDocument). */
-export function itemScene(draft: Product, variantId?: string): { scene: Scene; focus: Viewpoint | null } {
+/** The room and the place to look at it from, for `product` as it stands. */
+export function itemScene(draft: Product): { scene: Scene; focus: Viewpoint | null } {
   const product = draft.id ? draft : { ...draft, id: DRAFT_ITEM_ID };
-  const doc = itemDocument(product, variantId);
+  const doc = itemDocument(product);
   const plan = itemPlan(product);
   return withResolved([product], () => {
-    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
+    const scene = buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null });
     const focus = focusViewpoint({
       doc,
       structure: plan.structure,
@@ -171,10 +125,6 @@ export function itemScene(draft: Product, variantId?: string): { scene: Scene; f
  *  under open sky (itemPlan has no roof). The shape editor's side views (lib/element/elevation.ts)
  *  put their z 0 there, so the boxes stand on the picture. */
 export function itemBaseZ(product: Product): number {
-  // A wall lamp's foot is its mount height (lib/catalog/lamp.ts) — the side views' room under the
-  // drawing puts it there too.
-  const mount = mountOf(lampSpecOf(product.appearance));
-  if (mount) return mount;
   if (product.layer !== "ceiling") return 0;
   return hangHeightOf({}, product) ?? ceilingUndersideMm(null, product.dimensions.heightMm ?? 0);
 }
@@ -216,7 +166,7 @@ export function compositionScene(doc: DesignDocumentContent): { scene: Scene; fo
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const plan: EventPlan = { ...EMPTY_PLAN, bounds: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh, widthMm: 2 * hw, heightMm: 2 * hh } };
-  const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
+  const scene = buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null });
   const selection: FocusRef[] = [
     ...doc.tables.map((t): FocusRef => ({ kind: "table", id: t.id })),
     ...doc.placements.filter((p) => !p.tableId && p.layer !== "table").map((p): FocusRef => ({ kind: "placement", id: p.id })),

@@ -1,50 +1,13 @@
 // What every kind's builder is handed, and the one body every kind falls back to. Its own module
 // so ./items.ts (the dispatch and the table kinds), ./floor-kinds.ts and ./overhead.ts can all
 // import it without importing each other.
-//
-// READING A FINISH — the five read modes (lib/catalog/finish.ts; the item editor round, rulings
-// R12–R18) and when a recipe uses each:
-//
-//   mode           what it reads                                  a recipe uses it
-//   ────────────── ────────────────────────────────────────────── ───────────────────────────────────
-//   resolveFinish  one part off the ROW: its level, its parent's … never itself: finishesFor resolves
-//                  up to the root; shade before row, new fields    every part with it once per item
-//                  over old; a pattern whole                       (./tables.ts → ctx.finishes)
-//   resolveIn      one part off a RECORD (ctx.finishes, or one     BY DEFAULT, for every part it
-//                  written by hand) by the same walk               builds: `part(key)` in chairLookOf,
-//                                                                  candlestickLookOf, lampLookOf,
-//                                                                  vesselLookOf, chandelierLookOf
-//   ownFinish      ONE level of the row, no walk (the shade's and  never itself: partFinishesOf (below)
-//                  the row's, new over old)                        builds PartFinishes.own with it
-//   saidBelowRoot  the own levels walked up the tree with the      for a recipe's documented EXCEPTION,
-//                  ROOT left out                                   where the tree would answer
-//                                                                  otherwise — `mine(key)` beside
-//                                                                  `part(key)`: the row's material is a
-//                                                                  lamp's shade OR its base; a cushion
-//                                                                  is velvet unless it says; a
-//                                                                  chandelier's root is its frame,
-//                                                                  never its globes
-//   statedFinish   one part's NEW fields alone (the shade's, the   only where the old fields must stay
-//                  row's), no walk, no legacy                      out (R17): an old glass rimBand keeps
-//                                                                  its colour against an old lamp trim
-//                                                                  (./items.ts withGlass `band`)
-//
-// So: `part()` unless the recipe names an exception, which reads `mine()`; statedFinish only for a
-// reading the legacy fields must not reach. A recipe takes both records together, as PartFinishes
-// (ctxFinishes, or its kind's <kind>FinishesOf) — never the resolved one alone.
 import { materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { drawnPattern, finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
-import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import type { SymbolKind } from "@/lib/catalog/symbols";
-import type { ChairDesign } from "@/lib/catalog/chair";
-import type { GlassSpec } from "@/lib/catalog/glass";
-import type { LampSpec } from "@/lib/catalog/lamp";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
 import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
-import type { MapAppearance, Product, RevolvePoint } from "@/lib/catalog/types";
+import type { Product, RevolvePoint } from "@/lib/catalog/types";
 import type { ChandelierDraw } from "@/lib/catalog/chandelier";
 import type { ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
@@ -81,18 +44,6 @@ export interface ItemContext {
   candles?: CandleSpec;
   /** A fire trough's stones, body and guard (lib/catalog/fire.ts). Absent = its defaults. */
   fire?: FireSpec;
-  /** Every part's FINISH — colour, material, shine, pattern, relief — resolved up the part tree, the
-   *  shade's over the row's (lib/catalog/finish.ts finishesFor; the old `pieces` are read there as
-   *  finishes). Read through `ctxFinishes` (below, with what each part says itself) by every converted
-   *  picture — the chairs, the lamps, the chandeliers and the candlesticks, the vessels — and by a
-   *  turned glass's relief (./items.ts withGlass). Absent = nothing set anywhere. */
-  finishes?: Record<PartKey, Finish>;
-  /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack, bare bulb (lib/catalog/lamp.ts). */
-  lamp?: LampSpec;
-  /** A turned glass piece's relief, lip, band and lustre (lib/catalog/glass.ts). Absent = smooth. */
-  glass?: GlassSpec;
-  /** A chair's cushion (lib/catalog/chair.ts). Absent = the chair its style always drew. */
-  chair?: ChairDesign;
   /** symbolCount: arms, bulbs, candles. */
   count: number;
   chairStyle?: ChairStyle;
@@ -135,91 +86,6 @@ export interface ItemContext {
    *  and the height): what the kind's recipe reads as its own outline (lib/catalog/body-profiles.ts).
    *  Absent = none, and the recipe builds what it always did. */
   profile?: RevolvePoint[];
-}
-
-/**
- * What a converted picture's look is made from — BOTH records, so neither can be left out:
- *  - `resolved`: every part up its kind's tree to the root, the shade's over the row's
- *    (lib/catalog/finish.ts finishesFor — `ctx.finishes`);
- *  - `own`: what each PART says itself (ownFinish — its own level, never its parent's; the root is
- *    not in it), which every recipe's own exceptions need: the resolved record alone cannot tell a
- *    lamp's shade that inherits the row's ceramic from one that names it, nor a cushion's velvet from
- *    the row's metal.
- * `kind` brands the pair, so a lamp's cannot be handed to a chair. Built only by partFinishesOf.
- */
-export interface PartFinishes<K extends SymbolKind = SymbolKind> {
-  readonly kind: K;
-  resolved: Record<PartKey, Finish>;
-  own: Record<PartKey, Finish>;
-}
-
-/** A row's finishes for a picture of `kind` in one shade (`variantId`, else the row's own) and draw
- *  style — every part and slot the registry lists for it (lib/catalog/part-registry.ts), and the tier
- *  keys (a chandelier's tier, its stones) stored on the row or in that shade: the list finishesFor
- *  resolves (lib/catalog/finish.ts partKeysOf), the root left out of `own`. `resolved` may be handed
- *  in already resolved (`ctx.finishes`, lib/scene/tables.ts) so it is not resolved twice; a row with
- *  no appearance says nothing of its own. */
-export function partFinishesOf<K extends SymbolKind>(appearance: MapAppearance | undefined, kind: K, variantId?: string, resolved?: Record<PartKey, Finish>, style?: string): PartFinishes<K> {
-  const own: Record<PartKey, Finish> = {};
-  for (const key of partKeysOf(appearance, kind, variantId, style)) {
-    if (key === ROOT) continue;
-    const f = ownFinish(appearance, kind, key, variantId);
-    if (Object.keys(f).length) own[key] = f;
-  }
-  return { kind, resolved: resolved ?? finishesFor(appearance, kind, variantId, style), own };
-}
-
-/** An item's finishes as its context carries them: `ctx.finishes`, and the own levels read off the
- *  same row in the same shade (a context with no row says nothing of its own). */
-export const ctxFinishes = <K extends SymbolKind>(ctx: ItemContext, kind: K): PartFinishes<K> =>
-  partFinishesOf(ctx.product?.appearance, kind, ctx.resolved?.variant?.id ?? ctx.product?.id, ctx.finishes ?? {}, ctx.drawStyle);
-
-/** `f` as a picture of `kind`'s finishes — undefined when it is another kind's, or absent (the recipe
- *  then reads its own): the dispatch hands the finishes it read once on to the recipe it calls. */
-export const finishesAs = <K extends SymbolKind>(f: PartFinishes | undefined, kind: K): PartFinishes<K> | undefined => (f?.kind === kind ? (f as PartFinishes<K>) : undefined);
-
-/** What part `key` — and its parents BELOW the root — say themselves: the own levels walked up the
- *  tree with the root left out, by the model's one walk (lib/catalog/finish.ts resolveIn). Read where
- *  a recipe's own rule stands in for the root's: the row's material is a lamp's shade OR its base,
- *  never both; a chandelier's root is its frame, never its globes. */
-export function saidBelowRoot(finishes: PartFinishes, key: PartKey, style?: string): Finish {
-  const own: Record<PartKey, Finish> = { ...finishes.own };
-  delete own[ROOT];
-  return resolveIn(own, finishes.kind, key, style);
-}
-
-/** Whether a finish says anything a surface is drawn in — its colour, material, shine or pattern. */
-export const saysSurface = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
-
-/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). A
- *  PLAIN pattern takes any pattern `ref` carries away: the part is drawn in no pattern at all. */
-export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
-  if (!f.pattern && !f.shine) return ref;
-  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}) };
-  const pattern = drawnPattern(f.pattern);
-  if (pattern) out.pattern = pattern;
-  else if (f.pattern) delete out.pattern;
-  return out;
-}
-
-/**
- * A part whose recipe builds it in ONE surface of its own (a crystal bead, white wax, a guard's
- * glass, a ring of the frame) in what its finish (`f` — what the part says itself) says: nothing →
- * `ref` itself, the same object; a material → that material in the finish's colour (else the
- * material's own tone); a colour alone → `ref` in that colour, as it was otherwise (cut crystal stays
- * cut crystal, wax stays matte, a hurricane as see-through as it was); its pattern and shine on top.
- */
-export function surfaceIn(ref: MaterialRef, f: Finish): MaterialRef {
-  if (!saysSurface(f)) return ref;
-  const base = f.material ? materialRefOf(f.material, f.colour) : f.colour ? { ...ref, colour: f.colour } : ref;
-  return dressedIn(base, f);
-}
-
-/** A small shade over a candle — a candlestick's shades, a chandelier's arm shades (a cone) — in what
- *  it says itself (`f`): a material builds it in that stuff, seen from both sides; with none it is a
- *  lit cloth in its colour, else cream (a pattern waits for a lit texture, as a drum's does). */
-export function candleShadeIn(f: Finish): MaterialRef {
-  return f.material ? dressedIn({ ...materialRefOf(f.material, f.colour), twoSided: true }, f) : { colour: f.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
 }
 
 /** The ADR-5 fallback: the item's PARTS, each stood up at its own z and height in its own surface

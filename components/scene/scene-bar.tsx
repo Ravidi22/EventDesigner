@@ -36,7 +36,7 @@ export interface SceneBarProps {
   trailing?: ReactNode;
 }
 
-const MOOD_ICON = { day: Sun, evening: Sunset, night: Moon, studio: Moon } as const;
+const MOOD_ICON = { day: Sun, evening: Sunset, night: Moon } as const;
 
 const chipClass = (active: boolean) =>
   "inline-flex shrink-0 items-center whitespace-nowrap rounded-pill px-3.5 py-1.5 text-caption transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent " +

@@ -97,10 +97,8 @@ export const FITTING_COLOUR: Record<PendantFitting, string> = { black: "#232326"
 /** A glass's shape, bottom to top as fractions of its radius and its height (it stands in a box as
  *  tall as it is wide). A closed glass starts on the axis; a shade open underneath (a bell, a dome, a
  *  cone) starts at its rim. Each ends at the neck its cap covers. */
-/** …and the two BULB shapes (the supplier gaps round 3): an Edison teardrop and a tube — the glass IS
- *  the bulb when the spec says `bare` (a globe bulb is the "globe"). */
-export type PendantGlassForm = "globe" | "egg" | "drop" | "bell" | "dome" | "cylinder" | "cone" | "edison" | "tube";
-export const PENDANT_GLASS_FORMS: PendantGlassForm[] = ["globe", "egg", "drop", "bell", "dome", "cylinder", "cone", "edison", "tube"];
+export type PendantGlassForm = "globe" | "egg" | "drop" | "bell" | "dome" | "cylinder" | "cone";
+export const PENDANT_GLASS_FORMS: PendantGlassForm[] = ["globe", "egg", "drop", "bell", "dome", "cylinder", "cone"];
 export const PENDANT_GLASS_LABEL: Record<PendantGlassForm, string> = {
   globe: "כדור",
   egg: "ביצה",
@@ -109,8 +107,6 @@ export const PENDANT_GLASS_LABEL: Record<PendantGlassForm, string> = {
   dome: "כיפה",
   cylinder: "גליל",
   cone: "חרוט",
-  edison: "נורת אדיסון",
-  tube: "נורת צינור",
 };
 export const PENDANT_GLASS: Record<PendantGlassForm, RevolvePoint[]> = {
   globe: [
@@ -167,56 +163,7 @@ export const PENDANT_GLASS: Record<PendantGlassForm, RevolvePoint[]> = {
     { r: 0.62, z: 0.45 },
     { r: 0.18, z: 1 },
   ],
-  // An ST64 teardrop hung neck up: widest a third of the way up, closing to the neck under the cap.
-  edison: [
-    { r: 0.05, z: 0 },
-    { r: 0.7, z: 0.1 },
-    { r: 1, z: 0.35 },
-    { r: 0.85, z: 0.6 },
-    { r: 0.42, z: 0.85 },
-    { r: 0.36, z: 1 },
-  ],
-  // A long tube bulb: a rounded tip, straight sides, the neck.
-  tube: [
-    { r: 0.05, z: 0 },
-    { r: 0.8, z: 0.04 },
-    { r: 1, z: 0.1 },
-    { r: 1, z: 0.9 },
-    { r: 0.7, z: 1 },
-  ],
 };
-
-/** A LINEAR piece hung with STRANDS (the supplier audit of 2026-11-25 — a box of amber bead curtains,
- *  a frame of chrome chains, crystal prisms round a rectangle): one strand every 25–60 mm round its
- *  rectangle's edge, from the −x −y corner, in mm about its middle — the plan's dots and the room's
- *  strands are these points. */
-export function rectStrands(widthMm: number, depthMm: number): { x: number; y: number }[] {
-  const hw = Math.max(40, widthMm / 2);
-  const hd = Math.max(40, depthMm / 2);
-  const perimeter = 4 * (hw + hd);
-  const pitch = Math.min(60, Math.max(25, perimeter / 90));
-  const n = Math.max(8, Math.round(perimeter / pitch));
-  const sides = [2 * hw, 2 * hd, 2 * hw, 2 * hd];
-  const corners = [
-    { x: -hw, y: -hd },
-    { x: hw, y: -hd },
-    { x: hw, y: hd },
-    { x: -hw, y: hd },
-  ];
-  return Array.from({ length: n }, (_, i) => {
-    let left = (i / n) * perimeter;
-    for (let k = 0; k < 4; k++) {
-      if (left <= sides[k]) {
-        const a = corners[k];
-        const c = corners[(k + 1) % 4];
-        const t = left / sides[k];
-        return { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t };
-      }
-      left -= sides[k];
-    }
-    return corners[0];
-  });
-}
 
 /** A group of globes all one size, as fractions of the piece's radius: one in the middle; up to six
  *  round a ring, touching their neighbours and the plan's circle; more round a ring with one in the
@@ -237,8 +184,7 @@ export function equalGlobes(count: number): { x: number; y: number; r: number }[
 /** How far above the piece's underside globe `i` of a group hangs, as a share of the height its
  *  glass leaves free (0 = the lowest, at the underside) — the drops differ, as the photographs' do;
  *  a single globe IS the underside. */
-export const globeRise = (i: number, count: number, cloud = false): number =>
-  count <= 1 ? 0 : cloud ? ((i * 0.6180339887) % 1) * 0.9 + (i % 3 === 0 ? 0.1 : 0) : ((i * 7) % 5) / 4;
+export const globeRise = (i: number, count: number): number => (count <= 1 ? 0 : ((i * 7) % 5) / 4);
 
 /** The silhouettes a chandelier is commonly made in, bottom to top as fractions of the radius and
  *  the height (RevolvePoint): offered as tiles in the chandelier's own panel. Each reaches r = 1 —
@@ -366,14 +312,6 @@ export interface ResolvedChandelier {
   fitting: PendantFitting;
   glassMix: boolean;
   equal: boolean;
-  /** The glass IS a bare bulb: no bulb inside it, a tall filament, the glass bulb-clear or tinted. */
-  bare: boolean;
-  /** The drops: even steps (as always), or a CLOUD — every globe at its own drop over the whole range. */
-  cloud: boolean;
-  /** …or LEVEL: every globe at one drop, the lowest (drops hung from a ring). */
-  level: boolean;
-  /** A small shade on every candle (arms / crystal): a cone, or a frosted tube; false = bare candles. */
-  armShades: false | true | "tube";
 }
 
 const ownTiers = (st: ChandelierStyle): number => (st === "crystal" ? 2 : st === "drums" ? 3 : st === "prisms" ? 5 : st === "rings" ? 5 : 1);
@@ -389,19 +327,7 @@ export function chandelierOf(style: string | undefined, spec: ChandelierDraw | u
       ? "strands"
       : "none";
   const strands = Math.max(0, Math.round(spec?.strands ?? 0) || 0);
-  const out: ResolvedChandelier = {
-    style: st,
-    tiers,
-    crystals,
-    strands,
-    fitting: spec?.fitting ?? "black",
-    glassMix: !!spec?.glassMix,
-    equal: !!spec?.equal,
-    bare: !!spec?.bare,
-    cloud: spec?.drops === "cloud",
-    level: spec?.drops === "level",
-    armShades: spec?.armShades === "tube" ? "tube" : spec?.armShades === true,
-  };
+  const out: ResolvedChandelier = { style: st, tiers, crystals, strands, fitting: spec?.fitting ?? "black", glassMix: !!spec?.glassMix, equal: !!spec?.equal };
   if (spec?.profile && spec.profile.length >= 2 && PROFILED_STYLES.includes(st)) out.profile = cleanRevolve(spec.profile);
   return out;
 }
@@ -418,9 +344,6 @@ export function chandelierPatch(style: string | undefined, spec: ChandelierSpec 
   if (next.fitting && next.fitting !== "black") out.fitting = next.fitting;
   if (next.glassMix) out.glassMix = true;
   if (next.equal) out.equal = true;
-  if (next.bare) out.bare = true;
-  if (next.drops === "cloud" || next.drops === "level") out.drops = next.drops;
-  if (next.armShades === true || next.armShades === "tube") out.armShades = next.armShades;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -588,10 +511,6 @@ export interface CrystalBead {
   /** The beads of one strand, swag or garland share it, in hanging order: the room links them into
    *  one chain (a strand of octagons touching is a line of crystal, not a row of dots). */
   strand?: number;
-  /** The tier (its index in `chandelierTiers`) the bead hangs from — what the room tags it as, that
-   *  tier's stones (lib/catalog/part-registry.ts). Absent = the piece's own crystal (a spiral's, a
-   *  basket's drop cluster and finial). */
-  tier?: number;
 }
 
 export const BEAD = 0.028;
@@ -614,14 +533,14 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
   if (c.crystals === "none") return out;
   let sid = 0;
   if (c.style === "prisms") {
-    tiers.forEach((t, tier) => {
+    for (const t of tiers) {
       const m = c.strands || t.count * 6;
       const step = 360 / m;
       for (let i = 0; i < m; i++) {
         const p = polar(t.r, t.angles[0] + step / 2 + i * step);
-        out.push({ x: p.x, y: p.y, z: t.z, r: BEAD * 0.8, h: t.h ?? 0.1, tier });
+        out.push({ x: p.x, y: p.y, z: t.z, r: BEAD * 0.8, h: t.h ?? 0.1 });
       }
-    });
+    }
     return out;
   }
   if (c.style === "spiral") {
@@ -651,7 +570,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
       for (let z = t0.z - 0.03; z >= EMPIRE.bottomZ - 1e-9; z -= BEAD_STEP) {
         const t = (t0.z - z) / bagH;
         const p = polar(EMPIRE.bottomR + (t0.r - EMPIRE.bottomR) * (1 - Math.pow(t, 2.2)), a);
-        out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: 0 });
+        out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
       }
     }
     // Every ring's fringe; every ring over the lowest hangs a curtain down to just over the ring
@@ -667,11 +586,11 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
           for (let z = t.z - 0.03; z >= below - 1e-9; z -= BEAD_STEP) {
             const s = (t.z - z) / Math.max(1e-6, t.z - below);
             const p = polar(t.r * (1 + 0.07 * Math.sin(Math.PI * s)), a);
-            out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: k });
+            out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
           }
         }
         const f = polar(t.r * 1.03, a + sk / 2);
-        out.push({ x: f.x, y: f.y, z: t.z - 0.04, r: BEAD, tier: k }, { x: f.x, y: f.y, z: t.z - 0.085, r: BEAD * 1.4, tier: k });
+        out.push({ x: f.x, y: f.y, z: t.z - 0.04, r: BEAD }, { x: f.x, y: f.y, z: t.z - 0.085, r: BEAD * 1.4 });
       }
     });
     // The tent: every other strand from the top ring up to the crown.
@@ -685,7 +604,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
       for (let z = top.z + 0.03; z <= EMPIRE.crownZ - 0.02 + 1e-9; z += BEAD_STEP) {
         const t = (z - top.z) / tentH;
         const p = polar(top.r - (top.r - crownR) * t, a);
-        out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: tiers.length - 1 });
+        out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
       }
     }
     // The drop cluster under the small ring.
@@ -701,7 +620,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
     if (c.crystals === "drops") {
       for (const a of t.angles) {
         const p = polar(t.r, a);
-        out.push({ x: p.x, y: p.y, z: t.z - 0.07, r: BEAD, tier: k }, { x: p.x, y: p.y, z: t.z - 0.13, r: BEAD * 1.5, tier: k });
+        out.push({ x: p.x, y: p.y, z: t.z - 0.07, r: BEAD }, { x: p.x, y: p.y, z: t.z - 0.13, r: BEAD * 1.5 });
       }
     } else if (c.crystals === "strands") {
       const m = c.strands || t.count * 2;
@@ -714,7 +633,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
         for (let j = 0; j < MAX_BEADS; j++) {
           const z = t.z - 0.03 - j * BEAD_STEP;
           if (z < floor) break;
-          out.push({ x: p.x, y: p.y, z, r: BEAD, strand, tier: k });
+          out.push({ x: p.x, y: p.y, z, r: BEAD, strand });
         }
       }
     } else {
@@ -726,7 +645,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
         const strand = sid++;
         for (let j = 1; j <= 7; j++) {
           const s = j / 8;
-          out.push({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: t.z - 0.1 * Math.sin(Math.PI * s), r: BEAD, strand, tier: k });
+          out.push({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: t.z - 0.1 * Math.sin(Math.PI * s), r: BEAD, strand });
         }
       }
     }

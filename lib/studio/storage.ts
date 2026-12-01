@@ -127,35 +127,6 @@ export function saveEndPanelOpen(screen: string, open: boolean): void {
   }
 }
 
-// --- the catalog's 3D pane backdrop (app/(app)/catalog/scene-pane.tsx) -------------------------------
-//
-// The room or the dark studio backdrop behind an item in the shape editor's 3D pane — per device, a
-// viewer's convenience like the end panel (the supplier gaps round 2: glass is photographed on black).
-
-export type ScenePaneBackdrop = "room" | "studio";
-const SCENE_PANE_BACKDROP_KEY = storageKey("scenePane.backdrop");
-
-/** This device's choice, or null when it made none (or storage is unavailable) — the pane's default
- *  stands: dark for glass, the room otherwise. */
-export function loadScenePaneBackdrop(): ScenePaneBackdrop | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const v = window.localStorage.getItem(SCENE_PANE_BACKDROP_KEY);
-    return v === "room" || v === "studio" ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveScenePaneBackdrop(backdrop: ScenePaneBackdrop): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(SCENE_PANE_BACKDROP_KEY, backdrop);
-  } catch {
-    // A private window or a blocked store: the choice lasts this session.
-  }
-}
-
 // There is no clearScratch(). Nothing called the old clearDoc() either. What this browser keeps is
 // per-device position (which event and venue it has open, a scratch drawing), and settings no longer
 // offers to wipe it: the old "נתונים" panel went when the whole business became a real export

@@ -22,7 +22,6 @@ import { revalidateCatalog } from "@/lib/db/revalidate";
 import { organizations, productVariants, products, studioSettings, suppliers } from "@/lib/db/schema";
 import { toProducts, toProductRow, toVariantRows } from "@/lib/catalog/db-mapping";
 import type { Product } from "@/lib/catalog/types";
-import { remapShadeKeys } from "@/lib/catalog/finish";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { SUPPLIER_CATEGORY_REFUSAL, isSupplierCategory } from "@/lib/catalog/built-in";
 import { knownFlowerOfProduct, type KnownFlower } from "@/lib/catalog/flowers";
@@ -219,16 +218,9 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
   );
 
   const { supplierId: _s, costPrice: _c, stockQty: _q, ...copyable } = sourceProduct;
-  const id = crypto.randomUUID();
-  // Every shade-keyed map of the appearance follows the copy's new shade ids (DECIDE 29) — they used
-  // to keep naming the supplier's, so a copied chair's black cushion was lost. A variantless row's
-  // "shade" is the product's own id.
-  const shadeIds: Record<string, string> = { [source.id]: id };
-  sourceProduct.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
   const copy: Product = {
     ...copyable,
-    id,
-    appearance: copyable.appearance && remapShadeKeys(copyable.appearance, shadeIds),
+    id: crypto.randomUUID(),
     imageUrl: image ?? undefined,
     // Their price is our cost. The client price is the designer's to type — a product with none
     // shows the catalog's own "חסר מחיר" state until they do.

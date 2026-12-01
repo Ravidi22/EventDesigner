@@ -27,7 +27,6 @@ import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { seatCount } from "@/lib/design-document/seat-count";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product } from "@/lib/catalog/types";
-import { remapShadeKeys } from "@/lib/catalog/finish";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
@@ -415,13 +414,8 @@ export function StudioScreen({
   /** A copy of a row, opened as a NEW one: fresh ids for it and every shade (see the catalog
    *  screen's duplicateProduct — a copy must never alias the original's variants). */
   const duplicateProduct = useCallback((p: Product) => {
-    // Every shade-keyed map of its appearance follows the new shade ids (DECIDE 29). The copy has no
-    // id until it is saved, so only the shades are mapped.
-    const variants = p.variants.map((v) => ({ ...v, id: uid() }));
-    const shadeIds: Record<string, string> = {};
-    p.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
     setDrawer({
-      product: { ...p, id: "", name: `${p.name} (עותק)`, variants, appearance: p.appearance && remapShadeKeys(p.appearance, shadeIds) },
+      product: { ...p, id: "", name: `${p.name} (עותק)`, variants: p.variants.map((v) => ({ ...v, id: uid() })) },
       mode: p.composition ? "composite" : "new",
     });
   }, []);

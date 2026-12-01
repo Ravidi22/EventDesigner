@@ -100,7 +100,7 @@ import { RevolveFields, type RevolveTiles } from "./revolve-editor";
 import { REVOLVE_FORMS, REVOLVE_LABEL, REVOLVE_PRESETS, revolveFormOf } from "@/lib/element/revolve";
 import { BODY_UNREAD, BODY_WORD, LAMP_PROFILES, LAMP_SHADE_KEYS, LAMP_SHADE_LABEL, TREE_CROWNS, TREE_CROWN_KEYS, TREE_CROWN_LABEL } from "@/lib/catalog/body-profiles";
 import { ScenePane } from "./scene-pane";
-import { isGlassy, itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
+import { itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
 import { PLAN_ONLY_STYLES } from "@/lib/scene/items";
 import { Menu, type MenuItem } from "@/components/menu";
 import { StructureFeatures } from "@/components/venue-plan";
@@ -157,10 +157,6 @@ import { spiralOutline } from "@/lib/catalog/flower-cover";
 import { FlowerDrawing } from "@/components/flower-symbol";
 import { climbRise } from "@/lib/studio/climb-item";
 import { AlignMenu, alignItems, type AlignPanel } from "../studio/align-menu";
-import { PiecesFields, PiecesSummary, piecesFor } from "./pieces-fields";
-import { GlassFields, glassSummary, takesGlass } from "./glass-fields";
-import { LampFields, lampSummary } from "./lamp-fields";
-import { ChairFields, chairSummary } from "./chair-fields";
 
 type Curves = (EdgeCurve | null)[];
 const padCurves = (c: Curves | undefined, len: number): Curves => Array.from({ length: len }, (_, i) => c?.[i] ?? null);
@@ -1175,9 +1171,6 @@ function PictureFields({
               )}
               <Segmented label="טיפות קריסטל" value={spec?.drops ?? (drawStyleOf(preview) === "tiered" ? "some" : "none")} options={(["none", "some", "full"] as const).map((dv) => [dv, CANDLE_DROPS_LABEL[dv]] as const)} onChange={(dv) => set({ drops: dv })} />
               <Segmented label="צורת הזרוע" value={spec?.armShape ?? "straight"} options={(["straight", "s"] as const).map((a) => [a, ARM_SHAPE_LABEL[a]] as const)} onChange={(a) => set({ armShape: a })} />
-              <SwitchRow checked={!!spec?.holderOnly} onChange={(on) => set({ holderOnly: on || null })} label="הגובה הוא של הפמוט, בלי הנר" hint="הפמוט נבנה בכל הגובה שהוזן, והנר עומד מעליו בגודל שלו." />
-              <SwitchRow checked={!!spec?.shades} onChange={(on) => set({ shades: on || null })} label="אהילונים על הנרות" hint="אהילון קטן מעל כל נר — בצבע ובחומר של חלק ״אהיל״, ואם אין: בד שמנת מואר." />
-              <SwitchRow checked={!!spec?.holderSet} onChange={(on) => set({ holderSet: on || null })} label="ערכת מחזיקים — נר על כל צורה מסובבת" hint="סט של כמה פמוטים בשורה אחת: על כל צורה עם גוף מסובב עומד נר משלו. כבוי — הצורות הנוספות נבנות לצד הפמוט, בלי נר." />
               <Note>הנרות נבנים בתלת־ממד בגודל האמיתי שלהם; על התוכנית הם מצוירים גדולים יותר כדי שייראו. מגן רוח מצויר על התוכנית כטבעת זכוכית סביב הנר.</Note>
             </div>
           );
@@ -1229,33 +1222,7 @@ function PictureFields({
                     hint={(preview.variants.filter((v) => !v.archived && v.swatch).length || 0) > 1 ? "הגלובוסים מתחלפים לפי הגוונים של הפריט, לפי הסדר." : "הוסיפו לפריט כמה גוונים (ענבר, עשן, שקוף, כרום) — וכל גלובוס יקבל את הבא."}
                   />
                   <SwitchRow checked={built.equal} onChange={(on) => set({ equal: on })} label="כל הגלובוסים באותו גודל" hint={built.equal ? "גלובוסים זהים סביב המרכז." : "בגדלים שונים, צפופים זה ליד זה."} />
-                  {/* The supplier gaps round 3: the glass IS the bulb (an Edison, a globe, a tube), and a
-                      cloud of drops — every globe on a cord of its own length. */}
-                  <SwitchRow checked={built.bare} onChange={(on) => set({ bare: on })} label="נורה חשופה" hint="הזכוכית היא הנורה עצמה — חוט להט גבוה בפנים, בלי נורה נוספת. בחרו צורה ״נורת אדיסון״ או ״נורת צינור״." />
-                  <Segmented<"steps" | "cloud" | "level">
-                    label="הגלובוסים תלויים"
-                    value={built.level ? "level" : built.cloud ? "cloud" : "steps"}
-                    options={[
-                      ["steps", "מדורג"],
-                      ["cloud", "ענן"],
-                      ["level", "בגובה אחד"],
-                    ]}
-                    onChange={(v) => set({ drops: v === "steps" ? undefined : v })}
-                  />
-                  <Note>{built.level ? "כל הגלובוסים תלויים מטבעת אחת, בגובה אחד." : built.cloud ? "הגלובוסים פזורים לכל עומק הפריט, כל אחד בגובה אחר." : "הגלובוסים יורדים במדרגות שוות."}</Note>
                 </>
-              )}
-              {crystalled && built.style !== "linear" && built.style !== "hoop" && (
-                <Segmented<"none" | "shade" | "tube">
-                  label="אהילונים על הקנים"
-                  value={built.armShades === "tube" ? "tube" : built.armShades ? "shade" : "none"}
-                  options={[
-                    ["none", "בלי"],
-                    ["shade", "אהילון"],
-                    ["tube", "צינור זכוכית"],
-                  ]}
-                  onChange={(v) => set({ armShades: v === "none" ? undefined : v === "tube" ? "tube" : true })}
-                />
               )}
               {tiered && (
                 <PanelRow label="קומות" htmlFor="chandelier-tiers">
@@ -1473,13 +1440,9 @@ function moreItems(onFlip: (axis: FlipAxis) => void, onRestack: (how: "front" | 
 /** The editor's side-panel groups (2026-11-09, the user's redesign): one folding section per subject,
  *  each reading back its value on its end. Which are open is kept across selections — a designer
  *  working down a row of posts keeps "חזרה" open from one to the next. */
-type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "pieces" | "glass" | "lamp" | "chair" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "material";
+type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "material";
 const GROUPS_OPEN: Record<GroupKey, boolean> = {
   front: true,
-  pieces: false,
-  glass: false,
-  lamp: false,
-  chair: false,
   material: false,
   picture: true,
   content: false,
@@ -3068,31 +3031,6 @@ export function AppearanceModal({
             : "המילוי צובע את הפריט על התוכנית. צבע לצורה אחת בלבד — בחרו אותה ב״צורות בפריט״."}
         </Note>
       </FoldRow>
-      {/* The picture's pieces in their own colour and material (lib/catalog/pieces.ts): a chair's
-          frame · seat · cushion, a lamp's base · shade… — the shade being looked at may have its own. */}
-      {previewSymbol && draft.appearance?.symbol !== false && piecesFor(previewSymbol).length > 0 && (
-        <FoldRow {...g("pieces")} icon={Layers} title="חלקים" summary={<PiecesSummary appearance={draft.appearance} shadeId={shownShade?.id} />}>
-          <PiecesFields kind={previewSymbol} appearance={draft.appearance} shade={shownShade ? { id: shownShade.id, name: shownShade.name } : undefined} onChange={setAppearance} />
-        </FoldRow>
-      )}
-      {/* A chair's cushion, seat height, seat, skirt, legs and pattern (lib/catalog/chair.ts). */}
-      {previewSymbol === "chair" && draft.appearance?.symbol !== false && (
-        <FoldRow {...g("chair")} icon={Armchair} title="כיסא" summary={chairSummary(draft.appearance)}>
-          <ChairFields appearance={draft.appearance} onChange={setAppearance} />
-        </FoldRow>
-      )}
-      {/* A lamp's construction (lib/catalog/lamp.ts): sides, fringe, trim, pleats, heads, wall, totem. */}
-      {(previewSymbol === "lamp" || (previewSymbol === "chandelier" && (drawStyleOf(preview) === "pendants" || drawStyleOf(preview) === "drums"))) && draft.appearance?.symbol !== false && (
-        <FoldRow {...g("lamp")} icon={Sparkles} title={previewSymbol === "lamp" ? "מנורה" : "האהיל"} summary={lampSummary(draft.appearance)}>
-          <LampFields appearance={draft.appearance} onChange={setAppearance} pendant={previewSymbol !== "lamp"} sidesOnly={previewSymbol === "chandelier" && drawStyleOf(preview) === "drums"} />
-        </FoldRow>
-      )}
-      {/* A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts). */}
-      {takesGlass(previewSymbol, shapes.some((s) => !!s.revolve)) && (
-        <FoldRow {...g("glass")} icon={Gem} title="זכוכית" summary={glassSummary(draft.appearance)}>
-          <GlassFields appearance={draft.appearance} onChange={setAppearance} />
-        </FoldRow>
-      )}
     </>
   );
   const panel = (
@@ -3733,7 +3671,6 @@ export function AppearanceModal({
                 onClose={() => setScene3d(false)}
                 emptyText="אין עדיין צורה להציג"
                 bottomPx={Math.max(64, 16 + barH + 8)}
-                glassy={isGlassy(scenePreview)}
               />
             )}
 

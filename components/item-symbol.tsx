@@ -32,7 +32,7 @@ import { pergolaFromStyle } from "@/lib/venues/pergola";
 import { pleatsAlongD } from "./curtain-cloth";
 import { CeilingDrapeSymbol, SailSymbol } from "./ceiling-cloth";
 import type { CurtainStyle } from "@/lib/catalog/symbols";
-import { CASCADE, EMPIRE, FITTING_COLOUR, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, rectStrands, ringGlobe, type ChandelierDraw, type CrystalBead } from "@/lib/catalog/chandelier";
+import { CASCADE, EMPIRE, FITTING_COLOUR, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, ringGlobe, type ChandelierDraw, type CrystalBead } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_COLOUR, chuppahLayout, chuppahOf, cloudFlowers, cloudPieces, type ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import { fireLayout, type FireSpec } from "@/lib/catalog/fire";
@@ -489,9 +489,6 @@ function candlestick(w: number, h: number, round: boolean, n: number, c: Colours
   switch (style ?? (long ? "row" : "ring")) {
     case "row":
       return candleRow(w, h, n, long, guarded, c, line);
-    // A fan, seen from above, is a line of candles (the supplier gaps round 6) — in one plane.
-    case "fan":
-      return candleRow(w, h, n, true, guarded, c, line);
     // Rods on a base: from above, a row of candles in their glasses along the base.
     case "rods":
       return candleRow(w, h, n, true, true, c, line);
@@ -1217,19 +1214,6 @@ function chair(w: number, h: number, style: ChairStyle, c: Colours, line: Line) 
     }
     case "stool":
       return pouf(w, h, c, line);
-    // The supplier gaps round 5's backs, seen from above: an open back on posts reads as the
-    // chiavari's thin rail and posts; a wishbone's or bentwood's curved back as the dining chair's.
-    case "ring":
-    case "loops":
-    case "napoleon":
-    case "lattice":
-    case "scroll":
-      return chair(w, h, "chiavari", c, line);
-    case "bentwood":
-    case "wishbone":
-    case "bolster":
-    case "pad":
-      return chair(w, h, "dining", c, line);
     case "bench": {
       // A long seat, no back: planks along its length.
       const n = Math.max(2, Math.round(h / 120));
@@ -1762,18 +1746,6 @@ function chandelier(w: number, h: number, n: number, c: Colours, line: Line, sty
       );
     }
     case "linear":
-      // STRANDS (the supplier audit of 2026-11-25): a rectangle hung all round with strands — its
-      // frame, a dot per strand where the room hangs it (rectStrands), its lamps inside.
-      if (built.crystals === "strands")
-        return (
-          <>
-            <rect x={-w / 2} y={-h / 2} width={w} height={h} fill="none" {...metal} />
-            {rectStrands(w, h).map((p, i) => (
-              <circle key={`s${i}`} cx={p.x} cy={p.y} r={Math.max(6, Math.min(w, h) * 0.02)} fill={c.print ? "none" : "#ffffff"} fillOpacity={0.75} {...line} stroke={stroke} strokeOpacity={0.8} />
-            ))}
-            {glow("c", 0, 0, Math.min(w, h) * 0.12)}
-          </>
-        );
       // A long bar with its lamps in a row under it, hung by a cable near each end.
       return along(w, h, (L, D) => {
         const m = Math.max(2, count);
@@ -1812,21 +1784,12 @@ function chandelier(w: number, h: number, n: number, c: Colours, line: Line, sty
     }
   }
   // Arms: the crystal ring at 0.48 R dashed, every tier's arms out to its lights, the crystal (drops
-  // under the arm ends by default) as dots, the hub — and, with shades on the candles
-  // (ChandelierSpec.armShades), a ring round every light where its little shade is seen from above.
+  // under the arm ends by default) as dots, the hub.
   return (
     <>
-      {built.crystals !== "none" && <circle r={R * 0.48} fill="none" {...line} strokeOpacity={c.print ? line.strokeOpacity : 0.8} strokeDasharray="4 3" />}
+      <circle r={R * 0.48} fill="none" {...line} strokeOpacity={c.print ? line.strokeOpacity : 0.8} strokeDasharray="4 3" />
       {tierArms}
       {dots.map((b, i) => bead(`c${i}`, b))}
-      {built.armShades &&
-        tiers.flatMap((t, k) =>
-          t.angles.map((a, i) => {
-            const p = polar(R * t.r, a);
-            const r = Math.min(R * 0.14, ((Math.PI * R * t.r) / t.count) * 0.42);
-            return <circle key={`s${k}-${i}`} cx={p.x} cy={p.y} r={r} fill={c.print ? "none" : "#ffffff"} fillOpacity={0.55} {...metal} strokeWidth={sw * 0.75} strokeOpacity={metal.strokeOpacity * 0.8} />;
-          }),
-        )}
       {tierGlows}
       <circle r={R * 0.13} fill="none" {...metal} strokeOpacity={pale ? metal.strokeOpacity : 1} />
     </>

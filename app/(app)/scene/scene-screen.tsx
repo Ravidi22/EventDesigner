@@ -48,7 +48,7 @@ import { ShareLink, linkStatus, useSceneLink } from "./share-panel";
 // The loading rule is /outputs' (outputs-screen.tsx): the scene is built only once BOTH the
 // workspace and the catalog have landed, because an empty document read before its data is exactly
 // the empty room this screen must never show as "the design".
-const MOOD_ICON = { day: Sun, evening: Sunset, night: Moon, studio: Moon } as const;
+const MOOD_ICON = { day: Sun, evening: Sunset, night: Moon } as const;
 const MOOD_OPTIONS = MOODS.map((m) => [m, MOOD_LABEL[m], MOOD_ICON[m]] as const);
 const KIND = "scene";
 const DEFAULT_OPEN = ["views"] as const;

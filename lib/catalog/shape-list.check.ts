@@ -40,14 +40,6 @@ assert(paintedBack.appearance?.parts?.[0].style?.stroke === "#aa0000", "part col
 const paintedList = shapesOf(painted);
 assert(lookOf(painted, paintedList.slice(1)).appearance.baseStyle?.stroke === "#aa0000", "a promoted part brings its colour to the base");
 assert(upright({ ...paintedList[0], shape: "custom", outline: [{ x: 0, y: 0 }, { x: 900, y: 0 }, { x: 0, y: 400 }], rotation: 30 }).style?.fill === "#111111", "a baked turn keeps the colour");
-// …and its FINISH in the room (lib/catalog/finish.ts, DECIDE 26) the same way: the base's as
-// baseFinish / baseShadeFinishes, a part's on the part.
-const finished = row({ baseFinish: { colour: "#c9a24a" }, baseShadeFinishes: { v: { material: "metal" } }, parts: [{ id: "q", shape: "circle", diameterMm: 900, x: 800, y: 0, rotation: 0, finish: { material: "velvet" }, shadeFinishes: { v: { colour: "#111111" } } }] });
-const finishedBack = roundTrip(finished);
-assert(finishedBack.appearance?.baseFinish?.colour === "#c9a24a" && finishedBack.appearance?.baseShadeFinishes?.v?.material === "metal" && finishedBack.appearance?.parts?.[0].finish?.material === "velvet", "a shape's finish kept through a round trip");
-const promotedFinish = lookOf(finished, shapesOf(finished).slice(1)).appearance;
-assert(promotedFinish.baseFinish?.material === "velvet" && promotedFinish.baseShadeFinishes?.v?.colour === "#111111", "a promoted part brings its finish to the base");
-assert(upright({ ...shapesOf(finished)[0], shape: "custom", outline: [{ x: 0, y: 0 }, { x: 900, y: 0 }, { x: 0, y: 400 }], rotation: 30 }).finish?.colour === "#c9a24a", "a baked turn keeps the finish");
 
 // A quarter-turned rectangle is the same rectangle, width and depth swapped — no outline needed.
 const q = upright({ ...shapesOf(row({}))[0], rotation: 90 });

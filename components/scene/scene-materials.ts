@@ -8,7 +8,6 @@
 // METRES, because every geometry's UVs are metres (scene-geometry.ts), so one material serves
 // every body made of it; a stretched image repeats once and its body's UVs are normalised.
 import {
-  BackSide,
   CanvasTexture,
   ClampToEdgeWrapping,
   Color,
@@ -24,12 +23,8 @@ import { sameOriginUrl } from "@/lib/files/keys";
 import { TEXTURE_TILE_MM, type Texture } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { polygonOffsetOf, SHINE_ROUGHNESS } from "./scene-rules";
-
-// The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
-export { tint };
+import { polygonOffsetOf } from "./scene-rules";
 
 const SIZE = 256;
 
@@ -38,6 +33,16 @@ const SIZE = 256;
 function periodOf(texture: Texture): { w: number; h: number } {
   const r = TEXTURE_REPEAT_MM[texture];
   return texture === "paving" ? { w: r.w, h: r.h * 2 } : r;
+}
+
+/** `hex` moved `t` of the way toward `toward` — surface-fill.tsx's own mix, so a joint is darkened
+ *  the way the plan darkens it. */
+export function tint(hex: string, toward: string, t: number): string {
+  const p = (h: string) => (/^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : null);
+  const a = p(hex);
+  const b = p(toward);
+  if (!a || !b) return hex;
+  return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** A deterministic random for the speckle and grain, seeded by the texture's name so the same
@@ -207,137 +212,6 @@ function patternTexture(texture: Texture, base: string): CanvasTexture | null {
   t.wrapT = RepeatWrapping;
   const { w, h } = periodOf(texture);
   t.repeat.set(MM_PER_M / w, MM_PER_M / h);
-  t.anisotropy = 4;
-  return t;
-}
-
-/**
- * A surface's PATTERN (MaterialRef.pattern) drawn once per (pattern, colour): one repeat at its real
- * size (lib/scene/pattern.ts patternRepeat) on the canvas, repeated MM_PER_M / repeat per metre and
- * turned by its direction (patternAngle) — stripes of any colours and widths, checks, a chevron,
- * dots, the cane's octagon mesh, bouclé's loops, a basket's over-under. Every colour is resolved
- * against `base`, the surface's own (a word never reaches the canvas). The weaves are drawn exactly
- * as the room always drew them, at today's sizes. A fabric photo is not drawn here — it is loaded
- * (MaterialCache.photoPattern).
- */
-function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
-  if (p.kind === "image" || typeof document === "undefined") return null;
-  const { wMm: w, hMm: h } = patternRepeat(p);
-  if (!(w > 0 && h > 0)) return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = SIZE;
-  canvas.height = SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const light = tint(base, "#ffffff", 0.25);
-  mmSpace(ctx, w, h);
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, w, h);
-  switch (p.kind) {
-    case "stripes":
-      // Bands across the repeat, each its own width and colour; `along` runs them up a turned part.
-      for (const b of stripeBands(p, base)) {
-        ctx.fillStyle = b.colour;
-        ctx.fillRect(b.fromMm, 0, b.toMm - b.fromMm, h);
-      }
-      break;
-    case "checks": {
-      // Two squares each way, the second colour on the diagonal.
-      const [a, b] = p.colours.map((c) => patternColour(c, base));
-      const s = w / 2;
-      ctx.fillStyle = a;
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = b;
-      ctx.fillRect(s, 0, s, s);
-      ctx.fillRect(0, s, s, s);
-      break;
-    }
-    case "chevron": {
-      // V's of two colours, one inside the next: the ground in the first, the V in the second.
-      const [a, b] = p.colours.map((c) => patternColour(c, base));
-      ctx.fillStyle = a;
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = b;
-      for (const y0 of [-h, 0, h]) {
-        ctx.beginPath();
-        ctx.moveTo(0, y0 + h * 0.25);
-        ctx.lineTo(w / 2, y0 + h * 0.75);
-        ctx.lineTo(w, y0 + h * 0.25);
-        ctx.lineTo(w, y0 + h * 0.75);
-        ctx.lineTo(w / 2, y0 + h * 1.25);
-        ctx.lineTo(0, y0 + h * 0.75);
-        ctx.closePath();
-        ctx.fill();
-      }
-      break;
-    }
-    case "dots": {
-      // A dot in the middle of each repeat, on the ground colour.
-      const [ground, dot] = p.colours.map((c) => patternColour(c, base));
-      ctx.fillStyle = ground;
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = dot;
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2, p.dotMm / 2, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case "cane": {
-      // The octagonal mesh of woven cane: a dark ground with the open holes, light strands round them.
-      ctx.fillStyle = weaveSecond(p, base);
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = base;
-      ctx.lineWidth = 2.2;
-      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 2, 0, w / 2, h], [0, h / 2, w, h / 2]]) {
-        ctx.beginPath();
-        ctx.moveTo(a, b);
-        ctx.lineTo(c, d);
-        ctx.stroke();
-      }
-      break;
-    }
-    case "boucle": {
-      // Small loops of yarn, lighter and darker than the cloth (the darker ones in the pattern's own
-      // colour when it names one).
-      const rnd = seeded(p.kind);
-      const dark = p.colour ? patternColour(p.colour, base) : tint(base, "#000000", 0.18);
-      for (let i = 0; i < 60; i++) {
-        ctx.strokeStyle = i % 2 ? light : dark;
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.arc(rnd() * w, rnd() * h, 1.2 + rnd() * 1.4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      break;
-    }
-    case "basket": {
-      // Over and under: each half-cell a band of strands running one way, then the other.
-      const dark = weaveSecond(p, base);
-      for (let i = 0; i < 2; i++)
-        for (let j = 0; j < 2; j++) {
-          const x0 = (i * w) / 2;
-          const y0 = (j * h) / 2;
-          const across = (i + j) % 2 === 0;
-          for (let k = 0; k < 4; k++) {
-            ctx.fillStyle = k % 2 ? light : tint(base, "#000000", 0.2);
-            if (across) ctx.fillRect(x0, y0 + (k * h) / 8, w / 2, h / 16);
-            else ctx.fillRect(x0 + (k * w) / 8, y0, w / 16, h / 2);
-          }
-          ctx.strokeStyle = dark;
-          ctx.lineWidth = 0.6;
-          ctx.strokeRect(x0, y0, w / 2, h / 2);
-        }
-      break;
-    }
-  }
-  const t = new CanvasTexture(canvas);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = RepeatWrapping;
-  t.wrapT = RepeatWrapping;
-  t.repeat.set(MM_PER_M / w, MM_PER_M / h);
-  // A material does not know which part it lies on; the direction words read the same on a turned
-  // part and a flat one (patternAngle).
-  t.rotation = (patternAngle(p, true) * Math.PI) / 180;
   t.anisotropy = 4;
   return t;
 }
@@ -522,10 +396,6 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
         // the base colour, and a white napkin read grey (seen headless, 2026-10-23).
         new MeshPhysicalMaterial({ color: colour, roughness: 0.82, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: colour.clone() })
       : new MeshStandardMaterial({ color: colour, roughness: 0.75, metalness: 0 });
-  if (ref.twoSided) mat.side = DoubleSide;
-  // A surface finished inside and out (MaterialRef.side): the inner shell from its back faces only —
-  // three turns their normals in — and the outside over it from its front only.
-  if (ref.side === "back") mat.side = BackSide;
   switch (ref.kind) {
     case "matte":
     case "fabric":
@@ -556,14 +426,10 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       mat.depthWrite = false;
       mat.flatShading = true;
       mat.roughness = 0.02;
-      // A crystal VESSEL (opacity under 0.6 — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
-      // less metal and less glow, or a cut-glass vase read as opaque white plastic (the hard pass of
-      // 2026-11-26); a bead keeps the mirror-bright metal that makes it sparkle.
-      const vessel = (ref.opacity ?? 0.78) < 0.6;
-      mat.metalness = vessel ? 0.15 : 0.45;
-      mat.envMapIntensity = vessel ? 2 : 3;
+      mat.metalness = 0.45;
+      mat.envMapIntensity = 3;
       mat.emissive = colour.clone();
-      mat.emissiveIntensity = vessel ? 0.05 : 0.18;
+      mat.emissiveIntensity = 0.18;
       break;
     case "water":
       mat.roughness = 0.08;
@@ -615,9 +481,6 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
     if (finish.metalness !== undefined) mat.metalness = finish.metalness;
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
   }
-  // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
-  // only when it says one; absent = both as they were.
-  if (ref.shine) mat.roughness = SHINE_ROUGHNESS[ref.shine];
   if (ref.kind !== "glass" && ref.kind !== "crystal" && ref.opacity !== undefined && ref.opacity < 1) {
     mat.transparent = true;
     mat.opacity = ref.opacity;
@@ -625,90 +488,37 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
   return mat;
 }
 
-/** Put a loaded picture on a material that was drawn in its plain colour: the photo as it is (the
- *  colour white under it), and the program rebuilt for its map. */
-function dressWith(mat: MeshStandardMaterial, map: ThreeTexture): void {
-  mat.map = map;
-  mat.color.set("#ffffff");
-  mat.needsUpdate = true;
-}
-
-/** A picture fetched once per (url, tile, turn): its texture, and whether it has arrived — a fabric
- *  photo waits for it before it is put on a material (MaterialCache.photoPattern). */
-interface Picture {
-  texture: ThreeTexture;
-  state: "loading" | "ready" | "failed";
-  /** Materials to dress the moment it arrives. */
-  waiting: Set<MeshStandardMaterial>;
-}
-
 /** Materials and textures of one mounted viewer. `onLoad` fires when a designer's picture
  *  finishes loading, so a demand-rendered canvas can draw the frame that shows it. */
 export class MaterialCache {
   private materials = new Map<string, MeshStandardMaterial>();
   private textures = new Map<string, ThreeTexture>();
-  private pictures = new Map<string, Picture>();
   private halo: CanvasTexture | null | undefined;
   private loader: TextureLoader | null = null;
 
   constructor(private readonly onLoad?: () => void) {}
 
-  /** A picture through /api/files, repeated every `tileMm` (absent = stretched once over its body's
-   *  normalised UVs) and turned `rotationDeg` — one load per (url, tile, turn), shared. */
-  private picture(url: string, tileMm: number | undefined, rotationDeg: number): Picture {
-    const key = `img:${url}:${tileMm ?? "stretch"}:${rotationDeg}`;
-    const hit = this.pictures.get(key);
+  private imageTexture(ref: MaterialRef): ThreeTexture | null {
+    const image = ref.image;
+    if (!image?.url) return null;
+    const key = `img:${image.url}:${image.fit}:${image.tileMm ?? ""}`;
+    const hit = this.textures.get(key);
     if (hit) return hit;
     this.loader ??= new TextureLoader();
-    // The callbacks read `pic`, made just below: a load always ends after this call returns.
-    const t = this.loader.load(
-      sameOriginUrl(url),
-      () => {
-        pic.state = "ready";
-        for (const m of pic.waiting) dressWith(m, t);
-        pic.waiting.clear();
-        this.onLoad?.();
-      },
-      undefined,
-      // An unloadable picture leaves every material waiting for it in its own colour.
-      () => {
-        pic.state = "failed";
-        pic.waiting.clear();
-      },
-    );
+    const onLoad = this.onLoad;
+    const t = this.loader.load(sameOriginUrl(image.url), () => onLoad?.());
     t.colorSpace = SRGBColorSpace;
     t.wrapS = RepeatWrapping;
     t.wrapT = RepeatWrapping;
-    if (tileMm !== undefined) {
-      const per = MM_PER_M / tileMm;
+    if (image.fit === "tile") {
+      const per = MM_PER_M / (image.tileMm ?? TEXTURE_TILE_MM);
       t.repeat.set(per, per);
     } else {
       t.repeat.set(1, 1);
     }
-    if (rotationDeg) t.rotation = (rotationDeg * Math.PI) / 180;
     t.anisotropy = 4;
-    const pic: Picture = { texture: t, state: "loading", waiting: new Set() };
     this.textures.set(key, t);
-    this.pictures.set(key, pic);
-    return pic;
-  }
-
-  /** The designer's own picture on a surface (MaterialRef.image), put on at once as it always was. */
-  private imageTexture(ref: MaterialRef): ThreeTexture | null {
-    const image = ref.image;
-    if (!image?.url) return null;
-    return this.picture(image.url, image.fit === "tile" ? (image.tileMm ?? TEXTURE_TILE_MM) : undefined, 0).texture;
-  }
-
-  /** A FABRIC PHOTO pattern (MaterialRef.pattern kind `image`): tiled at its real size, turned by its
-   *  rotation, and put on `mat` only once it has loaded — until then, and for good if it never does,
-   *  the part is its plain colour (an empty map would draw it black). No document (Node), no load. */
-  private photoPattern(ref: MaterialRef, mat: MeshStandardMaterial): void {
-    const p = ref.pattern;
-    if (p?.kind !== "image" || !p.url || typeof document === "undefined") return;
-    const pic = this.picture(p.url, p.tileMm, p.rotationDeg);
-    if (pic.state === "ready") dressWith(mat, pic.texture);
-    else if (pic.state === "loading") pic.waiting.add(mat);
+    return t;
   }
 
   private textureFor(ref: MaterialRef): ThreeTexture | null {
@@ -727,17 +537,6 @@ export class MaterialCache {
       const hit = this.textures.get(key);
       if (hit) return hit;
       const t = leafTexture(leafColour(ref.colour));
-      if (t) this.textures.set(key, t);
-      return t;
-    }
-    if (ref.pattern) {
-      // A pattern is the surface's own and wins over the plan's texture; a photo arrives later
-      // (photoPattern), so it has no map yet.
-      if (ref.pattern.kind === "image") return null;
-      const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
-      const hit = this.textures.get(key);
-      if (hit) return hit;
-      const t = fabricTexture(ref.pattern, ref.colour);
       if (t) this.textures.set(key, t);
       return t;
     }
@@ -774,10 +573,8 @@ export class MaterialCache {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }
-    } else if (!ref.image) this.photoPattern(ref, mat);
-    // Never on a surface that says its side: an inside and an outside on one lathe would fight over
-    // the same faces (a single mirrored copy is turned the right way round by three itself).
-    if (mirrored && !ref.side) mat.side = DoubleSide;
+    }
+    if (mirrored) mat.side = DoubleSide;
     if (floorRank) {
       const offset = polygonOffsetOf(floorRank);
       mat.polygonOffset = true;
@@ -810,9 +607,6 @@ export class MaterialCache {
   dispose(): void {
     for (const m of this.materials.values()) m.dispose();
     this.materials.clear();
-    // A picture still on its way dresses nothing after this.
-    for (const p of this.pictures.values()) p.waiting.clear();
-    this.pictures.clear();
     this.glows.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();

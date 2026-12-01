@@ -82,7 +82,6 @@ export const SYMBOL_BY_CATEGORY: Record<string, SymbolKind> = {
   greenery: "flowers",
   "dried-flowers": "flowers",
   vases: "vase",
-  tableware: "vase",
   trees: "tree",
   chairs: "chair",
   sofas: "sofa",
@@ -175,11 +174,9 @@ export function symbolCount(product: Product, kind: SymbolKind): number {
 
 /** What KIND of chair a chair is — what it looks like from above (components/item-symbol.tsx). Set
  *  in the appearance editor (MapAppearance.symbolStyle); absent = a dining chair. */
-/** …and the supplier gaps round 5's backs (כיס-אות's chairs): a ring, two loops, a Napoleon's
- *  spindles, a lattice of X's, bentwood (Thonet), a wishbone, iron scrolls, a bolster. */
-export type ChairStyle = "dining" | "chiavari" | "crossback" | "ghost" | "folding" | "armchair" | "stool" | "bench" | "ring" | "loops" | "napoleon" | "lattice" | "bentwood" | "wishbone" | "scroll" | "bolster" | "pad";
+export type ChairStyle = "dining" | "chiavari" | "crossback" | "ghost" | "folding" | "armchair" | "stool" | "bench";
 
-export const CHAIR_STYLES: ChairStyle[] = ["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "stool", "bench", "ring", "loops", "napoleon", "lattice", "bentwood", "wishbone", "scroll", "bolster", "pad"];
+export const CHAIR_STYLES: ChairStyle[] = ["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "stool", "bench"];
 
 export const CHAIR_STYLE_LABEL: Record<ChairStyle, string> = {
   dining: "כיסא אוכל",
@@ -190,17 +187,6 @@ export const CHAIR_STYLE_LABEL: Record<ChairStyle, string> = {
   armchair: "כורסה",
   stool: "שרפרף / בר",
   bench: "ספסל",
-  ring: "גב טבעת",
-  loops: "גב לולאות",
-  napoleon: "נפוליאון (מוטות)",
-  lattice: "סריג איקסים",
-  bentwood: "עץ מכופף (תונט)",
-  wishbone: "וישבון (Y)",
-  scroll: "ברזל מסולסל",
-  bolster: "גב גליל",
-  // An upholstered oval pad floating on two thin posts, a round padded seat (the hard pass of
-  // 2026-11-26 — כיס-אות's belmond and saint-tropez).
-  pad: "גב כרית מרחפת",
 };
 
 /** A chair's style, or undefined for anything that is not a chair. */
@@ -215,10 +201,9 @@ export function chairStyleOf(product: Product | undefined): ChairStyle | undefin
  *  of candles on a bar, anything else its candles round a stem, which is what every row drew before
  *  there was a choice. The count is still the row's `arms` — candles, cylinders, glasses — so the
  *  plan and the packing list agree on how many there are. */
-/** …and "fan" (the supplier gaps round 6): arms rising in a fan in one plane, the middle highest. */
-export type CandleStyle = "ring" | "row" | "tiered" | "sleeves" | "rods" | "cluster" | "floating" | "pillars" | "powder" | "lantern" | "fire" | "fan";
+export type CandleStyle = "ring" | "row" | "tiered" | "sleeves" | "rods" | "cluster" | "floating" | "pillars" | "powder" | "lantern" | "fire";
 
-export const CANDLE_STYLES: CandleStyle[] = ["ring", "row", "tiered", "sleeves", "rods", "cluster", "floating", "pillars", "powder", "lantern", "fire", "fan"];
+export const CANDLE_STYLES: CandleStyle[] = ["ring", "row", "tiered", "sleeves", "rods", "cluster", "floating", "pillars", "powder", "lantern", "fire"];
 
 export const CANDLE_STYLE_LABEL: Record<CandleStyle, string> = {
   ring: "קנים במעגל",
@@ -232,7 +217,6 @@ export const CANDLE_STYLE_LABEL: Record<CandleStyle, string> = {
   powder: "נרות אבקה",
   lantern: "פנס",
   fire: "תעלת אש",
-  fan: "מניפה",
 };
 
 export const CANDLE_STYLE_HINT: Record<CandleStyle, string> = {
@@ -247,7 +231,6 @@ export const CANDLE_STYLE_HINT: Record<CandleStyle, string> = {
   powder: "כוסות מלאות שעווה גרגירית ופתיל",
   lantern: "פנס מרובע עם נר בתוכו",
   fire: "מבער אש לאורך השולחן — שולחן אש",
-  fan: "קנים במניפה מדורגת במישור אחד — האמצעי הגבוה",
 };
 
 export const isCandleStyle = (s: string | undefined): s is CandleStyle => !!s && (CANDLE_STYLES as string[]).includes(s);
@@ -344,9 +327,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       crystal: "קריסטל בקומות",
       hoop: "טבעת אור",
       sputnik: "ספוטניק",
-      // "תליונים ואהילים" (the supplier audit of 2026-11-25): a hanging SHADE — cloth, straw, metal — is
-      // a pendant as much as a glass globe is; in a lighting supplier's catalogue "אהילים" are hung.
-      pendants: "תליונים ואהילים",
+      pendants: "מקבץ גלובוסים",
       linear: "שנדליר אורך",
       floral: "טבעת פרחים",
       drums: "אהילי תוף",
@@ -360,7 +341,7 @@ export const SYMBOL_STYLES: Partial<Record<SymbolKind, SymbolStyleSet>> = {
       crystal: "טבעות של נטיפי קריסטל סביב הנורות",
       hoop: "חישוק אחד עם נורות לאורכו, תלוי בשלושה כבלים",
       sputnik: "כדור מרכזי ומוטות לכל הכיוונים עם נורה בקצה",
-      pendants: "גוף תלוי אחד או קבוצה מאותה פלטה — גלובוס זכוכית, או אהיל בד, קש או מתכת — כל אחד על הכבל שלו",
+      pendants: "גלובוסים בגדלים שונים התלויים מאותה פלטה",
       linear: "מוט ארוך עם מנורות בשורה — מעל שולחן אבירים",
       floral: "חישוק עטוף פרחים וירק",
       drums: "אהילי בד עגולים זה מתחת לזה, הרחב למעלה — מוארים מבפנים",

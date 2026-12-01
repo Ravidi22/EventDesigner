@@ -9,8 +9,8 @@
 // first and then turned −90° about x — a proper rotation, so winding and outward normals survive
 // (a bare axis swap would flip every face inside out).
 //
-// UVs are in METRES on every geometry — a box's, cylinder's, sphere's and lathe's 0–1 faces are
-// rescaled by their real size (a cylinder's and a lathe's v is the slant length up the side); an extrude's and a plane's are three's own world units, which are metres here — so a
+// UVs are in METRES on every geometry — a box's and a cylinder's 0–1 faces are rescaled by their
+// real size; an extrude's and a plane's are three's own world units, which are metres here — so a
 // material's texture repeat is one number per material (1 / its repeat size) and the same wood
 // material serves every table in the room. The one exception is a stretched image, whose group's
 // UVs are normalised to 0–1 over its footprint, because "one copy over the whole shape" is a
@@ -49,8 +49,7 @@ import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
 import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
-import type { PartKey } from "@/lib/catalog/part-registry";
-import type { BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
+import type { BodyNode, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -66,8 +65,6 @@ const UP = new Vector3(0, 1, 0);
 export interface Built {
   geometry: BufferGeometry;
   material: MaterialRef;
-  /** The part this geometry is, when its body keeps pieces apart (`BodyNode.keepPieces`). */
-  piece?: PartKey;
 }
 
 // --- shapes ---------------------------------------------------------------------------------------
@@ -174,21 +171,14 @@ function cylinderGeometry(rTop: number, rBottom: number, h: number, segments: nu
   const g = new CylinderGeometry(RT, RB, H, segments, 1, false);
   const torso = 2 * (segments + 1);
   const around = Math.PI * (RT + RB);
-  const slant = Math.hypot(RB - RT, H); // metres up the SIDE, so a cone's pattern is not stretched
   const rMax = Math.max(RT, RB);
-  scaleUv(g, (i, u, v) => (i < torso ? [u * around, v * slant] : [(u - 0.5) * 2 * rMax, (v - 0.5) * 2 * rMax]));
+  scaleUv(g, (i, u, v) => (i < torso ? [u * around, v * H] : [(u - 0.5) * 2 * rMax, (v - 0.5) * 2 * rMax]));
   g.translate(0, H / 2, 0);
   return g;
 }
 
 function sphereGeometry(r: number, segments: number): BufferGeometry {
-  const R = m(r);
-  const g = new SphereGeometry(R, segments, Math.max(6, Math.ceil(segments / 2)));
-  // u metres round the equator (2πR), v metres pole to pole (πR). three offsets the pole rows by half a
-  // segment; they are held inside 0–1 so the span is exactly the circumference.
-  const clamp = (t: number) => Math.min(1, Math.max(0, t));
-  scaleUv(g, (_i, u, v) => [clamp(u) * 2 * Math.PI * R, clamp(v) * Math.PI * R]);
-  return g;
+  return new SphereGeometry(m(r), segments, Math.max(6, Math.ceil(segments / 2)));
 }
 
 /** A ring lying flat with its BASE at y = 0: three's torus stands in the x/y plane, so it is
@@ -270,117 +260,14 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   return out;
 }
 
-function latheGeometry(profile: { r: number; z: number }[], segments: number, phiStart = 0): BufferGeometry {
+function latheGeometry(profile: { r: number; z: number }[], segments: number): BufferGeometry {
   if (profile.length < 2) return new BufferGeometry();
   const pts = profile.map((p) => new Vector2(Math.max(0, m(p.r)), m(p.z)));
-  const g = new LatheGeometry(pts, segments, phiStart);
+  const g = new LatheGeometry(pts, segments);
   const rMax = Math.max(...pts.map((p) => p.x));
-  // v is the cumulative slant length up the profile (metres): LatheGeometry lays its vertices ring by
-  // ring, `pts.length` to a ring, and gives v = point index / (n − 1) — a pattern up a flared bowl
-  // would otherwise be squeezed or stretched by how the profile is sampled.
-  const along = [0];
-  for (let j = 1; j < pts.length; j++) along.push(along[j - 1] + pts[j].distanceTo(pts[j - 1]));
-  scaleUv(g, (i, u) => [u * 2 * Math.PI * rMax, along[i % pts.length]]);
-  return g;
-}
-
-/** A profile resampled every `stepMm` along its length (a relief that varies with height needs rows). */
-function resampled(profile: { r: number; z: number }[], stepMm: number): { r: number; z: number }[] {
-  const out: { r: number; z: number }[] = [profile[0]];
-  for (let i = 1; i < profile.length; i++) {
-    const a = profile[i - 1];
-    const b = profile[i];
-    const n = Math.max(1, Math.ceil(Math.hypot(b.r - a.r, b.z - a.z) / stepMm));
-    for (let k = 1; k <= n; k++) out.push({ r: a.r + ((b.r - a.r) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
-  }
-  return out;
-}
-
-const frac = (v: number) => v - Math.floor(v);
-
-/** How far the surface is pushed OUT at angle `phi` and height `y` (mm), for a body whose widest
- *  radius is `R` — a fraction of `depth` (negative = in). */
-export function reliefAt(kind: NonNullable<LatheRelief["kind"]>, n: number, phi: number, y: number, R: number, height: number): number {
-  const cell = (2 * Math.PI * R) / n;
-  switch (kind) {
-    case "ribbed":
-      // Narrow raised ribs, `n` round it.
-      return Math.pow(Math.max(0, Math.cos(n * phi)), 4);
-    case "fluted":
-      // Rounded lobes meeting in sharp grooves (a fluted column, a lobed bowl).
-      return Math.abs(Math.sin((n * phi) / 2)) - 1;
-    case "swirl": {
-      // Ribs that turn a third of a circle over the height.
-      const t = height > 0 ? y / height : 0;
-      return Math.pow(Math.max(0, Math.cos(n * (phi + t * (Math.PI * 0.66)))), 4);
-    }
-    case "cut": {
-      // Diamonds on a 45° grid, square on the surface: pyramids, flat-faced.
-      const u = (phi * n) / (2 * Math.PI);
-      const v = y / cell;
-      const a = frac(u + v) - 0.5;
-      const b = frac(u - v) - 0.5;
-      return 1 - 2 * Math.max(Math.abs(a), Math.abs(b));
-    }
-    case "hobnail": {
-      // Round bumps on a staggered grid.
-      const v = y / cell;
-      const row = Math.floor(v);
-      const u = (phi * n) / (2 * Math.PI) + (row % 2 ? 0.5 : 0);
-      const d = Math.hypot(frac(u) - 0.5, frac(v) - 0.5) / 0.42;
-      return d < 1 ? Math.sqrt(1 - d * d) : 0;
-    }
-  }
-}
-
-/** A lathe with its surface pressed (LatheRelief): built at enough segments and rows for the pattern,
- *  every vertex pushed out along its radius by reliefAt (faded to nothing near the axis), the lip's
- *  ring scalloped or waved; cut glass is faceted (each face its own normal). */
-function reliefLathe(profile: { r: number; z: number }[], segments: number, relief: LatheRelief): BufferGeometry {
-  if (profile.length < 2) return new BufferGeometry();
-  const kind = relief.kind;
-  const n = Math.max(3, Math.round(relief.count));
-  const rMax = Math.max(...profile.map((p) => p.r));
-  const zs = profile.map((p) => p.z);
-  const z0 = Math.min(...zs);
-  const height = Math.max(...zs) - z0;
-  const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
-  const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
-  const g = latheGeometry(rows, segs);
-  const pos = g.getAttribute("position");
-  const per = rows.length;
-  const top = Math.max(...rows.map((p) => p.z));
-  // The lip may drop at most to just above the next point down, so it never folds.
-  const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
-  const rimN = Math.max(3, Math.round(relief.rimCount ?? n));
-  // A scalloped lip is a gentle sawtooth, not a crown of spikes (the hard pass of 2026-11-26).
-  const rimD = Math.min(relief.rimDepthMm ?? Math.min(height * 0.03, rMax * 0.09), (top - below) * 0.8);
-  // The relief is pressed into the BODY: it fades out over the foot (the lowest 12 %) and under the
-  // lip, so a goblet's flat foot and a holder's top plate stay smooth.
-  const bodyFade = (zz: number) => {
-    const t = height > 0 ? (zz - z0) / height : 1;
-    return Math.min(1, Math.max(0, (t - 0.1) / 0.08)) * Math.min(1, Math.max(0, (0.985 - t) / 0.03));
-  };
-  for (let i = 0; i <= segs; i++) {
-    const phi = (i / segs) * Math.PI * 2;
-    for (let j = 0; j < per; j++) {
-      const k = i * per + j;
-      const p = rows[j];
-      let r = p.r;
-      let z = p.z;
-      if (kind && r > 0) r += relief.depthMm * reliefAt(kind, n, phi, z - z0, rMax, height) * Math.min(1, r / (0.18 * rMax)) * bodyFade(z);
-      if (relief.rim && z >= top - 0.5) z -= relief.rim === "scalloped" ? rimD * (1 - Math.sin(Math.PI * frac((rimN * phi) / (2 * Math.PI)))) : rimD * (0.5 - 0.5 * Math.cos(rimN * phi));
-      pos.setXYZ(k, m(r) * Math.sin(phi), m(z), m(r) * Math.cos(phi));
-    }
-  }
-  pos.needsUpdate = true;
-  if (kind === "cut") {
-    const flat = g.toNonIndexed();
-    g.dispose();
-    flat.computeVertexNormals();
-    return flat;
-  }
-  g.computeVertexNormals();
+  const zs = pts.map((p) => p.y);
+  const span = Math.max(...zs) - Math.min(...zs);
+  scaleUv(g, (_i, u, v) => [u * 2 * Math.PI * rMax, v * span]);
   return g;
 }
 
@@ -788,13 +675,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "extrude":
       return extrudeGeometry(part.outline, part.h, part.holes);
     case "lathe": {
-      let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
-      if (part.faceted && !part.relief) {
-        const flat = g.toNonIndexed();
-        g.dispose();
-        flat.computeVertexNormals();
-        g = flat;
-      }
+      const g = latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL);
       // The plan's y is three's z.
       if (part.scaleY && part.scaleY !== 1) g.scale(1, 1, part.scaleY);
       return g;
@@ -873,16 +754,15 @@ function normaliseUv(g: BufferGeometry): void {
 const isStretched = (ref: MaterialRef) => ref.image?.fit === "stretch";
 
 /** Every part placed in the body's frame and merged per effective material (a part's own, else the
- *  body's) — and, for a `keepPieces` body, per named part too. The caller owns the geometries. */
+ *  body's). The caller owns the geometries. */
 export function bodyGeometry(body: BodyNode): Built[] {
-  const groups = new Map<string, { material: MaterialRef; piece?: PartKey; pieces: BufferGeometry[] }>();
+  const groups = new Map<string, { material: MaterialRef; pieces: BufferGeometry[] }>();
   for (const part of body.parts) {
     const material = part.material ?? body.material;
-    const piece = body.keepPieces ? part.piece : undefined;
-    const key = JSON.stringify(material) + (piece === undefined ? "" : `|${piece}`);
+    const key = JSON.stringify(material);
     let group = groups.get(key);
     if (!group) {
-      group = { material, piece, pieces: [] };
+      group = { material, pieces: [] };
       groups.set(key, group);
     }
     const g = partGeometry(part);
@@ -890,7 +770,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     group.pieces.push(g);
   }
   const out: Built[] = [];
-  for (const { material, piece, pieces } of groups.values()) {
+  for (const { material, pieces } of groups.values()) {
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
     // heads) — a merge of pieces with and without one would drop them all.
@@ -899,7 +779,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     for (const p of pieces) p.dispose();
     if (isStretched(material)) normaliseUv(geometry);
     geometry.computeBoundingSphere();
-    out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
+    out.push({ geometry, material });
   }
   return out;
 }
@@ -944,9 +824,7 @@ export function geometrySignature(body: BodyNode): string {
     }
   };
   str(JSON.stringify(body.material));
-  if (body.keepPieces) str("keep");
   for (const p of body.parts) {
-    if (body.keepPieces) str(p.piece ?? "");
     str(p.shape);
     v3(p.at);
     if (p.material) str(JSON.stringify(p.material));
@@ -1025,9 +903,6 @@ export function geometrySignature(body: BodyNode): string {
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
-        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}` : "");
-        num(p.phiStartDeg ?? 0);
-        str(p.faceted ? "f" : "");
         for (const q of p.profile) {
           num(q.r);
           num(q.z);

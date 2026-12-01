@@ -1,9 +1,7 @@
 // npm run check:overhead — the self-check of ./overhead.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierOf, chandelierTiers, profileAt } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierOf, chandelierTiers, profileAt } from "@/lib/catalog/chandelier";
 import { darkerShade } from "@/lib/catalog/border";
-import type { MapAppearance, Product } from "@/lib/catalog/types";
-import { finishesFor, type Pattern } from "@/lib/catalog/finish";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext } from "./item-context";
 import { flowerBuild } from "./flowers";
@@ -11,7 +9,7 @@ import { applyTransform } from "./frame";
 import { ENVELOPE, glassMaterial } from "./materials";
 import { type Part, vec3 } from "./types";
 import { type ClothRun } from "@/lib/studio/ceiling-cloth";
-import { BULB, CABLE_R_MM, CANDLE_SLEEVE, ceilingDrapeBody, chandelierFinishesOf, chandelierLookOf, ceilingUndersideMm, CHAIN_R_MM, CRYSTAL, CHANDELIER_H_MM, CURTAIN_PLEATS, curtainBody, FAIRY_R_MM, flipPart, flipZ, GLOBE, hungFlowersBody, LAMP_MAX_R_MM, openBelow, overheadKindBody, partSpan, PLEAT_MM, POST_MM, ROD_R_MM, SAIL_GRID, sailBody, sailGrid, SWAG_ACROSS, SWAG_ONE_ACROSS, SWAG_ONE_ALONG } from "./overhead";
+import { BULB, CABLE_R_MM, CANDLE_SLEEVE, ceilingDrapeBody, ceilingUndersideMm, CHAIN_R_MM, CHANDELIER_H_MM, CURTAIN_PLEATS, curtainBody, FAIRY_R_MM, flipPart, flipZ, GLOBE, hungFlowersBody, LAMP_MAX_R_MM, overheadKindBody, partSpan, PLEAT_MM, POST_MM, ROD_R_MM, SAIL_GRID, sailBody, sailGrid, SWAG_ACROSS, SWAG_ONE_ACROSS, SWAG_ONE_ALONG } from "./overhead";
 
 const GLASS = glassMaterial();
 
@@ -35,15 +33,6 @@ const ctxOf = (diameterMm: number, heightMm: number, extra: Partial<ItemContext>
   author: false,
   ...extra,
 });
-/** A context as lib/scene/tables.ts builds one for a chandelier ROW: the appearance on its product, and
- *  its finishes resolved off it — the recipes read the row's own levels off the product. */
-const rowCtxOf = (diameterMm: number, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext => {
-  const a = appearance as unknown as MapAppearance;
-  const style = (extra.drawStyle ?? a.symbolStyle) as string | undefined;
-  const product: Product = { id: "row", name: "נברשת", category: "chandeliers", layer: "ceiling", dimensions: { widthMm: diameterMm, depthMm: diameterMm, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
-  const finishes = finishesFor(a, "chandelier", product.id, style);
-  return ctxOf(diameterMm, heightMm, { product, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra });
-};
 const top = (p: Part) => partSpan(p)[1];
 const cylinders = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder");
 const crystals = (b: ItemBuild) => b.parts.filter((p) => p.material?.kind === "crystal");
@@ -94,8 +83,7 @@ assert(crystals(crystal).length > 60 && crystals(crystal).every((p) => partSpan(
 const threeTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 12, drawStyle: "arms", chandelier: { tiers: 3, crystals: "garlands" } }));
 assert(sleeves(threeTier).length === 12 + 10 + 8 && armRods(threeTier).length === 3 * 30, `three tiers: thirty arms, thirty candles (${sleeves(threeTier).length})`);
 assert(crystals(threeTier).filter((p) => p.shape === "sphere" && Math.abs(p.r - Math.max(5, 0.028 * 600)) < 1e-6).length >= 7 * 30, "…garlands of seven beads between every pair of arms");
-const noneAtAll = crystals(overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { crystals: "none" } })));
-assert(noneAtAll.length < crystals(eight).length - 8 - 8 * 2 - 16 && noneAtAll.every((p) => Math.abs(p.at.x) < 1e-9 && Math.abs(p.at.y) < 1e-9), "no crystal when asked for none — the drops, the pears AND the garland go (the hard pass of 2026-11-26: an all-gold iron piece); only the finial on the axis stays");
+assert(crystals(overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { crystals: "none" } }))).length === crystals(eight).length - 8 - 8 * 2, "no drops when asked for none — eight beads and eight two-part pears go; the garland and the finial stay");
 const hoop = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "hoop" }));
 assert(armRods(hoop).length === 3 && tori(hoop).length === 1 && near(tori(hoop)[0].r, 540) && hoop.emitters.length === 8 && sleeves(hoop).length === 0, "a hoop: one ring at 0.9 R, eight lamps along its LED strip, no arms, three cables");
 assert(hoop.parts.some((p) => p.shape === "torus" && p.material?.kind === "emissive"), "…the strip lit inside it");
@@ -159,15 +147,6 @@ const linear = overheadKindBody("chandelier", ctxOf(2400, 600, { count: 5, drawS
 const bar = linear.parts.find((p): p is Extract<Part, { shape: "box" }> => p.shape === "box" && p.w > 2000);
 assert(!!bar && near(bar.at.z, 420) && !bar.rotDeg && linear.emitters.length === 5, "a linear piece: a bar along its length at 0.7 h, five lamps under it");
 assert(!!overheadKindBody("chandelier", ctxOf(600, 600, { count: 5, drawStyle: "linear" })).parts.find((p) => p.shape === "box" && p.rotDeg === 90) === false, "…a square one lies along x");
-// The supplier audit of 2026-11-25: a rectangle hung with strands; square drums; a totem of globes.
-const strandBox = overheadKindBody("chandelier", { ...ctxOf(1500, 600, { count: 1, drawStyle: "linear" }), footprint: { kind: "rect", widthMm: 1500, depthMm: 500 }, widthMm: 1500, depthMm: 500, chandelier: { crystals: "strands" } });
-const strands = strandBox.parts.filter((p) => p.shape === "cylinder" && p.material === CRYSTAL);
-assert(strands.length >= 60 && strands.every((p) => Math.abs(Math.abs(p.at.x) - 750) < 1 || Math.abs(Math.abs(p.at.y) - 250) < 1), "strands on a linear piece: a curtain all round the rectangle's edge");
-const boxes = overheadKindBody("chandelier", { ...ctxOf(1000, 1200, { drawStyle: "drums" }), chandelier: { tiers: 2 }, lamp: { sides: 4 } });
-assert(boxes.parts.filter((p) => p.shape === "lathe" && p.faceted && p.segments === 4).length === 2, "drums with four sides: two boxes of cloth");
-const totem = overheadKindBody("chandelier", { ...ctxOf(400, 1200, { count: 1, drawStyle: "pendants" }), lamp: { stack: 3 } });
-const totemBalls = globesOf(totem);
-assert(totemBalls.length === 3 && totemBalls.every((g) => Math.max(...g.profile.map((q) => q.r)) * 2 < (Math.max(...g.profile.map((q) => q.z)) - Math.min(...g.profile.map((q) => q.z))) * 1.4), "a totem of three globes: three balls, never three flat discs");
 const floral = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 5, drawStyle: "floral" }));
 assert(floral.parts.filter((p) => p.shape === "blob").length === 18 && floral.parts.filter((p) => p.shape === "bloom").length === 25 && floral.emitters.length === 5, "a floral hoop: eighteen clumps, twenty-five blooms, five lights");
 
@@ -336,213 +315,4 @@ const atS = (s: number) => mid[Math.round(s * (mid.length - 1))];
 assert(near(atS(0).z, 3500) && near(atS(1 / 4).z, 3500) && near(atS(1 / 8).z, 3500 - 300 - 45), "it hangs from its height where gathered and sags in every scallop");
 const edge = strips[0].rows[0];
 assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((edge.length - 1) / 8)].y), 600), "…gathered to 70% of its width, full width mid-scallop");
-
-// The supplier gaps round 1 — pieces: a straw pendant is open underneath, a Maria Theresa's arms are
-// glass, amber crystal is amber.
-{
-  const straw = overheadKindBody("chandelier", rowCtxOf(400, 400, { pieces: { shade: { material: "rattan", colour: "#c9a66b" } } }, { count: 1, drawStyle: "pendants" }));
-  const shell = straw.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.material?.colour === "#c9a66b");
-  assert(!!shell && shell.material?.kind === "fabric" && shell.material.twoSided === true && shell.profile[0].r > 30, "a straw pendant: an opaque woven shade, seen from inside, open underneath");
-  const glassy = overheadKindBody("chandelier", ctxOf(400, 400, { count: 1, drawStyle: "pendants" }));
-  assert(glassy.parts.some((p) => p.shape === "lathe" && p.material?.kind === "glass"), "…and with no pieces, glass as before");
-  const mt = overheadKindBody("chandelier", rowCtxOf(900, 800, { pieces: { arms: { material: "glass-clear" }, crystal: { colour: "#d9a650" } } }, { count: 8, drawStyle: "arms", tone: "#c9a24a" }));
-  assert(mt.parts.some((p) => p.material?.kind === "glass") && mt.parts.some((p) => p.material?.kind === "metal"), "Maria Theresa: glass arms on a gold frame");
-  assert(!mt.parts.some((p) => p.material === CRYSTAL) && mt.parts.some((p) => p.material?.kind === "crystal" && p.material.colour === "#d9a650"), "…every crystal re-dressed amber");
-  assert(openBelow([{ r: 0, z: 0 }, { r: 0.6, z: 0.05 }, { r: 1, z: 0.5 }, { r: 0.2, z: 1 }])[0].r === 0.6, "a shade's profile is opened at its lowest real rim");
-}
-
-// The supplier gaps round 3 — a bare bulb is its own glass, a cloud spreads the drops, a cage is open.
-{
-  const lathes = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe");
-  const bare = overheadKindBody("chandelier", ctxOf(200, 400, { count: 1, drawStyle: "pendants", chandelier: { profile: PENDANT_GLASS.edison, bare: true } }));
-  assert(lathes(bare).length === 1 && bare.parts.some((p) => p.material?.kind === "emissive") && bare.emitters.length === 1, "a bare Edison bulb: one glass, its own filament lit, no bulb inside it");
-  const caged = overheadKindBody("chandelier", rowCtxOf(300, 400, { pieces: { shade: { material: "metal", colour: "#1f1f1f", open: true } } }, { count: 1, drawStyle: "pendants" }));
-  assert(caged.parts.filter((p) => p.shape === "torus").length >= 3 && lathes(caged).length === 1 && lathes(caged)[0].material?.kind === "glass", "a wire cage: ribs and rings, the bulb inside it seen");
-  const cloudZ = (cloud: boolean) => {
-    const b = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 12, drawStyle: "pendants", chandelier: { equal: true, ...(cloud ? { drops: "cloud" as const } : {}) } }));
-    return new Set(b.parts.filter((p) => p.shape === "lathe" && p.profile.length > 10).map((p) => Math.round(p.at.z)));
-  };
-  assert(cloudZ(true).size > cloudZ(false).size, "a cloud hangs its globes at more drops than the even steps");
-  // The hard pass of 2026-11-26: LEVEL drops, shades on the candles, a fringe under every drum, and
-  // one tube of glass that fills its row's height.
-  const level = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 6, drawStyle: "pendants", chandelier: { equal: true, drops: "level" } }));
-  assert(new Set(lathes(level).filter((p) => p.profile.length > 10).map((p) => Math.round(p.at.z))).size === 1 && Math.min(...lathes(level).map((p) => p.at.z)) === 0, "level: every globe at one drop, the lowest");
-  const shaded = overheadKindBody("chandelier", rowCtxOf(1200, 600, { pieces: { shade: { material: "velvet", colour: "#ede3cf" } } }, { count: 8, drawStyle: "arms", chandelier: { armShades: true } }));
-  const cones = lathes(shaded).filter((p) => p.profile.length === 2 && p.profile[0].r > p.profile[1].r);
-  assert(cones.length === 8 && cones.every((p) => p.material?.kind === "fabric" && p.material.colour === "#ede3cf" && p.material.twoSided), "arm shades: a cream cloth cone over every candle, open");
-  const tubes = lathes(overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "arms", chandelier: { armShades: "tube" } }))).filter((p) => p.profile.length === 2 && p.profile[0].r === p.profile[1].r);
-  assert(tubes.length === 8 && tubes.every((p) => p.material?.kind === "glass"), "…or a frosted glass tube round each");
-  const fringed = overheadKindBody("chandelier", { ...ctxOf(1000, 1400, { count: 6, drawStyle: "drums", chandelier: { tiers: 3 } }), lamp: { fringe: { lengthMm: 350, colour: "#dccfbd" } } });
-  const fringes = fringed.parts.filter((p): p is Extract<Part, { shape: "ribbon" }> => p.shape === "ribbon");
-  assert(fringes.length === 3 && fringes.every((p) => p.h === 350 && p.material?.colour === "#dccfbd"), "drums: a fringe under every tier, as long as the row says, in its colour");
-  const chimney = overheadKindBody("chandelier", ctxOf(160, 1000, { count: 1, drawStyle: "pendants", chandelier: { profile: PENDANT_GLASS.cylinder } }));
-  const glass = lathes(chimney).find((p) => p.profile.length > 10)!;
-  assert(partSpan(glass)[1] - partSpan(glass)[0] > 850, `one tube of glass fills its row's height (${Math.round(partSpan(glass)[1] - partSpan(glass)[0])} of 1000)`);
-  const ball = overheadKindBody("chandelier", ctxOf(160, 1000, { count: 1, drawStyle: "pendants" }));
-  const globe = lathes(ball).find((p) => p.profile.length > 10)!;
-  assert(partSpan(globe)[1] - partSpan(globe)[0] <= 160 + 1e-6, "…a closed ball still hangs at most twice its radius tall");
-}
-
-// Item editor plan 1, task 8 — a pendant's shade and a drum read their finishes (lib/catalog/finish.ts):
-// the globes (and the shade they inherit from) and the drum, read off the row's own levels.
-{
-  const lathes = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe");
-  const pendant = (appearance: Record<string, unknown>, d = 400) => overheadKindBody("chandelier", rowCtxOf(d, 400, appearance, { count: 1, drawStyle: "pendants" }));
-  const globes = (b: ItemBuild) => lathes(b).filter((p) => p.piece === "globes");
-  // The old shade piece and the new finish are the same pendant.
-  const same = (a: ItemBuild, b: ItemBuild) => JSON.stringify(a) === JSON.stringify(b);
-  assert(same(pendant({ pieces: { shade: { material: "rattan", colour: "#c9a66b" } } }), pendant({ finishes: { shade: { material: "rattan", colour: "#c9a66b" } } })), "a straw pendant: the old shade piece and the new finish build the same");
-  const straw = globes(pendant({ finishes: { globes: { material: "rattan", colour: "#c9a66b" } } }))[0];
-  assert(straw.material?.kind === "fabric" && straw.material.colour === "#c9a66b" && straw.material.twoSided === true && straw.profile[0].r > 30, "a straw globe finish of its own: woven, seen from inside, open underneath");
-  // The ROOT is the frame's: a metal row's globes are still glass (the tree would hand them its metal).
-  assert(globes(pendant({ material: "metal" })).every((p) => p.material?.kind === "glass"), "a metal pendant row: its globes glass, as before");
-  // Open on the finish: a cage.
-  const cage = pendant({ finishes: { shade: { open: true, material: "metal", colour: "#1f1f1f" } } });
-  assert(cage.parts.filter((p) => p.shape === "torus" && p.piece === "globes").length >= 3 && lathes(cage).some((p) => p.piece === "bulb" && p.material?.kind === "glass"), "an open shade finish: a wire cage round its bulb");
-  // Stripes down a pendant's shade fitted round it.
-  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [30, 30], direction: "along" };
-  const striped = globes(pendant({ finishes: { globes: { material: "velvet", colour: "#ffffff", pattern: ST } } }))[0];
-  const rep = striped.material?.pattern?.kind === "stripes" ? striped.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
-  const n = (2 * Math.PI * Math.max(...striped.profile.map((q) => q.r))) / rep;
-  assert(Math.abs(n - Math.round(n)) < 1e-6 && rep !== 60, `a striped pendant shade: a whole number of repeats round it (${n.toFixed(4)})`);
-  // A drum in its own colour, lit; the old shade piece the same as the finish.
-  const drum = (appearance: Record<string, unknown>) => overheadKindBody("chandelier", rowCtxOf(1000, 1400, appearance, { count: 6, drawStyle: "drums", chandelier: { tiers: 3 } }));
-  const cloth = (b: ItemBuild) => b.parts.filter((p) => p.piece === "drum" && p.material?.kind === "emissive");
-  assert(cloth(drum({ finishes: { drum: { colour: "#334455" } } })).length === 3 && cloth(drum({ finishes: { drum: { colour: "#334455" } } })).every((p) => p.material?.colour === darkerShade("#334455", 0.45)), "a drum finish of its own: every drum that colour, lit");
-  assert(same(drum({ pieces: { shade: { colour: "#334455" } } }), drum({ finishes: { shade: { colour: "#334455" } } })), "…the old shade piece and the new shade finish build the same drums");
-}
-
-// Item editor plan 1, task 9 — a chandelier's frame, arms, candles, arm shades, crystal and each tier
-// in their own finishes (lib/catalog/finish.ts), read off the row's own levels. The ROOT is the
-// frame's: the whole item's colour, material, pattern and shine build the frame (and the arms and the
-// tier rings it carries) — never the crystal, the candles, the shades.
-{
-  const ch = (appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}, d = 1000, h = 800) => overheadKindBody("chandelier", rowCtxOf(d, h, appearance, { count: 8, ...extra }));
-  const bare = (extra: Partial<ItemContext> = {}, d = 1000, h = 800) => overheadKindBody("chandelier", ctxOf(d, h, { count: 8, ...extra }));
-  // (An instanced request names its row — a context with no row has none to name: not what is built.)
-  const json = (b: ItemBuild) => JSON.stringify(b, (k, v) => (k === "tag" ? undefined : v));
-  const isStone = (p: Part) => p.piece === "crystal" || !!p.piece?.endsWith(".stones");
-  const stones = (b: ItemBuild) => b.parts.filter(isStone);
-  const tagged = (b: ItemBuild, piece: string) => b.parts.filter((p) => p.piece === piece);
-  const is = (p: Part, colour: string, kind: string) => p.material?.colour === colour && p.material.kind === kind;
-  const GOLD = "#c9a24a";
-  const OPTS: (ItemContext["chandelier"] | undefined)[] = [undefined, { crystals: "strands" }, { tiers: 3, crystals: "garlands" }, { armShades: true }, { armShades: "tube" }, { crystals: "none" }];
-  // The old pieces, and the same written as finishes.
-  const OLD = [
-    { frame: { colour: "#1f1f1f", material: "metal" }, arms: { material: "glass-clear" }, crystal: { colour: "#d9a650" }, shade: { material: "velvet", colour: "#ede3cf" } },
-    { frame: { colour: "#f4f2ee" }, arms: { colour: "#334455" }, crystal: { material: "wood", colour: "#b98c5e" }, shade: { colour: "#a3182a" } },
-  ];
-  for (const style of CHANDELIER_STYLES)
-    for (const opts of OPTS)
-      for (const tone of [GOLD, "#f7f6fc"]) {
-        const extra: Partial<ItemContext> = { drawStyle: style, tone, ...(opts ? { chandelier: opts } : {}) };
-        const what = `${style} ${JSON.stringify(opts ?? {})} ${tone}`;
-        // No finishes: a row that says nothing builds the picture a context with no row builds, part
-        // for part, material for material.
-        assert(json(ch({}, extra)) === json(bare(extra)), `no finishes, the picture it always was: ${what}`);
-        for (const old of OLD) assert(json(ch({ pieces: old }, extra)) === json(ch({ finishes: old }, extra)), `the old pieces and the same finishes build the same chandelier: ${what} ${JSON.stringify(old)}`);
-      }
-
-  // The look itself (chandelierLookOf): nothing said, the frame in the tone's metal, the arms the
-  // same object, cream wax, the clear crystal and every ring the frame; a metal row, the metal the
-  // frame's alone.
-  const L0 = chandelierLookOf(GOLD, undefined, undefined);
-  assert(L0.arms === L0.frame && L0.frame.colour === GOLD && L0.frame.kind === "metal" && L0.candles.colour === CANDLE_SLEEVE && L0.stone("crystal") === CRYSTAL && L0.stone("tier:1.stones") === CRYSTAL && L0.ring(1, L0.frame) === L0.frame && !L0.frameSaid, "the look with nothing said: a gold frame, its arms, cream candles, clear crystal, the rings the frame");
-  const LM = chandelierLookOf(GOLD, "metal", chandelierFinishesOf({ material: "metal" } as unknown as MapAppearance, "row", undefined, "arms"), "arms");
-  assert(LM.stone("crystal") === CRYSTAL && LM.candles.colour === CANDLE_SLEEVE && LM.armShade(true).kind === "emissive" && !LM.frameSaid && LM.frame.kind === "metal", "a metal row: its metal the frame's alone — not the crystal, the wax or the arm shades");
-
-  // A tier's stones in their own colour: only that tier's beads — every other stone the clear crystal.
-  const TIERED: Partial<ItemContext>[] = [
-    { drawStyle: "crystal", chandelier: { tiers: 3, crystals: "strands" } },
-    { drawStyle: "arms", chandelier: { tiers: 3 } },
-    { drawStyle: "arms", chandelier: { tiers: 3, crystals: "garlands" } },
-    { drawStyle: "prisms", chandelier: { tiers: 3 } },
-    { drawStyle: "empire", chandelier: { tiers: 2 } },
-    { drawStyle: "hoop", chandelier: { tiers: 2, crystals: "strands" } },
-  ];
-  for (const extra of TIERED) {
-    const what = `${extra.drawStyle} ${JSON.stringify(extra.chandelier)}`;
-    const plain = ch({}, extra);
-    const amber1 = ch({ finishes: { "tier:1.stones": { colour: "#d9a441" } } }, extra);
-    const one = tagged(amber1, "tier:1.stones");
-    const rest = stones(amber1).filter((p) => p.piece !== "tier:1.stones");
-    assert(one.length > 0 && one.every((p) => is(p, "#d9a441", "crystal")), `{ "tier:1.stones": amber } colours tier 1's beads: ${what} (${one.length})`);
-    assert(rest.length > 0 && rest.every((p) => p.material === CRYSTAL), `…and no other bead: ${what}`);
-    assert(JSON.stringify(amber1.parts.filter((p) => !isStone(p))) === JSON.stringify(plain.parts.filter((p) => !isStone(p))), `…nor anything that is not a stone: ${what}`);
-    // The crystal: every bead, every tier's and its own.
-    const amber = ch({ finishes: { crystal: { colour: "#d9a441" } } }, extra);
-    assert(stones(amber).length === stones(plain).length && stones(amber).every((p) => is(p, "#d9a441", "crystal")), `{ crystal: amber } colours every bead: ${what}`);
-    // A tier's own beats the crystal's.
-    const both = ch({ finishes: { crystal: { colour: "#d9a441" }, "tier:0.stones": { material: "metal", colour: "#1f1f1f" } } }, extra);
-    assert(tagged(both, "tier:0.stones").every((p) => is(p, "#1f1f1f", "metal")) && stones(both).filter((p) => p.piece !== "tier:0.stones").every((p) => is(p, "#d9a441", "crystal")), `…a tier's own stones over the crystal's: ${what}`);
-  }
-  for (const style of CHANDELIER_STYLES) {
-    const plain = ch({}, { drawStyle: style });
-    if (!stones(plain).length) continue;
-    const amber = ch({ finishes: { crystal: { colour: "#d9a441" } } }, { drawStyle: style });
-    assert(stones(amber).every((p) => is(p, "#d9a441", "crystal")) && !amber.parts.some((p) => p.material === CRYSTAL), `{ crystal: amber } leaves no clear bead: ${style}`);
-  }
-
-  // The candles: their colour reaches the wax — every sleeve, none left cream — and the flames stay lit.
-  for (const extra of [{ drawStyle: "arms" }, { drawStyle: "crystal" }, { drawStyle: "arms", chandelier: { armShades: true } }] as Partial<ItemContext>[]) {
-    const black = ch({ finishes: { candles: { colour: "#111111" } } }, extra);
-    const wax = tagged(black, "candles").filter((p) => p.shape === "cylinder");
-    assert(wax.length === sleeves(ch({}, extra)).length && wax.length >= 8 && wax.every((p) => is(p, "#111111", "matte")) && sleeves(black).length === 0, `candle colour reaches the wax: ${extra.drawStyle}${extra.chandelier ? " shaded" : ""}`);
-    assert(tagged(black, "candles").filter((p) => p.shape === "sphere").every((p) => p.material?.kind === "emissive") && black.emitters.length === ch({}, extra).emitters.length, "…the flames still the light");
-    assert(tagged(black, "armShades").length === tagged(ch({}, extra), "armShades").length, "…a shade still over every candle");
-  }
-
-  // The frame, and the root that is its: the column, the crown, the chain — and the arms and the tier
-  // rings with it; never the crystal or the wax.
-  const frameParts = (b: ItemBuild) => b.parts.filter((p) => p.piece === "frame" || p.piece === "arms" || /^tier:\d+$/.test(p.piece ?? ""));
-  for (const fin of [{ frame: { colour: "#1f1f1f", material: "metal" } }, { item: { colour: "#1f1f1f" } }]) {
-    for (const style of ["arms", "crystal", "hoop", "prisms", "empire", "rings"] as const) {
-      const b = ch({ finishes: fin }, { drawStyle: style });
-      const fp = frameParts(b).filter((p) => p.material?.kind !== "emissive" && p.material?.kind !== "glass");
-      assert(fp.length > 0 && fp.every((p) => is(p, "#1f1f1f", "metal")) && b.material.colour === "#1f1f1f" && b.material.kind === "metal", `${JSON.stringify(fin)}: a black frame, its arms and its rings — ${style}`);
-      assert(stones(b).every((p) => p.material === CRYSTAL) && tagged(b, "candles").filter((p) => p.shape === "cylinder").every((p) => p.material?.colour === CANDLE_SLEEVE), `…its crystal clear and its candles cream: ${style}`);
-    }
-  }
-  assert(stones(ch({ material: "metal" }, { drawStyle: "arms" })).every((p) => p.material === CRYSTAL), "a metal row's crystal is crystal (the root's material is the frame's)");
-  const ownArms = ch({ finishes: { arms: { colour: "#334455" } } }, { drawStyle: "arms" });
-  assert(tagged(ownArms, "arms").every((p) => is(p, "#334455", "metal")) && tagged(ownArms, "frame").filter((p) => p.material?.kind === "metal").every((p) => p.material?.colour === GOLD), "arms of their own: blue arms on a gold frame");
-
-  // A tier's ring in its own finish (tier:<k> → tiers → the frame): only that ring.
-  const red1 = ch({ finishes: { "tier:1": { colour: "#aa0000" } } }, { drawStyle: "crystal" });
-  assert(tagged(red1, "tier:1").length > 0 && tagged(red1, "tier:1").every((p) => is(p, "#aa0000", "metal")) && tagged(red1, "tier:0").every((p) => is(p, GOLD, "metal")), "{ \"tier:1\": red }: the upper ring red, the lower the frame's gold");
-  const redAll = ch({ finishes: { tiers: { colour: "#aa0000" } } }, { drawStyle: "rings", chandelier: { tiers: 3 } });
-  assert([0, 1, 2].every((k) => tagged(redAll, `tier:${k}`).length > 0 && tagged(redAll, `tier:${k}`).every((p) => is(p, "#aa0000", "metal"))), "{ tiers: red }: every ring");
-  // Drums: a pale cloth's rims are gold until the frame says otherwise; a tier's rims its own.
-  const drums = (fin: Record<string, unknown>) => ch(fin, { count: 6, drawStyle: "drums", tone: "#f4f2ee", chandelier: { tiers: 3 } }, 1000, 1400);
-  const rims = (b: ItemBuild, k: number) => tagged(b, `tier:${k}`);
-  assert([0, 1, 2].every((k) => rims(drums({}), k).every((p) => is(p, GOLD, "metal"))), "drums on a pale cloth: gold rims, as before");
-  assert([0, 1, 2].every((k) => rims(drums({ finishes: { frame: { colour: "#1f1f1f" } } }), k).every((p) => is(p, "#1f1f1f", "metal"))), "…a frame of its own: the rims are the frame");
-  assert([0, 1, 2].every((k) => rims(drums({ finishes: { item: { colour: "#1f1f1f" } } }), k).every((p) => is(p, "#1f1f1f", "metal"))), "…the whole item's colour is the frame's: so are the rims");
-  assert(rims(drums({ material: "metal" }), 0).every((p) => is(p, GOLD, "metal")), "…the row's material alone leaves them gold (it was always the drums' metal)");
-  const drum0 = drums({ finishes: { "tier:0": { colour: "#aa0000" } } });
-  assert(rims(drum0, 0).every((p) => is(p, "#aa0000", "metal")) && rims(drum0, 1).every((p) => is(p, GOLD, "metal")), "…a tier's rims in its own colour, the others gold");
-
-  // Arm shades in their own finish, over the shade's.
-  const velvetShades = ch({ finishes: { armShades: { material: "velvet", colour: "#ede3cf" } } }, { drawStyle: "arms", chandelier: { armShades: true } });
-  assert(tagged(velvetShades, "armShades").length === 8 && tagged(velvetShades, "armShades").every((p) => is(p, "#ede3cf", "fabric") && p.material?.twoSided === true), "arm shades of their own: a velvet cone over every candle");
-
-  // A pattern on the frame runs a whole number of times round the turned column.
-  const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [30, 30], direction: "along" };
-  const striped = ch({ finishes: { frame: { pattern: ST } } }, { drawStyle: "arms" });
-  const col = tagged(striped, "frame").find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.at.z === 0)!;
-  const rep = col.material?.pattern?.kind === "stripes" ? col.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
-  const turns = (2 * Math.PI * Math.max(...col.profile.map((q) => q.r))) / rep;
-  assert(col.material?.kind === "metal" && Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 60, `a striped frame: the column wears its stripes a whole number of times round (${turns.toFixed(4)})`);
-  // Item editor plan 1, task 10 — a tier's ring given a material alone keeps the colour it inherits
-  // (its tier's, else the frame's): a black chandelier's wooden ring is black wood, not wood's own tone.
-  const woodRing = ch({ finishes: { item: { colour: "#111111" }, "tier:1": { material: "wood" } } }, { drawStyle: "crystal" });
-  assert(tagged(woodRing, "tier:1").length > 0 && tagged(woodRing, "tier:1").every((p) => p.material?.colour === "#111111" && p.material.texture === "wood") && tagged(woodRing, "tier:0").every((p) => is(p, "#111111", "metal")), '{ item: black, "tier:1": wood }: the upper ring black wood, the lower the black frame');
-  const LW = chandelierLookOf(GOLD, undefined, chandelierFinishesOf({ finishes: { "tier:1": { material: "wood" } } } as unknown as MapAppearance, "row", undefined, "crystal"), "crystal");
-  assert(LW.ring(1, LW.frame).colour === GOLD && LW.ring(1, LW.frame).texture === "wood", "…with nothing above it saying a colour, the ring's base's (the gold frame) in wood");
-  // A stone whose own level says nothing keeps what it was built in — never the constant crystal.
-  const BUILT = { colour: "#88aacc", kind: "glass" as const, opacity: 0.5 };
-  assert(L0.stone("crystal", BUILT) === BUILT && L0.stone("tier:1.stones", BUILT) === BUILT && L0.stone("crystal") === CRYSTAL, "a stone with nothing said: the surface it was built in, the same object");
-  const LA = chandelierLookOf(GOLD, undefined, chandelierFinishesOf({ finishes: { crystal: { colour: "#d9a441" } } } as unknown as MapAppearance, "row"));
-  assert(LA.stone("crystal", BUILT).colour === "#d9a441" && LA.stone("crystal", BUILT).kind === "glass" && LA.stone("crystal").kind === "crystal", "…a colour said: what it was built in, in that colour");
-}
 console.log("scene overhead ok");
