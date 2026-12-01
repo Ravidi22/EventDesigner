@@ -170,10 +170,11 @@ export function finishFieldsOf(kind: SymbolKind | undefined, style: string | und
 /**
  * The parts the editor offers for a picture of `kind` in `style`: the registry's (partsOf), in its
  * order, each that takes a field itself or through one of its slots — with only the slots that take
- * one.
+ * one. `category` withholds what a railed row (a curtain, a rod, a strip) takes nothing on, as
+ * finishFieldsOf does.
  */
-export function offeredParts(kind: SymbolKind | undefined, style: string | undefined): PartDef[] {
-  const takes = (key: PartKey) => finishFieldsOf(kind, style, key).length > 0;
+export function offeredParts(kind: SymbolKind | undefined, style: string | undefined, category?: string): PartDef[] {
+  const takes = (key: PartKey) => finishFieldsOf(kind, style, key, category).length > 0;
   const out: PartDef[] = [];
   for (const p of partsOf(kind, style)) {
     const slots = p.slots?.filter((s) => takes(s.key));

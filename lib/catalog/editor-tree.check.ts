@@ -1,5 +1,11 @@
 // npm run check:editor-tree — the self-check of ./editor-tree.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { defaultView } from "./editor-tree";
+import { breadcrumb, defaultView, editorTree, type TreeRow } from "./editor-tree";
+import { ROOT } from "./part-registry";
+import type { MapAppearance, Product, ShapePart } from "./types";
+import { shapesOf } from "./shape-list";
+import { parityRows } from "@/scripts/scene-parity-core";
+import { itemScene } from "@/lib/scene/item-scene";
+import { builtPieces, pieceLooks } from "@/lib/scene/pieces";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -12,4 +18,65 @@ for (const k of ["lamp", "chandelier", "candlestick", "vase"] as const) assert(d
 assert(defaultView("bar", false) === "plan", "a bar opens on its plan");
 assert(defaultView(null, false) === "plan", "an item with no picture opens on its plan");
 assert(defaultView("lamp", true) === "plan", "a stretch row opens on its plan, whatever its picture");
+
+// — The tree —
+const row = (name: string, category: string, appearance: MapAppearance, variants: Product["variants"] = []): Product =>
+  ({ id: "p", name, category, layer: "floor", dimensions: { widthMm: 450, depthMm: 520, heightMm: 920 }, appearance, variants }) as unknown as Product;
+const base: ShapePart = { id: "s1", shape: "rect", widthMm: 450, depthMm: 520 } as ShapePart;
+const open = new Set([ROOT, "shapes"]);
+const stripes = { kind: "stripes" as const, colours: ["#ffffff", "#1f3a5f", "#c9a227"] as `#${string}`[], widthsMm: [30, 30, 10], direction: "around" as const };
+
+const santropez = row(
+  "כיסא סן טרופז",
+  "chairs",
+  { shape: "rect", content: "none", symbolStyle: "dining", shadeFinishes: { striped: { seat: { pattern: stripes } } } } as MapAppearance,
+  [
+    { id: "white", name: "לבן", swatch: "#ffffff" },
+    { id: "striped", name: "פסים", swatch: "#1f3a5f" },
+  ],
+);
+const built = new Set(["frame", "legs", "seat", "back"]);
+const chair = editorTree({ product: santropez, symbol: "chair", style: "dining", shapes: [base], shade: "striped", built, looks: null, open });
+const labels = chair.map((r) => r.label);
+const at = (rows: TreeRow[], label: string) => rows.find((r) => r.label === label)!;
+assert(labels[0] === "כיסא סן טרופז" && chair[0].kind === "root" && chair[0].depth === 0, "the root comes first, named after the row");
+assert(labels.slice(1, 5).join(",") === "מסגרת,רגליים,מושב,גב", "then the chair's parts in registry order");
+assert(chair[chair.length - 2].label === "צורות" && chair[chair.length - 2].collapsible === true && chair[chair.length - 2].note === "1", "צורות comes last, with its count");
+assert(chair[chair.length - 1].kind === "shape" && chair[chair.length - 1].badge === "בסיס" && chair[chair.length - 1].depth === 2, "its first shape is the base, at depth 2");
+assert(at(chair, "רגליים").inheritsFrom === "מסגרת", "the legs inherit from the frame");
+assert(at(chair, "מושב").inheritsFrom === undefined, "the seat, under the root, inherits from no named part");
+assert(at(chair, "כרית").absent === true && at(chair, "מושב").absent !== true, "a part the room did not build is absent");
+assert(at(chair, "מושב").differs === true && at(chair, "גב").differs !== true, "in the striped shade the seat differs");
+assert(at(chair, "מושב").look?.pattern?.kind === "stripes", "…and wears its stripes");
+const closed = editorTree({ product: santropez, symbol: "chair", style: "dining", shapes: [base], shade: null, built: null, looks: null, open: new Set([ROOT]) });
+assert(closed[closed.length - 1].label === "צורות", "a closed צורות hides its shapes");
+assert(!closed.some((r) => r.differs), "with no shade shown nothing differs");
+assert(editorTree({ product: santropez, symbol: "chair", shapes: [base], shade: null, built: null, looks: null, open: new Set() }).length === 1, "a closed root hides everything under it");
+
+const crumb = breadcrumb(chair, { kind: "part", key: "seat" });
+assert([crumb.title, crumb.sub].filter(Boolean).join(" · ") === "כיסא סן טרופז › מושב · הגב יורש ממנו", "the seat's breadcrumb names its heirs");
+const shapeCrumb = breadcrumb(chair, { kind: "shapes", ids: ["s1"] });
+assert(`${shapeCrumb.title} · ${shapeCrumb.sub}` === "צורה שצוירה · מלבן", "a drawn shape's breadcrumb");
+
+// A lamp: the trim and fringe sit under the shade.
+const lamp = editorTree({ product: row("מנורת שולחן", "lamps", { shape: "circle", content: "none" } as MapAppearance), symbol: "lamp", shapes: [base], shade: null, built: null, looks: null, open });
+const li = lamp.findIndex((r) => r.key === "trim");
+const si = lamp.findIndex((r) => r.key === "shade");
+assert(lamp[li].depth === 2 && si >= 0 && si < li && lamp.slice(si + 1, li).every((r) => r.depth === 2), "the lamp's trim sits at depth 2 under its shade");
+
+// A bar: no parts of its own — the root and its shapes.
+const second: ShapePart = { id: "s2", shape: "rect", widthMm: 300, depthMm: 50, repeat: { along: "corners" } } as ShapePart;
+const bar = editorTree({ product: row("בר", "bars", { shape: "rect", content: "none" } as MapAppearance), symbol: "bar", shapes: [base, second], shade: null, built: null, looks: null, open });
+assert(bar.map((r) => r.kind).join(",") === "root,shapes,shape,shape", "a bar's tree is the root and its shapes");
+assert(bar[3].note === "×4", "a repeated shape says how many copies it lays");
+
+// The real row (כיס-אות's San Tropez), built by the room in a striped shade: the tree reads what was built.
+const real = parityRows().find((r) => r.key === "kiss/saint-tropez")!.product;
+const stripedShade = real.variants.find((v) => (real.appearance?.shadeFinishes?.[v.id] as { seat?: { pattern?: { kind?: string } } } | undefined)?.seat?.pattern?.kind === "stripes")!;
+const scene = itemScene(real, stripedShade.id).scene;
+const realTree = editorTree({ product: real, symbol: "chair", style: real.appearance?.symbolStyle, shapes: shapesOf(real), shade: stripedShade.id, built: builtPieces(scene), looks: pieceLooks(scene), open });
+assert(realTree.map((r) => r.label).slice(0, 5).join(",") === "כיסא סן טרופז,מסגרת,רגליים,מושב,גב", "the real San Tropez's tree starts root, מסגרת, רגליים, מושב, גב");
+const realSeat = realTree.find((r) => r.key === "seat")!;
+assert(realSeat.differs === true && realSeat.look?.pattern?.kind === "stripes", "…its seat differs in the striped shade and is drawn striped, as the room built it");
+assert(realTree.find((r) => r.key === "cushion")?.absent === true, "…and it builds no cushion");
 console.log("editor-tree: all ok");

@@ -30,3 +30,12 @@ export function pieceLooks(scene: Scene): Map<PartKey, MaterialRef> {
   for (const b of drawn(scene)) for (const p of b.parts) if (p.piece !== undefined && !out.has(p.piece)) out.set(p.piece, p.material ?? b.material);
   return out;
 }
+
+/** Who owns each built part: the owner (`ownerOf`) of the FIRST body tagged with it. In a one-item
+ *  scene these are the item's bodies — an untagged builder body is owned by its builder id, which
+ *  encodes the shade, so the editor reads it off each build rather than naming the item itself. */
+export function pieceOwners(scene: Scene): Map<PartKey, string> {
+  const out = new Map<PartKey, string>();
+  for (const b of drawn(scene)) for (const p of b.parts) if (p.piece !== undefined && !out.has(p.piece)) out.set(p.piece, ownerOf(b));
+  return out;
+}

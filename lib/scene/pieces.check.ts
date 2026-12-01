@@ -2,7 +2,7 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, ownerOf, pieceLooks } from "./pieces";
+import { builtPieces, ownerOf, pieceLooks, pieceOwners } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -40,6 +40,8 @@ const assert = (ok: boolean, what: string) => {
   assert(looks.get("back") === brass && !looks.has("arms"), "every built part has a look, and only those");
   assert(ownerOf(scene.nodes[1] as Extract<Scene["nodes"][number], { kind: "body" }>) === "chair", "a body with no tag id is owned by its own id");
   assert(ownerOf(scene.nodes[2] as Extract<Scene["nodes"][number], { kind: "body" }>) === "x", "…else by the thing its tag names");
+  const owners = pieceOwners(scene);
+  assert(owners.get("seat") === "chair" && owners.get("back") === "x" && owners.get("legs") === "chair" && !owners.has("arms"), "each built part is owned by the first body that names it");
 }
 
 // ── a real row: כיס-אות's San Tropez, as the catalog's pane builds it ──

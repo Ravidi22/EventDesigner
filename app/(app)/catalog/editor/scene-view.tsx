@@ -5,10 +5,20 @@
 // subject's focus until the designer orbits away, glass opens on the dark studio backdrop. The host
 // mounts it on the first visit to the tab and then only HIDES it — shaders compile once per GL
 // context, so one context per editing session.
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { PieceHit } from "@/lib/scene/pieces";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { builtPieces, pieceLooks, pieceOwners, type PieceHit } from "@/lib/scene/pieces";
+import type { PartKey } from "@/lib/catalog/part-registry";
+import type { MaterialRef } from "@/lib/scene/types";
 import { detectDevice } from "@/components/scene/device";
 import { BackdropSwitch, NO_ZONES, PaneViewer, type SceneSubject, useFollowedFocus, useSceneBackdrop, useSettledScene } from "../scene-pane";
+
+/** The parts a room built, and the look each was drawn in (lib/scene/pieces.ts). */
+export interface BuiltParts {
+  built: ReadonlySet<PartKey>;
+  looks: ReadonlyMap<PartKey, MaterialRef>;
+  /** The body each part was built on — what a pick names as its owner and a highlight must name. */
+  owners: ReadonlyMap<PartKey, string>;
+}
 
 export function ItemSceneView({
   subject,
@@ -17,6 +27,7 @@ export function ItemSceneView({
   hidden,
   glassy,
   emptyText,
+  onPieces,
 }: {
   /** Null while there is nothing to stand in the room. */
   subject: SceneSubject | null;
@@ -28,9 +39,21 @@ export function ItemSceneView({
   /** Mostly clear glass or crystal (lib/scene/item-scene.ts isGlassy). */
   glassy: boolean;
   emptyText: string;
+  /** What the settled room built — the parts and the look of each (the tree's absent parts and its
+   *  swatches); null while nothing is built. Told once per build, never per frame. */
+  onPieces?: (pieces: BuiltParts | null) => void;
 }) {
   const { scene: built, focus, pending } = useSettledScene(subject);
   const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
+  // Read off the settled build itself (not the backdrop's copy, which only re-lays the floor).
+  const pieces = useMemo<BuiltParts | null>(() => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built) } : null), [built]);
+  const onPiecesRef = useRef(onPieces);
+  useEffect(() => {
+    onPiecesRef.current = onPieces;
+  }, [onPieces]);
+  useEffect(() => {
+    onPiecesRef.current?.(pieces);
+  }, [pieces]);
   const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
   const { viewpoints, activeId, recentre, onLeave } = useFollowedFocus(focus);
   // The hint says how a part is picked — until the first pick shows it was understood.

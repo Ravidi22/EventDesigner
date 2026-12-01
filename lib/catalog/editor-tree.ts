@@ -1,5 +1,21 @@
-// THE ITEM EDITOR'S TREE AND VIEWS (Plan 2, direction B): the parts tree comes in Task 11.
+// THE ITEM EDITOR'S TREE AND VIEWS (Plan 2, direction B — the user's Claude Design board B1): the
+// views the editor shows, and the PARTS TREE at its start — the item (the root), the parts its picture
+// builds with their slots, then the shapes it is drawn of — each row with the swatch it is built in,
+// whether it inherits, is not built in this design, or differs in the shade looked at. What is
+// selected is one part (the root by default) or some shapes; the panel's header names it.
+//
+// Pure: no React, no three. Run: npm run check:editor-tree
 import type { SymbolKind } from "./symbols";
+import type { Product, ShapePart } from "./types";
+import { SHAPE_LABEL } from "./types";
+import type { Material } from "./material";
+import { CATEGORY_BY_ID } from "./categories";
+import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
+import { differsInShade, shapeFinishAt } from "./finish-edit";
+import { offeredParts } from "./part-fields";
+import { parentOf, ROOT, type PartKey } from "./part-registry";
+import { drawnPieces } from "./shape-list";
+import type { MaterialRef } from "@/lib/scene/types";
 
 /** The editor's view tabs: the item in its room, its plan, its front, its side. */
 export type EditorView = "3d" | "plan" | "front" | "side";
@@ -12,4 +28,178 @@ const OPENS_IN_3D: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["chair", "lamp
  *  always the plan for a stretch row (a drape, a rug), which has no shapes and shows its preview. */
 export function defaultView(symbol: SymbolKind | null, stretch: boolean): EditorView {
   return !stretch && symbol && OPENS_IN_3D.has(symbol) ? "3d" : "plan";
+}
+
+// ── The selection ────────────────────────────────────────────────────────────────────────────────
+
+/** What the editor has selected: one part of the item (the root, `ROOT`, is the default) — or some
+ *  shapes, which only the plan / חזית canvases and the tree's shape rows select. */
+export type EditorSelection = { kind: "part"; key: PartKey } | { kind: "shapes"; ids: string[] };
+export const ROOT_SELECTION: EditorSelection = { kind: "part", key: ROOT };
+
+// ── The tree ─────────────────────────────────────────────────────────────────────────────────────
+
+/** The id of the "צורות" row; a shape row's id is `shape:<its id>`. */
+export const SHAPES_ROW = "shapes";
+export const shapeRowId = (id: string) => `shape:${id}`;
+
+export interface TreeRow {
+  id: string;
+  kind: "root" | "part" | "slot" | "shapes" | "shape";
+  key?: PartKey;
+  shapeId?: string;
+  label: string;
+  depth: 0 | 1 | 2;
+  /** What it is built in — its swatch. Null = nothing to show (the "צורות" heading). */
+  look: { colour?: string; pattern?: Pattern; material?: Material } | null;
+  /** The part it takes its finish from, by name — only a named part (never the root), and only while
+   *  it states nothing of its own at any level. */
+  inheritsFrom?: string;
+  /** The room did not build it in this design (a cushion on a chair without one). */
+  absent?: boolean;
+  /** It has a finish of its own in the shade looked at. */
+  differs?: boolean;
+  note?: string;
+  badge?: string;
+  collapsible?: boolean;
+}
+
+/** Parts the tree draws one step in under another — a lamp's trim and fringe hem its shade (board B2). */
+const UNDER: Partial<Record<SymbolKind, Record<PartKey, PartKey>>> = { lamp: { trim: "shade", fringe: "shade" } };
+
+/** A shape's name in the tree — its kind's ("מלבן"), a hand-drawn one's "צורה חופשית" / "קווים". */
+export const shapeLabel = (s: ShapePart): string => (s.shape === "custom" ? (s.open ? "קווים" : "צורה חופשית") : SHAPE_LABEL[s.shape]);
+
+const isEmpty = (f: Finish) => Object.keys(f).length === 0;
+
+/** A finish as a swatch: its colour (else `tone`, the shade's swatch), its drawn pattern, its material. */
+function lookOfFinish(f: Finish, tone: string | undefined): TreeRow["look"] {
+  const look = { colour: f.colour ?? tone, pattern: drawnPattern(f.pattern), material: f.material };
+  return look.colour || look.pattern || look.material ? look : null;
+}
+
+/** A built part's swatch: the colour and pattern the room drew it in, the material it was finished in. */
+function lookOfRef(ref: MaterialRef, f: Finish): TreeRow["look"] {
+  const pattern = ref.pattern && ref.pattern.kind !== "basket" ? ref.pattern : drawnPattern(f.pattern);
+  return { colour: ref.colour, pattern, material: f.material };
+}
+
+/**
+ * The editor's tree for a row as it is being edited: the root, the parts its picture builds (with
+ * their slots, and a lamp's trim and fringe under its shade), then "צורות" and its shapes — unless
+ * the row is a stretch category (a drape, a rug: no shapes). `shade` is the shade looked at (null =
+ * "כל הגוונים"), `built` / `looks` what the room built in it (null = not built yet), `open` the ids
+ * of the collapsible rows that are open (the root, "צורות").
+ */
+export function editorTree(input: {
+  product: Product;
+  symbol: SymbolKind | null;
+  style?: string;
+  shapes: readonly ShapePart[];
+  shade: string | null;
+  built: ReadonlySet<PartKey> | null;
+  looks: ReadonlyMap<PartKey, MaterialRef> | null;
+  open: ReadonlySet<string>;
+}): TreeRow[] {
+  const { product, symbol, style, shapes, shade, built, looks, open } = input;
+  const kind = symbol ?? undefined;
+  const appearance = product.appearance;
+  const live = product.variants.filter((v) => !v.archived);
+  // The shade every swatch is read in: the one looked at, else the one the room shows under "כל הגוונים".
+  const lookShade = shade ?? live[0]?.id;
+  const tone = live.find((v) => v.id === lookShade)?.swatch ?? appearance?.style?.fill;
+  const levels = [undefined, ...live.map((v) => v.id)];
+
+  const parts = offeredParts(kind, style, product.category);
+  const labelOf = new Map<PartKey, string>(parts.flatMap((p) => [[p.key, p.label] as const, ...(p.slots ?? []).map((s) => [s.key, s.label] as const)]));
+  const partRow = (key: PartKey, label: string, rowKind: "part" | "slot", depth: 1 | 2): TreeRow => {
+    const resolved = resolveFinish(appearance, kind, key, lookShade, style);
+    const ref = looks?.get(key);
+    const parent = parentOf(kind, key, style);
+    const states = levels.some((v) => !isEmpty(ownFinish(appearance, kind, key, v, style)));
+    // A slot is built as its part until it says something of its own (a lamp shade's lining).
+    const slotOf = rowKind === "slot" ? parentOf(kind, key, style) : undefined;
+    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf));
+    return {
+      id: key,
+      kind: rowKind,
+      key,
+      label,
+      depth,
+      look: ref ? lookOfRef(ref, resolved) : lookOfFinish(resolved, tone),
+      ...(parent !== undefined && parent !== ROOT && !states && labelOf.has(parent) ? { inheritsFrom: labelOf.get(parent) } : {}),
+      ...(absent ? { absent: true, note: "ללא" } : {}),
+      ...(shade !== null && differsInShade(appearance, key, shade) ? { differs: true } : {}),
+    };
+  };
+
+  const rootOpen = open.has(ROOT);
+  const rows: TreeRow[] = [
+    {
+      id: ROOT,
+      kind: "root",
+      key: ROOT,
+      label: product.name.trim() || "פריט חדש",
+      depth: 0,
+      look: lookOfFinish(resolveFinish(appearance, kind, ROOT, lookShade, style), tone),
+      collapsible: true,
+      ...(shade !== null && differsInShade(appearance, ROOT, shade) ? { differs: true } : {}),
+    },
+  ];
+  if (!rootOpen) return rows;
+
+  const under = (kind && UNDER[kind]) ?? {};
+  for (const p of parts) {
+    rows.push(partRow(p.key, p.label, "part", under[p.key] ? 2 : 1));
+    for (const s of p.slots ?? []) rows.push(partRow(s.key, s.label, "slot", 2));
+  }
+
+  if (CATEGORY_BY_ID[product.category]?.sizing === "stretch") return rows;
+  rows.push({ id: SHAPES_ROW, kind: "shapes", label: "צורות", depth: 1, look: null, note: String(shapes.length), collapsible: true });
+  if (!open.has(SHAPES_ROW)) return rows;
+  const first = shapes[0];
+  const alone = first ? drawnPieces([first]).length : 0;
+  shapes.forEach((s, i) => {
+    const own: Finish = { ...shapeFinishAt(s, { shade: null }), ...(lookShade ? shapeFinishAt(s, { shade: lookShade }) : {}) };
+    const copies = i > 0 && s.repeat && first ? drawnPieces([first, s]).length - alone : 0;
+    rows.push({
+      id: shapeRowId(s.id),
+      kind: "shape",
+      shapeId: s.id,
+      label: shapeLabel(s),
+      depth: 2,
+      look: lookOfFinish(own, s.style?.fill),
+      ...(i === 0 ? { badge: "בסיס" } : {}),
+      ...(copies > 0 ? { note: `×${copies}` } : {}),
+      ...(shade !== null && !isEmpty(shapeFinishAt(s, { shade })) ? { differs: true } : {}),
+    });
+  });
+  return rows;
+}
+
+/** "הגב" — a part's name with the definite article, for a sentence about it. */
+const definite = (label: string) => (label.startsWith("ה") ? label : `ה${label}`);
+/** "הגב והחצאית" — names joined as a Hebrew list. */
+const listOf = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ו${names[names.length - 1]}`);
+
+/**
+ * The part panel's header for a selection: a part's `title` is the path to it ("כיסא סן טרופז ›
+ * מושב") and its `sub` names the parts that inherit from it ("הגב יורש ממנו") — so the designer knows
+ * what an edit here reaches; the root is its own name; a drawn shape is "צורה שצוירה" and its kind.
+ */
+export function breadcrumb(rows: readonly TreeRow[], selection: EditorSelection): { title: string; sub: string } {
+  const root = rows[0]?.label ?? "פריט חדש";
+  if (selection.kind === "shapes") {
+    if (selection.ids.length !== 1) return { title: `${selection.ids.length} צורות נבחרו`, sub: "" };
+    const row = rows.find((r) => r.kind === "shape" && r.shapeId === selection.ids[0]);
+    return { title: "צורה שצוירה", sub: row?.label ?? "" };
+  }
+  if (selection.key === ROOT) return { title: root, sub: "" };
+  const row = rows.find((r) => r.key === selection.key && (r.kind === "part" || r.kind === "slot"));
+  if (!row) return { title: root, sub: "" };
+  // A slot's path goes through its part.
+  const part = row.kind === "slot" ? rows.find((r) => r.kind === "part" && selection.key.startsWith(`${r.key}.`)) : undefined;
+  const title = [root, part?.label, row.label].filter(Boolean).join(" › ");
+  const heirs = rows.filter((r) => r.inheritsFrom === row.label && !r.absent && r.key !== row.key).map((r) => definite(r.label));
+  return { title, sub: heirs.length ? `${listOf(heirs)} ${heirs.length === 1 ? "יורש" : "יורשים"} ממנו` : "" };
 }

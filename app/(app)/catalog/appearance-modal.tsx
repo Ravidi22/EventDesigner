@@ -28,7 +28,7 @@ import { SwitchRow } from "@/components/toggle";
 import { BorderFields } from "@/components/border-fields";
 import { ColorField, StyleFields } from "@/components/style-fields";
 import { Select } from "@/components/select";
-import { PanelGroupsHeader, PanelListRow } from "@/components/end-panel";
+import { PanelGroupsHeader } from "@/components/end-panel";
 import { CurtainStyleTiles } from "@/components/curtain-style-tiles";
 import { fieldLabelClassName } from "@/components/control";
 import { NumberField } from "@/components/number-field";
@@ -36,7 +36,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AlignMenu } from "../studio/align-menu";
 import { contentOf, type Draft, NUDGE_BIG_MM, NUDGE_MM, shapeOf, useShapeEditor } from "./editor/use-shape-editor";
 import { group, type GroupKey, type Groups, GROUPS_OPEN, ShapePanel } from "./editor/shape-panel";
-import { DrawingBar, MIN_SIZE_CM, mmToCm, moreItems, PaintSummary, PartGlyph, REPEAT_SHORT, ShapeQuickBar, sizeLabel } from "./editor/shape-bars";
+import { DrawingBar, MIN_SIZE_CM, mmToCm, moreItems, PaintSummary, ShapeQuickBar } from "./editor/shape-bars";
 import { AddPartTiles, type Armed, armedLabel, isFrontPreset, isRailShape, SPIRAL } from "./editor/add-part";
 import { bodyTilesOf, CHANDELIER_SILHOUETTES, CHUPPAH_ROOF_TILES, FLOWER_ENVELOPES, PENDANT_GLASS_TILES, PictureFields, pictureLabel } from "./editor/picture-fields";
 import { IconPicker } from "./icon-picker";
@@ -51,9 +51,17 @@ import { ElevationQuickBar } from "./elevation-bar";
 import { EditorShell } from "./editor/editor-shell";
 import { ShadeSwitcher } from "./editor/shade-switcher";
 import { ViewTabs } from "./editor/view-tabs";
-import { ItemSceneView } from "./editor/scene-view";
-import { defaultView, type EditorView } from "@/lib/catalog/editor-tree";
-import { shadesThatDiffer, shownShadeOf } from "@/lib/catalog/finish-edit";
+import { type BuiltParts, ItemSceneView } from "./editor/scene-view";
+import { PartHeader, PartsTree } from "./editor/parts-tree";
+import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorTree, SHAPES_ROW, type TreeRow } from "@/lib/catalog/editor-tree";
+import { finishWords, shadesThatDiffer, shownShadeOf } from "@/lib/catalog/finish-edit";
+import { resolveFinish } from "@/lib/catalog/finish";
+import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { ITEM_ID } from "@/lib/scene/item-scene";
+import type { PieceHit } from "@/lib/scene/pieces";
+
+/** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
+const ALL_OPEN: ReadonlySet<string> = new Set([ROOT, SHAPES_ROW]);
 
 const CONTENT_OPTIONS = [
   ["none", "ריק"],
@@ -284,6 +292,60 @@ export function AppearanceModal({
   // A surface of its own per shape — not where the item is drawn as its picture, nor on a drape.
   const textured = !previewSymbol && category?.anchor !== "wall";
 
+  // ── The tree and the selection (Plan 2, board B1) ─────────────────────────────────────────────
+  // What is selected: some shapes (the hook's `sel` — the plan and חזית canvases select them), else
+  // one part of the item, the root by default. Selecting shapes lets go of the part.
+  const [partKey, setPartKey] = useState<PartKey>(ROOT);
+  if (selected.length && partKey !== ROOT) setPartKey(ROOT);
+  // Which of the tree's folds are open: the item and its shapes, to begin with.
+  const [treeOpen, setTreeOpen] = useState<ReadonlySet<string>>(() => new Set([ROOT, SHAPES_ROW]));
+  // What the 3D view's settled room built, in the shade it shows — the tree's absent parts and swatches.
+  const [pieces, setPieces] = useState<BuiltParts | null>(null);
+  const treeKind = draft.appearance?.symbol === false ? null : previewSymbol;
+  const treeStyle = drawStyleOf(preview);
+  const treeShade = shownShadeOf(shadeId, liveShades);
+  const treeInput = { product: draft, symbol: treeKind, style: treeStyle, shapes, shade: treeShade, built: pieces?.built ?? null, looks: pieces?.looks ?? null };
+  // Every row, folds open — what a pick and the header are judged against — and the rows as shown.
+  const allRows = editorTree({ ...treeInput, open: ALL_OPEN });
+  const treeRows = editorTree({ ...treeInput, open: treeOpen });
+  const isPartRow = (r: TreeRow, key: PartKey) => (r.kind === "part" || r.kind === "slot") && r.key === key;
+  // A part the tree no longer lists (another style, a shade rebuilt without it) gives way to the root.
+  const shownPart = partKey !== ROOT && allRows.some((r) => isPartRow(r, partKey)) ? partKey : ROOT;
+  const selection: EditorSelection = selected.length ? { kind: "shapes", ids: selected } : { kind: "part", key: shownPart };
+  const crumb = breadcrumb(allRows, selection);
+  const selectPart = (key: PartKey) => {
+    if (drawingPart) return;
+    setArmedShape(null);
+    setSel([]);
+    setPartKey(key);
+  };
+  // The part outlined in the room: the selected one (never the root), on the body the room built it
+  // on — read off each build, since an untagged builder body's id names the shade it was built in.
+  // A slot the room built as its part (a lamp shade's lining, until it says something) lights the part.
+  const owners = pieces?.owners;
+  const litKey = owners && !owners.has(shownPart) && shownPart.includes(".") ? shownPart.slice(0, shownPart.lastIndexOf(".")) : shownPart;
+  const litOwner = litKey !== ROOT && !selected.length ? (owners?.get(litKey) ?? ITEM_ID) : null;
+  const highlight = useMemo<PieceHit | null>(() => (litOwner ? { piece: litKey, owner: litOwner } : null), [litKey, litOwner]);
+  // A click on the model: the part under it when it is the item's (its placement, or a body the room
+  // built one of its parts on) and the tree lists it; else — empty space, a part the tree does not
+  // offer — the item. The viewer tells an orbit drag from a click and picks nothing on it.
+  const ownsHit = (hit: PieceHit) => hit.owner === ITEM_ID || !!owners && [...owners.values()].includes(hit.owner);
+  const pickInScene = (hit: PieceHit | null) => selectPart(hit && ownsHit(hit) && allRows.some((r) => isPartRow(r, hit.piece)) ? hit.piece : ROOT);
+  const onTreeSelect = (row: TreeRow, additive: boolean) => {
+    if (drawingPart) return;
+    if (row.kind === "shape" && row.shapeId) {
+      const id = row.shapeId;
+      setArmedShape(null);
+      setSel((cur) => (additive ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : [id]));
+    } else if (row.key) selectPart(row.key);
+  };
+  const toggleFold = (id: string) =>
+    setTreeOpen((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   // ── Edits ─────────────────────────────────────────────────────────────────────────────────────
   const lookPatched = (p: Partial<MapAppearance>) => (d: Draft): Draft => ({ ...d, look: { ...d.look, appearance: { shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, ...p } } });
   const setAppearance = (p: Partial<MapAppearance>) => hist.set(lookPatched(p));
@@ -312,6 +374,7 @@ export function AppearanceModal({
             if (partEd.selected.length) partEd.setSelected([]);
             else cancelDrawing();
           } else if (armedShape) setArmedShape(null);
+          else if (!selected.length && partKey !== ROOT) setPartKey(ROOT);
           else setSel([]);
         }
         e.preventDefault();
@@ -611,46 +674,23 @@ export function AppearanceModal({
       )}
     </>
   );
-  // ── The parts column (Task 11 makes it the tree): the item's shapes, the first one its base ────
+  // ── The parts column: the tree — the item, its parts, its shapes ────────────────────────────
   const tree = stretch ? (
-    <p className="mx-1 text-xs leading-relaxed text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — אין להם חלקים.`}</p>
+    <>
+      <PartsTree rows={treeRows} selection={selection} open={treeOpen} onToggle={toggleFold} onSelect={onTreeSelect} />
+      <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — אין להם צורות.`}</p>
+    </>
   ) : (
     <>
-      <div className="flex flex-col gap-px">
-        {shapes.map((s, i) => (
-          <PanelListRow
-            key={s.id}
-            glyph={<PartGlyph part={s} />}
-            label={shapeName(s).replace(/ \d+$/, "")}
-            badge={i > 0 && s.repeat ? REPEAT_SHORT[s.repeat.along] : undefined}
-            meta={
-              <span className="flex items-center gap-1.5">
-                {i === 0 && <span className="rounded-pill bg-accent-wash px-2 py-px text-[11px] font-semibold text-accent-hover">בסיס</span>}
-                <span dir="ltr">{sizeLabel(s)}</span>
-              </span>
-            }
-            selected={selected.includes(s.id)}
-            onClick={(e) => {
-              if (drawingPart) return;
-              setArmedShape(null);
-              setSel((cur) => (e.shiftKey || e.ctrlKey || e.metaKey ? (cur.includes(s.id) ? cur.filter((x) => x !== s.id) : [...cur, s.id]) : [s.id]));
-            }}
-          />
-        ))}
-      </div>
-      <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">
-        {shapes.length <= 1 ? "הוסיפו חלקים כדי לבנות פריט מכמה צורות — עמודים, מדף, במה." : "הצורה הראשונה היא בסיס הפריט: היא קובעת את מידותיו ואת גובהו."}
-      </p>
+      <PartsTree rows={treeRows} selection={selection} open={treeOpen} onToggle={toggleFold} onSelect={onTreeSelect} />
+      {shapes.length <= 1 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">הוסיפו חלקים כדי לבנות פריט מכמה צורות — עמודים, מדף, במה.</p>}
     </>
   );
 
   // ── The part panel: the selection's groups, or the item's ─────────────────────────────────────
   const panel = (
     <>
-      <PanelGroupsHeader
-        title={drawingPart ? "ציור צורה" : one ? shapeName(one).replace(/ \d+$/, "") : selShapes.length > 1 ? `${selShapes.length} צורות נבחרו` : "הפריט"}
-        sub={drawingPart || selShapes.length > 1 ? undefined : one ? "מתקדם" : draft.name.trim() || category?.label || undefined}
-      />
+      {drawingPart ? <PanelGroupsHeader title="ציור צורה" /> : <PartHeader title={crumb.title} sub={crumb.sub} />}
       {drawingPart ? (
         <p className="px-4 pb-4 text-xs leading-relaxed text-muted">לחצו על הקנבס נקודה אחר נקודה. לחיצה על הנקודה הראשונה או Enter — סגירת הצורה; ״סיום כקווים״ — בלי לסגור.</p>
       ) : one ? (
@@ -700,6 +740,9 @@ export function AppearanceModal({
         />
       ) : selShapes.length > 1 ? (
         <p className="px-4 pb-4 text-xs leading-relaxed text-muted">בחרו צורה אחת כדי לערוך את המאפיינים שלה. יישור, היפוך, שכפול ומחיקה — בסרגל שבתחתית הקנבס.</p>
+      ) : shownPart !== ROOT ? (
+        // The part's finish card comes next (Task 12).
+        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">גימור — בשלב הבא</p>
       ) : (
         itemGroups
       )}
@@ -811,8 +854,9 @@ export function AppearanceModal({
           {sceneMounted && (
             <ItemSceneView
               subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined) } : null}
-              highlight={null}
-              onPick={() => {}}
+              highlight={highlight}
+              onPick={pickInScene}
+              onPieces={setPieces}
               hidden={view !== "3d"}
               glassy={isGlassy(scenePreview)}
               emptyText="אין עדיין צורה להציג"
@@ -832,6 +876,8 @@ export function AppearanceModal({
         <div className="pointer-events-auto max-w-full">
           {drawingPart ? (
             <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} />
+          ) : view === "3d" && selection.kind === "part" ? (
+            <SceneQuickBar label={allRows.find((r) => r.key === selection.key && r.kind !== "shapes" && r.kind !== "shape")?.label ?? crumb.title} words={finishWords(resolveFinish(draft.appearance, treeKind ?? undefined, selection.key, sceneShade ?? undefined, treeStyle))} />
           ) : one && side ? (
             <ElevationQuickBar
               part={one}
@@ -998,5 +1044,20 @@ export function AppearanceModal({
         onClose={() => setConfirmDiscard(false)}
       />
     </dialog>
+  );
+}
+
+/** The 3D view's quick bar: the part selected and what it is finished in ("קטיפה · סאטן · פסים"). */
+function SceneQuickBar({ label, words }: { label: string; words: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-2.5 shadow-lifted">
+      <span className="text-sm font-bold text-ink">{label}</span>
+      {words && (
+        <>
+          <span aria-hidden className="h-4 w-px bg-border" />
+          <span className="text-[13px] text-muted">{words}</span>
+        </>
+      )}
+    </div>
   );
 }
