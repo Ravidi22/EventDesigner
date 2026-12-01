@@ -1,6 +1,6 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { HallsPending } from "./halls-pending";
 
-// A plan editor, edge to edge, with no header row above it — see halls-screen.tsx.
+// The plan editor's card in its real columns, with no header row above it — see halls-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="canvas" />;
+  return <HallsPending />;
 }

@@ -47,6 +47,61 @@ export function toolTileState(tool: AddTool, structure: VenueStructure): { title
   return { title: disabled ? `${tool.label} — קודם משרטטים קיר` : title, disabled };
 }
 
+
+// The rail's frame, its tabs' row and the build tab's body — shared with HallsRailPending so the
+// pending rail is this one's geometry (spec 2026-11-29 §3.2).
+const RAIL_FRAME = "flex w-[232px] shrink-0 flex-col border-e border-border bg-surface";
+const RAIL_HEAD = "shrink-0 border-b border-border-soft p-2.5 pb-2";
+const BUILD_BODY = "scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5";
+
+const noop = () => {};
+
+/** The rail before the plan has been read (halls/loading.tsx, and the screen until its first plan):
+ *  the two tabs real, the catalog's count a bar, and the build tab's tools as tiles of bars — whether
+ *  this person may draw here at all is not known yet (DECIDE 14: a viewer's rail goes when the answer
+ *  comes). */
+export function HallsRailPending() {
+  return (
+    <aside className={RAIL_FRAME}>
+      <div className={RAIL_HEAD}>
+        <Segmented
+          label="מה מוסיפים"
+          hideLabel
+          value="build"
+          options={[
+            ["build", "בנייה"],
+            [
+              "catalog",
+              <>
+                מהקטלוג <Skeleton className="h-3 w-5" />
+              </>,
+            ],
+          ] as const}
+          onChange={noop}
+        />
+      </div>
+      <div className={BUILD_BODY}>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-10 w-full rounded-md" />
+          <Skeleton className="h-10 w-full rounded-md" />
+        </div>
+        {[6, 6, 3].map((n, g) => (
+          <div key={g} className="flex flex-col gap-1.5">
+            <span className="ps-0.5 text-xs">
+              <SkeletonText width="4rem" />
+            </span>
+            <div className="grid grid-cols-3 gap-1">
+              {Array.from({ length: n }, (_, i) => (
+                <Skeleton key={i} className="h-[58px] rounded-sm" />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
 export function HallsRail({
   tools,
   catalogReady,
@@ -75,8 +130,8 @@ export function HallsRail({
   const [tab, setTab] = useState<"build" | "catalog">("build");
   const fromCatalog = useMemo(() => catalogTools(tools), [tools]);
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col border-e border-border bg-surface">
-      <div className="shrink-0 border-b border-border-soft p-2.5 pb-2">
+    <aside className={RAIL_FRAME}>
+      <div className={RAIL_HEAD}>
         <Segmented
           label="מה מוסיפים"
           hideLabel
@@ -100,7 +155,7 @@ export function HallsRail({
       {tab === "catalog" ? (
         <CatalogTab tools={fromCatalog} ready={catalogReady} armedId={armedId} onPick={onPick} />
       ) : (
-        <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5">
+        <div className={BUILD_BODY}>
           <div className="flex flex-col gap-1.5">
             <button
               type="button"

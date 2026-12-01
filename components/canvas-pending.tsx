@@ -13,7 +13,7 @@ import { PanelSkeleton } from "./doc-shell";
 
 export function CanvasPendingCard({ rail, endPanel, children, label }: { rail?: ReactNode; endPanel: ReactNode; children?: ReactNode; label: string }) {
   return (
-    <div className="flex h-full min-h-0" inert aria-busy="true">
+    <div className="flex h-full min-h-0 w-full" inert aria-busy="true">
       {rail}
       <div className="relative min-w-0 flex-1">{children}</div>
       {endPanel}
