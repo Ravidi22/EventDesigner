@@ -49,7 +49,7 @@ import { fetchIssuedQuote } from "@/lib/quotes/actions";
 import type { LoadInFacts } from "@/lib/production/actions";
 import { zonesLabelOf } from "@/lib/events/types";
 import { Button } from "@/components/button";
-import { Skeleton } from "@/components/skeleton";
+import { SheetLoading } from "@/components/sheet-loading";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { EndPanel, PanelGroups, PanelGroupsHeader, panelGroup as G } from "@/components/end-panel";
@@ -794,7 +794,7 @@ export function OutputsScreen({
               <WorkspaceFailed onRetry={retryWorkspace} body="לא ניתן לטעון את האירוע, ולכן אי אפשר להציג את הפלטים." />
             </div>
           ) : loading ? (
-            <SheetLoading widthMm={view === "quote" ? TRIM.A4[0] : w} heightMm={view === "quote" ? TRIM.A4[1] : h} />
+            <SheetLoading widthMm={view === "quote" ? TRIM.A4[0] : w} heightMm={view === "quote" ? TRIM.A4[1] : h} marginMm={MARGIN_MM} />
           ) : failed ? (
             // A catalog that failed to load would print every sheet empty — say so instead.
             <div role="alert" className="no-print flex flex-col items-center gap-3 bg-canvas px-10 py-20 text-center shadow-lifted" style={{ width: `${TRIM.A4[0]}mm` }}>
@@ -853,22 +853,3 @@ export function OutputsScreen({
   return shell(crewParts());
 }
 
-/** The sheet before its data lands: the page at its own trim size with a few bars on it, pulsing —
- *  "it is arriving" and nothing that reads as content (components/skeleton.tsx's rule). */
-function SheetLoading({ widthMm, heightMm }: { widthMm: number; heightMm: number }) {
-  return (
-    <div
-      role="status"
-      aria-label="טוען את האירוע"
-      className="no-print flex flex-col gap-3 bg-canvas shadow-lifted"
-      style={{ width: `${widthMm}mm`, height: `${heightMm}mm`, padding: `${MARGIN_MM}mm` }}
-    >
-      <Skeleton className="h-6 w-1/3" />
-      <Skeleton className="h-3.5 w-1/2" />
-      <Skeleton className="mt-6 h-48 w-full rounded-md" />
-      <Skeleton className="mt-2 h-3.5 w-full" />
-      <Skeleton className="h-3.5 w-5/6" />
-      <Skeleton className="h-3.5 w-2/3" />
-    </div>
-  );
-}
