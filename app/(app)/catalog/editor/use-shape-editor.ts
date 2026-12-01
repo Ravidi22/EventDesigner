@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { AlignCenterVertical, BringToFront, Copy, CopyPlus, FlipHorizontal2, FlipVertical2, Frame, Layers, PenLine, SendToBack, Trash2 } from "lucide-react";
 import type { EdgeCurve } from "@/lib/studio/hall";
 import type { History } from "@/lib/studio/use-history";
+import type { EditorView } from "@/lib/catalog/editor-tree";
 import { canHollow, type MapAppearance, type MapShape, type Product, SHAPE_LABEL, type ShapePart, usesDiameter } from "@/lib/catalog/types";
 import { customShapeBounds, footprintBounds, frontFace, placedPartOutline, resolveContent, resolveFootprint, roundSizeMm, sampledBounds, shapeFootprint } from "@/lib/studio/footprint";
 import { seatSides } from "@/lib/studio/seating";
@@ -100,6 +101,8 @@ export function useShapeEditor(
     showHint: (msg: string, ms?: number) => void;
     drawingPart: DrawingPart | null;
     setDrawingPart: (d: DrawingPart | null) => void;
+    /** The view the editor opens on (lib/catalog/editor-tree.ts defaultView). */
+    initialView: EditorView;
   },
 ) {
   const { seated, showHint, drawingPart, setDrawingPart } = opts;
@@ -107,16 +110,16 @@ export function useShapeEditor(
   const partEd = useOutlineEditor({ outline: [] }, { enabled: !!drawingPart });
   const [sel, setSel] = useState<string[]>([]);
   const [armedShape, setArmedShape] = useState<Armed | null>(null);
-  // תוכנית · חזית · צד (lib/element/elevation.ts). The side views' canvas is mounted on the first
-  // visit and then kept — hidden while the plan shows — so the room under it compiles once; the plan's
-  // canvas is kept too, its view where the designer left it.
-  const [view, setView] = useState<"plan" | SideView>("plan");
+  // תלת־ממד · תוכנית · חזית · צד (lib/catalog/editor-tree.ts, lib/element/elevation.ts). The side
+  // views' canvas is mounted on the first visit and then kept — hidden while another view shows — so
+  // the room under it compiles once; the plan's canvas is kept too, its view where the designer left it.
+  const [view, setView] = useState<EditorView>(opts.initialView);
   // The side view the side canvas shows — kept while the plan is up, so it comes back as it was.
   const [sideView, setSideView] = useState<SideView>("front");
   const [sideMounted, setSideMounted] = useState(false);
-  const side = view === "plan" ? null : view;
-  const showView = (v: "plan" | SideView) => {
-    if (v !== "plan") {
+  const side: SideView | null = view === "front" || view === "side" ? view : null;
+  const showView = (v: EditorView) => {
+    if (v === "front" || v === "side") {
       setSideMounted(true);
       setSideView(v);
     }

@@ -247,7 +247,8 @@
     "check:audit": "tsx lib/audit/render.check.ts",
     "check:list-objects": "tsx lib/files/list-objects.check.ts",
     "check:auth-routes": "tsx lib/auth/public-routes.check.ts",
-    "legal:export": "tsx scripts/legal-export.ts"
+    "legal:export": "tsx scripts/legal-export.ts",
+    "check:editor-tree": "tsx lib/catalog/editor-tree.check.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

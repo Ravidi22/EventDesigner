@@ -44,7 +44,8 @@ export interface SceneSubject {
   build: () => { scene: Scene; focus: Viewpoint | null } | null;
 }
 
-const PaneViewer = memo(function PaneViewer(props: SceneViewerProps) {
+/** The viewer behind a memo, so a host's own re-renders reconcile nothing in the Canvas. */
+export const PaneViewer = memo(function PaneViewer(props: SceneViewerProps) {
   return <LazySceneViewer {...props} />;
 });
 
@@ -81,9 +82,10 @@ export function useSettledScene(subject: SceneSubject | null): { scene: Scene | 
   return { scene: built?.scene ?? null, focus: built?.focus ?? null, pending: !!subject && settled.key !== key };
 }
 
-export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, glassy = false }: ScenePaneProps) {
-  const { scene: built, focus, pending } = useSettledScene(subject);
-  // The backdrop: the device's choice, else dark for glass (suppliers photograph glass on black).
+/** The room or the dark studio backdrop of a built room: this device's choice, else dark for glass
+ *  (suppliers photograph glass on black). Shared by this pane and the item editor's 3D view
+ *  (./editor/scene-view.tsx). */
+export function useSceneBackdrop(built: Scene | null, glassy: boolean) {
   const [chosen, setChosen] = useState<Backdrop | null>(() => loadScenePaneBackdrop());
   const backdrop: Backdrop = chosen ?? (glassy ? "studio" : "room");
   const pickBackdrop = (b: Backdrop) => {
@@ -91,7 +93,13 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, gl
     saveScenePaneBackdrop(b);
   };
   const scene = useMemo(() => (built && backdrop === "studio" ? withStudioFloor(built) : built), [built, backdrop]);
-  const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
+  return { scene, backdrop, pickBackdrop, settings: backdrop === "studio" ? ITEM_STUDIO_SETTINGS : ITEM_SCENE_SETTINGS };
+}
+
+/** The camera on a subject's focus: it flies there, it is the designer's once they orbit away (until
+ *  the subject is another), and it re-flies when the subject grew or shrank under a camera nobody has
+ *  moved. Shared by this pane and the item editor's 3D view. */
+export function useFollowedFocus(focus: Viewpoint | null) {
   const viewpoints = useMemo(() => (focus ? [focus] : []), [focus]);
   // The designer orbited away: the camera is theirs until the subject is another.
   const [leftId, setLeftId] = useState<string | null>(null);
@@ -114,6 +122,35 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, gl
     if (prev && prev.id === focus.id && leftId !== focus.id && Math.hypot(prev.eye.x - focus.eye.x, prev.eye.y - focus.eye.y, prev.eye.z - focus.eye.z) >= 300) setRecentre((n) => n + 1);
     flown.current = focus;
   }, [focus, leftId]);
+  return { viewpoints, activeId, recentre, onLeave };
+}
+
+/** The room's backdrop switch: the room's daylight, or a dark photo studio where clear glass shows. */
+export function BackdropSwitch({ value, onChange, tabbable = true, className }: { value: Backdrop; onChange: (b: Backdrop) => void; tabbable?: boolean; className: string }) {
+  return (
+    <div className={"flex rounded-pill bg-surface/90 p-0.5 text-[11px] font-semibold shadow-lifted " + className} role="radiogroup" aria-label="רקע">
+      {(["room", "studio"] as const).map((b) => (
+        <button
+          key={b}
+          type="button"
+          role="radio"
+          aria-checked={value === b}
+          tabIndex={tabbable ? 0 : -1}
+          onClick={() => onChange(b)}
+          className={"rounded-pill px-2 py-0.5 " + (value === b ? "bg-accent-wash text-accent-deep" : "text-muted hover:text-ink")}
+        >
+          {b === "room" ? "חדר" : "סטודיו כהה"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, glassy = false }: ScenePaneProps) {
+  const { scene: built, focus, pending } = useSettledScene(subject);
+  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
+  const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
+  const { viewpoints, activeId, recentre, onLeave } = useFollowedFocus(focus);
 
   // The pane's size — this editing session's only.
   const [widthPx, setWidthPx] = useState(DEFAULT_PX);
@@ -149,7 +186,7 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, gl
       {scene ? (
         <PaneViewer
           scene={scene}
-          settings={backdrop === "studio" ? ITEM_STUDIO_SETTINGS : ITEM_SCENE_SETTINGS}
+          settings={settings}
           mode="author"
           author
           device={device}
@@ -173,21 +210,7 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, gl
         <CloseButton label="סגירת התלת-ממד" onClick={onClose} tabIndex={open ? 0 : -1} />
       </div>
       {/* The backdrop: the room's daylight, or a dark photo studio where clear glass shows. */}
-      <div className="absolute top-2 start-7 flex rounded-pill bg-surface/90 p-0.5 text-[11px] font-semibold shadow-lifted" role="radiogroup" aria-label="רקע">
-        {(["room", "studio"] as const).map((b) => (
-          <button
-            key={b}
-            type="button"
-            role="radio"
-            aria-checked={backdrop === b}
-            tabIndex={open ? 0 : -1}
-            onClick={() => pickBackdrop(b)}
-            className={"rounded-pill px-2 py-0.5 " + (backdrop === b ? "bg-accent-wash text-accent-deep" : "text-muted hover:text-ink")}
-          >
-            {b === "room" ? "חדר" : "סטודיו כהה"}
-          </button>
-        ))}
-      </div>
+      <BackdropSwitch value={backdrop} onChange={pickBackdrop} tabbable={open} className="absolute top-2 start-7" />
       <button
         type="button"
         aria-label="שינוי גודל התלת-ממד"

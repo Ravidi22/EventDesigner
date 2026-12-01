@@ -46,6 +46,7 @@ export function Popover({
   chevron = true,
   trigger: triggerKind = "chip",
   triggerText,
+  pillClassName,
   variant = "panel",
   panelClassName: panelClassNameProp,
   side = "top",
@@ -73,6 +74,9 @@ export function Popover({
   trigger?: "chip" | "icon" | "pill";
   /** The words on a `pill` trigger — "החלפה" on a pick row — when they are not the panel's title. */
   triggerText?: string;
+  /** A `pill` trigger's own look in place of ModeVerb's — the item editor's "+ חלק" at the foot of
+   *  its parts tree (13/700, a rounded-full accent outline). Its open state is still `aria-expanded`. */
+  pillClassName?: string;
   /** "picker" — a panel for CHOOSING one of many (a product, a cloth, a shape): the board's 336px
    *  picker, which applies a pick at once and closes (the body calls `close`). "panel" — anything
    *  else. Fields belong in an end-panel group, not here (2026-11-09, the "Studio + Halls" board). */
@@ -244,11 +248,13 @@ export function Popover({
           title={label}
           onClick={toggle}
           className={
-            "inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border-[1.5px] border-accent-line px-3 text-xs font-bold text-accent transition-colors hover:bg-accent-tint disabled:cursor-not-allowed disabled:opacity-40 " +
+            (pillClassName ??
+              "inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border-[1.5px] border-accent-line px-3 text-xs font-bold text-accent transition-colors hover:bg-accent-tint disabled:cursor-not-allowed disabled:opacity-40") +
+            " " +
             (open ? "bg-accent-wash" : "bg-surface")
           }
         >
-          {Icon && !triggerText && <Icon className="h-3.5 w-3.5" strokeWidth={2} />}
+          {Icon && (!triggerText || pillClassName) && <Icon className="h-3.5 w-3.5" strokeWidth={2} />}
           {triggerText ?? value ?? label}
         </button>
       ) : triggerKind === "icon" ? (

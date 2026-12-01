@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ArrowUpFromLine, Box, Eye, EyeOff, Frame, Gem, Layers, Paintbrush, Ruler, Shapes, Sparkles, Type } from "lucide-react";
+import { Armchair, ArrowUpFromLine, Frame, Gem, Layers, Paintbrush, Ruler, Shapes, Sparkles, Type } from "lucide-react";
 import { FRONT_THICK_MM, type MapAppearance, type MapShape, type Product, ROUND_FIELD, usesDiameter } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
@@ -28,9 +28,7 @@ import { SwitchRow } from "@/components/toggle";
 import { BorderFields } from "@/components/border-fields";
 import { ColorField, StyleFields } from "@/components/style-fields";
 import { Select } from "@/components/select";
-import { EndPanel, PanelGroupsHeader, PanelList, PanelListRow } from "@/components/end-panel";
-import { IconButton } from "@/components/icon-button";
-import { CloseButton } from "@/components/close-button";
+import { PanelGroupsHeader, PanelListRow } from "@/components/end-panel";
 import { CurtainStyleTiles } from "@/components/curtain-style-tiles";
 import { fieldLabelClassName } from "@/components/control";
 import { NumberField } from "@/components/number-field";
@@ -39,7 +37,7 @@ import { AlignMenu } from "../studio/align-menu";
 import { contentOf, type Draft, NUDGE_BIG_MM, NUDGE_MM, shapeOf, useShapeEditor } from "./editor/use-shape-editor";
 import { group, type GroupKey, type Groups, GROUPS_OPEN, ShapePanel } from "./editor/shape-panel";
 import { DrawingBar, MIN_SIZE_CM, mmToCm, moreItems, PaintSummary, PartGlyph, REPEAT_SHORT, ShapeQuickBar, sizeLabel } from "./editor/shape-bars";
-import { AddPartTiles, armedLabel, isFrontPreset, isRailShape, SPIRAL, VIEW_OPTIONS } from "./editor/add-part";
+import { AddPartTiles, type Armed, armedLabel, isFrontPreset, isRailShape, SPIRAL } from "./editor/add-part";
 import { bodyTilesOf, CHANDELIER_SILHOUETTES, CHUPPAH_ROOF_TILES, FLOWER_ENVELOPES, PENDANT_GLASS_TILES, PictureFields, pictureLabel } from "./editor/picture-fields";
 import { IconPicker } from "./icon-picker";
 import { PiecesFields, piecesFor, PiecesSummary } from "./pieces-fields";
@@ -49,8 +47,13 @@ import { GlassFields, glassSummary, takesGlass } from "./glass-fields";
 import { AppearancePreview } from "./appearance-preview";
 import { PlanView, PRODUCT_FRAME } from "./editor/plan-view";
 import { ElevationCanvas } from "./elevation-canvas";
-import { ScenePane } from "./scene-pane";
 import { ElevationQuickBar } from "./elevation-bar";
+import { EditorShell } from "./editor/editor-shell";
+import { ShadeSwitcher } from "./editor/shade-switcher";
+import { ViewTabs } from "./editor/view-tabs";
+import { ItemSceneView } from "./editor/scene-view";
+import { defaultView, type EditorView } from "@/lib/catalog/editor-tree";
+import { shadesThatDiffer, shownShadeOf } from "@/lib/catalog/finish-edit";
 
 const CONTENT_OPTIONS = [
   ["none", "ריק"],
@@ -143,25 +146,13 @@ export function AppearanceModal({
   // Opened on a row with no size yet, the editor drew it at a starting size (withSizeFor) — said over
   // the canvas until the first edit, so a stand-in size is never mistaken for a measured one.
   const [seeded] = useState(() => !stretch && withSizeFor(product) !== product);
-  // The 3D pane (./shape-scene.tsx): mounted on its first opening and kept — closing hides it, so
-  // its shaders compile once for this editing session.
-  const [scene3d, setScene3d] = useState(false);
-  const [sceneMounted, setSceneMounted] = useState(false);
-  // The quick bar's height, so the 3D pane stands above it and never covers its end and its ✕ — a
-  // wide bar wraps to two rows (SH-15). Measured on resize only, never per pointer move.
-  const barRef = useRef<HTMLDivElement>(null);
-  const [barH, setBarH] = useState(44);
-  useEffect(() => {
-    const el = barRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setBarH(Math.round(el.getBoundingClientRect().height)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const toggleScene = () => {
-    setSceneMounted(true);
-    setScene3d((v) => !v);
-  };
+  // The view the editor opens on (DECIDE 13): the room for a chair, a lamp, a chandelier, a
+  // candlestick, a vase — their look is their body — else the plan. Read once, off the row as opened.
+  const [initialView] = useState<EditorView>(() => {
+    const pv = shapes.length ? { ...draft, ...lookOf(draft, shapes) } : draft;
+    const fp = !stretch && shapes.length ? resolveFootprint(pv) : null;
+    return defaultView(fp ? symbolOf(pv, fp) : null, stretch);
+  });
   const [roomShown, setRoomShown] = useState(true);
   // A transient line over the canvas — why a close was refused, and the like. The studio's own.
   const [hint, setHint] = useState<string | null>(null);
@@ -178,7 +169,7 @@ export function AppearanceModal({
     [],
   );
 
-  const ed = useShapeEditor(hist, { stretch, seated, showHint, drawingPart, setDrawingPart });
+  const ed = useShapeEditor(hist, { stretch, seated, showHint, drawingPart, setDrawingPart, initialView });
   const {
     partEd,
     setSel,
@@ -215,6 +206,18 @@ export function AppearanceModal({
     setBase,
     setItemHeight,
   } = ed;
+  // The 3D view: mounted on its first visit and then only hidden — one GL context per editing session.
+  const [sceneMounted, setSceneMounted] = useState(view === "3d");
+  if (view === "3d" && !sceneMounted) setSceneMounted(true);
+  // "+ חלק" from the 3D view: a tile is placed on a drawing — the plan, or חזית for a front tool.
+  const armFromTiles = (s: Armed | null) => {
+    if (s && view === "3d") showView(isFrontPreset(s) ? "front" : "plan");
+    setArmedShape(s);
+  };
+  const drawFromTiles = () => {
+    if (view === "3d") showView("plan");
+    startDrawing();
+  };
 
   useEffect(() => {
     ref.current?.showModal();
@@ -232,9 +235,13 @@ export function AppearanceModal({
   // room. So is this editor: its previews draw the shade being looked at, and the look's colour row
   // edits THAT shade's swatch (saved back to the drawer with the look). The item's own fill is what a
   // shade with no colour falls back to, and what a row without shades is drawn in.
+  // The header's switcher picks the shade looked at — null is "כל הגוונים", the row. The room is built
+  // in the shade shown (allowed break b: the editor builds it, the room and the hashes the first).
   const liveShades = draft.variants.filter((v) => !v.archived);
-  const [shadeId, setShadeId] = useState<string | null>(() => (liveShades.find((v) => v.swatch) ?? liveShades[0])?.id ?? null);
+  const [shadeId, setShadeId] = useState<string | null>(null);
   const shownShade = liveShades.find((v) => v.id === shadeId) ?? liveShades.find((v) => v.swatch) ?? liveShades[0];
+  const sceneShade = shownShadeOf(shadeId, liveShades) ?? liveShades[0]?.id ?? null;
+  const differs = useMemo(() => shadesThatDiffer(draft.appearance, shapes), [draft.appearance, shapes]);
   const shadeTone = shownShade?.swatch ?? draft.appearance?.style?.fill;
   const shadePatched = (id: string, swatch: string | undefined) => (d: Draft): Draft => ({
     ...d,
@@ -399,7 +406,10 @@ export function AppearanceModal({
   // neutrals, and the bidi algorithm prints it backwards (75×120×240).
   const iso = (t: string) => `⁦${t}⁩`;
   const sizeText = boxText ? (baseRound ? `${iso(boxText)} ס״מ${heightCm ? ` · גובה ${heightCm}` : ""}` : `${iso(`${boxText}${heightCm ? `×${heightCm}` : ""}`)} ס״מ`) : stretch && heightCm ? `גובה ${heightCm} ס״מ` : null;
-  const headLine = [draft.name.trim() || "מוצר ללא שם", category?.label, sizeText].filter(Boolean).join(" · ");
+  // The header's size: "⌀45 × 72 ס״מ", "44 × 52 × 92 ס״מ" — the box, then the height.
+  const headSize = boxText ? `${iso([boxText.replace("×", " × "), heightCm ? String(heightCm) : ""].filter(Boolean).join(" × "))} ס״מ` : stretch && heightCm ? `גובה ${heightCm} ס״מ` : null;
+  const shadeCount = liveShades.length === 1 ? "גוון אחד" : liveShades.length > 1 ? `${liveShades.length} גוונים` : null;
+  const subtitle = [category?.label, headSize, shadeCount].filter(Boolean).join(" · ");
   const CategoryIcon = category?.icon ?? Shapes;
   // What to do next, over the canvas — a refusal first, then the armed shape, then the empty canvas,
   // then the size a new row was opened at (withSizeFor), until the first edit says it was seen.
@@ -410,7 +420,7 @@ export function AppearanceModal({
       : armedShape
         ? `לחצו על הקנבס כדי להניח ${armedLabel(armedShape)}${side === "front" ? " בחזית" : ""} · Esc לביטול`
         : missing
-          ? "גררו צורה מהמגירה אל הקנבס, או ״ציור חופשי״"
+          ? "הוסיפו חלק מ״+ חלק״ — צורה, או ״ציור חופשי״"
           : side && !selected.length
             ? preview.layer === "ceiling"
               ? "גררו צורה למעלה או למטה כדי לשנות את גובהה בפריט"
@@ -520,25 +530,8 @@ export function AppearanceModal({
       >
         {shownShade && (
           // A row with shades is drawn in the shade's colour, so that is the colour edited here — the
-          // shade being looked at, picked from its chips (QA VS-1).
+          // shade being looked at, picked in the header's switcher (QA VS-1).
           <div className="space-y-2">
-            {liveShades.length > 1 && (
-              <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="הגוון בתצוגה">
-                {liveShades.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={v.id === shownShade.id}
-                    onClick={() => setShadeId(v.id)}
-                    className={`${segmentClass(v.id === shownShade.id, true)} border border-border`}
-                  >
-                    {v.swatch ? <Swatch color={v.swatch} size={12} /> : <span aria-hidden className="inline-block h-3 w-3 rounded-full border border-dashed border-faint" />}
-                    {v.name || "ללא שם"}
-                  </button>
-                ))}
-              </div>
-            )}
             <ColorField
               label={`צבע הגוון · ${shownShade.name || "ללא שם"}`}
               value={shownShade.swatch}
@@ -617,97 +610,329 @@ export function AppearanceModal({
       )}
     </>
   );
-  const panel = (
-    <EndPanel screen="editor">
-        {!stretch && (
-          <>
-            <PanelList title="צורות בפריט" count={shapes.length}>
-                {shapes.map((s, i) => (
-                  <PanelListRow
-                    key={s.id}
-                    glyph={<PartGlyph part={s} />}
-                    label={shapeName(s).replace(/ \d+$/, "")}
-                    badge={i > 0 && s.repeat ? REPEAT_SHORT[s.repeat.along] : undefined}
-                    meta={
-                      <span className="flex items-center gap-1.5">
-                        {i === 0 && <span className="rounded-pill bg-accent-wash px-2 py-px text-[11px] font-semibold text-accent-hover">בסיס</span>}
-                        <span dir="ltr">{sizeLabel(s)}</span>
-                      </span>
-                    }
-                    selected={selected.includes(s.id)}
-                    onClick={(e) => {
-                      if (drawingPart) return;
-                      setArmedShape(null);
-                      setSel((cur) => (e.shiftKey || e.ctrlKey || e.metaKey ? (cur.includes(s.id) ? cur.filter((x) => x !== s.id) : [...cur, s.id]) : [s.id]));
-                    }}
-                  />
-                ))}
-              <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">
-                {shapes.length <= 1
-                  ? "הוסיפו צורות מהמגירה כדי לבנות פריט מכמה חלקים — עמודים, מדף, במה."
-                  : "הצורה הראשונה היא בסיס הפריט: היא קובעת את מידותיו ואת גובהו."}
-              </p>
-            </PanelList>
-            <div className="h-px bg-border" />
-          </>
-        )}
-        <PanelGroupsHeader
-          title={drawingPart ? "ציור צורה" : one ? shapeName(one).replace(/ \d+$/, "") : selShapes.length > 1 ? `${selShapes.length} צורות נבחרו` : "הפריט"}
-          sub={drawingPart || selShapes.length > 1 ? undefined : one ? "מתקדם" : draft.name.trim() || category?.label || undefined}
-        />
-        {drawingPart ? (
-          <p className="px-4 pb-4 text-xs leading-relaxed text-muted">לחצו על הקנבס נקודה אחר נקודה. לחיצה על הנקודה הראשונה או Enter — סגירת הצורה; ״סיום כקווים״ — בלי לסגור.</p>
-        ) : one ? (
-          <ShapePanel
-            part={one}
-            others={(() => {
-              const rest = shapes.filter((s) => s.id !== one.id);
-              if (!rest.length) return null;
-              const b = drawnBounds(rest);
-              return { x: b.cx, y: b.cy };
-            })()}
-            textured={textured}
-            color={itemColor}
-            base={shapes[0]?.id === one.id}
-            shapes={shapes}
-            itemHeightMm={draft.dimensions.heightMm ?? 0}
-            onItemHeight={setItemHeight}
-            onChange={(p) => patchShape(one.id, p)}
-            onLive={(p) => hist.amend((d) => withShapes(d, d.shapes.map((x) => (x.id === one.id ? patchedPart(x, p) : x))))}
-            onCommit={hist.commit}
-            groups={groups}
-            onOpenElevation={() => showView("front")}
-            bodyTiles={(() => {
-              if (shapes[0]?.id !== one.id) return undefined;
-              if (previewSymbol === "flowers" || previewSymbol === "centerpiece") return FLOWER_ENVELOPES;
-              if (previewSymbol === "chuppah") return drawStyleOf(preview) === "rotunda" ? undefined : CHUPPAH_ROOF_TILES;
-              if (previewSymbol !== "chandelier") return bodyTilesOf(previewSymbol);
-              const st = chandelierOf(drawStyleOf(preview), undefined).style;
-              return st === "pendants" ? PENDANT_GLASS_TILES : PROFILED_STYLES.includes(st) ? CHANDELIER_SILHOUETTES : undefined;
-            })()}
-            // No body at all where nothing would read it (lib/catalog/body-profiles.ts BODY_UNREAD, and
-            // the styles of a profiled kind that are built their own way): a field that silently does
-            // nothing is worse than no field. A BAR's recipe builds every one of its shapes as counter
-            // or back bar (floor-kinds shapedBar): an added round shape's body was dropped too (SH-2).
-            outlineOnlyRead={!previewSymbol || ((previewSymbol === "flowers" || previewSymbol === "centerpiece") && !!footprint && followsShape(footprint))}
-            bodyOff={(() => {
-              if (previewSymbol === "bar") return true;
-              if (shapes[0]?.id !== one.id || !previewSymbol) return false;
-              if (BODY_UNREAD.has(previewSymbol)) return true;
-              if (previewSymbol === "chuppah") return drawStyleOf(preview) === "rotunda";
-              if (previewSymbol === "chandelier") {
-                const st = chandelierOf(drawStyleOf(preview), undefined).style;
-                return st !== "pendants" && !PROFILED_STYLES.includes(st);
-              }
-              return false;
-            })()}
+  // ── The parts column (Task 11 makes it the tree): the item's shapes, the first one its base ────
+  const tree = stretch ? (
+    <p className="mx-1 text-xs leading-relaxed text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — אין להם חלקים.`}</p>
+  ) : (
+    <>
+      <div className="flex flex-col gap-px">
+        {shapes.map((s, i) => (
+          <PanelListRow
+            key={s.id}
+            glyph={<PartGlyph part={s} />}
+            label={shapeName(s).replace(/ \d+$/, "")}
+            badge={i > 0 && s.repeat ? REPEAT_SHORT[s.repeat.along] : undefined}
+            meta={
+              <span className="flex items-center gap-1.5">
+                {i === 0 && <span className="rounded-pill bg-accent-wash px-2 py-px text-[11px] font-semibold text-accent-hover">בסיס</span>}
+                <span dir="ltr">{sizeLabel(s)}</span>
+              </span>
+            }
+            selected={selected.includes(s.id)}
+            onClick={(e) => {
+              if (drawingPart) return;
+              setArmedShape(null);
+              setSel((cur) => (e.shiftKey || e.ctrlKey || e.metaKey ? (cur.includes(s.id) ? cur.filter((x) => x !== s.id) : [...cur, s.id]) : [s.id]));
+            }}
           />
-        ) : selShapes.length > 1 ? (
-          <p className="px-4 pb-4 text-xs leading-relaxed text-muted">בחרו צורה אחת כדי לערוך את המאפיינים שלה. יישור, היפוך, שכפול ומחיקה — בסרגל שבתחתית הקנבס.</p>
-        ) : (
-          itemGroups
-        )}
-    </EndPanel>
+        ))}
+      </div>
+      <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">
+        {shapes.length <= 1 ? "הוסיפו חלקים כדי לבנות פריט מכמה צורות — עמודים, מדף, במה." : "הצורה הראשונה היא בסיס הפריט: היא קובעת את מידותיו ואת גובהו."}
+      </p>
+    </>
+  );
+
+  // ── The part panel: the selection's groups, or the item's ─────────────────────────────────────
+  const panel = (
+    <>
+      <PanelGroupsHeader
+        title={drawingPart ? "ציור צורה" : one ? shapeName(one).replace(/ \d+$/, "") : selShapes.length > 1 ? `${selShapes.length} צורות נבחרו` : "הפריט"}
+        sub={drawingPart || selShapes.length > 1 ? undefined : one ? "מתקדם" : draft.name.trim() || category?.label || undefined}
+      />
+      {drawingPart ? (
+        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">לחצו על הקנבס נקודה אחר נקודה. לחיצה על הנקודה הראשונה או Enter — סגירת הצורה; ״סיום כקווים״ — בלי לסגור.</p>
+      ) : one ? (
+        <ShapePanel
+          part={one}
+          others={(() => {
+            const rest = shapes.filter((s) => s.id !== one.id);
+            if (!rest.length) return null;
+            const b = drawnBounds(rest);
+            return { x: b.cx, y: b.cy };
+          })()}
+          textured={textured}
+          color={itemColor}
+          base={shapes[0]?.id === one.id}
+          shapes={shapes}
+          itemHeightMm={draft.dimensions.heightMm ?? 0}
+          onItemHeight={setItemHeight}
+          onChange={(p) => patchShape(one.id, p)}
+          onLive={(p) => hist.amend((d) => withShapes(d, d.shapes.map((x) => (x.id === one.id ? patchedPart(x, p) : x))))}
+          onCommit={hist.commit}
+          groups={groups}
+          onOpenElevation={() => showView("front")}
+          bodyTiles={(() => {
+            if (shapes[0]?.id !== one.id) return undefined;
+            if (previewSymbol === "flowers" || previewSymbol === "centerpiece") return FLOWER_ENVELOPES;
+            if (previewSymbol === "chuppah") return drawStyleOf(preview) === "rotunda" ? undefined : CHUPPAH_ROOF_TILES;
+            if (previewSymbol !== "chandelier") return bodyTilesOf(previewSymbol);
+            const st = chandelierOf(drawStyleOf(preview), undefined).style;
+            return st === "pendants" ? PENDANT_GLASS_TILES : PROFILED_STYLES.includes(st) ? CHANDELIER_SILHOUETTES : undefined;
+          })()}
+          // No body at all where nothing would read it (lib/catalog/body-profiles.ts BODY_UNREAD, and
+          // the styles of a profiled kind that are built their own way): a field that silently does
+          // nothing is worse than no field. A BAR's recipe builds every one of its shapes as counter
+          // or back bar (floor-kinds shapedBar): an added round shape's body was dropped too (SH-2).
+          outlineOnlyRead={!previewSymbol || ((previewSymbol === "flowers" || previewSymbol === "centerpiece") && !!footprint && followsShape(footprint))}
+          bodyOff={(() => {
+            if (previewSymbol === "bar") return true;
+            if (shapes[0]?.id !== one.id || !previewSymbol) return false;
+            if (BODY_UNREAD.has(previewSymbol)) return true;
+            if (previewSymbol === "chuppah") return drawStyleOf(preview) === "rotunda";
+            if (previewSymbol === "chandelier") {
+              const st = chandelierOf(drawStyleOf(preview), undefined).style;
+              return st !== "pendants" && !PROFILED_STYLES.includes(st);
+            }
+            return false;
+          })()}
+        />
+      ) : selShapes.length > 1 ? (
+        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">בחרו צורה אחת כדי לערוך את המאפיינים שלה. יישור, היפוך, שכפול ומחיקה — בסרגל שבתחתית הקנבס.</p>
+      ) : (
+        itemGroups
+      )}
+    </>
+  );
+
+  // ── The view: the tabs, the room, the plan, the front and side, the quick bar ──────────────────
+  const viewArea = (
+    <>
+      {/* Why something was refused (an outline that crosses itself), for a moment, over the canvas —
+          the studio's own hint line — or what to do on an empty canvas. Not over the room. */}
+      <div className="pointer-events-none absolute inset-x-0 top-[68px] z-10 flex justify-center" aria-live="polite">
+        {canvasHint && (view !== "3d" || hint) && <span className="max-w-[70%] rounded-pill bg-ink/85 px-4 py-2 text-center text-[13px] text-canvas">{canvasHint}</span>}
+      </div>
+      {stretch ? (
+        <div className="flex h-full flex-col items-center justify-center gap-4 p-8 pb-24">
+          <AppearancePreview product={preview} className="max-h-[70%] w-full max-w-md" />
+          <p className="text-center text-xs text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — הגודל נקבע כשמותחים אותם באירוע.`}</p>
+          {/* A curtain's style (SYMBOL_STYLES.curtain, spec 2026-11-07 §6.5) — the plan and the 3D
+              only; the quote bills its length whatever it is. */}
+          {draft.category === "curtains" && (
+            <div className="w-full max-w-md">
+              <CurtainStyleTiles value={curtainStyleOf(preview)} tone={shadeTone} onPick={(symbolStyle) => setAppearance({ symbolStyle })} labelClassName={fieldLabelClassName} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className={"absolute inset-0" + (view === "plan" ? "" : " invisible pointer-events-none")} aria-hidden={view !== "plan"}>
+            <PlanView
+              ed={ed}
+              itemAt={itemAt}
+              drawn={drawn}
+              chairs={chairs}
+              copies={copies}
+              textured={textured}
+              itemColor={itemColor}
+              footprint={footprint}
+              aisle={aisle}
+              previewSymbol={previewSymbol}
+              preview={preview}
+              shadeTone={shadeTone}
+            />
+          </div>
+          {/* חזית · צד — the shapes as boxes from their bottom to their top, the room under them. */}
+          {sideMounted && (
+            <div className={"absolute inset-0" + (side ? "" : " invisible pointer-events-none")} aria-hidden={!side}>
+              <ElevationCanvas
+                view={sideView}
+                shapes={drawingPart?.plane === "front" && !drawingPart.isNew ? shapes.filter((s) => s.id !== drawingPart.id) : shapes}
+                onPlace={armedShape && side === "front" ? (at) => place(armedShape, at) : undefined}
+                onDropAt={(e, at) => {
+                  const id = e.dataTransfer.getData("text/plain");
+                  if (!drawingPart && side === "front" && (isRailShape(id) || isFrontPreset(id) || id === SPIRAL)) place(id, at);
+                }}
+                drawing={
+                  drawingPart?.plane === "front"
+                    ? {
+                        mode: partEd.mode,
+                        outline: partEd.outline,
+                        edgeCurves: partEd.edgeCurves,
+                        lockedEdges: partEd.lockedEdges,
+                        selected: partEd.selected,
+                        onSelect: (r: SelectedRef | null) => partEd.setSelected(r ? [r] : []),
+                        onToggleSelect: partEd.toggleSelected,
+                        onSelectMany: partEd.selectMany,
+                        onAddVertex: partEd.addVertex,
+                        onCloseOutline: closeDrawn,
+                        onCancelDraw: cancelDrawing,
+                        openEdges: drawingPart.open ? [partEd.outline.length - 1] : undefined,
+                        onMoveVertex: partEd.moveVertex,
+                        onMoveWall: partEd.moveWall,
+                        onInsertVertex: partEd.insertVertexAt,
+                        onRemoveVertex: partEd.removeVertex,
+                        onMoveWallHandle: partEd.moveWallHandle,
+                        onMoveSelection: partEd.moveSelection,
+                        onToggleWallLock: partEd.toggleWallLock,
+                        cursor: "default",
+                        onCanvasClick: () => {},
+                        onMarquee: undefined,
+                        onCommit: partEd.commit,
+                        canUndo: partEd.canUndo,
+                        canRedo: partEd.canRedo,
+                        onUndo: partEd.undo,
+                        onRedo: partEd.redo,
+                      }
+                    : undefined
+                }
+                itemHeightMm={draft.dimensions.heightMm ?? 0}
+                itemStyle={draft.appearance?.style}
+                selected={selected}
+                onSelect={(ids) => {
+                  setArmedShape(null);
+                  setSel(ids);
+                }}
+                onEdit={sideEdit}
+                onCommit={hist.commit}
+                history={{ canUndo: hist.canUndo, canRedo: hist.canRedo, onUndo: hist.undo, onRedo: hist.redo }}
+                room={shapes.length ? { subject: { key: itemSceneKey(preview), build: () => itemScene(preview) }, itemAt, baseZMm: itemBaseZ(preview) } : null}
+                roomShown={roomShown}
+                hidden={!side}
+                envelopeIds={shapes[0] && (previewSymbol === "chandelier" || previewSymbol === "flowers" || previewSymbol === "centerpiece" || previewSymbol === "chuppah" || previewSymbol === "lamp" || previewSymbol === "tree") ? [shapes[0].id] : undefined}
+                frame={PRODUCT_FRAME}
+              />
+            </div>
+          )}
+          {/* The item in a room of its own, filling the view — the shade shown. Hidden, never
+              unmounted, once visited. */}
+          {sceneMounted && (
+            <ItemSceneView
+              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined) } : null}
+              highlight={null}
+              onPick={() => {}}
+              hidden={view !== "3d"}
+              glassy={isGlassy(scenePreview)}
+              emptyText="אין עדיין צורה להציג"
+            />
+          )}
+          {/* The view tabs — the plan's strip is at the top END, so these take the START. Not while a
+              shape is being drawn: the drawing is its view's. */}
+          {!drawingPart && <ViewTabs view={view} onChange={showView} roomShown={roomShown} onRoomShown={setRoomShown} />}
+        </>
+      )}
+
+      {/* The QUICK bar at the view's foot follows the selection: the shape being drawn, one shape
+          (which shape, its size, its turn), several (align, order), or — with nothing selected — the
+          item itself: the first shape's size and the item's height, the same numbers as the form.
+          Everything else about a selection is in the part panel. */}
+      <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
+        <div className="pointer-events-auto max-w-full">
+          {drawingPart ? (
+            <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} />
+          ) : one && side ? (
+            <ElevationQuickBar
+              part={one}
+              base={shapes[0]?.id === one.id}
+              hung={preview.layer === "ceiling"}
+              title={shapeName(one).replace(/ \d+$/, "")}
+              itemHeightMm={draft.dimensions.heightMm ?? 0}
+              onChange={(p) => patchShape(one.id, p)}
+              onItemHeight={setItemHeight}
+              onDuplicate={() => duplicate([one.id])}
+              onRemove={() => removeShapes([one.id])}
+              more={moreItems(
+                (axis) => flip([one.id], axis),
+                (how) => restack([one.id], how),
+              )}
+              onClose={() => setSel([])}
+            />
+          ) : one ? (
+            <ShapeQuickBar
+              part={one}
+              base={shapes[0]?.id === one.id}
+              onReshape={(next) => reshape(one, next)}
+              onChange={(p) => patchShape(one.id, p)}
+              onRedraw={() => {
+                if (view === "3d") showView("plan");
+                startDrawing(one);
+              }}
+              onDuplicate={() => duplicate([one.id])}
+              onRemove={() => removeShapes([one.id])}
+              more={moreItems(
+                (axis) => flip([one.id], axis),
+                (how) => restack([one.id], how),
+              )}
+              onClose={() => setSel([])}
+            />
+          ) : selShapes.length > 1 ? (
+            <Bar icon={Layers} title={`${selShapes.length} צורות`} onClose={() => setSel([])}>
+              <AlignMenu align={alignPanel} />
+              <QuickTail
+                onCopy={() => duplicate(selected)}
+                copyLabel="שכפול הצורות · Ctrl+D"
+                onDelete={() => removeShapes(selected)}
+                deleteLabel="מחיקת הצורות"
+                more={moreItems(
+                  (axis) => flip(selected, axis),
+                  (how) => restack(selected, how),
+                )}
+                moreLabel="עוד פעולות לנבחרות"
+              />
+            </Bar>
+          ) : (
+            <Bar
+              icon={CategoryIcon}
+              title={draft.name.trim() || "הפריט"}
+              facts={stretch ? "נמדד על התוכנית" : base ? `${shapes.length === 1 ? "צורה אחת" : `${shapes.length} צורות`} · בחרו צורה כדי לערוך אותה` : "אין צורות"}
+            >
+              {base && (
+                <>
+                  <span title="מידות הצורה הראשונה" className="inline-flex text-muted">
+                    <Ruler className="h-4 w-4" strokeWidth={1.75} />
+                  </span>
+                  {baseRound ? (
+                    <>
+                      <QuickUnit>{baseField.label === "רדיוס" ? "R" : "⌀"}</QuickUnit>
+                      <QuickNumber
+                        min={MIN_SIZE_CM}
+                        label={`${baseField.label} (ס״מ)`}
+                        value={(roundSizeMm(base.shape, base) ?? 0) / baseField.factor / 10}
+                        onChange={(v) => setBase({ diameterMm: Math.round(v * 10 * baseField.factor) })}
+                      />
+                    </>
+                  ) : base.shape === "square" && base.plane !== "front" ? (
+                    // A square is one number, its side (SH-11).
+                    <QuickNumber min={MIN_SIZE_CM} label="צלע (ס״מ)" value={mmToCm(squareSide(base) ?? 0)} onChange={(v) => setBase({ widthMm: Math.round(v * 10) })} />
+                  ) : (
+                    <>
+                      <QuickNumber min={MIN_SIZE_CM} label={base.shape === "line" ? "אורך (ס״מ)" : "רוחב (ס״מ)"} value={mmToCm(base.widthMm ?? 0)} onChange={(v) => setBase({ widthMm: Math.round(v * 10) })} />
+                      <QuickUnit>×</QuickUnit>
+                      {base.plane === "front" ? (
+                        // A front base: its width, its thickness, and its face's height is the item's.
+                        <QuickNumber label="עובי (ס״מ)" decimals={1} min={0.1} value={(base.thicknessMm ?? FRONT_THICK_MM) / 10} onChange={(v) => setBase({ thicknessMm: Math.max(1, Math.round(v * 10)) })} />
+                      ) : base.shape === "line" ? (
+                        <QuickNumber label="עובי (ס״מ)" decimals={1} min={0.1} value={(base.depthMm ?? 0) / 10} onChange={(v) => setBase({ depthMm: Math.max(1, Math.round(v * 10)) })} />
+                      ) : (
+                        <QuickNumber min={MIN_SIZE_CM} label="עומק (ס״מ)" value={mmToCm(base.depthMm ?? 0)} onChange={(v) => setBase({ depthMm: Math.round(v * 10) })} />
+                      )}
+                    </>
+                  )}
+                  <QuickUnit>ס״מ</QuickUnit>
+                  <QuickSep />
+                </>
+              )}
+              <span title="גובה הפריט" className="inline-flex text-muted">
+                <ArrowUpFromLine className="h-4 w-4" strokeWidth={1.75} />
+              </span>
+              <NumberField size="sm" aria-label="גובה הפריט (ס״מ)" decimals={0} min={0} hideZero placeholder="—" commitOnBlur value={heightCm} onChange={(v) => setItemHeight(Math.max(0, Math.round(v * 10)))} className="w-14" />
+              <QuickUnit>ס״מ</QuickUnit>
+            </Bar>
+          )}
+        </div>
+      </div>
+    </>
   );
 
   return (
@@ -715,296 +940,62 @@ export function AppearanceModal({
     // and this modal is rendered INSIDE the product drawer's <dialog>. Without stopPropagation, saving
     // or cancelling ran the drawer's onClose too: the drawer shut and the item being added was thrown
     // away, shape and all.
-    <dialog ref={ref} onClose={stopThenClose} onCancel={refuseCancel} className="modal m-auto max-h-none rounded-lg border border-border bg-surface p-0 text-ink shadow-dialog">
-      <div className="flex h-[86vh] w-[94vw] max-w-7xl flex-col">
-        {/* What is being drawn, named: the category's icon, then the product and the numbers the
-            form will get back — so moving between the two never loses which item this is. */}
-        <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-accent-tint text-accent">
-            <CategoryIcon className="h-[18px] w-[18px]" strokeWidth={1.75} />
-          </span>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-ink">מראה על התוכנית</div>
-            <div className="nums truncate text-xs text-muted">{headLine}</div>
-          </div>
-          <div className="flex-1" />
-          {!stretch && (
-            <IconButton label={scene3d ? "סגירת התלת-ממד" : "תלת-ממד — הפריט בחדר"} pressed={scene3d} onClick={toggleScene}>
-              <Box className="h-[18px] w-[18px]" strokeWidth={1.4} />
-            </IconButton>
-          )}
-          <CloseButton onClick={requestClose} />
-        </header>
-
-        <div className="flex min-h-0 flex-1">
-          {!stretch && <AddPartTiles armed={armedShape} drawing={!!drawingPart?.isNew} onArm={setArmedShape} onDraw={() => startDrawing()} view={view} />}
-
-          <div className="relative min-w-0 flex-1 bg-canvas">
-            {/* Why something was refused (an outline that crosses itself), for a moment, over the
-                canvas — the studio's own hint line — or what to do on an empty canvas. */}
-            <div className="pointer-events-none absolute inset-x-0 top-[68px] z-10 flex justify-center" aria-live="polite">
-              {canvasHint && <span className="max-w-[70%] rounded-pill bg-ink/85 px-4 py-2 text-center text-[13px] text-canvas">{canvasHint}</span>}
-            </div>
-            {stretch ? (
-              <div className="flex h-full flex-col items-center justify-center gap-4 p-8 pb-24">
-                <AppearancePreview product={preview} className="max-h-[70%] w-full max-w-md" />
-                <p className="text-center text-xs text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — הגודל נקבע כשמותחים אותם באירוע.`}</p>
-                {/* A curtain's style (SYMBOL_STYLES.curtain, spec 2026-11-07 §6.5) — the plan and the 3D
-                    only; the quote bills its length whatever it is. */}
-                {draft.category === "curtains" && (
-                  <div className="w-full max-w-md">
-                    <CurtainStyleTiles
-                      value={curtainStyleOf(preview)}
-                      tone={shadeTone}
-                      onPick={(symbolStyle) => setAppearance({ symbolStyle })}
-                      labelClassName={fieldLabelClassName}
-                    />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-              <div className={"absolute inset-0" + (side ? " invisible pointer-events-none" : "")} aria-hidden={!!side}>
-              <PlanView
-                ed={ed}
-                itemAt={itemAt}
-                drawn={drawn}
-                chairs={chairs}
-                copies={copies}
-                textured={textured}
-                itemColor={itemColor}
-                footprint={footprint}
-                aisle={aisle}
-                previewSymbol={previewSymbol}
-                preview={preview}
-                shadeTone={shadeTone}
-              />
-              </div>
-              {/* חזית · צד — the shapes as boxes from their bottom to their top, the room under them. */}
-              {sideMounted && (
-                <div className={"absolute inset-0" + (side ? "" : " invisible pointer-events-none")} aria-hidden={!side}>
-                  <ElevationCanvas
-                    view={sideView}
-                    shapes={drawingPart?.plane === "front" && !drawingPart.isNew ? shapes.filter((s) => s.id !== drawingPart.id) : shapes}
-                    onPlace={armedShape && side === "front" ? (at) => place(armedShape, at) : undefined}
-                    onDropAt={(e, at) => {
-                      const id = e.dataTransfer.getData("text/plain");
-                      if (!drawingPart && side === "front" && (isRailShape(id) || isFrontPreset(id) || id === SPIRAL)) place(id, at);
-                    }}
-                    drawing={
-                      drawingPart?.plane === "front"
-                        ? {
-                            mode: partEd.mode,
-                            outline: partEd.outline,
-                            edgeCurves: partEd.edgeCurves,
-                            lockedEdges: partEd.lockedEdges,
-                            selected: partEd.selected,
-                            onSelect: (r: SelectedRef | null) => partEd.setSelected(r ? [r] : []),
-                            onToggleSelect: partEd.toggleSelected,
-                            onSelectMany: partEd.selectMany,
-                            onAddVertex: partEd.addVertex,
-                            onCloseOutline: closeDrawn,
-                            onCancelDraw: cancelDrawing,
-                            openEdges: drawingPart.open ? [partEd.outline.length - 1] : undefined,
-                            onMoveVertex: partEd.moveVertex,
-                            onMoveWall: partEd.moveWall,
-                            onInsertVertex: partEd.insertVertexAt,
-                            onRemoveVertex: partEd.removeVertex,
-                            onMoveWallHandle: partEd.moveWallHandle,
-                            onMoveSelection: partEd.moveSelection,
-                            onToggleWallLock: partEd.toggleWallLock,
-                            cursor: "default",
-                            onCanvasClick: () => {},
-                            onMarquee: undefined,
-                            onCommit: partEd.commit,
-                            canUndo: partEd.canUndo,
-                            canRedo: partEd.canRedo,
-                            onUndo: partEd.undo,
-                            onRedo: partEd.redo,
-                          }
-                        : undefined
-                    }
-                    itemHeightMm={draft.dimensions.heightMm ?? 0}
-                    itemStyle={draft.appearance?.style}
-                    selected={selected}
-                    onSelect={(ids) => {
-                      setArmedShape(null);
-                      setSel(ids);
-                    }}
-                    onEdit={sideEdit}
-                    onCommit={hist.commit}
-                    history={{ canUndo: hist.canUndo, canRedo: hist.canRedo, onUndo: hist.undo, onRedo: hist.redo }}
-                    room={shapes.length ? { subject: { key: itemSceneKey(preview), build: () => itemScene(preview) }, itemAt, baseZMm: itemBaseZ(preview) } : null}
-                    roomShown={roomShown}
-                    hidden={!side}
-                    envelopeIds={shapes[0] && (previewSymbol === "chandelier" || previewSymbol === "flowers" || previewSymbol === "centerpiece" || previewSymbol === "chuppah" || previewSymbol === "lamp" || previewSymbol === "tree") ? [shapes[0].id] : undefined}
-                    frame={PRODUCT_FRAME}
-                  />
-                </div>
-              )}
-              {/* The view switch — the plan's strip is at the top END, so this takes the START. Not
-                  while a shape is being drawn: the drawing is the plan's. */}
-              {!drawingPart && (
-                <div className="absolute top-4 start-4 z-20 flex items-center gap-1 rounded-md bg-surface p-1 shadow-floating">
-                  <Segmented label="מבט" hideLabel value={view} options={VIEW_OPTIONS} onChange={showView} />
-                  {side && (
-                    <IconButton label="החדר מאחורי השרטוט" pressed={roomShown} onClick={() => setRoomShown((v) => !v)}>
-                      {roomShown ? <Eye className="h-[18px] w-[18px]" strokeWidth={1.4} /> : <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.4} />}
-                    </IconButton>
-                  )}
-                </div>
-              )}
-              </>
-            )}
-
-            {/* The item in a room of its own, in the canvas's corner — above the bar's band, under
-                its popovers (z-40). Hidden, never unmounted, once opened. */}
-            {sceneMounted && !stretch && (
-              <ScenePane
-                subject={sceneShapes.length ? { key: itemSceneKey(scenePreview), build: () => itemScene(scenePreview) } : null}
-                open={scene3d}
-                onClose={() => setScene3d(false)}
-                emptyText="אין עדיין צורה להציג"
-                bottomPx={Math.max(64, 16 + barH + 8)}
-                glassy={isGlassy(scenePreview)}
-              />
-            )}
-
-            {/* The QUICK bar at the canvas's foot follows the selection: the shape being drawn, one
-                shape (which shape, its size, its turn), several (align, order), or — with nothing
-                selected — the item itself: the first shape's size and the item's height, the same
-                numbers as the form. Everything else about a selection is in the side panel. */}
-            <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center">
-              <div ref={barRef} className="pointer-events-auto max-w-full">
-                {drawingPart ? (
-                  <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} />
-                ) : one && side ? (
-                  <ElevationQuickBar
-                    part={one}
-                    base={shapes[0]?.id === one.id}
-                    hung={preview.layer === "ceiling"}
-                    title={shapeName(one).replace(/ \d+$/, "")}
-                    itemHeightMm={draft.dimensions.heightMm ?? 0}
-                    onChange={(p) => patchShape(one.id, p)}
-                    onItemHeight={setItemHeight}
-                    onDuplicate={() => duplicate([one.id])}
-                    onRemove={() => removeShapes([one.id])}
-                    more={moreItems(
-                      (axis) => flip([one.id], axis),
-                      (how) => restack([one.id], how),
-                    )}
-                    onClose={() => setSel([])}
-                  />
-                ) : one ? (
-                  <ShapeQuickBar
-                    part={one}
-                    base={shapes[0]?.id === one.id}
-                    onReshape={(next) => reshape(one, next)}
-                    onChange={(p) => patchShape(one.id, p)}
-                    onRedraw={() => startDrawing(one)}
-                    onDuplicate={() => duplicate([one.id])}
-                    onRemove={() => removeShapes([one.id])}
-                    more={moreItems(
-                      (axis) => flip([one.id], axis),
-                      (how) => restack([one.id], how),
-                    )}
-                    onClose={() => setSel([])}
-                  />
-                ) : selShapes.length > 1 ? (
-                  <Bar icon={Layers} title={`${selShapes.length} צורות`} onClose={() => setSel([])}>
-                    <AlignMenu align={alignPanel} />
-                    <QuickTail
-                      onCopy={() => duplicate(selected)}
-                      copyLabel="שכפול הצורות · Ctrl+D"
-                      onDelete={() => removeShapes(selected)}
-                      deleteLabel="מחיקת הצורות"
-                      more={moreItems(
-                        (axis) => flip(selected, axis),
-                        (how) => restack(selected, how),
-                      )}
-                      moreLabel="עוד פעולות לנבחרות"
-                    />
-                  </Bar>
-                ) : (
-                  <Bar
-                    icon={CategoryIcon}
-                    title={draft.name.trim() || "הפריט"}
-                    facts={stretch ? "נמדד על התוכנית" : base ? `${shapes.length === 1 ? "צורה אחת" : `${shapes.length} צורות`} · בחרו צורה כדי לערוך אותה` : "אין צורות"}
-                  >
-                    {base && (
-                      <>
-                        <span title="מידות הצורה הראשונה" className="inline-flex text-muted">
-                          <Ruler className="h-4 w-4" strokeWidth={1.75} />
-                        </span>
-                        {baseRound ? (
-                          <>
-                            <QuickUnit>{baseField.label === "רדיוס" ? "R" : "⌀"}</QuickUnit>
-                            <QuickNumber min={MIN_SIZE_CM}
-                              label={`${baseField.label} (ס״מ)`}
-                              value={(roundSizeMm(base.shape, base) ?? 0) / baseField.factor / 10}
-                              onChange={(v) => setBase({ diameterMm: Math.round(v * 10 * baseField.factor) })}
-                            />
-                          </>
-                        ) : base.shape === "square" && base.plane !== "front" ? (
-                          // A square is one number, its side (SH-11).
-                          <QuickNumber min={MIN_SIZE_CM} label="צלע (ס״מ)" value={mmToCm(squareSide(base) ?? 0)} onChange={(v) => setBase({ widthMm: Math.round(v * 10) })} />
-                        ) : (
-                          <>
-                            <QuickNumber min={MIN_SIZE_CM} label={base.shape === "line" ? "אורך (ס״מ)" : "רוחב (ס״מ)"} value={mmToCm(base.widthMm ?? 0)} onChange={(v) => setBase({ widthMm: Math.round(v * 10) })} />
-                            <QuickUnit>×</QuickUnit>
-                            {base.plane === "front" ? (
-                              // A front base: its width, its thickness, and its face's height is the item's.
-                              <QuickNumber label="עובי (ס״מ)" decimals={1} min={0.1} value={(base.thicknessMm ?? FRONT_THICK_MM) / 10} onChange={(v) => setBase({ thicknessMm: Math.max(1, Math.round(v * 10)) })} />
-                            ) : base.shape === "line" ? (
-                              <QuickNumber label="עובי (ס״מ)" decimals={1} min={0.1} value={(base.depthMm ?? 0) / 10} onChange={(v) => setBase({ depthMm: Math.max(1, Math.round(v * 10)) })} />
-                            ) : (
-                              <QuickNumber min={MIN_SIZE_CM} label="עומק (ס״מ)" value={mmToCm(base.depthMm ?? 0)} onChange={(v) => setBase({ depthMm: Math.round(v * 10) })} />
-                            )}
-                          </>
-                        )}
-                        <QuickUnit>ס״מ</QuickUnit>
-                        <QuickSep />
-                      </>
-                    )}
-                    <span title="גובה הפריט" className="inline-flex text-muted">
-                      <ArrowUpFromLine className="h-4 w-4" strokeWidth={1.75} />
-                    </span>
-                    <NumberField size="sm" aria-label="גובה הפריט (ס״מ)" decimals={0} min={0} hideZero placeholder="—" commitOnBlur value={heightCm} onChange={(v) => setItemHeight(Math.max(0, Math.round(v * 10)))} className="w-14" />
-                    <QuickUnit>ס״מ</QuickUnit>
-                  </Bar>
-                )}
-              </div>
-            </div>
-          </div>
-          {panel}
-        </div>
-
-        <footer className="flex shrink-0 items-center gap-3 border-t border-border px-5 py-3">
-          {missing ? (
-            <span className="text-xs text-alert-ink">יש להוסיף לפחות צורה אחת.</span>
+    <dialog
+      ref={ref}
+      onClose={stopThenClose}
+      onCancel={refuseCancel}
+      className="modal m-auto h-[min(852px,94vh)] max-h-none w-[min(1392px,96vw)] max-w-none overflow-hidden rounded-[22px] border border-border bg-surface p-0 text-ink shadow-floating"
+    >
+      <EditorShell
+        icon={CategoryIcon}
+        title={draft.name.trim() || "פריט חדש"}
+        subtitle={subtitle}
+        switcher={<ShadeSwitcher shades={liveShades} value={shadeId} differs={differs} onChange={setShadeId} />}
+        onClose={requestClose}
+        tree={tree}
+        addPart={
+          stretch
+            ? undefined
+            : (close) => (
+                <AddPartTiles
+                  armed={armedShape}
+                  drawing={!!drawingPart?.isNew}
+                  onArm={(s) => {
+                    armFromTiles(s);
+                    if (s) close();
+                  }}
+                  onDraw={() => {
+                    drawFromTiles();
+                    close();
+                  }}
+                  view={view}
+                />
+              )
+        }
+        view={viewArea}
+        panel={panel}
+        onSave={save}
+        saveDisabled={missing}
+        onCancel={requestClose}
+        status={
+          missing ? (
+            <span className="text-[13px] text-alert-ink">יש להוסיף לפחות צורה אחת.</span>
           ) : (
-            sizeText && <span className="nums text-xs text-muted">{`${sizeText} · יעודכן בטופס בשמירה`}</span>
-          )}
-          <div className="flex-1" />
-          <Button type="button" variant="ghost" onClick={requestClose}>
-            ביטול
-          </Button>
-          <Button type="button" disabled={missing} onClick={save}>
-            שמירת המראה
-          </Button>
-        </footer>
-        <ConfirmDialog
-          open={confirmDiscard}
-          title="לסגור בלי לשמור?"
-          body="השינויים במראה מאז שנפתח העורך לא יישמרו."
-          confirmLabel="סגירה בלי שמירה"
-          onConfirm={() => {
-            setConfirmDiscard(false);
-            onClose();
-          }}
-          onClose={() => setConfirmDiscard(false)}
-        />
-      </div>
+            sizeText && <span className="nums text-[13px] text-ink-soft">{`${sizeText} · יעודכן בטופס בשמירה`}</span>
+          )
+        }
+      />
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="לסגור בלי לשמור?"
+        body="השינויים במראה מאז שנפתח העורך לא יישמרו."
+        confirmLabel="סגירה בלי שמירה"
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+        onClose={() => setConfirmDiscard(false)}
+      />
     </dialog>
   );
 }

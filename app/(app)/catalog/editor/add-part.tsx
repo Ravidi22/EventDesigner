@@ -6,7 +6,7 @@ import { spiralOutline } from "@/lib/catalog/flower-cover";
 import { customShapeBounds } from "@/lib/studio/footprint";
 import { petalOutline, waveOutline } from "@/lib/element/front";
 import { outlinePathD } from "@/lib/studio/geometry";
-import type { ElevationView as SideView } from "@/lib/element/elevation";
+import type { EditorView } from "@/lib/catalog/editor-tree";
 import { LINE_MM } from "@/lib/catalog/shape-list";
 import { ToolGrid, ToolTile } from "@/components/tool-tile";
 import { ShapeIcon } from "@/components/shape-grid";
@@ -88,61 +88,56 @@ function FrontPresetIcon({ id }: { id: FrontPreset }) {
   );
 }
 
-/** The view switch over the canvas — the plan and the two side views (lib/element/elevation.ts). */
-export const VIEW_OPTIONS = [
-  ["plan", "תוכנית"],
-  ["front", "חזית"],
-  ["side", "צד"],
-] as const;
-
-export function AddPartTiles({ armed, drawing, onArm, onDraw, view }: { armed: Armed | null; drawing: boolean; onArm: (s: Armed | null) => void; onDraw: () => void; view: "plan" | SideView }) {
-  // The plan places plan shapes; the חזית view places FRONT shapes (backdrops S2) — the same tiles,
-  // a free drawing, a wave and a petal. The צד view places nothing: the rail says where to go.
+/** The "+ חלק" tiles — the body of the tree's popover (./editor-shell.tsx). The plan places plan
+ *  shapes; the חזית view places FRONT shapes (backdrops S2) — the same tiles, a free drawing, a wave
+ *  and a petal. The צד view places nothing: the tiles say where to go. In the 3D view every tile is
+ *  offered, and arming one takes the designer to the plan (to חזית for a front tool) — the host's. */
+export function AddPartTiles({ armed, drawing, onArm, onDraw, view }: { armed: Armed | null; drawing: boolean; onArm: (s: Armed | null) => void; onDraw: () => void; view: EditorView }) {
   const disabled = view === "side";
   const front = view === "front";
+  // The 3D view offers the front tools beside the plan's: either takes the designer to its view.
+  const frontTools = front || view === "3d";
   const why = disabled ? "צורות חדשות — בתוכנית או בחזית" : undefined;
   return (
-    <aside className={"flex w-56 shrink-0 flex-col border-e border-border bg-surface" + (disabled ? " opacity-50" : "")} title={why}>
-      <div className="scroll-slim flex flex-1 flex-col gap-2.5 overflow-y-auto p-2.5">
-        <button
-          type="button"
-          onClick={onDraw}
-          disabled={disabled}
-          aria-pressed={drawing}
-          title={why ?? (front ? "ציור חופשי בחזית — נקודה אחר נקודה" : "ציור חופשי — נקודה אחר נקודה")}
-          className={
-            "flex h-9 w-full items-center justify-center gap-2 rounded-sm border px-2.5 text-[13px] font-semibold transition-colors " +
-            (drawing ? "border-accent bg-accent-tint text-accent" : "border-border bg-surface text-ink hover:border-accent-line hover:bg-inset")
-          }
-        >
-          <PenLine className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
-          ציור חופשי
-        </button>
-        <ToolGrid label="צורות">
-          {RAIL_SHAPES.map((s) => (
-            <ToolTile
-              key={s}
-              glyph={<ShapeIcon shape={s} />}
-              label={SHAPE_SHORT[s] ?? SHAPE_LABEL[s]}
-              title={why ?? (front ? `${SHAPE_LABEL[s]} — בחזית` : SHAPE_LABEL[s])}
-              armed={armed === s}
-              disabled={disabled}
-              onClick={() => onArm(armed === s ? null : s)}
-              dragId={s}
-            />
-          ))}
+    <div className={"flex flex-col gap-2.5" + (disabled ? " opacity-50" : "")} title={why}>
+      <button
+        type="button"
+        onClick={onDraw}
+        disabled={disabled}
+        aria-pressed={drawing}
+        title={why ?? (front ? "ציור חופשי בחזית — נקודה אחר נקודה" : "ציור חופשי — נקודה אחר נקודה")}
+        className={
+          "flex h-9 w-full items-center justify-center gap-2 rounded-sm border px-2.5 text-[13px] font-semibold transition-colors " +
+          (drawing ? "border-accent bg-accent-tint text-accent" : "border-border bg-surface text-ink hover:border-accent-line hover:bg-inset")
+        }
+      >
+        <PenLine className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+        ציור חופשי
+      </button>
+      <ToolGrid label="צורות" columns={4}>
+        {RAIL_SHAPES.map((s) => (
+          <ToolTile
+            key={s}
+            glyph={<ShapeIcon shape={s} />}
+            label={SHAPE_SHORT[s] ?? SHAPE_LABEL[s]}
+            title={why ?? (front ? `${SHAPE_LABEL[s]} — בחזית` : SHAPE_LABEL[s])}
+            armed={armed === s}
+            disabled={disabled}
+            onClick={() => onArm(armed === s ? null : s)}
+            dragId={s}
+          />
+        ))}
+      </ToolGrid>
+      {!disabled && (
+        <ToolGrid label={front ? "חזית" : "מיוחדות"} columns={4}>
+          {frontTools &&
+            FRONT_PRESETS.map((t) => (
+              <ToolTile key={t.id} glyph={<FrontPresetIcon id={t.id} />} label={t.label} title={t.title} armed={armed === t.id} onClick={() => onArm(armed === t.id ? null : t.id)} dragId={t.id} />
+            ))}
+          <ToolTile glyph={<SpiralIcon />} label="ספירלה" title={front ? "ספירלה — רצועה מתפתלת, בחזית" : "ספירלה — רצועה מתפתלת מהמרכז החוצה"} armed={armed === SPIRAL} onClick={() => onArm(armed === SPIRAL ? null : SPIRAL)} dragId={SPIRAL} />
         </ToolGrid>
-        {!disabled && (
-          <ToolGrid label={front ? "חזית" : "מיוחדות"}>
-            {front &&
-              FRONT_PRESETS.map((t) => (
-                <ToolTile key={t.id} glyph={<FrontPresetIcon id={t.id} />} label={t.label} title={t.title} armed={armed === t.id} onClick={() => onArm(armed === t.id ? null : t.id)} dragId={t.id} />
-              ))}
-            <ToolTile glyph={<SpiralIcon />} label="ספירלה" title={front ? "ספירלה — רצועה מתפתלת, בחזית" : "ספירלה — רצועה מתפתלת מהמרכז החוצה"} armed={armed === SPIRAL} onClick={() => onArm(armed === SPIRAL ? null : SPIRAL)} dragId={SPIRAL} />
-          </ToolGrid>
-        )}
-      </div>
-    </aside>
+      )}
+    </div>
   );
 }
 
