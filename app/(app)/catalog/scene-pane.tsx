@@ -21,6 +21,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEv
 import { ITEM_SCENE_SETTINGS, ITEM_STUDIO_SETTINGS, withStudioFloor } from "@/lib/scene/item-scene";
 import type { Scene, Viewpoint } from "@/lib/scene/types";
 import { startPointerGesture } from "@/lib/studio/gesture";
+import { loadScenePaneBackdrop, saveScenePaneBackdrop, type ScenePaneBackdrop } from "@/lib/studio/storage";
 import { LazySceneViewer } from "@/components/scene/lazy";
 import type { SceneViewerProps } from "@/components/scene/scene-viewer";
 import { detectDevice } from "@/components/scene/device";
@@ -62,17 +63,8 @@ export interface ScenePaneProps {
   glassy?: boolean;
 }
 
-type Backdrop = "room" | "studio";
-const BACKDROP_KEY = "eve.scenePane.backdrop";
-/** This device's choice, if it made one (per-viewer convenience — wrapped, it may throw). */
-function storedBackdrop(): Backdrop | null {
-  try {
-    const v = window.localStorage.getItem(BACKDROP_KEY);
-    return v === "room" || v === "studio" ? v : null;
-  } catch {
-    return null;
-  }
-}
+/** The room or the dark studio backdrop — this device's choice is kept by lib/studio/storage.ts. */
+type Backdrop = ScenePaneBackdrop;
 
 /** The room a subject builds, once it has SETTLED: the subject is held as a snapshot that changes
  *  identity only when its key does (React's own pattern for state derived from a prop — "storing
@@ -92,15 +84,11 @@ export function useSettledScene(subject: SceneSubject | null): { scene: Scene | 
 export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, glassy = false }: ScenePaneProps) {
   const { scene: built, focus, pending } = useSettledScene(subject);
   // The backdrop: the device's choice, else dark for glass (suppliers photograph glass on black).
-  const [chosen, setChosen] = useState<Backdrop | null>(() => (typeof window !== "undefined" ? storedBackdrop() : null));
+  const [chosen, setChosen] = useState<Backdrop | null>(() => loadScenePaneBackdrop());
   const backdrop: Backdrop = chosen ?? (glassy ? "studio" : "room");
   const pickBackdrop = (b: Backdrop) => {
     setChosen(b);
-    try {
-      window.localStorage.setItem(BACKDROP_KEY, b);
-    } catch {
-      /* a private window: the choice lasts this session */
-    }
+    saveScenePaneBackdrop(b);
   };
   const scene = useMemo(() => (built && backdrop === "studio" ? withStudioFloor(built) : built), [built, backdrop]);
   const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));

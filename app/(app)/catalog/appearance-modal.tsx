@@ -1177,6 +1177,7 @@ function PictureFields({
               <Segmented label="צורת הזרוע" value={spec?.armShape ?? "straight"} options={(["straight", "s"] as const).map((a) => [a, ARM_SHAPE_LABEL[a]] as const)} onChange={(a) => set({ armShape: a })} />
               <SwitchRow checked={!!spec?.holderOnly} onChange={(on) => set({ holderOnly: on || null })} label="הגובה הוא של הפמוט, בלי הנר" hint="הפמוט נבנה בכל הגובה שהוזן, והנר עומד מעליו בגודל שלו." />
               <SwitchRow checked={!!spec?.shades} onChange={(on) => set({ shades: on || null })} label="אהילונים על הנרות" hint="אהילון קטן מעל כל נר — בצבע ובחומר של חלק ״אהיל״, ואם אין: בד שמנת מואר." />
+              <SwitchRow checked={!!spec?.holderSet} onChange={(on) => set({ holderSet: on || null })} label="ערכת מחזיקים — נר על כל צורה מסובבת" hint="סט של כמה פמוטים בשורה אחת: על כל צורה עם גוף מסובב עומד נר משלו. כבוי — הצורות הנוספות נבנות לצד הפמוט, בלי נר." />
               <Note>הנרות נבנים בתלת־ממד בגודל האמיתי שלהם; על התוכנית הם מצוירים גדולים יותר כדי שייראו. מגן רוח מצויר על התוכנית כטבעת זכוכית סביב הנר.</Note>
             </div>
           );

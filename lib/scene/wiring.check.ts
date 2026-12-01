@@ -9,7 +9,8 @@
 // on its top, a chandelier hangs where its row says.
 // (Kept as a *.check.ts so it never ships in the browser bundle — EVE-54.)
 import { buildScene, wallCurtainTop } from "./build";
-import { fixtureInput, SECRET_PRICE } from "./fixture";
+import { FIXTURE_PRODUCTS, fixtureInput, SECRET_PRICE } from "./fixture";
+import { primeCatalog } from "@/lib/catalog/storage";
 import { DEFAULT_SETTINGS, DOOR_HEIGHT_MM, KERB_MM, transform, vec3, type BodyNode } from "./types";
 import { chairLookOfRow, chairRequest } from "./items";
 import { emptyDocument, type Placement } from "@/lib/design-document/types";
@@ -75,6 +76,18 @@ assert(!!chiavari && chiavari.instances.length === 10 + 16 + 10 + 5, `one chiava
 const onDeck = chiavari!.instances.filter((t) => near(t.at.z, 600));
 assert(onDeck.length === 5, `the banquette's chairs stand on the 600 mm deck (got ${onDeck.length})`);
 assert(!!dining && dining.instances.length === 12 && dining.instances.every((t) => near(t.at.z, 0)), "the venue's own rows: twelve dining chairs on the floor");
+// …and when the default chair has a LOOK (its parts in their finishes — here a velvet row), the
+// banquette's chairs wear it too: still one body with the chairs round the tables (PR #8 review — the
+// banquette built its chairs in the bare tone, a second geometry beside the tables' velvet ones).
+{
+  const input = fixtureInput(true);
+  primeCatalog(FIXTURE_PRODUCTS.map((p) => (p.id === "chair" ? { ...p, appearance: { ...p.appearance!, material: "velvet" } } : p)));
+  const velvet = buildScene(input).nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type === "chair");
+  primeCatalog(FIXTURE_PRODUCTS);
+  const dressed = velvet.find((b) => b.id.startsWith("i:chair:chiavari:") && b.id !== chiavari!.id);
+  assert(!!dressed && dressed.instances.length === 10 + 16 + 10 + 5, `a chair row with a look: one chiavari body in it for the tables, the rows and the banquette (got ${velvet.map((b) => `${b.id}×${b.instances.length}`).join(", ")})`);
+  assert(dressed!.instances.filter((t) => near(t.at.z, 600)).length === 5, "…the banquette's five among them, on the deck");
+}
 
 // ── place settings: one per TABLE seat — never at the ceremony rows or the banquette ─────────────
 const settings = bodies.filter((b) => b.tag.type === "tableware").flatMap((b) => b.instances);
@@ -232,9 +245,8 @@ assert(resolve(itemProductId("vi-sofa")) === undefined && resolve("venue-item:vi
 // A 600-seat ceremony block is one instanced body of the chair its row builds alone (the same parts,
 // in the shade's finishes) — and its look is resolved and its parts built ONCE for the block, not
 // per chair (the final review of the item editor plan 1: 600 resolutions of a striped shade cost
-// ~18 ms per build). Measured against the per-chair work itself, so the bound holds on any machine:
-// the block costs a fraction of what 600 resolutions cost (measured 2026-11-30: ~450× one chair's
-// look and parts before, ~4× after).
+// ~18 ms per build). The cost against one chair's look and parts is PRINTED, never asserted — a wall
+// clock goes red on a busy CI runner (PR #8 review); measured 2026-11-30: ~450× before, ~4× after.
 {
   const rowChair: Product = {
     id: "row-chair",
@@ -275,7 +287,7 @@ assert(resolve(itemProductId("vi-sofa")) === undefined && resolve("venue-item:vi
   };
   const perChair = median(() => chairRequest("pad", 450, 500, 920, chairLookOfRow(rowChair, "v-st", "#ccbdaa"), transform(vec3(0, 0, 0), 0), { type: "chair" }), 41);
   const whole = median(buildBlock, 15);
-  assert(whole < 100 * perChair, `the block resolves its chair once: a 600-seat build costs ${(whole / perChair).toFixed(1)}× one chair's look and parts (under 100×; resolved per chair it was ~450×)`);
+  console.log(`a 600-seat block builds in ${(whole / perChair).toFixed(1)}× one chair's look and parts (resolved per chair it was ~450×)`);
 }
 
 console.log(`scene ok: ${scene.stats.bodies} bodies, ${scene.stats.instances} instances, ${scene.stats.emitters} emitters`);

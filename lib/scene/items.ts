@@ -571,16 +571,17 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFin
   // beside the first — and the first shape's own profile, unless the picture reads it itself.
   const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
   if (!own) return picture;
-  if (!candles) {
+  if (!candles || !ctx.candles?.holderSet) {
     // A shape of the element model's with no surface of its own is drawn in the picture's — the
-    // WHOLE item's (a vessel's foot is never its outside's) — its pattern fitted round it.
+    // WHOLE item's (a vessel's foot is never its outside's) — its pattern fitted round it. A
+    // candlestick's turned finial, ball or drip pan is one of these: it grows no candle.
     picture.parts.push(...own.parts.map((p) => fittedIn(p, picture.material)));
     return picture;
   }
-  // A SET of holders (several turned shapes on one row — the supplier gaps round 6): a candle on every
-  // holder, not only the first — the holders and their candles in the candles', guards' and drops'
-  // finishes, their turned parts' patterns fitted, as the first holder's are (and only these: the
-  // picture's own parts are dressed already).
+  // A SET of holders (CandleSpec.holderSet — several turned holders on one row, the supplier gaps
+  // round 6): a candle on every turned shape, not only the first — the holders and their candles in
+  // the candles', guards' and drops' finishes, their turned parts' patterns fitted, as the first
+  // holder's are (and only these: the picture's own parts are dressed already).
   const set = make(picture.material);
   set.parts.push(...own.parts);
   const spec = candleLook(ctx.candles, false);

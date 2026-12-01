@@ -211,8 +211,10 @@ const OPEN_DARK = { pieces: { shade: { material: "rattan" as MaterialName, colou
  *  shade (an empire taper, or a straight drum) — the lamp from the side, split at its neck. */
 const BALUSTER_LAMP = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0.2], [0.14, 0.35], [0.22, 0.45], [0.12, 0.56], [0.1, 0.6], [1, 0.62], [0.62, 1]] as [number, number][], pieces: { base: { material: "ceramic" as MaterialName, colour: "#F4F2EE" } } };
 const BALUSTER_DRUM = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0.2], [0.14, 0.35], [0.22, 0.45], [0.12, 0.56], [0.1, 0.6], [1, 0.62], [1, 1]] as [number, number][], pieces: { base: { material: "ceramic" as MaterialName, colour: "#F4F2EE" } } };
-/** The baroque candelabra (איסט, ריקו): S arms, a turned stem, drops where the photographs hang them. */
-const BAROQUE = { candles: { armShape: "s", drops: "full" }, profile: BALUSTER };
+/** The baroque candelabra (איסט, ריקו): S arms, a turned stem, drops where the photographs hang them —
+ *  and the 25 cm tapers they were photo-audited with, stated (PR #8 review: arms and drops alone no
+ *  longer ask for a candle of their own; the recipe's height-filling candles are the default now). */
+const BAROQUE = { candles: { kind: "taper", armShape: "s", drops: "full" }, profile: BALUSTER };
 
 const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> }> = {
   // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
@@ -312,8 +314,10 @@ const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, numb
   15733: { lamp: { base: "tripod" } },
   15740: { lamp: { base: "tripod" } },
   46239: { lamp: { base: "tripod" } },
-  16712: { candles: { shades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
-  16713: { candles: { shades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
+  // Their tapers are stated: the shades alone no longer ask for a candle of their own (PR #8 review),
+  // and these were photo-audited with 25 cm tapers under the shades.
+  16712: { candles: { kind: "taper", shades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
+  16713: { candles: { kind: "taper", shades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
   // A crystal icicle pendant was typed as a "crystal" chandelier (a stick with a candle ring): it is
   // one glass drop in crystal, on its cord.
   34953: { style: "pendants", profile: "drop", material: "crystal", arms: 1, chandelier: { fitting: "chrome" } },

@@ -145,7 +145,8 @@ function holder(o: { sku: string; name?: string; profile: Pf; heights: number[];
     material: "glass-clear",
     // The candle it holds (lib/catalog/candles.ts, bug round E): a taper in a cup, a pillar on a plate.
     // Decor's figure is the holder's own height: its candle stands above it (the supplier gaps round 6).
-    candles: { kind: o.candle ?? "pillar", holderOnly: true },
+    // A set's every holder carries its candle (CandleSpec.holderSet — PR #8 review).
+    candles: { kind: o.candle ?? "pillar", holderOnly: true, ...(parts.length ? { holderSet: true } : {}) },
     ...(parts.length ? { parts } : {}),
   };
   const set = o.heights.length > 1 ? `סט של ${o.heights.length} — גבהים ${o.heights.map((h) => h / 10).join(" / ")} ס״מ` : "";

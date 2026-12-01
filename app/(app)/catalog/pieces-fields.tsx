@@ -69,7 +69,9 @@ export function PiecesFields({
               opacity={undefined}
               emptyLabel={PIECE_DEFAULT_WORD[k]}
               onChange={(colour) => set(k, { ...look, colour })}
-              onClear={() => set(k, look?.material ? { ...look, colour: undefined } : null)}
+              // Only the colour goes: the material and an open frame stay (withPiece drops the piece
+              // once nothing is left of it — PR #8 review).
+              onClear={() => set(k, { ...look, colour: undefined })}
             />
             {k !== "candles" && (
               <PanelRow label="חומר" htmlFor={`piece-${k}`} stack>
