@@ -26,13 +26,17 @@ const variants: Variant[] = [
   { id: "v2", name: "שחור" },
   // A placed shade is archived, never deleted (F-4.5): its placements still wear its look.
   { id: "v3", name: "כסף", archived: true },
+  // A shade with a swatch: its tone is the swatch, never its old material's.
+  { id: "v4", name: "ירוק", swatch: "#00aa00" },
 ];
 const plain: MapAppearance = { shape: "rect", content: "none" };
 
 /** Every case: the appearance, the kind it is drawn as, and what is said of it. */
-const cases: { what: string; kind: SymbolKind | undefined; a: MapAppearance; dropsRoot?: boolean }[] = [];
-const add = (what: string, kind: SymbolKind | undefined, a: MapAppearance, dropsRoot = false): MapAppearance => {
-  cases.push({ what, kind, a, dropsRoot });
+const cases: { what: string; kind: SymbolKind | undefined; a: MapAppearance; asWas?: MapAppearance }[] = [];
+/** `asWas`: the row as the 3D read it where the migration drops an old root material nothing built in
+ *  (it is no part of "resolves as it did"). */
+const add = (what: string, kind: SymbolKind | undefined, a: MapAppearance, asWas?: MapAppearance): MapAppearance => {
+  cases.push({ what, kind, a, asWas });
   return migrateLegacy(a, kind, variants);
 };
 
@@ -126,17 +130,25 @@ add("a chandelier's pieces", "chandelier", { ...plain, pieces: { shade: { colour
   assert(finishAt(migrateLegacy(cleared, undefined, variants), ROOT, { shade: null }).material === undefined, "baseMaterial: a cleared row material stays cleared — the migration copies nothing back");
 }
 // An unconverted kind's old root material was never built in — the root's new material now dresses such
-// a body, so promoting the old one would change how the row looks: dropped. A bar, a column and a row
-// with no picture built in it (or keep their own), so for them it is promoted as above.
+// a body, so promoting it would change how the row looks: dropped. Except where the item's TONE comes
+// from it (a shade with no swatch, a row with no fill): there it stays, as it is, unpromoted. A bar, a
+// column and a row with no picture built in it (or keep their own): promoted as above.
 {
-  const a: MapAppearance = { ...plain, material: "marble", shadeMaterials: { v1: "wood" }, finishes: { item: { shine: "gloss" } } };
+  const swatchless: MapAppearance = { ...plain, material: "marble", shadeMaterials: { v1: "wood" }, finishes: { item: { shine: "gloss" } } };
   for (const kind of ["sofa", "pergola", "tree"] as const) {
-    const m = add(`a ${kind}'s old root material`, kind, a, true);
-    assert(!("material" in m) && !("shadeMaterials" in m) && same(m.finishes, { item: { shine: "gloss" } }) && !m.shadeFinishes, `${kind}: no root material is promoted — the old fields never built, and what the row states stays`);
+    const m = add(`a ${kind}'s old root material, no swatch and no fill`, kind, swatchless);
+    assert(m.material === "marble" && same(m.shadeMaterials, { v1: "wood" }) && same(m.finishes, { item: { shine: "gloss" } }) && !m.shadeFinishes, `${kind}: where the tone comes from the old root material it is kept as it is, and promoted nowhere`);
+    assert(hasLegacy(m, kind, variants) === false && hasLegacy(swatchless, kind, variants) === false, `${kind}: a kept old root material is not left to migrate`);
   }
+  const filled: MapAppearance = { ...swatchless, style: { fill: "#aabbcc" } };
+  const mf = add("a sofa's old root material under a row fill", "sofa", filled, (({ material: _m, shadeMaterials: _s, ...rest }) => rest)(filled));
+  assert(!("material" in mf) && !("shadeMaterials" in mf) && same(mf.finishes, { item: { shine: "gloss" } }) && !mf.shadeFinishes, "sofa: a row with a fill takes its tone from it — the old root materials are dropped");
+  const mixed: MapAppearance = { ...plain, shadeMaterials: { v1: "wood", v4: "marble" } };
+  const mm = add("a sofa's shade materials, one shade with a swatch", "sofa", mixed, { ...plain, shadeMaterials: { v1: "wood" } });
+  assert(same(mm.shadeMaterials, { v1: "wood" }) && !mm.shadeFinishes, "sofa: the swatched shade's old material is dropped, the swatchless shade's kept");
   for (const kind of ["bar", "column", undefined] as const) {
-    const m = add(`a ${kind ?? "no-picture"} row's old root material`, kind, a);
-    assert(m.finishes?.item?.material === "marble" && m.finishes.item.shine === "gloss" && m.shadeFinishes?.v1?.item?.material === "wood", `${kind ?? "no picture"}: its recipe builds in the old material, so it is promoted`);
+    const m = add(`a ${kind ?? "no-picture"} row's old root material`, kind, swatchless);
+    assert(m.finishes?.item?.material === "marble" && m.finishes.item.shine === "gloss" && m.shadeFinishes?.v1?.item?.material === "wood" && !("material" in m), `${kind ?? "no picture"}: its recipe builds in the old material, so it is promoted`);
   }
 }
 {
@@ -177,14 +189,13 @@ add("a chandelier's pieces", "chandelier", { ...plain, pieces: { shade: { colour
 
 // ── every case: idempotent, legacy-free, resolved as before, the argument untouched ──────────────────
 const shades = [undefined, ...variants.map((v) => v.id)];
-for (const { what, kind, a, dropsRoot } of cases) {
+for (const { what, kind, a, asWas: wasGiven } of cases) {
   const before = JSON.stringify(a);
-  // An old root material dropped (an unconverted kind never built in it) is not part of "as it did".
-  const asWas: MapAppearance = dropsRoot ? (({ material: _m, shadeMaterials: _s, ...rest }) => rest)(a) : a;
+  const asWas: MapAppearance = wasGiven ?? a;
   const m = migrateLegacy(a, kind, variants);
   assert(JSON.stringify(a) === before, `${what}: the argument is never touched`);
   assert(same(migrateLegacy(m, kind, variants), m), `${what}: migrating twice is migrating once`);
-  assert(!hasLegacy(m, kind) && !hasLegacy(m, undefined), `${what}: nothing old is left, for its kind and with no kind known`);
+  assert(!hasLegacy(m, kind, variants) && (m.material !== undefined || m.shadeMaterials !== undefined || !hasLegacy(m, undefined, variants)), `${what}: nothing old is left, for its kind and with no kind known`);
   let resolved = true;
   for (const v of shades)
     for (const key of new Set([...partKeysOf(a, kind, v), ...partKeysOf(m, kind, v)]))

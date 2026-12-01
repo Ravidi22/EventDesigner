@@ -29,7 +29,7 @@ let scenes = 0;
  *  listed under `label`. */
 function compare(label: string, product: Product, kind: SymbolKind | undefined): void {
   const appearance = migrateLegacy(product.appearance, kind, product.variants, drawStyleOf(product));
-  if (hasLegacy(appearance, kind)) leftOld.push(label);
+  if (hasLegacy(appearance, kind, product.variants, drawStyleOf(product))) leftOld.push(label);
   // An appearance the migration left as it was builds as it did: nothing to compare.
   if (JSON.stringify(appearance) === JSON.stringify(product.appearance)) return;
   migrated++;

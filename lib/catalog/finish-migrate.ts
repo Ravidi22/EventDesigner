@@ -37,7 +37,10 @@
 //     a column and a row with no picture, part-fields.ts ROOT_MATERIAL_ELSEWHERE), they are DROPPED, not
 //     promoted: the root's new material now dresses such a body, and promoting a field that never did
 //     anything would change how the row looks (the 3D reads the root of those kinds in the new fields
-//     alone, lib/scene/items.ts rootDressed).
+//     alone, lib/scene/items.ts rootDressed). The one exception is where the item's TONE comes from the
+//     old material (ItemContext.tone: the shade's swatch, else the row's style.fill, else the material's
+//     own tone): there the old field is KEPT, as it is and unpromoted — dropping it would change the
+//     colour the row is built in. A shade with a swatch, or a row with a fill, has no such need.
 // A field the new maps already state wins, field by field (a pattern whole) — so a second migration
 // changes nothing. And an old SHADE field is written only where nothing above it in R12 answered: a
 // shade's old field that the row's new finish (or `baseMaterial`) beat is dropped, never promoted over
@@ -97,6 +100,21 @@ function oldShade(a: MapAppearance, kind: SymbolKind | undefined, variantId: str
   const m = a.shadeMaterials?.[variantId];
   if (material && isMaterial(m)) put(out, ROOT, { material: m });
   return out;
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * The old root materials an UNCONVERTED kind (one whose recipe never built in them — see the head of
+ * this file) keeps because its tone comes from them: the row's `material` when the row has no fill
+ * (`style.fill`), and a shade's when it has no swatch of its own either. Nothing is kept on any other
+ * kind (promoted, then removed) nor — when the row has a fill — anywhere.
+ */
+function keptRoot(a: MapAppearance, kind: SymbolKind | undefined, variants: readonly Variant[], style: string | undefined): { row: boolean; shades: string[] } {
+  const none = { row: false, shades: [] as string[] };
+  if (!isUnconverted(kind, style) || ROOT_MATERIAL_ELSEWHERE.has(kind ?? null) || HEX.test(a.style?.fill ?? "")) return none;
+  const shades = variants.filter((v) => !HEX.test(v.swatch ?? "") && isMaterial(a.shadeMaterials?.[v.id])).map((v) => v.id);
+  return { row: isMaterial(a.material), shades: [...new Set(shades)] };
 }
 
 /** `from` without the fields `stated` sets (a pattern as one field). */
@@ -162,8 +180,11 @@ export function migrateLegacy(appearance: MapAppearance | undefined, kind: Symbo
   else delete next.shadeFinishes;
   delete next.pieces;
   delete next.shadePieces;
-  delete next.material;
-  delete next.shadeMaterials;
+  const kept = keptRoot(a, kind, variants, style);
+  if (kept.row) next.material = a.material;
+  else delete next.material;
+  if (kept.shades.length) next.shadeMaterials = Object.fromEntries(kept.shades.map((v) => [v, a.shadeMaterials![v]]));
+  else delete next.shadeMaterials;
   delete next.glass;
   if (isObject(a.chair) && (a.chair.pattern !== undefined || a.chair.patternColour !== undefined)) {
     const { pattern: _pattern, patternColour: _colour, ...chair } = a.chair;
@@ -182,12 +203,16 @@ export function migrateLegacy(appearance: MapAppearance | undefined, kind: Symbo
  * Whether `appearance` still holds an old field migrateLegacy rewrites: `pieces`, `shadePieces`,
  * `material`, `shadeMaterials`, `glass`, a chair's `pattern` / `patternColour` — and, on a LAMP
  * (`kind`), its fringe's colour (on any other kind, or with no kind known, the lamp spec's colours
- * are the spec's own). `lamp.trim` and `baseMaterial` are never old: they stay.
+ * are the spec's own). `lamp.trim` and `baseMaterial` are never old: they stay; nor is an old root
+ * material the migration keeps for the tone's sake (`variants` say which shades have a swatch).
  */
-export function hasLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined): boolean {
+export function hasLegacy(appearance: MapAppearance | undefined, kind: SymbolKind | undefined, variants: readonly Variant[] = [], style?: string): boolean {
   if (!appearance) return false;
   const a = appearance;
-  if (a.pieces !== undefined || a.shadePieces !== undefined || a.material !== undefined || a.shadeMaterials !== undefined || a.glass !== undefined) return true;
+  // An old root material the migration keeps (keptRoot — the tone reads it) is not left to migrate.
+  const kept = keptRoot(a, kind, variants, style);
+  const materials = (a.material !== undefined && !kept.row) || Object.keys(a.shadeMaterials ?? {}).some((v) => !kept.shades.includes(v));
+  if (a.pieces !== undefined || a.shadePieces !== undefined || materials || a.glass !== undefined) return true;
   if (isObject(a.chair) && (a.chair.pattern !== undefined || a.chair.patternColour !== undefined)) return true;
   return kind === "lamp" && isObject(a.lamp) && isObject(a.lamp.fringe) && a.lamp.fringe.colour !== undefined;
 }
