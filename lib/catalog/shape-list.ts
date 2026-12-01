@@ -172,6 +172,8 @@ export function shapesOf(p: Product): ShapePart[] {
         ...(a?.textureImage ? { textureImage: a.textureImage } : {}),
         ...(a?.baseStyle ? { style: a.baseStyle } : {}),
         ...(a?.baseMaterial ? { material: a.baseMaterial } : {}),
+        ...(a?.baseFinish ? { finish: a.baseFinish } : {}),
+        ...(a?.baseShadeFinishes ? { shadeFinishes: a.baseShadeFinishes } : {}),
         x: 0,
         y: 0,
         rotation: 0,
@@ -193,6 +195,8 @@ export function shapesOf(p: Product): ShapePart[] {
         ...(a?.textureImage ? { textureImage: a.textureImage } : {}),
         ...(a?.baseStyle ? { style: a.baseStyle } : {}),
         ...(a?.baseMaterial ? { material: a.baseMaterial } : {}),
+        ...(a?.baseFinish ? { finish: a.baseFinish } : {}),
+        ...(a?.baseShadeFinishes ? { shadeFinishes: a.baseShadeFinishes } : {}),
         x: Math.round(at.x),
         y: Math.round(at.y),
         rotation: 0,
@@ -289,6 +293,8 @@ function baked(s: ShapePart, o: BuiltOutline): ShapePart {
     ...(s.pin ? { pin: s.pin } : {}),
     ...(s.repeat ? { repeat: s.repeat } : {}),
     ...(s.body ? { body: s.body } : {}),
+    ...(s.finish ? { finish: s.finish } : {}),
+    ...(s.shadeFinishes ? { shadeFinishes: s.shadeFinishes } : {}),
     x: Math.round(b.cx),
     y: Math.round(b.cy),
     rotation: 0,
@@ -441,6 +447,10 @@ export function lookOf(look: Product, shapes: readonly ShapePart[]): { dimension
       textureImage: s0.textureImage,
       baseStyle: s0.style,
       baseMaterial: s0.material,
+      // Its finish in the room travels with the shape (DECIDE 26): send it to the back and the
+      // next one's finish is the base's.
+      baseFinish: s0.finish,
+      baseShadeFinishes: s0.shadeFinishes,
       parts: parts.length ? parts : undefined,
       // Kept whatever the first shape's turn (SH-9): the editor draws the seat sides on this very row
       // (its preview is lookOf's), so what it showed blocked is what is saved. They were dropped on
@@ -492,6 +502,10 @@ function frontLookOf(look: Product, first: ShapePart, rest: readonly ShapePart[]
       textureImage: s0.textureImage,
       baseStyle: s0.style,
       baseMaterial: s0.material,
+      // Its finish in the room travels with the shape (DECIDE 26): send it to the back and the
+      // next one's finish is the base's.
+      baseFinish: s0.finish,
+      baseShadeFinishes: s0.shadeFinishes,
       parts: parts.length ? parts : undefined,
       // A front base has no seats; a row turned from a plan base loses the sides it had.
       blockedSides: undefined,

@@ -1,21 +1,23 @@
 // The viewer's decisions that are arithmetic, kept out of the React/three files so
 // `check:scene-viewer` can hold them under Node: how an emitter's strength becomes a light, which
 // emitters get a real light, when a body's level of detail flips, and which flat bodies are
-// coplanar floors that must not z-fight. No three here, no DOM.
+// coplanar floors that must not z-fight, and how rough a finish's shine makes a surface. No three
+// here, no DOM.
 import type { BodyNode, Mood } from "@/lib/scene/types";
+import type { Shine } from "@/lib/catalog/finish";
 
 // --- emitters -------------------------------------------------------------------------------------
 
 /** How much of an emitter's halo shows: nothing by day, most of it in the evening, all at night. */
-export const HALO_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.6, night: 1 };
+export const HALO_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.6, night: 1, studio: 0.4 };
 
 /** How strongly an LED face (a strip, a screen — MaterialKind `glow`) shines: faint by day, when an
  *  LED barely reads against the sun; most of it in the evening; full at night. Written as a uniform,
  *  never a light — the pool's size never changes (spec 2026-11-07 §7). */
-export const GLOW_BY_MOOD: Record<Mood, number> = { day: 0.35, evening: 1.3, night: 2 };
+export const GLOW_BY_MOOD: Record<Mood, number> = { day: 0.35, evening: 1.3, night: 2, studio: 1 };
 
 /** How much of an emitter's real light shows (spec §4: evening at half). */
-export const LIGHT_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.5, night: 1 };
+export const LIGHT_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.5, night: 1, studio: 0.4 };
 
 /** A strength at or above this is a bulb or a lamp — lit before any candle. */
 export const LAMP_CLASS = 0.7;
@@ -133,3 +135,10 @@ export function polygonOffsetOf(rank: number): number {
 export function renderOrderOf(rank: number): number {
   return rank - 10;
 }
+
+// --- surfaces -------------------------------------------------------------------------------------
+
+/** How rough a surface is by its SHINE (MaterialRef.shine, the finish's מט · סאטן · מבריק): a matte
+ *  cloth or a brushed metal scatters, satin glows, gloss mirrors. Written over the material kind's own
+ *  roughness (and a texture's finish) only when the finish says it; absent = the kind's own. */
+export const SHINE_ROUGHNESS: Record<Shine, number> = { matte: 0.9, satin: 0.55, gloss: 0.2 };

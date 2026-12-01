@@ -24,11 +24,12 @@
 // over them) are ranked by `floorRank`: the material takes a polygon offset by rank and the mesh a
 // render order, so three planes at the same depth never z-fight at distance.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, type InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, type InstancedMesh, Matrix4, type Object3D, Quaternion, Vector3 } from "three";
 import { Html } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { fromWorld, toWorld, worldRotationY } from "@/lib/scene/frame";
 import type { BodyNode, EmitterNode, LabelNode, Mood, NodeType, Scene, Transform } from "@/lib/scene/types";
+import type { PartKey } from "@/lib/catalog/part-registry";
 import { GeometryCache, geometrySignature } from "./scene-geometry";
 import { MaterialCache } from "./scene-materials";
 import { GLOW_BY_MOOD } from "./scene-rules";
@@ -144,6 +145,7 @@ function Instanced({
   receiveShadow,
   renderOrder,
   vary = false,
+  piece,
 }: {
   geometry: BufferGeometry;
   material: ReturnType<MaterialCache["get"]>;
@@ -155,6 +157,8 @@ function Instanced({
    *  one variety are the same colour, no two trees of one size the same green, and identical heads
    *  read as plastic. Deterministic by index. */
   vary?: boolean;
+  /** The part this mesh is (a one-item scene keeps them apart); read back by `pieceOfHit`. */
+  piece?: PartKey;
 }) {
   const ref = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -177,8 +181,18 @@ function Instanced({
     mesh.computeBoundingSphere();
   }, [instances, geometry, vary]);
   return (
-    <instancedMesh ref={ref} args={[geometry, material, instances.length]} castShadow={castShadow} receiveShadow={receiveShadow} renderOrder={renderOrder} />
+    <instancedMesh ref={ref} args={[geometry, material, instances.length]} castShadow={castShadow} receiveShadow={receiveShadow} renderOrder={renderOrder} userData={piece === undefined ? undefined : { piece }} />
   );
+}
+
+/** The part a pick landed on: the first `userData.piece` on the hit object or above it, null for
+ *  anything a recipe did not name (the floor, a merged room body). For the editor's click-to-select. */
+export function pieceOfHit(object: Object3D): PartKey | null {
+  for (let o: Object3D | null = object; o; o = o.parent) {
+    const piece = o.userData?.piece;
+    if (typeof piece === "string") return piece;
+  }
+  return null;
 }
 
 const BodyView = memo(function BodyView({ body, caches, registry }: { body: BodyNode; caches: Caches; registry: LodRegistry }) {
@@ -221,6 +235,7 @@ const BodyView = memo(function BodyView({ body, caches, registry }: { body: Body
               castShadow={castShadow && b.material.kind !== "leaves"}
               receiveShadow={receiveShadow}
               renderOrder={renderOrder}
+              userData={b.piece === undefined ? undefined : { piece: b.piece }}
             />
           ))}
         </group>
@@ -245,6 +260,7 @@ const BodyView = memo(function BodyView({ body, caches, registry }: { body: Body
             castShadow={castShadow && b.material.kind !== "leaves"}
             receiveShadow={receiveShadow}
             renderOrder={renderOrder}
+            piece={b.piece}
             vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
           />
         ))}
@@ -318,7 +334,8 @@ export function mergeBodies(nodes: readonly BodyNode[]): BodyNode[] {
   for (const b of nodes) {
     // A body that hides past a distance was cut by REGION on purpose (lib/scene/tableware.ts: the
     // settings of each part of the room): merged, its nearest instance would always be close.
-    const key = `${geometrySignature(b)}|${b.tag.type}|${b.castShadow ?? true}|${b.lod ? `${b.lod.tier}:${b.lod.beyondMm}${b.lod.tier === "near" ? `|${b.id}` : ""}` : ""}`;
+    // A `keepPieces` body (the one-item scene) is its own mesh per part: never merged with another.
+    const key = `${b.keepPieces ? `${b.id}|` : ""}${geometrySignature(b)}|${b.tag.type}|${b.castShadow ?? true}|${b.lod ? `${b.lod.tier}:${b.lod.beyondMm}${b.lod.tier === "near" ? `|${b.id}` : ""}` : ""}`;
     const have = out.get(key);
     if (have) {
       have.instances.push(...b.instances);
