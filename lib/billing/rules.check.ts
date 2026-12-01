@@ -1,6 +1,6 @@
 // npm run check:billing — the self-check of ./rules.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { type BillingDocument, type DocumentKind, type DocumentLine, type DocumentPayment } from "./types";
-import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
+import { allocationRequired, amountLine, ledgerMonth, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
 
 // ponytail: self-check. Run: npm run check:billing
 const assert = (c: boolean, m: string) => {
@@ -95,5 +95,11 @@ assert(creditable(docs[1], docs) === 40000, "what is left to credit");
 assert(missingFields({ kind: "tax_invoice", customer: { name: "a", address: "" }, lines: [], totals: amountTotals(1, 0.18) }).join() === "כתובת הלקוח,לפחות שורה אחת", "the missing list");
 assert(missingFields({ kind: "order", customer: { name: "a", address: "" }, lines: [line(1)], totals: amountTotals(1, 0.18) }).length === 0, "an order needs no address");
 assert(frozenText(order) === frozenText({ ...order, status: "sent", contentHash: "zzz" } as BillingDocument), "the hash text ignores what may change");
+
+// The ledger's month: the route's when it is one, else this one — read by page.tsx BEFORE the
+// ledger (the month bar is drawn while the read is out) and by fetchLedger, so the two agree.
+assert(ledgerMonth("2026-10", "2026-12-01") === "2026-10", "a month in the route is the month");
+assert(ledgerMonth(undefined, "2026-12-01") === "2026-12", "no month: this one");
+assert(ledgerMonth("2026-1", "2026-12-01") === "2026-12" && ledgerMonth("oct", "2026-12-01") === "2026-12", "a malformed month is this one");
 
 console.log("billing rules self-check passed");

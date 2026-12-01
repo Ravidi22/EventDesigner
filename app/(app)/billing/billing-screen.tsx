@@ -3,17 +3,18 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, ReceiptText } from "lucide-react";
+import { ReceiptText } from "lucide-react";
 import type { Ledger, LedgerRow } from "@/lib/billing/actions";
-import { DOCUMENT_KINDS, KIND_LABEL, STATUS_LABEL, documentName, type DocumentKind } from "@/lib/billing/types";
+import { KIND_LABEL, STATUS_LABEL, documentName } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatEventDate } from "@/lib/events/types";
 import { useHeaderSearch } from "@/components/header-search-context";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
-import { IconButton } from "@/components/icon-button";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { StatusChip } from "@/components/status-chip";
+import { useResolved } from "@/components/use-resolved";
+import { KindChips, LedgerSkeletonRows, LedgerTable, LedgerTiles, MonthBar, type KindFilter } from "./billing-pending";
 
 // The ledger: one month of documents, newest first, the month's figures above, the CSV the
 // accountant wants in the corner. A LIST in the sidebar's register, not a dashboard — the numbers
@@ -21,18 +22,43 @@ import { StatusChip } from "@/components/status-chip";
 //
 // Filters are a lens over the month the server already read (the kind chips, the header search);
 // the month itself is a route parameter, so a link to October is a link to October.
-const KIND_FILTERS: { id: DocumentKind | "all"; label: string }[] = [{ id: "all", label: "הכול" }, ...DOCUMENT_KINDS.map((k) => ({ id: k, label: KIND_LABEL[k] }))];
-
-const monthLabel = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString("he-IL", { month: "long", year: "numeric" });
-const shiftMonth = (m: string, by: number) => {
-  const [y, mo] = m.split("-").map(Number);
-  const d = new Date(y, mo - 1 + by, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
-
-export function BillingScreen({ ledger }: { ledger: Ledger }) {
+//
+// The page hands over the ledger as the read it started and did not wait for (spec 2026-11-29 §3.6),
+// with the MONTH as a plain prop worked out before it (lib/billing/rules.ts ledgerMonth): until the
+// documents land the month bar, the tile labels and the kind chips are real, the figures and the
+// table's rows are bars (./billing-pending.tsx).
+export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>; month: string }) {
   const router = useRouter();
-  const [kind, setKind] = useState<DocumentKind | "all">("all");
+  const { value, error, retry } = useResolved(data);
+  const [kind, setKind] = useState<KindFilter>("all");
+  const go = (m: string) => router.push(`/billing?month=${m}`);
+  if (!value) {
+    return (
+      <div className={`space-y-4 ${PAGE_GUTTER}`} aria-busy={!error}>
+        <MonthBar month={month} onGo={go} csvDisabled />
+        {error ? (
+          <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+            לא ניתן לטעון את החשבונות
+            <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+              נסו שוב
+            </Button>
+          </p>
+        ) : (
+          <>
+            <LedgerTiles />
+            <KindChips kind={kind} onKind={setKind} />
+            <LedgerTable>
+              <LedgerSkeletonRows />
+            </LedgerTable>
+          </>
+        )}
+      </div>
+    );
+  }
+  return <BillingBody ledger={value} kind={kind} setKind={setKind} go={go} />;
+}
+
+function BillingBody({ ledger, kind, setKind, go }: { ledger: Ledger; kind: KindFilter; setKind: (k: KindFilter) => void; go: (m: string) => void }) {
   const { value: search } = useHeaderSearch();
 
   const rows = useMemo(() => {
@@ -40,34 +66,10 @@ export function BillingScreen({ ledger }: { ledger: Ledger }) {
     return ledger.rows.filter((r) => (kind === "all" || r.kind === kind) && (!q || r.clientName.toLowerCase().includes(q) || String(r.number).includes(q)));
   }, [ledger.rows, kind, search]);
 
-  const go = (m: string) => router.push(`/billing?month=${m}`);
-
   return (
     <div className={`space-y-4 ${PAGE_GUTTER}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1">
-          {/* → is the previous month in an RTL app: the arrows point where the months go. */}
-          <IconButton label="החודש הקודם" onClick={() => go(shiftMonth(ledger.month, -1))}>
-            <ChevronRight className="h-4 w-4" strokeWidth={2} />
-          </IconButton>
-          <h2 className="min-w-[9rem] text-center font-display text-h2 text-ink">{monthLabel(ledger.month)}</h2>
-          <IconButton label="החודש הבא" onClick={() => go(shiftMonth(ledger.month, 1))}>
-            <ChevronLeft className="h-4 w-4" strokeWidth={2} />
-          </IconButton>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => downloadCsv(ledger)} disabled={ledger.rows.length === 0}>
-          <Download className="h-4 w-4" strokeWidth={2} />
-          ייצוא לרואה החשבון (CSV)
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Tile label="מסמכים" value={String(ledger.totals.count)} />
-        <Tile label="לפני מע״מ" value={formatPrice(ledger.totals.net)} />
-        <Tile label="מע״מ" value={formatPrice(ledger.totals.vat)} />
-        <Tile label="כולל מע״מ" value={formatPrice(ledger.totals.gross)} />
-        <Tile label="התקבל בפועל" value={formatPrice(ledger.totals.received)} />
-      </div>
+      <MonthBar month={ledger.month} onGo={go} csvDisabled={ledger.rows.length === 0} onCsv={() => downloadCsv(ledger)} />
+      <LedgerTiles totals={ledger.totals} />
 
       {(ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
         <p className="text-sm text-warn-ink">
@@ -75,19 +77,7 @@ export function BillingScreen({ ledger }: { ledger: Ledger }) {
         </p>
       )}
 
-      <div className="flex flex-wrap gap-1.5">
-        {KIND_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setKind(f.id)}
-            aria-pressed={kind === f.id}
-            className={"rounded-pill border px-3 py-1 text-xs font-medium transition-colors " + (kind === f.id ? "border-accent bg-accent-tint text-accent" : "border-border text-ink-soft hover:border-accent-line hover:text-ink")}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      <KindChips kind={kind} onKind={setKind} />
 
       {rows.length === 0 ? (
         <EmptyState
@@ -96,36 +86,12 @@ export function BillingScreen({ ledger }: { ledger: Ledger }) {
           body={ledger.rows.length === 0 ? "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע — ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
         />
       ) : (
-        <div className="overflow-hidden rounded-md border border-border bg-surface">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs text-muted">
-                <th className="px-4 py-2.5 text-start font-medium">תאריך</th>
-                <th className="px-4 py-2.5 text-start font-medium">מסמך</th>
-                <th className="px-4 py-2.5 text-start font-medium">לקוח</th>
-                <th className="px-4 py-2.5 text-end font-medium">לפני מע״מ</th>
-                <th className="px-4 py-2.5 text-end font-medium">מע״מ</th>
-                <th className="px-4 py-2.5 text-end font-medium">סה״כ</th>
-                <th className="px-4 py-2.5 text-start font-medium">מצב</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <Row key={r.id} row={r} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <LedgerTable>
+          {rows.map((r) => (
+            <Row key={r.id} row={r} />
+          ))}
+        </LedgerTable>
       )}
-    </div>
-  );
-}
-
-function Tile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-border bg-surface px-4 py-3">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="nums mt-0.5 text-lg font-semibold text-ink">{value}</p>
     </div>
   );
 }

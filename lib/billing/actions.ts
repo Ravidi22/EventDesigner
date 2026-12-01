@@ -37,6 +37,7 @@ import {
   eventLedger,
   frozenText,
   kindsFor,
+  ledgerMonth,
   missingFields,
   money,
   paymentRefusal,
@@ -406,7 +407,7 @@ export interface Ledger {
 export async function fetchLedger(month?: string): Promise<Ledger> {
   const actor = await currentActor();
   if (actor.role === "crew") throw new Error("not allowed");
-  const m = typeof month === "string" && /^\d{4}-\d{2}$/.test(month) ? month : today().slice(0, 7);
+  const m = ledgerMonth(month, today());
   const from = `${m}-01`;
   const [y, mo] = m.split("-").map(Number);
   const to = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);

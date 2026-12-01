@@ -358,3 +358,10 @@ export function frozenText(d: Omit<BillingDocument, "id" | "contentHash" | "stat
 
 /** "2026-10" — the ledger's month key. */
 export const periodOf = (isoDate: string): string => isoDate.slice(0, 7);
+
+/** The ledger's month: the route's `?month=` when it is a `yyyy-mm`, else the month `today` is in.
+ *  page.tsx reads it BEFORE the ledger, so the month bar is drawn while the read is out, and
+ *  fetchLedger reads the same rule — the two never disagree about which month is shown. */
+export function ledgerMonth(month: string | undefined, today: string): string {
+  return typeof month === "string" && /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7);
+}
