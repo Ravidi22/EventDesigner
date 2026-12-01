@@ -700,3 +700,42 @@ What `migrateLegacy` does (Plan 1's must-do):
   - what Plan 3 adds (sizes, tiers, stones).
 - [ ] **Step 3:** Add the plan's "Built — and what it hands to Plan 3" section: the rulings and what is left.
 - [ ] **Step 4:** Run the green trio, then commit `docs: the item editor as built (Plan 2) — CLAUDE.md and the plan's hand-off`.
+
+## Built — and what it hands to Plan 3 (2026-12-01)
+
+Built subagent-driven, task by task, every task reviewed (5063d96..Task 15). The parity guard held throughout (`check:item-parity`, 772 scenes) — the only re-baseline is San Tropez's eight striped shades in Task 14 (the seat's stripes run along, the back's own around, against the photos). Seen headless at 1440 and 1280 in Task 15 (screenshots `task-15-*.png` in the SDD workspace): a chair (San Tropez, kiss), a lamp and a crystal chandelier (sami), a candlestick, a vase, a bar draft and a rug draft (decor); no page errors; ✕ after only looking closes without asking; the header's W×D×H isolate reads in order (LTR) at both widths.
+
+**Rulings that changed the plan:**
+- Task 2's unconverted ROOT fields shipped empty and Task 8 wired them — the proof could only pass after the wiring.
+- `patchFinish` lower-cases colour inputs before `cleanFinish` (a `ColorField` may hand back upper case, and the cleaner drops it).
+- Parts a STYLE never builds stay offered per kind and show as "ללא" in the tree, not withheld per style (per-style withholding would also hide optional parts a sample happens not to build). The three deliberate exceptions (relief on the pendants' bulb, the pillars' item/frame) stand.
+- The ROOT FINISH owns the item's material: `migrateLegacy` never copies `baseMaterial` into it (when `baseMaterial` is set, `material` + `shadeMaterials` are dropped — they never won, R9); the base shape edits its own finish (`baseFinish`/`baseShadeFinishes`).
+- An unconverted root is dressed ONLY from the new vocabulary; `migrateLegacy` DROPS an old root material on an unconverted kind whose recipe never built it (outside `ROOT_MATERIAL_ELSEWHERE`) rather than promote it.
+- Archived shades keep their shade finishes (they are still placed); ids absent from `variants` are dropped.
+- The item-frame UV rule and the torus u/v swap apply only to groups whose material carries a pattern; plain textures keep their old UVs exactly (DECIDE 23).
+- The picked part's outline is `<Outlines angle={0}>` on an invisible carrier with a creased-normal copy of the geometry; Task 5's minors (toneMapped off, programs pre-warmed when picking is on, outline material disposed, mirrored instances in the carrier, `pieceOfHit` out of the drei module) were folded into Task 6, which also switched the shadow map so the gate's compile is the last.
+- The script is `check:scene-pieces` (`check:pieces` was taken).
+- The modal's view state moved into `useShapeEditor` (forced by `showView`/`startDrawing`), and the hook takes `seated`/`drawingPart`.
+- The parts tree is a plain `role="group"` of buttons (Task 13), not ARIA tree roles; the breadcrumb names every heir.
+- The lamp's trim is an on/off switch with its colour in the finish card; `pieces-fields.tsx` is deleted.
+- PR #8 merged to master on 2026-12-01 (Ravid kept it); this plan's PR targets master.
+
+**What Plan 3 adds** (left out of these boards on purpose): a part's own SIZE — the גודל group, the 3D quick bar's numbers (B1's "44 × 46 · גובה ישיבה 47", B2's shade height and ⌀ top/bottom), the footer's "אהיל 34 · בסיס 38"; a chandelier's TIERS as a list with two-line rows and "+" (DECIDE 31) — migrating positional tier keys (`tier:0`) to minted ids; STONES and strands (the Chandelier and Stones boards); the build sheet. Plan 4: the supplier's photo, "ערב", "דגימה מהתמונה", "שמירת הגימור", the library, start-from, saved parts in "+ חלק". Plan 5: export and the header's ⋯.
+
+**Seen against the boards in Task 15 — left, with why:**
+- The view tabs are the app's `Segmented` (each option wider than the board's 6×12 pills) — the shared part, not a one-off.
+- The plan/חזית quick bar wraps to two rows at a shape (title row + numbers) where B9 draws one line — today's bars, kept by the plan ("the plan / חזית / צד views keep today's bars").
+- The header carries no supplier name (B1's "כיס-אות") — the subtitle is category · size · shades by the plan.
+- A lamp's `shade.inside` reads "ללא" in the tree until a lining is stated (the recipe builds the inside only then), and its card then says "החלק לא נבנה בעיצוב הזה" — true but misleading for a part that appears once it is given a finish. Plan 3: a third state for "built once stated".
+- The breadcrumb's heir verb is masculine ("החצאית יורש ממנו"); B1's example ("הגב יורש ממנו") happens to agree. Needs a grammatical gender per part label (or a neutral wording).
+- A hung piece is framed small in the 3D view (the Maria Theresa 80 fills about a tenth of the view's width at 1440, with the room's floor and dark sky round it) where the Chandelier board draws it close — the one-item pane's framing (`closeUp`, lib/scene/item-scene.ts) is for a small floor piece; a ceiling piece wants its own.
+- A chandelier's tree has no tiers (Plan 3), and the panel for its root is still the long ציור panel (style tiles, silhouette, shades, crystal) above the finish card — a lot to scroll at 1280 before גימור.
+
+**Deferred minors, worth handing on:**
+- Finish editing: checks/dot/tile sizes clamp silently (only stripe widths refuse) — the number fields keep their own ranges; `finishAt`/`shapeFinishAt` run `cleanFinish` per read (cache at the call site if profiling shows it); a non-base shape's old `material` cannot be cleared; a fresh trim colour differs from the old metal tone; an angle of 360 clamps to 359; move `partCard`/`shapeCard`/`rootColour` out of appearance-modal.tsx.
+- part-fields.ts: its header comment says a part a style never reads is withheld (it is withheld only where BUILT and inert); `keysOf` is duplicated with its check and `finishFieldsOf` calls `partsOf` per call (export one, cache per kind × style); `offeredParts` returns registry objects (freeze or copy); the proof exits on the first failing group (collect all); it imports `CATEGORY_BY_ID` (lucide icons in the pure chain).
+- Migration: the kind-dependent migration is persisted at the drawer, so a later category change reads it under another kind; `shadeFinishes` entries for deleted variants survive (harmless); `hasLegacy`'s count assertion is brittle.
+- Files: replaced `textureImage` / fabric-photo files are not deleted from storage (`saveProduct` does it for `imageUrl`); `mapAppearanceFiles` assumes `parts` is an array; `addToCatalog` copies every file in one unbounded `Promise.all`.
+- 3D: `firstShownMesh` duplicates scene-camera's `pickPoint`; `pieceOwners` keeps one owner per part (a part on two bodies outlines one); a chair in a table draft reports the table as owner; two checks end in `process.exit(0)` for the THREE warning (filter it instead); the outline warm-up shells lack `userData.noPick`; flower `vary` is renumbered per set; a broken doc line in scene-materials.ts.
+- Shell and tree: the switcher has no roving tabindex / RTL arrows and its dot is an aria-label on a role-less span; the tab strip has a fixed width; a drag from the add-part popover lands nowhere in 3D; `editorTree` runs twice per render (memo it); a stale `partKey` costs an Escape; the swatch's image URL goes into CSS unescaped; an absent part that differs shows the dot; `aria-level` was lost with the tree roles; the field blur duplicates `escapeLeavesField` (add a `dialogRefuses` option); the hook returns ~45 members (split into slices); the `stretch` hook option is unused.
+- Suppliers: a stale comment above `ST_CREAM` (the back is explicit now); the dining San Tropez's skirt inheritance is not asserted; items.ts `candleLook({ guard: "cylinder", …spec })!` should read `guard: spec?.guard ?? "cylinder"`; the editor's candle default shows נר דק while an unset row builds the recipe's candles.
