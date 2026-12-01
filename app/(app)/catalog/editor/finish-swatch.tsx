@@ -68,14 +68,18 @@ function background(p: DrawnPattern, base: string | undefined): CSSProperties {
   }
 }
 
-export function FinishSwatch({ look, size, shape }: { look: TreeRow["look"]; size: number; shape: "circle" | "square" }) {
+const ROUNDING = { circle: "rounded-full", square: "rounded-[3px]", card: "rounded-md", strip: "rounded-[3px]" } as const;
+
+/** `shape`: a tree dot (circle), a shape's square, the finish card's sample (card — rounded-md) or a
+ *  preview strip `size` tall across its whole row (strip). */
+export function FinishSwatch({ look, size, shape }: { look: TreeRow["look"]; size: number; shape: "circle" | "square" | "card" | "strip" }) {
   const colour = look?.colour;
   const pattern = drawnPattern(look?.pattern);
-  const style: CSSProperties = { width: size, height: size, backgroundColor: colour, ...(pattern ? background(pattern, colour) : {}) };
+  const style: CSSProperties = { width: shape === "strip" ? "100%" : size, height: size, backgroundColor: colour, ...(pattern ? background(pattern, colour) : {}) };
   return (
     <span
       aria-hidden
-      className={`inline-block shrink-0 overflow-hidden border border-border ${shape === "circle" ? "rounded-full" : "rounded-[3px]"} ${colour || pattern ? "" : "bg-inset"}`}
+      className={`${shape === "strip" ? "block" : "inline-block shrink-0"} overflow-hidden border border-border ${ROUNDING[shape]} ${colour || pattern ? "" : "bg-inset"}`}
       style={style}
     />
   );

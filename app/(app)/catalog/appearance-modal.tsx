@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ArrowUpFromLine, Frame, Gem, Layers, Paintbrush, Ruler, Shapes, Sparkles, Type } from "lucide-react";
+import { Armchair, ArrowUpFromLine, Frame, Layers, Paintbrush, Ruler, Shapes, Sparkles, Type } from "lucide-react";
 import { FRONT_THICK_MM, type MapAppearance, type MapShape, type Product, ROUND_FIELD, usesDiameter } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
@@ -12,22 +12,21 @@ import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { seatsAround } from "@/lib/studio/seating";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { newBorder, takesBorder } from "@/lib/catalog/border";
-import { isMaterial, MATERIAL_LABEL, MATERIALS, METAL_FINISHES } from "@/lib/catalog/material";
+import { isMaterial } from "@/lib/catalog/material";
 import { chandelierOf, PROFILED_STYLES } from "@/lib/catalog/chandelier";
 import { followsShape } from "@/lib/catalog/flower-spec";
 import { BODY_UNREAD } from "@/lib/catalog/body-profiles";
 import type { SelectedRef } from "@/lib/studio/use-outline-editor";
 import { isGlassy, itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
 import { FoldRow } from "@/components/fold-row";
-import { segmentClass, Segmented } from "@/components/segmented";
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/button";
 import { SeatSidesPicker } from "@/components/seat-sides-picker";
-import { Bar, Note, PanelRow, QuickNumber, QuickSep, QuickTail, QuickUnit } from "@/components/inspector-bar";
+import { Bar, Note, QuickNumber, QuickSep, QuickTail, QuickUnit } from "@/components/inspector-bar";
 import { Swatch } from "@/components/swatch-field";
 import { SwitchRow } from "@/components/toggle";
 import { BorderFields } from "@/components/border-fields";
 import { ColorField, StyleFields } from "@/components/style-fields";
-import { Select } from "@/components/select";
 import { PanelGroupsHeader } from "@/components/end-panel";
 import { CurtainStyleTiles } from "@/components/curtain-style-tiles";
 import { fieldLabelClassName } from "@/components/control";
@@ -40,10 +39,8 @@ import { DrawingBar, MIN_SIZE_CM, mmToCm, moreItems, PaintSummary, ShapeQuickBar
 import { AddPartTiles, type Armed, armedLabel, isFrontPreset, isRailShape, SPIRAL } from "./editor/add-part";
 import { bodyTilesOf, CHANDELIER_SILHOUETTES, CHUPPAH_ROOF_TILES, FLOWER_ENVELOPES, PENDANT_GLASS_TILES, PictureFields, pictureLabel } from "./editor/picture-fields";
 import { IconPicker } from "./icon-picker";
-import { PiecesFields, piecesFor, PiecesSummary } from "./pieces-fields";
 import { ChairFields, chairSummary } from "./chair-fields";
 import { LampFields, lampSummary } from "./lamp-fields";
-import { GlassFields, glassSummary, takesGlass } from "./glass-fields";
 import { AppearancePreview } from "./appearance-preview";
 import { PlanView, PRODUCT_FRAME } from "./editor/plan-view";
 import { ElevationCanvas } from "./elevation-canvas";
@@ -54,9 +51,14 @@ import { ViewTabs } from "./editor/view-tabs";
 import { type BuiltParts, ItemSceneView } from "./editor/scene-view";
 import { PartHeader, PartsTree } from "./editor/parts-tree";
 import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorTree, SHAPES_ROW, type TreeRow } from "@/lib/catalog/editor-tree";
-import { finishWords, shadesThatDiffer, shownShadeOf } from "@/lib/catalog/finish-edit";
-import { resolveFinish } from "@/lib/catalog/finish";
-import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFinish, patchShapeFinish, shadesThatDiffer, shapeFinishAt, shownShadeOf } from "@/lib/catalog/finish-edit";
+import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
+import { migrateLegacy } from "@/lib/catalog/finish-migrate";
+import { finishFieldsOf } from "@/lib/catalog/part-fields";
+import { parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import type { ShapePart } from "@/lib/catalog/types";
+import { FinishCard, type FinishGesture } from "./editor/finish-card";
+import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit } from "@/lib/scene/pieces";
 
@@ -140,9 +142,17 @@ export function AppearanceModal({
   const [drawingPart, setDrawingPart] = useState<{ id: string; isNew: boolean; open?: boolean; plane?: "front"; planY?: number } | null>(null);
   // Mounted by the act of opening and unmounted on close, so the draft and its history are born and
   // die with one editing session.
+  // The row's OLD finish fields are rewritten as finishes on open (lib/catalog/finish-migrate.ts) —
+  // the history's first state, not a step: every edit writes finishes, and a save sends none of the
+  // old fields back.
   const hist = useHistory<Draft>(
     () => {
-      const look = withSizeFor(product);
+      const sized = withSizeFor(product);
+      const drawnAs = stretch ? [] : shapesOf(sized);
+      const pv = drawnAs.length ? { ...sized, ...lookOf(sized, drawnAs) } : sized;
+      const fp = drawnAs.length ? resolveFootprint(pv) : null;
+      const appearance = migrateLegacy(sized.appearance, (fp ? symbolOf(pv, fp) : null) ?? undefined, sized.variants, drawStyleOf(pv));
+      const look = appearance === sized.appearance ? sized : { ...sized, appearance };
       return { look, shapes: stretch ? [] : shapesOf(look) };
     },
     { keyboard: !drawingPart },
@@ -353,6 +363,105 @@ export function AppearanceModal({
   // the colour settles (QA VS-8 — fifty steps per drag pushed every earlier edit out of the history).
   const setAppearanceLive = (p: Partial<MapAppearance>) => hist.amend(lookPatched(p));
 
+  // ── Finishes (Plan 2, board ב) ───────────────────────────────────────────────────────────────
+  // One LEVEL is edited at a time: the row under "כל הגוונים", else the shade shown. A colour picker
+  // dragged is ONE step ("live" folds into hist.amend, "commit" closes it); every other edit one set.
+  const level: Level = { shade: treeShade };
+  const kindU = treeKind ?? undefined;
+  const levelShade = treeShade !== null ? liveShades.find((v) => v.id === treeShade) : undefined;
+  const step = (gesture: FinishGesture | undefined, edit: (d: Draft) => Draft) => (gesture === "commit" ? hist.commit() : gesture === "live" ? hist.amend(edit) : hist.set(edit));
+  const withPartFinish = (key: PartKey, at: Level, patch: Partial<Finish> | null) => (d: Draft): Draft => ({
+    ...d,
+    look: { ...d.look, appearance: patchFinish({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, at, patch) },
+  });
+  const withShapeFinish = (id: string, at: Level, patch: Partial<Finish> | null) => (d: Draft): Draft => withShapes(d, d.shapes.map((x) => (x.id === id ? patchShapeFinish(x, at, patch) : x)));
+  /** "כמו המסגרת": what an empty field of part `key` means — its parent part, else the item; in a
+   *  shade, the part's own answer for every shade when it states one. */
+  const inheritLabelOf = (key: PartKey): string => {
+    if (treeShade !== null && Object.keys(finishAt(draft.appearance, key, { shade: null })).length) return "כמו כל הגוונים";
+    if (key === ROOT) return "לפי הקטגוריה";
+    const parent = parentOf(kindU, key, treeStyle);
+    const label = parent && parent !== ROOT ? allRows.find((r) => isPartRow(r, parent))?.label : undefined;
+    return label ? `כמו ${label.startsWith("ה") ? label : `ה${label}`}` : "כמו הפריט";
+  };
+  /** The finish card of part `key` (the root included) at the level edited. */
+  const partCard = (key: PartKey) => (
+    <FinishCard
+      key={`${key}|${treeShade ?? ""}`}
+      title="גימור"
+      value={finishAt(draft.appearance, key, level)}
+      // What the part is without this level: the level cleared, the rest resolved.
+      inherited={resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle)}
+      fields={finishFieldsOf(kindU, treeStyle, key, draft.category)}
+      tone={shadeTone}
+      inheritLabel={inheritLabelOf(key)}
+      shaded={treeShade !== null}
+      open={groupsOpen.finish}
+      onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
+      colourField={key === ROOT ? rootColour : undefined}
+      onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
+    />
+  );
+  // THE ROOT'S COLOUR is the shade's swatch (written into `variants`) — the shade shown, or the one
+  // shade there is; with no shades, the item's fill; on "כל הגוונים" every shade has its own.
+  const colourShade = levelShade ?? (liveShades.length === 1 ? liveShades[0] : undefined);
+  const fillPatched = (fill: string | undefined) => (d: Draft): Draft => lookPatched({ style: { ...d.look.appearance?.style, fill } })(d);
+  const rootColour = colourShade ? (
+    <ColorField
+      label={`צבע · ${colourShade.name || "ללא שם"}`}
+      value={colourShade.swatch}
+      opacity={undefined}
+      emptyLabel="ללא — לפי המילוי"
+      onChange={(v) => hist.set(shadePatched(colourShade.id, v))}
+      onLive={(v) => hist.amend(shadePatched(colourShade.id, v))}
+      onCommit={hist.commit}
+      onClear={() => hist.set(shadePatched(colourShade.id, undefined))}
+    />
+  ) : liveShades.length ? (
+    <div>
+      <span className={fieldLabelClassName}>צבע</span>
+      <p className="text-xs leading-relaxed text-muted">לכל גוון צבע משלו — בחרו גוון למעלה</p>
+    </div>
+  ) : (
+    <ColorField
+      label="צבע"
+      value={draft.appearance?.style?.fill}
+      opacity={undefined}
+      emptyLabel="לפי הקטגוריה"
+      onChange={(v) => hist.set(fillPatched(v))}
+      onLive={(v) => hist.amend(fillPatched(v))}
+      onCommit={hist.commit}
+      onClear={() => hist.set(fillPatched(undefined))}
+    />
+  );
+  /** Over a part's card while a shade is shown: which shade, and the way back to every shade's. */
+  const shadeCard = (differs: boolean, reset: (d: Draft) => Draft) => levelShade && <ShadeCard shade={levelShade} differs={differs} onReset={() => hist.set(reset)} />;
+  /** A drawn shape's card: its own finish at the level, its old material as the placeholder. */
+  const shapeCard = (part: ShapePart) => {
+    const old: Finish = isMaterial(part.material) ? { material: part.material } : {};
+    const inherited: Finish = treeShade !== null ? { ...shapeFinishAt(part, { shade: null }) } : {};
+    fillFrom(inherited, old);
+    const differs = treeShade !== null && Object.keys(shapeFinishAt(part, { shade: treeShade })).length > 0;
+    return (
+      <>
+        {treeShade !== null && <div className="border-t border-border-soft pt-3">{shadeCard(differs, withShapeFinish(part.id, { shade: treeShade }, null))}</div>}
+        <FinishCard
+          key={`${part.id}|${treeShade ?? ""}`}
+          title="גימור"
+          value={shapeFinishAt(part, level)}
+          inherited={inherited}
+          fields={["colour", "material", "shine", "pattern"]}
+          tone={part.style?.fill ?? shadeTone}
+          inheritLabel={treeShade !== null && Object.keys(shapeFinishAt(part, { shade: null })).length ? "כמו כל הגוונים" : "כמו הפריט"}
+          shaded={treeShade !== null}
+          open={groupsOpen.finish}
+          onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
+          onChange={(patch, gesture) => step(gesture, withShapeFinish(part.id, level, patch))}
+        />
+      </>
+    );
+  };
+
   const toggleSide = (i: number) => setAppearance({ blockedSides: blocked.includes(i) ? blocked.filter((x) => x !== i) : [...blocked, i].sort((a, b) => a - b) });
 
 
@@ -519,6 +628,7 @@ export function AppearanceModal({
           />
         </FoldRow>
       )}
+      {partCard(ROOT)}
       {!previewSymbol && !stretch && (
         <FoldRow {...g("content")} icon={Type} title="תוכן" summary={CONTENT_OPTIONS.find(([v]) => v === content)?.[1] ?? ""}>
           <div className="space-y-3">
@@ -586,74 +696,23 @@ export function AppearanceModal({
           </div>
         </FoldRow>
       )}
-      <FoldRow
-        {...g("look")}
-        icon={Paintbrush}
-        title="מראה"
-        summary={<PaintSummary style={shownShade ? { ...draft.appearance?.style, fill: shadeTone } : draft.appearance?.style} empty="ברירת מחדל" />}
-      >
-        {shownShade && (
-          // A row with shades is drawn in the shade's colour, so that is the colour edited here — the
-          // shade being looked at, picked in the header's switcher (QA VS-1).
-          <div className="space-y-2">
-            <ColorField
-              label={`צבע הגוון · ${shownShade.name || "ללא שם"}`}
-              value={shownShade.swatch}
-              opacity={undefined}
-              emptyLabel="ללא — לפי המילוי"
-              onChange={(v) => hist.set(shadePatched(shownShade.id, v))}
-              onLive={(v) => hist.amend(shadePatched(shownShade.id, v))}
-              onCommit={hist.commit}
-              onClear={() => hist.set(shadePatched(shownShade.id, undefined))}
-            />
-          </div>
-        )}
-        {/* What the item is MADE of (§4) — the room builds it in that; a shade may differ (its row in
-            the drawer). A metal's finish is a colour, laid on the shade being looked at. */}
-        <PanelRow label="חומר" htmlFor="look-material" stack>
-          <Select
-            id="look-material"
-            value={isMaterial(draft.appearance?.material) ? draft.appearance!.material! : ""}
-            onChange={(v) => setAppearance({ material: isMaterial(v) ? v : undefined })}
-            options={[{ value: "", label: "לא נבחר — לפי הציור" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))]}
-          />
-        </PanelRow>
-        {draft.appearance?.material === "metal" && (
-          <div className="flex flex-wrap gap-1" role="group" aria-label="גימור המתכת">
-            {METAL_FINISHES.map((f) => (
-              <button
-                key={f.name}
-                type="button"
-                onClick={() => (shownShade ? hist.set(shadePatched(shownShade.id, f.hex)) : setAppearance({ style: { ...draft.appearance?.style, fill: f.hex } }))}
-                className={`${segmentClass(shadeTone?.toLowerCase() === f.hex.toLowerCase(), true)} border border-border`}
-              >
-                <Swatch color={f.hex} size={12} />
-                {f.name}
-              </button>
-            ))}
-          </div>
-        )}
+      {/* The PLAN look: fill and line on the plan and the card. What the item is built in — its
+          colour (the shade's swatch), material, shine, pattern — is the "גימור" card above. */}
+      <FoldRow {...g("look")} icon={Paintbrush} title="מראה על התוכנית" summary={<PaintSummary style={draft.appearance?.style} empty="ברירת מחדל" />}>
         <StyleFields
           style={draft.appearance?.style}
           onChange={(style) => setAppearance({ style })}
           onLiveChange={(style) => setAppearanceLive({ style })}
           onCommit={hist.commit}
           strokeWidthDefault={2}
-          fillLabel={shownShade ? "מילוי — לגוון בלי צבע" : "מילוי"}
+          fillLabel={liveShades.length ? "מילוי — לגוון בלי צבע" : "מילוי"}
         />
         <Note>
-          {shownShade
-            ? "הפריט מצויר בצבע הגוון — על התוכנית, בכרטיס ובתלת־ממד. הצבע נשמר בגוון עצמו. צבע לצורה אחת בלבד — בחרו אותה ב״צורות בפריט״."
-            : "המילוי צובע את הפריט על התוכנית. צבע לצורה אחת בלבד — בחרו אותה ב״צורות בפריט״."}
+          {liveShades.length
+            ? "על התוכנית הפריט מצויר בצבע הגוון; המילוי — לגוון שאין לו צבע. צבע לצורה אחת בלבד — בחרו אותה בעץ החלקים."
+            : "המילוי צובע את הפריט על התוכנית. צבע לצורה אחת בלבד — בחרו אותה בעץ החלקים."}
         </Note>
       </FoldRow>
-      {/* The picture's pieces in their own colour and material (lib/catalog/pieces.ts): a chair's
-          frame · seat · cushion, a lamp's base · shade… — the shade being looked at may have its own. */}
-      {previewSymbol && draft.appearance?.symbol !== false && piecesFor(previewSymbol).length > 0 && (
-        <FoldRow {...g("pieces")} icon={Layers} title="חלקים" summary={<PiecesSummary appearance={draft.appearance} shadeId={shownShade?.id} />}>
-          <PiecesFields kind={previewSymbol} appearance={draft.appearance} shade={shownShade ? { id: shownShade.id, name: shownShade.name } : undefined} onChange={setAppearance} />
-        </FoldRow>
-      )}
       {/* A chair's cushion, seat height, seat, skirt, legs and pattern (lib/catalog/chair.ts). */}
       {previewSymbol === "chair" && draft.appearance?.symbol !== false && (
         <FoldRow {...g("chair")} icon={Armchair} title="כיסא" summary={chairSummary(draft.appearance)}>
@@ -664,12 +723,6 @@ export function AppearanceModal({
       {(previewSymbol === "lamp" || (previewSymbol === "chandelier" && (drawStyleOf(preview) === "pendants" || drawStyleOf(preview) === "drums"))) && draft.appearance?.symbol !== false && (
         <FoldRow {...g("lamp")} icon={Sparkles} title={previewSymbol === "lamp" ? "מנורה" : "האהיל"} summary={lampSummary(draft.appearance)}>
           <LampFields appearance={draft.appearance} onChange={setAppearance} pendant={previewSymbol !== "lamp"} sidesOnly={previewSymbol === "chandelier" && drawStyleOf(preview) === "drums"} />
-        </FoldRow>
-      )}
-      {/* A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts). */}
-      {takesGlass(previewSymbol, shapes.some((s) => !!s.revolve)) && (
-        <FoldRow {...g("glass")} icon={Gem} title="זכוכית" summary={glassSummary(draft.appearance)}>
-          <GlassFields appearance={draft.appearance} onChange={setAppearance} />
         </FoldRow>
       )}
     </>
@@ -713,6 +766,7 @@ export function AppearanceModal({
           onCommit={hist.commit}
           groups={groups}
           onOpenElevation={() => showView("front")}
+          finish={shapeCard(one)}
           bodyTiles={(() => {
             if (shapes[0]?.id !== one.id) return undefined;
             if (previewSymbol === "flowers" || previewSymbol === "centerpiece") return FLOWER_ENVELOPES;
@@ -740,11 +794,18 @@ export function AppearanceModal({
         />
       ) : selShapes.length > 1 ? (
         <p className="px-4 pb-4 text-xs leading-relaxed text-muted">בחרו צורה אחת כדי לערוך את המאפיינים שלה. יישור, היפוך, שכפול ומחיקה — בסרגל שבתחתית הקנבס.</p>
-      ) : shownPart !== ROOT ? (
-        // The part's finish card comes next (Task 12).
-        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">גימור — בשלב הבא</p>
       ) : (
-        itemGroups
+        <>
+          {shadeCard(treeShade !== null && differsInShade(draft.appearance, shownPart, treeShade), withPartFinish(shownPart, level, null))}
+          {shownPart !== ROOT ? (
+            <>
+              {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
+              {partCard(shownPart)}
+            </>
+          ) : (
+            itemGroups
+          )}
+        </>
       )}
     </>
   );
@@ -1028,7 +1089,10 @@ export function AppearanceModal({
           missing ? (
             <span className="text-[13px] text-alert-ink">יש להוסיף לפחות צורה אחת.</span>
           ) : (
-            sizeText && <span className="nums text-[13px] text-ink-soft">{`${sizeText} · יעודכן בטופס בשמירה`}</span>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+              {levelShade && <span className="text-[13px] font-semibold text-accent-deep">{shadeStatus(levelShade.name, diffCount(draft.appearance, shapes, levelShade.id))}</span>}
+              {sizeText && <span className="nums text-[13px] text-ink-soft">{`${sizeText} · יעודכן בטופס בשמירה`}</span>}
+            </span>
           )
         }
       />
@@ -1045,6 +1109,12 @@ export function AppearanceModal({
       />
     </dialog>
   );
+}
+
+/** The footer's line in a shade: "גוון ״שמנת״: 2 חלקים שונים מכל הגוונים". */
+function shadeStatus(name: string, n: number): string {
+  const shade = `גוון ״${name || "ללא שם"}״`;
+  return n === 0 ? `${shade}: כמו כל הגוונים` : `${shade}: ${n === 1 ? "חלק אחד שונה" : `${n} חלקים שונים`} מכל הגוונים`;
 }
 
 /** The 3D view's quick bar: the part selected and what it is finished in ("קטיפה · סאטן · פסים"). */

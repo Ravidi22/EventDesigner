@@ -1,9 +1,9 @@
 "use client";
 
 // The "כיסא" group of the shape editor (the supplier gaps rounds 1 and 5, lib/catalog/chair.ts): a
-// chair's cushion, its seat height (a bar or counter chair), a round seat, a skirt, folding legs and
-// its fabric's pattern. The back is the style (the "ציור" tiles). Nothing set = the chair its style
-// always drew.
+// chair's cushion, its seat height (a bar or counter chair), a round seat, a skirt and folding legs.
+// The fabric's pattern is the seat's finish (the editor's finish card, Plan 2); the back is the style
+// (the "ציור" tiles). Nothing set = the chair its style always drew.
 import type { MapAppearance } from "@/lib/catalog/types";
 import {
   BAR_SEAT_MM,
@@ -11,8 +11,6 @@ import {
   CHAIR_CUSHION_LABEL,
   CHAIR_LEGS,
   CHAIR_LEGS_LABEL,
-  CHAIR_PATTERNS,
-  CHAIR_PATTERN_LABEL,
   CHAIR_SEATS,
   CHAIR_SEAT_LABEL,
   CHAIR_SKIRTS,
@@ -24,15 +22,12 @@ import {
   type ChairCushion,
   type ChairDesign,
   type ChairLegs,
-  type ChairPattern,
   type ChairSeat,
   type ChairSkirt,
 } from "@/lib/catalog/chair";
 import { Segmented } from "@/components/segmented";
 import { NumberField } from "@/components/number-field";
 import { PanelRow, Note } from "@/components/inspector-bar";
-import { ColorField } from "@/components/style-fields";
-import { Select } from "@/components/select";
 import { SwitchRow } from "@/components/toggle";
 
 export function chairSummary(appearance: MapAppearance | undefined): string {
@@ -44,7 +39,6 @@ export function chairSummary(appearance: MapAppearance | undefined): string {
     c.seat === "round" ? "מושב עגול" : null,
     c.skirt ? `חצאית ${CHAIR_SKIRT_LABEL[c.skirt]}` : null,
     c.legs === "cross" ? "רגליים מוצלבות" : null,
-    c.pattern ? CHAIR_PATTERN_LABEL[c.pattern] : null,
     c.backPanel ? "גב מלא" : null,
   ]
     .filter(Boolean)
@@ -74,14 +68,8 @@ export function ChairFields({ appearance, onChange }: { appearance: MapAppearanc
       <Segmented<ChairSeat> label="מושב" value={design?.seat ?? "square"} options={CHAIR_SEATS.map((s) => [s, CHAIR_SEAT_LABEL[s]] as [ChairSeat, string])} onChange={(seat) => set({ seat })} />
       <Segmented<ChairSkirt> label="חצאית" value={design?.skirt ?? "none"} options={CHAIR_SKIRTS.map((s) => [s, CHAIR_SKIRT_LABEL[s]] as [ChairSkirt, string])} onChange={(skirt) => set({ skirt })} />
       <Segmented<ChairLegs> label="רגליים" value={design?.legs ?? "straight"} options={CHAIR_LEGS.map((s) => [s, CHAIR_LEGS_LABEL[s]] as [ChairLegs, string])} onChange={(legs) => set({ legs })} />
-      <PanelRow label="דוגמת הבד" htmlFor="chair-pattern" stack>
-        <Select id="chair-pattern" value={design?.pattern ?? "plain"} onChange={(v) => set({ pattern: v as ChairPattern })} options={CHAIR_PATTERNS.map((p) => ({ value: p, label: CHAIR_PATTERN_LABEL[p] }))} />
-      </PanelRow>
-      {design?.pattern && design.pattern !== "boucle" && (
-        <ColorField label="צבע שני בדוגמה" value={design.patternColour} opacity={undefined} emptyLabel="גוון כהה יותר" onChange={(patternColour) => set({ patternColour })} onClear={() => set({ patternColour: undefined })} />
-      )}
       <SwitchRow checked={!!design?.backPanel} onChange={(on) => set({ backPanel: on || undefined })} label="מילוי הגב" hint="מסגרת הגב מלאה בלוח בחומר המושב ובדוגמה שלו — רשת קש בתוך טבעת, לוח בין המוטות." />
-      <Note>צורת הגב — בלשונית ״ציור״ (טבעת, לולאות, נפוליאון, סריג, תונט, וישבון, ברזל מסולסל, גליל, כרית מרחפת). צבע וחומר למסגרת, למושב ולכרית — ב״חלקים״.</Note>
+      <Note>צורת הגב — בלשונית ״ציור״ (טבעת, לולאות, נפוליאון, סריג, תונט, וישבון, ברזל מסולסל, גליל, כרית מרחפת). צבע, חומר ודוגמה למסגרת, למושב ולכרית — בעץ החלקים.</Note>
     </div>
   );
 }

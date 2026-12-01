@@ -335,7 +335,7 @@ export function PictureFields({
           what glass, how high each arm stands, what crystal hangs, how the arms curve — and how many
           arms. Every field blank = the candlestick it always was; a default is never stored. */}
       {/* A fire trough's look (lib/catalog/fire.ts, §5.4): its stones, their colour and size, a glass
-          guard, the body's height — its material is the look group's "חומר" (concrete when none). */}
+          guard, the body's height — its material is the item's "גימור" (concrete when none). */}
       {product.category === "candlesticks" &&
         drawStyleOf(preview) === "fire" &&
         (() => {

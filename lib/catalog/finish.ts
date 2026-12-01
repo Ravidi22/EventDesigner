@@ -17,7 +17,8 @@
 //   - `pieces[k]` / `shadePieces[v][k]` (lib/catalog/pieces.ts) → part `k`, same key — the old `seat`
 //     piece coloured seat AND back; in the tree the back inherits the seat, so `seat → seat` is enough;
 //     a candlestick's `shades` reads its old `shade` piece (OLD_PIECE — the one part renamed);
-//   - `baseMaterial`, `shadeMaterials[v]`, `material` (lib/catalog/material.ts) → the root's
+//   - `baseMaterial` (under the first shape's own finish material, `baseShadeFinishes[v]` then
+//     `baseFinish`), `shadeMaterials[v]`, `material` (lib/catalog/material.ts) → the root's
 //     material, in that order — materialOf(a, v, 0)'s "first shape > shade > product", which is what
 //     the chair and table recipes compute today; a part's own material beats all three, because the
 //     part's level comes before the root's;
@@ -258,10 +259,19 @@ function legacyRow(appearance: MapAppearance, kind: SymbolKind | undefined, key:
   return Object.keys(f).length ? f : undefined;
 }
 
-/** What the FIRST SHAPE's old field says of the root: its own material (`baseMaterial`) — the most
- *  specific of the three old materials (materialOf's shape index 0), so read ahead of the shade's. */
-function legacyShape(appearance: MapAppearance, key: PartKey): Finish | undefined {
-  return key === ROOT && isMaterial(appearance.baseMaterial) ? { material: appearance.baseMaterial } : undefined;
+/** What the FIRST SHAPE says of the root: its material — the most specific of the three old
+ *  materials (materialOf's shape index 0), so read ahead of the shade's. The shape's own FINISH (the
+ *  editor's finish card writes `baseFinish` / `baseShadeFinishes` where it wrote `baseMaterial`, Plan 2
+ *  task 12) is read first — the shade's, then the row's — and the old `baseMaterial` under it: a bar
+ *  whose first shape is finished in marble is built in marble, as one whose shape said marble the old
+ *  way was. Only the material: the shape's colour, shine and pattern stay its own. */
+function legacyShape(appearance: MapAppearance, key: PartKey, variantId?: string): Finish | undefined {
+  if (key !== ROOT) return undefined;
+  const material =
+    (variantId ? cleanFinish(appearance.baseShadeFinishes?.[variantId])?.material : undefined) ??
+    cleanFinish(appearance.baseFinish)?.material ??
+    (isMaterial(appearance.baseMaterial) ? appearance.baseMaterial : undefined);
+  return material ? { material } : undefined;
 }
 
 /** What one shade's OLD fields say of one part. */
@@ -307,7 +317,7 @@ const MAX_DEPTH = 16;
 function fillLevel(out: Finish, appearance: MapAppearance, kind: SymbolKind | undefined, level: PartKey, variantId: string | undefined): void {
   if (variantId) fillFrom(out, cleanFinish(appearance.shadeFinishes?.[variantId]?.[level]));
   fillFrom(out, cleanFinish(appearance.finishes?.[level]));
-  fillFrom(out, legacyShape(appearance, level));
+  fillFrom(out, legacyShape(appearance, level, variantId));
   if (variantId) fillFrom(out, legacyShade(appearance, kind, level, variantId));
   fillFrom(out, legacyRow(appearance, kind, level));
 }

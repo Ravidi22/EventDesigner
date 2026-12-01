@@ -1,18 +1,18 @@
 "use client";
 
-import { ArrowUpFromLine, BrickWall, ChartPie, Cylinder, Donut, Frame, Gem, Magnet, Move, Paintbrush, Rainbow, Repeat as RepeatIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowUpFromLine, BrickWall, ChartPie, Cylinder, Donut, Frame, Magnet, Move, Paintbrush, Rainbow, Repeat as RepeatIcon } from "lucide-react";
 import { ARC_SWEEP, type ArcSpec, canHollow, FRONT_BEND_MAX_DEG, FRONT_THICK_MM, type HollowSpec, type MapShape, type Pin, type PinMode, type Repeat, type RepeatAlong, type RevolvePoint, RING_GAP, type RingSpec, SHAPE_LABEL, type ShapePart } from "@/lib/catalog/types";
 import { arcSpecOf, buildHollow, type BuiltOutline, defaultHollowBand, frontFace, hollowGapSide, hollowOuter, hollowSideNames, placedPartOutline, type RingShape, ringSpecOf, roundSizeMm, sampledBounds, uShapeBandOf } from "@/lib/studio/footprint";
 import { flatRing, inradiusOf } from "@/lib/studio/label-anchor";
 import { REVOLVE_LABEL, revolveFormOf } from "@/lib/element/revolve";
 import { bakesTurn, hollowAcross } from "@/lib/catalog/shape-list";
 import { bendKeepingMiddle, toPlan } from "@/lib/element/front";
-import { isMaterial, MATERIAL_LABEL, MATERIALS } from "@/lib/catalog/material";
 import { Segmented } from "@/components/segmented";
 import { ltr, Note, PanelRow } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
-import { fieldLabelClassName } from "@/components/control";
 import { Select } from "@/components/select";
+import { fieldLabelClassName } from "@/components/control";
 import { FoldRow } from "@/components/fold-row";
 import { Button } from "@/components/button";
 import { StyleFields } from "@/components/style-fields";
@@ -413,14 +413,12 @@ function repeatValue(r: Repeat | undefined): string {
 /** The editor's side-panel groups (2026-11-09, the user's redesign): one folding section per subject,
  *  each reading back its value on its end. Which are open is kept across selections — a designer
  *  working down a row of posts keeps "חזרה" open from one to the next. */
-export type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "pieces" | "glass" | "lamp" | "chair" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "material";
+export type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "lamp" | "chair" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "finish";
 export const GROUPS_OPEN: Record<GroupKey, boolean> = {
   front: true,
-  pieces: false,
-  glass: false,
   lamp: false,
   chair: false,
-  material: false,
+  finish: true,
   picture: true,
   content: false,
   seats: false,
@@ -460,7 +458,10 @@ export function ShapePanel({
   bodyOff,
   outlineOnlyRead,
   onOpenElevation,
+  finish,
 }: {
+  /** The shape's "גימור" card, in place of the old "חומר" group. */
+  finish?: ReactNode;
   /** The first shape of a picture nothing of which a profile would change (a bar, a runner, a rotunda):
    *  the body group is not offered. */
   bodyOff?: boolean;
@@ -783,17 +784,9 @@ export function ShapePanel({
           />
         </FoldRow>
       )}
-      {/* What THIS shape is made of (ShapePart.material, lib/catalog/material.ts) — over the shade's and
-          the item's: a crystal stem under gold arms. Offered on a picture's shapes too (QA VS-4): the
-          first shape is the item's body, the room builds the picture in its material. */}
-      <FoldRow {...group(groups, "material")} icon={Gem} title="חומר" summary={<span>{isMaterial(part.material) ? MATERIAL_LABEL[part.material] : "כמו הפריט"}</span>}>
-        <Select
-          value={isMaterial(part.material) ? part.material : ""}
-          onChange={(v) => onChange({ material: isMaterial(v) ? v : undefined })}
-          options={[{ value: "", label: "כמו הפריט" }, ...MATERIALS.map((m) => ({ value: m, label: MATERIAL_LABEL[m] }))]}
-          aria-label="החומר של הצורה"
-        />
-      </FoldRow>
+      {/* What THIS shape is finished in (ShapePart.finish, per shade too) — the finish card, built by
+          the editor on the shape's level (finish-edit.ts shapeFinishAt / patchShapeFinish). */}
+      {finish}
       {/* This shape's OWN colours (ShapePart.style): laid over the item's look and kept in every
           shade, a black counter on a white bar. Empty = the item's, as every shape was. */}
       {textured && (
