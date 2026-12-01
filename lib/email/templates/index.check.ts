@@ -4,6 +4,8 @@ import { clientInvitationEmail } from "./client-invitation";
 import { resetPasswordEmail } from "./reset-password";
 import { businessClosedEmail } from "./business-closed";
 import { verifyEmailEmail } from "./verify-email";
+import { changeEmailEmail } from "./change-email";
+import { emailChangedEmail } from "./email-changed";
 import type { RenderedEmail } from "./layout";
 
 const assert = (c: boolean, m: string) => {
@@ -18,6 +20,8 @@ const rendered: [string, RenderedEmail][] = [
   ["reset", resetPasswordEmail({ url: URL_, expiresInMinutes: 60 })],
   ["closed", businessClosedEmail({ name: "אירית עיצובים", eraseOn: "27.12.2026", url: URL_ })],
   ["verify", verifyEmailEmail({ url: URL_, expiresInHours: 24 })],
+  ["change email", changeEmailEmail({ url: URL_, expiresInHours: 24 })],
+  ["email changed", emailChangedEmail({ newEmail: "ronit.levi@gmail.com", url: URL_ })],
 ];
 
 for (const [name, m] of rendered) {

@@ -4,5 +4,7 @@ export { clientInvitationEmail } from "./client-invitation";
 export { resetPasswordEmail } from "./reset-password";
 export { verifyEmailEmail } from "./verify-email";
 export { businessClosedEmail } from "./business-closed";
+export { changeEmailEmail } from "./change-email";
+export { emailChangedEmail } from "./email-changed";
 export type { RenderedEmail } from "./layout";
 

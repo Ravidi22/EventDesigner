@@ -231,6 +231,11 @@ export const users = pgTable(
     emailVerified: boolean("email_verified").notNull().default(false),
     /** A profile picture URL, when a provider supplied one. Better Auth's core user field. */
     image: text("image"),
+    /** Whether sign-in asks for an authenticator-app code after the password (Better Auth's
+     *  twoFactor plugin, lib/auth/auth.ts). Set only once the first code was typed back, so a setup
+     *  abandoned halfway leaves it false. Migration 0031 must reach production BEFORE the code that
+     *  reads it: Better Auth reads whole users rows. */
+    twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     createdAt: created(),
     updatedAt: updated(),
   },
@@ -333,6 +338,28 @@ export const authVerifications = pgTable(
     updatedAt: updated(),
   },
   (t) => [index("auth_verifications_identifier_idx").on(t.identifier)],
+);
+
+/** A person's second step (Better Auth's twoFactor plugin): the authenticator app's secret and the
+ *  backup codes, both ENCRYPTED with the auth secret. One row per person; it goes with them. A row
+ *  with `verified` false is a setup whose first code was never typed back. */
+export const authTwoFactors = pgTable(
+  "auth_two_factors",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    verified: boolean("verified").notNull().default(true),
+    /** Wrong codes in a row; past the plugin's limit the account is locked for a while. */
+    failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [uniqueIndex("auth_two_factors_user_key").on(t.userId)],
 );
 
 /** Rate-limit counters for the sign-in, sign-up and reset endpoints. In the database because on

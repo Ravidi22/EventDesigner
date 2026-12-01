@@ -93,6 +93,8 @@ jobs:
       # a member's and a client's own delete, the export (EVE-22/51/52).
       - run: npm run db:verify:account
       - run: npm run db:verify:signup
+      # Two-step sign-in and a change of sign-in address through Better Auth's router (EVE-49/50).
+      - run: npm run db:verify:two-step
 
   build:
     runs-on: ubuntu-latest

@@ -14,6 +14,7 @@ import { BillingSection } from "./billing-section";
 import { BrandingSection } from "./branding-section";
 import type { SeriesCounter } from "@/lib/billing/actions";
 import { AccountSection } from "./account-section";
+import type { TwoStepFacts } from "./two-step-section";
 import { MeetingSection } from "./meeting-section";
 import { CheckpointsSection } from "./checkpoints-section";
 import { StagesSection } from "./stages-section";
@@ -84,6 +85,9 @@ export function SettingsScreen({
   initialCounters,
   emailEnabled,
   needsPassword,
+  twoFactor,
+  twoStepFacts,
+  googleSignIn,
 }: {
   initialSettings: BusinessSettings;
   initialCounters: SeriesCounter[];
@@ -96,6 +100,11 @@ export function SettingsScreen({
   emailEnabled: boolean;
   /** The signed-in person signs in with a password — the delete question asks for it. */
   needsPassword: boolean;
+  /** Two-step sign-in (EVE-49): on or off for this person, and its facts while on. */
+  twoFactor: boolean;
+  twoStepFacts: TwoStepFacts;
+  /** Google sign-in is offered on this deployment — the two-step note says it asks for no code. */
+  googleSignIn: boolean;
 }) {
   // The section lives in the hash rather than in a query param: it makes /settings#sharing
   // linkable from the venue plan editor without pulling this client screen into the
@@ -154,6 +163,10 @@ export function SettingsScreen({
           <AccountSection
             initialMe={initialMe}
             needsPassword={needsPassword}
+            emailEnabled={emailEnabled}
+            twoFactor={twoFactor}
+            twoStepFacts={twoStepFacts}
+            googleSignIn={googleSignIn}
             studioName={initialSettings.businessName}
             onOpenClose={() => go("close")}
           />

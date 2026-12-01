@@ -24,18 +24,28 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { authAccounts, authRateLimits, authSessions, authVerifications, users } from "@/lib/db/schema";
+import {
+  authAccounts,
+  authRateLimits,
+  authSessions,
+  authTwoFactors,
+  authVerifications,
+  users,
+} from "@/lib/db/schema";
 import { appOrigin } from "@/lib/app-url";
 import { emailEnabled } from "@/lib/email/config";
 import { sendEmail } from "@/lib/email/send";
 import { sendLater } from "@/lib/email/send-later";
-import { resetPasswordEmail, verifyEmailEmail } from "@/lib/email/templates";
+import { changeEmailEmail, resetPasswordEmail, verifyEmailEmail } from "@/lib/email/templates";
 import { googleConfig } from "@/lib/google/config";
 import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
+import { TRUST_DEVICE_DAYS } from "./two-factor";
+import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -53,8 +63,15 @@ export function authOrigin(): string {
 
 type Database = ReturnType<typeof db>;
 
+/** What a verification script may switch on that the app decides from its environment. */
+export type BuildAuthOptions = {
+  /** Change of sign-in address (EVE-50). Default: only while mail can be delivered — a change
+   *  nobody can confirm would lock the person out (spec §3.12). */
+  changeEmail?: boolean;
+};
+
 /** Exported for verification scripts, which hand it a throwaway database; the app uses auth(). */
-export function buildAuth(database: Database = db()) {
+export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}) {
   const google = googleConfig();
   const origin = authOrigin();
   // A self-delete's after-work (lib/account/member.ts AfterErased), from beforeDelete to afterDelete —
@@ -79,10 +96,14 @@ export function buildAuth(database: Database = db()) {
         account: authAccounts,
         verification: authVerifications,
         rateLimit: authRateLimits,
+        twoFactor: authTwoFactors,
       },
     }),
 
     user: {
+      // A new sign-in address is used only once the link sent TO it is clicked; until then the old
+      // one keeps working. lib/auth/actions.ts requestEmailChange asks for the password first (B1).
+      changeEmail: { enabled: opts.changeEmail ?? emailEnabled(), updateEmailWithoutVerification: false },
       additionalFields: {
         // Server-owned. A sign-up is a client until lib/auth/actions.ts says otherwise — the least
         // a mistake can grant.
@@ -144,8 +165,19 @@ export function buildAuth(database: Database = db()) {
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: VERIFY_TTL_HOURS * 60 * 60,
-      sendVerificationEmail: async ({ user, url }) => {
-        sendLater(() => sendEmail({ to: user.email, ...verifyEmailEmail({ url, expiresInHours: VERIFY_TTL_HOURS }) }));
+      // The same hook sends a change of address's link (EVE-50), to the NEW address (Better Auth
+      // hands it in as user.email); the token says which message it is.
+      sendVerificationEmail: async ({ user, url, token }) => {
+        const message = tokenPurpose(token) === "change-email" ? changeEmailEmail : verifyEmailEmail;
+        sendLater(() => sendEmail({ to: user.email, ...message({ url, expiresInHours: VERIFY_TTL_HOURS }) }));
+      },
+      // A change of address has just gone through: the business's log and the OLD address hear of it
+      // (B3 — the old address is read off the link's own token). The change is already made, so a
+      // failure here is logged, never thrown at the person who clicked.
+      afterEmailVerification: async (user, request) => {
+        const change = emailChangeOf(request?.url);
+        if (!change || change.to !== user.email) return;
+        await emailChanged(database, { userId: user.id, ...change }).catch((e) => console.error("after an address change", e));
       },
     },
 
@@ -184,6 +216,12 @@ export function buildAuth(database: Database = db()) {
         "/reset-password": { window: 60, max: 5 },
         "/change-password": { window: 60, max: 5 },
         "/send-verification-email": { window: 60, max: 3 },
+        // Every endpoint that checks the password behind a session: a stolen cookie must not make a
+        // password oracle of them (B1; final review). The plugin's own 3-in-10-seconds is 18 a minute.
+        "/verify-password": { window: 60, max: 5 },
+        "/two-factor/enable": { window: 60, max: 5 },
+        "/two-factor/disable": { window: 60, max: 5 },
+        "/two-factor/generate-backup-codes": { window: 60, max: 5 },
       },
     },
 
@@ -209,8 +247,21 @@ export function buildAuth(database: Database = db()) {
       },
     },
 
-    // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
-    plugins: [nextCookies()],
+    plugins: [
+      // Two-step sign-in (EVE-49): an authenticator app's code after the password, ten backup codes.
+      // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
+      // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
+      // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
+      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth 1.7.10 makes none there.
+      twoFactor({
+        issuer: "Eve",
+        trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
+        twoFactorCookieMaxAge: 10 * 60,
+        backupCodeOptions: { amount: 10, length: 10 },
+      }),
+      // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
+      nextCookies(),
+    ],
   });
 }
 
