@@ -9,6 +9,12 @@
 // first and then turned −90° about x — a proper rotation, so winding and outward normals survive
 // (a bare axis swap would flip every face inside out).
 //
+// WHICH WAY A PATTERN RUNS is read off the UVs, the same on every part (lib/scene/pattern.ts
+// patternAngle): v runs ALONG the part as the item stands — up a standing side, along a lying rod
+// (and round a torus's ring), front to back on a horizontal face — and u across it. A horizontal face
+// (a box's top, a cylinder's cap, a lathe's flat ring) is laid flat in the item's frame by
+// levelFacesPlanar, so a cap reads straight lines, never rings. `check:scene-geometry` pins each.
+//
 // UVs are in METRES on every geometry — a box's, cylinder's, sphere's and lathe's 0–1 faces are
 // rescaled by their real size (a cylinder's and a lathe's v is the slant length up the side); an extrude's and a plane's are three's own world units, which are metres here — so a
 // material's texture repeat is one number per material (1 / its repeat size) and the same wood
@@ -193,12 +199,15 @@ function sphereGeometry(r: number, segments: number): BufferGeometry {
 
 /** A ring lying flat with its BASE at y = 0: three's torus stands in the x/y plane, so it is
  *  turned onto the floor and lifted by its tube. `segments` is the count round the ring; the
- *  tube's own cross-section keeps 12. UVs: u metres round the ring, v metres round the tube. */
+ *  tube's own cross-section keeps 12. UVs: v metres round the ring (its length), u metres round the
+ *  tube. */
 function torusGeometry(r: number, tube: number, segments: number): BufferGeometry {
   const R = m(r);
   const T = m(tube);
   const g = new TorusGeometry(R, T, DEFAULT_TORUS_RADIAL, Math.max(3, segments));
-  scaleUv(g, (_i, u, v) => [u * 2 * Math.PI * R, v * 2 * Math.PI * T]);
+  // A torus is a rod bent into a ring, so it reads as a rod does (the pattern direction rule, below):
+  // v along its length — round the ring — and u round the tube.
+  scaleUv(g, (_i, u, v) => [v * 2 * Math.PI * T, u * 2 * Math.PI * R]);
   g.rotateX(Math.PI / 2);
   g.translate(0, T, 0);
   return g;
@@ -872,6 +881,40 @@ function normaliseUv(g: BufferGeometry): void {
 
 const isStretched = (ref: MaterialRef) => ref.image?.fit === "stretch";
 
+/** The parts whose LEVEL faces — a box's top and bottom, a cylinder's caps, an extrude's top, a
+ *  lathe's flat rings — are read as horizontal faces (levelFacesPlanar). */
+const LEVEL_FACED: ReadonlySet<Part["shape"]> = new Set(["box", "cylinder", "extrude", "lathe"]);
+/** A triangle is level when its three corners are this close in height, metres. */
+const LEVEL_EPS_M = 1e-6;
+
+/**
+ * The pattern direction rule's horizontal faces (lib/scene/pattern.ts patternAngle): every LEVEL
+ * triangle of a part already placed in its body — the item's frame — takes its UVs flat from where
+ * it lies, u = x (side to side) and v = z (the plan's +y, front to back), in metres. So a cap is a
+ * horizontal face, not rings round its centre; a part turned on the plan keeps its top's stripes
+ * running front to back of the item; and two parts' tops carry one continuous stripe. Every other
+ * triangle keeps its own: v up a standing side, v along a lying rod. Non-indexed out (a lathe's rim
+ * vertex is shared by its side and its flat top, so it is split first — the body merges non-indexed
+ * anyway); the geometry handed in is disposed when a new one is made.
+ */
+function levelFacesPlanar(g: BufferGeometry): BufferGeometry {
+  let flat = g;
+  if (g.index) {
+    flat = g.toNonIndexed();
+    g.dispose();
+  }
+  const pos = flat.getAttribute("position");
+  const uv = flat.getAttribute("uv");
+  if (!pos || !uv) return flat;
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const y = pos.getY(i);
+    if (Math.abs(pos.getY(i + 1) - y) > LEVEL_EPS_M || Math.abs(pos.getY(i + 2) - y) > LEVEL_EPS_M) continue;
+    for (let k = i; k < i + 3; k++) uv.setXY(k, pos.getX(k), pos.getZ(k));
+  }
+  uv.needsUpdate = true;
+  return flat;
+}
+
 /** Every part placed in the body's frame and merged per effective material (a part's own, else the
  *  body's) — and, for a `keepPieces` body, per named part too. The caller owns the geometries. */
 export function bodyGeometry(body: BodyNode): Built[] {
@@ -885,8 +928,9 @@ export function bodyGeometry(body: BodyNode): Built[] {
       group = { material, piece, pieces: [] };
       groups.set(key, group);
     }
-    const g = partGeometry(part);
+    let g = partGeometry(part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
+    if (LEVEL_FACED.has(part.shape)) g = levelFacesPlanar(g);
     group.pieces.push(g);
   }
   const out: Built[] = [];

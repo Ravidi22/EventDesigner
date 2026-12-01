@@ -188,9 +188,9 @@ assert(near(rbx.maxX - rbx.minX, 1.1, 1e-3) && near(rbx.maxZ - rbx.minZ, 1.1, 1e
 assert(near(rbx.minY, 0, 1e-6) && near(rbx.maxY, 0.1, 1e-3), "torus: 2·tube high with its BASE at 0, like every other part");
 assert(noNaN(ring) && ring.getAttribute("position").count === (12 + 1) * (48 + 1), "torus: 12 round the tube × 48 round the ring, finite");
 const uvRing = ring.getAttribute("uv");
-let uMax = 0;
-for (let i = 0; i < uvRing.count; i++) uMax = Math.max(uMax, uvRing.getX(i));
-assert(near(uMax, 2 * Math.PI * 0.5, 1e-3), "torus: u runs the ring's circumference in metres, like every other UV");
+let vMax = 0;
+for (let i = 0; i < uvRing.count; i++) vMax = Math.max(vMax, uvRing.getY(i));
+assert(near(vMax, 2 * Math.PI * 0.5, 1e-3), "torus: v runs the ring's circumference in metres (along it, as a rod's v runs along the rod)");
 const coarse = partGeometry({ shape: "torus", r: 500, tube: 50, at: vec3(0, 0, 0), segments: 16 });
 assert(coarse.getAttribute("position").count === 13 * 17, "torus: segments is the count round the ring");
 

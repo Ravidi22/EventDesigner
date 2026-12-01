@@ -236,7 +236,8 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   ctx.fillRect(0, 0, w, h);
   switch (p.kind) {
     case "stripes":
-      // Bands across the repeat, each its own width and colour; `along` runs them up a turned part.
+      // Bands across the repeat, each its own width and colour: lines along v, which runs along the
+      // part — up a turned part's side, front to back on a horizontal face, along a lying rod.
       for (const b of stripeBands(p, base)) {
         ctx.fillStyle = b.colour;
         ctx.fillRect(b.fromMm, 0, b.toMm - b.fromMm, h);
@@ -336,9 +337,9 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   t.repeat.set(MM_PER_M / w, MM_PER_M / h);
-  // A material does not know which part it lies on; the direction words read the same on a turned
-  // part and a flat one (patternAngle).
-  t.rotation = (patternAngle(p, true) * Math.PI) / 180;
+  // A material does not know which part it lies on, and needs not: every part's v runs along it
+  // (scene-geometry.ts), so the direction words read the same everywhere (patternAngle).
+  t.rotation = (patternAngle(p) * Math.PI) / 180;
   t.anisotropy = 4;
   return t;
 }
