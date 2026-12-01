@@ -244,9 +244,6 @@ export function AppearanceModal({
   // The "close without saving?" question (QA VS-7). While it is up, the editor's own keys stand down
   // so its Escape answers it.
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const discardUp = useRef(false);
-  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the key handler reads; deliberate
-  discardUp.current = confirmDiscard;
 
   // ── Shades (QA VS-1, DECIDE 4) ────────────────────────────────────────────────────────────────
   // A row with shades is drawn in the SHADE's colour everywhere — the plan, the card, the sketch, the
@@ -477,70 +474,84 @@ export function AppearanceModal({
   const toggleSide = (i: number) => setAppearance({ blockedSides: blocked.includes(i) ? blocked.filter((x) => x !== i) : [...blocked, i].sort((a, b) => a - b) });
 
 
-  // ── Keyboard: the sketch's ────────────────────────────────────────────────────────────────────
+  // ── Keyboard: ONE handler, ONE subscription ───────────────────────────────────────────────────
+  // `onKey` is rebuilt every render (it reads the live state) and parked in a ref; the window listener
+  // is added once and calls whatever the ref holds, so it never re-subscribes. Ctrl+Z / Y are
+  // `useHistory`'s (physical key, off while drawing) and are not handled here.
+  const onKey = (e: KeyboardEvent) => {
+    if (confirmDiscard) return; // the "close without saving?" question owns its own Escape
+    if (e.key === "Escape") {
+      // ESCAPE NEVER CLOSES THIS MODAL — it steps back one level, the first that applies: a focused
+      // field gives up focus · an open Popover (it takes its own Escape in the capture phase and marks
+      // it handled — so does the canvas for a tape put down or a half-drawn outline thrown away) ·
+      // drawing: the point selection, then the drawing · an armed tile · the shapes' selection · the
+      // selected part, back to the item. The editor closes through its ✕, ביטול or the save alone; a
+      // drawing session lost to a reflex Esc is the bug this replaces. preventDefault is what keeps the
+      // <dialog>'s close watcher from firing at all: a cancelled `cancel` is honoured only once without
+      // user activation, and Esc grants none — so the keydown is where it has to be stopped.
+      const handled = e.defaultPrevented;
+      e.preventDefault();
+      if (handled) return;
+      if (isTypingTarget()) {
+        // escapeLeavesField leaves a field inside a <dialog> to the dialog's own Escape, which this
+        // dialog refuses — so the field is let go here, and the selection stays as it was.
+        (document.activeElement as HTMLElement | null)?.blur();
+      } else if (drawingPart) {
+        if (partEd.selected.length) partEd.setSelected([]);
+        else cancelDrawing();
+      } else if (armedShape) setArmedShape(null);
+      else if (selected.length) setSel([]);
+      else if (partKey !== ROOT) setPartKey(ROOT);
+      return;
+    }
+    // The shape keys act on shapes — only where shapes are drawn (תוכנית · חזית · צד), never in 3D, never
+    // in a field, and not while an outline is being drawn (its editor owns the keys).
+    if (view === "3d" || drawingPart || isTypingTarget()) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && isShortcut(e, "c") && selected.length) {
+      e.preventDefault();
+      copy(selected);
+    } else if (mod && isShortcut(e, "x") && selected.length) {
+      e.preventDefault();
+      copy(selected);
+      removeShapes(selected);
+    } else if (mod && isShortcut(e, "v")) {
+      e.preventDefault();
+      paste();
+    } else if (mod && isShortcut(e, "d") && selected.length) {
+      e.preventDefault(); // the browser's own Ctrl+D is "bookmark this page"
+      duplicate(selected);
+    } else if (mod && isShortcut(e, "a")) {
+      e.preventDefault();
+      setSel(shapes.map((s) => s.id));
+    } else if (mod && (e.code === "BracketRight" || e.code === "BracketLeft") && selected.length) {
+      e.preventDefault();
+      const up = e.code === "BracketRight";
+      restack(selected, e.shiftKey ? (up ? "front" : "back") : up ? "forward" : "backward");
+    } else if (!mod && (e.key === "Delete" || e.key === "Backspace") && selected.length) {
+      e.preventDefault();
+      removeShapes(selected);
+    } else if (!mod && e.key.startsWith("Arrow") && !e.defaultPrevented && selected.length) {
+      // In SCREEN direction: a plan is a picture, and → is to the right of it whatever the page
+      // direction.
+      const step = e.shiftKey ? NUDGE_BIG_MM : NUDGE_MM;
+      const dx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
+      const dy = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
+      if (dx || dy) {
+        e.preventDefault();
+        nudge(dx, dy);
+      }
+    }
+  };
+  const keysRef = useRef(onKey);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (discardUp.current) return;
-      const typing = isTypingTarget();
-      if (e.key === "Escape") {
-        // ESCAPE NEVER CLOSES THIS MODAL — it steps back one level. The editor closes through its ✕,
-        // ביטול or the save alone; a drawing session lost to a reflex Esc is the bug this replaces.
-        // A field keeps its own Escape. The canvas has already taken the presses that are its (a tape
-        // put down, a half-drawn outline thrown away) and marked them handled — its listener is on the
-        // window ahead of this one. preventDefault is what keeps the <dialog>'s close watcher from
-        // firing at all: a cancelled `cancel` is honoured only once without user activation, and Esc
-        // grants none — so the keydown is where it has to be stopped.
-        if (!typing && !e.defaultPrevented) {
-          if (drawingPart) {
-            if (partEd.selected.length) partEd.setSelected([]);
-            else cancelDrawing();
-          } else if (armedShape) setArmedShape(null);
-          else if (!selected.length && partKey !== ROOT) setPartKey(ROOT);
-          else setSel([]);
-        }
-        e.preventDefault();
-        return;
-      }
-      if (typing || drawingPart) return; // the outline editor owns the keys while a shape is drawn
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && isShortcut(e, "c") && selected.length) {
-        e.preventDefault();
-        copy(selected);
-      } else if (mod && isShortcut(e, "x") && selected.length) {
-        e.preventDefault();
-        copy(selected);
-        removeShapes(selected);
-      } else if (mod && isShortcut(e, "v")) {
-        e.preventDefault();
-        paste();
-      } else if (mod && isShortcut(e, "d") && selected.length) {
-        e.preventDefault(); // the browser's own Ctrl+D is "bookmark this page"
-        duplicate(selected);
-      } else if (mod && isShortcut(e, "a")) {
-        e.preventDefault();
-        setSel(shapes.map((s) => s.id));
-      } else if (mod && (e.code === "BracketRight" || e.code === "BracketLeft") && selected.length) {
-        e.preventDefault();
-        const up = e.code === "BracketRight";
-        restack(selected, e.shiftKey ? (up ? "front" : "back") : up ? "forward" : "backward");
-      } else if (!mod && (e.key === "Delete" || e.key === "Backspace") && selected.length) {
-        e.preventDefault();
-        removeShapes(selected);
-      } else if (!mod && e.key.startsWith("Arrow") && !e.defaultPrevented && selected.length) {
-        // In SCREEN direction: a plan is a picture, and → is to the right of it whatever the page
-        // direction.
-        const step = e.shiftKey ? NUDGE_BIG_MM : NUDGE_MM;
-        const dx = e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0;
-        const dy = e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0;
-        if (dx || dy) {
-          e.preventDefault();
-          nudge(dx, dy);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    keysRef.current = onKey;
   });
+  useEffect(() => {
+    const onWindowKey = (e: KeyboardEvent) => keysRef.current(e);
+    window.addEventListener("keydown", onWindowKey);
+    return () => window.removeEventListener("keydown", onWindowKey);
+  }, []);
 
   const stopThenClose = (e: { stopPropagation: () => void; target: EventTarget; currentTarget: EventTarget }) => {
     e.stopPropagation();

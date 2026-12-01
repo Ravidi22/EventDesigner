@@ -2,7 +2,7 @@
 // THE PARTS TREE (Plan 2, board B1) — the editor's start column: the item, the parts its picture
 // builds, its shapes; one compact line each (DECIDE 31), the swatch each is built in, "כמו <part>"
 // on a part that inherits, "ללא" on one this design does not build, the accent dot on one that
-// differs in the shade looked at. A row is a button: a part selects the part, a shape the shape;
+// differs in the shade looked at. A row is a plain button (no tree roles — a tree would owe arrow-key navigation): a part selects the part, a shape the shape;
 // the root and "צורות" fold what is under them. Rows come from lib/catalog/editor-tree.ts.
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import type { EditorSelection, TreeRow } from "@/lib/catalog/editor-tree";
@@ -29,7 +29,7 @@ export function PartsTree({
   onSelect: (row: TreeRow, additive: boolean) => void;
 }) {
   return (
-    <div className="flex flex-col gap-px" role="tree" aria-label="חלקי הפריט">
+    <div className="flex flex-col gap-px" role="group" aria-label="חלקי הפריט">
       {rows.map((row) => {
         const selected = isSelected(row, selection);
         const isOpen = open.has(row.id);
@@ -39,11 +39,8 @@ export function PartsTree({
           <button
             key={row.id}
             type="button"
-            role="treeitem"
-            aria-level={row.depth + 1}
             aria-expanded={row.collapsible ? isOpen : undefined}
             aria-current={selected ? "true" : undefined}
-            aria-selected={selected}
             onClick={(e) => (row.kind === "shapes" ? onToggle(row.id) : onSelect(row, e.shiftKey || e.ctrlKey || e.metaKey))}
             className={`flex w-full min-w-0 items-center gap-2.5 rounded-md py-[9px] pe-2.5 text-start text-sm transition-colors ${INDENT[row.depth]} ${
               selected ? "bg-accent-tint font-bold text-accent" : `font-semibold hover:bg-inset ${row.absent ? "text-quiet" : "text-ink-soft"}`
