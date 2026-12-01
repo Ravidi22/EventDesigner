@@ -28,9 +28,10 @@
 //   - `baseMaterial` set → the row's `material` and every `shadeMaterials` are dropped (none ever won
 //     over it, R9) and `baseMaterial` stays where it is: R12 reads it between the row's new finish and
 //     every old field, so nothing moves. It is NOT copied into the root's finish: the root's finish owns
-//     the item's material from now on, and a copy there would beat the first shape's material the shape
-//     editor still writes to `baseMaterial` (until the base shape edits its own finish, plan 2 task 12)
-//     — and would come back after the drawer's row material was cleared;
+//     the item's material from now on, and a copy there would beat the first shape's material — which
+//     the item editor now writes as the base shape's own finish (`baseFinish` / `baseShadeFinishes`,
+//     plan 2 task 12), read by finish.ts `legacyShape` in the same R12 slot, ahead of `baseMaterial` —
+//     and would come back after the drawer's row material was cleared;
 //   - else the row's `material` → `item.material`, each `shadeMaterials[v]` → `shadeFinishes[v].item`;
 //   - `material` and `shadeMaterials` are removed either way — and on a kind with no parts of its own
 //     whose recipe never built in an old root material (a sofa, a tree, a pergola…: everything but a bar,

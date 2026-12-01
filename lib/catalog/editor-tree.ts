@@ -8,7 +8,7 @@
 import type { SymbolKind } from "./symbols";
 import type { Product, ShapePart } from "./types";
 import { SHAPE_LABEL } from "./types";
-import type { Material } from "./material";
+import { MATERIAL_TONE, type Material } from "./material";
 import { CATEGORY_BY_ID } from "./categories";
 import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
 import { differsInShade, shapeFinishAt } from "./finish-edit";
@@ -72,9 +72,10 @@ export const shapeLabel = (s: ShapePart): string => (s.shape === "custom" ? (s.o
 
 const isEmpty = (f: Finish) => Object.keys(f).length === 0;
 
-/** A finish as a swatch: its colour (else `tone`, the shade's swatch), its drawn pattern, its material. */
+/** A finish as a swatch: its colour (else `tone` — the shade's swatch, a shape's fill — else its
+ *  material's own tone, as the room builds it), its drawn pattern, its material. */
 function lookOfFinish(f: Finish, tone: string | undefined): TreeRow["look"] {
-  const look = { colour: f.colour ?? tone, pattern: drawnPattern(f.pattern), material: f.material };
+  const look = { colour: f.colour ?? tone ?? (f.material ? MATERIAL_TONE[f.material] : undefined), pattern: drawnPattern(f.pattern), material: f.material };
   return look.colour || look.pattern || look.material ? look : null;
 }
 
@@ -119,7 +120,9 @@ export function editorTree(input: {
     const states = levels.some((v) => !isEmpty(ownFinish(appearance, kind, key, v, style)));
     // A slot is built as its part until it says something of its own (a lamp shade's lining).
     const slotOf = rowKind === "slot" ? parentOf(kind, key, style) : undefined;
-    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf));
+    // A part counts as built when it or anything under it (a slot, a tier's stones) is — a lamp's shade
+    // is built as its outside and inside — and a slot when its part is.
+    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`));
     return {
       id: key,
       kind: rowKind,

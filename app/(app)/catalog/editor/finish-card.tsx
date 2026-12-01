@@ -19,7 +19,6 @@ import { Select } from "@/components/select";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { IconButton } from "@/components/icon-button";
-import { fieldLabelClassName } from "@/components/control";
 import { FinishSwatch } from "./finish-swatch";
 import { PATTERN_NAME, PatternFields, repeatLine } from "./pattern-fields";
 import { ReliefFields } from "../glass-fields";
@@ -49,22 +48,28 @@ function sampleHead(f: Finish): string {
   return f.material ? MATERIAL_LABEL[f.material] : "חלק";
 }
 
-/** A field with its dot (stated in this shade) and its reset (stated at this level) at its top end. */
-function Field({ stated, shaded, onReset, children }: { stated: boolean; shaded: boolean; onReset: () => void; children: ReactNode }) {
+/** A field under its own label row: the label, the accent dot BESIDE it while the field is stated in
+ *  this shade, and at the row's end the reset back to the inheritance while it is stated at this level.
+ *  The control under it draws no label of its own. */
+function Field({ label, stated, shaded, onReset, children }: { label: string; stated: boolean; shaded: boolean; onReset: () => void; children: ReactNode }) {
   return (
-    <div className="relative">
+    <div>
+      <div className="mb-1 flex min-h-6 items-center gap-1.5">
+        <span className="text-xs font-medium text-ink-soft">{label}</span>
+        {stated && shaded && <Dot />}
+        {stated && <Reset onReset={onReset} />}
+      </div>
       {children}
-      {stated && (
-        <span className="absolute end-0 top-0 flex items-center gap-1">
-          {shaded && <span aria-label="שונה בגוון הזה" title="שונה בגוון הזה" className="h-1.5 w-1.5 rounded-full bg-accent" />}
-          <IconButton label="חזרה לירושה" className="!p-0.5" onClick={onReset}>
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </IconButton>
-        </span>
-      )}
     </div>
   );
 }
+
+const Dot = () => <span aria-label="שונה בגוון הזה" title="שונה בגוון הזה" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />;
+const Reset = ({ onReset }: { onReset: () => void }) => (
+  <IconButton label="חזרה לירושה" className="ms-auto !p-0.5" onClick={onReset}>
+    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+  </IconButton>
+);
 
 export function FinishCard({
   title,
@@ -76,6 +81,7 @@ export function FinishCard({
   colourField,
   inheritLabel,
   shaded = false,
+  glassDefault = false,
   open,
   onToggle,
 }: {
@@ -96,6 +102,9 @@ export function FinishCard({
   inheritLabel: string;
   /** The level is one shade: a stated field wears the accent dot. */
   shaded?: boolean;
+  /** The part is built as glass or crystal when nothing states a material (a glass vase, a lamp's
+   *  glass base) — its relief is offered then too, as the old "זכוכית" group always was. */
+  glassDefault?: boolean;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -126,9 +135,10 @@ export function FinishCard({
 
         {colourField ??
           (has("colour") && (
-            <Field stated={value.colour !== undefined} shaded={shaded} onReset={reset("colour")}>
+            <Field label="צבע" stated={value.colour !== undefined} shaded={shaded} onReset={reset("colour")}>
               <ColorField
                 label="צבע"
+                hideLabel
                 value={value.colour}
                 opacity={undefined}
                 emptyLabel={inheritLabel}
@@ -141,8 +151,7 @@ export function FinishCard({
           ))}
 
         {has("material") && (
-          <Field stated={value.material !== undefined} shaded={shaded} onReset={reset("material")}>
-            <span className={fieldLabelClassName}>חומר</span>
+          <Field label="חומר" stated={value.material !== undefined} shaded={shaded} onReset={reset("material")}>
             <Select
               aria-label="חומר"
               value={value.material ?? ""}
@@ -156,30 +165,37 @@ export function FinishCard({
         )}
 
         {has("shine") && (
-          <Field stated={value.shine !== undefined} shaded={shaded} onReset={reset("shine")}>
+          <Field label="ברק" stated={value.shine !== undefined} shaded={shaded} onReset={reset("shine")}>
             {/* Nothing is chosen while the shine is inherited. */}
-            <Segmented<Shine> label="ברק" value={(value.shine ?? "") as Shine} options={SHINES.map((s) => [s, SHINE_LABEL[s]] as [Shine, string])} onChange={(shine) => onChange({ shine })} />
+            <Segmented<Shine> label="ברק" hideLabel value={(value.shine ?? "") as Shine} options={SHINES.map((s) => [s, SHINE_LABEL[s]] as [Shine, string])} onChange={(shine) => onChange({ shine })} />
           </Field>
         )}
 
         {has("pattern") && (
-          <Field stated={value.pattern !== undefined} shaded={shaded} onReset={reset("pattern")}>
-            <span className={fieldLabelClassName}>דוגמה</span>
+          <Field label="דוגמה" stated={value.pattern !== undefined} shaded={shaded} onReset={reset("pattern")}>
             <PatternFields value={value.pattern} inherited={inherited.pattern} inheritLabel={inheritLabel} tone={resolved.colour ?? tone} onChange={(pattern, gesture) => onChange({ pattern }, gesture)} />
           </Field>
         )}
 
-        {has("relief") && isGlass(resolved.material) && (
-          <Field stated={value.relief !== undefined} shaded={shaded} onReset={reset("relief")}>
-            <span className={fieldLabelClassName}>תבליט</span>
+        {has("relief") && (isGlass(resolved.material) || (!resolved.material && glassDefault)) && (
+          <Field label="תבליט" stated={value.relief !== undefined} shaded={shaded} onReset={reset("relief")}>
             <ReliefFields value={value.relief ?? inherited.relief} onChange={(relief) => onChange({ relief })} />
           </Field>
         )}
 
         {has("open") && (
-          <Field stated={value.open !== undefined} shaded={shaded} onReset={reset("open")}>
-            <SwitchRow checked={!!resolved.open} onChange={(on) => onChange({ open: on ? true : undefined })} label="מסגרת פתוחה" hint="צלעות וטבעות בלבד — כלוב, אהיל במבוק." />
-          </Field>
+          // The switch says its own label: its dot and reset stand after it, never over it.
+          <div className="flex items-start gap-1.5">
+            <div className="min-w-0 flex-1">
+              <SwitchRow checked={!!resolved.open} onChange={(on) => onChange({ open: on ? true : undefined })} label="מסגרת פתוחה" hint="צלעות וטבעות בלבד — כלוב, אהיל במבוק." />
+            </div>
+            {value.open !== undefined && (
+              <span className="flex shrink-0 items-center gap-1.5 pt-1">
+                {shaded && <Dot />}
+                <Reset onReset={reset("open")} />
+              </span>
+            )}
+          </div>
         )}
       </div>
     </FoldRow>

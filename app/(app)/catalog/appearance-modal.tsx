@@ -384,6 +384,17 @@ export function AppearanceModal({
     const label = parent && parent !== ROOT ? allRows.find((r) => isPartRow(r, parent))?.label : undefined;
     return label ? `כמו ${label.startsWith("ה") ? label : `ה${label}`}` : "כמו הפריט";
   };
+  /** Whether the room builds part `key` in glass or crystal with no material stated — read off the
+   *  settled build (a slot off its part's look while it says nothing of its own); the root when the
+   *  row reads as glass (isGlassy) or any part was built in glass. */
+  const glassLook = (k: PartKey) => {
+    const kind = pieces?.looks.get(k)?.kind;
+    return kind === "glass" || kind === "crystal";
+  };
+  const builtAsGlass = (key: PartKey): boolean =>
+    key === ROOT
+      ? isGlassy(preview) || [...(pieces?.looks.keys() ?? [])].some(glassLook)
+      : glassLook(key) || (key.includes(".") && !pieces?.looks.has(key) && glassLook(key.slice(0, key.lastIndexOf("."))));
   /** The finish card of part `key` (the root included) at the level edited. */
   const partCard = (key: PartKey) => (
     <FinishCard
@@ -396,6 +407,7 @@ export function AppearanceModal({
       tone={shadeTone}
       inheritLabel={inheritLabelOf(key)}
       shaded={treeShade !== null}
+      glassDefault={builtAsGlass(key)}
       open={groupsOpen.finish}
       onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
       colourField={key === ROOT ? rootColour : undefined}

@@ -99,7 +99,7 @@ export function PatternFields({
   // card and writes nothing until a file goes up.
   const [wantsImage, setWantsImage] = useState(false);
   const shown = value ?? inherited;
-  const kind: PatternKind | "" = value?.kind ?? (wantsImage ? "image" : "");
+  const kind: PatternKind | "" = wantsImage ? "image" : (value?.kind ?? "");
   const pick = (v: string) => {
     if (v === "") {
       setWantsImage(false);
@@ -119,7 +119,15 @@ export function PatternFields({
         onChange={pick}
         options={[{ value: "", label: `${inheritLabel}${inheritedName}` }, ...KINDS.map((k) => ({ value: k, label: PATTERN_NAME[k] }))]}
       />
-      {(kind === "image" || (!kind && shown?.kind === "image")) && <ImageCard value={shown?.kind === "image" ? shown : undefined} onChange={onChange} />}
+      {(kind === "image" || (!kind && shown?.kind === "image")) && (
+        <ImageCard
+          value={!wantsImage && shown?.kind === "image" ? shown : undefined}
+          onChange={(p, g) => {
+            setWantsImage(false);
+            onChange(p, g);
+          }}
+        />
+      )}
       {shown && shown.kind !== "plain" && shown.kind !== "image" && (kind === "" || kind === shown.kind) && <KindCard pattern={shown} tone={tone} onChange={onChange} />}
     </div>
   );
@@ -169,25 +177,34 @@ function DirectionField({ value, onChange }: { value: Direction; onChange: (d: D
 
 /** A size in ס״מ, stored in mm inside `range`; empty or 0 keeps the last one. */
 function SizeField({ id, label, mm, range, onChange, className = "w-16" }: { id: string; label: string; mm: number; range: { min: number; max: number }; onChange: (mm: number) => void; className?: string }) {
+  // A refused 0 changes no value, so the field would keep showing it: a new key draws it again.
+  const [redraw, setRedraw] = useState(0);
   return (
     <PanelRow label={label} htmlFor={id}>
       <NumberField
+        key={redraw}
         id={id}
         size="sm"
         className={className}
         decimals={1}
         step={0.1}
-        min={cm(range.min)}
+        min={0}
         max={cm(range.max)}
         commitOnBlur
         value={cm(mm)}
-        onChange={(v) => v > 0 && onChange(Math.max(range.min, Math.min(range.max, mmOf(v))))}
+        // 0 or empty keeps the last size; anything else is held in the cleaner's range here.
+        onChange={(v) => {
+          if (v > 0) onChange(Math.max(range.min, Math.min(range.max, mmOf(v))));
+          else setRedraw((n) => n + 1);
+        }}
       />
     </PanelRow>
   );
 }
 
 function KindCard({ pattern: p, tone, onChange }: { pattern: Exclude<Pattern, { kind: "plain" } | { kind: "image" }>; tone?: string; onChange: Change }) {
+  // A refused 0 width changes no value: a new key draws the width fields again with the last one.
+  const [redraw, setRedraw] = useState(0);
   const repeat = repeatLine(p);
   const frame = "space-y-3 rounded-md bg-inset p-3";
   if (p.kind === "stripes") {
@@ -207,16 +224,21 @@ function KindCard({ pattern: p, tone, onChange }: { pattern: Exclude<Pattern, { 
                 <ColourSwatchField label={`צבע ${i + 1}`} value={c} tone={tone} clearTo={i === 0 ? PATTERN_TONE : PATTERN_DARKER} onPick={(v, g) => colourAt(i, v, g)} />
               </div>
               <NumberField
+                key={`w${i}-${redraw}`}
                 size="sm"
                 className="w-16"
                 aria-label={`רוחב פס ${i + 1} (ס״מ)`}
                 decimals={1}
                 step={0.1}
-                min={cm(STRIPE_MM.min)}
+                min={0}
                 max={cm(STRIPE_MM.max)}
                 commitOnBlur
                 value={cm(p.widthsMm[i] ?? NEW_STRIPE_MM)}
-                onChange={(v) => v > 0 && set({ widthsMm: p.widthsMm.map((w, j) => (j === i ? mmOf(v) : w)) })}
+                onChange={(v) => {
+                  // 0 or empty keeps the last width; anything else is held in the cleaner's range.
+                  if (v > 0) set({ widthsMm: p.widthsMm.map((w, j) => (j === i ? Math.max(STRIPE_MM.min, Math.min(STRIPE_MM.max, mmOf(v))) : w)) });
+                  else setRedraw((n) => n + 1);
+                }}
               />
               <span className="pb-1.5 text-xs text-muted">ס״מ</span>
               {p.colours.length > STRIPE_COLOURS.min && (

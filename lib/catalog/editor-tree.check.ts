@@ -65,6 +65,15 @@ const si = lamp.findIndex((r) => r.key === "shade");
 assert(lamp[li].depth === 2 && si >= 0 && si < li && lamp.slice(si + 1, li).every((r) => r.depth === 2), "the lamp's trim sits at depth 2 under its shade");
 
 // A bar: no parts of its own — the root and its shapes.
+// Task 12 fix round: a part counts as built when one of its slots is — a lamp's shade built as its
+// outside alone is not "ללא".
+const lampBuilt = editorTree({ product: row("מנורת שולחן", "lamps", { shape: "circle", content: "none" } as MapAppearance), symbol: "lamp", shapes: [base], shade: null, built: new Set(["base", "shade.outside"]), looks: null, open });
+assert(lampBuilt.find((r) => r.key === "shade")?.absent !== true && lampBuilt.find((r) => r.key === "trim")?.absent === true, "a shade built through its outside is not absent; an unbuilt trim is");
+// …and a drawn shape's swatch reads its finish — a marble shape with no colour wears marble's tone.
+const marble: ShapePart = { ...base, finish: { material: "marble" } } as ShapePart;
+const marbleRow = editorTree({ product: row("בר", "bars", { shape: "rect", content: "none" } as MapAppearance), symbol: "bar", shapes: [marble], shade: null, built: null, looks: null, open }).find((r) => r.kind === "shape")!;
+assert(marbleRow.look?.material === "marble" && !!marbleRow.look?.colour, "a marble drawn shape's swatch is marble, in its tone");
+
 const second: ShapePart = { id: "s2", shape: "rect", widthMm: 300, depthMm: 50, repeat: { along: "corners" } } as ShapePart;
 const bar = editorTree({ product: row("בר", "bars", { shape: "rect", content: "none" } as MapAppearance), symbol: "bar", shapes: [base, second], shade: null, built: null, looks: null, open });
 assert(bar.map((r) => r.kind).join(",") === "root,shapes,shape,shape", "a bar's tree is the root and its shapes");
