@@ -734,7 +734,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
       symbolStyle: "ring",
       revolve: baluster,
       material: "glass-clear",
-      candles: { kind: "pillar", holderOnly: true },
+      candles: { kind: "pillar", holderOnly: true, holderSet: true },
       parts: [{ id: "piece-2", shape: "circle", diameterMm: 100, widthMm: 100, depthMm: 100, x: 125, y: 0, rotation: 0, heightMm: 200, revolve: baluster, material: "glass-clear" }],
       ...(finishes ? { finishes } : {}),
     } as unknown as MapAppearance,
@@ -962,7 +962,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
       content: "none",
       symbolStyle: "ring",
       revolve: baluster,
-      candles: { kind: "pillar", holderOnly: true },
+      candles: { kind: "pillar", holderOnly: true, holderSet: true },
       parts: [{ id: "piece-2", shape: "circle", diameterMm: 100, widthMm: 100, depthMm: 100, x: 125, y: 0, rotation: 0, heightMm: 200, revolve: baluster }],
       finishes: { frame: { colour: "#111111", pattern: ST } },
     } as unknown as MapAppearance,
@@ -1016,7 +1016,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
       symbolStyle: "ring",
       revolve: baluster,
       material: "glass-clear",
-      candles: { kind: "pillar", holderOnly: true, guard: "cylinder" },
+      candles: { kind: "pillar", holderOnly: true, guard: "cylinder", holderSet: true },
       parts: [{ id: "piece-2", shape: "circle", diameterMm: 100, widthMm: 100, depthMm: 100, x: 125, y: 0, rotation: 0, heightMm: 200, revolve: baluster, material: "glass-clear" }],
       finishes: { guards: { pattern: ST } },
     } as unknown as MapAppearance,
@@ -1032,6 +1032,41 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
     return Math.abs(turns - Math.round(turns)) < 1e-6;
   };
   assert(guards.length >= 2 && guards.every(whole), `a set of holders: every holder's guard wears its stripes a whole number of times round (${guards.filter(whole).length}/${guards.length})`);
+}
+
+// PR #8 review — only a SET of holders (CandleSpec.holderSet) puts a candle on every turned shape: a
+// candlestick whose added shape is a turned finial or ball is built beside the picture, no flame on it.
+{
+  const ball = [{ r: 0, z: 0 }, { r: 1, z: 0.5 }, { r: 0, z: 1 }];
+  const row = (candles: CandleSpec): Product => ({
+    id: "finial-row",
+    name: "פמוט עם כדור",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 100, heightMm: 300 },
+    categoryFields: { arms: 1 },
+    styleTags: [],
+    variants: [],
+    appearance: {
+      shape: "circle",
+      content: "none",
+      symbolStyle: "ring",
+      revolve: [{ r: 0.6, z: 0 }, { r: 0.3, z: 0.5 }, { r: 0.5, z: 1 }],
+      candles,
+      parts: [{ id: "piece-2", shape: "circle", diameterMm: 60, widthMm: 60, depthMm: 60, x: 120, y: 0, rotation: 0, heightMm: 60, revolve: ball }],
+    } as unknown as MapAppearance,
+  });
+  const built = (candles: CandleSpec) => {
+    const nodes = itemScene(row(candles)).scene.nodes;
+    return {
+      emitters: nodes.filter((n) => n.kind === "emitter").length,
+      candles: nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground").flatMap((n) => n.parts).filter((p) => p.piece === "candles").length,
+    };
+  };
+  const plain = built({ kind: "pillar", holderOnly: true });
+  const set = built({ kind: "pillar", holderOnly: true, holderSet: true });
+  assert(plain.emitters === 1 && plain.candles === 1, `a turned ball beside a candlestick grows no candle: one candle, one flame (${plain.candles}, ${plain.emitters})`);
+  assert(set.emitters === 2 && set.candles === 2, `a SET of holders: a candle and a flame on the turned shape too (${set.candles}, ${set.emitters})`);
 }
 
 console.log("scene items ok");

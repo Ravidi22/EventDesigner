@@ -111,9 +111,11 @@ export function buildScene(input: SceneInput): Scene {
 }
 
 /** What every stage is built with: the room's walls (which edges hug one), who is looking, the
- *  studio's default chair for its banquettes, and the railing rule. */
+ *  studio's default chair for its banquettes — in its look, as the chairs round the tables wear it —
+ *  and the railing rule. */
 function stageOpts(input: SceneInput): StageOpts {
-  return { structure: input.structure, author: input.author, chair: chairSpecOf({}), railingAboveMm: input.railingAboveMm ?? null };
+  const { style, widthMm, depthMm, heightMm, tone, look } = chairSpecOf({});
+  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
 }
 
 /** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
