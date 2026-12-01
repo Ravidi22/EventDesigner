@@ -1,6 +1,6 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { CatalogPending } from "./catalog-pending";
 
-// Filters + view toggle over an auto-fill grid of 190px cards — see catalog-screen.tsx.
+// The catalog's real bar over card skeletons, the instant the link is clicked — see catalog-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="grid" cell={190} count={10} toolbar />;
+  return <CatalogPending />;
 }

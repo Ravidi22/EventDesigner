@@ -26,6 +26,7 @@ import { Wordmark } from "@/components/wordmark";
 import { VenueSwitcher } from "@/components/venue-switcher";
 import { NotificationBell } from "@/components/notification-bell";
 import { HeaderSearchProvider } from "@/components/header-search-context";
+import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
 import { requestNewEvent } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
@@ -124,6 +125,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   // The top bar's own node, for a page that fills it (HeaderSlot). A callback ref into state, so the
   // page renders into it on the pass after the bar mounts.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // The <main> that scrolls every page, for the virtual lists that measure it (components/main-scroll).
+  const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
   // Venues come from the (app) layout's server-side read, through VenuesProvider — the switcher does
   // not fetch them, and neither does anything else that needs them. The selection itself still lives
   // in this browser; the provider resolves it against the list and publishes one answer.
@@ -342,10 +345,12 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
           )}
         </header>
 
-        <main className="min-h-0 flex-1 overflow-auto print:block print:overflow-visible">
+        <main ref={setMainEl} className="min-h-0 flex-1 overflow-auto print:block print:overflow-visible">
           <OrgKindProvider value={user.orgKind}>
             <HeaderSlotProvider value={surface ? slot : null}>
-              <HeaderSearchProvider value={{ value: headerSearch, setValue: setHeaderSearch }}>{children}</HeaderSearchProvider>
+              <MainScrollProvider value={mainEl}>
+                <HeaderSearchProvider value={{ value: headerSearch, setValue: setHeaderSearch }}>{children}</HeaderSearchProvider>
+              </MainScrollProvider>
             </HeaderSlotProvider>
           </OrgKindProvider>
         </main>

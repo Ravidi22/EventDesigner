@@ -82,6 +82,9 @@ export function toProduct(row: ProductRow, variantRows: VariantRow[]): Product {
       .sort((a, b) => a.position - b.position)
       .map(toVariant),
     archived: row.archived || undefined,
+    // Read-only stamps for the catalog's order; toProductRow never writes them back.
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 

@@ -714,6 +714,12 @@ export interface Product {
   /** Set on a COMPOSITE item (category "composites", lib/catalog/composition.ts): what it is made
    *  of, as the pieces stand together. Absent on every ordinary row. */
   composition?: Composition;
+
+  /** When the row was made and last saved (ISO), for the catalog's order (lib/catalog/order.ts).
+   *  READ-ONLY: set by the read, never written back — toProductRow does not look at them, and a row
+   *  just made on this screen has neither until the server's list comes back. */
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /** One line of a composite put together in the catalog: this many of this row (in this shade). */

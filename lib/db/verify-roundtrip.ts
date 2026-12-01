@@ -123,8 +123,13 @@ function saved(answer: Awaited<ReturnType<typeof saveProduct>>): Product[] {
   return [];
 }
 
-/** Drop undefined keys, the way JSON transport does — absent and undefined are one thing here. */
-const clean = (p: Product) => JSON.parse(JSON.stringify(p)) as Record<string, unknown>;
+/** Drop undefined keys, the way JSON transport does — absent and undefined are one thing here. The
+ *  two stamps are the server's, read-only (Product.createdAt/updatedAt): a row sent has none, a row
+ *  read back has both, and that is not a lossy round trip. */
+const clean = (p: Product) => {
+  const { createdAt: _c, updatedAt: _u, ...rest } = p;
+  return JSON.parse(JSON.stringify(rest)) as Record<string, unknown>;
+};
 
 /** JSON with object keys sorted, so two structurally equal values compare equal.
  *
