@@ -44,11 +44,13 @@ function shade(key: string, name: string, swatch: string, id: number, material?:
  *  item editor round's proof): a band in the shade's colour and a cream one, 41 and 16 mm against a
  *  44 cm seat, the same fabric on both chairs. On the seat, so the back — which inherits the seat —
  *  is striped too. The photographs run them front to back over the seat and top to bottom down the
- *  back; on the pad chair's round seat (a disc) and rolled back pad (a rod lying across) the room lays
- *  that as "around" — "along" would run them side to side, since a cylinder's top takes its
- *  texture's u front to back and a rod's side takes it round the rod (components/scene/
- *  scene-geometry.ts cylinderGeometry, read 2026-11-30 — pinned by check:scene-geometry, so a UV change
- *  that would turn these stripes 90° fails there). */
+ *  back. Seeded "around" (2026-11-30). Since the pattern direction rule (components/scene/
+ *  scene-geometry.ts patternFrame, pinned by check:scene-geometry) the room reads "around" in the
+ *  item's frame: on the pad chair's round seat (a cylinder's top, a horizontal face) the stripes run
+ *  SIDE TO SIDE, round the cushion's side as rings, and on its rolled back pad (a rod lying across)
+ *  as rings round the rod — top to bottom as the back is seen. "along" would run the seat front to
+ *  back (the side as gores meeting it at the front) and the back pad's stripes along the rod, side to
+ *  side. */
 const ST_CREAM = "#e2ded4";
 const ST_STRIPE_MM = [41, 16];
 function stSeat(colour: `#${string}`): Record<string, Finish> {

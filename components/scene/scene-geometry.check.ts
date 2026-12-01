@@ -68,7 +68,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(near(range(straight, "y")[1], 0.7), "a straight cylinder's v is its height");
 }
 
-// WHICH WAY u AND v RUN — the item editor's definition (plan 2, task 7), read in the ITEM's frame
+// WHICH WAY u AND v RUN ON A PATTERNED PART — the item editor's definition (plan 2, task 7), read in
+// the ITEM's frame
 // (the body's: three's x across, y up, z the plan's +y — toward a chair's front). A texture's stripes
 // are drawn as lines along its v (components/scene/scene-materials.ts fabricTexture), and a pattern's
 // "along" is that texture unturned, "around" turned 90° (lib/scene/pattern.ts patternAngle). So v IS
@@ -80,7 +81,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 //   - a vertical face of a box: v up, u across it;
 //   - a lying rod (lib/scene/cage.ts rod): v along its length, u round it — and a torus, a rod bent
 //     into a ring, the same: v round the ring, u round the tube.
-// A sign is not pinned (a flipped stripe is the same stripe). כיס-אות's San Tropez (scripts/data/
+// A sign is not pinned (a flipped stripe is the same stripe). Only a part in a PATTERNED surface is
+// laid this way; every other surface keeps its old UVs exactly (pinned at the end of this block). כיס-אות's San Tropez (scripts/data/
 // suppliers/kiss.ts, stSeat — direction "around") reads its stripes off exactly these: its round seat
 // (a cylinder's top cap) and its rolled back pad (a rod lying across).
 {
@@ -117,7 +119,9 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     const best = (["x", "y", "z"] as Axis[]).find((a) => Math.abs(corr(a)) > 0.999);
     return rows.length >= 3 && best ? best : "none";
   };
-  const one = (part: Part): BodyNode => ({ ...body, parts: [{ ...part, piece: undefined }], keepPieces: false }) as BodyNode;
+  const STRIPED: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "along" } };
+  /** One part alone in a body drawn in a striped surface (`material` to draw it in another). */
+  const one = (part: Part, material: MaterialRef = STRIPED): BodyNode => ({ ...body, material, parts: [{ ...part, piece: undefined, material: undefined }], keepPieces: false }) as BodyNode;
   const up = (n: N) => n[1] > 0.999;
   const down = (n: N) => n[1] < -0.999;
   const front = (n: N) => n[2] > 0.9;
@@ -153,12 +157,18 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const topDisc = (_n: N, _p: N, tri: N) => tri.every((y) => Math.abs(y - 0.4) < 1e-6);
   pin(drum, topDisc, "u x, v z", "a lathe's flat top: a horizontal face, straight lines — not rings");
   // A rod lying across (the pad chair's rolled back, from −x to +x): v along the rod, u round it.
-  const pad = one(rod(vec3(-180, -200, 800), vec3(180, -200, 800), 80, { colour: "#ffffff", kind: "fabric" }, 20));
+  const pad = one(rod(vec3(-180, -200, 800), vec3(180, -200, 800), 80, STRIPED, 20));
   const padSide = (n: N) => Math.abs(n[0]) < 0.1;
   pin(pad, padSide, "u none, v x", "a lying rod's side: v along the rod, u round it");
   // …and lying the other way (front to back): v still along it.
-  const rail = one(rod(vec3(0, -200, 500), vec3(0, 200, 500), 30, { colour: "#ffffff", kind: "fabric" }, 20));
+  const rail = one(rod(vec3(0, -200, 500), vec3(0, 200, 500), 30, STRIPED, 20));
   pin(rail, (n) => Math.abs(n[2]) < 0.1, "u none, v z", "a rod lying front to back: v along the rod");
+  // An ODD count round a lying rod puts one facet flat on top (a cage's rings, lib/scene/cage.ts —
+  // rod(…, 5)): its two triangles are level, but it is the rod's SIDE — v stays along the rod.
+  const wire = one(rod(vec3(-180, 0, 500), vec3(180, 0, 500), 20, STRIPED, 5));
+  const topFacet = (_n: N, p: N, tri: N) => p[1] > 0.5 && tri.every((y) => Math.abs(y - tri[0]) < 1e-6);
+  // (across one flat facet "round the rod" is a straight run across it — front to back here)
+  pin(wire, topFacet, "u z, v x", "a 5-sided rod lying across: its level top facet is side — v along the rod, u round it");
   // A torus is a rod bent into a ring: v round the ring (its length), u round the tube.
   const hoop = bodyGeometry(one({ shape: "torus", r: 400, tube: 30, at: vec3(0, 0, 0), segments: 48 } as Part))[0].geometry;
   const [, hv1] = range(hoop, "y");
@@ -167,7 +177,8 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
   // The repeat stays a whole number round a turned part: a stripe fitted round a lathe
   // (lib/scene/pattern.ts fittedRound, at its widest circle) goes a whole number of times round the
-  // lathe's u — so the seam falls between two repeats.
+  // lathe's u — so the seam falls between two repeats. (A LATHE only: a cylinder's or a rod's stripes
+  // are not fitted — fittedPart takes lathes alone — so `along` on one may show a seam.)
   const profile = [{ r: 150, z: 0 }, { r: 230, z: 300 }, { r: 120, z: 450 }];
   const gores: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "along" } };
   const fitted = fittedRound(gores, profile);
@@ -175,6 +186,33 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const [lu0, lu1] = range(partGeometry({ shape: "lathe", profile, at: vec3(0, 0, 0) } as Part), "x");
   const turns = (lu1 - lu0) / repeatM;
   assert(repeatM > 0 && Math.abs(turns - Math.round(turns)) < 1e-6, `a fitted stripe goes round a lathe a whole number of times (${turns})`);
+
+  // A surface with NO pattern — wood, marble, a photo, a colour — keeps the UVs it always had, axes
+  // and origin: a cylinder's cap three's polar map (u front to back, v side to side, centred on the
+  // cap, ±r), a box's top u across from its corner (0..w) and v front to back (0..d), a torus u round
+  // the ring — even on a part turned on the plan.
+  const WOOD: MaterialRef = { colour: "#8b5a2b", kind: "matte", texture: "wood" };
+  const plainSeat = one({ shape: "cylinder", rTop: 200, rBottom: 200, h: 50, at: vec3(300, 100, 400), segments: 32 } as Part, WOOD);
+  pin(plainSeat, up, "u z, v x", "a plain cylinder's top cap keeps three's polar axes");
+  const capUv = (b: BodyNode) => {
+    const g = bodyGeometry(b)[0].geometry;
+    const nor = g.getAttribute("normal");
+    const uv = g.getAttribute("uv");
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let i = 0; i < uv.count; i++) {
+      if (nor.getY(i) < 0.999) continue;
+      u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i));
+    }
+    return [u0, u1, v0, v1];
+  };
+  const [cu0, cu1, cv0, cv1] = capUv(plainSeat);
+  assert(near(cu0, -0.2) && near(cu1, 0.2) && Math.abs(cv0 + 0.2) < 1e-3 && Math.abs(cv1 - 0.2) < 1e-3, `…and its origin: centred on the cap, ±r (${cu0}..${cu1}, ${cv0}..${cv1})`);
+  const plainSlab = one({ shape: "box", w: 400, d: 300, h: 200, at: vec3(500, 200, 0), rotDeg: 90 } as Part, WOOD);
+  pin(plainSlab, (n) => Math.abs(n[1]) > 0.999 && n[1] > 0, "u z, v x", "a plain box turned a quarter keeps its top's own axes (its grain along its own width)");
+  const [bu0, bu1, bv0, bv1] = capUv(plainSlab);
+  assert(near(bu0, 0) && near(bu1, 0.4) && near(bv0, 0) && near(bv1, 0.3), `…and its origin: 0..w across, 0..d deep, from its corner (${bu0}..${bu1}, ${bv0}..${bv1})`);
+  const plainHoop = bodyGeometry(one({ shape: "torus", r: 400, tube: 30, at: vec3(0, 0, 0), segments: 48 } as Part, WOOD))[0].geometry;
+  assert(near(range(plainHoop, "x")[1], 2 * Math.PI * 0.4) && near(range(plainHoop, "y")[1], 2 * Math.PI * 0.03), "a plain torus keeps u round the ring, v round the tube");
 }
 
 if (failed) {
