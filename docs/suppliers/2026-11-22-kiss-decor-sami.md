@@ -96,13 +96,15 @@ After the eight rounds, the gaps left are ordered by how many rows they touch:
    and what is proven is the data the room is handed, asserted in Node (`check:kiss-stripes`): in
    the striped shades the seat and the back are striped (the shade's band and a cream one, 41 / 16
    mm, read off the photographs), and the bar chair's scalloped skirt is plain in the shade's colour
-   (the finish model's explicit "plain", as its photographs show). How it looks in the room beside
-   the photographs has not been seen — that waits for Plan 2's shade switcher in the catalog's 3D
-   pane. Two differences are known: the seat's side band reads as horizontal rings where the
-   photographs continue the stripes down it (the along/around reading is per primitive until Plan 2
-   defines directions in the item's frame), and the dining chair builds a skirt its striped
-   photographs lack (as before this round). So the gap stays, as בקירוב. The hurricanes have not
-   been re-seeded yet.
+   (the finish model's explicit "plain", as its photographs show). The stripes' DIRECTION was then
+   checked beside the eight photographs in the editor's 3D, shade by shade (2026-12-01): the seat
+   runs front to back with its side as gores, as photographed, and the back pad runs top to bottom —
+   which took two words, the seat "along" (a horizontal face) and the back its own "around" (a rod
+   lying across; it would otherwise inherit the seat's). That much is proven. Still different from
+   the photographs: the back is a rolled pad, not a round disc; the bar chair's skirt builds as
+   straight pleats where the photographs scallop it; the dining chair builds a skirt its striped
+   photographs lack (as before this round); and the editor's light washes the beige and brightens
+   the green. So the gap stays, as בקירוב. The hurricanes have not been re-seeded yet.
 3. **Not a turned body**: a rectangular tray on a foot (its relief and scalloped lip), a half-cylinder
    wall lamp, a rectangular box shade (a square one is built).
 4. **Light beyond a pendant**: bare bulbs on a bar, a ring or a beam; a festoon strung between two
@@ -422,7 +424,7 @@ Each heading reads `<gap> — <kind> (<how many products>)`. The kinds:
 
 ### דוגמת בד לגוון אחד — בקירוב (2)
 
-דוגמת בד למושב ולגב בנויה (״כיסא″ → דוגמת הבד: פסים, רשת קש, שברון, בוקלה — סבב 5 של 2026-11-25), ומסבב עורך הפריטים (2026-11-30) גם גוון יכול לשאת דוגמה משלו. בגווני הפסים של סן טרופז המושב והגב בפסים, ובכיסא הבר החצאית חלקה — נבדק בנתונים שהחדר מקבל (check:kiss-stripes), לא מול התמונות בחדר עצמו; זה מחכה למחליף הגוונים של תוכנית 2. ידוע: בפס הצד של המושב הפסים נראים כטבעות אופקיות (לאורך/סביב נקרא לכל צורה בנפרד, עד שתוכנית 2 תגדיר כיוונים במסגרת הפריט), וכיסא האוכל בונה חצאית שאין בתמונות הפסים שלו.
+דוגמת בד למושב ולגב בנויה (״כיסא″ → דוגמת הבד: פסים, רשת קש, שברון, בוקלה — סבב 5 של 2026-11-25), ומסבב עורך הפריטים (2026-11-30) גם גוון יכול לשאת דוגמה משלו. בגווני הפסים של סן טרופז המושב והגב בפסים, ובכיסא הבר החצאית חלקה — נבדק בנתונים שהחדר מקבל (check:kiss-stripes), ומול שמונה התמונות בעורך עצמו (2026-12-01): כיוון הפסים תואם — במושב מקדימה לאחור והצד כגזרות, בגב מלמעלה למטה (המושב ״לאורך״, והגב ״סביב״ משלו). ידוע: הגב כרית גלילית ולא דיסק עגול, חצאית כיסא הבר נבנית כקפלים ישרים ולא כגלים, כיסא האוכל בונה חצאית שאין בתמונות הפסים שלו, והאור בעורך מבהיר את הבז׳ ואת הירוק.
 
 **מוצרים:** כיסא סן טרופז · כיסא בר סן טרופז
 
