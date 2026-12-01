@@ -4,8 +4,9 @@ import { type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Box, PenTool, Presentation, Printer } from "lucide-react";
 import { EventWorkspaceProvider, useEventWorkspace } from "@/lib/events/use-workspace";
-import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
+import { formatEventDate, zonesLabelOf, type EventSummary } from "@/lib/events/types";
 import { HeaderSlot } from "@/components/header-slot";
+import { SkeletonText } from "@/components/skeleton";
 
 // The studio and the operational outputs are surfaces OF an event, not pages of the app — which is
 // why neither sits in the sidebar. You arrive by opening an event (from the flow, or from the
@@ -21,6 +22,11 @@ import { HeaderSlot } from "@/components/header-slot";
 // crew carries around the hall is noise.
 export type EventSurfaceTab = "studio" | "outputs" | "scene";
 
+/** The white card the work sits in — the meeting's own, shared with the pending view so the two
+ *  cannot drift. */
+const SURFACE_FRAME =
+  "h-full overflow-hidden rounded-md bg-surface shadow-floating print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none";
+
 export function EventSurface({ active, children }: { active: EventSurfaceTab; children: ReactNode }) {
   // THE surface's one read, for the header AND for the screen inside it — see lib/events/
   // use-workspace.tsx. The header used to resolve the event for itself while the screen resolved
@@ -28,19 +34,33 @@ export function EventSurface({ active, children }: { active: EventSurfaceTab; ch
   return (
     <EventWorkspaceProvider>
       <SurfaceHeader active={active} />
-      <div className="h-full overflow-hidden rounded-md bg-surface shadow-floating print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none">
-        {children}
-      </div>
+      <div className={SURFACE_FRAME}>{children}</div>
     </EventWorkspaceProvider>
   );
 }
 
-function SurfaceHeader({ active }: { active: EventSurfaceTab }) {
-  // Until the one round trip lands the bar says "אין אירוע פעיל", which is also what it says when
-  // there genuinely isn't one — but not when the read FAILED: that is no answer at all (SK-2).
-  const { workspace, failed } = useEventWorkspace();
-  const event = workspace?.event ?? null;
+/** The surface before its page has arrived (the routes' loading.tsx, spec 2026-11-29 §6): the same
+ *  bar with the event's name still being read, and the same card. No provider — a pending view reads
+ *  nothing. */
+export function PendingSurface({ active, children }: { active: EventSurfaceTab; children: ReactNode }) {
+  return (
+    <>
+      <SurfaceBar active={active} event={null} state="pending" />
+      <div className={SURFACE_FRAME}>{children}</div>
+    </>
+  );
+}
 
+function SurfaceHeader({ active }: { active: EventSurfaceTab }) {
+  // Three answers, never confused: still reading (a bar where the name goes), read and there is none
+  // ("אין אירוע פעיל"), and the read FAILED — no answer at all (SK-2). The bar used to say "אין אירוע
+  // פעיל" for the second the read was out, which was false for every event that exists.
+  const { workspace, ready, failed } = useEventWorkspace();
+  return <SurfaceBar active={active} event={workspace?.event ?? null} state={failed ? "failed" : ready ? "ready" : "pending"} />;
+}
+
+function SurfaceBar({ active, event, state }: { active: EventSurfaceTab; event: EventSummary | null; state: "pending" | "ready" | "failed" }) {
+  const reading = !event && state === "pending";
   return (
     <HeaderSlot>
       <Link
@@ -53,10 +73,30 @@ function SurfaceHeader({ active }: { active: EventSurfaceTab }) {
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-        <h1 className="truncate font-display text-h2 text-ink">{event?.clientName ?? (failed ? "האירוע לא נטען" : "אין אירוע פעיל")}</h1>
-        {event && (
+        <h1 className="truncate font-display text-h2 text-ink">
+          {event?.clientName ??
+            (reading ? (
+              <>
+                <SkeletonText width="12rem" />
+                <span className="sr-only">טוען את האירוע…</span>
+              </>
+            ) : state === "failed" ? (
+              "האירוע לא נטען"
+            ) : (
+              "אין אירוע פעיל"
+            ))}
+        </h1>
+        {/* While reading, the facts line is a bar too: nearly every surface has an event, and the name
+            would otherwise rise half a line when its facts arrive under it. */}
+        {(event || reading) && (
           <span className="truncate text-xs text-muted">
-            {zonesLabelOf(event)} · {formatEventDate(event.date)}
+            {event ? (
+              <>
+                {zonesLabelOf(event)} · {formatEventDate(event.date)}
+              </>
+            ) : (
+              <SkeletonText width="8rem" />
+            )}
           </span>
         )}
       </div>

@@ -1,6 +1,6 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { StudioPending } from "./studio-pending";
 
-// The studio opens straight into its toolbar strip plus a canvas.
+// The studio's card in its real columns while the page reads the catalog — see studio-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="canvas" toolbar />;
+  return <StudioPending />;
 }

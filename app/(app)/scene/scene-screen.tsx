@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Lamp, Link2, Moon, Rotate3d, Route, Sun, Sunset, Utensils } from "lucide-react";
+import { Camera, Lamp, Link2, Route, Utensils } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { loadProducts } from "@/lib/catalog/storage";
 import { useCatalog } from "@/lib/catalog/use-catalog";
@@ -28,6 +28,7 @@ import { fetchStageRules } from "@/lib/settings/actions";
 import { useSceneSettings, type SceneSaveStatus } from "./use-scene-settings";
 import { TourEditor, ViewpointsList, cameraWork, tourSummary } from "./viewpoints-panel";
 import { ShareLink, linkStatus, useSceneLink } from "./share-panel";
+import { CameraLabel, MOOD_ICON, MoodColumn, ViewerPlane } from "./scene-pending";
 
 // The 3D view of an event: the same document /studio edits and /outputs prints, built into a scene
 // (lib/scene/build.ts) and drawn by the one viewer (components/scene/). Nothing here writes the
@@ -48,7 +49,6 @@ import { ShareLink, linkStatus, useSceneLink } from "./share-panel";
 // The loading rule is /outputs' (outputs-screen.tsx): the scene is built only once BOTH the
 // workspace and the catalog have landed, because an empty document read before its data is exactly
 // the empty room this screen must never show as "the design".
-const MOOD_ICON = { day: Sun, evening: Sunset, night: Moon, studio: Moon } as const;
 const MOOD_OPTIONS = MOODS.map((m) => [m, MOOD_LABEL[m], MOOD_ICON[m]] as const);
 const KIND = "scene";
 const DEFAULT_OPEN = ["views"] as const;
@@ -264,20 +264,14 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
           // The event could not be read (SK-2): no room is built from a drawing that never arrived.
           <WorkspaceFailed onRetry={retryWorkspace} body="לא ניתן לטעון את האירוע, ולכן אי אפשר להציג את החלל." />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-muted">טוען את הסקיצה…</div>
+          <ViewerPlane />
         )}
         <FloatStrip
           under={
             scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע — זו דוגמה</span> : undefined
           }
         >
-          <span
-            title={curated ? "הלקוח עובר בין נקודות המבט שהכנתם" : "גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · W A S D: תנועה"}
-            className="inline-flex cursor-help items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] font-semibold text-muted"
-          >
-            <Rotate3d className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {curated ? "מצלמה מודרכת" : "מצלמה חופשית"}
-          </span>
+          <CameraLabel curated={curated} />
           <StripDivider />
           <ClientChip on={client} onChange={setClientView} />
         </FloatStrip>
@@ -302,32 +296,12 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
         screen="scene"
         collapsible
         forcedClosed={client ? leaveClient : undefined}
-        collapsedTools={
-          <div className="flex flex-col gap-[3px]" role="radiogroup" aria-label="תאורה">
-            {MOODS.map((m) => {
-              const Icon = MOOD_ICON[m];
-              const active = m === settings.mood;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={MOOD_LABEL[m]}
-                  title={MOOD_LABEL[m]}
-                  onClick={() => setMood(m)}
-                  className={"flex h-10 w-9 items-center justify-center rounded-md transition-colors " + (active ? "bg-accent-tint text-accent" : "text-muted hover:bg-accent-tint hover:text-accent-hover")}
-                >
-                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.4} />
-                </button>
-              );
-            })}
-          </div>
-        }
+        collapsedTools={<MoodColumn mood={settings.mood} onMood={setMood} />}
         collapsedFoot={shareAction ? <CollapsedAction action={shareAction} /> : undefined}
         foot={
           <PanelFoot
-            info={meeting || !event ? (event ? "מה שהלקוח יראה" : "אין אירוע פתוח") : link.error ?? linkStatus(link)}
+            // Never "אין אירוע פתוח" while the read is out or after it failed — neither is that answer.
+            info={workspaceFailed ? "האירוע לא נטען" : !ready ? "טוען…" : meeting || !event ? (event ? "מה שהלקוח יראה" : "אין אירוע פתוח") : link.error ?? linkStatus(link)}
             warn={!!link.error}
             side={saveLine}
             action={shareAction}
