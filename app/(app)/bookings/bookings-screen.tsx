@@ -16,24 +16,17 @@ import { EmptyState, NoResults } from "@/components/empty-state";
 import { Menu } from "@/components/menu";
 import { useNewEventRequest } from "@/components/new-event-request";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { PageTabs } from "@/components/page-tabs";
-import { SearchInput } from "@/components/search-input";
+import { useResolved } from "@/components/use-resolved";
 import { StatusChip } from "@/components/status-chip";
 import { AppointmentDialog } from "../dashboard/appointment-dialog";
 import { toISODate } from "../dashboard/dashboard-view-utils";
 import { daysUntilLabel, rowDateLabel } from "../production/view-utils";
 import { BookingDialog, type BookingSeed } from "./booking-dialog";
 import { BookingDrawer } from "./booking-drawer";
+import { BOOKING_ROW_FRAME, BOOKINGS_FILTERS, BookingsBar, BookingsSkeletonRegion, type BookingsFilter } from "./bookings-pending";
 
-type Filter = "open" | "booked" | "held" | "lost" | "all";
-
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "הכל" },
-  { id: "open", label: "פניות ואופציות" },
-  { id: "booked", label: "הוזמנו" },
-  { id: "held", label: "התקיימו" },
-  { id: "lost", label: "לא נסגרו" },
-];
+type Filter = BookingsFilter;
+const FILTERS = BOOKINGS_FILTERS;
 
 const IN_FILTER: Record<Filter, (s: BookingStatus) => boolean> = {
   open: (s) => s === "inquiry" || s === "hold" || s === "hold_expired",
@@ -59,12 +52,69 @@ function daysUntil(iso: string, today: string): number | null {
  * stick, one card per evening with its date and how far off it is. The header's "+ יצירת אירוע
  * חדש" opens the booking dialog here (components/new-event-request.tsx).
  */
-export function BookingsScreen({
+//
+// The page hands over its reads as ONE pending promise (spec 2026-11-29 §3.6): until it lands the
+// screen draws its real bar — the tabs and the search, a bar where each count goes — over row
+// skeletons (./bookings-pending.tsx). Everything that needs the evenings lives in BookingsBody.
+
+/** What page.tsx reads, together. */
+export interface BookingsData {
+  bookings: Booking[];
+  appointments: Appointment[];
+  dishes: Dish[];
+  packages: MenuPackage[];
+}
+
+export function BookingsScreen({ data, openEventId }: { data: BookingsData | Promise<BookingsData>; openEventId?: string }) {
+  const { value, error, retry } = useResolved(data);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+
+  const readFailed = error && (
+    <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+      לא ניתן לטעון את האירועים
+      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+        נסו שוב
+      </Button>
+    </p>
+  );
+
+  if (!value) {
+    return (
+      <div className={`flex h-full flex-col ${PAGE_GUTTER}`} aria-busy={!error}>
+        {readFailed}
+        <BookingsBar filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
+        <div className="min-h-0 flex-1 overflow-hidden">{!error && <BookingsSkeletonRegion />}</div>
+      </div>
+    );
+  }
+  return (
+    <BookingsBody
+      initialBookings={value.bookings}
+      initialAppointments={value.appointments}
+      dishes={value.dishes}
+      packages={value.packages}
+      openEventId={openEventId}
+      filter={filter}
+      setFilter={setFilter}
+      query={query}
+      setQuery={setQuery}
+      readFailed={readFailed}
+    />
+  );
+}
+
+function BookingsBody({
   initialBookings,
   initialAppointments,
   dishes,
   packages,
   openEventId,
+  filter,
+  setFilter,
+  query,
+  setQuery,
+  readFailed,
 }: {
   initialBookings: Booking[];
   initialAppointments: Appointment[];
@@ -72,12 +122,16 @@ export function BookingsScreen({
   packages: MenuPackage[];
   /** ?event= — a notification about a booking, or the end of a meeting, opens it. */
   openEventId?: string;
+  filter: Filter;
+  setFilter: (next: Filter) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  /** A later read that failed, said under the bar; the evenings on screen stay. */
+  readFailed: React.ReactNode;
 }) {
   const router = useRouter();
   const [bookings, setBookings] = useState(initialBookings);
   const { appointments, save, remove } = useAppointments(initialAppointments);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(openEventId ?? null);
   const [editing, setEditing] = useState<{ booking: Booking | null; seed?: BookingSeed } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
@@ -143,11 +197,8 @@ export function BookingsScreen({
         />
       ) : (
         <>
-          <div className="mb-4 flex shrink-0 flex-wrap items-center gap-3">
-            <PageTabs label="מה מוצג ברשימה" value={filter} options={FILTERS.map((f) => ({ ...f, count: counts[f.id] }))} onChange={setFilter} />
-            <SearchInput className="min-w-56 flex-1" value={query} onChange={setQuery} placeholder="חיפוש לפי לקוח או אולם…" aria-label="חיפוש אירועים" />
-            <span className="nums shrink-0 text-sm text-muted">{shown.length} אירועים</span>
-          </div>
+          <BookingsBar filter={filter} onFilter={setFilter} counts={counts} query={query} onQuery={setQuery} shown={shown.length} />
+          {readFailed}
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {shown.length === 0 ? (
@@ -172,7 +223,7 @@ export function BookingsScreen({
                       const guests = b.hosting.finalGuests ?? e.guests;
                       return (
                         <li key={e.id} className={"relative " + (menuOpen === e.id ? "z-30" : "")}>
-                          <article className="rounded-md border border-border bg-surface px-4 py-3.5">
+                          <article className={BOOKING_ROW_FRAME}>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                               <div className="w-[104px] shrink-0">
                                 <div className="nums text-sm font-bold leading-tight text-ink">{rowDateLabel(e.date)}</div>

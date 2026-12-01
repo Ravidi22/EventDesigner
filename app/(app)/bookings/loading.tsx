@@ -1,6 +1,6 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { BookingsPending } from "./bookings-pending";
 
-// The lanes, the search and a stack of evenings — see bookings-screen.tsx.
+// The tabs and search over row skeletons, the instant the link is clicked — see bookings-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="rows" count={5} toolbar />;
+  return <BookingsPending />;
 }
