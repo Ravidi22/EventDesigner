@@ -21,6 +21,8 @@ import { AppointmentDialog } from "./appointment-dialog";
 import { EventDeleteDialog } from "./event-delete-dialog";
 import { quickAddItems } from "./quick-add";
 import { toISODate } from "./dashboard-view-utils";
+import { useResolved } from "@/components/use-resolved";
+import { DashboardPending } from "./dashboard-pending";
 
 // F-1.1: the Dashboard's old event-card grid (filters, search, sort) moved off this screen — first
 // to the Gantt tab, and now to the production runway (/production), which plans backward from each
@@ -37,7 +39,45 @@ import { toISODate } from "./dashboard-view-utils";
 // clicking an event opens its drawer or jumps into the meeting flow. Booking a meeting happens
 // here, on the day it belongs to, because that is where a designer is standing when a client asks
 // "can you do the 12th?".
+/** What page.tsx reads, together, for a studio's dashboard. */
+export interface StudioDashboardData {
+  events: EventSummary[];
+  appointments: Appointment[];
+  busy: BusyBlock[];
+  googleConnected: boolean;
+  suggestGoogle: boolean;
+}
+
+// The page hands its reads over as ONE pending promise (spec 2026-11-29 §3.6): until it lands the
+// dashboard is its tiles' frames over the real calendar (./dashboard-pending.tsx).
 export function DashboardScreen({
+  data,
+  busyWindow,
+  initialEventId,
+  notice,
+}: {
+  data: StudioDashboardData | Promise<StudioDashboardData>;
+  busyWindow: { from: string; to: string };
+  initialEventId?: string;
+  notice?: ReactNode;
+}) {
+  const { value, error, retry } = useResolved(data);
+  if (!value) return <DashboardPending notice={notice} onRetry={error ? retry : undefined} />;
+  return (
+    <DashboardBody
+      initialEvents={value.events}
+      initialAppointments={value.appointments}
+      initialBusy={value.busy}
+      busyWindow={busyWindow}
+      googleConnected={value.googleConnected}
+      suggestGoogle={value.suggestGoogle}
+      initialEventId={initialEventId}
+      notice={notice}
+    />
+  );
+}
+
+function DashboardBody({
   initialEvents,
   initialAppointments,
   initialBusy,
