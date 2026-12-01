@@ -5,10 +5,10 @@
 // subject's focus until the designer orbits away, glass opens on the dark studio backdrop. The host
 // mounts it on the first visit to the tab and then only HIDES it — shaders compile once per GL
 // context, so one context per editing session.
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PieceHit } from "@/lib/scene/pieces";
 import { detectDevice } from "@/components/scene/device";
-import { BackdropSwitch, PaneViewer, type SceneSubject, useFollowedFocus, useSceneBackdrop, useSettledScene } from "../scene-pane";
+import { BackdropSwitch, NO_ZONES, PaneViewer, type SceneSubject, useFollowedFocus, useSceneBackdrop, useSettledScene } from "../scene-pane";
 
 export function ItemSceneView({
   subject,
@@ -35,13 +35,17 @@ export function ItemSceneView({
   const { viewpoints, activeId, recentre, onLeave } = useFollowedFocus(focus);
   // The hint says how a part is picked — until the first pick shows it was understood.
   const [picked, setPicked] = useState(false);
-  const pick = useCallback(
-    (hit: PieceHit | null) => {
-      if (hit) setPicked(true);
-      onPick(hit);
-    },
-    [onPick],
-  );
+  // ONE pick for the viewer's lifetime, reading the host's latest through a ref: a new function per
+  // render would defeat PaneViewer's memo, and the hidden viewer would reconcile its whole tree on
+  // every plan drag frame.
+  const onPickRef = useRef(onPick);
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
+  const pick = useCallback((hit: PieceHit | null) => {
+    if (hit) setPicked(true);
+    onPickRef.current(hit);
+  }, []);
 
   return (
     <div className={"absolute inset-0 bg-inset " + (hidden ? "invisible pointer-events-none" : "")} aria-hidden={hidden} data-scene-view={hidden ? "hidden" : "shown"}>
@@ -53,7 +57,7 @@ export function ItemSceneView({
           author
           device={device}
           viewpoints={viewpoints}
-          zones={[]}
+          zones={NO_ZONES}
           activeId={activeId}
           recentre={recentre}
           tour={null}
@@ -71,7 +75,8 @@ export function ItemSceneView({
       {/* The tabs hold the top-start corner, the bar the foot's middle: the backdrop takes the top end. */}
       <BackdropSwitch value={backdrop} onChange={pickBackdrop} tabbable={!hidden} className="absolute top-4 end-4 z-10" />
       {scene && !picked && (
-        <div className="pointer-events-none absolute bottom-4 start-4 z-10">
+        // Above the quick bar's band (two rows at 1280), never beside it.
+        <div className="pointer-events-none absolute bottom-[112px] start-4 z-10">
           <span className="rounded-pill bg-ink/85 px-3 py-1.5 text-[13px] text-canvas">לחיצה על חלק בדגם בוחרת אותו</span>
         </div>
       )}

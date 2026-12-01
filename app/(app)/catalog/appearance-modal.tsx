@@ -239,7 +239,8 @@ export function AppearanceModal({
   // in the shade shown (allowed break b: the editor builds it, the room and the hashes the first).
   const liveShades = draft.variants.filter((v) => !v.archived);
   const [shadeId, setShadeId] = useState<string | null>(null);
-  const shownShade = liveShades.find((v) => v.id === shadeId) ?? liveShades.find((v) => v.swatch) ?? liveShades[0];
+  // Under "כל הגוונים" the plan, the colour field and the room all show the first live shade.
+  const shownShade = liveShades.find((v) => v.id === shadeId) ?? liveShades[0];
   const sceneShade = shownShadeOf(shadeId, liveShades) ?? liveShades[0]?.id ?? null;
   const differs = useMemo(() => shadesThatDiffer(draft.appearance, shapes), [draft.appearance, shapes]);
   const shadeTone = shownShade?.swatch ?? draft.appearance?.style?.fill;

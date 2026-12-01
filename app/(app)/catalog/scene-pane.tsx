@@ -44,6 +44,9 @@ export interface SceneSubject {
   build: () => { scene: Scene; focus: Viewpoint | null } | null;
 }
 
+/** The viewer takes no zones here — one array for every render, so the memo below holds. */
+export const NO_ZONES: never[] = [];
+
 /** The viewer behind a memo, so a host's own re-renders reconcile nothing in the Canvas. */
 export const PaneViewer = memo(function PaneViewer(props: SceneViewerProps) {
   return <LazySceneViewer {...props} />;
@@ -191,7 +194,7 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, gl
           author
           device={device}
           viewpoints={viewpoints}
-          zones={[]}
+          zones={NO_ZONES}
           activeId={activeId}
           recentre={recentre}
           tour={null}
