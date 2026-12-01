@@ -49,13 +49,14 @@
 // wear it — removeVariant archives exactly the shades that are placed).
 //
 // Pure: no React, no three. Run: npm run check:finish-migrate (and check:finish-migrate-rows).
-import type { MapAppearance, Variant } from "./types";
+import type { MapAppearance, ShapePart, Variant } from "./types";
 import type { SymbolKind } from "./symbols";
 import { chairPatternOf, cleanFinish, fillFrom, partOfPiece, pieceFinish, withFinish, withShadeFinish, type Finish } from "./finish";
 import { chairDesignOf } from "./chair";
 import { glassSpecOf } from "./glass";
 import { lampSpecOf } from "./lamp";
 import { isMaterial } from "./material";
+import { hasSurface } from "./textures";
 import { PIECE_KEYS } from "./pieces";
 import { ROOT, type PartKey } from "./part-registry";
 import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "./part-fields";
@@ -216,4 +217,41 @@ export function hasLegacy(appearance: MapAppearance | undefined, kind: SymbolKin
   if (a.pieces !== undefined || a.shadePieces !== undefined || materials || a.glass !== undefined) return true;
   if (isObject(a.chair) && (a.chair.pattern !== undefined || a.chair.patternColour !== undefined)) return true;
   return kind === "lamp" && isObject(a.lamp) && isObject(a.lamp.fringe) && a.lamp.fringe.colour !== undefined;
+}
+
+/**
+ * A DRAWN SHAPE'S old `material` moved into its own finish (2026-12-01, the final review of plan 2): the
+ * item editor's shapes hold one vocabulary too, so the finish card's material — the only one the editor
+ * offers — is the shape's material, and clearing it clears it (the old field, shown as the card's
+ * placeholder, came back in 3D, and on the first shape as `baseMaterial` through shape-list.ts lookOf).
+ * Applied to the editor's shape list on open (`shapesOf`), beside `migrateLegacy`. Every shape resolves
+ * as it did: the old field sits in the SAME slot as the row's finish — R12's `baseMaterial`, read by
+ * finish.ts `legacyShape` right under `baseFinish`, and lib/scene/element-body.ts `partMaterial`, which
+ * reads the finish first — so it is moved where the row's finish states no material, and dropped where
+ * it does (it never won there). One exception: a shape with a texture or a picture of its own keeps
+ * it, because a finish material lets the texture go (partMaterial) while the old field laid it on —
+ * there the editor drops the old field the moment the row's material is edited (`withoutOldMaterial`).
+ */
+export function shapeMaterialsAsFinishes(shapes: readonly ShapePart[]): ShapePart[] {
+  let changed = false;
+  const out = shapes.map((s) => {
+    if (s.material === undefined) return s;
+    const row = cleanFinish(s.finish);
+    if (isMaterial(s.material) && !row?.material && hasSurface(s)) return s;
+    changed = true;
+    const next: ShapePart = { ...s };
+    delete next.material;
+    if (isMaterial(s.material) && !row?.material) next.finish = { ...(s.finish ?? {}), material: s.material };
+    return next;
+  });
+  return changed ? out : (shapes as ShapePart[]);
+}
+
+/** `part` without its old `material` — when its row-level finish material is edited, set or cleared:
+ *  the field the card shows as its placeholder goes with the edit (shapeMaterialsAsFinishes). */
+export function withoutOldMaterial(part: ShapePart, patch: Partial<Finish> | null): ShapePart {
+  if (part.material === undefined || (patch && !("material" in patch))) return part;
+  const next = { ...part };
+  delete next.material;
+  return next;
 }

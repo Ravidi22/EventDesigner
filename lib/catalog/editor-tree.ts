@@ -13,7 +13,7 @@ import { CATEGORY_BY_ID } from "./categories";
 import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
 import { differsInShade, shapeFinishAt } from "./finish-edit";
 import { offeredParts } from "./part-fields";
-import { parentOf, ROOT, type PartKey } from "./part-registry";
+import { definiteOf, parentOf, ROOT, type PartKey } from "./part-registry";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
 
@@ -55,6 +55,10 @@ export interface TreeRow {
   /** The part it takes its finish from, by name — only a named part (never the root), and only while
    *  it states nothing of its own at any level. */
   inheritsFrom?: string;
+  /** …and its name with the definite article ("כמו הגוף והרגל"). */
+  inheritsFromDefinite?: string;
+  /** A part's or slot's name with the definite article (part-registry.ts definiteOf). */
+  definite?: string;
   /** The room did not build it in this design (a cushion on a chair without one). */
   absent?: boolean;
   /** It has a finish of its own in the shade looked at. */
@@ -112,7 +116,7 @@ export function editorTree(input: {
   const levels = [undefined, ...live.map((v) => v.id)];
 
   const parts = offeredParts(kind, style, product.category);
-  const labelOf = new Map<PartKey, string>(parts.flatMap((p) => [[p.key, p.label] as const, ...(p.slots ?? []).map((s) => [s.key, s.label] as const)]));
+  const defs = new Map<PartKey, { label: string; definite?: string }>(parts.flatMap((p) => [[p.key, p] as const, ...(p.slots ?? []).map((s) => [s.key, s] as const)]));
   const partRow = (key: PartKey, label: string, rowKind: "part" | "slot", depth: 1 | 2): TreeRow => {
     const resolved = resolveFinish(appearance, kind, key, lookShade, style);
     const ref = looks?.get(key);
@@ -128,9 +132,10 @@ export function editorTree(input: {
       kind: rowKind,
       key,
       label,
+      definite: definiteOf(defs.get(key) ?? { label }),
       depth,
       look: ref ? lookOfRef(ref, resolved) : lookOfFinish(resolved, tone),
-      ...(parent !== undefined && parent !== ROOT && !states && labelOf.has(parent) ? { inheritsFrom: labelOf.get(parent) } : {}),
+      ...(parent !== undefined && parent !== ROOT && !states && defs.has(parent) ? { inheritsFrom: defs.get(parent)!.label, inheritsFromDefinite: definiteOf(defs.get(parent)!) } : {}),
       ...(absent ? { absent: true, note: "ללא" } : {}),
       ...(shade !== null && differsInShade(appearance, key, shade) ? { differs: true } : {}),
     };
@@ -180,14 +185,10 @@ export function editorTree(input: {
   return rows;
 }
 
-/** "הגב" — a part's name with the definite article, for a sentence about it. */
-const definite = (label: string) => (label.startsWith("ה") ? label : `ה${label}`);
-/** "הגב והחצאית" — names joined as a Hebrew list. */
-const listOf = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} ו${names[names.length - 1]}`);
-
 /**
  * The part panel's header for a selection: a part's `title` is the path to it ("כיסא סן טרופז ›
- * מושב") and its `sub` names the parts that inherit from it ("הגב יורש ממנו") — so the designer knows
+ * מושב") and its `sub` names the parts that inherit from it ("הגימור עובר גם אל: הגב, החצאית" — worded with no
+ * gender, since the part and its heirs may be either) — so the designer knows
  * what an edit here reaches; the root is its own name; a drawn shape is "צורה שצוירה" and its kind.
  */
 export function breadcrumb(rows: readonly TreeRow[], selection: EditorSelection): { title: string; sub: string } {
@@ -203,6 +204,6 @@ export function breadcrumb(rows: readonly TreeRow[], selection: EditorSelection)
   // A slot's path goes through its part.
   const part = row.kind === "slot" ? rows.find((r) => r.kind === "part" && selection.key.startsWith(`${r.key}.`)) : undefined;
   const title = [root, part?.label, row.label].filter(Boolean).join(" › ");
-  const heirs = rows.filter((r) => r.inheritsFrom === row.label && !r.absent && r.key !== row.key).map((r) => definite(r.label));
-  return { title, sub: heirs.length ? `${listOf(heirs)} ${heirs.length === 1 ? "יורש" : "יורשים"} ממנו` : "" };
+  const heirs = rows.filter((r) => r.inheritsFrom === row.label && !r.absent && r.key !== row.key).map((r) => r.definite ?? definiteOf(r));
+  return { title, sub: heirs.length ? `הגימור עובר גם אל: ${heirs.join(", ")}` : "" };
 }

@@ -1,5 +1,6 @@
 // npm run check:editor-tree — the self-check of ./editor-tree.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { breadcrumb, defaultView, editorTree, type TreeRow } from "./editor-tree";
+import { definiteOf } from "./part-registry";
 import { ROOT } from "./part-registry";
 import type { MapAppearance, Product, ShapePart } from "./types";
 import { shapesOf } from "./shape-list";
@@ -54,7 +55,20 @@ assert(!closed.some((r) => r.differs), "with no shade shown nothing differs");
 assert(editorTree({ product: santropez, symbol: "chair", shapes: [base], shade: null, built: null, looks: null, open: new Set() }).length === 1, "a closed root hides everything under it");
 
 const crumb = breadcrumb(chair, { kind: "part", key: "seat" });
-assert([crumb.title, crumb.sub].filter(Boolean).join(" · ") === "כיסא סן טרופז › מושב · הגב יורש ממנו", "the seat's breadcrumb names its heirs");
+assert([crumb.title, crumb.sub].filter(Boolean).join(" · ") === "כיסא סן טרופז › מושב · הגימור עובר גם אל: הגב", "the seat's breadcrumb names its heirs");
+// Construct-state names are the registry's own definite forms, never "ה" + a phrase (the final review).
+assert(definiteOf({ label: "גב" }) === "הגב" && definiteOf({ label: "מילוי הגב", definite: "מילוי הגב" }) === "מילוי הגב" && definiteOf({ label: "גוף ורגל", definite: "הגוף והרגל" }) === "הגוף והרגל", "definiteOf: a word takes ה, a phrase its own form");
+assert(at(chair, "רגליים").inheritsFromDefinite === "המסגרת" && at(chair, "מושב").definite === "המושב", "a row carries its definite name and its parent's");
+const candle = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open });
+const arms = candle.find((r) => r.key === "arms")!;
+assert(!!arms, "a candlestick lists its arms");
+{
+  assert(arms.inheritsFromDefinite === "הגוף והרגל", "a candlestick's arms are \"כמו הגוף והרגל\", never \"הגוף ורגל\"");
+  const frameCrumb = breadcrumb(candle, { kind: "part", key: "frame" });
+  assert(frameCrumb.sub === "הגימור עובר גם אל: הזרועות", "a candlestick frame's heirs, gender-free");
+}
+const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
+assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");
 const shapeCrumb = breadcrumb(chair, { kind: "shapes", ids: ["s1"] });
 assert(`${shapeCrumb.title} · ${shapeCrumb.sub}` === "צורה שצוירה · מלבן", "a drawn shape's breadcrumb");
 

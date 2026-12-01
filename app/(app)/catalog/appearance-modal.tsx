@@ -53,9 +53,9 @@ import { PartHeader, PartsTree } from "./editor/parts-tree";
 import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorTree, SHAPES_ROW, type TreeRow } from "@/lib/catalog/editor-tree";
 import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFinish, patchShapeFinish, shadesThatDiffer, shapeFinishAt, shownShadeOf } from "@/lib/catalog/finish-edit";
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
-import { migrateLegacy } from "@/lib/catalog/finish-migrate";
+import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
-import { parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { definiteOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { ShapePart } from "@/lib/catalog/types";
 import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
@@ -153,7 +153,8 @@ export function AppearanceModal({
       const fp = drawnAs.length ? resolveFootprint(pv) : null;
       const appearance = migrateLegacy(sized.appearance, (fp ? symbolOf(pv, fp) : null) ?? undefined, sized.variants, drawStyleOf(pv));
       const look = appearance === sized.appearance ? sized : { ...sized, appearance };
-      return { look, shapes: stretch ? [] : shapesOf(look) };
+      // …and every drawn shape's old `material` its finish's (shapeMaterialsAsFinishes).
+      return { look, shapes: stretch ? [] : shapeMaterialsAsFinishes(shapesOf(look)) };
     },
     { keyboard: !drawingPart },
   );
@@ -371,15 +372,15 @@ export function AppearanceModal({
     ...d,
     look: { ...d.look, appearance: patchFinish({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, at, patch) },
   });
-  const withShapeFinish = (id: string, at: Level, patch: Partial<Finish> | null) => (d: Draft): Draft => withShapes(d, d.shapes.map((x) => (x.id === id ? patchShapeFinish(x, at, patch) : x)));
+  const withShapeFinish = (id: string, at: Level, patch: Partial<Finish> | null) => (d: Draft): Draft => withShapes(d, d.shapes.map((x) => (x.id === id ? patchShapeFinish(at.shade === null ? withoutOldMaterial(x, patch) : x, at, patch) : x)));
   /** "כמו המסגרת": what an empty field of part `key` means — its parent part, else the item; in a
    *  shade, the part's own answer for every shade when it states one. */
   const inheritLabelOf = (key: PartKey): string => {
     if (treeShade !== null && Object.keys(finishAt(draft.appearance, key, { shade: null })).length) return "כמו כל הגוונים";
     if (key === ROOT) return "לפי הקטגוריה";
     const parent = parentOf(kindU, key, treeStyle);
-    const label = parent && parent !== ROOT ? allRows.find((r) => isPartRow(r, parent))?.label : undefined;
-    return label ? `כמו ${label.startsWith("ה") ? label : `ה${label}`}` : "כמו הפריט";
+    const row = parent && parent !== ROOT ? allRows.find((r) => isPartRow(r, parent)) : undefined;
+    return row ? `כמו ${row.definite ?? definiteOf(row)}` : "כמו הפריט";
   };
   /** Whether the room builds part `key` in glass or crystal with no material stated — read off the
    *  settled build (a slot off its part's look while it says nothing of its own); the root when the

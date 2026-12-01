@@ -20,10 +20,13 @@ export const ROOT: PartKey = "item";
 export interface PartDef {
   key: PartKey;
   label: string;
+  /** Its name with the definite article, where that is not "ה" + the label — a construct or a
+   *  phrase ("מילוי הגב", "הגוף והרגל"). Read through `definiteOf`. */
+  definite?: string;
   /** The part it inherits from (DECIDE 24); absent = the root. */
   parent?: PartKey;
   /** Its surfaces, each finished apart — a slot's key is `<part>.<slot>` (`shade.inside`). */
-  slots?: { key: string; label: string }[];
+  slots?: { key: string; label: string; definite?: string }[];
   /** A part whose children are added, removed and reordered — a chandelier's tiers. */
   list?: "tiers";
 }
@@ -31,6 +34,11 @@ export interface PartDef {
 /** A tier's key. Until tiers get ids of their own (plan 3) the recipes use the tier's index in
  *  `chandelierTiers` as its id: `tier:0` is the lowest. */
 export const tierKey = (id: string): PartKey => `tier:${id}`;
+
+/** "הגב", "מילוי הגב", "הגוף והרגל" — a part's (or a slot's) name with the definite article, for a
+ *  sentence about it: its own `definite` when the label is a phrase, else "ה" + a single word. The one
+ *  rule the editor's tree, its breadcrumb and the finish card's "כמו …" read. */
+export const definiteOf = (p: { label: string; definite?: string }): string => p.definite ?? (p.label.startsWith("ה") ? p.label : `ה${p.label}`);
 
 const slots = (part: string, ...pairs: [string, string][]) => pairs.map(([slot, label]) => ({ key: `${part}.${slot}`, label }));
 
@@ -40,7 +48,7 @@ const CHAIR: PartDef[] = [
   { key: "seat", label: "מושב" },
   { key: "back", label: "גב", parent: "seat" },
   // When the design fills the back (ChairDesign.backPanel): a cane panel, a disc in a ring.
-  { key: "backPanel", label: "מילוי הגב", parent: "seat" },
+  { key: "backPanel", label: "מילוי הגב", definite: "מילוי הגב", parent: "seat" },
   { key: "cushion", label: "כרית" },
   { key: "skirt", label: "חצאית", parent: "seat" },
 ];
@@ -51,16 +59,16 @@ const LAMP: PartDef[] = [
   { key: "trim", label: "קנט" },
   { key: "fringe", label: "פרנזים" },
   { key: "bulb", label: "נורה" },
-  { key: "finial", label: "קישוט עליון" },
+  { key: "finial", label: "קישוט עליון", definite: "הקישוט העליון" },
   // A wall lamp's arm, an arc's, a side arm, a tree lamp's arms to its heads.
   { key: "arm", label: "זרוע" },
 ];
 
 const CANDLESTICK: PartDef[] = [
-  { key: "frame", label: "גוף ורגל" },
+  { key: "frame", label: "גוף ורגל", definite: "הגוף והרגל" },
   { key: "arms", label: "זרועות", parent: "frame" },
   { key: "candles", label: "נרות" },
-  { key: "guards", label: "מגן רוח" },
+  { key: "guards", label: "מגן רוח", definite: "מגן הרוח" },
   { key: "drops", label: "טיפות" },
   { key: "shades", label: "אהילונים" },
 ];

@@ -128,10 +128,11 @@ const migratedLook = (d: LookSource): MapAppearance | undefined => {
 };
 
 /** The row-level material Select's options: its empty choice says what the item is made of when the
- *  row states nothing — `inherited`, the first shape's material, which R12 reads under the row's own —
- *  else the recipe's own guess. */
+ *  row states nothing — `inherited`, read under the row's own (R12: the first shape's material, an old
+ *  row material kept, a shade's) — else the recipe's own guess. Worded neutrally, since it may come
+ *  from any of those. */
 const rowMaterialOptions = (inherited: Material | undefined) =>
-  inherited ? [{ value: "", label: `לא נבחר — לפי הצורה: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
+  inherited ? [{ value: "", label: `לא נבחר — כרגע: ${MATERIAL_LABEL[inherited]}` }, ...MATERIAL_OPTIONS.slice(1)] : MATERIAL_OPTIONS;
 
 /** The row with the ROOT's material at one level — the row's (`shade` null) or one shade's — written as
  *  a finish. The old fields are rewritten first, so a shade's own material is never beaten by a row's

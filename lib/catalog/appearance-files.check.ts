@@ -52,4 +52,16 @@ const stripes = { shape: "rect", content: "none", finishes: { item: { pattern: {
 assert(JSON.stringify(mapAppearanceFiles(stripes, () => null)) === JSON.stringify(stripes), "stripes are not files");
 assert(appearanceFileUrls(stripes).length === 0, "stripes are not listed");
 
+// A corrupt jsonb `parts` is kept, never thrown on (it is read on the save path, inside saveProduct).
+for (const parts of [{ a: 1 }, "x", 7, [null, 3, "y"]]) {
+  const corrupt = { shape: "rect", content: "none", parts } as unknown as MapAppearance;
+  let out: MapAppearance | undefined;
+  try {
+    out = mapAppearanceFiles(corrupt, (u) => "x" + u);
+  } catch {
+    assert(false, `a corrupt parts (${JSON.stringify(parts)}) does not throw`);
+  }
+  assert(JSON.stringify(out) === JSON.stringify(corrupt) && appearanceFileUrls(corrupt).length === 0, `a corrupt parts (${JSON.stringify(parts)}) is kept as it is`);
+}
+
 console.log("appearance-files: ok");

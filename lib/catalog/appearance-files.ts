@@ -69,8 +69,11 @@ export function mapAppearanceFiles(appearance: MapAppearance | undefined, f: Map
   if (appearance.shadeFinishes) next.shadeFinishes = mapShadeFinishes(appearance.shadeFinishes, f) as MapAppearance["shadeFinishes"];
   if (appearance.baseFinish) next.baseFinish = mapFinish(appearance.baseFinish, f) as MapAppearance["baseFinish"];
   if (appearance.baseShadeFinishes) next.baseShadeFinishes = mapShapeShadeFinishes(appearance.baseShadeFinishes, f) as MapAppearance["baseShadeFinishes"];
-  if (appearance.parts)
+  // A corrupt jsonb `parts` (not a list, or a list holding something that is no shape) is kept as it is
+  // rather than thrown on inside saveProduct: nothing in it names a file the app could read.
+  if (Array.isArray(appearance.parts))
     next.parts = appearance.parts.map((part) => {
+      if (!part || typeof part !== "object") return part;
       const mapped = mapTexture({ ...part }, f);
       if (part.finish) mapped.finish = mapFinish(part.finish, f) as typeof part.finish;
       if (part.shadeFinishes) mapped.shadeFinishes = mapShapeShadeFinishes(part.shadeFinishes, f) as typeof part.shadeFinishes;

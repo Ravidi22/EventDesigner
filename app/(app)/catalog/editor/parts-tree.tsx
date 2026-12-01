@@ -73,7 +73,7 @@ export function PartsTree({
             {row.differs ? (
               <span title="שונה בגוון הזה" aria-label="שונה בגוון הזה" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
             ) : row.inheritsFrom && !row.absent ? (
-              <span className="shrink-0 text-xs font-normal text-quiet">{`כמו ה${row.inheritsFrom}`}</span>
+              <span className="shrink-0 text-xs font-normal text-quiet">{`כמו ${row.inheritsFromDefinite ?? row.inheritsFrom}`}</span>
             ) : (
               row.note && <span className="nums shrink-0 text-xs font-normal text-quiet">{row.note}</span>
             )}

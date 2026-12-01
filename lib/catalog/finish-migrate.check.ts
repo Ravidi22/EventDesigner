@@ -5,7 +5,12 @@
 // real catalog by building it).
 import type { MapAppearance, Variant } from "./types";
 import type { SymbolKind } from "./symbols";
-import { hasLegacy, migrateLegacy } from "./finish-migrate";
+import { hasLegacy, migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "./finish-migrate";
+import { lookOf, shapesOf } from "./shape-list";
+import { patchShapeFinish } from "./finish-edit";
+import { itemScene } from "../scene/item-scene";
+import { sceneHash } from "../scene/parity";
+import type { Product } from "./types";
 import { chairPatternOf, ownFinish, partKeysOf, resolveFinish, statedFinish } from "./finish";
 import { finishAt, patchFinish } from "./finish-edit";
 import { glassSpecOf } from "./glass";
@@ -218,6 +223,32 @@ assert(migrateLegacy(undefined, "chair", variants) === undefined && !hasLegacy(u
   );
   const unmigrated = patchFinish(a, ROOT, { shade: null }, { material: "wood" });
   assert(resolveFinish(unmigrated, undefined, ROOT, "v1").material === "wood", "…which is why it migrates first: written beside the old fields, the new row material beats every shade's (R12)");
+}
+
+// ── A drawn shape's old material is its finish's (the final review of plan 2) ─────────────────────────
+{
+  const row = (appearance: MapAppearance): Product =>
+    ({ id: "shp", name: "בסיס ועיגול", category: "other", layer: "floor", dimensions: { widthMm: 1200, depthMm: 600, heightMm: 900 }, variants: [], appearance }) as unknown as Product;
+  const p = row({ ...plain, baseMaterial: "marble", parts: [{ id: "q", shape: "circle", diameterMm: 500, x: 900, y: 0, rotation: 0, material: "metal" }] });
+  const saved = (shapes: ReturnType<typeof shapesOf>): Product => ({ ...p, ...lookOf(p, shapes) });
+  const hash = (x: Product) => sceneHash(itemScene(x).scene);
+  const moved = shapeMaterialsAsFinishes(shapesOf(p));
+  assert(moved.every((s) => s.material === undefined) && moved[0].finish?.material === "marble" && moved[1].finish?.material === "metal", "shapes: an old material is moved into the shape's row finish and the old field dropped");
+  assert(hash(saved(moved)) === hash(p) && hash(saved(shapesOf(p))) === hash(p), "shapes: the row builds exactly as it did after the move (scene hash)");
+  assert(saved(moved).appearance?.baseMaterial === undefined && saved(moved).appearance?.baseFinish?.material === "marble", "shapes: the first shape's moved material is saved as baseFinish, no baseMaterial");
+  const cleared = moved.map((s) => patchShapeFinish(withoutOldMaterial(s, { material: undefined }), { shade: null }, { material: undefined }));
+  const out = saved(cleared);
+  assert(!JSON.stringify(out.appearance).includes('"marble"') && !JSON.stringify(out.appearance).includes('"metal"'), "shapes: a cleared material is gone everywhere — baseMaterial, baseFinish and the part");
+  assert(shapesOf(out).every((s) => s.material === undefined && !s.finish?.material), "shapes: …and stays cleared on reopen");
+  assert(hash(out) !== hash(p), "shapes: clearing the materials changes the build (the test is not vacuous)");
+  assert(shapeMaterialsAsFinishes(moved) === moved, "shapes: a second pass changes nothing");
+  // A finish that states a material already: the old field never won — dropped, the finish untouched.
+  const stated = shapeMaterialsAsFinishes([{ ...moved[1], finish: { material: "wood" }, material: "metal" }]);
+  assert(stated[0].material === undefined && stated[0].finish?.material === "wood", "shapes: an old material under a stated one is dropped");
+  // A textured shape keeps its old material (a finish material would let the texture go) until edited.
+  const textured = { ...moved[1], finish: undefined, material: "metal", texture: "wood" as const };
+  assert(shapeMaterialsAsFinishes([textured])[0].material === "metal", "shapes: a textured shape keeps its old material on open");
+  assert(withoutOldMaterial(textured, { material: undefined }).material === undefined && withoutOldMaterial(textured, { shine: "gloss" } as never).material === "metal", "shapes: …and loses it when its row material is edited, not another field");
 }
 
 console.log("check:finish-migrate — all ok");
