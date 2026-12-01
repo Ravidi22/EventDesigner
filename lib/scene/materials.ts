@@ -14,6 +14,7 @@ import type { Product } from "@/lib/catalog/types";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
 import type { MaterialKind, MaterialRef } from "./types";
 import { MATERIAL_TONE, type Material } from "@/lib/catalog/material";
+import { drawnPattern, type Finish } from "@/lib/catalog/finish";
 
 /** The real size of one repeat of each material, in mm — the plan's `LaidPattern` sizes
  *  (components/surface-fill.tsx): planks, slabs in a running bond, deck boards, large tiles. */
@@ -120,6 +121,17 @@ export function materialRefOf(material: Material, colour?: string): MaterialRef 
       // Woven (the supplier gaps round 5): a basket weave in its own colour, not a flat cloth.
       return { colour: c, kind: "fabric", pattern: { kind: "basket" } };
   }
+}
+
+/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). A
+ *  PLAIN pattern takes any pattern `ref` carries away: the part is drawn in no pattern at all. */
+export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
+  if (!f.pattern && !f.shine) return ref;
+  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}) };
+  const pattern = drawnPattern(f.pattern);
+  if (pattern) out.pattern = pattern;
+  else if (f.pattern) delete out.pattern;
+  return out;
 }
 
 /** The envelope's own tones: not the designer's to choose, so not tokens either. */

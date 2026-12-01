@@ -26,6 +26,16 @@ export const FINISH_FIELDS: readonly FinishField[] = ["colour", "material", "shi
  *  and never an open frame, which is a shade's. */
 export const ROOT_FIELDS: readonly FinishField[] = ["material", "shine", "pattern", "relief"];
 
+/** The unconverted kinds whose root MATERIAL the room's generic dressing leaves alone (lib/scene/
+ *  items.ts rootDressed): a recipe that builds in it already or keeps its own (a bar, the no-picture
+ *  fallback's extrude, a column's metal), and a pergola, whose old shade materials (gold, black, timber)
+ *  were never built in. Their shine is still dressed, so the root offers it alone. */
+export const ROOT_MATERIAL_ELSEWHERE: ReadonlySet<SymbolKind | null> = new Set<SymbolKind | null>([null, "bar", "column", "pergola"]);
+
+/** The unconverted kinds whose root takes no finish at all: what they are is flowers (each bloom its
+ *  own colour, instanced) or light (an LED strip's glowing face) — neither is "made of" a material. */
+export const NO_ROOT_FINISH: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["flowers", "centerpiece", "led"]);
+
 /** The style a kind is built in when its row names none — the recipe reads "no style" as this one
  *  (chairStyleOf, chandelierOf, lampShadeOf), so the table does too. A kind not here builds "no style"
  *  as a picture of its own (a candlestick by its footprint, a vase by its name). */
@@ -135,9 +145,11 @@ const keysOf = (kind: SymbolKind | undefined, style: string | undefined): PartKe
 export function finishFieldsOf(kind: SymbolKind | undefined, style: string | undefined, key: PartKey): readonly FinishField[] {
   const table = kind && TABLE[kind];
   if (!kind || !table) {
-    // An unconverted kind, or no picture: its root alone. Task 8 wires its material and shine in 3D and
-    // turns this into ["material", "shine"] — re-running check:part-fields, which then proves them.
-    return NONE;
+    // An unconverted kind, or no picture: its root alone — its material and its shine, which the room
+    // builds its body in (lib/scene/items.ts rootDressed; scripts/part-fields.check.ts proves each on
+    // the kind's first row). A kind whose recipe keeps its own material says so (ROOT_MATERIAL_ELSEWHERE).
+    if (key !== ROOT || (kind && NO_ROOT_FINISH.has(kind))) return NONE;
+    return ROOT_MATERIAL_ELSEWHERE.has(kind ?? null) ? ["shine"] : ["material", "shine"];
   }
   if (key !== ROOT && !keysOf(kind, style).includes(key)) return NONE;
   const s = style ?? DEFAULT_STYLE[kind];

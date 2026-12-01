@@ -14,28 +14,47 @@ import { elementGeometry, sameFootprint, type ElementGeometry, type ResolvedPart
 import type { ElementDefinition } from "@/lib/element/types";
 import type { ItemBuild } from "./collect";
 import { type MaterialRef, type Part, vec3 } from "./types";
-import { materialRefOf } from "./materials";
+import { dressedIn, materialRefOf } from "./materials";
 import { isMaterial } from "@/lib/catalog/material";
+import { fillFrom, withTone, type Finish } from "@/lib/catalog/finish";
 
 /** How thick a shape drawn as lines only stands in the room — a rope, a rail, a hedge-line. */
 export const LINE_WALL_MM = 40;
 /** The least a part rises: a sheet laid flat still has a top to see. */
 const MIN_PART_MM = 10;
 
+/** What the part's FINISH says in the shown shade (`variantId`): the shade's fields over the row's,
+ *  each from the first that sets it (lib/catalog/finish.ts fillFrom); "tone" in a pattern settled to the
+ *  finish's own colour. Empty = it says nothing. */
+function finishIn(p: ResolvedPart, variantId: string | undefined): Finish {
+  const out: Finish = {};
+  if (variantId) fillFrom(out, p.part.shadeFinishes?.[variantId]);
+  fillFrom(out, p.part.finish);
+  if (out.pattern && out.colour) out.pattern = withTone(out.pattern, out.colour as `#${string}`);
+  return out;
+}
+
 /** A part's own material: its texture or picture over its own colour, else `body`'s; none when it has
- *  neither a surface nor a colour of its own (the body's material is used). */
-function partMaterial(p: ResolvedPart, body: MaterialRef): MaterialRef | undefined {
-  const s = p.part.surface;
-  const colour = p.part.colour;
+ *  neither a surface nor a colour of its own (the body's material is used). Its FINISH, in the shown
+ *  shade, wins over those old fields in 3D (plan 2 DECIDE 26) — each field that it sets: a material
+ *  makes the part of that (the old texture and picture are let go), a colour alone recolours what the
+ *  old fields made, a shine and a pattern dress either. */
+function partMaterial(p: ResolvedPart, body: MaterialRef, variantId?: string): MaterialRef | undefined {
+  const f = finishIn(p, variantId);
+  const surface = f.material ? undefined : p.part.surface;
+  const colour = f.colour ?? p.part.colour;
   // A part made of something of its own (a crystal stem, gold arms — §4) is built in it, in its own
   // colour, else the item's; a texture of its own is laid on that.
-  const own = isMaterial(p.part.material) ? p.part.material : undefined;
-  if (!s && !colour && !own) return undefined;
-  const m: MaterialRef = own ? materialRefOf(own, colour ?? body.colour) : { colour: colour ?? body.colour, kind: body.kind };
-  if (own && !s) return m;
-  if (s?.textureImage?.url) m.image = s.textureImage;
-  else if (s?.texture) m.texture = s.texture;
-  return m.image || m.texture || colour ? m : undefined;
+  const own = f.material ?? (isMaterial(p.part.material) ? p.part.material : undefined);
+  const dressed = !!(f.shine || f.pattern);
+  if (!surface && !colour && !own && !dressed) return undefined;
+  // A shine or a pattern alone dresses the body's own surface (its texture too), never a bare colour.
+  const bare = !surface && !colour && !own;
+  const m: MaterialRef = own ? materialRefOf(own, colour ?? body.colour) : bare ? { ...body } : { colour: colour ?? body.colour, kind: body.kind };
+  if (bare || (own && !surface)) return dressedIn(m, f);
+  if (surface?.textureImage?.url) m.image = surface.textureImage;
+  else if (surface?.texture) m.texture = surface.texture;
+  return m.image || m.texture || colour || dressed ? dressedIn(m, f) : undefined;
 }
 
 /** The outlines a part is built from: its pieces, a lines-only one as a thin wall along its lines
@@ -45,13 +64,13 @@ function solids(p: ResolvedPart) {
 }
 
 /** The parts of `geometry` as 3D parts in the element's frame, bottom at each part's z. */
-export function elementParts(geometry: ElementGeometry, body: MaterialRef): Part[] {
+export function elementParts(geometry: ElementGeometry, body: MaterialRef, variantId?: string): Part[] {
   const out: Part[] = [];
   for (const p of geometry.parts) {
     const op = p.part.op;
     // An outline only (a pergola's roof line): the plan's, never the room's.
     if (op.kind === "none") continue;
-    const material = partMaterial(p, body);
+    const material = partMaterial(p, body, variantId);
     if (op.kind === "panel") {
       out.push(...panelParts(p, op, material));
       continue;
@@ -138,7 +157,7 @@ export function ownBodyParts(
   product: Product | undefined,
   footprint: Footprint,
   body: MaterialRef,
-  opts: { baseProfileIsPicture?: boolean; only?: (p: ResolvedPart) => boolean; /** Every shape but the first is the model's — the picture stands on the first alone (lib/catalog/picture-frame.ts). */ others?: boolean } = {},
+  opts: { /** The shade the room shows: a shape's finish is read in it. */ variantId?: string; baseProfileIsPicture?: boolean; only?: (p: ResolvedPart) => boolean; /** Every shape but the first is the model's — the picture stands on the first alone (lib/catalog/picture-frame.ts). */ others?: boolean } = {},
 ): { parts: Part[]; rest: Footprint; materials: (MaterialRef | undefined)[]; whole: boolean } | null {
   const el = elementOf(product, footprint);
   if (!el) return null;
@@ -154,19 +173,19 @@ export function ownBodyParts(
     opts.only ? opts.only(p) : p.index === 0 ? (!!p.part.own && p.part.op.kind !== "revolve") || (!opts.baseProfileIsPicture && p.part.op.kind === "revolve") : !!p.part.own || !!opts.others;
   const recipe = el.geometry.parts.filter((p) => p.index === 0 || !p.part.own);
   const kept = recipe.filter((p) => p.part.op.kind !== "none");
-  const materials = kept.flatMap((p) => p.pieces.map(() => partMaterial(p, body)));
+  const materials = kept.flatMap((p) => p.pieces.map(() => partMaterial(p, body, opts.variantId)));
   const ownParts = el.geometry.parts.filter(isOwn);
   // Nothing taken for the model and nothing left out: the recipe's own footprint is the rest.
   const whole = !ownParts.length && kept.length === el.geometry.parts.length;
   if (whole && !materials.some(Boolean)) return null;
   const own = { ...el.geometry, parts: ownParts };
-  return { parts: elementParts(own, body), rest: { kind: "multi", parts: kept.flatMap((p) => p.pieces) }, materials, whole };
+  return { parts: elementParts(own, body, opts.variantId), rest: { kind: "multi", parts: kept.flatMap((p) => p.pieces) }, materials, whole };
 }
 
 /** The fallback body through the element model: the item's parts, each in its own surface, on the
  *  body's material. Null when the element model does not describe this footprint. */
-export function elementBody(product: Product | undefined, footprint: Footprint, body: MaterialRef): ItemBuild | null {
+export function elementBody(product: Product | undefined, footprint: Footprint, body: MaterialRef, variantId?: string): ItemBuild | null {
   const el = elementOf(product, footprint);
   if (!el) return null;
-  return { parts: elementParts(el.geometry, body), material: body, instanced: [], emitters: [] };
+  return { parts: elementParts(el.geometry, body, variantId), material: body, instanced: [], emitters: [] };
 }

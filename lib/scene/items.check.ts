@@ -1069,4 +1069,23 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(set.emitters === 2 && set.candles === 2, `a SET of holders: a candle and a flame on the turned shape too (${set.candles}, ${set.emitters})`);
 }
 
+// An UNCONVERTED kind's root (plan 2 task 8): its finish's material and shine dress the body, the
+// colour staying the shade's tone; with nothing set it is what it was.
+{
+  const fp: Footprint = { kind: "rect", widthMm: 1800, depthMm: 900 };
+  const plainSofa = itemBody("sofa", ctxOf(fp, 800, { tone: DEFAULT_TONE.sofa }));
+  const rootSofa = (item: Record<string, unknown>) => itemBody("sofa", ctxOf(fp, 800, { tone: DEFAULT_TONE.sofa, finishes: { item }, ...(item.material ? { material: item.material as Material } : {}) }));
+  assert(JSON.stringify(rootSofa({})) === JSON.stringify(plainSofa), "a sofa whose root says nothing is the sofa it was");
+  const glossy = rootSofa({ material: "leather", shine: "gloss" });
+  assert(glossy.material.shine === "gloss" && glossy.parts.every((q) => (q.material ?? glossy.material).shine === "gloss"), "a sofa with a gloss root: every part of it is glossy");
+  assert(glossy.parts.length === plainSofa.parts.length && glossy.parts.every((q, i) => (q.material?.colour ?? glossy.material.colour) === (plainSofa.parts[i].material?.colour ?? plainSofa.material.colour).toLowerCase()), "…in the shade's tone, each part its own colour");
+  const marble = rootSofa({ material: "marble" });
+  assert(marble.parts.every((q) => (q.material ?? marble.material).texture === "marble"), "a sofa made of marble wears marble on every part");
+  const shineOnly = rootSofa({ shine: "matte" });
+  assert(shineOnly.material.shine === "matte" && !shineOnly.material.texture, "a shine alone leaves the material as it was");
+  // Water takes no shine.
+  const fountain = itemBody("fountain", ctxOf({ kind: "circle", diameterMm: 1200 }, 900, { tone: DEFAULT_TONE.fountain, finishes: { item: { shine: "gloss" } } }));
+  assert(fountain.parts.filter((q) => (q.material ?? fountain.material).kind === "water").every((q) => !(q.material ?? fountain.material).shine), "a fountain's water takes no shine");
+}
+
 console.log("scene items ok");

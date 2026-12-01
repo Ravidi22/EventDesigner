@@ -631,7 +631,7 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     // is the element model's, built beside the top; the top, its legs and the cloth are the rest.
     const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
     if (!material.texture && !material.image) material.texture = "wood";
-    const own = ownBodyParts(product, footprint, material);
+    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
     // A shape that is an outline only is no top (the rest leaves it out); a shape with its own colour
     // or surface is a top in it, piece by piece (SH-2) — the top's first parts are its pieces, in order.
     const top = own && !own.whole ? own.rest : footprint;

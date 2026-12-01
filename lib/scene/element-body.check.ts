@@ -120,4 +120,34 @@ assert(
 );
 const pbWide = elementBody(pergola, sizedFootprint(pergola, { widthMm: 6000, depthMm: 4000 }), body)!;
 assert(pbWide !== null && pbWide.parts.length === 4 + 4 + 19, `laid 6 × 4 it is four posts, four beams and nineteen slats (${pbWide?.parts.length})`);
+
+// A drawn shape's FINISH (plan 2 task 8, DECIDE 26): in 3D it wins over the shape's old material /
+// fill / texture field by field; the shade's over the row's; none = the old fields, to the digit.
+const finished = row({
+  appearance: {
+    shape: "rect",
+    content: "none",
+    baseFinish: { colour: "#101010", shine: "satin" },
+    baseShadeFinishes: { v2: { colour: "#303030" } },
+    parts: [
+      { id: "end", shape: "rect", widthMm: 600, depthMm: 600, x: 900, y: 0, rotation: 0, texture: "wood", style: { fill: "#aa0000" }, finish: { colour: "#13ab37", material: "marble", shine: "gloss" }, shadeFinishes: { v2: { colour: "#222222" } } },
+      { id: "old", shape: "rect", widthMm: 600, depthMm: 600, x: -900, y: 0, rotation: 0, texture: "wood", style: { fill: "#aa0000" } },
+    ],
+  },
+});
+const fGeo = elementOf(finished, elementGeometry(definitionOf(finished)).footprint)!.geometry;
+const fRow = elementParts(fGeo, body);
+assert(fRow[1].material?.colour === "#13ab37" && fRow[1].material?.texture === "marble" && fRow[1].material?.shine === "gloss", "a shape's finish: its colour, material and shine in 3D, over its old fill and texture");
+const fV2 = elementParts(fGeo, body, "v2");
+assert(fV2[1].material?.colour === "#222222" && fV2[1].material?.texture === "marble" && fV2[1].material?.shine === "gloss", "…the shade's colour over the row's, the rest the row's");
+assert(elementParts(fGeo, body, "v9")[1].material?.colour === "#13ab37", "…a shade that says nothing is the row's");
+assert(fRow[2].material?.texture === "wood" && fRow[2].material?.colour === "#aa0000" && fRow[2].material?.shine === undefined, "a shape with no finish builds from its old fields, exactly as before");
+assert(fRow[0].material?.colour === "#101010" && fRow[0].material?.shine === "satin" && fV2[0].material?.colour === "#303030", "the base shape's finish is baseFinish / baseShadeFinishes");
+// A finish that says a colour alone leaves the old material in place, recoloured.
+const tinted = row({ appearance: { shape: "rect", content: "none", parts: [{ id: "e", shape: "rect", widthMm: 600, depthMm: 600, x: 900, y: 0, rotation: 0, texture: "marble", finish: { colour: "#445566" } }] } });
+const tintedP = elementParts(elementOf(tinted, elementGeometry(definitionOf(tinted)).footprint)!.geometry, body);
+assert(tintedP[1].material?.texture === "marble" && tintedP[1].material?.colour === "#445566", "a finish with a colour alone recolours the old texture");
+// The recipe's share: the pieces handed back to the recipe are in the shown shade's finish.
+const fSplit = ownBodyParts(finished, elementGeometry(definitionOf(finished)).footprint, body, { variantId: "v2" })!;
+assert(fSplit.materials[1]?.colour === "#222222" && fSplit.materials[0]?.colour === "#303030", "ownBodyParts builds the pieces it hands back in the shown shade's finish");
 console.log("scene element-body self-check passed");
