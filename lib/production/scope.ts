@@ -28,3 +28,15 @@ const LANE_ORDER: readonly LaneId[] = ["production", "proposal", "early", "close
 export function openingLane(counts: Record<LaneId, number>): LaneId {
   return LANE_ORDER.find((lane) => counts[lane] > 0) ?? "production";
 }
+
+/** The rows a lane (or "needs attention") and a search show — filter only, never a sort: the runway
+ *  arrives chronological and stays so (see the note on `Runway.rows`). The bar counts them and the
+ *  list draws them, so the two are worked out once, in the screen's outer frame. */
+export function visibleRows(rows: readonly RunwayRow[], filter: LaneId | "attention", query: string): readonly RunwayRow[] {
+  const q = query.trim().toLowerCase();
+  return rows.filter((r) => {
+    const inFilter = filter === "attention" ? Boolean(r.alert) : r.lane === filter;
+    if (!inFilter) return false;
+    return !q || `${r.event.clientName} ${r.event.zonesLabel}`.toLowerCase().includes(q);
+  });
+}

@@ -36,6 +36,34 @@ const IN_FILTER: Record<Filter, (s: BookingStatus) => boolean> = {
   all: () => true,
 };
 
+/** What the bar counts and the list draws: each filter's count, the evenings the filter and the
+ *  search show — upcoming first, soonest first; then the past, latest first; undated last — and those
+ *  grouped by month. Worked out in the screen's outer frame, which draws the bar. */
+function bookingsView(bookings: readonly Booking[], filter: Filter, query: string, today: string) {
+  const statusOf = (b: Booking) => bookingStatus(b.event, b.hosting, today);
+  const counts = { all: 0, open: 0, booked: 0, held: 0, lost: 0 } as Record<Filter, number>;
+  for (const b of bookings) for (const f of FILTERS) if (IN_FILTER[f.id](statusOf(b))) counts[f.id]++;
+  const q = query.trim().toLowerCase();
+  const list = bookings.filter(
+    (b) =>
+      IN_FILTER[filter](statusOf(b)) &&
+      (!q || b.event.clientName.toLowerCase().includes(q) || (b.event.zonesLabel ?? "").toLowerCase().includes(q)),
+  );
+  const shown = [
+    ...list.filter((b) => b.event.date && b.event.date >= today).sort((a, b) => a.event.date.localeCompare(b.event.date)),
+    ...list.filter((b) => b.event.date && b.event.date < today).sort((a, b) => b.event.date.localeCompare(a.event.date)),
+    ...list.filter((b) => !b.event.date),
+  ];
+  const groups: { key: string; items: Booking[] }[] = [];
+  for (const b of shown) {
+    const key = b.event.date ? b.event.date.slice(0, 7) : "";
+    const last = groups[groups.length - 1];
+    if (last?.key === key) last.items.push(b);
+    else groups.push({ key, items: [b] });
+  }
+  return { counts, shown, groups };
+}
+
 const monthLabel = (iso: string) =>
   iso ? new Date(`${iso}-01T12:00:00`).toLocaleDateString("he-IL", { month: "long", year: "numeric" }) : "ללא תאריך";
 
@@ -69,73 +97,87 @@ export function BookingsScreen({ data, openEventId }: { data: BookingsData | Pro
   const { value, error, retry } = useResolved(data);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  // The evenings, seeded ONCE from the first read (a save re-reads them for itself — the body's
+  // `reload`), and held here because the bar that counts them is drawn here.
+  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  if (value && bookings === null) setBookings(value.bookings);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const view = bookings ? bookingsView(bookings, filter, query, toISODate(new Date())) : null;
 
-  const readFailed = error && (
-    <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
-      לא ניתן לטעון את האירועים
-      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
-        נסו שוב
-      </Button>
-    </p>
-  );
-
-  if (!value) {
-    return (
-      <div className={`flex h-full flex-col ${PAGE_GUTTER}`} aria-busy={!error}>
-        {readFailed}
-        <BookingsBar filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
-        <div className="min-h-0 flex-1 overflow-hidden">{!error && <BookingsSkeletonRegion />}</div>
-      </div>
-    );
-  }
+  // ONE tree for both states (the final review, 2026-12-01): the bar is drawn HERE, so the search
+  // typed into while the evenings load keeps its node and its focus when they land; only the region
+  // under it switches. With no evening at all the body's empty state stands in for both.
   return (
-    <BookingsBody
-      initialBookings={value.bookings}
-      initialAppointments={value.appointments}
-      dishes={value.dishes}
-      packages={value.packages}
-      openEventId={openEventId}
-      filter={filter}
-      setFilter={setFilter}
-      query={query}
-      setQuery={setQuery}
-      readFailed={readFailed}
-    />
+    <div className={`flex h-full flex-col ${PAGE_GUTTER}`} aria-busy={!view && !error}>
+      {deleteError && (
+        <p role="alert" className="mb-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+          {deleteError}
+        </p>
+      )}
+      {(!bookings || bookings.length > 0) && (
+        <BookingsBar filter={filter} onFilter={setFilter} counts={view?.counts} query={query} onQuery={setQuery} shown={view?.shown.length} />
+      )}
+      {error && (
+        <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+          לא ניתן לטעון את האירועים
+          <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+            נסו שוב
+          </Button>
+        </p>
+      )}
+      {value && bookings && view ? (
+        <BookingsBody
+          bookings={bookings}
+          setBookings={setBookings}
+          view={view}
+          initialAppointments={value.appointments}
+          dishes={value.dishes}
+          packages={value.packages}
+          openEventId={openEventId}
+          setFilter={setFilter}
+          query={query}
+          setQuery={setQuery}
+          setDeleteError={setDeleteError}
+        />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-hidden">{!error && <BookingsSkeletonRegion />}</div>
+      )}
+    </div>
   );
 }
 
 function BookingsBody({
-  initialBookings,
+  bookings,
+  setBookings,
+  view,
   initialAppointments,
   dishes,
   packages,
   openEventId,
-  filter,
   setFilter,
   query,
   setQuery,
-  readFailed,
+  setDeleteError,
 }: {
-  initialBookings: Booking[];
+  bookings: Booking[];
+  setBookings: (next: Booking[]) => void;
+  view: ReturnType<typeof bookingsView>;
   initialAppointments: Appointment[];
   dishes: Dish[];
   packages: MenuPackage[];
   /** ?event= — a notification about a booking, or the end of a meeting, opens it. */
   openEventId?: string;
-  filter: Filter;
   setFilter: (next: Filter) => void;
   query: string;
   setQuery: (q: string) => void;
-  /** A later read that failed, said under the bar; the evenings on screen stay. */
-  readFailed: React.ReactNode;
+  /** Says a refused delete above the bar (the screen draws the line). */
+  setDeleteError: (message: string | null) => void;
 }) {
   const router = useRouter();
-  const [bookings, setBookings] = useState(initialBookings);
   const { appointments, save, remove } = useAppointments(initialAppointments);
   const [openId, setOpenId] = useState<string | null>(openEventId ?? null);
   const [editing, setEditing] = useState<{ booking: Booking | null; seed?: BookingSeed } | null>(null);
   const [deleting, setDeleting] = useState<Booking | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [sitting, setSitting] = useState<{ editing: Appointment | null; date: string; eventId?: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const { venues } = useVenues();
@@ -146,43 +188,15 @@ function BookingsBody({
   const reload = async () => setBookings(await fetchBookings());
 
   const statusOf = (b: Booking) => bookingStatus(b.event, b.hosting, today);
-  // Plain derivations — the React Compiler memoises them; a hand-written useMemo over `today` (a
-  // clock read) is one it refuses to keep.
-  const counts = { all: 0, open: 0, booked: 0, held: 0, lost: 0 } as Record<Filter, number>;
-  for (const b of bookings) for (const f of FILTERS) if (IN_FILTER[f.id](statusOf(b))) counts[f.id]++;
-
+  const { shown, groups } = view;
   const q = query.trim().toLowerCase();
-  const list = bookings.filter(
-    (b) =>
-      IN_FILTER[filter](statusOf(b)) &&
-      (!q || b.event.clientName.toLowerCase().includes(q) || (b.event.zonesLabel ?? "").toLowerCase().includes(q)),
-  );
-  // Upcoming first, soonest first; then the past, latest first; undated last.
-  const shown = [
-    ...list.filter((b) => b.event.date && b.event.date >= today).sort((a, b) => a.event.date.localeCompare(b.event.date)),
-    ...list.filter((b) => b.event.date && b.event.date < today).sort((a, b) => b.event.date.localeCompare(a.event.date)),
-    ...list.filter((b) => !b.event.date),
-  ];
-  const groups: { key: string; items: Booking[] }[] = [];
-  for (const b of shown) {
-    const key = b.event.date ? b.event.date.slice(0, 7) : "";
-    const last = groups[groups.length - 1];
-    if (last?.key === key) last.items.push(b);
-    else groups.push({ key, items: [b] });
-  }
 
   const open = bookings.find((b) => b.event.id === openId) ?? null;
   const venueName = (id?: string) => venues.find((v) => v.id === id)?.name;
   const bookOn = (date: string, eventId?: string) => setSitting({ editing: null, date, eventId });
 
   return (
-    <div className={`flex h-full flex-col ${PAGE_GUTTER}`}>
-      {deleteError && (
-        <p role="alert" className="mb-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
-          {deleteError}
-        </p>
-      )}
-
+    <>
       {bookings.length === 0 ? (
         <EmptyState
           icon={CalendarHeart}
@@ -197,9 +211,6 @@ function BookingsBody({
         />
       ) : (
         <>
-          <BookingsBar filter={filter} onFilter={setFilter} counts={counts} query={query} onQuery={setQuery} shown={shown.length} />
-          {readFailed}
-
           <div className="min-h-0 flex-1 overflow-y-auto">
             {shown.length === 0 ? (
               <NoResults
@@ -341,6 +352,6 @@ function BookingsBody({
         onDelete={remove}
         onClose={() => setSitting(null)}
       />
-    </div>
+    </>
   );
 }

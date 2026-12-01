@@ -31,55 +31,49 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
   const router = useRouter();
   const { value, error, retry } = useResolved(data);
   const [kind, setKind] = useState<KindFilter>("all");
-  const go = (m: string) => router.push(`/billing?month=${m}`);
-  if (!value) {
-    return (
-      <div className={`space-y-4 ${PAGE_GUTTER}`} aria-busy={!error}>
-        <MonthBar month={month} onGo={go} csvDisabled />
-        {error ? (
-          <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
-            לא ניתן לטעון את החשבונות
-            <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
-              נסו שוב
-            </Button>
-          </p>
-        ) : (
-          <>
-            <LedgerTiles />
-            <KindChips kind={kind} onKind={setKind} />
-            <LedgerTable>
-              <LedgerSkeletonRows />
-            </LedgerTable>
-          </>
-        )}
-      </div>
-    );
-  }
-  return <BillingBody ledger={value} kind={kind} setKind={setKind} go={go} />;
-}
-
-function BillingBody({ ledger, kind, setKind, go }: { ledger: Ledger; kind: KindFilter; setKind: (k: KindFilter) => void; go: (m: string) => void }) {
   const { value: search } = useHeaderSearch();
+  const go = (m: string) => router.push(`/billing?month=${m}`);
+  // The ledger shown is the month the address names. Another month is a new QUESTION, not a refresh of
+  // this one (spec §3.4 keeps a list only through a re-read of itself): while it is read the bar names
+  // it and the figures and rows go back to bars — never last month's documents under this month's name.
+  const ledger = value && value.month === month ? value : null;
 
   const rows = useMemo(() => {
+    if (!ledger) return [];
     const q = search.trim().toLowerCase();
     return ledger.rows.filter((r) => (kind === "all" || r.kind === kind) && (!q || r.clientName.toLowerCase().includes(q) || String(r.number).includes(q)));
-  }, [ledger.rows, kind, search]);
+  }, [ledger, kind, search]);
 
+  // ONE tree for every state — the bar, the tiles and the chips keep their place and their focus when
+  // the month lands; only the figures and the rows change.
   return (
-    <div className={`space-y-4 ${PAGE_GUTTER}`}>
-      <MonthBar month={ledger.month} onGo={go} csvDisabled={ledger.rows.length === 0} onCsv={() => downloadCsv(ledger)} />
-      <LedgerTiles totals={ledger.totals} />
+    <div className={`space-y-4 ${PAGE_GUTTER}`} aria-busy={!ledger && !error}>
+      <MonthBar month={month} onGo={go} csvDisabled={!ledger || ledger.rows.length === 0} onCsv={ledger ? () => downloadCsv(ledger) : undefined} />
+      {error && (
+        <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+          לא ניתן לטעון את החשבונות
+          <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+            נסו שוב
+          </Button>
+        </p>
+      )}
+      {(ledger || !error) && <LedgerTiles totals={ledger?.totals} />}
 
-      {(ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
+      {ledger && (ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
         <p className="text-sm text-warn-ink">
           {[ledger.unsent > 0 && `${ledger.unsent} מסמכים שהמקור שלהם עוד לא הופק`, ledger.pendingAllocation > 0 && `${ledger.pendingAllocation} חשבוניות ללא מספר הקצאה`].filter(Boolean).join(" · ")}
         </p>
       )}
 
-      <KindChips kind={kind} onKind={setKind} />
+      {(ledger || !error) && <KindChips kind={kind} onKind={setKind} />}
 
-      {rows.length === 0 ? (
+      {!ledger ? (
+        !error && (
+          <LedgerTable>
+            <LedgerSkeletonRows />
+          </LedgerTable>
+        )
+      ) : rows.length === 0 ? (
         <EmptyState
           icon={ReceiptText}
           title={ledger.rows.length === 0 ? "אין מסמכים בחודש הזה" : "אין מסמכים שתואמים לסינון"}
@@ -92,6 +86,7 @@ function BillingBody({ ledger, kind, setKind, go }: { ledger: Ledger; kind: Kind
           ))}
         </LedgerTable>
       )}
+      {!ledger && !error && <span className="sr-only" role="status">טוען את החשבונות…</span>}
     </div>
   );
 }

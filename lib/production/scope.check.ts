@@ -1,5 +1,5 @@
 // npm run check:production-scope — the self-check of ./scope.ts (EVE-54: beside it, never in the bundle).
-import { openingLane, scopeRunway } from "./scope";
+import { openingLane, scopeRunway, visibleRows } from "./scope";
 import type { Runway, RunwayRow } from "./runway";
 
 const assert = (c: boolean, m: string) => {
@@ -33,3 +33,19 @@ assert(openingLane({ production: 0, proposal: 0, early: 2, closed: 5 }) === "ear
 assert(openingLane({ production: 0, proposal: 0, early: 0, closed: 0 }) === "production", "nothing anywhere: production, whose empty state teaches");
 
 console.log("check:production-scope ok");
+
+// What a lane and a search show: the lane's rows (or every row with an alert), matched on the client
+// and the zones, in the runway's own order.
+{
+  const named = [
+    { event: { id: "1", clientName: "כהן", zonesLabel: "אולם" }, lane: "proposal", alert: null },
+    { event: { id: "2", clientName: "לוי", zonesLabel: "גן" }, lane: "proposal", alert: "late" },
+    { event: { id: "3", clientName: "כהן", zonesLabel: "גן" }, lane: "closed", alert: "late" },
+  ] as unknown as RunwayRow[];
+  const ids = (rs: readonly RunwayRow[]) => rs.map((r) => r.event.id).join(",");
+  assert(ids(visibleRows(named, "proposal", "")) === "1,2", "a lane: its rows, in order");
+  assert(ids(visibleRows(named, "attention", "")) === "2,3", "attention: every row with an alert, any lane");
+  assert(ids(visibleRows(named, "proposal", " כהן ")) === "1", "a search on the client's name, trimmed");
+  assert(ids(visibleRows(named, "attention", "גן")) === "2,3", "a search on the zones");
+}
+console.log("production-scope: ok (visibleRows)");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useResolved } from "@/components/use-resolved";
-import { DashboardPending, VENUE_EVENTS_LABEL } from "./dashboard-pending";
+import { DashboardPendingRegion, VENUE_EVENTS_LABEL } from "./dashboard-pending";
 import { useMemo, useState, type ReactNode } from "react";
 import { fetchBookings, type Booking } from "@/lib/hosting/actions";
 import { BOOKING_STATUS_LABEL, BOOKING_STATUS_TONE, bookingStatus, type BookingStatus } from "@/lib/hosting/types";
@@ -54,19 +54,25 @@ export function VenueDashboard({
   notice?: ReactNode;
 }) {
   const { value, error, retry } = useResolved(data);
-  if (!value) return <DashboardPending notice={notice} onRetry={error ? retry : undefined} />;
+  // The frame and the line above the screen are drawn here for both states; only the region switches.
   return (
-    <VenueDashboardBody
-      initialBookings={value.bookings}
-      initialAppointments={value.appointments}
-      initialBusy={value.busy}
-      busyWindow={busyWindow}
-      googleConnected={value.googleConnected}
-      suggestGoogle={value.suggestGoogle}
-      dishes={value.dishes}
-      packages={value.packages}
-      notice={notice}
-    />
+    <div className={PAGE_GUTTER} aria-busy={!value && !error}>
+      {notice}
+      {value ? (
+        <VenueDashboardBody
+          initialBookings={value.bookings}
+          initialAppointments={value.appointments}
+          initialBusy={value.busy}
+          busyWindow={busyWindow}
+          googleConnected={value.googleConnected}
+          suggestGoogle={value.suggestGoogle}
+          dishes={value.dishes}
+          packages={value.packages}
+        />
+      ) : (
+        <DashboardPendingRegion onRetry={error ? retry : undefined} />
+      )}
+    </div>
   );
 }
 
@@ -79,7 +85,6 @@ function VenueDashboardBody({
   suggestGoogle = false,
   dishes,
   packages,
-  notice,
 }: {
   initialBookings: Booking[];
   initialAppointments: Appointment[];
@@ -91,8 +96,6 @@ function VenueDashboardBody({
   suggestGoogle?: boolean;
   dishes: Dish[];
   packages: MenuPackage[];
-  /** A line above the screen for this person — the owner's two-step reminder (EVE-49). */
-  notice?: ReactNode;
 }) {
   const [bookings, setBookings] = useState(initialBookings);
   const { appointments, save, remove } = useAppointments(initialAppointments);
@@ -152,8 +155,7 @@ function VenueDashboardBody({
   const editSitting = (a: Appointment) => setSitting({ editing: a, date: a.date });
 
   return (
-    <div className={PAGE_GUTTER}>
-      {notice}
+    <>
       {deleteError && (
         <p role="status" className="mb-6 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm font-medium text-alert-ink">
           {deleteError}
@@ -258,6 +260,6 @@ function VenueDashboardBody({
         onDelete={remove}
         onClose={() => setSitting(null)}
       />
-    </div>
+    </>
   );
 }

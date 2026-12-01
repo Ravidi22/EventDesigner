@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import type { BusyHandle } from "@/lib/google/use-busy";
 import { Button } from "@/components/button";
 import { PAGE_GUTTER } from "@/components/page-gutter";
@@ -56,13 +55,15 @@ export const VENUE_EVENTS_LABEL = "ערבים";
 const noop = () => {};
 const NO_BUSY: BusyHandle = { byDate: new Map(), ensureRange: noop };
 
-/** The whole pending dashboard. `onRetry` when the read failed: its line, then the same frames. */
-export function DashboardPending({ notice, onRetry }: { notice?: ReactNode; onRetry?: () => void }) {
+/** Under the frame while the rows are out: a failed read's line (live), then the tiles' frames and the
+ *  real calendar — INERT: a month paged or a layer turned here would be thrown away when the loaded
+ *  calendar replaces it, so nothing in it can be pressed. The screens draw it under their own frame
+ *  and notice; loading.tsx under DashboardPending's. */
+export function DashboardPendingRegion({ onRetry }: { onRetry?: () => void }) {
   // The layer toggle is real here, so it says what the loaded one will.
   const venue = useIsVenue();
   return (
-    <div className={PAGE_GUTTER} aria-busy={!onRetry}>
-      {notice}
+    <>
       {onRetry && (
         <p role="alert" className="mb-6 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
           לא ניתן לטעון את לוח הבקרה
@@ -71,9 +72,21 @@ export function DashboardPending({ notice, onRetry }: { notice?: ReactNode; onRe
           </Button>
         </p>
       )}
-      <DashboardTilesSkeleton />
-      <CalendarCard pending eventsLabel={venue ? VENUE_EVENTS_LABEL : undefined} events={[]} appointments={[]} busy={NO_BUSY} onOpenEvent={noop} onOpenAppointment={noop} addItems={() => []} />
-      <span className="sr-only">טוען את לוח הבקרה…</span>
+      <div inert>
+        <DashboardTilesSkeleton />
+        <CalendarCard pending eventsLabel={venue ? VENUE_EVENTS_LABEL : undefined} events={[]} appointments={[]} busy={NO_BUSY} onOpenEvent={noop} onOpenAppointment={noop} addItems={() => []} />
+      </div>
+      {!onRetry && <span className="sr-only" role="status">טוען את לוח הבקרה…</span>}
+    </>
+  );
+}
+
+/** /dashboard's loading.tsx: the screens' frame over the pending region (the owner's reminder is not
+ *  known yet — it joins when the page does). */
+export function DashboardPending() {
+  return (
+    <div className={PAGE_GUTTER} aria-busy="true">
+      <DashboardPendingRegion />
     </div>
   );
 }

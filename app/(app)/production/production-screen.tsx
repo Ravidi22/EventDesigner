@@ -20,7 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import type { ActionTarget, Runway, RunwayRow } from "@/lib/production/runway";
-import { openingLane, scopeRunway, type ScopedRunway } from "@/lib/production/scope";
+import { openingLane, scopeRunway, visibleRows, type ScopedRunway } from "@/lib/production/scope";
 import { useResolved } from "@/components/use-resolved";
 import { LANE_HINT, LANE_LABEL, type LaneId } from "@/lib/production/runway";
 import { confirmEvent, markEventLost, patchEvent, reopenEvent } from "@/lib/events/actions";
@@ -37,6 +37,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EventDialog } from "@/components/event-dialog";
 import { CrewDialog } from "@/components/crew-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
+import { SkeletonText } from "@/components/skeleton";
 import { EventDetailDrawer } from "../dashboard/event-detail-drawer";
 import { AppointmentDialog } from "../dashboard/appointment-dialog";
 import { toISODate } from "../dashboard/dashboard-view-utils";
@@ -100,39 +101,77 @@ export function ProductionScreen({ data, venueId }: { data: ProductionData | Pro
   // like useCatalog's seed; a lane picked while it was out stands.
   const [filter, setFilter] = useState<FilterId | null>(null);
   if (scope && filter === null) setFilter(openingLane(scope.counts));
+  const lane = scope ? (filter ?? openingLane(scope.counts)) : filter;
   const [query, setQuery] = useState("");
+  const visible = useMemo(() => (scope && lane ? visibleRows(scope.rows, lane, query) : null), [scope, lane, query]);
+  // A row action the server refused — said above the bar; the body's actions set it.
+  const [failure, setFailure] = useState<string | null>(null);
+  // `?venue=` (see page.tsx): "what is still on this property", asked when deleting it was refused.
+  const { venues } = useVenues();
+  const venueName = (venueId && venues.find((v) => v.id === venueId)?.name) || "המתחם";
 
-  const readFailed = error && (
-    <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
-      לא ניתן לטעון את ההפקה
-      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
-        נסו שוב
-      </Button>
-    </p>
-  );
-
-  if (!value || !scope) {
-    return (
-      <div className={`flex h-full flex-col ${PAGE_GUTTER}`} aria-busy={!error}>
-        {readFailed}
-        <ProductionBar filter={filter} onFilter={setFilter} query={query} onQuery={setQuery} />
-        <div className="min-h-0 flex-1 overflow-hidden">{!error && <ProductionSkeletonRegion />}</div>
-      </div>
-    );
-  }
+  // ONE tree for both states (the final review, 2026-12-01): the frame, the lines above the bar and
+  // the bar itself are drawn HERE, so the search typed into while the rows load keeps its node and its
+  // focus when they land — only the region under the bar switches.
   return (
-    <ProductionBody
-      runway={value.runway}
-      scope={scope}
-      venueId={venueId}
-      initialEvents={value.events}
-      initialAppointments={value.appointments}
-      filter={filter ?? openingLane(scope.counts)}
-      setFilter={setFilter}
-      query={query}
-      setQuery={setQuery}
-      readFailed={readFailed}
-    />
+    <div className={`flex h-full flex-col ${PAGE_GUTTER}`} aria-busy={!scope && !error}>
+      {failure && (
+        <p role="alert" className="mb-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+          {failure}
+        </p>
+      )}
+
+      {/* Scoped to one venue (page.tsx's `?venue=`): say so, and give the whole book back. Without
+          this line the lane counts would quietly disagree with every other visit to this screen. */}
+      {venueId && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-surface px-4 py-2.5 text-sm">
+          <span className="font-semibold text-ink">אירועים ב״{venueName}״</span>
+          <span className="nums text-muted">{scope ? scope.rows.length : <SkeletonText width="1ch" />}</span>
+          {scope && scope.rows.length > 0 && (
+            <span className="text-muted">— כדי למחוק את המתחם, מחקו את האירועים שבו מתפריט ה״…״ של כל אירוע.</span>
+          )}
+          <Link href="/production" className="ms-auto font-semibold text-accent hover:text-accent-hover">
+            הצגת כל האירועים
+          </Link>
+        </div>
+      )}
+
+      <ProductionBar
+        filter={lane}
+        onFilter={setFilter}
+        counts={scope?.counts}
+        needsAttention={scope?.needsAttention}
+        query={query}
+        onQuery={setQuery}
+        shown={visible?.length}
+      />
+      {error && (
+        <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+          לא ניתן לטעון את ההפקה
+          <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+            נסו שוב
+          </Button>
+        </p>
+      )}
+
+      {value && scope && lane && visible ? (
+        <ProductionBody
+          runway={value.runway}
+          scope={scope}
+          visible={visible}
+          venueId={venueId}
+          initialEvents={value.events}
+          initialAppointments={value.appointments}
+          filter={lane}
+          setFilter={setFilter}
+          query={query}
+          setQuery={setQuery}
+          onFailure={setFailure}
+        />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-hidden">{!error && <ProductionSkeletonRegion />}</div>
+      )}
+    </div>
   );
 }
 
@@ -146,7 +185,8 @@ function ProductionBody({
   setFilter,
   query,
   setQuery,
-  readFailed,
+  visible,
+  onFailure,
 }: {
   runway: Runway;
   scope: ScopedRunway;
@@ -158,8 +198,10 @@ function ProductionBody({
   setFilter: (next: FilterId) => void;
   query: string;
   setQuery: (q: string) => void;
-  /** A later read that failed (a refresh), said under the bar; the rows on screen stay. */
-  readFailed: React.ReactNode;
+  /** The rows the lane and the search show — worked out by the screen, which counts them in the bar. */
+  visible: readonly RunwayRow[];
+  /** Says a refused action above the bar (the screen draws the line). */
+  onFailure: (message: string | null) => void;
 }) {
   const router = useRouter();
   const { venues, remove: removeVenue } = useVenues();
@@ -172,13 +214,12 @@ function ProductionBody({
   // Every count on the screen is taken from the scoped rows, so the lane badges and the list agree.
   // Scoped by lib/production/scope.ts, so the badges and the list agree.
   const venue = venueId ? venues.find((v) => v.id === venueId) : undefined;
-  const { rows, counts, needsAttention } = scope;
+  const { rows, counts } = scope;
 
   const [creating, setCreating] = useState(false);
   // Which row has a mutation in the air, so it can be dimmed and its menu left alone. One at a
   // time is enough — these are single clicks on single rows, not a batch surface.
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   // The event whose "סומן כלא נסגר" is waiting on the confirmation. ONE dialog for the whole
   // screen, owned here rather than one per card — the same arrangement the catalog uses, and the
   // reason every delete in a surface asks the same question in the same words.
@@ -220,17 +261,6 @@ function ProductionBody({
   // not, because the things that collide — one truck, one chuppah, one pair of hands on a Thursday —
   // belong to the studio and not to a property. `collisionsIn` already reasons across the whole book
   // for exactly that reason.
-  const q = query.trim().toLowerCase();
-  const visible = useMemo(
-    () =>
-      rows.filter((r) => {
-        const inFilter = filter === "attention" ? Boolean(r.alert) : r.lane === filter;
-        if (!inFilter) return false;
-        return !q || `${r.event.clientName} ${r.event.zonesLabel}`.toLowerCase().includes(q);
-      }),
-    [rows, filter, q],
-  );
-
   const groups = useMemo(() => groupByMonth(visible), [visible]);
   const collisionPlan = useMemo(
     () => planCollisions(groups, runway.collisions, runway.rows),
@@ -251,13 +281,13 @@ function ProductionBody({
   // consistent, which is the only way it can be right.
   const run = async (id: string, mutate: () => Promise<unknown>) => {
     setPending(id);
-    setError(null);
+    onFailure(null);
     try {
       await mutate();
       router.refresh();
     } catch {
       // Next redacts a thrown message in production, so there is nothing here worth reading out.
-      setError("הפעולה לא הושלמה. נסה שוב.");
+      onFailure("הפעולה לא הושלמה. נסה שוב.");
     } finally {
       setPending(null);
     }
@@ -394,7 +424,7 @@ function ProductionBody({
         }
       />
     ) : visible.length === 0 ? (
-      q ? (
+      query.trim() ? (
         <NoResults
           title="לא נמצאו אירועים"
           body={`אין אירוע שתואם ל״${query.trim()}״ במה שמוצג כרגע. החיפוש עובר על שם הלקוח ועל האזורים באולם.`}
@@ -452,39 +482,7 @@ function ProductionBody({
     );
 
   return (
-    <div className={`flex h-full flex-col ${PAGE_GUTTER}`}>
-      {error && (
-        <p role="alert" className="mb-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
-          {error}
-        </p>
-      )}
-
-      {/* Scoped to one venue (page.tsx's `?venue=`): say so, and give the whole book back. Without
-          this line the lane counts would quietly disagree with every other visit to this screen. */}
-      {venueId && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-surface px-4 py-2.5 text-sm">
-          <span className="font-semibold text-ink">אירועים ב״{venueName}״</span>
-          <span className="nums text-muted">{rows.length}</span>
-          {rows.length > 0 && (
-            <span className="text-muted">— כדי למחוק את המתחם, מחקו את האירועים שבו מתפריט ה״…״ של כל אירוע.</span>
-          )}
-          <Link href="/production" className="ms-auto font-semibold text-accent hover:text-accent-hover">
-            הצגת כל האירועים
-          </Link>
-        </div>
-      )}
-
-      <ProductionBar
-        filter={filter}
-        onFilter={setFilter}
-        counts={counts}
-        needsAttention={needsAttention}
-        query={query}
-        onQuery={setQuery}
-        shown={visible.length}
-      />
-      {readFailed}
-
+    <>
       <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
 
       <EventDetailDrawer
@@ -530,13 +528,13 @@ function ProductionBody({
         onConfirm={() => {
           setDeletingVenue(false);
           if (!venueId) return;
-          setError(null);
+          onFailure(null);
           void removeVenue(venueId)
             .then((refused) => {
-              if (refused) setError(refused.error);
+              if (refused) onFailure(refused.error);
               else router.push("/production");
             })
-            .catch(() => setError("הפעולה לא הושלמה. נסה שוב."));
+            .catch(() => onFailure("הפעולה לא הושלמה. נסה שוב."));
         }}
         onClose={() => setDeletingVenue(false)}
       />
@@ -571,7 +569,7 @@ function ProductionBody({
         onDelete={removeAppointment}
         onClose={() => setBooking(null)}
       />
-    </div>
+    </>
   );
 }
 

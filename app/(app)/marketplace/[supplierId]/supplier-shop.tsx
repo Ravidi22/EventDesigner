@@ -119,24 +119,7 @@ export function SupplierShop({
     </p>
   );
 
-  if (items === undefined) {
-    return (
-      <div className={PAGE_GUTTER} aria-busy={!error}>
-        <BackToSuppliers />
-        {error ? (
-          readFailed
-        ) : (
-          <>
-            <ShopHeaderSkeleton />
-            <ShopBar category={category} onCategory={setCategory} notMine={false} onNotMine={setNotMine} sort={sort} onSort={setSort} />
-            <ShopSkeletonRegion />
-          </>
-        )}
-      </div>
-    );
-  }
-
-  if (items.length === 0) {
+  if (items !== undefined && items.length === 0) {
     return (
       <div className={PAGE_GUTTER}>
         <BackToSuppliers />
@@ -145,70 +128,78 @@ export function SupplierShop({
     );
   }
 
-  const supplier = items[0].supplier;
-  const wa = supplier.phone ? waNumber(supplier.phone) : null;
+  const supplier = items?.[0].supplier;
+  const wa = supplier?.phone ? waNumber(supplier.phone) : null;
 
+  // ONE tree while the items load and once they are here (the final review, 2026-12-01): the bar keeps
+  // its place — and an open sort or a chip in focus keeps its node — when they land.
   return (
-    <div className={PAGE_GUTTER}>
+    <div className={PAGE_GUTTER} aria-busy={items === undefined && !error}>
       <BackToSuppliers />
 
-      <header className={SHOP_HEADER_FRAME}>
-        <ShopCover products={cover} className="h-36" />
-        <div className={SHOP_HEADER_ROW}>
-          <ShopAvatar supplier={supplier} className="-mt-10 h-24 w-24" />
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-2xl leading-tight text-ink">{supplier.name}</h2>
-            <p className="nums mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-              {supplier.address && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5" strokeWidth={2} />
-                  {supplier.address}
-                </span>
+      {!supplier ? (
+        !error && <ShopHeaderSkeleton />
+      ) : (
+        <header className={SHOP_HEADER_FRAME}>
+          <ShopCover products={cover} className="h-36" />
+          <div className={SHOP_HEADER_ROW}>
+            <ShopAvatar supplier={supplier} className="-mt-10 h-24 w-24" />
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-2xl leading-tight text-ink">{supplier.name}</h2>
+              <p className="nums mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                {supplier.address && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" strokeWidth={2} />
+                    {supplier.address}
+                  </span>
+                )}
+                <span>{all.length} פריטים</span>
+                <span>{categoryCount} קטגוריות</span>
+                {inCatalog > 0 && <span>{inCatalog} כבר בקטלוג שלי</span>}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {supplier.phone && (
+                <a href={`tel:${supplier.phone}`} className={contactClass}>
+                  <Phone className="h-4 w-4" strokeWidth={2} />
+                  <span className="nums" dir="ltr">
+                    {supplier.phone}
+                  </span>
+                </a>
               )}
-              <span>{items.length} פריטים</span>
-              <span>{categoryCount} קטגוריות</span>
-              {inCatalog > 0 && <span>{inCatalog} כבר בקטלוג שלי</span>}
-            </p>
+              {wa && (
+                <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className={contactClass}>
+                  <MessageCircle className="h-4 w-4" strokeWidth={2} />
+                  וואטסאפ
+                </a>
+              )}
+              {supplier.instagram && (
+                <a
+                  href={`https://instagram.com/${encodeURIComponent(supplier.instagram)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={contactClass}
+                >
+                  <AtSign className="h-4 w-4" strokeWidth={2} />
+                  <span dir="ltr">{supplier.instagram}</span>
+                </a>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {supplier.phone && (
-              <a href={`tel:${supplier.phone}`} className={contactClass}>
-                <Phone className="h-4 w-4" strokeWidth={2} />
-                <span className="nums" dir="ltr">
-                  {supplier.phone}
-                </span>
-              </a>
-            )}
-            {wa && (
-              <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className={contactClass}>
-                <MessageCircle className="h-4 w-4" strokeWidth={2} />
-                וואטסאפ
-              </a>
-            )}
-            {supplier.instagram && (
-              <a
-                href={`https://instagram.com/${encodeURIComponent(supplier.instagram)}`}
-                target="_blank"
-                rel="noreferrer"
-                className={contactClass}
-              >
-                <AtSign className="h-4 w-4" strokeWidth={2} />
-                <span dir="ltr">{supplier.instagram}</span>
-              </a>
-            )}
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
-      <ShopBar
-        items={items}
-        category={category}
-        onCategory={setCategory}
-        notMine={notMine}
-        onNotMine={setNotMine}
-        sort={sort}
-        onSort={setSort}
-      />
+      {(items !== undefined || !error) && (
+        <ShopBar
+          items={items}
+          category={category}
+          onCategory={setCategory}
+          notMine={notMine}
+          onNotMine={setNotMine}
+          sort={sort}
+          onSort={setSort}
+        />
+      )}
 
       {readFailed}
       {notice && (
@@ -217,7 +208,9 @@ export function SupplierShop({
         </p>
       )}
 
-      {visible.length === 0 ? (
+      {items === undefined ? (
+        !error && <ShopSkeletonRegion />
+      ) : visible.length === 0 ? (
         <NoResults
           title="לא נמצאו פריטים"
           body="נסו חיפוש אחר או הסירו סינון."

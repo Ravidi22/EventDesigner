@@ -295,7 +295,11 @@ export function HallsScreen() {
   // every edit below goes through `hist`, and for a viewer its three writers do nothing — so a
   // drag, a typed size or a pasted feature leaves the plan as it was, and nothing is ever saved.
   const [role, setRole] = useState<VenueRole>("manager");
-  const readOnly = !canEditPlan(role);
+  // The property whose plan read FAILED. Nothing drawn on it could ever be saved (writes wait for the
+  // plan), so nothing on it can be drawn: the card opens read-only under its warn note — never an
+  // editable plane whose save pill says "נשמר" while every stroke is thrown away.
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const readOnly = !canEditPlan(role) || (!!venueId && failedFor === venueId);
   const history = useHistory<PlanState>(
     () => ({ venueId: "", structure: emptyStructure(), zones: [] }),
     { keyboard: true },
@@ -350,9 +354,8 @@ export function HallsScreen() {
   // Which property's plan has been read. Before the open one's arrives nothing is written back.
   const [readyFor, setReadyFor] = useState<string | null>(null);
   const ready = readyFor === venueId;
-  // The venue list has been read (a business may have none), and the property whose plan read FAILED.
+  // The venue list has been read (a business may have none).
   const [listed, setListed] = useState(false);
-  const [failedFor, setFailedFor] = useState<string | null>(null);
   // The card's columns are drawn as bars (./halls-pending.tsx) until the FIRST answer — a plan, no
   // venue at all, or a read that failed — and never again: a venue switch keeps the live card while
   // the next plan is read (spec 2026-11-29 §3.4, DECIDE 4).
@@ -483,8 +486,8 @@ export function HallsScreen() {
       setMode(loaded.walls.length === 0 && canEditPlan(loadedRole) ? "walls" : "select");
       setReadyFor(venueId);
     }).catch(() => {
-      // Said, and the card opens on an empty plane that saves nothing (writes wait for `ready`) —
-      // never a skeleton that waits for an answer that has already come back wrong.
+      // Said, and the card opens READ-ONLY (`readOnly` above) — never a skeleton that waits for an
+      // answer that has already come back wrong.
       if (!live) return;
       setFailedFor(venueId);
       setPlanNote("לא ניתן לטעון את תוכנית המתחם — רעננו את הדף כדי לנסות שוב.");
