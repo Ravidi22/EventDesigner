@@ -232,6 +232,13 @@
       "when": 1796242759307,
       "tag": "0032_event_people",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796251486636,
+      "tag": "0033_event_setup_day",
+      "breakpoints": true
     }
   ]
 }

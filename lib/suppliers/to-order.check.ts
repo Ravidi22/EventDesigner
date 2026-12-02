@@ -51,6 +51,9 @@ assert(flora.lines.length === 1 && flora.lines[0].quantity === 50 && flora.lines
 assert(!flora.late && flora.due === "2026-12-17", "…and they are not late");
 assert(partial.waiting.length === 1 && partial.waiting[0].events.map((e) => e.eventId).join() === "a", "the sent order shows the event it holds");
 assert(partial.byEvent.find((e) => e.event.eventId === "a")!.steps.join() === "waiting,unsent,unsent", "כץ: the florist waiting");
+const katzSuppliers = partial.byEvent.find((e) => e.event.eventId === "a")!.suppliers;
+assert(katzSuppliers[0].name === "פרחים בשדה" && katzSuppliers[0].cost === 200, `the florist's share of כץ: ${JSON.stringify(katzSuppliers[0])}`);
+assert(katzSuppliers.find((x) => x.key === "cohen")!.cost === 800 && katzSuppliers.some((x) => x.key === "" && x.partial), "the chairs' 100 × ₪8, and the unsourced share has no cost");
 
 // Confirmed rentals over both events; a declined florist order brings its lines back with a flag.
 const answered = toOrder(

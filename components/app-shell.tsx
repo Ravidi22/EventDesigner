@@ -158,7 +158,8 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   // invitation lands there.
   const showHeaderActions =
     user.orgKind === "studio"
-      ? pathname.startsWith("/dashboard") || pathname.startsWith("/production")
+      ? // Not /production: its own bar carries "אירוע חדש" (the "Production" board, 2026-12-03).
+        pathname.startsWith("/dashboard")
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
   const nav = GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind));
 

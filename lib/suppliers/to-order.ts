@@ -61,6 +61,9 @@ export interface EventProgress {
   /** One per supplier the event needs something from (the unsourced lines count as one), sorted
    *  confirmed → waiting → unsent. */
   steps: Step[];
+  /** The same, named: each supplier with this event's share of its cost — the production panel's
+   *  list. `key` "" is the lines with no supplier. */
+  suppliers: { key: string; name: string; step: Step; cost: number; partial: boolean }[];
   /** An order this event needs is unsent and the event is within the lead time. */
   late: boolean;
 }
@@ -154,8 +157,12 @@ export function toOrder(
   const cards: SendCard[] = [];
   // supplier key → event → steps of its shares (for the side list, never filtered by the event).
   const need = new Map<string, Map<string, Step[]>>();
+  // supplier key → event → its share of the cost (and whether a share had none).
+  const spend = new Map<string, Map<string, { cost: number; partial: boolean }>>();
+  const nameOf = new Map<string, string>();
 
   for (const [key, g] of groups) {
+    nameOf.set(key, g.supplierName);
     const lines: CardLine[] = [];
     for (const l of g.lines) {
       const kept: Share[] = [];
@@ -165,6 +172,10 @@ export function toOrder(
         const perEvent = need.get(key) ?? new Map<string, Step[]>();
         perEvent.set(s.eventId, [...(perEvent.get(s.eventId) ?? []), step]);
         need.set(key, perEvent);
+        const costs = spend.get(key) ?? new Map<string, { cost: number; partial: boolean }>();
+        const was = costs.get(s.eventId) ?? { cost: 0, partial: false };
+        costs.set(s.eventId, { cost: round2(was.cost + (s.cost ?? 0)), partial: was.partial || s.cost === undefined });
+        spend.set(key, costs);
         if (step === "unsent" && (!options.eventId || s.eventId === options.eventId)) kept.push(s);
       }
       // A summed line with no parts (a report from before them) is judged against the whole window.
@@ -227,15 +238,18 @@ export function toOrder(
   // ── each event's progress ─────────────────────────────────────────────────────────────────────
   const RANK: Record<Step, number> = { confirmed: 0, waiting: 1, unsent: 2 };
   const byEvent = report.events.map((event) => {
-    const steps: Step[] = [];
-    for (const [, perEvent] of need) {
+    const suppliers: EventProgress["suppliers"] = [];
+    for (const [key, perEvent] of need) {
       const of = perEvent.get(event.eventId);
       if (!of) continue;
       // A supplier is confirmed for the event only when every share is; unsent while any share is.
-      steps.push(of.includes("unsent") ? "unsent" : of.includes("waiting") ? "waiting" : "confirmed");
+      const step: Step = of.includes("unsent") ? "unsent" : of.includes("waiting") ? "waiting" : "confirmed";
+      const c = spend.get(key)?.get(event.eventId) ?? { cost: 0, partial: false };
+      suppliers.push({ key, name: nameOf.get(key) ?? "", step, cost: c.cost, partial: c.partial });
     }
-    steps.sort((a, b) => RANK[a] - RANK[b]);
-    return { event, steps, late: steps.includes("unsent") && lateBy(event.date) };
+    suppliers.sort((a, b) => RANK[a.step] - RANK[b.step] || a.name.localeCompare(b.name, "he"));
+    const steps = suppliers.map((x) => x.step);
+    return { event, steps, suppliers, late: steps.includes("unsent") && lateBy(event.date) };
   });
 
   return { send, unsourced, waiting, confirmed, byEvent };

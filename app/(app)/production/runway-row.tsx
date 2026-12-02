@@ -50,6 +50,7 @@ export const RUNWAY_ROW_FRAME = "rounded-md border border-border bg-surface px-4
 export function RunwayRowCard({
   row,
   actions,
+  selected = false,
   onOpen,
   onAction,
   notes,
@@ -60,7 +61,9 @@ export function RunwayRowCard({
   /** Built by the screen, so every row's menu is assembled in one place and the confirmations they
    *  raise are owned by one dialog rather than one per card. */
   actions: MenuItem[];
-  /** The row's one primary click, on the client's name: the event's drawer. */
+  /** The row whose event the side panel shows (the "Production" board, 1a). */
+  selected?: boolean;
+  /** The row's one primary click, on the client's name: the event's panel. */
   onOpen: () => void;
   /** The alert's button — where `row.action` points. The screen decides how each target is reached. */
   onAction: (target: ActionTarget) => void;
@@ -82,13 +85,19 @@ export function RunwayRowCard({
   // Who is on the truck, and what the suppliers answered — the line is drawn only when it says
   // something: an event whose orders are all zero has an `orders` object but no line (it drew an
   // empty one, 2px of nothing, on every such row).
-  const facts = [e.crew?.length ? `צוות: ${e.crew.map((c) => c.name).join(", ")}` : null, ordersLine(e.orders)].filter(Boolean);
+  // The board's line: who is on the truck · how many suppliers said yes · how much is paid.
+  const answered = e.orders ? e.orders.confirmed + e.orders.open + e.orders.declined : 0;
+  const facts = [
+    e.crew?.length ? `צוות: ${e.crew.map((c) => c.name).join(", ")}` : null,
+    answered ? `${e.orders!.confirmed}/${answered} ספקים אישרו` : ordersLine(e.orders),
+    e.paid && e.paid.total > 0 ? (e.paid.paid > 0 ? `שולם ${Math.round((e.paid.paid / e.paid.total) * 100)}%` : "טרם שולם") : null,
+  ].filter(Boolean);
 
   return (
     <li className={`relative ${menuOpen ? "z-30" : ""} ${busy ? "opacity-60" : ""}`}>
       {/* No hover lift: only the name is a target, and a card that rises under the cursor promises
           a click the card itself does not answer. */}
-      <article className={RUNWAY_ROW_FRAME}>
+      <article className={`${RUNWAY_ROW_FRAME} ${selected ? "ring-2 ring-accent" : ""}`} aria-current={selected || undefined}>
         {/* The chips wrap to a line of their own under the name on a narrow screen (`order-last
             basis-full`) and sit in the row on a wide one; the "…" stays on the first line either
             way, so the row's end never moves. */}
