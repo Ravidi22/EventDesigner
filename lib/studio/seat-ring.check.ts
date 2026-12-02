@@ -25,4 +25,7 @@ const turned = ringInRoom(side, { x: 0, y: 0 }, 90);
 assert(near(turned.x, 0) && near(turned.y, side.cx) && near(turned.widthMm, side.depthMm) && near(turned.depthMm, side.widthMm), "turned a quarter, the ring's middle and box turn with it");
 const flipped = ringInRoom(side, { x: 0, y: 0 }, 0, true);
 assert(near(flipped.x, -side.cx), "mirrored, the seated end is on the other side");
+// A chair of its own size: a 52cm-deep chair takes more room behind its table than the standard one.
+const bigOne = seatRing({ widthMm: 2400, depthMm: 1200 }, [{ x: 0, y: 600 + 150, facingDeg: -90 }], { widthMm: 450, depthMm: 520 });
+assert(near(bigOne.depthMm, 1200 + 150 + 260), "a ring reads the chair's own depth");
 console.log("seat-ring self-check passed");

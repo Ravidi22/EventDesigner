@@ -1,6 +1,7 @@
 import type { Product } from "@/lib/catalog/types";
 import { AppearancePreview } from "./appearance-preview";
 import { CompositionDrawing } from "@/components/composition-drawing";
+import { FadeImg } from "@/components/fade-img";
 
 // The product photo is the card hero. Until the designer uploads one, the card shows the item AS THE
 // PLAN DRAWS IT — the table with its chairs, the stage in its decks' timber, the candelabrum with its
@@ -9,9 +10,23 @@ import { CompositionDrawing } from "@/components/composition-drawing";
 // and it is the picture the designer will meet on the sketch.
 export function ProductImage({ product, className = "" }: { product: Product; className?: string }) {
   if (product.imageUrl) {
-    // eslint-disable-next-line @next/next/no-img-element -- user-supplied URLs; next/image needs remote config we don't have yet
-    return <img src={product.imageUrl} alt={product.name} className={`h-full w-full object-cover ${className}`} />;
+    // Loads as its card nears the screen and fades in over the inset tile (spec 2026-11-29 §4.5). A
+    // photo that will not load (gone from the bucket, a stale URL) gives way to the drawing.
+    return (
+      <span className={`block h-full w-full bg-inset ${className}`}>
+        <FadeImg
+          src={product.imageUrl}
+          alt={product.name}
+          className="h-full w-full object-cover"
+          fallback={<DrawnProduct product={product} />}
+        />
+      </span>
+    );
   }
+  return <DrawnProduct product={product} className={className} />;
+}
+
+function DrawnProduct({ product, className = "" }: { product: Product; className?: string }) {
   return (
     <div
       className={`flex h-full w-full items-center justify-center bg-canvas p-[8%] ${className}`}

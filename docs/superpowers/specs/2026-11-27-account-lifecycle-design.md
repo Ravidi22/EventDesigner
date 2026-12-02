@@ -504,6 +504,20 @@ change email.
     may be placed in it and it leaves the directory. Another business's saved sketch or diary
     meeting there just loses the link.
 
+**PR B's own calls** (made while planning it, docs/superpowers/plans/2026-11-28-account-lifecycle-b.md):
+
+- **B1.** Change email asks for the current password (Better Auth's `/change-email` asks only for a
+  session, and a session cookie is a bearer token); a Google-only account is refused.
+- **B2.** Turning two-step on signs out every other device (the change-password rule).
+- **B3.** The old-address notice and the audit row are written from `afterEmailVerification`; the
+  old address is read off the link's own token, which Better Auth has just verified.
+- **B4.** The sign-in code step has ONE field: six digits is an app code, anything else a backup code.
+- **B5.** A change link opened on a signed-out device signs that device in without a code — Better
+  Auth does it, as the sign-up confirmation does; the link only reaches an address typed by someone
+  already signed in with password and code. Documented, not worked around.
+- **B6.** The owner's dashboard reminder is put away per device (`eve.nudge.twoStep`); the settings
+  line never is.
+
 ## 12. Left to the builder
 
 The exact registry entries and deletion order; where each set-null person is drawn and its

@@ -2,6 +2,7 @@
 
 import { ChevronsLeft, ChevronsRight, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useStoredOpen } from "@/components/end-panel";
+import { SkeletonText } from "@/components/skeleton";
 
 // THE START RAIL of /outputs (the "Outputs and 3D Drawers" board, 2026-11-11: "what on the start, how
 // on the end"): WHICH document, grouped by who receives it — ללקוח, לצוות ההקמה — each with a line
@@ -18,6 +19,8 @@ export interface RailDoc<Id extends string> {
   audience: "client" | "crew";
   meta: string;
   warn?: boolean;
+  /** The status line is still being worked out: drawn as a bar in its place (spec 2026-11-29 §6). */
+  pending?: boolean;
 }
 
 const KEY = "outputs-docs";
@@ -108,7 +111,7 @@ function Row<Id extends string>({ doc, active, onClick }: { doc: RailDoc<Id>; ac
         <span className={"block text-sm leading-5 " + (active ? "font-bold text-accent" : "font-semibold text-ink-soft")}>{doc.title}</span>
         <span className={"mt-px flex items-center gap-1 truncate text-xs leading-4 " + (doc.warn ? "font-semibold text-warn-ink" : "text-muted")}>
           {doc.warn && <TriangleAlert className="h-3 w-3 shrink-0" strokeWidth={2} />}
-          <span className="nums truncate">{doc.meta}</span>
+          <span className="nums truncate">{doc.pending ? <SkeletonText width="7rem" /> : doc.meta}</span>
         </span>
       </span>
     </button>
@@ -123,7 +126,7 @@ function IconRow<Id extends string>({ doc, active, onClick }: { doc: RailDoc<Id>
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-label={doc.title}
-      title={`${doc.title} · ${doc.meta}`}
+      title={doc.pending ? doc.title : `${doc.title} · ${doc.meta}`}
       className={"relative flex h-10 w-10 items-center justify-center rounded-md transition-colors " + (active ? "bg-accent-tint text-accent" : "text-muted hover:bg-accent-tint hover:text-accent-hover")}
     >
       <Icon className="h-[18px] w-[18px]" strokeWidth={1.4} />

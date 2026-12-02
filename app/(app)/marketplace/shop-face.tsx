@@ -1,6 +1,7 @@
 import type { Product } from "@/lib/catalog/types";
 import type { MarketSupplier } from "@/lib/marketplace/types";
 import { ProductImage } from "../catalog/product-image";
+import { FadeImg } from "@/components/fade-img";
 
 // The two pictures a supplier is known by on the marketplace, shared by the shop card and the
 // shop's own header: a cover made of what they sell (a supplier uploads no banner — their products
@@ -11,10 +12,13 @@ import { ProductImage } from "../catalog/product-image";
 export function ShopCover({ products, className = "" }: { products: Product[]; className?: string }) {
   const [first, ...rest] = products;
   if (!first) return <div className={`bg-inset ${className}`} aria-hidden="true" />;
+  // Rows of minmax(0, 1fr) and `overflow-hidden`, so the cover is the size its caller gives it (16:9
+  // on a card, h-36 in the shop's header) and the photos fill it, cropped. Without them each photo's
+  // own height grew the cover past its aspect ratio — every card a different, taller height.
   const layout =
-    products.length === 1 ? "grid-cols-1" : products.length === 2 ? "grid-cols-2" : "grid-cols-3 grid-rows-2";
+    products.length === 1 ? "grid-cols-1 grid-rows-1" : products.length === 2 ? "grid-cols-2 grid-rows-1" : "grid-cols-3 grid-rows-2";
   return (
-    <div className={`grid gap-0.5 bg-border ${layout} ${className}`} aria-hidden="true">
+    <div className={`grid gap-0.5 overflow-hidden bg-border ${layout} ${className}`} aria-hidden="true">
       <div className={`overflow-hidden ${products.length >= 3 ? "col-span-2 row-span-2" : ""}`}>
         <ProductImage product={first} />
       </div>
@@ -33,13 +37,19 @@ export function ShopAvatar({ supplier, className = "" }: { supplier: MarketSuppl
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-surface bg-accent-tint shadow-lifted ${className}`}
     >
       {supplier.logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- user-supplied URLs, as ProductImage
-        <img src={supplier.logoUrl} alt="" className="h-full w-full object-cover" />
+        <FadeImg src={supplier.logoUrl} alt="" className="h-full w-full object-cover" fallback={<ShopInitial supplier={supplier} />} />
       ) : (
-        <span className="font-display text-xl font-bold text-accent" aria-hidden="true">
-          {supplier.name.trim().charAt(0)}
-        </span>
+        <ShopInitial supplier={supplier} />
       )}
+    </span>
+  );
+}
+
+// A shop with no logo — or one whose logo will not load — wears the first letter of its name.
+function ShopInitial({ supplier }: { supplier: MarketSupplier }) {
+  return (
+    <span className="font-display text-xl font-bold text-accent" aria-hidden="true">
+      {supplier.name.trim().charAt(0)}
     </span>
   );
 }

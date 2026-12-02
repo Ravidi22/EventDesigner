@@ -6,8 +6,10 @@ import { fetchGoogleBusy, fetchGoogleStatus } from "@/lib/google/actions";
 import { defaultBusyWindow } from "@/lib/google/mapping";
 import { fetchBookings } from "@/lib/hosting/actions";
 import { fetchMenu } from "@/lib/menus/actions";
-import { DashboardScreen } from "./dashboard-screen";
-import { VenueDashboard } from "./venue-dashboard";
+import { DashboardScreen, type StudioDashboardData } from "./dashboard-screen";
+import { VenueDashboard, type VenueDashboardData } from "./venue-dashboard";
+import { TwoStepNudge } from "@/components/two-step-nudge";
+import { hasPasswordLogin } from "@/lib/auth/logins";
 
 export const metadata: Metadata = { title: "לוח בקרה · Eve" };
 
@@ -37,29 +39,34 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // already loaded" are the same range — see defaultBusyWindow.
   const today = new Date().toISOString().slice(0, 10);
   const busyWindow = defaultBusyWindow(today);
+  // An owner whose account is guarded by a password alone (EVE-49): one line above the screen. Not
+  // an owner who signs in only with Google — Google guards that account, and settings has no setup
+  // to offer it (PR #6 review).
+  const passwordOnly = session.kind === "studio" && session.role === "owner" && !session.twoFactor && (await hasPasswordLogin(session.userId));
+  const notice = passwordOnly ? <TwoStepNudge /> : undefined;
 
   // A venue's home is the same screen on its own rows (./venue-dashboard.tsx): its bookings, the
   // menu they are sold from, the diary's tastings and tours, and the owner's Google busy blocks.
+  //
+  // The reads go to the screen as ONE pending promise and are NOT waited for (spec 2026-11-29 §3.6):
+  // the tiles' frames and the real calendar are drawn at once, the rows when they land.
   if (session.organizationKind === "venue") {
-    const [bookings, menu, appointments, busy, google] = await Promise.all([
+    const data: Promise<VenueDashboardData> = Promise.all([
       fetchBookings(),
       fetchMenu(),
       fetchAppointments(),
       fetchGoogleBusy(busyWindow.from, busyWindow.to),
       fetchGoogleStatus(),
-    ]);
-    return (
-      <VenueDashboard
-        initialBookings={bookings}
-        initialAppointments={appointments}
-        initialBusy={busy}
-        busyWindow={busyWindow}
-        googleConnected={google.connection?.pullEnabled ?? false}
-        suggestGoogle={google.configured && !google.connection?.pullEnabled}
-        dishes={menu.dishes}
-        packages={menu.packages}
-      />
-    );
+    ]).then(([bookings, menu, appointments, busy, google]) => ({
+      bookings,
+      appointments,
+      busy,
+      dishes: menu.dishes,
+      packages: menu.packages,
+      googleConnected: google.connection?.pullEnabled ?? false,
+      suggestGoogle: google.configured && !google.connection?.pullEnabled,
+    }));
+    return <VenueDashboard data={data} busyWindow={busyWindow} notice={notice} />;
   }
 
   // Google joins the same Promise.all, and it is the one read here that can be SLOW — it talks to
@@ -68,22 +75,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // outage costs this page its overlay and its patience, never its render.
   // The venues' invitations are not read here any more: they are answered in the bell's sheet,
   // which reads them when it opens.
-  const [events, appointments, busy, google] = await Promise.all([
+  const data: Promise<StudioDashboardData> = Promise.all([
     fetchEvents(),
     fetchAppointments(),
     fetchGoogleBusy(busyWindow.from, busyWindow.to),
     fetchGoogleStatus(),
-  ]);
+  ]).then(([events, appointments, busy, google]) => ({
+    events,
+    appointments,
+    busy,
+    googleConnected: google.connection?.pullEnabled ?? false,
+    suggestGoogle: google.configured && !google.connection?.pullEnabled,
+  }));
 
-  return (
-    <DashboardScreen
-      initialEvents={events}
-      initialAppointments={appointments}
-      initialBusy={busy}
-      busyWindow={busyWindow}
-      googleConnected={google.connection?.pullEnabled ?? false}
-      suggestGoogle={google.configured && !google.connection?.pullEnabled}
-      initialEventId={eventId}
-    />
-  );
+  return <DashboardScreen data={data} busyWindow={busyWindow} initialEventId={eventId} notice={notice} />;
 }

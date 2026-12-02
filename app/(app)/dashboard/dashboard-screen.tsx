@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { EventSummary } from "@/lib/events/types";
 import { markEventLost } from "@/lib/events/actions";
@@ -21,6 +21,9 @@ import { AppointmentDialog } from "./appointment-dialog";
 import { EventDeleteDialog } from "./event-delete-dialog";
 import { quickAddItems } from "./quick-add";
 import { toISODate } from "./dashboard-view-utils";
+import { useResolved } from "@/components/use-resolved";
+import { DashboardPendingRegion } from "./dashboard-pending";
+import { followLink, type LinkState } from "@/lib/events/event-link";
 
 // F-1.1: the Dashboard's old event-card grid (filters, search, sort) moved off this screen — first
 // to the Gantt tab, and now to the production runway (/production), which plans backward from each
@@ -37,7 +40,52 @@ import { toISODate } from "./dashboard-view-utils";
 // clicking an event opens its drawer or jumps into the meeting flow. Booking a meeting happens
 // here, on the day it belongs to, because that is where a designer is standing when a client asks
 // "can you do the 12th?".
+/** What page.tsx reads, together, for a studio's dashboard. */
+export interface StudioDashboardData {
+  events: EventSummary[];
+  appointments: Appointment[];
+  busy: BusyBlock[];
+  googleConnected: boolean;
+  suggestGoogle: boolean;
+}
+
+// The page hands its reads over as ONE pending promise (spec 2026-11-29 §3.6): until it lands the
+// dashboard is its tiles' frames over the real calendar (./dashboard-pending.tsx).
 export function DashboardScreen({
+  data,
+  busyWindow,
+  initialEventId,
+  notice,
+}: {
+  data: StudioDashboardData | Promise<StudioDashboardData>;
+  busyWindow: { from: string; to: string };
+  initialEventId?: string;
+  notice?: ReactNode;
+}) {
+  const { value, error, retry } = useResolved(data);
+  // The frame and the line above the screen are drawn HERE, for both states: only the region under
+  // them switches when the rows land, so nothing above it is mounted twice.
+  return (
+    <div className={PAGE_GUTTER} aria-busy={!value && !error}>
+      {notice}
+      {value ? (
+        <DashboardBody
+          initialEvents={value.events}
+          initialAppointments={value.appointments}
+          initialBusy={value.busy}
+          busyWindow={busyWindow}
+          googleConnected={value.googleConnected}
+          suggestGoogle={value.suggestGoogle}
+          initialEventId={initialEventId}
+        />
+      ) : (
+        <DashboardPendingRegion onRetry={error ? retry : undefined} />
+      )}
+    </div>
+  );
+}
+
+function DashboardBody({
   initialEvents,
   initialAppointments,
   initialBusy,
@@ -77,12 +125,14 @@ export function DashboardScreen({
   const setSelectedEvent = (e: EventSummary | null) => setSelectedId(e?.id ?? null);
   // A second link while the screen is mounted is a new PROP, not a remount (the sheet lives in the
   // shell): adjusted during render when it changes, React's pattern for state that follows a prop.
-  const [linkedId, setLinkedId] = useState(initialEventId);
-  if (initialEventId !== linkedId) {
-    setLinkedId(initialEventId);
-    // Against the FRESH server list: `events` is reseeded from it in this same pass, so an event
-    // created since this tab loaded is not in it yet — and the drawer would never open.
-    if (initialEventId && initialEvents.some((e) => e.id === initialEventId)) setSelectedId(initialEventId);
+  // Against the SERVER's list, and the next one too: the link arrives at once while the fresh list
+  // still rides in the page's read, and an event created since this tab loaded is in that one only
+  // (lib/events/event-link.ts).
+  const [link, setLink] = useState<LinkState>({ linked: initialEventId, waiting: null });
+  const step = followLink(link, initialEventId, initialEvents);
+  if (step) {
+    setLink(step.state);
+    if (step.open) setSelectedId(step.open);
   }
   // Closing a drawer a link opened takes `?event=` off the address. Otherwise the prop never changes
   // again, and the same link pressed a second time would open nothing; a reload would also reopen it.
@@ -195,7 +245,7 @@ export function DashboardScreen({
   };
 
   return (
-    <div className={PAGE_GUTTER}>
+    <>
       {/* The delete is fire-and-forget (see confirmDelete), so a failure has nowhere else to land.
           A line at the top of the screen, the same shape the catalog's notice takes — not a dialog:
           the event is still on the calendar below, which is already the correction. */}
@@ -291,6 +341,6 @@ export function DashboardScreen({
         onDelete={remove}
         onClose={() => setBooking(null)}
       />
-    </div>
+    </>
   );
 }

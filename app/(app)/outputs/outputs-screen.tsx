@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   BookOpen,
   CalendarDays,
-  ClipboardList,
   File as FileIcon,
   Flower2,
   Layers,
@@ -16,10 +15,8 @@ import {
   PackagePlus,
   PencilLine,
   Printer,
-  ReceiptText,
   RotateCw,
   Share2,
-  Truck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -49,7 +46,7 @@ import { fetchIssuedQuote } from "@/lib/quotes/actions";
 import type { LoadInFacts } from "@/lib/production/actions";
 import { zonesLabelOf } from "@/lib/events/types";
 import { Button } from "@/components/button";
-import { Skeleton } from "@/components/skeleton";
+import { SheetLoading } from "@/components/sheet-loading";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { EndPanel, PanelGroups, PanelGroupsHeader, panelGroup as G } from "@/components/end-panel";
@@ -68,6 +65,7 @@ import { WorkspaceFailed } from "@/components/workspace-failed";
 import { Quote, statusOf } from "./quote";
 import { buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
 import { DocRail, type RailDoc } from "./doc-rail";
+import { HEADS, idleFoot, MARGIN_MM, TRIM, VIEWS, type Paper } from "./outputs-pending";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
 
@@ -77,12 +75,6 @@ export type { View } from "./views";
  *  this screen opens on — this is the stage that CLOSES a meeting, and the crew sheets are prepared
  *  afterwards, with nobody else in the room. The load-in sheet is last: it is the page on top of
  *  the folder, made once the rest of it exists. */
-const VIEWS: { id: View; icon: LucideIcon }[] = [
-  { id: "quote", icon: ReceiptText },
-  { id: "map", icon: MapIcon },
-  { id: "packing", icon: ClipboardList },
-  { id: "loadin", icon: Truck },
-];
 /** Which kind of sheet each view produces, for the export log (F-6.4). The load-in sheet records
  *  nothing: it is a cover over the other three, and no checkpoint reads it. */
 const EXPORT_OF: Partial<Record<View, ExportType>> = {
@@ -91,18 +83,10 @@ const EXPORT_OF: Partial<Record<View, ExportType>> = {
   quote: "quote",
 };
 
-type Paper = "A4" | "A3";
 /** "auto" lets each drawing sheet take the orientation that prints ITS zone larger — a deep room
  *  portrait, a long one landscape, in one booklet (CSS named pages). Text pages stay portrait. */
 type Orient = "auto" | "portrait" | "landscape";
 
-/** Trim sizes in millimetres. The preview is drawn at these exact dimensions — mm is a real CSS
- *  unit on screen — so what a designer reads here breaks its lines where the PDF will break them.
- *  A preview at "roughly a page's width" is the one thing worse than no preview. */
-const TRIM: Record<Paper, [number, number]> = { A4: [210, 297], A3: [297, 420] };
-/** Matches `@page { margin: 16mm }` in globals.css, so the white border around the sheet on screen
- *  is the same white border the printer leaves. Keep the two in step. */
-const MARGIN_MM = 16;
 
 /** `frame`: which screen this is a page of. The same component closes the meeting (app/meeting) and
  *  is /outputs on its own; the one thing that differs is where "nothing to print yet" sends the
@@ -410,12 +394,13 @@ export function OutputsScreen({
     title: TITLES[id],
     audience: id === "quote" ? "client" : "crew",
     meta:
-      loading ? "…"
+      loading ? ""
       : id === "quote" ? (quoteMeta?.meta ?? "טיוטה")
       : id === "map" ? `חוברת · ${setPages.length} ${setPages.length === 1 ? "עמוד" : "עמודים"}`
       : id === "packing" ? `${packItems} פריטים · ${packGroups.length} קטגוריות`
       : "עמוד אחד לראש הצוות",
     warn: !loading && id === "quote" && !!quoteMeta?.warn,
+    pending: loading,
   }));
 
   // ── THE CLIENT VIEW: both drawers put away, the pages alone (and the quote without its tools).
@@ -763,13 +748,6 @@ export function OutputsScreen({
       );
     });
 
-  const HEADS: Record<View, { title: string; sub: string }> = {
-    quote: { title: "הצעת מחיר", sub: "ללקוח · נבנית מהעיצוב" },
-    map: { title: "מפת הצבה", sub: "חוברת הפקה לצוות" },
-    packing: { title: "רשימת ציוד", sub: "לצוות · כמויות בלבד, בלי מחירים" },
-    loadin: { title: "דף הקמה", sub: "לצוות · מסכם את כל השאר" },
-  };
-
   // THE SHELL (the "Outputs and 3D Drawers" board, turn 2): WHICH document on the start rail, the
   // pages on the light table between, HOW it prints in the end panel — its groups, and the one
   // outward action pinned at the panel's foot. The same EndPanel and FoldRow groups as the studio,
@@ -794,7 +772,7 @@ export function OutputsScreen({
               <WorkspaceFailed onRetry={retryWorkspace} body="לא ניתן לטעון את האירוע, ולכן אי אפשר להציג את הפלטים." />
             </div>
           ) : loading ? (
-            <SheetLoading widthMm={view === "quote" ? TRIM.A4[0] : w} heightMm={view === "quote" ? TRIM.A4[1] : h} />
+            <SheetLoading widthMm={view === "quote" ? TRIM.A4[0] : w} heightMm={view === "quote" ? TRIM.A4[1] : h} marginMm={MARGIN_MM} />
           ) : failed ? (
             // A catalog that failed to load would print every sheet empty — say so instead.
             <div role="alert" className="no-print flex flex-col items-center gap-3 bg-canvas px-10 py-20 text-center shadow-lifted" style={{ width: `${TRIM.A4[0]}mm` }}>
@@ -813,7 +791,7 @@ export function OutputsScreen({
           screen="outputs"
           collapsible
           forcedClosed={client ? leaveClient : undefined}
-          foot={parts ? <PanelFoot {...parts.foot} /> : <PanelFoot info={loading ? "טוען…" : "אין מה להפיק"} action={{ label: view === "quote" ? "שיתוף PDF" : "הדפסה / PDF", icon: view === "quote" ? Share2 : Printer, disabled: true }} />}
+          foot={parts ? <PanelFoot {...parts.foot} /> : idleFoot(view, loading ? "טוען…" : "אין מה להפיק")}
           collapsedFoot={parts?.foot.action ? <CollapsedAction action={parts.foot.action} /> : undefined}
         >
           {parts ? (
@@ -853,22 +831,3 @@ export function OutputsScreen({
   return shell(crewParts());
 }
 
-/** The sheet before its data lands: the page at its own trim size with a few bars on it, pulsing —
- *  "it is arriving" and nothing that reads as content (components/skeleton.tsx's rule). */
-function SheetLoading({ widthMm, heightMm }: { widthMm: number; heightMm: number }) {
-  return (
-    <div
-      role="status"
-      aria-label="טוען את האירוע"
-      className="no-print flex flex-col gap-3 bg-canvas shadow-lifted"
-      style={{ width: `${widthMm}mm`, height: `${heightMm}mm`, padding: `${MARGIN_MM}mm` }}
-    >
-      <Skeleton className="h-6 w-1/3" />
-      <Skeleton className="h-3.5 w-1/2" />
-      <Skeleton className="mt-6 h-48 w-full rounded-md" />
-      <Skeleton className="mt-2 h-3.5 w-full" />
-      <Skeleton className="h-3.5 w-5/6" />
-      <Skeleton className="h-3.5 w-2/3" />
-    </div>
-  );
-}

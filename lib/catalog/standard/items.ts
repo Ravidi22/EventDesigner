@@ -95,9 +95,11 @@ const HALF_ROUND: MapAppearance = { shape: "half-circle", content: "none" };
 
 export const STANDARD_TABLES: StandardItem[] = [
   table("table-round-180", "עגול 180", { diameterMm: 1800 }, 12),
-  table("table-square-160", "מרובע 160×160", { widthMm: 1600, depthMm: 1600 }, 8),
+  table("table-square-160", "מרובע 160×160", { widthMm: 1600, depthMm: 1600 }, 12),
   table("table-rect-180x120", "מלבן 180×120", { widthMm: 1800, depthMm: 1200 }, 8),
-  table("table-rect-240x120", "מלבן 240×120", { widthMm: 2400, depthMm: 1200 }, 10),
+  table("table-rect-240x120", "מלבן 240×120", { widthMm: 2400, depthMm: 1200 }, 12),
+  // 2026-11-30 evaluation: the long banquet table — nine down each long side, two at each end.
+  table("table-rect-480x120", "מלבן 480×120", { widthMm: 4800, depthMm: 1200 }, 22),
   table("table-square-120", "מרובע 120×120", { widthMm: 1200, depthMm: 1200 }, 6),
   table("table-half-round-120", "חצי עיגול 120×60", { widthMm: 1200, depthMm: 600 }, 4, HALF_ROUND),
   table("table-round-244", "עגול 244", { diameterMm: 2440 }, 16),

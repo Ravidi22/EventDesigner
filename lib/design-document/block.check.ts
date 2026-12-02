@@ -1,7 +1,7 @@
 // npm run check:block — the self-check of ./block.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "./types";
 import { footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
-import { CHAIR_D_MM, CHAIR_OFFSET_MM, type Seat } from "../studio/seating";
+import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
 import { blockFrame, blockLabelPoint, blockOutline, blockSeats, blockSpine, RAD, type BlockFrame } from "./block";
 
 // ponytail: self-check. Run: npm run check:block
@@ -28,6 +28,12 @@ assert(seats.length === 20, "the block seats what its members seat");
 assert(seats.every((s) => Math.abs(s.x) > 2400 - 1 || Math.abs(s.y) > 600 - 1), "…and no chair sits in the seam between them");
 assert(seats.filter((s) => s.y < -600).length === seats.filter((s) => s.y > 600).length, "…the long sides seated alike");
 assert(seats.some((s) => s.x < -2400) && seats.some((s) => s.x > 2400), "…and the two outer ends seated too");
+// A block seated in a chair of its own size: exactly the ring seatsAround lays for that chair.
+const bigChair = { widthMm: 450, depthMm: 520 };
+const bigBlock = blockSeats(pair, 20, bigChair);
+const bigDirect = seatsAround(pair.footprint, 20, undefined, pair.blocked, bigChair);
+assert(bigBlock.length === 20 && bigBlock.every((s, i) => s.x === bigDirect[i].x && s.y === bigDirect[i].y), "a block's ring is laid for the chair it is handed");
+assert(bigBlock.some((s) => near(Math.abs(s.y), 600 + 260 - 110, 2)), "…standing out by that chair's depth");
 
 // The same block turned 30°: the chairs turn with it.
 const turned = blockFrame([

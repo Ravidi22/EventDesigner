@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useResolved } from "@/components/use-resolved";
+import { DashboardPendingRegion, VENUE_EVENTS_LABEL } from "./dashboard-pending";
+import { useMemo, useState, type ReactNode } from "react";
 import { fetchBookings, type Booking } from "@/lib/hosting/actions";
 import { BOOKING_STATUS_LABEL, BOOKING_STATUS_TONE, bookingStatus, type BookingStatus } from "@/lib/hosting/types";
 import type { Dish, MenuPackage } from "@/lib/menus/types";
@@ -30,7 +32,51 @@ import { quickAddItems } from "./quick-add";
  * meeting. A booking opens the hall's drawer; a sitting (a tasting, a tour, a first meeting) the
  * diary's own dialog, exactly as a designer's does.
  */
+/** What page.tsx reads, together, for a hall's dashboard. */
+export interface VenueDashboardData {
+  bookings: Booking[];
+  appointments: Appointment[];
+  busy: BusyBlock[];
+  dishes: Dish[];
+  packages: MenuPackage[];
+  googleConnected: boolean;
+  suggestGoogle: boolean;
+}
+
+// The same pending view as a studio's (./dashboard-pending.tsx) until the page's reads land.
 export function VenueDashboard({
+  data,
+  busyWindow,
+  notice,
+}: {
+  data: VenueDashboardData | Promise<VenueDashboardData>;
+  busyWindow: { from: string; to: string };
+  notice?: ReactNode;
+}) {
+  const { value, error, retry } = useResolved(data);
+  // The frame and the line above the screen are drawn here for both states; only the region switches.
+  return (
+    <div className={PAGE_GUTTER} aria-busy={!value && !error}>
+      {notice}
+      {value ? (
+        <VenueDashboardBody
+          initialBookings={value.bookings}
+          initialAppointments={value.appointments}
+          initialBusy={value.busy}
+          busyWindow={busyWindow}
+          googleConnected={value.googleConnected}
+          suggestGoogle={value.suggestGoogle}
+          dishes={value.dishes}
+          packages={value.packages}
+        />
+      ) : (
+        <DashboardPendingRegion onRetry={error ? retry : undefined} />
+      )}
+    </div>
+  );
+}
+
+function VenueDashboardBody({
   initialBookings,
   initialAppointments,
   initialBusy,
@@ -109,7 +155,7 @@ export function VenueDashboard({
   const editSitting = (a: Appointment) => setSitting({ editing: a, date: a.date });
 
   return (
-    <div className={PAGE_GUTTER}>
+    <>
       {deleteError && (
         <p role="status" className="mb-6 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm font-medium text-alert-ink">
           {deleteError}
@@ -133,7 +179,7 @@ export function VenueDashboard({
       <CalendarCard
         suggestGoogle={suggestGoogle}
         googleConnected={googleConnected}
-        eventsLabel="ערבים"
+        eventsLabel={VENUE_EVENTS_LABEL}
         jump={jump}
         events={events}
         appointments={visibleAppointments}
@@ -214,6 +260,6 @@ export function VenueDashboard({
         onDelete={remove}
         onClose={() => setSitting(null)}
       />
-    </div>
+    </>
   );
 }

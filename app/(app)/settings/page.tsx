@@ -5,7 +5,10 @@ import { fetchGoogleStatus } from "@/lib/google/actions";
 import { fetchCounters } from "@/lib/billing/actions";
 import { emailEnabled } from "@/lib/email/config";
 import { hasPasswordLogin } from "@/lib/auth/logins";
-import { SettingsScreen } from "./settings-screen";
+import { twoStepFacts } from "@/lib/auth/two-factor-actions";
+import { checkRedirectUri, googleConfig } from "@/lib/google/config";
+import { redirectUriBlocks } from "@/lib/google/types";
+import { SettingsScreen, type SettingsData } from "./settings-screen";
 
 // Business details (F-8.1), the studio's people (F-8.2) and venue sharing (F-8.3).
 //
@@ -23,7 +26,9 @@ import { SettingsScreen } from "./settings-screen";
 export default async function SettingsPage() {
   // The layout's guard races this file rather than gating it — see lib/auth/guard.ts.
   const session = await requireStudio();
-  const [settings, me, members, google, offsets, stageRules, counters, needsPassword] = await Promise.all([
+  // NOT waited for (spec 2026-11-29 §3.6): one pending promise, streamed in the same response — the
+  // nav is drawn at once, the panel when the reads land.
+  const data: Promise<SettingsData> = Promise.all([
     fetchSettings(),
     fetchCurrentMember(),
     fetchMembers(),
@@ -41,18 +46,23 @@ export default async function SettingsPage() {
     fetchCounters(),
     // Whether the delete question asks for a password (a Google-only account has none).
     hasPasswordLogin(session.userId),
-  ]);
+    // Two-step sign-in's facts while it is on (EVE-49): since when, and backup codes left.
+    twoStepFacts(),
+  ]).then(([settings, me, members, google, offsets, stageRules, counters, needsPassword, twoStep]) => ({
+    settings,
+    me,
+    members,
+    google,
+    offsets,
+    stageRules,
+    counters,
+    needsPassword,
+    twoStep,
+  }));
+  // The same test the sign-in page makes before it offers Google.
+  const googleAuth = googleConfig();
+  const googleSignIn = googleAuth !== null && !redirectUriBlocks(checkRedirectUri(googleAuth));
   return (
-    <SettingsScreen
-      initialSettings={settings}
-      initialMe={me}
-      initialMembers={members}
-      initialGoogle={google}
-      initialOffsets={offsets}
-      initialStageRules={stageRules}
-      initialCounters={counters}
-      emailEnabled={emailEnabled()}
-      needsPassword={needsPassword}
-    />
+    <SettingsScreen data={data} emailEnabled={emailEnabled()} twoFactor={session.twoFactor} googleSignIn={googleSignIn} />
   );
 }

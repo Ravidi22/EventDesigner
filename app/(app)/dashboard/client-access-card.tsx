@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Mail, MessageCircle, Share2, UserMinus } from "lucide-react";
 import type { EventSummary } from "@/lib/events/types";
+import { peopleOf, primaryPhone } from "@/lib/events/people";
 import {
   canEmailClients,
   emailClientInvite,
@@ -45,7 +46,8 @@ function waNumber(phone: string): string | null {
 export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: boolean }) {
   const [clients, setClients] = useState<EventClientRow[] | null>(null);
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState(event.contactName || event.clientName);
+  // The first client invited by name; the link goes to the event's first phone (lib/events/people.ts).
+  const [name, setName] = useState(peopleOf(event).clients[0]?.name || event.clientName);
   const [email, setEmail] = useState("");
   const [editor, setEditor] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: 
   return (
     <DrawerSection title="שיתוף הסקיצה עם הלקוח" bare={bare}>
         {invite && (
-          <InviteLink key={invite.url} invite={invite} eventId={event.id} phone={event.phone} emailEnabled={emailEnabled} onDone={() => setInvite(null)} />
+          <InviteLink key={invite.url} invite={invite} eventId={event.id} phone={primaryPhone(event)} emailEnabled={emailEnabled} onDone={() => setInvite(null)} />
         )}
 
         {clients === null ? (

@@ -66,6 +66,21 @@ export const CHAIR_BACK_MM = 95;
  *  edge is under the table. */
 export const CHAIR_OFFSET_MM = CHAIR_D_MM / 2 - CHAIR_TUCK_MM;
 
+/** A chair's size on the plan: `widthMm` along the table edge, `depthMm` out from it (front to back
+ *  of the seat). A table's own chair is read from its catalog row (lib/catalog/chairs.ts
+ *  chairLookOf); a row with no size, and every ring laid without one, is STANDARD_CHAIR. */
+export interface ChairSize {
+  widthMm: number;
+  depthMm: number;
+}
+export const STANDARD_CHAIR: ChairSize = { widthMm: CHAIR_W_MM, depthMm: CHAIR_D_MM };
+
+/** Table edge → chair centre for a chair of this size: half its depth out, less the tuck. The
+ *  standard chair's is CHAIR_OFFSET_MM. */
+export function seatOffsetFor(chair: ChairSize = STANDARD_CHAIR): number {
+  return chair.depthMm / 2 - CHAIR_TUCK_MM;
+}
+
 const CURVE_STEPS = 16; // per bowed edge of an outline
 const CIRCLE_STEPS = 96; // fine enough that a sampled circle is a circle at any zoom a hall is seen at
 /** Within this of a vertex a seat is ON it (pointOnSide) — far above float noise, far below a mm. */
@@ -287,7 +302,7 @@ const SEAM_STEP_MM = 100;
  *  stretch is covered, and the uncovered stretches between are the sides chairs are shared over. A
  *  stretch too short for one chair is covered too. A loop's two ends are one stretch when both are
  *  open, so the ring stays even across where the loop happened to start. */
-function splitAtSeams(f: Footprint, offsetMm: number): Stretch[] {
+function splitAtSeams(f: Footprint, offsetMm: number, chair: ChairSize = STANDARD_CHAIR): Stretch[] {
   const { sides, part, polygons, bare } = compositeSides(f);
   if (polygons.length < 2) return sides.map((s, i) => ({ ...s, of: i }));
   const out: Stretch[] = [];
@@ -302,7 +317,7 @@ function splitAtSeams(f: Footprint, offsetMm: number): Stretch[] {
       const { on, nx, ny } = pointOnSide(side, ((k + 0.5) * side.len) / n);
       const at = (d: number) => ({ x: on.x + nx * d, y: on.y + ny * d });
       const seat = at(offsetMm);
-      const back = at(offsetMm + CHAIR_D_MM / 2);
+      const back = at(offsetMm + chair.depthMm / 2);
       return others.some((poly) => inside(seat, poly) || inside(back, poly));
     });
     if (buried.every((b) => b === buried[0])) {
@@ -328,7 +343,7 @@ function splitAtSeams(f: Footprint, offsetMm: number): Stretch[] {
     }
     for (const piece of pieces) {
       const s = measureSide(piece.pts, side.orient, piece.buried);
-      out.push({ ...s, covered: s.covered || s.len < CHAIR_W_MM, of: i });
+      out.push({ ...s, covered: s.covered || s.len < chair.widthMm, of: i });
     }
   });
   return out;
@@ -375,7 +390,9 @@ function apportion(lengths: number[], count: number): number[] {
  *  ring it is shorter than a single chair. Shared out by edge length alone, that inner curve was
  *  handed three chairs to stack on one spot. */
 export const SEAT_PITCH_MM = CHAIR_W_MM + 40;
-function capacityOf(side: SeatSide, offsetMm: number): number {
+/** The pitch for a chair of its own width — the standard chair's is SEAT_PITCH_MM. */
+const pitchOf = (chair: ChairSize) => chair.widthMm + (SEAT_PITCH_MM - CHAIR_W_MM);
+function capacityOf(side: SeatSide, offsetMm: number, chair: ChairSize = STANDARD_CHAIR): number {
   const STEPS = 32;
   let run = 0;
   let prev: Point | null = null;
@@ -387,7 +404,7 @@ function capacityOf(side: SeatSide, offsetMm: number): number {
   }
   // A closed loop (a round table) is `run` of chairs end to end; an open side also gets one at each
   // end's half-pitch, which is the same count.
-  return Math.floor(run / SEAT_PITCH_MM + 1e-9);
+  return Math.floor(run / pitchOf(chair) + 1e-9);
 }
 
 /** Proportional shares, then any side over its capacity hands the excess to sides with room — by
@@ -465,13 +482,18 @@ function apportionRect(widthMm: number, depthMm: number, count: number, open: bo
 export function seatsAround(
   footprint: Footprint,
   count: number,
-  offsetMm = CHAIR_OFFSET_MM,
+  offsetMm?: number,
   blocked: readonly number[] = [],
+  /** The chair the ring is laid in (lib/catalog/chairs.ts chairLookOf) — its depth sets how far out
+   *  it stands (unless `offsetMm` says), its width how many a side holds. Absent = the standard
+   *  chair, exactly as every ring was laid before a table's chair had a size. */
+  chair: ChairSize = STANDARD_CHAIR,
 ): Seat[] {
   if (count <= 0) return [];
+  offsetMm ??= seatOffsetFor(chair);
   // A composite's sides are cut where another of its shapes stands against them; everything else
   // is seated on its sides whole (the stretches are then the sides, one each).
-  const sides: Stretch[] = footprint.kind === "multi" ? splitAtSeams(footprint, offsetMm) : seatSides(footprint).map((s, i) => ({ ...s, of: i }));
+  const sides: Stretch[] = footprint.kind === "multi" ? splitAtSeams(footprint, offsetMm, chair) : seatSides(footprint).map((s, i) => ({ ...s, of: i }));
   const open = sides.map((s) => s.len > 0 && !s.covered && !blocked.includes(s.of));
   if (!open.some(Boolean)) return [];
 
@@ -481,7 +503,7 @@ export function seatsAround(
       ? apportionRect(footprint.widthMm, footprint.depthMm, count, open)
       : apportionCapped(
           sides.map((s, i) => (open[i] ? s.len : 0)),
-          sides.map((s, i) => (open[i] ? capacityOf(s, offsetMm) : 0)),
+          sides.map((s, i) => (open[i] ? capacityOf(s, offsetMm, chair) : 0)),
           count,
         );
   const seats: Seat[] = [];

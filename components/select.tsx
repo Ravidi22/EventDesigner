@@ -19,6 +19,7 @@ export function Select({
   id,
   "aria-label": ariaLabel,
   className = "",
+  disabled = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -26,6 +27,8 @@ export function Select({
   id?: string;
   "aria-label"?: string;
   className?: string;
+  /** Drawn, not usable — a filter whose options are still being read (spec 2026-11-29 §6). */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -94,9 +97,10 @@ export function Select({
         aria-label={ariaLabel}
         aria-controls={listboxId}
         aria-activedescendant={open ? `${listboxId}-${activeIndex}` : undefined}
+        disabled={disabled}
         onClick={() => (open ? setOpen(false) : openAt(Math.max(0, options.findIndex((o) => o.value === value))))}
         onKeyDown={onKeyDown}
-        className={`${controlClassName} flex w-full items-center gap-2 ps-3 pe-2.5 text-start`}
+        className={`${controlClassName} flex w-full items-center gap-2 ps-3 pe-2.5 text-start disabled:cursor-default disabled:opacity-60`}
       >
         <span className={`flex-1 truncate ${selected ? "text-ink" : "text-muted"}`}>{selected?.label ?? ""}</span>
         <ChevronDown

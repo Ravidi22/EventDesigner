@@ -26,6 +26,7 @@ import { billingDocuments, documentCounters, events, issuedQuotes, studioSetting
 import { assertEventOwned } from "@/lib/events/ownership";
 import { fetchEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
+import { numberOntoPerson, peopleOf as eventPeopleOf, primaryPhone, type EventPerson } from "@/lib/events/people";
 import { toDocument } from "./db-mapping";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import {
@@ -34,9 +35,11 @@ import {
   cancelRefusal,
   computeTotals,
   creditable,
+  customerFrom,
   eventLedger,
   frozenText,
   kindsFor,
+  ledgerMonth,
   missingFields,
   money,
   paymentRefusal,
@@ -406,7 +409,7 @@ export interface Ledger {
 export async function fetchLedger(month?: string): Promise<Ledger> {
   const actor = await currentActor();
   if (actor.role === "crew") throw new Error("not allowed");
-  const m = typeof month === "string" && /^\d{4}-\d{2}$/.test(month) ? month : today().slice(0, 7);
+  const m = ledgerMonth(month, today());
   const from = `${m}-01`;
   const [y, mo] = m.split("-").map(Number);
   const to = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
@@ -477,6 +480,10 @@ export async function setCounterStart(series: DocumentKind, next: number): Promi
 
 export interface OrderInput {
   customer: DocumentCustomer;
+  /** The client (lib/events/people.ts EventPerson.id) the order is issued to — its ת.ז is written back
+   *  onto that person, so the details form shows it next time (asked once). Absent = "אחר", a name
+   *  typed for the document alone (a company). */
+  personId?: string;
   /** GROSS amounts — what the client pays, as the quote's total is — whatever the catalog's basis. */
   lines: DocumentLine[];
   schedule: ScheduleItem[];
@@ -534,8 +541,10 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
   if (Math.abs(gap) > 0.005) return { error: `לוח התשלומים לא מסתכם לסכום ההזמנה (הפרש ${gap.toLocaleString("he-IL")} ₪)` };
 
   const previous = (await documentsOf(organizationId, eventId)).filter((d) => d.kind === "order" && d.status !== "cancelled" && d.status !== "superseded");
+  const personId = typeof input.personId === "string" ? input.personId.slice(0, 64) : undefined;
   const doc = await db().transaction(async (tx) => {
     const created = await insertDocument(tx, organizationId, actor.userId, { ...draft, followsId: previous[0]?.id });
+    const people = personId && customer.number ? await peopleWithNumber(tx, organizationId, eventId, personId, customer.number) : null;
     for (const p of previous) {
       await tx
         .update(billingDocuments)
@@ -550,6 +559,7 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
         billingName: customer.name,
         billingAddress: customer.address,
         billingNumber: customer.number ?? null,
+        ...(people ?? {}),
       })
       .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)));
     return created;
@@ -558,7 +568,39 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
   return doc;
 }
 
+/** The event's clients with `number` written onto `personId` — the list to store, or null to write
+ *  nothing (lib/events/people.ts numberOntoPerson): only an event ALREADY saved as lists. One never
+ *  saved as lists — every venue booking — keeps its single columns; the order's number is on its
+ *  billing columns either way. */
+async function peopleWithNumber(tx: Tx, organizationId: string, eventId: string, personId: string, number: string): Promise<{ clients: EventPerson[] } | null> {
+  const [row] = await tx
+    .select({ clients: events.clients })
+    .from(events)
+    .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
+    .limit(1);
+  const clients = numberOntoPerson(row?.clients, personId, number);
+  return clients ? { clients } : null;
+}
+
+/** Whom a document after the order is issued to, field by field (customerFrom): what the dialog typed
+ *  when it had to ask, the live order's, the event's billing details, its first client (name and
+ *  ת.ז), its display name and first phone. An order issued before the identity rule (2026-11-30) may
+ *  lack a ת.ז the event has since been given — this is where it is picked up. */
+function documentCustomer(event: EventSummary, order: { customer: DocumentCustomer } | undefined, typed?: unknown): DocumentCustomer {
+  const first = eventPeopleOf(event).clients[0];
+  return customerFrom(
+    typed ? cleanCustomer(typed) : undefined,
+    order?.customer,
+    { name: event.billingName, address: event.billingAddress, number: event.billingNumber },
+    { name: first?.name, number: first?.idNumber },
+    { name: event.clientName, phone: primaryPhone(event) },
+  );
+}
+
 export interface PaymentInput {
+  /** The client's details, typed in the dialog because the order and the event lacked some of them —
+   *  a receipt names the client in full (missingFields). Absent = from the order and the event. */
+  customer?: DocumentCustomer;
   payment: DocumentPayment;
   /** What it is for, printed: "מקדמה", "יתרה". */
   label?: string;
@@ -602,12 +644,7 @@ export async function recordPayment(eventId: string, input: PaymentInput): Promi
   const rate = kind === "receipt" ? 0 : rateFor(basis.vatStatus, basis.vatRate);
   const label = str(input.label, 120) || (ledger.order ? `תשלום על חשבון הזמנה ${ledger.order.number}` : "תשלום");
   const line = amountLine(label, payment.amount, "payment");
-  const customer: DocumentCustomer = {
-    name: ledger.order?.customer.name || event.billingName || event.clientName,
-    address: ledger.order?.customer.address || event.billingAddress || "",
-    number: ledger.order?.customer.number || event.billingNumber || undefined,
-    phone: event.phone || undefined,
-  };
+  const customer = documentCustomer(event, ledger.order, input.customer);
   const draft: Draft = {
     eventId,
     kind,
@@ -629,6 +666,8 @@ export async function recordPayment(eventId: string, input: PaymentInput): Promi
 }
 
 export interface InvoiceInput {
+  /** As PaymentInput.customer. */
+  customer?: DocumentCustomer;
   amount: number;
   label?: string;
   scheduleItemId?: string;
@@ -658,12 +697,7 @@ export async function issueInvoice(eventId: string, input: InvoiceInput): Promis
     kind: "tax_invoice",
     documentDate: day(input.documentDate),
     followsId: order?.id,
-    customer: {
-      name: order?.customer.name || event.billingName || event.clientName,
-      address: order?.customer.address || event.billingAddress || "",
-      number: order?.customer.number || event.billingNumber || undefined,
-      phone: event.phone || undefined,
-    },
+    customer: documentCustomer(event, order, input.customer),
     lines: [line],
     totals: computeTotals([line], { vatRate: rateFor(basis.vatStatus, basis.vatRate), pricesIncludeVat: true, currency: basis.currency }),
     allocationNumber: str(input.allocationNumber, 12) || undefined,
@@ -705,12 +739,7 @@ export async function issuePaymentRequest(eventId: string, input: RequestInput):
     kind: "payment_request",
     documentDate: today(),
     followsId: order?.id,
-    customer: {
-      name: order?.customer.name || event.billingName || event.clientName,
-      address: order?.customer.address || event.billingAddress || "",
-      number: order?.customer.number || event.billingNumber || undefined,
-      phone: event.phone || undefined,
-    },
+    customer: documentCustomer(event, order),
     lines: [line],
     totals: computeTotals([line], { vatRate: rateFor(basis.vatStatus, basis.vatRate), pricesIncludeVat: true, currency: basis.currency }),
     schedule: [{ id: str(input.scheduleItemId, 40) || "due", label, amount, dueDate }],

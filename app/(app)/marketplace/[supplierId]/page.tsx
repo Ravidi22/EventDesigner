@@ -6,8 +6,10 @@ import { SupplierShop } from "./supplier-shop";
 
 export const metadata: Metadata = { title: "שוק הספקים · Eve" };
 
-// One supplier's shop: their profile and every row they publish. A supplier with nothing
-// published has no shop — the same rule that keeps them off the first page.
+// One supplier's shop: their profile and every row they publish. The rows are read here and NOT
+// waited for (spec 2026-11-29 §5) — the shop draws its bar at once and its cards when they land, from
+// the same response. A malformed id is still a 404, decided before anything is sent; a supplier with
+// nothing published is said in place, since by then the page has already answered.
 export default async function SupplierShopPage({
   params,
   searchParams,
@@ -18,12 +20,9 @@ export default async function SupplierShopPage({
   await requireDesigner();
   const [{ supplierId }, { q, category }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(supplierId)) notFound();
-  const items = await fetchMarketplace(supplierId);
-  if (items.length === 0) notFound();
   return (
     <SupplierShop
-      supplier={items[0].supplier}
-      items={items}
+      items={fetchMarketplace(supplierId)}
       initialQuery={typeof q === "string" ? q : ""}
       initialCategory={typeof category === "string" ? category : ""}
     />

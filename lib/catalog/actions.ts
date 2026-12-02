@@ -8,7 +8,7 @@
 // two studios today, but because the day there are, the check has to already be in the query rather
 // than in a code review. Nothing in this file trusts an id it was handed; ownership is a WHERE
 // clause, always.
-import { and, eq, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, or, sql, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
@@ -78,30 +78,34 @@ function assertProduct(value: unknown): asserts value is Product {
 
 /** The whole catalog for this studio, archived items included — the caller filters.
  *
+ *  Two trips (spec 2026-11-29 §4.1): who is asking, then ONE batch of three reads side by side — the
+ *  settings row (for the legacy table designs below), the products, and their variants by
+ *  organisation. They used to go one after another, four trips the page waited for in a row; the
+ *  variants needed the products' ids only to be filtered by them, and every variant carries its
+ *  organisation already. Only a studio that still has legacy designs to adopt pays a third trip, once.
+ *
  *  Two queries and an in-memory join, rather than one query with a LEFT JOIN: a join would repeat
  *  every product row once per variant and make the driver hand back a result set several times the
- *  size, which then has to be de-duplicated anyway. At catalog scale both are instant; this one is
- *  simply less code and less garbage. */
+ *  size, which then has to be de-duplicated anyway. */
 export async function fetchProducts(): Promise<Product[]> {
   const { organizationId, organizationKind } = await currentActor();
-  await adoptTableDesigns(organizationId);
   const database = db();
+  const readCatalog = () =>
+    Promise.all([
+      database.select().from(products).where(eq(products.organizationId, organizationId)),
+      database.select().from(productVariants).where(eq(productVariants.organizationId, organizationId)),
+    ]);
 
-  const rows = await database.select().from(products).where(eq(products.organizationId, organizationId));
+  const [[settings], catalog] = await Promise.all([
+    database.select({ designs: studioSettings.tableDesigns }).from(studioSettings).where(eq(studioSettings.organizationId, organizationId)).limit(1),
+    readCatalog(),
+  ]);
+  let [rows, variantRows] = catalog;
+  if (settings?.designs) {
+    await adoptTableDesigns(organizationId, settings.designs);
+    [rows, variantRows] = await readCatalog();
+  }
   if (rows.length === 0) return [];
-
-  const variantRows = await database
-    .select()
-    .from(productVariants)
-    .where(
-      and(
-        eq(productVariants.organizationId, organizationId),
-        inArray(
-          productVariants.productId,
-          rows.map((r) => r.id),
-        ),
-      ),
-    );
 
   // Which rows are the studio's built-ins is derived from their ids (./standard/built-ins.ts), never
   // stored. A supplier has no kit: what it sells in those categories is ordinary stock.
@@ -113,16 +117,10 @@ export async function fetchProducts(): Promise<Product[]> {
  *  adopted as the TABLE SETS they are now (lib/catalog/composition.ts fromTableDesign) — once, the
  *  first time this studio's catalog is read, and then the setting is emptied. Ids are UUIDv5 over the
  *  design's own id, and the insert does nothing on a conflict, so two reads racing each other (or a
- *  second run after a failure between the two writes) add nothing twice. A read of one small row
- *  when there is nothing left to adopt. */
-async function adoptTableDesigns(organizationId: string): Promise<void> {
-  const [row] = await db()
-    .select({ designs: studioSettings.tableDesigns })
-    .from(studioSettings)
-    .where(eq(studioSettings.organizationId, organizationId))
-    .limit(1);
-  const designs = (row?.designs ?? []).filter((d) => d && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.items) && d.items.length > 0);
-  if (!row?.designs) return;
+ *  second run after a failure between the two writes) add nothing twice. Handed the setting the
+ *  catalog read already fetched; called only when it is not empty. */
+async function adoptTableDesigns(organizationId: string, stored: NonNullable<typeof studioSettings.$inferSelect.tableDesigns>): Promise<void> {
+  const designs = stored.filter((d) => d && typeof d.id === "string" && typeof d.name === "string" && Array.isArray(d.items) && d.items.length > 0);
   const rows = designs.map((d) => {
     const composition = fromTableDesign(d, (i) => uuidV5(`table-design/${d.id}/${i}`, organizationId));
     // A design with a frame measures the table it was dressed on; one without, the spread of its items.

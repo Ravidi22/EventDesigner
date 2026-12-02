@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonText } from "@/components/skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Lock, Plus, Sparkles, type LucideIcon } from "lucide-react";
@@ -161,6 +162,7 @@ export function CalendarCard({
   googleConnected = false,
   eventsLabel = "אירועים",
   jump,
+  pending = false,
 }: {
   events: EventSummary[];
   appointments: Appointment[];
@@ -186,6 +188,9 @@ export function CalendarCard({
   /** Show the week `iso` is in (the week tile's strip, board 1b). A NEW `n` jumps again, so the same
    *  day clicked twice brings the grid back after the designer paged away from it. */
   jump?: { iso: string; n: number } | null;
+  /** The rows are still being read (./dashboard-pending.tsx): the grid, its month and its dates are
+   *  real, the summary line is a bar, and a day's "+" waits — it opens dialogs the loaded screen owns. */
+  pending?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>("month");
   const [anchor, setAnchor] = useState(() => new Date());
@@ -309,7 +314,7 @@ export function CalendarCard({
               <ChevronLeft className="h-4 w-4" strokeWidth={2} />
             </IconButton>
           </div>
-          <p className="nums mt-0.5 ps-9 text-sm text-muted">{summaryLine}</p>
+          <p className="nums mt-0.5 ps-9 text-sm text-muted">{pending ? <SkeletonText width="12rem" /> : summaryLine}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -447,7 +452,7 @@ export function CalendarCard({
                         keeps it while its menu is open. NOT ON A DAY THAT HAS BEEN AND GONE; today
                         still offers it. */}
                     {!isPast && (
-                      <span className="opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      <span className={pending ? "invisible" : "opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"} aria-hidden={pending || undefined}>
                         {/* One quick-add menu for both businesses (board 4f, ./quick-add.ts), placed
                             against the window: the grid scrolls sideways, which clips anything hung
                             off a cell, and the menu is nine rows tall. */}

@@ -35,6 +35,9 @@ const gap = of("gap")[0];
 assert(gap && gap.mm === 1600 && gap.warn === false, "the stage's front is 1.60 from the nearest table");
 const aisles = of("aisle");
 assert(aisles.some((d) => Math.abs(d.mm - 1200) < 1), "the narrowest gap in the first row is its aisle (11.0−8.0−1.8 = 1.20)");
+// The walkway minimum is 1.50 (2026-11-30, the test evaluation): a 1.20 aisle is flagged, a 1.70 one is not.
+assert(aisles.find((d) => Math.abs(d.mm - 1200) < 1)?.warn === true, "a 1.20 aisle is under the 1.50 walkway minimum and flagged");
+assert(aisles.find((d) => Math.abs(d.mm - 1700) < 1)?.warn === false, "a 1.70 aisle is not");
 assert(aisles.some((d) => Math.abs(d.mm - 1700) < 1), "columns get an aisle too (9.5−6.0−1.8 = 1.70)");
 assert(aisles.filter((d) => Math.abs(d.mm - 1700) < 1).length === 1, "two columns at the same 1.70 are figured once")
 assert(of("chain").length > 0 && all.leaders.length > 0, "the chains come through");

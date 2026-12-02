@@ -25,13 +25,24 @@ import { ImageField } from "@/components/image-field";
 import { Menu, type MenuItem } from "@/components/menu";
 import { NumberField } from "@/components/number-field";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { PageTabs } from "@/components/page-tabs";
+import { useResolved } from "@/components/use-resolved";
 import { Select } from "@/components/select";
 import { TagToggle } from "@/components/tag-toggle";
 import { TextField } from "@/components/text-field";
 import { DrawerSection } from "../dashboard/drawer-section";
+import { FadeImg } from "@/components/fade-img";
+import { DISH_CARD_FRAME, MenusBar, MenusSkeletonRegion, PACKAGE_CARD_FRAME, type MenusTab } from "./menus-pending";
 
-type Tab = "dishes" | "packages";
+type Tab = MenusTab;
+
+/** A new dish, last in its course. */
+function blankDish(dishes: Dish[], course: Course = "first"): Dish {
+  return { id: crypto.randomUUID(), name: "", course, description: "", tags: [], position: dishes.filter((d) => d.course === course).length };
+}
+
+function blankPackage(): MenuPackage {
+  return { id: crypto.randomUUID(), name: "", description: "", priceAdult: 0, priceChild: 0, priceVendor: 0, minGuests: 0, courses: [], extras: [] };
+}
 
 /**
  * A venue's menu (lib/menus): the dishes its kitchen makes, by course, and the packages a booking
@@ -40,13 +51,66 @@ type Tab = "dishes" | "packages";
  * side drawer — because a dish is to a hall what a product is to a designer. Nothing is deleted: a
  * dish or package a past booking used is archived.
  */
-export function MenusScreen({ initialDishes, initialPackages }: { initialDishes: Dish[]; initialPackages: MenuPackage[] }) {
+//
+// The page hands over the menu as the read it started and did not wait for (spec 2026-11-29 §3.6):
+// until it lands the screen draws its real bar — the tabs, the new-item button — over course headings
+// and card skeletons (./menus-pending.tsx). A new item asked for meanwhile opens once the menu is here.
+export function MenusScreen({ data }: { data: { dishes: Dish[]; packages: MenuPackage[] } | Promise<{ dishes: Dish[]; packages: MenuPackage[] }> }) {
+  const { value, error, retry } = useResolved(data);
   const [tab, setTab] = useState<Tab>("dishes");
+  const [wantsNew, setWantsNew] = useState<Tab | null>(null);
+
+  const readFailed = error && (
+    <p role="alert" className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+      לא ניתן לטעון את התפריט
+      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+        נסו שוב
+      </Button>
+    </p>
+  );
+
+  if (!value) {
+    return (
+      <div className={PAGE_GUTTER} aria-busy={!error}>
+        {readFailed}
+        <MenusBar tab={tab} onTab={setTab} onNew={() => setWantsNew(tab)} />
+        {!error && <MenusSkeletonRegion tab={tab} />}
+      </div>
+    );
+  }
+  return (
+    <MenusBody
+      initialDishes={value.dishes}
+      initialPackages={value.packages}
+      tab={tab}
+      setTab={setTab}
+      openNew={wantsNew}
+      readFailed={readFailed}
+    />
+  );
+}
+
+function MenusBody({
+  initialDishes,
+  initialPackages,
+  tab,
+  setTab,
+  openNew,
+  readFailed,
+}: {
+  initialDishes: Dish[];
+  initialPackages: MenuPackage[];
+  tab: Tab;
+  setTab: (tab: Tab) => void;
+  /** A new dish or package asked for while the menu was still on its way. */
+  openNew: Tab | null;
+  readFailed: ReactNode;
+}) {
   const [dishes, setDishes] = useState(initialDishes);
   const [packages, setPackages] = useState(initialPackages);
   const [showArchived, setShowArchived] = useState(false);
-  const [dish, setDish] = useState<Dish | null>(null);
-  const [pkg, setPkg] = useState<MenuPackage | null>(null);
+  const [dish, setDish] = useState<Dish | null>(() => (openNew === "dishes" ? blankDish(initialDishes) : null));
+  const [pkg, setPkg] = useState<MenuPackage | null>(() => (openNew === "packages" ? blankPackage() : null));
   // A card whose menu is open is lifted over the next one (CLAUDE.md: card actions).
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
 
@@ -54,25 +118,8 @@ export function MenusScreen({ initialDishes, initialPackages }: { initialDishes:
   const livePackages = packages.filter((p) => showArchived || !p.archived);
   const archivedCount = tab === "dishes" ? dishes.filter((d) => d.archived).length : packages.filter((p) => p.archived).length;
 
-  const newDish = (course: Course = "first"): Dish => ({
-    id: crypto.randomUUID(),
-    name: "",
-    course,
-    description: "",
-    tags: [],
-    position: dishes.filter((d) => d.course === course).length,
-  });
-  const newPackage = (): MenuPackage => ({
-    id: crypto.randomUUID(),
-    name: "",
-    description: "",
-    priceAdult: 0,
-    priceChild: 0,
-    priceVendor: 0,
-    minGuests: 0,
-    courses: [],
-    extras: [],
-  });
+  const newDish = (course: Course = "first"): Dish => blankDish(dishes, course);
+  const newPackage = blankPackage;
 
   const dishMenu = (d: Dish): MenuItem[] => [
     { label: "עריכה", icon: Pencil, onSelect: () => setDish(d) },
@@ -89,26 +136,14 @@ export function MenusScreen({ initialDishes, initialPackages }: { initialDishes:
 
   return (
     <div className={PAGE_GUTTER}>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <PageTabs
-          label="תפריטים"
-          value={tab}
-          options={[
-            { id: "dishes", label: "מנות", count: dishes.filter((d) => !d.archived).length },
-            { id: "packages", label: "חבילות", count: packages.filter((p) => !p.archived).length },
-          ]}
-          onChange={setTab}
-        />
-        {archivedCount > 0 && (
-          <button type="button" onClick={() => setShowArchived((v) => !v)} className="text-sm font-medium text-accent transition-colors hover:text-accent-hover">
-            {showArchived ? "הסתר ארכיון" : `הצג ארכיון (${archivedCount})`}
-          </button>
-        )}
-        <Button size="sm" className="ms-auto" onClick={() => (tab === "dishes" ? setDish(newDish()) : setPkg(newPackage()))}>
-          <Plus className="h-4 w-4" strokeWidth={2.5} />
-          {tab === "dishes" ? "מנה חדשה" : "חבילה חדשה"}
-        </Button>
-      </div>
+      <MenusBar
+        tab={tab}
+        onTab={setTab}
+        counts={{ dishes: dishes.filter((d) => !d.archived).length, packages: packages.filter((p) => !p.archived).length }}
+        archive={{ count: archivedCount, showing: showArchived, onToggle: () => setShowArchived((v) => !v) }}
+        onNew={() => (tab === "dishes" ? setDish(newDish()) : setPkg(newPackage()))}
+      />
+      {readFailed}
 
       {tab === "dishes" ? (
         liveDishes.length === 0 ? (
@@ -165,7 +200,7 @@ export function MenusScreen({ initialDishes, initialPackages }: { initialDishes:
             <article
               key={p.id}
               className={
-                "relative flex flex-col rounded-lg border border-border bg-surface p-4 transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating " +
+                `${PACKAGE_CARD_FRAME} transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating ` +
                 (p.archived ? "opacity-60 " : "") +
                 (menuOpen === p.id ? "z-30" : "")
               }
@@ -234,7 +269,7 @@ function DishCard({ dish: d, menu, lifted, onMenu, onOpen }: { dish: Dish; menu:
   return (
     <div
       className={
-        "relative flex flex-col rounded-lg border border-border bg-surface p-2 transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating " +
+        `${DISH_CARD_FRAME} transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating ` +
         (d.archived ? "opacity-60 " : "") +
         (lifted ? "z-30" : "")
       }
@@ -243,12 +278,9 @@ function DishCard({ dish: d, menu, lifted, onMenu, onOpen }: { dish: Dish; menu:
       <div className="pointer-events-none relative flex flex-col">
         <div className="relative mb-2 aspect-[4/3] overflow-hidden rounded-md border border-border bg-inset">
           {d.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- see components/photo.tsx
-            <img src={d.imageUrl} alt="" className="h-full w-full object-cover" />
+            <FadeImg src={d.imageUrl} alt="" className="h-full w-full object-cover" fallback={<DishGlyph />} />
           ) : (
-            <span className="flex h-full items-center justify-center text-faint">
-              <UtensilsCrossed className="h-7 w-7" strokeWidth={1.3} />
-            </span>
+            <DishGlyph />
           )}
         </div>
         <div className="flex items-start justify-between gap-1 px-1">
@@ -466,5 +498,14 @@ function RemoveRow({ label, onClick }: { label: string; onClick: () => void }) {
     >
       <Trash2 className="h-4 w-4" strokeWidth={1.75} />
     </button>
+  );
+}
+
+// A dish with no photo — or one whose photo will not load.
+function DishGlyph() {
+  return (
+    <span className="flex h-full items-center justify-center text-faint">
+      <UtensilsCrossed className="h-7 w-7" strokeWidth={1.3} />
+    </span>
   );
 }

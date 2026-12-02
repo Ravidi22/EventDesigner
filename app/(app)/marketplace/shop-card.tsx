@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Check, MapPin } from "lucide-react";
 import type { MarketShop } from "@/lib/marketplace/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { ShopAvatar, ShopCover } from "./shop-face";
 
 /** How many of a shop's categories the card names before folding the rest into "+N". */
@@ -10,13 +11,17 @@ const SHOWN_CATEGORIES = 3;
 // A supplier on the marketplace's first page, the way a page or a shop is shown on a social
 // marketplace: a cover of what they sell, their logo on its edge, their name, what they sell in,
 // and how much of it is already in this studio's catalog. The whole card opens their shop.
+
+/** The card's frame — shared with ShopCardSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
+export const SHOP_CARD_FRAME = "flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-right";
+
 export function ShopCard({ shop, href, matches }: { shop: MarketShop; href: string; matches?: number }) {
   const { supplier, count, categories, preview, inCatalog } = shop;
   const shown = categories.slice(0, SHOWN_CATEGORIES);
   return (
     <Link
       href={href}
-      className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface text-right transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className={`${SHOP_CARD_FRAME} transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
     >
       <ShopCover products={preview} className="aspect-[16/9]" />
       <div className="flex flex-1 flex-col px-4 pb-4">
@@ -54,5 +59,33 @@ export function ShopCard({ shop, href, matches }: { shop: MarketShop; href: stri
         </div>
       </div>
     </Link>
+  );
+}
+
+/** A shop before the marketplace has arrived: the cover, the logo's circle on its edge, the name and
+ *  address, a few category chips, the count line. Every line sits in an element with the real line's
+ *  typography, so it is as tall. */
+export function ShopCardSkeleton() {
+  return (
+    <div className={SHOP_CARD_FRAME} aria-hidden data-card-skeleton>
+      <Skeleton className="aspect-[16/9] w-full rounded-none" />
+      <div className="flex flex-1 flex-col px-4 pb-4">
+        <span className="-mt-8 h-16 w-16 shrink-0 rounded-full border-4 border-surface bg-inset shadow-lifted motion-safe:animate-pulse" />
+        <h3 className="mt-2 font-display text-lg leading-tight">
+          <SkeletonText width="50%" />
+        </h3>
+        <p className="mt-0.5 text-sm">
+          <SkeletonText width="40%" />
+        </p>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          <Skeleton className="h-[22px] w-16 rounded-pill" />
+          <Skeleton className="h-[22px] w-20 rounded-pill" />
+          <Skeleton className="h-[22px] w-14 rounded-pill" />
+        </div>
+        <div className="mt-auto pt-3 text-sm">
+          <SkeletonText width="4.5rem" />
+        </div>
+      </div>
+    </div>
   );
 }

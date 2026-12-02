@@ -17,7 +17,7 @@
 //
 // Pure; self-checked: `npm run check:seat-ring`.
 import type { Point } from "./hall";
-import { CHAIR_D_MM, CHAIR_W_MM, type Seat } from "./seating";
+import { STANDARD_CHAIR, type ChairSize, type Seat } from "./seating";
 import type { BoxShape } from "./snap";
 
 /** A table's ring in its own frame: a box about (cx, cy) — or a circle about the table's centre. */
@@ -30,12 +30,12 @@ export interface SeatRing {
 }
 
 /** The corners of one chair, in the table's frame (Seat: its centre, facing the table). */
-function chairCorners(s: Seat): Point[] {
+function chairCorners(s: Seat, chair: ChairSize): Point[] {
   const t = (s.facingDeg * Math.PI) / 180;
   const u = { x: Math.cos(t), y: Math.sin(t) };
   const v = { x: -u.y, y: u.x };
-  const d = CHAIR_D_MM / 2;
-  const w = CHAIR_W_MM / 2;
+  const d = chair.depthMm / 2;
+  const w = chair.widthMm / 2;
   return [
     [d, w],
     [d, -w],
@@ -45,9 +45,10 @@ function chairCorners(s: Seat): Point[] {
 }
 
 /** The ring of a table `widthMm` × `depthMm` (a circle of that width when `round`) with these
- *  chairs. No chairs = the table itself. */
-export function seatRing(table: { widthMm: number; depthMm: number; round?: boolean }, seats: readonly Seat[]): SeatRing {
-  const corners = seats.flatMap(chairCorners);
+ *  chairs — each `chair` in size (the table's own chair; absent = the standard one). No chairs = the
+ *  table itself. */
+export function seatRing(table: { widthMm: number; depthMm: number; round?: boolean }, seats: readonly Seat[], chair: ChairSize = STANDARD_CHAIR): SeatRing {
+  const corners = seats.flatMap((s) => chairCorners(s, chair));
   if (table.round) {
     const r = Math.max(table.widthMm / 2, ...corners.map((q) => Math.hypot(q.x, q.y)));
     return { round: true, cx: 0, cy: 0, widthMm: 2 * r, depthMm: 2 * r };

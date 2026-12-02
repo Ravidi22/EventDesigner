@@ -38,7 +38,7 @@ import {
 } from "@/lib/venues/actions";
 import { emptyStructure, type VenueStructure } from "@/lib/venues/structure";
 import type { Zone } from "@/lib/venues/zone";
-import { fetchMembers, inviteMember, regenerateInvite, removeMember } from "@/lib/team/actions";
+import { fetchMembers, inviteMember, regenerateInvite } from "@/lib/team/actions";
 import { inviteInfo, signUp } from "@/lib/auth/actions";
 import { confirmEvent, fetchEvents, saveEvent as saveEventAction, patchEvent as patchEventAction, reachStep } from "@/lib/events/actions";
 // The two answer { error } for a correction the designer can make; here that is a failed run.
@@ -97,7 +97,7 @@ import type { Expense, Supplier } from "@/lib/suppliers/types";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import type { GalleryImage, Presentation } from "@/lib/gallery/types";
 import { db } from "@/lib/db";
-import { venues, events, designDocuments, galleryImages } from "@/lib/db/schema";
+import { venues, events, designDocuments, galleryImages, users } from "@/lib/db/schema";
 
 /** There is no deleteVenue or deleteEvent action — the app has no such button, only archive — so
  *  fixtures are removed directly. A test must not be the reason a destructive production action
@@ -123,8 +123,13 @@ function saved(answer: Awaited<ReturnType<typeof saveProduct>>): Product[] {
   return [];
 }
 
-/** Drop undefined keys, the way JSON transport does — absent and undefined are one thing here. */
-const clean = (p: Product) => JSON.parse(JSON.stringify(p)) as Record<string, unknown>;
+/** Drop undefined keys, the way JSON transport does — absent and undefined are one thing here. The
+ *  two stamps are the server's, read-only (Product.createdAt/updatedAt): a row sent has none, a row
+ *  read back has both, and that is not a lossy round trip. */
+const clean = (p: Product) => {
+  const { createdAt: _c, updatedAt: _u, ...rest } = p;
+  return JSON.parse(JSON.stringify(rest)) as Record<string, unknown>;
+};
 
 /** JSON with object keys sorted, so two structurally equal values compare equal.
  *
@@ -347,7 +352,11 @@ async function verifyInvites() {
   check("…and the OLD token is dead", (await inviteInfo(token)) === null);
   check("…while the new one works", (await inviteInfo(reissued.link!.split("/").pop()!))?.email === address);
 
-  await removeMember(invited.members.find((m) => m.email === address)!.id);
+  // removeMember needs a signed-in person since the account round (EVE-22: the erase records who did
+  // it), and a script is nobody — so the pending invitation, which holds nothing to erase, is deleted
+  // as the row it is. Before this the run stopped here and left the invitation behind.
+  const invitedId = invited.members.find((m) => m.email === address)!.id;
+  await db().delete(users).where(and(eq(users.id, invitedId), eq(users.organizationId, SINGLE_ORG_ID), eq(users.state, "pending")));
   check("cleanup: the invitation is gone", (await fetchMembers()).every((m) => m.email !== address));
 }
 

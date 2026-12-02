@@ -19,7 +19,10 @@ export type AuditAction =
   | "export.downloaded"
   | "business.closed"
   | "business.reopened"
-  | "security.password_changed";
+  | "security.password_changed"
+  | "security.2fa_on"
+  | "security.2fa_off"
+  | "security.email_changed";
 
 /** Every action, in the order the screen's groups list them. */
 export const AUDIT_ACTIONS: readonly AuditAction[] = [
@@ -41,6 +44,9 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "business.closed",
   "business.reopened",
   "security.password_changed",
+  "security.2fa_on",
+  "security.2fa_off",
+  "security.email_changed",
 ];
 
 /** The screen's filter chips (spec §5.9). */
@@ -65,6 +71,9 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "business.closed": "account",
   "business.reopened": "account",
   "security.password_changed": "account",
+  "security.2fa_on": "account",
+  "security.2fa_off": "account",
+  "security.email_changed": "account",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {

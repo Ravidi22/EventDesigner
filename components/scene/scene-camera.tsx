@@ -59,6 +59,7 @@ import {
   samePose,
   tourFrom,
   turnedLook,
+  walkKeysLive,
   fitFov,
   wheelHead,
   zoomedFov,
@@ -68,6 +69,11 @@ export type { CameraPose } from "./camera-rules";
 
 export interface SceneCameraProps {
   mode: "author" | "curated";
+  /** The host hid the viewer (it stays mounted): its keys are not taken (walkKeysLive). */
+  hidden?: boolean;
+  /** A small card on another screen (the studio's): the walking keys only while the pointer is on
+   *  it — the page's arrows are the sketch's otherwise (walkKeysLive). */
+  keysOnlyWhileOver?: boolean;
   bounds: Bounds;
   /** Accepted for an indoor rig; nothing reads it yet. */
   roofedMm?: number | null;
@@ -239,6 +245,8 @@ export function SceneCamera(props: SceneCameraProps) {
   const tmp = useRef(new Vector3());
   /** The walking keys held down (KeyboardEvent.code), whether Shift is, and the last walked frame. */
   const held = useRef(new Set<string>());
+  /** Whether the pointer is on the viewer (pointerenter/leave) — read by walkKeysLive. */
+  const pointerOver = useRef(false);
   const fast = useRef(false);
   const walkedAt = useRef(0);
   const walkTmp = useRef({ forward: new Vector3(), right: new Vector3(), step: new Vector3() });
@@ -730,6 +738,15 @@ export function SceneCamera(props: SceneCameraProps) {
     const el = get().gl.domElement;
     const raycaster = new Raycaster();
     const ndc = new Vector2();
+    // Whether the pointer is on the viewer — the studio card walks only then (walkKeysLive).
+    const enter = () => {
+      pointerOver.current = true;
+    };
+    const exit = () => {
+      pointerOver.current = false;
+    };
+    el.addEventListener("pointerenter", enter);
+    el.addEventListener("pointerleave", exit);
 
     // Fly to what was double-clicked and orbit it from there: the eye keeps the side it looks from,
     // comes in to a share of its distance, and looks down at a comfortable slope.
@@ -759,6 +776,7 @@ export function SceneCamera(props: SceneCameraProps) {
     const down = (e: KeyboardEvent) => {
       fast.current = e.shiftKey;
       if (!WALK_KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || typingInto(e.target)) return;
+      if (!walkKeysLive({ hidden: !!latest.current.hidden, onlyWhileOver: !!latest.current.keysOnlyWhileOver, over: pointerOver.current })) return;
       e.preventDefault();
       if (tour.current) endTour(true);
       else if (fly.current) {
@@ -784,6 +802,8 @@ export function SceneCamera(props: SceneCameraProps) {
     window.addEventListener("keyup", up);
     window.addEventListener("blur", letGo);
     return () => {
+      el.removeEventListener("pointerenter", enter);
+      el.removeEventListener("pointerleave", exit);
       el.removeEventListener("dblclick", focus);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);

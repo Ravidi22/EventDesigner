@@ -10,6 +10,8 @@ import { EmptyState } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { TextField } from "@/components/text-field";
 import { StatusChip } from "../suppliers/orders-tab";
+import { useResolved } from "@/components/use-resolved";
+import { ORDER_ROW_FRAME, OrdersSkeletonRegion } from "./orders-pending";
 
 const day = (iso: string) => iso.slice(0, 10);
 const ANSWERS: { status: OrderStatus; label: string; variant: "primary" | "outline" | "danger" }[] = [
@@ -19,7 +21,30 @@ const ANSWERS: { status: OrderStatus; label: string; variant: "primary" | "outli
   { status: "declined", label: "דחייה", variant: "danger" },
 ];
 
-export function OrdersScreen({ initial }: { initial: IncomingOrder[] }) {
+// The page hands over the inbox as the read it started and did not wait for (spec 2026-11-29 §3.6):
+// until it lands the screen is order skeletons (./orders-pending.tsx).
+export function OrdersScreen({ data }: { data: IncomingOrder[] | Promise<IncomingOrder[]> }) {
+  const { value, error, retry } = useResolved(data);
+  if (!value) {
+    return (
+      <div className={PAGE_GUTTER} aria-busy={!error}>
+        {error ? (
+          <p role="alert" className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+            לא ניתן לטעון את ההזמנות
+            <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+              נסו שוב
+            </Button>
+          </p>
+        ) : (
+          <OrdersSkeletonRegion />
+        )}
+      </div>
+    );
+  }
+  return <OrdersBody initial={value} />;
+}
+
+function OrdersBody({ initial }: { initial: IncomingOrder[] }) {
   const [orders, setOrders] = useState(initial);
   const [reply, setReply] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,7 +86,7 @@ export function OrdersScreen({ initial }: { initial: IncomingOrder[] }) {
           const total = o.lines.reduce((s, l) => s + (l.unitCost === undefined ? 0 : l.quantity * l.unitCost), 0);
           const open = o.status === "sent";
           return (
-            <li key={o.id} className={`rounded-md border border-border bg-surface px-4 py-3.5 ${busy === o.id ? "opacity-60" : ""}`}>
+            <li key={o.id} className={`${ORDER_ROW_FRAME} ${busy === o.id ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="w-[96px] shrink-0">
                   <div className="nums text-sm font-bold text-ink" dir="ltr">

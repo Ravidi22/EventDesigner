@@ -1,6 +1,6 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { MenusPending } from "./menus-pending";
 
-// The tabs and the dish cards, on the same auto-fill template — see menus-screen.tsx.
+// The tabs and the new-dish button over course headings and dish card skeletons — see menus-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="grid" cell={220} count={6} toolbar />;
+  return <MenusPending />;
 }

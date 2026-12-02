@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Copy, Globe, Layers, Palette, Pencil, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
@@ -12,6 +12,21 @@ import { compositeLine, compositeTotal } from "./composite-summary";
 import { SourcingChip } from "./sourcing-chip";
 import { canDelete, canDuplicate } from "@/lib/catalog/built-in";
 import { useIsSupplier } from "@/components/org-kind-context";
+import { Skeleton, SkeletonText } from "@/components/skeleton";
+import { IconButton } from "@/components/icon-button";
+
+/** The card's frames, shared with ProductCardSkeleton below so the two cannot drift (spec 2026-11-29
+ *  §3.2). The hover lift and the open-menu lift are the card's own, added on top. */
+export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg border border-border bg-surface p-2 text-right";
+export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg border border-border bg-surface p-2 text-right";
+
+/** The price the card shows: a composite's is its parts' sum (none when nothing in it is priced),
+ *  anything else its own. The catalog's price sorts read this, so the order follows the cards. */
+export function shownPrice(product: Product): number | undefined {
+  if (!product.composition) return product.unitPrice;
+  const total = compositeTotal(product.composition).total;
+  return total > 0 ? total : undefined;
+}
 
 // The whole card is one click target (opens the drawer), but the actions need their own click
 // handlers — nesting a <button> in a <button> isn't valid HTML, so the "whole card clickable"
@@ -24,7 +39,12 @@ import { useIsSupplier } from "@/components/org-kind-context";
 // ציבורי badge already is, they told a touch screen nothing at all, and a third action would have
 // had nowhere to go. The dot is always there, in the title row, at the weight of ordinary muted
 // text — one quiet affordance instead of an interface that appears and disappears.
-export function ProductCard({
+//
+// MEMO, because the virtual grid re-renders on every range change and every start and stop of a
+// scroll, handing each mounted card the same props again — without it, twelve short scroll steps
+// redrew the cards already on screen 1,100 times, every plan preview with them (review of PR #7).
+// Every prop the catalog passes is stable while it scrolls.
+export const ProductCard = memo(function ProductCard({
   product,
   layout = "grid",
   onEdit,
@@ -46,7 +66,7 @@ export function ProductCard({
   const flowers = product.composition ? compositeLine(product.composition) : flowerSummary(product.flowers);
   // A composite has no price of its own: the card shows what its parts add up to, and says so.
   const parts = product.composition ? compositeTotal(product.composition) : null;
-  const price = parts ? (parts.total > 0 ? parts.total : undefined) : product.unitPrice;
+  const price = shownPrice(product);
   const priceNote = parts ? (parts.partial && parts.total > 0 ? "לפי הרכיבים, לפחות" : "לפי הרכיבים") : product.unitPrice != null ? "ליחידה" : null;
   // The open panel hangs past the bottom of the card, and the next card in the grid is later in the
   // DOM — so without lifting this one out of the flow the menu is painted underneath its neighbour.
@@ -83,7 +103,8 @@ export function ProductCard({
   if (layout === "list") {
     return (
       <div
-        className={`relative flex items-center gap-3 rounded-lg border border-border bg-surface p-2 text-right transition duration-150 ease-fluid hover:shadow-floating${lifted}`}
+        data-product-card
+        className={`${PRODUCT_CARD_ROW_FRAME} transition duration-150 ease-fluid hover:shadow-floating${lifted}`}
       >
         <button
           type="button"
@@ -143,7 +164,8 @@ export function ProductCard({
 
   return (
     <div
-      className={`relative flex flex-col rounded-lg border border-border bg-surface p-2 text-right transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating${lifted}`}
+      data-product-card
+      className={`${PRODUCT_CARD_FRAME} transition duration-150 ease-fluid hover:-translate-y-0.5 hover:shadow-floating${lifted}`}
     >
       <button
         type="button"
@@ -214,6 +236,75 @@ export function ProductCard({
           <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
         </div>
       </div>
+    </div>
+  );
+});
+
+/** A card before its row has arrived: the card's COMMON shape — photo, name (beside the "…"), size,
+ *  category and sourcing, price — without the tag row or a flower line, which most cards do not have
+ *  (spec DECIDE 2). Every line sits in an element with the real line's typography, so it is as tall. */
+export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "list" }) {
+  if (layout === "list") {
+    return (
+      <div className={PRODUCT_CARD_ROW_FRAME} aria-hidden data-card-skeleton>
+        <Skeleton className="h-14 w-14 shrink-0 rounded-md" />
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-sm">
+            <SkeletonText width="45%" />
+          </p>
+          <p className="mt-0.5 text-xs">
+            <SkeletonText width="65%" />
+          </p>
+        </div>
+        <Skeleton className="h-[22px] w-14 shrink-0" />
+        <span className="shrink-0 text-lg font-bold">
+          <SkeletonText width="3.5rem" />
+        </span>
+        <MenuSpace />
+      </div>
+    );
+  }
+  return (
+    <div className={PRODUCT_CARD_FRAME} aria-hidden data-card-skeleton>
+      <Skeleton className="mb-2 aspect-[4/3] w-full rounded-md" />
+      <div className="flex items-start justify-between gap-1">
+        <h3 className="font-display min-w-0 flex-1 text-base leading-tight">
+          <SkeletonText width="70%" />
+        </h3>
+        <MenuSpace />
+      </div>
+      <p className="mt-1 text-sm">
+        <SkeletonText width="45%" />
+      </p>
+      {/* Category · layer · sourcing wraps onto two lines at a card's width — on almost every card. */}
+      <div className="mt-1.5 text-sm">
+        <p>
+          <SkeletonText width="60%" />
+        </p>
+        <p>
+          <SkeletonText width="35%" />
+        </p>
+      </div>
+      <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
+        <span className="text-xs">
+          <SkeletonText width="3.5rem" />
+        </span>
+        <span className="text-lg font-bold">
+          <SkeletonText width="3rem" />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The room the "…" takes: the same IconButton the Menu draws, never seen and never focused, so the
+ *  title row is exactly as tall as a real card's. */
+function MenuSpace() {
+  return (
+    <div className="invisible relative -me-1 shrink-0">
+      <IconButton label="" tabIndex={-1}>
+        <span className="block h-4 w-4" />
+      </IconButton>
     </div>
   );
 }

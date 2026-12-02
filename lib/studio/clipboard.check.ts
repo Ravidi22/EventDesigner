@@ -1,6 +1,8 @@
 // npm run check:clipboard — the self-check of ./clipboard.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, DesignTable, Placement } from "../design-document/types";
-import { clipCount, copySelection, heldClip, holdClip, nextPasteStep, pasteInto } from "./clipboard";
+import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, TABLE_COPY_GAP_MM } from "./clipboard";
+
+const EMPTY_CLIP_FOR_CHECK = { tables: [], placements: [], groups: [] };
 
 // ponytail: self-check. Run: npm run check:clipboard
 const assert = (c: boolean, m: string) => {
@@ -232,6 +234,35 @@ assert(nextPasteStep() === 1, "a fresh copy starts the count again");
   assert(!!copiedRug && copiedRug.cover?.stageId === copiedStage.id, "a stage copied brings its carpet, laid over the copy");
   const alone = pasteInto(copySelection(covers, [{ kind: "placement", id: "on-lawn" }, { kind: "placement", id: "on-stage" }], isDrape), { dx: 100, dy: 0, firstNumber: 1, newId: () => `m${k++}` });
   assert(alone.placements.every((p) => !p.cover && p.outline === ring), "a carpet copied without what it covers pastes detached, its shape kept");
+}
+
+// TABLE COPIES LAND 150cm BESIDE (2026-11-30): right of the copied tables' box by its width + 1.50m,
+// edge to edge — else the first free side of left, below, above — else right anyway.
+{
+  const box = { widthMm: 1800, depthMm: 1200 };
+  const free = () => false;
+  const at = (o: { dx: number; dy: number } | null, dx: number, dy: number) => !!o && o.dx === dx && o.dy === dy;
+  assert(TABLE_COPY_GAP_MM === 1500, "the gap is 150cm");
+  assert(at(pasteOffset(box, 1, free), 3300, 0), "nothing in the way: to the right, a width and 150cm along");
+  assert(at(pasteOffset(box, 1, (dx) => dx > 0), -3300, 0), "a wall on the right: to the left");
+  assert(at(pasteOffset(box, 1, (dx) => dx !== 0), 0, 2700), "both sides taken: below, a depth and 150cm down");
+  assert(at(pasteOffset(box, 1, (dx, dy) => dx !== 0 || dy > 0), 0, -2700), "…else above");
+  assert(at(pasteOffset(box, 1, () => true), 3300, 0), "everywhere taken: right anyway");
+  assert(at(pasteOffset(box, 2, free), 6600, 0), "a second paste steps one more width and gap out");
+  assert(pasteOffset(null, 1, free) === null, "no box (the originals are gone): the old screen step");
+  // WHAT BLOCKS A SIDE (2026-11-30 review): a copy past a wall is a copy outside the hall even when no
+  // wall lies inside its own box — the way from the original to it must not cross one.
+  const hold = { x: 0, y: 0, widthMm: 2400, depthMm: 2400 }; // a ⌀180 round with its chairs
+  const wallRight = [[{ x: 2500, y: -5000 }, { x: 2500, y: 5000 }]];
+  const blockedBy = copyBlocked([hold], [hold], wallRight);
+  assert(blockedBy(3300, 0), "a wall between the table and its copy blocks that side");
+  assert(!blockedBy(-3300, 0), "…the other side is free");
+  assert(copyBlocked([hold], [hold, { x: -3300, y: 0, widthMm: 2400, depthMm: 2400 }], [])(-3300, 0), "a table standing where the copy would go blocks it");
+  assert(!copyBlocked([hold], [hold], [])(3300, 0), "the original itself never blocks its own copy's side");
+  holdClip(EMPTY_CLIP_FOR_CHECK, { cut: true });
+  assert(heldClipWasCut(), "a clip held by a cut says so");
+  holdClip(EMPTY_CLIP_FOR_CHECK);
+  assert(!heldClipWasCut(), "…and a plain copy after it does not");
 }
 
 console.log("clipboard self-check passed");

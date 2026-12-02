@@ -17,6 +17,7 @@ import { Button } from "@/components/button";
 import { DateField } from "@/components/date-field";
 import { EmptyState } from "@/components/empty-state";
 import { Select } from "@/components/select";
+import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { OrderDrawer, type OrderDraft } from "./order-drawer";
 import { SupplierSelect } from "./supplier-select";
 
@@ -82,6 +83,45 @@ function SectionHeading({
   );
 }
 
+/** A supplier group's card — shared with GroupCardSkeleton so the two cannot drift (spec §3.2). */
+const GROUP_CARD_FRAME = "overflow-hidden rounded-lg border border-border bg-surface";
+
+/** A supplier group before the forecast is worked out: the header with its name, total and the send
+ *  button's room, and three lines. */
+function GroupCardSkeleton() {
+  return (
+    <div className={GROUP_CARD_FRAME} aria-hidden data-card-skeleton>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        <span className="text-sm font-semibold">
+          <SkeletonText width="7rem" />
+        </span>
+        <span className="flex items-center gap-3">
+          <span className="text-sm font-bold">
+            <SkeletonText width="4rem" />
+          </span>
+          <Skeleton className="h-9 w-28 rounded-pill" />
+        </span>
+      </div>
+      {["55%", "40%", "48%"].map((w, i) => (
+        <div key={i} className={`${rowClass} px-4 py-2 text-sm`}>
+          <SkeletonText width={w} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The groups' region while the forecast is out. */
+function ProcurementSkeletonRegion() {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true">
+      <GroupCardSkeleton />
+      <GroupCardSkeleton />
+      <GroupCardSkeleton />
+    </div>
+  );
+}
+
 function GroupCard({
   group,
   onSend,
@@ -93,7 +133,7 @@ function GroupCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+    <div className={GROUP_CARD_FRAME}>
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
         <span className={"text-sm font-semibold " + (group.supplierId ? "text-ink" : "text-muted")}>
           {group.supplierName}
@@ -337,43 +377,20 @@ export function ProcurementTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5">
-        <Select
-          value={preset}
-          onChange={(v) => setPresetAndRange(v as Preset)}
-          aria-label="טווח תאריכים"
-          options={(Object.keys(PRESET_LABEL) as Preset[]).map((p) => ({ value: p, label: PRESET_LABEL[p] }))}
-          className="w-44 shrink-0"
-        />
-        <DateField
-          value={range.from}
-          onChange={(from) => {
-            setPreset("custom");
-            setRange((r) => ({ ...r, from }));
-          }}
-          aria-label="מתאריך"
-          className="w-36"
-        />
-        <span className="text-sm text-muted">עד</span>
-        <DateField
-          value={range.to}
-          min={range.from || undefined}
-          onChange={(to) => {
-            setPreset("custom");
-            setRange((r) => ({ ...r, to }));
-          }}
-          aria-label="עד תאריך"
-          className="w-36"
-        />
-
-        {report && (
-          <span className="ms-auto flex shrink-0 items-baseline gap-1.5">
-            <span className="text-sm text-muted">הערכת עלות</span>
-            <span className="nums text-lg font-bold text-ink">{formatPrice(report.cost)}</span>
-            {report.costPartial && <span className="text-xs text-muted">ומעלה</span>}
-          </span>
-        )}
-      </div>
+      <ProcurementFilters
+        preset={preset}
+        range={range}
+        onPreset={setPresetAndRange}
+        onFrom={(from) => {
+          setPreset("custom");
+          setRange((r) => ({ ...r, from }));
+        }}
+        onTo={(to) => {
+          setPreset("custom");
+          setRange((r) => ({ ...r, to }));
+        }}
+        cost={report ? { value: report.cost, partial: report.costPartial } : loading ? "pending" : undefined}
+      />
 
       {error && (
         <p className="rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
@@ -405,9 +422,7 @@ export function ProcurementTab() {
       ))}
 
       {loading && !report ? (
-        <p className="py-20 text-center text-sm text-muted" aria-busy="true">
-          מחשב את הרכש…
-        </p>
+        <ProcurementSkeletonRegion />
       ) : empty ? (
         <EmptyState
           icon={PackageSearch}
@@ -583,6 +598,60 @@ export function ProcurementTab() {
           onClose={() => setDraft(null)}
         />
       )}
+    </div>
+  );
+}
+
+/** The window the forecast is read over, and its estimated cost — a bar while the first forecast is
+ *  out (spec 2026-11-29 §6). Drawn by the tab and by its pending view. */
+function ProcurementFilters({
+  preset,
+  range,
+  onPreset,
+  onFrom,
+  onTo,
+  cost,
+}: {
+  preset: Preset;
+  range: { from: string; to: string };
+  onPreset: (p: Preset) => void;
+  onFrom: (from: string) => void;
+  onTo: (to: string) => void;
+  cost?: { value: number; partial: boolean } | "pending";
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5">
+      <Select
+        value={preset}
+        onChange={(v) => onPreset(v as Preset)}
+        aria-label="טווח תאריכים"
+        options={(Object.keys(PRESET_LABEL) as Preset[]).map((p) => ({ value: p, label: PRESET_LABEL[p] }))}
+        className="w-44 shrink-0"
+      />
+      <DateField value={range.from} onChange={onFrom} aria-label="מתאריך" className="w-36" />
+      <span className="text-sm text-muted">עד</span>
+      <DateField value={range.to} min={range.from || undefined} onChange={onTo} aria-label="עד תאריך" className="w-36" />
+
+      {cost && (
+        <span className="ms-auto flex shrink-0 items-baseline gap-1.5">
+          <span className="text-sm text-muted">הערכת עלות</span>
+          <span className="nums text-lg font-bold text-ink">{cost === "pending" ? <SkeletonText width="4.5rem" /> : formatPrice(cost.value)}</span>
+          {cost !== "pending" && cost.partial && <span className="text-xs text-muted">ומעלה</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const noop = () => {};
+
+/** The tab as /suppliers' loading.tsx draws it: the default window, the cost a bar, the groups as
+ *  skeletons — and no read (a loading view issues none). */
+export function ProcurementPending() {
+  return (
+    <div className="flex flex-col gap-4">
+      <ProcurementFilters preset="next30" range={presetRange("next30")} onPreset={noop} onFrom={noop} onTo={noop} cost="pending" />
+      <ProcurementSkeletonRegion />
     </div>
   );
 }

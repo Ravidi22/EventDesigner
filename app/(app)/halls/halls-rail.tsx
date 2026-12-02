@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { MousePointerClick, PenLine, SquareDashed } from "lucide-react";
 import { ToolGrid, ToolTile } from "@/components/tool-tile";
 import { Segmented } from "@/components/segmented";
 import { SearchInput } from "@/components/search-input";
+import { Skeleton, SkeletonText } from "@/components/skeleton";
+import { VirtualSectionList } from "@/components/virtual-section-list";
 import { CATEGORY_BY_ID, CATEGORY_GROUPS } from "@/lib/catalog/categories";
 import { ProductImage } from "../catalog/product-image";
 import { ADD_TOOL_ICON, addToolIconKey } from "@/components/venue-inspector";
@@ -45,8 +47,64 @@ export function toolTileState(tool: AddTool, structure: VenueStructure): { title
   return { title: disabled ? `${tool.label} — קודם משרטטים קיר` : title, disabled };
 }
 
+
+// The rail's frame, its tabs' row and the build tab's body — shared with HallsRailPending so the
+// pending rail is this one's geometry (spec 2026-11-29 §3.2).
+const RAIL_FRAME = "flex w-[232px] shrink-0 flex-col border-e border-border bg-surface";
+const RAIL_HEAD = "shrink-0 border-b border-border-soft p-2.5 pb-2";
+const BUILD_BODY = "scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5";
+
+const noop = () => {};
+
+/** The rail before the plan has been read (halls/loading.tsx, and the screen until its first plan):
+ *  the two tabs real, the catalog's count a bar, and the build tab's tools as tiles of bars — whether
+ *  this person may draw here at all is not known yet (DECIDE 14: a viewer's rail goes when the answer
+ *  comes). */
+export function HallsRailPending() {
+  return (
+    <aside className={RAIL_FRAME}>
+      <div className={RAIL_HEAD}>
+        <Segmented
+          label="מה מוסיפים"
+          hideLabel
+          value="build"
+          options={[
+            ["build", "בנייה"],
+            [
+              "catalog",
+              <>
+                מהקטלוג <Skeleton className="h-3 w-5" />
+              </>,
+            ],
+          ] as const}
+          onChange={noop}
+        />
+      </div>
+      <div className={BUILD_BODY}>
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-10 w-full rounded-md" />
+          <Skeleton className="h-10 w-full rounded-md" />
+        </div>
+        {[6, 6, 3].map((n, g) => (
+          <div key={g} className="flex flex-col gap-1.5">
+            <span className="ps-0.5 text-xs">
+              <SkeletonText width="4rem" />
+            </span>
+            <div className="grid grid-cols-3 gap-1">
+              {Array.from({ length: n }, (_, i) => (
+                <Skeleton key={i} className="h-[58px] rounded-sm" />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
 export function HallsRail({
   tools,
+  catalogReady,
   structure,
   armedId,
   drawingWalls,
@@ -56,6 +114,9 @@ export function HallsRail({
   onPick,
 }: {
   tools: AddTool[];
+  /** The studio's catalog has answered. Until then the catalog tab's count is a bar and its rows are
+   *  skeletons, never "nothing in the catalog" (spec 2026-11-29 §5). */
+  catalogReady: boolean;
   structure: VenueStructure;
   armedId: string | null;
   drawingWalls: boolean;
@@ -69,23 +130,32 @@ export function HallsRail({
   const [tab, setTab] = useState<"build" | "catalog">("build");
   const fromCatalog = useMemo(() => catalogTools(tools), [tools]);
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col border-e border-border bg-surface">
-      <div className="shrink-0 border-b border-border-soft p-2.5 pb-2">
+    <aside className={RAIL_FRAME}>
+      <div className={RAIL_HEAD}>
         <Segmented
           label="מה מוסיפים"
           hideLabel
           value={tab}
           options={[
             ["build", "בנייה"],
-            ["catalog", `מהקטלוג${fromCatalog.length ? ` · ${fromCatalog.length}` : ""}`],
+            [
+              "catalog",
+              catalogReady ? (
+                `מהקטלוג${fromCatalog.length ? ` · ${fromCatalog.length}` : ""}`
+              ) : (
+                <>
+                  מהקטלוג <Skeleton className="h-3 w-5" />
+                </>
+              ),
+            ],
           ] as const}
           onChange={setTab}
         />
       </div>
       {tab === "catalog" ? (
-        <CatalogTab tools={fromCatalog} armedId={armedId} onPick={onPick} />
+        <CatalogTab tools={fromCatalog} ready={catalogReady} armedId={armedId} onPick={onPick} />
       ) : (
-        <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5">
+        <div className={BUILD_BODY}>
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
@@ -149,13 +219,17 @@ export function HallsRail({
 
 /** The catalog tab: a search, then the rows by department, each a picture, a name and a size. A
  *  click arms the row (then a click on the plan places it), a drag lays it — the build tab's own
- *  contract, so the canvas does not care which tab a tool came from. */
-function CatalogTab({ tools, armedId, onPick }: { tools: AddTool[]; armedId: string | null; onPick: (id: string) => void }) {
+ *  contract, so the canvas does not care which tab a tool came from. Only the headings and rows on
+ *  screen are drawn (spec 2026-11-29 §5); before the catalog answers, the rows are skeletons. */
+function CatalogTab({ tools, ready, armedId, onPick }: { tools: AddTool[]; ready: boolean; armedId: string | null; onPick: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const q = query.trim();
-  const groups = useMemo(() => {
+  const sections = useMemo(() => {
     const shown = q ? tools.filter((t) => t.label.includes(q)) : tools;
-    return CATEGORY_GROUPS.map((g) => ({ ...g, tools: shown.filter((t) => t.product && CATEGORY_BY_ID[t.product.category]?.group === g.id) })).filter((g) => g.tools.length > 0);
+    return CATEGORY_GROUPS.map((g) => {
+      const items = shown.filter((t) => t.product && CATEGORY_BY_ID[t.product.category]?.group === g.id);
+      return { id: g.id as string, label: g.label, count: items.length, items };
+    }).filter((g) => g.items.length > 0);
   }, [tools, q]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -163,35 +237,68 @@ function CatalogTab({ tools, armedId, onPick }: { tools: AddTool[]; armedId: str
         <SearchInput value={query} onChange={setQuery} placeholder="חיפוש בקטלוג" aria-label="חיפוש בקטלוג" />
         <p className="ps-0.5 text-[11px] leading-snug text-muted">נשמר כחלק מהמקום, כפי שהוא מצויר בקטלוג — בלי מחיר, ולא נספר בהצעות.</p>
       </div>
-      <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2.5 pb-2.5">
-        {tools.length === 0 ? (
-          <p className="px-1 py-6 text-center text-xs leading-relaxed text-muted">אין בקטלוג פריטים שעומדים בעצמם — נברשות, ספות, עצים ועוד מוסיפים ב״קטלוג מוצרים״.</p>
-        ) : groups.length === 0 ? (
-          <p className="px-1 py-6 text-center text-xs text-muted">לא נמצאו פריטים</p>
-        ) : (
-          groups.map((g) => (
-            <div key={g.id} className="flex flex-col gap-0.5">
-              <span className="flex items-baseline gap-1.5 ps-0.5 text-xs font-semibold text-muted">
-                {g.label}
-                <span className="nums text-[11px] font-normal text-quiet">{g.tools.length}</span>
-              </span>
-              <ul className="flex flex-col gap-0.5">
-                {g.tools.map((tool) => (
-                  <CatalogRow key={tool.id} tool={tool} armed={armedId === tool.id} onPick={onPick} />
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </div>
+      {!ready ? (
+        <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden px-2.5 pb-2.5" aria-busy="true">
+          {Array.from({ length: 8 }, (_, i) => (
+            <CatalogRowSkeleton key={i} />
+          ))}
+          <span className="sr-only">טוען את הקטלוג…</span>
+        </div>
+      ) : (
+        <VirtualSectionList
+          className="scroll-slim min-h-0 flex-1 px-2.5 pb-2.5"
+          sections={sections}
+          estimateRowPx={CATALOG_ROW_PX}
+          estimateHeadingPx={18}
+          rowGapPx={2}
+          sectionGapPx={12}
+          renderHeading={(h) => (
+            <span className="flex items-baseline gap-1.5 pb-0.5 ps-0.5 text-xs font-semibold text-muted">
+              {h.label}
+              <span className="nums text-[11px] font-normal text-quiet">{h.count}</span>
+            </span>
+          )}
+          renderRow={(tool) => <CatalogRow tool={tool} armed={armedId === tool.id} onPick={onPick} />}
+          after={
+            tools.length === 0 ? (
+              <p className="px-1 py-6 text-center text-xs leading-relaxed text-muted">אין בקטלוג פריטים שעומדים בעצמם — נברשות, ספות, עצים ועוד מוסיפים ב״קטלוג מוצרים״.</p>
+            ) : sections.length === 0 ? (
+              <p className="px-1 py-6 text-center text-xs text-muted">לא נמצאו פריטים</p>
+            ) : null
+          }
+        />
+      )}
     </div>
   );
 }
 
-function CatalogRow({ tool, armed, onPick }: { tool: AddTool; armed: boolean; onPick: (id: string) => void }) {
+/** A catalog row's frame — shared with CatalogRowSkeleton so the two cannot drift (spec §3.2). */
+const CATALOG_ROW_FRAME = "flex w-full items-center gap-2 rounded-md border p-1";
+/** A row's height: the 36px picture, its padding and border. */
+const CATALOG_ROW_PX = 46;
+
+/** A row before the catalog has answered: the picture's box, the name and the size line. */
+function CatalogRowSkeleton() {
+  return (
+    <div className={`${CATALOG_ROW_FRAME} border-transparent`} aria-hidden data-halls-row-skeleton>
+      <Skeleton className="h-9 w-9 shrink-0 rounded-sm" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px]">
+          <SkeletonText width="70%" />
+        </span>
+        <span className="block text-[11px]">
+          <SkeletonText width="40%" />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+// MEMO: the tab's virtual list re-renders as it scrolls, and a row draws the item's picture.
+const CatalogRow = memo(function CatalogRow({ tool, armed, onPick }: { tool: AddTool; armed: boolean; onPick: (id: string) => void }) {
   const product = tool.product!;
   return (
-    <li>
+    <div data-halls-row>
       <button
         type="button"
         draggable
@@ -203,7 +310,7 @@ function CatalogRow({ tool, armed, onPick }: { tool: AddTool; armed: boolean; on
           e.dataTransfer.effectAllowed = "copy";
         }}
         className={
-          "flex w-full cursor-grab items-center gap-2 rounded-md border p-1 text-start transition-colors active:cursor-grabbing " +
+          `${CATALOG_ROW_FRAME} cursor-grab text-start transition-colors active:cursor-grabbing ` +
           (armed ? "border-accent-line bg-accent-tint" : "border-transparent hover:border-border hover:bg-bg")
         }
       >
@@ -216,6 +323,6 @@ function CatalogRow({ tool, armed, onPick }: { tool: AddTool; armed: boolean; on
         </span>
         {armed && <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} aria-hidden />}
       </button>
-    </li>
+    </div>
   );
-}
+});

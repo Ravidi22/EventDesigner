@@ -18,15 +18,15 @@
 import type { Point } from "@/lib/studio/hall";
 import type { Product } from "@/lib/catalog/types";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
-import { type BuiltOutline, type Footprint, catalogBox, flattenEdge, footprintBounds, footprintOutlines, resolveFootprint } from "@/lib/studio/footprint";
+import { type BuiltOutline, type Footprint, flattenEdge, footprintBounds, footprintOutlines, resolveFootprint } from "@/lib/studio/footprint";
 import { polygonCentroid } from "@/lib/studio/geometry";
-import { CHAIR_D_MM, CHAIR_W_MM, seatsAround, type Seat } from "@/lib/studio/seating";
+import { seatsAround, type Seat } from "@/lib/studio/seating";
 import { benchOf, coverOn, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
 import { standaloneBench } from "@/lib/design-document/bench";
 import { climbRise } from "@/lib/studio/climb-item";
-import { chairOf } from "@/lib/catalog/chairs";
+import { chairLookOf, chairOf } from "@/lib/catalog/chairs";
 import { CLOTH_DROP_MM, chairStyleOf, drawStyleOf, symbolCount, symbolOf, type ChairStyle } from "@/lib/catalog/symbols";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -318,17 +318,18 @@ export interface ChairSpec {
  *  style at its size and in its shade — the shade's swatch, else the row's fill, else the plan's
  *  chair tone. A studio with no chair row at all seats a plain dining chair of the plan's size. */
 export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSpec {
+  // Size and style are the plan's own reading (lib/catalog/chairs.ts chairLookOf), so the room's
+  // chair is the one the plan draws; the room's tone falls back to its own default.
+  const look = chairLookOf(table);
   const id = chairOf(table);
   const resolved = id ? resolve(id) : undefined;
   const row = resolved?.product;
-  const d = row?.dimensions;
-  const box = row && d && (d.widthMm || d.diameterMm) ? catalogBox(row) : { widthMm: CHAIR_W_MM, depthMm: CHAIR_D_MM };
   const tone = hexOf(resolved?.swatch) ?? hexOf(row?.appearance?.style?.fill) ?? DEFAULT_TONE.chair.toLowerCase();
   return {
-    style: chairStyleOf(row) ?? "dining",
-    widthMm: box.widthMm,
-    depthMm: box.depthMm,
-    heightMm: d?.heightMm || DEFAULT_CHAIR_HEIGHT_MM,
+    style: look.style,
+    widthMm: look.widthMm,
+    depthMm: look.depthMm,
+    heightMm: look.heightMm || DEFAULT_CHAIR_HEIGHT_MM,
     tone,
     ...(row ? { look: chairLookOfRow(row, resolved?.variant?.id, tone) } : {}),
   };
@@ -364,7 +365,8 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
 /** The ring round one table that is in no block: `seatsAround` its footprint, through the table's
  *  turn and mirror. Returns how many chairs it placed. */
 export function chairRing(table: DesignTable, z: number, out: SceneCollector, spec: ChairSpec = chairSpecOf(table), settings?: SettingsAt): number {
-  const seats = seatsAround(tableFootprint(table), table.seats ?? 0, undefined, tableBlockedSides(table));
+  // Laid for the chair it is built in — the plan lays the same ring (footprint-shape.tsx tableSeats).
+  const seats = seatsAround(tableFootprint(table), table.seats ?? 0, undefined, tableBlockedSides(table), spec);
   placeChairs(seats, roomTransform(table, z), spec, { type: "chair", id: table.id }, out, settings);
   return seats.length;
 }
@@ -415,8 +417,9 @@ export function blockChairRing(members: readonly DesignTable[], doc: DesignDocum
   if (!first || !groupId) return null;
   const block = tableBlock(members);
   if (!block) return null;
-  const seats = blockSeats(block, groupSeats(doc, groupId));
-  placeChairs(seats, transform(vec3(block.centre.x, block.centre.y, z), block.rotation), chairSpecOf(first), { type: "chair", id: groupId }, out, settings);
+  const spec = chairSpecOf(first);
+  const seats = blockSeats(block, groupSeats(doc, groupId), spec);
+  placeChairs(seats, transform(vec3(block.centre.x, block.centre.y, z), block.rotation), spec, { type: "chair", id: groupId }, out, settings);
   return block;
 }
 

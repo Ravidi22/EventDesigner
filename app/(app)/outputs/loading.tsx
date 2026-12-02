@@ -1,6 +1,7 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { OutputsPending } from "./outputs-pending";
 
-// Page-setup controls over the sheet being printed.
+// The documents' rail, the pending page and the panel while the page reads the catalog — see
+// outputs-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="canvas" toolbar />;
+  return <OutputsPending />;
 }

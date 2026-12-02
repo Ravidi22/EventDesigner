@@ -25,6 +25,7 @@ import { COMPOSED_ASPECT, fitFov,
   samePose,
   tourFrom,
   turnedLook,
+  walkKeysLive,
   wheelHead,
   zoomedFov,
 } from "@/components/scene/camera-rules";
@@ -481,6 +482,13 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   assert(o.tour.stops.map((s) => s.viewpointId).join() === "b,c" && o.indexOf(1) === 2, "tour: a one-way tour played from stop 1 is b, c");
   assert(tourFrom(loop, 0).tour === loop, "tour: from the first stop it is the tour itself");
 }
+
+// --- whose keys the arrows are (2026-11-30 review): the studio's 3D card stays mounted when closed, and
+// its camera took every arrow on the page — the sketch's arrows, which move the selection, went dead.
+assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a full viewer (/scene) walks wherever the pointer is");
+assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
+assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
+assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");
 process.exit(failed ? 1 : 0);

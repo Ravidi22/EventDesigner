@@ -15,6 +15,8 @@ import { eventHosting, eventZones, events, menuPackages, venues, zones } from "@
 import { revalidateBookings } from "@/lib/db/revalidate";
 import type { EventSummary } from "@/lib/events/types";
 import { toEvents, toEventRow, toEventZoneRows } from "@/lib/events/db-mapping";
+import { forRole } from "@/lib/events/people";
+import type { StudioRole } from "@/lib/team/types";
 import { businessName, venueSideLinks } from "@/lib/event-links/reads";
 import { followBooking } from "@/lib/event-links/sync";
 import type { VenueSideLink } from "@/lib/event-links/types";
@@ -36,7 +38,9 @@ export interface Booking {
   link: VenueSideLink | null;
 }
 
-async function bookingsOf(organizationId: string): Promise<Booking[]> {
+/** Every booking, each event as THIS member may receive it — crew get no ת.ז and no billing details
+ *  (lib/events/people.ts forRole), the studio's rule. */
+async function bookingsOf(organizationId: string, role: StudioRole): Promise<Booking[]> {
   const database = db();
   const [rows, zoneRows, hostingRows] = await Promise.all([
     database.select().from(events).where(eq(events.organizationId, organizationId)).orderBy(desc(events.eventDate)),
@@ -47,7 +51,7 @@ async function bookingsOf(organizationId: string): Promise<Booking[]> {
     database.select().from(eventHosting).where(eq(eventHosting.organizationId, organizationId)),
   ]);
   if (!rows.length) return [];
-  const list = toEvents(rows, zoneRows);
+  const list = toEvents(rows, zoneRows).map((e) => forRole(e, role));
   const hostingBy = new Map(hostingRows.map((h) => [h.eventId, h]));
   const links = await venueSideLinks(list.map((e) => e.id));
   return list.map((event) => ({ event, hosting: toHosting(hostingBy.get(event.id)), link: links.get(event.id) ?? null }));
@@ -56,7 +60,7 @@ async function bookingsOf(organizationId: string): Promise<Booking[]> {
 /** Every evening this venue has on its books, newest date first. */
 export async function fetchBookings(): Promise<Booking[]> {
   const actor = await requireVenueActor();
-  return bookingsOf(actor.organizationId);
+  return bookingsOf(actor.organizationId, actor.role);
 }
 
 /** A venue this organisation OWNS, and zones on it. */
@@ -143,7 +147,7 @@ export async function saveBooking(event: EventSummary, hosting: EventHosting): P
 
   await followBooking(event.id, (await businessName(organizationId)).name);
   revalidateBookings();
-  return bookingsOf(organizationId);
+  return bookingsOf(organizationId, actor.role);
 }
 
 /** Close the head count (or reopen it with null) — stamped now, and followed by the linked
@@ -169,5 +173,5 @@ export async function closeFinalCount(eventId: string, finalGuests: number | nul
     });
   await followBooking(eventId, (await businessName(actor.organizationId)).name);
   revalidateBookings();
-  return bookingsOf(actor.organizationId);
+  return bookingsOf(actor.organizationId, actor.role);
 }
