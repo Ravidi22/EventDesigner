@@ -45,6 +45,8 @@ export interface ChaseInput {
   waiting?: { id: string; supplierName: string; sentDay: string; events: { label: string; date: string }[]; windowFrom: string }[];
   /** Suppliers whose order is late and not sent yet. */
   unsent?: { supplierName: string; due: string; events: { label: string }[] }[];
+  /** The studio's waits (lib/production/setup-rules.ts); absent = the constants above. */
+  waits?: { quoteWaitDays?: number; crewSoonDays?: number; supplierWaitDays?: number };
 }
 
 const dm = (iso: string) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
@@ -52,6 +54,9 @@ const daysWords = (d: number) => (d <= 0 ? "היום" : d === 1 ? "מאתמול"
 
 export function chaseList(input: ChaseInput): ChaseItem[] {
   const { rows, today } = input;
+  const quoteWait = input.waits?.quoteWaitDays ?? QUOTE_WAIT_DAYS;
+  const crewSoon = input.waits?.crewSoonDays ?? CREW_SOON_DAYS;
+  const supplierWait = input.waits?.supplierWaitDays ?? 1;
   const out: ChaseItem[] = [];
 
   for (const r of rows) {
@@ -61,7 +66,7 @@ export function chaseList(input: ChaseInput): ChaseItem[] {
       const sent = new Date(e.quoteSentAt);
       const day = `${sent.getFullYear()}-${String(sent.getMonth() + 1).padStart(2, "0")}-${String(sent.getDate()).padStart(2, "0")}`;
       const d = daysBetween(day, today);
-      if (d >= QUOTE_WAIT_DAYS) {
+      if (d >= quoteWait) {
         out.push({ key: `quote:${e.id}`, kind: "client", who: e.clientName, what: `הצעת מחיר נשלחה ב־${dm(day)}, אין תשובה`, age: daysWords(d), late: false, action: { kind: "call", phone: input.phoneOf?.(e.id) }, days: d });
       }
     }
@@ -77,7 +82,7 @@ export function chaseList(input: ChaseInput): ChaseItem[] {
         days: 1000,
       });
     }
-    if (r.lane === "production" && !(e.crew?.length) && r.daysUntil !== null && r.daysUntil >= 0 && r.daysUntil <= CREW_SOON_DAYS) {
+    if (r.lane === "production" && !(e.crew?.length) && r.daysUntil !== null && r.daysUntil >= 0 && r.daysUntil <= crewSoon) {
       out.push({
         key: `crew:${e.id}`,
         kind: "crew",
@@ -97,7 +102,7 @@ export function chaseList(input: ChaseInput): ChaseItem[] {
   }
   for (const w of input.waiting ?? []) {
     const d = daysBetween(w.sentDay, today);
-    if (d < 1) continue; // sent today — not a chase yet
+    if (d < supplierWait) continue; // not waited long enough — not a chase yet
     const forWhat = w.events.length === 1 ? `ל${w.events[0].label}` : `ל־${dm(w.events[0]?.date ?? w.windowFrom)}`;
     out.push({ key: `wait:${w.id}`, kind: "supplier", who: w.supplierName, what: `הזמנה ${forWhat} ממתינה לאישור`, age: daysWords(d), late: false, action: { kind: "remind", orderId: w.id }, days: d });
   }

@@ -8,6 +8,7 @@ import { assignSupplier, assignSupplierMany, fetchProcurement, fetchProcurementS
 import { sendOrder, setOrderStatus } from "@/lib/orders/actions";
 import { ORDER_STATUS_LABEL, type Order, type OrderStatus } from "@/lib/orders/types";
 import type { ProcurementReport, StockLine } from "@/lib/suppliers/procurement";
+import { fetchSetupRules } from "@/lib/settings/actions";
 import { isRental, orderLinesOf, reminderText, toOrder, waitedWords, type CardLine, type EventProgress, type OrderRow, type SendCard, type Step } from "@/lib/suppliers/to-order";
 import { useSupplierPicker } from "@/lib/suppliers/use-suppliers";
 import type { SupplierSummary } from "@/lib/suppliers/types";
@@ -482,6 +483,17 @@ export function ToOrderTab({
   const [askAll, setAskAll] = useState(false);
   const [sending, setSending] = useState(false);
   const today = iso(new Date());
+  // The studio's lead time (settings › יום ההקמה); the app's own until it is read, or if it is not.
+  const [leadDays, setLeadDays] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void fetchSetupRules()
+      .then((r) => live && setLeadDays(r.orderLeadDays))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (range.from === "" || range.to === "" || range.from > range.to) return;
@@ -508,8 +520,8 @@ export function ToOrderTab({
   }, [range.from, range.to, nonce]);
 
   // The whole picture (counts, the side list) and the one the chosen event narrows the list to.
-  const whole = useMemo(() => (report && orders ? toOrder(report, orders, today) : null), [report, orders, today]);
-  const shown = useMemo(() => (report && orders ? (eventId ? toOrder(report, orders, today, { eventId }) : whole) : null), [report, orders, today, eventId, whole]);
+  const whole = useMemo(() => (report && orders ? toOrder(report, orders, today, { leadDays }) : null), [report, orders, today, leadDays]);
+  const shown = useMemo(() => (report && orders ? (eventId ? toOrder(report, orders, today, { eventId, leadDays }) : whole) : null), [report, orders, today, eventId, whole, leadDays]);
   // An event the new window no longer holds is let go.
   const chosen = eventId && whole?.byEvent.some((p) => p.event.eventId === eventId) ? eventId : "";
   if (chosen !== eventId) setEventId(chosen);

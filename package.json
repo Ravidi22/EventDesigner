@@ -180,6 +180,7 @@
     "check:labels": "tsx lib/outputs/labels.check.ts",
     "check:procurement": "tsx lib/suppliers/procurement.check.ts",
     "check:setup-day": "tsx lib/events/setup-day.check.ts",
+    "check:setup-rules": "tsx lib/production/setup-rules.check.ts",
     "check:to-order": "tsx lib/suppliers/to-order.check.ts",
     "check:chase": "tsx lib/production/chase.check.ts",
     "check:runway": "tsx lib/production/runway.check.ts",

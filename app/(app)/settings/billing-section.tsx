@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Info } from "lucide-react";
-import { saveSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
 import { setCounterStart, type SeriesCounter } from "@/lib/billing/actions";
 import { KIND_LABEL, VAT_STATUS_LABEL, type DocumentKind, type VatStatus } from "@/lib/billing/types";
@@ -20,39 +19,32 @@ import { Note, Panel, Row, SavedFlag } from "./ui";
 //   מספור        where each series starts — typed ONCE, while the series is still empty. After the
 //                first document the counter is the law's (no gaps, no reuse) and the field locks.
 //
-// The letterhead, ע.מ/ח.פ and the VAT rate stay in העסק: a document prints the same letterhead the
-// quote does.
+// The letterhead and ע.מ/ח.פ stay in פרטי העסק: a document prints the same letterhead the quote does.
+// The VAT rate is here (2026-12-03, the "Settings" board). The settings row and its autosave are the
+// screen's (useBusinessDraft), shared with the business and quote sections.
 const STATUSES: readonly (readonly [VatStatus, string])[] = (["exempt", "licensed", "company"] as const).map((s) => [s, VAT_STATUS_LABEL[s]] as const);
 
-export function BillingSection({ initialSettings, initialCounters }: { initialSettings: BusinessSettings; initialCounters: SeriesCounter[] }) {
-  const [s, setS] = useState<BusinessSettings>(initialSettings);
+export function BillingSection({
+  s,
+  patch,
+  saved,
+  initialCounters,
+}: {
+  s: BusinessSettings;
+  patch: (p: Partial<BusinessSettings>) => void;
+  saved: boolean;
+  initialCounters: SeriesCounter[];
+}) {
   const [counters, setCounters] = useState<SeriesCounter[]>(initialCounters);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
-
-  // The same autosave the business section has: typing is instant, the write follows 600ms later.
-  const patch = (p: Partial<BusinessSettings>) => {
-    const next = { ...s, ...p };
-    setS(next);
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void saveSettings(next);
-    }, 600);
-    setSaved(true);
-    clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setSaved(false), 1600);
-  };
 
   const allowed = new Set(kindsFor(s.vatStatus));
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 flex-1 space-y-4">
       <Panel
-        title="חיוב ומסמכים"
-        hint="מעמד העסק מול מע״מ קובע אילו מסמכים אפשר להפיק. הכותרת, ע.מ/ח.פ ושיעור המע״מ נלקחים מפרטי העסק."
+        title="חיוב ומספור"
+        hint="מעמד העסק מול מע״מ קובע אילו מסמכים אפשר להפיק. הכותרת וע.מ/ח.פ נלקחים מפרטי העסק."
         action={<SavedFlag shown={saved} />}
       >
         <div className="grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5">
@@ -64,6 +56,10 @@ export function BillingSection({ initialSettings, initialCounters }: { initialSe
                 : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי — חשבונית מס ואחריה קבלה."}
             </p>
           </div>
+          {/* Moved here from פרטי העסק (the "Settings" board): the rate a document computes by sits
+              beside the standing that says whether it charges VAT at all. */}
+          <NumberField label="שיעור מע״מ (%)" min={0} max={50} decimals={0} value={Math.round(s.vatRate * 100)} onChange={(v) => patch({ vatRate: v / 100 })} />
+          <TextField label="מטבע" value={s.currency} onChange={() => {}} readOnly className="bg-bg text-muted" />
           <TextField
             label="פרטי חשבון בנק"
             multiline

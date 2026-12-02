@@ -239,6 +239,13 @@
       "when": 1796251486636,
       "tag": "0033_event_setup_day",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796253367230,
+      "tag": "0034_setup_rules",
+      "breakpoints": true
     }
   ]
 }

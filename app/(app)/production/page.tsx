@@ -3,6 +3,7 @@ import { requireDesigner } from "@/lib/auth/guard";
 import { fetchRunway } from "@/lib/production/actions";
 import { fetchEvents } from "@/lib/events/actions";
 import { fetchAppointments } from "@/lib/appointments/actions";
+import { fetchSetupRules } from "@/lib/settings/actions";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { ProductionScreen, type ProductionData } from "./production-screen";
 
@@ -43,8 +44,8 @@ export default async function ProductionPage({
   const session = await requireDesigner();
   const params = await searchParams;
   const venueId = (Array.isArray(params.venue) ? params.venue[0] : params.venue) || undefined;
-  const data: Promise<ProductionData> = Promise.all([fetchRunway(), fetchEvents(), fetchAppointments()]).then(
-    ([runway, events, appointments]) => ({ runway, events, appointments }),
+  const data: Promise<ProductionData> = Promise.all([fetchRunway(), fetchEvents(), fetchAppointments(), fetchSetupRules()]).then(
+    ([runway, events, appointments, setupRules]) => ({ runway, events, appointments, setupRules }),
   );
   // The event panel's suppliers and payments, and the chase list's orders, are money: read only for a
   // role that sees it (ROLE_CAPABILITIES) — the reads themselves are the studio's either way.

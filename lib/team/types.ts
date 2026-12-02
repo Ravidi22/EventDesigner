@@ -64,6 +64,17 @@ export interface StudioMember {
    *  lib/team/actions.ts. */
   status: "active" | "invited";
   joinedAt: string; // ISO date
+  /** An invitation's current link: when it was sent, and whether it has run out. Absent once joined. */
+  invitedAt?: string;
+  inviteExpired?: boolean;
+}
+
+/** One person's line on the team list (fetchTeamLoad): venues granted, setups this week, events this
+ *  month — counts, never which. */
+export interface MemberLoad {
+  venues: number;
+  setupsThisWeek: number;
+  eventsThisMonth: number;
 }
 
 /** What inviteMember() gives back.

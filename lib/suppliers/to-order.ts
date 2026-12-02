@@ -147,10 +147,11 @@ export function toOrder(
   report: ProcurementReport,
   orders: Order[],
   today: string,
-  options: { eventId?: string } = {},
+  options: { eventId?: string; /** The studio's (lib/production/setup-rules.ts); absent = ORDER_LEAD_DAYS. */ leadDays?: number } = {},
 ): ToOrder {
   const eventById = new Map(report.events.map((e) => [e.eventId, e]));
-  const lateBy = (date: string) => daysBetween(today, date) <= ORDER_LEAD_DAYS;
+  const lead = options.leadDays ?? ORDER_LEAD_DAYS;
+  const lateBy = (date: string) => daysBetween(today, date) <= lead;
   const groups = groupsByKey(report);
 
   // ── the cards: what no order holds ─────────────────────────────────────────────────────────────

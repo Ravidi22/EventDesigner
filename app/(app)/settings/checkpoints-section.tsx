@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Flag, RotateCcw, Truck } from "lucide-react";
 import {
   CHECKPOINTS,
   CHECKPOINT_BY_ID,
@@ -16,60 +16,55 @@ import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Panel, SavedFlag } from "./ui";
 
-// The studio's backward plan: how long before an event each production checkpoint has to be true.
+// The studio's backward plan: how long before an event each production checkpoint has to be true —
+// drawn as a timeline you can read (2026-12-03, the user's "Settings" board 5b: "the offsets become a
+// timeline you can read · the checkpoints drive the Production screen's alerts and checklist").
 //
-// This is the ONE screen that configures /production, and the numbers here are the whole of what a
-// designer can tune about it — everything else on that screen is derived and deliberately not
-// settable (lib/production/runway.ts). A studio that books six months out and one that books six
-// weeks out do not share a schedule, and a default that suits neither is a screen full of alerts
-// nobody believes.
+// This is the ONE screen that configures /production's clock, and the numbers here are the whole of
+// what a designer can tune about it — everything else on that screen is derived (lib/production/
+// runway.ts). A studio that books six months out and one that books six weeks out do not share a
+// schedule. The hours of the setup day and when "למי לחזור" names somebody are יום ההקמה's.
 //
-// WHY EACH ROW EXPLAINS WHAT MARKS THE CHECKPOINT DONE. A number here has no visible effect until
-// an event happens to cross it, which is the classic setting nobody ever sets. Saying "מסומן
-// כשיצאה הצעת מחיר" turns "30" from an abstract preference into a sentence about the designer's own
-// work — and it also says, without a paragraph about it, that these are not statuses anyone marks
-// by hand.
-//
-// The copy lives HERE rather than on CheckpointDef in runway.ts on purpose. runway.ts is pure and is
-// read by /production, by lib/production/actions.ts and by a node self-check; "which fact in the
-// app satisfies this" is a question only this settings screen asks, and hanging it off the shared
-// definition would carry a settings-screen string into every one of those.
+// WHY EACH ROW SAYS WHAT MARKS THE CHECKPOINT DONE. A number here has no visible effect until an event
+// crosses it — the classic setting nobody sets. "כשיצאה ללקוח הצעת מחיר" turns "30" into a sentence
+// about the designer's own work, and says without a paragraph that these are not statuses anyone
+// marks by hand. The copy lives HERE rather than on CheckpointDef: only this screen asks it.
 const DONE_WHEN: Record<CheckpointId, string> = {
-  zones: "מסומן כשנבחרו אזורי האירוע בטופס הפרטים.",
-  gallery: "מסומן אחרי מעבר גלריה — כשיש תמונות בתיק האירוע.",
-  design: "מסומן כשיש סקיצה לאירוע בסטודיו.",
-  quote: "מסומן כשיצאה ללקוח הצעת מחיר.",
-  confirm: "מסומן כשהלקוח אישר. זו הנקודה שבה האירוע עובר מ״בהצעה״ ל״בהפקה״.",
-  crew: "מסומן כשנבחר צוות הקמה לאירוע (מסך ההפקה).",
-  orders: "מסומן כשכל ההזמנות לספקים לאירוע נענו בחיוב — או כשאין הזמנות כלל.",
-  packing: "מסומן אחרי ייצוא ראשון של רשימת הציוד.",
-  map: "מסומן אחרי הדפסה ראשונה של סט מפות ההצבה.",
+  zones: "כשנבחרו אזורי האירוע בטופס הפרטים",
+  gallery: "אחרי מעבר גלריה — כשיש תמונות בתיק",
+  design: "כשיש סקיצה לאירוע בסטודיו",
+  quote: "כשיצאה ללקוח הצעת מחיר",
+  confirm: "הלקוח אישר — האירוע עובר ל״בהפקה״",
+  crew: "כשנבחר צוות הקמה לאירוע",
+  orders: "כשכל הספקים אישרו — או שאין הזמנות",
+  packing: "אחרי ייצוא ראשון של רשימת הציוד",
+  map: "אחרי הדפסה ראשונה של מפות ההצבה",
 };
 
-/** The two plans, each under its own heading — the settings read as the work happens: selling
- *  first, then producing. Which plan an event is measured against is decided by its confirmation
- *  (checkpointSetFor in runway.ts); the drawing is on both and is listed once, under the first. */
-const PLANS: { title: string; hint: string; ids: readonly CheckpointId[] }[] = [
-  { title: "עד שהלקוח מאשר", hint: "נמדד על אירועים בעיצוב ובהצעה.", ids: SALES_CHECKPOINTS },
-  {
-    title: "אחרי האישור",
-    hint: "נמדד על אירועים בהפקה. הסקיצה נספרת גם כאן — ממנה נגזר כל השאר.",
-    ids: PRODUCTION_CHECKPOINTS.filter((id) => id !== "design"),
-  },
-];
+/** The two plans, each in its own column — selling first, then producing. Which plan an event is
+ *  measured against is its confirmation (checkpointSetFor in runway.ts); the drawing is on both and
+ *  is listed once, under the first. */
+const SALES = SALES_CHECKPOINTS;
+const PRODUCTION = PRODUCTION_CHECKPOINTS.filter((id) => id !== "design");
 
-export function CheckpointsSection({ initialOffsets }: { initialOffsets: CheckpointOffsets }) {
-  // Seeded by the server read in page.tsx, exactly like the business form — a section that opens on
-  // DEFAULT_OFFSETS and corrects itself one round trip later shows the designer a schedule that is
-  // not theirs, and this one is a table of numbers, where the correction is very visible.
+export function CheckpointsSection({
+  initialOffsets,
+  onOffsets,
+  onSetup,
+}: {
+  initialOffsets: CheckpointOffsets;
+  /** Hands the saved schedule back to the screen, so coming back to this section shows it. */
+  onOffsets: (next: CheckpointOffsets) => void;
+  /** Opens יום ההקמה — absent where the business has none. */
+  onSetup?: () => void;
+}) {
   const [offsets, setOffsets] = useState<CheckpointOffsets>(initialOffsets);
   const [saved, setSaved] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Typing stays instant and the write follows 600ms later, the same 600ms the business form uses.
-  // NumberField reports every valid keystroke, so "45" typed into an empty box is two onChange
-  // calls and "120" is three — against Postgres that is a request per digit, for six fields.
+  // Typing stays instant and the write follows 600ms later — NumberField reports every valid
+  // keystroke, so "45" is two calls; against Postgres that is a request per digit.
   useEffect(() => () => clearTimeout(saveTimer.current), []);
 
   const flash = () => {
@@ -81,6 +76,7 @@ export function CheckpointsSection({ initialOffsets }: { initialOffsets: Checkpo
   const set = (id: CheckpointId, days: number) => {
     const next = { ...offsets, [id]: days };
     setOffsets(next);
+    onOffsets(next);
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       void saveCheckpointOffsets(next);
@@ -88,84 +84,211 @@ export function CheckpointsSection({ initialOffsets }: { initialOffsets: Checkpo
     flash();
   };
 
-  // ⚠ CANCEL THE PENDING WRITE FIRST. Reset stores NULL, and a debounced save still in the air from
-  // the digit typed 300ms ago would land after it and write the old schedule straight back — the
-  // reset would appear to work and then silently undo itself. Same reason the studio sequences its
-  // autosave rather than firing them independently.
+  // ⚠ CANCEL THE PENDING WRITE FIRST. Reset stores NULL, and a debounced save still in the air would
+  // land after it and write the old schedule straight back.
   const reset = () => {
     clearTimeout(saveTimer.current);
     flash();
-    void resetCheckpointOffsets().then(setOffsets);
+    void resetCheckpointOffsets().then((next) => {
+      setOffsets(next);
+      onOffsets(next);
+    });
   };
 
   const isDefault = CHECKPOINTS.every(({ id }) => offsets[id] === DEFAULT_OFFSETS[id]);
 
   return (
     <Panel
+      className="min-w-0 flex-1"
       title="לוח זמנים להפקה"
-      hint="כל נקודת בקרה נמדדת אחורה מתאריך האירוע. עבר התאריך והנקודה עדיין לא סומנה — היא נדלקת כהתראה במסך ההפקה, והמוקדמת שבהן היא זו שהאירוע מוצג לפיה. הכול נשמר אוטומטית."
-      action={<SavedFlag shown={saved} />}
+      hint="כל נקודת בקרה נמדדת אחורה מתאריך האירוע. נקודה שעבר זמנה ולא סומנה נדלקת כהתראה במסך ההפקה."
+      action={
+        <div className="flex items-center gap-3.5">
+          <SavedFlag shown={saved} />
+          <Button variant="ghost" size="sm" onClick={reset} disabled={isDefault}>
+            <RotateCcw className="h-[15px] w-[15px]" strokeWidth={2} />
+            ברירת מחדל
+          </Button>
+        </div>
+      }
     >
-      {/* In runway order, not alphabetically and not by size: each list is a plan, and reading it
-          top to bottom is meant to read as the way the work actually happens. */}
-      <div className="max-w-3xl space-y-5">
-        {PLANS.map((plan) => (
-          <section key={plan.title}>
-            <h4 className="flex items-baseline gap-2 text-sm font-bold text-ink">
-              {plan.title}
-              <span className="text-xs font-normal text-muted">{plan.hint}</span>
-            </h4>
-            <ol>
-              {plan.ids.map((id, i) => {
-                const { label } = CHECKPOINT_BY_ID[id];
-                return (
-                  <li key={id} className="flex items-center gap-3 border-b border-border-soft py-3.5 last:border-0">
-                    <span
-                      aria-hidden
-                      className="nums flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-tint text-[13px] font-bold text-accent"
-                    >
-                      {i + 1}
-                    </span>
+      <Timeline offsets={offsets} />
 
-                    <div className="min-w-0 flex-1">
-                      <span className="text-sm font-semibold text-ink">{label}</span>
-                      <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">{DONE_WHEN[id]}</p>
-                    </div>
-
-                    {/* The unit is spelled out beside every field rather than once in a column header:
-                        these rows are read one at a time, when a designer is deciding about ONE
-                        checkpoint, and "45" with the header scrolled away is a number without a meaning. */}
-                    <div className="flex shrink-0 items-center gap-2">
-                      <NumberField
-                        value={offsets[id]}
-                        onChange={(days) => set(id, days)}
-                        min={0}
-                        max={365}
-                        decimals={0}
-                        aria-label={`${label} — ימים לפני האירוע`}
-                        wrapperClassName="w-[76px]"
-                      />
-                      <span className="text-[13px] text-muted">ימים לפני האירוע</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        ))}
+      <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Plan title="עד שהלקוח מאשר" hint="בעיצוב ובהצעה" ids={SALES} first={1} offsets={offsets} onSet={set} />
+        <div>
+          <Plan title="אחרי האישור" hint="בהפקה" ids={PRODUCTION} first={SALES.length + 1} offsets={offsets} onSet={set} />
+          {onSetup && (
+            <div className="mt-3 flex gap-2.5 rounded-md border border-inset-border bg-inset px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
+              <Truck className="mt-[3px] h-4 w-4 shrink-0 text-faint" strokeWidth={2} />
+              <p>
+                שעות ההעמסה, ההגעה והפירוק, ומתי לסמן ספק או לקוח ב״למי לחזור״, נמצאים ב
+                <button type="button" onClick={onSetup} className="font-semibold text-accent hover:text-accent-hover">
+                  יום ההקמה
+                </button>
+                .
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="mt-5 flex items-start justify-between gap-4">
-        <p className="max-w-xl text-xs leading-relaxed text-muted">
-          אף אחת מהנקודות אינה סטטוס שמסמנים ביד — כולן נגזרות ממה שכבר קיים באירוע, ולכן לא יכולות
-          להתיישן. 0 פירושו ״ביום האירוע עצמו״. אירוע שכבר עבר לא נדלק בהתראות, ואירוע בלי תאריך אינו
-          נמדד כלל: אין ממה לספור אחורה.
-        </p>
-        <Button variant="ghost" onClick={reset} disabled={isDefault}>
-          <RotateCcw className="h-4 w-4" strokeWidth={2} />
-          חזרה לברירת המחדל
-        </Button>
-      </div>
+      <p className="mt-5 max-w-2xl text-xs leading-relaxed text-muted">
+        אף אחת מהנקודות אינה סטטוס שמסמנים ביד — כולן נגזרות ממה שכבר קיים באירוע. 0 פירושו ״ביום האירוע עצמו״. אירוע שכבר עבר לא נדלק בהתראות,
+        ואירוע בלי תאריך אינו נמדד: אין ממה לספור אחורה.
+      </p>
     </Panel>
+  );
+}
+
+function Plan({
+  title,
+  hint,
+  ids,
+  first,
+  offsets,
+  onSet,
+}: {
+  title: string;
+  hint: string;
+  ids: readonly CheckpointId[];
+  first: number;
+  offsets: CheckpointOffsets;
+  onSet: (id: CheckpointId, days: number) => void;
+}) {
+  return (
+    <section>
+      <h3 className="flex items-baseline gap-2 py-1.5 text-sm font-bold text-ink">
+        {title}
+        <span className="text-xs font-normal text-muted">{hint}</span>
+      </h3>
+      {/* In runway order: each list is a plan, and reading it top to bottom reads as the work. */}
+      <ol>
+        {ids.map((id, i) => {
+          const { label } = CHECKPOINT_BY_ID[id];
+          const confirm = id === "confirm";
+          return (
+            <li key={id} className="flex items-center gap-2.5 border-b border-border-soft py-[9px] last:border-0">
+              <span
+                aria-hidden
+                className={
+                  "nums flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-sm text-[13px] font-bold " +
+                  (confirm ? "bg-accent-deep text-canvas" : "bg-accent-tint text-accent")
+                }
+              >
+                {first + i}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-ink">{label}</div>
+                <div className="text-xs leading-snug text-muted">{DONE_WHEN[id]}</div>
+              </div>
+              <NumberField
+                value={offsets[id]}
+                onChange={(days) => onSet(id, days)}
+                min={0}
+                max={365}
+                decimals={0}
+                aria-label={`${label} — ימים לפני האירוע`}
+                wrapperClassName="w-[60px] shrink-0"
+                className="text-center"
+              />
+              <span className="w-7 shrink-0 text-xs text-muted">ימים</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+// ── The timeline ────────────────────────────────────────────────────────────────────────────────
+//
+// Days before the event on a SQUARE-ROOT axis: the last week is where most checkpoints crowd, and a
+// linear axis from 60 days would squeeze six of them into its last tenth. The event sits at the
+// line's end (the left, in Hebrew — later is further along the reading direction), the furthest
+// checkpoint at its start; the stretch before the client's yes is tinted. A chart axis, so its
+// positions are `left` percentages, not flow-relative spacing.
+
+const PAD = 4; // % kept clear at each end of the line
+const LABEL_GAP = 6.5; // % two labels on one side of the line need between them
+
+/** Furthest first; a label goes above the line unless the last one above is too close, then below. */
+function sides<T extends { at: number }>(points: T[]): (T & { up: boolean })[] {
+  const out: (T & { up: boolean })[] = [];
+  let lastUp = Infinity;
+  let lastDown = Infinity;
+  for (const p of [...points].sort((a, b) => b.at - a.at)) {
+    const up = lastUp - p.at >= LABEL_GAP || lastDown - p.at < LABEL_GAP;
+    if (up) lastUp = p.at;
+    else lastDown = p.at;
+    out.push({ ...p, up });
+  }
+  return out;
+}
+
+function Timeline({ offsets }: { offsets: CheckpointOffsets }) {
+  const ids = [...SALES, ...PRODUCTION];
+  const most = Math.max(1, ...ids.map((id) => offsets[id]));
+  const x = (days: number) => PAD + (100 - 2 * PAD) * Math.sqrt(Math.max(0, days) / most);
+  const confirmX = x(offsets.confirm);
+
+  const placed = sides(ids.map((id) => ({ id, days: offsets[id], at: x(offsets[id]) })));
+
+  return (
+    <div className="relative h-[136px] overflow-hidden rounded-md border border-inset-border bg-inset" role="img" aria-label="ציר נקודות הבקרה לפני האירוע">
+      <div className="absolute inset-y-0 bg-accent-tint" style={{ left: `${confirmX}%`, right: `${PAD}%` }} />
+      <span className="absolute top-2 whitespace-nowrap text-[11px] font-bold text-accent-deep" style={{ right: `calc(${PAD}% + 4px)` }}>
+        עד שהלקוח מאשר
+      </span>
+      <span className="absolute top-2 whitespace-nowrap text-[11px] font-bold text-accent-deep" style={{ left: `calc(${PAD}% + 20px)` }}>
+        אחרי האישור
+      </span>
+      <div className="absolute top-[69px] h-0.5 bg-accent-line" style={{ left: `${PAD}%`, right: `${PAD}%` }} />
+
+      {placed.map((p) => {
+        const sales = (SALES as readonly CheckpointId[]).includes(p.id);
+        const confirm = p.id === "confirm";
+        const dot = confirm ? (
+          <span className="h-3.5 w-3.5 rounded-full border-2 border-surface bg-accent-deep shadow-[0_0_0_1.5px_var(--color-accent-deep)]" />
+        ) : sales ? (
+          <span className="h-3 w-3 rounded-full border-2 border-accent bg-surface" />
+        ) : (
+          <span className="h-3 w-3 rounded-full bg-accent" />
+        );
+        const text = (
+          <>
+            <span className="whitespace-nowrap text-xs font-bold leading-4 text-ink">{CHECKPOINT_BY_ID[p.id].label}</span>
+            <span className="nums text-[11px] leading-[14px] text-muted">{p.days}</span>
+          </>
+        );
+        return (
+          <div
+            key={p.id}
+            className="absolute flex -translate-x-1/2 flex-col items-center"
+            style={{ left: `${p.at}%`, top: p.up ? 32 : confirm ? 63 : 64 }}
+          >
+            {p.up ? (
+              <>
+                {text}
+                <span className="mt-0.5 flex">{dot}</span>
+              </>
+            ) : (
+              <>
+                <span className="flex">{dot}</span>
+                <span className="mt-0.5 flex flex-col items-center">{text}</span>
+              </>
+            )}
+          </div>
+        );
+      })}
+
+      <div className="absolute top-[61px] flex -translate-x-1/2 flex-col items-center" style={{ left: `${PAD}%` }}>
+        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-canvas">
+          <Flag className="h-2.5 w-2.5" strokeWidth={2.25} />
+        </span>
+        <span className="mt-0.5 whitespace-nowrap text-xs font-bold text-ink">האירוע</span>
+      </div>
+      <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] text-muted">ימים לפני האירוע ←</span>
+    </div>
   );
 }

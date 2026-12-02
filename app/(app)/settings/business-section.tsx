@@ -1,148 +1,187 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { saveSettings } from "@/lib/settings/actions";
-import { SUGGESTED_QUOTE_TERMS, type BusinessSettings } from "@/lib/settings/types";
+import { useState, type ReactNode } from "react";
+import type { BusinessSettings } from "@/lib/settings/types";
 import { TextField } from "@/components/text-field";
-import { NumberField } from "@/components/number-field";
 import { ImageField } from "@/components/image-field";
-import { SwitchRow } from "@/components/toggle";
-import { Panel, SavedFlag } from "./ui";
+import { FieldGroup, Panel, SavedFlag } from "./ui";
 
-// F-8.1 business settings: logo + details (for the quote and outputs), VAT rate, currency (₪ in
-// phase 1). Autosaves on change — no save button to forget.
+// F-8.1 פרטי העסק — the letterhead and nothing else (2026-12-03, the user's "Settings" board 5a:
+// "three short groups instead of one 20-field form · the preview shows where each field prints").
+// VAT moved to חיוב ומספור and the quote's terms to הצעת מחיר; what is left is who the business is,
+// how to reach it, and its logo and signature — beside a sketch of the quote's head that follows the
+// typing and lights the field being typed.
 //
-// Studio-level, not venue-level: a designer working three properties still has one VAT rate and
-// one letterhead. The things that vary per property live in the מתחמים ושיתוף section.
-export function BusinessSection({ initialSettings }: { initialSettings: BusinessSettings }) {
-  // Seeded by the server read in page.tsx. It used to open on DEFAULT_SETTINGS and correct itself
-  // when the fetch landed, which showed the designer a blank letterhead — and briefly the wrong VAT
-  // rate — for one round trip.
-  const [s, setS] = useState<BusinessSettings>(initialSettings);
-  const [saved, setSaved] = useState(false);
-  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+// Studio-level, not venue-level: a designer working three properties still has one letterhead.
+// The settings row and its autosave are the screen's (settings-screen.tsx useBusinessDraft), so the
+// three sections that edit it never write each other's stale copy back.
 
-  // Typing stays instant and the write follows 600ms later. Every field here autosaves on change,
-  // which against localStorage was free; against a database, "שם העסק" would be one request per
-  // character. The pending write is cancelled and rescheduled on each keystroke, and the timer is
-  // cleared on unmount so navigating away mid-word does not fire a stale save.
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+type Spot = "name" | "owner" | "number" | "phone" | "email" | "address" | "instagram" | "logo" | "signature";
 
-  const patch = (p: Partial<BusinessSettings>) => {
-    const next = { ...s, ...p };
-    setS(next);
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      void saveSettings(next);
-    }, 600);
-    setSaved(true);
-    clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setSaved(false), 1600);
-  };
+export function BusinessSection({
+  s,
+  patch,
+  saved,
+  onBranding,
+}: {
+  s: BusinessSettings;
+  patch: (p: Partial<BusinessSettings>) => void;
+  saved: boolean;
+  /** Opens מיתוג מסמכים — absent where the business has no documents to brand. */
+  onBranding?: () => void;
+}) {
+  // Which field has the focus — the preview marks where it prints.
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const at = (k: Spot) => ({ onFocus: () => setSpot(k), onBlur: () => setSpot((v) => (v === k ? null : v)) });
 
   return (
-    <Panel
-      title="פרטי העסק"
-      hint="הפרטים מופיעים בכותרת הצעת המחיר ובפלטים. הכול נשמר אוטומטית."
-      action={<SavedFlag shown={saved} />}
-    >
-      {/* Two columns across the card rather than one narrow stack hugging its start edge — the
-          panel is full width now. Capped so a phone number never gets a 700px-wide input. */}
-      <div className="grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5">
-        <TextField label="שם העסק" value={s.businessName} onChange={(v) => patch({ businessName: v })} />
-        <TextField label="שם בעל/ת העסק" value={s.ownerName} onChange={(v) => patch({ ownerName: v })} />
-        <TextField label="טלפון" type="tel" dir="ltr" value={s.phone} onChange={(v) => patch({ phone: v })} className="text-end" />
-        <TextField label="דוא״ל" type="email" dir="ltr" value={s.email} onChange={(v) => patch({ email: v })} className="text-end" />
-        <TextField label="כתובת" value={s.address} onChange={(v) => patch({ address: v })} />
-        <TextField
-          label="אינסטגרם"
-          dir="ltr"
-          value={s.instagram}
-          onChange={(v) => patch({ instagram: v })}
-          placeholder="iritdesign"
-          className="text-end"
-        />
-        {/* The field a client's accountant looks for first, and the one an Instagram-era quote
-            almost always leaves off. */}
-        <TextField
-          label="ע.מ / ח.פ"
-          dir="ltr"
-          value={s.businessNumber}
-          onChange={(v) => patch({ businessNumber: v })}
-          className="text-end"
-        />
-        {/* Was a "קישור ללוגו" text field. Wider than square on purpose — a letterhead is a
-            wordmark far more often than it is a badge. */}
-        <ImageField
-          label="לוגו"
-          hint="מופיע בכותרת הצעת המחיר ובפלטים המודפסים."
-          value={s.logoUrl}
-          onChange={(logoUrl) => patch({ logoUrl })}
-          kind="logo"
-          className="h-20 w-36"
-          wrapperClassName="col-span-2"
-        />
-        {/* The studio's own mark on its quotes: a photo or scan of the signature, printed over the
-            studio's line beside the client's. PNG with a transparent ground prints cleanest. */}
-        <ImageField
-          label="חתימת הסטודיו"
-          hint="מודפסת מעל שורת החתימה של הסטודיו בהצעת המחיר. מומלץ PNG על רקע שקוף."
-          value={s.signatureUrl}
-          onChange={(signatureUrl) => patch({ signatureUrl })}
-          kind="signature"
-          className="h-20 w-48"
-          wrapperClassName="col-span-2"
-        />
-        <NumberField
-          label="שיעור מע״מ (%)"
-          min={0}
-          max={50}
-          decimals={0}
-          value={Math.round(s.vatRate * 100)}
-          onChange={(v) => patch({ vatRate: v / 100 })}
-        />
-        <TextField label="מטבע" value={s.currency} onChange={() => {}} readOnly className="bg-bg text-muted" />
-        <div className="col-span-2">
-          <SwitchRow
-            checked={s.pricesIncludeVat}
-            onChange={(pricesIncludeVat) => patch({ pricesIncludeVat })}
-            label="המחירים כוללים מע״מ"
-            hint="מחירי הקטלוג והמחיר הסופי שמוקלד בהצעה כבר כוללים מע״מ — ההצעה מציגה את המע״מ שבתוכם. כבוי: המע״מ מתווסף מעל הסכום."
-          />
+    <div className="flex min-w-0 flex-1 items-start gap-3">
+      <Panel className="min-w-0 flex-1" title="פרטי העסק" hint="מופיעים בכותרת הצעת המחיר ובכל הפלטים." action={<SavedFlag shown={saved} />}>
+        <div className="flex flex-col gap-[18px]">
+          <FieldGroup title="זהות">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+              <div className="col-span-2" {...at("name")}>
+                <TextField label="שם העסק" value={s.businessName} onChange={(v) => patch({ businessName: v })} />
+              </div>
+              <div {...at("owner")}>
+                <TextField label="שם בעל/ת העסק" value={s.ownerName} onChange={(v) => patch({ ownerName: v })} />
+              </div>
+              {/* The field a client's accountant looks for first, and the one an Instagram-era quote
+                  almost always leaves off. */}
+              <div {...at("number")}>
+                <TextField label="ע.מ / ח.פ" dir="ltr" value={s.businessNumber} onChange={(v) => patch({ businessNumber: v })} className="nums text-end" />
+              </div>
+            </div>
+          </FieldGroup>
+
+          <FieldGroup title="יצירת קשר">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+              <div {...at("phone")}>
+                <TextField label="טלפון" type="tel" dir="ltr" value={s.phone} onChange={(v) => patch({ phone: v })} className="nums text-end" />
+              </div>
+              <div {...at("email")}>
+                <TextField label="דוא״ל" type="email" dir="ltr" value={s.email} onChange={(v) => patch({ email: v })} className="text-end" />
+              </div>
+              <div {...at("address")}>
+                <TextField label="כתובת" value={s.address} onChange={(v) => patch({ address: v })} />
+              </div>
+              <div {...at("instagram")}>
+                <TextField label="אינסטגרם" dir="ltr" value={s.instagram} onChange={(v) => patch({ instagram: v })} placeholder="iritdesign" className="text-end" />
+              </div>
+            </div>
+          </FieldGroup>
+
+          <FieldGroup title="לוגו וחתימה">
+            <div className="grid grid-cols-2 gap-4">
+              {/* Wider than square on purpose — a letterhead is a wordmark far more often than a badge. */}
+              <div {...at("logo")}>
+                <ImageField label="לוגו" hint="רחב, לא ריבועי." value={s.logoUrl} onChange={(logoUrl) => patch({ logoUrl })} kind="logo" className="h-16 w-[104px]" />
+              </div>
+              {/* The studio's own mark, printed over its line beside the client's. */}
+              <div {...at("signature")}>
+                <ImageField
+                  label="חתימת הסטודיו"
+                  hint="PNG על רקע שקוף."
+                  value={s.signatureUrl}
+                  onChange={(signatureUrl) => patch({ signatureUrl })}
+                  kind="signature"
+                  className="h-16 w-[104px]"
+                />
+              </div>
+            </div>
+          </FieldGroup>
         </div>
-        <div className="col-span-2">
-          <SwitchRow
-            checked={s.showBsd}
-            onChange={(showBsd) => patch({ showBsd })}
-            label="בס״ד בראש ההצעה"
-            hint="מודפס בפינת כל עמוד של הצעת המחיר."
-          />
+      </Panel>
+
+      <aside className="hidden w-[320px] shrink-0 flex-col gap-2.5 xl:flex" aria-label="תצוגה מקדימה של כותרת ההצעה">
+        <div className="flex items-baseline gap-2 px-1">
+          <h3 className="text-sm font-bold text-ink">כך זה מופיע בהצעה</h3>
+          <span className="text-xs text-muted">מתעדכן תוך כדי הקלדה</span>
         </div>
-        <NumberField
-          label="תוקף ההצעה (ימים)"
-          min={0}
-          max={365}
-          decimals={0}
-          value={s.quoteValidityDays}
-          onChange={(v) => patch({ quoteValidityDays: v })}
-        />
-        {/* Placeholder, never a stored default — a studio that skipped this screen must not send a
-            client clauses it never agreed to. Editing a sensible draft is the point. */}
-        <TextField
-          label="תנאי ההצעה"
-          multiline
-          rows={6}
-          value={s.quoteTerms}
-          onChange={(v) => patch({ quoteTerms: v })}
-          placeholder={SUGGESTED_QUOTE_TERMS}
-          wrapperClassName="col-span-2"
-        />
+        <div className="rounded-md border border-inset-border bg-inset p-4">
+          <Letterhead s={s} spot={spot} />
+        </div>
+        {onBranding && (
+          <button type="button" onClick={onBranding} className="self-start px-1 text-[13px] font-semibold text-accent hover:text-accent-hover">
+            לעיצוב המסמכים (מיתוג) ←
+          </button>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+const HATCH = "bg-[repeating-linear-gradient(135deg,var(--color-accent-tint)_0_6px,var(--color-accent-wash)_6px_12px)]";
+
+/** A sketch of the quote's first page head — not the document itself (that is מיתוג מסמכים' real
+ *  preview), only where each of these fields lands, with the focused one marked. */
+function Letterhead({ s, spot }: { s: BusinessSettings; spot: Spot | null }) {
+  const mark = (k: Spot, children: ReactNode) => (
+    <span className={spot === k ? "rounded-[3px] bg-accent-tint px-[3px] text-accent-deep" : ""}>{children}</span>
+  );
+  const today = new Date().toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "numeric" });
+  const contact = [
+    s.ownerName && mark("owner", s.ownerName),
+    s.phone && mark("phone", <bdi dir="ltr">{s.phone}</bdi>),
+  ].filter(Boolean);
+  const online = [s.email && mark("email", <bdi dir="ltr">{s.email}</bdi>), s.instagram && mark("instagram", <bdi dir="ltr">@{s.instagram}</bdi>)].filter(Boolean);
+  const place = [s.address && mark("address", s.address), s.businessNumber && mark("number", <>ע.מ <bdi dir="ltr">{s.businessNumber}</bdi></>)].filter(Boolean);
+  const line = (parts: ReactNode[]) =>
+    parts.length > 0 && (
+      <span className="block">
+        {parts.map((p, i) => (
+          <span key={i}>
+            {i > 0 && " · "}
+            {p}
+          </span>
+        ))}
+      </span>
+    );
+
+  return (
+    <div className="flex aspect-[1/1.3] flex-col rounded-[4px] border border-border bg-surface px-[18px] pb-4 pt-[18px]">
+      <div className="flex items-start gap-2.5">
+        <div className={`flex h-[38px] w-[84px] items-center justify-center overflow-hidden rounded-[4px] ${s.logoUrl ? "" : HATCH} ${spot === "logo" ? "ring-2 ring-accent-tint ring-offset-1" : ""}`}>
+          {s.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- the studio's own upload, any host
+            <img src={s.logoUrl} alt="" className="max-h-full max-w-full object-contain" />
+          ) : (
+            <span className="text-[9px] text-muted">לוגו</span>
+          )}
+        </div>
+        <div className="ms-auto text-end">
+          <div className="text-[13px] font-bold text-ink">הצעת מחיר</div>
+          <div className="nums text-[10px] text-muted">{today}</div>
+        </div>
       </div>
-      <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">
-        שורה אחת לכל סעיף. הסעיפים מודפסים בתחתית כל הצעת מחיר, מעל שורת האישור והחתימה. השאירו ריק
-        ולא יודפס דבר — הצעה בלי לוח תשלומים ובלי סעיף ביטול היא הצעה שאי אפשר להישען עליה.
-      </p>
-    </Panel>
+      <div className="mt-3 text-sm font-bold text-ink">{mark("name", s.businessName || "שם העסק")}</div>
+      <div className="nums mt-[3px] text-[10px] leading-relaxed text-ink-soft">
+        {line(contact)}
+        {line(online)}
+        {line(place)}
+      </div>
+      <div className="mb-2.5 mt-3 border-t border-border" />
+      <div className="flex flex-col gap-[7px]" aria-hidden>
+        {[100, 70, 60, 76].map((w, i) => (
+          <div key={i} className="flex gap-2">
+            <span className="h-1.5 rounded-[3px] bg-bg" style={{ width: `${w}%` }} />
+            <span className="ms-auto h-1.5 w-9 shrink-0 rounded-[3px] bg-bg" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-auto flex gap-5">
+        <div className="flex-1">
+          <div className={`flex h-[26px] items-end justify-center overflow-hidden rounded-[3px] ${s.signatureUrl ? "" : HATCH} ${spot === "signature" ? "ring-2 ring-accent-tint ring-offset-1" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the studio's own upload */}
+            {s.signatureUrl && <img src={s.signatureUrl} alt="" className="max-h-full object-contain" />}
+          </div>
+          <div className="mt-1 border-t border-quiet pt-[3px] text-[9px] text-muted">חתימת הסטודיו</div>
+        </div>
+        <div className="flex-1">
+          <div className="h-[26px]" />
+          <div className="mt-1 border-t border-quiet pt-[3px] text-[9px] text-muted">חתימת הלקוח</div>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -11,6 +11,7 @@ import type { Order } from "@/lib/orders/types";
 import { fetchEventBilling, type EventBilling } from "@/lib/billing/actions";
 import { saveSetupDay } from "@/lib/events/actions";
 import type { SetupDay } from "@/lib/events/setup-day";
+import type { SetupRules } from "@/lib/production/setup-rules";
 import { zonesLabelOf } from "@/lib/events/types";
 import { formatPrice } from "@/lib/catalog/format";
 import { Button } from "@/components/button";
@@ -60,6 +61,7 @@ export function EventPanel({
   today,
   money,
   orders,
+  setupRules,
   actions,
   onAction,
   onClose,
@@ -71,6 +73,8 @@ export function EventPanel({
   money: boolean;
   /** Every order the studio sent (read once by the screen). */
   orders: Order[] | null;
+  /** The studio's setup-day rules: a new setup day starts from its usual hours; its order lead time. */
+  setupRules: SetupRules;
   actions: MenuItem[];
   onAction: (target: ActionTarget) => void;
   onClose: () => void;
@@ -98,12 +102,12 @@ export function EventPanel({
     if (!money || !e.date || !orders || !e.confirmedAt) return;
     let live = true;
     void fetchProcurement(e.date, e.date)
-      .then((report) => live && setProgress(toOrder(report, orders, today).byEvent.find((p) => p.event.eventId === e.id) ?? null))
+      .then((report) => live && setProgress(toOrder(report, orders, today, { leadDays: setupRules.orderLeadDays }).byEvent.find((p) => p.event.eventId === e.id) ?? null))
       .catch(() => live && setProgress(null));
     return () => {
       live = false;
     };
-  }, [money, e.id, e.date, e.confirmedAt, orders, today]);
+  }, [money, e.id, e.date, e.confirmedAt, orders, today, setupRules.orderLeadDays]);
 
   const done = row.checkpoints.filter((c) => c.done).length;
   const s = e.setupDay;
@@ -188,7 +192,8 @@ export function EventPanel({
       >
         {editing ? (
           <SetupForm
-            value={s}
+            // A day nothing was typed for yet starts from the studio's usual hours (settings › יום ההקמה).
+            value={s ?? (Object.keys(setupRules.defaults).length > 0 ? setupRules.defaults : undefined)}
             onCancel={() => setEditing(false)}
             onSave={async (next) => {
               await saveSetupDay(e.id, next);

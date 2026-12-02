@@ -52,7 +52,7 @@ import { fetchVenues } from "@/lib/venues/actions";
 import type { Venue } from "@/lib/venues/types";
 import { issuePaymentRequest, recordPayment } from "@/lib/billing/actions";
 import { addToCatalog } from "@/lib/marketplace/actions";
-import { saveCheckpointOffsets, saveMeetingFlow, saveStageRules, fetchMeetingFlow } from "@/lib/settings/actions";
+import { saveCheckpointOffsets, saveMeetingFlow, saveStageRules, saveSetupRules, fetchMeetingFlow } from "@/lib/settings/actions";
 import { refsOf, stable } from "./judge";
 
 export type Actor = "studioB" | "supplierB" | "venueB" | "clientB";
@@ -398,6 +398,7 @@ export async function seed(): Promise<Fixture> {
   // Settings no default answers: an outsider reading them must not see these.
   await saveStageRules({ railingAboveMm: 777, stairRiserMm: null, stairTreadMm: null });
   await saveCheckpointOffsets({ zones: 77 });
+  await saveSetupRules({ quoteWaitDays: 23 });
   await saveMeetingFlow((await fetchMeetingFlow()).filter((s) => s !== "gallery"));
 
   step("file");

@@ -31,4 +31,13 @@ assert(keys.includes("crew:c") && !keys.includes("crew:p"), "a near setup with n
 assert(keys.includes("pay:p") && keys.includes("send:השכרות כהן") && keys.includes("wait:o1"), "a late payment, an unsent order, a waiting one");
 assert(list.find((i) => i.key === "wait:o1")!.age === "יומיים", "waited two days");
 assert(list[0].late && list.at(-1)!.late === false, "the late ones first");
+// The studio's own waits: a ten-day quote wait leaves the nine-day quote alone, a three-day supplier
+// wait the two-day order.
+const patient = chaseList({
+  rows,
+  today: TODAY,
+  waiting: [{ id: "o1", supplierName: "בדים ועיצוב גל", sentDay: "2026-12-01", events: [{ label: "כץ", date: "2026-12-07" }], windowFrom: "2026-12-07" }],
+  waits: { quoteWaitDays: 10, supplierWaitDays: 3 },
+}).map((i) => i.key);
+assert(!patient.includes("quote:q") && !patient.includes("wait:o1"), "the studio's waits are read");
 console.log("chase self-check passed");

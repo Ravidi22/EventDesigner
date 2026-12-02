@@ -63,6 +63,7 @@ import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
+import type { SetupRules } from "@/lib/production/setup-rules";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
 import type { SceneSettings } from "@/lib/scene/types";
 import type { Course, DishTag, PackageCourse, PackageExtra } from "@/lib/menus/types";
@@ -435,6 +436,11 @@ export const studioSettings = pgTable("studio_settings", {
    *  and adding a seventh checkpoint should not be a migration. Nullable = "never configured",
    *  which normalizeOffsets() reads as the defaults. */
   checkpointOffsets: jsonb("checkpoint_offsets").$type<CheckpointOffsets>(),
+  /** The setup day's studio rules (SetupRules, lib/production/setup-rules.ts): the usual hours and
+   *  truck a new setup day starts from, and how long a client, a supplier, an unsent order and a
+   *  crewless event wait before "למי לחזור היום" names them. jsonb for checkpointOffsets' reason; null =
+   *  never set, read as the defaults. Written only by saveSetupRules. */
+  setupRules: jsonb("setup_rules").$type<SetupRules>(),
   /** Above how many mm a stage's open sides need a railing (lib/design-document/stage.ts,
    *  railingRuns). NULL = the rule is OFF, which is the default: a safety threshold is the studio's
    *  to state — it differs by country, venue and insurer — and an app that guessed one would be

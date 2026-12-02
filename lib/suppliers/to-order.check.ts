@@ -84,3 +84,8 @@ assert(daysBetween("2026-11-30", "2026-12-02") === 2, "calendar days across a mo
 assert(waitedWords("2026-12-01", TODAY) === "מאתמול" && waitedWords("2026-11-30", TODAY) === "יומיים", "waiting words");
 
 console.log("to-order self-check passed");
+
+// A studio that orders three days out: 7.12 is five days from 2.12 — not late yet.
+const short = toOrder(report, [], TODAY, { leadDays: 3 });
+if (short.send.some((c) => c.late)) throw new Error("FAIL: the studio's lead time is read");
+console.log("to-order lead-time check passed");

@@ -23,6 +23,7 @@ import {
 import type { ActionTarget, Runway, RunwayRow } from "@/lib/production/runway";
 import { shiftDays } from "@/lib/production/runway";
 import { chaseList, type ChaseItem } from "@/lib/production/chase";
+import type { SetupRules } from "@/lib/production/setup-rules";
 import { fetchOrders } from "@/lib/orders/actions";
 import type { Order } from "@/lib/orders/types";
 import { fetchProcurement, fetchSuppliers } from "@/lib/suppliers/actions";
@@ -103,6 +104,8 @@ export interface ProductionData {
   runway: Runway;
   events: EventSummary[];
   appointments: Appointment[];
+  /** The studio's setup-day rules — its usual hours and its chase waits (lib/production/setup-rules.ts). */
+  setupRules: SetupRules;
 }
 
 export function ProductionScreen({ data, venueId, money = false }: { data: ProductionData | Promise<ProductionData>; venueId?: string; money?: boolean }) {
@@ -222,6 +225,7 @@ export function ProductionScreen({ data, venueId, money = false }: { data: Produ
           venueId={venueId}
           initialEvents={value.events}
           initialAppointments={value.appointments}
+          setupRules={value.setupRules}
           filter={lane}
           setFilter={setFilter}
           query={query}
@@ -270,6 +274,7 @@ function ProductionBody({
   venueId,
   initialEvents,
   initialAppointments,
+  setupRules,
   filter,
   setFilter,
   query,
@@ -288,6 +293,7 @@ function ProductionBody({
   /** For the drawer. Both read on the server with the runway (page.tsx). */
   initialEvents: EventSummary[];
   initialAppointments: Appointment[];
+  setupRules: SetupRules;
   filter: FilterId;
   setFilter: (next: FilterId) => void;
   query: string;
@@ -364,13 +370,13 @@ function ProductionBody({
         if (!live) return;
         setOrders(o);
         setSupplierList(sup);
-        setUnsent(toOrder(report, o, today).send.filter((c) => c.late).map((c) => ({ supplierName: c.supplierName, due: c.due ?? today, events: c.events })));
+        setUnsent(toOrder(report, o, today, { leadDays: setupRules.orderLeadDays }).send.filter((c) => c.late).map((c) => ({ supplierName: c.supplierName, due: c.due ?? today, events: c.events })));
       })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [money, today, runway]);
+  }, [money, today, runway, setupRules.orderLeadDays]);
 
   const chase = useMemo(() => {
     const phoneByEvent = new Map(events.map((e) => [e.id, primaryPhone(e)]));
@@ -379,6 +385,7 @@ function ProductionBody({
       today,
       phoneOf: (id) => phoneByEvent.get(id) || undefined,
       unsent,
+      waits: setupRules,
       waiting: (orders ?? [])
         .filter((o) => o.status === "sent")
         .map((o) => ({
@@ -389,7 +396,7 @@ function ProductionBody({
           events: runway.rows.filter((r) => r.lane === "production" && r.event.date >= o.windowFrom && r.event.date <= o.windowTo).map((r) => ({ label: r.event.clientName, date: r.event.date })),
         })),
     });
-  }, [runway, today, events, orders, unsent]);
+  }, [runway, today, events, orders, unsent, setupRules]);
 
   const chaseAction = (i: ChaseItem) => {
     const verb = CHASE_VERB[i.action.kind];
@@ -689,6 +696,7 @@ function ProductionBody({
               today={today}
               money={money}
               orders={orders}
+              setupRules={setupRules}
               actions={actionsFor(panelRow)}
               onAction={(target) => act(panelRow, target)}
               onClose={() => setPanelId(null)}
