@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireHost } from "@/lib/auth/guard";
 import { fetchLedger } from "@/lib/billing/actions";
 import { ledgerMonth } from "@/lib/billing/rules";
 import { BillingScreen } from "../billing-screen";
+
+export const metadata: Metadata = { title: "חשבונות" };
 
 // חשבונות — the studio's own books: every billing document (lib/billing) over a month, with the
 // month's totals and the export the accountant asks for.

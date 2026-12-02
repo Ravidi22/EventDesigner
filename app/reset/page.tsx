@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AuthShell } from "@/components/auth-shell";
 import { ResetScreen } from "./reset-screen";
 
-export const metadata: Metadata = { title: "בחירת סיסמה חדשה · Eve" };
+export const metadata: Metadata = { title: "בחירת סיסמה חדשה" };
 
 // Where a reset mail's link lands. Better Auth checks the token on the way here and sends the
 // browser on with `?token=` when it is good, or `?error=` when it is not. A dead link renders as a

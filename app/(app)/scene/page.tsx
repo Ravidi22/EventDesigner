@@ -4,7 +4,7 @@ import { fetchProducts } from "@/lib/catalog/actions";
 import { EventSurface } from "@/components/event-surface";
 import { SceneScreen } from "./scene-screen";
 
-export const metadata: Metadata = { title: "תלת-ממד · Eve" };
+export const metadata: Metadata = { title: "תלת-ממד" };
 
 // The catalog is read here on the server for the reason /outputs reads it: the scene is built from
 // the document against the catalog while rendering, and the catalog does not depend on which event

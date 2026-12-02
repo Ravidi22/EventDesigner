@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -20,6 +21,9 @@ import { CatalogItems, HallPlan, TableDetail } from "@/components/landing-plan";
 import type { AccountKind } from "@/lib/auth/kinds";
 import { LEGAL_DOCS } from "@/lib/legal/documents";
 import { legalPublished } from "@/lib/legal/status";
+import { SITE_DESCRIPTION, SITE_TITLE, publicPage } from "@/lib/seo/site";
+
+export const metadata: Metadata = publicPage({ path: "/", title: { absolute: SITE_TITLE }, description: SITE_DESCRIPTION });
 
 // The header's links stay on this page: each one is a section below, reached by its id.
 const SECTIONS = [

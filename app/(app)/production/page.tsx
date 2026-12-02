@@ -5,7 +5,7 @@ import { fetchEvents } from "@/lib/events/actions";
 import { fetchAppointments } from "@/lib/appointments/actions";
 import { ProductionScreen, type ProductionData } from "./production-screen";
 
-export const metadata: Metadata = { title: "הפקה · Eve" };
+export const metadata: Metadata = { title: "הפקה" };
 
 // Read on the server, during the request that renders the runway — and NOT waited for (spec
 // 2026-11-29 §3.6): the three reads go to the screen as one pending promise that Next streams in the

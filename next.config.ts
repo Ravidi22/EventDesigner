@@ -1,6 +1,7 @@
 import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
 import { headerEnvFromProcess, securityHeaders } from "./lib/security/headers";
+import { noindexHeaderRules } from "./lib/seo/paths";
 
 /** This machine's own addresses, for `allowedDevOrigins` below. */
 const ownAddresses = Object.values(networkInterfaces())
@@ -61,8 +62,11 @@ const nextConfig: NextConfig = {
   // framing, and the Content-Security-Policy (three directives enforced, the whole policy report-only
   // until a week of real use says it breaks nothing). The why of each value is in
   // lib/security/headers.ts; the storage hosts in the policy follow the env vars, not a vendor name.
+  //
+  // …and `X-Robots-Tag: noindex` on the routes a crawler can reach signed out — the invitation, 3D
+  // and reset links (lib/seo/paths.ts: a header holds on every response, an error page's too).
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders(headerEnvFromProcess()) }];
+    return [{ source: "/(.*)", headers: securityHeaders(headerEnvFromProcess()) }, ...noindexHeaderRules()];
   },
 };
 

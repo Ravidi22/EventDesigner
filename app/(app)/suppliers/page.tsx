@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { requireDesigner } from "@/lib/auth/guard";
 import { SuppliersScreen } from "./suppliers-screen";
+
+export const metadata: Metadata = { title: "ספקים ורכש" };
 
 // Suppliers, expenses and the procurement forecast — all three read through lib/suppliers/ from the
 // client, the same way the catalog does.
