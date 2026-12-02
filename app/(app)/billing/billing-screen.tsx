@@ -3,20 +3,22 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ReceiptText } from "lucide-react";
-import type { Ledger, LedgerRow } from "@/lib/billing/actions";
+import { Download, Plus, ReceiptText } from "lucide-react";
+import { fetchCollections, type Ledger, type LedgerRow } from "@/lib/billing/actions";
 import { KIND_LABEL, STATUS_LABEL, documentName } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatEventDate } from "@/lib/events/types";
-import { useHeaderSearch } from "@/components/header-search-context";
 import { Button } from "@/components/button";
+import { Menu } from "@/components/menu";
 import { EmptyState } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { StatusChip } from "@/components/status-chip";
 import { useResolved } from "@/components/use-resolved";
-import { KindChips, LedgerSkeletonRows, LedgerTable, LedgerTiles, MonthBar, type KindFilter } from "./billing-pending";
+import { LedgerBar, LedgerSkeletonRows, LedgerTable, LedgerTiles, type KindFilter } from "./billing-pending";
+import { NewDocumentDialog, useBillingAction } from "./billing-action";
 
-// The ledger: one month of documents, newest first, the month's figures above, the CSV the
+// יומן חודשי (/billing?tab=ledger; the "Billing" board's 4b, "kept as it is · five tiles become one
+// summary strip · CSV in the corner"). The ledger: one month of documents, newest first, the month's figures above, the CSV the
 // accountant wants in the corner. A LIST in the sidebar's register, not a dashboard — the numbers
 // that matter are five, and they sit in one row of tiles.
 //
@@ -31,8 +33,19 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
   const router = useRouter();
   const { value, error, retry } = useResolved(data);
   const [kind, setKind] = useState<KindFilter>("all");
-  const { value: search } = useHeaderSearch();
-  const go = (m: string) => router.push(`/billing?month=${m}`);
+  const [search, setSearch] = useState("");
+  const [newDoc, setNewDoc] = useState<{ id: string; label: string }[] | null>(null);
+  const action = useBillingAction();
+  const go = (m: string) => router.push(`/billing?tab=ledger&month=${m}`);
+  // מסמך חדש asks which event first — the events that have a quote or a document.
+  const openNew = async () => {
+    try {
+      const c = await fetchCollections();
+      setNewDoc(c.events.map((e) => ({ id: e.id, label: e.clientName })));
+    } catch {
+      setNewDoc([]);
+    }
+  };
   // The ledger shown is the month the address names. Another month is a new QUESTION, not a refresh of
   // this one (spec §3.4 keeps a list only through a re-read of itself): while it is read the bar names
   // it and the figures and rows go back to bars — never last month's documents under this month's name.
@@ -47,46 +60,67 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
   // ONE tree for every state — the bar, the tiles and the chips keep their place and their focus when
   // the month lands; only the figures and the rows change.
   return (
-    <div className={`space-y-4 ${PAGE_GUTTER}`} aria-busy={!ledger && !error}>
-      <MonthBar month={month} onGo={go} csvDisabled={!ledger || ledger.rows.length === 0} onCsv={ledger ? () => downloadCsv(ledger) : undefined} />
-      {error && (
-        <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
-          לא ניתן לטעון את החשבונות
-          <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
-            נסו שוב
-          </Button>
-        </p>
-      )}
-      {(ledger || !error) && <LedgerTiles totals={ledger?.totals} />}
-
-      {ledger && (ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
-        <p className="text-sm text-warn-ink">
-          {[ledger.unsent > 0 && `${ledger.unsent} מסמכים שהמקור שלהם עוד לא הופק`, ledger.pendingAllocation > 0 && `${ledger.pendingAllocation} חשבוניות ללא מספר הקצאה`].filter(Boolean).join(" · ")}
-        </p>
-      )}
-
-      {(ledger || !error) && <KindChips kind={kind} onKind={setKind} />}
-
-      {!ledger ? (
-        !error && (
+    <div className={PAGE_GUTTER} aria-busy={!ledger && !error}>
+      <LedgerBar
+        month={month}
+        onGo={go}
+        search={search}
+        onSearch={setSearch}
+        kind={kind}
+        onKind={setKind}
+        count={ledger ? rows.length : undefined}
+        end={
+          <>
+            <Menu
+              label="עוד פעולות"
+              items={[{ label: "ייצוא לרואה החשבון (CSV)", icon: Download, onSelect: () => { if (ledger && ledger.rows.length > 0) downloadCsv(ledger); } }]}
+            />
+            <Button size="sm" icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />} onClick={() => void openNew()}>
+              מסמך חדש
+            </Button>
+          </>
+        }
+      />
+      <div className="space-y-4">
+        {error && (
+          <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+            לא ניתן לטעון את החשבונות
+            <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+              נסו שוב
+            </Button>
+          </p>
+        )}
+        {(ledger || !error) && <LedgerTiles totals={ledger?.totals} />}
+  
+        {ledger && (ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
+          <p className="text-sm text-warn-ink">
+            {[ledger.unsent > 0 && `${ledger.unsent} מסמכים שהמקור שלהם עוד לא הופק`, ledger.pendingAllocation > 0 && `${ledger.pendingAllocation} חשבוניות ללא מספר הקצאה`].filter(Boolean).join(" · ")}
+          </p>
+        )}
+  
+        {!ledger ? (
+          !error && (
+            <LedgerTable>
+              <LedgerSkeletonRows />
+            </LedgerTable>
+          )
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={ReceiptText}
+            title={ledger.rows.length === 0 ? "אין מסמכים בחודש הזה" : "אין מסמכים שתואמים לסינון"}
+            body={ledger.rows.length === 0 ? "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע — ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
+          />
+        ) : (
           <LedgerTable>
-            <LedgerSkeletonRows />
+            {rows.map((r) => (
+              <Row key={r.id} row={r} />
+            ))}
           </LedgerTable>
-        )
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={ReceiptText}
-          title={ledger.rows.length === 0 ? "אין מסמכים בחודש הזה" : "אין מסמכים שתואמים לסינון"}
-          body={ledger.rows.length === 0 ? "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע — ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
-        />
-      ) : (
-        <LedgerTable>
-          {rows.map((r) => (
-            <Row key={r.id} row={r} />
-          ))}
-        </LedgerTable>
-      )}
-      {!ledger && !error && <span className="sr-only" role="status">טוען את החשבונות…</span>}
+        )}
+        {!ledger && !error && <span className="sr-only" role="status">טוען את החשבונות…</span>}
+      </div>
+      <NewDocumentDialog open={newDoc !== null} events={newDoc ?? []} onClose={() => setNewDoc(null)} onPick={action.open} />
+      {action.node}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { products } from "@/lib/db/schema";
 import {
   cancelDocument,
   creditDocument,
+  fetchCollections,
   fetchCounters,
   fetchDocument as fetchBillingDocument,
   fetchEventBilling,
@@ -44,6 +45,7 @@ export const MONEY_CASES: Cases = {
   "lib/billing/actions.ts#fetchEventBilling": { call: (a) => fetchEventBilling(a.eventId) },
   "lib/billing/actions.ts#fetchDocument": { call: (a) => fetchBillingDocument(a.billingDocId) },
   "lib/billing/actions.ts#fetchLedger": { call: () => fetchLedger() },
+  "lib/billing/actions.ts#fetchCollections": { call: () => fetchCollections() },
   // A's order series has been used; B's has not — an outsider must never read "used".
   "lib/billing/actions.ts#fetchCounters": { call: () => fetchCounters(), expect: (r) => isError(r) || !JSON.stringify(r).includes('"used":true') },
   // The receipt series is the one A has not used yet, so A's own call can set it.

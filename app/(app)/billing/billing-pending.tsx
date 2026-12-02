@@ -1,19 +1,20 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { Ledger } from "@/lib/billing/actions";
 import { DOCUMENT_KINDS, KIND_LABEL, type DocumentKind } from "@/lib/billing/types";
 import { formatPrice } from "@/lib/catalog/format";
 import { Button } from "@/components/button";
+import { ControlBar, FilterChip } from "@/components/control-bar";
 import { IconButton } from "@/components/icon-button";
-import { PAGE_GUTTER } from "@/components/page-gutter";
+import { SearchInput } from "@/components/search-input";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
+import { BillingRail } from "./billing-rail";
 
-// The ledger's parts, shared by the screen and its pending view (spec 2026-11-29 §6): the month bar
-// (the month comes from the route, so it is real before the documents are — page.tsx hands it down),
-// the five tiles (labels real, figures bars), the kind chips (real), and the table's frame (its header
-// real, its body rows bars). `loading.tsx` renders BillingPending the instant the link is clicked.
+// The ledger's parts (יומן חודשי, the "Billing" board's 4b), shared by the screen and its pending
+// view: the bar (the rail, the month and its arrows, the search, the "…" with the CSV, מסמך חדש; the
+// kind chips under it), the month's five figures as ONE strip, and the table's frame.
 
 export type KindFilter = DocumentKind | "all";
 
@@ -26,64 +27,78 @@ export const shiftMonth = (m: string, by: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
-/** The month and its arrows, and the CSV for the accountant. With no `month` (loading.tsx, which is
- *  drawn before the route's month is read) the name is a bar and the arrows wait. */
-export function MonthBar({ month, onGo, csvDisabled, onCsv }: { month?: string; onGo?: (m: string) => void; csvDisabled: boolean; onCsv?: () => void }) {
+/** The month and its arrows. With no `month` the name is a bar and the arrows wait. */
+export function MonthNav({ month, onGo }: { month?: string; onGo?: (m: string) => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-1">
-        {/* → is the previous month in an RTL app: the arrows point where the months go. */}
-        <IconButton label="החודש הקודם" disabled={!month} onClick={() => month && onGo?.(shiftMonth(month, -1))}>
-          <ChevronRight className="h-4 w-4" strokeWidth={2} />
-        </IconButton>
-        <h2 className="min-w-[9rem] text-center font-display text-h2 text-ink">{month ? monthLabel(month) : <SkeletonText width="7rem" />}</h2>
-        <IconButton label="החודש הבא" disabled={!month} onClick={() => month && onGo?.(shiftMonth(month, 1))}>
-          <ChevronLeft className="h-4 w-4" strokeWidth={2} />
-        </IconButton>
-      </div>
-      <Button variant="outline" size="sm" onClick={onCsv} disabled={csvDisabled}>
-        <Download className="h-4 w-4" strokeWidth={2} />
-        ייצוא לרואה החשבון (CSV)
-      </Button>
+    <div className="flex shrink-0 items-center gap-0.5">
+      {/* → is the previous month in an RTL app: the arrows point where the months go. */}
+      <IconButton label="החודש הקודם" disabled={!month} onClick={() => month && onGo?.(shiftMonth(month, -1))}>
+        <ChevronRight className="h-4 w-4" strokeWidth={2} />
+      </IconButton>
+      <span className="min-w-[7.5rem] whitespace-nowrap text-center text-[17px] font-bold text-ink">{month ? monthLabel(month) : <SkeletonText width="6rem" />}</span>
+      <IconButton label="החודש הבא" disabled={!month} onClick={() => month && onGo?.(shiftMonth(month, 1))}>
+        <ChevronLeft className="h-4 w-4" strokeWidth={2} />
+      </IconButton>
     </div>
   );
 }
 
-function Tile({ label, value }: { label: string; value?: string }) {
+/** The ledger's bar. `end` is the "…" and מסמך חדש (the screen's); a pending bar draws them inert. */
+export function LedgerBar({
+  month,
+  onGo,
+  search,
+  onSearch,
+  kind,
+  onKind,
+  count,
+  end,
+}: {
+  month?: string;
+  onGo?: (m: string) => void;
+  search: string;
+  onSearch: (v: string) => void;
+  kind: KindFilter;
+  onKind: (k: KindFilter) => void;
+  count?: number;
+  end: ReactNode;
+}) {
   return (
-    <div className="rounded-md border border-border bg-surface px-4 py-3">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="nums mt-0.5 text-lg font-semibold text-ink">{value ?? <SkeletonText width="5rem" />}</p>
-    </div>
-  );
-}
-
-/** The month's five figures; bars until the ledger is here. */
-export function LedgerTiles({ totals }: { totals?: Ledger["totals"] }) {
-  return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-      <Tile label="מסמכים" value={totals && String(totals.count)} />
-      <Tile label="לפני מע״מ" value={totals && formatPrice(totals.net)} />
-      <Tile label="מע״מ" value={totals && formatPrice(totals.vat)} />
-      <Tile label="כולל מע״מ" value={totals && formatPrice(totals.gross)} />
-      <Tile label="התקבל בפועל" value={totals && formatPrice(totals.received)} />
-    </div>
-  );
-}
-
-export function KindChips({ kind, onKind }: { kind: KindFilter; onKind: (k: KindFilter) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {KIND_FILTERS.map((f) => (
-        <button
-          key={f.id}
-          type="button"
-          onClick={() => onKind(f.id)}
-          aria-pressed={kind === f.id}
-          className={"rounded-pill border px-3 py-1 text-xs font-medium transition-colors " + (kind === f.id ? "border-accent bg-accent-tint text-accent" : "border-border text-ink-soft hover:border-accent-line hover:text-ink")}
-        >
+    <ControlBar
+      start={
+        <>
+          <BillingRail tab="ledger" />
+          <MonthNav month={month} onGo={onGo} />
+          <SearchInput value={search} onChange={onSearch} placeholder="חיפוש לקוח או מספר מסמך…" aria-label="חיפוש לקוח או מספר מסמך" className="min-w-48 max-w-80 flex-[1_1_224px]" />
+        </>
+      }
+      end={end}
+      chips={KIND_FILTERS.map((f) => (
+        <FilterChip key={f.id} active={kind === f.id} onClick={() => onKind(f.id)}>
           {f.label}
-        </button>
+        </FilterChip>
+      ))}
+      info={<span className="nums whitespace-nowrap text-sm text-muted">{count === undefined ? <SkeletonText width="4rem" /> : `${count} מסמכים`}</span>}
+    />
+  );
+}
+
+/** The month's five figures, one strip; bars until the ledger is here. */
+export function LedgerTiles({ totals }: { totals?: Ledger["totals"] }) {
+  const cells: [string, string | undefined][] = [
+    ["מסמכים", totals && String(totals.count)],
+    ["לפני מע״מ", totals && formatPrice(totals.net)],
+    ["מע״מ", totals && formatPrice(totals.vat)],
+    ["כולל מע״מ", totals && formatPrice(totals.gross)],
+    ["התקבל בפועל", totals && formatPrice(totals.received)],
+  ];
+  return (
+    <div className="grid grid-cols-2 rounded-md border border-border bg-surface sm:grid-cols-5">
+      {cells.map(([label, value]) => (
+        <div key={label} className="border-border-soft px-4 py-2.5 sm:border-e sm:last:border-e-0">
+          <p className="text-xs text-muted">{label}</p>
+          <p className="nums mt-0.5 text-lg font-semibold text-ink">{value ?? <SkeletonText width="5rem" />}</p>
+        </div>
       ))}
     </div>
   );
@@ -134,17 +149,28 @@ export function LedgerSkeletonRows() {
 
 const noop = () => {};
 
-/** /billing's `loading.tsx` (spec DECIDE 1): the month is not known yet, so its name is a bar. */
-export function BillingPending() {
+/** The ledger tab before its month is read. */
+export function LedgerPending({ month }: { month?: string }) {
   return (
-    <div className={`space-y-4 ${PAGE_GUTTER}`} inert aria-busy="true">
-      <MonthBar csvDisabled />
-      <LedgerTiles />
-      <KindChips kind="all" onKind={noop} />
-      <LedgerTable>
-        <LedgerSkeletonRows />
-      </LedgerTable>
-      <span className="sr-only">טוען את החשבונות…</span>
-    </div>
+    <>
+      <LedgerBar
+        month={month}
+        search=""
+        onSearch={noop}
+        kind="all"
+        onKind={noop}
+        end={
+          <Button size="sm" icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />} disabled>
+            מסמך חדש
+          </Button>
+        }
+      />
+      <div className="space-y-4">
+        <LedgerTiles />
+        <LedgerTable>
+          <LedgerSkeletonRows />
+        </LedgerTable>
+      </div>
+    </>
   );
 }
