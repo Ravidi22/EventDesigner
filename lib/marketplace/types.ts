@@ -25,6 +25,9 @@ export interface MarketShop {
   preview: Product[];
   /** How many of their rows this studio already copied. */
   inCatalog: number;
+  /** They are already one of this studio's suppliers (a `suppliers` row linked to their
+   *  organisation — made by the first add). The card says "ספק שלי". */
+  mine: boolean;
   /** Every row's name, so the header search finds a supplier by what it sells. */
   names: string[];
 }

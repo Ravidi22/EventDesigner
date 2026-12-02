@@ -126,8 +126,17 @@ export async function fetchMarketplace(supplierOrgId?: string): Promise<MarketIt
  *  rows `fetchMarketplace` reads. The rows themselves stay on the server — a supplier with 300
  *  stems sends three of them for its cover. */
 export async function fetchMarketShops(): Promise<MarketShop[]> {
+  const { organizationId } = await currentActor();
+  const [all, linked] = await Promise.all([
+    fetchMarketplace(),
+    db()
+      .select({ orgId: suppliers.linkedOrgId })
+      .from(suppliers)
+      .where(and(eq(suppliers.organizationId, organizationId), isNotNull(suppliers.linkedOrgId), eq(suppliers.archived, false))),
+  ]);
+  const mine = new Set(linked.map((l) => l.orgId));
   const shops = new Map<string, { supplier: MarketSupplier; items: MarketItem[] }>();
-  for (const item of await fetchMarketplace()) {
+  for (const item of all) {
     const shop = shops.get(item.supplier.orgId) ?? { supplier: item.supplier, items: [] };
     shop.items.push(item);
     shops.set(item.supplier.orgId, shop);
@@ -142,6 +151,7 @@ export async function fetchMarketShops(): Promise<MarketShop[]> {
       categories: [...byCategory.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count),
       preview: [...photographed, ...items.filter((i) => !i.product.imageUrl)].slice(0, 3).map((i) => i.product),
       inCatalog: items.filter((i) => i.inCatalog).length,
+      mine: mine.has(supplier.orgId),
       names: items.map((i) => i.product.name),
     };
   });

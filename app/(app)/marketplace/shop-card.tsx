@@ -26,7 +26,16 @@ export function ShopCard({ shop, href, matches }: { shop: MarketShop; href: stri
       <ShopCover products={preview} className="aspect-[16/9]" />
       <div className="flex flex-1 flex-col px-4 pb-4">
         <ShopAvatar supplier={supplier} className="-mt-8 h-16 w-16" />
-        <h3 className="mt-2 font-display text-lg leading-tight text-ink">{supplier.name}</h3>
+        <div className="mt-2 flex items-center gap-2">
+          <h3 className="min-w-0 truncate font-display text-lg leading-tight text-ink">{supplier.name}</h3>
+          {/* Already one of this studio's suppliers (the "Marketplace" board, 3a). */}
+          {shop.mine && (
+            <span className="inline-flex shrink-0 items-center gap-[3px] rounded-pill bg-success-tint px-2 py-0.5 text-xs font-semibold text-success-ink">
+              <Check className="h-[11px] w-[11px]" strokeWidth={2.5} />
+              ספק שלי
+            </span>
+          )}
+        </div>
         {supplier.address && (
           <p className="mt-0.5 flex items-center gap-1 text-sm text-muted">
             <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
