@@ -101,14 +101,17 @@ export interface ColumnInfo {
 }
 
 /** The UPDATE that turns an event into its skeleton: every text-like column not kept is blanked —
- *  '' when it is NOT NULL, null otherwise (the venue link included: the venue may go first). Numbers,
+ *  '' when it is NOT NULL, null otherwise (the venue link included: the venue may go first) — and
+ *  every nullable JSON column is cleared to null: the people lists (events.clients / contacts) hold
+ *  names, phones and ת.ז numbers in jsonb, which a text-only rule walked straight past. Numbers,
  *  switches, timestamps and the palette say nothing about anybody and stay. */
 export function skeletonPatch(columns: readonly ColumnInfo[]): Record<string, null | ""> {
   const keep = new Set<string>(EVENT_SKELETON_KEEP);
   const patch: Record<string, null | ""> = {};
   for (const col of columns) {
-    if (keep.has(col.name) || col.dataType !== "string") continue;
-    patch[col.name] = col.notNull ? "" : null;
+    if (keep.has(col.name)) continue;
+    if (col.dataType === "string") patch[col.name] = col.notNull ? "" : null;
+    else if (col.dataType === "json" && !col.notNull) patch[col.name] = null;
   }
   return patch;
 }

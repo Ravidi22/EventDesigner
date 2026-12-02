@@ -54,7 +54,10 @@ const patch = skeletonPatch([
   { name: "venue_id", notNull: false, dataType: "string" },
   { name: "guests", notNull: true, dataType: "number" },
   { name: "archived", notNull: true, dataType: "boolean" },
+  { name: "clients", notNull: false, dataType: "json" },
+  { name: "contacts", notNull: false, dataType: "json" },
 ]);
+assert(patch.clients === null && patch.contacts === null, "the people lists (names, phones, ת.ז) are cleared to null — jsonb, not only text");
 assert(patch.phone === "", "a NOT NULL text is blanked to ''");
 assert(patch.contact_name === null, "a nullable text is blanked to null");
 assert(patch.venue_id === null, "the venue link is cut (the venue may go)");

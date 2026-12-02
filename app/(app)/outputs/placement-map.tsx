@@ -38,7 +38,7 @@ import { isDark, resolveStyle } from "@/lib/element-style";
 import { anySurface } from "@/lib/catalog/textures";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
-import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, tableBlock, tableBlockedSides, tableFootprint, tableLabelPoint, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
+import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
 import { blockSeats } from "@/lib/design-document/block";
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -87,13 +87,13 @@ import { darkFill, deckLabel, heightColour } from "@/lib/outputs/deck-colours";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, footprintBounds, type Footprint } from "@/lib/studio/footprint";
 import { nearestWall } from "@/lib/studio/anchor";
-import { seatsAround, seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
+import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { measurements, type Dim, type DimKind, type Leader, type MeasureInput, type MeasureOptions, type Solid } from "@/lib/outputs/measurements";
 import { placeLabels, type Box } from "@/lib/outputs/labels";
 import { formatHang, hangHeightOf, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsOf } from "../studio/hang-targets";
 import { tablesPhrase, type TableKit } from "@/lib/outputs/table-kits";
-import { chairOf, defaultChair } from "@/lib/catalog/chairs";
+import { chairLookOf, chairOf, defaultChair, type ChairLook } from "@/lib/catalog/chairs";
 import { pointInPolygon } from "@/lib/venues/faces";
 import type { Extent } from "@/lib/outputs/scale";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -163,9 +163,12 @@ export { formatTables, tablesPhrase } from "@/lib/outputs/table-kits";
 export function tableGroupBoxes(doc: DesignDocumentContent) {
   return (doc.groups ?? [])
     .map((g) => {
-      const block = tableBlock(doc.tables.filter((t) => t.groupId === g.id));
+      const members = doc.tables.filter((t) => t.groupId === g.id);
+      const block = tableBlock(members);
       if (!block) return null; // a group of stages is not a table and has no chairs
       const seats = groupSeats(doc, g.id);
+      // The chair its ring is laid in — its first member's, as its frame is (the studio's rule).
+      const look = chairLookOf(members[0]);
       return {
         id: g.id,
         centre: block.centre,
@@ -173,8 +176,9 @@ export function tableGroupBoxes(doc: DesignDocumentContent) {
         widthMm: block.widthMm,
         depthMm: block.depthMm,
         seats,
+        look,
         /** The ring, in the block's frame — drawn under `transform`. */
-        chairs: blockSeats(block, seats),
+        chairs: blockSeats(block, seats, look),
         transform: `translate(${block.centre.x} ${block.centre.y})${block.rotation ? ` rotate(${block.rotation})` : ""}`,
       };
     })
@@ -649,7 +653,9 @@ export function PlacementMap({
   // them off past the stage's end.
   const elementShapes = solids.filter((sd) => sd.kind !== "table").map((sd) => sd.polygon);
   const furnitureBoxes: Box[] = solids.filter((sd) => sd.kind === "table").map((sd) => {
-    const grow = sd.kind === "table" && sheet.chairs ? CHAIR_D_MM + 80 : 0;
+    // A table's chairs reach out by their own depth (chairLookOf) — a deep chair needs more room.
+    const t = sd.kind === "table" && sheet.chairs ? tableById.get(sd.id) : undefined;
+    const grow = sd.kind === "table" && sheet.chairs ? (t ? chairLookOf(t).depthMm : CHAIR_D_MM) + 80 : 0;
     return {
       minX: Math.min(...sd.polygon.map((q) => q.x)) - grow,
       minY: Math.min(...sd.polygon.map((q) => q.y)) - grow,
@@ -805,14 +811,14 @@ export function PlacementMap({
                 {ring && ring.seats > 0 && (
                   <g transform={ring.transform}>
                     {ring.chairs.map((st, i) => (
-                      <ChairGlyph key={i} seat={st} colour={colour} mono={flat ?? false} />
+                      <ChairGlyph key={i} seat={st} look={ring.look} colour={colour} mono={flat ?? false} />
                     ))}
                   </g>
                 )}
                 {sheet.chairs && !t.groupId && t.seats ? (
                   <g transform={placed(t.position, t.rotation, t.mirrored)}>
-                    {seatsAround(tableFootprint(t), t.seats, undefined, tableBlockedSides(t)).map((st, i) => (
-                      <ChairGlyph key={i} seat={st} colour={colour} mono={flat ?? false} />
+                    {tableSeats(t).map((st, i) => (
+                      <ChairGlyph key={i} seat={st} look={chairLookOf(t)} colour={colour} mono={flat ?? false} />
                     ))}
                   </g>
                 ) : null}
@@ -1761,12 +1767,20 @@ function GhostTable({ t }: { t: DesignTable }) {
 }
 
 /** A banquet chair, drawn exactly as the studio canvas draws it (canvas-stage.tsx's own Chair) — the
- *  seat's own rotation already points +x at the table, so this needs no further geometry. */
-export function ChairGlyph({ seat, colour = false, mono = false }: { seat: Seat; colour?: boolean; mono?: boolean | Flat }) {
+ *  seat's own rotation already points +x at the table, so this needs no further geometry. `look` is
+ *  the table's own chair (chairLookOf): its size and style on every sheet, its shade in the colour
+ *  look only — the crew's ink sheets stay white. Absent = the standard chair (a banquette's). */
+export function ChairGlyph({ seat, look, colour = false, mono = false }: { seat: Seat; look?: ChairLook; colour?: boolean; mono?: boolean | Flat }) {
   const fl = flatOf(mono);
+  const w = look?.widthMm ?? CHAIR_W_MM;
+  const d = look?.depthMm ?? CHAIR_D_MM;
   return (
     <g transform={seatTransform(seat)}>
-      {colour ? <SeatChair widthMm={CHAIR_W_MM} depthMm={CHAIR_D_MM} ink={MUTED} /> : <SeatChair widthMm={CHAIR_W_MM} depthMm={CHAIR_D_MM} ink={INK} print tone={fl ? fl.chair : undefined} />}
+      {colour ? (
+        <SeatChair widthMm={w} depthMm={d} style={look?.style} tone={look?.tone} ink={MUTED} />
+      ) : (
+        <SeatChair widthMm={w} depthMm={d} style={look?.style} ink={INK} print tone={fl ? fl.chair : undefined} />
+      )}
     </g>
   );
 }

@@ -3069,7 +3069,11 @@
  },
  "standard/table-rect-240x120": {
   "name": "מלבן 240×120",
-  "hash": "690dfd9a9dbee7a4ccd1ff430e2f27b4a9187c0fa0668b84c96a57c28c75661d"
+  "hash": "0b6d3482ba2f748dc3163a9a6f7cfc73e1fc21de1184efcc18fcdd068661674a"
+ },
+ "standard/table-rect-480x120": {
+  "name": "מלבן 480×120",
+  "hash": "e124e468692007da4decda4a1d18f9ddf133b9322bf42faf65055052c6095372"
  },
  "standard/table-round-180": {
   "name": "עגול 180",
@@ -3085,6 +3089,6 @@
  },
  "standard/table-square-160": {
   "name": "מרובע 160×160",
-  "hash": "27b2685989653511008ec9f2fee9ed8d7e31a24ce57a1c319c22607cf3346373"
+  "hash": "711b40a58e239eaa73ecf62c183859bf4af7e9011d670815ab00dc765a66d85f"
  }
 }

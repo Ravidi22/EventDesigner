@@ -121,7 +121,7 @@ import { heldPieces, keepDeckPick } from "@/lib/studio/deck-move";
 import { crossesWalls, wallPolylines } from "@/lib/studio/wall-clip";
 import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
-import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableUnder } from "@/components/footprint-shape";
+import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongSpine, spanAlong, spineParam } from "@/lib/studio/spine";
 import { blockSpine } from "@/lib/design-document/block";
@@ -138,7 +138,9 @@ import { featureFootprint, type StructureFeature } from "@/lib/venues/structure"
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
-import { clipCount, copySelection, heldClip, holdClip, nextPasteStep, pasteInto, type Clip } from "@/lib/studio/clipboard";
+import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
+import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
+import { carryChair } from "@/lib/catalog/chairs";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -469,6 +471,8 @@ export function StudioScreen({
   // The canvas column: where a drag holds the end panel still (./hold-while-dragging.tsx), and whose
   // start edge — the catalog rail's — the 3D card is never dragged past.
   const columnRef = useRef<HTMLDivElement>(null);
+  /** The canvas's "step the selection" (CanvasStage nudgeRef) — what the page's arrow keys call. */
+  const canvasNudge = useRef<((dx: number, dy: number) => boolean) | null>(null);
   const patchScene = useCallback((patch: Partial<ScenePreviewPrefs>) => setScenePrefs((cur) => ({ ...(cur ?? DEFAULT_SCENE_PREVIEW), ...patch })), []);
   const toggleScene = useCallback(() => {
     setSceneMounted(true);
@@ -1758,7 +1762,33 @@ export function StudioScreen({
     // instead of stacking them.
     const k = nextPasteStep();
     const step = k * PASTE_STEP_PX * mmPerPx.current;
-    const fresh = pasteInto(clip, { dx: step, dy: step, firstNumber: nextNumber(), newId: uid });
+    // TABLES are copied BESIDE their originals, 150cm edge to edge (lib/studio/clipboard.ts
+    // pasteOffset; 2026-11-30, the test evaluation): to the right, else the first side where the copy
+    // crosses no wall and stands on no table's chairs. A cut — its originals gone — and a clip with no
+    // tables keep the screen-sized step.
+    const beside = (() => {
+      if (heldClipWasCut() || clip.tables.length === 0 || clip.tables.some((t) => !doc.tables.some((x) => x.id === t.id))) return null;
+      const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      for (const t of clip.tables) {
+        const b = footprintBounds(tableFootprint(t));
+        const r = ((t.rotation ?? 0) * Math.PI) / 180;
+        const w = b.w * Math.abs(Math.cos(r)) + b.h * Math.abs(Math.sin(r));
+        const d = b.w * Math.abs(Math.sin(r)) + b.h * Math.abs(Math.cos(r));
+        box.minX = Math.min(box.minX, t.position.x - w / 2);
+        box.maxX = Math.max(box.maxX, t.position.x + w / 2);
+        box.minY = Math.min(box.minY, t.position.y - d / 2);
+        box.maxY = Math.max(box.maxY, t.position.y + d / 2);
+      }
+      // Free = the copies' seat rings land on no table's and neither cross a wall nor get there
+      // THROUGH one (lib/studio/clipboard.ts copyBlocked).
+      const blocked = copyBlocked(
+        clip.tables.map((t) => tableHold(t)),
+        doc.tables.map((t) => tableHold(t)),
+        wallPolylines(plan.structure),
+      );
+      return pasteOffset({ widthMm: box.maxX - box.minX, depthMm: box.maxY - box.minY }, k, blocked);
+    })();
+    const fresh = pasteInto(clip, { dx: beside?.dx ?? step, dy: beside?.dy ?? step, firstNumber: nextNumber(), newId: uid });
     // What stood on a table that was NOT copied with it is pasted onto a table top (pasteDressing),
     // not back over its original where nobody could see it, and not left unselected.
     const pastedTables = new Set(fresh.tables.map((t) => t.id));
@@ -1779,7 +1809,7 @@ export function StudioScreen({
     showHint(`${n === 1 ? "הודבק פריט" : `הודבקו ${n} פריטים`}${missed > 0 ? ` · ${missed} בלי שולחן להדביק עליו` : ""}`);
     // pasteDressing reads the document, the selection and the table being dressed — all here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addClip, nextNumber, doc, selected, dressing, units]);
+  }, [addClip, nextNumber, doc, selected, dressing, units, plan.structure]);
 
   // A cut removes exactly what it TOOK, not what was selected. The two differ by a drape, which
   // copySelection refuses to copy — deleting the selection wholesale would take a curtain off the
@@ -1792,6 +1822,9 @@ export function StudioScreen({
   const cut = useCallback(() => {
     const clip = copy();
     if (!clip) return;
+    // Held as a CUT: its originals go, so its paste keeps the small step — a table copy lands 150cm
+    // beside its original (pasteOffset), and a cut one has no original to be beside.
+    holdClip(clip, { cut: true });
     // A locked table or item is copied but stays — a cut of it is a copy. What stands on a copied
     // table goes with it (removeTable takes it) or stays with it (a locked one); never on its own.
     const clipTables = new Set(clip.tables.map((t) => t.id));
@@ -5194,6 +5227,11 @@ export function StudioScreen({
     }
     const hung = hungOver(from);
     if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
+    // The chair is part of the table's design: "replace" seats every target in the source's chair
+    // (lib/catalog/chairs.ts carryChair); "add" leaves chairs alone.
+    const source = doc.tables.find((t) => t.id === from.ids[0]);
+    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
+    if (chair) actions.push(chair);
     batch(actions);
     return to.length;
   };
@@ -5241,13 +5279,15 @@ export function StudioScreen({
     const lone = !isBlock(unit) ? doc.tables.find((x) => x.id === unit.ids[0]) : undefined;
     const round = !!lone && ["circle", "ellipse"].includes(tableFootprint(lone).kind);
     const frame = { widthMm: Math.round(unit.frame.widthMm), depthMm: Math.round(unit.frame.depthMm), ...(round ? { round: true } : {}) };
+    // The chair the table sat in, when it named one — worn "במקום", the design brings it along.
+    const chairVariantId = doc.tables.find((x) => x.id === unit.ids[0])?.chairVariantId;
     const product: Product = {
       id: uid(),
       name,
       styleTags: [],
       ...compositeShell(frame.widthMm, frame.depthMm),
       layer: "table",
-      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}) },
+      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}) },
     };
     if (await saveProduct(product)) showHint(`״${name}״ נשמר בקטלוג — מלבישים בו כל שולחן מכאן, או גוררים אותו מהקטלוג`);
     else showHint("השמירה בקטלוג נכשלה — נסו שוב");
@@ -5289,6 +5329,11 @@ export function StudioScreen({
     const arranged = set.frame ? !!set.arranged : true;
     const actions: Action[] = [...per].map(([id, items]): Action => ({ type: "wearItems", tableId: id, items, arranged, mode, replaces: coverIds }));
     if (hung.length) actions.push(...hangCopies(hung, from, [{ unit }], mode));
+    // A design that names its chair seats the unit in it when worn in place of what was there.
+    if (set.chairVariantId) {
+      const chair = carryChair({ chairVariantId: set.chairVariantId }, unit.ids, mode);
+      if (chair) actions.push(chair);
+    }
     batch(actions);
     showHint(
       mode === "replace"
@@ -5337,6 +5382,31 @@ export function StudioScreen({
       onApply={(groups, mode, inBlock) =>
         placementId ? applyItemTo(placementId, groups, inBlock) : applyDressingFrom(sourceTableId, groups, mode, inBlock)
       }
+    />
+  );
+
+  /** The same "which tables" panel for the CHAIR alone (the ישיבה group's "החלה על שולחנות נוספים…"):
+   *  this table's chair — the default included — onto every table the pattern picks, a block whole.
+   *  In both passes: a chair is the hall's as much as the design's. One entry. */
+  const renderChairPattern = (sourceTableId: string, done: () => void) => (
+    <TablePatternPicker
+      tables={doc.tables}
+      units={units}
+      sourceId={sourceTableId}
+      selectedTableIds={selected.filter((r) => r.kind === "table").map((r) => r.id)}
+      whole={false}
+      onApply={(groups, _mode, inBlock) => {
+        const source = doc.tables.find((t) => t.id === sourceTableId);
+        if (!source) return;
+        const ids = targetUnits(groups.flatMap((g) => g.keys), inBlock)
+          .flatMap((u) => u.ids)
+          .filter((id) => id !== sourceTableId);
+        const chair = carryChair(source, [...new Set(ids)], "replace");
+        if (!chair) return;
+        act(chair);
+        showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
+        done();
+      }}
     />
   );
 
@@ -5586,6 +5656,15 @@ export function StudioScreen({
         } else deleteSelection();
       } else if (!typing && !mod && !e.defaultPrevented && e.key.startsWith("Arrow") && nudgeDressing(e.key, e.shiftKey)) {
         e.preventDefault();
+      } else if (!typing && !mod && !e.defaultPrevented && !dressing && !stageFill && !activeEdge && !arrowsOwnedByControl(e.target as Element | null) && arrowDelta(e)) {
+        // (Not while one stair or banquette is picked out — Delete and the clipboard act on THAT item
+        // there, and an arrow that moved the whole stage under it would be the wrong thing.)
+        // The arrows step WHAT IS SELECTED wherever the keyboard focus is — after a band, Ctrl+A, a
+        // pick in the list or a click in the panel, not only while one table's <g> holds the focus
+        // (a focused node steps itself and says so with preventDefault, so this does not run twice).
+        // preventDefault on every arrow we take, which also keeps Alt+← from going Back.
+        const d = arrowDelta(e)!;
+        if (canvasNudge.current?.(d.dx, d.dy)) e.preventDefault();
       } else if (!typing && e.key === "Escape" && !e.defaultPrevented) {
         // (Not when the canvas already spent this Escape putting its tape measure away, or ending
         // the area being drawn — both take it in the capture phase.)
@@ -5849,6 +5928,7 @@ export function StudioScreen({
     onDressTable: mode === "hall" ? undefined : dressTable,
     onTablesNumbered: (tableIds, numbered) => act({ type: "setTablesNumbered", tableIds, numbered }),
     renderPattern,
+    renderChairPattern,
     renderDesigns,
     onScale: (id, scale) => act({ type: "setPlacementScale", id, scale }),
     onEdgeSides: (id, sides) => act({ type: "setPlacementEdgeSides", id, sides }),
@@ -6066,6 +6146,7 @@ export function StudioScreen({
               })
             }
             onRotateMany={rotateMany}
+            nudgeRef={canvasNudge}
             onEndDrag={(moved) => {
               // A drag is not the click that collapses a stage group to one member (see pick).
               pressExpanded.current = null;

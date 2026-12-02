@@ -61,6 +61,7 @@ import type { MeetingStepId } from "@/lib/meeting/steps";
 import type { DocStyleSetting } from "@/lib/documents/style";
 import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { QuoteLayout } from "@/lib/quotes/layout";
+import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
 import type { SceneSettings } from "@/lib/scene/types";
 import type { Course, DishTag, PackageCourse, PackageExtra } from "@/lib/menus/types";
@@ -730,6 +731,12 @@ export const events = pgTable(
     /** A second contact, if the couple gave one — a parent, a planner. */
     contact2Name: text("contact2_name"),
     contact2Phone: text("contact2_phone"),
+    /** The clients (name, phone, ת.ז each) and the other people to call (name, role, phone) as lists
+     *  (lib/events/people.ts, 2026-11-30). Null = saved before the lists: the four single columns above
+     *  are read instead (`peopleOf`), and every save writes them back from the lists. Personal data:
+     *  the account erase clears both on a kept event (lib/account/rules.ts skeletonPatch). */
+    clients: jsonb("clients").$type<EventPerson[]>(),
+    contacts: jsonb("contacts").$type<EventContact[]>(),
     /** The client as an INVOICE names them (lib/billing): the legal name when it differs from the
      *  couple's ("משה ורחל כהן" is the event; "כהן אירועים בע״מ" pays), the address a tax invoice
      *  must carry (ניהול ספרים s.9(א)(4)) and the ת.ז / ח.פ a business client needs. Asked once,

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Check, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Sparkles } from "lucide-react";
 import { EVENT_TYPES, STATUS_LABEL, eventStatus, formatEventDate, type EventSummary } from "@/lib/events/types";
 import { fetchEvents, patchEvent } from "@/lib/events/actions";
 import { beginEvent } from "@/lib/events/begin";
+import { cleanPeople, displayName, peopleOf, primaryPhone, type EventContact, type EventPerson } from "@/lib/events/people";
 import { availabilityLine } from "@/lib/events/availability";
 import { zoneSelection } from "@/lib/events/zone-selection";
 import { useMeetingFlow } from "@/lib/meeting/use-flow";
@@ -21,6 +22,7 @@ import { NumberField } from "./number-field";
 import { DateField } from "./date-field";
 import { fieldLabelClassName } from "./control";
 import { ModalFooter, ModalHeader, ModalStatus } from "./modal-frame";
+import { ClientRows, ContactRows, blankClient } from "./event-people-fields";
 
 // F-1.3: the event's own details — who, when, where, how many.
 //
@@ -72,16 +74,18 @@ export function EventForm({
   // the air for that venue, and the submit below reads it that way: zones that have not arrived
   // yet are "unknown", never "none" (lib/events/zone-selection.ts).
   const [zonesFor, setZonesFor] = useState<string | null>(null);
+  // THE PEOPLE (lib/events/people.ts, 2026-11-30): the clients — name · phone · ת.ז — and the
+  // contacts — name · role · phone — as lists, read through `peopleOf` (an old event's single
+  // columns come back as one client and one contact). The address is the event's billing address.
+  const [clients, setClients] = useState<EventPerson[]>(() => (event ? peopleOf(event).clients : [blankClient()]));
+  const [contacts, setContacts] = useState<EventContact[]>(() => (event ? peopleOf(event).contacts : []));
+  const [address, setAddress] = useState(event?.billingAddress ?? "");
+  // The DISPLAY NAME (clientName — every screen's title for the event) is made of the clients' names
+  // ("נועה ואיתי") until the designer types one of their own; an event whose stored name is not what
+  // its people make has a typed one.
   const [clientName, setClientName] = useState(event?.clientName ?? "");
-  const [phone, setPhone] = useState(event?.phone ?? "");
-  const [contactName, setContactName] = useState(event?.contactName ?? "");
-  const [contact2Name, setContact2Name] = useState(event?.contact2Name ?? "");
-  const [contact2Phone, setContact2Phone] = useState(event?.contact2Phone ?? "");
-  // The second contact is a row only once there is one: "hidden" behind its link, "shown" because
-  // the event already has one, "added" when the link was just pressed (which is what focuses it).
-  const [contact2, setContact2] = useState<"hidden" | "shown" | "added">(
-    event?.contact2Name || event?.contact2Phone ? "shown" : "hidden",
-  );
+  const [nameTyped, setNameTyped] = useState(() => !!event && event.clientName !== displayName(peopleOf(event).clients.map((c) => c.name)));
+  const shownName = nameTyped ? clientName : displayName(clients.map((c) => c.name));
   const [date, setDate] = useState(event ? event.date : (defaultDate ?? ""));
   // Load-in day. "" means the truck comes on the day itself, which is the common case and therefore
   // the one that costs nothing to say — see the field below.
@@ -170,12 +174,12 @@ export function EventForm({
   if (event !== seeded) {
     setSeeded(event);
     if (event) {
+      const people = peopleOf(event);
+      setClients(people.clients);
+      setContacts(people.contacts);
+      setAddress(event.billingAddress ?? "");
       setClientName(event.clientName);
-      setPhone(event.phone);
-      setContactName(event.contactName ?? "");
-      setContact2Name(event.contact2Name ?? "");
-      setContact2Phone(event.contact2Phone ?? "");
-      if (event.contact2Name || event.contact2Phone) setContact2((c) => (c === "hidden" ? "shown" : c));
+      setNameTyped(event.clientName !== displayName(people.clients.map((c) => c.name)));
       setDate(event.date);
       setSetupDate(event.setupDate ?? "");
       // Its own venue, or none — never this device's (SK-11, as above).
@@ -233,7 +237,9 @@ export function EventForm({
   // NAME AND DATE ARE BOTH REQUIRED (board 4a): an event with no date can be put on no calendar and
   // checked against no other event, and every later screen — the runway, procurement's window, the
   // calendar — counts from it. The primary stays off until both are there, and the footer says why.
-  const missing = !clientName.trim() || !date;
+  // The NAME is the display name: typed, or made of at least one client's name. Nothing else is
+  // required here — a ת.ז and an address are asked for when an order or a receipt is issued.
+  const missing = !shownName.trim() || !date;
 
   // What the header says about the event. Creating: where it is and where saving goes next — the
   // studio's own second stage (a flow of `details` alone goes nowhere, so it promises nothing).
@@ -257,12 +263,15 @@ export function EventForm({
     // ⚠ NO `shades` KEY, ON PURPOSE. The palette left this form (see the top of the file), and
     // patchEvent spreads the patch over the stored row — an explicit `shades: undefined` would CLEAR
     // the event's palette on every details edit. Leaving the key out keeps whatever it has.
+    // The people as lists; the server cleans them and writes the old single columns (phone, contact…)
+    // FROM them (lib/events/db-mapping.ts), so this form sends none of those.
+    const people = cleanPeople({ clients, contacts });
     const fields = {
-      clientName: clientName.trim(),
-      phone: phone.trim(),
-      contactName: contactName.trim() || undefined,
-      contact2Name: contact2Name.trim() || undefined,
-      contact2Phone: contact2Phone.trim() || undefined,
+      clientName: shownName.trim(),
+      phone: primaryPhone({ ...people, clientName: shownName, phone: "" }),
+      clients: people.clients,
+      contacts: people.contacts,
+      billingAddress: address.trim(),
       date,
       // undefined, not "": a cleared field has to reach the row as NULL rather than as an empty
       // string Postgres will not accept as a date. Spreading an explicit `undefined` over the
@@ -330,10 +339,10 @@ export function EventForm({
           many · whom to call — and nothing stays on screen whose only job is to explain: what the
           hints under הקמה and the zones used to say is in their placeholders, the sketch's note
           appears only when it applies (a sketch from another venue), the zones' line only says why
-          there are no chips, and the second contact waits behind its own link until somebody needs
-          it. Add a field to an existing group before adding a group.
+          there are no chips, and a contact is a row only once one is added (the "+" under the group)
+          — the rest is asked when it is needed. Add a field to an existing group before adding a group.
 
-          THE CLIENT LEADS. The name is required and the event's title on every screen (the drawer,
+          THE CLIENTS LEAD. Their names make the display name, required and the event's title on every screen (the drawer,
           the meeting's header, the calendar). It is focused when creating.
 
           CHOICES YOU CAN SEE: the event type and the zones are chips — one tap, no dropdown — so the
@@ -352,7 +361,26 @@ export function EventForm({
           the frame. */}
       <div className={`flex flex-col px-5 pt-1 ${bodyClassName}`}>
         <Group label="מי">
-          <TextField label="שם הלקוח" required value={clientName} onChange={setClientName} placeholder="נועה ואיתי" autoFocus={!event} />
+          {/* The clients, each with their own phone and ת.ז (the ת.ז is needed only for a הזמנה and a
+              קבלה — never here); the event's display name is made of their names until typed. */}
+          <div>
+            <span className={fieldLabelClassName}>הלקוחות</span>
+            <ClientRows value={clients} onChange={setClients} autoFocus={!event} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <TextField
+              label="שם לתצוגה"
+              required
+              value={shownName}
+              onChange={(v) => {
+                // Typed, it is the designer's; emptied, it goes back to the clients' names.
+                setNameTyped(v.trim() !== "");
+                setClientName(v);
+              }}
+              placeholder="נועה ואיתי"
+            />
+            <TextField label="כתובת" value={address} onChange={setAddress} placeholder="רחוב, עיר" />
+          </div>
           {/* סוג האירוע: what the quote's title and cover say ("הצעת מחיר לעיצוב חתונה"). Pressing
               the chosen one again says "not said". */}
           <div role="group" aria-label="סוג האירוע" className="flex flex-wrap gap-1.5">
@@ -468,43 +496,10 @@ export function EventForm({
           )}
         </Group>
 
-        {/* The group's label names the row, so the fields carry theirs for a screen reader only. */}
-        <Group label="איש קשר" className="gap-2">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <TextField aria-label="איש קשר" value={contactName} onChange={setContactName} placeholder="נועה" />
-            <TextField aria-label="טלפון" type="tel" dir="ltr" value={phone} onChange={setPhone} placeholder="052-0000000" className="text-end" />
-          </div>
-          {contact2 === "hidden" ? (
-            <button
-              type="button"
-              onClick={() => setContact2("added")}
-              className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-accent transition-colors hover:text-accent-hover"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
-              איש קשר נוסף
-            </button>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {/* Focused only when it was just ADDED: an event that already has a second contact opens
-                  with it shown, and must not take the focus from the top of the form for it. */}
-              <TextField
-                aria-label="איש קשר נוסף"
-                value={contact2Name}
-                onChange={setContact2Name}
-                placeholder="אמא של הכלה"
-                autoFocus={contact2 === "added"}
-              />
-              <TextField
-                aria-label="טלפון של איש הקשר הנוסף"
-                type="tel"
-                dir="ltr"
-                value={contact2Phone}
-                onChange={setContact2Phone}
-                placeholder="052-0000000"
-                className="text-end"
-              />
-            </div>
-          )}
+        {/* Anyone else to call — a mother, the producer — as many as the event has, each with who
+            they are. The rows carry their labels for a screen reader; the group's label names them. */}
+        <Group label="אנשי קשר" className="gap-2">
+          <ContactRows value={contacts} onChange={setContacts} />
         </Group>
       </div>
 
@@ -523,7 +518,7 @@ export function EventForm({
         {error ? (
           <ModalStatus tone="alert">{error}</ModalStatus>
         ) : (
-          missing && <ModalStatus>חובה: שם הלקוח ותאריך</ModalStatus>
+          missing && <ModalStatus>חובה: שם ותאריך</ModalStatus>
         )}
       </ModalFooter>
     </form>

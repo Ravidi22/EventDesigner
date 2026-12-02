@@ -69,8 +69,11 @@ async function main() {
 
     await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 });
     const line = { key: "design", label: "עיצוב החתונה לפי הצעת מחיר", quantity: 1, unit: "unit" as const, unitPrice: 11800, total: 11800 };
-    const short = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "רחוב 2" }, lines: [line], schedule: [{ id: "a", label: "מקדמה", amount: 100, dueDate: today }] });
-    check("a schedule that does not add up is refused", isError(short), JSON.stringify(short));
+    const short = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "רחוב 2", number: "012345678" }, lines: [line], schedule: [{ id: "a", label: "מקדמה", amount: 100, dueDate: today }] });
+    check("a schedule that does not add up is refused", isError(short) && short.error.includes("לוח התשלומים"), JSON.stringify(short));
+    // 2026-11-30: an order names the client in full — no ת.ז, no order (lib/billing/rules.ts needsIdentity).
+    const noId = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "רחוב 2" }, lines: [line], schedule: defaultSchedule(11800, "2027-06-01", today) });
+    check("an order without the client's ת.ז is refused, saying so", isError(noId) && noId.error.includes("ת.ז"), JSON.stringify(noId));
 
     const order = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "רחוב 2", number: "012345678" }, lines: [line], schedule: defaultSchedule(11800, "2027-06-01", today) });
     if (isError(order)) throw new Error(order.error);
