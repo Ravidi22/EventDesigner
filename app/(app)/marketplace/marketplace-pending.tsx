@@ -4,6 +4,9 @@ import type { CategoryDef } from "@/lib/catalog/categories";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SkeletonText } from "@/components/skeleton";
 import { TagToggle } from "@/components/tag-toggle";
+import { ControlBar } from "@/components/control-bar";
+import { SearchInput } from "@/components/search-input";
+import { SuppliersRail } from "../suppliers/suppliers-rail";
 import { ShopCardSkeleton } from "./shop-card";
 
 // The marketplace's first page before its shops have arrived (spec 2026-11-29 §6): "כל הספקים" is
@@ -44,6 +47,21 @@ export function MarketplaceChips({
   );
 }
 
+/** גילוי ספקים is /suppliers' third tab (2026-12-03, the "Suppliers" board): the page wears its
+ *  rail, and its search in the bar. */
+export function MarketplaceBar({ search, onSearch }: { search: string; onSearch: (v: string) => void }) {
+  return (
+    <ControlBar
+      start={
+        <>
+          <SuppliersRail tab="discover" />
+          <SearchInput value={search} onChange={onSearch} placeholder="חיפוש ספק, מוצר או אזור…" aria-label="חיפוש ספק, מוצר או אזור" className="min-w-48 max-w-80 flex-[1_1_224px]" />
+        </>
+      }
+    />
+  );
+}
+
 /** The region the shops fill. */
 export function MarketplaceSkeletonRegion() {
   return (
@@ -61,6 +79,7 @@ const noop = () => {};
 export function MarketplacePending() {
   return (
     <div className={PAGE_GUTTER} inert aria-busy="true">
+      <MarketplaceBar search="" onSearch={noop} />
       <MarketplaceChips category="" onCategory={noop} />
       <MarketplaceSkeletonRegion />
       <span className="sr-only">טוען את הספקים…</span>

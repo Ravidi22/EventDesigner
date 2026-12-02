@@ -328,7 +328,7 @@ function ProductionBody({
       case "crew":
         return setCrewFor({ id: e.id, clientName: e.clientName, crewIds: (e.crew ?? []).map((c) => c.id) });
       case "orders":
-        return router.push("/suppliers?tab=orders");
+        return router.push("/suppliers");
       case "billing":
         // The event's own drawer carries its order, schedule and receipts.
         return setSelectedId(e.id);

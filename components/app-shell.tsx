@@ -12,7 +12,6 @@ import {
   Images,
   Truck,
   ReceiptText,
-  Store,
   Inbox,
   CalendarHeart,
   UtensilsCrossed,
@@ -77,10 +76,11 @@ const GENERAL: NavItem[] = [
   { href: "/catalog", label: "קטלוג מוצרים", icon: LayoutGrid, for: ["studio", "supplier"] },
   // A supplier's inbox: the orders studios sent them. A designer's orders live under ספקים ורכש.
   { href: "/orders", label: "הזמנות", icon: Inbox, for: ["supplier"] },
-  { href: "/suppliers", label: "ספקים ורכש", icon: Truck },
+  // The marketplace is this row's third tab, גילוי ספקים (2026-12-03, the "Suppliers" board) — a
+  // supplier found there becomes one of yours in the same place, so it has no row of its own.
+  { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace") },
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
   { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"] },
-  { href: "/marketplace", label: "שוק הספקים", icon: Store },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
 ];
 
@@ -93,7 +93,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/catalog"), title: "קטלוג מוצרים" },
   { test: (p) => p.startsWith("/suppliers"), title: "ספקים ורכש" },
   { test: (p) => p.startsWith("/billing"), title: "חשבונות" },
-  { test: (p) => p.startsWith("/marketplace"), title: "שוק הספקים" },
+  { test: (p) => p.startsWith("/marketplace"), title: "ספקים ורכש" },
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },

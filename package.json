@@ -178,6 +178,7 @@
     "check:measurements": "tsx lib/outputs/measurements.check.ts",
     "check:labels": "tsx lib/outputs/labels.check.ts",
     "check:procurement": "tsx lib/suppliers/procurement.check.ts",
+    "check:to-order": "tsx lib/suppliers/to-order.check.ts",
     "check:runway": "tsx lib/production/runway.check.ts",
     "check:production-scope": "tsx lib/production/scope.check.ts",
     "check:readiness": "tsx lib/production/readiness.check.ts",

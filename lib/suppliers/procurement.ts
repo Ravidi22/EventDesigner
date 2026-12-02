@@ -88,6 +88,28 @@ export interface OrderLine {
   spare?: { units: number; rate: number };
   /** quantity × costPrice, when a cost is known. */
   cost?: number;
+  /** A consumable's line is a SUM over the window's events; these are its addends, one per event,
+   *  in the same order units. What lets /suppliers tell which events a sent order already covers
+   *  (lib/suppliers/to-order.ts) — the line alone cannot say. Absent on a rental (one event each). */
+  parts?: LinePart[];
+}
+
+/** One event's share of a summed consumable line. */
+export interface LinePart {
+  eventId: string;
+  date: string;
+  /** Order units, the spare included — `orderQuantity` of that event's placed count. */
+  quantity: number;
+  /** The spare share of `quantity`, order units. */
+  spare?: number;
+  cost?: number;
+}
+
+/** A committed event in the window — what the order is FOR. */
+export interface EventRef {
+  eventId: string;
+  label: string;
+  date: string;
 }
 
 export interface RentalLine extends OrderLine {
@@ -139,6 +161,8 @@ export interface ProcurementReport {
   order: SupplierGroup[];
   rentals: SupplierGroup<RentalLine>[];
   stock: StockLine[];
+  /** The committed events in the window, by date — every one the lines above were summed from. */
+  events: EventRef[];
   /** Estimated spend on the committed events. */
   cost: number;
   costPartial: boolean;
@@ -217,6 +241,7 @@ export function procurementReport(
 
   // ── consumables: one summed line per variant ─────────────────────────────────────────────────
   const consumed = new Map<string, number>();
+  const consumedBy = new Map<string, Map<string, { date: string; placed: number }>>(); // variantId → eventId → placed
   // ── rentals: one line per (event, variant) ───────────────────────────────────────────────────
   const rentalEntries: { item: ProcurementItem; line: RentalLine }[] = [];
   // ── owned: demand per variant per DATE, so the peak is a max over days ───────────────────────
@@ -233,6 +258,10 @@ export function procurementReport(
       if (!item) continue;
       if (item.stockKind === "consumable") {
         consumed.set(row.variantId, round2((consumed.get(row.variantId) ?? 0) + row.quantity));
+        const byEvent = consumedBy.get(row.variantId) ?? new Map<string, { date: string; placed: number }>();
+        const was = byEvent.get(d.eventId);
+        byEvent.set(d.eventId, { date: d.date, placed: round2((was?.placed ?? 0) + row.quantity) });
+        consumedBy.set(row.variantId, byEvent);
       } else if (item.stockKind === "rented") {
         const quantity = orderQuantity(row.quantity, item);
         rentalEntries.push({
@@ -269,6 +298,18 @@ export function procurementReport(
         unitLabel: unitLabelOf(item),
         spare: spareOf(placed, item),
         cost: item.costPrice === undefined ? undefined : round2(quantity * item.costPrice),
+        parts: [...(consumedBy.get(variantId) ?? [])]
+          .map(([eventId, { date, placed: p }]) => {
+            const q = orderQuantity(p, item);
+            return {
+              eventId,
+              date,
+              quantity: q,
+              spare: spareOf(p, item)?.units,
+              cost: item.costPrice === undefined ? undefined : round2(q * item.costPrice),
+            };
+          })
+          .sort((a, b) => a.date.localeCompare(b.date)),
       },
     });
   }
@@ -338,6 +379,9 @@ export function procurementReport(
     order,
     rentals,
     stock,
+    events: committed
+      .map((d) => ({ eventId: d.eventId, label: d.label, date: d.date }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label, "he")),
     cost,
     costPartial,
     potential: { events: inWindow.length - committed.length, cost: potentialCost },

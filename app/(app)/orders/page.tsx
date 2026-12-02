@@ -10,6 +10,6 @@ export const metadata: Metadata = { title: "הזמנות · Eve" };
 // Read on the server and NOT waited for (spec 2026-11-29 §3.6): the rows stream in after the shell.
 export default async function OrdersPage() {
   const session = await requireOrgKind(["studio", "supplier"]);
-  if (session.organizationKind !== "supplier") redirect("/suppliers?tab=orders");
+  if (session.organizationKind !== "supplier") redirect("/suppliers");
   return <OrdersScreen data={fetchIncomingOrders()} />;
 }

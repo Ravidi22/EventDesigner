@@ -10,7 +10,7 @@ import { PAGE_GUTTER } from "@/components/page-gutter";
 import { Button } from "@/components/button";
 import { useResolved } from "@/components/use-resolved";
 import { ShopCard } from "./shop-card";
-import { MarketplaceChips, MarketplaceSkeletonRegion, SHOP_GRID } from "./marketplace-pending";
+import { MarketplaceBar, MarketplaceChips, MarketplaceSkeletonRegion, SHOP_GRID } from "./marketplace-pending";
 
 // The marketplace's first page is the SUPPLIERS, not a wall of every row they publish: a designer
 // buys from a supplier, so the supplier is what they choose first, then what that supplier has
@@ -22,9 +22,11 @@ import { MarketplaceChips, MarketplaceSkeletonRegion, SHOP_GRID } from "./market
 export function MarketplaceScreen({ data }: { data: MarketShop[] | Promise<MarketShop[]> }) {
   const { value, error, retry } = useResolved(data);
   const [category, setCategory] = useState("");
+  const { value: search, setValue: setSearch } = useHeaderSearch();
   if (!value) {
     return (
       <div className={PAGE_GUTTER} aria-busy={!error}>
+        <MarketplaceBar search={search} onSearch={setSearch} />
         <MarketplaceChips category={category} onCategory={setCategory} />
         {error ? (
           <p role="alert" className="flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
@@ -75,6 +77,7 @@ function MarketplaceBody({ shops, category, setCategory }: { shops: MarketShop[]
   if (shops.length === 0) {
     return (
       <div className={PAGE_GUTTER}>
+        <MarketplaceBar search={search} onSearch={setSearch} />
         <EmptyState
           icon={Store}
           title="עדיין אין ספקים בשוק"
@@ -86,6 +89,7 @@ function MarketplaceBody({ shops, category, setCategory }: { shops: MarketShop[]
 
   return (
     <div className={PAGE_GUTTER}>
+      <MarketplaceBar search={search} onSearch={setSearch} />
       <MarketplaceChips category={category} onCategory={setCategory} categories={categories} shown={visible.length} />
 
       {visible.length === 0 ? (

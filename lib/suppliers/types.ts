@@ -73,4 +73,7 @@ export interface SupplierSummary extends Supplier {
   /** What has been billed by them, all time, and how much of it is still unpaid. */
   spent: number;
   outstanding: number;
+  /** The supplier's own organisation, when the studio found them on the marketplace — the link back
+   *  to their shop (/marketplace/<id>). Read only: a save never writes it. */
+  linkedOrgId?: string;
 }
