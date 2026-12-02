@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { PackagePlus, Plus } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
+import { remapShadeKeys } from "@/lib/catalog/finish";
 import { CATEGORIES } from "@/lib/catalog/categories";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import {
@@ -18,7 +19,8 @@ import { Button } from "@/components/button";
 import { EmptyState, NoResults } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { ProductCard } from "./product-card";
+import { ProductCard, shownPrice } from "./product-card";
+import { VirtualGrid } from "@/components/virtual-grid";
 import { Filters, EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterState, type SourcingFilter } from "./filters";
 import { BulkSourcingBar } from "./bulk-sourcing-bar";
 import { ProductDrawer, blankProduct } from "./product-drawer";
@@ -26,24 +28,36 @@ import { blankComposite } from "./composite-drawer";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { knownFlowersOf, type KnownFlower } from "@/lib/catalog/flowers";
 import { useIsSupplier } from "@/components/org-kind-context";
+import { usePref } from "@/components/use-pref";
+import { useResolved } from "@/components/use-resolved";
+import { CatalogSkeletonRegion } from "./catalog-pending";
+import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
+import { catalogBody, offersReadRetry } from "@/lib/catalog/read-error";
+
+/** Until the marketplace answers, the drawer offers its own vocabulary — one stable empty list. */
+const NO_FLOWERS: KnownFlower[] = [];
 
 export function CatalogScreen({
-  initialProducts,
-  marketFlowers = [],
+  products: productsRead,
+  marketFlowers: flowersRead,
   initialSourcing = null,
 }: {
-  initialProducts: Product[];
-  marketFlowers?: KnownFlower[];
+  /** The read page.tsx started and did not wait for — the bar is drawn before it lands. */
+  products: Promise<Product[]>;
+  marketFlowers: Promise<KnownFlower[]>;
   /** From `?sourcing=` — the procurement tab's "שייכו ספק" lands here with the lens set. */
   initialSourcing?: SourcingFilter | null;
 }) {
   // The catalog comes from page.tsx's server-side read; the hook primes the studio's synchronous
   // cache with it and hands back the list plus the three write paths.
-  const { products, ready, error, save, saveExplained, remove, importMany, reload } = useCatalog(initialProducts);
+  const { products, ready, error, save, saveExplained, remove, importMany, reload } = useCatalog(productsRead);
+  const marketFlowers = useResolved(flowersRead).value ?? NO_FLOWERS;
   // A supplier sells LED strips and stage skirts; a studio has one built-in of each (lib/catalog/built-in.ts).
   const supplierOrg = useIsSupplier();
   const [filters, setFilters] = useState<FilterState>(() => ({ ...EMPTY_FILTERS, sourcing: initialSourcing }));
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  // How this device likes the list shown and ordered (spec 2026-11-29 §4.3).
+  const [viewMode, setViewMode] = usePref("catalog.view", "grid", ["grid", "list"] as const);
+  const [sort, setSort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
   const [editing, setEditing] = useState<Product | null>(null);
   // The product the "…" menu has asked to delete. ONE dialog for the whole screen rather than one
   // per card, and it is here because this is where the delete itself already lives.
@@ -63,8 +77,8 @@ export function CatalogScreen({
   // `search` is held in the header-search context rather than in `filters`, so it's spliced in
   // here — the predicate itself is the same one the studio's catalog rail runs.
   const filtered = useMemo(
-    () => visible.filter((p) => matchesFilters(p, { ...filters, search })),
-    [visible, filters, search],
+    () => sortProducts(visible.filter((p) => matchesFilters(p, { ...filters, search })), sort, shownPrice),
+    [visible, filters, search, sort],
   );
 
   const deleteProduct = async (id: string) => {
@@ -87,12 +101,19 @@ export function CatalogScreen({
   // just because the original happens to be. And a copy is a NEW row of the studio's own (QA PR-14):
   // private until published (a supplier's copy used to go public at once), not a marketplace copy (no
   // source to offer a price from), not counted on the shelf (the count was the original's).
+  // Every shade-keyed map of its appearance follows the new shade ids (DECIDE 29, lib/catalog/
+  // finish.ts remapShadeKeys) — else the copy's black chair lost its black cushion.
   const duplicateProduct = (p: Product) => {
+    const id = crypto.randomUUID();
+    const variants = p.variants.map((v) => ({ ...v, id: crypto.randomUUID() }));
+    const shadeIds: Record<string, string> = { [p.id]: id };
+    p.variants.forEach((v, i) => (shadeIds[v.id] = variants[i].id));
     const copy: Product = {
       ...p,
-      id: crypto.randomUUID(),
+      id,
       name: `${p.name} (עותק)`,
-      variants: p.variants.map((v) => ({ ...v, id: crypto.randomUUID() })),
+      variants,
+      appearance: p.appearance && remapShadeKeys(p.appearance, shadeIds),
       visibility: undefined,
       sourceProductId: undefined,
       sourceOrgId: undefined,
@@ -158,23 +179,28 @@ export function CatalogScreen({
 
   // "No products yet" and "not loaded yet" look identical in the data and mean opposite things —
   // showing the first-run screen to a designer with 300 products, for the length of one fetch, is
-  // the kind of flicker that reads as data loss. `ready` is what separates them.
-  if (!ready) {
-    return (
-      <div className={PAGE_GUTTER} aria-busy="true">
-        <p className="py-20 text-center text-sm text-muted">טוען את הקטלוג…</p>
-      </div>
-    );
-  }
+  // the kind of flicker that reads as data loss. `ready` is what separates them: until then the bar
+  // is drawn for real over card skeletons (catalog-pending.tsx), and the first-run screen only once
+  // the read has said there is nothing (spec DECIDE 5). A failed save or import on an empty catalog
+  // keeps that screen under its error line; only a failed READ leaves the body empty (catalogBody).
+  const body = catalogBody({ ready, error, visible: visible.length, filtered: filtered.length });
+  const firstRun = body === "first-run";
 
   return (
-    <div className={PAGE_GUTTER}>
+    <div className={PAGE_GUTTER} aria-busy={!ready}>
       {error && (
-        <p className="mb-4 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
+        <p className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
           {error}
+          {/* Only a failed read is answered by reading again — under a failed save this button
+              would read as "save it again" and only reload the list (lib/catalog/read-error.ts). */}
+          {offersReadRetry(error) && (
+            <Button variant="outline" size="sm" className="ms-auto" onClick={() => void reload()}>
+              נסו שוב
+            </Button>
+          )}
         </p>
       )}
-      {visible.length === 0 ? (
+      {firstRun ? (
         // First run (F-2.3): an empty catalog is the adoption blocker, so this teaches what the
         // catalog is for and makes adding the first product the obvious next move.
         <EmptyState
@@ -220,13 +246,18 @@ export function CatalogScreen({
             onExportCsv={() => void exportInventory()}
             searchValue={search}
             onSearchChange={setSearch}
+            sort={sort}
+            onSortChange={setSort}
+            pending={!ready}
           />
 
           {/* Bulk procurement facts for the filtered set — only while something IS filtered, so
               the bar never offers to re-source the whole catalog by accident. */}
-          {hasActiveFilters({ ...filters, search }) && <BulkSourcingBar products={filtered} onDone={reload} />}
+          {ready && hasActiveFilters({ ...filters, search }) && <BulkSourcingBar products={filtered} onDone={reload} />}
 
-          {filtered.length === 0 ? (
+          {body === "pending" ? (
+            <CatalogSkeletonRegion layout={viewMode} />
+          ) : body === "read-failed" ? null : body === "no-results" ? (
             <NoResults
               title="לא נמצאו מוצרים"
               body="נסה לשנות את החיפוש או להסיר חלק מהסינון."
@@ -235,34 +266,22 @@ export function CatalogScreen({
                 setSearch("");
               }}
             />
-          ) : viewMode === "list" ? (
-            <div className="mt-6 flex flex-col gap-2">
-              {filtered.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  layout="list"
-                  onEdit={setEditing}
-                  onDuplicate={duplicateProduct}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </div>
           ) : (
-            <div
-              className="mt-6 grid gap-4"
-              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}
-            >
-              {filtered.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  onEdit={setEditing}
-                  onDuplicate={duplicateProduct}
-                  onDelete={setDeleting}
-                />
-              ))}
-            </div>
+            // Only the rows on screen are drawn (spec 2026-11-29 §4.4) — the template the plain grid
+            // had (minmax(190px, 1fr), gap 16) or the list's one column (gap 8).
+            <VirtualGrid
+              className="mt-6"
+              items={filtered}
+              getKey={(p) => p.id}
+              layout={viewMode}
+              minCellPx={190}
+              gapPx={viewMode === "list" ? 8 : 16}
+              estimateRowPx={viewMode === "list" ? 74 : 355}
+              resetKey={JSON.stringify({ ...filters, search, sort, viewMode })}
+              renderItem={(p) => (
+                <ProductCard product={p} layout={viewMode} onEdit={setEditing} onDuplicate={duplicateProduct} onDelete={setDeleting} />
+              )}
+            />
           )}
         </>
       )}

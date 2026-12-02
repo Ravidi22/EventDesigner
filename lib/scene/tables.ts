@@ -41,7 +41,11 @@ import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
 import { SceneCollector } from "./collect";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
-import { chairRequest, itemBody, vesselRimShare, type ItemContext } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
+import { finishesFor } from "@/lib/catalog/finish";
+import { chairDesignOf } from "@/lib/catalog/chair";
+import { glassSpecOf } from "@/lib/catalog/glass";
+import { lampSpecOf } from "@/lib/catalog/lamp";
 import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE, materialOf } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
@@ -304,6 +308,9 @@ export interface ChairSpec {
   heightMm: number;
   /** #rrggbb, lower case — part of the instancing key. */
   tone: string;
+  /** Its parts in their own finishes (lib/catalog/finish.ts, chairLookOfRow) — the chair row's, in its
+   *  shade. Absent = the plain chair in `tone`. */
+  look?: ChairLook;
 }
 
 /** The chair round `table`: its own row, else the studio's default (lib/catalog/chairs.ts), in its
@@ -315,12 +322,15 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
   const look = chairLookOf(table);
   const id = chairOf(table);
   const resolved = id ? resolve(id) : undefined;
+  const row = resolved?.product;
+  const tone = hexOf(resolved?.swatch) ?? hexOf(row?.appearance?.style?.fill) ?? DEFAULT_TONE.chair.toLowerCase();
   return {
     style: look.style,
     widthMm: look.widthMm,
     depthMm: look.depthMm,
     heightMm: look.heightMm || DEFAULT_CHAIR_HEIGHT_MM,
-    tone: hexOf(resolved?.swatch) ?? hexOf(resolved?.product.appearance?.style?.fill) ?? DEFAULT_TONE.chair.toLowerCase(),
+    tone,
+    ...(row ? { look: chairLookOfRow(row, resolved?.variant?.id, tone) } : {}),
   };
 }
 
@@ -347,7 +357,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
     placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
-  const base = chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.tone, transform(vec3(0, 0, 0)), tag);
+  const base = chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag);
   for (const t of at) out.instance({ ...base, at: t });
 }
 
@@ -438,10 +448,20 @@ function contextFor(product: Product | undefined, resolved: Resolved | undefined
     count: product && kind ? symbolCount(product, kind) : 1,
     author,
   };
+  const chair = chairDesignOf(product?.appearance);
+  if (chair) ctx.chair = chair;
+  const glass = glassSpecOf(product?.appearance);
+  if (glass) ctx.glass = glass;
+  const lamp = lampSpecOf(product?.appearance);
+  if (lamp) ctx.lamp = lamp;
   const chairStyle = chairStyleOf(product);
   if (chairStyle) ctx.chairStyle = chairStyle;
   const drawStyle = drawStyleOf(product);
   if (drawStyle) ctx.drawStyle = drawStyle;
+  // Every part's finish, the shade's over the row's, up the part tree (lib/catalog/finish.ts) — the old
+  // `pieces` read as finishes there.
+  const finishes = finishesFor(product?.appearance, kind ?? undefined, resolved?.variant?.id ?? product?.id, drawStyle);
+  if (Object.keys(finishes).length) ctx.finishes = finishes;
   const chandelier = chandelierDrawOf(product?.appearance, product?.variants);
   if (chandelier) ctx.chandelier = chandelier;
   const chuppah = chuppahDrawOf(product?.appearance);

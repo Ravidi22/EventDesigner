@@ -5,6 +5,9 @@ import { fetchGoogleStatus } from "@/lib/google/actions";
 import { fetchCounters } from "@/lib/billing/actions";
 import { emailEnabled } from "@/lib/email/config";
 import { hasPasswordLogin } from "@/lib/auth/logins";
+import { twoStepFacts } from "@/lib/auth/two-factor-actions";
+import { checkRedirectUri, googleConfig } from "@/lib/google/config";
+import { redirectUriBlocks } from "@/lib/google/types";
 import { SettingsScreen } from "./settings-screen";
 
 // Business details (F-8.1), the studio's people (F-8.2) and venue sharing (F-8.3).
@@ -23,7 +26,7 @@ import { SettingsScreen } from "./settings-screen";
 export default async function SettingsPage() {
   // The layout's guard races this file rather than gating it — see lib/auth/guard.ts.
   const session = await requireStudio();
-  const [settings, me, members, google, offsets, stageRules, counters, needsPassword] = await Promise.all([
+  const [settings, me, members, google, offsets, stageRules, counters, needsPassword, twoStep] = await Promise.all([
     fetchSettings(),
     fetchCurrentMember(),
     fetchMembers(),
@@ -41,7 +44,12 @@ export default async function SettingsPage() {
     fetchCounters(),
     // Whether the delete question asks for a password (a Google-only account has none).
     hasPasswordLogin(session.userId),
+    // Two-step sign-in's facts while it is on (EVE-49): since when, and backup codes left.
+    twoStepFacts(),
   ]);
+  // The same test the sign-in page makes before it offers Google.
+  const googleAuth = googleConfig();
+  const googleSignIn = googleAuth !== null && !redirectUriBlocks(checkRedirectUri(googleAuth));
   return (
     <SettingsScreen
       initialSettings={settings}
@@ -53,6 +61,9 @@ export default async function SettingsPage() {
       initialCounters={counters}
       emailEnabled={emailEnabled()}
       needsPassword={needsPassword}
+      twoFactor={session.twoFactor}
+      twoStepFacts={twoStep}
+      googleSignIn={googleSignIn}
     />
   );
 }

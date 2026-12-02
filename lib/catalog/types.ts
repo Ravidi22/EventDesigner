@@ -281,6 +281,17 @@ export interface ChandelierSpec {
   glassMix?: boolean;
   /** Every globe the same size (absent = sizes vary, packed as the plan packs them). */
   equal?: boolean;
+  /** The glass IS a bare bulb (an Edison teardrop, a globe, a tube — the supplier gaps round 3): no
+   *  bulb inside it, its filament tall and lit. Absent = a glass round its bulb. */
+  bare?: boolean;
+  /** How the globes' drops are spread: absent = even steps; `cloud` = every globe at its own drop;
+   *  `level` = every globe at ONE drop, the lowest (Tiffany drops hung from a ring). */
+  drops?: "cloud" | "level";
+  /** A small shade on every candle of an arms / crystal piece (the hard pass of 2026-11-26 — Sami's
+   *  pleated cream shades on gold scroll arms, black cones on a Starck mobile): `true` = a little
+   *  truncated cone in the `shade` piece's colour and material, `"tube"` = a tall frosted glass
+   *  cylinder round the candle. Absent = the candles bare, as always. */
+  armShades?: boolean | "tube";
 }
 
 /** What a chuppah's posts are made of (lib/catalog/chuppah.ts). */
@@ -413,6 +424,13 @@ export interface ShapePart {
   /** What this shape is MADE of (lib/catalog/material.ts) — over the shade's and the item's. Absent =
    *  theirs. A `Material` word; typed as string here so this file needs no import. */
   material?: string;
+  /** This shape's FINISH in the room (lib/catalog/finish.ts, the item editor round — DECIDE 26):
+   *  colour, material, shine, pattern, relief. Travels with the shape (shapes have no stable key).
+   *  In 3D its fields win over `material`/`style`/`texture`; the plan reads only those. Typed loosely
+   *  here; read through cleanFinish. */
+  finish?: Record<string, unknown>;
+  /** …per SHADE (variant id → its finish), over `finish`. */
+  shadeFinishes?: Record<string, Record<string, unknown>>;
 }
 
 // Map appearance (studio 2D plan). Footprint is always drawn at true scale; `content`
@@ -473,6 +491,34 @@ export interface MapAppearance {
   fire?: Record<string, unknown>;
   /** A קאנט's drop (lib/catalog/kant.ts KantSpec) — absent = 15 cm. */
   kant?: Record<string, unknown>;
+  /** The PIECES of a picture in their own colour and material (lib/catalog/pieces.ts — a chair's
+   *  frame · seat · cushion, a lamp's base · shade, a chandelier's frame · arms · shade · crystal, a
+   *  candlestick's frame · arms · candles). Absent = the picture it always was. Typed loosely here;
+   *  read through piecesOf. */
+  pieces?: Record<string, unknown>;
+  /** A lamp's sides, fringe, trim, pleats, heads, wall mount, stack and bare bulb (lib/catalog/lamp.ts
+   *  LampSpec). Absent = the lamp it always was. Typed loosely here; read through lampSpecOf. */
+  lamp?: Record<string, unknown>;
+  /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
+   *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
+  glass?: Record<string, unknown>;
+  /** …per SHADE (variant id → its pieces), over `pieces`: the black chair's cushion is black. */
+  shadePieces?: Record<string, Record<string, unknown>>;
+  /** Every PART's finish — colour, material, shine, pattern, relief, open — keyed by its part path
+   *  (lib/catalog/part-registry.ts: `item` the whole item, `seat`, `shade.inside`, `tier:<id>`).
+   *  Resolved up the part tree, the shade before the row at every level (lib/catalog/finish.ts
+   *  resolveFinish), with `pieces`/`chair`/`glass`/`lamp`/`material` read under it. Absent = the
+   *  picture it always was. Typed loosely here; read through cleanFinish. */
+  finishes?: Record<string, Record<string, unknown>>;
+  /** …per SHADE (variant id → part path → finish), over `finishes`. */
+  shadeFinishes?: Record<string, Record<string, Record<string, unknown>>>;
+  /** The BASE shape's own finish — ShapePart.finish for the first shape (lib/catalog/shape-list.ts). */
+  baseFinish?: Record<string, unknown>;
+  /** …per SHADE — ShapePart.shadeFinishes for the first shape. */
+  baseShadeFinishes?: Record<string, Record<string, unknown>>;
+  /** A chair's cushion, back, seat height, skirt and fabric (lib/catalog/chair.ts ChairDesign).
+   *  Absent = the chair its style always drew. Typed loosely here; read through chairDesignOf. */
+  chair?: Record<string, unknown>;
   /** A RUG's or a CLOTH's contour (lib/catalog/border.ts): a coloured band inside its edge, a second
    *  one inside a gap, the fringe in a colour of its own. The row's; a placement may override it
    *  (Placement.border). Absent = the drawing it always had. Ignored on every other category. */
@@ -714,6 +760,12 @@ export interface Product {
   /** Set on a COMPOSITE item (category "composites", lib/catalog/composition.ts): what it is made
    *  of, as the pieces stand together. Absent on every ordinary row. */
   composition?: Composition;
+
+  /** When the row was made and last saved (ISO), for the catalog's order (lib/catalog/order.ts).
+   *  READ-ONLY: set by the read, never written back — toProductRow does not look at them, and a row
+   *  just made on this screen has neither until the server's list comes back. */
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /** One line of a composite put together in the catalog: this many of this row (in this shade). */

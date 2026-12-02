@@ -9,6 +9,7 @@ import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { signIn, signInFromForm, startGoogleSignIn } from "@/lib/auth/actions";
 import { GoogleMark } from "@/components/google-mark";
 import { KIND_ENTRY, isAccountKind } from "@/lib/auth/kinds";
+import { codePath } from "@/lib/auth/two-factor";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -27,6 +28,8 @@ const GOOGLE_OUTCOME: Record<string, string> = {
 function returnedError(code: string | null): string | null {
   if (!code || code === "access_denied") return null;
   if (code === "credentials") return "האימייל או הסיסמה שגויים";
+  // The code step's ten minutes ran out, or it was opened with no sign-in pending (/login/code).
+  if (code === "expired") return "הזמן להזנת הקוד עבר. התחברו שוב.";
   if (code === "signup_disabled") return GOOGLE_OUTCOME["no-account"];
   if (code.includes("state") || code === "please_restart_the_process") return GOOGLE_OUTCOME.expired;
   if (code.includes("session")) return GOOGLE_OUTCOME.invited;
@@ -95,6 +98,11 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       if (result.error) {
         setFormError(result.error);
         setBusy(null);
+        return;
+      }
+      // Two-step on: the password was right, and the code step finishes the sign-in (EVE-49).
+      if (result.twoStep) {
+        router.replace(codePath(params.get("next")));
         return;
       }
       // Where the guard sent them from, if anywhere; otherwise wherever this KIND of account

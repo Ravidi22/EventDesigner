@@ -481,7 +481,9 @@ function benchBody(ctx: ItemContext): ItemBuild {
 function columnBody(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const R = Math.min(w, d) / 2;
-  const stone = glossMaterial(tone);
+  // In its own stone — or its metal, when the row says metal (a gilded Roman flower stand came out
+  // matte yellow: the supplier audit of 2026-11-25).
+  const stone = ctx.material === "metal" ? metalMaterial(tone) : glossMaterial(tone);
   // A column turned to its OWN profile (ItemContext.profile, the editor's ״צללית העמוד״): plinth, shaft
   // and capital as the one turned piece it was drawn as — in the column's own polished stone, which
   // the flat solid it used to become had lost.

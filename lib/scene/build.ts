@@ -38,7 +38,7 @@ import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
 import { elevationOf, RUG_MM, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairRequest, itemBody, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselRimShare } from "./items";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
@@ -111,9 +111,11 @@ export function buildScene(input: SceneInput): Scene {
 }
 
 /** What every stage is built with: the room's walls (which edges hug one), who is looking, the
- *  studio's default chair for its banquettes, and the railing rule. */
+ *  studio's default chair for its banquettes — in its look, as the chairs round the tables wear it —
+ *  and the railing rule. */
 function stageOpts(input: SceneInput): StageOpts {
-  return { structure: input.structure, author: input.author, chair: chairSpecOf({}), railingAboveMm: input.railingAboveMm ?? null };
+  const { style, widthMm, depthMm, heightMm, tone, look } = chairSpecOf({});
+  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
 }
 
 /** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
@@ -149,10 +151,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const style = chairStyleOf(block.product) ?? "dining";
     const h = block.product.dimensions.heightMm || 900;
     const at = roomTransform(p, z);
-    // Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
-    for (const c of layout.chairs) {
-      out.instance(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, tone, transform(vec3(c.x, c.y, 0), 0), { type: "chair", id: p.id }), at);
-    }
+    // ONE chair — its look resolved and its parts built once for the whole block; only where each
+    // stands differs. Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
+    const chair = chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id });
+    for (const c of layout.chairs) out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
     return;
   }
   // AN AISLE (lib/catalog/aisle.ts) is its runner and the piece that lines it at every spot — each one

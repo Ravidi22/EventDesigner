@@ -3,11 +3,11 @@
 // faces), plane facing, holes, the tilt rule, the torus, the cache and its far box, the materials
 // table (with the floors' polygon offset), the viewer's pure rules (lights, LOD, floor ranks) and
 // the camera's inverse mapping.
-import { DoubleSide, Vector3 } from "three";
+import { BackSide, DoubleSide, FrontSide, Vector3 } from "three";
 import { GeometryCache, bodyGeometry, geometrySignature, partGeometry, proxyGeometry } from "@/components/scene/scene-geometry";
 import { previewScene } from "@/components/scene/preview-scene";
 import { MaterialCache, tint } from "@/components/scene/scene-materials";
-import { GLOW_BY_MOOD } from "@/components/scene/scene-rules";
+import { GLOW_BY_MOOD, SHINE_ROUGHNESS } from "@/components/scene/scene-rules";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
 import { COMPOSED_ASPECT, fitFov,
@@ -278,6 +278,12 @@ assert((cloth.sheen ?? 0) > 0, "fabric: physical, with a sheen");
 assert(near(materials.get({ colour: "#2b2a2e", kind: "matte", texture: "tile" }, false).roughness, 0.27), "a tiled floor is polished");
 assert(materials.get({ colour: "#ff0000", kind: "metal" }, true) === metal, "materials: cached by (ref, mirrored)");
 assert(materials.get({ colour: "#ff0000", kind: "metal" }, false) !== metal, "materials: the unmirrored one is another material");
+// A lamp shade finished inside and out (lib/scene/items.ts): the inner shell is drawn from its back
+// faces only (three flips their normals), the outside from its front only — mirrored or not, or the
+// two would fight over the same faces.
+assert(materials.get({ colour: "#c9a24a", kind: "metal", side: "back" }, false).side === BackSide, "an inner shell: its back faces only");
+assert(materials.get({ colour: "#c9a24a", kind: "metal", side: "back" }, true).side === BackSide, "…on a mirrored copy too");
+assert(materials.get({ colour: "#f4efe6", kind: "fabric", side: "front" }, true).side === FrontSide, "the outside over a shell: its front only, even mirrored");
 const glass = materials.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.35 }, false);
 assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === false, "glass: transparent, no depth write");
 const wood = materials.get({ colour: "#b98a5e", kind: "matte", texture: "wood" }, false);
@@ -300,6 +306,25 @@ assert(surfaceMat.polygonOffset && surfaceMat.polygonOffsetFactor === -1, "a sur
   materials.setGlow(1);
 }
 assert(materials.get(paving, false) === floorMat, "materials: rank 0 is the plain material");
+// Shine (the item editor round): מט · סאטן · מבריק as roughness, absent = the kind's own.
+{
+  assert(SHINE_ROUGHNESS.matte === 0.9 && SHINE_ROUGHNESS.satin === 0.55 && SHINE_ROUGHNESS.gloss === 0.2, "shine: matte 0.9, satin 0.55, gloss 0.2");
+  assert(near(materials.get({ colour: "#4b3a6e", kind: "fabric" }, false).roughness, 0.82), "shine absent: a cloth keeps its own roughness");
+  assert(near(materials.get({ colour: "#4b3a6e", kind: "fabric", shine: "gloss" }, false).roughness, SHINE_ROUGHNESS.gloss), "shine: a glossy cloth (satin ribbon) is smooth");
+  assert(near(materials.get({ colour: "#ff0000", kind: "metal", shine: "matte" }, false).roughness, SHINE_ROUGHNESS.matte), "shine: a brushed (matte) metal is rough");
+  assert(near(materials.get({ colour: "#b98a5e", kind: "matte", texture: "wood", shine: "satin" }, false).roughness, SHINE_ROUGHNESS.satin), "shine: beats a texture's own finish");
+  assert(materials.get({ colour: "#ff0000", kind: "metal", shine: "matte" }, false) !== materials.get({ colour: "#ff0000", kind: "metal" }, false), "shine: part of the material's key");
+}
+// Patterns: without a document there is no canvas — no map, the plain colour kept; a fabric photo
+// that has not loaded (or never will) leaves the part in its colour, never black, never white.
+{
+  const striped = materials.get({ colour: "#8b2d3a", kind: "fabric", pattern: { kind: "stripes", colours: ["tone", "darker"], widthsMm: [45, 45], direction: "along" } }, false);
+  assert(striped.map === null && striped.color.getHexString() === "8b2d3a", "a pattern without a document: no map, the colour kept");
+  const photo = materials.get({ colour: "#8b2d3a", kind: "fabric", pattern: { kind: "image", url: "/api/files/org/product/a.jpg", tileMm: 300, rotationDeg: 30 } }, false);
+  assert(photo.map === null && photo.color.getHexString() === "8b2d3a", "a fabric photo not (yet) loaded: the plain colour, no empty map");
+  const basket = materials.get({ colour: "#c8a165", kind: "fabric", pattern: { kind: "basket" } }, false);
+  assert(basket !== materials.get({ colour: "#c8a165", kind: "fabric" }, false), "a woven surface is its own material");
+}
 materials.dispose();
 
 // --- the viewer's rules ---

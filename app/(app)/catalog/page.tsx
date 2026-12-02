@@ -4,10 +4,11 @@ import { fetchMarketFlowers } from "@/lib/marketplace/actions";
 import { CatalogScreen } from "./catalog-screen";
 import { SOURCING_FILTERS, type SourcingFilter } from "./sourcing";
 
-// The catalog is read here, on the server, and handed to the screen — which also primes the
-// studio's synchronous resolver cache with it (lib/catalog/use-catalog.ts) before anything draws.
-// The marketplace's stems ride along for the drawer's flower rows (names, kinds, colours), and a
-// marketplace that cannot be read costs the suggestions, not the catalog.
+// The catalog is read here, on the server — and NOT waited for (spec 2026-11-29 §3.6). The page hands
+// the screen the pending read; Next streams its result in the same response, so the screen draws its
+// real bar at once and its cards when they land, with no second request (lib/catalog/use-catalog.ts
+// adopts it). The marketplace's stems ride along the same way for the drawer's flower rows (names,
+// kinds, colours), and a marketplace that cannot be read costs the suggestions, not the catalog.
 //
 // `?sourcing=unsourced|uncounted|…` lands with the רכש lens already set — the procurement tab's
 // setup strip sends the designer here to fix "12 פריטים ללא ספק" in one go. Read in the server
@@ -22,6 +23,11 @@ export default async function CatalogPage({
   const params = await searchParams;
   const raw = Array.isArray(params.sourcing) ? params.sourcing[0] : params.sourcing;
   const sourcing = (SOURCING_FILTERS as readonly string[]).includes(raw ?? "") ? (raw as SourcingFilter) : null;
-  const [products, marketFlowers] = await Promise.all([fetchProducts(), fetchMarketFlowers().catch(() => [])]);
-  return <CatalogScreen initialProducts={products} marketFlowers={marketFlowers} initialSourcing={sourcing} />;
+  return (
+    <CatalogScreen
+      products={fetchProducts()}
+      marketFlowers={fetchMarketFlowers().catch(() => [])}
+      initialSourcing={sourcing}
+    />
+  );
 }

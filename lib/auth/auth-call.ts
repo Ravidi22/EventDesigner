@@ -17,7 +17,9 @@ import { AUTH_BASE_PATH, auth, authOrigin } from "./auth";
 
 const FORWARDED = ["cookie", "user-agent", "x-forwarded-for", "x-real-ip", "accept-language"];
 
-export type AuthCall<T> = { ok: true; data: T } | { ok: false; status: number; code: string | null };
+/** `cookies`: what the response set, by name, values decoded — confirmTwoStep reads the session
+ *  Better Auth just made out of it (lib/auth/two-factor.ts sessionTokenOf). */
+export type AuthCall<T> = { ok: true; data: T; cookies: Record<string, string> } | { ok: false; status: number; code: string | null };
 
 export async function callAuth<T = unknown>(path: string, body: Record<string, unknown>): Promise<AuthCall<T>> {
   const incoming = await headers();
@@ -36,9 +38,11 @@ export async function callAuth<T = unknown>(path: string, body: Record<string, u
   );
 
   const setCookie = response.headers.get("set-cookie");
+  const set: Record<string, string> = {};
   if (setCookie) {
     const store = await cookies();
     for (const [name, attributes] of parseSetCookieHeader(setCookie)) {
+      set[name] = attributes.value;
       const options = toCookieOptions(attributes);
       store.set(name, attributes.value, {
         ...options,
@@ -49,5 +53,5 @@ export async function callAuth<T = unknown>(path: string, body: Record<string, u
 
   const payload = (await response.json().catch(() => null)) as (T & { code?: string }) | null;
   if (!response.ok) return { ok: false, status: response.status, code: payload?.code ?? null };
-  return { ok: true, data: payload as T };
+  return { ok: true, data: payload as T, cookies: set };
 }

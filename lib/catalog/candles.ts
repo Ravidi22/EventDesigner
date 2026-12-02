@@ -30,6 +30,18 @@ export interface CandleSpec {
   stepHeightsMm?: number[];
   drops?: CandleDrops;
   armShape?: ArmShape;
+  /** The row's height is the HOLDER's, without its candle (a supplier's figure — the supplier gaps
+   *  round 6): a turned holder is built the whole height and its candle stands above it. Absent = the
+   *  holder is 0.78 of the height and the candle the rest, as before. */
+  holderOnly?: boolean;
+  /** A small shade over every candle (the hard pass of 2026-11-26 — Sami's crystal candelabra with
+   *  אהילונים): a truncated cone in the row's `shade` piece's colour and material, else lit cream cloth.
+   *  Absent = the candles bare. */
+  shades?: boolean;
+  /** A SET of holders — a candle on every turned shape the row draws (the supplier gaps round 6: a
+   *  set of three glass holders, each with its candle); absent = added shapes are built beside the
+   *  picture, as before (a turned finial, a ball, a drip pan grows no flame). */
+  holderSet?: boolean;
 }
 
 export const CANDLE_KINDS: CandleKind[] = ["taper", "pillar", "hadorit", "led", "floating"];
@@ -71,10 +83,17 @@ export interface CandleLook {
   guardHMm: number;
 }
 
-/** The look a spec asks for — null with no spec (each recipe keeps its own sizes). `sleeves`: the
- *  style is "שרוולי זכוכית", whose guard is a cylinder unless the spec says otherwise. */
+/** The fields that say something of the CANDLE itself — its kind, size and guard. The arms' layout
+ *  (heights, drops, their shape), the holder's height, the shades over the candles and a set of
+ *  holders are the piece's, not the candle's. */
+const CANDLE_OWN: readonly (keyof CandleSpec)[] = ["kind", "diameterMm", "heightMm", "guard", "guardDiameterMm", "guardHeightMm"];
+
+/** The look a spec asks for — null unless it says something of the candle itself (CANDLE_OWN): each
+ *  recipe keeps its own candles, sized to fill its height, when only the arms, the holder, the shades
+ *  or the set are said (PR #8 review: switching on אהילונים turned every candle into a 25 cm taper).
+ *  `sleeves`: the style is "שרוולי זכוכית", whose guard is a cylinder unless the spec says otherwise. */
 export function candleLook(spec: CandleSpec | undefined, sleeves = false): CandleLook | null {
-  if (!spec) return null;
+  if (!spec || !CANDLE_OWN.some((k) => spec[k] !== undefined && spec[k] !== null)) return null;
   const kind = isKind(spec.kind) ? spec.kind : "taper";
   const guard = isGuard(spec.guard) ? spec.guard : sleeves ? "cylinder" : "none";
   const g = guard === "none" ? { d: 0, h: 0 } : GUARD_SIZE[guard];
@@ -110,6 +129,9 @@ export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof Ca
   if (next.heights === "equal") delete next.heights;
   if (next.drops === "none") delete next.drops;
   if (next.armShape === "straight") delete next.armShape;
+  if (!next.holderOnly) delete next.holderOnly;
+  if (!next.shades) delete next.shades;
+  if (!next.holderSet) delete next.holderSet;
   return Object.keys(next).length ? next : undefined;
 }
 

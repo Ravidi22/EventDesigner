@@ -28,10 +28,13 @@ export type Material =
   | "wood"
   | "ceramic"
   | "velvet"
+  | "linen"
+  | "leather"
   | "rattan"
+  | "paper"
   | "mirror";
 
-export const MATERIALS: Material[] = ["metal", "glass-clear", "glass-frosted", "glass-tinted", "crystal", "acrylic", "mirror", "stone", "marble", "concrete", "wood", "ceramic", "velvet", "rattan"];
+export const MATERIALS: Material[] = ["metal", "glass-clear", "glass-frosted", "glass-tinted", "crystal", "acrylic", "mirror", "stone", "marble", "concrete", "wood", "ceramic", "velvet", "linen", "leather", "rattan", "paper"];
 
 export const MATERIAL_LABEL: Record<Material, string> = {
   metal: "מתכת",
@@ -47,7 +50,11 @@ export const MATERIAL_LABEL: Record<Material, string> = {
   wood: "עץ",
   ceramic: "קרמיקה / חרס",
   velvet: "קטיפה / בד",
+  // The item editor round (DECIDE 5): a lamp's linen shade, a leather seat, a paper lantern.
+  linen: "פשתן",
+  leather: "עור",
   rattan: "ראטן / קש",
+  paper: "נייר",
 };
 
 /** A metal's finishes — colour presets offered beside "מתכת", not materials of their own: the colour
@@ -74,7 +81,10 @@ export const MATERIAL_TONE: Record<Material, string> = {
   wood: "#a87b52",
   ceramic: "#e9e2d6",
   velvet: "#7a3b4a",
+  linen: "#d8cfbf",
+  leather: "#6b4430",
   rattan: "#c9a66b",
+  paper: "#f3efe6",
 };
 
 export const isMaterial = (v: unknown): v is Material => typeof v === "string" && (MATERIALS as string[]).includes(v);

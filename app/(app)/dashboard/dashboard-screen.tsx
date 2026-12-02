@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { EventSummary } from "@/lib/events/types";
 import { markEventLost } from "@/lib/events/actions";
@@ -45,6 +45,7 @@ export function DashboardScreen({
   googleConnected,
   suggestGoogle = false,
   initialEventId,
+  notice,
 }: {
   initialEvents: EventSummary[];
   initialAppointments: Appointment[];
@@ -60,6 +61,8 @@ export function DashboardScreen({
   /** `?event=` — a link that names an event (the notifications sheet's group header) opens its
    *  drawer on arrival. */
   initialEventId?: string;
+  /** A line above the screen for this person — the owner's two-step reminder (EVE-49). */
+  notice?: ReactNode;
 }) {
   const router = useRouter();
   // Seeded by page.tsx's server-side read, so both lists are here for the first paint. The hooks
@@ -196,6 +199,7 @@ export function DashboardScreen({
 
   return (
     <div className={PAGE_GUTTER}>
+      {notice}
       {/* The delete is fire-and-forget (see confirmDelete), so a failure has nowhere else to land.
           A line at the top of the screen, the same shape the catalog's notice takes — not a dialog:
           the event is still on the calendar below, which is already the correction. */}

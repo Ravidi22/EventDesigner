@@ -61,6 +61,7 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   legal_acceptances: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   auth_sessions: { reach: { user: "user_id" }, export: { skip: "sessions" }, erase: "cascade" },
   auth_accounts: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
+  auth_two_factors: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
   auth_verifications: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
   auth_rate_limits: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
   audit_log: org(),

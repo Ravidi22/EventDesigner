@@ -28,6 +28,7 @@ import {
   Droplets,
   Shapes,
   Amphora,
+  GlassWater,
   TreeDeciduous,
   Flower,
   Leaf,
@@ -259,6 +260,10 @@ export const CATEGORIES: CategoryDef[] = [
   // used up and priced as a design, and a catalog that filed the 80cm gold vase there would count it
   // as consumed every time it went out.
   { id: "vases", label: "אגרטלים וכלים", group: "grp-table-design", defaultLayer: "table", icon: Amphora, dims: "round", fields: [] },
+  // What a diner drinks from and eats off (the supplier gaps round 7 — דקור ליין's wine, martini and
+  // highball glasses): a glass, a goblet, a plate, a charger. Drawn and built as a turned vessel (its
+  // body is its silhouette, its glass the "זכוכית" group), placed on a table like any table item.
+  { id: "tableware", label: "כלי שולחן וכוסות", group: "grp-table-design", defaultLayer: "table", icon: GlassWater, dims: "round", fields: [] },
   // One flower, as the florist sells it: a cut stem, a sprig of greenery, a dried plume. The size
   // is the HEAD seen from above (what the plan draws — lib/catalog/flower-kinds.ts knows the
   // usual one per kind), the height the stem's length, neither required. Consumable, and what an
@@ -280,7 +285,7 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "candlesticks", label: "פמוטים", group: "grp-table-design", defaultLayer: "table", icon: Flame, dims: "box", fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
   // Table lamps — a turned base under a linen shade, set along a knights table like candlesticks.
   // Not a candlestick: nothing burns and nothing is packed per arm, so no count-multiplier.
-  { id: "lamps", label: "מנורות ואהילים", group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", fields: [] },
+  { id: "lamps", label: "מנורות", aliases: ["מנורות ואהילים"], group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", fields: [] },
   { id: "rugs", label: "שטיחים", group: "grp-accessories", defaultLayer: "floor", icon: Frame, dims: "box", fields: [], sizing: "stretch", needsHeight: false },
   // A dance floor (רחבת ריקודים — the built-in kit, spec 2026-11-07 §2): laid, stretched, rounded at
   // its corners and stacked exactly as a rug is (a stretch floor row is the canvas's CarpetNode), drawn

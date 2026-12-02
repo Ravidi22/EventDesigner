@@ -18,6 +18,8 @@ import type { Texture, TextureImage } from "@/lib/catalog/textures";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
+import type { PartKey } from "@/lib/catalog/part-registry";
+import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -47,6 +49,19 @@ export interface Transform {
 /** `leaves` is a crown's leaf cards: a sprite of a leaf cluster cut out by its own alpha, two-sided,
  *  casting no shadow of its own (the clumps under it do). `petal` is a flower's: two-sided (a petal
  *  is a thin sheet seen from both faces) and shaded by its geometry's vertex colours. */
+/** A turned body's SURFACE (lib/catalog/glass.ts, the supplier gaps round 2): ribs, lobes, cut-crystal
+ *  diamonds, hobnail bumps or a swirl pressed into it — `count` round it, `depthMm` deep — and its lip
+ *  scalloped or waved. Built in the geometry, never a texture: clear glass shows its relief by the
+ *  light it catches. */
+export interface LatheRelief {
+  kind?: "ribbed" | "fluted" | "cut" | "hobnail" | "swirl";
+  count: number;
+  depthMm: number;
+  rim?: "scalloped" | "wavy";
+  rimCount?: number;
+  rimDepthMm?: number;
+}
+
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal";
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere
 // is an octagon bead), mirror-bright and clearer-than-clear but never invisible. Plain `glass` at a
@@ -70,12 +85,33 @@ export interface MaterialRef {
   image?: TextureImage;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
+  /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
+  twoSided?: boolean;
+  /** Which faces of a one-sided surface are drawn, for a surface finished INSIDE and OUT (a lamp shade
+   *  whose `shade.inside` has a finish of its own — ./items.ts lampBody): "back" is the inner shell,
+   *  built on the outside's own lathe and drawn from its back faces only (their normals turned in —
+   *  three's BackSide); "front" is the outside over it, its front faces only even on a mirrored copy,
+   *  where every other one-sided surface is drawn from both. Absent = as before. */
+  side?: "front" | "back";
+  /** The surface's own PATTERN, laid at real size (the item editor round, lib/catalog/finish.ts):
+   *  stripes of any colours and widths, checks, a chevron, dots, cane, bouclé, a fabric photo — and
+   *  rattan's basket weave. Its colour WORDS ("tone", "darker") are read against `colour` by
+   *  ./pattern.ts; the viewer's texture only ever sees hex. Never the plan's texture (`texture`). */
+  pattern?: ScenePattern;
+  /** מט · סאטן · מבריק — the surface's roughness (components/scene/scene-rules.ts SHINE_ROUGHNESS).
+   *  Absent = the material kind's own. */
+  shine?: Shine;
 }
+
+/** A pattern the room draws: a finish's (never plain — a plain finish is a surface with NO pattern,
+ *  lib/catalog/finish.ts drawnPattern), or a woven material's basket weave (rattan, straw), which no
+ *  finish offers — it is the material's own surface. */
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string };
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.
  *  Outlines and paths are in the part's frame about `at` (a part's own rotation is `rotDeg`). */
-export type Part =
+export type PartShape =
   /** `tiltDeg` leans a box or cylinder about its own x axis AFTER `rotDeg` turns it on the plan
    *  (a crossback's X bar, a garden flower's leaning stem, a chuppah's sagging drape): positive
    *  tips the top toward +y. */
@@ -90,7 +126,9 @@ export type Part =
   | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; material?: MaterialRef }
   /** A profile of (radius, height) pairs, bottom to top, revolved about the vertical axis at `at`;
    *  `scaleY` stretches it along the plan's y (an oval bowl: its depth over its width). */
-  | { shape: "lathe"; profile: { r: number; z: number }[]; at: Vec3; segments?: number; scaleY?: number; material?: MaterialRef }
+  /** A lathe turned in `segments` steps from `phiStartDeg` (a box shade's 4 flat sides square to the
+   *  axes); `faceted` gives each face its own normal (a polygon shade, not a rounded one). */
+  | { shape: "lathe"; profile: { r: number; z: number }[]; at: Vec3; segments?: number; phiStartDeg?: number; faceted?: boolean; scaleY?: number; relief?: LatheRelief; material?: MaterialRef }
   /** A flat closed outline at `at.z`, facing up unless told otherwise (a ceiling faces down);
    *  `holes` are cut out (a floor round a recessed pool). */
   | { shape: "plane"; outline: BuiltOutline; holes?: BuiltOutline[]; at: Vec3; side?: "up" | "down" | "both"; rotDeg?: number; material?: MaterialRef }
@@ -155,6 +193,22 @@ export type Part =
       material?: MaterialRef;
     };
 
+/** A primitive and, when a recipe built it as one, the PART of its item it is (lib/catalog/
+ *  part-registry.ts — a chair's seat, a lamp's shade outside, a chandelier's tier:0): what a finish
+ *  dresses and what the editor picks by clicking the model. Never geometry — the parity guard
+ *  (./parity.ts) strips it. Absent = a part no registry names (the room, an unconverted kind). */
+export type Part = PartShape & { piece?: PartKey };
+
+/** `p` as part `piece` of its item. */
+export const tagged = <P extends Part>(piece: PartKey, p: P): P => ({ ...p, piece });
+
+/** Every part of `parts` that no recipe has named yet named `piece` — what is left of a picture once
+ *  its named parts are tagged (a candelabrum's foot, stem and bar are its frame). In place. */
+export function tagRest(parts: Part[], piece: PartKey): Part[] {
+  for (let i = 0; i < parts.length; i++) if (parts[i].piece === undefined) parts[i] = { ...parts[i], piece };
+  return parts;
+}
+
 /** One leaf card: `size` across, centred at (x, y, z), turned `yawDeg` on the plan and tipped
  *  `pitchDeg` back from upright (0 = a vertical card, 90 = lying flat), showing atlas `tile` (0–3)
  *  at `shade` of the material's colour. */
@@ -199,6 +253,10 @@ export interface BodyNode {
   /** Absent = casts a shadow (walls, tables, big things). Flowers, chairs and small items say
    *  false: six hundred shadow casters is what sinks a phone. */
   castShadow?: boolean;
+  /** The one-item scene (lib/scene/item-scene.ts) sets this: the viewer then builds every part a
+   *  recipe NAMED (`Part.piece`) as a geometry of its own, and never merges the body with another, so
+   *  a click can say which part it hit. The room never sets it — it keeps merging by material. */
+  keepPieces?: boolean;
 }
 
 /** A thing that glows in the evening and at night — a flame, a bulb, a lamp's shade. The viewer
@@ -223,9 +281,11 @@ export interface LabelNode {
 
 export type SceneNode = BodyNode | EmitterNode | LabelNode;
 
-export type Mood = "day" | "evening" | "night";
+/** `studio` is the catalog pane's dark photo backdrop for glass (the supplier gaps round 2) — never
+ *  offered for a room: it is not in MOODS. */
+export type Mood = "day" | "evening" | "night" | "studio";
 export const MOODS: readonly Mood[] = ["day", "evening", "night"];
-export const MOOD_LABEL: Record<Mood, string> = { day: "יום", evening: "ערב", night: "לילה" };
+export const MOOD_LABEL: Record<Mood, string> = { day: "יום", evening: "ערב", night: "לילה", studio: "סטודיו" };
 
 /** A saved camera: where the eye is and what it looks at, in plan mm with z up. */
 export interface Viewpoint {
