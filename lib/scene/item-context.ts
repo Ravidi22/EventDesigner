@@ -32,10 +32,10 @@
 // So: `part()` unless the recipe names an exception, which reads `mine()`; statedFinish only for a
 // reading the legacy fields must not reach. A recipe takes both records together, as PartFinishes
 // (ctxFinishes, or its kind's <kind>FinishesOf) — never the resolved one alone.
-import { materialRefOf } from "./materials";
+import { dressedIn, materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { drawnPattern, finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
@@ -73,8 +73,9 @@ export interface ItemContext {
   heightMm: number;
   /** The resolved colour: swatch → row fill → the material's tone → the kind's DEFAULT_TONE. */
   tone: string;
-  /** What the item is made of — the shade's, else the row's (lib/catalog/material.ts materialOf).
-   *  Absent = every recipe's own guess, as before. */
+  /** What the item is made of — the ROOT's material as the finish model resolves it (./tables.ts
+   *  contextFor: the shade's and the row's new finish, then the first shape's, the shade's and the row's
+   *  old fields — lib/catalog/finish.ts). Absent = every recipe's own guess, as before. */
   material?: Material;
   /** A candlestick's candles, guards, arm heights and crystal (lib/catalog/candles.ts). Absent = the
    *  candles it always built. */
@@ -191,16 +192,7 @@ export function saidBelowRoot(finishes: PartFinishes, key: PartKey, style?: stri
 /** Whether a finish says anything a surface is drawn in — its colour, material, shine or pattern. */
 export const saysSurface = (f: Finish | undefined): boolean => !!f && (f.colour !== undefined || f.material !== undefined || f.shine !== undefined || f.pattern !== undefined);
 
-/** `ref` dressed in a finish's pattern and shine, where it has them (a copy; `ref` is untouched). A
- *  PLAIN pattern takes any pattern `ref` carries away: the part is drawn in no pattern at all. */
-export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
-  if (!f.pattern && !f.shine) return ref;
-  const out: MaterialRef = { ...ref, ...(f.shine ? { shine: f.shine } : {}) };
-  const pattern = drawnPattern(f.pattern);
-  if (pattern) out.pattern = pattern;
-  else if (f.pattern) delete out.pattern;
-  return out;
-}
+export { dressedIn };
 
 /**
  * A part whose recipe builds it in ONE surface of its own (a crystal bead, white wax, a guard's
@@ -230,7 +222,7 @@ export function candleShadeIn(f: Finish): MaterialRef {
 export function fallbackBody(ctx: ItemContext): ItemBuild {
   const material: MaterialRef = ctx.material ? materialRefOf(ctx.material, ctx.tone) : { colour: ctx.tone, kind: "matte" };
   if (ctx.product?.imageUrl) material.image = { url: ctx.product.imageUrl, fit: "stretch" };
-  const element = elementBody(ctx.product, ctx.footprint, material);
+  const element = elementBody(ctx.product, ctx.footprint, material, ctx.resolved?.variant?.id);
   if (element) return element;
   // A shape drawn as lines only stands as a thin wall along its lines: the band of a hollow shape
   // whose closing side is open (buildHollow), so the side never drawn is never built.

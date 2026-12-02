@@ -30,6 +30,9 @@ const READ: Record<string, string> = {
   "green-stripes": "#a2af74",
 };
 const WIDTHS_MM = [41, 16];
+/** The photographs run the seat front to back (a horizontal face: "along") and the back pad top to
+ *  bottom (a rod lying across: "around") — each part carries its own word, the back not inheriting the seat's. */
+const DIRECTION: Record<string, string> = { seat: "along", back: "around" };
 
 type Def = (typeof KISS.products)[number];
 
@@ -51,9 +54,9 @@ for (const key of ["saint-tropez", "saint-tropez-bar"]) {
       const on = parts.filter((q) => q.piece === piece);
       const ok = on.length > 0 && on.every((q) => {
         const p = q.material?.pattern;
-        return p?.kind === "stripes" && p.colours.join() === [READ[sh.key], CREAM].join() && p.widthsMm.join() === WIDTHS_MM.join() && p.direction === "around";
+        return p?.kind === "stripes" && p.colours.join() === [READ[sh.key], CREAM].join() && p.widthsMm.join() === WIDTHS_MM.join() && p.direction === DIRECTION[piece];
       });
-      assert(ok, `${def.name} · ${sh.name}: the ${piece} is striped ${READ[sh.key]} / ${CREAM}, ${WIDTHS_MM.join(" / ")} mm (${on.length} parts)`);
+      assert(ok, `${def.name} · ${sh.name}: the ${piece} is striped ${READ[sh.key]} / ${CREAM}, ${WIDTHS_MM.join(" / ")} mm, ${DIRECTION[piece]} (${on.length} parts)`);
     }
     // The bar chair's skirt: plain, in the shade's own colour — as the plain shades' skirt is. (The
     // dining chair's striped photographs show no skirt; its skirt is not asserted here.)

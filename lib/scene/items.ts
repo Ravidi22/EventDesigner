@@ -69,9 +69,11 @@ interface CandleOpts {
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
-import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
+import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
+import { shineApplies } from "@/components/scene/scene-rules";
 
 // ── the constants the plan draws with ───────────────────────────────────────────────────────────
 
@@ -427,6 +429,37 @@ function turnedPart(ctx: ItemContext, profile: readonly { r: number; z: number }
 /** The material the shapes' own bodies are built in: the item's tone, flat. */
 const ownMaterial = (ctx: ItemContext): MaterialRef => ({ colour: ctx.tone, kind: "matte" });
 
+/** The surfaces a root finish never re-dresses: each is its own finish already (water, a lit shade, a
+ *  glass or crystal, foliage and petals). */
+const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "glow", "crystal", "glass", "foliage", "leaves", "petal"]);
+
+/**
+ * An UNCONVERTED kind's root (the item editor round, plan 2 task 8): a kind with no parts of its own in
+ * the registry (isUnconverted — a sofa, a tree, an arch, a pergola…) is built by its recipe as it always
+ * was, and the root's finish then dresses that body: its MATERIAL (every part built in an ordinary
+ * surface becomes that material, in the colour it already had — the shade's tone stays the colour) and
+ * its SHINE (every surface that takes one, scene-rules.ts shineApplies). Read from the NEW vocabulary
+ * alone (statedFinish: the shade's finish, then the row's — never the old `material` / `baseMaterial` /
+ * `shadeMaterials`, which these recipes never built in: DECIDE 23). A root that says neither is the
+ * build itself, the same object. A converted kind's recipe reads its own parts' finishes and is left
+ * alone. `baseOnly`: dress the build's own material and leave every part that names one (the no-picture
+ * fallback's parts are the element model's shapes, each in the finish or the old fields it says itself —
+ * DECIDE 26); the recipes' pictures are dressed whole, BEFORE the shapes' own parts are added beside them.
+ */
+export function rootDressed(kind: SymbolKind | null, ctx: ItemContext, b: ItemBuild, baseOnly = kind === null): ItemBuild {
+  if (!isUnconverted(kind, ctx.drawStyle)) return b;
+  const root = statedFinish(ctx.product?.appearance, ROOT, ctx.resolved?.variant?.id);
+  const material = root.material && !ROOT_MATERIAL_ELSEWHERE.has(kind) ? root.material : undefined;
+  const shine = root.shine;
+  if (!material && !shine) return b;
+  const dress = (m: MaterialRef): MaterialRef => {
+    if (OWN_FINISH.has(m.kind)) return m;
+    const made = material ? { ...materialRefOf(material, m.colour), ...(m.twoSided ? { twoSided: true } : {}), ...(m.side ? { side: m.side } : {}) } : m;
+    return shine && shineApplies(made.kind) ? { ...made, shine } : made;
+  };
+  return { ...b, material: dress(b.material), parts: baseOnly ? b.parts : b.parts.map((p) => ({ ...p, material: dress(p.material ?? b.material) })) };
+}
+
 /** The body of one placed item of `kind` (null = no picture: the fallback). A row whose shapes carry
  *  their own bodies (lib/element hasOwnBody — a part at its own height, a round shape with a
  *  profile, an outline-only shape) COMBINES them with its category's picture: the recipe draws the
@@ -548,12 +581,12 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFin
   // A bar keeps its recipe (it honours its back pieces' own heights); a FRONT panel added to it
   // (backdrops S2) is the element model's, beside it — bar-draw leaves the panel out of the backs.
   if (kind === "bar" && ctx.product && hasFront(ctx.product)) {
-    const picture = pictureBody(kind, ctx, finishes);
-    const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { only: (p) => p.part.op.kind === "panel" });
+    const picture = rootDressed(kind, ctx, pictureBody(kind, ctx, finishes));
+    const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, only: (p) => p.part.op.kind === "panel" });
     if (own) picture.parts.push(...own.parts);
     return picture;
   }
-  if (kind === null) return ctx.product && hasOwnBody(ctx.product) ? fallbackBody(ctx) : pictureBody(kind, ctx, finishes);
+  if (kind === null) return rootDressed(kind, ctx, ctx.product && hasOwnBody(ctx.product) ? fallbackBody(ctx) : pictureBody(kind, ctx, finishes));
   // FLOWERS FOLLOW THEIR SHAPES (./flower-cover.ts): a ring, an arc, a spiral, lines, several shapes
   // at their own heights, a wall drawn on the front plane — every one covered, none built as a box.
   if ((kind === "flowers" || kind === "centerpiece") && ctx.flowers?.form === "shape") return shapedFlowersBody(ctx, tagOf(ctx, "flowers"));
@@ -562,14 +595,14 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFin
   // recipe is handed that box and built where it stands; every other shape is the element model's.
   const frame = FOLLOWS_OUTLINE.has(kind) || (kind === "chuppah" && ctx.footprint.kind === "custom") ? null : pictureFrame(ctx.footprint);
   const framed = frame && !frame.plain ? frame : null;
-  if (!ctx.product || kind === "bar" || (!framed && !hasOwnBody(ctx.product))) return pictureBody(kind, ctx, finishes);
+  if (!ctx.product || kind === "bar" || (!framed && !hasOwnBody(ctx.product))) return rootDressed(kind, ctx, pictureBody(kind, ctx, finishes));
   const pctx: ItemContext = framed ? { ...ctx, footprint: frameFootprint(framed), widthMm: framed.w, depthMm: framed.h } : ctx;
   // A candlestick's parts in their finishes, read once: for the picture and for every holder beside it.
   const candles = kind === "candlestick" ? candlestickLookOf(ctx.tone, ctx.material, finishesAs(finishes, "candlestick") ?? ctxFinishes(ctx, "candlestick")) : undefined;
-  const picture = framed ? shifted(pictureBody(kind, pctx, finishes, candles), framed.x, framed.y) : pictureBody(kind, pctx, finishes, candles);
+  const picture = rootDressed(kind, ctx, framed ? shifted(pictureBody(kind, pctx, finishes, candles), framed.x, framed.y) : pictureBody(kind, pctx, finishes, candles));
   // What the shapes said about their own bodies (a shelf a metre up, a raised tier), every shape added
   // beside the first — and the first shape's own profile, unless the picture reads it itself.
-  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
+  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
   if (!own) return picture;
   if (!candles || !ctx.candles?.holderSet) {
     // A shape of the element model's with no surface of its own is drawn in the picture's — the

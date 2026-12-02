@@ -40,8 +40,11 @@ export function ColorField({
   onCommit,
   onOpacityChange,
   onClear,
+  hideLabel = false,
 }: {
   label: string;
+  /** The label is not drawn — a heading of the caller's says it. It still names the field. */
+  hideLabel?: boolean;
   value: string | undefined;
   /** 0–1; undefined reads as fully opaque, same convention as resolveStyle's own default. */
   opacity: number | undefined;
@@ -83,7 +86,7 @@ export function ColorField({
 
   return (
     <div className="min-w-0">
-      <span className={fieldLabelClassName}>{label}</span>
+      <span className={hideLabel ? "sr-only" : fieldLabelClassName}>{label}</span>
       {/* Built on controlClassName's own geometry (h-10, rounded-sm) so it stands level with the
           NumberFields and Selects round it, and focused like one: `control-group` (app/globals.css)
           moves the focus ring off whichever input inside has it and onto this box. */}

@@ -16,7 +16,7 @@ const assert = (ok: unknown, msg: string) => {
 const st = { kind: "stripes", colours: ["#2f3e6b", "#f1e9d8", "#c9a24a"], widthsMm: [30, 10, 10], direction: "along" } as const;
 assert(patternRepeat(st).wMm === 50, "a repeat is the sum of the widths");
 assert(stripeBands(st).map((b) => `${b.fromMm}-${b.toMm}`).join() === "0-30,30-40,40-50", "bands in order");
-assert(patternAngle(st, true) === 0 && patternAngle({ ...st, direction: "around" }, true) === 90, "along/around on a turned part");
+assert(patternAngle(st) === 0 && patternAngle({ ...st, direction: "around" }) === 90, "along is the texture unturned (lines along v), around a quarter turn");
 const fit = fitAround(st, 1000) as typeof st;
 // (an initial 0: `as const` widths are a tuple of literals, and a reduce without one must return 10 | 30)
 assert(Math.abs(1000 / fit.widthsMm.reduce((a, b) => a + b, 0) - Math.round(1000 / 50)) < 1e-9, "a whole number of repeats round");
@@ -45,10 +45,10 @@ assert(stripeBands({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40
 assert(stripeBands(st).map((b) => b.colour).join() === st.colours.join(), "a stripe's own colours are kept");
 
 // — Direction —
-assert(patternAngle({ ...st, direction: 30 }, false) === 30 && patternAngle({ ...st, direction: 30 }, true) === 30, "a number is the angle as given");
-assert(patternAngle({ kind: "chevron", colours: ["#000000", "#ffffff"], sizeMm: 60, direction: "around" }, true) === 90, "a chevron turns like a stripe");
-assert(patternAngle({ kind: "image", url: "/a.jpg", tileMm: 300, rotationDeg: 45 }, false) === 45, "a photo turns by its own rotation");
-assert(patternAngle({ kind: "cane" }, true) === 0 && patternAngle({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40 }, false) === 0, "a weave and checks have no direction");
+assert(patternAngle({ ...st, direction: 30 }) === 30, "a number is degrees turned from along");
+assert(patternAngle({ kind: "chevron", colours: ["#000000", "#ffffff"], sizeMm: 60, direction: "around" }) === 90, "a chevron turns like a stripe");
+assert(patternAngle({ kind: "image", url: "/a.jpg", tileMm: 300, rotationDeg: 45 }) === 45, "a photo turns by its own rotation");
+assert(patternAngle({ kind: "cane" }) === 0 && patternAngle({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40 }) === 0, "a weave and checks have no direction");
 
 // — fitAround: a whole number of repeats round a turned part —
 const odd = fitAround({ kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "along" }, 1000);

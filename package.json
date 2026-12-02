@@ -105,6 +105,11 @@
     "check:pieces": "tsx lib/catalog/pieces.check.ts",
     "check:part-registry": "tsx lib/catalog/part-registry.check.ts",
     "check:finish": "tsx lib/catalog/finish.check.ts",
+    "check:finish-edit": "tsx lib/catalog/finish-edit.check.ts",
+    "check:appearance-files": "tsx lib/catalog/appearance-files.check.ts",
+    "check:finish-migrate": "tsx lib/catalog/finish-migrate.check.ts",
+    "check:finish-migrate-rows": "tsx scripts/finish-migrate.check.ts",
+    "check:part-fields": "tsx scripts/part-fields.check.ts",
     "check:chair": "tsx lib/catalog/chair.check.ts",
     "check:glass": "tsx lib/catalog/glass.check.ts",
     "check:lamp": "tsx lib/catalog/lamp.check.ts",
@@ -233,6 +238,8 @@
     "check:items": "tsx lib/scene/items.check.ts",
     "check:scene-viewer": "tsx components/scene/smoke.check.ts",
     "check:scene-geometry": "tsx components/scene/scene-geometry.check.ts",
+    "check:scene-pieces": "tsx lib/scene/pieces.check.ts",
+    "check:picking": "tsx components/scene/picking.check.ts",
     "check:floor-kinds": "tsx lib/scene/floor-kinds.check.ts",
     "check:overhead": "tsx lib/scene/overhead.check.ts",
     "check:scene-stage": "tsx lib/scene/stage.check.ts",
@@ -254,7 +261,8 @@
     "check:auth-routes": "tsx lib/auth/public-routes.check.ts",
     "check:two-factor": "tsx lib/auth/two-factor.check.ts",
     "check:email-change": "tsx lib/auth/email-change.check.ts",
-    "legal:export": "tsx scripts/legal-export.ts"
+    "legal:export": "tsx scripts/legal-export.ts",
+    "check:editor-tree": "tsx lib/catalog/editor-tree.check.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

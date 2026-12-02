@@ -2,9 +2,10 @@
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
 import { bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
-import { mergeBodies } from "@/components/scene/scene-nodes";
-import { vec3, type BodyNode, type Part } from "@/lib/scene/types";
+import { mergeBodies } from "@/components/scene/drawn-bodies";
+import { vec3, type BodyNode, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
+import { fittedRound } from "@/lib/scene/pattern";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -67,26 +68,38 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(near(range(straight, "y")[1], 0.7), "a straight cylinder's v is its height");
 }
 
-// WHICH WAY u AND v RUN — pinned as they are today (2026-11-30). A pattern's "along" lays its bands
-// across u and "around" across v (lib/scene/pattern.ts patternAngle), so these axes decide which way
-// a seeded pattern's stripes run on a real row: כיס-אות's San Tropez (scripts/data/suppliers/kiss.ts,
-// stSeat — direction "around") reads its front-to-back stripes off exactly these three — the round
-// seat (a cylinder's top cap), a box's faces, and the rolled back pad (a rod lying across). A change
-// to the UVs that swaps an axis here turns those stripes 90° with every other check green: change
-// the seed's direction (and check:kiss-stripes) with it. Axes are three's — x across, y up, z the
-// plan's +y (toward a chair's front); a sign is not pinned (a flipped stripe is the same stripe).
+// WHICH WAY u AND v RUN ON A PATTERNED PART — the item editor's definition (plan 2, task 7), read in
+// the ITEM's frame
+// (the body's: three's x across, y up, z the plan's +y — toward a chair's front). A texture's stripes
+// are drawn as lines along its v (components/scene/scene-materials.ts fabricTexture), and a pattern's
+// "along" is that texture unturned, "around" turned 90° (lib/scene/pattern.ts patternAngle). So v IS
+// "along" on every part:
+//   - a standing turned part's side: v up (a drum's gores), u round it;
+//   - a HORIZONTAL face — a box's top, a cylinder's cap, an extrude's top, a lathe's flat ring: v front
+//     to back (z), u side to side (x), planar in the item's frame, so a cap reads straight lines, not
+//     rings, and two parts' tops carry one continuous stripe;
+//   - a vertical face of a box: v up, u across it;
+//   - a lying rod (lib/scene/cage.ts rod): v along its length, u round it — and a torus, a rod bent
+//     into a ring, the same: v round the ring, u round the tube.
+// A sign is not pinned (a flipped stripe is the same stripe). Only a part in a PATTERNED surface is
+// laid this way; every other surface keeps its old UVs exactly (pinned at the end of this block). כיס-אות's San Tropez (scripts/data/
+// suppliers/kiss.ts, stSeat — direction "around") reads its stripes off exactly these: its round seat
+// (a cylinder's top cap) and its rolled back pad (a rod lying across).
 {
   type Axis = "x" | "y" | "z";
+  type N = [number, number, number];
   /** The axis a UV coordinate (0 = u, 1 = v) follows over the vertices `keep` takes — the one it is
    *  linear in (|r| > 0.999) — or "none" (it runs round, or follows no single axis). */
-  const follows = (b: BodyNode, which: 0 | 1, keep: (n: [number, number, number]) => boolean): Axis | "none" => {
+  const follows = (b: BodyNode, which: 0 | 1, keep: (n: N, p: N, tri: N) => boolean): Axis | "none" => {
     const g = bodyGeometry(b)[0].geometry;
     const pos = g.getAttribute("position");
     const nor = g.getAttribute("normal");
     const uv = g.getAttribute("uv");
     const rows: { p: Record<Axis, number>; t: number }[] = [];
     for (let i = 0; i < pos.count; i++) {
-      if (!keep([nor.getX(i), nor.getY(i), nor.getZ(i)])) continue;
+      const t0 = i - (i % 3); // the body's geometry is non-indexed: a triangle is three vertices in a row
+      const tri: N = [pos.getY(t0), pos.getY(t0 + 1), pos.getY(t0 + 2)];
+      if (!keep([nor.getX(i), nor.getY(i), nor.getZ(i)], [pos.getX(i), pos.getY(i), pos.getZ(i)], tri)) continue;
       rows.push({ p: { x: pos.getX(i), y: pos.getY(i), z: pos.getZ(i) }, t: which === 0 ? uv.getX(i) : uv.getY(i) });
     }
     const corr = (axis: Axis) => {
@@ -106,21 +119,100 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     const best = (["x", "y", "z"] as Axis[]).find((a) => Math.abs(corr(a)) > 0.999);
     return rows.length >= 3 && best ? best : "none";
   };
-  const one = (part: Part): BodyNode => ({ ...body, parts: [{ ...part, piece: undefined }], keepPieces: false }) as BodyNode;
-  const up = (n: [number, number, number]) => n[1] > 0.9;
-  const front = (n: [number, number, number]) => n[2] > 0.9;
-  // A round seat: a cylinder's TOP CAP takes u front to back and v side to side.
+  const STRIPED: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "along" } };
+  /** One part alone in a body drawn in a striped surface (`material` to draw it in another). */
+  const one = (part: Part, material: MaterialRef = STRIPED): BodyNode => ({ ...body, material, parts: [{ ...part, piece: undefined, material: undefined }], keepPieces: false }) as BodyNode;
+  const up = (n: N) => n[1] > 0.999;
+  const down = (n: N) => n[1] < -0.999;
+  const front = (n: N) => n[2] > 0.9;
+  const right = (n: N) => n[0] > 0.9;
+  /** "u … v …" as the pins word it. */
+  const uvOf = (b: BodyNode, keep: (n: N, p: N, tri: N) => boolean) => `u ${follows(b, 0, keep)}, v ${follows(b, 1, keep)}`;
+  const pin = (b: BodyNode, keep: (n: N, p: N, tri: N) => boolean, want: string, what: string) => {
+    const got = uvOf(b, keep);
+    assert(got === want, `${what}: ${want} — got ${got}`);
+  };
+  // A cylinder's caps are horizontal faces: v front to back (along), u side to side (around).
   const seat = one({ shape: "cylinder", rTop: 200, rBottom: 200, h: 50, at: vec3(0, 0, 400), segments: 32 } as Part);
-  assert(follows(seat, 0, up) === "z" && follows(seat, 1, up) === "x", `a cylinder's top cap: u front to back (z), v side to side (x) — got u ${follows(seat, 0, up)}, v ${follows(seat, 1, up)}`);
-  // A box: its front face u across and v up; its top u across and v front to back.
+  pin(seat, up, "u x, v z", "a cylinder's top cap reads as a horizontal face");
+  pin(seat, down, "u x, v z", "…and its bottom cap");
+  // …in the ITEM's frame: a part turned on the plan keeps its top's stripes front to back.
+  const turnedSeat = one({ shape: "cylinder", rTop: 200, rBottom: 200, h: 50, at: vec3(300, 100, 400), rotDeg: 30, segments: 32 } as Part);
+  pin(turnedSeat, up, "u x, v z", "a cap of a part turned 30° and moved still runs front to back of the item");
+  // A standing cylinder's side: v up (along = gores), u round it (around = rings).
+  const side = (n: N) => Math.abs(n[1]) < 0.1;
+  pin(seat, side, "u none, v y", "a standing cylinder's side: u round it, v up");
+  // A box: its top (and bottom) as the cap; its front and side faces v up, u across.
   const slab = one({ shape: "box", w: 400, d: 300, h: 200, at: vec3(0, 0, 0) } as Part);
-  assert(follows(slab, 0, front) === "x" && follows(slab, 1, front) === "y", `a box's front face: u across (x), v up (y) — got u ${follows(slab, 0, front)}, v ${follows(slab, 1, front)}`);
-  assert(follows(slab, 0, up) === "x" && follows(slab, 1, up) === "z", `a box's top: u across (x), v front to back (z) — got u ${follows(slab, 0, up)}, v ${follows(slab, 1, up)}`);
-  // A rod lying across (the pad chair's rolled back, lib/scene/cage.ts rod from −x to +x): v runs
-  // along the rod, u round it.
-  const pad = one(rod(vec3(-180, -200, 800), vec3(180, -200, 800), 80, { colour: "#ffffff", kind: "fabric" }, 20));
-  const side = (n: [number, number, number]) => Math.abs(n[0]) < 0.1;
-  assert(follows(pad, 1, side) === "x" && follows(pad, 0, side) === "none", `a lying rod's side: v along the rod (x), u round it — got v ${follows(pad, 1, side)}, u ${follows(pad, 0, side)}`);
+  pin(slab, up, "u x, v z", "a box's top: u side to side, v front to back");
+  pin(slab, down, "u x, v z", "a box's bottom: the same");
+  pin(one({ shape: "box", w: 400, d: 300, h: 200, at: vec3(0, 0, 0), rotDeg: 90 } as Part), up, "u x, v z", "a box turned a quarter on the plan: its top still front to back of the item");
+  pin(slab, front, "u x, v y", "a box's front face: u across, v up");
+  pin(slab, right, "u z, v y", "a box's side face: u across it, v up");
+  // An extrude's top and a lathe's flat top are horizontal faces too.
+  const prism = one({ shape: "extrude", outline: { outline: [{ x: -200, y: -150 }, { x: 200, y: -150 }, { x: 0, y: 150 }] }, h: 100, at: vec3(0, 0, 0) } as unknown as Part);
+  pin(prism, up, "u x, v z", "an extrude's top: u side to side, v front to back");
+  const drum = one({ shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 300, z: 0 }, { r: 300, z: 400 }, { r: 0, z: 400 }], at: vec3(0, 0, 0), segments: 32 } as Part);
+  // (the top disc's TRIANGLES: its rim vertices are shared with the side, which keeps v up)
+  const topDisc = (_n: N, _p: N, tri: N) => tri.every((y) => Math.abs(y - 0.4) < 1e-6);
+  pin(drum, topDisc, "u x, v z", "a lathe's flat top: a horizontal face, straight lines — not rings");
+  // A rod lying across (the pad chair's rolled back, from −x to +x): v along the rod, u round it.
+  const pad = one(rod(vec3(-180, -200, 800), vec3(180, -200, 800), 80, STRIPED, 20));
+  const padSide = (n: N) => Math.abs(n[0]) < 0.1;
+  pin(pad, padSide, "u none, v x", "a lying rod's side: v along the rod, u round it");
+  // …and lying the other way (front to back): v still along it.
+  const rail = one(rod(vec3(0, -200, 500), vec3(0, 200, 500), 30, STRIPED, 20));
+  pin(rail, (n) => Math.abs(n[2]) < 0.1, "u none, v z", "a rod lying front to back: v along the rod");
+  // An ODD count round a lying rod puts one facet flat on top (a cage's rings, lib/scene/cage.ts —
+  // rod(…, 5)): its two triangles are level, but it is the rod's SIDE — v stays along the rod.
+  const wire = one(rod(vec3(-180, 0, 500), vec3(180, 0, 500), 20, STRIPED, 5));
+  const topFacet = (_n: N, p: N, tri: N) => p[1] > 0.5 && tri.every((y) => Math.abs(y - tri[0]) < 1e-6);
+  // (across one flat facet "round the rod" is a straight run across it — front to back here)
+  pin(wire, topFacet, "u z, v x", "a 5-sided rod lying across: its level top facet is side — v along the rod, u round it");
+  // A torus is a rod bent into a ring: v round the ring (its length), u round the tube.
+  const hoop = bodyGeometry(one({ shape: "torus", r: 400, tube: 30, at: vec3(0, 0, 0), segments: 48 } as Part))[0].geometry;
+  const [, hv1] = range(hoop, "y");
+  const [, hu1] = range(hoop, "x");
+  assert(near(hv1, 2 * Math.PI * 0.4) && near(hu1, 2 * Math.PI * 0.03), `a torus: v round the ring (${hv1}), u round the tube (${hu1})`);
+
+  // The repeat stays a whole number round a turned part: a stripe fitted round a lathe
+  // (lib/scene/pattern.ts fittedRound, at its widest circle) goes a whole number of times round the
+  // lathe's u — so the seam falls between two repeats. (A LATHE only: a cylinder's or a rod's stripes
+  // are not fitted — fittedPart takes lathes alone — so `along` on one may show a seam.)
+  const profile = [{ r: 150, z: 0 }, { r: 230, z: 300 }, { r: 120, z: 450 }];
+  const gores: MaterialRef = { colour: "#ffffff", kind: "fabric", pattern: { kind: "stripes", colours: ["#000000", "#ffffff"], widthsMm: [30, 40], direction: "along" } };
+  const fitted = fittedRound(gores, profile);
+  const repeatM = fitted.pattern?.kind === "stripes" ? fitted.pattern.widthsMm.reduce((a, b) => a + b, 0) / 1000 : 0;
+  const [lu0, lu1] = range(partGeometry({ shape: "lathe", profile, at: vec3(0, 0, 0) } as Part), "x");
+  const turns = (lu1 - lu0) / repeatM;
+  assert(repeatM > 0 && Math.abs(turns - Math.round(turns)) < 1e-6, `a fitted stripe goes round a lathe a whole number of times (${turns})`);
+
+  // A surface with NO pattern — wood, marble, a photo, a colour — keeps the UVs it always had, axes
+  // and origin: a cylinder's cap three's polar map (u front to back, v side to side, centred on the
+  // cap, ±r), a box's top u across from its corner (0..w) and v front to back (0..d), a torus u round
+  // the ring — even on a part turned on the plan.
+  const WOOD: MaterialRef = { colour: "#8b5a2b", kind: "matte", texture: "wood" };
+  const plainSeat = one({ shape: "cylinder", rTop: 200, rBottom: 200, h: 50, at: vec3(300, 100, 400), segments: 32 } as Part, WOOD);
+  pin(plainSeat, up, "u z, v x", "a plain cylinder's top cap keeps three's polar axes");
+  const capUv = (b: BodyNode) => {
+    const g = bodyGeometry(b)[0].geometry;
+    const nor = g.getAttribute("normal");
+    const uv = g.getAttribute("uv");
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let i = 0; i < uv.count; i++) {
+      if (nor.getY(i) < 0.999) continue;
+      u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i)); v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i));
+    }
+    return [u0, u1, v0, v1];
+  };
+  const [cu0, cu1, cv0, cv1] = capUv(plainSeat);
+  assert(near(cu0, -0.2) && near(cu1, 0.2) && Math.abs(cv0 + 0.2) < 1e-3 && Math.abs(cv1 - 0.2) < 1e-3, `…and its origin: centred on the cap, ±r (${cu0}..${cu1}, ${cv0}..${cv1})`);
+  const plainSlab = one({ shape: "box", w: 400, d: 300, h: 200, at: vec3(500, 200, 0), rotDeg: 90 } as Part, WOOD);
+  pin(plainSlab, (n) => Math.abs(n[1]) > 0.999 && n[1] > 0, "u z, v x", "a plain box turned a quarter keeps its top's own axes (its grain along its own width)");
+  const [bu0, bu1, bv0, bv1] = capUv(plainSlab);
+  assert(near(bu0, 0) && near(bu1, 0.4) && near(bv0, 0) && near(bv1, 0.3), `…and its origin: 0..w across, 0..d deep, from its corner (${bu0}..${bu1}, ${bv0}..${bv1})`);
+  const plainHoop = bodyGeometry(one({ shape: "torus", r: 400, tube: 30, at: vec3(0, 0, 0), segments: 48 } as Part, WOOD))[0].geometry;
+  assert(near(range(plainHoop, "x")[1], 2 * Math.PI * 0.4) && near(range(plainHoop, "y")[1], 2 * Math.PI * 0.03), "a plain torus keeps u round the ring, v round the tube");
 }
 
 if (failed) {
@@ -128,3 +220,7 @@ if (failed) {
   process.exit(1);
 }
 console.log("check:scene-geometry — ok");
+// Done: leave now. tsx runs this file as CommonJS, so three is loaded through its CJS entry, which
+// queues a deprecation notice for the next tick — exiting first keeps the output the check's own
+// (as smoke.check.ts does).
+process.exit(0);

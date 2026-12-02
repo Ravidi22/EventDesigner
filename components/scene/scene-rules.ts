@@ -1,9 +1,9 @@
 // The viewer's decisions that are arithmetic, kept out of the React/three files so
 // `check:scene-viewer` can hold them under Node: how an emitter's strength becomes a light, which
 // emitters get a real light, when a body's level of detail flips, and which flat bodies are
-// coplanar floors that must not z-fight, and how rough a finish's shine makes a surface. No three
-// here, no DOM.
-import type { BodyNode, Mood } from "@/lib/scene/types";
+// coplanar floors that must not z-fight, how rough a finish's shine makes a surface and on which, and
+// which instances of a body are drawn as a mirrored set. No three here, no DOM.
+import type { BodyNode, MaterialKind, Mood, Transform } from "@/lib/scene/types";
 import type { Shine } from "@/lib/catalog/finish";
 
 // --- emitters -------------------------------------------------------------------------------------
@@ -136,9 +136,58 @@ export function renderOrderOf(rank: number): number {
   return rank - 10;
 }
 
+// --- picking --------------------------------------------------------------------------------------
+
+/** A press that travels less than this, down to up, is a CLICK and picks a part; anything further
+ *  was an orbit, a pan or a look round, and picks nothing. */
+export const CLICK_TRAVEL_PX = 4;
+
+/** Whether a press that went down at `down` and was let go at `up` (client px) was a click. */
+export function isClick(down: { x: number; y: number }, up: { x: number; y: number }): boolean {
+  return Math.hypot(up.x - down.x, up.y - down.y) < CLICK_TRAVEL_PX;
+}
+
+/** How wide the picked part's outline is, in CSS px (drei's Outlines takes drawing-buffer px: the
+ *  viewer multiplies by the pixel ratio). */
+export const OUTLINE_PX = 2.5;
+
 // --- surfaces -------------------------------------------------------------------------------------
 
 /** How rough a surface is by its SHINE (MaterialRef.shine, the finish's מט · סאטן · מבריק): a matte
  *  cloth or a brushed metal scatters, satin glows, gloss mirrors. Written over the material kind's own
- *  roughness (and a texture's finish) only when the finish says it; absent = the kind's own. */
+ *  roughness (and a texture's finish) only when the finish says it and the kind takes one
+ *  (`shineApplies`); absent = the kind's own. */
 export const SHINE_ROUGHNESS: Record<Shine, number> = { matte: 0.9, satin: 0.55, gloss: 0.2 };
+
+/** The kinds a shine means nothing on — each IS its finish: water's mirror, a lit surface (`emissive`,
+ *  a bulb or a shade lit from within) and an LED's face (`glow`), which are their own light, and cut
+ *  crystal (`crystal`, mirror-smooth and glowing a touch), which a matte shine would turn to milk. A
+ *  shine the finish tree carries onto one of these is ignored. */
+const UNSHINED: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "glow", "crystal"]);
+
+/** Whether a surface of this kind takes a finish's shine. */
+export function shineApplies(kind: MaterialKind): boolean {
+  return !UNSHINED.has(kind);
+}
+
+// --- mirrored instances ---------------------------------------------------------------------------
+
+/** The determinant of a transform's instance matrix as the viewer composes it (three's T·R·S, ./drawn-
+ *  bodies.ts instanceMatrix): the turn, the lean and the spin are proper rotations and the move none,
+ *  so it is the scale's — (mirrored ? −s : s) across, 1 up, s along. */
+function instanceDeterminant(t: Transform): number {
+  const s = t.scale ?? 1;
+  return (t.mirrored ? -s : s) * s;
+}
+
+/** A body's instances in the two sets the viewer draws them in: `plain`, and `mirrored` — every one
+ *  whose instance matrix has a negative determinant, i.e. turns the geometry's winding inside out.
+ *  Three flips the front faces per OBJECT, never per instance, so a mirrored instance among plain ones
+ *  would show its back faces (a lined lamp its lining outside); drawn as their own set, in a mesh that
+ *  is itself mirrored, they come out right side out. Each set keeps its transforms in their order. */
+export function splitMirrored(transforms: readonly Transform[]): { plain: Transform[]; mirrored: Transform[] } {
+  const plain: Transform[] = [];
+  const mirrored: Transform[] = [];
+  for (const t of transforms) (instanceDeterminant(t) < 0 ? mirrored : plain).push(t);
+  return { plain, mirrored };
+}

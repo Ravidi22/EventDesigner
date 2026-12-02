@@ -16,6 +16,7 @@ import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants, designDocuments, sketchProposals, sketchTemplates, studioSettings } from "@/lib/db/schema";
 import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny } from "./variant-refs";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
+import { mapAppearanceFiles } from "./appearance-files";
 import type { Product } from "./types";
 import { catalogShades, type CatalogShade } from "./shades";
 import { toProducts, toProductRow, toVariantRows } from "./db-mapping";
@@ -147,6 +148,10 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
   return catalogShades(await fetchProducts());
 }
 
+/** The appearance with every file it names kept only if THIS studio uploaded it. */
+const ownedAppearance = (appearance: Product["appearance"], organizationId: string) =>
+  mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
+
 /** Create or update one product and its variants, atomically.
  *
  *  The variants are replaced wholesale rather than diffed: the drawer edits the list as a unit, and
@@ -178,6 +183,10 @@ export async function saveProduct(product: Product): Promise<{ products: Product
   // stored, and replacing one deletes the object it replaced. Without the second, every re-upload
   // would leave an orphan on a bill nobody is watching.
   row.imageUrl = ownedFileUrl(product.imageUrl, organizationId);
+  // …and the pictures inside the look (a fabric photo, a texture) are files too, held in the jsonb
+  // where no column says so: one this studio did not upload is dropped, the part keeps its colour
+  // (./appearance-files.ts).
+  row.appearance = ownedAppearance(product.appearance, organizationId) ?? null;
 
   // Read BEFORE the write: an upsert answers with the new row, so the old URL has to be fetched
   // while it is still the current one.
@@ -472,7 +481,7 @@ export async function importProducts(list: Product[]): Promise<Product[]> {
   // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
   // sheet names none, a request may name anybody's.
   await db().transaction(async (tx) => {
-    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId) })));
+    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId) ?? null })));
     const variantRows = list.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
     if (variantRows.length) await tx.insert(productVariants).values(variantRows);
   });

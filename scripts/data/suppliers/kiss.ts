@@ -43,16 +43,23 @@ function shade(key: string, name: string, swatch: string, id: number, material?:
 /** The San Tropez striped fabric, read off the eight striped shades' photographs (2026-11-30 — the
  *  item editor round's proof): a band in the shade's colour and a cream one, 41 and 16 mm against a
  *  44 cm seat, the same fabric on both chairs. On the seat, so the back — which inherits the seat —
- *  is striped too. The photographs run them front to back over the seat and top to bottom down the
- *  back; on the pad chair's round seat (a disc) and rolled back pad (a rod lying across) the room lays
- *  that as "around" — "along" would run them side to side, since a cylinder's top takes its
- *  texture's u front to back and a rod's side takes it round the rod (components/scene/
- *  scene-geometry.ts cylinderGeometry, read 2026-11-30 — pinned by check:scene-geometry, so a UV change
- *  that would turn these stripes 90° fails there). */
+ *  is striped too. The photographs run them front to back over the seat (down its rim as gores) and
+ *  top to bottom down the back pad. Since the pattern direction rule (components/scene/
+ *  scene-geometry.ts patternFrame, pinned by check:scene-geometry) a direction is read in the ITEM's
+ *  frame, and the two parts need opposite words: the seat is a horizontal face, where "along" is
+ *  front to back (the side as gores meeting at the front) and "around" side to side, round the
+ *  cushion as rings; the back pad is a rod lying across the chair, where "around" is rings round
+ *  the rod — top to bottom as the back is seen — and "along" side to side. So the seat is seeded
+ *  "along" and the back, which would otherwise inherit the seat's, its own "around" (2026-12-01,
+ *  checked beside the photographs in the editor's 3D: seeded "around" on the seat alone, the seat
+ *  ran 90° off them). */
 const ST_CREAM = "#e2ded4";
 const ST_STRIPE_MM = [41, 16];
+function stripes(colour: `#${string}`, direction: "along" | "around"): Finish {
+  return { pattern: { kind: "stripes", colours: [colour, ST_CREAM], widthsMm: ST_STRIPE_MM, direction } };
+}
 function stSeat(colour: `#${string}`): Record<string, Finish> {
-  return { seat: { pattern: { kind: "stripes", colours: [colour, ST_CREAM], widthsMm: ST_STRIPE_MM, direction: "around" } } };
+  return { seat: stripes(colour, "along"), back: stripes(colour, "around") };
 }
 /** A striped shade: its colour band read off its own photographs (the dining and the bar chair's,
  *  back and seat, averaged). The BAR chair's scalloped skirt is plain in the shade's colour in every

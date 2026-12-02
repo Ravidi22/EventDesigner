@@ -11,6 +11,7 @@
 // PURE. Run: npm run check:element-parity (./parity.ts holds this adapter to every row's plan).
 import { FRONT_THICK_MM, type MapShape, type PartBody, type Product, type RevolvePoint, type ShapePart } from "@/lib/catalog/types";
 import { resizeSpecOf, catalogBox, frontFace, rowShapeDims } from "@/lib/studio/footprint";
+import { cleanFinish, type Finish } from "@/lib/catalog/finish";
 import { hasSurface, type Surface } from "@/lib/catalog/textures";
 import { frontReplacesPicture } from "@/lib/catalog/symbols";
 import { sizeParams, type ElementDefinition, type ElementPart, type ElementSize, type PartOp, type Profile } from "./types";
@@ -23,6 +24,17 @@ const NONE = { kind: "none" } as const;
 function opOf(shape: MapShape, revolve: RevolvePoint[] | undefined, hollow: unknown, body: PartBody | undefined): PartOp {
   if (body === "none") return NONE;
   return revolve && revolve.length >= 2 && !hollow && (shape === "circle" || shape === "ellipse") ? { kind: "revolve", profile: revolve } : EXTRUDE;
+}
+
+/** A shape's finishes as the model carries them, cleaned: the row's and each shade's. */
+function finishesOf(finish: unknown, shades: Record<string, unknown> | undefined): { finish?: Finish; shadeFinishes?: Record<string, Finish> } {
+  const row = cleanFinish(finish);
+  const byShade: Record<string, Finish> = {};
+  for (const [id, raw] of Object.entries(shades ?? {})) {
+    const f = cleanFinish(raw);
+    if (f) byShade[id] = f;
+  }
+  return { ...(row ? { finish: row } : {}), ...(Object.keys(byShade).length ? { shadeFinishes: byShade } : {}) };
 }
 
 /** Drop the keys that are undefined, so a profile is the record it means and nothing else. */
@@ -79,6 +91,7 @@ export function partOf(p: ShapePart, itemHeightMm: number): ElementPart {
     surface,
     colour: p.style?.fill,
     material: p.material,
+    ...finishesOf(p.finish, p.shadeFinishes),
   });
 }
 
@@ -118,6 +131,7 @@ export function definitionOf(product: Product): ElementDefinition {
     surface: a ? surfaceOf(a) : undefined,
     colour: a?.baseStyle?.fill,
     material: a?.baseMaterial,
+    ...finishesOf(a?.baseFinish, a?.baseShadeFinishes),
   });
   const box = catalogBox(product);
   return {

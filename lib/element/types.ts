@@ -18,6 +18,7 @@
 // PURE: no React, no DB, no three. Imports only types and lib/studio/footprint.ts (the profile engine).
 import type { ArcSpec, HollowSpec, MapShape, Pin, Repeat, RevolvePoint, RingSpec } from "@/lib/catalog/types";
 import type { Surface } from "@/lib/catalog/textures";
+import type { Finish } from "@/lib/catalog/finish";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 
 /** A part's plan shape, in its own frame about its own centre: a MapShape and the measurements it is
@@ -92,6 +93,11 @@ export interface ElementPart {
   /** What the part is MADE of (ShapePart.material / MapAppearance.baseMaterial — lib/catalog/material.ts):
    *  the room builds it in that, over the item's. Absent = the item's. */
   material?: string;
+  /** The part's FINISH (ShapePart.finish / MapAppearance.baseFinish — lib/catalog/finish.ts): in 3D it
+   *  wins over its old `material` / `colour` / `surface`, field by field (plan 2 DECIDE 26); the plan
+   *  never reads it. `shadeFinishes` are the same per shade (variant id), over the row's. */
+  finish?: Finish;
+  shadeFinishes?: Record<string, Finish>;
 }
 
 export type ParamUnit = "mm" | "count" | "deg" | "choice" | "colour" | "bool" | "percent";

@@ -70,6 +70,14 @@ for (const base of [undefined, "wood"])
 const probe = { baseMaterial: "wood", shadeMaterials: { v: "metal" }, material: "ceramic" } as unknown as MapAppearance;
 assert(resolveFinish(probe, "chair", "item", "v").material === "wood", "the reviewer's probe: the first shape's wood over the shade's metal");
 assert(resolveFinish({ ...probe, finishes: { item: { material: "velvet" } } } as unknown as MapAppearance, "chair", "item", "v").material === "velvet" && resolveFinish({ ...probe, shadeFinishes: { v: { item: { material: "leather" } } } } as unknown as MapAppearance, "chair", "item", "v").material === "leather", "a new root field, the row's or the shade's, still wins over every old one");
+// Plan 2 task 12: the editor writes the first shape's finish (`baseFinish` / `baseShadeFinishes`)
+// where it wrote `baseMaterial` — its MATERIAL is the root's at the same place (a bar finished in
+// marble is built in marble), the shade's over the row's, both over the old baseMaterial; its colour,
+// shine and pattern stay the shape's; a root finish still wins.
+const shaped = { ...probe, baseFinish: { material: "marble", shine: "gloss", colour: "#123456" }, baseShadeFinishes: { v: { material: "stone" } } } as unknown as MapAppearance;
+assert(resolveFinish(shaped, "bar", "item").material === "marble" && resolveFinish(shaped, "bar", "item", "v").material === "stone", "the first shape's finish material is the root's — the shade's over the row's, over baseMaterial");
+assert(resolveFinish(shaped, "bar", "item").shine === undefined && resolveFinish(shaped, "bar", "item").colour === undefined, "…its shine and colour stay the shape's");
+assert(resolveFinish({ ...shaped, finishes: { item: { material: "wood" } } } as unknown as MapAppearance, "bar", "item", "v").material === "wood", "…and a root finish still wins");
 // At one level the NEW fields come first (the shade's, then the row's), then the old ones.
 assert(resolveFinish({ shadePieces: { v: { seat: { colour: "#111111" } } }, finishes: { seat: { colour: "#222222" } } } as unknown as MapAppearance, "chair", "seat", "v").colour === "#222222", "a new row field beats an old shade field at the same level");
 

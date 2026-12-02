@@ -76,7 +76,7 @@ export function EndPanel({
   forcedClosed,
   children,
 }: {
-  screen: "studio" | "halls" | "editor" | "outputs" | "scene";
+  screen: "studio" | "halls" | "outputs" | "scene";
   collapsible?: boolean;
   /** Pinned under the scrolling groups, never scrolled away (the outputs and 3D board, 2026-11-11:
    *  "the foot never scrolls") — the screen's one outward action and its count. */

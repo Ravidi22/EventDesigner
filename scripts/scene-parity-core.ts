@@ -19,6 +19,7 @@ import { dirname, resolve } from "node:path";
 import { itemScene } from "@/lib/scene/item-scene";
 import { sceneHash } from "@/lib/scene/parity";
 import type { NodeType, Scene } from "@/lib/scene/types";
+import type { Product } from "@/lib/catalog/types";
 import { STANDARD_ITEMS, standardProduct } from "@/lib/catalog/standard/items";
 import { KISS } from "./data/suppliers/kiss";
 import { DECOR } from "./data/suppliers/decor";
@@ -54,6 +55,16 @@ export const isFailure = (hash: string): boolean => hash === EMPTY || hash.start
 /** Whether a scene has anything in it but the room: a body with parts, placed at least once. */
 export function builtSomething(scene: Scene): boolean {
   return scene.nodes.some((n) => n.kind === "body" && !ROOM.has(n.tag.type) && n.parts.length > 0 && n.instances.length > 0);
+}
+
+/** Every catalog row the guard builds, ONCE each (not per shade), in the guard's own order — the
+ *  suppliers' rows (`<supplier>/<row key>`), then the base library's (`standard/<item key>`). What a
+ *  check that needs a real row of some kind picks its sample from (scripts/part-fields.check.ts). */
+export function parityRows(): { key: string; product: Product }[] {
+  const rows: { key: string; product: Product }[] = [];
+  for (const s of [KISS, DECOR, SAMI] as SupplierDef[]) for (const def of s.products) rows.push({ key: `${s.key}/${def.key}`, product: productOf(s, def) });
+  for (const item of STANDARD_ITEMS) rows.push({ key: `standard/${item.key}`, product: standardProduct(item, `standard:${item.key}`) });
+  return rows;
 }
 
 /** Every row's hash, keyed as above, sorted by key. */

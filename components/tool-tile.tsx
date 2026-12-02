@@ -79,12 +79,12 @@ export function ToolTile({
   );
 }
 
-/** A labelled grid of tiles, three to a row. */
-export function ToolGrid({ label, children }: { label?: string; children: ReactNode }) {
+/** A labelled grid of tiles, three to a row — four in a narrow popover (the item editor's "+ חלק"). */
+export function ToolGrid({ label, columns = 3, children }: { label?: string; columns?: 3 | 4; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       {label && <span className="ps-0.5 text-xs font-semibold text-muted">{label}</span>}
-      <div className="grid grid-cols-3 gap-1">{children}</div>
+      <div className={"grid gap-1 " + (columns === 4 ? "grid-cols-4" : "grid-cols-3")}>{children}</div>
     </div>
   );
 }

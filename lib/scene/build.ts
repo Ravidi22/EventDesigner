@@ -38,7 +38,7 @@ import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
 import { elevationOf, RUG_MM, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselRimShare } from "./items";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
@@ -181,7 +181,7 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const z = (carpet ? elevation.floorUnder(footprintPolygons(carpetFootprint(carpet), p.position, p.rotation ?? 0), p.id) : elevation.floorZ(p.position)) - RUG_MM;
     // A dance floor lies the same way, as its gloss panels (./dance-floor.ts).
     const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}) };
-    out.item(p.id, { type: "item", id: p.id, label: product.name }, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid), roomTransform(p, Math.max(0, z)));
+    out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
     return;
   }
   const z = floorOf(footprint);

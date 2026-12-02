@@ -90,15 +90,18 @@ export function stripeBands(p: PatternIn, base?: string): { colour: string; from
 }
 
 /**
- * The angle, degrees, a pattern's texture is turned on its part. The texture's own axis is the
- * part's u — round a turned part (a lathe's u runs about its axis, so `along` is vertical gores), and
- * along a flat part's x. `along` = 0, `around` = 90 (horizontal bands round a drum), a number as
- * given (an angle on a flat part); a photo by its own rotation; the weaves, checks and dots have no
- * direction. The second argument says whether it lies on a turned part; the words read the same on
- * both today, so the answer does not depend on it — the one place to change if a flat part's words
- * ever differ.
+ * The angle, degrees, a pattern's texture is turned on its part — the pattern direction rule, the one
+ * place that says which of u/v carries a stripe. A texture's stripes are drawn as lines along its v
+ * (components/scene/scene-materials.ts fabricTexture), and every part's v runs ALONG it as the item
+ * stands (components/scene/scene-geometry.ts, pinned by check:scene-geometry): up a standing turned
+ * part, front to back on a horizontal face (a seat's top, a cap, a box's top), along a lying rod. So:
+ *   - `along` = 0: the lines run along the part — a drum's gores, front to back on a seat, along a rod;
+ *   - `around` = 90: the lines run across — rings round a drum or a rod, side to side on a seat;
+ *   - a number: degrees turned from `along`, measured on the face;
+ *   - a photo by its own rotation; the weaves, checks and dots have no direction.
+ * The same words on every part: the frame is in the UVs, never here.
  */
-export function patternAngle(p: PatternIn, _turned: boolean): number {
+export function patternAngle(p: PatternIn): number {
   switch (p.kind) {
     case "stripes":
     case "chevron":

@@ -1,0 +1,86 @@
+"use client";
+// A FINISH AS A SWATCH — the colour a part is built in with its pattern laid over it, drawn in CSS
+// at one fixed scale (a 3 cm stripe is as wide on every swatch, whatever the swatch's size): the
+// parts tree's 14 px dots, the finish card's 96 px sample (Task 12). Solid colour; stripes and a
+// chevron as linear gradients; checks as a conic tile; dots as a radial one; cane and bouclé as a
+// hatch; a fabric photo as the picture itself.
+import type { CSSProperties } from "react";
+import { drawnPattern, type Direction, type DrawnPattern } from "@/lib/catalog/finish";
+import type { TreeRow } from "@/lib/catalog/editor-tree";
+import { patternColour, weaveSecond } from "@/lib/scene/pattern";
+
+/** CSS px per mm of a pattern on every swatch. */
+const PX_PER_MM = 0.25;
+const px = (mm: number) => Math.max(1, mm * PX_PER_MM);
+/** What a colour word reads as with no colour to read it against. */
+const NO_TONE = "var(--color-faint)";
+
+/** The CSS angle bands run across, for a pattern's direction: along a part = upright bands. */
+const angleOf = (d: Direction) => (d === "along" ? 90 : d === "around" ? 0 : d + 90);
+
+function background(p: DrawnPattern, base: string | undefined): CSSProperties {
+  const c = (word: string) => (base ? patternColour(word, base) : word.startsWith("#") ? word : NO_TONE);
+  switch (p.kind) {
+    case "stripes": {
+      let at = 0;
+      const stops = p.colours.map((col, i) => {
+        const from = at;
+        at += px(p.widthsMm[i] ?? p.widthsMm[0] ?? 10);
+        return `${c(col)} ${from}px ${at}px`;
+      });
+      return { backgroundImage: `repeating-linear-gradient(${angleOf(p.direction)}deg, ${stops.join(", ")})` };
+    }
+    case "checks": {
+      const s = px(p.sizeMm);
+      return {
+        backgroundImage: `conic-gradient(${c(p.colours[0])} 25%, ${c(p.colours[1])} 0 50%, ${c(p.colours[0])} 0 75%, ${c(p.colours[1])} 0)`,
+        backgroundSize: `${s * 2}px ${s * 2}px`,
+      };
+    }
+    case "chevron": {
+      const s = px(p.sizeMm);
+      const a = c(p.colours[0]);
+      return {
+        backgroundColor: c(p.colours[1]),
+        backgroundImage: `linear-gradient(135deg, ${a} 25%, transparent 25%), linear-gradient(225deg, ${a} 25%, transparent 25%), linear-gradient(315deg, ${a} 25%, transparent 25%), linear-gradient(45deg, ${a} 25%, transparent 25%)`,
+        backgroundPosition: `-${s / 2}px 0, -${s / 2}px 0, 0 0, 0 0`,
+        backgroundSize: `${s}px ${s}px`,
+      };
+    }
+    case "dots": {
+      const r = px(p.dotMm) / 2;
+      const step = px(p.dotMm + p.gapMm);
+      return {
+        backgroundColor: c(p.colours[0]),
+        backgroundImage: `radial-gradient(circle, ${c(p.colours[1])} ${r}px, transparent ${r + 0.5}px)`,
+        backgroundSize: `${step}px ${step}px`,
+      };
+    }
+    case "cane":
+    case "boucle": {
+      const second = base ? weaveSecond(p, base) : p.colour && p.colour.startsWith("#") ? p.colour : NO_TONE;
+      return p.kind === "cane"
+        ? { backgroundImage: `repeating-linear-gradient(45deg, ${second} 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, ${second} 0 1px, transparent 1px 4px)` }
+        : { backgroundImage: `radial-gradient(circle, ${second} 0.8px, transparent 1.3px)`, backgroundSize: "3px 3px" };
+    }
+    case "image":
+      return { backgroundImage: `url("${p.url}")`, backgroundSize: `${px(p.tileMm)}px ${px(p.tileMm)}px` };
+  }
+}
+
+const ROUNDING = { circle: "rounded-full", square: "rounded-[3px]", card: "rounded-md", strip: "rounded-[3px]" } as const;
+
+/** `shape`: a tree dot (circle), a shape's square, the finish card's sample (card — rounded-md) or a
+ *  preview strip `size` tall across its whole row (strip). */
+export function FinishSwatch({ look, size, shape }: { look: TreeRow["look"]; size: number; shape: "circle" | "square" | "card" | "strip" }) {
+  const colour = look?.colour;
+  const pattern = drawnPattern(look?.pattern);
+  const style: CSSProperties = { width: shape === "strip" ? "100%" : size, height: size, backgroundColor: colour, ...(pattern ? background(pattern, colour) : {}) };
+  return (
+    <span
+      aria-hidden
+      className={`${shape === "strip" ? "block" : "inline-block shrink-0"} overflow-hidden border border-border ${ROUNDING[shape]} ${colour || pattern ? "" : "bg-inset"}`}
+      style={style}
+    />
+  );
+}

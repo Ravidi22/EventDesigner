@@ -2,7 +2,9 @@
 
 // The "מנורה" group of the shape editor (the supplier gaps round 4, lib/catalog/lamp.ts): a lamp's
 // construction — a box or hexagonal shade, fringe and trim, pleats, several heads or an arc, a wall
-// lamp, a totem of stacked shades, a bare bulb. Nothing set = the lamp it always was.
+// lamp, a totem of stacked shades, a bare bulb. Nothing set = the lamp it always was. The trim's and
+// the fringe's COLOURS are their parts' finishes (the editor's finish card, Plan 2): here only
+// whether they are there, and the fringe's length.
 import type { MapAppearance } from "@/lib/catalog/types";
 import {
   FRINGE_MM,
@@ -19,26 +21,49 @@ import {
 import { Segmented } from "@/components/segmented";
 import { NumberField } from "@/components/number-field";
 import { PanelRow, Note } from "@/components/inspector-bar";
-import { ColorField } from "@/components/style-fields";
+import { withFinish } from "@/lib/catalog/finish";
 import { SwitchRow } from "@/components/toggle";
 
 export function lampSummary(appearance: MapAppearance | undefined): string {
   const l = lampSpecOf(appearance);
-  if (!l) return "רגילה";
+  const trim = hasTrim(appearance);
+  if (!l && !trim) return "רגילה";
   return [
-    l.sides ? LAMP_SIDES_LABEL[l.sides] : null,
-    l.mount === "wall" ? "קיר" : null,
-    l.heads ? `${l.heads} ראשים` : null,
-    l.arms ? LAMP_ARMS_LABEL[l.arms] : null,
-    l.stack ? `${l.stack} בטור` : null,
-    l.fringe ? "פרנזים" : null,
-    l.trim ? "קנט" : null,
-    l.pleats ? "קפלים" : null,
-    l.bare ? "נורה חשופה" : null,
-    l.base === "tripod" ? "חצובה" : null,
+    l?.sides ? LAMP_SIDES_LABEL[l.sides] : null,
+    l?.mount === "wall" ? "קיר" : null,
+    l?.heads ? `${l.heads} ראשים` : null,
+    l?.arms ? LAMP_ARMS_LABEL[l.arms] : null,
+    l?.stack ? `${l.stack} בטור` : null,
+    l?.fringe ? "פרנזים" : null,
+    trim ? "קנט" : null,
+    l?.pleats ? "קפלים" : null,
+    l?.bare ? "נורה חשופה" : null,
+    l?.base === "tripod" ? "חצובה" : null,
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Whether the shade has a trim: the old spec's colour, or a trim finish on the row or in a shade —
+ *  the room builds one for either (lib/scene/items.ts). */
+const hasTrim = (a: MapAppearance | undefined): boolean =>
+  !!lampSpecOf(a)?.trim || !!a?.finishes?.trim || Object.values(a?.shadeFinishes ?? {}).some((byPart) => !!byPart.trim);
+
+/** The trim switched on — a metal band (its colour and material are the trim part's finish, Plan 2)
+ *  — or off: the old spec colour, the row's trim finish and every shade's taken away. */
+function trimPatch(a: MapAppearance | undefined, on: boolean): Partial<MapAppearance> {
+  if (on) return hasTrim(a) ? {} : { finishes: withFinish(a?.finishes, "trim", { material: "metal" }) };
+  const shadeFinishes = Object.fromEntries(
+    Object.entries(a?.shadeFinishes ?? {}).flatMap(([shade, byPart]) => {
+      const left = withFinish(byPart, "trim", null);
+      return left ? [[shade, left]] : [];
+    }),
+  );
+  return {
+    lamp: lampPatch(lampSpecOf(a), { trim: undefined }) as MapAppearance["lamp"],
+    finishes: withFinish(a?.finishes, "trim", null),
+    shadeFinishes: Object.keys(shadeFinishes).length ? shadeFinishes : undefined,
+  };
 }
 
 /** `pendant`: a hanging glass/shade pendant — only what a SHADE is (sides, pleats, trim, fringe, a
@@ -60,6 +85,7 @@ export function LampFields({
   const set = (patch: Partial<LampSpec>) =>
     onChange({ lamp: lampPatch(spec, patch) as MapAppearance["lamp"] });
   const sides = String(spec?.sides ?? 0);
+  const trimmed = hasTrim(appearance);
   return (
     <div className="space-y-3">
       <Segmented<string>
@@ -77,13 +103,11 @@ export function LampFields({
         onChange={(pleats) => set({ pleats })}
         label="אהיל קפלים (פליסה)"
       />
-      <ColorField
+      <SwitchRow
+        checked={trimmed}
+        onChange={(on) => onChange(trimPatch(appearance, on))}
         label="קנט בשולי האהיל"
-        value={spec?.trim}
-        opacity={undefined}
-        emptyLabel="ללא"
-        onChange={(trim) => set({ trim })}
-        onClear={() => set({ trim: undefined })}
+        hint="צבעו וחומרו — ב״קנט״ בעץ החלקים."
       />
       <SwitchRow
         checked={!!spec?.fringe}
@@ -112,14 +136,6 @@ export function LampFields({
               }
             />
           </PanelRow>
-          <ColorField
-            label="צבע הפרנזים"
-            value={spec.fringe.colour}
-            opacity={undefined}
-            emptyLabel="כמו הקנט / האהיל"
-            onChange={(colour) => set({ fringe: { ...spec.fringe!, colour } })}
-            onClear={() => set({ fringe: { lengthMm: spec.fringe!.lengthMm } })}
-          />
         </>
       )}
       {!pendant && (
@@ -200,8 +216,8 @@ export function LampFields({
         </>
       )}
       <Note>
-        האהיל והבסיס בצבע ובחומר משלהם — ב״חלקים״. מסגרת פתוחה (כלוב) — שם,
-        באהיל.
+        צבע, חומר ודוגמה לאהיל, לבסיס, לקנט ולפרנזים — בעץ החלקים. מסגרת
+        פתוחה (כלוב) — שם, באהיל.
       </Note>
     </div>
   );
