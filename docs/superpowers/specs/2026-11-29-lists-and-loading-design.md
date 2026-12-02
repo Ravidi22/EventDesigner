@@ -207,8 +207,10 @@ Some screens show their own full-screen text loader before their bar instead: su
 
 **4.6 The bar while pending.**
 
-- Drawn real: the selects, the search, the sort, the view toggle, + מוצר, + פריט מורכב, import.
-- The count is a skeleton bar. Export is disabled until rows exist.
+- The bar is one card in two rows (2026-11-30, Ravid re-laid it out after round 2):
+  - the search and the four dropdowns, then "…" (פריט מורכב, CSV import, CSV export) and "מוצר חדש";
+  - the style tags, then the count ("N מתוך M" and "ניקוי הסינון" while filtered), the sort and the view.
+- Drawn real while pending: everything except the count, which is a skeleton bar. Export is not offered in the "…" until rows exist; it is left out rather than shown disabled.
 
 ## 5. The other catalog-shaped lists
 

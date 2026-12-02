@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, AtSign, MapPin, MessageCircle, Phone } from "lucide-react";
-import type { MarketItem, MarketSupplier } from "@/lib/marketplace/types";
+import { AtSign, MapPin, MessageCircle, PackageOpen, Phone } from "lucide-react";
+import type { MarketItem } from "@/lib/marketplace/types";
 import { addToCatalog } from "@/lib/marketplace/actions";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { useHeaderSearch } from "@/components/header-search-context";
-import { NoResults } from "@/components/empty-state";
+import { EmptyState, NoResults } from "@/components/empty-state";
+import { Button } from "@/components/button";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { Select } from "@/components/select";
-import { TagToggle } from "@/components/tag-toggle";
+import { useResolved } from "@/components/use-resolved";
+import { VirtualGrid } from "@/components/virtual-grid";
 import { MarketCard } from "../market-card";
 import { ShopAvatar, ShopCover } from "../shop-face";
-
-type Sort = "name" | "price-asc" | "price-desc";
+import { BackToSuppliers, ShopBar, shopCategories, type ShopSort } from "./shop-bar";
+import { SHOP_GRID, SHOP_HEADER_FRAME, SHOP_HEADER_ROW, ShopHeaderSkeleton, ShopSkeletonRegion } from "./shop-pending";
 
 /** wa.me wants the number in international form, digits only: 050-1234567 → 972501234567. */
 function waNumber(phone: string): string | null {
@@ -26,51 +26,55 @@ function waNumber(phone: string): string | null {
   return digits;
 }
 
+const NO_ITEMS: MarketItem[] = [];
+
 const contactClass =
   "inline-flex h-9 items-center gap-2 rounded-pill border-[1.5px] border-accent-line px-4 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint";
 
 // A supplier's shop, the way a business page is: a cover of what they sell, their logo and how to
-// reach them, then their rows in sections by category. The search and category the designer came
-// in with (from the first page) are where it opens.
+// reach them, then their rows. The search and category the designer came in with (from the first
+// page) are where it opens.
+//
+// The rows come as the read the page started and did not wait for (spec 2026-11-29 §5): until it
+// lands the shop draws its back link, a header skeleton, its live bar and card skeletons; a shop
+// whose supplier has published nothing says so in place (a streamed page has already sent its 200,
+// so it cannot be a 404 any more). The cards are drawn a row at a time as they come on screen.
 export function SupplierShop({
-  supplier,
-  items,
+  items: source,
   initialQuery,
   initialCategory,
 }: {
-  supplier: MarketSupplier;
-  items: MarketItem[];
+  items: MarketItem[] | Promise<MarketItem[]>;
   initialQuery: string;
   initialCategory: string;
 }) {
   const router = useRouter();
+  const { value: items, error, retry } = useResolved(source);
   const { value: search, setValue: setSearch } = useHeaderSearch();
   const [category, setCategory] = useState(initialCategory);
-  const [sort, setSort] = useState<Sort>("name");
+  const [sort, setSort] = useState<ShopSort>("name");
   const [notMine, setNotMine] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // The header's search is per page (AppShell keys it by pathname), so what was typed on the first
-  // page is handed over in the URL and put back once.
+  // page is handed over in the URL and put back once — on arrival, not when the rows land, or it
+  // would overwrite what was typed meanwhile.
   useEffect(() => {
     if (initialQuery) setSearch(initialQuery);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const i of items) counts.set(i.product.category, (counts.get(i.product.category) ?? 0) + 1);
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  }, [items]);
+  const all = items ?? NO_ITEMS;
+  const categoryCount = useMemo(() => shopCategories(all).length, [all]);
   const cover = useMemo(
-    () => [...items.filter((i) => i.product.imageUrl), ...items.filter((i) => !i.product.imageUrl)].slice(0, 3).map((i) => i.product),
-    [items],
+    () => [...all.filter((i) => i.product.imageUrl), ...all.filter((i) => !i.product.imageUrl)].slice(0, 3).map((i) => i.product),
+    [all],
   );
-  const inCatalog = items.filter((i) => i.inCatalog).length;
+  const inCatalog = all.filter((i) => i.inCatalog).length;
 
   const q = search.trim().toLowerCase();
-  const visible = items
+  const visible = all
     .filter(
       (i) =>
         (!category || i.product.category === category) &&
@@ -105,18 +109,52 @@ export function SupplierShop({
     }
   };
 
+  // The error line of a failed read — under the bar while rows are on screen, alone when none came.
+  const readFailed = error && (
+    <p className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
+      לא ניתן לטעון את החנות
+      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+        נסו שוב
+      </Button>
+    </p>
+  );
+
+  if (items === undefined) {
+    return (
+      <div className={PAGE_GUTTER} aria-busy={!error}>
+        <BackToSuppliers />
+        {error ? (
+          readFailed
+        ) : (
+          <>
+            <ShopHeaderSkeleton />
+            <ShopBar category={category} onCategory={setCategory} notMine={false} onNotMine={setNotMine} sort={sort} onSort={setSort} />
+            <ShopSkeletonRegion />
+          </>
+        )}
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className={PAGE_GUTTER}>
+        <BackToSuppliers />
+        <EmptyState icon={PackageOpen} title="לספק אין פריטים מפורסמים" body="הספק עדיין לא פרסם פריטים בשוק, או שהסיר את כולם." />
+      </div>
+    );
+  }
+
+  const supplier = items[0].supplier;
   const wa = supplier.phone ? waNumber(supplier.phone) : null;
 
   return (
     <div className={PAGE_GUTTER}>
-      <Link href="/marketplace" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition-colors hover:text-accent">
-        <ArrowRight className="h-4 w-4" strokeWidth={2} />
-        כל הספקים
-      </Link>
+      <BackToSuppliers />
 
-      <header className="mb-6 overflow-hidden rounded-lg border border-border bg-surface">
+      <header className={SHOP_HEADER_FRAME}>
         <ShopCover products={cover} className="h-36" />
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 px-5 pb-5">
+        <div className={SHOP_HEADER_ROW}>
           <ShopAvatar supplier={supplier} className="-mt-10 h-24 w-24" />
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-2xl leading-tight text-ink">{supplier.name}</h2>
@@ -128,7 +166,7 @@ export function SupplierShop({
                 </span>
               )}
               <span>{items.length} פריטים</span>
-              <span>{categories.length} קטגוריות</span>
+              <span>{categoryCount} קטגוריות</span>
               {inCatalog > 0 && <span>{inCatalog} כבר בקטלוג שלי</span>}
             </p>
           </div>
@@ -162,35 +200,17 @@ export function SupplierShop({
         </div>
       </header>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <TagToggle active={!category} onClick={() => setCategory("")}>
-          הכל <span className="nums opacity-70">{items.length}</span>
-        </TagToggle>
-        {categories.map(([id, count]) => (
-          <TagToggle key={id} active={category === id} onClick={() => setCategory(category === id ? "" : id)}>
-            {CATEGORY_BY_ID[id]?.label ?? id} <span className="nums opacity-70">{count}</span>
-          </TagToggle>
-        ))}
-        <div className="ms-auto flex items-center gap-2">
-          {inCatalog > 0 && (
-            <TagToggle active={notMine} onClick={() => setNotMine(!notMine)}>
-              רק מה שאין לי
-            </TagToggle>
-          )}
-          <Select
-            aria-label="מיון"
-            value={sort}
-            onChange={(v) => setSort(v as Sort)}
-            options={[
-              { value: "name", label: "לפי שם" },
-              { value: "price-asc", label: "מחיר: מהנמוך" },
-              { value: "price-desc", label: "מחיר: מהגבוה" },
-            ]}
-            className="w-40"
-          />
-        </div>
-      </div>
+      <ShopBar
+        items={items}
+        category={category}
+        onCategory={setCategory}
+        notMine={notMine}
+        onNotMine={setNotMine}
+        sort={sort}
+        onSort={setSort}
+      />
 
+      {readFailed}
       {notice && (
         <p className="mb-4 rounded-md border border-border bg-surface px-4 py-2.5 text-sm text-ink-soft" role="status">
           {notice}
@@ -208,11 +228,14 @@ export function SupplierShop({
           }}
         />
       ) : (
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
-          {visible.map((item) => (
-            <MarketCard key={item.product.id} item={item} busy={busy === item.product.id} onAdd={() => void add(item)} />
-          ))}
-        </div>
+        // Only the rows on screen are drawn (spec 2026-11-29 §5) — in the template the plain grid had.
+        <VirtualGrid
+          items={visible}
+          getKey={(i) => i.product.id}
+          {...SHOP_GRID}
+          resetKey={JSON.stringify({ category, notMine, sort, q })}
+          renderItem={(item) => <MarketCard item={item} busy={busy === item.product.id} onAdd={add} />}
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { Copy, Grid2x2Plus, Heart, MousePointerClick, Pencil, Plus, SlidersHorizontal, Sparkles, Wrench, X } from "lucide-react";
@@ -23,6 +23,12 @@ import { SearchInput } from "@/components/search-input";
 import { Select } from "@/components/select";
 import { TagToggle } from "@/components/tag-toggle";
 import { ProductImage } from "../catalog/product-image";
+import { shownPrice } from "../catalog/product-card";
+import { Skeleton, SkeletonText } from "@/components/skeleton";
+import { usePref } from "@/components/use-pref";
+import { VirtualSectionList } from "@/components/virtual-section-list";
+import type { Section } from "@/lib/ui/section-items";
+import { CATALOG_SORT_IDS, sortProducts } from "@/lib/catalog/order";
 import { PlanGlyph, glyphSize } from "./plan-glyph";
 import { carryProduct, carryRows, dropCarried, rowsToolId } from "@/lib/studio/drag-payload";
 
@@ -96,6 +102,9 @@ export function CatalogRail({
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
   const [likedIds, setLikedIds] = useState<string[]>([]);
+  // The catalog's own order, as the designer last chose it on /catalog (spec DECIDE 9) — read here,
+  // never set: the rail has no sort control of its own.
+  const [sort] = usePref("catalog.sort", "newest", CATALOG_SORT_IDS);
   // The catalog is fetched and cached by the studio above us and handed down, so opening the studio
   // is one request rather than one per panel — and so the canvas's resolver and this rail are
   // looking at the same list by construction.
@@ -177,8 +186,8 @@ export function CatalogRail({
     return !q || FILL_WORDS.some((w) => w.includes(q) || q.includes(w));
   }, [onStageFill, filters.category, filters.search]);
 
-  // One heading per department, in the departments' own order, each with how many rows it holds.
-  // A row whose category is unknown to the lookup lands in a last "אחר".
+  // One heading per department, in the departments' own order, each with how many rows it holds and
+  // its rows in the catalog's order. A row whose category is unknown to the lookup lands in a last "אחר".
   const departments = useMemo(() => {
     const byGroup = new Map<string, Product[]>();
     for (const p of rest) {
@@ -187,10 +196,54 @@ export function CatalogRail({
       if (list) list.push(p);
       else byGroup.set(g, [p]);
     }
-    const ordered = CATEGORY_GROUPS.filter((g) => byGroup.has(g.id)).map((g) => ({ id: g.id as string, label: g.label, items: byGroup.get(g.id)! }));
+    const ordered = CATEGORY_GROUPS.filter((g) => byGroup.has(g.id)).map((g) => ({
+      id: g.id as string,
+      label: g.label,
+      items: sortProducts(byGroup.get(g.id)!, sort, shownPrice),
+    }));
     const other = byGroup.get("other");
-    return other ? [...ordered, { id: "other", label: "אחר", items: other }] : ordered;
-  }, [rest]);
+    return other ? [...ordered, { id: "other", label: "אחר", items: sortProducts(other, sort, shownPrice) }] : ordered;
+  }, [rest, sort]);
+
+  // Everything under the tools, as the one flat list the rail scrolls (spec 2026-11-29 §5): only the
+  // headings and rows on screen are drawn. Same headings, same order, as the plain lists had.
+  const sections = useMemo(
+    (): Section<Product>[] => [
+      {
+        id: "added",
+        label: (
+          <>
+            <Sparkles className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+            נוסף עכשיו
+          </>
+        ),
+        items: added,
+      },
+      {
+        id: "pinned",
+        label: (
+          <>
+            <Pin className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+            מובנים
+          </>
+        ),
+        items: pinned,
+      },
+      {
+        id: "liked",
+        label: (
+          <>
+            <Heart className="h-3.5 w-3.5 text-accent" strokeWidth={2} fill="currentColor" />
+            בתיק האירוע
+          </>
+        ),
+        count: liked.length,
+        items: liked,
+      },
+      ...departments.map((d) => ({ id: d.id, label: d.label, count: d.items.length, items: d.items })),
+    ],
+    [added, pinned, liked, departments],
+  );
 
   const empty = added.length === 0 && pinned.length === 0 && liked.length === 0 && rest.length === 0 && !rowsChair && !fillCard;
   const active = hasActiveFilters(filters);
@@ -279,77 +332,41 @@ export function CatalogRail({
         )}
       </div>
 
-      <div className="scroll-slim flex-1 overflow-y-auto p-2">
-        {/* The TOOLS first — "מילוי במות" and "שורות כיסאות" make things rather than pick a row, and
-            under eleven pinned built-ins the fill tool sat below the fold where nobody found it (the
-            user, 2026-11-10: "where is the stage fill-out feature"). */}
-        {(fillCard || !!rowsChair) && (
-          <>
-            <SectionLabel>
-              <Wrench className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
-              כלים
-            </SectionLabel>
-            <ul className="mb-4 flex flex-col gap-1">
-              {fillCard && <FillCard active={stageFillActive} onClick={onStageFill} />}
-              {rowsChair && <RowsCard chair={rowsChair} mmPerPx={mmPerPx} armed={armedId === rowsToolId(rowsChair.id)} onArm={onArm} />}
-            </ul>
-          </>
+      <VirtualSectionList
+        className="scroll-slim flex-1 p-2"
+        sections={sections}
+        estimateRowPx={RAIL_ROW_PX}
+        estimateHeadingPx={22}
+        rowGapPx={4}
+        sectionGapPx={16}
+        // The TOOLS first — "מילוי במות" and "שורות כיסאות" make things rather than pick a row, and
+        // under eleven pinned built-ins the fill tool sat below the fold where nobody found it (the
+        // user, 2026-11-10: "where is the stage fill-out feature"). Two cards: drawn whole.
+        before={
+          (fillCard || !!rowsChair) && (
+            <>
+              <SectionLabel>
+                <Wrench className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+                כלים
+              </SectionLabel>
+              <ul className="mb-4 flex flex-col gap-1">
+                {fillCard && <FillCard active={stageFillActive} onClick={onStageFill} />}
+                {rowsChair && <RowsCard chair={rowsChair} mmPerPx={mmPerPx} armed={armedId === rowsToolId(rowsChair.id)} onArm={onArm} />}
+              </ul>
+            </>
+          )
+        }
+        renderHeading={(h) => (
+          <SectionLabel>
+            {h.label}
+            {h.count !== undefined && <span className="nums text-muted">{h.count}</span>}
+          </SectionLabel>
         )}
-        {added.length > 0 && (
-          <>
-            <SectionLabel>
-              <Sparkles className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
-              נוסף עכשיו
-            </SectionLabel>
-            <ul className="mb-4 flex flex-col gap-1">
-              {added.map((p) => (
-                <ProductRow key={p.id} product={p} mmPerPx={mmPerPx} armed={p.id === armedId} onArm={onArm} onEdit={onEditProduct} onDuplicate={onDuplicateProduct} />
-              ))}
-            </ul>
-          </>
+        renderRow={(p) => (
+          <ProductRow product={p} mmPerPx={mmPerPx} armed={p.id === armedId} onArm={onArm} onEdit={onEditProduct} onDuplicate={onDuplicateProduct} />
         )}
-        {pinned.length > 0 && (
-          <>
-            <SectionLabel>
-              <Pin className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
-              מובנים
-            </SectionLabel>
-            <ul className="mb-4 flex flex-col gap-1">
-              {pinned.map((p) => (
-                <ProductRow key={p.id} product={p} mmPerPx={mmPerPx} armed={p.id === armedId} onArm={onArm} onEdit={onEditProduct} onDuplicate={onDuplicateProduct} />
-              ))}
-            </ul>
-          </>
-        )}
-        {liked.length > 0 && (
-          <>
-            <SectionLabel>
-              <Heart className="h-3.5 w-3.5 text-accent" strokeWidth={2} fill="currentColor" />
-              בתיק האירוע
-              <span className="nums text-muted">{liked.length}</span>
-            </SectionLabel>
-            <ul className="mb-4 flex flex-col gap-1">
-              {liked.map((p) => (
-                <ProductRow key={p.id} product={p} mmPerPx={mmPerPx} armed={p.id === armedId} onArm={onArm} onEdit={onEditProduct} onDuplicate={onDuplicateProduct} />
-              ))}
-            </ul>
-          </>
-        )}
-        {departments.map((d) => (
-          <section key={d.id} aria-label={d.label}>
-            <SectionLabel>
-              {d.label}
-              <span className="nums text-muted">{d.items.length}</span>
-            </SectionLabel>
-            <ul className="mb-4 flex flex-col gap-1">
-              {d.items.map((p) => (
-                <ProductRow key={p.id} product={p} mmPerPx={mmPerPx} armed={p.id === armedId} onArm={onArm} onEdit={onEditProduct} onDuplicate={onDuplicateProduct} />
-              ))}
-            </ul>
-          </section>
-        ))}
-        {empty && <p className="p-4 text-center text-sm text-muted">אין תוצאות</p>}
-      </div>
+        after={empty && <p className="p-4 text-center text-sm text-muted">אין תוצאות</p>}
+      />
       <p className="border-t border-border px-3 py-2 text-xs leading-relaxed text-muted">
         {armedId
           ? "לחיצה על התוכנית מניחה את הפריט המסומן. Esc, לחיצה ימנית או לחיצה נוספת על הפריט — לסיום."
@@ -571,7 +588,31 @@ function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }
   );
 }
 
-function ProductRow({
+/** A rail row's frame — shared with RailRowSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
+export const RAIL_ROW_FRAME = "flex items-center gap-2.5 rounded-md border p-1.5";
+/** A row's height: the 40px picture, its padding and border. */
+const RAIL_ROW_PX = 54;
+
+/** A row before the catalog has arrived: the picture's box, the name and the size line. */
+export function RailRowSkeleton() {
+  return (
+    <div className={`${RAIL_ROW_FRAME} border-transparent`} aria-hidden data-rail-skeleton>
+      <Skeleton className="h-10 w-10 shrink-0 rounded-sm" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm">
+          <SkeletonText width="70%" />
+        </p>
+        <p className="text-xs">
+          <SkeletonText width="40%" />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// MEMO: the rail's virtual list re-renders as it scrolls, and a row draws the item's plan picture —
+// a row already on screen is not drawn again for it (every prop is stable while the rail scrolls).
+const ProductRow = memo(function ProductRow({
   product: p,
   mmPerPx,
   armed,
@@ -594,7 +635,7 @@ function ProductRow({
   // (the catalog card's rule, app/(app)/catalog/product-card.tsx).
   const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <li className={menuOpen ? "relative z-30" : undefined}>
+    <div className={menuOpen ? "relative z-30" : undefined} data-rail-row>
       <div
         draggable
         // A button as well as a drag source: a click arms the row and the plan places it, click after
@@ -626,7 +667,7 @@ function ProductRow({
         }}
         onDragEnd={dropCarried}
         className={
-          "group flex cursor-grab items-center gap-2.5 rounded-md border p-1.5 transition-colors active:cursor-grabbing " +
+          `group ${RAIL_ROW_FRAME} cursor-grab transition-colors active:cursor-grabbing ` +
           (armed ? "border-accent-line bg-accent-tint" : "border-transparent hover:border-border hover:bg-bg")
         }
       >
@@ -660,8 +701,8 @@ function ProductRow({
           </span>
         )}
       </div>
-    </li>
+    </div>
   );
-}
+});
 
 export { CATEGORY_BY_ID };
