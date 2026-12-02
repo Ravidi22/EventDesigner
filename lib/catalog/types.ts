@@ -809,4 +809,8 @@ export interface Composition {
   /** With `frame`: whether the parts stand where they were saved (the table was arranged by hand)
    *  or are laid out automatically on whatever wears it — see DesignTable.arranged. */
   arranged?: boolean;
+  /** With `frame`: the chair the table it was saved off named (DesignTable.chairVariantId). Worn
+   *  "במקום מה שעליו", every table of the unit sits in it; worn "בנוסף", chairs stay as they are.
+   *  Absent = the table sat in the studio's default chair, and wearing it changes no chair. */
+  chairVariantId?: string;
 }

@@ -1,7 +1,7 @@
 // npm run check:seats — the self-check of ./seating.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { footprintOutlines } from "./footprint";
 import { buildArcOutline } from "./footprint";
-import { CHAIR_D_MM, CHAIR_OFFSET_MM, CHAIR_TUCK_MM, seatsAround, seatSides, seatTransform, type Seat } from "./seating";
+import { CHAIR_D_MM, CHAIR_OFFSET_MM, CHAIR_TUCK_MM, STANDARD_CHAIR, seatOffsetFor, seatsAround, seatSides, seatTransform, type ChairSize, type Seat } from "./seating";
 
 // ponytail: self-check. Run: npm run check:seats
 const assert = (c: boolean, m: string) => {
@@ -262,5 +262,29 @@ const halfCovered = { kind: "multi" as const, parts: [
 const hcSeats = seatsAround(halfCovered, 14);
 assert(hcSeats.some((s) => s.y > 600 && s.y < 700 && s.x < 0), "the uncovered half of a half-covered side still takes chairs");
 assert(!hcSeats.some((s) => s.y > 600 && s.y < 700 && s.x > 0 && s.x < 1200), "…and the covered half takes none");
+
+// THE STANDARD TABLES' SEATS (2026-11-30 evaluation): 160×160 seats 12 as 3 a side; 240×120 seats 12
+// as 4 down each long side and 2 at each end; 480×120 seats 22 as 9 and 2.
+const perSide = (seats: Seat[], w: number, d: number) =>
+  [
+    seats.filter((s) => s.y < -d / 2).length,
+    seats.filter((s) => s.x > w / 2).length,
+    seats.filter((s) => s.y > d / 2).length,
+    seats.filter((s) => s.x < -w / 2).length,
+  ].join("/");
+assert(perSide(seatsAround({ kind: "rect", widthMm: 1600, depthMm: 1600 }, 12), 1600, 1600) === "3/3/3/3", "160×160 seats twelve, three a side");
+assert(perSide(seatsAround({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 12), 2400, 1200) === "4/2/4/2", "240×120 seats twelve, four down each long side, two at each end");
+assert(perSide(seatsAround({ kind: "rect", widthMm: 4800, depthMm: 1200 }, 22), 4800, 1200) === "9/2/9/2", "480×120 seats twenty-two, nine down each long side, two at each end");
+
+// THE CHAIR'S OWN SIZE (B2): a deep chair stands further out — its middle is half its depth out from
+// the edge, less the tuck — and no chair passed is the standard chair, to the digit.
+const big: ChairSize = { widthMm: 450, depthMm: 520 };
+assert(seatOffsetFor() === CHAIR_OFFSET_MM && seatOffsetFor(STANDARD_CHAIR) === CHAIR_OFFSET_MM, "the standard chair's offset is the old constant");
+assert(seatOffsetFor(big) === 520 / 2 - CHAIR_TUCK_MM, "a chair's offset is half its depth less the tuck");
+const bigRing = seatsAround({ kind: "circle", diameterMm: 1800 }, 12, undefined, [], big);
+assert(bigRing.length === 12 && bigRing.every((s) => near(Math.hypot(s.x, s.y), 900 + 260 - CHAIR_TUCK_MM, 12)), "a 52cm-deep chair round a 1.80 round stands 15cm out from its edge");
+const plain = seatsAround({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 10);
+const explicit = seatsAround({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 10, CHAIR_OFFSET_MM);
+assert(plain.length === explicit.length && plain.every((s, i) => s.x === explicit[i].x && s.y === explicit[i].y), "no chair passed seats exactly as before");
 
 console.log("seating self-check passed");

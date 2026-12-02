@@ -20,6 +20,9 @@ import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
 import { sameBorder, type Border } from "@/lib/catalog/border";
 import { carpetFootprint, carpetShape } from "@/lib/studio/cover";
+import { seatsAround, type Seat } from "@/lib/studio/seating";
+import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
+import { chairLookOf } from "@/lib/catalog/chairs";
 
 /** Two rug shapes (RugShape) that say the same: the same bows, the same corners. */
 function sameRugShape(a: RugShape, b: RugShape): boolean {
@@ -158,6 +161,22 @@ export function tableFootprint(table: DesignTable): Footprint {
   if (table.footprint) return table.footprint;
   if (table.diameterMm) return { kind: "circle", diameterMm: table.diameterMm };
   return { kind: "rect", widthMm: table.widthMm ?? 0, depthMm: table.depthMm ?? 0 };
+}
+
+/** The chairs round one table that is in no block, in its own frame — laid for the chair it names
+ *  (lib/catalog/chairs.ts chairLookOf: its real size). The ONE ring every surface draws a lone table
+ *  with: the canvas, the printed map, the table detail, a composite's card. The room lays the same
+ *  ring for the same chair (lib/scene/tables.ts chairRing). */
+export function tableSeats(t: DesignTable): Seat[] {
+  return seatsAround(tableFootprint(t), t.seats ?? 0, undefined, tableBlockedSides(t), chairLookOf(t));
+}
+
+/** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts): what
+ *  the drag's hold and a pasted copy's "is that spot free" both read. */
+export function tableHold(t: DesignTable, seats: readonly Seat[] = tableSeats(t)): ReturnType<typeof ringInRoom> {
+  const f = tableFootprint(t);
+  const b = footprintBounds(f);
+  return ringInRoom(seatRing({ widthMm: b.w, depthMm: b.h, round: f.kind === "circle" }, seats, chairLookOf(t)), t.position, t.rotation ?? 0, !!t.mirrored);
 }
 
 /** A block of tables (a design group) as the one table it is: its frame and its members' shapes

@@ -1,7 +1,6 @@
 // npm run check:tables — the self-check of ./tables.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Product } from "@/lib/catalog/types";
 import type { DesignDocumentContent, Placement } from "@/lib/design-document/types";
-import { CHAIR_D_MM } from "@/lib/studio/seating";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { CLOTH_DROP_MM } from "@/lib/catalog/symbols";
 import { DEFAULT_TONE } from "@/components/item-symbol";
@@ -65,7 +64,9 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     const cos = (front.x * toCentre.x + front.y * toCentre.y) / len;
     assert(cos > Math.cos((2 * Math.PI) / 180), `every chair's front (+y in its frame) points at the table centre within 2° (chair at ${Math.round(inst.at.x)},${Math.round(inst.at.y)} turned ${inst.rotationDeg.toFixed(1)}°)`);
     assert(near(inst.at.z, 0), "a chair stands on the floor");
-    assert(near(len, 900 + CHAIR_D_MM / 2 - 110, 15), "…tucked under the rim as the plan tucks it (CHAIR_OFFSET_MM out from the edge)");
+    // The plan lays the ring for the chair's own size (2026-11-30, B2): this 45×50 chair stands half its
+    // own depth out, less the tuck — never the standard 34cm chair's offset.
+    assert(near(len, 900 + 500 / 2 - 110, 15), "…tucked under the rim as the plan tucks a chair of its own depth (seatOffsetFor)");
   }
 
   const table = bodies.find((b) => b.tag.type === "table");

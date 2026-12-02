@@ -67,6 +67,15 @@ for (const item of STANDARD_TABLES) {
   const seats = item.product.categoryFields.seats;
   check(typeof seats === "number" && seats > 0, `${item.key}: has a standard seat count`);
 }
+// The 2026-11-30 evaluation: 160×160 and 240×120 seat twelve, and a 480×120 seats twenty-two.
+const tableNamed = (key: string) => STANDARD_TABLES.find((t) => t.key === key);
+check(tableNamed("table-square-160")?.product.categoryFields.seats === 12, "160×160 seats 12");
+check(tableNamed("table-rect-240x120")?.product.categoryFields.seats === 12, "240×120 seats 12");
+const long = tableNamed("table-rect-480x120");
+check(
+  !!long && long.product.name === "מלבן 480×120" && long.product.dimensions.widthMm === 4800 && long.product.dimensions.depthMm === 1200 && long.product.categoryFields.seats === 22,
+  "a 480×120 table, מלבן 480×120, seats 22",
+);
 
 check(
   STANDARD_ITEMS.every((item) => resolveContent(standardProduct(item, "x")).mode === "none"),

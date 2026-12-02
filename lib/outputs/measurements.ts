@@ -330,7 +330,8 @@ export function solidGap(P: Point[], Q: Point[]): { mm: number; a: Point; b: Poi
 export function measurements(input: MeasureInput, opts: MeasureOptions): { dims: Dim[]; leaders: Leader[] } {
   const dims: Dim[] = [];
   const leaders: Leader[] = [];
-  const { offsetMm, minWalkwayMm = 1200, gapReachMm = 5000 } = opts;
+  // 1.50 (2026-11-30, the test evaluation: "the default distance between tables is 150").
+  const { offsetMm, minWalkwayMm = 1500, gapReachMm = 5000 } = opts;
   const walls: [Point, Point][] = [
     ...input.walls,
     ...input.boundaries.flatMap((b) => b.map((p, i) => [p, b[(i + 1) % b.length]] as [Point, Point])),

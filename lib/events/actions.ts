@@ -34,6 +34,7 @@ import {
 import { linksForAppointments, removeFromGoogle } from "@/lib/google/sync";
 import type { EventFootprint, EventSummary } from "./types";
 import { toEvent, toEvents, toEventRow, toEventZoneRows } from "./db-mapping";
+import { forRole, keepHidden } from "./people";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,6 +94,11 @@ function assertEvent(value: unknown): asserts value is EventSummary {
   // Cleaned on the way into the row (cleanShades, db-mapping.ts); only the shape is refused here.
   if (e.shades !== undefined && !Array.isArray(e.shades)) throw new Error("event.shades must be a list");
   if (e.eventType !== undefined && typeof e.eventType !== "string") throw new Error("event.eventType must be text");
+  // The people lists: only the shape is refused here; every row is cleaned on the way into the row
+  // (cleanPeople, db-mapping.ts).
+  if (e.clients !== undefined && !Array.isArray(e.clients)) throw new Error("event.clients must be a list");
+  if (e.contacts !== undefined && !Array.isArray(e.contacts)) throw new Error("event.contacts must be a list");
+  if (e.billingAddress !== undefined && typeof e.billingAddress !== "string") throw new Error("event.billingAddress must be text");
   if (typeof e.createdAt !== "number") throw new Error("event.createdAt must be epoch ms");
 }
 
@@ -149,7 +155,7 @@ async function assertPlacement(
  *  venue grant — so it assembles its own set (lib/production/actions.ts) instead of taking this one
  *  and decorating it. Two lists of the same events, answering two different questions. */
 export async function fetchEvents(): Promise<EventSummary[]> {
-  const organizationId = await currentOrg();
+  const { organizationId, role } = await currentActor();
   const database = db();
 
   // One join-table read for the whole page rather than one per event: the N+1 that turns a season's
@@ -177,12 +183,22 @@ export async function fetchEvents(): Promise<EventSummary[]> {
   ]);
 
   if (!rows.length) return [];
-  return toEvents(rows, zoneRows);
+  // A crew member's browser is sent no ת.ז and no billing details (lib/events/people.ts forRole).
+  return toEvents(rows, zoneRows).map((e) => forRole(e, role));
 }
 
+/** One event as THIS member may receive it — crew without the ת.ז numbers and billing details. */
 export async function fetchEvent(id: string): Promise<EventSummary | null> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const { organizationId, role } = await currentActor();
+  const event = await readEvent(organizationId, id);
+  return event && forRole(event, role);
+}
+
+/** The stored event, whole — for the writes in this file, which must never write back a copy that
+ *  had fields taken out of it for the member asking (patchEvent spreads it under a patch). Not an
+ *  action: not exported. */
+async function readEvent(organizationId: string, id: string): Promise<EventSummary | null> {
   const database = db();
 
   // Both reads key off the id we were handed rather than off each other's results, so they go out
@@ -224,9 +240,12 @@ export async function fetchActiveEvent(id: string | null): Promise<EventSummary 
  *  Zones are replaced wholesale for the same reason the venue plan's are: the details form hands
  *  back the selection it is holding, and a selection that got SHORTER cannot be expressed as a
  *  series of adds. Returns the whole list, because every caller re-renders one. */
-export async function saveEvent(event: EventSummary): Promise<EventSummary[] | { error: string }> {
-  assertEvent(event);
-  const organizationId = await currentOrg();
+export async function saveEvent(sent: EventSummary): Promise<EventSummary[] | { error: string }> {
+  assertEvent(sent);
+  const { organizationId, role } = await currentActor();
+  // A crew member was sent the event without its ת.ז numbers and billing details (forRole): what
+  // they save gets the stored ones back, so a save never wipes what they were never shown.
+  const event = role === "crew" ? keepHidden(sent, await readEvent(organizationId, sent.id), role) : sent;
   const zoneIds = event.zoneIds ?? [];
   const refusal = await assertPlacement(organizationId, event.venueId, zoneIds, event.id);
   if (refusal) return { error: refusal };
@@ -246,6 +265,12 @@ export async function saveEvent(event: EventSummary): Promise<EventSummary[] | {
           contactName: row.contactName,
           contact2Name: row.contact2Name,
           contact2Phone: row.contact2Phone,
+          // The people lists, only when the save carries them: a save from a form that knows nothing
+          // of them (the venue's booking form) must not null a designer event's lists. Same for the
+          // address the details form now edits — the order writes it too (lib/billing), and a save
+          // that does not name it leaves the order's.
+          ...(event.clients !== undefined ? { clients: row.clients, contacts: row.contacts } : {}),
+          ...(event.billingAddress !== undefined ? { billingAddress: row.billingAddress } : {}),
           eventDate: row.eventDate,
           startTime: row.startTime,
           // The load-in day is a details field like the event date, and it has to be listed here or
@@ -291,9 +316,10 @@ export async function saveEvent(event: EventSummary): Promise<EventSummary[] | {
 export async function patchEvent(id: string, patch: EventPatch): Promise<EventSummary[] | { error: string }> {
   assertId(id, "id");
   if (!patch || typeof patch !== "object") throw new Error("patch must be an object");
-  // No currentOrg() call of its own: fetchEvent scopes the read and saveEvent scopes the write, so
-  // an event belonging to another studio is simply not found here.
-  const current = await fetchEvent(id);
+  // Scoped by the organisation, so an event belonging to another studio is simply not found here.
+  // The STORED event, whole (readEvent, never fetchEvent's copy for the member asking): the patch is
+  // spread over it and saved, and a copy with the ת.ז numbers taken out would save them away.
+  const current = await readEvent(await currentOrg(), id);
   if (!current) throw new Error("event not found");
 
   const next: EventSummary = { ...current, ...patch, id, createdAt: current.createdAt };
@@ -503,7 +529,7 @@ export interface EventOutcome {
  */
 export async function confirmEvent(id: string): Promise<EventOutcome> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const { organizationId, role } = await currentActor();
   const current = await fetchEvent(id);
   if (!current) throw new Error("event not found");
   if (!current.quoteSentAt) {
@@ -532,7 +558,7 @@ export async function confirmEvent(id: string): Promise<EventOutcome> {
   revalidateEvents();
   // The zone list is untouched by this statement, so the copy read above is still current — one
   // round trip saved over re-reading the join table to answer a question nothing asked.
-  return { event: toEvent(row, current.zoneIds) };
+  return { event: forRole(toEvent(row, current.zoneIds), role) };
 }
 
 /**
@@ -551,7 +577,7 @@ export async function confirmEvent(id: string): Promise<EventOutcome> {
  */
 export async function markEventLost(id: string): Promise<EventOutcome> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const { organizationId, role } = await currentActor();
   const current = await fetchEvent(id);
   if (!current) throw new Error("event not found");
 
@@ -565,7 +591,7 @@ export async function markEventLost(id: string): Promise<EventOutcome> {
   if (!row) throw new Error("event not found");
 
   revalidateEvents();
-  return { event: toEvent(row, current.zoneIds) };
+  return { event: forRole(toEvent(row, current.zoneIds), role) };
 }
 
 /**
@@ -582,7 +608,7 @@ export async function markEventLost(id: string): Promise<EventOutcome> {
  */
 export async function reopenEvent(id: string): Promise<EventOutcome> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const { organizationId, role } = await currentActor();
   const current = await fetchEvent(id);
   if (!current) throw new Error("event not found");
 
@@ -594,5 +620,5 @@ export async function reopenEvent(id: string): Promise<EventOutcome> {
   if (!row) throw new Error("event not found");
 
   revalidateEvents();
-  return { event: toEvent(row, current.zoneIds) };
+  return { event: forRole(toEvent(row, current.zoneIds), role) };
 }

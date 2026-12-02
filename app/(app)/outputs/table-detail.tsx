@@ -4,9 +4,10 @@ import type { ItemLookup } from "@/lib/outputs/aggregate";
 import type { PlanSheet } from "@/lib/outputs/sheets";
 import { fromLocalFrame } from "@/lib/studio/geometry";
 import { footprintBounds } from "@/lib/studio/footprint";
-import { seatsAround, CHAIR_D_MM } from "@/lib/studio/seating";
+import { CHAIR_D_MM } from "@/lib/studio/seating";
 import { resolve } from "@/lib/studio/catalog-resolver";
-import { dressingSpots, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { dressingSpots, tableFootprint, tableSeats } from "@/components/footprint-shape";
+import { chairLookOf } from "@/lib/catalog/chairs";
 import { SheetFrame, LINE_WEIGHTS, type NoteRow, type SheetFrameProps } from "./sheet-frame";
 import { ChairGlyph, PlacementGlyph, TableGlyph, tablesPhrase, tableGroupBoxes } from "./placement-map";
 
@@ -96,8 +97,10 @@ function detailFrame(members: DesignTable[]) {
   }
   const box = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
   const centre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
-  const ringW = (box.maxX - box.minX) / 2 + CALLOUT_RING_MM;
-  const ringH = (box.maxY - box.minY) / 2 + CALLOUT_RING_MM;
+  // Past the chairs — the deepest one round this unit (chairLookOf), a deep chair reaching further.
+  const reach = Math.max(CHAIR_D_MM, ...members.map((t) => chairLookOf(t).depthMm)) + CALLOUT_RING_MM - CHAIR_D_MM;
+  const ringW = (box.maxX - box.minX) / 2 + reach;
+  const ringH = (box.maxY - box.minY) / 2 + reach;
   const world = { widthMm: ringW * 2 + PAD_MM * 2, heightMm: ringH * 2 + PAD_MM * 2 };
   const offset = { x: PAD_MM + ringW - centre.x, y: PAD_MM + ringH - centre.y };
   return { box, centre, ringW, ringH, world, offset };
@@ -207,15 +210,15 @@ export function TableDetail({
                 .filter((t) => t.seats)
                 .map((t) => (
                   <g key={`seat-${t.id}`} transform={placed(t.position, t.rotation, t.mirrored)}>
-                    {seatsAround(tableFootprint(t), t.seats!, undefined, tableBlockedSides(t)).map((s, i) => (
-                      <ChairGlyph key={i} seat={s} mono={mono} />
+                    {tableSeats(t).map((s, i) => (
+                      <ChairGlyph key={i} seat={s} look={chairLookOf(t)} mono={mono} />
                     ))}
                   </g>
                 ))}
             {group && group.seats > 0 && (
               <g transform={group.transform}>
                 {group.chairs.map((s, i) => (
-                  <ChairGlyph key={i} seat={s} mono={mono} />
+                  <ChairGlyph key={i} seat={s} look={group.look} mono={mono} />
                 ))}
               </g>
             )}

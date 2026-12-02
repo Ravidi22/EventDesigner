@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventSummary } from "@/lib/events/types";
+import { peopleOf } from "@/lib/events/people";
 import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
 import { fetchLoadIn, type LoadInFacts } from "@/lib/production/actions";
 import { packingList } from "@/lib/outputs/aggregate";
@@ -76,9 +77,12 @@ export function LoadInSheet({
   const groups = packingList(doc, itemLookup, undefined, (t) => chairOf(t, defaultChair()));
   const items = groups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity : n), 0), 0);
   const place = [venueName, zonesLabelOf(event)].filter(Boolean).join(" · ");
+  // Every client and every contact (lib/events/people.ts) with a phone to reach them on the day — a
+  // contact named by its role. Never a ת.ז: this is the crew's sheet.
+  const people = peopleOf(event);
   const contacts = [
-    { name: event.contactName || event.clientName, phone: event.phone },
-    ...(event.contact2Name || event.contact2Phone ? [{ name: event.contact2Name || "איש קשר נוסף", phone: event.contact2Phone ?? "" }] : []),
+    ...people.clients.map((c) => ({ name: c.name || event.clientName, phone: c.phone ?? "" })),
+    ...people.contacts.map((c) => ({ name: [c.name || "איש קשר", c.role].filter(Boolean).join(" · "), phone: c.phone ?? "" })),
   ].filter((c) => c.phone || c.name);
 
   const seated = seatingSummary(doc, seatLookups, { detail: true });

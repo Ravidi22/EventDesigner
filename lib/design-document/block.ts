@@ -18,7 +18,7 @@
 // Pure, no DOM, self-checked: `npm run check:block`.
 import type { Point } from "./types";
 import { flattenEdge, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
-import { CHAIR_OFFSET_MM, seatSides, seatsAround, type Seat } from "../studio/seating";
+import { seatSides, seatsAround, type ChairSize, type Seat } from "../studio/seating";
 import { flatRing, labelAnchor, signedDistance } from "../studio/label-anchor";
 import { footprintSpine } from "../studio/spine";
 import { unionShapes } from "../studio/stage-draw";
@@ -122,9 +122,10 @@ export function blockFrame(members: readonly BlockMember[]): BlockFrame | null {
   };
 }
 
-/** The chairs round a block, in its frame — drawn under `translate(centre) rotate(rotation)`. */
-export function blockSeats(block: BlockFrame, count: number, offsetMm = CHAIR_OFFSET_MM): Seat[] {
-  return seatsAround(block.footprint, count, offsetMm, block.blocked);
+/** The chairs round a block, in its frame — drawn under `translate(centre) rotate(rotation)` — laid
+ *  in `chair` (the block's first member's chair; absent = the standard one). */
+export function blockSeats(block: BlockFrame, count: number, chair?: ChairSize): Seat[] {
+  return seatsAround(block.footprint, count, undefined, block.blocked, chair);
 }
 
 // ── The block as ONE shape ─────────────────────────────────────────────────────────────────────

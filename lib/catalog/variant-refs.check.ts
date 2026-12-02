@@ -51,6 +51,9 @@ assert(!named.has("t1") && named.size === 20, `nothing else — a table's own id
 const composite = { tables: doc.tables, placements: doc.placements, groups: [], recipe: [{ id: "l1", productId: "lounge-sofa", variantId: "velvet", quantity: 2 }] };
 const parts = variantIdsIn(composite, COMPOSITION_VARIANT_PATHS);
 assert(parts.has("round-180") && parts.has("deck-244") && parts.has("lounge-sofa") && parts.has("velvet"), "a composite names its parts, its recipe's rows and their shades");
+// A table design names the chair its table sat in — so deleting that chair archives it instead.
+const design = { tables: [], placements: [], groups: [], frame: { widthMm: 1800, depthMm: 1800, round: true }, chairVariantId: "gold-chiavari" };
+assert(variantIdsIn(design, COMPOSITION_VARIANT_PATHS).has("gold-chiavari"), "a table design names its chair");
 
 // The studio's saved stages.
 const templates: StageTemplate[] = [{ id: "tp", name: "במה 6×4", stage, dressing: [{ itemId: "bench-1", variantId: "candles", quantity: 3 }] }];

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { EventSummary } from "@/lib/events/types";
 import { STATUS_LABEL, STATUS_TONE, eventProgress, eventStatus, formatEventDate, zonesLabelOf } from "@/lib/events/types";
+import { peopleOf } from "@/lib/events/people";
 import { DEFAULT_DRAWER_FOLDS, loadDrawerFolds, setActiveEventId, setDrawerFold, subscribeDrawerFolds } from "@/lib/events/storage";
 import { dayWord, nextMeeting, waitingItems, type WaitingItem } from "@/lib/events/waiting";
 import { fetchEventClients, type EventClientRow } from "@/lib/events/client-actions";
@@ -223,10 +224,13 @@ export function EventDetailDrawer({
     else showBilling();
   };
 
+  // Every client and every contact (lib/events/people.ts), each a call row — the role in quiet ink.
+  // Never the ת.ז: this drawer is for reaching people, and the number lives in the details form.
+  const people = peopleOf(event);
   const contacts = [
-    { name: event.contactName || event.clientName, phone: event.phone },
-    ...(event.contact2Name || event.contact2Phone ? [{ name: event.contact2Name || "איש קשר נוסף", phone: event.contact2Phone ?? "" }] : []),
-  ];
+    ...people.clients.map((c) => ({ key: c.id, name: c.name || event.clientName, role: undefined as string | undefined, phone: c.phone ?? "" })),
+    ...people.contacts.map((c) => ({ key: c.id, name: c.name || "איש קשר", role: c.role, phone: c.phone ?? "" })),
+  ].filter((c) => c.name || c.phone);
 
   // "N · הבאה היום 14:00" — the same next sitting "ממתין לכם" names (nextMeeting), so the two agree.
   const next = nextMeeting(appointments, event.id, now);
@@ -357,9 +361,12 @@ export function EventDetailDrawer({
                 </span>
               </div>
             )}
-            {contacts.map((c, i) => (
-              <div key={i} className="flex items-center gap-2.5 border-t border-border-soft px-4 py-2.5">
-                <span className="min-w-0 flex-1 truncate font-semibold text-ink">{c.name}</span>
+            {contacts.map((c) => (
+              <div key={c.key} className="flex items-center gap-2.5 border-t border-border-soft px-4 py-2.5">
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-semibold text-ink">{c.name}</span>
+                  {c.role && <span className="text-[13px] text-muted"> · {c.role}</span>}
+                </span>
                 {c.phone && (
                   <>
                     <span dir="ltr" className="nums shrink-0 text-[13px] text-ink-soft">

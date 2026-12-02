@@ -35,6 +35,24 @@ const d: ExportData = {
     events: [
       { id: "e1", client_name: 'כהן, "דני"', event_date: "2027-06-01", event_type: "חתונה", guests: 120, zones_label: "אולם", phone: "050-1", contact_name: "רונית\nכהן", billing_name: null, billing_number: null, billing_address: null },
       { id: "e2", client_name: "לוי", event_date: null, event_type: "", guests: 0, zones_label: "", phone: "", contact_name: null, billing_name: "לוי בע״מ", billing_number: "515", billing_address: "רחוב 1" },
+      {
+        id: "e3",
+        client_name: "נועה ואיתי",
+        event_date: "2027-07-01",
+        event_type: "חתונה",
+        guests: 200,
+        zones_label: "",
+        phone: "050-1",
+        contact_name: "נועה",
+        billing_name: null,
+        billing_number: null,
+        billing_address: "הרצל 1",
+        clients: [
+          { id: "c1", name: "נועה", phone: "050-1", idNumber: "123456789" },
+          { id: "c2", name: "איתי" },
+        ],
+        contacts: [{ id: "k1", name: "רונית", role: "אמא של הכלה", phone: "052-2" }],
+      },
     ],
     products: [{ id: "p1", name: "שולחן עגול", category: "tables", unit_price: "120.00", price_unit: "unit", cost_price: "80.00", stock_kind: "owned", stock_qty: 12, width_mm: null, depth_mm: null, height_mm: 750, diameter_mm: 1800 }],
     billing_documents: [
@@ -57,6 +75,12 @@ assert(events.includes('"רונית\nכהן"'), "a newline inside a cell survive
 const clients = clientsCsv(d);
 assert(clients.includes("dani@example.test"), "the client's account email is listed with the event");
 assert(clients.includes("לוי בע״מ") && clients.includes("515"), "the billing details are listed");
+// The people lists (lib/events/people.ts): every client with phone and ת.ז, every contact with role.
+assert(clients.includes("נועה · 050-1 · 123456789; איתי"), "the clients, each with phone and ת.ז, in one cell");
+assert(clients.includes("רונית · אמא של הכלה · 052-2"), "the contacts, each with role and phone");
+assert(events.includes("רונית · אמא של הכלה · 052-2"), "the events table lists the contacts too");
+// An event from before the lists reads its single columns as one client.
+assert(clients.includes("רונית\nכהן · 050-1"), "an old event's contact is its client, with its phone");
 assert(lines(catalogCsv(d)).length === 2 && catalogCsv(d).includes("שולחן עגול"), "one header and one product");
 const billing = billingCsv(d);
 assert(billing.includes("1180.00") && billing.includes("180.00") && billing.includes("1000.00"), "totals in shekels with agorot");

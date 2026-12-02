@@ -6,6 +6,7 @@
 // ids and resolves the geometry live — nothing about the walls is copied onto the event, so a wall
 // corrected at the venue reaches every event standing on it.
 import { DEFAULT_FLOW, stepAt, type MeetingStepId, type StepStatus } from "@/lib/meeting/steps";
+import type { EventContact, EventPerson } from "./people";
 
 export interface EventSummary {
   id: string;
@@ -55,6 +56,11 @@ export interface EventSummary {
   billingName?: string;
   billingAddress?: string;
   billingNumber?: string;
+  /** The clients — name, phone, ת.ז each — and the other people to call (lib/events/people.ts). Read
+   *  through `peopleOf`, never directly: an event saved before the lists has only the single columns
+   *  above (phone, contactName, contact2*). Absent = not saved as lists yet. */
+  clients?: EventPerson[];
+  contacts?: EventContact[];
   archived?: boolean;
   createdAt: number;
 }
