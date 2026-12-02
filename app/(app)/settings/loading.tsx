@@ -1,6 +1,6 @@
-import { PageSkeleton } from "@/components/skeleton";
+import { SettingsPending } from "./settings-pending";
 
-// The 228px section nav beside the active section's panel — see settings-screen.tsx.
+// The section nav beside the business panel's frame, the instant the link is clicked — see settings-pending.tsx.
 export default function Loading() {
-  return <PageSkeleton shape="aside" />;
+  return <SettingsPending />;
 }

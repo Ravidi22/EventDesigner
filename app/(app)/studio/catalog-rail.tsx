@@ -249,8 +249,8 @@ export function CatalogRail({
   const active = hasActiveFilters(filters);
 
   return (
-    <aside className="flex w-[272px] shrink-0 flex-col border-e border-border bg-surface">
-      <div className="flex flex-col gap-2.5 border-b border-border p-3">
+    <aside className={RAIL_FRAME}>
+      <div className={RAIL_HEAD}>
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-bold text-ink">קטלוג</h2>
           {passLabel && <span className="min-w-0 truncate text-xs text-muted">{passLabel}</span>}
@@ -260,7 +260,7 @@ export function CatalogRail({
               onClick={onAddProduct}
               aria-label="הוספת פריט חדש לקטלוג"
               title="הוספת פריט חדש לקטלוג"
-              className="ms-auto inline-flex shrink-0 items-center gap-1 rounded-pill bg-accent-tint px-2.5 py-1 text-xs font-bold text-accent transition-colors hover:bg-accent-wash"
+              className={RAIL_ADD}
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               מוצר
@@ -282,7 +282,7 @@ export function CatalogRail({
             aria-label="סינון לפי קטגוריה וסגנון"
             title="סינון לפי קטגוריה וסגנון"
             className={
-              "relative shrink-0 rounded-md border p-2 transition-colors " +
+              `${RAIL_FILTER} transition-colors ` +
               (showFilters || active
                 ? "border-accent-line bg-accent-tint text-accent"
                 : "border-border text-muted hover:text-ink")
@@ -333,7 +333,7 @@ export function CatalogRail({
       </div>
 
       <VirtualSectionList
-        className="scroll-slim flex-1 p-2"
+        className={RAIL_LIST}
         sections={sections}
         estimateRowPx={RAIL_ROW_PX}
         estimateHeadingPx={22}
@@ -585,6 +585,44 @@ function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }
         </div>
       </div>
     </li>
+  );
+}
+
+// The rail's frame, its head, its two head buttons and its list — shared with CatalogRailPending so
+// the pending rail is this one's geometry (spec 2026-11-29 §3.2).
+const RAIL_FRAME = "flex w-[272px] shrink-0 flex-col border-e border-border bg-surface";
+const RAIL_HEAD = "flex flex-col gap-2.5 border-b border-border p-3";
+const RAIL_ADD = "ms-auto inline-flex shrink-0 items-center gap-1 rounded-pill bg-accent-tint px-2.5 py-1 text-xs font-bold text-accent transition-colors hover:bg-accent-wash";
+const RAIL_FILTER = "relative shrink-0 rounded-md border p-2";
+const RAIL_LIST = "scroll-slim flex-1 p-2";
+
+/** The studio's rail before its page has arrived (studio/loading.tsx): the head real — the title,
+ *  "+ מוצר", the search and the filter button, all in a pending view that is inert — and twelve rows
+ *  as bars. Which pass it is, and so its label, is the screen's; /studio has none. */
+export function CatalogRailPending() {
+  return (
+    <aside className={RAIL_FRAME}>
+      <div className={RAIL_HEAD}>
+        <div className="flex items-center gap-2">
+          <h2 className="text-[13px] font-bold text-ink">קטלוג</h2>
+          <span className={RAIL_ADD}>
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            מוצר
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <SearchInput value="" onChange={() => {}} placeholder="חיפוש בקטלוג…" aria-label="חיפוש בקטלוג" className="min-w-0 flex-1" />
+          <span className={`${RAIL_FILTER} border-border text-muted`}>
+            <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
+          </span>
+        </div>
+      </div>
+      <div className={`${RAIL_LIST} flex flex-col gap-1 overflow-hidden`}>
+        {Array.from({ length: 12 }, (_, i) => (
+          <RailRowSkeleton key={i} />
+        ))}
+      </div>
+    </aside>
   );
 }
 

@@ -128,6 +128,7 @@ import { UnderlayCropModal } from "@/components/underlay-crop-modal";
 import { Note, PanelRow } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
 import { HallsRail } from "./halls-rail";
+import { HALLS_CARD, HallsPendingColumns } from "./halls-pending";
 import { WallDrawBar } from "./wall-draw-bar";
 import { HintPill, HintRow, SavePill } from "@/components/canvas-chrome";
 import { EndPanel, PanelGroups, PanelList, PanelListFolded, PanelListRow } from "@/components/end-panel";
@@ -294,7 +295,11 @@ export function HallsScreen() {
   // every edit below goes through `hist`, and for a viewer its three writers do nothing — so a
   // drag, a typed size or a pasted feature leaves the plan as it was, and nothing is ever saved.
   const [role, setRole] = useState<VenueRole>("manager");
-  const readOnly = !canEditPlan(role);
+  // The property whose plan read FAILED. Nothing drawn on it could ever be saved (writes wait for the
+  // plan), so nothing on it can be drawn: the card opens read-only under its warn note — never an
+  // editable plane whose save pill says "נשמר" while every stroke is thrown away.
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const readOnly = !canEditPlan(role) || (!!venueId && failedFor === venueId);
   const history = useHistory<PlanState>(
     () => ({ venueId: "", structure: emptyStructure(), zones: [] }),
     { keyboard: true },
@@ -349,6 +354,13 @@ export function HallsScreen() {
   // Which property's plan has been read. Before the open one's arrives nothing is written back.
   const [readyFor, setReadyFor] = useState<string | null>(null);
   const ready = readyFor === venueId;
+  // The venue list has been read (a business may have none).
+  const [listed, setListed] = useState(false);
+  // The card's columns are drawn as bars (./halls-pending.tsx) until the FIRST answer — a plan, no
+  // venue at all, or a read that failed — and never again: a venue switch keeps the live card while
+  // the next plan is read (spec 2026-11-29 §3.4, DECIDE 4).
+  const [opened, setOpened] = useState(false);
+  if (!opened && (ready || (listed && !venueId) || (!!venueId && failedFor === venueId))) setOpened(true);
   // The zone-definition / background-plan panel, collapsible exactly like the app's own sidebar
   // (components/app-shell.tsx) — a designer mid-drawing wants the canvas at full width without
   // losing the panel entirely, the same tradeoff the main nav's own collapse toggle makes.
@@ -426,11 +438,14 @@ export function HallsScreen() {
   }, []);
 
   useEffect(() => {
-    void fetchVenues().then((list) => {
-      setVenues(list);
-      const stored = loadActiveVenueId();
-      setVenueId(list.some((v) => v.id === stored) ? (stored as string) : (list[0]?.id ?? ""));
-    });
+    void fetchVenues()
+      .catch(() => [] as Venue[])
+      .then((list) => {
+        setVenues(list);
+        const stored = loadActiveVenueId();
+        setVenueId(list.some((v) => v.id === stored) ? (stored as string) : (list[0]?.id ?? ""));
+        setListed(true);
+      });
   }, []);
   // The list is re-read on a switch: a venue just added from the directory (followVenue) or made in
   // the switcher is not in the copy read on mount, and its name and logo were missing here.
@@ -470,6 +485,12 @@ export function HallsScreen() {
       // that can make progress rather than on an empty grid with the wrong tool in hand.
       setMode(loaded.walls.length === 0 && canEditPlan(loadedRole) ? "walls" : "select");
       setReadyFor(venueId);
+    }).catch(() => {
+      // Said, and the card opens READ-ONLY (`readOnly` above) — never a skeleton that waits for an
+      // answer that has already come back wrong.
+      if (!live) return;
+      setFailedFor(venueId);
+      setPlanNote("לא ניתן לטעון את תוכנית המתחם — רעננו את הדף כדי לנסות שוב.");
     });
     return () => {
       live = false;
@@ -1959,7 +1980,11 @@ export function HallsScreen() {
           rail at the start, the canvas, the end panel — hairlines between them and no header above:
           the canvas's own strip holds history, zoom and the document menu; the venue, the hints and
           the save state float over the plan (components/canvas-chrome.tsx). */}
-      <section className="relative flex min-h-96 flex-1 overflow-hidden rounded-md bg-surface shadow-floating lg:min-h-0">
+      <section className={HALLS_CARD}>
+        {!opened ? (
+          <HallsPendingColumns />
+        ) : (
+          <>
         {!readOnly && (
           <HallsRail
             tools={tools}
@@ -2538,6 +2563,8 @@ export function HallsScreen() {
             />
           )}
         </EndPanel>
+          </>
+        )}
       </section>
 
       <ZoneDialog

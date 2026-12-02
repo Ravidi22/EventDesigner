@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { GalleryVerticalEnd, Pencil, Play, Plus } from "lucide-react";
 import type { GalleryImage, Presentation } from "@/lib/gallery/types";
@@ -15,16 +15,51 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useIsVenue } from "@/components/org-kind-context";
 import { PresentationBuilder, type DraftSlide } from "./presentation-builder";
 import { TemplatePicker } from "./template-picker";
+import { useResolved } from "@/components/use-resolved";
+import { GallerySkeletonRegion, GalleryTitle, PRESENTATION_CARD_FRAME, PRESENTATION_GRID } from "./gallery-pending";
 
 // v0.3 studio gallery (F-2.1–F-2.2): create, order, and edit designer-curated presentations.
 // This is management only — client-facing browsing, liking a photo, and the per-event "תיק
 // האירוע" folder are meeting concerns and live in meeting-gallery.tsx instead.
-export function GalleryScreen({
+// The page hands over both lists as one pending promise (spec 2026-11-29 §3.6): until it lands the
+// title is drawn over presentation card skeletons (./gallery-pending.tsx); the new-presentation button
+// comes with the data, since a first run hides it behind the empty state's own action.
+export function GalleryScreen({ data }: { data: GalleryData | Promise<GalleryData> }) {
+  const { value, error, retry } = useResolved(data);
+  const readFailed = error && (
+    <p role="alert" className="mb-4 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
+      לא ניתן לטעון את המצגות
+      <Button variant="outline" size="sm" className="ms-auto" onClick={retry}>
+        נסו שוב
+      </Button>
+    </p>
+  );
+  if (!value) {
+    return (
+      <div className={PAGE_GUTTER} aria-busy={!error}>
+        <GalleryTitle />
+        {readFailed}
+        {!error && <GallerySkeletonRegion />}
+      </div>
+    );
+  }
+  return <GalleryBody initialImages={value.images} initialPresentations={value.presentations} readFailed={readFailed} />;
+}
+
+/** What page.tsx reads, together. */
+export interface GalleryData {
+  images: GalleryImage[];
+  presentations: Presentation[];
+}
+
+function GalleryBody({
   initialImages,
   initialPresentations,
+  readFailed,
 }: {
   initialImages: GalleryImage[];
   initialPresentations: Presentation[];
+  readFailed: ReactNode;
 }) {
   const router = useRouter();
   const isVenue = useIsVenue();
@@ -45,12 +80,8 @@ export function GalleryScreen({
     () => new Set(initialPresentations.map((p) => p.id)),
   );
 
-  // Both lists arrive from page.tsx's server-side read, so there is no "not loaded yet" window left
-  // to distinguish: `ready` was here because "no presentations" and "not fetched yet" are the same
-  // empty array and mean opposite things, and a designer with twenty presentations was told the
-  // gallery was empty for the length of one round trip. That round trip no longer happens on this
-  // screen, so the empty state below is now always the true one.
-  const ready = true;
+  // "Not loaded yet" is GalleryScreen's pending view above, never this body: by the time the lists
+  // are here, an empty one is the true first run.
 
   // Newer lists on a later navigation replace what this component was holding — adjusted during
   // render rather than in an effect, which is React's own pattern for state derived from a prop.
@@ -155,23 +186,21 @@ export function GalleryScreen({
 
   return (
     <div className={PAGE_GUTTER}>
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-h2 text-ink">מצגות</h1>
-        {/* Hidden on first run: the empty state carries the one action, and two "new presentation"
-            buttons on an otherwise blank screen is one too many. */}
-        {(!ready || presentations.length > 0) && (
-          <Button onClick={() => setChoosing(true)}>
-            <Plus className="h-4 w-4" strokeWidth={2} />
-            הוספת מצגת חדשה
-          </Button>
-        )}
-      </div>
+      {/* The button is hidden on a first run: the empty state carries the one action, and two "new
+          presentation" buttons on an otherwise blank screen is one too many. */}
+      <GalleryTitle
+        action={
+          presentations.length > 0 && (
+            <Button onClick={() => setChoosing(true)}>
+              <Plus className="h-4 w-4" strokeWidth={2} />
+              הוספת מצגת חדשה
+            </Button>
+          )
+        }
+      />
+      {readFailed}
 
-      {!ready ? (
-        <p className="py-20 text-center text-sm text-muted" aria-busy="true">
-          טוען את המצגות…
-        </p>
-      ) : presentations.length === 0 ? (
+      {presentations.length === 0 ? (
         <EmptyState
           icon={GalleryVerticalEnd}
           title="אין עדיין מצגות"
@@ -188,7 +217,7 @@ export function GalleryScreen({
           }
         />
       ) : (
-        <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
+        <div className="grid gap-5" style={PRESENTATION_GRID}>
           {presentations.map((p) => (
             <PresentationCard
               key={p.id}
@@ -221,7 +250,7 @@ export function PresentationCard({
   const tiles = p.imageIds.map((id) => imageById.get(id)).filter((i): i is GalleryImage => !!i);
   const cover = tiles.slice(0, 3);
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface transition-all duration-150 ease-fluid hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-floating">
+    <article className={`group ${PRESENTATION_CARD_FRAME} transition-all duration-150 ease-fluid hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-floating`}>
       {/* Cover — a background for the card, at slide proportions. Play + edit ride on top of it. */}
       <div className="relative aspect-video w-full overflow-hidden bg-inset">
         <div className="flex h-full w-full">

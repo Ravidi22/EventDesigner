@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton, SkeletonText } from "@/components/skeleton";
+import { IconButton } from "@/components/icon-button";
 import { useEffect, useState } from "react";
 import { ClipboardList } from "lucide-react";
 import { fetchOrders, setOrderStatus } from "@/lib/orders/actions";
@@ -52,7 +54,7 @@ export function OrdersTab({ onExpense }: { onExpense?: (order: Order) => void })
       </p>
     );
   }
-  if (!orders) return <p className="py-20 text-center text-sm text-muted">טוען הזמנות…</p>;
+  if (!orders) return <OrderRowsSkeleton />;
   if (orders.length === 0) {
     return (
       <EmptyState
@@ -76,7 +78,7 @@ export function OrdersTab({ onExpense }: { onExpense?: (order: Order) => void })
         }
         const expanded = open === o.id;
         return (
-          <li key={o.id} className="rounded-md border border-border bg-surface px-4 py-3">
+          <li key={o.id} className={SENT_ORDER_FRAME}>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <div className="w-[96px] shrink-0">
                 <div className="nums text-sm font-bold text-ink" dir="ltr">
@@ -127,6 +129,50 @@ export function OrdersTab({ onExpense }: { onExpense?: (order: Order) => void })
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** A sent order's row — shared with its skeleton so the two cannot drift (spec 2026-11-29 §3.2). */
+const SENT_ORDER_FRAME = "rounded-md border border-border bg-surface px-4 py-3";
+
+/** The orders before they have arrived: rows in the row's own frame — the date and window, the
+ *  supplier and its facts line, the status chip, the "…". */
+function OrderRowsSkeleton() {
+  return (
+    <ul className="flex flex-col gap-2.5" aria-busy="true">
+      {Array.from({ length: 3 }, (_, i) => (
+        <li key={i} className={SENT_ORDER_FRAME} aria-hidden data-row-skeleton>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="w-[96px] shrink-0">
+              <div className="text-sm font-bold">
+                <SkeletonText width="80%" />
+              </div>
+              {/* The window, "yyyy-mm-dd – yyyy-mm-dd", always wraps in this column: two lines. */}
+              <div className="text-[11px]">
+                <SkeletonText width="95%" />
+              </div>
+              <div className="text-[11px]">
+                <SkeletonText width="55%" />
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold">
+                <SkeletonText width="30%" />
+              </div>
+              <div className="text-[13px]">
+                <SkeletonText width="40%" />
+              </div>
+            </div>
+            <Skeleton className="h-[22px] w-14 rounded-pill" />
+            <div className="invisible -me-1 shrink-0">
+              <IconButton label="" tabIndex={-1}>
+                <span className="block h-4 w-4" />
+              </IconButton>
+            </div>
+          </div>
+        </li>
+      ))}
     </ul>
   );
 }

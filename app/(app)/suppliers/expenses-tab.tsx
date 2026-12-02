@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonText } from "@/components/skeleton";
 import { useMemo, useState } from "react";
 import { Pencil, Plus, ReceiptText } from "lucide-react";
 import type { Expense, SupplierSummary } from "@/lib/suppliers/types";
@@ -194,6 +195,51 @@ export function ExpensesTab({
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The ledger before the suppliers and their expenses have arrived (spec 2026-11-29 §6): the filter
+ *  card with its selects drawn but disabled — they list suppliers and events — and the table's header
+ *  over six rows of bars. */
+export function ExpensesSkeleton() {
+  return (
+    <div className="flex flex-col gap-2.5" aria-busy="true">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5">
+        <span className="shrink-0 text-sm">
+          <SkeletonText width="4rem" />
+        </span>
+        <Select value="" onChange={() => {}} aria-label="ספק" options={[{ value: "", label: "כל הספקים" }]} className="w-44 shrink-0" disabled />
+        <Select value="" onChange={() => {}} aria-label="אירוע" options={[{ value: "", label: "כל האירועים" }]} className="w-44 shrink-0" disabled />
+        <Select value="" onChange={() => {}} aria-label="מצב תשלום" options={[{ value: "", label: "שולם ולא שולם" }]} className="w-36 shrink-0" disabled />
+      </div>
+      <div className="overflow-hidden rounded-lg border border-border bg-surface">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border text-xs text-muted">
+              <th className="px-4 py-2.5 text-start font-medium">תאריך</th>
+              <th className="px-4 py-2.5 text-start font-medium">ספק</th>
+              <th className="px-4 py-2.5 text-start font-medium">על מה</th>
+              <th className="px-4 py-2.5 text-start font-medium">אירוע</th>
+              <th className="px-4 py-2.5 text-start font-medium">סכום</th>
+              <th className="px-4 py-2.5 text-start font-medium">מצב</th>
+              <th className="w-10 px-4 py-2.5" />
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: 6 }, (_, i) => (
+              <tr key={i} className="border-b border-border-soft last:border-0" aria-hidden data-row-skeleton>
+                {["4.5rem", "5rem", "8rem", "5rem", "3.5rem", "2.5rem"].map((w, j) => (
+                  <td key={j} className="px-4 py-2.5">
+                    <SkeletonText width={w} />
+                  </td>
+                ))}
+                <td className="px-4 py-2.5" />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

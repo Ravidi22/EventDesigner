@@ -1,6 +1,6 @@
 // npm run check:billing — the self-check of ./rules.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { type BillingDocument, type DocumentKind, type DocumentLine, type DocumentPayment } from "./types";
-import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, customerForPick, customerFrom, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, missingFields, needsIdentity, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
+import { allocationRequired, amountLine, amountTotals, cancelRefusal, cashCap, computeTotals, creditable, customerForPick, customerFrom, defaultSchedule, eventLedger, frozenText, installments, kindsFor, lateInstallment, ledgerMonth, missingFields, needsIdentity, nextInstallment, paymentRefusal, rateFor, receiptKindFor, scheduleGap, toAgorot, validAllocationNumber } from "./rules";
 
 // ponytail: self-check. Run: npm run check:billing
 const assert = (c: boolean, m: string) => {
@@ -122,5 +122,11 @@ assert(other.name === "" && !other.number && other.address === "רחוב 1", "pi
 assert(customerFrom().name === "" && customerFrom().address === "", "no layers: empty name and address");
 assert(customerFrom({ name: "א", phone: "050" }).phone === "050", "the phone rides along");
 assert(frozenText(order) === frozenText({ ...order, status: "sent", contentHash: "zzz" } as BillingDocument), "the hash text ignores what may change");
+
+// The ledger's month: the route's when it is one, else this one — read by page.tsx BEFORE the
+// ledger (the month bar is drawn while the read is out) and by fetchLedger, so the two agree.
+assert(ledgerMonth("2026-10", "2026-12-01") === "2026-10", "a month in the route is the month");
+assert(ledgerMonth(undefined, "2026-12-01") === "2026-12", "no month: this one");
+assert(ledgerMonth("2026-1", "2026-12-01") === "2026-12" && ledgerMonth("oct", "2026-12-01") === "2026-12", "a malformed month is this one");
 
 console.log("billing rules self-check passed");

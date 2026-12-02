@@ -13,6 +13,8 @@ import {
 import { formatPrice } from "@/lib/catalog/format";
 import { zonesLabelOf } from "@/lib/events/types";
 import { Menu, type MenuItem } from "@/components/menu";
+import { IconButton } from "@/components/icon-button";
+import { SkeletonText } from "@/components/skeleton";
 import { daysUntilLabel, rowDateLabel } from "./view-utils";
 
 // One event on the runway.
@@ -42,6 +44,9 @@ import { daysUntilLabel, rowDateLabel } from "./view-utils";
 // The actions are behind the "…" (components/menu.tsx), always visible, at muted weight. The old
 // screen faded three icon buttons in on hover, which said nothing at all on the tablet this app is
 // meant to be usable from and had nowhere to put a fourth. See the note at the top of menu.tsx.
+/** The row's card — shared with RunwayRowSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
+export const RUNWAY_ROW_FRAME = "rounded-md border border-border bg-surface px-4 py-3.5";
+
 export function RunwayRowCard({
   row,
   actions,
@@ -74,12 +79,16 @@ export function RunwayRowCard({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const open = row.checkpoints.filter((c) => !c.done);
+  // Who is on the truck, and what the suppliers answered — the line is drawn only when it says
+  // something: an event whose orders are all zero has an `orders` object but no line (it drew an
+  // empty one, 2px of nothing, on every such row).
+  const facts = [e.crew?.length ? `צוות: ${e.crew.map((c) => c.name).join(", ")}` : null, ordersLine(e.orders)].filter(Boolean);
 
   return (
     <li className={`relative ${menuOpen ? "z-30" : ""} ${busy ? "opacity-60" : ""}`}>
       {/* No hover lift: only the name is a target, and a card that rises under the cursor promises
           a click the card itself does not answer. */}
-      <article className="rounded-md border border-border bg-surface px-4 py-3.5">
+      <article className={RUNWAY_ROW_FRAME}>
         {/* The chips wrap to a line of their own under the name on a narrow screen (`order-last
             basis-full`) and sit in the row on a wide one; the "…" stays on the first line either
             way, so the row's end never moves. */}
@@ -113,13 +122,7 @@ export function RunwayRowCard({
             {/* Two quiet facts about the production itself, only when there are any: who is on the
                 truck, and what the suppliers have answered. Muted, one line, no colour — a declined
                 order speaks through `row.alert` below, not here. */}
-            {(e.crew?.length || e.orders) && (
-              <div className="nums mt-0.5 truncate text-[12px] text-muted">
-                {[e.crew?.length ? `צוות: ${e.crew.map((c) => c.name).join(", ")}` : null, ordersLine(e.orders)]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            )}
+            {facts.length > 0 && <div className="nums mt-0.5 truncate text-[12px] text-muted">{facts.join(" · ")}</div>}
           </div>
 
           {/* HOW MUCH. Owner-visible only, and it is a PRICE — what the client pays, off the last
@@ -250,6 +253,44 @@ export function CollisionBand({ message }: { message: string }) {
         <TriangleAlert className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden />
         {message}
       </p>
+    </li>
+  );
+}
+
+/** A row before the runway has arrived: the card's COMMON shape — the date and the days-until under
+ *  it, the divider, the name and its zones line, the "…" room — without chips or an alert band,
+ *  which a row on schedule does not have (spec DECIDE 2). Every line sits in an element with the real
+ *  line's typography, so it is as tall. */
+export function RunwayRowSkeleton() {
+  return (
+    <li aria-hidden data-row-skeleton>
+      <div className={RUNWAY_ROW_FRAME}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="w-[104px] shrink-0">
+            <div className="text-sm leading-tight font-bold">
+              <SkeletonText width="70%" />
+            </div>
+            <div className="mt-0.5 text-[11px] leading-tight">
+              <SkeletonText width="50%" />
+            </div>
+          </div>
+          <span className="h-9 w-px shrink-0 bg-border-soft" />
+          <div className="min-w-[180px] flex-1">
+            <div className="text-sm">
+              <SkeletonText width="30%" />
+            </div>
+            <div className="mt-0.5 text-[13px]">
+              <SkeletonText width="45%" />
+            </div>
+          </div>
+          {/* The room the "…" takes: the same IconButton the Menu draws, never seen or focused. */}
+          <div className="invisible -me-1 shrink-0">
+            <IconButton label="" tabIndex={-1}>
+              <span className="block h-4 w-4" />
+            </IconButton>
+          </div>
+        </div>
+      </div>
     </li>
   );
 }
