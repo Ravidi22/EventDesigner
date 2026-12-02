@@ -1,6 +1,7 @@
 "use client";
 
 import { CanvasPendingCard, PendingEndPanel } from "@/components/canvas-pending";
+import { CANVAS_PAGE } from "@/components/page-gutter";
 import { Skeleton } from "@/components/skeleton";
 import { HallsRailPending } from "./halls-rail";
 
@@ -24,7 +25,7 @@ export function HallsPendingColumns() {
 
 export function HallsPending() {
   return (
-    <div className="flex h-full flex-col p-4">
+    <div className={CANVAS_PAGE}>
       <section className={HALLS_CARD}>
         <HallsPendingColumns />
       </section>
