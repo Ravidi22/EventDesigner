@@ -41,6 +41,7 @@ export function UnderlineTabs<T extends string>({
   );
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // Alt+← is the browser's Back
     const target = tabKeyTarget(e.key, activeIndex, options.length);
     if (target === null) return;
     e.preventDefault();
@@ -62,8 +63,8 @@ export function UnderlineTabs<T extends string>({
             role="tab"
             id={`${idBase}-tab-${o.id}`}
             aria-selected={active}
-            aria-controls={`${idBase}-panel-${o.id}`}
-            tabIndex={active ? 0 : -1}
+            aria-controls={active ? `${idBase}-panel-${o.id}` : undefined}
+            tabIndex={i === activeIndex ? 0 : -1}
             onClick={() => onChange(o.id)}
             className={
               "relative inline-flex flex-1 items-center justify-center gap-1.5 rounded-t-sm py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +

@@ -5,7 +5,7 @@ import { CANVAS_PAGE } from "@/components/page-gutter";
 import { Skeleton } from "@/components/skeleton";
 import { HallsRailPending } from "./halls-rail";
 
-// /halls before its plan has been read (spec 2026-11-29 §6): the screen's own `p-4` card with its
+// /halls before its plan has been read (spec 2026-11-29 §6): the screen's own flush `CANVAS_PAGE` card with its
 // three columns — the rail (./halls-rail.tsx HallsRailPending), the canvas a quiet plane with only
 // its strip (history, zoom, ruler — PlanCanvas's top-end corner; 232 × 38 measured at 1440) as one
 // bar at its place, and the
