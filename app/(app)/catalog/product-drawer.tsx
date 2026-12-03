@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Amphora,
   Banknote,
+  Box,
   Check,
   ChevronDown,
   Circle,
@@ -93,6 +94,8 @@ import { Segmented } from "@/components/segmented";
 import { AppearancePreview, PlanPreview } from "./appearance-preview";
 import { AppearanceModal } from "./appearance-modal";
 import { CompositeDrawer } from "./composite-drawer";
+import { useProductViewer } from "./use-product-viewer";
+import { hasItemScene } from "@/lib/scene/has-item-scene";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 
 const uid = () => crypto.randomUUID();
@@ -598,6 +601,9 @@ export function ProductDrawer({
   // compares the draft with before it asks (QA PR-10).
   const [baseline, setBaseline] = useState<Product>(blankProduct);
   const dirty = useMemo(() => !sameDraft(draft, baseline), [draft, baseline]);
+  // The preview's "תלת־ממד" pill opens the product dialog over the drawer (a child dialog; the drawer
+  // ignores its close). No verb in it: the drawer IS the edit.
+  const { open3d, viewer } = useProductViewer();
   // The row's look with its old finish fields rewritten (migratedLook): what the material Selects read
   // their levels off. It resolves the footprint and the picture's kind, so it is kept until the look,
   // the shades, the category or the size change — never re-read on a keystroke in another field.
@@ -1104,6 +1110,7 @@ export function ProductDrawer({
     // owns only the form inside it.
     <Drawer title={isEdit ? "עריכת מוצר" : "מוצר חדש"} titleAside={categoryPill} onClose={onClose} canClose={exit.canClose}>
       {exit.question}
+      {viewer}
       <form
         method="dialog"
         onSubmit={(e) => {
@@ -1212,6 +1219,18 @@ export function ProductDrawer({
                       עריכת המראה
                     </span>
                   </button>
+                  {/* A SIBLING of the preview's button — that one is a <button> already. */}
+                  {hasItemScene(draft) && (
+                    <button
+                      type="button"
+                      onClick={() => open3d(draft)}
+                      aria-label="הפריט בתלת־ממד"
+                      className="absolute bottom-2.5 start-2.5 inline-flex h-8 items-center gap-1.5 rounded-pill border-[1.5px] border-accent-line bg-surface px-3 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
+                    >
+                      <Box className="h-3.5 w-3.5" strokeWidth={2} />
+                      תלת־ממד
+                    </button>
+                  )}
                   {flash && (
                     <span className="pointer-events-none absolute start-2.5 top-2.5 inline-flex items-center gap-1 rounded-pill bg-success-tint px-2.5 py-1 text-xs font-semibold text-success-ink">
                       <Check className="h-3 w-3" strokeWidth={2.5} />

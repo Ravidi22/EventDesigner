@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AtSign, MapPin, MessageCircle, PackageOpen, Phone } from "lucide-react";
 import type { MarketItem } from "@/lib/marketplace/types";
 import { addToCatalog } from "@/lib/marketplace/actions";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { isSupplierCategory } from "@/lib/catalog/built-in";
+import { useProductViewer } from "../../catalog/use-product-viewer";
 import { useHeaderSearch } from "@/components/header-search-context";
 import { EmptyState, NoResults } from "@/components/empty-state";
 import { Button } from "@/components/button";
@@ -56,6 +58,13 @@ export function SupplierShop({
   const [notMine, setNotMine] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The "3D" chip on a card opens ONE product dialog for the shop (../../catalog/use-product-viewer.tsx).
+  const { open3d, viewer } = useProductViewer();
+  // What the dialog's verb reads when it OPENS, without making the card's callback change with it.
+  const busyRef = useRef(busy);
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
 
   // The header's search is per page (AppShell keys it by pathname), so what was typed on the first
   // page is handed over in the URL and put back once — on arrival, not when the rows land, or it
@@ -92,7 +101,7 @@ export function SupplierShop({
       return sort === "price-asc" ? pa - pb : pb - pa;
     });
 
-  const add = async (item: MarketItem) => {
+  const add = useCallback(async (item: MarketItem) => {
     setBusy(item.product.id);
     setNotice(null);
     try {
@@ -107,7 +116,20 @@ export function SupplierShop({
     } finally {
       setBusy(null);
     }
-  };
+  }, [router]);
+
+  // The dialog's verb is the card's own: add to my catalog — none when the row is already there or is
+  // a cut stem (a studio's flowers are the spec lines of an arrangement). Stable: MarketCard is memo.
+  const onView3D = useCallback(
+    (item: MarketItem) =>
+      open3d(
+        item.product,
+        item.inCatalog || isSupplierCategory(item.product.category)
+          ? undefined
+          : { label: "הוספה לקטלוג", onClick: () => void add(item), disabled: busyRef.current === item.product.id },
+      ),
+    [open3d, add],
+  );
 
   // The error line of a failed read — under the bar while rows are on screen, alone when none came.
   const readFailed = error && (
@@ -227,9 +249,11 @@ export function SupplierShop({
           getKey={(i) => i.product.id}
           {...SHOP_GRID}
           resetKey={JSON.stringify({ category, notMine, sort, q })}
-          renderItem={(item) => <MarketCard item={item} busy={busy === item.product.id} onAdd={add} />}
+          renderItem={(item) => <MarketCard item={item} busy={busy === item.product.id} onAdd={add} onView3D={onView3D} />}
         />
       )}
+
+      {viewer}
     </div>
   );
 }
