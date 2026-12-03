@@ -161,7 +161,7 @@ import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
 import { VenueAccessNotice, VenueUnsetNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { ScenePreview } from "./scene-preview";
-import { SceneToggleButton } from "@/components/scene-preview";
+import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
 import { EndPanel, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
 import { Note } from "@/components/inspector-bar";

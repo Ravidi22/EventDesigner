@@ -14,8 +14,6 @@ import { ScenePreview as ScenePreviewCard } from "@/components/scene-preview";
 import { useSceneSettings } from "../scene/use-scene-settings";
 import type { SelectionRef } from "./canvas-stage";
 
-export { SETTLE_MS, FOLLOW_MM } from "@/components/scene-preview";
-
 export interface ScenePreviewProps {
   /** The studio's document, live — every edit, every drag frame. The pane decides when to build. */
   doc: DesignDocumentContent;
