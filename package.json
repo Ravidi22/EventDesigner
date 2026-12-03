@@ -238,6 +238,7 @@
     "check:envelope": "tsx lib/scene/envelope.check.ts",
     "check:billiard": "tsx lib/catalog/game-tables.check.ts",
     "check:venue-table": "tsx lib/venues/venue-table.check.ts",
+    "check:venue-scene": "tsx lib/venues/venue-scene.check.ts",
     "check:tables": "tsx lib/scene/tables.check.ts",
     "check:items": "tsx lib/scene/items.check.ts",
     "check:scene-viewer": "tsx components/scene/smoke.check.ts",

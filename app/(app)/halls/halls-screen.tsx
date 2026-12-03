@@ -1,5 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { SceneToggleButton } from "@/components/scene-toggle-button";
+import { DEFAULT_SETTINGS } from "@/lib/scene/types";
+import type { FocusRef } from "@/lib/scene/focus";
+import { DEFAULT_SCENE_PREVIEW, loadScenePreview, saveScenePreview, type ScenePreviewPrefs } from "@/lib/studio/storage";
+import { followingName, NO_PRODUCTS, VENUE_EMPTY_DOC, venueFocusRefs, venueScenePlan } from "@/lib/venues/venue-scene";
 import {
   ArrowDown,
   AlignCenterVertical,
@@ -285,6 +291,11 @@ const MODES: { id: Mode; label: string; icon: typeof MousePointer2; hint: string
   },
 ];
 
+// The venue in 3D (components/scene-preview.tsx): the studio's card, loaded only when it is first
+// opened — it imports the whole scene builder (lib/scene/build.ts), which /halls' first load must
+// never reach. The strip's button (SceneToggleButton) imports none of it.
+const ScenePreview = dynamic(() => import("@/components/scene-preview").then((m) => m.ScenePreview), { ssr: false });
+
 export function HallsScreen() {
   const [venues, setVenues] = useState<Venue[]>([]);
   const [venueId, setVenueId] = useState<string>("");
@@ -311,6 +322,35 @@ export function HallsScreen() {
   const [mode, setMode] = useState<Mode>("select");
   const [pickedSelection, setSelection] = useState<PlanSelection[]>([]);
   const selection = readOnly ? NO_SELECTION : pickedSelection;
+  // The 3D card (components/scene-preview.tsx), the studio's way: whether it is up, how wide and
+  // where it was dragged are this DEVICE's preference for /halls (lib/studio/storage.ts), read once
+  // on the client (null until then, so the default never overwrites what was stored). `sceneMounted`
+  // is a one-way latch: from its first opening the card stays mounted and closing only hides it —
+  // its viewer's shaders compile once per GL context. A viewer may open it too: looking edits nothing.
+  const [scenePrefs, setScenePrefs] = useState<ScenePreviewPrefs | null>(null);
+  const [sceneMounted, setSceneMounted] = useState(false);
+  useEffect(() => {
+    const p = loadScenePreview("halls");
+    setScenePrefs(p);
+    if (p.open) setSceneMounted(true);
+  }, []);
+  useEffect(() => {
+    if (scenePrefs) saveScenePreview(scenePrefs, "halls");
+  }, [scenePrefs]);
+  const scenePane = scenePrefs ?? DEFAULT_SCENE_PREVIEW;
+  const patchScene = useCallback((patch: Partial<ScenePreviewPrefs>) => setScenePrefs((cur) => ({ ...(cur ?? DEFAULT_SCENE_PREVIEW), ...patch })), []);
+  const toggleScene = useCallback(() => {
+    setSceneMounted(true);
+    setScenePrefs((cur) => {
+      const was = cur ?? DEFAULT_SCENE_PREVIEW;
+      return { ...was, open: !was.open };
+    });
+  }, []);
+  const closeScene = useCallback(() => patchScene({ open: false }), [patchScene]);
+  const placeScene = useCallback(({ widthPx, pos }: Pick<ScenePreviewPrefs, "widthPx" | "pos">) => patchScene({ widthPx, pos }), [patchScene]);
+  // The canvas column: the card's area runs from the canvas card's end edge to this column's start
+  // edge — it is never dragged over the rail.
+  const columnRef = useRef<HTMLDivElement>(null);
   const [wallKind, setWallKind] = useState<WallKind>("wall");
   // The height each wall drawn from now on takes (the drawing's "קיר חדש" group); null = the room's.
   const [newWallHeightMm, setNewWallHeightMm] = useState<number | null>(null);
@@ -551,6 +591,17 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  // What the 3D card is handed (lib/venues/venue-scene.ts), each memoised over the LIVE plan — unsaved
+  // edits included — because the card settles and rebuilds on a change of identity.
+  const scenePlan = useMemo(() => venueScenePlan(venueId, structure, zones), [venueId, structure, zones]);
+  // The refs by VALUE: a door dragged along its wall gives a new `entrances` every frame, and a new
+  // array would hand the card a new selection (and its viewer a new viewpoint list) per frame.
+  const sceneRefKey = venueFocusRefs(selection, structure).map((r) => `${r.kind}:${r.id}`).join("|");
+  const sceneRefs = useMemo<FocusRef[]>(
+    () => (sceneRefKey ? sceneRefKey.split("|").map((k) => ({ kind: k.slice(0, k.indexOf(":")) as FocusRef["kind"], id: k.slice(k.indexOf(":") + 1) })) : []),
+    [sceneRefKey],
+  );
+  const sceneFollowing = useMemo(() => followingName(selection, structure, resolved), [selection, structure, resolved]);
   // What the zone being named will cover, drawn under its naming bar: the room clicked, the trace
   // just closed, or the area round the features picked — whose margin is chosen by looking at it.
   const draftBoundary = useMemo(() => {
@@ -2000,6 +2051,7 @@ export function HallsScreen() {
           />
         )}
           <div
+          ref={columnRef}
           className="relative min-h-0 min-w-0 flex-1"
           // Any press outside the locked-plan chip dismisses it; a click that lands on the plan again
           // re-opens it at the new spot (onSelectModeCanvasClick).
@@ -2139,6 +2191,18 @@ export function HallsScreen() {
             // every other click-to-place tool on this canvas already uses.
             cursor={armedTool ? "crosshair" : "default"}
             onCanvasClick={acts ? onSelectModeCanvasClick : undefined}
+            // The venue in 3D: the strip's last control, named, as on the sketch — for a viewer too
+            // (looking edits nothing). Pressed while the card is up.
+            toolbarExtras={
+              <>
+                <div className="mx-0.5 h-5 w-px bg-border" />
+                <SceneToggleButton
+                  open={scenePane.open}
+                  onToggle={toggleScene}
+                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של המתחם — עוקב אחרי מה שנבחר"}
+                />
+              </>
+            }
             // The grid pattern's own line colour is tuned for the white bg-canvas every other host
             // still uses; against this screen's own light-purple canvas it was nearly invisible
             // (text-border and accent-tint sit a hair apart in value). accent-line is the same
@@ -2564,6 +2628,28 @@ export function HallsScreen() {
             />
           )}
         </EndPanel>
+        {/* The venue in 3D, off the LIVE plan, following the selection — a child of the card (it is
+            `relative`), opening bottom-left over the end panel and dragged anywhere over the canvas
+            and the panel, never the rail. Mounted from its first opening and kept; closed = hidden. */}
+        {sceneMounted && (
+          <ScenePreview
+            doc={VENUE_EMPTY_DOC}
+            plan={scenePlan}
+            products={NO_PRODUCTS}
+            selection={sceneRefs}
+            settings={DEFAULT_SETTINGS}
+            emptyText="אין עדיין מה להציג — שרטטו קירות או הוסיפו אלמנט"
+            following={sceneFollowing}
+            author
+            railingAboveMm={null}
+            open={scenePane.open}
+            widthPx={scenePane.widthPx}
+            pos={scenePane.pos}
+            column={columnRef}
+            onClose={closeScene}
+            onPlace={placeScene}
+          />
+        )}
           </>
         )}
       </section>
