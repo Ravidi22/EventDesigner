@@ -45,6 +45,7 @@ import type { Product } from "@/lib/catalog/types";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { arrangedStructure } from "@/lib/design-document/features";
 import type { EventPlan } from "@/lib/events/plan";
+import type { ResolvedZone } from "@/lib/venues/zone";
 import { buildScene } from "@/lib/scene/build";
 import { focusViewpoint, type FocusRef } from "@/lib/scene/focus";
 import { DEFAULT_SETTINGS, type Scene, type SceneSettings, type Vec3, type Viewpoint } from "@/lib/scene/types";
@@ -102,6 +103,9 @@ interface Settled {
   plan: EventPlan;
   products: readonly Product[];
 }
+
+/** One empty zone list for every render before the first settle. */
+const NO_PANE_ZONES: ResolvedZone[] = [];
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -186,6 +190,10 @@ export function ScenePreview({ doc, plan, products, selection, settings, emptyTe
     return focusViewpoint({ doc: settled.doc, structure, zones: settled.plan.zones, allZones: settled.plan.all, bounds: scene.bounds, selection, sight });
   }, [settled, structure, scene, sight, selection]);
   const viewpoints = useMemo(() => (focus ? [focus] : []), [focus]);
+  // The SETTLED plan's zones, like the scene's: the live plan is a new object every drag frame on
+  // /halls (its structure is amended per frame), and a new `zones` array would break PaneViewer's memo
+  // and reconcile the Canvas per frame.
+  const settledZones = settled ? settled.plan.all : NO_PANE_ZONES;
   // The designer orbited off the focused thing: leave the camera be until another is selected.
   const [leftId, setLeftId] = useState<string | null>(null);
   const focusRef = useRef(focus);
@@ -318,7 +326,7 @@ export function ScenePreview({ doc, plan, products, selection, settings, emptyTe
             author={author}
             device={device}
             viewpoints={viewpoints}
-            zones={plan.all}
+            zones={settledZones}
             activeId={activeId}
             recentre={recentre}
             tour={null}
