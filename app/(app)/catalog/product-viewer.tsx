@@ -26,7 +26,7 @@ import { detectDevice } from "@/components/scene/device";
 import { MODAL_CLASS, ModalFooter, ModalHeader } from "@/components/modal-frame";
 import { Button } from "@/components/button";
 import { BackdropSwitch, NO_ZONES, PaneViewer, useFollowedFocus, useSceneBackdrop, useSettledScene, type SceneSubject } from "./scene-pane";
-import { productViewerKey } from "./product-viewer-key";
+import { productViewerKey, shownShade } from "./product-viewer-key";
 
 /** The caller's one verb in the footer — "עריכת הפריט" in the catalog, "הוספה לקטלוג שלי" in the
  *  marketplace. */
@@ -58,22 +58,27 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
   }, [open]);
 
   const id = product?.id ?? null;
-  const shades = liveShades(product);
+  const shades = useMemo(() => liveShades(product), [product]);
   const firstShade = shades[0]?.id;
 
-  // The shade shown: back to the row's first live shade whenever the row is another (state derived
-  // from a prop, adjusted in the render that sees the change — never in an effect).
+  // The shade shown: back to the row's first live shade whenever the row is another, or the shade
+  // picked is no longer one of its live shades (state derived from a prop, adjusted in the render that
+  // sees the change — never in an effect).
   const [picked, setPicked] = useState<{ id: string | null; shade: string | undefined }>({ id, shade: firstShade });
-  if (picked.id !== id) setPicked({ id, shade: firstShade });
-  const shade = picked.id === id ? picked.shade : firstShade;
+  const shade = shownShade(picked.id === id ? picked.shade : undefined, shades);
+  if (picked.id !== id || picked.shade !== shade) setPicked({ id, shade });
 
   // Every opening counts: the camera flies to the item again, even the same item orbited away from.
   const [opens, setOpens] = useState({ open, n: open ? 1 : 0 });
   if (opens.open !== open) setOpens({ open, n: opens.n + (open ? 1 : 0) });
 
   const safe = useMemo(() => (product ? clientProduct(product) : null), [product]);
-  // Its identity does not matter: useSettledScene holds a subject by its key.
-  const subject: SceneSubject | null = product && safe ? { key: productViewerKey(product, shade), build: () => itemScene(safe, shade) } : null;
+  // useSettledScene holds a subject by its key; the key (clientProduct + the item scene's key over the
+  // whole row) is worked out once per row and shade, never per render.
+  const subject: SceneSubject | null = useMemo(
+    () => (product && safe ? { key: productViewerKey(product, shade), build: () => itemScene(safe, shade) } : null),
+    [product, safe, shade],
+  );
   const glassy = useMemo(() => isGlassy(safe ?? undefined), [safe]);
   const { scene: built, focus, pending } = useSettledScene(subject);
   const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);

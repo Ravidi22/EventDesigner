@@ -569,7 +569,12 @@ export function ProductDrawer({
   internal = true,
   categories = CATEGORIES,
   knownFlowers = NO_KNOWN_FLOWERS,
+  onView3D,
 }: {
+  /** The preview's "תלת־ממד" pill: the screen's OWN product dialog (useProductViewer), so a screen
+   *  that has one keeps ONE viewer and one GL context — /catalog passes its own, with no verb (the
+   *  drawer IS the edit). Absent = the drawer's own dialog, let go of whenever the drawer closes. */
+  onView3D?: (p: Product) => void;
   product: Product | null;
   /** The drawer closes once this answers that the save took, and stays open on the draft — saying why —
    *  when it answers false or a reason (see DrawerSaveAnswer). */
@@ -601,9 +606,13 @@ export function ProductDrawer({
   // compares the draft with before it asks (QA PR-10).
   const [baseline, setBaseline] = useState<Product>(blankProduct);
   const dirty = useMemo(() => !sameDraft(draft, baseline), [draft, baseline]);
-  // The preview's "תלת־ממד" pill opens the product dialog over the drawer (a child dialog; the drawer
-  // ignores its close). No verb in it: the drawer IS the edit.
-  const { open3d, viewer } = useProductViewer();
+  // The preview's "תלת־ממד" pill opens the product dialog over the drawer. No verb in it: the drawer IS
+  // the edit. The screen's own dialog when it hands one in (`onView3D`); else the drawer's, a child
+  // dialog the drawer ignores the close of — rendered inside <Drawer>, which is unmounted while the
+  // drawer is shut, so it is RELEASED then (below): nothing built, no GL context, until the pill again.
+  const own = useProductViewer();
+  const open3d = onView3D ?? own.open3d;
+  const viewer = onView3D ? null : own.viewer;
   // The row's look with its old finish fields rewritten (migratedLook): what the material Selects read
   // their levels off. It resolves the footprint and the picture's kind, so it is kept until the look,
   // the shades, the category or the size change — never re-read on a keystroke in another field.
@@ -667,6 +676,9 @@ export function ProductDrawer({
       setOrderUnitOpen(false);
       setNewTag("");
       setFlash(false);
+    } else {
+      // Shut: the drawer's own product dialog goes with it (see `own` above).
+      own.release();
     }
   }
   useEffect(

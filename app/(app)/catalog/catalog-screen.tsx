@@ -68,6 +68,9 @@ export function CatalogScreen({
   // verb is the drawer. The callback is stable — ProductCard is memo.
   const { open3d, viewer } = useProductViewer();
   const onView3D = useCallback((p: Product) => open3d(p, { label: "עריכת הפריט", onClick: () => setEditing(p) }), [open3d]);
+  // The drawer's preview pill opens the SAME dialog — one viewer on the screen — with no verb: the
+  // drawer it is opened from is the edit.
+  const onDraft3D = useCallback((p: Product) => open3d(p), [open3d]);
   const fileRef = useRef<HTMLInputElement>(null);
   // The visible search box lives in the top header now (AppShell) — its value flows down
   // through context rather than a second, redundant input inside this page.
@@ -305,6 +308,7 @@ export function CatalogScreen({
         // The category picker's "פריט מורכב" — the same blank composite the catalog bar's button opens.
         onComposite={() => setEditing(blankComposite())}
         onClose={() => setEditing(null)}
+        onView3D={onDraft3D}
       />
 
       {viewer}

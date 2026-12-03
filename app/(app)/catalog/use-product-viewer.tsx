@@ -13,12 +13,24 @@ import type { Product } from "@/lib/catalog/types";
 import type { ViewerAction } from "./product-viewer";
 import { LazyProductViewer3D } from "./product-viewer-lazy";
 
-export function useProductViewer(): { open3d: (p: Product, action?: ViewerAction) => void; viewer: ReactNode } {
+export function useProductViewer(): {
+  open3d: (p: Product, action?: ViewerAction) => void;
+  viewer: ReactNode;
+  /** Back to before the first `open3d`: no product, nothing mounted, nothing built. For a caller that
+   *  renders `viewer` inside something unmounted between uses (the item drawer's own fallback) — kept
+   *  mounted there, every later opening would remount the dialog over the LAST product and build it,
+   *  in a fresh GL context, hidden. */
+  release: () => void;
+} {
   const [state, setState] = useState<{ product: Product | null; action?: ViewerAction; open: boolean }>({ product: null, open: false });
-  // One way: once the dialog is mounted it stays.
+  // One way while the screen lives: once the dialog is mounted it stays (until `release`).
   const [mounted, setMounted] = useState(false);
 
   const close = useCallback(() => setState((s) => (s.open ? { ...s, open: false } : s)), []);
+  const release = useCallback(() => {
+    setMounted(false);
+    setState((s) => (s.product || s.open || s.action ? { product: null, open: false } : s));
+  }, []);
   const open3d = useCallback((product: Product, action?: ViewerAction) => {
     setMounted(true);
     setState({ product, action, open: true });
@@ -40,5 +52,5 @@ export function useProductViewer(): { open3d: (p: Product, action?: ViewerAction
   );
 
   const viewer = mounted ? <LazyProductViewer3D product={state.product} open={state.open} onClose={close} action={shownAction} /> : null;
-  return { open3d, viewer };
+  return { open3d, viewer, release };
 }

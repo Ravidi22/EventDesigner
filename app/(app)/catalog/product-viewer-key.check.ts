@@ -1,7 +1,7 @@
 // npm run check:product-viewer — the self-check of ./product-viewer-key.ts, kept beside it so it never
 // ships in the browser bundle (EVE-54).
 import type { Product } from "@/lib/catalog/types";
-import { productViewerKey } from "./product-viewer-key";
+import { productViewerKey, shownShade } from "./product-viewer-key";
 
 const assert = (cond: unknown, msg: string) => {
   if (!cond) {
@@ -41,5 +41,12 @@ assert(productViewerKey(row, undefined) !== productViewerKey(row, "v-gold"), "no
 assert(productViewerKey(row, "v-gold") !== productViewerKey({ ...row, id: "p2" }, "v-gold"), "two rows gave one key");
 // …and a change to its drawing is another room too.
 assert(productViewerKey(row, "v-gold") !== productViewerKey({ ...row, dimensions: { diameterMm: 600, heightMm: 1100 } }, "v-gold"), "a new size kept the key");
+
+// The shade shown: the one picked while it is still a live shade of the row, else the row's first.
+const live = [{ id: "v-gold" }, { id: "v-silver" }];
+assert(shownShade("v-silver", live) === "v-silver", "a live picked shade is shown");
+assert(shownShade(undefined, live) === "v-gold", "nothing picked: the first live shade");
+assert(shownShade("v-gone", live) === "v-gold", "a picked shade no longer live (archived, deleted): back to the first");
+assert(shownShade("v-gone", []) === undefined, "no live shades: none");
 
 console.log("check:product-viewer — ok");
