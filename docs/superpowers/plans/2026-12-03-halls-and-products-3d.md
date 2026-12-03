@@ -45,10 +45,10 @@
 - Test: `lib/scene/focus.check.ts` (existing, `npm run check:scene-focus`)
 
 **Interfaces:**
-- Produces: `FocusRef.kind` widened to `"table" | "placement" | "feature" | "zone" | "wall"`. `focusViewpoint` looks a zone up in `input.zones` by `rz.zone.id`, and a wall in `input.structure.walls` by id (its two nodes from `structure.nodes`).
+- Produces: `FocusRef.kind` widened to `"table" | "placement" | "feature" | "zone" | "wall"`. `FocusInput` gains `allZones?: ResolvedZone[]` (every zone on the property; absent = `zones`). `focusViewpoint` looks a zone up in `allZones ?? zones` by `rz.zone.id` (on /halls the event's `zones` is empty — the plan has no event), and a wall in `input.structure.walls` by id (its two nodes from `structure.nodes`).
 
 - [ ] **Step 1: Write the failing tests** in focus.check.ts (reuse its `room`, `zones`, `bounds`):
-  - a zone ref `{ kind: "zone", id: "z" }` → a viewpoint whose `look` x/y is the zone's boundary centroid (5000, 5000) within 1 mm, `id === FOCUS_ID + "z"`, and whose eye is at least the zone's reach (max distance from the centroid to a boundary point, here ≈7071) away on the plan;
+  - a zone ref `{ kind: "zone", id: "z" }` with `zones: []` and `allZones: zones` → a viewpoint whose `look` x/y is the zone's boundary centroid (5000, 5000) within 1 mm, `id === FOCUS_ID + "z"`, and whose eye is at least the zone's reach (max distance from the centroid to a boundary point, here ≈7071) away on the plan;
   - a wall ref on a structure with nodes `n1 (0,0)`, `n2 (10000,0)` and wall `w1 {a:"n1", b:"n2"}` → `look` at (5000, 0, z) with `z === WALL_LOOK_MM`;
   - an unknown zone or wall id → `null`.
 - [ ] **Step 2: Run** `npm run check:scene-focus` — expect FAIL (kind not handled).
@@ -71,6 +71,7 @@
   - `export function ScenePreview(props: ScenePreviewCardProps)` where `ScenePreviewCardProps` = today's `ScenePreviewProps` minus `eventId`, minus `selection: SelectionRef[]`, plus: `selection: readonly FocusRef[]`; `settings: SceneSettings` (mood for the viewer; `tableware` for the build); `emptyText: string`; `following?: string | null` (the header's "עוקב אחרי: …", omitted when null/absent).
   - `export function SceneToggleButton({ open, onToggle, title }: { open: boolean; onToggle: () => void; title: string })` — today's strip button exactly (Box icon + "תלת־ממד", `aria-pressed`, the segment look).
   - `export const SETTLE_MS = 500; export const FOLLOW_MM = 300;` (moved; the studio wrapper re-exports them).
+- The card's `focusViewpoint` call passes `allZones: settled.plan.all` beside `zones: settled.plan.zones` (the studio's framing is unchanged; /halls can find its zones).
 - Produces (`lib/studio/scene-room.ts`): `export function isEmptyRoom(doc: DesignDocumentContent, structure: VenueStructure): boolean` — true only when the document has no tables and no placements AND the structure has no walls and no features. The card uses it instead of today's inline `empty` (which ignored features).
 - Produces (`lib/studio/storage.ts`): `export type SceneCardScreen = "studio" | "halls"`; `scenePreviewKey(screen)` = `storageKey("studio.scene-preview")` for `"studio"` (the stored preference survives) and `storageKey("halls.scene-preview")` for `"halls"`; `loadScenePreview(screen: SceneCardScreen = "studio")`, `saveScenePreview(prefs, screen: SceneCardScreen = "studio")`.
 - Consumes: `FocusRef` from Task 1. `components/` may import `lib/` and `components/scene/lazy`, never `app/`.
@@ -125,7 +126,7 @@
 ### Task 5: the product 3D dialog and its chip
 
 **Files:**
-- Create: `app/(app)/catalog/product-viewer.tsx` (the dialog), `app/(app)/catalog/product-viewer-lazy.tsx` (`next/dynamic`, `ssr: false`), `app/(app)/catalog/view-3d-chip.tsx`, `app/(app)/catalog/use-product-viewer.tsx`
+- Create: `app/(app)/catalog/product-viewer.tsx` (the dialog), `app/(app)/catalog/product-viewer-lazy.tsx` (`next/dynamic`, `ssr: false`), `app/(app)/catalog/view-3d-chip.tsx`, `app/(app)/catalog/use-product-viewer.tsx`, `app/(app)/catalog/product-viewer-key.ts` (pure, no React)
 - Test: `app/(app)/catalog/product-viewer-key.check.ts` + script `check:product-viewer` for the pure key helper below
 
 **Interfaces:**
@@ -133,7 +134,7 @@
 - Produces:
   - `export interface ViewerAction { label: string; onClick: () => void; disabled?: boolean }`
   - `export function ProductViewer3D({ product, open, onClose, action }: { product: Product | null; open: boolean; onClose: () => void; action?: ViewerAction })` — builds `itemScene(clientProduct(product), shade)` through a `SceneSubject` whose key is `productViewerKey(product, shade)`; shade state resets to the row's first live shade when the product's id changes; the viewer gets `hidden={!open}`.
-  - `export function productViewerKey(p: Product, shade: string | undefined): string` = `itemSceneKey(clientProduct(p)) + "|" + p.id + "|" + (shade ?? "")` — the check asserts two rows that differ only by `unitPrice`/`costPrice`/`supplierId` give the same key, and different shades different keys.
+  - (in `product-viewer-key.ts`) `export function productViewerKey(p: Product, shade: string | undefined): string` = `itemSceneKey(clientProduct(p)) + "|" + p.id + "|" + (shade ?? "")` — the check asserts two rows that differ only by `unitPrice`/`costPrice`/`supplierId` give the same key, and different shades different keys.
   - `export function useProductViewer(): { open3d: (p: Product, action?: ViewerAction) => void; viewer: ReactNode }` — owns `{ product, action, open }` and a one-way `mounted` latch; `viewer` is `null` until the first `open3d`, then always the lazy `<ProductViewer3D>` (hidden when closed — ONE GL context per screen).
   - `export function View3DChip({ product, onOpen, className }: { product: Product; onOpen: () => void; className?: string })` — the chip of the Global Constraints; `pointer-events-auto`, `z-10`, `onClick` stops propagation.
 
