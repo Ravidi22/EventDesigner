@@ -10,7 +10,9 @@ import { emptyDocument, type DesignDocumentContent } from "@/lib/design-document
 import { eventPlan, type EventPlan } from "@/lib/events/plan";
 import type { Product } from "@/lib/catalog/types";
 import type { FocusRef } from "@/lib/scene/focus";
-import { FEATURE_KIND_LABEL, type VenueStructure } from "./structure";
+import { outlineBounds } from "@/lib/studio/geometry";
+import type { Point } from "@/lib/studio/hall";
+import { FEATURE_KIND_LABEL, type StructureFeature, type VenueStructure } from "./structure";
 import type { PlanSelection } from "./selection";
 import type { ResolvedZone, Zone } from "./zone";
 
@@ -19,16 +21,53 @@ export const VENUE_EMPTY_DOC: DesignDocumentContent = emptyDocument();
 /** No catalog: nothing on a venue plan resolves a product id. */
 export const NO_PRODUCTS: readonly Product[] = [];
 
+/** Stands in for the id of a venue /halls has not saved yet: eventPlan answers EMPTY_PLAN for an
+ *  event with no venue, and the venue being drawn is the room whether or not it has an id. */
+const UNSAVED_VENUE = "unsaved";
+
 /** The venue's plan as the scene reads it — an event with no zones on it (every zone resolved into
  *  `all`, the default tables out of the room). `access: "granted"`: the screen already read the plan,
- *  so the caller may look at it. */
+ *  so the caller may look at it.
+ *
+ *  Framed on everything drawn: eventPlan frames a zoneless plan by its WALL nodes, so a venue drawn
+ *  only as features (a garden of trees and a fountain, no walls yet) came out as a zero box at the
+ *  origin — the overview, the sun's shadow box and the fog fitted to nothing — and a feature past the
+ *  walls stood outside the frame. The features' boxes widen it. */
 export function venueScenePlan(venueId: string, structure: VenueStructure, zones: Zone[]): EventPlan {
-  return eventPlan({ venueId, zoneIds: [] }, { structure, zones, mmPerUnit: 1, access: "granted" });
+  const plan = eventPlan({ venueId: venueId || UNSAVED_VENUE, zoneIds: [] }, { structure, zones, mmPerUnit: 1, access: "granted" });
+  const framed = plan.bounds.widthMm || plan.bounds.heightMm;
+  const points: Point[] = framed
+    ? [
+        { x: plan.bounds.minX, y: plan.bounds.minY },
+        { x: plan.bounds.maxX, y: plan.bounds.maxY },
+      ]
+    : [];
+  for (const f of plan.structure.features) points.push(...featureCorners(f));
+  const bounds = points.length ? outlineBounds(points) : plan.bounds;
+  return { ...plan, venueId: venueId || undefined, bounds: bounds.widthMm || bounds.heightMm ? bounds : plan.bounds };
+}
+
+/** The four corners of a feature's box as it stands (turned), which hold its footprint whatever its
+ *  shape — featureFootprint scales every outline to exactly width × depth. */
+function featureCorners(f: Pick<StructureFeature, "x" | "y" | "widthMm" | "depthMm" | "rotationDeg">): Point[] {
+  const r = ((f.rotationDeg ?? 0) * Math.PI) / 180;
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  const hw = f.widthMm / 2;
+  const hd = f.depthMm / 2;
+  return [
+    [-hw, -hd],
+    [hw, -hd],
+    [hw, hd],
+    [-hw, hd],
+  ].map(([x, y]) => ({ x: f.x + x * c - y * s, y: f.y + x * s + y * c }));
 }
 
 /** What the card's camera follows for a /halls selection: a feature, a zone and a wall as
- *  themselves; a door or a window as the wall it is in; a corner as nothing. Each once. */
-export function venueFocusRefs(selection: readonly PlanSelection[], structure: Pick<VenueStructure, "entrances">): FocusRef[] {
+ *  themselves; a door or a window as the wall it is in; a corner as nothing; a default TABLE as
+ *  nothing either — the plan takes the venue's tables out of the room (venueScenePlan), so there is
+ *  nothing in the room to look at. Each once. */
+export function venueFocusRefs(selection: readonly PlanSelection[], structure: Pick<VenueStructure, "entrances" | "features">): FocusRef[] {
   const out: FocusRef[] = [];
   const seen = new Set<string>();
   const add = (kind: FocusRef["kind"], id: string) => {
@@ -38,7 +77,9 @@ export function venueFocusRefs(selection: readonly PlanSelection[], structure: P
     out.push({ kind, id });
   };
   for (const s of selection) {
-    if (s.kind === "feature" || s.kind === "zone" || s.kind === "wall") add(s.kind, s.id);
+    if (s.kind === "feature") {
+      if (structure.features.find((f) => f.id === s.id)?.kind !== "table") add("feature", s.id);
+    } else if (s.kind === "zone" || s.kind === "wall") add(s.kind, s.id);
     else if (s.kind === "door") {
       const wallId = structure.entrances.find((e) => e.id === s.id)?.wallId;
       if (wallId) add("wall", wallId);

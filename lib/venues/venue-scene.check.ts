@@ -42,6 +42,25 @@ assert(plan.structure.features.some((f) => f.id === "bar"), "the bar stands in t
 assert(!plan.structure.features.some((f) => f.id === "tbl"), "the default table is not the room (DECIDE 2)");
 assert(plan.all.length === 1 && plan.all[0].zone.id === "z", "every zone is resolved into `all`");
 
+// --- a venue not saved yet (no id): the room is still the room drawn on /halls -------------------
+const unsaved = venueScenePlan("", structure, [zone]);
+assert(unsaved.structure.features.some((f) => f.id === "bar"), "no venue id yet: the bar still stands in the room");
+assert(unsaved.structure.walls.length === 4, "no venue id yet: the walls are still the room");
+assert(unsaved.all.length === 1, "no venue id yet: the zone is still resolved");
+assert(unsaved.bounds.widthMm > 0 && unsaved.bounds.heightMm > 0, "no venue id yet: the plan is framed");
+
+// --- a venue drawn only as features (no walls), far from the origin: framed on them --------------
+const far: StructureFeature = { ...newFeature("bar", { x: 50000, y: 40000 }), id: "far" };
+const loose = venueScenePlan("v", { ...emptyStructure(), features: [far] }, []);
+const lb = loose.bounds;
+assert(lb.widthMm > 0 && lb.heightMm > 0, `features alone are framed (${JSON.stringify(lb)})`);
+assert(lb.minX <= far.x - far.widthMm / 2 && lb.maxX >= far.x + far.widthMm / 2 && lb.minY <= far.y - far.depthMm / 2 && lb.maxY >= far.y + far.depthMm / 2, `the frame holds the feature (${JSON.stringify(lb)})`);
+assert(lb.minX > 40000, `the frame is about the feature, not the origin (${JSON.stringify(lb)})`);
+// Walls and a feature outside them: the frame grows to hold the feature too.
+const outside: StructureFeature = { ...newFeature("bar", { x: 15000, y: 5000 }), id: "out" };
+const grown = venueScenePlan("v", { ...structure, features: [bar, outside] }, []);
+assert(grown.bounds.minX <= 0 && grown.bounds.maxX >= outside.x + outside.widthMm / 2, `a feature past the walls widens the frame (${JSON.stringify(grown.bounds)})`);
+
 // --- the build: the walls, the zone and the bar make a room; an empty plane makes less ----------
 const build = (p: ReturnType<typeof venueScenePlan>) =>
   buildScene({ doc: VENUE_EMPTY_DOC, plan: p, structure: p.structure, settings: DEFAULT_SETTINGS, author: true, railingAboveMm: null });
@@ -62,12 +81,16 @@ assert(
 const dup = venueFocusRefs([sel("wall", "w1"), sel("door", "d1"), sel("feature", "bar")], structure);
 assert(dup.length === 2 && dup[0].id === "w1" && dup[1].kind === "feature" && dup[1].id === "bar", `a wall and its door are one wall: ${JSON.stringify(dup)}`);
 assert(venueFocusRefs([sel("door", "nope")], structure).length === 0, "a door that is gone follows nothing");
+// A default table is not the room (the plan took it out): the camera has nothing to follow there.
+assert(venueFocusRefs([sel("feature", "tbl")], structure).length === 0, "a venue default table follows nothing");
 
 // --- what the card's header says -----------------------------------------------------------------
 const zones = plan.all as readonly ResolvedZone[];
 assert(followingName([], structure, zones) === null, "nothing selected: no label");
 assert(followingName([sel("zone", "z")], structure, zones) === "אולם", "one zone: its name");
-assert(followingName([sel("feature", "bar"), sel("feature", "tbl")], structure, zones) === "2 פריטים", "two features: a count");
+assert(followingName([sel("feature", "bar"), sel("feature", "x2")], { ...structure, features: [...structure.features, { ...bar, id: "x2" }] }, zones) === "2 פריטים", "two features: a count");
+assert(followingName([sel("feature", "bar"), sel("feature", "tbl")], structure, zones) === bar.label, "a feature and a default table: the feature alone, as the camera follows");
+assert(followingName([sel("feature", "tbl")], structure, zones) === null, "a default table alone: nothing followed, no label");
 assert(followingName([sel("feature", "bar")], structure, zones) === bar.label, "one feature: its label");
 assert(followingName([sel("feature", "x")], { ...structure, features: [{ ...bar, id: "x", label: "" }] }, zones) === "בר", "an unnamed feature: its kind's word");
 assert(followingName([sel("wall", "w1")], structure, zones) === "קיר", "a wall");
