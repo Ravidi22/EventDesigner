@@ -19,6 +19,7 @@ import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { railOf } from "@/lib/studio/rail";
+import { wallTrack } from "@/lib/studio/anchor";
 import { clothRuns, runLowestMm } from "@/lib/studio/ceiling-cloth";
 import { roofAt } from "@/lib/venues/roofs";
 import { ceilingUndersideMm } from "./overhead";
@@ -160,14 +161,15 @@ function zoneSubject(zones: readonly ResolvedZone[], id: string): Subject | null
   return { centre, reachMm, zMm: TABLE_TOP_MM };
 }
 
-/** A wall: the middle of its two nodes, half its length of reach, looked at at WALL_LOOK_MM. */
+/** A wall: the middle of it ALONG the wall (a bowed wall's bow, never its chord's middle in the air —
+ *  read through wallTrack, which also reads an id that was split), held whole from there, looked at
+ *  at WALL_LOOK_MM. A straight wall: its two nodes' middle, half its length of reach. */
 function wallSubject(structure: VenueStructure, id: string): Subject | null {
-  const w = structure.walls.find((x) => x.id === id);
-  if (!w) return null;
-  const a = structure.nodes.find((n) => n.id === w.a);
-  const b = structure.nodes.find((n) => n.id === w.b);
-  if (!a || !b) return null;
-  return { centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, reachMm: Math.max(500, Math.hypot(b.x - a.x, b.y - a.y) / 2), zMm: WALL_LOOK_MM };
+  const track = wallTrack(structure, id);
+  if (!track) return null;
+  const centre = track.at(track.tAt(track.lengthMm / 2)).p;
+  const reachMm = Math.max(500, ...track.path(0, 1).map((q) => Math.hypot(q.x - centre.x, q.y - centre.y)));
+  return { centre, reachMm, zMm: WALL_LOOK_MM };
 }
 
 /** The middle of the zone `p` stands in, else the plan's. */
@@ -227,7 +229,9 @@ export function focusViewpoint({ doc, structure, zones, allZones, bounds, select
   const reachMm = Math.max(...subjects.map((s) => Math.hypot(s.centre.x - centre.x, s.centre.y - centre.y) + s.reachMm));
   const zMm = subjects.reduce((t, s) => t + s.zMm, 0) / subjects.length;
   const back = reachMm + PORTRAIT_BACK_MM;
-  const eye = clearEye(centre, back, roomCentre(centre, zones, bounds), sight);
+  // The room a thing stands in: the event's zones, else (on /halls, where there is no event) the
+  // property's own.
+  const eye = clearEye(centre, back, roomCentre(centre, zones.length ? zones : (allZones ?? []), bounds), sight);
   const eyeZ = Math.max(PORTRAIT_EYE_MM, TABLE_TOP_MM + reachMm * RISE);
   return clampViewpoint(
     {
