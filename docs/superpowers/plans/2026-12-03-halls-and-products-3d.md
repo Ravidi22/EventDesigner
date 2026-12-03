@@ -103,6 +103,7 @@
   - prefs through `loadScenePreview("halls")` / `saveScenePreview(p, "halls")`, the same one-way `sceneMounted` latch;
   - `PlanCanvas toolbarExtras={<><div className="mx-0.5 h-5 w-px bg-border" /><SceneToggleButton … title "התלת־ממד של המתחם — עוקב אחרי מה שנבחר" / "סגירת התלת־ממד" /></>}` — for viewers too (read-only may look);
   - a `ref` on the canvas column (the `relative min-h-0 min-w-0 flex-1` div) as `column`;
+  - `SceneToggleButton` imported from `@/components/scene-toggle-button` (no builder in it); the card itself loaded through `next/dynamic(() => import("@/components/scene-preview").then((m) => m.ScenePreview), { ssr: false })` so /halls' first load never reaches `lib/scene/build.ts`;
   - `<ScenePreview>` as a child of the `HALLS_CARD` section (it is `relative`), after the end panel, with `doc={VENUE_EMPTY_DOC}`, `plan` = `useMemo(() => venueScenePlan(venueId, structure, zones), [venueId, structure, zones])` over the LIVE history state, `products={NO_PRODUCTS}`, `selection` = memo of `venueFocusRefs(selection, structure)`, `settings={DEFAULT_SETTINGS}`, `author`, `railingAboveMm={null}`, `emptyText="אין עדיין מה להציג — שרטטו קירות או הוסיפו אלמנט"`, `following` = memo of `followingName(...)`.
 - [ ] **Step 5: Run** `npm run check:venue-scene`, `npm run typecheck`, `npm run lint` — PASS / clean.
 - [ ] **Step 6: Commit** `feat(halls): the venue in 3D, following the selection`.
