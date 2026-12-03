@@ -269,6 +269,7 @@ function MoveSliders({ offsets, onOffsets }: { offsets: MoveOffsets; onOffsets: 
               step={lim.step}
               value={v}
               aria-label={`${s.label} — כמה המצלמה זזה עד הסוף`}
+              aria-valuetext={signed(v, s.shown(v))}
               onChange={(e) => onOffsets({ ...offsets, [s.key]: Number(e.target.value) })}
               onDoubleClick={() => onOffsets({ ...offsets, [s.key]: 0 })}
               className={RANGE_CLASS}
@@ -382,7 +383,10 @@ export function ExportPreview({
     const share = dur > 0 ? Math.min(1, tMs / dur) : 0;
     if (fill.current) fill.current.style.width = `${share * 100}%`;
     if (thumb.current) thumb.current.style.left = `${share * 100}%`;
-    if (track.current) track.current.setAttribute("aria-valuenow", String(Math.round(tMs / 100) / 10));
+    if (track.current) {
+      track.current.setAttribute("aria-valuenow", String(Math.round(tMs / 100) / 10));
+      track.current.setAttribute("aria-valuetext", `${clock(tMs)} מתוך ${clock(dur)}`);
+    }
     if (time.current) time.current.textContent = `${clock(tMs)} / ${clock(dur)}`;
   };
   const stopLoop = () => {
@@ -521,6 +525,7 @@ export function ExportPreview({
             aria-valuemax={Math.round(durationMs / 100) / 10}
             // Written by ref as the shot plays (writeUi); React never sees it change, so never resets it.
             aria-valuenow={0}
+            aria-valuetext={`0:00 מתוך ${clock(durationMs)}`}
             onPointerDown={onTrackDown}
             onKeyDown={onTrackKey}
             className="relative h-1.5 flex-1 cursor-pointer touch-none rounded-pill bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
@@ -555,9 +560,9 @@ function frameAt(f: Frame, t: number, box: { w: number; h: number }): CSSPropert
 }
 
 const GHOSTS = [
-  { t: 0.25, className: "border-white/40" },
-  { t: 0.5, className: "border-white/50" },
-  { t: 0.75, className: "border-white/60" },
+  { t: 0.25, className: "border-canvas/40" },
+  { t: 0.5, className: "border-canvas/50" },
+  { t: 0.75, className: "border-canvas/60" },
 ] as const;
 
 const HANDLE_PILL = "block rounded-pill bg-canvas shadow-floating ring-1 ring-ink/25";
@@ -625,7 +630,7 @@ function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number };
       <div
         onPointerDown={onBody}
         title="גוררים כדי להזיז את סוף התנועה; הידיות משנות את הזום"
-        className="absolute cursor-move touch-none outline-2 -outline-offset-1 outline-white shadow-lifted ring-2 ring-ink/35"
+        className="absolute cursor-move touch-none outline-2 -outline-offset-1 outline-canvas shadow-lifted ring-2 ring-ink/35"
         style={end}
       >
         {handle("y", { left: "50%", top: 0 })}

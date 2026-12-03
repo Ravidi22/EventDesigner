@@ -11,7 +11,7 @@ import { GLOW_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/co
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
-import { COMPOSED_ASPECT, fitFov,
+import { COMPOSED_ASPECT, fitFov, unfitFov,
   CENTRED,
   FOV_MAX_DEG,
   FOV_MIN_DEG,
@@ -267,6 +267,18 @@ assert(proxyGeometry([]).getAttribute("position") === undefined, "far box of not
   assert(fitFov(55, COMPOSED_ASPECT) === 55 && fitFov(55, 2) === 55, "fov: a canvas as wide as the view was composed for, or wider, keeps it");
   const tall = fitFov(55, 390 / 700);
   assert(tall > 80 && tall <= 100, `fov: a phone held upright widens it to keep the room's breadth (${tall.toFixed(1)}°)`);
+  // unfitFov undoes the widening, so the export fits a live pose once, not twice.
+  assert(unfitFov(55, COMPOSED_ASPECT) === 55 && unfitFov(70, 2) === 70, "unfit: a canvas as wide as the composition (or wider) keeps the fov");
+  for (const aspect of [0.8, 1, 1.25]) {
+    const fitted = fitFov(50, aspect);
+    assert(near(unfitFov(fitted, aspect), 50, 1e-6), `unfit: fitFov(50°) on ${aspect} comes back as 50° (${unfitFov(fitted, aspect).toFixed(3)}°)`);
+  }
+  assert(near(fitFov(unfitFov(tall, 390 / 700), 390 / 700), tall, 1e-6), "unfit: fitting the unfitted fov on the same canvas gives the live fov back");
+  // Past fitFov's 100° ceiling the composed fov is not recoverable: the one that reaches 100° comes back.
+  const capped = unfitFov(fitFov(50, 0.5625), 0.5625);
+  assert(capped < 50 && near(fitFov(capped, 0.5625), 100, 1e-6), `unfit: a fov held at the 100° ceiling comes back as the composed fov that reaches it (${capped.toFixed(1)}°)`);
+  assert(unfitFov(40, 1) <= 40 && unfitFov(40, 1) > 0, "unfit: never wider than it was handed");
+  assert(unfitFov(55, 0) === 55, "unfit: no aspect, no change");
 }
 
 // --- materials ---

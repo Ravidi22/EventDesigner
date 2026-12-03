@@ -72,6 +72,18 @@ export function fitFov(verticalDeg: number, aspect: number): number {
   return Math.min(FIT_FOV_MAX_DEG, Math.max(verticalDeg, fitted));
 }
 
+/** The composed field of view a camera on a canvas of `aspect` was fitted FROM — `fitFov`'s widening
+ *  undone, so a pose read off the live camera (its `fov` is already fitted) can be fitted again for
+ *  another canvas (the 3D export) without being widened twice. Never wider than what it was handed:
+ *  on a canvas as wide as the composition (or wider) fitFov changed nothing, and neither does this.
+ *  A fov fitFov held at its 100° ceiling comes back as the composed fov that reaches 100°. */
+export function unfitFov(fittedDeg: number, aspect: number): number {
+  if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return fittedDeg;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const composed = (2 * Math.atan((Math.tan(rad(fittedDeg) / 2) * aspect) / COMPOSED_ASPECT) * 180) / Math.PI;
+  return Math.min(fittedDeg, composed);
+}
+
 /** The head held to its limits: yaw ±35°, pitch ±20°, and a zoom inside its range. */
 export function clampHead(h: Head, baseFov: number): Head {
   return {

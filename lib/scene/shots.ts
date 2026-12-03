@@ -34,7 +34,8 @@ export interface MoveOffsets {
 export type Shot =
   | { kind: "tour" }
   | { kind: "move"; from: ShotStart; offsets: MoveOffsets; durationMs: number; ease: "soft" | "linear" }
-  /** `dir` 1 turns counter-clockwise on the plan (z up), −1 clockwise. */
+  /** `dir` 1 turns +x toward +y — CLOCKWISE seen from above, because the plan's y points down the
+   *  page (frame.ts: a positive plan rotation is clockwise); −1 counter-clockwise. */
   | { kind: "orbit"; from: ShotStart; around: "room" | "look"; arcDeg: 90 | 180 | 360; dir: 1 | -1; durationMs: number };
 
 export interface ShotPose {

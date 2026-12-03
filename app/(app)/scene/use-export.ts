@@ -17,7 +17,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExportRenderer } from "@/components/scene/export";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
-import { exportFileName, exportSize, type ExportSetup } from "@/lib/scene/export-setup";
+import { unfitFov } from "@/components/scene/camera-rules";
+import { MAX_VIDEO_MS, exportFileName, exportSize, type ExportSetup } from "@/lib/scene/export-setup";
 import { shotDurationMs, shotPoseAt, startPose, type ShotContext, type ShotPose } from "@/lib/scene/shots";
 import { sameOriginUrl } from "@/lib/files/keys";
 
@@ -85,10 +86,27 @@ const FAILED = "הייצוא נכשל. אפשר לנסות שוב.";
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-/** The live camera as a shot pose (the live viewer has no roll). */
-export function livePose(pose: { eye: ShotPose["eye"]; look: ShotPose["look"]; fovDeg: number } | null, ctx: ShotContext): ShotPose {
-  return pose ? { eye: pose.eye, look: pose.look, fovDeg: pose.fovDeg, rollDeg: 0 } : startPose({ id: "" }, ctx);
+/** The live camera as a shot pose (the live viewer has no roll). The viewer reports its camera's
+ *  `fov`, which is already `fitFov`-widened for the live canvas (`liveAspect`); the export renderer
+ *  fits for the export's own aspect, so the live widening is undone first — never widened twice. */
+export function livePose(pose: { eye: ShotPose["eye"]; look: ShotPose["look"]; fovDeg: number } | null, ctx: ShotContext, liveAspect?: number): ShotPose {
+  if (!pose) return startPose({ id: "" }, ctx);
+  const fovDeg = liveAspect ? unfitFov(pose.fovDeg, liveAspect) : pose.fovDeg;
+  return { eye: pose.eye, look: pose.look, fovDeg, rollDeg: 0 };
 }
+
+/** The live camera's aspect, read off the handle (a PerspectiveCamera has one; anything else none). */
+export function liveAspectOf(handle: ViewerHandle | null): number | undefined {
+  const aspect = handle ? (handle.camera as { aspect?: unknown }).aspect : undefined;
+  return typeof aspect === "number" && aspect > 0 ? aspect : undefined;
+}
+
+/** The most frames a video may have (spec DECIDE 8: 30 s). */
+export const maxFrames = (fps: number) => Math.floor((MAX_VIDEO_MS * fps) / 1000);
+
+/** Whether this setup's video is past the 30 s cap — only the saved tour can be (a move or orbit's
+ *  duration is one of the dialog's, and clean.ts clamps a stored one). */
+export const tooLong = (setup: ExportSetup, ctx: ShotContext) => setup.tab === "video" && shotDurationMs(setup.shot, ctx) > MAX_VIDEO_MS;
 
 /** The viewpoint "נקודה אחת" photographs: the chosen one, else the first (a setup may carry no id). */
 export function chosenViewpointId(setup: ExportSetup, ctx: ShotContext): string | null {
@@ -161,6 +179,8 @@ export function useExportRun({
           }
           const total = frameCount(setup, ctx);
           if (total < 1) throw new Error("the shot has no length");
+          // The dialog refuses a tour past 30 s; this is the run's own guard against an encode past the cap.
+          if (total > maxFrames(fps)) throw new Error("the shot is longer than the video cap");
           setRun({ kind: "running", done: 0, total });
           const logo = setup.watermark ? await logoOf(m, logoUrl) : null;
           if (signal.aborted) return;

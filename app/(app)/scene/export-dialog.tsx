@@ -45,7 +45,7 @@ import { shotDurationMs, shotPoseAt, type ShotContext, type ShotPose } from "@/l
 import { MOOD_ICON } from "./scene-pending";
 import { Choice, ExportCamera, ExportPreview, RendererCanvas } from "./export-camera";
 import { PRESET_LABEL, SHOT_LABEL, ltr, seconds } from "./export-words";
-import { chosenViewpointId, livePose, picturePoses, useExportRenderer, useExportRun, type ExportRun } from "./use-export";
+import { chosenViewpointId, liveAspectOf, livePose, picturePoses, tooLong, useExportRenderer, useExportRun, type ExportRun } from "./use-export";
 
 export interface ExportDialogProps {
   open: boolean;
@@ -81,6 +81,7 @@ const THUMB_BOX = { w: 120, h: 160 };
 const PNG_BYTES_PER_PX = 1.1;
 const NO_TOUR = "אין סיור שמור — בונים אותו ב״סיור מודרך״";
 const STATUS = "הקובץ נוצר כאן במחשב ונשמר אצלכם — לא נשלח לשום מקום";
+const TOO_LONG = "הסיור ארוך מ־30 שנ׳ — קצרו אותו ב״סיור מודרך״ או בחרו תנועה";
 
 const fit = (aspect: number, box: { w: number; h: number }) =>
   aspect >= box.w / box.h ? { w: box.w, h: Math.round(box.w / aspect) } : { w: Math.round(box.h * aspect), h: box.h };
@@ -140,7 +141,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   const { renderer, failed: rendererFailed } = useExportRenderer(handle, px);
   // The live camera when the dialog opened: the page behind a modal cannot move it, and the
   // preview and the export must photograph the same view.
-  const [live] = useState<ShotPose>(() => livePose(currentPose(), ctx));
+  const [live] = useState<ShotPose>(() => livePose(currentPose(), ctx, liveAspectOf(handle)));
   const current = useCallback(() => live, [live]);
 
   // The studio's logo, asked for once the watermark is wanted (and again by the run if not here yet).
@@ -171,7 +172,8 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   const count = video ? 1 : pictures.length;
   const ext = draft.format === "jpg" ? "JPG" : "PNG";
   const cta = video ? `ייצוא וידאו · ${seconds(durationMs)} · ${sizeText(size)}` : count > 1 ? `ייצוא ${count} תמונות (ZIP)` : `ייצוא תמונה · ${sizeText(size)}`;
-  const blocked = !renderer || (video && durationMs <= 0);
+  const overCap = tooLong(draft, ctx);
+  const blocked = !renderer || (video && durationMs <= 0) || overCap;
   const videoBytes = estimateVideoBytes(durationMs);
   const capped = video && draft.preset === "custom" && Math.max(draft.custom.w, draft.custom.h) > MAX_VIDEO_LONG_PX;
   const factsLine = video
@@ -261,14 +263,16 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
           </div>
         </div>
         <ModalFooter>
-          <Button size="sm" variant="primary" disabled={blocked} onClick={() => void start(draft)} title={video && durationMs <= 0 ? NO_TOUR : undefined}>
+          <Button size="sm" variant="primary" disabled={blocked} onClick={() => void start(draft)} title={overCap ? TOO_LONG : video && durationMs <= 0 ? NO_TOUR : undefined}>
             <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
             <span className="nums">{cta}</span>
           </Button>
           <Button size="sm" variant="ghost" onClick={onClose}>
             ביטול
           </Button>
-          {run.kind === "failed" ? (
+          {overCap ? (
+            <ModalStatus tone="alert">{TOO_LONG}</ModalStatus>
+          ) : run.kind === "failed" ? (
             <ModalStatus tone="alert">{run.message}</ModalStatus>
           ) : rendererFailed ? (
             <ModalStatus tone="alert">לא ניתן להכין את התלת־ממד לייצוא בדפדפן הזה</ModalStatus>
@@ -431,8 +435,8 @@ function Running({
   onCancel: () => void;
 }) {
   const share = run.total > 0 ? run.done / run.total : 0;
-  // The encoder reports the last frame before it flushes and the file is put together.
-  const finishing = video && run.total > 0 && run.done >= run.total;
+  // Every frame or picture is drawn: the encoder flushing and the file put together (or the ZIP made).
+  const finishing = run.total > 0 && run.done >= run.total;
   const title = video ? "מייצאים וידאו" : count > 1 ? "מייצאים תמונות" : "מייצאים תמונה";
   const headFacts = video
     ? `${PRESET_LABEL[draft.preset]} ${sizeText(size)} · ${SHOT_LABEL[draft.shot.kind]} · ${seconds(durationMs)}`
