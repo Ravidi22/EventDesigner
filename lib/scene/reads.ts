@@ -10,7 +10,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { eventScenes, eventZones } from "@/lib/db/schema";
 import { clientCatalog, designerDocument, eventGeometry, studioContact } from "@/lib/client-portal/reads";
-import { cleanSceneSettings } from "./clean";
+import { cleanSceneSettings, forClient } from "./clean";
 import type { ClientScene, ClientSceneEvent } from "./client";
 import { DEFAULT_SETTINGS, type SceneSettings } from "./types";
 
@@ -45,6 +45,6 @@ export async function clientSceneFor(
     zoneIds: zoneRows.map((z) => z.id),
     document: designer.content,
     products: await clientCatalog(organizationId, designer.content),
-    settings,
+    settings: forClient(settings),
   };
 }

@@ -1,6 +1,7 @@
 // npm run check:scene-settings — the self-check of ./clean.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { MAX_VIEWPOINTS } from "./types";
-import { cleanSceneSettings, FOV_RANGE, TRAVEL_RANGE } from "./clean";
+import { cleanSceneSettings, forClient, FOV_RANGE, TRAVEL_RANGE } from "./clean";
+import { DEFAULT_EXPORT } from "./export-setup";
 
 const assert = (ok: boolean, msg: string) => {
   if (!ok) {
@@ -29,4 +30,15 @@ const many = cleanSceneSettings({ viewpoints: Array.from({ length: MAX_VIEWPOINT
 assert("error" in many, `more than ${MAX_VIEWPOINTS} viewpoints is refused with a reason`);
 const bare = cleanSceneSettings({});
 assert(!("error" in bare) && bare.viewpoints.length === 0 && bare.tour === null, "an empty object is the defaults");
+// --- the export setup: kept with the scene, never sent to a client ------------------------------
+const withExport = cleanSceneSettings({ mood: "night", viewpoints: [vp("a")], tour: null, tableware: false, exportSetup: DEFAULT_EXPORT });
+assert(!("error" in withExport) && JSON.stringify(withExport.exportSetup) === JSON.stringify(DEFAULT_EXPORT), "a valid export setup is kept");
+const brokenExport = cleanSceneSettings({ mood: "night", viewpoints: [vp("a")], exportSetup: { ...DEFAULT_EXPORT, fps: 60 } });
+assert(!("error" in brokenExport) && brokenExport.exportSetup === undefined && brokenExport.viewpoints.length === 1 && brokenExport.mood === "night", "a broken export setup is dropped and the rest saved");
+if (!("error" in withExport)) {
+  const shown = forClient(withExport);
+  assert(shown.exportSetup === undefined && !("exportSetup" in shown), "the client's copy has no export setup");
+  assert(shown.mood === "night" && shown.viewpoints.length === 1 && shown.tour === null && shown.tableware === false, "…and keeps mood, viewpoints, tour and tableware");
+  assert(withExport.exportSetup !== undefined, "the designer's own settings are untouched");
+}
 console.log("scene settings clean ok");
