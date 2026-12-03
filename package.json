@@ -17,6 +17,7 @@
     "check:panel-groups": "tsx lib/studio/panel-groups.check.ts",
     "check:plan-list": "tsx lib/studio/plan-list.check.ts",
     "check:scene-card": "tsx lib/studio/scene-card.check.ts",
+    "check:scene-room": "tsx lib/studio/scene-room.check.ts",
     "check:plan-checks": "tsx lib/studio/plan-checks.check.ts",
     "check:element": "tsx lib/element/geometry.check.ts",
     "check:revolve": "tsx lib/element/revolve.check.ts",
