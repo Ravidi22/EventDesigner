@@ -38,7 +38,7 @@
 // the old one. The part the host highlights wears drei's outline (`PieceOutline`); with no highlight
 // nothing extra is mounted. A viewer that picks keeps the outline's programs compiled from the start
 // (`OutlineWarmup`), so the first click draws its outline without compiling anything.
-import { type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { type MutableRefObject, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, type Material, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Html, Outlines } from "@react-three/drei";
@@ -474,11 +474,16 @@ export function SceneNodes({
   lodScale = 1,
   highlight = null,
   outlineColour,
+  lodRef,
 }: {
   scene: Scene;
   mood: Mood;
   author: boolean;
   lodScale?: number;
+  /** Filled with the level-of-detail evaluation (a camera and a scale → near/far visibility) while
+   *  mounted — the viewer's handle lets another camera (the export's) set detail. Absent = nothing
+   *  is exposed. */
+  lodRef?: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
   /** The part to outline, on the body that owns it — every mesh of it (a part may be built in
    *  several materials); null = none. */
   highlight?: PieceHit | null;
@@ -522,6 +527,15 @@ export function SceneNodes({
   useCameraSettle((camera) => {
     if (registry.evaluate(camera, lodScale)) invalidate();
   });
+  useEffect(() => {
+    if (!lodRef) return;
+    lodRef.current = (camera, scale) => {
+      registry.evaluate(camera, scale);
+    };
+    return () => {
+      lodRef.current = null;
+    };
+  }, [lodRef, registry]);
 
   return (
     <>

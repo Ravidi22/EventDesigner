@@ -18,7 +18,7 @@
 // phone's is 0) re-aimed at the camera's every settle (scene-settle.ts), lamps and chandelier
 // bulbs before candles, intensity by strength, reach by radius, no shadows. The pool is JSX once;
 // the re-pick writes the lights' fields and invalidates — never a render per frame.
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { BackSide, type Camera, Color, type DirectionalLight, PMREMGenerator, type PointLight, ShaderMaterial, Vector3 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { useThree } from "@react-three/fiber";
@@ -404,7 +404,19 @@ interface Placed {
 
 /** `count` point lights for the nearest emitters (lamps and bulbs before candles), re-picked at
  *  every camera settle; none by day, and none at all when `count` is 0 (a phone). */
-export function EmitterLights({ emitters, mood, count }: { emitters: EmitterNode[]; mood: Mood; count: number }) {
+export function EmitterLights({
+  emitters,
+  mood,
+  count,
+  relightRef,
+}: {
+  emitters: EmitterNode[];
+  mood: Mood;
+  count: number;
+  /** Filled with `assign` while mounted — the viewer's handle lets another camera (the export's)
+   *  aim the pool. Absent = nothing is exposed. */
+  relightRef?: MutableRefObject<((camera: Camera) => void) | null>;
+}) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   const lights = useRef<(PointLight | null)[]>([]);
@@ -459,6 +471,13 @@ export function EmitterLights({ emitters, mood, count }: { emitters: EmitterNode
   assignRef.current = assign;
 
   useCameraSettle((camera) => assignRef.current(camera));
+  useEffect(() => {
+    if (!relightRef) return;
+    relightRef.current = (camera) => assignRef.current(camera);
+    return () => {
+      relightRef.current = null;
+    };
+  }, [relightRef]);
   // A new emitter list, mood or pool: re-aim against the camera where it stands.
   useLayoutEffect(() => {
     assignRef.current(get().camera);
