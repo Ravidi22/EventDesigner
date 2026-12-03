@@ -1,3 +1,4 @@
-// What the export dialog `import()`s. The video API joins these in a later task.
+// What the export dialog `import()`s.
 export { createExportRenderer, type ExportRenderer } from "./renderer";
 export { canvasBlob, composite, loadLogo, zipFiles } from "./stills";
+export { AVC_CODEC, canEncodeVideo, encodeVideo } from "./video";
