@@ -323,6 +323,9 @@ export async function seed(): Promise<Fixture> {
   step("grant");
   const grantId = id();
   await database.insert(schema.venueGrants).values({ id: grantId, venueId, grantorOrgId: orgA, granteeOrgId: orgS, granteeEmail: mail("supplier-s"), granteeName: "ספק א", kind: "guest", role: "viewer", state: "active" } as never);
+  // A's designer holds a MEMBER grant on A's venue, so the team list's venue count (fetchTeamLoad) has
+  // something of A's to count — and B's answer something to leak.
+  await database.insert(schema.venueGrants).values({ id: id(), venueId, grantorOrgId: orgA, granteeOrgId: orgA, granteeUserId: memberA, granteeEmail: mail("member-a"), granteeName: "חברת צוות א", kind: "member", role: "editor", state: "active" } as never);
 
   step("client + proposal");
   // A's client — an EDITOR, so her proposals are real — on four of A's events: the main one with a
