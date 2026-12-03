@@ -97,10 +97,14 @@ const q1 = shotPoseAt(quarter, ctx, 6000).eye;
 const q2 = shotPoseAt({ ...quarter, dir: -1 }, ctx, 6000).eye;
 assert(nearN(q1.y, -q2.y) && nearN(Math.abs(q1.y), 1000) && nearN(q1.x, 1000), `a quarter turn either way lands on opposite sides, got ${show(q1)} / ${show(q2)}`);
 const orbitRoom: Shot = { kind: "orbit", from: { id: "a" }, around: "room", arcDeg: 180, dir: 1, durationMs: 6000 };
-const r1 = shotPoseAt(orbitRoom, ctx, 6000);
-// The room's middle is (0,0) at the start look's height 1600: the eye comes from (0,0) itself, so a
-// 180° turn leaves it on the spot; the look swings through the centre to the other side.
-assert(near(r1.look, vec3(-1000, 0, 1600)), "around the room turns the look about the bounds' middle, got " + show(r1.look));
+const centre = vec3(0, 0, 1600);
+for (const [id, t] of [["a", 0], ["a", 3000], ["a", 6000], ["b", 0], ["b", 3000], ["b", 6000]] as const) {
+  const r = shotPoseAt({ ...orbitRoom, from: { id } }, ctx, t);
+  const s0 = startPose({ id }, ctx);
+  assert(near(r.look, centre, 0.001), `around the room the look is the room's middle at the start look's height (${id} @ ${t}), got ` + show(r.look));
+  assert(nearN(r.eye.z, s0.eye.z, 0.001), `…the eye keeps its height (${id} @ ${t})`);
+  assert(nearN(Math.hypot(r.eye.x, r.eye.y), Math.hypot(s0.eye.x, s0.eye.y), 0.01), `…and its horizontal distance from the middle (${id} @ ${t})`);
+}
 const sB = startPose({ id: "b" }, ctx);
 const rB = shotPoseAt({ ...orbitRoom, from: { id: "b" } }, ctx, 6000);
 assert(near(rB.eye, vec3(0, -4000, 1600)) && nearN(rB.eye.z, sB.eye.z), "around the room: a viewpoint 4 m off the middle ends on the opposite side, same height, got " + show(rB.eye));

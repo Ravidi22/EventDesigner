@@ -181,7 +181,7 @@ export function shotPoseAt(shot: Shot, ctx: ShotContext, tMs: number): ShotPose 
       rollDeg: lerp(start.rollDeg, end.rollDeg, u),
     };
   }
-  // Orbit: the whole camera swung about a vertical axis, its height and its look-relative framing kept.
+  // Orbit: the eye swung about a vertical axis through the pivot, its height kept.
   const pivot =
     shot.around === "look"
       ? { x: start.look.x, y: start.look.y }
@@ -194,7 +194,10 @@ export function shotPoseAt(shot: Shot, ctx: ShotContext, tMs: number): ShotPose 
     const y = p.y - pivot.y;
     return vec3(pivot.x + x * c - y * s, pivot.y + x * s + y * c, p.z);
   };
-  return { ...start, eye: turn(start.eye), look: turn(start.look) };
+  // Round the room the camera looks AT the room's middle (at the start look's height) throughout;
+  // round the look point it keeps that point and turns its eye about it.
+  const look = shot.around === "room" ? vec3(pivot.x, pivot.y, start.look.z) : start.look;
+  return { ...start, eye: turn(start.eye), look };
 }
 
 /** Whether the camera's path passes through a wall: 24 eye samples along a move or orbit, any
