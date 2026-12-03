@@ -10,8 +10,8 @@ import type { ViewerHandle } from "../viewer-handle";
 
 export interface ExportRenderer {
   readonly canvas: HTMLCanvasElement;
-  width: number;
-  height: number;
+  readonly width: number;
+  readonly height: number;
   resize(w: number, h: number): void;
   render(pose: ShotPose): void;
   dispose(): void;
@@ -25,7 +25,13 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   let renderer: WebGLRenderer | null = null;
   let envTarget: WebGLRenderTarget | null = null;
   try {
-    const r = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    const r = new WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: "high-performance",
+      // So reading the canvas (toBlob, a VideoFrame, composite) never depends on being in render()'s task.
+      preserveDrawingBuffer: true,
+    });
     renderer = r;
     const live = handle.gl;
     r.toneMapping = live.toneMapping;
@@ -46,23 +52,25 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
 
     const camera = new PerspectiveCamera(55, w / h, 0.05, 800);
     const scene = handle.scene;
-    // The compile too runs with its own environment: the environment is part of every lit program.
-    const liveEnv = scene.environment;
-    scene.environment = env;
-    try {
-      await r.compileAsync(scene, camera);
-    } finally {
-      scene.environment = liveEnv;
-    }
+    // Compiled with the live scene as it stands — never swap the environment across this await (the
+    // viewer may draw meanwhile). Both environments are RoomEnvironment PMREMs of one size, so the
+    // programs match; the swap is only around the synchronous render() below.
+    await r.compileAsync(scene, camera);
 
     let disposed = false;
+    let width = w;
+    let height = h;
     const out: ExportRenderer = {
       canvas,
-      width: w,
-      height: h,
+      get width() {
+        return width;
+      },
+      get height() {
+        return height;
+      },
       resize(nw, nh) {
-        out.width = nw;
-        out.height = nh;
+        width = nw;
+        height = nh;
         r.setSize(nw, nh, false);
         camera.aspect = nw / nh;
         camera.updateProjectionMatrix();
@@ -77,17 +85,18 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         if (Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]) < MIN_LOOK_M) {
           // A room orbit from a viewpoint standing at the room's middle looks at its own eye, and
           // lookAt on a zero-length direction leaves the camera's rotation undefined: nudge the look
-          // 1 m along the camera's previous forward (plan +x when it has none).
+          // 1 m along the camera's previous forward (getWorldDirection is always a unit vector for a
+          // PerspectiveCamera; the +x fallback is only a guard against a degenerate matrix).
           const fwd = camera.getWorldDirection(camera.position.clone());
-          if (fwd.lengthSq() < 0.5) fwd.set(1, 0, 0);
+          if (!(fwd.lengthSq() > 0.5)) fwd.set(1, 0, 0);
           look = [eye[0] + fwd.x, eye[1] + fwd.y, eye[2] + fwd.z];
         }
         camera.position.set(eye[0], eye[1], eye[2]);
         camera.up.set(0, 1, 0);
         camera.lookAt(look[0], look[1], look[2]);
         camera.rotateZ((pose.rollDeg * Math.PI) / 180);
-        camera.fov = fitFov(pose.fovDeg, out.width / out.height);
-        camera.aspect = out.width / out.height;
+        camera.fov = fitFov(pose.fovDeg, width / height);
+        camera.aspect = width / height;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld(true);
 
