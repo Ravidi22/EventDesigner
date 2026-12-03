@@ -204,6 +204,8 @@
     "check:event-links": "tsx lib/event-links/types.check.ts && tsx lib/event-links/hall-pass.check.ts && tsx lib/event-links/boundary.check.ts",
     "check:files": "tsx lib/files/keys.check.ts",
     "check:sigv4": "tsx lib/files/sigv4.check.ts",
+    "check:files-rebase": "tsx lib/files/rebase.check.ts",
+    "files:rebase": "tsx scripts/files-rebase.ts",
     "check:calendar": "tsx lib/calendar/hebrew.check.ts",
     "check:appointments": "tsx lib/appointments/types.check.ts",
     "check:marketplace": "tsx lib/marketplace/boundary.check.ts",
