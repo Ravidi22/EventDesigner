@@ -5,7 +5,8 @@ import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { DEFAULT_SETTINGS } from "@/lib/scene/types";
 import type { FocusRef } from "@/lib/scene/focus";
 import { DEFAULT_SCENE_PREVIEW, loadScenePreview, saveScenePreview, type ScenePreviewPrefs } from "@/lib/studio/storage";
-import { followingName, NO_PRODUCTS, VENUE_EMPTY_DOC, venueFocusRefs, venueScenePlan } from "@/lib/venues/venue-scene";
+import { followingName, NO_PRODUCTS, sameRefs, VENUE_EMPTY_DOC, venueFocusRefs, venueScenePlan } from "@/lib/venues/venue-scene";
+import { EMPTY_PLAN } from "@/lib/events/plan";
 import {
   ArrowDown,
   AlignCenterVertical,
@@ -593,14 +594,22 @@ export function HallsScreen() {
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
   // What the 3D card is handed (lib/venues/venue-scene.ts), each memoised over the LIVE plan — unsaved
   // edits included — because the card settles and rebuilds on a change of identity.
-  const scenePlan = useMemo(() => venueScenePlan(venueId, structure, zones), [venueId, structure, zones]);
+  // The plan is read (faces + zones again) ONLY while the card is up: `dragStructure` amends the
+  // structure every drag frame, and nobody who never opened the card should pay for it twice. Hidden,
+  // the card is handed EMPTY_PLAN — it builds nothing while hidden (its commit waits for `open`) and
+  // keeps the room it last built on screen; shown again, it settles on the real plan once.
+  const sceneLive = sceneMounted && scenePane.open;
+  const scenePlan = useMemo(() => (sceneLive ? venueScenePlan(venueId, structure, zones) : EMPTY_PLAN), [sceneLive, venueId, structure, zones]);
   // The refs by VALUE: a door dragged along its wall gives a new `entrances` every frame, and a new
-  // array would hand the card a new selection (and its viewer a new viewpoint list) per frame.
-  const sceneRefKey = venueFocusRefs(selection, structure).map((r) => `${r.kind}:${r.id}`).join("|");
-  const sceneRefs = useMemo<FocusRef[]>(
-    () => (sceneRefKey ? sceneRefKey.split("|").map((k) => ({ kind: k.slice(0, k.indexOf(":")) as FocusRef["kind"], id: k.slice(k.indexOf(":") + 1) })) : []),
-    [sceneRefKey],
-  );
+  // array would hand the card a new selection (and its viewer a new viewpoint list) per frame. The
+  // array last handed over is kept while the next one names the same things.
+  const lastSceneRefs = useRef<FocusRef[]>([]);
+  const sceneRefs = useMemo(() => {
+    const next = venueFocusRefs(selection, structure);
+    if (sameRefs(lastSceneRefs.current, next)) return lastSceneRefs.current;
+    lastSceneRefs.current = next;
+    return next;
+  }, [selection, structure]);
   const sceneFollowing = useMemo(() => followingName(selection, structure, resolved), [selection, structure, resolved]);
   // What the zone being named will cover, drawn under its naming bar: the room clicked, the trace
   // just closed, or the area round the features picked — whose margin is chosen by looking at it.

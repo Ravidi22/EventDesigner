@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "@/lib/scene/types";
 import { emptyStructure, newFeature, type StructureFeature, type VenueStructure } from "./structure";
 import type { PlanSelection } from "./selection";
 import type { ResolvedZone, Zone } from "./zone";
-import { followingName, NO_PRODUCTS, VENUE_EMPTY_DOC, venueFocusRefs, venueScenePlan } from "./venue-scene";
+import { followingName, NO_PRODUCTS, sameRefs, VENUE_EMPTY_DOC, venueFocusRefs, venueScenePlan } from "./venue-scene";
 
 const assert = (cond: unknown, msg: string) => {
   if (!cond) {
@@ -72,5 +72,14 @@ assert(followingName([sel("feature", "bar")], structure, zones) === bar.label, "
 assert(followingName([sel("feature", "x")], { ...structure, features: [{ ...bar, id: "x", label: "" }] }, zones) === "בר", "an unnamed feature: its kind's word");
 assert(followingName([sel("wall", "w1")], structure, zones) === "קיר", "a wall");
 assert(followingName([sel("door", "d1")], structure, zones) === "פתח", "a door");
+assert(followingName([sel("wall", "w1"), sel("door", "d1")], structure, zones) === "קיר", "a wall and its own door: one wall, as the camera follows");
+assert(followingName([sel("door", "nope")], structure, zones) === null, "a door that is gone: nothing followed, no label");
+assert(followingName([sel("node", "n1")], structure, zones) === null, "a corner alone: no label");
+assert(followingName([sel("zone", "z"), sel("node", "n1"), sel("feature", "bar")], structure, zones) === "2 פריטים", "a count of what is followed, corners not counted");
+
+// --- the screen keeps one array while the refs stay the same ------------------------------------
+assert(sameRefs(venueFocusRefs([sel("door", "d1")], structure), [{ kind: "wall", id: "w1" }]), "same refs by value");
+assert(!sameRefs([{ kind: "wall", id: "w1" }], [{ kind: "zone", id: "w1" }]), "a different kind is different");
+assert(!sameRefs([{ kind: "wall", id: "w1" }], []), "a different length is different");
 
 console.log("check:venue-scene OK");

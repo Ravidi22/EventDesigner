@@ -47,19 +47,26 @@ export function venueFocusRefs(selection: readonly PlanSelection[], structure: P
   return out;
 }
 
-/** The card header's "עוקב אחרי: …". Null with nothing (a corner alone included — the camera follows
- *  no corner); one thing by its name — a feature's label, else its kind's word as the /halls bar
- *  words it (FEATURE_KIND_LABEL), a zone's name, "קיר", "פתח"; several as a count. */
+/** Two ref lists that name the same things in the same order — what lets the screen hand the card the
+ *  SAME array while a drag rebuilds the structure every frame. */
+export function sameRefs(a: readonly FocusRef[], b: readonly FocusRef[]): boolean {
+  return a.length === b.length && a.every((r, i) => r.kind === b[i].kind && r.id === b[i].id);
+}
+
+/** The card header's "עוקב אחרי: …" — read off what the camera FOLLOWS (venueFocusRefs), so the
+ *  words and the camera never disagree: null when it follows nothing (a corner, a door that is gone);
+ *  one thing by its name — a feature's label, else its kind's word as the /halls bar words it
+ *  (FEATURE_KIND_LABEL), a zone's name, a wall "קיר" (a door followed as its wall, with the wall
+ *  itself not selected, "פתח"); several as a count of what is followed. */
 export function followingName(selection: readonly PlanSelection[], structure: VenueStructure, zones: readonly ResolvedZone[]): string | null {
-  const things = selection.filter((s) => s.kind !== "node");
-  if (!things.length) return null;
-  if (things.length > 1) return `${things.length} פריטים`;
-  const one = things[0];
+  const refs = venueFocusRefs(selection, structure);
+  if (!refs.length) return null;
+  if (refs.length > 1) return `${refs.length} פריטים`;
+  const one = refs[0];
   if (one.kind === "feature") {
     const f = structure.features.find((x) => x.id === one.id);
     return f ? f.label || FEATURE_KIND_LABEL[f.kind] : null;
   }
   if (one.kind === "zone") return zones.find((z) => z.zone.id === one.id)?.zone.name || null;
-  if (one.kind === "wall") return "קיר";
-  return "פתח";
+  return selection.some((s) => s.kind === "wall" && s.id === one.id) ? "קיר" : "פתח";
 }
