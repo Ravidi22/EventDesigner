@@ -27,7 +27,6 @@ import { NumberField } from "@/components/number-field";
 import { fieldLabelClassName } from "@/components/control";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import type { CameraPose } from "@/components/scene/camera-rules";
-import type { ExportRenderer } from "@/components/scene/export";
 import { fetchSettings } from "@/lib/settings/actions";
 import { MOODS, MOOD_LABEL, type Mood } from "@/lib/scene/types";
 import {
@@ -42,10 +41,11 @@ import {
   type ExportSetup,
 } from "@/lib/scene/export-setup";
 import { shotDurationMs, shotPoseAt, type ShotContext, type ShotPose } from "@/lib/scene/shots";
+import { chosenViewpointId, livePose, picturePoses, tooLong, withLiveStart } from "@/lib/scene/export-run";
 import { MOOD_ICON } from "./scene-pending";
-import { Choice, ExportCamera, ExportPreview, RendererCanvas } from "./export-camera";
-import { PRESET_LABEL, SHOT_LABEL, ltr, seconds } from "./export-words";
-import { chosenViewpointId, liveAspectOf, livePose, picturePoses, tooLong, useExportRenderer, useExportRun, type ExportRun } from "./use-export";
+import { Choice, ExportCamera, ExportPreview, MountedCanvas } from "./export-camera";
+import { PRESET_LABEL, SHOT_LABEL, ltr, seconds, secondsFact } from "./export-words";
+import { liveAspectOf, useExportRenderer, useExportRun, type ExportRun } from "./use-export";
 
 export interface ExportDialogProps {
   open: boolean;
@@ -85,7 +85,8 @@ const TOO_LONG = "הסיור ארוך מ־30 שנ׳ — קצרו אותו ב״ס
 
 const fit = (aspect: number, box: { w: number; h: number }) =>
   aspect >= box.w / box.h ? { w: box.w, h: Math.round(box.w / aspect) } : { w: Math.round(box.h * aspect), h: box.h };
-const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+/** "2.5 MB" as one left-to-right run inside a Hebrew line. */
+const mb = (bytes: number) => ltr(`${(bytes / 1e6).toFixed(1)} MB`);
 const sizeText = (s: { w: number; h: number }) => ltr(`${s.w}×${s.h}`);
 
 export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onSetup, mood, onMood, currentPose, facts }: ExportDialogProps) {
@@ -93,6 +94,9 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   // tour or walls — but the screen rebuilds the context whenever the scene settings change, which
   // this dialog's own setup pushes do, and a new context would rewind a preview mid-play.
   const [ctx] = useState(ctxAtOpen);
+  // The live camera when the dialog opened: the page behind a modal cannot move it (the viewer is
+  // held while the dialog is open), and the preview and the export must photograph the same view.
+  const [live] = useState<ShotPose>(() => livePose(currentPose(), ctx, liveAspectOf(handle)));
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const tabsId = useId();
@@ -104,7 +108,8 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   }, [open]);
 
   // --- the draft, pushed to the scene settings -----------------------------------------------
-  const [draft, setDraft] = useState(setup);
+  // A move or orbit saved as starting from "המצלמה הנוכחית" starts from the camera as it stands now.
+  const [draft, setDraft] = useState(() => withLiveStart(setup, live));
   const push = useRef(onSetup);
   const pending = useRef<ExportSetup | null>(null);
   useLayoutEffect(() => {
@@ -139,9 +144,6 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
 
   // --- the renderer and the run ----------------------------------------------------------------
   const { renderer, failed: rendererFailed } = useExportRenderer(handle, px);
-  // The live camera when the dialog opened: the page behind a modal cannot move it, and the
-  // preview and the export must photograph the same view.
-  const [live] = useState<ShotPose>(() => livePose(currentPose(), ctx, liveAspectOf(handle)));
   const current = useCallback(() => live, [live]);
 
   // The studio's logo, asked for once the watermark is wanted (and again by the run if not here yet).
@@ -158,7 +160,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   }, [draft.watermark, logo]);
   const logoUrl = useCallback(async () => (logo ? logo.url : ((await fetchSettings()).logoUrl ?? null)), [logo]);
 
-  const { run, start, cancel, reset } = useExportRun({ renderer, ctx, currentPose: current, logoUrl });
+  const { run, start, cancel, reset, busy } = useExportRun({ renderer, ctx, currentPose: current, logoUrl, thumbBox: THUMB_BOX });
 
   // --- what the preview shows --------------------------------------------------------------------
   const durationMs = video ? shotDurationMs(draft.shot, ctx) : 0;
@@ -171,14 +173,16 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   // --- the primary and its words ---------------------------------------------------------------
   const count = video ? 1 : pictures.length;
   const ext = draft.format === "jpg" ? "JPG" : "PNG";
-  const cta = video ? `ייצוא וידאו · ${seconds(durationMs)} · ${sizeText(size)}` : count > 1 ? `ייצוא ${count} תמונות (ZIP)` : `ייצוא תמונה · ${sizeText(size)}`;
+  const cta = video ? `ייצוא וידאו · ${seconds(durationMs)} · ${sizeText(size)}` : count > 1 ? `ייצוא ${count} תמונות (${ltr("ZIP")})` : `ייצוא תמונה · ${sizeText(size)}`;
   const overCap = tooLong(draft, ctx);
   const blocked = !renderer || (video && durationMs <= 0) || overCap;
   const videoBytes = estimateVideoBytes(durationMs);
   const capped = video && draft.preset === "custom" && Math.max(draft.custom.w, draft.custom.h) > MAX_VIDEO_LONG_PX;
+  // Every Latin or numeric fact is its own left-to-right isolate (`ltr`) — between "·"s in a Hebrew
+  // line the bidi algorithm would otherwise join "MB · 5" into one run and shuffle the line.
   const factsLine = video
-    ? `${sizeText(size)} · ${seconds(durationMs)} · ${draft.fps} תמונות לשנייה · כ־${mb(videoBytes)} · ${videoBytes > WHATSAPP_MAX_BYTES ? "גדול מדי לוואטסאפ" : "MP4 שנפתח בוואטסאפ ובאינסטגרם"}${capped ? ` · וידאו עד ${MAX_VIDEO_LONG_PX} בצד הארוך` : ""}`
-    : `${sizeText(size)} · ${ext}${draft.format === "png" ? ` · כ־${mb(size.w * size.h * PNG_BYTES_PER_PX)} לתמונה` : ""}${count > 1 ? ` · ${count} תמונות בקובץ ZIP` : ""}`;
+    ? `${sizeText(size)} · ${secondsFact(durationMs)} · ${ltr(String(draft.fps))} תמונות לשנייה · כ־${mb(videoBytes)} · ${videoBytes > WHATSAPP_MAX_BYTES ? "גדול מדי לוואטסאפ" : `${ltr("MP4")} שנפתח בוואטסאפ ובאינסטגרם`}${capped ? ` · וידאו עד ${ltr(String(MAX_VIDEO_LONG_PX))} בצד הארוך` : ""}`
+    : `${sizeText(size)} · ${ltr(ext)}${draft.format === "png" ? ` · כ־${mb(size.w * size.h * PNG_BYTES_PER_PX)} לתמונה` : ""}${count > 1 ? ` · ${ltr(String(count))} תמונות בקובץ ${ltr("ZIP")}` : ""}`;
 
   const header: HeaderFn = (title, headFacts, tile, tileClassName) => (
     <ModalHeader
@@ -192,10 +196,10 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   );
 
   let body: ReactNode;
-  if (run.kind === "running" && renderer) {
-    body = <Running run={run} renderer={renderer} video={video} draft={draft} size={size} durationMs={durationMs} count={count} header={header} onCancel={cancel} />;
-  } else if (run.kind === "done" && renderer) {
-    body = <Done run={run} renderer={renderer} video={video} header={header} onAgain={reset} />;
+  if (run.kind === "running") {
+    body = <Running run={run} video={video} draft={draft} size={size} durationMs={durationMs} count={count} header={header} onCancel={cancel} />;
+  } else if (run.kind === "done") {
+    body = <Done run={run} video={video} header={header} onAgain={reset} />;
   } else if (run.kind === "refused") {
     body = (
       <>
@@ -232,7 +236,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
           <div className="flex w-full shrink-0 flex-col gap-4 lg:w-[420px]">
             <UnderlineTabs label="מה מייצאים" idBase={tabsId} value={draft.tab} options={TABS} onChange={(tab) => patch({ tab })} />
             <div {...tabPanelProps(tabsId, draft.tab)} className="flex flex-col gap-4">
-              {video ? <ExportCamera setup={draft} onSetup={setDraft} ctx={ctx} /> : <PictureFields setup={draft} ctx={ctx} onPatch={patch} />}
+              {video ? <ExportCamera setup={draft} onSetup={setDraft} ctx={ctx} current={live} /> : <PictureFields setup={draft} ctx={ctx} onPatch={patch} />}
               <SizeTiles setup={draft} onPatch={patch} />
               <div className="grid grid-cols-2 items-end gap-3">
                 <Segmented label="תאורה" value={mood} options={MOOD_OPTIONS} onChange={onMood} />
@@ -258,6 +262,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
               durationMs={durationMs}
               move={move}
               redraw={mood}
+              busy={busy}
             />
             <p className="nums text-xs leading-4 text-muted">{factsLine}</p>
           </div>
@@ -402,12 +407,13 @@ function SizeTiles({ setup, onPatch }: { setup: ExportSetup; onPatch: (p: Partia
 
 type HeaderFn = (title: string, facts: string | undefined, tile?: ReactNode, tileClassName?: string) => ReactNode;
 
-/** The renderer's canvas at thumbnail size, in the export's aspect. */
-function Thumb({ renderer, children }: { renderer: ExportRenderer; children?: ReactNode }) {
-  const t = fit(renderer.width / renderer.height, THUMB_BOX);
+/** The run's small 2D picture at thumbnail size, in the export's aspect — never the renderer's own
+ *  1080×1920 canvas, which stays out of the page while a run draws on it. */
+function Thumb({ canvas, children }: { canvas: HTMLCanvasElement; children?: ReactNode }) {
+  const t = fit(canvas.width / canvas.height, THUMB_BOX);
   return (
     <div className="relative shrink-0 overflow-hidden rounded-sm bg-inset-border shadow-floating" style={{ width: t.w, height: t.h }}>
-      <RendererCanvas renderer={renderer} className="absolute inset-0" />
+      <MountedCanvas canvas={canvas} className="absolute inset-0" />
       {children}
     </div>
   );
@@ -415,7 +421,6 @@ function Thumb({ renderer, children }: { renderer: ExportRenderer; children?: Re
 
 function Running({
   run,
-  renderer,
   video,
   draft,
   size,
@@ -425,7 +430,6 @@ function Running({
   onCancel,
 }: {
   run: Extract<ExportRun, { kind: "running" }>;
-  renderer: ExportRenderer;
   video: boolean;
   draft: ExportSetup;
   size: { w: number; h: number };
@@ -439,17 +443,17 @@ function Running({
   const finishing = run.total > 0 && run.done >= run.total;
   const title = video ? "מייצאים וידאו" : count > 1 ? "מייצאים תמונות" : "מייצאים תמונה";
   const headFacts = video
-    ? `${PRESET_LABEL[draft.preset]} ${sizeText(size)} · ${SHOT_LABEL[draft.shot.kind]} · ${seconds(durationMs)}`
-    : `${PRESET_LABEL[draft.preset]} ${sizeText(size)}${count > 1 ? ` · ${count} תמונות` : ""}`;
+    ? `${PRESET_LABEL[draft.preset]} ${sizeText(size)} · ${SHOT_LABEL[draft.shot.kind]} · ${secondsFact(durationMs)}`
+    : `${PRESET_LABEL[draft.preset]} ${sizeText(size)}${count > 1 ? ` · ${ltr(String(count))} תמונות` : ""}`;
   return (
     <>
       {header(title, headFacts)}
       <div className="flex items-center gap-4 px-5 pb-5 pt-4">
-        <Thumb renderer={renderer} />
+        <Thumb canvas={run.thumb} />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="flex justify-between gap-3 text-[13px]">
             <span className="font-semibold text-ink">{finishing ? "מסיימים את הקובץ…" : "מרנדרים את התמונות"}</span>
-            <span className="nums text-muted" role="status">{`${run.done} מתוך ${run.total}`}</span>
+            <span className="nums text-muted" role="status">{`${ltr(String(run.done))} מתוך ${ltr(String(run.total))}`}</span>
           </div>
           <div
             dir="ltr"
@@ -475,9 +479,10 @@ function Running({
   );
 }
 
-function Done({ run, renderer, video, header, onAgain }: { run: Extract<ExportRun, { kind: "done" }>; renderer: ExportRenderer; video: boolean; header: HeaderFn; onAgain: () => void }) {
+function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind: "done" }>; video: boolean; header: HeaderFn; onAgain: () => void }) {
   const title = video ? "הסרטון מוכן" : run.count > 1 ? "התמונות מוכנות" : "התמונה מוכנה";
-  const headFacts = [run.name, mb(run.blob.size), video ? seconds(run.durationMs) : run.count > 1 ? `${run.count} תמונות` : null].filter(Boolean).join(" · ");
+  // The file's name, its size and the seconds each their own isolate (see the facts line).
+  const headFacts = [ltr(run.name), mb(run.blob.size), video ? secondsFact(run.durationMs) : run.count > 1 ? `${ltr(String(run.count))} תמונות` : null].filter(Boolean).join(" · ");
   const tooBig = video && run.blob.size > WHATSAPP_MAX_BYTES;
   const what = video
     ? tooBig
@@ -502,7 +507,7 @@ function Done({ run, renderer, video, header, onAgain }: { run: Extract<ExportRu
     <>
       {header(title, headFacts, <Check className="h-[18px] w-[18px]" strokeWidth={1.75} />, "bg-success-tint text-success-ink")}
       <div className="flex items-center gap-4 px-5 pb-5 pt-4">
-        <Thumb renderer={renderer}>
+        <Thumb canvas={run.thumb}>
           {video && (
             <span aria-hidden className="absolute inset-0 flex items-center justify-center">
               <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-surface/90 text-accent">

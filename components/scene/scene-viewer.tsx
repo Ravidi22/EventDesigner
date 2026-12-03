@@ -31,11 +31,11 @@ import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type
 import type { PieceHit } from "@/lib/scene/pieces";
 import { type DeviceProfile, resolveDevice } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
-import { EmitterLights, SceneLights } from "./scene-lights";
+import { type AssignOpts, EmitterLights, SceneLights } from "./scene-lights";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick } from "./scene-rules";
-import type { ViewerHandle } from "./viewer-handle";
+import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 
 export interface SceneViewerProps {
   scene: Scene;
@@ -249,8 +249,9 @@ function Picker({ onPick }: { onPick: (hit: PieceHit | null) => void }) {
 
 /** Inside the Canvas, when the host asks for a handle: builds it once from the store and hands it over
  *  (null on unmount). `camera`/`gl`/`scene` are read afresh; `setDetail`/`relight` call what the nodes
- *  and the lights exposed through their refs — a camera of the host's, or (null) the live camera and
- *  the device's own level-of-detail scale, then one invalidate so the live view redraws as it was. */
+ *  and the lights exposed through their refs — a camera of the host's (detail at EXPORT_LOD_SCALE,
+ *  and no live frame asked for), or (null) the live camera and the device's own level-of-detail
+ *  scale, then one invalidate so the live view redraws as it was. */
 function Grab({
   onHandle,
   lodRef,
@@ -259,7 +260,7 @@ function Grab({
 }: {
   onHandle: (handle: ViewerHandle | null) => void;
   lodRef: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
-  relightRef: MutableRefObject<((camera: Camera) => void) | null>;
+  relightRef: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
   lodScale: number;
 }) {
   const get = useThree((s) => s.get);
@@ -279,14 +280,15 @@ function Grab({
         return get().camera;
       },
       setDetail(camera) {
-        if (camera) lodRef.current?.(camera, Infinity);
+        if (camera) lodRef.current?.(camera, EXPORT_LOD_SCALE * Math.max(1, lodScale));
         else {
           lodRef.current?.(get().camera, lodScale);
           get().invalidate();
         }
       },
       relight(camera) {
-        if (camera) relightRef.current?.(camera);
+        // Another renderer draws this camera's frame: the live root is not asked for one.
+        if (camera) relightRef.current?.(camera, { invalidate: false });
         else {
           relightRef.current?.(get().camera);
           get().invalidate();
@@ -373,7 +375,7 @@ export default function SceneViewer({
   const readout = useRef<HTMLSpanElement>(null);
   // The handle's windows into the nodes and the lights; only handed to them when the host asks.
   const lodRef = useRef<((camera: Camera, lodScale: number) => void) | null>(null);
-  const relightRef = useRef<((camera: Camera) => void) | null>(null);
+  const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} />;
   return (

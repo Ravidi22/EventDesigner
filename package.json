@@ -248,6 +248,7 @@
     "check:scene-stage": "tsx lib/scene/stage.check.ts",
     "check:scene-settings": "tsx lib/scene/clean.check.ts",
     "check:export-setup": "tsx lib/scene/export-setup.check.ts",
+    "check:export-run": "tsx lib/scene/export-run.check.ts",
     "check:scene-flowers": "tsx lib/scene/flowers.check.ts",
     "check:scene-flower-cover": "tsx lib/scene/flower-cover.check.ts",
     "check:plants": "tsx lib/scene/plants.check.ts",

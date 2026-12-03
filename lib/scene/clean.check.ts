@@ -37,7 +37,7 @@ const brokenExport = cleanSceneSettings({ mood: "night", viewpoints: [vp("a")], 
 assert(!("error" in brokenExport) && brokenExport.exportSetup === undefined && brokenExport.viewpoints.length === 1 && brokenExport.mood === "night", "a broken export setup is dropped and the rest saved");
 if (!("error" in withExport)) {
   const shown = forClient(withExport);
-  assert(shown.exportSetup === undefined && !("exportSetup" in shown), "the client's copy has no export setup");
+  assert(!("exportSetup" in shown), "the client's copy has no export setup");
   assert(shown.mood === "night" && shown.viewpoints.length === 1 && shown.tour === null && shown.tableware === false, "…and keeps mood, viewpoints, tour and tableware");
   assert(withExport.exportSetup !== undefined, "the designer's own settings are untouched");
 }

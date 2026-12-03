@@ -81,7 +81,7 @@ export function cleanSceneSettings(input: unknown): SceneSettings | { error: str
 }
 
 /** The settings as a client or a share link may see them: the designer's export choices stay home. */
-export function forClient(s: SceneSettings): SceneSettings {
+export function forClient(s: SceneSettings): Omit<SceneSettings, "exportSetup"> {
   const { exportSetup: _kept, ...rest } = s;
   void _kept;
   return rest;

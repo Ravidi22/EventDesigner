@@ -402,6 +402,12 @@ interface Placed {
   lamp: boolean;
 }
 
+/** How a re-aim of the pool is asked: `invalidate: false` writes the lights and asks the live root
+ *  for no frame. */
+export interface AssignOpts {
+  invalidate?: boolean;
+}
+
 /** `count` point lights for the nearest emitters (lamps and bulbs before candles), re-picked at
  *  every camera settle; none by day, and none at all when `count` is 0 (a phone). */
 export function EmitterLights({
@@ -414,8 +420,9 @@ export function EmitterLights({
   mood: Mood;
   count: number;
   /** Filled with `assign` while mounted — the viewer's handle lets another camera (the export's)
-   *  aim the pool. Absent = nothing is exposed. */
-  relightRef?: MutableRefObject<((camera: Camera) => void) | null>;
+   *  aim the pool, without redrawing the live view (`{ invalidate: false }`). Absent = nothing is
+   *  exposed. */
+  relightRef?: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
@@ -440,7 +447,9 @@ export function EmitterLights({
     [emitters],
   );
 
-  const assign = (camera: Camera) => {
+  // `invalidate: false` — another renderer draws this frame (the export's): the live root is not
+  // asked for a frame of its own per export frame.
+  const assign = (camera: Camera, opts?: AssignOpts) => {
     if (n === 0) return;
     const eye = camera.position;
     const chosen = pickLit(
@@ -464,7 +473,7 @@ export function EmitterLights({
       light.intensity = intensity;
       light.distance = lightDistanceM(pick.radiusM);
     }
-    if (changed) invalidate();
+    if (changed && opts?.invalidate !== false) invalidate();
   };
   const assignRef = useRef(assign);
   // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
@@ -473,7 +482,7 @@ export function EmitterLights({
   useCameraSettle((camera) => assignRef.current(camera));
   useEffect(() => {
     if (!relightRef) return;
-    relightRef.current = (camera) => assignRef.current(camera);
+    relightRef.current = (camera, opts) => assignRef.current(camera, opts);
     return () => {
       relightRef.current = null;
     };

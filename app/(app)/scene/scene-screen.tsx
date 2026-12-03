@@ -65,7 +65,17 @@ const KIND = "scene";
 const DEFAULT_OPEN = ["views"] as const;
 const EXPORT_TABS = (["picture", "video"] as const).map((t) => [t, TAB_LABEL[t]] as const);
 
-export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "studio" | "meeting"; initialProducts?: Product[] }) {
+export function SceneScreen({
+  frame = "studio",
+  initialProducts,
+  crew = false,
+}: {
+  frame?: "studio" | "meeting";
+  initialProducts?: Product[];
+  /** The member is crew: they may look at the 3D but not curate it — and an export's choices are
+   *  scene settings, which crew cannot save (lib/scene/actions.ts). No export doors. */
+  crew?: boolean;
+}) {
   const { workspace, ready, failed: workspaceFailed, retry: retryWorkspace } = useEventWorkspace();
   const [warm] = useState(() => (typeof window !== "undefined" && loadProducts().length > 0 ? loadProducts() : undefined));
   const catalog = useCatalog(initialProducts ?? warm);
@@ -162,14 +172,20 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
   }, []);
   const leaveClient = useMemo(() => ({ onOpen: () => setClientView(false) }), [setClientView]);
 
-  // --- the export: the designer's alone — never in the client view, never in the meeting ----------
-  const canExport = !curated && !meeting;
+  // --- the export: the designer's alone — never in the client view, never in the meeting, never crew -
+  const canExport = !curated && !meeting && !crew;
   // The viewer's renderer, scene and camera, which the export draws the same room with.
   const [handle, setHandle] = useState<ViewerHandle | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const exportSetup = settings.exportSetup ?? DEFAULT_EXPORT;
   const setExportSetup = useCallback((next: ExportSetup) => setSettings((s) => ({ ...s, exportSetup: next })), [setSettings]);
-  const openExport = useCallback(() => setExportOpen(true), []);
+  // While the dialog is open the live viewer is HELD (`hidden` → its frame loop at "never"): the export
+  // draws the same scene on its own renderer, and nothing behind the modal can be looked at anyway.
+  // A playing tour stops first — its camera would go on moving under the held view.
+  const openExport = useCallback(() => {
+    setPlaying(false);
+    setExportOpen(true);
+  }, []);
   const closeExport = useCallback(() => setExportOpen(false), []);
   // What a shot is laid out against — built only while the dialog is open (the walls' sight lines
   // are a walk over the plan).
@@ -287,8 +303,9 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
     <button
       type="button"
       onClick={openExport}
+      disabled={!scene}
       title="תמונות ווידאו מהתלת־ממד, נוצרים כאן במחשב"
-      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill bg-accent-tint px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill bg-accent-tint px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-accent-tint"
     >
       <Download className="h-3.5 w-3.5" strokeWidth={2} />
       ייצוא
@@ -315,7 +332,8 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
             onTourEnd={onTourEnd}
             onLeave={onLeave}
             onCamera={onCamera}
-            onHandle={meeting ? undefined : setHandle}
+            onHandle={meeting || crew ? undefined : setHandle}
+            hidden={exportOpen}
             // The controls are told by the strip's "מצלמה חופשית" (its title) — the viewer's own pill
             // sat under the designer's bar once the bar was there for both cameras.
             compact

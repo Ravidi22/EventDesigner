@@ -2,7 +2,8 @@
 // weight of a video, the watermark's place and the file names are arithmetic, held by
 // `npm run check:export-setup`; `cleanExportSetup` is what `cleanSceneSettings` runs a stored or sent
 // setup through, so a field not read here never reaches the database.
-import { clampOffsets, NO_OFFSETS, type MoveOffsets, type Shot } from "./shots";
+import { clampOffsets, NO_OFFSETS, type MoveOffsets, type Shot, type ShotStart } from "./shots";
+import type { Vec3 } from "./types";
 
 export type ExportPreset = "story" | "square" | "tall" | "wide" | "custom";
 
@@ -46,6 +47,9 @@ export const WHATSAPP_MAX_BYTES = 16_000_000;
 export const VIDEO_DURATIONS = [5000, 8000, 15000, 30000] as const;
 
 const MAX_ID = 64;
+/** A stored start pose's field of view is kept strictly between these (degrees). */
+const MIN_FOV_DEG = 1;
+const MAX_FOV_DEG = 179;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /** The pixels asked for: the preset's, or the typed size; held to 4096 (a picture) or 1920 (a video)
@@ -83,18 +87,44 @@ export function watermarkRect(w: number, h: number, logoW: number, logoH: number
   return { x: inset, y: h - inset - mh, w: mw, h: mh };
 }
 
-/** An ASCII name — WhatsApp on Windows reads a Hebrew one as Latin-1. `index` numbers a picture in a set. */
+/** An ASCII name — WhatsApp on Windows reads a Hebrew one as Latin-1. `index` numbers a picture in a set.
+ *  The day is the designer's own (local), never UTC's — at 01:00 in Israel UTC is still yesterday. */
 export function exportFileName(kind: "video" | "picture" | "pictures", date: Date, ext: "mp4" | "png" | "jpg" | "zip", index?: number): string {
   void kind;
-  const day = date.toISOString().slice(0, 10);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
   return `eve-3d-${day}${index ? `-${index}` : ""}.${ext}`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-function cleanFrom(v: unknown): { id: string } {
-  return { id: isObj(v) && typeof v.id === "string" && v.id.length <= MAX_ID ? v.id : "" };
+/** The largest coordinate a stored pose may carry (mm) — a kilometre past any hall. */
+const MAX_POSE_MM = 1_000_000;
+
+function cleanPoint(v: unknown): Vec3 | null {
+  if (!isObj(v)) return null;
+  const { x, y, z } = v;
+  if (!finite(x) || !finite(y) || !finite(z)) return null;
+  if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > MAX_POSE_MM) return null;
+  return { x, y, z };
+}
+
+/** A start: a viewpoint id, or a pose of finite numbers (a field of view a camera can have). Anything
+ *  else starts from the overview (id ""). */
+function cleanFrom(v: unknown): ShotStart {
+  const overview = { id: "" };
+  if (!isObj(v)) return overview;
+  if ("pose" in v) {
+    const p = v.pose;
+    if (!isObj(p)) return overview;
+    const eye = cleanPoint(p.eye);
+    const look = cleanPoint(p.look);
+    const fovDeg = p.fovDeg;
+    if (!eye || !look || !finite(fovDeg) || fovDeg <= MIN_FOV_DEG || fovDeg >= MAX_FOV_DEG) return overview;
+    return { pose: { eye, look, fovDeg } };
+  }
+  return { id: typeof v.id === "string" && v.id.length <= MAX_ID ? v.id : "" };
 }
 
 function cleanDuration(v: unknown, fallback: number): number {

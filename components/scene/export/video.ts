@@ -53,10 +53,18 @@ export async function encodeVideo(opts: {
     fastStart: "in-memory",
   });
 
-  // The encoder reports a failure through its callback, not by throwing at the call that caused it.
+  // The encoder reports a failure through its callback, not by throwing at the call that caused it —
+  // and a throw inside `output` (the muxer refusing a chunk) would vanish in the encoder's own task,
+  // so it is kept here too. The first failure is the one reported.
   let failure: unknown = null;
   const encoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    output: (chunk, meta) => {
+      try {
+        muxer.addVideoChunk(chunk, meta);
+      } catch (e) {
+        failure ??= e;
+      }
+    },
     error: (e) => {
       failure ??= e;
     },
@@ -71,9 +79,15 @@ export async function encodeVideo(opts: {
       if (signal?.aborted) throw abortError();
       if (failure) throw failure;
 
+      // In the task that drew it: the export renderer keeps no drawing buffer.
       const frame = new VideoFrame(draw(i), { timestamp: Math.round(i * frameUs), duration: Math.round(frameUs) });
       try {
+        // A failure the callbacks kept is the reason; an encode on a closed encoder would only say
+        // InvalidStateError.
+        if (failure) throw failure;
         encoder.encode(frame, { keyFrame: i % keyEvery === 0 });
+      } catch (e) {
+        throw failure ?? e;
       } finally {
         frame.close();
       }
@@ -87,9 +101,17 @@ export async function encodeVideo(opts: {
     }
 
     if (signal?.aborted) throw abortError();
-    await encoder.flush();
+    try {
+      await encoder.flush();
+    } catch (e) {
+      throw failure ?? e;
+    }
     if (failure) throw failure;
+    // A cancel that came while the encoder drained: no file.
+    if (signal?.aborted) throw abortError();
     muxer.finalize();
+    if (failure) throw failure;
+    if (signal?.aborted) throw abortError();
     return new Blob([target.buffer], { type: "video/mp4" });
   } finally {
     if (encoder.state !== "closed") encoder.close();

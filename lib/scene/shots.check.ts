@@ -48,6 +48,17 @@ for (const id of ["", "gone"]) {
   assert(near(s.eye, ov.eye, 0.001) && near(s.look, ov.look, 0.001), `startPose("${id}") is the overview`);
 }
 
+// --- a start at a pose of its own ("המצלמה הנוכחית", spec call 15)
+const at = { eye: vec3(500, -2000, 1700), look: vec3(4500, 1000, 1200), fovDeg: 47 };
+const sp = startPose({ pose: at }, ctx);
+assert(near(sp.eye, at.eye, 0.001) && near(sp.look, at.look, 0.001) && sp.fovDeg === 47 && sp.rollDeg === 0, "startPose of a pose is that pose, no roll");
+const fromPose: Shot = { kind: "move", from: { pose: at }, offsets: offs({ liftMm: 300 }), durationMs: 2000, ease: "linear" };
+assert(near(shotPoseAt(fromPose, ctx, 0).eye, at.eye, 0.001), "a move from a pose starts there");
+assert(nearN(shotPoseAt(fromPose, ctx, 2000).eye.z, at.eye.z + 300), "…and moves from it");
+const orbitPose: Shot = { kind: "orbit", from: { pose: at }, around: "look", arcDeg: 180, dir: 1, durationMs: 2000 };
+const op = shotPoseAt(orbitPose, ctx, 2000);
+assert(near(op.eye, vec3(2 * at.look.x - at.eye.x, 2 * at.look.y - at.eye.y, at.eye.z)) && near(op.look, at.look, 0.001), "an orbit from a pose turns about its look point, got " + show(op.eye));
+
 // --- moveEnd
 const e = (o: Partial<MoveOffsets>): ShotPose => moveEnd(sa, offs(o), bounds);
 let p = e({ truckMm: 1000 });

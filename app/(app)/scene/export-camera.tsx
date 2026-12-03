@@ -17,7 +17,7 @@
 // THE SCRUB BAR plays the shot on the same renderer with requestAnimationFrame (`shotPoseAt` at the
 // elapsed time). Its thumb, fill and time are written to the DOM by ref: a frame of the play writes
 // no React state.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Camera, Pause, Play, TriangleAlert } from "lucide-react";
 import type { ExportRenderer } from "@/components/scene/export";
 import { Select } from "@/components/select";
@@ -36,8 +36,9 @@ import {
   type Shot,
   type ShotContext,
   type ShotPose,
+  type ShotStart,
 } from "@/lib/scene/shots";
-import { SHOT_LABEL, seconds } from "./export-words";
+import { SHOT_LABEL, ltr, seconds } from "./export-words";
 
 // --- a segmented choice that may hold a disabled option ----------------------------------------
 
@@ -81,17 +82,26 @@ export function Choice<T extends string | number>({
 const NO_TOUR = "אין סיור שמור — בונים אותו ב״סיור מודרך״";
 const DEFAULT_SHOT_MS = 8000;
 
-const SLIDERS: readonly { key: keyof MoveOffsets; label: string; shown: (v: number) => string }[] = [
+/** A slider's value as it reads: the signed number (with a sign that is a symbol, ° or %, glued to
+ *  it) and, for metres, the Hebrew unit after it. */
+const SLIDERS: readonly { key: keyof MoveOffsets; label: string; num: (v: number) => string; unit: string }[] = [
   // Two columns, read row by row from the start side: אופקי | פאן · אנכי | הטיה · זום | סיבוב.
-  { key: "truckMm", label: "אופקי", shown: (v) => `${(v / 1000).toFixed(1)} מ׳` },
-  { key: "panDeg", label: "פאן", shown: (v) => `${v.toFixed(0)}°` },
-  { key: "liftMm", label: "אנכי", shown: (v) => `${(v / 1000).toFixed(1)} מ׳` },
-  { key: "tiltDeg", label: "הטיה", shown: (v) => `${v.toFixed(0)}°` },
-  { key: "dollyPct", label: "זום", shown: (v) => `${v.toFixed(0)}%` },
-  { key: "rollDeg", label: "סיבוב", shown: (v) => `${v.toFixed(0)}°` },
+  { key: "truckMm", label: "אופקי", num: (v) => (v / 1000).toFixed(1), unit: " מ׳" },
+  { key: "panDeg", label: "פאן", num: (v) => `${v.toFixed(0)}°`, unit: "" },
+  { key: "liftMm", label: "אנכי", num: (v) => (v / 1000).toFixed(1), unit: " מ׳" },
+  { key: "tiltDeg", label: "הטיה", num: (v) => `${v.toFixed(0)}°`, unit: "" },
+  { key: "dollyPct", label: "זום", num: (v) => `${v.toFixed(0)}%`, unit: "" },
+  { key: "rollDeg", label: "סיבוב", num: (v) => `${v.toFixed(0)}°`, unit: "" },
 ];
 
 const signed = (v: number, text: string) => (v > 0 ? `+${text}` : text);
+
+/** "+2.5 מ׳" in a Hebrew line: ONLY the signed number is a left-to-right isolate (its sign stays in
+ *  front of it), the Hebrew unit is outside — never the whole label under dir="ltr", which put the
+ *  unit before the number. */
+const sliderText = (s: (typeof SLIDERS)[number], v: number) => `${ltr(signed(v, s.num(v)))}${s.unit}`;
+/** The same for a screen reader, without the isolate's invisible marks. */
+const sliderSpoken = (s: (typeof SLIDERS)[number], v: number) => `${signed(v, s.num(v))}${s.unit}`;
 
 /** The range input's look (the artboard's): a 6px accent-tint track, a 4 × 18 accent thumb. */
 const RANGE_CLASS =
@@ -102,7 +112,18 @@ const RANGE_CLASS =
   "[&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:w-1 [&::-moz-range-thumb]:rounded-[2px] [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-accent";
 
 /** The setup column's video half: what the camera does, and how long it takes. */
-export function ExportCamera({ setup, onSetup, ctx }: { setup: ExportSetup; onSetup: (next: ExportSetup) => void; ctx: ShotContext }) {
+export function ExportCamera({
+  setup,
+  onSetup,
+  ctx,
+  current,
+}: {
+  setup: ExportSetup;
+  onSetup: (next: ExportSetup) => void;
+  ctx: ShotContext;
+  /** The live camera as the dialog opened on it, un-fitted (the "המבט הנוכחי" picture's pose). */
+  current: ShotPose;
+}) {
   const shot = setup.shot;
   const setShot = (next: Shot) => onSetup({ ...setup, shot: next });
   const tourMs = useMemo(() => shotDurationMs({ kind: "tour" }, ctx), [ctx]);
@@ -145,7 +166,7 @@ export function ExportCamera({ setup, onSetup, ctx }: { setup: ExportSetup; onSe
 
       {shot.kind === "tour" && hasTour && <TourWell ctx={ctx} durationMs={tourMs} />}
 
-      {shot.kind !== "tour" && <StartField from={shot.from} ctx={ctx} onFrom={(from) => setShot({ ...shot, from })} />}
+      {shot.kind !== "tour" && <StartField from={shot.from} ctx={ctx} current={current} onFrom={(from) => setShot({ ...shot, from })} />}
 
       {shot.kind === "move" && <MoveSliders offsets={shot.offsets} onOffsets={(offsets) => setShot({ ...shot, offsets })} />}
 
@@ -233,13 +254,26 @@ function TourWell({ ctx, durationMs }: { ctx: ShotContext; durationMs: number })
   );
 }
 
-function StartField({ from, ctx, onFrom }: { from: { id: string }; ctx: ShotContext; onFrom: (from: { id: string }) => void }) {
-  const known = !from.id || ctx.viewpoints.some((v) => v.id === from.id);
-  const options = [{ value: "", label: "מבט על" }, ...ctx.viewpoints.map((v) => ({ value: v.id, label: v.name }))];
+/** The Select's value for "המצלמה הנוכחית" — no viewpoint id has this shape. */
+const CURRENT = "::current";
+
+function StartField({ from, ctx, current, onFrom }: { from: ShotStart; ctx: ShotContext; current: ShotPose; onFrom: (from: ShotStart) => void }) {
+  const atPose = "pose" in from;
+  const known = atPose || !from.id || ctx.viewpoints.some((v) => v.id === from.id);
+  // Spec call 15: the live camera first (as the "המבט הנוכחי" picture takes it), then the overview
+  // and the viewpoints.
+  const options = [{ value: CURRENT, label: "המצלמה הנוכחית" }, { value: "", label: "מבט על" }, ...ctx.viewpoints.map((v) => ({ value: v.id, label: v.name }))];
+  const value = atPose ? CURRENT : known ? from.id : "";
   return (
     <div>
       <span className={fieldLabelClassName}>מתחילים מ־</span>
-      <Select aria-label="מתחילים מ־" className="w-full" value={known ? from.id : ""} options={options} onChange={(id) => onFrom({ id })} />
+      <Select
+        aria-label="מתחילים מ־"
+        className="w-full"
+        value={value}
+        options={options}
+        onChange={(id) => onFrom(id === CURRENT ? { pose: { eye: current.eye, look: current.look, fovDeg: current.fovDeg } } : { id })}
+      />
       {/* Spec call 15: a start whose viewpoint was deleted falls back to the overview — and says so. */}
       {!known && <p className="mt-1.5 text-xs text-muted">נקודת המבט שנבחרה נמחקה — מתחילים ממבט על.</p>}
     </div>
@@ -257,9 +291,7 @@ function MoveSliders({ offsets, onOffsets }: { offsets: MoveOffsets; onOffsets: 
           <label key={s.key} className="flex flex-col gap-1">
             <span className="flex justify-between text-xs">
               <span className="font-medium text-ink-soft">{s.label}</span>
-              <span className="nums font-semibold text-ink" dir="ltr">
-                {signed(v, s.shown(v))}
-              </span>
+              <span className="nums font-semibold text-ink">{sliderText(s, v)}</span>
             </span>
             <input
               type="range"
@@ -269,7 +301,7 @@ function MoveSliders({ offsets, onOffsets }: { offsets: MoveOffsets; onOffsets: 
               step={lim.step}
               value={v}
               aria-label={`${s.label} — כמה המצלמה זזה עד הסוף`}
-              aria-valuetext={signed(v, s.shown(v))}
+              aria-valuetext={sliderSpoken(s, v)}
               onChange={(e) => onOffsets({ ...offsets, [s.key]: Number(e.target.value) })}
               onDoubleClick={() => onOffsets({ ...offsets, [s.key]: 0 })}
               className={RANGE_CLASS}
@@ -294,21 +326,20 @@ function MoveSliders({ offsets, onOffsets }: { offsets: MoveOffsets; onOffsets: 
 
 // --- the preview --------------------------------------------------------------------------------
 
-/** The renderer's own canvas, put into this box while it is mounted (one box at a time holds it: the
- *  preview, or the running and done thumbnails). */
-export function RendererCanvas({ renderer, className = "" }: { renderer: ExportRenderer; className?: string }) {
+/** A canvas made outside React, put into this box while it is mounted (one box at a time holds it):
+ *  the renderer's own in the preview, a run's 2D thumbnail in the running and done views. */
+export function MountedCanvas({ canvas, className = "" }: { canvas: HTMLCanvasElement; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const canvas = renderer.canvas;
     canvas.setAttribute("aria-hidden", "true");
     canvas.setAttribute("style", "display:block;width:100%;height:100%");
     el.appendChild(canvas);
     return () => {
       if (canvas.parentNode === el) el.removeChild(canvas);
     };
-  }, [renderer]);
+  }, [canvas]);
   return <div ref={host} className={className} />;
 }
 
@@ -342,6 +373,7 @@ export function ExportPreview({
   durationMs,
   move,
   redraw,
+  busy,
 }: {
   renderer: ExportRenderer | null;
   failed: boolean;
@@ -358,6 +390,9 @@ export function ExportPreview({
   move?: { offsets: MoveOffsets; onOffsets: (o: MoveOffsets) => void };
   /** Anything else the picture depends on (the mood). */
   redraw: string;
+  /** Up while an export runs on the same renderer: the preview neither plays nor redraws (a frame of
+   *  its would resize the renderer back to the preview's size under the run). */
+  busy: RefObject<boolean>;
 }) {
   const t = useRef(0);
   const loop = useRef(0);
@@ -374,7 +409,7 @@ export function ExportPreview({
 
   const drawAt = (tMs: number) => {
     const { renderer: r, start: s, poseAt: at, px: size } = latest.current;
-    if (!r) return;
+    if (!r || busy.current) return;
     if (r.width !== size.w || r.height !== size.h) r.resize(size.w, size.h);
     r.render(tMs > 0 && at ? at(tMs) : s);
   };
@@ -428,11 +463,17 @@ export function ExportPreview({
       return;
     }
     const dur = latest.current.durationMs;
-    if (!latest.current.renderer || dur <= 0) return;
+    if (!latest.current.renderer || dur <= 0 || busy.current) return;
     if (t.current >= dur) t.current = 0;
     const t0 = performance.now() - t.current;
     setPlaying(true);
     const step = (now: number) => {
+      // An export took the renderer: the play stops where it is.
+      if (busy.current) {
+        loop.current = 0;
+        setPlaying(false);
+        return;
+      }
       const at = Math.min(dur, Math.max(0, now - t0));
       t.current = at;
       drawAt(at);
@@ -491,7 +532,7 @@ export function ExportPreview({
     <div className="flex flex-col gap-2.5">
       <div className="flex min-h-[520px] items-center justify-center overflow-hidden rounded-md border border-inset-border bg-inset">
         <div className="relative overflow-hidden rounded-sm bg-inset-border shadow-lifted" style={{ width: box.w, height: box.h }}>
-          {renderer && <RendererCanvas renderer={renderer} className="absolute inset-0" />}
+          {renderer && <MountedCanvas canvas={renderer.canvas} className="absolute inset-0" />}
           {!renderer && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center">
               <span className={"rounded-pill bg-surface/90 px-3 py-1 text-xs shadow-lifted " + (failed ? "text-alert-ink" : "text-muted")}>
@@ -566,6 +607,8 @@ const GHOSTS = [
 ] as const;
 
 const HANDLE_PILL = "block rounded-pill bg-canvas shadow-floating ring-1 ring-ink/25";
+/** How far inside the picture a handle is held (px): half its 28 px pill, so the whole pill shows. */
+const GRIP_INSET = 14;
 
 function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number }; offsets: MoveOffsets; onOffsets: (o: MoveOffsets) => void }) {
   // The frame while it is held — the one value a drag writes per move; the setup is written on release.
@@ -600,19 +643,43 @@ function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number };
     const sy = e.clientY;
     drag(e, (ev, f0) => ({ cx: f0.cx + (ev.clientX - sx) / box.w, cy: f0.cy + (ev.clientY - sy) / box.h, size: f0.size }));
   };
-  // A handle scales the frame about its centre: the pointer's distance from the centre, on the
-  // handle's own axis, is half the new size.
-  const onHandle = (axis: "x" | "y") => (e: ReactPointerEvent<HTMLElement>) =>
-    drag(e, (ev, f0, rect) => {
-      const half = axis === "x" ? Math.abs(ev.clientX - (rect.left + f0.cx * box.w)) / box.w : Math.abs(ev.clientY - (rect.top + f0.cy * box.h)) / box.h;
-      return { cx: f0.cx, cy: f0.cy, size: half * 2 };
+  // A handle scales the frame about its centre: the pointer's travel on the handle's own axis, away
+  // from the centre (`out` = which way is away for this handle), grows each side by as much. By the
+  // travel, not by where the pointer is — a handle held inside the picture (below) stands nearer the
+  // centre than the frame's own line, and a press on it must not snap the frame to it.
+  const onHandle = (axis: "x" | "y", out: 1 | -1) => (e: ReactPointerEvent<HTMLElement>) => {
+    const s0 = axis === "x" ? e.clientX : e.clientY;
+    drag(e, (ev, f0) => {
+      const travel = ((axis === "x" ? ev.clientX : ev.clientY) - s0) * out;
+      return { cx: f0.cx, cy: f0.cy, size: f0.size + (2 * travel) / (axis === "x" ? box.w : box.h) };
     });
+  };
+
+  // A frame pushed past the picture would take its handles with it, out of reach (the preview box
+  // clips): each handle is held GRIP_INSET px inside the picture, on its line where it can be, and
+  // carried back into the frame's own (rolled) coordinates.
+  const ex = Number(end.left);
+  const ey = Number(end.top);
+  const ew = Number(end.width);
+  const eh = Number(end.height);
+  const roll = (f.rollDeg * Math.PI) / 180;
+  const cos = Math.cos(roll);
+  const sin = Math.sin(roll);
+  const grip = (lx: number, ly: number): CSSProperties => {
+    const cx = ex + ew / 2;
+    const cy = ey + eh / 2;
+    const wx = Math.min(box.w - GRIP_INSET, Math.max(GRIP_INSET, cx + lx * cos - ly * sin));
+    const wy = Math.min(box.h - GRIP_INSET, Math.max(GRIP_INSET, cy + lx * sin + ly * cos));
+    const dx = wx - cx;
+    const dy = wy - cy;
+    return { left: ew / 2 + dx * cos + dy * sin, top: eh / 2 - dx * sin + dy * cos };
+  };
 
   // Pointer-only: the sliders are the keyboard's way to the same numbers.
-  const handle = (axis: "x" | "y", at: CSSProperties) => (
+  const handle = (axis: "x" | "y", out: 1 | -1, at: CSSProperties) => (
     <span
       aria-hidden
-      onPointerDown={onHandle(axis)}
+      onPointerDown={onHandle(axis, out)}
       // Centred ON the frame's line (Ravid's correction): the hit area is padded, the pill is 8 × 28.
       className={"absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center p-2 touch-none " + (axis === "x" ? "cursor-ew-resize" : "cursor-ns-resize")}
       style={at}
@@ -633,10 +700,10 @@ function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number };
         className="absolute cursor-move touch-none outline-2 -outline-offset-1 outline-canvas shadow-lifted ring-2 ring-ink/35"
         style={end}
       >
-        {handle("y", { left: "50%", top: 0 })}
-        {handle("y", { left: "50%", top: "100%" })}
-        {handle("x", { left: 0, top: "50%" })}
-        {handle("x", { left: "100%", top: "50%" })}
+        {handle("y", -1, grip(0, -eh / 2))}
+        {handle("y", 1, grip(0, eh / 2))}
+        {handle("x", -1, grip(-ew / 2, 0))}
+        {handle("x", 1, grip(ew / 2, 0))}
         <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm bg-ink/70 text-canvas">
           <Camera className="h-[15px] w-[15px]" strokeWidth={2} aria-hidden />
         </span>
@@ -644,7 +711,8 @@ function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number };
       <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-pill bg-ink/65 px-2 py-0.5 text-[11px] leading-4 text-canvas">התחלה</span>
       <span
         className="pointer-events-none absolute rounded-pill bg-accent px-2 py-0.5 text-[11px] leading-4 text-canvas"
-        style={{ left: (f.cx - f.size / 2) * box.w + 8, top: (f.cy - f.size / 2) * box.h + 8 }}
+        // In the frame's corner, kept inside the picture like the handles.
+        style={{ left: Math.min(box.w - 44, Math.max(4, (f.cx - f.size / 2) * box.w + 8)), top: Math.min(box.h - 24, Math.max(4, (f.cy - f.size / 2) * box.h + 8)) }}
       >
         סוף
       </span>

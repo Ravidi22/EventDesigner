@@ -55,6 +55,11 @@ assert(exportFileName("picture", day, "png", 2) === "eve-3d-2026-12-03-2.png", "
 for (const n of [exportFileName("pictures", day, "zip"), exportFileName("picture", day, "jpg", 12), exportFileName("video", day, "mp4")]) {
   assert(/^[\x20-\x7e]+$/.test(n), `${n} is plain ASCII`);
 }
+// The designer's own day, never UTC's: half past midnight and half past eleven at night, local time,
+// are both the 3rd (toISOString gave the 2nd east of Greenwich, the 4th west of it).
+assert(exportFileName("video", new Date(2026, 11, 3, 0, 30), "mp4") === "eve-3d-2026-12-03.mp4", "just after local midnight is still the local day");
+assert(exportFileName("video", new Date(2026, 11, 3, 23, 30), "mp4") === "eve-3d-2026-12-03.mp4", "just before local midnight is still the local day");
+assert(exportFileName("picture", new Date(2026, 0, 5, 12, 0), "png", 1) === "eve-3d-2026-01-05-1.png", "month and day are two digits");
 
 // --- cleaning ----------------------------------------------------------------------------------
 {
@@ -77,7 +82,7 @@ for (const n of [exportFileName("pictures", day, "zip"), exportFileName("picture
     const o = far.shot.offsets;
     assert(o.truckMm === OFFSET_LIMITS.truckMm.max && o.liftMm === OFFSET_LIMITS.liftMm.min && o.dollyPct === 100 && o.panDeg === -90 && o.tiltDeg === 45 && o.rollDeg === -15, "offsets out of range are clamped");
     assert(far.shot.durationMs === 30_000, "a duration past 30 s is 30 s");
-    assert(far.shot.ease === "linear" && far.shot.from.id === "a", "the rest of the move is kept");
+    assert(far.shot.ease === "linear" && same(far.shot.from, { id: "a" }), "the rest of the move is kept");
   }
   const odd = cleanExportSetup({ ...DEFAULT_EXPORT, fps: 24, watermark: true, format: "jpg", shot: { kind: "dolly-zoom" } });
   assert(!!odd && same(odd.shot, DEFAULT_EXPORT.shot) && odd.fps === 24 && odd.watermark === true && odd.format === "jpg", "an unknown shot is the default shot, the rest kept");
@@ -87,5 +92,30 @@ for (const n of [exportFileName("pictures", day, "zip"), exportFileName("picture
   assert(!!orbit && same(orbit.shot, { kind: "orbit", from: { id: "" }, around: "look", arcDeg: 180, dir: -1, durationMs: 5000 }), "an orbit round-trips");
   const tour = cleanExportSetup({ ...DEFAULT_EXPORT, shot: { kind: "tour" }, what: "one", viewpointId: "v1", custom: { w: 9, h: 99999 } });
   assert(!!tour && tour.shot.kind === "tour" && tour.viewpointId === "v1" && tour.custom.w === 320 && tour.custom.h === 4096, "a tour, a viewpoint, a custom size held to its range");
+
+  // A start at a pose of its own ("המצלמה הנוכחית", spec call 15).
+  const pose = { eye: { x: 1200, y: -300, z: 1600 }, look: { x: 5200, y: 800, z: 1100 }, fovDeg: 50 };
+  const atPose = (from: unknown) => cleanExportSetup({ ...DEFAULT_EXPORT, shot: { kind: "move", from, offsets: NO_OFFSETS, durationMs: 5000, ease: "soft" } });
+  const kept = atPose({ pose });
+  assert(!!kept && kept.shot.kind === "move" && same(kept.shot.from, { pose }), "a start pose round-trips");
+  const orbitAt = cleanExportSetup({ ...DEFAULT_EXPORT, shot: { kind: "orbit", from: { pose }, around: "room", arcDeg: 90, dir: 1, durationMs: 5000 } });
+  assert(!!orbitAt && orbitAt.shot.kind === "orbit" && same(orbitAt.shot.from, { pose }), "…an orbit's too");
+  const extra = atPose({ pose: { ...pose, rollDeg: 9, junk: "x", eye: { ...pose.eye, w: 1 } } });
+  assert(!!extra && extra.shot.kind === "move" && same(extra.shot.from, { pose }), "a start pose keeps only eye, look and fov");
+  const broken: unknown[] = [
+    { pose: { ...pose, fovDeg: Number.NaN } },
+    { pose: { ...pose, fovDeg: 0 } },
+    { pose: { ...pose, fovDeg: 180 } },
+    { pose: { ...pose, eye: { x: 1, y: 2 } } },
+    { pose: { ...pose, look: { x: "1", y: 2, z: 3 } } },
+    { pose: { ...pose, eye: { x: Infinity, y: 0, z: 0 } } },
+    { pose: { ...pose, eye: { x: 1e12, y: 0, z: 0 } } },
+    { pose: null },
+    { pose: "here" },
+  ];
+  for (const b of broken) {
+    const c = atPose(b);
+    assert(!!c && c.shot.kind === "move" && same(c.shot.from, { id: "" }), `a broken start pose is the overview: ${JSON.stringify(b)}`);
+  }
 }
 console.log("export setup ok");

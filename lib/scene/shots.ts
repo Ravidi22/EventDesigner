@@ -20,7 +20,16 @@ import {
   type Sight,
 } from "./viewpoints";
 
-export type ShotStart = { id: string }; // "" or an unknown id = the overview
+/** A pose a shot may start from that is no saved viewpoint — "המצלמה הנוכחית": the live camera as it
+ *  stood (spec call 15). No roll: the live viewer has none. */
+export interface StartAt {
+  eye: Vec3;
+  look: Vec3;
+  fovDeg: number;
+}
+
+/** A viewpoint by id ("" or an unknown id = the overview), or a pose of its own. */
+export type ShotStart = { id: string } | { pose: StartAt };
 
 export interface MoveOffsets {
   truckMm: number;
@@ -89,6 +98,7 @@ export function clampOffsets(o: MoveOffsets): MoveOffsets {
 const poseOf = (v: Viewpoint): ShotPose => ({ eye: v.eye, look: v.look, fovDeg: v.fovDeg ?? DEFAULT_FOV_DEG, rollDeg: 0 });
 
 export function startPose(from: ShotStart, ctx: ShotContext): ShotPose {
+  if ("pose" in from) return { eye: from.pose.eye, look: from.pose.look, fovDeg: from.pose.fovDeg, rollDeg: 0 };
   const v = from.id ? ctx.viewpoints.find((x) => x.id === from.id) : undefined;
   return poseOf(v ?? overview(ctx.bounds));
 }

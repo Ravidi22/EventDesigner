@@ -6,20 +6,28 @@
 // dialog goes (or the handle changes). Disposing it is what puts the live view's environment, level
 // of detail and lights back (components/scene/export/renderer.ts) — Review Focus 1.
 //
-// THE RUN (`useExportRun`) — idle · running · done · refused · failed. A run renders at the export
-// size on the same renderer, then hands the renderer back at the preview's size. An AbortController
-// ends it: "ביטול הייצוא", closing the dialog, a new renderer, or unmounting. Every await is
-// followed by a look at the signal, so a cancelled run never writes state or touches a renderer
-// that was disposed under it.
+// THE RUN (`useExportRun`) — idle · running · done · refused · failed. A run OWNS the renderer while
+// it lasts: `busy` is up from the press, so the preview neither plays nor redraws, and every render
+// of the run puts the export size back first if anything resized it. An AbortController ends it:
+// "ביטול הייצוא", closing the dialog, a new renderer, or unmounting. Every await is followed by a
+// look at the signal, so a cancelled run never writes state or touches a renderer that was disposed
+// under it.
+//
+// The renderer keeps no drawing buffer: every read of its canvas (the VideoFrame, the still's 2D
+// copy, the thumbnail) is made in the task that rendered it. The renderer's own 1080×1920 canvas is
+// never in the page during a run — the running and done views show a small 2D thumbnail, copied on
+// the first frame and every THUMB_EVERY after. Progress reaches React about eight times a second.
+//
+// The arithmetic (frames, poses, the cap, the live pose) is lib/scene/export-run.ts.
 //
 // components/scene/export is loaded ONLY through `import()` — three.js' second renderer, fflate and
 // mp4-muxer are never in /scene's first load (`npm run bundle:report`).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExportRenderer } from "@/components/scene/export";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
-import { unfitFov } from "@/components/scene/camera-rules";
-import { MAX_VIDEO_MS, exportFileName, exportSize, type ExportSetup } from "@/lib/scene/export-setup";
-import { shotDurationMs, shotPoseAt, startPose, type ShotContext, type ShotPose } from "@/lib/scene/shots";
+import { exportFileName, exportSize, type ExportSetup } from "@/lib/scene/export-setup";
+import { THUMB_EVERY, frameCount, maxFrames, picturePoses, progressDue, thumbSize } from "@/lib/scene/export-run";
+import { shotDurationMs, shotPoseAt, type ShotContext, type ShotPose } from "@/lib/scene/shots";
 import { sameOriginUrl } from "@/lib/files/keys";
 
 type ExportModule = typeof import("@/components/scene/export");
@@ -66,7 +74,13 @@ export function useExportRenderer(handle: ViewerHandle | null, initial: { w: num
 
 export type ExportRun =
   | { kind: "idle" }
-  | { kind: "running"; done: number; total: number }
+  | {
+      kind: "running";
+      done: number;
+      total: number;
+      /** The run's small 2D picture — never the renderer's own canvas. */
+      thumb: HTMLCanvasElement;
+    }
   | {
       kind: "done";
       blob: Blob;
@@ -77,6 +91,7 @@ export type ExportRun =
       share: File | null;
       count: number;
       durationMs: number;
+      thumb: HTMLCanvasElement;
     }
   | { kind: "refused" }
   | { kind: "failed"; message: string };
@@ -86,48 +101,10 @@ const FAILED = "הייצוא נכשל. אפשר לנסות שוב.";
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-/** The live camera as a shot pose (the live viewer has no roll). The viewer reports its camera's
- *  `fov`, which is already `fitFov`-widened for the live canvas (`liveAspect`); the export renderer
- *  fits for the export's own aspect, so the live widening is undone first — never widened twice. */
-export function livePose(pose: { eye: ShotPose["eye"]; look: ShotPose["look"]; fovDeg: number } | null, ctx: ShotContext, liveAspect?: number): ShotPose {
-  if (!pose) return startPose({ id: "" }, ctx);
-  const fovDeg = liveAspect ? unfitFov(pose.fovDeg, liveAspect) : pose.fovDeg;
-  return { eye: pose.eye, look: pose.look, fovDeg, rollDeg: 0 };
-}
-
 /** The live camera's aspect, read off the handle (a PerspectiveCamera has one; anything else none). */
 export function liveAspectOf(handle: ViewerHandle | null): number | undefined {
   const aspect = handle ? (handle.camera as { aspect?: unknown }).aspect : undefined;
   return typeof aspect === "number" && aspect > 0 ? aspect : undefined;
-}
-
-/** The most frames a video may have (spec DECIDE 8: 30 s). */
-export const maxFrames = (fps: number) => Math.floor((MAX_VIDEO_MS * fps) / 1000);
-
-/** Whether this setup's video is past the 30 s cap — only the saved tour can be (a move or orbit's
- *  duration is one of the dialog's, and clean.ts clamps a stored one). */
-export const tooLong = (setup: ExportSetup, ctx: ShotContext) => setup.tab === "video" && shotDurationMs(setup.shot, ctx) > MAX_VIDEO_MS;
-
-/** The viewpoint "נקודה אחת" photographs: the chosen one, else the first (a setup may carry no id). */
-export function chosenViewpointId(setup: ExportSetup, ctx: ShotContext): string | null {
-  const id = setup.viewpointId;
-  if (id && ctx.viewpoints.some((v) => v.id === id)) return id;
-  return ctx.viewpoints[0]?.id ?? null;
-}
-
-/** The poses a picture export renders, in order. */
-export function picturePoses(setup: ExportSetup, ctx: ShotContext, current: ShotPose): ShotPose[] {
-  if (setup.what === "all") return ctx.viewpoints.length ? ctx.viewpoints.map((v) => startPose({ id: v.id }, ctx)) : [current];
-  if (setup.what === "one") {
-    const id = chosenViewpointId(setup, ctx);
-    return [id ? startPose({ id }, ctx) : current];
-  }
-  return [current];
-}
-
-/** A frame of the video's whole length, rounded: `round(duration · fps / 1000)`. */
-export function frameCount(setup: ExportSetup, ctx: ShotContext): number {
-  return Math.round((shotDurationMs(setup.shot, ctx) * setup.fps) / 1000);
 }
 
 export function useExportRun({
@@ -135,6 +112,7 @@ export function useExportRun({
   ctx,
   currentPose,
   logoUrl,
+  thumbBox,
 }: {
   renderer: ExportRenderer | null;
   ctx: ShotContext;
@@ -142,10 +120,14 @@ export function useExportRun({
   currentPose: () => ShotPose;
   /** The studio's logo, read when the watermark is on (null = none set). */
   logoUrl: () => Promise<string | null>;
+  /** The running and done thumbnails' box (CSS px). */
+  thumbBox: { w: number; h: number };
 }) {
   const [run, setRun] = useState<ExportRun>(IDLE);
   const ctrl = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
+  /** Up from the press until the run ends: the preview leaves the renderer alone. */
+  const busy = useRef(false);
 
   // A run belongs to the renderer it started on: a new renderer (or none) ends it. And the dialog
   // going ends it, and lets go of the file's URL.
@@ -164,12 +146,23 @@ export function useExportRun({
       const r = renderer;
       const ac = new AbortController();
       ctrl.current = ac;
+      busy.current = true;
       const { signal } = ac;
       const size = exportSize(setup);
       const at = new Date();
+      // The run's own 2D canvases: the thumbnail and (made on demand) the frame with the logo.
+      const thumb = document.createElement("canvas");
+      const ts = thumbSize(size, thumbBox, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+      thumb.width = ts.w;
+      thumb.height = ts.h;
+      // Whatever resized the renderer since (a preview frame that slipped in), the run's size first.
+      const own = () => {
+        if (r.width !== size.w || r.height !== size.h) r.resize(size.w, size.h);
+      };
       try {
         const m = await loadExport();
         if (signal.aborted) return;
+        const comp = m.createCompositor();
 
         if (setup.tab === "video") {
           const fps = setup.fps;
@@ -181,49 +174,61 @@ export function useExportRun({
           if (total < 1) throw new Error("the shot has no length");
           // The dialog refuses a tour past 30 s; this is the run's own guard against an encode past the cap.
           if (total > maxFrames(fps)) throw new Error("the shot is longer than the video cap");
-          setRun({ kind: "running", done: 0, total });
+          setRun({ kind: "running", done: 0, total, thumb });
           const logo = setup.watermark ? await logoOf(m, logoUrl) : null;
           if (signal.aborted) return;
-          r.resize(size.w, size.h);
           const shot = setup.shot;
+          let painted: number | null = null;
           const blob = await m.encodeVideo({
             width: size.w,
             height: size.h,
             fps,
             frameCount: total,
             draw: (i) => {
+              own();
               r.render(shotPoseAt(shot, ctx, (i * 1000) / fps));
-              return m.composite(r.canvas, logo);
+              // Read in this task: the renderer keeps no drawing buffer.
+              if (i % THUMB_EVERY === 0) m.drawThumb(thumb, r.canvas);
+              return comp.frame(r.canvas, logo);
             },
             // The encoder reports the last frame once more after a cancel has stopped its drain loop —
-            // a cancelled run must not flip back to "running".
+            // a cancelled run must not flip back to "running". About eight paints a second, the last always.
             onProgress: (done, t) => {
-              if (!signal.aborted) setRun({ kind: "running", done, total: t });
+              if (signal.aborted) return;
+              const now = performance.now();
+              if (!progressDue(done, t, now, painted)) return;
+              painted = now;
+              setRun({ kind: "running", done, total: t, thumb });
             },
             signal,
           });
           if (signal.aborted) return;
-          // The done thumbnail is the video's first frame (the renderer keeps what it drew last).
+          // The done thumbnail is the video's first frame.
+          own();
           r.render(shotPoseAt(shot, ctx, 0));
+          m.drawThumb(thumb, r.canvas);
           finish(blob, exportFileName("video", at, "mp4"), null, 1, shotDurationMs(shot, ctx));
           return;
         }
 
         const poses = picturePoses(setup, ctx, currentPose());
         const total = poses.length;
-        setRun({ kind: "running", done: 0, total });
+        setRun({ kind: "running", done: 0, total, thumb });
         const logo = setup.watermark ? await logoOf(m, logoUrl) : null;
         if (signal.aborted) return;
-        r.resize(size.w, size.h);
         const type = setup.format === "jpg" ? "image/jpeg" : "image/png";
         const ext = setup.format === "jpg" ? "jpg" : "png";
         const files: { name: string; blob: Blob }[] = [];
         for (let i = 0; i < total; i++) {
+          own();
           r.render(poses[i]);
-          const blob = await m.canvasBlob(m.composite(r.canvas, logo), type);
+          // Both copies in this task — the renderer's buffer is gone once it ends; toBlob reads the 2D copy.
+          m.drawThumb(thumb, r.canvas);
+          const still = comp.frame(r.canvas, logo, { copy: true });
+          const blob = await m.canvasBlob(still, type);
           if (signal.aborted) return;
           files.push({ name: exportFileName("picture", at, ext, total > 1 ? i + 1 : undefined), blob });
-          setRun({ kind: "running", done: i + 1, total });
+          setRun({ kind: "running", done: i + 1, total, thumb });
           // A breath between pictures, so the thumbnail and the count are painted (a task, not an
           // animation frame — a tab put in the background must not stop the export).
           await new Promise<void>((res) => setTimeout(res, 0));
@@ -242,6 +247,8 @@ export function useExportRun({
         setRun({ kind: "failed", message: FAILED });
       } finally {
         if (ctrl.current === ac) ctrl.current = null;
+        // A cancelled run's `busy` came down with the cancel; a newer run may own it since.
+        if (!ctrl.current) busy.current = false;
       }
 
       function finish(blob: Blob, name: string, type: string | null, count: number, durationMs: number) {
@@ -255,16 +262,17 @@ export function useExportRun({
         } catch {
           share = null;
         }
-        setRun({ kind: "done", blob, name, url: href, share, count, durationMs });
+        setRun({ kind: "done", blob, name, url: href, share, count, durationMs, thumb });
       }
     },
-    [renderer, ctx, currentPose, logoUrl],
+    [renderer, ctx, currentPose, logoUrl, thumbBox],
   );
 
   /** "ביטול הייצוא": the screen returns to the setup at once; the loop stops at its next frame. */
   const cancel = useCallback(() => {
     ctrl.current?.abort();
     ctrl.current = null;
+    busy.current = false;
     setRun(IDLE);
   }, []);
 
@@ -274,7 +282,7 @@ export function useExportRun({
     setRun(IDLE);
   }, []);
 
-  return { run, start, cancel, reset };
+  return { run, start, cancel, reset, busy };
 }
 
 function letGoOf(url: { current: string | null }) {

@@ -23,6 +23,10 @@ export const seconds = (ms: number) => `${Math.round(ms / 1000)} שנ׳`;
  *  be laid out by the bidi algorithm as "1920×1080". LRI … PDI, the way `formatTables` isolates. */
 export const ltr = (s: string) => `⁦${s}⁩`;
 
+/** `seconds` for a line of mixed facts ("2.4 MB · 5 שנ׳"): the number its own isolate, the Hebrew
+ *  unit outside it. */
+export const secondsFact = (ms: number) => `${ltr(String(Math.round(ms / 1000)))} שנ׳`;
+
 /** The end panel group's summary: "סטורי · תנועה · 8 שנ׳", "פוסט 1:1 · תמונה · PNG". */
 export function exportSummary(setup: ExportSetup): string {
   const preset = PRESET_LABEL[setup.preset];

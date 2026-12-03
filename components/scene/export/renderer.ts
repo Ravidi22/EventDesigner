@@ -24,14 +24,11 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
   let envTarget: WebGLRenderTarget | null = null;
+  let detailSet = false;
   try {
-    const r = new WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: "high-performance",
-      // So reading the canvas (toBlob, a VideoFrame, composite) never depends on being in render()'s task.
-      preserveDrawingBuffer: true,
-    });
+    // No preserveDrawingBuffer: whatever reads the canvas — a VideoFrame, the run's 2D copy, a
+    // thumbnail — does it in the SAME task as render(); after that the buffer may read back blank.
+    const r = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     renderer = r;
     const live = handle.gl;
     r.toneMapping = live.toneMapping;
@@ -52,6 +49,14 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
 
     const camera = new PerspectiveCamera(55, w / h, 0.05, 800);
     const scene = handle.scene;
+    // The export's detail first, seen from where the live camera stands: compileAsync compiles only
+    // what is visible, so the near levels an export frame draws are compiled here, not on its first
+    // frame.
+    camera.position.copy(handle.camera.position);
+    camera.quaternion.copy(handle.camera.quaternion);
+    camera.updateMatrixWorld(true);
+    handle.setDetail(camera);
+    detailSet = true;
     // Compiled with the live scene as it stands — never swap the environment across this await (the
     // viewer may draw meanwhile). Both environments are RoomEnvironment PMREMs of one size, so the
     // programs match; the swap is only around the synchronous render() below.
@@ -124,7 +129,8 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     };
     return out;
   } catch (e) {
-    // Half-built: let go of what was made, then tell the caller.
+    // Half-built: let go of what was made (and the live view's detail back), then tell the caller.
+    if (detailSet) handle.setDetail(null);
     envTarget?.dispose();
     if (renderer) {
       renderer.dispose();
