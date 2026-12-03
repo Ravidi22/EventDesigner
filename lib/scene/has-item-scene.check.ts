@@ -44,6 +44,8 @@ for (const c of CATEGORIES) {
   const p = sample(c.id);
   if (NO_3D_BY_DESIGN.has(c.id)) {
     assert(hasItemScene(p) === false, `category "${c.id}" is a rail/cloth row: no 3D by design`);
+    // …while the builder still puts a stand-in on the floor: the day it stops, drop it from the list.
+    assert(draws(p), `category "${c.id}": the builder no longer draws a stand-in — take it off NO_3D_BY_DESIGN`);
     continue;
   }
   const want = draws(p);
