@@ -16,7 +16,7 @@ export const SITE_NAME = "Eve";
 // titles with a middle dot read as a draft, not a product). Every page says "<Page> | Eve" through
 // `pageTitle`; the landing and a page with no title of its own say what Eve is. The DESCRIPTION
 // stays Hebrew — it is the sentence a search result and a WhatsApp preview show to a Hebrew reader.
-export const SITE_TITLE = "Eve | Event Design & Production";
+export const SITE_TITLE = "Eve | Event Studio";
 
 /** A page's full title — the root layout's template, and the title a link preview carries. */
 export const pageTitle = (page: string) => `${page} | ${SITE_NAME}`;
