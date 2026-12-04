@@ -14,6 +14,7 @@
 // like one file and turn out to be six.
 //
 // ⚠ SERVER ONLY. It reads credentials.
+import { cleanEnv } from "@/lib/env/clean";
 import { parseListObjects } from "./list-objects";
 import { presign } from "./sigv4";
 
@@ -87,11 +88,13 @@ type Jurisdiction = (typeof JURISDICTIONS)[number];
  * there would hide the mistake behind uploads that quietly work.
  */
 function r2Config(): R2Config | null {
-  const accountId = process.env.R2_ACCOUNT_ID;
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-  const bucket = process.env.R2_BUCKET;
-  const publicBase = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
+  // Through cleanEnv: these build a host name and sign every request, so a pasted line break is a
+  // bucket that answers nothing (lib/env/clean.ts).
+  const accountId = cleanEnv(process.env.R2_ACCOUNT_ID);
+  const accessKeyId = cleanEnv(process.env.R2_ACCESS_KEY_ID);
+  const secretAccessKey = cleanEnv(process.env.R2_SECRET_ACCESS_KEY);
+  const bucket = cleanEnv(process.env.R2_BUCKET);
+  const publicBase = cleanEnv(process.env.NEXT_PUBLIC_R2_PUBLIC_URL);
   if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !publicBase) return null;
 
   const raw = process.env.R2_JURISDICTION?.trim().toLowerCase();

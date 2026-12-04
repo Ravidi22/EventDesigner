@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -21,11 +22,14 @@ import type { AccountKind } from "@/lib/auth/kinds";
 import { LEGAL_DOCS } from "@/lib/legal/documents";
 import { legalPublished } from "@/lib/legal/status";
 import { waitlistArmed } from "@/lib/access/rules";
+import { SITE_DESCRIPTION, SITE_TITLE, publicPage } from "@/lib/seo/site";
 
 /** While production is on the waitlist (ACCESS_WAITLIST, lib/access/) the sign-up buttons say what
  *  they lead to: a request, not an open door. Read at build time — the page stays static; once Eve
  *  is opened for good, removing ACCESS_WAITLIST and redeploying puts the old words back. */
 const EARLY = waitlistArmed(process.env.ACCESS_WAITLIST);
+
+export const metadata: Metadata = publicPage({ path: "/", title: { absolute: SITE_TITLE }, description: SITE_DESCRIPTION });
 
 // The header's links stay on this page: each one is a section below, reached by its id.
 const SECTIONS = [

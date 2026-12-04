@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { requireHost } from "@/lib/auth/guard";
@@ -6,6 +7,8 @@ import { fetchSettings } from "@/lib/settings/actions";
 import { fetchVenues } from "@/lib/venues/actions";
 import { DocumentView } from "./document-view";
 import { DocumentPending } from "./document-pending";
+
+export const metadata: Metadata = { title: "Billing Document" };
 
 // One billing document: the page as it prints, and what may still be done to it (markOriginal,
 // markSent, cancel, credit, the allocation number). Owners and designers only, like the ledger.

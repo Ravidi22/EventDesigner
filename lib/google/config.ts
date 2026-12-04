@@ -12,6 +12,7 @@
 //
 // ⚠ SERVER ONLY. It reads secrets. None of these may ever become NEXT_PUBLIC_ — the client secret
 // and the token key are the two values that make the stored refresh tokens worth stealing.
+import { cleanEnv } from "@/lib/env/clean";
 import { type RedirectVerdict } from "./types";
 
 export interface GoogleConfig {
@@ -80,9 +81,11 @@ function readKey(raw: string | undefined): Buffer | null {
  * this module with none of them set — see the same null the app would.
  */
 export function googleConfig(): GoogleConfig | null {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI;
+  // Through cleanEnv: all three go to Google word for word, and Google refuses a redirect URI with a
+  // space or an invisible mark after it as "400 invalid_request" (lib/env/clean.ts).
+  const clientId = cleanEnv(process.env.GOOGLE_CLIENT_ID);
+  const clientSecret = cleanEnv(process.env.GOOGLE_CLIENT_SECRET);
+  const redirectUri = cleanEnv(process.env.GOOGLE_REDIRECT_URI);
   const tokenKey = readKey(process.env.GOOGLE_TOKEN_KEY);
 
   if (!clientId || !clientSecret || !redirectUri || !tokenKey) return null;

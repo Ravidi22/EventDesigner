@@ -5,7 +5,7 @@ import { fetchMenu } from "@/lib/menus/actions";
 import { fetchAppointments } from "@/lib/appointments/actions";
 import { BookingsScreen, type BookingsData } from "../bookings-screen";
 
-export const metadata: Metadata = { title: "אירועים · Eve" };
+export const metadata: Metadata = { title: "Events" };
 
 // A venue's book of evenings (lib/hosting). Read here, on the server, in one request: the bookings,
 // the menu their packages and dishes are named from, and the diary's sittings for their drawers —

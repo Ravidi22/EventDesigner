@@ -191,6 +191,7 @@
     "check:headers": "tsx lib/security/headers.check.ts",
     "check:csp-report": "tsx lib/security/csp-report.check.ts",
     "check:health": "tsx lib/health/probe.check.ts",
+    "check:env-clean": "tsx lib/env/clean.check.ts",
     "check:env-groups": "tsx lib/env/groups.check.ts",
     "env:check": "tsx scripts/env-check.ts",
     "check:bundle-size": "tsx scripts/bundle-size.check.ts",
@@ -265,6 +266,7 @@
     "check:elevation": "tsx lib/scene/elevation.check.ts",
     "check:tableware": "tsx lib/scene/tableware.check.ts",
     "check:legal": "tsx lib/legal/documents.check.ts",
+    "check:seo": "tsx lib/seo/site.check.ts",
     "check:account": "tsx lib/account/rules.check.ts",
     "check:account-tables": "tsx lib/account/tables.check.ts",
     "check:export-csv": "tsx lib/account/export-csv.check.ts",
@@ -275,7 +277,9 @@
     "check:two-factor": "tsx lib/auth/two-factor.check.ts",
     "check:email-change": "tsx lib/auth/email-change.check.ts",
     "legal:export": "tsx scripts/legal-export.ts",
-    "check:editor-tree": "tsx lib/catalog/editor-tree.check.ts"
+    "check:editor-tree": "tsx lib/catalog/editor-tree.check.ts",
+    "brand:icons": "tsx scripts/brand/icons.ts",
+    "brand:og": "tsx scripts/brand/og-image.ts"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

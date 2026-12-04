@@ -11,8 +11,10 @@ import { ClientAccountMenu } from "@/components/client-account-menu";
 import { StudioClosed, closedStudioEvent } from "../../../studio-closed";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { ClientSceneView } from "@/components/scene/client-scene-view";
+import { NO_INDEX } from "@/lib/seo/site";
 
-export const metadata: Metadata = { title: "האירוע בתלת-ממד · Eve" };
+// A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
+export const metadata: Metadata = { title: "My Event in 3D", robots: NO_INDEX };
 
 // The client's event in 3D (spec §6.3): the same view the no-login link shows (one component, one
 // server assembly — lib/scene/reads.ts), behind the portal's own login. Read on the server; the

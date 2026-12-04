@@ -11,17 +11,26 @@ import { docBySlug, LEGAL_DOCS } from "@/lib/legal/documents";
 import { LEGAL_FACTS, factHref } from "@/lib/legal/facts";
 import { LEGAL_VERSION, legalPublished } from "@/lib/legal/status";
 import type { LegalBlock, LegalContact, LegalSlug } from "@/lib/legal/types";
+import { NO_INDEX, publicPage } from "@/lib/seo/site";
 import { LegalText } from "./legal-text";
 import { LegalToc, LegalTocMobile } from "./legal-toc";
 
+// The tab's words — English, like every page's (lib/seo/site.ts). The document's own Hebrew title is
+// the heading on the page.
+const TAB_TITLE: Record<LegalSlug, string> = {
+  privacy: "Privacy Policy",
+  terms: "Terms of Use",
+  accessibility: "Accessibility Statement",
+};
+
 export function legalMetadata(slug: LegalSlug): Metadata {
   const doc = docBySlug(slug);
-  return {
-    title: `${doc.title} · Eve`,
-    description: doc.summary,
-    // A draft is reachable by its address and by nothing else: no search engine may list it.
-    robots: legalPublished() ? undefined : { index: false, follow: false },
-  };
+  const title = TAB_TITLE[slug];
+  // Published, it is a public page like the landing: listed, with its canonical address. A draft is
+  // reachable by its address and by nothing else — it keeps the root's `noindex` (and stays out of
+  // the sitemap, lib/seo/site.ts `indexedPaths`).
+  if (legalPublished()) return publicPage({ path: `/${slug}`, title, description: doc.summary });
+  return { title, description: doc.summary, robots: NO_INDEX };
 }
 
 const CONTACT_ICON: Record<LegalSlug, typeof ShieldCheck> = {

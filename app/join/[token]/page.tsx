@@ -3,8 +3,10 @@ import Link from "next/link";
 import { inviteInfo } from "@/lib/auth/actions";
 import { AuthShell } from "@/components/auth-shell";
 import { JoinScreen } from "./join-screen";
+import { NO_INDEX } from "@/lib/seo/site";
 
-export const metadata: Metadata = { title: "הצטרפות לסטודיו · Eve" };
+// A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
+export const metadata: Metadata = { title: "Invitation", robots: NO_INDEX };
 
 // The invitation is resolved on the SERVER, before anything renders. Two reasons: the person sees
 // which studio invited them and which address it was sent to without a loading flash, and a dead

@@ -23,7 +23,7 @@ export default function GlobalError({
   return (
     <html lang="he" dir="rtl" className="h-full antialiased">
       <body className="flex min-h-full flex-col items-center justify-center bg-bg px-6 py-16">
-        <title>שגיאה — Eve</title>
+        <title>Error | Eve</title>
         <div className="w-full max-w-md rounded-lg bg-surface px-6 shadow-floating">
           <ErrorPanel
             error={error}

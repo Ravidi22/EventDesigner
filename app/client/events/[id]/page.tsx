@@ -11,8 +11,10 @@ import { ClientAccountMenu } from "@/components/client-account-menu";
 import { StudioClosed, closedStudioEvent } from "../../studio-closed";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { BackToEvents, ClientSketchView } from "./client-sketch";
+import { NO_INDEX } from "@/lib/seo/site";
 
-export const metadata: Metadata = { title: "הסקיצה שלי · Eve" };
+// A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
+export const metadata: Metadata = { title: "My Sketch", robots: NO_INDEX };
 
 // One event, as its client sees it: the facts, the studio, and the sketch they can play with.
 //

@@ -7,11 +7,14 @@
 //
 // APP_URL, origin only: a path or a trailing slash in the variable would double up in every link.
 
+import { cleanEnv } from "@/lib/env/clean";
+
 /** The origin of APP_URL, or null when it is unset or not an absolute http(s) URL. */
 export function appOrigin(raw: string | undefined = process.env.APP_URL): string | null {
-  if (!raw) return null;
+  const value = cleanEnv(raw);
+  if (!value) return null;
   try {
-    const url = new URL(raw.trim());
+    const url = new URL(value);
     return url.protocol === "https:" || url.protocol === "http:" ? url.origin : null;
   } catch {
     return null;

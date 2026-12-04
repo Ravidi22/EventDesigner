@@ -15,11 +15,16 @@ const CONSTANTS: readonly Constant[] = ["PAGE_GUTTER", "CANVAS_PAGE"];
 const PAIRS: readonly { files: readonly [string, string]; constant: Constant }[] = [
   { files: ["app/(app)/billing/[id]/document-view.tsx", "app/(app)/billing/[id]/document-pending.tsx"], constant: "PAGE_GUTTER" },
   { files: ["app/(app)/bookings/[id]/sketch/page.tsx", "app/(app)/bookings/[id]/sketch/loading.tsx"], constant: "CANVAS_PAGE" },
+  // /billing since the Billing board (2026-12-03): the loading view is collect-screen.tsx's own
+  // CollectPending, and the ledger tab is ONE tree in billing-screen.tsx for every state.
+  { files: ["app/(app)/billing/collect-screen.tsx", "app/(app)/billing/billing-screen.tsx"], constant: "PAGE_GUTTER" },
 ];
 
-// Pendings that are not page frames of their own (none today — the event surfaces are exempt by
-// importing PendingSurface). Format: path → reason.
-const EXEMPT: Readonly<Record<string, string>> = {};
+// Pendings that are not page frames of their own (the event surfaces are exempt by importing
+// PendingSurface). Format: path → reason.
+const EXEMPT: Readonly<Record<string, string>> = {
+  "app/(app)/billing/billing-pending.tsx": "the ledger's parts (bar, tiles, table, skeleton rows), drawn inside billing-screen.tsx's frame — both /billing screens are held as a pair",
+};
 
 // What the frames were written as before the constants existed.
 const RETIRED = ["flex h-full flex-col p-4", "px-8 pb-10 pt-6", "gap-3 px-3 pb-3"];

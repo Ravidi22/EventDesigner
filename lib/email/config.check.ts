@@ -26,6 +26,9 @@ assert(on!.appUrl === "https://eve.studio", "the trailing slash is dropped");
 set({ APP_URL: "https://eve.studio/app/" });
 assert(emailConfig()!.appUrl === "https://eve.studio", "a path is dropped too: links are built from the origin");
 
+set({ APP_URL: "‏https://eve.studio\n" });
+assert(emailConfig()!.appUrl === "https://eve.studio", "an invisible mark or a line break a paste left round it is dropped");
+
 set({ APP_URL: "eve.studio" });
 assert(emailConfig() === null, "an origin with no scheme is refused, not guessed");
 

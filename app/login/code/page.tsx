@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CodeScreen } from "./code-screen";
 
-export const metadata: Metadata = { title: "קוד אימות · Eve" };
+export const metadata: Metadata = { title: "Verification Code" };
 
 // The second step of a sign-in with two-step on (EVE-49). The password step left a signed, short-lived
 // "two_factor" cookie and no session (lib/auth/auth.ts); without that cookie — its ten minutes are

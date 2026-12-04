@@ -4,9 +4,14 @@ import { connection } from "next/server";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
 import { emailEnabled } from "@/lib/email/config";
+import { publicPage } from "@/lib/seo/site";
 import { LoginScreen } from "./login-screen";
 
-export const metadata: Metadata = { title: "כניסה · Eve" };
+export const metadata: Metadata = publicPage({
+  path: "/login",
+  title: "Sign In",
+  description: "כניסה לחשבון Eve — לסטודיו, לאולם או לקטלוג שלכם.",
+});
 
 // Suspense because the screen reads ?next= with useSearchParams, which opts the route into client
 // rendering — without a boundary that would fail the build rather than degrade.

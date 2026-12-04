@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Assistant, Urbanist, Space_Grotesk } from "next/font/google";
 import { docFontVariables } from "./doc-fonts";
+import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, openGraphBase, siteOrigin } from "@/lib/seo/site";
 import "./globals.css";
 
 // Assistant carries every Hebrew surface — body, UI and display weights alike.
@@ -22,9 +23,21 @@ const grotesk = Space_Grotesk({
   weight: ["400", "500"],
 });
 
+// Every page's title is "<Its Own> | Eve" through the template, in English (lib/seo/site.ts says
+// why); a page with none says what Eve is.
+// PRIVATE BY DEFAULT: no search engine may list a page unless it opts in with `publicPage()`
+// (lib/seo/site.ts) — the landing, sign-in, sign-up and, once published, the legal pages
+// (lib/seo/paths.ts). The icons and the link-preview picture are files beside this layout
+// (icon.svg, apple-icon.png, favicon.ico, opengraph-image.png, twitter-image.png), made by
+// scripts/brand/.
 export const metadata: Metadata = {
-  title: "פלטפורמת עיצוב אירועים",
-  description: "מסקיצת אולם למפה חיה: הדמיה, מפת הצבה ורשימת ציוד ממקור אמת אחד",
+  metadataBase: new URL(siteOrigin()),
+  title: { default: SITE_TITLE, template: TITLE_TEMPLATE },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  robots: NO_INDEX,
+  openGraph: { ...openGraphBase(), title: SITE_TITLE, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
 };
 
 export default function RootLayout({

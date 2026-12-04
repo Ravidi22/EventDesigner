@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { requireOrgKind } from "@/lib/auth/guard";
 import { fetchProducts } from "@/lib/catalog/actions";
 import { fetchMarketFlowers } from "@/lib/marketplace/actions";
 import { CatalogScreen } from "./catalog-screen";
 import { SOURCING_FILTERS, type SourcingFilter } from "./sourcing";
+
+export const metadata: Metadata = { title: "Catalog" };
 
 // The catalog is read here, on the server — and NOT waited for (spec 2026-11-29 §3.6). The page hands
 // the screen the pending read; Next streams its result in the same response, so the screen draws its
