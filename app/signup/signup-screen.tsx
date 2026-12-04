@@ -18,7 +18,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 //
 // Event owners do not sign up here. They come in through their designer's invitation, which is what
 // attaches them to their event (see signUp in lib/auth/actions.ts).
-export function SignupScreen() {
+export function SignupScreen({ early = false }: { early?: boolean }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -94,7 +94,7 @@ export function SignupScreen() {
   return (
     <AuthShell
       title="פתיחת חשבון סטודיו"
-      lede="שלושה פרטים, ובשלב הבא מספרים לנו על העסק."
+      lede={early ? "Eve בהרצה ונפתחת בהדרגה. שלושה פרטים, מספרים לנו על העסק, ונעדכן כשהחשבון ייפתח." : "שלושה פרטים, ובשלב הבא מספרים לנו על העסק."}
       footer={
         <>
           כבר יש לכם חשבון?{" "}

@@ -21,7 +21,13 @@ import { CatalogItems, HallPlan, TableDetail } from "@/components/landing-plan";
 import type { AccountKind } from "@/lib/auth/kinds";
 import { LEGAL_DOCS } from "@/lib/legal/documents";
 import { legalPublished } from "@/lib/legal/status";
+import { waitlistArmed } from "@/lib/access/rules";
 import { SITE_DESCRIPTION, SITE_TITLE, publicPage } from "@/lib/seo/site";
+
+/** While production is on the waitlist (ACCESS_WAITLIST, lib/access/) the sign-up buttons say what
+ *  they lead to: a request, not an open door. Read at build time — the page stays static; once Eve
+ *  is opened for good, removing ACCESS_WAITLIST and redeploying puts the old words back. */
+const EARLY = waitlistArmed(process.env.ACCESS_WAITLIST);
 
 export const metadata: Metadata = publicPage({ path: "/", title: { absolute: SITE_TITLE }, description: SITE_DESCRIPTION });
 
@@ -195,7 +201,7 @@ export default function Home() {
               href="/signup"
               className="press grad-cta inline-flex h-10 items-center rounded-pill px-5 text-sm font-bold whitespace-nowrap text-canvas shadow-cta hover:brightness-110"
             >
-              הרשמה
+              {EARLY ? "בקשת גישה" : "הרשמה"}
             </Link>
           </div>
         </div>
@@ -222,7 +228,7 @@ export default function Home() {
             </p>
 
             <Link href="/signup" className="hero-rise press mt-9 block w-full max-w-md rounded-pill" style={rise(420)}>
-              <GlassCta icon={<UserPlus className="h-6 w-6" strokeWidth={1.7} />}>הרשמה למערכת</GlassCta>
+              <GlassCta icon={<UserPlus className="h-6 w-6" strokeWidth={1.7} />}>{EARLY ? "בקשת גישה מוקדמת" : "הרשמה למערכת"}</GlassCta>
             </Link>
           </div>
 
@@ -329,7 +335,7 @@ export default function Home() {
                 </div>
                 <p className="leading-relaxed text-ink-soft text-pretty">{p.includes}</p>
                 <Link href="/signup" className={`${outlineCta} justify-self-start md:justify-self-end`}>
-                  הרשמה
+                  {EARLY ? "בקשת גישה" : "הרשמה"}
                 </Link>
               </article>
             ))}
@@ -368,7 +374,7 @@ export default function Home() {
                 פותחים חשבון, משרטטים את האולם, והמסמכים כבר נגזרים ממנו.
               </p>
               <Link href="/signup" className={`${primaryCta} mt-8`}>
-                הרשמה למערכת
+                {EARLY ? "בקשת גישה מוקדמת" : "הרשמה למערכת"}
               </Link>
             </div>
           </div>
@@ -430,7 +436,7 @@ function Audience({ kind, className }: { kind: AccountKind; className: string })
       </ul>
       {a.cta ? (
         <Link href="/signup" className={`${outlineCta} mt-8 self-start`}>
-          {a.cta}
+          {EARLY ? "בקשת גישה לספקים ומעצבים" : a.cta}
         </Link>
       ) : (
         <p className="mt-8 flex items-center gap-2.5 text-sm font-semibold text-accent-deep">

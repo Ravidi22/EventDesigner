@@ -71,6 +71,7 @@ import type { DaySlot, EventVendor, RunStep, ServiceStyle, SpecialMeal } from "@
 import type { LinkState } from "@/lib/event-links/types";
 import type { IssuerSnapshot, PrintedFacts } from "@/lib/account/rules";
 import type { AuditAction, AuditPeople } from "@/lib/audit/types";
+import type { OrgKind } from "@/lib/auth/kinds";
 import type {
   AllocationStatus,
   DocumentCredit,
@@ -271,6 +272,33 @@ export const legalAcceptances = pgTable(
   },
   (t) => [uniqueIndex("legal_acceptances_user_version_key").on(t.userId, t.version)],
 );
+
+/** A business that asked to be opened while the waitlist holds (lib/access/, spec
+ *  docs/superpowers/specs/2026-12-04-waitlist-design.md): the three answers /welcome asked, kept
+ *  until an operator approves and lib/auth/open-business.ts opens the business with them. One per
+ *  person; its own table, never columns on `users` (Better Auth reads whole users rows). */
+export const accessRequests = pgTable("access_requests", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  studioName: text("studio_name").notNull(),
+  phone: text("phone").notNull().default(""),
+  /** OrgKind (lib/auth/kinds.ts) — checked when written. */
+  orgKind: text("org_kind").$type<OrgKind>().notNull(),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Set when the business was opened. No FK on the approver: an operator may be erased. */
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  approvedBy: uuid("approved_by"),
+});
+
+/** The platform's own switches — nobody's business. One row, id 1 (lib/access/gate.ts). */
+export const platformSettings = pgTable("platform_settings", {
+  id: integer("id").primaryKey(),
+  /** The operator's "פתוח לכולם": an armed environment (ACCESS_WAITLIST=on) lets everyone in. */
+  waitlistOpen: boolean("waitlist_open").notNull().default(false),
+  changedAt: timestamp("changed_at", { withTimezone: true }),
+  changedBy: uuid("changed_by"),
+});
 
 // ── Better Auth (lib/auth/auth.ts) ─────────────────────────────────────────────────────────────
 // Who is signed in, and how they prove it. Better Auth owns these four tables; `users` above is

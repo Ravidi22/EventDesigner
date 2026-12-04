@@ -209,6 +209,7 @@
     "check:password": "tsx lib/auth/password.check.ts",
     "check:email": "tsx lib/email/config.check.ts && tsx lib/email/send.check.ts && tsx lib/email/templates/index.check.ts",
     "check:access": "tsx lib/venues/access.check.ts",
+    "check:waitlist": "tsx lib/access/rules.check.ts",
     "check:menus": "tsx lib/menus/types.check.ts",
     "check:hosting": "tsx lib/hosting/types.check.ts",
     "check:event-links": "tsx lib/event-links/types.check.ts && tsx lib/event-links/hall-pass.check.ts && tsx lib/event-links/boundary.check.ts",

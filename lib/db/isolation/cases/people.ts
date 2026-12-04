@@ -4,6 +4,7 @@ import { currentUser } from "@/lib/auth/actions";
 import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
 import { fetchNotifications, markNotificationsRead } from "@/lib/notifications/actions";
 import { fetchAuditLog } from "@/lib/audit/actions";
+import { approveAccess, fetchAccessAdmin, setWaitlistOpen } from "@/lib/access/actions";
 import { fetchClosePreview, fetchLastExport } from "@/lib/account/actions";
 import { disconnectGoogle, fetchGoogleBusy, fetchGoogleStatus, setGoogleDirections, startGoogleConnect, syncGoogleNow } from "@/lib/google/actions";
 import {
@@ -33,6 +34,8 @@ const isErr = (r: unknown) => r instanceof Error || (!!r && typeof r === "object
 const notAs = (r: unknown) => !JSON.stringify(r ?? null).includes("סטודיו א");
 const GOOGLE = "the caller's own Google connection: it takes no id, and Google is not configured in this run";
 const OWN_SETTINGS = "the caller's own settings row; it takes no id";
+const OPERATOR_ONLY =
+  "operator-only (OPERATOR_EMAILS): it reads across businesses BY DESIGN, so the test is that a business owner who is not an operator is refused — A's own owner is refused the same way";
 const CREDENTIALS = "a credential flow — takes an email, a password or a token, never an organisation's id; it acts on whoever holds them";
 
 export const PEOPLE_CASES: Cases = {
@@ -72,6 +75,12 @@ export const PEOPLE_CASES: Cases = {
   "lib/auth/two-factor-actions.ts#signInCode": { reason: `${CREDENTIALS}; the pending sign-in's signed cookie names the person` },
   "lib/auth/two-factor-actions.ts#twoStepFacts": { reason: "the caller's own second step: a date and a count; takes no id" },
   "lib/auth/two-factor-actions.ts#signInCodeFromForm": { reason: `${CREDENTIALS}; a form post that redirects` },
+
+  // ── the waitlist (lib/access/): the PLATFORM's desk, operator-only. Nobody in this run is on
+  // OPERATOR_EMAILS, so every call must be refused — B's and A's alike ──
+  "lib/access/actions.ts#fetchAccessAdmin": { call: () => fetchAccessAdmin(), expect: (r) => r instanceof Error, control: OPERATOR_ONLY },
+  "lib/access/actions.ts#approveAccess": { call: (a) => approveAccess(a.memberA), expect: (r) => r instanceof Error, control: OPERATOR_ONLY },
+  "lib/access/actions.ts#setWaitlistOpen": { call: () => setWaitlistOpen(true), expect: (r) => r instanceof Error, control: OPERATOR_ONLY },
 
   // ── the team ──
   "lib/team/actions.ts#fetchMembers": { call: () => fetchMembers() },

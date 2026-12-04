@@ -1,0 +1,123 @@
+// The waitlist's reads and writes — a PLAIN server module (spec
+// docs/superpowers/specs/2026-12-04-waitlist-design.md). Not "use server": recording a request for
+// a person, or ringing the operators' bells, must never be an endpoint. Called by completeOnboarding
+// (lib/auth/actions.ts), the /welcome page and the operator actions (./actions.ts), each of which has
+// already decided who the person is.
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { accessRequests, eventLinks, platformSettings, users, venueGrants } from "@/lib/db/schema";
+import { notify } from "@/lib/notifications/write";
+import type { OrgKind } from "@/lib/auth/kinds";
+import type { Session } from "@/lib/auth/session";
+import { gateHolds, isOperatorEmail, operatorEmails, waitlistArmed } from "./rules";
+
+/** Is the gate armed in this environment (ACCESS_WAITLIST)? */
+export const armed = (): boolean => waitlistArmed(process.env.ACCESS_WAITLIST);
+
+/** Is this address one of the operators (OPERATOR_EMAILS)? */
+export const isOperator = (email: string | null | undefined): boolean => isOperatorEmail(email, process.env.OPERATOR_EMAILS);
+
+/** Is this signed-in person an operator? An address on the list AND a business of its own, open:
+ *  a stranger who signs up with an operator address that has no account yet is held at /welcome by
+ *  the very gate they would run — so every address in OPERATOR_EMAILS must already have an account
+ *  in that database before the list names it (the spec's operator note). */
+export function operatorOf(session: Session | null): session is Session {
+  return !!session && session.kind === "studio" && !!session.organizationId && !session.closed && isOperator(session.email);
+}
+
+/** The operator's switch: has the waitlist been opened to everyone? */
+export async function waitlistOpened(): Promise<boolean> {
+  const [row] = await db().select({ open: platformSettings.waitlistOpen }).from(platformSettings).where(eq(platformSettings.id, 1)).limit(1);
+  return row?.open ?? false;
+}
+
+/** Does the gate hold new businesses back right now? Unarmed environments never read the table. */
+export async function waitlistActive(): Promise<boolean> {
+  if (!armed()) return false;
+  return gateHolds(true, await waitlistOpened());
+}
+
+/** Was something ADDRESSED to this email by a business already inside — a venue naming them the
+ *  designer of an evening, or sharing a venue with them? Then they were invited, and pass. */
+export async function invitedAddress(email: string): Promise<boolean> {
+  const address = email.trim().toLowerCase();
+  const database = db();
+  const [link] = await database
+    .select({ id: eventLinks.id })
+    .from(eventLinks)
+    .where(and(eq(eventLinks.invitedEmail, address), eq(eventLinks.state, "pending"), isNull(eventLinks.studioOrgId)))
+    .limit(1);
+  if (link) return true;
+  const [grant] = await database
+    .select({ id: venueGrants.id })
+    .from(venueGrants)
+    .where(and(eq(venueGrants.granteeEmail, address), eq(venueGrants.kind, "guest"), isNull(venueGrants.granteeOrgId)))
+    .limit(1);
+  return !!grant;
+}
+
+export interface AccessRequest {
+  userId: string;
+  studioName: string;
+  phone: string;
+  orgKind: OrgKind;
+  requestedAt: Date;
+  approvedAt: Date | null;
+}
+
+/** The person's request, if they have one. */
+export async function requestOf(userId: string): Promise<AccessRequest | null> {
+  const [row] = await db()
+    .select({
+      userId: accessRequests.userId,
+      studioName: accessRequests.studioName,
+      phone: accessRequests.phone,
+      orgKind: accessRequests.orgKind,
+      requestedAt: accessRequests.requestedAt,
+      approvedAt: accessRequests.approvedAt,
+    })
+    .from(accessRequests)
+    .where(eq(accessRequests.userId, userId))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Record (or correct) a waiting person's answers. True when this is their FIRST request — the one
+ *  the operators are told about. */
+export async function recordRequest(userId: string, answers: { studioName: string; phone: string; orgKind: OrgKind }): Promise<boolean> {
+  const inserted = await db()
+    .insert(accessRequests)
+    .values({ userId, ...answers })
+    .onConflictDoNothing()
+    .returning({ userId: accessRequests.userId });
+  if (inserted.length > 0) return true;
+  // A second press of המשך while waiting corrects the answers (DECIDE-5); an approved row stays.
+  await db()
+    .update(accessRequests)
+    .set(answers)
+    .where(and(eq(accessRequests.userId, userId), isNull(accessRequests.approvedAt)));
+  return false;
+}
+
+/** Ring every operator's bell (DECIDE-1): the operators who have an account with a business in this
+ *  database. Never throws — the request is already recorded. */
+export async function notifyOperators(actorName: string, studioName: string): Promise<void> {
+  const emails = [...operatorEmails(process.env.OPERATOR_EMAILS)];
+  if (emails.length === 0) return;
+  try {
+    const rows = await db()
+      .select({ id: users.id, organizationId: users.organizationId })
+      .from(users)
+      .where(and(inArray(users.email, emails), eq(users.kind, "studio"), eq(users.state, "active"), isNotNull(users.organizationId)));
+    for (const r of rows) {
+      await notify([r.id], {
+        kind: "access.requested",
+        organizationId: r.organizationId!,
+        eventId: null,
+        payload: { actorName, eventLabel: studioName },
+      });
+    }
+  } catch (err) {
+    console.error("notifying the operators failed", err);
+  }
+}

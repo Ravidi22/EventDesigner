@@ -26,7 +26,9 @@ export type NotificationKind =
   /** To the owner: a member deleted their own account (lib/account/member.ts). */
   | "member.left"
   /** To the studio: a client of one of its events deleted their login. */
-  | "client.left";
+  | "client.left"
+  /** To an operator (OPERATOR_EMAILS): someone is waiting to open a business (lib/access/). */
+  | "access.requested";
 
 /** Whose bell a notification rings in. Every kind is written to exactly ONE side, so a notification's
  *  event id names an event in that side's own world — the studio's event, the hall's booking, the
@@ -41,6 +43,7 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "link.venue_closed": "studio",
   "member.left": "studio",
   "client.left": "studio",
+  "access.requested": "studio",
   "link.accepted": "venue",
   "link.declined": "venue",
   "proposal.resolved": "client",
@@ -121,6 +124,8 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
     case "member.left":
     case "client.left":
       return { title: `החשבון של ${p.actorName || "משתמש"} נמחק`, detail: p.eventLabel };
+    case "access.requested":
+      return { title: `בקשת גישה חדשה ${fromName(p.actorName || "משתמש")}`, detail: p.eventLabel };
   }
 }
 
@@ -138,6 +143,8 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return n.eventId ? `/dashboard?event=${n.eventId}` : "/dashboard";
     case "member.left":
       return "/settings";
+    case "access.requested":
+      return "/admin/access";
     case "proposal.resolved":
     case "event.shared":
       return n.eventId ? `/client/events/${n.eventId}` : "/client";
