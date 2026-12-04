@@ -4,7 +4,7 @@ import { requireSession } from "@/lib/auth/guard";
 import { ORG_HOME } from "@/lib/auth/kinds";
 import { WelcomeScreen } from "./welcome-screen";
 
-export const metadata: Metadata = { title: "ברוכים הבאים · Eve" };
+export const metadata: Metadata = { title: "ברוכים הבאים" };
 
 // The step between a new studio account and its dashboard: name the business, and the studio
 // comes into being (completeOnboarding, lib/auth/actions.ts). The (app) layout sends a studio

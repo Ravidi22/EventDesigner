@@ -10,7 +10,7 @@ import { retainedOf } from "@/lib/account/erase";
 import { retainUntilOf } from "@/lib/account/rules";
 import { ClosedScreen } from "./closed-screen";
 
-export const metadata: Metadata = { title: "העסק נסגר · Eve" };
+export const metadata: Metadata = { title: "העסק נסגר" };
 
 // Where a closed business's people land (EVE-22, spec §5.2): requireStudio sends every studio page
 // here while the business waits to be erased. The owner reopens it or downloads it; a member is told
