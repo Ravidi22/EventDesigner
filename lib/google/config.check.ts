@@ -30,6 +30,17 @@ set({ GOOGLE_TOKEN_KEY: key });
 assert(googleConfig() !== null, "all four is configured");
 assert(googleConfig()!.tokenKey.byteLength === KEY_BYTES, "the key decodes to 32 bytes");
 
+// 2026-12-04: pasted into the host's settings with a character after it, the URI went to Google
+// as stored and Google refused every sign-in with "400 invalid_request".
+for (const edge of [" ", "\n", "\r\n", "‏", "​"]) {
+  set({ GOOGLE_CLIENT_ID: "id" + edge, GOOGLE_CLIENT_SECRET: edge + "secret", GOOGLE_REDIRECT_URI: "https://x/cb" + edge });
+  const read = googleConfig()!;
+  assert(read.redirectUri === "https://x/cb" && read.clientId === "id" && read.clientSecret === "secret", "what a paste left round a value never reaches Google");
+}
+set({ GOOGLE_REDIRECT_URI: " \n" });
+assert(googleConfig() === null, "a redirect URI that is only a line break is not configured");
+set({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", GOOGLE_REDIRECT_URI: "https://x/cb" });
+
 set({ GOOGLE_TOKEN_KEY: Buffer.alloc(16, 7).toString("base64") });
 assert(googleConfig() === null, "a 16-byte key is refused rather than stretched");
 

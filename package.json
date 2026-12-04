@@ -191,6 +191,7 @@
     "check:headers": "tsx lib/security/headers.check.ts",
     "check:csp-report": "tsx lib/security/csp-report.check.ts",
     "check:health": "tsx lib/health/probe.check.ts",
+    "check:env-clean": "tsx lib/env/clean.check.ts",
     "check:env-groups": "tsx lib/env/groups.check.ts",
     "env:check": "tsx scripts/env-check.ts",
     "check:bundle-size": "tsx scripts/bundle-size.check.ts",
