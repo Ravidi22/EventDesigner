@@ -9,7 +9,7 @@ import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { TextField } from "@/components/text-field";
-import { StatusChip } from "../suppliers/orders-tab";
+import { StatusChip } from "../suppliers/order-status-chip";
 import { useResolved } from "@/components/use-resolved";
 import { ORDER_ROW_FRAME, OrdersSkeletonRegion } from "./orders-pending";
 

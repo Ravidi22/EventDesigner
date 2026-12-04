@@ -2,7 +2,7 @@
 // THE ITEM EDITOR'S SHELL (Plan 2, direction B — the user's Claude Design board B1/B9): a header
 // naming the item and switching the shade looked at, then three columns — the PARTS at the start
 // (right), the VIEW in the middle, the selected part's PANEL at the end (left) — and a footer with
-// the save first. Layout only: what fills each slot is appearance-modal.tsx's.
+// the status first and the save at the far end. Layout only: what fills each slot is appearance-modal.tsx's.
 import type { ReactNode } from "react";
 import { Plus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/button";
@@ -93,14 +93,15 @@ export function EditorShell({
       </div>
 
       <footer className="flex shrink-0 items-center gap-3 border-t border-border px-5 py-3">
-        <Button type="button" disabled={saveDisabled} onClick={onSave}>
-          שמירה
-        </Button>
+        {/* The status at the start, the two buttons at the END with the save at the far edge
+            (2026-12-04, the user: "the שמירה / ביטול buttons should be at the other side, flipped"). */}
+        <div className="min-w-0 flex-1">{status}</div>
         <Button type="button" variant="outline" onClick={onCancel}>
           ביטול
         </Button>
-        <div className="flex-1" />
-        {status}
+        <Button type="button" disabled={saveDisabled} onClick={onSave}>
+          שמירה
+        </Button>
       </footer>
     </div>
   );

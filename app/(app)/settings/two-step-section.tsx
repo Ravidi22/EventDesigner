@@ -65,9 +65,9 @@ export function TwoStepSection({
   };
 
   return (
-    <div id="two-step" className="flex flex-col gap-3 border-t border-border-soft pt-5">
+    <div id="two-step" className="flex flex-col gap-3">
       <div className="flex items-center gap-2.5">
-        <h3 className="text-[15px] font-semibold text-ink">אימות דו־שלבי</h3>
+        <h3 className="text-[15px] font-semibold text-ink">המצב כרגע</h3>
         {on ? (
           <StatusChip tone="success" icon={<Check className="h-3.5 w-3.5" strokeWidth={2.2} />}>
             פעיל

@@ -34,6 +34,8 @@
 // db-mapping.ts documents on the event date column. Day arithmetic goes through Date.UTC on parsed
 // integer parts, where both sides are UTC and the offset cancels.
 
+import type { SetupDay } from "@/lib/events/setup-day";
+
 /** Midnight-UTC epoch for a `yyyy-mm-dd`. Not exported: nothing outside should hold one. */
 function utcDay(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
@@ -171,6 +173,16 @@ export interface EventFacts {
   /** An installment of the order's payment schedule (lib/billing) due before today and not fully
    *  paid — derived from the receipts, never a status. */
   paymentLate?: { label: string; amount: number };
+  /** What the client has paid of the live order (lib/billing eventLedger). Owner-visible only, like
+   *  `quoteTotal`. Absent without an order. */
+  paid?: { paid: number; total: number };
+  /** HH:mm — when the event starts on `date`. */
+  time?: string;
+  /** The setup day's typed logistics (lib/events/setup-day.ts). */
+  setupDay?: SetupDay;
+  /** The suppliers whose orders cover this event's day (not declined), with their answer — the week
+   *  view's deliveries. */
+  deliveries?: { supplier: string; answered: boolean }[];
 }
 
 /** The one line a row shows about its orders, or nothing when there are none. */
@@ -478,6 +490,8 @@ export interface Runway {
   counts: Record<LaneId, number>;
   /** Rows carrying an alert, across every lane. The one number in the filter bar. */
   needsAttention: number;
+  /** How many people the studio has — the week view's "צוות 2 מתוך 5". Set by fetchRunway. */
+  teamSize?: number;
 }
 
 export function buildRunway(

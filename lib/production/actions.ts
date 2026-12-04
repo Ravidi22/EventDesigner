@@ -38,7 +38,7 @@
 // `npm run check:costs` does not name it — but "no prices in a room with a client in it" is the
 // same rule, and the crew role, whose entire line is "מפות הצבה ורשימות הובלה בלבד — בלי מחירים",
 // is refused the total below rather than trusted to look away.
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { revalidateProduction } from "@/lib/db/revalidate";
@@ -128,6 +128,8 @@ export async function fetchRunway(): Promise<Runway> {
         guests: events.guests,
         eventDate: events.eventDate,
         setupDate: events.setupDate,
+        startTime: events.startTime,
+        setupDay: events.setupDay,
         venueId: events.venueId,
         quoteSentAt: events.quoteSentAt,
         confirmedAt: events.confirmedAt,
@@ -254,10 +256,16 @@ export async function fetchRunway(): Promise<Runway> {
     // Every order the studio sent, with its window and the supplier's answer. Matched to events
     // by DATE below (an order covers a window, not an event), so one read serves every row.
     database
-      .select({ windowFrom: orders.windowFrom, windowTo: orders.windowTo, status: orders.status })
+      .select({ windowFrom: orders.windowFrom, windowTo: orders.windowTo, status: orders.status, supplier: suppliers.name })
       .from(orders)
+      .innerJoin(suppliers, eq(suppliers.id, orders.supplierId))
       .where(eq(orders.organizationId, organizationId)),
   ]);
+  // The week view's "צוות 2 מתוך 5": everyone in the studio is someone who can be on a truck.
+  const [team] = await database
+    .select({ n: sql<number>`count(*)::int` })
+    .from(users)
+    .where(and(eq(users.organizationId, organizationId), eq(users.kind, "studio")));
 
   const crewByEvent = new Map<string, { id: string; name: string }[]>();
   for (const r of crewRows) {
@@ -280,14 +288,21 @@ export async function fetchRunway(): Promise<Runway> {
   // The order's payment schedule against the receipts (lib/billing): the first installment due and
   // unpaid is the row's alert. Read for the whole book in one query, owners and designers only.
   const lateByEvent = new Map<string, { label: string; amount: number }>();
+  const paidByEvent = new Map<string, { paid: number; total: number }>();
   if (ROLE_CAPABILITIES[actor.role].money) {
     const now = today();
     const byEvent = await documentsForEvents(organizationId, eventRows.map((e) => e.id));
     for (const [eventId, docs] of byEvent) {
-      const late = lateInstallment(eventLedger(docs, now).installments);
+      const ledger = eventLedger(docs, now);
+      const late = lateInstallment(ledger.installments);
       if (late) lateByEvent.set(eventId, { label: late.label, amount: late.amount - late.paid });
+      if (ledger.order) paidByEvent.set(eventId, { paid: ledger.paid, total: ledger.order.totals.gross });
     }
   }
+  const deliveriesFor = (date: string | null) =>
+    date
+      ? orderRows.filter((r) => r.status !== "declined" && r.windowFrom <= date && date <= r.windowTo).map((r) => ({ supplier: r.supplier, answered: r.status !== "sent" }))
+      : undefined;
 
   const zoned = new Set(zoneRows.map((r) => r.eventId));
   const liked = new Set(likedRows.map((r) => r.eventId));
@@ -345,10 +360,14 @@ export async function fetchRunway(): Promise<Runway> {
       crew: crewByEvent.get(e.id),
       orders: ordersFor(e.eventDate),
       paymentLate: showsMoney ? lateByEvent.get(e.id) : undefined,
+      paid: showsMoney ? paidByEvent.get(e.id) : undefined,
+      time: e.startTime ? e.startTime.slice(0, 5) : undefined,
+      setupDay: e.setupDay ?? undefined,
+      deliveries: deliveriesFor(e.setupDate ?? e.eventDate),
     };
   });
 
-  return buildRunway(facts, offsets, today());
+  return { ...buildRunway(facts, offsets, today()), teamSize: team?.n ?? 0 };
 }
 
 /**

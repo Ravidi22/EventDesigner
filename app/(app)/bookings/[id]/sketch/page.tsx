@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { requireOrgKind } from "@/lib/auth/guard";
 import { fetchDesignerSketch } from "@/lib/event-links/actions";
+import { CANVAS_PAGE } from "@/components/page-gutter";
 import { HallSketchView } from "./hall-sketch-view";
 
 export const metadata: Metadata = { title: "סקיצת האולם · Eve" };
@@ -17,7 +18,7 @@ export default async function BookingSketchPage({ params }: { params: Promise<{ 
   const sketch = await fetchDesignerSketch(id).catch(() => null);
   if (!sketch) notFound();
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 px-3 pb-3">
+    <div className={`${CANVAS_PAGE} gap-3`}>
       <div className="flex flex-wrap items-center gap-3">
         <Link href={`/bookings?event=${id}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent hover:text-accent-hover">
           <ArrowRight className="h-4 w-4" strokeWidth={2} />

@@ -113,16 +113,25 @@ export function RemoveButton({
 // and re-exporting keeps every existing `import { Switch } from "./ui"` working.
 export { Switch } from "@/components/toggle";
 
-/** The "נשמר" flash shared by the autosaving forms. */
+/** "נשמר אוטומטית" — the autosaving forms' header note (the "Settings" board, 5a/5b): always there,
+ *  so nobody looks for a save button; it brightens for a moment after each write. */
 export function SavedFlag({ shown }: { shown: boolean }) {
   return (
-    <span
-      aria-live="polite"
-      className={`inline-flex items-center gap-1.5 text-xs text-muted transition-opacity ${shown ? "opacity-100" : "opacity-0"}`}
-    >
+    <span aria-live="polite" className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs transition-colors ${shown ? "text-ink" : "text-muted"}`}>
       <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />
-      נשמר
+      {shown ? "נשמר" : "נשמר אוטומטית"}
     </span>
+  );
+}
+
+/** One short group of fields inside a panel: a 14px heading, a hairline above every group but the
+ *  first (the board's 5a: "three short groups instead of one 20-field form"). */
+export function FieldGroup({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={`border-t border-border-soft pt-[18px] first:border-0 first:pt-0 ${className}`}>
+      <h3 className="mb-2.5 text-sm font-bold text-ink">{title}</h3>
+      {children}
+    </div>
   );
 }
 

@@ -6,6 +6,7 @@
 // ids and resolves the geometry live — nothing about the walls is copied onto the event, so a wall
 // corrected at the venue reaches every event standing on it.
 import { DEFAULT_FLOW, stepAt, type MeetingStepId, type StepStatus } from "@/lib/meeting/steps";
+import type { SetupDay } from "./setup-day";
 import type { EventContact, EventPerson } from "./people";
 
 export interface EventSummary {
@@ -45,6 +46,9 @@ export interface EventSummary {
   /** Load-in day (ISO yyyy-mm-dd), when the truck arrives before the event day. Absent = same day.
    *  An event is a window, not a day — see the column note in lib/db/schema.ts. */
   setupDate?: string;
+  /** The setup day's typed logistics — load, arrival, teardown, transport, site contact
+   *  (lib/events/setup-day.ts). Read with the event; written only by saveSetupDay. */
+  setupDay?: SetupDay;
   /** גווני האירוע: variant names from the studio's catalog, first preferred. An item placed for
    *  this event wears the first of them it stocks (lib/catalog/shades.ts). Absent = no palette. */
   shades?: string[];

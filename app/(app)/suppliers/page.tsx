@@ -1,15 +1,11 @@
 import { requireDesigner } from "@/lib/auth/guard";
 import { SuppliersScreen } from "./suppliers-screen";
 
-// Suppliers, expenses and the procurement forecast — all three read through lib/suppliers/ from the
-// client, the same way the catalog does.
+// ספקים ורכש — להזמין and הספקים שלי, read through lib/suppliers/ and lib/orders/ from the client.
 //
-// The two query parameters are read HERE rather than with useSearchParams in the screen, which is
-// what Next's own reference recommends: reading them in the server page and passing them down keeps
-// the client tree out of the prerender bail-out that hook causes, and needs no Suspense boundary
-// around a screen that has nothing else to stream. They existed for one link — "רישום הוצאה" on the event
-// drawer's margin card — which is gone now; the parameters stay because ?event= is still the way to
-// land on the ledger already filtered to one event.
+// `?tab=` is read HERE rather than with useSearchParams in the screen, which is what Next's own
+// reference recommends: it keeps the client tree out of the prerender bail-out that hook causes. The
+// old tab names (procurement, orders, expenses) still land where their content went (`tabOf`).
 export default async function SuppliersPage({
   searchParams,
 }: {
@@ -17,7 +13,6 @@ export default async function SuppliersPage({
 }) {
   await requireDesigner();
   const params = await searchParams;
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
-  return <SuppliersScreen initialTab={one(params.tab)} initialEventId={one(params.event)} />;
+  const tab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  return <SuppliersScreen initialTab={tab} />;
 }

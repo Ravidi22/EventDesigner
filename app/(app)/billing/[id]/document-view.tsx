@@ -16,6 +16,7 @@ import { TextField } from "@/components/text-field";
 import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "../../outputs/quote-pdf";
 import { CreditDialog } from "../../dashboard/billing-dialogs";
 import { DocumentPage, type Stamp } from "../document-page";
+import { PAGE_GUTTER } from "@/components/page-gutter";
 
 // THE DOCUMENT'S SCREEN: the page, and above it the few things the law lets happen to a document
 // after it has a number.
@@ -154,7 +155,7 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
   const statusWord = dead ? STATUS_LABEL[doc.status] : doc.status === "sent" ? "נשלח" : doc.originalAt ? "מקור הופק" : fiscal ? "טרם נמסר" : "הופק";
 
   return (
-    <div className="flex w-full flex-col items-center gap-5 px-8 pb-10 pt-6">
+    <div className={`flex w-full flex-col items-center gap-5 ${PAGE_GUTTER}`}>
       {/* Browser print of ONE A4 box, margins owned by the page itself, like the quote. */}
       <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
 
