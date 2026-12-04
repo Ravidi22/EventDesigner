@@ -11,15 +11,50 @@
 // the whole bucket to anyone who could guess an id.
 
 /**
+ * A comma-separated list of public bases, cleaned: trimmed, no trailing slash, https only.
+ *
+ * https only on purpose — a typo ("media.example.com", "http://…") must retire NOTHING rather than
+ * make this app claim, and later delete, files under an address it never served.
+ */
+export function parseBases(raw: string | undefined): string[] {
+  return (raw ?? "")
+    .split(",")
+    .map((b) => b.trim().replace(/\/+$/, ""))
+    .filter((b) => /^https:\/\/[^\s,/]+(\/[^\s,]*)?$/.test(b));
+}
+
+/** Where files are served from NOW (NEXT_PUBLIC_R2_PUBLIC_URL), without its trailing slash. */
+function currentBase(): string | null {
+  return process.env.NEXT_PUBLIC_R2_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;
+}
+
+/**
+ * Bases this app USED to serve files from (NEXT_PUBLIC_R2_RETIRED_URLS).
+ *
+ * The app stores a file's full URL, so the day the public base moves — from the bucket's r2.dev
+ * address to the studio's own media domain (EVE-93) — every row written before still names the old
+ * one. `npm run files:rebase` rewrites those rows; this list is the net under it, for a row the
+ * script could not rewrite and for the minutes between the deploy and the script. A URL on a
+ * retired base is still OURS: its file is still cleaned up when replaced, still kept on a save
+ * (`ownedFileUrl`), still read through our own route by the PDF builder, still found by the erase.
+ *
+ * NEXT_PUBLIC_ because the browser asks too (`sameOriginUrl`). These are public addresses, not secrets.
+ */
+function retiredBases(): string[] {
+  return parseBases(process.env.NEXT_PUBLIC_R2_RETIRED_URLS);
+}
+
+/**
  * The stored key inside one of our own URLs, or null for anything else.
  *
  * "Anything else" is real and must be left alone: a venue logo can be a data URL or an address
  * somebody typed, and those are not ours to delete. Null is how a caller cleaning up a replaced
  * file knows to do nothing.
  *
- * Both shapes are recognised whichever driver is live, on purpose — a studio that used the local
- * driver and then configured R2 still has `/api/files/…` URLs in old rows, and those keys are still
- * the right thing to name when one of them is replaced.
+ * Every shape is recognised whichever driver is live, on purpose — a studio that used the local
+ * driver and then configured R2 still has `/api/files/…` URLs in old rows, a bucket whose public
+ * domain moved still has the old domain in old rows (`retiredBases`), and those keys are still the
+ * right thing to name when one of them is replaced.
  */
 export function keyFromUrl(url: unknown): string | null {
   if (typeof url !== "string") return null;
@@ -28,8 +63,12 @@ export function keyFromUrl(url: unknown): string | null {
   const local = url.indexOf(marker);
   if (local !== -1) return url.slice(local + marker.length);
 
-  const base = process.env.NEXT_PUBLIC_R2_PUBLIC_URL?.replace(/\/$/, "");
-  if (base && url.startsWith(base + "/")) return url.slice(base.length + 1);
+  const current = currentBase();
+  for (const base of current ? [current, ...retiredBases()] : retiredBases()) {
+    // The slash is part of the match: "https://media.example.com.evil.test/…" starts with our base
+    // and is not ours.
+    if (url.startsWith(base + "/")) return url.slice(base.length + 1);
+  }
   return null;
 }
 

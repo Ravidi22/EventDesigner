@@ -84,6 +84,15 @@ const connect = directive(stored, "connect-src").split(" ");
 assert(connect.includes("https://media.example.com"), "connections to the file host");
 assert(connect.includes("https://acct.eu.r2.cloudflarestorage.com"), "connections to the upload host (presigned PUT)");
 
+// The base files are served from moves once (EVE-93); rows that still name the old one must load.
+const moved = reportOnlyPolicy({ ...withStorage, retiredFileUrls: " https://pub-abc.r2.dev/ , not a url ,https://old.example.com/x" });
+const movedImg = directive(moved, "img-src").split(" ");
+assert(movedImg.includes("https://media.example.com"), "after a move: images from the current file host");
+assert(movedImg.includes("https://pub-abc.r2.dev") && movedImg.includes("https://old.example.com"), "…and from every retired one");
+assert(directive(moved, "connect-src").split(" ").includes("https://pub-abc.r2.dev"), "…for connections too");
+assert(!moved.includes("not a url"), "a retired entry that is not a URL adds nothing");
+assert(reportOnlyPolicy({ dev: false, retiredFileUrls: "https://pub-abc.r2.dev" }).includes("https://pub-abc.r2.dev"), "retired hosts count even with no current one");
+
 assert(uploadOrigin("acct") === "https://acct.r2.cloudflarestorage.com", "the upload host with no jurisdiction");
 assert(uploadOrigin("acct", "eu") === "https://acct.eu.r2.cloudflarestorage.com", "the upload host in a jurisdiction");
 assert(uploadOrigin() === undefined, "no account, no upload host");

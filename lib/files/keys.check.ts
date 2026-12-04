@@ -1,5 +1,5 @@
 // npm run check:files — the self-check of ./keys.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { buildKey, isAllowedType, isSafeKey, orgOfKey } from "./keys";
+import { buildKey, isAllowedType, isSafeKey, keyFromUrl, orgOfKey, parseBases, sameOriginUrl } from "./keys";
 
 // ponytail: self-check. Run: npm run check:files
 const assert = (ok: boolean, what: string) => {
@@ -45,5 +45,34 @@ try {
   threw = true;
 }
 assert(threw, "buildKey refuses a type the allowlist does not carry");
+
+// Whose URL is it? The public base moves once in this app's life — from the bucket's r2.dev address
+// to the studio's own media domain (EVE-93) — and the rows written before the move still hold the
+// old one. A base that was retired is still OURS.
+const saved = { now: process.env.NEXT_PUBLIC_R2_PUBLIC_URL, old: process.env.NEXT_PUBLIC_R2_RETIRED_URLS };
+process.env.NEXT_PUBLIC_R2_PUBLIC_URL = "https://media.example.com/";
+process.env.NEXT_PUBLIC_R2_RETIRED_URLS = " https://pub-abc.r2.dev/ , https://old.example.com ";
+
+assert(keyFromUrl(`https://media.example.com/${key}`) === key, "a URL on the current base is ours");
+assert(keyFromUrl(`https://pub-abc.r2.dev/${key}`) === key, "a URL on a RETIRED base is still ours");
+assert(keyFromUrl(`https://old.example.com/${key}`) === key, "…on every retired base");
+assert(keyFromUrl(`/api/files/${key}`) === key, "the local route is ours whichever driver is live");
+assert(keyFromUrl(`https://elsewhere.example.com/${key}`) === null, "a stranger's URL is not");
+assert(keyFromUrl(`https://media.example.com.evil.test/${key}`) === null, "a host that only STARTS like ours is not");
+assert(keyFromUrl(`https://pub-abc.r2.dev.evil.test/${key}`) === null, "…nor one that starts like a retired base");
+assert(keyFromUrl(null) === null && keyFromUrl(42) === null, "not a string is not a URL");
+
+assert(sameOriginUrl(`https://pub-abc.r2.dev/${key}`) === `/api/files/${key}`, "a retired URL is read through our own route too");
+
+assert(parseBases(" https://a.example.com/ ,https://b.example.com//").join("|") === "https://a.example.com|https://b.example.com", "bases are trimmed of spaces and trailing slashes");
+assert(parseBases("http://plain.example.com, ftp://x, nonsense, ").length === 0, "only https bases count — a typo retires nothing");
+assert(parseBases(undefined).length === 0 && parseBases("").length === 0, "unset means none");
+
+process.env.NEXT_PUBLIC_R2_RETIRED_URLS = "";
+assert(keyFromUrl(`https://pub-abc.r2.dev/${key}`) === null, "with nothing retired, the old base is a stranger again");
+process.env.NEXT_PUBLIC_R2_PUBLIC_URL = saved.now;
+process.env.NEXT_PUBLIC_R2_RETIRED_URLS = saved.old;
+if (saved.now === undefined) delete process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
+if (saved.old === undefined) delete process.env.NEXT_PUBLIC_R2_RETIRED_URLS;
 
 console.log("files/keys self-check passed");
