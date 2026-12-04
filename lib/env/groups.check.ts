@@ -29,6 +29,8 @@ const good: EnvMap = {
   GOOGLE_CLIENT_SECRET: "gsecret",
   GOOGLE_REDIRECT_URI: "https://eve.example.com/api/google/callback",
   GOOGLE_TOKEN_KEY: KEY32,
+  ACCESS_WAITLIST: "on",
+  OPERATOR_EMAILS: "ops@example.com",
 };
 const prod = (patch: EnvMap) => judgeEnv({ ...good, ...patch }, { production: true });
 const level = (findings: ReturnType<typeof judgeEnv>, group: string): Level | undefined => findings.find((f) => f.group === group && f.level !== "ok")?.level ?? findings.find((f) => f.group === group)?.level;
@@ -36,7 +38,13 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 6, "…and every one of the six groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 7, "…and every one of the seven groups is judged");
+
+// The waitlist (lib/access/): off in production is said, armed with nobody to approve is an error.
+assert(level(prod({ ACCESS_WAITLIST: undefined }), "access") === "warn", "production with the waitlist off warns that anyone opens a business");
+assert(envPasses(prod({ ACCESS_WAITLIST: "" })), "…and still passes (opening Eve is a decision, not a fault)");
+assert(level(prod({ OPERATOR_EMAILS: "" }), "access") === "error", "the waitlist on with no operator is an error");
+assert(level(judgeEnv({ ...good, ACCESS_WAITLIST: undefined }, { production: false }), "access") === "off", "a laptop without the waitlist is simply off");
 
 // It never prints a value.
 const leaky = text(prod({ GOOGLE_REDIRECT_URI: "https://wrong.example.com/cb", EMAIL_FROM: "Eve <x@y.z>", DATABASE_URL: "postgresql://user:hunter2@db.example.com/eve" })) + text(all);

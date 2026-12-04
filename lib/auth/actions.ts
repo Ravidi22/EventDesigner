@@ -18,13 +18,10 @@ import { db } from "@/lib/db";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
 import { emailEnabled } from "@/lib/email/config";
-import { installStandardCatalog } from "@/lib/catalog/standard/install";
-import { adoptVenueGrants, openFirstVenue } from "@/lib/venues/granted";
-import { adoptLinkInvites } from "@/lib/event-links/sync";
-import { revalidateSettings } from "@/lib/db/revalidate";
-import { authAccounts, eventClients, events, organizations, studioSettings, users } from "@/lib/db/schema";
+import { authAccounts, eventClients, events, organizations, users } from "@/lib/db/schema";
 import { settleNewAccount } from "./new-account";
-import { SINGLE_ORG_ID } from "@/lib/db/org";
+import { openBusiness } from "./open-business";
+import { invitedAddress, notifyOperators, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { termsAcceptance } from "@/lib/legal/acceptance";
@@ -55,6 +52,9 @@ export interface AuthResult {
   verifyEmail?: boolean;
   /** A hall owner's first venue, opened at sign-up — the welcome screen makes it the active one. */
   venueId?: string;
+  /** The waitlist holds (lib/access/): the business was not opened, the request waits for an
+   *  operator — /welcome shows the waiting card. */
+  waiting?: true;
   /** The password was right and the account has two-step sign-in on (EVE-49): no session yet — the
    *  code step (/login/code) finishes it. */
   twoStep?: true;
@@ -184,96 +184,18 @@ export async function completeOnboarding(input: {
   if (studioName.length > 120) return { error: "השם ארוך מדי", field: "studioName" };
   if (phone.length > 40) return { error: "מספר טלפון לא תקין", field: "phone" };
 
-  const organizationId = await claimOrganization(studioName, orgKind);
-  const database = db();
-  // Conditional on "still has no organisation", so two tabs pressing המשך cannot attach one person
-  // to two studios: the second update matches nothing.
-  const [claimed] = await database
-    .update(users)
-    .set({ organizationId, role: "owner", joinedAt: today() })
-    .where(and(eq(users.id, session.userId), sql`${users.organizationId} is null`))
-    .returning({ id: users.id });
-  if (!claimed) return { home: await homeOf(session.userId) };
-
-  await database
-    .update(studioSettings)
-    .set({ ownerName: session.name ?? "", phone })
-    .where(eq(studioSettings.organizationId, organizationId));
-
-  // BEST-EFFORT: the studio is real, and refusing someone their studio over a shelf of furniture
-  // is the wrong trade. `npm run catalog:standard` is the retry, and it is idempotent.
-  // A supplier gets none of it: the base tables are a DESIGNER's shelf (every hall's 1.80 round),
-  // and a supplier's catalog is what they sell, published row by row.
-  if (orgKind === "studio") {
-    try {
-      await installStandardCatalog(organizationId);
-    } catch (error) {
-      console.error("standard catalog install failed for", organizationId, error);
-    }
-  }
-  // A hall's business IS its place: the name it gave is its first venue's, open and selected on
-  // arrival (the welcome screen sets it active). Best-effort like the catalog — the switcher's
-  // "מתחם חדש" is the retry.
-  let venueId: string | undefined;
-  if (orgKind === "venue") {
-    try {
-      venueId = await openFirstVenue(organizationId, studioName);
-    } catch (error) {
-      console.error("first venue failed for", organizationId, error);
-    }
-  }
-  // What was handed to this ADDRESS before it had a business is its business's now: a venue shared
-  // with it as a guest (lib/venues/granted.ts), and — for a designer — an evening a venue named it
-  // the designer of (lib/event-links/sync.ts). Best-effort, like the catalog above.
-  try {
-    await adoptVenueGrants(session.email, session.userId, organizationId);
-    if (orgKind === "studio") await adoptLinkInvites(session.email, organizationId);
-  } catch (error) {
-    console.error("adopting invitations failed for", organizationId, error);
-  }
-  revalidateSettings();
-  return { home: ORG_HOME[orgKind], venueId };
-}
-
-/**
- * The organisation the new studio will own.
- *
- * Normally: a brand-new one, with its settings row.
- *
- * THE EXCEPTION, and it is a migration convenience with an expiry date: before sign-up existed,
- * every row in this database belonged to one placeholder organisation. So the FIRST account adopts
- * that placeholder — the data that existed before there were accounts belongs to the first account.
- * Three conditions, all required: the well-known placeholder id, no users in it yet, and not
- * production, where that row should never have been seeded.
- */
-async function claimOrganization(studioName: string, kind: OrgKind): Promise<string> {
-  const database = db();
-
-  if (process.env.NODE_ENV !== "production") {
-    const [placeholder] = await database
-      .select({ id: organizations.id })
-      .from(organizations)
-      .where(eq(organizations.id, SINGLE_ORG_ID))
-      .limit(1);
-    if (placeholder) {
-      const [{ count }] = await database
-        .select({ count: sql<number>`count(*)::int` })
-        .from(users)
-        .where(eq(users.organizationId, SINGLE_ORG_ID));
-      if (count === 0) {
-        await database.update(organizations).set({ name: studioName, kind }).where(eq(organizations.id, SINGLE_ORG_ID));
-        await database
-          .insert(studioSettings)
-          .values({ organizationId: SINGLE_ORG_ID, businessName: studioName })
-          .onConflictDoUpdate({ target: studioSettings.organizationId, set: { businessName: studioName } });
-        return SINGLE_ORG_ID;
-      }
-    }
+  // THE WAITLIST (lib/access/, spec 2026-12-04): while it holds, the business is not opened — the
+  // answers wait for an operator, and /welcome shows the waiting card. A person something was
+  // addressed to by a business already inside (a venue's invitation) passes, and so does an approved
+  // request whose business did not open (a failure the person retries here).
+  if ((await waitlistActive()) && !(await invitedAddress(session.email)) && !(await requestOf(session.userId))?.approvedAt) {
+    const first = await recordRequest(session.userId, { studioName, phone, orgKind });
+    if (first) await notifyOperators(session.name || session.email, studioName);
+    return { waiting: true };
   }
 
-  const [org] = await database.insert(organizations).values({ name: studioName, kind }).returning({ id: organizations.id });
-  await database.insert(studioSettings).values({ organizationId: org.id, businessName: studioName });
-  return org.id;
+  const opened = await openBusiness({ userId: session.userId, email: session.email, name: session.name }, { studioName, phone, orgKind });
+  return { home: opened.home, venueId: opened.venueId };
 }
 
 export async function signIn(input: {

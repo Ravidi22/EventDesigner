@@ -1,12 +1,13 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads seventeen variables in six groups, and every group is all-or-nothing by design
+// The app reads nineteen variables in seven groups, and every group is all-or-nothing by design
 // (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
 // off means uploads land on a disk that vanishes with the instance. Nothing on screen says so.
 // This names every group that is off, half-set or mis-set — and NEVER prints a value.
 import { parseBases } from "@/lib/files/keys";
+import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
 
 export type EnvMap = Record<string, string | undefined>;
 
@@ -54,6 +55,8 @@ export const KNOWN_VARIABLES = [
   "R2_JURISDICTION",
   "NEXT_PUBLIC_R2_RETIRED_URLS",
   ...GOOGLE,
+  "ACCESS_WAITLIST",
+  "OPERATOR_EMAILS",
 ];
 
 export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] {
@@ -129,6 +132,15 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
     // Left at localhost on a hosted deployment, Google sends the designer's browser to their own machine.
     say("google", production ? "error" : "warn", "GOOGLE_REDIRECT_URI must be exactly APP_URL + /api/google/callback, and registered on the Google project");
   } else say("google", "ok", "Google (four variables)");
+
+  // ── The waitlist (lib/access/, spec 2026-12-04) ─────────────────────────────────────────────────
+  const waitlistOn = waitlistArmed(env.ACCESS_WAITLIST);
+  const operators = operatorEmails(env.OPERATOR_EMAILS);
+  if (!waitlistOn) {
+    say("access", production ? "warn" : "off", "the waitlist is off (ACCESS_WAITLIST) — anyone who signs up opens a business at once");
+  } else if (operators.size === 0) {
+    say("access", "error", "ACCESS_WAITLIST is on but OPERATOR_EMAILS names nobody — every request would wait forever");
+  } else say("access", "ok", `waitlist on, ${operators.size} operator(s) — each address must already have an account there`);
 
   return out;
 }

@@ -4,7 +4,7 @@
 //
 // PURE: no I/O, no React. The icons are plain component references, so this stays importable from
 // the self-check under Node.
-import { Building2, type LucideIcon, PenTool, Share2, UserCheck, UserMinus } from "lucide-react";
+import { Building2, DoorOpen, type LucideIcon, PenTool, Share2, UserCheck, UserMinus } from "lucide-react";
 import { KIND_SIDE, type AppNotification, type NotificationKind } from "./types";
 
 export type WhenBucket = "היום" | "אתמול" | "מוקדם יותר";
@@ -35,6 +35,7 @@ export const NOTIFICATION_ICON: Record<NotificationKind, LucideIcon> = {
   "link.venue_closed": Building2,
   "member.left": UserMinus,
   "client.left": UserMinus,
+  "access.requested": DoorOpen,
 };
 
 const ms = (iso: string) => Date.parse(iso);

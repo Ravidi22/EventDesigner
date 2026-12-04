@@ -2,11 +2,11 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Hourglass } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
-import { completeOnboarding } from "@/lib/auth/actions";
-import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF } from "@/lib/auth/kinds";
+import { completeOnboarding, signOut } from "@/lib/auth/actions";
+import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF, type OrgKind } from "@/lib/auth/kinds";
 import { setActiveVenueId } from "@/lib/venues/storage";
 
 /** The three businesses a studio account can open (lib/auth/kinds.ts). A client is not one of them —
@@ -39,8 +39,20 @@ const ENTER: Record<Business, [string, string]> = {
 // What the business is, and two questions, one required. Everything else a quote's letterhead needs
 // (registration number, address, logo) lives in settings → פרטי העסק and is asked for when it is
 // first needed, not here.
-export function WelcomeScreen({ name }: { name: string }) {
+//
+// While the waitlist holds (`held`, lib/access/) the same form sends a REQUEST: the button says so,
+// and once sent the screen is the waiting card (`waiting`, read by the page on every visit).
+export function WelcomeScreen({
+  name,
+  held = false,
+  waiting: initialWaiting = null,
+}: {
+  name: string;
+  held?: boolean;
+  waiting?: WaitingRequest | null;
+}) {
   const router = useRouter();
+  const [waiting, setWaiting] = useState<WaitingRequest | null>(initialWaiting);
   const [business, setBusiness] = useState<Business>(BUSINESSES[0]);
   const [studioName, setStudioName] = useState("");
   const [phone, setPhone] = useState("");
@@ -63,6 +75,11 @@ export function WelcomeScreen({ name }: { name: string }) {
         setBusy(false);
         return;
       }
+      if (result.waiting) {
+        setWaiting({ studioName: studioName.trim(), orgKind: CHOICE_OF[business].orgKind ?? "studio" });
+        setBusy(false);
+        return;
+      }
       // A hall opened its first venue under the name just typed: make it the switcher's.
       if (result.venueId) setActiveVenueId(result.venueId);
       router.replace(result.home ?? "/dashboard");
@@ -72,6 +89,8 @@ export function WelcomeScreen({ name }: { name: string }) {
       setBusy(false);
     }
   };
+
+  if (waiting) return <WaitingCard name={name} request={waiting} />;
 
   return (
     <AuthShell
@@ -109,9 +128,61 @@ export function WelcomeScreen({ name }: { name: string }) {
           icon={<ArrowLeft className={`h-[18px] w-[18px] ${busy ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />}
           className="group mt-1 w-full"
         >
-          {ENTER[business][busy ? 1 : 0]}
+          {held ? (busy ? "שולחים…" : "שליחת בקשת גישה") : ENTER[business][busy ? 1 : 0]}
         </Button>
       </form>
+    </AuthShell>
+  );
+}
+
+export interface WaitingRequest {
+  studioName: string;
+  orgKind: OrgKind;
+}
+
+const KIND_WORD: Record<OrgKind, string> = { studio: "סטודיו לעיצוב אירועים", supplier: "ספק", venue: "אולם או מתחם" };
+
+/** The waitlist's card: what was sent, that it waits, and the two things a person can do meanwhile —
+ *  look again (an approval may have landed) or sign out. No form: corrections are not offered (spec
+ *  DECIDE-5). */
+function WaitingCard({ name, request }: { name: string; request: WaitingRequest }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<"check" | "leave" | null>(null);
+  const check = () => {
+    setBusy("check");
+    router.refresh();
+    // A refresh that finds nothing new re-renders the same card; let the button come back.
+    window.setTimeout(() => setBusy(null), 1200);
+  };
+  const leave = async () => {
+    setBusy("leave");
+    await signOut();
+    router.replace("/login");
+    router.refresh();
+  };
+  return (
+    <AuthShell
+      title="הבקשה התקבלה"
+      lede={`${name ? `תודה, ${name.split(" ")[0]}. ` : "תודה. "}Eve עדיין בהרצה, ואנחנו פותחים חשבונות בהדרגה. ברגע שהחשבון ייפתח נעדכן אתכם, וההתחברות הבאה תוביל ישר פנימה.`}
+      footer={
+        <div className="flex items-center justify-between gap-3">
+          <span>אפשר לסגור את החלון בינתיים.</span>
+          <button type="button" onClick={leave} disabled={busy === "leave"} className="font-semibold text-accent hover:underline disabled:opacity-50">
+            יציאה
+          </button>
+        </div>
+      }
+    >
+      <div className="mt-6 flex items-start gap-3 rounded-md border border-inset-border bg-inset px-4 py-3">
+        <Hourglass className="mt-0.5 h-[18px] w-[18px] shrink-0 text-accent" strokeWidth={1.6} aria-hidden />
+        <div className="min-w-0 text-[13px] leading-relaxed">
+          <div className="font-semibold text-ink">{request.studioName}</div>
+          <div className="text-muted">{KIND_WORD[request.orgKind]} · ממתין לאישור</div>
+        </div>
+      </div>
+      <Button type="button" variant="outline" size="lg" className="mt-4 w-full" onClick={check} aria-busy={busy === "check"}>
+        {busy === "check" ? "בודקים…" : "בדיקה שוב"}
+      </Button>
     </AuthShell>
   );
 }

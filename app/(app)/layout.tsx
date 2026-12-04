@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/app-shell";
 import { requireStudio } from "@/lib/auth/guard";
+import { operatorOf } from "@/lib/access/gate";
 import { fetchMeetingFlow } from "@/lib/settings/actions";
 import { MeetingFlowProvider } from "@/lib/meeting/use-flow";
 import { fetchVenues } from "@/lib/venues/actions";
@@ -38,7 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <MeetingFlowProvider flow={flow}>
       <VenuesProvider initialVenues={venues}>
-        <AppShell user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio" }}>
+        <AppShell user={{ name: session.name, email: session.email, orgKind: session.organizationKind ?? "studio", operator: operatorOf(session) }}>
           {children}
         </AppShell>
       </VenuesProvider>

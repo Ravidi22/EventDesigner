@@ -15,6 +15,7 @@ import {
   Inbox,
   CalendarHeart,
   UtensilsCrossed,
+  DoorOpen,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
@@ -62,6 +63,9 @@ interface NavItem {
   for?: readonly OrgKind[];
 }
 
+/** The operator's desk (lib/access/, spec 2026-12-04) — only for OPERATOR_EMAILS, last in the list. */
+const WAITLIST_ROW: NavItem = { href: "/admin/access", label: "רשימת המתנה", icon: DoorOpen };
+
 const GENERAL: NavItem[] = [
   { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
   // A venue's book of evenings — its bookings, not a designer's production runway.
@@ -97,6 +101,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
+  { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
 ];
 
 /** The surfaces OF an event (components/event-surface.tsx): their top bar names the event, not the
@@ -110,6 +115,8 @@ export interface ShellUser {
   email: string;
   /** A designer's studio or a supplier — which rows the sidebar has, and where the wordmark goes. */
   orgKind: OrgKind;
+  /** One of OPERATOR_EMAILS (lib/access/): the sidebar gets the waitlist's row. */
+  operator?: boolean;
 }
 
 export function AppShell({ children, user }: { children: ReactNode; user: ShellUser }) {
@@ -161,7 +168,10 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       ? // Not /production: its own bar carries "אירוע חדש" (the "Production" board, 2026-12-03).
         pathname.startsWith("/dashboard")
       : user.orgKind === "venue" && (pathname.startsWith("/dashboard") || pathname.startsWith("/bookings"));
-  const nav = GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind));
+  const nav = [
+    ...GENERAL.filter((item) => (item.for ?? ["studio"]).includes(user.orgKind)),
+    ...(user.operator ? [WAITLIST_ROW] : []),
+  ];
 
   // Someone who signed up without giving a name still needs something to see themselves as, and the
   // local part of their own email is the thing they will recognise.
