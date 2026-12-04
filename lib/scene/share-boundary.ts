@@ -84,5 +84,17 @@ export function scanShare(root: string): string[] {
       });
     }
   }
+  // 4. The designer's export choices never cross: what clientSceneFor hands a client goes through
+  //    forClient (./clean.ts), which strips `exportSetup`.
+  {
+    const f = "lib/scene/reads.ts";
+    let text = "";
+    try {
+      text = readFileSync(join(root, f), "utf8");
+    } catch {
+      text = "";
+    }
+    if (text && !/settings:\s*forClient\(/.test(text)) problems.push(`${f}: clientSceneFor must hand the client \`settings: forClient(…)\` — the export's setup is the designer's alone`);
+  }
   return problems;
 }

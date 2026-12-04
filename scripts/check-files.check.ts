@@ -39,11 +39,14 @@ try {
   put("lib/mm.ts", `export const mm = 1;\nif (import.meta.main) {\n  console.log(mm);\n}\n`);
   put("lib/mn.ts", `/**\n * if (import.meta.main) { … } in a comment\n */\nexport const mn = 1;\n`);
   put("root.check.ts", `console.log("nobody runs me either");\n`);
+  // A path with parentheses (a route group, app/(app)/…) is quoted so sh does not read it as a subshell.
+  put("app/(app)/s.check.ts", `console.log("s");\n`);
   const scripts = {
     "check:o": "tsx --tsconfig tsconfig.json lib/o.check.ts",
     "check:p": "tsx lib/p.ts",
     "check:q": "tsx lib/o.check.ts && tsx lib/missing.check.ts",
     "check:r": "echo all good",
+    "check:s": 'tsx "app/(app)/s.check.ts"',
     build: "next build",
   };
   const problems = checkFiles(dir, scripts);
@@ -67,6 +70,7 @@ try {
   assert(about("lib/mn.ts").length === 0, "…one quoted in a doc comment is not");
   assert(about("root.check.ts").some((p) => p.includes("no check:* script")), "a *.check file at the repo root that no script runs is caught");
   assert(problems.some((p) => p.startsWith("package.json:") && p.includes("check:r") && p.includes("runs no")), "a check:* script that runs no file is caught");
+  assert(about("app/(app)/s.check.ts").length === 0 && !problems.some((p) => p.includes("check:s")), "a quoted path (a route group's parentheses) is read as the file it names");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

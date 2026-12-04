@@ -22,19 +22,20 @@
 // (`Picker`); the part the host names (`highlight`) is outlined in the page's accent, its programs
 // compiled before the first click (`OutlineWarmup`). A host that passes neither mounts nothing for
 // either — the /scene tab and the sketch's card are as they were.
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MutableRefObject, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree } from "@react-three/fiber";
-import { type Object3D, NeutralToneMapping, Raycaster, SRGBColorSpace, Vector2 } from "three";
+import { type Camera, type Object3D, NeutralToneMapping, Raycaster, SRGBColorSpace, Vector2 } from "three";
 import { Box } from "lucide-react";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type Tour, type Viewpoint } from "@/lib/scene/types";
 import type { PieceHit } from "@/lib/scene/pieces";
 import { type DeviceProfile, resolveDevice } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
-import { EmitterLights, SceneLights } from "./scene-lights";
+import { type AssignOpts, EmitterLights, SceneLights } from "./scene-lights";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick } from "./scene-rules";
+import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 
 export interface SceneViewerProps {
   scene: Scene;
@@ -82,6 +83,10 @@ export interface SceneViewerProps {
   onPick?: (hit: PieceHit | null) => void;
   /** The part to outline, on the body that owns it; null or absent = none. */
   highlight?: PieceHit | null;
+  /** Called with the viewer's renderer, scene and camera once the Canvas exists (and with null when it
+   *  goes), so a host can draw the room from another camera — the 3D export. Absent = nothing is
+   *  mounted for it. */
+  onHandle?: (handle: ViewerHandle | null) => void;
 }
 
 let webglSupport: boolean | null = null;
@@ -242,6 +247,63 @@ function Picker({ onPick }: { onPick: (hit: PieceHit | null) => void }) {
   return null;
 }
 
+/** Inside the Canvas, when the host asks for a handle: builds it once from the store and hands it over
+ *  (null on unmount). `camera`/`gl`/`scene` are read afresh; `setDetail`/`relight` call what the nodes
+ *  and the lights exposed through their refs — a camera of the host's (detail at EXPORT_LOD_SCALE,
+ *  and no live frame asked for), or (null) the live camera and the device's own level-of-detail
+ *  scale, then one invalidate so the live view redraws as it was. */
+function Grab({
+  onHandle,
+  lodRef,
+  relightRef,
+  lodScale,
+}: {
+  onHandle: (handle: ViewerHandle | null) => void;
+  lodRef: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
+  relightRef: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
+  lodScale: number;
+}) {
+  const get = useThree((s) => s.get);
+  const latest = useRef(onHandle);
+  useLayoutEffect(() => {
+    latest.current = onHandle;
+  }, [onHandle]);
+  useEffect(() => {
+    const handle: ViewerHandle = {
+      get gl() {
+        return get().gl;
+      },
+      get scene() {
+        return get().scene;
+      },
+      get camera() {
+        return get().camera;
+      },
+      setDetail(camera) {
+        if (camera) lodRef.current?.(camera, EXPORT_LOD_SCALE * Math.max(1, lodScale));
+        else {
+          lodRef.current?.(get().camera, lodScale);
+          get().invalidate();
+        }
+      },
+      relight(camera) {
+        // Another renderer draws this camera's frame: the live root is not asked for one.
+        if (camera) relightRef.current?.(camera, { invalidate: false });
+        else {
+          relightRef.current?.(get().camera);
+          get().invalidate();
+        }
+      },
+      invalidate() {
+        get().invalidate();
+      },
+    };
+    latest.current(handle);
+    return () => latest.current(null);
+  }, [get, lodRef, relightRef, lodScale]);
+  return null;
+}
+
 /** The page's accent (app/globals.css `--color-accent`), read once: the picked part's outline wears
  *  it. Absent (no stylesheet) = undefined, and the outline takes drei's own colour. */
 function accentColour(): string | undefined {
@@ -302,6 +364,7 @@ export default function SceneViewer({
   compact = false,
   onPick,
   highlight = null,
+  onHandle,
 }: SceneViewerProps) {
   const webgl = useMemo(() => hasWebGL(), []);
   const profile = useMemo(() => resolveDevice(device), [device]);
@@ -310,6 +373,9 @@ export default function SceneViewer({
   // False only while a compile has been running a moment (FrameGate) — the pill, not a blank box.
   const [warm, setWarm] = useState(true);
   const readout = useRef<HTMLSpanElement>(null);
+  // The handle's windows into the nodes and the lights; only handed to them when the host asks.
+  const lodRef = useRef<((camera: Camera, lodScale: number) => void) | null>(null);
+  const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} />;
   return (
@@ -339,8 +405,8 @@ export default function SceneViewer({
         }}
       >
         <SceneLights mood={settings.mood} bounds={scene.bounds} roofedMm={scene.roofedMm} shadows={profile.shadows} fogScale={profile.fogScale} />
-        <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} />
-        <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} />
+        <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
+        <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} />
         <SceneCamera
           mode={mode}
           // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the
@@ -363,6 +429,7 @@ export default function SceneViewer({
         {perf && <PerfProbe target={readout} stats={scene.stats} />}
         {onPick && <Picker onPick={onPick} />}
         {onPick && <OutlineWarmup colour={accent} />}
+        {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} lodScale={profile.lodScale} />}
         <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
       </Canvas>
       {mode === "author" && !compact && (

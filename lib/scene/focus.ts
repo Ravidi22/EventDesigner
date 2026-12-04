@@ -19,6 +19,7 @@ import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { railOf } from "@/lib/studio/rail";
+import { wallTrack } from "@/lib/studio/anchor";
 import { clothRuns, runLowestMm } from "@/lib/studio/ceiling-cloth";
 import { roofAt } from "@/lib/venues/roofs";
 import { ceilingUndersideMm } from "./overhead";
@@ -29,7 +30,7 @@ import { type Viewpoint, vec3 } from "./types";
 
 /** What the sketch selects: canvas-stage's SelectionRef, by shape — lib never imports app. */
 export interface FocusRef {
-  kind: "table" | "placement" | "feature";
+  kind: "table" | "placement" | "feature" | "zone" | "wall";
   id: string;
 }
 
@@ -40,6 +41,9 @@ export interface FocusInput {
   structure: VenueStructure;
   /** The event's zones: the room a thing stands in is where "the room's side" is read from. */
   zones: ResolvedZone[];
+  /** Every zone on the property, for a zone SELECTED on /halls where the plan has no event and
+   *  `zones` is empty. Absent = `zones`. */
+  allZones?: ResolvedZone[];
   bounds: Bounds;
   selection: readonly FocusRef[];
   /** Walls and tall things the eye must not stand in or look through (./viewpoints.ts sightOf).
@@ -53,6 +57,8 @@ export const TABLE_TOP_MM = 760;
 /** A tall thing (a column, a structure) is looked at no higher than this: the eye goes to the mass,
  *  not the tip. */
 export const LOOK_CAP_MM = 2000;
+/** A wall is looked at this high up its face. */
+export const WALL_LOOK_MM = 1500;
 /** A floor piece taller than this is framed whole, from its middle (a chuppah, a flower tower). */
 export const TALL_MM = 1800;
 /** Looking at a WIDE selection the eye rises with its reach — this fraction of it over a table top —
@@ -146,6 +152,26 @@ function featureSubject(structure: VenueStructure, id: string): Subject | null {
   return { centre: { x: f.x, y: f.y }, reachMm: Math.hypot(b.w, b.h) / 2 || 500, zMm: Math.min(f.heightMm, LOOK_CAP_MM) / 2 };
 }
 
+/** A zone: its boundary's centroid, held whole from its farthest corner, at table-top height. */
+function zoneSubject(zones: readonly ResolvedZone[], id: string): Subject | null {
+  const rz = zones.find((z) => z.zone.id === id);
+  if (!rz || rz.boundary.length < 3) return null;
+  const centre = polygonCentroid(rz.boundary);
+  const reachMm = Math.max(500, ...rz.boundary.map((q) => Math.hypot(q.x - centre.x, q.y - centre.y)));
+  return { centre, reachMm, zMm: TABLE_TOP_MM };
+}
+
+/** A wall: the middle of it ALONG the wall (a bowed wall's bow, never its chord's middle in the air —
+ *  read through wallTrack, which also reads an id that was split), held whole from there, looked at
+ *  at WALL_LOOK_MM. A straight wall: its two nodes' middle, half its length of reach. */
+function wallSubject(structure: VenueStructure, id: string): Subject | null {
+  const track = wallTrack(structure, id);
+  if (!track) return null;
+  const centre = track.at(track.tAt(track.lengthMm / 2)).p;
+  const reachMm = Math.max(500, ...track.path(0, 1).map((q) => Math.hypot(q.x - centre.x, q.y - centre.y)));
+  return { centre, reachMm, zMm: WALL_LOOK_MM };
+}
+
 /** The middle of the zone `p` stands in, else the plan's. */
 function roomCentre(p: Point, zones: ResolvedZone[], bounds: Bounds): Point {
   const zone = zones.find((z) => z.boundary.length >= 3 && pointInPolygon(p, z.boundary));
@@ -153,7 +179,7 @@ function roomCentre(p: Point, zones: ResolvedZone[], bounds: Bounds): Point {
 }
 
 /** Where to stand to look at the selection, or null when nothing in it can be looked at. */
-export function focusViewpoint({ doc, structure, zones, bounds, selection, sight = OPEN }: FocusInput): Viewpoint | null {
+export function focusViewpoint({ doc, structure, zones, allZones, bounds, selection, sight = OPEN }: FocusInput): Viewpoint | null {
   const subjects: Subject[] = [];
   const ids: string[] = [];
   const seen = new Set<string>();
@@ -172,6 +198,12 @@ export function focusViewpoint({ doc, structure, zones, bounds, selection, sight
       const p = doc.placements.find((x) => x.id === ref.id);
       if (!p) continue;
       s = placementSubject(doc, p, structure, zones);
+      if (s) ids.push(ref.id);
+    } else if (ref.kind === "zone") {
+      s = zoneSubject(allZones ?? zones, ref.id);
+      if (s) ids.push(ref.id);
+    } else if (ref.kind === "wall") {
+      s = wallSubject(structure, ref.id);
       if (s) ids.push(ref.id);
     } else {
       s = featureSubject(structure, ref.id);
@@ -197,7 +229,9 @@ export function focusViewpoint({ doc, structure, zones, bounds, selection, sight
   const reachMm = Math.max(...subjects.map((s) => Math.hypot(s.centre.x - centre.x, s.centre.y - centre.y) + s.reachMm));
   const zMm = subjects.reduce((t, s) => t + s.zMm, 0) / subjects.length;
   const back = reachMm + PORTRAIT_BACK_MM;
-  const eye = clearEye(centre, back, roomCentre(centre, zones, bounds), sight);
+  // The room a thing stands in: the event's zones, else (on /halls, where there is no event) the
+  // property's own.
+  const eye = clearEye(centre, back, roomCentre(centre, zones.length ? zones : (allZones ?? []), bounds), sight);
   const eyeZ = Math.max(PORTRAIT_EYE_MM, TABLE_TOP_MM + reachMm * RISE);
   return clampViewpoint(
     {

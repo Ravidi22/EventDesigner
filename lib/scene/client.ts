@@ -34,6 +34,7 @@ export interface ClientScene {
   /** The designer's current drawing — the live document (DECIDE 3), never a copy. */
   document: DesignDocumentContent;
   products: Product[];
-  /** The designer's viewpoints, tour and mood; the defaults when none were saved. */
-  settings: SceneSettings;
+  /** The designer's viewpoints, tour and mood; the defaults when none were saved. Never the export's
+   *  choices — those are the designer's alone (`forClient`, ./clean.ts). */
+  settings: Omit<SceneSettings, "exportSetup">;
 }

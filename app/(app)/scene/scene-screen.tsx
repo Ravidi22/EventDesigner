@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Lamp, Link2, Route, Utensils } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Camera, Clapperboard, Download, Lamp, Link2, Route, Utensils } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { loadProducts } from "@/lib/catalog/storage";
 import { useCatalog } from "@/lib/catalog/use-catalog";
@@ -11,11 +12,16 @@ import { emptyDocument, type DesignDocumentContent } from "@/lib/design-document
 import { arrangedStructure } from "@/lib/design-document/features";
 import { loadScratch } from "@/lib/studio/storage";
 import { buildScene } from "@/lib/scene/build";
-import { defaultViewpoints, tourOf, viewpointsOf } from "@/lib/scene/viewpoints";
+import { defaultViewpoints, sightOf, tourOf, viewpointsOf } from "@/lib/scene/viewpoints";
+import { DEFAULT_EXPORT, type ExportSetup } from "@/lib/scene/export-setup";
+import type { ShotContext } from "@/lib/scene/shots";
+import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
 import { DEFAULT_SETTINGS, MAX_VIEWPOINTS, MOODS, MOOD_LABEL, type Mood, type Scene, type Viewpoint } from "@/lib/scene/types";
 import { LazySceneViewer } from "@/components/scene/lazy";
 import { SceneBar } from "@/components/scene/scene-bar";
 import type { CameraPose } from "@/components/scene/camera-rules";
+import type { ViewerHandle } from "@/components/scene/viewer-handle";
+import { Button } from "@/components/button";
 import { detectDevice } from "@/components/scene/device";
 import { previewScene } from "@/components/scene/preview-scene";
 import { Segmented } from "@/components/segmented";
@@ -29,6 +35,11 @@ import { useSceneSettings, type SceneSaveStatus } from "./use-scene-settings";
 import { TourEditor, ViewpointsList, cameraWork, tourSummary } from "./viewpoints-panel";
 import { ShareLink, linkStatus, useSceneLink } from "./share-panel";
 import { CameraLabel, MOOD_ICON, MoodColumn, ViewerPlane } from "./scene-pending";
+import { TAB_LABEL, exportSummary } from "./export-words";
+
+// The export dialog (./export-dialog.tsx) is its own chunk, fetched when it first opens; it loads the
+// export renderer and the video encoder by `import()` in turn — none of it is in /scene's first load.
+const ExportDialog = dynamic(() => import("./export-dialog").then((m) => m.ExportDialog), { ssr: false });
 
 // The 3D view of an event: the same document /studio edits and /outputs prints, built into a scene
 // (lib/scene/build.ts) and drawn by the one viewer (components/scene/). Nothing here writes the
@@ -52,8 +63,19 @@ import { CameraLabel, MOOD_ICON, MoodColumn, ViewerPlane } from "./scene-pending
 const MOOD_OPTIONS = MOODS.map((m) => [m, MOOD_LABEL[m], MOOD_ICON[m]] as const);
 const KIND = "scene";
 const DEFAULT_OPEN = ["views"] as const;
+const EXPORT_TABS = (["picture", "video"] as const).map((t) => [t, TAB_LABEL[t]] as const);
 
-export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "studio" | "meeting"; initialProducts?: Product[] }) {
+export function SceneScreen({
+  frame = "studio",
+  initialProducts,
+  crew = false,
+}: {
+  frame?: "studio" | "meeting";
+  initialProducts?: Product[];
+  /** The member is crew: they may look at the 3D but not curate it — and an export's choices are
+   *  scene settings, which crew cannot save (lib/scene/actions.ts). No export doors. */
+  crew?: boolean;
+}) {
   const { workspace, ready, failed: workspaceFailed, retry: retryWorkspace } = useEventWorkspace();
   const [warm] = useState(() => (typeof window !== "undefined" && loadProducts().length > 0 ? loadProducts() : undefined));
   const catalog = useCatalog(initialProducts ?? warm);
@@ -150,6 +172,29 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
   }, []);
   const leaveClient = useMemo(() => ({ onOpen: () => setClientView(false) }), [setClientView]);
 
+  // --- the export: the designer's alone — never in the client view, never in the meeting, never crew -
+  const canExport = !curated && !meeting && !crew;
+  // The viewer's renderer, scene and camera, which the export draws the same room with.
+  const [handle, setHandle] = useState<ViewerHandle | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportSetup = settings.exportSetup ?? DEFAULT_EXPORT;
+  const setExportSetup = useCallback((next: ExportSetup) => setSettings((s) => ({ ...s, exportSetup: next })), [setSettings]);
+  // While the dialog is open the live viewer is HELD (`hidden` → its frame loop at "never"): the export
+  // draws the same scene on its own renderer, and nothing behind the modal can be looked at anyway.
+  // A playing tour stops first — its camera would go on moving under the held view.
+  const openExport = useCallback(() => {
+    setPlaying(false);
+    setExportOpen(true);
+  }, []);
+  const closeExport = useCallback(() => setExportOpen(false), []);
+  // What a shot is laid out against — built only while the dialog is open (the walls' sight lines
+  // are a walk over the plan).
+  const shotCtx: ShotContext | null = useMemo(
+    () => (exportOpen && scene ? { viewpoints, tour, zones: plan.all, bounds: scene.bounds, sight: sightOf(structure, plan.all, doc) } : null),
+    [exportOpen, scene, viewpoints, tour, plan, structure, doc],
+  );
+  const exportFacts = event ? [event.clientName, zonesLabelOf(event), formatEventDate(event.date)].filter(Boolean).join(" · ") : undefined;
+
   const status: SceneSaveStatus = ready ? store.status : "loading";
   const editable = status !== "loading" && status !== "load-error";
   // eslint-disable-next-line react-hooks/refs -- `currentPose` is read by the save and reshoot handlers, on a press
@@ -205,6 +250,25 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
       <ViewpointsList work={work} activeId={activeId} onActive={choose} editable={editable} />,
     ),
     G("tour", Route, "סיור מודרך", <span className="nums">{tourSummary(tour)}</span>, <TourEditor work={work} playing={playing} activeId={activeId} editable={editable} />),
+    ...(canExport
+      ? [
+          G(
+            "export",
+            Clapperboard,
+            "ייצוא",
+            <span className="nums">{exportSummary(exportSetup)}</span>,
+            <div className="flex flex-col gap-2.5">
+              <Segmented label="מה מייצאים" hideLabel value={exportSetup.tab} options={EXPORT_TABS} onChange={(tab) => setExportSetup({ ...exportSetup, tab })} />
+              <span className="text-xs leading-4 text-muted">
+                {exportSetup.tab === "video" ? "בגודל, בתנועה ובמשך שבחרתם בפעם האחרונה." : "בגודל ובקובץ שבחרתם בפעם האחרונה."}
+              </span>
+              <Button size="sm" variant="outline" className="w-full" disabled={!scene} onClick={openExport}>
+                פתיחת הייצוא…
+              </Button>
+            </div>,
+          ),
+        ]
+      : []),
     G(
       "table",
       Utensils,
@@ -235,6 +299,19 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
     </button>
   );
 
+  const exportPill = (
+    <button
+      type="button"
+      onClick={openExport}
+      disabled={!scene}
+      title="תמונות ווידאו מהתלת־ממד, נוצרים כאן במחשב"
+      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill bg-accent-tint px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-accent-tint"
+    >
+      <Download className="h-3.5 w-3.5" strokeWidth={2} />
+      ייצוא
+    </button>
+  );
+
   return (
     <div className="flex h-full min-h-0">
       <div ref={box} className="relative min-w-0 flex-1 bg-surface">
@@ -255,6 +332,8 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
             onTourEnd={onTourEnd}
             onLeave={onLeave}
             onCamera={onCamera}
+            onHandle={meeting || crew ? undefined : setHandle}
+            hidden={exportOpen}
             // The controls are told by the strip's "מצלמה חופשית" (its title) — the viewer's own pill
             // sat under the designer's bar once the bar was there for both cameras.
             compact
@@ -287,7 +366,16 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
             onMood={setMood}
             fullscreenTarget={box}
             author={!curated}
-            trailing={curated ? undefined : saveView}
+            trailing={
+              curated ? undefined : canExport ? (
+                <>
+                  {saveView}
+                  {exportPill}
+                </>
+              ) : (
+                saveView
+              )
+            }
           />
         )}
       </div>
@@ -326,6 +414,21 @@ export function SceneScreen({ frame = "studio", initialProducts }: { frame?: "st
           </p>
         ) : null}
       </EndPanel>
+
+      {exportOpen && shotCtx && (
+        <ExportDialog
+          open
+          onClose={closeExport}
+          handle={handle}
+          ctx={shotCtx}
+          setup={exportSetup}
+          onSetup={setExportSetup}
+          mood={settings.mood}
+          onMood={setMood}
+          currentPose={currentPose}
+          facts={exportFacts}
+        />
+      )}
     </div>
   );
 }

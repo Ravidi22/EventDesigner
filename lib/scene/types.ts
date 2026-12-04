@@ -20,6 +20,7 @@ import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
+import type { ExportSetup } from "./export-setup";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -318,6 +319,9 @@ export interface SceneSettings {
   /** A place setting at every seat (./tableware.ts) — an illustration, never counted or quoted.
    *  Absent = on. */
   tableware?: boolean;
+  /** The designer's last 3D-export choices (./export-setup.ts). The designer's alone: `forClient`
+   *  (./clean.ts) strips it from everything a client or a share link reads. */
+  exportSetup?: ExportSetup;
 }
 
 export const DEFAULT_SETTINGS: SceneSettings = { mood: "evening", viewpoints: [], tour: null };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { PackagePlus, Plus } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { remapShadeKeys } from "@/lib/catalog/finish";
@@ -20,6 +20,7 @@ import { EmptyState, NoResults } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { ProductCard, shownPrice } from "./product-card";
+import { useProductViewer } from "./use-product-viewer";
 import { VirtualGrid } from "@/components/virtual-grid";
 import { Filters, EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterState, type SourcingFilter } from "./filters";
 import { BulkSourcingBar } from "./bulk-sourcing-bar";
@@ -63,6 +64,13 @@ export function CatalogScreen({
   // per card, and it is here because this is where the delete itself already lives.
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The "3D" chip on a card opens ONE product dialog for the screen (./use-product-viewer.tsx); its
+  // verb is the drawer. The callback is stable — ProductCard is memo.
+  const { open3d, viewer } = useProductViewer();
+  const onView3D = useCallback((p: Product) => open3d(p, { label: "עריכת הפריט", onClick: () => setEditing(p) }), [open3d]);
+  // The drawer's preview pill opens the SAME dialog — one viewer on the screen — with no verb: the
+  // drawer it is opened from is the edit.
+  const onDraft3D = useCallback((p: Product) => open3d(p), [open3d]);
   const fileRef = useRef<HTMLInputElement>(null);
   // The visible search box lives in the top header now (AppShell) — its value flows down
   // through context rather than a second, redundant input inside this page.
@@ -279,7 +287,7 @@ export function CatalogScreen({
               estimateRowPx={viewMode === "list" ? 74 : 355}
               resetKey={JSON.stringify({ ...filters, search, sort, viewMode })}
               renderItem={(p) => (
-                <ProductCard product={p} layout={viewMode} onEdit={setEditing} onDuplicate={duplicateProduct} onDelete={setDeleting} />
+                <ProductCard product={p} layout={viewMode} onEdit={setEditing} onDuplicate={duplicateProduct} onDelete={setDeleting} onView3D={onView3D} />
               )}
             />
           )}
@@ -300,7 +308,10 @@ export function CatalogScreen({
         // The category picker's "פריט מורכב" — the same blank composite the catalog bar's button opens.
         onComposite={() => setEditing(blankComposite())}
         onClose={() => setEditing(null)}
+        onView3D={onDraft3D}
       />
+
+      {viewer}
 
       <ConfirmDialog
         open={!!deleting}

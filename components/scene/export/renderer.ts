@@ -1,0 +1,141 @@
+// The 3D export's renderer: a second WebGLRenderer on a detached canvas that draws the SAME scene the
+// viewer holds, from any pose, at any size, with its own environment light and full detail. three.js
+// is allowed here (components/scene/ is the boundary's folder). No price, no React.
+import { PerspectiveCamera, PMREMGenerator, type Texture, type WebGLRenderTarget, WebGLRenderer } from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { toWorld } from "@/lib/scene/frame";
+import type { ShotPose } from "@/lib/scene/shots";
+import { fitFov } from "../camera-rules";
+import type { ViewerHandle } from "../viewer-handle";
+
+export interface ExportRenderer {
+  readonly canvas: HTMLCanvasElement;
+  readonly width: number;
+  readonly height: number;
+  resize(w: number, h: number): void;
+  render(pose: ShotPose): void;
+  dispose(): void;
+}
+
+/** Closer than this (metres) the look point is no direction at all. */
+const MIN_LOOK_M = 0.001;
+
+export async function createExportRenderer(handle: ViewerHandle, w: number, h: number): Promise<ExportRenderer> {
+  const canvas = document.createElement("canvas");
+  let renderer: WebGLRenderer | null = null;
+  let envTarget: WebGLRenderTarget | null = null;
+  let detailSet = false;
+  try {
+    // No preserveDrawingBuffer: whatever reads the canvas — a VideoFrame, the run's 2D copy, a
+    // thumbnail — does it in the SAME task as render(); after that the buffer may read back blank.
+    const r = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer = r;
+    const live = handle.gl;
+    r.toneMapping = live.toneMapping;
+    r.outputColorSpace = live.outputColorSpace;
+    r.shadowMap.enabled = live.shadowMap.enabled;
+    r.shadowMap.type = live.shadowMap.type;
+    r.debug.checkShaderErrors = false;
+    r.setPixelRatio(1);
+    r.setSize(w, h, false);
+
+    // The live environment belongs to the live renderer's GL context, so this renderer builds its own.
+    const pmrem = new PMREMGenerator(r);
+    const room = new RoomEnvironment();
+    envTarget = pmrem.fromScene(room, 0.04);
+    room.dispose();
+    pmrem.dispose();
+    const env: Texture = envTarget.texture;
+
+    const camera = new PerspectiveCamera(55, w / h, 0.05, 800);
+    const scene = handle.scene;
+    // The export's detail first, seen from where the live camera stands: compileAsync compiles only
+    // what is visible, so the near levels an export frame draws are compiled here, not on its first
+    // frame.
+    camera.position.copy(handle.camera.position);
+    camera.quaternion.copy(handle.camera.quaternion);
+    camera.updateMatrixWorld(true);
+    handle.setDetail(camera);
+    detailSet = true;
+    // Compiled with the live scene as it stands — never swap the environment across this await (the
+    // viewer may draw meanwhile). Both environments are RoomEnvironment PMREMs of one size, so the
+    // programs match; the swap is only around the synchronous render() below.
+    await r.compileAsync(scene, camera);
+
+    let disposed = false;
+    let width = w;
+    let height = h;
+    const out: ExportRenderer = {
+      canvas,
+      get width() {
+        return width;
+      },
+      get height() {
+        return height;
+      },
+      resize(nw, nh) {
+        width = nw;
+        height = nh;
+        r.setSize(nw, nh, false);
+        camera.aspect = nw / nh;
+        camera.updateProjectionMatrix();
+      },
+      render(pose) {
+        if (disposed) return;
+        // A live mood change mid-export would otherwise leave this frame under the old exposure.
+        r.toneMappingExposure = handle.gl.toneMappingExposure;
+
+        const eye = toWorld(pose.eye);
+        let look = toWorld(pose.look);
+        if (Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]) < MIN_LOOK_M) {
+          // A room orbit from a viewpoint standing at the room's middle looks at its own eye, and
+          // lookAt on a zero-length direction leaves the camera's rotation undefined: nudge the look
+          // 1 m along the camera's previous forward (getWorldDirection is always a unit vector for a
+          // PerspectiveCamera; the +x fallback is only a guard against a degenerate matrix).
+          const fwd = camera.getWorldDirection(camera.position.clone());
+          if (!(fwd.lengthSq() > 0.5)) fwd.set(1, 0, 0);
+          look = [eye[0] + fwd.x, eye[1] + fwd.y, eye[2] + fwd.z];
+        }
+        camera.position.set(eye[0], eye[1], eye[2]);
+        camera.up.set(0, 1, 0);
+        camera.lookAt(look[0], look[1], look[2]);
+        camera.rotateZ((pose.rollDeg * Math.PI) / 180);
+        camera.fov = fitFov(pose.fovDeg, width / height);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+
+        // Every render: a mood or scene change in the viewer resets both to the live camera's rule.
+        handle.setDetail(camera);
+        handle.relight(camera);
+        const before = scene.environment;
+        scene.environment = env;
+        try {
+          r.render(scene, camera);
+        } finally {
+          scene.environment = before;
+        }
+      },
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        envTarget?.dispose();
+        r.dispose();
+        r.forceContextLoss();
+        handle.setDetail(null);
+        handle.relight(null);
+        handle.invalidate();
+      },
+    };
+    return out;
+  } catch (e) {
+    // Half-built: let go of what was made (and the live view's detail back), then tell the caller.
+    if (detailSet) handle.setDetail(null);
+    envTarget?.dispose();
+    if (renderer) {
+      renderer.dispose();
+      renderer.forceContextLoss();
+    }
+    throw e;
+  }
+}

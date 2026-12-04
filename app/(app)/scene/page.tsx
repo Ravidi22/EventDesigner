@@ -10,10 +10,12 @@ export const metadata: Metadata = { title: "3D View" };
 // the document against the catalog while rendering, and the catalog does not depend on which event
 // this device has open (lib/events/workspace.ts resolves that part, through EventSurface).
 export default async function ScenePage() {
-  await requireDesigner();
+  const session = await requireDesigner();
   return (
     <EventSurface active="scene">
-      <SceneScreen initialProducts={await fetchProducts()} />
+      {/* Crew may look but not curate: saveSceneSettings refuses them, and the export's choices are
+          scene settings — so they get no export doors. */}
+      <SceneScreen initialProducts={await fetchProducts()} crew={session.role === "crew"} />
     </EventSurface>
   );
 }

@@ -14,6 +14,8 @@ import { canDelete, canDuplicate } from "@/lib/catalog/built-in";
 import { useIsSupplier } from "@/components/org-kind-context";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { IconButton } from "@/components/icon-button";
+import { hasItemScene } from "@/lib/scene/has-item-scene";
+import { View3DChip } from "./view-3d-chip";
 
 /** The card's frames, shared with ProductCardSkeleton below so the two cannot drift (spec 2026-11-29
  *  §3.2). The hover lift and the open-menu lift are the card's own, added on top. */
@@ -50,6 +52,7 @@ export const ProductCard = memo(function ProductCard({
   onEdit,
   onDuplicate,
   onDelete,
+  onView3D,
 }: {
   product: Product;
   layout?: "grid" | "list";
@@ -58,6 +61,9 @@ export const ProductCard = memo(function ProductCard({
   /** ASKS to delete — the card raises the question and the screen owns the confirmation, so there
    *  is one dialog on the page rather than one per card. */
   onDelete: (p: Product) => void;
+  /** Opens the product's 3D dialog (the screen owns the one viewer). The chip shows only on a row
+   *  that draws something (`hasItemScene`); a screen with no viewer passes none. */
+  onView3D?: (p: Product) => void;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const tags = product.styleTags;
@@ -78,6 +84,7 @@ export const ProductCard = memo(function ProductCard({
   // A built-in (lib/catalog/built-in.ts) is never copied or deleted — and nothing in a built-in-only
   // category is copied, since a studio makes no second row there.
   const supplierOrg = useIsSupplier();
+  const chip3d = onView3D && hasItemScene(product);
   const actions: MenuItem[] = [
     { label: "עריכה", icon: Pencil, onSelect: () => onEdit(product) },
     ...(canDuplicate(product, supplierOrg) ? [{ label: "שכפול", icon: Copy, onSelect: () => onDuplicate(product) }] : []),
@@ -154,6 +161,10 @@ export const ProductCard = memo(function ProductCard({
           {priceNote && <span className="text-xs text-muted">{priceNote}</span>}
         </span>
 
+        {chip3d && (
+          <View3DChip product={product} onOpen={() => onView3D(product)} className="!relative !bottom-auto !end-auto shrink-0" />
+        )}
+
         {menu}
       </div>
     );
@@ -191,6 +202,8 @@ export const ProductCard = memo(function ProductCard({
               ציבורי
             </span>
           )}
+          {/* Always visible, bottom-end: the two top corners are the גוונים and ציבורי badges. */}
+          {chip3d && <View3DChip product={product} onOpen={() => onView3D(product)} />}
         </div>
 
         {/* The "…" sits beside the title rather than over the image: the two corners of the image
