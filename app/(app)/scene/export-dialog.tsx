@@ -210,7 +210,10 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             <span>הדפדפן הזה לא יודע לייצא וידאו. אפשר לייצא בכרום או ב־Edge במחשב. תמונות אפשר לייצא גם מכאן.</span>
           </div>
         </div>
-        <ModalFooter>
+        <ModalFooter actions="end">
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            ביטול
+          </Button>
           <Button
             size="sm"
             variant="primary"
@@ -220,9 +223,6 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             }}
           >
             מעבר לתמונה
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            ביטול
           </Button>
         </ModalFooter>
       </>
@@ -267,23 +267,23 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             <p className="nums text-xs leading-4 text-muted">{factsLine}</p>
           </div>
         </div>
-        <ModalFooter>
+        <ModalFooter actions="end">
+          {overCap ? (
+            <ModalStatus at="start" tone="alert">{TOO_LONG}</ModalStatus>
+          ) : run.kind === "failed" ? (
+            <ModalStatus at="start" tone="alert">{run.message}</ModalStatus>
+          ) : rendererFailed ? (
+            <ModalStatus at="start" tone="alert">לא ניתן להכין את התלת־ממד לייצוא בדפדפן הזה</ModalStatus>
+          ) : (
+            <ModalStatus at="start">{STATUS}</ModalStatus>
+          )}
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            ביטול
+          </Button>
           <Button size="sm" variant="primary" disabled={blocked} onClick={() => void start(draft)} title={overCap ? TOO_LONG : video && durationMs <= 0 ? NO_TOUR : undefined}>
             <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
             <span className="nums">{cta}</span>
           </Button>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            ביטול
-          </Button>
-          {overCap ? (
-            <ModalStatus tone="alert">{TOO_LONG}</ModalStatus>
-          ) : run.kind === "failed" ? (
-            <ModalStatus tone="alert">{run.message}</ModalStatus>
-          ) : rendererFailed ? (
-            <ModalStatus tone="alert">לא ניתן להכין את התלת־ממד לייצוא בדפדפן הזה</ModalStatus>
-          ) : (
-            <ModalStatus>{STATUS}</ModalStatus>
-          )}
         </ModalFooter>
       </>
     );
@@ -469,11 +469,11 @@ function Running({
           <span className="text-xs text-muted">אפשר לבטל בכל רגע — שום דבר לא נשמר עד הסוף.</span>
         </div>
       </div>
-      <ModalFooter>
+      <ModalFooter actions="end">
+        <ModalStatus at="start">התלת־ממד בחדר ממשיך לעבוד כרגיל</ModalStatus>
         <Button size="sm" variant="outline" onClick={onCancel}>
           ביטול הייצוא
         </Button>
-        <ModalStatus>התלת־ממד בחדר ממשיך לעבוד כרגיל</ModalStatus>
       </ModalFooter>
     </>
   );
@@ -518,7 +518,16 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
         </Thumb>
         <p className={"min-w-0 flex-1 text-[13px] leading-5 " + (tooBig ? "text-warn-ink" : "text-ink-soft")}>{note}</p>
       </div>
-      <ModalFooter>
+      <ModalFooter actions="end">
+        <Button size="sm" variant="ghost" onClick={onAgain}>
+          ייצוא נוסף
+        </Button>
+        {run.share && (
+          <Button size="sm" variant="outline" onClick={() => void shareFile()}>
+            <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+            שיתוף
+          </Button>
+        )}
         <a
           href={run.url}
           download={run.name}
@@ -527,15 +536,6 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
           <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
           הורדה
         </a>
-        {run.share && (
-          <Button size="sm" variant="outline" onClick={() => void shareFile()}>
-            <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-            שיתוף
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={onAgain}>
-          ייצוא נוסף
-        </Button>
       </ModalFooter>
     </>
   );

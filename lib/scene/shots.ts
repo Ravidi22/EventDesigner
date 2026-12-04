@@ -2,7 +2,7 @@
 // export renderer (and the camera-move panel) ask these for a pose at a time and draw it.
 //
 // A shot starts from a viewpoint (or the overview) and is one of: the saved TOUR as the viewer
-// plays it, a MOVE (truck · lift · dolly · pan · tilt · roll from the start to an end pose), or an
+// plays it, a MOVE (arc · crane · dolly · pan · tilt · roll from the start to an end pose), or an
 // ORBIT (the camera swung about the room's middle or about the point it looks at).
 // Everything is plan mm with z up (./types.ts); the camera's RIGHT for a horizontal forward
 // (fx, fy) is (−fy, fx) — looking along plan +x, screen-right is plan +y.
@@ -75,19 +75,28 @@ export const NO_OFFSETS: MoveOffsets = { truckMm: 0, liftMm: 0, dollyPct: 0, pan
 
 /** A dolly in stops this share of the way to the subject, never through it. */
 const DOLLY_IN_SHARE = 0.9;
-/** The "end frame" mapping of the camera-move panel (fractions of the start picture). */
-const FRAME_X_PER_TRUCK = 0.52 / 10000;
-const FRAME_Y_PER_LIFT = 0.44 / 6000;
-const FRAME_SIZE_PER_DOLLY = 1 / 150;
-const FRAME_SIZE_MIN = 0.32;
-const FRAME_SIZE_MAX = 1.67;
+/** The end frame of the camera-move panel (fractions of the start picture; the board's numbers). */
+const FRAME_X_PER_TRUCK = 0.00006;
+const FRAME_Y_PER_LIFT = 0.00008;
+const FRAME_X_PER_PAN = 0.0045;
+const FRAME_Y_PER_TILT = 0.006;
+const FRAME_SIZE_PER_DOLLY = 0.0065;
+const FRAME_SIZE_MIN = 0.35;
+const FRAME_SIZE_MAX = 1.55;
+/** The lean: the radius the frame's swing is read at, how much of the turn it shows, and its holds. */
+const FRAME_ORBIT_MM = 6000;
+const FRAME_LEAN = 0.8;
+const FRAME_YAW_MAX = 62;
+const FRAME_PITCH_MAX = 48;
+/** The perspective the leaning frame is drawn under, in the picture's longer side. */
+const FRAME_PERSPECTIVE = 1.4;
+/** The shortest distance an arc is read at (the eye still swings at its own distance). */
+const SWING_MIN_MM = 1500;
 /** How many eye positions a move or orbit is sampled at when asked whether it meets a wall. */
 const WALL_SAMPLES = 24;
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => vec3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
 
 export function clampOffsets(o: MoveOffsets): MoveOffsets {
   const out = { ...o };
@@ -103,23 +112,45 @@ export function startPose(from: ShotStart, ctx: ShotContext): ShotPose {
   return poseOf(v ?? overview(ctx.bounds));
 }
 
-/** Where a move ends: the offsets applied in order — truck and lift (eye and look together), dolly
- *  (the eye along its line of sight), pan, tilt (the look turned or raised about the eye), roll —
- *  then kept to sane ground like any viewpoint. */
+/** The offsets `t` of the way: every number scaled, so a move played half way is the move of half
+ *  of each slider — the eye on the arc, never on the chord between start and end. */
+export function scaleOffsets(o: MoveOffsets, t: number): MoveOffsets {
+  return { truckMm: o.truckMm * t, liftMm: o.liftMm * t, dollyPct: o.dollyPct * t, panDeg: o.panDeg * t, tiltDeg: o.tiltDeg * t, rollDeg: o.rollDeg * t };
+}
+
+/** Where a move ends (Ravid's B, 2026-12-04): the offsets applied in order —
+ *  אופקי an ARC about the point the camera looks at (truck mm of arc at the eye's horizontal distance
+ *  from it; the eye turned about a vertical line through the look, which stays — the camera keeps its
+ *  subject), אנכי a CRANE (the eye raised, the look kept), the dolly (the eye along its line of
+ *  sight), pan and tilt (the look turned or raised about the eye), roll — then kept to sane ground
+ *  like any viewpoint. A camera looking straight down has no horizontal distance to swing at: there
+ *  truck slides it straight, toward −x (the right of a camera facing +y), as before B. */
 export function moveEnd(start: ShotPose, o: MoveOffsets, bounds: Bounds): ShotPose {
   let eye = start.eye;
   let look = start.look;
   const hx = look.x - eye.x;
   const hy = look.y - eye.y;
   const hLen = Math.hypot(hx, hy);
-  // Looking straight down has no "forward"; take +y so truck still means something.
-  const fx = hLen > 1e-6 ? hx / hLen : 0;
-  const fy = hLen > 1e-6 ? hy / hLen : 1;
-  const rx = -fy;
-  const ry = fx;
 
-  eye = vec3(eye.x + rx * o.truckMm, eye.y + ry * o.truckMm, eye.z + o.liftMm);
-  look = vec3(look.x + rx * o.truckMm, look.y + ry * o.truckMm, look.z + o.liftMm);
+  if (o.truckMm !== 0) {
+    if (hLen > 1) {
+      const fx = hx / hLen;
+      const fy = hy / hLen;
+      const rx = -fy;
+      const ry = fx;
+      // Read at no less than SWING_MIN_MM: a camera looking nearly straight down stands a few cm
+      // off its look point, and 5 m of arc there would be turns round it.
+      const a = o.truckMm / Math.max(hLen, SWING_MIN_MM);
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      // eye = look − D·(f cos a − r sin a): at a = 0 the start, moving along +r (the camera's right).
+      eye = vec3(look.x - hLen * (fx * c - rx * s), look.y - hLen * (fy * c - ry * s), eye.z);
+    } else {
+      eye = vec3(eye.x - o.truckMm, eye.y, eye.z);
+      look = vec3(look.x - o.truckMm, look.y, look.z);
+    }
+  }
+  eye = vec3(eye.x, eye.y, eye.z + o.liftMm);
 
   const dx = look.x - eye.x;
   const dy = look.y - eye.y;
@@ -183,14 +214,9 @@ export function shotPoseAt(shot: Shot, ctx: ShotContext, tMs: number): ShotPose 
   const start = startPose(shot.from, ctx);
   const raw = shot.durationMs > 0 ? clamp(tMs / shot.durationMs, 0, 1) : 1;
   if (shot.kind === "move") {
-    const end = moveEnd(start, shot.offsets, ctx.bounds);
+    // The offsets scaled, not the end poses lerped: the eye travels the arc.
     const u = shot.ease === "soft" ? ease(raw) : raw;
-    return {
-      eye: lerp3(start.eye, end.eye, u),
-      look: lerp3(start.look, end.look, u),
-      fovDeg: lerp(start.fovDeg, end.fovDeg, u),
-      rollDeg: lerp(start.rollDeg, end.rollDeg, u),
-    };
+    return moveEnd(start, scaleOffsets(shot.offsets, u), ctx.bounds);
   }
   // Orbit: the eye swung about a vertical axis through the pivot, its height kept.
   const pivot =
@@ -225,23 +251,88 @@ export function moveCrossesWall(shot: Shot, ctx: ShotContext): boolean {
   return false;
 }
 
-/** The end frame laid over the start picture, as fractions of the picture: its centre, its size
- *  (1 = the whole picture) and its roll. Linear in each offset — a preview, not a projection. */
-export function frameOf(o: MoveOffsets): { cx: number; cy: number; size: number; rollDeg: number } {
+// --- the end frame (the export dialog's preview) -----------------------------------------------
+
+/** The end frame over the start picture, as fractions of the picture, with how it LEANS. A picture
+ *  of the move, not a projection (spec 2026-12-04 §2): the centre goes where the camera goes (truck
+ *  and pan across, lift and tilt up), the size is the dolly, and the frame leans by how far the
+ *  camera turned — swinging round its subject one way, a pan the other. */
+export interface MoveFrame {
+  cx: number;
+  cy: number;
+  size: number;
+  yawDeg: number;
+  pitchDeg: number;
+  rollDeg: number;
+}
+
+export function frameOf(o: MoveOffsets): MoveFrame {
+  const arcDeg = (o.truckMm / FRAME_ORBIT_MM) * (180 / Math.PI);
+  const craneDeg = Math.atan2(o.liftMm, FRAME_ORBIT_MM) * (180 / Math.PI);
   return {
-    cx: 0.5 + o.truckMm * FRAME_X_PER_TRUCK,
-    cy: 0.5 - o.liftMm * FRAME_Y_PER_LIFT,
-    size: clamp(1 - o.dollyPct * FRAME_SIZE_PER_DOLLY, FRAME_SIZE_MIN, FRAME_SIZE_MAX),
+    cx: clamp(0.5 + o.truckMm * FRAME_X_PER_TRUCK + o.panDeg * FRAME_X_PER_PAN, 0.08, 0.92),
+    cy: clamp(0.5 - o.liftMm * FRAME_Y_PER_LIFT - o.tiltDeg * FRAME_Y_PER_TILT, 0.1, 0.9),
+    size: clamp(dollySize(o), FRAME_SIZE_MIN, FRAME_SIZE_MAX),
+    // `+ 0` turns a −0 (a lean of nothing, negated) into 0.
+    yawDeg: clamp((o.panDeg - arcDeg) * FRAME_LEAN, -FRAME_YAW_MAX, FRAME_YAW_MAX) + 0,
+    pitchDeg: clamp((o.tiltDeg - craneDeg) * FRAME_LEAN, -FRAME_PITCH_MAX, FRAME_PITCH_MAX) + 0,
     rollDeg: o.rollDeg,
   };
 }
 
-/** The offsets a dragged frame means: truck, lift and dolly are written, pan, tilt and roll kept. */
-export function offsetsFromFrame(f: { cx: number; cy: number; size: number }, o: MoveOffsets): MoveOffsets {
-  return clampOffsets({
-    ...o,
-    truckMm: (f.cx - 0.5) / FRAME_X_PER_TRUCK,
-    liftMm: (0.5 - f.cy) / FRAME_Y_PER_LIFT,
-    dollyPct: (1 - f.size) / FRAME_SIZE_PER_DOLLY,
+/** The frame's four corners in the box's pixels (top-left, top-right, bottom-right, bottom-left as
+ *  drawn unturned): a rectangle the picture's shape × size, turned by its yaw and pitch in 3D, seen
+ *  under a perspective of 1.4 × the box's LONGER side (the board's landscape width — a portrait
+ *  story's narrow width leaned it twice as hard), then rolled about its centre. */
+export function frameQuad(f: MoveFrame, box: { w: number; h: number }): [number, number][] {
+  const hw = (f.size * box.w) / 2;
+  const hh = (f.size * box.h) / 2;
+  const yr = rad(f.yawDeg);
+  const pr = rad(f.pitchDeg);
+  const rr = rad(f.rollDeg);
+  const F = FRAME_PERSPECTIVE * Math.max(box.w, box.h);
+  const corners: [number, number][] = [
+    [-hw, -hh],
+    [hw, -hh],
+    [hw, hh],
+    [-hw, hh],
+  ];
+  return corners.map(([x0, y0]) => {
+    const x = x0 * Math.cos(yr);
+    const z = -x0 * Math.sin(yr);
+    const y = y0 * Math.cos(pr) - z * Math.sin(pr);
+    const z2 = y0 * Math.sin(pr) + z * Math.cos(pr);
+    const k = F / (F + z2);
+    const px = x * k;
+    const py = y * k;
+    return [f.cx * box.w + px * Math.cos(rr) - py * Math.sin(rr), f.cy * box.h + px * Math.sin(rr) + py * Math.cos(rr)];
   });
+}
+
+/** Each offset on its slider's step, inside its limits — what a drag on the picture writes. */
+export function snapOffsets(o: MoveOffsets): MoveOffsets {
+  const out = { ...o };
+  for (const k of Object.keys(OFFSET_LIMITS) as (keyof MoveOffsets)[]) {
+    const l = OFFSET_LIMITS[k];
+    out[k] = clamp(Math.round(o[k] / l.step) * l.step, l.min, l.max) + 0;
+  }
+  return out;
+}
+
+/** The frame dragged by (dx, dy) shares of the picture from where the drag began: truck and lift
+ *  change, the rest is kept. By the offsets, never read back off the frame — its centre is held
+ *  inside the picture, and a held frame read back would jump. */
+export function draggedFrame(o0: MoveOffsets, dx: number, dy: number): MoveOffsets {
+  return snapOffsets({ ...o0, truckMm: o0.truckMm + dx / FRAME_X_PER_TRUCK, liftMm: o0.liftMm - dy / FRAME_Y_PER_LIFT });
+}
+
+/** The frame's size the dolly means BEFORE it is held to its range — what a zoom drag starts from,
+ *  so a frame drawn at its largest still grows from where the dolly really is. */
+export function dollySize(o: MoveOffsets): number {
+  return 1 - o.dollyPct * FRAME_SIZE_PER_DOLLY;
+}
+
+/** The dolly a frame of `size` (1 = the whole picture) means; the rest kept. */
+export function zoomedFrame(o0: MoveOffsets, size: number): MoveOffsets {
+  return snapOffsets({ ...o0, dollyPct: (1 - size) / FRAME_SIZE_PER_DOLLY });
 }

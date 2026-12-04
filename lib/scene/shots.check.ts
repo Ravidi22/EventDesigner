@@ -8,10 +8,13 @@ import {
   NO_OFFSETS,
   OFFSET_LIMITS,
   clampOffsets,
+  dollySize,
+  draggedFrame,
   frameOf,
+  frameQuad,
   moveCrossesWall,
   moveEnd,
-  offsetsFromFrame,
+  snapOffsets,
   shotDurationMs,
   shotPoseAt,
   startPose,
@@ -19,6 +22,7 @@ import {
   type Shot,
   type ShotContext,
   type ShotPose,
+  zoomedFrame,
 } from "./shots";
 
 const assert = (c: boolean, m: string) => {
@@ -61,10 +65,17 @@ assert(near(op.eye, vec3(2 * at.look.x - at.eye.x, 2 * at.look.y - at.eye.y, at.
 
 // --- moveEnd
 const e = (o: Partial<MoveOffsets>): ShotPose => moveEnd(sa, offs(o), bounds);
+// B (2026-12-04): truck is an ARC about the look point — distance and aim kept, the eye to the right.
 let p = e({ truckMm: 1000 });
-assert(near(p.eye, vec3(0, 1000, 1600)) && near(p.look, vec3(1000, 1000, 1600)), "truck 1000 slides eye and look along the right (+y here), got " + show(p.eye) + " " + show(p.look));
+assert(near(p.look, vp.look, 0.001), "truck keeps the look point, got " + show(p.look));
+assert(nearN(Math.hypot(p.eye.x - 1000, p.eye.y), 1000, 0.01) && p.eye.y > 0, "…and swings the eye round it at its distance, to the right (+y here), got " + show(p.eye));
+// At 1 m from its subject the arc is read at the 1.5 m floor: 1000 mm = ⅔ rad.
+assert(near(p.eye, vec3(1000 - Math.cos(2 / 3) * 1000, Math.sin(2 / 3) * 1000, 1600)), "…1000 mm of arc read at 1.5 m = ⅔ rad, got " + show(p.eye));
 p = e({ liftMm: 500 });
-assert(nearN(p.eye.z, 2100) && nearN(p.look.z, 2100), "lift 500 raises both");
+assert(nearN(p.eye.z, 2100) && near(p.look, vp.look, 0.001), "lift 500 raises the eye and keeps the look (a crane), got " + show(p.look));
+const down: Viewpoint = { id: "dn", name: "DN", eye: vec3(0, 0, 9000), look: vec3(0, 0, 0) };
+const pd = moveEnd(startPose({ id: "dn" }, { ...ctx, viewpoints: [down] }), offs({ truckMm: 1000 }), bounds);
+assert(Number.isFinite(pd.eye.x) && nearN(pd.eye.x, -1000) && nearN(pd.look.x, -1000), "looking straight down, truck slides straight (no NaN), got " + show(pd.eye));
 p = e({ dollyPct: 100 });
 assert(near(p.eye, vec3(900, 0, 1600)) && near(p.look, vp.look), "dolly +100 stops short of the subject (90%), look unchanged, got " + show(p.eye));
 p = e({ dollyPct: -100 });
@@ -81,13 +92,24 @@ const so = startPose({ id: "" }, ctx);
 const ovEnd = moveEnd(so, NO_OFFSETS, bounds);
 assert(near(ovEnd.eye, so.eye, 0.001) && near(ovEnd.look, so.look, 0.001), "no offsets leave even the overview (far past the margin) where it is");
 
+const steep: Viewpoint = { id: "st", name: "ST", eye: vec3(0, 0, 9000), look: vec3(300, 0, 0) };
+const ps = moveEnd(startPose({ id: "st" }, { ...ctx, viewpoints: [steep] }), offs({ truckMm: 5000 }), bounds);
+assert(nearN(Math.hypot(ps.eye.x - 300, ps.eye.y), 300, 0.01), "a camera looking nearly straight down swings at its own distance, got " + show(ps.eye));
+// From the eye's start bearing (π) it turns 5000 ÷ 1500 rad toward its right — never 5000 ÷ 300.
+assert(nearN(Math.atan2(ps.eye.y, ps.eye.x - 300), Math.PI - 5000 / 1500, 0.01), "…by 5 m of arc read at 1.5 m, got " + show(ps.eye));
+
 // --- shotPoseAt: move
 const move: Shot = { kind: "move", from: { id: "a" }, offsets: offs({ truckMm: 1000, liftMm: 400 }), durationMs: 4000, ease: "linear" };
 const end = moveEnd(sa, move.offsets, bounds);
 assert(near(shotPoseAt(move, ctx, 0).eye, sa.eye, 0.001), "move at 0 is the start");
 assert(near(shotPoseAt(move, ctx, 4000).eye, end.eye, 0.001) && near(shotPoseAt(move, ctx, 4000).look, end.look, 0.001), "move at its duration is moveEnd");
 const mid = shotPoseAt(move, ctx, 2000);
-assert(near(mid.eye, vec3((sa.eye.x + end.eye.x) / 2, (sa.eye.y + end.eye.y) / 2, (sa.eye.z + end.eye.z) / 2), 0.001), "linear half time is the midpoint");
+assert(near(mid.eye, moveEnd(sa, offs({ truckMm: 500, liftMm: 200 }), bounds).eye, 0.001), "linear half time is the move of half the offsets");
+const long: Shot = { kind: "move", from: { id: "a" }, offsets: offs({ truckMm: 3000 }), durationMs: 4000, ease: "linear" };
+for (const t of [1000, 2000, 3000]) {
+  const m = shotPoseAt(long, ctx, t).eye;
+  assert(nearN(Math.hypot(m.x - 1000, m.y), 1000, 0.01), `a long arc keeps its distance on the way (t ${t}), got ` + show(m));
+}
 const soft: Shot = { ...move, ease: "soft" };
 const q = shotPoseAt(soft, ctx, 1000).eye.y;
 const ql = shotPoseAt(move, ctx, 1000).eye.y;
@@ -137,24 +159,43 @@ assert(shotDurationMs(tourShot, ctx) === 0, "no tour at all, none either");
 assert(near(shotPoseAt(tourShot, { ...tctx, tour: { loop: false, stops: [] } }, 0).eye, ov.eye, 0.001), "an empty tour rests on the overview");
 
 // --- walls
-const through: Shot = { kind: "move", from: { id: "y" }, offsets: offs({ truckMm: -4000 }), durationMs: 3000, ease: "linear" };
-assert(moveCrossesWall(through, wallCtx), "a truck past x = 3000 meets the wall");
-assert(!moveCrossesWall(through, ctx), "…and not in the open");
-assert(!moveCrossesWall({ kind: "move", from: { id: "y" }, offsets: offs({ truckMm: -1000 }), durationMs: 3000, ease: "linear" }, wallCtx), "a short truck stays this side");
-assert(!moveCrossesWall(tourShot, { ...tctx, sight: WALL }), "a tour is never judged");
 const vpD: Viewpoint = { id: "d", name: "D", eye: vec3(0, 0, 1600), look: vec3(3000, 0, 1600) };
+const dCtx: ShotContext = { ...wallCtx, viewpoints: [vpD] };
+// From 3 m off its subject, 5 m of arc is 1.67 rad — round past the look's x = 3000.
+const through: Shot = { kind: "move", from: { id: "d" }, offsets: offs({ truckMm: 5000 }), durationMs: 3000, ease: "linear" };
+assert(moveCrossesWall(through, dCtx), "an arc past x = 3000 meets the wall");
+assert(!moveCrossesWall(through, { ...ctx, viewpoints: [vpD] }), "…and not in the open");
+assert(!moveCrossesWall({ ...through, offsets: offs({ truckMm: 1000 }) }, dCtx), "a short arc stays this side");
+assert(!moveCrossesWall(tourShot, { ...tctx, sight: WALL }), "a tour is never judged");
 const orbitOver: Shot = { kind: "orbit", from: { id: "d" }, around: "look", arcDeg: 180, dir: 1, durationMs: 4000 };
 assert(moveCrossesWall(orbitOver, { ...wallCtx, viewpoints: [vpD] }), "an orbit whose eye swings past the wall is caught");
 assert(!moveCrossesWall(orbitOver, { ...ctx, viewpoints: [vpD] }), "…and not in the open");
 
 // --- frame
-const o = offs({ truckMm: 1200, liftMm: -400, dollyPct: 30, panDeg: 10, tiltDeg: -5, rollDeg: 3 });
-const back = offsetsFromFrame(frameOf(o), o);
-assert(nearN(back.truckMm, o.truckMm) && nearN(back.liftMm, o.liftMm) && nearN(back.dollyPct, o.dollyPct), "offsetsFromFrame inverts frameOf");
-assert(back.panDeg === 10 && back.tiltDeg === -5 && back.rollDeg === 3, "…and keeps pan, tilt, roll");
 const f0 = frameOf(NO_OFFSETS);
-assert(f0.cx === 0.5 && f0.cy === 0.5 && f0.size === 1 && f0.rollDeg === 0, "no offsets frame the whole picture");
-assert(frameOf(offs({ dollyPct: 100 })).size >= 0.32 && frameOf(offs({ dollyPct: -100 })).size <= 1.67, "the frame's size stays in its range");
+assert(f0.cx === 0.5 && f0.cy === 0.5 && f0.size === 1 && f0.yawDeg === 0 && f0.pitchDeg === 0 && f0.rollDeg === 0, "no offsets frame the whole picture, unleaned");
+const box = { w: 556, h: 313 };
+const q0 = frameQuad(f0, box);
+const corners: [number, number][] = [[0, 0], [556, 0], [556, 313], [0, 313]];
+assert(q0.every((c, i) => nearN(c[0], corners[i][0], 0.01) && nearN(c[1], corners[i][1], 0.01)), "…and its quad is the picture's corners, got " + JSON.stringify(q0));
+assert(frameOf(offs({ truckMm: 2000 })).yawDeg < 0 && frameOf(offs({ panDeg: 20 })).yawDeg > 0, "swinging round and panning lean the frame opposite ways");
+assert(frameOf(offs({ liftMm: 2000 })).pitchDeg < 0 && frameOf(offs({ tiltDeg: 20 })).pitchDeg > 0, "…and so do the crane and the tilt");
+assert(frameOf(offs({ truckMm: 2000 })).cx > 0.5 && frameOf(offs({ liftMm: 2000 })).cy < 0.5, "the frame goes where the camera goes");
+const leaned = frameQuad(frameOf(offs({ panDeg: 40 })), box);
+assert(Math.abs(leaned[1][1] - leaned[2][1]) !== Math.abs(leaned[0][1] - leaned[3][1]), "a leaned frame is a trapezoid, not a rectangle");
+const wildF = frameOf(clampOffsets({ truckMm: 5000, liftMm: 3000, dollyPct: -100, panDeg: 90, tiltDeg: 45, rollDeg: 0 }));
+assert(wildF.cx <= 0.92 && wildF.cy >= 0.1 && wildF.size <= 1.55 && Math.abs(wildF.yawDeg) <= 62 && Math.abs(wildF.pitchDeg) <= 48, "the frame stays in its holds");
+assert(frameOf(offs({ dollyPct: 100 })).size >= 0.35 && frameOf(offs({ dollyPct: -100 })).size <= 1.55, "the frame's size stays in its range");
+const o = offs({ truckMm: 1200, liftMm: -400, dollyPct: 30, panDeg: 10, tiltDeg: -5, rollDeg: 3 });
+const dragged = draggedFrame(o, 0.06, -0.08);
+assert(dragged.truckMm === 2200 && dragged.liftMm === 600 && dragged.dollyPct === 30 && dragged.panDeg === 10 && dragged.tiltDeg === -5 && dragged.rollDeg === 3, "a drag of the frame moves truck and lift by its shares, keeps the rest, got " + JSON.stringify(dragged));
+assert(draggedFrame(offs({ truckMm: 5000 }), 0.2, 0).truckMm === 5000, "…held to the limits");
+assert(zoomedFrame(o, 1 - 0.0065 * 40).dollyPct === 40 && zoomedFrame(o, 1 - 0.0065 * 40).truckMm === 1200, "a frame sized means a dolly, the rest kept");
+const far = offs({ dollyPct: -100 });
+assert(frameOf(far).size === 1.55 && nearN(dollySize(far), 1.65, 1e-9), "the frame is held at its largest, the dolly's own size is not");
+assert(zoomedFrame(far, dollySize(far) + 0.02).dollyPct === -100, "pulling a handle out at full zoom-out stays zoomed out (never jumps in)");
+const sn = snapOffsets(offs({ truckMm: 1234, panDeg: 9.6, dollyPct: -0.2 }));
+assert(sn.truckMm === 1200 && sn.panDeg === 10 && Object.is(sn.dollyPct, 0), "snapOffsets puts each on its step, got " + JSON.stringify(sn));
 
 // --- limits
 const wild = clampOffsets({ truckMm: 99999, liftMm: -99999, dollyPct: 500, panDeg: -500, tiltDeg: 500, rollDeg: -500 });

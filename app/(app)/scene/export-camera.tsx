@@ -7,17 +7,19 @@
 // the box's size × the device's pixels, and redrawn only when what it shows changes — the start
 // pose, the size, the mood — never on a slider tick that leaves the first frame where it was.
 //
-// A MOVE's end framing is drawn by the DOM over that picture (spec call 14): the dimmed start, three
-// ghost frames on the way, and the end frame from `frameOf` — four white handles centred ON its line
-// (8 × 28 px pills, Ravid's one correction to the artboard) and a camera in the middle. Dragging the
-// frame moves it (truck / lift), dragging a handle scales it (dolly); pan, tilt and roll are the
-// sliders' alone. Both drags hold their value locally and write it once, on release, through
-// `startPointerGesture` — never one setup write per pointermove.
+// A MOVE's end framing is drawn over that picture (the CameraControl board, 2026-12-04): everything
+// outside the end frame dimmed, seven ghost frames on the way, and the end frame itself — leaning by
+// how far the camera turned (`frameOf`/`frameQuad`, a picture of the move, not a projection), a
+// handle on the middle of each side turned with it, a camera at its middle. Dragging the frame moves
+// the end (horizontal / vertical), dragging a handle zooms; pan, tilt and roll are the sliders'
+// alone. Both drags hold their value locally and write it once, on release, through
+// `startPointerGesture` — never one setup write per pointermove. While the shot plays or is scrubbed
+// the frame steps aside: the picture is then the camera itself.
 //
 // THE SCRUB BAR plays the shot on the same renderer with requestAnimationFrame (`shotPoseAt` at the
 // elapsed time). Its thumb, fill and time are written to the DOM by ref: a frame of the play writes
 // no React state.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Camera, Pause, Play, TriangleAlert } from "lucide-react";
 import type { ExportRenderer } from "@/components/scene/export";
 import { Select } from "@/components/select";
@@ -28,10 +30,14 @@ import { VIDEO_DURATIONS, type ExportSetup } from "@/lib/scene/export-setup";
 import {
   NO_OFFSETS,
   OFFSET_LIMITS,
+  dollySize,
+  draggedFrame,
   frameOf,
+  frameQuad,
   moveCrossesWall,
-  offsetsFromFrame,
+  scaleOffsets,
   shotDurationMs,
+  zoomedFrame,
   type MoveOffsets,
   type Shot,
   type ShotContext,
@@ -39,6 +45,7 @@ import {
   type ShotStart,
 } from "@/lib/scene/shots";
 import { SHOT_LABEL, ltr, seconds } from "./export-words";
+import { TrailSlider } from "./trail-slider";
 
 // --- a segmented choice that may hold a disabled option ----------------------------------------
 
@@ -103,13 +110,13 @@ const sliderText = (s: (typeof SLIDERS)[number], v: number) => `${ltr(signed(v, 
 /** The same for a screen reader, without the isolate's invisible marks. */
 const sliderSpoken = (s: (typeof SLIDERS)[number], v: number) => `${signed(v, s.num(v))}${s.unit}`;
 
-/** The range input's look (the artboard's): a 6px accent-tint track, a 4 × 18 accent thumb. */
-const RANGE_CLASS =
-  "h-5 w-full cursor-pointer appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
-  "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-pill [&::-webkit-slider-runnable-track]:bg-accent-tint " +
-  "[&::-webkit-slider-thumb]:-mt-1.5 [&::-webkit-slider-thumb]:h-[18px] [&::-webkit-slider-thumb]:w-1 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-[2px] [&::-webkit-slider-thumb]:bg-accent " +
-  "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-pill [&::-moz-range-track]:bg-accent-tint " +
-  "[&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:w-1 [&::-moz-range-thumb]:rounded-[2px] [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-accent";
+/** Moves to try, the board's four: each a whole set of offsets (the rest at zero). */
+const PRESETS: readonly { label: string; offsets: Partial<MoveOffsets> }[] = [
+  { label: "הקפה ימינה", offsets: { truckMm: 3200, dollyPct: 15 } },
+  { label: "מנוף למעלה", offsets: { liftMm: 2200 } },
+  { label: "התקרבות", offsets: { dollyPct: 55 } },
+  { label: "פאן שמאלה", offsets: { panDeg: -28 } },
+];
 
 /** The setup column's video half: what the camera does, and how long it takes. */
 export function ExportCamera({
@@ -283,42 +290,54 @@ function StartField({ from, ctx, current, onFrom }: { from: ShotStart; ctx: Shot
 function MoveSliders({ offsets, onOffsets }: { offsets: MoveOffsets; onOffsets: (o: MoveOffsets) => void }) {
   const still = SLIDERS.every((s) => offsets[s.key] === 0);
   return (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-md border border-inset-border bg-inset p-3.5">
-      {SLIDERS.map((s) => {
-        const lim = OFFSET_LIMITS[s.key];
-        const v = offsets[s.key];
-        return (
-          <label key={s.key} className="flex flex-col gap-1">
-            <span className="flex justify-between text-xs">
-              <span className="font-medium text-ink-soft">{s.label}</span>
-              <span className="nums font-semibold text-ink">{sliderText(s, v)}</span>
-            </span>
-            <input
-              type="range"
-              dir="ltr"
-              min={lim.min}
-              max={lim.max}
-              step={lim.step}
-              value={v}
-              aria-label={`${s.label} — כמה המצלמה זזה עד הסוף`}
-              aria-valuetext={sliderSpoken(s, v)}
-              onChange={(e) => onOffsets({ ...offsets, [s.key]: Number(e.target.value) })}
-              onDoubleClick={() => onOffsets({ ...offsets, [s.key]: 0 })}
-              className={RANGE_CLASS}
-            />
-          </label>
-        );
-      })}
-      <div className="col-span-2 flex items-center justify-between gap-3 text-xs text-muted">
-        <span>גוררים את המסגרת בתמונה, או מזיזים כאן. לחיצה כפולה מאפסת.</span>
-        <button
-          type="button"
-          disabled={still}
-          onClick={() => onOffsets({ ...NO_OFFSETS })}
-          className="inline-flex h-7 shrink-0 items-center rounded-pill px-2.5 text-xs font-bold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-        >
-          איפוס
-        </button>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 rounded-md border border-inset-border bg-inset p-3.5">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-3.5">
+          {SLIDERS.map((s) => {
+            const lim = OFFSET_LIMITS[s.key];
+            const v = offsets[s.key];
+            return (
+              <TrailSlider
+                key={s.key}
+                label={s.label}
+                value={v}
+                min={lim.min}
+                max={lim.max}
+                step={lim.step}
+                text={sliderText(s, v)}
+                spoken={sliderSpoken(s, v)}
+                onChange={(next) => onOffsets({ ...offsets, [s.key]: next })}
+              />
+            );
+          })}
+        </div>
+        {/* Ravid's B (2026-12-04): the two "where" sliders swing round the subject, the two "which
+            way" sliders turn off it. */}
+        <p className="text-xs leading-[17px] text-muted">אופקי ואנכי מקיפים את מה שהמצלמה מסתכלת עליו — היא נשארת מכוונת אליו. פאן והטיה מפנים אותה ממנו.</p>
+        <div className="flex items-center justify-between gap-3 text-xs text-muted">
+          <span>גוררים את המסגרת בתמונה, או מזיזים כאן. לחיצה כפולה מאפסת.</span>
+          <button
+            type="button"
+            disabled={still}
+            onClick={() => onOffsets({ ...NO_OFFSETS })}
+            className="inline-flex h-7 shrink-0 items-center rounded-pill px-2.5 text-xs font-bold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            איפוס
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="me-0.5 text-xs text-muted">לנסות:</span>
+        {PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => onOffsets({ ...NO_OFFSETS, ...p.offsets })}
+            className="h-7 rounded-pill border border-border bg-canvas px-2.5 text-xs font-semibold text-ink-soft transition-colors hover:border-accent-line hover:text-accent-deep"
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -401,6 +420,7 @@ export function ExportPreview({
   const thumb = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   // This render's values, for the loop and the gestures (which outlive the render that began them).
   const latest = useRef({ renderer, start, poseAt, px, durationMs });
   useLayoutEffect(() => {
@@ -423,6 +443,9 @@ export function ExportPreview({
       track.current.setAttribute("aria-valuetext", `${clock(tMs)} מתוך ${clock(dur)}`);
     }
     if (time.current) time.current.textContent = `${clock(tMs)} / ${clock(dur)}`;
+    // Past the first frame the picture IS the moving camera: the end frame drawn over the start
+    // would describe a picture no longer shown.
+    if (overlay.current) overlay.current.style.visibility = tMs > 0 ? "hidden" : "";
   };
   const stopLoop = () => {
     if (loop.current) cancelAnimationFrame(loop.current);
@@ -540,7 +563,11 @@ export function ExportPreview({
               </span>
             </div>
           )}
-          {renderer && move && <MoveFrame box={box} offsets={move.offsets} onOffsets={move.onOffsets} />}
+          {renderer && move && (
+            <div ref={overlay} className="absolute inset-0">
+              <MoveFrame box={box} offsets={move.offsets} onOffsets={move.onOffsets} />
+            </div>
+          )}
         </div>
       </div>
 
@@ -583,53 +610,40 @@ export function ExportPreview({
 
 // --- a move's end frame ---------------------------------------------------------------------------
 
-type Frame = ReturnType<typeof frameOf>;
-
-/** The frame at `t` of the way from the whole picture to the end frame. */
-function frameAt(f: Frame, t: number, box: { w: number; h: number }): CSSProperties {
-  const size = 1 + (f.size - 1) * t;
-  const cx = 0.5 + (f.cx - 0.5) * t;
-  const cy = 0.5 + (f.cy - 0.5) * t;
-  // Picture coordinates, not text flow: a frame further right IS further right on a Hebrew page.
-  return {
-    left: (cx - size / 2) * box.w,
-    top: (cy - size / 2) * box.h,
-    width: size * box.w,
-    height: size * box.h,
-    transform: `rotate(${(f.rollDeg * t).toFixed(1)}deg)`,
-  };
-}
-
-const GHOSTS = [
-  { t: 0.25, className: "border-canvas/40" },
-  { t: 0.5, className: "border-canvas/50" },
-  { t: 0.75, className: "border-canvas/60" },
-] as const;
-
-const HANDLE_PILL = "block rounded-pill bg-canvas shadow-floating ring-1 ring-ink/25";
+/** How many ghost frames stand between the whole picture and the end frame (at smoothstep(i/8)). */
+const GHOSTS = 7;
+const smooth = (t: number) => t * t * (3 - 2 * t);
 /** How far inside the picture a handle is held (px): half its 28 px pill, so the whole pill shows. */
 const GRIP_INSET = 14;
+const PUCK_INSET = 20;
+const points = (q: [number, number][]) => q.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+
+/** The sides of the quad (corner indices) and which drag each one's handle is: top and bottom size
+ *  the frame by its height, the two ends by its width. */
+const SIDES = [
+  [0, 1, "y"],
+  [1, 2, "x"],
+  [2, 3, "y"],
+  [3, 0, "x"],
+] as const;
 
 function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number }; offsets: MoveOffsets; onOffsets: (o: MoveOffsets) => void }) {
-  // The frame while it is held — the one value a drag writes per move; the setup is written on release.
+  // The offsets while the frame is held — the one value a drag writes per move; the setup is written
+  // on release.
   const [held, setHeld] = useState<MoveOffsets | null>(null);
   const shown = held ?? offsets;
-  const f = frameOf(shown);
-  const end = frameAt(f, 1, box);
+  const end = frameQuad(frameOf(shown), box);
+  const inside = (x: number, y: number, m: number): [number, number] => [Math.min(box.w - m, Math.max(m, x)), Math.min(box.h - m, Math.max(m, y))];
 
-  const drag = (e: ReactPointerEvent<HTMLElement>, next: (ev: PointerEvent, f0: Frame, rect: DOMRect) => { cx: number; cy: number; size: number }) => {
+  const drag = (e: ReactPointerEvent<Element>, next: (ev: PointerEvent, from: MoveOffsets) => MoveOffsets) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const surface = e.currentTarget.closest("[data-move-box]");
-    if (!surface) return;
-    const rect = surface.getBoundingClientRect();
-    const f0 = frameOf(offsets);
     const from = offsets;
     let last: MoveOffsets | null = null;
     startPointerGesture(e, {
       onMove: (ev) => {
-        last = offsetsFromFrame(next(ev, f0, rect), from);
+        last = next(ev, from);
         setHeld(last);
       },
       onEnd: (_ev, moved) => {
@@ -638,81 +652,107 @@ function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number };
       },
     });
   };
-  const onBody = (e: ReactPointerEvent<HTMLElement>) => {
+  // The body carries the end of the move (truck and lift) by the pointer's travel in the picture.
+  const onBody = (e: ReactPointerEvent<SVGPolygonElement>) => {
     const sx = e.clientX;
     const sy = e.clientY;
-    drag(e, (ev, f0) => ({ cx: f0.cx + (ev.clientX - sx) / box.w, cy: f0.cy + (ev.clientY - sy) / box.h, size: f0.size }));
-  };
-  // A handle scales the frame about its centre: the pointer's travel on the handle's own axis, away
-  // from the centre (`out` = which way is away for this handle), grows each side by as much. By the
-  // travel, not by where the pointer is — a handle held inside the picture (below) stands nearer the
-  // centre than the frame's own line, and a press on it must not snap the frame to it.
-  const onHandle = (axis: "x" | "y", out: 1 | -1) => (e: ReactPointerEvent<HTMLElement>) => {
-    const s0 = axis === "x" ? e.clientX : e.clientY;
-    drag(e, (ev, f0) => {
-      const travel = ((axis === "x" ? ev.clientX : ev.clientY) - s0) * out;
-      return { cx: f0.cx, cy: f0.cy, size: f0.size + (2 * travel) / (axis === "x" ? box.w : box.h) };
-    });
+    drag(e, (ev, from) => draggedFrame(from, (ev.clientX - sx) / box.w, (ev.clientY - sy) / box.h));
   };
 
-  // A frame pushed past the picture would take its handles with it, out of reach (the preview box
-  // clips): each handle is held GRIP_INSET px inside the picture, on its line where it can be, and
-  // carried back into the frame's own (rolled) coordinates.
-  const ex = Number(end.left);
-  const ey = Number(end.top);
-  const ew = Number(end.width);
-  const eh = Number(end.height);
-  const roll = (f.rollDeg * Math.PI) / 180;
-  const cos = Math.cos(roll);
-  const sin = Math.sin(roll);
-  const grip = (lx: number, ly: number): CSSProperties => {
-    const cx = ex + ew / 2;
-    const cy = ey + eh / 2;
-    const wx = Math.min(box.w - GRIP_INSET, Math.max(GRIP_INSET, cx + lx * cos - ly * sin));
-    const wy = Math.min(box.h - GRIP_INSET, Math.max(GRIP_INSET, cy + lx * sin + ly * cos));
-    const dx = wx - cx;
-    const dy = wy - cy;
-    return { left: ew / 2 + dx * cos + dy * sin, top: eh / 2 - dx * sin + dy * cos };
-  };
-
-  // Pointer-only: the sliders are the keyboard's way to the same numbers.
-  const handle = (axis: "x" | "y", out: 1 | -1, at: CSSProperties) => (
-    <span
-      aria-hidden
-      onPointerDown={onHandle(axis, out)}
-      // Centred ON the frame's line (Ravid's correction): the hit area is padded, the pill is 8 × 28.
-      className={"absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center p-2 touch-none " + (axis === "x" ? "cursor-ew-resize" : "cursor-ns-resize")}
-      style={at}
-    >
-      <span className={HANDLE_PILL + (axis === "x" ? " h-7 w-2" : " h-2 w-7")} />
-    </span>
-  );
+  const cx = end.reduce((sum, c) => sum + c[0], 0) / 4;
+  const cy = end.reduce((sum, c) => sum + c[1], 0) / 4;
+  // A handle stands on the middle of its side, turned with it, and zooms by the pointer's travel
+  // along the side's outward normal — by the travel, not where the pointer is: a handle held inside
+  // the picture stands nearer the centre than its side, and a press on it must not snap the frame.
+  const grips = SIDES.map(([i, j, axis]) => {
+    const [ax, ay] = end[i];
+    const [bx, by] = end[j];
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    const len = Math.hypot(mx - cx, my - cy) || 1;
+    const nx = (mx - cx) / len;
+    const ny = (my - cy) / len;
+    const [gx, gy] = inside(mx, my, GRIP_INSET);
+    const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+    const onDown = (e: ReactPointerEvent<HTMLSpanElement>) => {
+      const sx = e.clientX;
+      const sy = e.clientY;
+      // The dolly's own size, not the frame's held one: at full zoom-out an outward pull must not
+      // start from the cap and land on a dolly nearer in.
+      const size0 = dollySize(offsets);
+      drag(e, (ev, from) => {
+        const travel = (ev.clientX - sx) * nx + (ev.clientY - sy) * ny;
+        return zoomedFrame(from, size0 + (2 * travel) / (axis === "x" ? box.w : box.h));
+      });
+    };
+    return { key: `${i}${j}`, axis, gx, gy, angle, onDown };
+  });
+  const [px, py] = inside(cx, cy, PUCK_INSET);
+  const corner = end.reduce((m, c) => (c[0] + c[1] < m[0] + m[1] ? c : m), end[0]);
+  const [tx, ty] = inside(corner[0] + 8, corner[1] + 8, 4);
 
   return (
-    <div data-move-box className="absolute inset-0">
-      <div className="pointer-events-none absolute inset-0 bg-ink/30" />
-      {GHOSTS.map((g) => (
-        <div key={g.t} className={"pointer-events-none absolute rounded-[2px] border " + g.className} style={frameAt(f, g.t, box)} />
-      ))}
-      <div
-        onPointerDown={onBody}
-        title="גוררים כדי להזיז את סוף התנועה; הידיות משנות את הזום"
-        className="absolute cursor-move touch-none outline-2 -outline-offset-1 outline-canvas shadow-lifted ring-2 ring-ink/35"
-        style={end}
-      >
-        {handle("y", -1, grip(0, -eh / 2))}
-        {handle("y", 1, grip(0, eh / 2))}
-        {handle("x", -1, grip(-ew / 2, 0))}
-        {handle("x", 1, grip(ew / 2, 0))}
-        <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm bg-ink/70 text-canvas">
-          <Camera className="h-[15px] w-[15px]" strokeWidth={2} aria-hidden />
+    <div className="absolute inset-0">
+      <svg width={box.w} height={box.h} viewBox={`0 0 ${box.w} ${box.h}`} className="pointer-events-none absolute inset-0 block" aria-hidden>
+        {/* Everything the end of the move leaves out, dimmed. */}
+        <path
+          d={`M0 0H${box.w}V${box.h}H0Z M${end.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L")} Z`}
+          fill="var(--color-ink)"
+          fillOpacity={0.34}
+          fillRule="evenodd"
+        />
+        {/* The way there: the frame at seven moments of the (eased) move, fainter nearer the start. */}
+        {Array.from({ length: GHOSTS }, (_, k) => {
+          const t = (k + 1) / (GHOSTS + 1);
+          return (
+            <polygon
+              key={k}
+              points={points(frameQuad(frameOf(scaleOffsets(shown, smooth(t))), box))}
+              fill="none"
+              stroke="var(--color-canvas)"
+              strokeOpacity={0.2 + 0.45 * t}
+              strokeWidth={1}
+            />
+          );
+        })}
+        <polygon points={points(end)} fill="none" stroke="var(--color-ink)" strokeOpacity={0.45} strokeWidth={4} />
+        <polygon
+          points={points(end)}
+          fill="transparent"
+          stroke="var(--color-canvas)"
+          strokeWidth={2}
+          onPointerDown={onBody}
+          className="cursor-move touch-none"
+          // "visibleFill": its transparent fill takes the pointer, and it goes dead with the overlay
+          // hidden while the shot plays ("all" ignores visibility).
+          style={{ pointerEvents: "visibleFill" }}
+        >
+          <title>גוררים כדי להזיז את סוף התנועה; הידיות משנות את הזום</title>
+        </polygon>
+      </svg>
+      {/* Pointer-only: the sliders are the keyboard's way to the same numbers. */}
+      {grips.map((g) => (
+        <span
+          key={g.key}
+          aria-hidden
+          onPointerDown={g.onDown}
+          className={"absolute flex items-center justify-center p-2 touch-none " + (g.axis === "x" ? "cursor-ew-resize" : "cursor-ns-resize")}
+          style={{ left: g.gx, top: g.gy, transform: `translate(-50%, -50%) rotate(${g.angle.toFixed(1)}deg)` }}
+        >
+          <span className="block h-2 w-7 rounded-pill bg-canvas shadow-floating ring-1 ring-ink/25" />
         </span>
-      </div>
+      ))}
+      <span
+        className="pointer-events-none absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm bg-ink/70 text-canvas"
+        style={{ left: px, top: py }}
+      >
+        <Camera className="h-[15px] w-[15px]" strokeWidth={2} aria-hidden />
+      </span>
       <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-pill bg-ink/65 px-2 py-0.5 text-[11px] leading-4 text-canvas">התחלה</span>
       <span
         className="pointer-events-none absolute rounded-pill bg-accent px-2 py-0.5 text-[11px] leading-4 text-canvas"
-        // In the frame's corner, kept inside the picture like the handles.
-        style={{ left: Math.min(box.w - 44, Math.max(4, (f.cx - f.size / 2) * box.w + 8)), top: Math.min(box.h - 24, Math.max(4, (f.cy - f.size / 2) * box.h + 8)) }}
+        // In the frame's top corner, kept inside the picture like the handles.
+        style={{ left: Math.min(box.w - 40, tx), top: Math.min(box.h - 22, ty) }}
       >
         סוף
       </span>
