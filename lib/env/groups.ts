@@ -7,6 +7,7 @@
 // off means uploads land on a disk that vanishes with the instance. Nothing on screen says so.
 // This names every group that is off, half-set or mis-set — and NEVER prints a value.
 import { parseBases } from "@/lib/files/keys";
+import { cleanEnv, hasStrayEdge } from "./clean";
 
 export type EnvMap = Record<string, string | undefined>;
 
@@ -19,12 +20,13 @@ export interface Finding {
   text: string;
 }
 
-const set = (env: EnvMap, name: string) => !!env[name]?.trim();
+const set = (env: EnvMap, name: string) => !!cleanEnv(env[name]);
 const missing = (env: EnvMap, names: string[]) => names.filter((n) => !set(env, n));
 
 function urlOf(value: string | undefined): URL | null {
+  const clean = cleanEnv(value);
   try {
-    return value?.trim() ? new URL(value.trim()) : null;
+    return clean ? new URL(clean) : null;
   } catch {
     return null;
   }
@@ -125,10 +127,18 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   if (googleMissing.length === GOOGLE.length) say("google", "off", "Google sign-in and calendar sync are off (the four GOOGLE_ variables)");
   else if (googleMissing.length) say("google", "error", `Google is half-set: missing ${googleMissing.join(", ")}`);
   else if (base64Bytes(env.GOOGLE_TOKEN_KEY!) !== 32) say("google", "error", "GOOGLE_TOKEN_KEY must be 32 bytes, base64");
-  else if (app && env.GOOGLE_REDIRECT_URI!.trim() !== `${app.origin}/api/google/callback`) {
+  else if (app && cleanEnv(env.GOOGLE_REDIRECT_URI) !== `${app.origin}/api/google/callback`) {
     // Left at localhost on a hosted deployment, Google sends the designer's browser to their own machine.
     say("google", production ? "error" : "warn", "GOOGLE_REDIRECT_URI must be exactly APP_URL + /api/google/callback, and registered on the Google project");
   } else say("google", "ok", "Google (four variables)");
+
+  // ── What a paste left round a value ───────────────────────────────────────────────────────────
+  // Said for every variable, cleaned by its reader or not: a secret with a line break after it
+  // works until the day somebody types the same secret somewhere else without one.
+  const stray = KNOWN_VARIABLES.filter((name) => hasStrayEdge(env[name]));
+  if (stray.length) {
+    say("spacing", "warn", `a space, a line break or an invisible character at an end of: ${stray.join(", ")} — clear the field and type the value again`);
+  }
 
   return out;
 }

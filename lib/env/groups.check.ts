@@ -85,6 +85,14 @@ assert(/half-set: missing GOOGLE_CLIENT_SECRET/.test(text(prod({ GOOGLE_CLIENT_S
 assert(level(prod({ GOOGLE_REDIRECT_URI: "http://localhost:3000/api/google/callback" }), "google") === "error", "the localhost redirect on a hosted deployment is an error");
 assert(level(prod({ GOOGLE_TOKEN_KEY: "tooshort" }), "google") === "error", "a token key that is not 32 bytes is an error");
 
+// What a paste left round a value (2026-12-04: a redirect URI with a character after it — Google's 400).
+const pasted = prod({ GOOGLE_REDIRECT_URI: good.GOOGLE_REDIRECT_URI + "\n", BETTER_AUTH_SECRET: SECRET + " ", APP_URL: "‏" + good.APP_URL });
+assert(level(pasted, "spacing") === "warn" && envPasses(pasted), "a value with a line break, a space or an invisible mark at an end is said, and passes");
+assert(/GOOGLE_REDIRECT_URI/.test(text(pasted)) && /BETTER_AUTH_SECRET/.test(text(pasted)) && /APP_URL/.test(text(pasted)), "…naming each such variable");
+assert(!text(pasted).includes(SECRET), "…and never its value");
+assert(level(pasted, "google") === "ok", "…while the redirect URI is still judged as the app will read it");
+assert(!all.some((f) => f.group === "spacing"), "clean values raise no spacing line");
+
 assert(!envPasses(prod({ EMAIL_FROM: undefined })) && envPasses(onVercel), "errors fail the check; warnings do not");
 
 console.log("env/groups self-check passed");
