@@ -1,6 +1,6 @@
-import { BillingPending } from "../billing-pending";
+import { CollectPending } from "../collect-screen";
 
-// The month bar, the tile labels and the kind chips over the table's skeleton rows — see billing-pending.tsx.
+// /billing opens on לגבייה — its bar over the rows' skeleton (a loading view cannot read ?tab=).
 export default function Loading() {
-  return <BillingPending />;
+  return <CollectPending />;
 }

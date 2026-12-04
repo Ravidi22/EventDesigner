@@ -1,5 +1,6 @@
+import type { Metadata } from "next";
 import { requireStudio } from "@/lib/auth/guard";
-import { fetchCheckpointOffsets, fetchSettings, fetchStageRules } from "@/lib/settings/actions";
+import { fetchCheckpointOffsets, fetchSettings, fetchSetupRules, fetchStageRules } from "@/lib/settings/actions";
 import { fetchCurrentMember, fetchMembers } from "@/lib/team/actions";
 import { fetchGoogleStatus } from "@/lib/google/actions";
 import { fetchCounters } from "@/lib/billing/actions";
@@ -9,6 +10,8 @@ import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
+
+export const metadata: Metadata = { title: "הגדרות" };
 
 // Business details (F-8.1), the studio's people (F-8.2) and venue sharing (F-8.3).
 //
@@ -42,19 +45,21 @@ export default async function SettingsPage() {
     // rather than the checkpoint section's mount, for the reason above.
     fetchCheckpointOffsets(),
     fetchStageRules(),
+    fetchSetupRules(),
     // The document series' next numbers, for the billing section — one small read, same reason.
     fetchCounters(),
     // Whether the delete question asks for a password (a Google-only account has none).
     hasPasswordLogin(session.userId),
     // Two-step sign-in's facts while it is on (EVE-49): since when, and backup codes left.
     twoStepFacts(),
-  ]).then(([settings, me, members, google, offsets, stageRules, counters, needsPassword, twoStep]) => ({
+  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep]) => ({
     settings,
     me,
     members,
     google,
     offsets,
     stageRules,
+    setupRules,
     counters,
     needsPassword,
     twoStep,

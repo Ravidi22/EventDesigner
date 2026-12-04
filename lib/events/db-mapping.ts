@@ -57,6 +57,8 @@ export function toEvent(row: EventRow, zoneIds: string[]): EventSummary {
     // `setup_date` is a `date` column like `event_date`, so the same rule holds: it arrives as a
     // plain "yyyy-mm-dd" string and stays one. Absent means "loads in on the day".
     setupDate: orUndefined(row.setupDate),
+    // Read here, never written by toEventRow: saveSetupDay owns the column (lib/events/setup-day.ts).
+    setupDay: row.setupDay ?? undefined,
     // NOT NULL DEFAULT '{}' while the type says `shades?`: an empty palette and no palette are one
     // value, folded back to absent like `archived` below.
     shades: row.shades.length ? row.shades : undefined,

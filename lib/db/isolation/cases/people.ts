@@ -1,7 +1,7 @@
 // People and accounts: auth, the team, notifications, Google, settings, files.
 import { existsSync } from "node:fs";
 import { currentUser } from "@/lib/auth/actions";
-import { emailInvite, fetchCurrentMember, fetchMembers, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
+import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
 import { fetchNotifications, markNotificationsRead } from "@/lib/notifications/actions";
 import { fetchAuditLog } from "@/lib/audit/actions";
 import { fetchClosePreview, fetchLastExport } from "@/lib/account/actions";
@@ -16,6 +16,8 @@ import {
   resetCheckpointOffsets,
   resetMeetingFlow,
   saveCheckpointOffsets,
+  fetchSetupRules,
+  saveSetupRules,
   saveDocStyle,
   saveMeetingFlow,
   saveSettings,
@@ -73,6 +75,8 @@ export const PEOPLE_CASES: Cases = {
 
   // ── the team ──
   "lib/team/actions.ts#fetchMembers": { call: () => fetchMembers() },
+  // Keyed by user id: none of A's people may appear in B's answer.
+  "lib/team/actions.ts#fetchTeamLoad": { call: () => fetchTeamLoad(), expect: (r, a) => isErr(r) || !JSON.stringify(r).includes(a.memberA) },
   // Takes no id: the caller's own business's log. B's must hold nothing of A's (EVE-52).
   "lib/audit/actions.ts#fetchAuditLog": { call: () => fetchAuditLog() },
   "lib/team/actions.ts#fetchCurrentMember": { call: () => fetchCurrentMember() },
@@ -111,6 +115,9 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchCheckpointOffsets": { call: () => fetchCheckpointOffsets(), expect: (r) => isErr(r) || !JSON.stringify(r).includes('"zones":77') },
   "lib/settings/actions.ts#saveCheckpointOffsets": { call: () => saveCheckpointOffsets({}) },
   "lib/settings/actions.ts#resetCheckpointOffsets": { call: () => resetCheckpointOffsets() },
+  // A waits 23 days for a quote's answer; nobody else does.
+  "lib/settings/actions.ts#fetchSetupRules": { call: () => fetchSetupRules(), expect: (r) => isErr(r) || !JSON.stringify(r).includes('"quoteWaitDays":23') },
+  "lib/settings/actions.ts#saveSetupRules": { call: () => saveSetupRules({}) },
   // A rails its stages above 777 mm; nobody else does.
   "lib/settings/actions.ts#fetchStageRules": { call: () => fetchStageRules(), expect: (r) => isErr(r) || !JSON.stringify(r).includes("777") },
   "lib/settings/actions.ts#saveStageRules": { call: () => saveStageRules({}) },

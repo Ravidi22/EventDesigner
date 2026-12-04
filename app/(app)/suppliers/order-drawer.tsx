@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Send } from "lucide-react";
-import type { OrderLine, RentalLine, SupplierGroup } from "@/lib/suppliers/procurement";
+import { orderLinesOf, type CardLine } from "@/lib/suppliers/to-order";
 import { sendOrder } from "@/lib/orders/actions";
 import type { OrderLineInput } from "@/lib/orders/types";
 import { formatPrice } from "@/lib/catalog/format";
@@ -11,31 +11,18 @@ import { Drawer } from "@/components/drawer";
 import { NumberField } from "@/components/number-field";
 import { TextField } from "@/components/text-field";
 
-/** What the procurement tab hands over: one supplier's group and the window it was reduced over. */
+/** What להזמין hands over: one supplier's card — the lines no order holds yet — and the days it is
+ *  for (lib/suppliers/to-order.ts). */
 export interface OrderDraft {
-  group: SupplierGroup<OrderLine | RentalLine>;
+  supplierId: string;
+  supplierName: string;
+  lines: CardLine[];
   windowFrom: string;
   windowTo: string;
 }
 
-const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-
-/** A rental line is one event's; its description names the event so the supplier knows which day. */
-function describe(l: OrderLine | RentalLine): string {
-  return "eventId" in l ? `${l.label} — ${l.eventLabel} (${l.date})` : l.label;
-}
-
 export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onSent: (text: string) => void; onClose: () => void }) {
-  const { group } = draft;
-  const [lines, setLines] = useState<OrderLineInput[]>(() =>
-    group.lines.map((l) => ({
-      variantId: l.variantId,
-      description: describe(l),
-      quantity: l.quantity,
-      unitLabel: l.unitLabel,
-      unitCost: l.cost === undefined || l.quantity === 0 ? undefined : round2(l.cost / l.quantity),
-    })),
-  );
+  const [lines, setLines] = useState<OrderLineInput[]>(() => orderLinesOf(draft));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,12 +32,12 @@ export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onS
   const partial = kept.some((l) => l.unitCost === undefined);
 
   const send = async () => {
-    if (!group.supplierId || kept.length === 0) return;
+    if (kept.length === 0) return;
     setBusy(true);
     setError(null);
     try {
-      await sendOrder({ supplierId: group.supplierId, windowFrom: draft.windowFrom, windowTo: draft.windowTo, note, lines: kept });
-      onSent(`ההזמנה ל${group.supplierName} נשלחה — ${kept.length} שורות.`);
+      await sendOrder({ supplierId: draft.supplierId, windowFrom: draft.windowFrom, windowTo: draft.windowTo, note, lines: kept });
+      onSent(`ההזמנה ל${draft.supplierName} נשלחה — ${kept.length} שורות.`);
       onClose();
     } catch {
       setError("לא ניתן לשלוח את ההזמנה כרגע");
@@ -59,7 +46,7 @@ export function OrderDrawer({ draft, onSent, onClose }: { draft: OrderDraft; onS
   };
 
   return (
-    <Drawer title={`הזמנה — ${group.supplierName}`} onClose={onClose}>
+    <Drawer title={`הזמנה — ${draft.supplierName}`} onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
           <p className="text-xs leading-relaxed text-muted">

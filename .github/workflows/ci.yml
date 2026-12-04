@@ -58,6 +58,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Known advisories in what ships (EVE-100): Next 16.3.8 sat under two critical ones for weeks
+      # because nothing looked. High and critical only, production dependencies only — a moderate
+      # finding in a build tool must not hold every pull request.
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run checks
 
   # Studio B calls every server action with studio A's ids (EVE-23), against a throwaway Postgres

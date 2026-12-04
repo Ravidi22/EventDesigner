@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "setup_day" jsonb;

@@ -1,185 +1,93 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Plus, Truck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import type { Expense, Supplier } from "@/lib/suppliers/types";
 import { useSuppliers } from "@/lib/suppliers/use-suppliers";
+import { fetchOrders } from "@/lib/orders/actions";
+import type { Order } from "@/lib/orders/types";
 import { useCatalog } from "@/lib/catalog/use-catalog";
 import { useEvents } from "@/lib/events/use-events";
-import { useHeaderSearch } from "@/components/header-search-context";
-import { Button } from "@/components/button";
-import { EmptyState, NoResults } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { SupplierCard } from "./supplier-card";
 import { SupplierDrawer, blankSupplier } from "./supplier-drawer";
-import { ExpensesSkeleton, ExpensesTab } from "./expenses-tab";
 import { ExpenseDrawer, blankExpense } from "./expense-drawer";
-import { ProcurementTab } from "./procurement-tab";
-import { OrdersTab } from "./orders-tab";
-import { SUPPLIER_GRID, SUPPLIERS_TABS, SupplierGridSkeleton, SuppliersTabs, type SuppliersTab } from "./suppliers-pending";
+import { ToOrderTab } from "./to-order-tab";
+import { MySuppliersTab } from "./my-suppliers-tab";
+import { SuppliersRail, tabOf } from "./suppliers-rail";
 
-type Tab = SuppliersTab;
-const TABS = SUPPLIERS_TABS;
-
-const DEFAULT_TAB: Tab = "procurement";
-
-const isTab = (v: string | undefined): v is Tab => TABS.some((t) => t.id === v);
-
-export function SuppliersScreen({
-  initialTab,
-  initialEventId = "",
-}: {
-  /** From `?tab=` — an unknown value falls back to the default rather than showing nothing. */
-  initialTab?: string;
-  /** From `?event=` — pre-filters the ledger when arriving from one event's margin card. */
-  initialEventId?: string;
-}) {
-  const { suppliers, expenses, ready, error, saveSupplier, removeSupplier, saveExpense, removeExpense } =
-    useSuppliers();
-  // The catalog and the events are read-only here — the expense form needs their names, and the
-  // ledger needs them to render what a row was for.
+// ספקים ורכש — two tabs and the marketplace (2026-12-03, the user's claude.ai/design board
+// "Suppliers"; see ./suppliers-pending.tsx for why three and not four). The orders are read HERE:
+// both tabs show them — להזמין as the answers to what was sent, הספקים שלי as each supplier's open
+// orders.
+export function SuppliersScreen({ initialTab }: { initialTab?: string }) {
+  const { suppliers, expenses, ready, error, saveSupplier, removeSupplier, saveExpense, removeExpense, reload } = useSuppliers();
+  // Read-only here: the expense form names catalog items and events, and the ledger renders them.
   const { products } = useCatalog();
   const { events } = useEvents();
 
-  // Arriving with `?event=` is arriving for the ledger.
-  const [tab, setTab] = useState<Tab>(isTab(initialTab) ? initialTab : initialEventId ? "expenses" : DEFAULT_TAB);
+  const [tab, setTab] = useState(() => tabOf(initialTab));
+  const [orders, setOrders] = useState<Order[] | null>(null);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [orderCount, setOrderCount] = useState<number | undefined>(undefined);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
-  const { value: search, setValue: setSearch } = useHeaderSearch();
 
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return suppliers.filter((s) => {
-      if (s.archived && !showArchived) return false;
-      if (!q) return true;
-      return `${s.name} ${s.supplies ?? ""} ${s.contactName ?? ""}`.toLowerCase().includes(q);
-    });
-  }, [suppliers, search, showArchived]);
+  const reloadOrders = useCallback(async () => {
+    try {
+      setOrders(await fetchOrders());
+      setOrdersError(null);
+    } catch {
+      setOrdersError("לא ניתן לטעון את ההזמנות");
+    }
+  }, []);
+  useEffect(() => {
+    let live = true;
+    fetchOrders()
+      .then((list) => live && setOrders(list))
+      .catch(() => live && setOrdersError("לא ניתן לטעון את ההזמנות"));
+    return () => {
+      live = false;
+    };
+  }, []);
 
-  const live = suppliers.filter((s) => !s.archived);
-  const archivedCount = suppliers.length - live.length;
+  const switchTab = (t: "order" | "suppliers") => {
+    setTab(t);
+    // The tab is in the address, so a reload or a shared link lands on it — written without a
+    // navigation (the page reads `?tab=` once, on the server).
+    window.history.replaceState(null, "", t === "order" ? "/suppliers" : "/suppliers?tab=suppliers");
+  };
 
   const deleteSupplier = async (id: string) => {
     const { archived } = await removeSupplier(id);
-    setNotice(
-      archived
-        ? "לספק הזה יש הוצאות או מוצרים משויכים, ולכן הוא הועבר לארכיון — ההיסטוריה נשמרה."
-        : null,
-    );
+    setNotice(archived ? "לספק הזה יש הוצאות או מוצרים משויכים, ולכן הוא הועבר לארכיון — ההיסטוריה נשמרה." : null);
   };
 
-  // "No suppliers" and "not loaded yet" look identical in the data and mean opposite things — so
-  // until `ready` the tabs that need the list draw their skeletons (./suppliers-pending.tsx), never
-  // the first-run screen; רכש and הזמנות read for themselves and show their own. The pills are drawn
-  // at once, and "הצג ארכיון" / "ספק חדש" wait for the list (they read it — spec §3.3).
+  const firstLive = suppliers.find((s) => !s.archived)?.id ?? "";
+  const rail = <SuppliersRail tab={tab} onTab={switchTab} orderCount={orderCount} />;
+
   return (
     <div className={PAGE_GUTTER}>
-      {error && (
+      {(error || ordersError) && (
         <p className="mb-4 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink" role="alert">
-          {error}
+          {error ?? ordersError}
         </p>
       )}
-
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SuppliersTabs tab={tab} onTab={setTab} />
-
-        {tab === "suppliers" && archivedCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowArchived((v) => !v)}
-            className="text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-          >
-            {showArchived ? "הסתר ארכיון" : `הצג ארכיון (${archivedCount})`}
-          </button>
-        )}
-
-        {tab === "suppliers" && live.length > 0 && (
-          <Button size="sm" className="ms-auto" onClick={() => setEditingSupplier(blankSupplier())}>
-            <Plus className="h-4 w-4" strokeWidth={2.5} />
-            ספק חדש
-          </Button>
-        )}
-      </div>
-
       {notice && (
         <p className="mb-4 rounded-md border border-border bg-surface px-4 py-2.5 text-sm text-ink-soft" role="status">
           {notice}
         </p>
       )}
 
-      {tab === "suppliers" &&
-        (!ready ? (
-          <SupplierGridSkeleton />
-        ) : live.length === 0 ? (
-          <EmptyState
-            icon={Truck}
-            title="עדיין אין ספקים"
-            body="ספק הוא מי שאתה קונה או שוכר ממנו — פרחים, בדים, כיסאות. אחרי שתוסיף אותו תוכל לשייך אליו מוצרים בקטלוג, לרשום מה שילמת, ולראות במסך הרכש מה בדיוק צריך להזמין ממנו לשבועות הקרובים."
-            action={
-              <Button onClick={() => setEditingSupplier(blankSupplier())}>
-                <Plus className="h-4 w-4" strokeWidth={2.5} />
-                הוסף ספק ראשון
-              </Button>
-            }
-          />
-        ) : visible.length === 0 ? (
-          <NoResults
-            title="לא נמצאו ספקים"
-            body="נסה חיפוש אחר."
-            onClear={search ? () => setSearch("") : undefined}
-          />
-        ) : (
-          <div className="grid gap-4" style={SUPPLIER_GRID}>
-            {visible.map((s) => (
-              <SupplierCard key={s.id} supplier={s} onEdit={setEditingSupplier} />
-            ))}
-          </div>
-        ))}
-
-      {tab === "expenses" &&
-        (!ready ? (
-          <ExpensesSkeleton />
-        ) : suppliers.length === 0 ? (
-          <EmptyState
-            icon={Truck}
-            title="קודם ספק, אחר כך הוצאה"
-            body="כל הוצאה נרשמת על שם ספק, כדי שיהיה אפשר לדעת מול מי אתה עומד. הוסף ספק אחד ואפשר להתחיל לרשום."
-            action={
-              <Button
-                onClick={() => {
-                  setTab("suppliers");
-                  setEditingSupplier(blankSupplier());
-                }}
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.5} />
-                הוסף ספק
-              </Button>
-            }
-          />
-        ) : (
-          <ExpensesTab
-            expenses={expenses}
-            suppliers={suppliers}
-            events={events}
-            products={products}
-            initialEventId={initialEventId}
-            onAdd={() =>
-              setEditingExpense({
-                ...blankExpense(suppliers.find((s) => !s.archived)?.id ?? ""),
-                // Arriving from an event's margin card, the expense being added is that event's.
-                eventId: initialEventId || undefined,
-              })
-            }
-            onEdit={setEditingExpense}
-          />
-        ))}
-
-      {tab === "procurement" && <ProcurementTab />}
-
-      {tab === "orders" && (
-        <OrdersTab
+      {tab === "order" ? (
+        <ToOrderTab
+          rail={rail}
+          orders={orders}
+          onOrders={setOrders}
+          reloadOrders={reloadOrders}
+          suppliers={suppliers}
+          onCount={setOrderCount}
+          onNewSupplier={() => setEditingSupplier(blankSupplier())}
+          onSuppliersChanged={() => void reload()}
           onExpense={(o) =>
             // The order's supplier, its estimated total and a one-line description; the amount is
             // what the invoice says, so it is the field left to correct.
@@ -190,14 +98,23 @@ export function SuppliersScreen({
             })
           }
         />
+      ) : (
+        <MySuppliersTab
+          rail={rail}
+          ready={ready}
+          suppliers={suppliers}
+          expenses={expenses}
+          orders={orders}
+          events={events}
+          products={products}
+          onEditSupplier={setEditingSupplier}
+          onNewSupplier={() => setEditingSupplier(blankSupplier())}
+          onAddExpense={(supplierId) => setEditingExpense(blankExpense(supplierId ?? firstLive))}
+          onEditExpense={setEditingExpense}
+        />
       )}
 
-      <SupplierDrawer
-        supplier={editingSupplier}
-        onSave={(s) => void saveSupplier(s)}
-        onDelete={deleteSupplier}
-        onClose={() => setEditingSupplier(null)}
-      />
+      <SupplierDrawer supplier={editingSupplier} onSave={(s) => void saveSupplier(s)} onDelete={deleteSupplier} onClose={() => setEditingSupplier(null)} />
 
       <ExpenseDrawer
         expense={editingExpense}

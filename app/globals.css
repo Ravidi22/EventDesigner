@@ -502,10 +502,21 @@ input:-webkit-autofill:focus {
    on the root dresses every scroller in the app — and re-declaring `scrollbar-color` on a
    container is how the dark variant reaches Firefox too. Chromium and Safari take the
    pseudo-elements. Each thumb rule sets `background-color`, never the `background` shorthand,
-   which would reset the `background-clip` that gives the thumb its inset. */
-:root {
-  scrollbar-width: thin;
-  scrollbar-color: rgb(109 85 189 / 0.3) transparent;
+   which would reset the `background-clip` that gives the thumb its inset.
+
+   Chromium 121+ IGNORES every ::-webkit-scrollbar rule on an element whose `scrollbar-width` or
+   `scrollbar-color` is set — and both inherit from the root — so it drew its own thin bar with
+   stepper arrows over everything (2026-12-04, the user, of /production's list: "didn't like the
+   scroll"). The standard pair is therefore Firefox's alone: declared only where the pseudo-elements
+   are not understood. */
+@supports not selector(::-webkit-scrollbar) {
+  :root {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(109 85 189 / 0.3) transparent;
+  }
+  .scroll-on-dark {
+    scrollbar-color: rgb(255 255 255 / 0.45) transparent;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -544,9 +555,6 @@ input:-webkit-autofill:focus {
    that missed the memo. Sets `scrollbar-color` as well as the pseudo-elements, so Firefox
    inverts too instead of keeping the root's violet.
    Composes with .scroll-slim: these two touch no property in common. */
-.scroll-on-dark {
-  scrollbar-color: rgb(255 255 255 / 0.45) transparent;
-}
 .scroll-on-dark::-webkit-scrollbar-thumb {
   background-color: rgb(255 255 255 / 0.42);
 }

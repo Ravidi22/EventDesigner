@@ -31,9 +31,6 @@ export function AccountSection({
   studioName,
   onOpenClose,
   emailEnabled,
-  twoFactor,
-  twoStepFacts,
-  googleSignIn,
 }: {
   initialMe: StudioMember | null;
   /** The account has a password to confirm a delete with (lib/auth/logins.ts). */
@@ -43,11 +40,6 @@ export function AccountSection({
   onOpenClose: () => void;
   /** The deployment sends mail — the change of address is offered only then (spec §3.12). */
   emailEnabled: boolean;
-  /** Two-step sign-in is on for this account (EVE-49). */
-  twoFactor: boolean;
-  twoStepFacts: TwoStepFacts;
-  /** Google sign-in is offered on this deployment. */
-  googleSignIn: boolean;
 }) {
   // The row comes from page.tsx's server read — the same one the team and sharing sections use, so
   // opening all three costs one lookup rather than three.
@@ -64,26 +56,7 @@ export function AccountSection({
     [],
   );
 
-  // Where a link landed them: the change-of-address link (?email=changed) or the dashboard's
-  // reminder (?setup=two-step). Read after mount, like the settings screen's hash, latched into
-  // state, and then taken out of the URL — once, so remounting this section (another section and
-  // back), a refresh or going back does not open the setup or announce the change again (as the
-  // calendar section does with ?google=).
-  const mounted = useMounted();
-  const fromUrl = mounted ? accountLanding(window.location.search) : null;
-  const [latched, setLatched] = useState<AccountLanding | null>(null);
-  if (fromUrl && !latched) setLatched(fromUrl);
-  const landing = latched ?? fromUrl;
-  useEffect(() => {
-    if (!latched) return;
-    const rest = withoutLanding(window.location.search);
-    if (rest === window.location.search) return;
-    try {
-      window.history.replaceState(null, "", `${window.location.pathname}${rest}${window.location.hash}`);
-    } catch {
-      // non-fatal: the parameters stay, as before
-    }
-  }, [latched]);
+  const landing = useAccountLanding();
 
   if (!me) return null;
 
@@ -106,7 +79,7 @@ export function AccountSection({
   };
 
   return (
-    <Panel title="החשבון שלי" hint="השם שמופיע לצד פעולות שלכם ובהזמנות שאתם שולחים." action={<SavedFlag shown={saved} />}>
+    <Panel className="min-w-0 flex-1" title="פרופיל וכניסה" hint="השם שמופיע לצד פעולות שלכם ובהזמנות שאתם שולחים, וכתובת הכניסה והסיסמה." action={<SavedFlag shown={saved} />}>
       <div className="flex max-w-3xl flex-col gap-5">
         <div className="flex items-center gap-3.5 rounded-md border border-inset-border bg-inset px-4 py-3.5">
           <Avatar name={me.name} tone="self" className="h-14 w-14 text-[17px]" />
@@ -142,16 +115,6 @@ export function AccountSection({
 
         <PasswordFields />
 
-        <TwoStepSection
-          initialOn={twoFactor}
-          initialFacts={twoStepFacts}
-          owner={me.role === "owner"}
-          email={me.email}
-          hasPassword={needsPassword}
-          googleSignIn={googleSignIn}
-          startSetup={landing?.setup === true}
-        />
-
         {me.role === "owner" ? null : <DeleteEntry email={me.email} studioName={studioName} needsPassword={needsPassword} />}
 
         <Note icon={<Lock className="h-4 w-4" strokeWidth={1.6} />}>
@@ -169,6 +132,65 @@ export function AccountSection({
             .
           </Note>
         )}
+      </div>
+    </Panel>
+  );
+}
+
+/** Where a link landed them: the change-of-address link (?email=changed) or the dashboard's reminder
+ *  (?setup=two-step). Read after mount, like the settings screen's hash, latched into state, and then
+ *  taken out of the URL — once, so remounting the section, a refresh or going back does not open the
+ *  setup or announce the change again (as the calendar section does with ?google=). Both account
+ *  sections read it: פרופיל וכניסה the address change, אימות דו־שלבי the setup. */
+function useAccountLanding(): AccountLanding | null {
+  const mounted = useMounted();
+  const fromUrl = mounted ? accountLanding(window.location.search) : null;
+  const [latched, setLatched] = useState<AccountLanding | null>(null);
+  if (fromUrl && !latched) setLatched(fromUrl);
+  const landing = latched ?? fromUrl;
+  useEffect(() => {
+    if (!latched) return;
+    const rest = withoutLanding(window.location.search);
+    if (rest === window.location.search) return;
+    try {
+      window.history.replaceState(null, "", `${window.location.pathname}${rest}${window.location.hash}`);
+    } catch {
+      // non-fatal: the parameters stay, as before
+    }
+  }, [latched]);
+
+  return landing;
+}
+
+/** אימות דו־שלבי as a section of its own (2026-12-03, the "Settings" board: "rows show status only
+ *  when it matters — two-step off"). The setup itself is ./two-step-section.tsx, unchanged. */
+export function TwoStepPanel({
+  me,
+  twoFactor,
+  twoStepFacts,
+  needsPassword,
+  googleSignIn,
+}: {
+  me: StudioMember | null;
+  twoFactor: boolean;
+  twoStepFacts: TwoStepFacts;
+  needsPassword: boolean;
+  googleSignIn: boolean;
+}) {
+  const landing = useAccountLanding();
+  if (!me) return null;
+  return (
+    <Panel className="min-w-0 flex-1" title="אימות דו־שלבי" hint="קוד מאפליקציה בטלפון בכל כניסה עם סיסמה — מסמכי החיוב ופרטי הלקוחות נפתחים מהחשבון הזה.">
+      <div className="max-w-3xl">
+        <TwoStepSection
+          initialOn={twoFactor}
+          initialFacts={twoStepFacts}
+          owner={me.role === "owner"}
+          email={me.email}
+          hasPassword={needsPassword}
+          googleSignIn={googleSignIn}
+          startSetup={landing?.setup === true}
+        />
       </div>
     </Panel>
   );

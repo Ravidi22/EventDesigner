@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { requireDesigner } from "@/lib/auth/guard";
 import { fetchProducts } from "@/lib/catalog/actions";
 import { EventSurface } from "@/components/event-surface";
 import { StudioScreen } from "./studio-screen";
+
+export const metadata: Metadata = { title: "סטודיו" };
 
 // The screen itself carries no event chrome — it is embedded bare inside the meeting flow's
 // שיבוץ step, where the flow's own header already says which event this is.

@@ -235,6 +235,7 @@ export async function fetchSuppliers(): Promise<SupplierSummary[]> {
       productCount: byProduct.get(row.id) ?? 0,
       spent: Number(s?.spent ?? 0),
       outstanding: Number(s?.outstanding ?? 0),
+      linkedOrgId: row.linkedOrgId ?? undefined,
     };
   });
 }

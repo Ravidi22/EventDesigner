@@ -508,7 +508,7 @@ export function Quote({
   const todo: { text: string; href?: string; link: string }[] = [
     ...(!event?.eventType ? [{ text: "סוג האירוע לא צוין", href: event && !meeting ? `/dashboard?event=${event.id}` : undefined, link: "לפרטי האירוע" }] : []),
     ...(figures.unpriced > 0 ? [{ text: `${figures.unpriced} פריטים ללא מחיר (או מחיר חלקי)`, href: meeting ? undefined : "/catalog", link: "לקטלוג" }] : []),
-    ...(settings && !settings.quoteTerms ? [{ text: "לא הוגדרו תנאי הצעה", href: meeting ? undefined : "/settings", link: "להגדרות ↗" }] : []),
+    ...(settings && !settings.quoteTerms ? [{ text: "לא הוגדרו תנאי הצעה", href: meeting ? undefined : "/settings#quote", link: "להגדרות ↗" }] : []),
   ];
   const priceLabel = PRICE_MODES.find((m) => m.id === layout.priceMode)?.label ?? "";
   const extrasSum = layout.extras.reduce((n, e) => n + (e.price || 0), 0);

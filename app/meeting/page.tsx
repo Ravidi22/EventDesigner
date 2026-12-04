@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { MeetingScreen } from "./meeting-screen";
 import { HallMeetingScreen } from "./hall-meeting-screen";
@@ -6,6 +7,8 @@ import { fetchBookings } from "@/lib/hosting/actions";
 import { fetchMenu } from "@/lib/menus/actions";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
+
+export const metadata: Metadata = { title: "מצב פגישה" };
 
 // Meeting mode (docs/01 §3): the guided client-facing flow. Lives outside the (app) group on
 // purpose — no management sidebar, no internal data on a screen the client watches. Outside the

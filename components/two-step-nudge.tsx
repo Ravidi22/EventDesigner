@@ -28,7 +28,7 @@ export function TwoStepNudge() {
         </p>
       </div>
       <Link
-        href="/settings?setup=two-step#account"
+        href="/settings?setup=two-step#twostep"
         className="grad-cta inline-flex h-9 items-center rounded-pill px-4 text-[13px] font-bold text-canvas shadow-cta transition-all hover:brightness-110"
       >
         הפעלה

@@ -35,6 +35,7 @@ import { linksForAppointments, removeFromGoogle } from "@/lib/google/sync";
 import type { EventFootprint, EventSummary } from "./types";
 import { toEvent, toEvents, toEventRow, toEventZoneRows } from "./db-mapping";
 import { forRole, keepHidden } from "./people";
+import { cleanSetupDay, type SetupDay } from "./setup-day";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -306,6 +307,22 @@ export async function saveEvent(sent: EventSummary): Promise<EventSummary[] | { 
   });
   revalidateEvents();
   return fetchEvents();
+}
+
+/** The setup day's logistics (lib/events/setup-day.ts) — the one write of `events.setup_day`, so no
+ *  whole-event save can carry a stale copy over it. Cleaned on the way in; an empty record clears it. */
+export async function saveSetupDay(eventId: string, value: unknown): Promise<SetupDay | null> {
+  assertId(eventId, "eventId");
+  const organizationId = await currentOrg();
+  const setupDay = cleanSetupDay(value);
+  const done = await db()
+    .update(events)
+    .set({ setupDay })
+    .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
+    .returning({ id: events.id });
+  if (done.length === 0) throw new Error("event not found");
+  revalidateEvents();
+  return setupDay;
 }
 
 /** Patch an event in place — a details edit, an archive, a quote stamp.

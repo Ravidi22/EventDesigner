@@ -3,8 +3,10 @@ import { requireClient } from "@/lib/auth/guard";
 import { fetchMyEvents } from "@/lib/client-portal/actions";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { ClientHome } from "./client-home";
+import { NO_INDEX } from "@/lib/seo/site";
 
-export const metadata: Metadata = { title: "האירוע שלי · Eve" };
+// A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
+export const metadata: Metadata = { title: "האירוע שלי", robots: NO_INDEX };
 
 // The client's side of the product. Outside the (app) group and with no sidebar: there is nothing
 // to navigate between yet, and a client is not managing a business.

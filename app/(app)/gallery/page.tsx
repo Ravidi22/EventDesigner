@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { requireHost } from "@/lib/auth/guard";
 import { fetchImages, fetchPresentations } from "@/lib/gallery/actions";
 import { GalleryScreen, type GalleryData } from "./gallery-screen";
+
+export const metadata: Metadata = { title: "גלריה ומצגות" };
 
 // Studio gallery: named presentations + the builder (F-2.1). Both lists are read here, on the
 // server, in one request — the screen used to ask for them from a mount effect, which meant two
