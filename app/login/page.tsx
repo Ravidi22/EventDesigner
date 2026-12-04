@@ -9,7 +9,7 @@ import { LoginScreen } from "./login-screen";
 
 export const metadata: Metadata = publicPage({
   path: "/login",
-  title: "כניסה",
+  title: "Sign In",
   description: "כניסה לחשבון Eve — לסטודיו, לאולם או לקטלוג שלכם.",
 });
 

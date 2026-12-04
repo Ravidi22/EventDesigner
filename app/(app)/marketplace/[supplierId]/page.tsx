@@ -4,7 +4,7 @@ import { requireDesigner } from "@/lib/auth/guard";
 import { fetchMarketplace } from "@/lib/marketplace/actions";
 import { SupplierShop } from "./supplier-shop";
 
-export const metadata: Metadata = { title: "שוק הספקים" };
+export const metadata: Metadata = { title: "Marketplace" };
 
 // One supplier's shop: their profile and every row they publish. The rows are read here and NOT
 // waited for (spec 2026-11-29 §5) — the shop draws its bar at once and its cards when they land, from

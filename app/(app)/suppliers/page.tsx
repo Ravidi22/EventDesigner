@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireDesigner } from "@/lib/auth/guard";
 import { SuppliersScreen } from "./suppliers-screen";
 
-export const metadata: Metadata = { title: "ספקים ורכש" };
+export const metadata: Metadata = { title: "Suppliers" };
 
 // ספקים ורכש — להזמין and הספקים שלי, read through lib/suppliers/ and lib/orders/ from the client.
 //

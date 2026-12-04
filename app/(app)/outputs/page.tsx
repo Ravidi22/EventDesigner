@@ -5,7 +5,7 @@ import { EventSurface } from "@/components/event-surface";
 import { OutputsScreen } from "./outputs-screen";
 import { isView } from "./views";
 
-export const metadata: Metadata = { title: "פלטים" };
+export const metadata: Metadata = { title: "Outputs" };
 
 // The catalog is read here, on the server, for the reason the studio page reads it: every sheet
 // resolves its items against it while rendering, and it is the one thing they need that does not

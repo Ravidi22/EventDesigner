@@ -6,7 +6,7 @@ import { ClientSceneView } from "@/components/scene/client-scene-view";
 import { NO_INDEX } from "@/lib/seo/site";
 
 // A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
-export const metadata: Metadata = { title: "האירוע בתלת-ממד", robots: NO_INDEX };
+export const metadata: Metadata = { title: "Event in 3D", robots: NO_INDEX };
 
 // The 3D view a client forwards to family (spec §6.4, F-9.2): no account, no shell — the room, the
 // event's name and date, and the studio that designed it. PUBLIC in proxy.ts; the token is the

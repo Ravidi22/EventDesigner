@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PresentScreen } from "./present-screen";
 import { requireHost } from "@/lib/auth/guard";
 
-export const metadata: Metadata = { title: "מצגת" };
+export const metadata: Metadata = { title: "Presentation" };
 
 // Full-screen presentation mode (F-2.4) — deliberately OUTSIDE the app shell. `?p=<id>` opens
 // a specific presentation; otherwise the first. `?meeting=1` is set only when opened from the

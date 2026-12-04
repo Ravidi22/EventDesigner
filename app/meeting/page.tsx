@@ -8,7 +8,7 @@ import { fetchMenu } from "@/lib/menus/actions";
 import { fetchVenues } from "@/lib/venues/actions";
 import { VenuesProvider } from "@/lib/venues/use-venues";
 
-export const metadata: Metadata = { title: "מצב פגישה" };
+export const metadata: Metadata = { title: "Meeting" };
 
 // Meeting mode (docs/01 §3): the guided client-facing flow. Lives outside the (app) group on
 // purpose — no management sidebar, no internal data on a screen the client watches. Outside the

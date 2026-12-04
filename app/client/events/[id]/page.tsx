@@ -14,7 +14,7 @@ import { BackToEvents, ClientSketchView } from "./client-sketch";
 import { NO_INDEX } from "@/lib/seo/site";
 
 // A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
-export const metadata: Metadata = { title: "הסקיצה שלי", robots: NO_INDEX };
+export const metadata: Metadata = { title: "My Sketch", robots: NO_INDEX };
 
 // One event, as its client sees it: the facts, the studio, and the sketch they can play with.
 //
