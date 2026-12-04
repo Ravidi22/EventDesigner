@@ -1,42 +1,47 @@
 # Eve — פלטפורמת עיצוב אירועים
 
-Turns a "dead" hall PDF into a live map where an event designer places their catalog,
-producing three outputs from one source of truth — client visualization, placement map,
-packing list — plus a price quote. See [`docs/`](docs/) for requirements (01) and
-architecture (02).
+An event designer draws the venue, places their own catalog on it, and gets from ONE design
+document everything the event needs: the client's sketch and 3D room, the crew's placement map
+and packing list, the quote, the supplier orders and the production runway. Hebrew, RTL-first.
+Studios, suppliers and venue owners each run their business in it; clients are invited in.
+
+See [`docs/`](docs/) for requirements (01) and architecture (02 — the ADRs).
 
 ## Stack
 
-Next.js (App Router, TS, Tailwind 4) · Konva.js (2D studio) · pdf.js · Drizzle + Postgres.
-Web, RTL/Hebrew. See docs/02 for the ADRs — notably **ADR-4**: the Design Document is
-pure data (`lib/design-document/`), and the canvas / PDF / 3D are all renderers of it.
+Next.js (App Router, TypeScript, Tailwind 4) · one hand-written SVG canvas for every plan · three.js
+for the 3D room · Drizzle + Postgres (Neon) · Better Auth · Cloudflare R2 for files · Resend for mail
+· hosted on Vercel. **ADR-4**: the design document is pure data (`lib/design-document/`); the canvas,
+the printed sheets, the quote and the 3D scene are all renderers of it.
 
 ## Layout
 
 ```
-app/                       Next.js routes (UI + API)
-lib/db/schema.ts           data model — every table carries organizationId (ADR-2)
-lib/design-document/       ADR-4 keystone: pure document types + the single actions layer
-docs/                      requirements + architecture (source of truth)
+app/                  routes — app/(app)/ is the signed-in product, plus /meeting, /present, /client, /v
+components/           shared UI, the plan canvas, the 3D viewer (components/scene — the only three.js)
+lib/<domain>/         every read and write ("use server" actions.ts) and the pure logic, with *.check.ts self-checks
+lib/db/schema.ts      the data model — every table carries organizationId
+drizzle/              generated migrations
+docs/                 requirements, architecture, specs and plans, QA, runbooks
+.claude/              rules and skills for Claude Code (CLAUDE.md is the entry point)
 ```
 
 ## Develop
 
 ```bash
-cp .env.example .env.local     # DATABASE_URL for local Postgres
-docker compose up -d           # local Postgres (needs Docker Desktop)
-npm run db:migrate             # apply drizzle/*.sql (NOT db:push — see below)
+cp .env.example .env.local     # DATABASE_URL etc. — `npm run env:check` says what is missing
+docker compose up -d           # local Postgres (or embedded-postgres — .claude/skills/local-postgres)
+npm run db:migrate             # apply drizzle/*.sql (never db:push)
 npm run dev                    # http://localhost:3000
 ```
 
-Other: `npm run check:actions` (reducer/undo-redo self-check), `npm run db:studio`,
-`npm run build`.
+Before a pull request: `npm run typecheck`, `npm run lint`, `npm run checks` (every `check:*`
+self-check). CI runs those, the build and the cross-tenant isolation test; master accepts a pull
+request only when all five are green.
 
 ### Changing the schema
 
-The database is on **generated migrations**, not `db:push`. Since August 2026 there is a hosted
-database with data worth not losing, and `push` reaches a schema without leaving a record of how —
-which is fine until two databases have to agree.
+The database is on **generated migrations**, not `db:push`:
 
 ```bash
 # 1. edit lib/db/schema.ts
@@ -45,13 +50,12 @@ npm run db:migrate             # applies it locally
 # 3. commit the .sql, the snapshot AND drizzle/meta/_journal.json together
 ```
 
-`db:push` still exists for throwaway experiments against a scratch database. Do not point it at
-Neon: it would reach the same schema while leaving `__drizzle_migrations` claiming otherwise, and
-the next real migration would then be generated against a snapshot that no longer describes
-anything. Production is applied by running `db:migrate` with `DIRECT_URL` set to Neon's direct
-host — deploying does **not** run migrations on its own.
+Do not point `db:push` at Neon: it reaches the schema while leaving `__drizzle_migrations` claiming
+otherwise, and the next generated migration diffs against a snapshot that describes nothing.
+Deploying does **not** run migrations — production is migrated with `npm run db:migrate:prod`,
+before the code that needs it is merged.
 
 ## Status
 
-Phase 1, step 1 — scaffold + data model + design-document/actions layer. Next: catalog,
-then the 2D studio. Build order in docs/02 §7.
+Every screen is built and hosted. What is left before a public launch is tracked in
+[the production-readiness audit](docs/qa/2026-11-27-production-readiness.md) and in Jira project EVE.

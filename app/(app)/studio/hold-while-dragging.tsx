@@ -1,6 +1,6 @@
 "use client";
 // The end panel holds still while something is dragged on the canvas (the final review of the shell,
-// 2026-11-10; CLAUDE.md "The camera is a transform": a drag frame re-renders the thing being dragged
+// 2026-11-10; .claude/rules/plan-canvas.md "The camera is a transform": a drag frame re-renders the thing being dragged
 // and nothing else). A drag amends the document every frame, so StudioScreen renders every frame —
 // and every open group in the panel went with it: a table's ״ישיבה״ group re-ran `seatsAround` in
 // its SeatSidesPicker sixty times a second for a picture that cannot change mid-drag.

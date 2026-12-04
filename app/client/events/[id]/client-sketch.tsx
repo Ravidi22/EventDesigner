@@ -1,7 +1,7 @@
 "use client";
 // The client's sketch: look at it, and — for an `editor` — propose changes to its tables.
 //
-// THE CANVAS IS THE STUDIO'S (CanvasStage over PlanCanvas, CLAUDE.md "PlanCanvas is the canvas"),
+// THE CANVAS IS THE STUDIO'S (CanvasStage over PlanCanvas, .claude/rules/plan-canvas.md),
 // hosted here by a host a fraction of the studio's size: no rail, no inspector, no stage tools. The
 // tables plane is the one the client works in (`activeLayer = "tables"`), so a cloth, a chandelier or
 // a stage cannot even be picked up — the server's filter (lib/client-portal/actions.ts sanitize)
