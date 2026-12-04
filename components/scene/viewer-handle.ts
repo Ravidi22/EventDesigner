@@ -1,0 +1,24 @@
+// What the viewer hands to a host that needs to draw the same room somewhere else — the 3D export
+// (a second camera, its own renderer settings, stills and video). Type only: three.js is imported
+// as types, and this file sits under components/scene/ like the rest of the boundary.
+import type { Camera, Scene, WebGLRenderer } from "three";
+
+/** The level-of-detail scale another camera's detail is judged at (× the device's own, never under
+ *  1): the live rule with every near level reaching three times as far — near everywhere a hall
+ *  reaches, while far cells (a distant table's place settings) are still culled. Never Infinity:
+ *  that drew and compiled every near level of the room for every frame. */
+export const EXPORT_LOD_SCALE = 3;
+
+export interface ViewerHandle {
+  gl: WebGLRenderer;
+  scene: Scene;
+  /** The viewer's live camera (read afresh each time — fiber may swap it). */
+  camera: Camera;
+  /** The detail as seen from `camera`: the live LOD rule at `EXPORT_LOD_SCALE`. No live frame is
+   *  asked for. null = back to the live camera's rule, and the live view redraws. */
+  setDetail(camera: Camera | null): void;
+  /** The point-light pool aimed at the emitters nearest `camera`, WITHOUT asking the live view for a
+   *  frame (the export draws its own). null = back to the live camera, and the live view redraws. */
+  relight(camera: Camera | null): void;
+  invalidate(): void;
+}

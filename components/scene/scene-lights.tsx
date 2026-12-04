@@ -18,7 +18,7 @@
 // phone's is 0) re-aimed at the camera's every settle (scene-settle.ts), lamps and chandelier
 // bulbs before candles, intensity by strength, reach by radius, no shadows. The pool is JSX once;
 // the re-pick writes the lights' fields and invalidates — never a render per frame.
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { BackSide, type Camera, Color, type DirectionalLight, PMREMGenerator, type PointLight, ShaderMaterial, Vector3 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { useThree } from "@react-three/fiber";
@@ -402,9 +402,28 @@ interface Placed {
   lamp: boolean;
 }
 
+/** How a re-aim of the pool is asked: `invalidate: false` writes the lights and asks the live root
+ *  for no frame. */
+export interface AssignOpts {
+  invalidate?: boolean;
+}
+
 /** `count` point lights for the nearest emitters (lamps and bulbs before candles), re-picked at
  *  every camera settle; none by day, and none at all when `count` is 0 (a phone). */
-export function EmitterLights({ emitters, mood, count }: { emitters: EmitterNode[]; mood: Mood; count: number }) {
+export function EmitterLights({
+  emitters,
+  mood,
+  count,
+  relightRef,
+}: {
+  emitters: EmitterNode[];
+  mood: Mood;
+  count: number;
+  /** Filled with `assign` while mounted — the viewer's handle lets another camera (the export's)
+   *  aim the pool, without redrawing the live view (`{ invalidate: false }`). Absent = nothing is
+   *  exposed. */
+  relightRef?: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
+}) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   const lights = useRef<(PointLight | null)[]>([]);
@@ -428,7 +447,9 @@ export function EmitterLights({ emitters, mood, count }: { emitters: EmitterNode
     [emitters],
   );
 
-  const assign = (camera: Camera) => {
+  // `invalidate: false` — another renderer draws this frame (the export's): the live root is not
+  // asked for a frame of its own per export frame.
+  const assign = (camera: Camera, opts?: AssignOpts) => {
     if (n === 0) return;
     const eye = camera.position;
     const chosen = pickLit(
@@ -452,13 +473,20 @@ export function EmitterLights({ emitters, mood, count }: { emitters: EmitterNode
       light.intensity = intensity;
       light.distance = lightDistanceM(pick.radiusM);
     }
-    if (changed) invalidate();
+    if (changed && opts?.invalidate !== false) invalidate();
   };
   const assignRef = useRef(assign);
   // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
   assignRef.current = assign;
 
   useCameraSettle((camera) => assignRef.current(camera));
+  useEffect(() => {
+    if (!relightRef) return;
+    relightRef.current = (camera, opts) => assignRef.current(camera, opts);
+    return () => {
+      relightRef.current = null;
+    };
+  }, [relightRef]);
   // A new emitter list, mood or pool: re-aim against the camera where it stands.
   useLayoutEffect(() => {
     assignRef.current(get().camera);

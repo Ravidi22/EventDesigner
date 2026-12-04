@@ -1,5 +1,7 @@
 // npm run check:scene-card — the self-check of ./scene-card.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { storageKey } from "@/lib/storage-keys";
 import { ASPECT, CARD_MARGIN_PX, cardHeight, DEFAULT_CARD_POS, grownWidth, movedCard, placeCard, type CardRoom } from "./scene-card";
+import { scenePreviewKey } from "./storage";
 
 const assert = (ok: unknown, msg: string) => {
   if (!ok) throw new Error("check:scene-card — " + msg);
@@ -42,4 +44,7 @@ assert(cardHeight(tall) + 2 * CARD_MARGIN_PX <= low.h, "grown up it stops under 
 // A stored width wider than the area is drawn inside it.
 const narrow = placeCard(760, DEFAULT_CARD_POS, { w: 500, h: 800 });
 assert(narrow.width === 500 - 2 * CARD_MARGIN_PX, "a stored 760 on a 500px area is drawn 484");
+// The preference is stored per screen; the studio's key is the one it always had.
+assert(scenePreviewKey("studio") === storageKey("studio.scene-preview"), "the studio's stored preference keeps its key");
+assert(scenePreviewKey("studio") !== scenePreviewKey("halls"), "/halls keeps its own preference, apart from the studio's");
 console.log("check:scene-card — all passed");

@@ -18,7 +18,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `catalog` | catalog rows, categories, built-ins, composites, flowers and vessels, aisles |
   | `catalog-shapes-and-editor` | footprints, the element model, front/elevation drawing, the item editor |
   | `catalog-pictures` | how each category is drawn on the plan and built in 3D |
-  | `scene-3d` | `lib/scene` builder, `components/scene` viewer, the 3D pane and client links |
+  | `scene-3d` | `lib/scene` builder, `components/scene` viewer, the shared 3D card (/studio, /halls), the product 3D dialog, picture/video export, client links |
   | `outputs-documents` | placement map set, the quote, document directions and settings |
   | `billing` | numbered billing documents, collection |
   | `suppliers-procurement` | suppliers, orders, procurement, the marketplace |

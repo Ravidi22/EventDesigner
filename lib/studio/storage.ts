@@ -47,7 +47,7 @@ export function saveScratch(content: DesignDocumentContent): boolean {
 
 // --- the 3D pane beside the sketch -----------------------------------------------------------------
 //
-// Whether the studio's 3D card (app/(app)/studio/scene-preview.tsx) is open and how wide. Per-DEVICE UI position like the active event, not studio data: a designer who works with the
+// Whether a screen's 3D card (components/scene-preview.tsx) is open and how wide. Per-DEVICE UI position like the active event, not studio data: a designer who works with the
 // room beside the plan on the big screen and without it on the laptop gets each back as they left
 // it. Through this module like every other localStorage read in the app.
 
@@ -70,12 +70,15 @@ export interface SceneCardPos {
 export const SCENE_PREVIEW_MIN_PX = 260;
 export const SCENE_PREVIEW_MAX_PX = 760;
 export const DEFAULT_SCENE_PREVIEW: ScenePreviewPrefs = { open: false, widthPx: 300 };
-const SCENE_PREVIEW_KEY = storageKey("studio.scene-preview");
+/** Which screen's card: each keeps its own open state, width and spot. The studio's key is the one it
+ *  always had, so what a designer stored there survives. */
+export type SceneCardScreen = "studio" | "halls";
+export const scenePreviewKey = (screen: SceneCardScreen) => storageKey(screen === "halls" ? "halls.scene-preview" : "studio.scene-preview");
 
-export function loadScenePreview(): ScenePreviewPrefs {
+export function loadScenePreview(screen: SceneCardScreen = "studio"): ScenePreviewPrefs {
   if (typeof window === "undefined") return DEFAULT_SCENE_PREVIEW;
   try {
-    const raw = window.localStorage.getItem(SCENE_PREVIEW_KEY);
+    const raw = window.localStorage.getItem(scenePreviewKey(screen));
     if (!raw) return DEFAULT_SCENE_PREVIEW;
     const p = JSON.parse(raw) as Partial<ScenePreviewPrefs>;
     const width = typeof p.widthPx === "number" && Number.isFinite(p.widthPx) ? p.widthPx : DEFAULT_SCENE_PREVIEW.widthPx;
@@ -90,10 +93,10 @@ export function loadScenePreview(): ScenePreviewPrefs {
   }
 }
 
-export function saveScenePreview(prefs: ScenePreviewPrefs): void {
+export function saveScenePreview(prefs: ScenePreviewPrefs, screen: SceneCardScreen = "studio"): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(SCENE_PREVIEW_KEY, JSON.stringify(prefs));
+    window.localStorage.setItem(scenePreviewKey(screen), JSON.stringify(prefs));
   } catch {
     // A blocked or full store loses a UI preference, nothing more.
   }

@@ -5,7 +5,7 @@ import { type VenueStructure } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { PORTRAIT_BACK_MM, PORTRAIT_EYE_MM } from "./viewpoints";
-import { focusViewpoint, TABLE_TOP_MM, type FocusRef } from "./focus";
+import { focusViewpoint, FOCUS_ID, TABLE_TOP_MM, WALL_LOOK_MM, type FocusRef } from "./focus";
 
 // --- self-check -------------------------------------------------------------------------------------
 const assert = (cond: unknown, msg: string) => {
@@ -97,8 +97,47 @@ assert(swag && Math.hypot(swag.eye.x - 5000, swag.eye.y - 4000) >= 5000, "…fro
 const stage = at([{ kind: "placement", id: "s1" }]);
 assert(stage && near(stage.look.z, 400), "a stage: looked at at its deck");
 
+// A zone: looked at from its middle, from at least its reach back — on /halls the event's own zones
+// are empty and the property's are `allZones`.
+const zoneVp = focusViewpoint({ doc, structure, zones: [], allZones: zones, bounds, selection: [{ kind: "zone", id: "z" }] });
+assert(zoneVp && zoneVp.id === FOCUS_ID + "z", "a zone: id is the selection");
+assert(zoneVp && near(zoneVp.look.x, 5000) && near(zoneVp.look.y, 5000), "a zone: looks at its boundary's centroid");
+assert(zoneVp && Math.hypot(zoneVp.eye.x - 5000, zoneVp.eye.y - 5000) >= Math.hypot(5000, 5000) - 1, "a zone: the eye stands at least its reach away");
+assert(focusViewpoint({ doc, structure, zones: [], bounds, selection: [{ kind: "zone", id: "z" }] }) === null, "a zone not in allZones/zones: null");
+
+// A wall: looked at its middle, at WALL_LOOK_MM.
+const wallStructure = {
+  nodes: [
+    { id: "n1", x: 0, y: 0 },
+    { id: "n2", x: 10000, y: 0 },
+  ],
+  walls: [{ id: "w1", a: "n1", b: "n2" }],
+  entrances: [],
+  features: [],
+} as unknown as VenueStructure;
+const wallVp = focusViewpoint({ doc, structure: wallStructure, zones, bounds, selection: [{ kind: "wall", id: "w1" }] });
+assert(wallVp && wallVp.id === FOCUS_ID + "w1", "a wall: id is the selection");
+assert(wallVp && near(wallVp.look.x, 5000) && near(wallVp.look.y, 0) && wallVp.look.z === WALL_LOOK_MM, "a wall: looks at its middle at WALL_LOOK_MM");
+// A BOWED wall is looked at the middle of its bow, not of its chord: a symmetric bow 3 m deep at its
+// middle (control points 4 m off the chord) — the chord's middle is in the air 3 m from the wall.
+const bowStructure = {
+  ...wallStructure,
+  walls: [{ id: "w1", a: "n1", b: "n2", curve: { c1: { x: 3333, y: 4000 }, c2: { x: -3333, y: 4000 } } }],
+} as unknown as VenueStructure;
+const bowVp = focusViewpoint({ doc, structure: bowStructure, zones, bounds, selection: [{ kind: "wall", id: "w1" }] });
+assert(bowVp && near(bowVp.look.x, 5000, 20) && near(bowVp.look.y, 3000, 20), `a bowed wall: looks at the middle of its bow (${bowVp?.look.x}, ${bowVp?.look.y})`);
+
+// /halls: no event zones, only the property's (`allZones`). The room's side is read off the zone the
+// thing stands in there too — a table in the corner of a hall that is NOT the plan's middle is
+// framed from that hall's middle, not the plan's.
+const corner = [{ zone: { id: "c", name: "פינה" }, boundary: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 3000 }, { x: 0, y: 3000 }] } as unknown as ResolvedZone];
+const viaAll = focusViewpoint({ doc, structure, zones: [], allZones: corner, bounds, selection: [{ kind: "table", id: "t1" }] });
+const viaZones = focusViewpoint({ doc, structure, zones: corner, bounds, selection: [{ kind: "table", id: "t1" }] });
+assert(viaAll && viaZones && near(viaAll.eye.x, viaZones.eye.x) && near(viaAll.eye.y, viaZones.eye.y), `allZones gives the room's side as zones does (${viaAll?.eye.x},${viaAll?.eye.y} vs ${viaZones?.eye.x},${viaZones?.eye.y})`);
+
 // Nothing to look at.
 assert(at([]) === null, "empty selection: null");
 assert(at([{ kind: "table", id: "nope" }, { kind: "feature", id: "nope" }]) === null, "unknown ids: null");
+assert(at([{ kind: "zone", id: "nope" }, { kind: "wall", id: "nope" }]) === null, "unknown zone and wall ids: null");
 
 console.log("check:scene-focus ok");

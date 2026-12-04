@@ -53,18 +53,20 @@ export function ModalHeader({
   );
 }
 
-/** The footer: the primary first, then the secondary, then a `ModalStatus` at the far end. */
-export function ModalFooter({ children }: { children: ReactNode }) {
-  return <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-5 py-3.5">{children}</footer>;
+/** The footer: the primary first, then the secondary, then a `ModalStatus` at the far end.
+ *  `actions="end"` is the other way round (Ravid, 2026-12-04, the 3D export): the actions at the far
+ *  end, the primary LAST in the DOM so it is the outermost, and a `ModalStatus at="start"` first. */
+export function ModalFooter({ children, actions = "start" }: { children: ReactNode; actions?: "start" | "end" }) {
+  return <footer className={`flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-5 py-3.5 ${actions === "end" ? "justify-end" : ""}`}>{children}</footer>;
 }
 
 /** The footer's far end: what the window wants you to know before you press — "חובה: שם הלקוח
  *  ותאריך", "מספר המסמך סופי — תיקון בזיכוי", "תופיע גם ב־Google". `alert` for a failure. */
-export function ModalStatus({ children, tone = "default" }: { children: ReactNode; tone?: "default" | "alert" }) {
+export function ModalStatus({ children, tone = "default", at = "end" }: { children: ReactNode; tone?: "default" | "alert"; at?: "start" | "end" }) {
   return (
     <span
       role={tone === "alert" ? "alert" : undefined}
-      className={`ms-auto inline-flex min-w-0 items-center gap-1.5 text-xs ${tone === "alert" ? "font-medium text-alert-ink" : "text-muted"}`}
+      className={`${at === "start" ? "me-auto" : "ms-auto"} inline-flex min-w-0 items-center gap-1.5 text-xs ${tone === "alert" ? "font-medium text-alert-ink" : "text-muted"}`}
     >
       {children}
     </span>

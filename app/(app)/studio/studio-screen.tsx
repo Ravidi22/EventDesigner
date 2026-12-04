@@ -148,7 +148,7 @@ import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
 import { clipOf, compositeShell, fromSelection, isTableSet } from "@/lib/catalog/composition";
 import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type InspectorProps, type LockPanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
-import { AlignCenterVertical, Box, BringToFront, ClipboardPaste, Copy, FlipHorizontal2, Group, Lock, LockOpen, PackagePlus, Pin, PinOff, RotateCw, ScanEye, Scissors, SendToBack, Square, Trash2, Ungroup, X } from "lucide-react";
+import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal2, Group, Lock, LockOpen, PackagePlus, Pin, PinOff, RotateCw, ScanEye, Scissors, SendToBack, Square, Trash2, Ungroup, X } from "lucide-react";
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
 import { alignItems, type AlignPanel } from "./align-menu";
 import { ProposalReview } from "./proposal-review";
@@ -161,6 +161,7 @@ import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
 import { VenueAccessNotice, VenueUnsetNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { ScenePreview } from "./scene-preview";
+import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
 import { EndPanel, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
 import { Note } from "@/components/inspector-bar";
@@ -460,12 +461,12 @@ export function StudioScreen({
   const [scenePrefs, setScenePrefs] = useState<ScenePreviewPrefs | null>(null);
   const [sceneMounted, setSceneMounted] = useState(false);
   useEffect(() => {
-    const p = loadScenePreview();
+    const p = loadScenePreview("studio");
     setScenePrefs(p);
     if (p.open) setSceneMounted(true);
   }, []);
   useEffect(() => {
-    if (scenePrefs) saveScenePreview(scenePrefs);
+    if (scenePrefs) saveScenePreview(scenePrefs, "studio");
   }, [scenePrefs]);
   const scenePane = scenePrefs ?? DEFAULT_SCENE_PREVIEW;
   // The canvas column: where a drag holds the end panel still (./hold-while-dragging.tsx), and whose
@@ -6213,19 +6214,11 @@ export function StudioScreen({
             // top-start corner went unseen (the user, 2026-11-10: "the 3D toggle cannot be seen — also
             // relocate it"). Pressed, in the segment look, while the card is up.
             stripExtras={
-              <button
-                type="button"
-                onClick={toggleScene}
-                aria-pressed={scenePane.open}
+              <SceneToggleButton
+                open={scenePane.open}
+                onToggle={toggleScene}
                 title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה — עוקב אחרי מה שנבחר"}
-                className={
-                  "inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-[13px] font-bold transition-colors " +
-                  (scenePane.open ? "bg-accent-wash text-accent-deep" : "text-accent hover:bg-accent-tint")
-                }
-              >
-                <Box className="h-4 w-4" strokeWidth={2} aria-hidden />
-                תלת־ממד
-              </button>
+              />
             }
             onResizeTable={(id, sizeMm, position) => {
               drag({ type: "resizeTable", id, sizeMm });

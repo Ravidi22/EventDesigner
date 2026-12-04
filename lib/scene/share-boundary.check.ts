@@ -1,5 +1,21 @@
 // npm run check:scene-share — the self-check of ./share-boundary.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { FORBIDDEN_IMPORTS, scanShare, TRUSTING_READS } from "./share-boundary";
+import { forClient } from "./clean";
+import { DEFAULT_EXPORT } from "./export-setup";
+import { DEFAULT_SETTINGS } from "./types";
+
+// What a client is handed never carries the designer's export setup (clientSceneFor → forClient).
+{
+  const handed = forClient({ ...DEFAULT_SETTINGS, tableware: false, exportSetup: DEFAULT_EXPORT });
+  if ("exportSetup" in handed) {
+    console.error("forClient let the export setup through to a client");
+    process.exit(1);
+  }
+  if (handed.mood !== DEFAULT_SETTINGS.mood || handed.tableware !== false) {
+    console.error("forClient dropped more than the export setup");
+    process.exit(1);
+  }
+}
 
 const problems = scanShare(process.cwd());
 if (problems.length) {
