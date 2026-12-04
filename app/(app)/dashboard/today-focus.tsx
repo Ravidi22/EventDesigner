@@ -172,7 +172,7 @@ const CHIP = "inline-flex items-center gap-1.5 rounded-pill bg-canvas/16 px-2.5 
 function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; onOpen: () => void }) {
   // On the day itself: when it starts, which zones, how many — not the stage it is parked on.
   const meta = [zonesLabelOf(e), e.guests > 0 ? `${e.guests} אורחים` : ""].filter(Boolean).join(" · ");
-  // The load-in is a DAY, never an hour — there is no typed load-in hour (CLAUDE.md, the runway). An
+  // The load-in is a DAY, never an hour — there is no typed load-in hour (.claude/rules/production-runway.md). An
   // event with no setup day is set up on the day.
   const setupEarlier = !!e.setupDate && e.setupDate < todayIso;
   const [, sm, sd] = (e.setupDate ?? "").split("-").map(Number);

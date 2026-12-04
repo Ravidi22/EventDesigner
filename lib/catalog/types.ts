@@ -753,7 +753,7 @@ export interface Product {
   orderFactor?: number; // order-units per placed unit; absent = 1
   /** פחת — the percentage ordered ON TOP of what the plan counts, on a consumable: "order 10% more
    *  roses than the centrepieces need". A rule about the product like `orderFactor`, never a record
-   *  of what was used (procurement is derived — CLAUDE.md). Whole percent. Absent = the category's
+   *  of what was used (procurement is derived — .claude/rules/suppliers-procurement.md). Whole percent. Absent = the category's
    *  default (CategoryDef.defaultSpareRate), else none. */
   spareRate?: number;
 

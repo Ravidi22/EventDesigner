@@ -669,7 +669,7 @@ export function StudioScreen({
           // Withdrawn or answered elsewhere while this screen was away: nothing left to review.
           if (!p) setReviewing(false);
           // The URL is read here, once, rather than through useSearchParams: an effect keyed on that
-          // object re-runs after every revalidating action (see CLAUDE.md, the meeting's stage).
+          // object re-runs after every revalidating action (see .claude/rules/events-dashboard-settings.md, the meeting's stage).
           const want = new URLSearchParams(window.location.search).get("review");
           if (p && want === p.id) {
             setReviewing(true);

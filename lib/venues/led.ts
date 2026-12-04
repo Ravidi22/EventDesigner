@@ -20,7 +20,7 @@
 // edit of the walls or the features re-lays it (syncLeds) — the curtain's pattern on purpose.
 //
 // A strip lights the 3D room with its own emissive face, never with a point light: the viewer's
-// light pool is fixed (CLAUDE.md, 2026-10-27 — a light count that changes recompiles every shader).
+// light pool is fixed (.claude/rules/scene-3d.md, 2026-10-27 — a light count that changes recompiles every shader).
 import type { Point } from "@/lib/studio/hall";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";

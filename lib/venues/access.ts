@@ -74,7 +74,7 @@ export interface GrantScope {
    *  Gantt. Occupancy is a fact about a PROPERTY and belongs beside its plan; the runway is a fact
    *  about a STUDIO'S OWN book of work, which a guest may see none of — so drawing them together
    *  would have made one screen render two access levels. It stays blocked on the model decision in
-   *  docs/roadmap.md §6, not on a place to put it. */
+   *  the audit (docs/qa/2026-11-27-production-readiness.md P2-24), not on a place to put it. */
   availability: boolean;
   /** The events at this venue — clients, placements, design documents. */
   events: boolean;
