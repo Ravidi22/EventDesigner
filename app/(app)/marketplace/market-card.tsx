@@ -10,6 +10,8 @@ import { formatDimensions, formatPrice } from "@/lib/catalog/format";
 import { Button } from "@/components/button";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { ProductImage } from "../catalog/product-image";
+import { View3DChip } from "../catalog/view-3d-chip";
+import { hasItemScene } from "@/lib/scene/has-item-scene";
 
 // The catalog card's shape, without its menu: a marketplace row is not the designer's to edit,
 // duplicate or delete, so the one action is the button at the foot. It stands in its supplier's
@@ -28,10 +30,14 @@ export const MarketCard = memo(function MarketCard({
   item,
   busy,
   onAdd,
+  onView3D,
 }: {
   item: MarketItem;
   busy: boolean;
   onAdd: (item: MarketItem) => void;
+  /** Opens the row's 3D dialog (the shop owns the one viewer). The chip shows only on a row that
+   *  stands alone — one that depends on other rows (a vessel, an aisle's piece) has no room here. */
+  onView3D?: (item: MarketItem) => void;
 }) {
   const { product, wholesalePrice, inCatalog } = item;
   const category = CATEGORY_BY_ID[product.category];
@@ -48,6 +54,7 @@ export const MarketCard = memo(function MarketCard({
             <span className="nums">{product.variants.length}</span> גוונים
           </span>
         )}
+        {onView3D && hasItemScene(product, "market") && <View3DChip product={product} onOpen={() => onView3D(item)} />}
       </div>
 
       <h3 className="font-display text-base leading-tight text-ink">{product.name}</h3>

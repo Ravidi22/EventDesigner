@@ -82,7 +82,11 @@ export function checkFiles(root: string, scripts: Record<string, string>): strin
   const run = new Set<string>();
   for (const [name, command] of Object.entries(scripts)) {
     if (!name.startsWith("check:")) continue;
-    const files = command.split(/\s+/).filter((t) => /\.(tsx?|m?js)$/.test(t));
+    // A quoted path (a route group's parentheses, `"app/(app)/…"`) is the file it names.
+    const files = command
+      .split(/\s+/)
+      .map((t) => t.replace(/^["']|["']$/g, ""))
+      .filter((t) => /\.(tsx?|m?js)$/.test(t));
     if (files.length === 0) problems.push(`package.json: ${name} runs no *.check file — it passes while asserting nothing`);
     for (const file of files) {
       run.add(file);
