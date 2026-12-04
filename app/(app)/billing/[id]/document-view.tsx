@@ -10,13 +10,13 @@ import { STATUS_LABEL, documentName, isFiscal, type BillingDocument } from "@/li
 import { formatEventDate } from "@/lib/events/types";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PAGE_GUTTER } from "@/components/page-gutter";
 import { Popover } from "@/components/popover";
 import { StatusChip } from "@/components/status-chip";
 import { TextField } from "@/components/text-field";
 import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "../../outputs/quote-pdf";
 import { CreditDialog } from "../../dashboard/billing-dialogs";
 import { DocumentPage, type Stamp } from "../document-page";
-import { PAGE_GUTTER } from "@/components/page-gutter";
 
 // THE DOCUMENT'S SCREEN: the page, and above it the few things the law lets happen to a document
 // after it has a number.

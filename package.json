@@ -168,6 +168,7 @@
     "check:event-people": "tsx lib/events/people.check.ts",
     "check:paginate": "tsx lib/outputs/paginate.check.ts",
     "check:page-gutter": "tsx components/page-gutter.check.ts",
+    "check:tab-keys": "tsx components/tab-keys.check.ts",
     "check:doc-style": "tsx lib/documents/style.check.ts",
     "check:doc-theme": "tsx lib/documents/theme.check.ts",
     "check:scale": "tsx lib/outputs/scale.check.ts",

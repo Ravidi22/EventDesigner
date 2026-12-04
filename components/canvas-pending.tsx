@@ -8,7 +8,7 @@ import { PanelSkeleton } from "./doc-shell";
 // columns at their real widths — the start rail the screen draws, a quiet plane where the work goes,
 // and the end panel as the screen's own EndPanel (296px, or the 48px column when this device put it
 // away — EndPanel reads that itself) holding PanelSkeleton. The frame around it is the caller's: the
-// event surface's card (PendingSurface) or the halls screen's own `p-4` card. Inert: nothing in a
+// event surface's card (PendingSurface) or the halls screen's own flush `CANVAS_PAGE` card. Inert: nothing in a
 // pending view may be pressed, and nothing in it reads.
 
 export function CanvasPendingCard({ rail, endPanel, children, label }: { rail?: ReactNode; endPanel: ReactNode; children?: ReactNode; label: string }) {

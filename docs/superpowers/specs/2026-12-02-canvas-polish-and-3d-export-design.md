@@ -199,7 +199,20 @@ Each part is its own PR with green CI; migrations: none.
 19. **`exportSetup` never reaches the client:** `clientSceneFor` strips it, and `cleanSceneSettings`' client variant drops it (`check:scene-share` asserts it).
 20. **Zip for "all viewpoints"** uses `fflate` (already in the account export).
 
-Two open questions for Ravid, kept out of the calls because the answers change what is built: whether export must work on a phone (until he answers it is built desktop-first, with the size cap lowered by the device profile in `components/scene/device.ts`, and spike 11.0a is the go/no-go gate), and what exactly looks broken on /halls beyond the rail head (§3 — until then the rail-head fix is the working hypothesis).
+Answered 2026-12-03: **export is desktop only** (no phone tier). Two open questions for Ravid, kept out of the calls because the answers change what is built: whether export must work on a phone (until he answers it is built desktop-first, with the size cap lowered by the device profile in `components/scene/device.ts`, and spike 11.0a is the go/no-go gate), and what exactly looks broken on /halls beyond the rail head (§3 — until then the rail-head fix is the working hypothesis).
+
+### Spike results (2026-12-03) — both GO
+
+**11.0b — a venue with no event.** `eventPlan({ venueId, zoneIds: [] }, geometry)` + `emptyDocument()` + `arrangedStructure` + `buildScene` works on every develop venue, no new path. אמרה (475 features, 35 walls, 5 zones): **111 ms cold, 75 ms warm**, 535 nodes — under the studio card's ~340 ms post-settle budget. Part C needs no "build on press" fallback.
+
+**11.0a — export on a second renderer** (headless Chrome on the real GPU, RTX 3060 / D3D11; a 50-table room at אמרה, 1.5 M triangles, 630 draw calls):
+- A second `WebGLRenderer` on its own canvas at 1080×1920: create + compile **0.9–1.6 s**, first still + PNG **~0.25 s** (≈2.3 MB PNG).
+- Frame loop: **6–6.5 ms per frame** render + `VideoFrame` + H.264 encode → a 30 s clip at 30 fps renders in ~6 s.
+- `VideoEncoder` supports `avc1.640028` at 1080×1920. At 5 Mbps a 30 s clip is ~17 MB — **use ≈4 Mbps** to stay under WhatsApp's 16 MB (DECIDE 17 holds).
+- **The environment does NOT carry across contexts**: `scene.environment` is a PMREM render target of the live renderer, so the first still came out dark and brown. Regenerating it on the export renderer (`new PMREMGenerator(r2).fromScene(new RoomEnvironment(), 0.04)`, swapped onto `scene.environment` only around each export render, restored after) makes the still match the live view. Any other render-target texture added later needs the same treatment.
+- **Level of detail follows the live camera**: at an overview distance the chairs were their far boxes. Export must force the near level (or run the LOD rule against the export camera each frame).
+- Approach C (resizing the live renderer) read back black without `preserveDrawingBuffer` — confirms approach A (DECIDE 13).
+- Dev note: the worktree's `node_modules` junction makes Turbopack refuse to start; `next dev --webpack` works only when started from a lowercase `c:\` path (an upper-case cwd gives "invariant expected layout router to be mounted").
 
 ## 13. Not built (and why)
 
