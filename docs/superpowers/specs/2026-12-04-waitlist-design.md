@@ -83,6 +83,27 @@ below, the last people approved. Anyone else gets a 404.
    waiting card does not offer the form; it says what was sent and offers sign-out.
 6. A business opened by approval is audited nowhere new: it is the same business /welcome opens.
 
+## Turning it on in production
+
+1. `npm run db:migrate:prod` (migration 0035 — two new tables, nothing else touched).
+2. Vercel → Environment Variables → Production: `ACCESS_WAITLIST=on` and `OPERATOR_EMAILS=<your
+   address>` — an address that ALREADY has an account with a business on production (a stranger
+   signing up with an operator address that has no account would be held at /welcome by the gate,
+   but list only addresses that exist). Redeploy.
+3. Signed in with that address, the sidebar has "רשימת המתנה".
+
+Opening for good: the switch "פתוח לכולם" lets everyone in at once; when that is final, remove
+`ACCESS_WAITLIST` and redeploy — the landing page and /signup go back to "הרשמה" (they read the
+variable at build time, so they stay static).
+
+## Seen working (2026-12-04, headless, a dev server with the gate on, develop)
+
+Sign-up → /welcome says "שליחת בקשת גישה" → the waiting card; /dashboard sends them back to it; the
+operator's bell rings, the nav row shows, /admin/access lists the request; אישור opens the business
+and the WhatsApp link appears; the person's next visit lands on /dashboard; /admin/access is a 404
+for them. A second person waiting, then "פתוח לכולם" → approved, in; back to "רשימת המתנה". Test
+businesses deleted after.
+
 ## Not built
 
 Decline, the approval email, a request form before sign-up, invite codes, limits by count.

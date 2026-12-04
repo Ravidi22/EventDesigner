@@ -77,7 +77,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
               aria-pressed={!data.open}
               disabled={pending}
               onClick={() => data.open && switchTo(false)}
-              className={segmentClass(!data.open, false)}
+              className={`${segmentClass(!data.open, false)} whitespace-nowrap`}
             >
               רשימת המתנה
             </button>
@@ -86,7 +86,7 @@ export function AccessScreen({ initial }: { initial: AccessAdmin }) {
               aria-pressed={data.open}
               disabled={pending}
               onClick={() => !data.open && setAskOpen(true)}
-              className={segmentClass(data.open, false)}
+              className={`${segmentClass(data.open, false)} whitespace-nowrap`}
             >
               פתוח לכולם
             </button>
