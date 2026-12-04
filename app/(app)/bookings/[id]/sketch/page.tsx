@@ -7,7 +7,7 @@ import { fetchDesignerSketch } from "@/lib/event-links/actions";
 import { CANVAS_PAGE } from "@/components/page-gutter";
 import { HallSketchView } from "./hall-sketch-view";
 
-export const metadata: Metadata = { title: "סקיצת האולם" };
+export const metadata: Metadata = { title: "Hall Sketch" };
 
 // The linked designer's plain hall sketch for one of the venue's bookings. Read on the server: the
 // action proves the booking is this venue's and the link is active, and an evening without one is a

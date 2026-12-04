@@ -12,7 +12,16 @@ import { ALWAYS_INDEXED, LEGAL_PATHS } from "./paths";
 
 export const SITE_NAME = "Eve";
 
-export const SITE_TITLE = "Eve — פלטפורמה לעיצוב והפקת אירועים";
+// THE TAB'S WORDS ARE ENGLISH, like the mark itself, and joined by a bar (2026-12-04, Ravid: Hebrew
+// titles with a middle dot read as a draft, not a product). Every page says "<Page> | Eve" through
+// `pageTitle`; the landing and a page with no title of its own say what Eve is. The DESCRIPTION
+// stays Hebrew — it is the sentence a search result and a WhatsApp preview show to a Hebrew reader.
+export const SITE_TITLE = "Eve | Event Design & Production";
+
+/** A page's full title — the root layout's template, and the title a link preview carries. */
+export const pageTitle = (page: string) => `${page} | ${SITE_NAME}`;
+
+export const TITLE_TEMPLATE = pageTitle("%s");
 
 export const SITE_DESCRIPTION =
   "מעצבים את האולם פעם אחת, והצעת המחיר, מפת ההצבה ורשימת הציוד נגזרות מאותו שרטוט. למעצבי אירועים, לאולמות ולספקים.";
@@ -67,11 +76,11 @@ export function publicPage({
   description,
 }: {
   path: string;
-  /** Run through the root's "%s · Eve" template unless `absolute`. */
+  /** Run through the root's "%s | Eve" template unless `absolute`. */
   title: string | { absolute: string };
   description: string;
 }): Metadata {
-  const ogTitle = typeof title === "string" ? `${title} · ${SITE_NAME}` : title.absolute;
+  const ogTitle = typeof title === "string" ? pageTitle(title) : title.absolute;
   return {
     title,
     description,

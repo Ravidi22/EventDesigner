@@ -6,7 +6,7 @@ import { ClientHome } from "./client-home";
 import { NO_INDEX } from "@/lib/seo/site";
 
 // A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
-export const metadata: Metadata = { title: "האירוע שלי", robots: NO_INDEX };
+export const metadata: Metadata = { title: "My Event", robots: NO_INDEX };
 
 // The client's side of the product. Outside the (app) group and with no sidebar: there is nothing
 // to navigate between yet, and a client is not managing a business.

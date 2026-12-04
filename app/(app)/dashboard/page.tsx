@@ -11,7 +11,7 @@ import { VenueDashboard, type VenueDashboardData } from "./venue-dashboard";
 import { TwoStepNudge } from "@/components/two-step-nudge";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 
-export const metadata: Metadata = { title: "לוח בקרה" };
+export const metadata: Metadata = { title: "Dashboard" };
 
 // Both reads happen HERE, on the server, during the request that renders the screen — not in the
 // mount effects of the hooks below it.

@@ -6,7 +6,7 @@ import { ledgerMonth } from "@/lib/billing/rules";
 import { BillingScreen } from "../billing-screen";
 import { CollectScreen } from "../collect-screen";
 
-export const metadata: Metadata = { title: "חשבונות" };
+export const metadata: Metadata = { title: "Billing" };
 
 // חשבונות — the studio's own books: every billing document (lib/billing) over a month, with the
 // month's totals and the export the accountant asks for.

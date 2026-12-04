@@ -5,7 +5,7 @@ import { SignupScreen } from "./signup-screen";
 
 export const metadata: Metadata = publicPage({
   path: "/signup",
-  title: "יצירת חשבון",
+  title: "Sign Up",
   description:
     "פתיחת חשבון ב־Eve: משרטטים את האולם פעם אחת, והצעת המחיר, מפת ההצבה ורשימת הציוד נגזרות ממנו.",
 });
