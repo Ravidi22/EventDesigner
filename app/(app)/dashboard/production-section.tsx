@@ -94,7 +94,7 @@ export function ProductionSection({ event, onChanged }: { event: EventSummary; o
                   ))}
                 </ul>
               )}
-              <Go href="/suppliers?tab=orders">להזמנות</Go>
+              <Go href="/suppliers">להזמנות</Go>
             </Row>
 
             <Row label="פלטים">
@@ -208,7 +208,7 @@ function Equipment({ data }: { data: EventProduction }) {
           ))}
         </ul>
       )}
-      <Go href="/suppliers?tab=procurement">לרכש</Go>
+      <Go href="/suppliers">לרכש</Go>
     </Row>
   );
 }

@@ -3,7 +3,7 @@
 import { memo, useMemo, useState } from "react";
 import { MousePointerClick, PenLine, SquareDashed } from "lucide-react";
 import { ToolGrid, ToolTile } from "@/components/tool-tile";
-import { Segmented } from "@/components/segmented";
+import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
 import { SearchInput } from "@/components/search-input";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { VirtualSectionList } from "@/components/virtual-section-list";
@@ -51,36 +51,31 @@ export function toolTileState(tool: AddTool, structure: VenueStructure): { title
 // The rail's frame, its tabs' row and the build tab's body — shared with HallsRailPending so the
 // pending rail is this one's geometry (spec 2026-11-29 §3.2).
 const RAIL_FRAME = "flex w-[232px] shrink-0 flex-col border-e border-border bg-surface";
-const RAIL_HEAD = "shrink-0 border-b border-border-soft p-2.5 pb-2";
+const RAIL_HEAD = "shrink-0 px-2.5 pt-1";
 const BUILD_BODY = "scroll-slim flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5";
 
 const noop = () => {};
 
 /** The rail before the plan has been read (halls/loading.tsx, and the screen until its first plan):
- *  the two tabs real, the catalog's count a bar, and the build tab's tools as tiles of bars — whether
- *  this person may draw here at all is not known yet (DECIDE 14: a viewer's rail goes when the answer
- *  comes). */
+ *  the two tabs real, the catalog's count an inline text bar, and the build tab's tools as tiles of
+ *  bars — whether this person may draw here at all is not known yet (DECIDE 14: a viewer's rail goes
+ *  when the answer comes). */
 export function HallsRailPending() {
   return (
     <aside className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
-        <Segmented
+        <UnderlineTabs
           label="מה מוסיפים"
-          hideLabel
+          idBase="halls-rail"
           value="build"
-          options={[
-            ["build", "בנייה"],
-            [
-              "catalog",
-              <>
-                מהקטלוג <Skeleton className="h-3 w-5" />
-              </>,
-            ],
-          ] as const}
           onChange={noop}
+          options={[
+            { id: "build", label: "בנייה" },
+            { id: "catalog", label: "מהקטלוג", count: "pending" },
+          ]}
         />
       </div>
-      <div className={BUILD_BODY}>
+      <div className={BUILD_BODY} {...tabPanelProps("halls-rail", "build")}>
         <div className="flex flex-col gap-1.5">
           <Skeleton className="h-10 w-full rounded-md" />
           <Skeleton className="h-10 w-full rounded-md" />
@@ -132,30 +127,21 @@ export function HallsRail({
   return (
     <aside className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
-        <Segmented
+        <UnderlineTabs
           label="מה מוסיפים"
-          hideLabel
+          idBase="halls-rail"
           value={tab}
-          options={[
-            ["build", "בנייה"],
-            [
-              "catalog",
-              catalogReady ? (
-                `מהקטלוג${fromCatalog.length ? ` · ${fromCatalog.length}` : ""}`
-              ) : (
-                <>
-                  מהקטלוג <Skeleton className="h-3 w-5" />
-                </>
-              ),
-            ],
-          ] as const}
           onChange={setTab}
+          options={[
+            { id: "build", label: "בנייה" },
+            { id: "catalog", label: "מהקטלוג", count: catalogReady ? fromCatalog.length || undefined : "pending" },
+          ]}
         />
       </div>
       {tab === "catalog" ? (
         <CatalogTab tools={fromCatalog} ready={catalogReady} armedId={armedId} onPick={onPick} />
       ) : (
-        <div className={BUILD_BODY}>
+        <div className={BUILD_BODY} {...tabPanelProps("halls-rail", "build")}>
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
@@ -232,7 +218,7 @@ function CatalogTab({ tools, ready, armedId, onPick }: { tools: AddTool[]; ready
     }).filter((g) => g.items.length > 0);
   }, [tools, q]);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" {...tabPanelProps("halls-rail", "catalog")}>
       <div className="flex shrink-0 flex-col gap-1.5 p-2.5 pb-1.5">
         <SearchInput value={query} onChange={setQuery} placeholder="חיפוש בקטלוג" aria-label="חיפוש בקטלוג" />
         <p className="ps-0.5 text-[11px] leading-snug text-muted">נשמר כחלק מהמקום, כפי שהוא מצויר בקטלוג — בלי מחיר, ולא נספר בהצעות.</p>

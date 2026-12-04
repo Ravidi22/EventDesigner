@@ -28,6 +28,9 @@ import { fetchEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { numberOntoPerson, peopleOf as eventPeopleOf, primaryPhone, type EventPerson } from "@/lib/events/people";
 import { toDocument } from "./db-mapping";
+import type { CollectEvent, Outflow } from "./collect";
+import { fetchOrders } from "@/lib/orders/actions";
+import { fetchExpenses } from "@/lib/suppliers/actions";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import {
   allocationRequired,
@@ -431,6 +434,46 @@ export async function fetchLedger(month?: string): Promise<Ledger> {
     totals: { count: live.length, net: sum((d) => d.totals.net), vat: sum((d) => d.totals.vat), gross: sum((d) => d.totals.gross), received },
     unsent: live.filter((d) => (d.kind === "tax_invoice" || d.kind === "tax_invoice_receipt" || d.kind === "receipt" || d.kind === "credit") && !d.originalAt && !d.sentAt).length,
     pendingAllocation: live.filter((d) => d.allocationStatus === "pending").length,
+  };
+}
+
+export interface Collections {
+  today: string;
+  /** Every live event with a quote or a document, with its documents (lib/billing/collect.ts reads
+   *  them into rows and the cash flow). */
+  events: CollectEvent[];
+  /** What the studio owes OUT: open supplier orders and unpaid expenses, on their days. */
+  outflows: Outflow[];
+}
+
+/** לגבייה (the "Billing" board, 4a): who owes the studio and what it owes. Owners and designers
+ *  only, like the ledger. */
+export async function fetchCollections(): Promise<Collections> {
+  const actor = await currentActor();
+  if (actor.role === "crew") throw new Error("not allowed");
+  const organizationId = actor.organizationId;
+  const [eventRows, quoteRows, docRows, orders, expenses] = await Promise.all([
+    db()
+      .select({ id: events.id, clientName: events.clientName, phone: events.phone, eventDate: events.eventDate, confirmedAt: events.confirmedAt })
+      .from(events)
+      .where(and(eq(events.organizationId, organizationId), eq(events.archived, false), sql`${events.lostAt} is null`)),
+    db().select({ eventId: issuedQuotes.eventId, total: issuedQuotes.total }).from(issuedQuotes).where(eq(issuedQuotes.organizationId, organizationId)),
+    db().select().from(billingDocuments).where(eq(billingDocuments.organizationId, organizationId)).orderBy(asc(billingDocuments.issuedAt)),
+    fetchOrders(),
+    fetchExpenses(),
+  ]);
+  const quoteOf = new Map(quoteRows.map((q) => [q.eventId, Number(q.total) || 0]));
+  const docsOf = new Map<string, BillingDocument[]>();
+  for (const r of docRows) docsOf.set(r.eventId, [...(docsOf.get(r.eventId) ?? []), toDocument(r)]);
+  return {
+    today: today(),
+    events: eventRows
+      .filter((e) => quoteOf.has(e.id) || docsOf.has(e.id))
+      .map((e) => ({ id: e.id, clientName: e.clientName, phone: e.phone || undefined, date: e.eventDate ?? "", confirmed: e.confirmedAt !== null, quoteTotal: quoteOf.get(e.id), documents: docsOf.get(e.id) ?? [] })),
+    outflows: [
+      ...orders.filter((o) => o.status === "sent" || o.status === "confirmed" || o.status === "partial").map((o) => ({ amount: o.cost, date: o.windowFrom })),
+      ...expenses.filter((x) => !x.paid).map((x) => ({ amount: x.amount, date: x.spentAt })),
+    ],
   };
 }
 

@@ -1,0 +1,224 @@
+# The nightly backup of production (EVE-13): a dump of the database, RESTORED into a throwaway
+# Postgres before it is kept, then stored in a private bucket; and a copy of the photo bucket.
+#
+# Why it exists: production runs on Neon's free plan, which can only go back six hours. A deleted
+# studio or a bad migration noticed the next morning has nothing to restore from. Photos have no
+# history at all — R2 keeps no old version of an object, and replacing a photo deletes the old one.
+#
+# A backup nobody has restored is a hope, so every run restores its own dump and compares what came
+# back with what went in. The run fails — and GitHub mails the repository's owner — when the dump
+# does not restore, when a table is missing, or when the business tables come back empty.
+#
+# Three ways it runs:
+#   nightly / "Run workflow"   production, with the secrets below. Until they are set it does
+#                              nothing and says so (a warning, not a failure, so it can be merged
+#                              before the bucket exists).
+#   a pull request that touches this file or drizzle/   a REHEARSAL: the same steps over an empty database built
+#                              from the migrations. Nothing leaves the runner. This is how a change
+#                              to the backup is tested before it is trusted.
+#
+# Secrets (repository → Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL          production's DIRECT Neon address (not the -pooler host)
+#   BACKUP_R2_ACCOUNT_ID         the Cloudflare account id
+#   BACKUP_R2_ACCESS_KEY_ID      an R2 token that may WRITE the backup bucket and READ the photo bucket
+#   BACKUP_R2_SECRET_ACCESS_KEY
+#   BACKUP_R2_BUCKET             a bucket of its own, with NO public access and no custom domain —
+#                                the photo bucket is public to anyone holding a URL, so a dump stored
+#                                there would be a download link to every client's details
+# Variables (same page, "Variables" tab), both optional:
+#   BACKUP_R2_JURISDICTION       eu — when the buckets were created under a jurisdiction
+#   BACKUP_MEDIA_BUCKET          the photo bucket's name, to copy it too
+#
+# Retention is the bucket's own rule, not this file's: set a lifecycle rule on the backup bucket
+# that deletes objects under db/ after 30 days. The photo copy is never pruned — a photo deleted
+# from the app stays in the copy, which is the point.
+#
+# Restoring: docs/runbooks/restore.md.
+name: Backup
+
+on:
+  schedule:
+    # 03:17 or 04:17 in Israel. Not on the hour: GitHub's scheduler is busiest then and drops runs.
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/backup.yml
+      # …and every new migration: a schema a dump cannot restore should be found on its own pull request.
+      - drizzle/**
+
+permissions:
+  contents: read
+
+# One backup at a time; a second one waits rather than cancelling a dump half-written.
+concurrency:
+  group: backup-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  LOCAL: postgres://eve:eve@127.0.0.1:5432
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # Where the dump is restored. The same major version as Neon runs.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: eve
+          POSTGRES_PASSWORD: eve
+          POSTGRES_DB: eve
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eve"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      R2_ACCOUNT_ID: ${{ secrets.BACKUP_R2_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.BACKUP_R2_BUCKET }}
+      R2_JURISDICTION: ${{ vars.BACKUP_R2_JURISDICTION }}
+      MEDIA_BUCKET: ${{ vars.BACKUP_MEDIA_BUCKET }}
+      # R2 answers the newer AWS CLI's default upload checksums with an error; ask for the old behaviour.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - name: What kind of run is this
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "mode=rehearsal" >> "$GITHUB_OUTPUT"
+            echo "Rehearsal: an empty database built from the migrations. Nothing leaves this runner."
+          elif [ -z "$BACKUP_DATABASE_URL" ] || [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ]; then
+            echo "mode=off" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Backup is not set up::One or more BACKUP_ secrets are missing, so production was NOT backed up. See the top of .github/workflows/backup.yml."
+          else
+            echo "mode=production" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.mode.outputs.mode != 'off'
+
+      # pg_dump must be at least as new as the server it reads; the runner ships an older one.
+      - name: PostgreSQL 18 client
+        if: steps.mode.outputs.mode != 'off'
+        run: |
+          sudo apt-get install -y postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y postgresql-client-18 >/dev/null
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      # The rehearsal's "production": the real schema, with its triggers, and no rows.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.mode.outputs.mode == 'rehearsal'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build the rehearsal database
+        if: steps.mode.outputs.mode == 'rehearsal'
+        env:
+          DATABASE_URL: postgres://eve:eve@127.0.0.1:5432/eve
+        run: |
+          npm ci
+          npm run db:migrate
+
+      - name: Dump
+        if: steps.mode.outputs.mode != 'off'
+        id: dump
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          set -euo pipefail
+          pg_dump --version
+          SOURCE="$BACKUP_DATABASE_URL"
+          [ "$MODE" = "rehearsal" ] && SOURCE="$LOCAL/eve"
+          FILE="eve-$(date -u +%Y-%m-%d-%H%M).dump"
+          # `public` is the app; `drizzle` is which migrations have run. Nothing else is ours — the
+          # host's own schemas and extensions would not restore anywhere but on that host.
+          # Custom format: compressed, and pg_restore can take one table out of it.
+          pg_dump --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --file "$FILE" "$SOURCE"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          ls -l "$FILE"
+
+      - name: Restore it, and compare
+        if: steps.mode.outputs.mode != 'off'
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          FILE: ${{ steps.dump.outputs.file }}
+        run: |
+          set -euo pipefail
+          SOURCE="$BACKUP_DATABASE_URL"
+          [ "$MODE" = "rehearsal" ] && SOURCE="$LOCAL/eve"
+          psql "$LOCAL/eve" -v ON_ERROR_STOP=1 -qc "create database eve_restore"
+          # --clean --if-exists: a new database already has a `public` schema, and whether the dump
+          # carries its own depends on who owns it at the source. This restores either way.
+          pg_restore --exit-on-error --clean --if-exists --no-owner --no-privileges --dbname "$LOCAL/eve_restore" "$FILE"
+
+          # Every table of ours, by name — the dump must bring back exactly the tables it was taken from.
+          TABLES="select table_schema || '.' || table_name from information_schema.tables where table_schema in ('public', 'drizzle') and table_type = 'BASE TABLE' order by 1"
+          psql "$SOURCE" -Atc "$TABLES" > tables.source
+          psql "$LOCAL/eve_restore" -Atc "$TABLES" > tables.restored
+          if ! diff tables.source tables.restored; then
+            echo "::error title=Backup::The restored database does not have the same tables as the source."
+            exit 1
+          fi
+          echo "tables: $(wc -l < tables.restored)"
+
+          # Rows per table, as restored. (Not compared with the source row for row: production is
+          # live, and a row written between the dump and this count is not a failure.)
+          COUNTS="select table_name || ' ' || (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', table_name), false, true, '')))[1]::text from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1"
+          psql "$LOCAL/eve_restore" -Atc "$COUNTS" > counts.restored
+
+          # The rules a restore must bring back with the rows: the trigger that freezes an issued
+          # billing document, and the record of which migrations have run.
+          FROZEN=$(psql "$LOCAL/eve_restore" -Atc "select count(*) from pg_trigger where tgname = 'billing_documents_frozen' and not tgisinternal")
+          MIGRATIONS=$(psql "$LOCAL/eve_restore" -Atc "select count(*) from drizzle.__drizzle_migrations")
+          ORGS=$(awk '$1 == "organizations" { print $2 }' counts.restored)
+          USERS=$(awk '$1 == "users" { print $2 }' counts.restored)
+          echo "organizations=$ORGS users=$USERS migrations=$MIGRATIONS frozen-trigger=$FROZEN"
+          [ "$FROZEN" = "1" ] || { echo "::error title=Backup::The billing-document trigger did not come back."; exit 1; }
+          [ "$MIGRATIONS" -gt 0 ] || { echo "::error title=Backup::The migrations record came back empty."; exit 1; }
+          if [ "$MODE" = "production" ]; then
+            [ "$ORGS" -gt 0 ] && [ "$USERS" -gt 0 ] || { echo "::error title=Backup::Production restored with no businesses or no people."; exit 1; }
+          fi
+
+          {
+            echo "### Backup — $MODE"
+            echo ""
+            echo "\`$FILE\` · $(du -h "$FILE" | cut -f1) · $(wc -l < tables.restored) tables · $MIGRATIONS migrations · restored and compared"
+            echo ""
+            echo "| table | rows |"
+            echo "|---|---|"
+            sort -k2 -n -r counts.restored | head -15 | awk '{ print "| " $1 " | " $2 " |" }'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the dump
+        if: steps.mode.outputs.mode == 'production'
+        env:
+          FILE: ${{ steps.dump.outputs.file }}
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
+          aws s3 cp "$FILE" "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT" --only-show-errors
+          # Read it back: an upload that "succeeded" into the wrong place is the failure this catches.
+          aws s3 ls "s3://${R2_BUCKET}/db/${FILE}" --endpoint-url "$ENDPOINT"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Stored as \`db/${FILE}\` in the backup bucket." >> "$GITHUB_STEP_SUMMARY"
+
+      # A copy, never a mirror: no --delete, so a photo removed from the app stays here.
+      - name: Copy the photos
+        if: steps.mode.outputs.mode == 'production' && vars.BACKUP_MEDIA_BUCKET != ''
+        run: |
+          set -euo pipefail
+          ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
+          aws s3 sync "s3://${MEDIA_BUCKET}" "s3://${R2_BUCKET}/media" --endpoint-url "$ENDPOINT" --only-show-errors
+          COUNT=$(aws s3 ls "s3://${R2_BUCKET}/media/" --recursive --endpoint-url "$ENDPOINT" | wc -l)
+          echo "Photos in the copy: $COUNT" >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SheetLoading } from "@/components/sheet-loading";
 import { SkeletonText } from "@/components/skeleton";
 
@@ -9,7 +10,7 @@ import { SkeletonText } from "@/components/skeleton";
 // this, so the swap from one to the other moves nothing.
 export function DocumentPending() {
   return (
-    <div className="flex w-full flex-col items-center gap-5 px-8 pb-10 pt-6" aria-busy="true">
+    <div className={`flex w-full flex-col items-center gap-5 ${PAGE_GUTTER}`} aria-busy="true">
       <div className="no-print w-full space-y-3 rounded-md border border-border bg-surface px-5 py-4 shadow-floating" style={{ maxWidth: "210mm" }}>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/billing" className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">

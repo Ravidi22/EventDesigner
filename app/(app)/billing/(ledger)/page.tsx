@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireHost } from "@/lib/auth/guard";
-import { fetchLedger } from "@/lib/billing/actions";
+import { fetchCollections, fetchLedger } from "@/lib/billing/actions";
 import { ledgerMonth } from "@/lib/billing/rules";
 import { BillingScreen } from "../billing-screen";
+import { CollectScreen } from "../collect-screen";
 
 export const metadata: Metadata = { title: "חשבונות" };
 
@@ -21,6 +22,9 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const session = await requireHost();
   if (session.role === "crew") redirect("/dashboard");
   const params = await searchParams;
+  // Two tabs (the "Billing" board): לגבייה by default, the month's ledger at ?tab=ledger.
+  const tab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  if (tab !== "ledger") return <CollectScreen data={fetchCollections()} />;
   const asked = Array.isArray(params.month) ? params.month[0] : params.month;
   const month = ledgerMonth(asked, new Date().toISOString().slice(0, 10));
   return <BillingScreen data={fetchLedger(month)} month={month} />;

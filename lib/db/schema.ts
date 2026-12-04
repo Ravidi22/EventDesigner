@@ -62,6 +62,8 @@ import type { DocStyleSetting } from "@/lib/documents/style";
 import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
+import type { SetupDay } from "@/lib/events/setup-day";
+import type { SetupRules } from "@/lib/production/setup-rules";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
 import type { SceneSettings } from "@/lib/scene/types";
 import type { Course, DishTag, PackageCourse, PackageExtra } from "@/lib/menus/types";
@@ -434,6 +436,11 @@ export const studioSettings = pgTable("studio_settings", {
    *  and adding a seventh checkpoint should not be a migration. Nullable = "never configured",
    *  which normalizeOffsets() reads as the defaults. */
   checkpointOffsets: jsonb("checkpoint_offsets").$type<CheckpointOffsets>(),
+  /** The setup day's studio rules (SetupRules, lib/production/setup-rules.ts): the usual hours and
+   *  truck a new setup day starts from, and how long a client, a supplier, an unsent order and a
+   *  crewless event wait before "למי לחזור היום" names them. jsonb for checkpointOffsets' reason; null =
+   *  never set, read as the defaults. Written only by saveSetupRules. */
+  setupRules: jsonb("setup_rules").$type<SetupRules>(),
   /** Above how many mm a stage's open sides need a railing (lib/design-document/stage.ts,
    *  railingRuns). NULL = the rule is OFF, which is the default: a safety threshold is the studio's
    *  to state — it differs by country, venue and insurer — and an app that guessed one would be
@@ -782,6 +789,12 @@ export const events = pgTable(
      *  two events whose dates differ by two days can still want the same chuppah and the same pair
      *  of hands at the same hour, and comparing `event_date` alone would call that clear. */
     setupDate: date("setup_date"),
+    /** The setup day's logistics (2026-12-03, the user's "Production" board — the user chose to type
+     *  them): when the truck loads and where from, when the crew reaches the venue, when it is
+     *  struck, who carries it, who to ask for on site. The ONE typed fact about the day, kept to the
+     *  times a person decides; the day itself is `setupDate`, the event's start `startTime`. Written
+     *  only by saveSetupDay (lib/events/actions.ts) — never by a whole-event save. Null = not set. */
+    setupDay: jsonb("setup_day").$type<SetupDay>(),
     /** גווני האירוע — variant NAMES from the studio's catalog, in the designer's order of
      *  preference. An item placed for this event wears the first of them it stocks
      *  (lib/catalog/shades.ts). Names, not variant ids: one shade spans every product that has it. */

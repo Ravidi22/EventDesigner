@@ -154,6 +154,7 @@ import {
   type SelectionBox,
 } from "@/lib/venues/selection";
 import { PlanCanvas, type CanvasLayerContext, type ContextMenuItem, type MarqueeMode } from "@/components/plan-canvas";
+import { CANVAS_PAGE } from "@/components/page-gutter";
 import { useHistory } from "@/lib/studio/use-history";
 import { isAdditiveClick, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import type { Point } from "@/lib/studio/hall";
@@ -1975,7 +1976,7 @@ export function HallsScreen() {
         ? activeMode.hint
         : null;
   return (
-    <div className="flex h-full flex-col p-4">
+    <div className={CANVAS_PAGE}>
       {/* ONE card, three columns (2026-11-09, the user's "Studio + Halls" board): the draw + add
           rail at the start, the canvas, the end panel — hairlines between them and no header above:
           the canvas's own strip holds history, zoom and the document menu; the venue, the hints and

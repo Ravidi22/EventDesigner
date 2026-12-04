@@ -10,11 +10,12 @@
 // EVERY EXPORT HERE IS A PUBLIC POST ENDPOINT (see lib/catalog/actions.ts). So every one starts with
 // currentActor(), scopes every statement by the organisation, and — because this file is the one
 // that hands out access to the business itself — checks the caller's ROLE before it writes.
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, isNull, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { revalidateSettings } from "@/lib/db/revalidate";
-import { organizations, studioSettings, users } from "@/lib/db/schema";
+import { eventCrew, events, organizations, studioSettings, users, venueGrants } from "@/lib/db/schema";
+import { STUDIO_TIMEZONE } from "@/lib/google/types";
 import { INVITE_TTL_DAYS, hashInviteToken, invitePath, mintInviteToken } from "@/lib/auth/invite-token";
 import { currentSession } from "@/lib/auth/session";
 import { emailConfig } from "@/lib/email/config";
@@ -28,6 +29,7 @@ import {
   isStudioRole,
   STUDIO_ROLE_LABEL,
   type InviteResult,
+  type MemberLoad,
   type StudioMember,
   type StudioRole,
 } from "./types";
@@ -48,6 +50,7 @@ function toMember(row: {
   role: StudioRole;
   state: "pending" | "active";
   joinedAt: string | null;
+  inviteExpiresAt?: Date | null;
 }): StudioMember {
   return {
     id: row.id,
@@ -58,6 +61,10 @@ function toMember(row: {
     role: row.role,
     status: row.state === "active" ? "active" : "invited",
     joinedAt: row.joinedAt ?? "",
+    // When the current link went out — its expiry less the life every link is minted with.
+    ...(row.state !== "active" && row.inviteExpiresAt
+      ? { invitedAt: new Date(row.inviteExpiresAt.getTime() - INVITE_TTL_DAYS * 86_400_000).toISOString(), inviteExpired: row.inviteExpiresAt.getTime() < Date.now() }
+      : {}),
   };
 }
 
@@ -68,6 +75,7 @@ const MEMBER_COLUMNS = {
   role: users.role,
   state: users.state,
   joinedAt: users.joinedAt,
+  inviteExpiresAt: users.inviteExpiresAt,
 } as const;
 
 /** Everyone who works in this studio, oldest first.
@@ -87,6 +95,48 @@ async function membersOf(organizationId: string): Promise<StudioMember[]> {
 export async function fetchMembers(): Promise<StudioMember[]> {
   const { organizationId } = await currentActor();
   return membersOf(organizationId);
+}
+
+/** What the team list says beside each person (2026-12-03, the user's "Settings" board 5c): how many
+ *  of the studio's venues they were granted, and how loaded they are — setups this week (Sunday to
+ *  Saturday, the studio's calendar) and events this month, both read off event_crew, the one record
+ *  of who is on an event. Keyed by user id; a person with nothing has no entry. No money, no client:
+ *  counts only, so it is every member's to read, like the list itself. */
+export async function fetchTeamLoad(): Promise<Record<string, MemberLoad>> {
+  const { organizationId } = await currentActor();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: STUDIO_TIMEZONE });
+  const at = new Date(`${today}T12:00:00Z`);
+  const shift = (days: number) => new Date(at.getTime() + days * 86_400_000).toISOString().slice(0, 10);
+  const weekFrom = shift(-at.getUTCDay());
+  const weekTo = shift(6 - at.getUTCDay());
+  const monthFrom = `${today.slice(0, 7)}-01`;
+  const monthTo = `${today.slice(0, 7)}-31`;
+  const from = weekFrom < monthFrom ? weekFrom : monthFrom;
+  const to = weekTo > monthTo ? weekTo : monthTo;
+
+  const [grants, crew] = await Promise.all([
+    db()
+      .select({ userId: venueGrants.granteeUserId, n: count() })
+      .from(venueGrants)
+      .where(and(eq(venueGrants.grantorOrgId, organizationId), eq(venueGrants.kind, "member"), isNotNull(venueGrants.granteeUserId)))
+      .groupBy(venueGrants.granteeUserId),
+    db()
+      .select({ userId: eventCrew.userId, date: events.eventDate, setupDate: events.setupDate })
+      .from(eventCrew)
+      .innerJoin(events, and(eq(events.id, eventCrew.eventId), eq(events.organizationId, organizationId)))
+      .where(and(eq(eventCrew.organizationId, organizationId), isNull(events.lostAt), gte(events.eventDate, from), lte(events.eventDate, to))),
+  ]);
+
+  const out: Record<string, MemberLoad> = {};
+  const of = (id: string) => (out[id] ??= { venues: 0, setupsThisWeek: 0, eventsThisMonth: 0 });
+  for (const g of grants) if (g.userId) of(g.userId).venues = Number(g.n);
+  for (const c of crew) {
+    if (!c.date) continue;
+    const setup = c.setupDate ?? c.date;
+    if (setup >= weekFrom && setup <= weekTo) of(c.userId).setupsThisWeek += 1;
+    if (c.date >= monthFrom && c.date <= monthTo) of(c.userId).eventsThisMonth += 1;
+  }
+  return out;
 }
 
 /** The signed-in person's own row — what "החשבון שלי" edits.

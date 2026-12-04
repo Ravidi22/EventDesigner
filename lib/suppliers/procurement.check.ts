@@ -87,6 +87,11 @@ assert(flora.lines.length === 1, "one summed line per consumable variant");
 assert(flora.lines[0].quantity === 210, "20 + 10 centrepieces × 7 = 210 stems");
 assert(flora.lines[0].unitLabel === "גבעולים", "quantities read in the unit the supplier sells in");
 assert(flora.cost === 840 && !flora.partial, "210 × ₪4, and the total is complete");
+// …and the sum says which events it was summed from, so a sent order can cover some of them.
+const fparts = flora.lines[0].parts ?? [];
+assert(fparts.length === 2 && fparts[0].eventId === "e1" && fparts[1].eventId === "e3", "one part per contributing event, by date");
+assert(fparts[0].quantity === 140 && fparts[1].quantity === 70 && fparts[0].cost === 560, "each part in order units, with its cost");
+assert(r.events.map((e) => e.eventId).join() === "e1,e2,e3,e5", "the committed events in the window, by date");
 
 // Owned: the peak is the busiest DAY, never the monthly sum.
 const chairs = r.stock.find((s) => s.variantId === "chairs")!;

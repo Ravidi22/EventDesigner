@@ -9,6 +9,12 @@
 // floating card with a `gap-3` below it, so the content plane does not also need 32px of air to
 // separate itself from the chrome. `pb-8` keeps the last card clear of the viewport edge.
 //
-// Full-bleed screens (studio, halls, outputs) do NOT use this — they are a canvas to the edges and
-// carry their own padding, if any.
+// Canvas screens wear CANVAS_PAGE instead — only /halls and a booking's hall sketch do themselves;
+// /studio, /outputs and /scene get the same flush box from EventSurface's SURFACE_FRAME. No padding
+// of their own, because the shell's `p-3 gap-3` already places the card where the sidebar's edge
+// is; /halls used `p-4` on top of it and its card stood 16 px inside the studio's.
+// components/page-gutter.check.ts holds a screen and its skeleton to the same constant.
 export const PAGE_GUTTER = "px-8 pt-6 pb-8";
+
+/** The outer wrapper of a canvas page: flush in `<main>`, the card 12 px from the viewport. */
+export const CANVAS_PAGE = "flex h-full min-h-0 flex-col";

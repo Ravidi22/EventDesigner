@@ -23,6 +23,7 @@ import {
   normalizeOffsets,
   type CheckpointOffsets,
 } from "@/lib/production/runway";
+import { cleanSetupRules, isDefaultSetupRules, type SetupRules } from "@/lib/production/setup-rules";
 import { DEFAULT_SETTINGS, type BusinessSettings } from "./types";
 import type { VatStatus } from "@/lib/billing/types";
 import { normalizeDocStyle, type DocStyleSetting } from "@/lib/documents/style";
@@ -290,6 +291,39 @@ export async function resetCheckpointOffsets(): Promise<CheckpointOffsets> {
   revalidateSettings();
   revalidateProduction();
   return { ...DEFAULT_OFFSETS };
+}
+
+// ── Setup-day rules ──────────────────────────────────────────────────────────────────────────────
+
+/** The setup day's studio rules (lib/production/setup-rules.ts): its usual hours, and how long each
+ *  kind of silence waits before "למי לחזור היום" names it. Read by /settings, /production and
+ *  /suppliers; null in the row = the defaults. */
+export async function fetchSetupRules(): Promise<SetupRules> {
+  const organizationId = await currentOrg();
+  const [row] = await db()
+    .select({ setupRules: studioSettings.setupRules })
+    .from(studioSettings)
+    .where(eq(studioSettings.organizationId, organizationId))
+    .limit(1);
+  return cleanSetupRules(row?.setupRules);
+}
+
+/** Cleaned before it is written, whole. Equal to the app's own = NULL, so "never set" follows the app
+ *  if its numbers change (resetCheckpointOffsets' argument). */
+export async function saveSetupRules(input: unknown): Promise<SetupRules> {
+  const organizationId = await currentOrg();
+  const next = cleanSetupRules(input);
+  const stored = isDefaultSetupRules(next) ? null : next;
+  await db()
+    .insert(studioSettings)
+    .values({ organizationId, setupRules: stored, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: studioSettings.organizationId,
+      set: { setupRules: stored, updatedAt: new Date() },
+    });
+  revalidateSettings();
+  revalidateProduction();
+  return next;
 }
 
 // ── Stage rules ──────────────────────────────────────────────────────────────────────────────────

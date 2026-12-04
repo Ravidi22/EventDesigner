@@ -10,6 +10,7 @@ import { STATUS_LABEL, documentName, isFiscal, type BillingDocument } from "@/li
 import { formatEventDate } from "@/lib/events/types";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PAGE_GUTTER } from "@/components/page-gutter";
 import { Popover } from "@/components/popover";
 import { StatusChip } from "@/components/status-chip";
 import { TextField } from "@/components/text-field";
@@ -154,7 +155,7 @@ export function DocumentView({ view, settings, venueName }: { view: View; settin
   const statusWord = dead ? STATUS_LABEL[doc.status] : doc.status === "sent" ? "נשלח" : doc.originalAt ? "מקור הופק" : fiscal ? "טרם נמסר" : "הופק";
 
   return (
-    <div className="flex w-full flex-col items-center gap-5 px-8 pb-10 pt-6">
+    <div className={`flex w-full flex-col items-center gap-5 ${PAGE_GUTTER}`}>
       {/* Browser print of ONE A4 box, margins owned by the page itself, like the quote. */}
       <style>{`@media print { @page { size: A4 portrait; margin: 0; } }`}</style>
 

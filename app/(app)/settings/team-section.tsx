@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Copy, Link2, Mail, MessageCircle, UserPlus, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Building2, Check, Copy, Link2, Mail, MessageCircle, UserPlus, X } from "lucide-react";
 import {
   ROLE_CAPABILITIES,
   ROLE_SUMMARY,
   STUDIO_ROLE_LABEL,
   canManagePeople,
+  type MemberLoad,
   type StudioMember,
   type StudioRole,
 } from "@/lib/team/types";
 import {
   emailInvite,
+  fetchTeamLoad,
   inviteMember,
   regenerateInvite,
   removeMember,
@@ -22,7 +24,7 @@ import { IconButton } from "@/components/icon-button";
 import { Select } from "@/components/select";
 import { StatusChip } from "@/components/status-chip";
 import { TextField } from "@/components/text-field";
-import { Avatar, EMAIL_RE, Note, Panel, RemoveButton, Row } from "./ui";
+import { Avatar, EMAIL_RE, Panel, RemoveButton, Row } from "./ui";
 
 const ROLES: StudioRole[] = ["owner", "designer", "crew"];
 // What may be HANDED OUT. Ownership is not on this list: transferring a studio has consequences an
@@ -39,15 +41,24 @@ export function TeamSection({
   initialMembers,
   initialMe,
   emailEnabled,
+  onMembers,
+  onSharing,
 }: {
   initialMembers: StudioMember[];
   initialMe: StudioMember | null;
   emailEnabled: boolean;
+  /** Hands the list back to the screen (the nav counts it; coming back shows it). */
+  onMembers: (list: StudioMember[]) => void;
+  /** Opens מתחמים ושיתוף — where a person's venues are granted. */
+  onSharing: () => void;
 }) {
   // Both from page.tsx. The Promise.all that used to be here looked like one round trip and was in
-  // fact two: on the client, Next dispatches server actions one at a time, so the second waited for
-  // the first. On the server, in page.tsx, that same Promise.all is genuine concurrency.
-  const [members, setMembers] = useState<StudioMember[]>(initialMembers);
+  // fact two: on the client, Next dispatches server actions one at a time.
+  const [members, setMembersState] = useState<StudioMember[]>(initialMembers);
+  const setMembers = (list: StudioMember[]) => {
+    setMembersState(list);
+    onMembers(list);
+  };
   const me = initialMe;
   const [inviting, setInviting] = useState(false);
   const [name, setName] = useState("");
@@ -55,9 +66,19 @@ export function TeamSection({
   const [role, setRole] = useState<StudioRole>("designer");
   const [error, setError] = useState("");
   // The link is returned once, by the call that minted it — the row stores only a hash, so there is
-  // no "show it again". Holding it in state is what keeps it on screen until the designer has
-  // actually sent it.
+  // no "show it again". Holding it in state keeps it on screen until it was actually sent.
   const [invite, setInvite] = useState<Invite | null>(null);
+  // Each person's venues and load (the board's 5c) — read beside the list, never blocking it.
+  const [load, setLoad] = useState<Record<string, MemberLoad> | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchTeamLoad()
+      .then((l) => live && setLoad(l))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Only the owner may change the studio's people. The server enforces this on every call; hiding
   // the controls here is so a designer is not shown buttons that answer them with an error.
@@ -65,8 +86,6 @@ export function TeamSection({
 
   const submit = async () => {
     const address = email.trim().toLowerCase();
-    // Checked here as well as on the server so the common typo answers instantly, without a
-    // round trip that ends in the same sentence.
     if (!EMAIL_RE.test(address)) return setError("כתובת אימייל לא תקינה");
 
     const result = await inviteMember(name, address, role);
@@ -81,10 +100,9 @@ export function TeamSection({
     setInviting(false);
   };
 
-  // The link is put in the designer's hands to send the way they already talk to their people —
-  // copy, WhatsApp, and (when the deployment has a mail provider, lib/email/) email. An invitation
-  // nobody delivers is a row that blocks its own address from signing up, so the panel stays until
-  // it is dismissed.
+  // The link is put in the designer's hands to send the way they already talk to their people. An
+  // invitation nobody delivers is a row that blocks its own address from signing up, so the panel
+  // stays until it is dismissed.
   const show = (id: string | undefined, email: string, link?: string) => {
     if (link && id) setInvite({ id, email, url: `${window.location.origin}${link}` });
   };
@@ -96,22 +114,21 @@ export function TeamSection({
     show(member.id, member.email, result.link);
   };
 
-  // Their venue grants go with them — the foreign key on venue_grants cascades, so there is no
-  // second call to forget here any more.
+  // Their venue grants go with them — the foreign key on venue_grants cascades.
   const remove = async (member: StudioMember) => setMembers(await removeMember(member.id));
 
   const changeRole = async (id: string, next: StudioRole) => setMembers(await setMemberRole(id, next));
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-1 items-start gap-3">
       <Panel
+        className="min-w-0 flex-1"
         title="צוות הסטודיו"
-        hint="אנשים שעובדים בעסק שלכם. הם רואים את הקטלוג ואת האירועים לפי התפקיד — ורק את המתחמים שנתתם להם."
+        hint="מה כל אחד רואה נקבע לפי התפקיד ולפי המתחמים שקיבל."
         action={
           canManage &&
           !inviting && (
-            <Button size="sm" variant="outline" onClick={() => setInviting(true)}>
-              <UserPlus className="h-4 w-4" strokeWidth={1.8} />
+            <Button size="sm" icon={<UserPlus className="h-3.5 w-3.5" strokeWidth={2.25} />} onClick={() => setInviting(true)}>
               הזמנת חבר צוות
             </Button>
           )
@@ -161,44 +178,59 @@ export function TeamSection({
 
         {invite && <InviteLink invite={invite} emailEnabled={emailEnabled} onDone={() => setInvite(null)} />}
 
-        <div>
+        <div className="-mt-1">
           {members.map((m) => {
             const isMe = m.id === me?.id;
+            const invited = m.status === "invited";
             // The owner's own row keeps its label rather than a select: their role is not on the
-            // assignable list, so a dropdown here would offer to demote the studio's owner to
-            // designer and then be refused by the server.
+            // assignable list, so a dropdown would offer to demote the studio's owner and be refused.
             const editable = canManage && !isMe && m.role !== "owner";
+            const l = load?.[m.id];
+            const sub = invited ? (m.inviteExpired ? "הקישור פג" : m.invitedAt ? sentWords(m.invitedAt) : "") : loadWords(m.role, l);
             return (
               <Row key={m.id}>
-                <Avatar name={m.name} tone={isMe ? "self" : "member"} />
+                <Avatar name={m.name} tone={isMe ? "self" : invited ? "guest" : "member"} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">
                     {m.name}
-                    {isMe && <span className="ms-2 text-xs font-medium text-quiet">(אני)</span>}
+                    {isMe && <span className="ms-1.5 text-xs font-medium text-quiet">(אני)</span>}
                   </p>
-                  {/* dir=ltr renders the address correctly; text-end then pins it back to the
-                      row's start, under the name, instead of the far LTR edge. */}
-                  <p dir="ltr" className="truncate text-end text-caption text-muted">
-                    {m.email}
+                  {/* The address cut at ITS end, not the line's: an RTL ellipsis would eat its start. */}
+                  <p className="flex min-w-0 gap-1 text-[13px] text-muted">
+                    <bdi dir="ltr" className="min-w-0 truncate">
+                      {m.email}
+                    </bdi>
+                    {sub && <span className="min-w-0 shrink-[3] truncate">· {sub}</span>}
                   </p>
                 </div>
 
-                {m.status === "invited" && (
+                {invited ? (
                   <>
-                    <StatusChip tone="warn" icon={<Mail className="h-3.5 w-3.5" strokeWidth={2} />}>
-                      ממתין לאישור
+                    <StatusChip tone="warn" icon={<Mail className="h-3 w-3" strokeWidth={2} />}>
+                      הזמנה נשלחה
                     </StatusChip>
                     {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => void newLink(m)}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold text-accent transition-colors hover:bg-accent-tint"
-                      >
-                        <Link2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-                        קישור חדש
-                      </button>
+                      <IconButton label="קישור הזמנה חדש" onClick={() => void newLink(m)} className="text-accent">
+                        <Link2 className="h-4 w-4" strokeWidth={1.8} />
+                      </IconButton>
                     )}
                   </>
+                ) : ROLE_CAPABILITIES[m.role].venues === "all" ? (
+                  <span className="whitespace-nowrap text-[13px] text-muted">כל המתחמים</span>
+                ) : (
+                  load && (
+                    <button
+                      type="button"
+                      onClick={onSharing}
+                      className={
+                        "inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-semibold transition-colors hover:text-accent-hover " +
+                        ((l?.venues ?? 0) > 0 ? "text-accent" : "text-muted")
+                      }
+                    >
+                      <Building2 className="h-3.5 w-3.5" strokeWidth={1.8} />
+                      {venuesWords(l?.venues ?? 0)}
+                    </button>
+                  )
                 )}
 
                 {editable ? (
@@ -207,68 +239,78 @@ export function TeamSection({
                     onChange={(v) => void changeRole(m.id, v as StudioRole)}
                     options={ROLE_OPTIONS}
                     aria-label={`תפקיד — ${m.name}`}
-                    className="w-[150px] shrink-0"
+                    className="w-[128px] shrink-0"
                   />
                 ) : (
-                  <span className="w-[150px] shrink-0 pe-3 text-end text-sm font-semibold text-muted">
-                    {STUDIO_ROLE_LABEL[m.role]}
-                  </span>
+                  <span className="w-[128px] shrink-0 pe-3 text-end text-sm font-semibold text-muted">{STUDIO_ROLE_LABEL[m.role]}</span>
                 )}
 
-                <RemoveButton
-                  label={isMe ? "אי אפשר להסיר את עצמכם" : `הסרה — ${m.name}`}
-                  disabled={!editable}
-                  onClick={() => void remove(m)}
-                />
+                {canManage && (
+                  <RemoveButton label={isMe ? "אי אפשר להסיר את עצמכם" : `הסרה — ${m.name}`} disabled={!editable} onClick={() => void remove(m)} />
+                )}
               </Row>
             );
           })}
         </div>
 
-        <Note>
+        <p className="mt-3 text-xs leading-relaxed text-muted">
           הסרה של חבר צוות מבטלת גם את הגישה שלו לכל המתחמים ששיתפתם איתו.
           {!canManage && " רק בעלי הסטודיו מזמינים אנשים ומשנים תפקידים."}
-        </Note>
+        </p>
       </Panel>
 
-      <Panel title="מה כל תפקיד רואה" hint="התפקיד קובע מה נראה בעסק. המתחמים עצמם נקבעים בנפרד.">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs font-semibold text-muted">
-                <th className="py-2 text-start font-semibold">תפקיד</th>
-                <th className="px-2 py-2 font-semibold">אירועים</th>
-                <th className="px-2 py-2 font-semibold">מחירים</th>
-                <th className="px-2 py-2 font-semibold">קטלוג</th>
-                <th className="px-2 py-2 font-semibold">ניהול אנשים</th>
-                <th className="px-2 py-2 font-semibold">מתחמים</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ROLES.map((r) => {
-                const caps = ROLE_CAPABILITIES[r];
-                return (
-                  <tr key={r} className="border-b border-border-soft last:border-0">
-                    <th scope="row" className="py-3 text-start">
-                      <span className="block font-semibold text-ink">{STUDIO_ROLE_LABEL[r]}</span>
-                      <span className="block text-xs font-normal leading-relaxed text-muted">{ROLE_SUMMARY[r]}</span>
-                    </th>
-                    <Cell on={caps.events} />
-                    <Cell on={caps.money} />
-                    <Cell on={caps.catalog} />
-                    <Cell on={caps.people} />
-                    <td className="px-2 py-3 text-center text-xs font-semibold text-ink-soft">
-                      {caps.venues === "all" ? "כל המתחמים" : "לפי הרשאה"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <aside className="hidden w-[290px] shrink-0 rounded-md border border-border bg-surface xl:block" aria-label="מה כל תפקיד רואה">
+        <div className="border-b border-border-soft px-[18px] pb-2.5 pt-4">
+          <h3 className="text-[15px] font-bold text-ink">מה כל תפקיד רואה</h3>
+          <p className="mt-0.5 text-xs text-muted">המתחמים עצמם נקבעים לכל אדם בנפרד</p>
         </div>
-      </Panel>
+        {ROLES.map((r) => {
+          const caps = ROLE_CAPABILITIES[r];
+          return (
+            <div key={r} className="border-b border-border-soft px-[18px] py-3 last:border-0">
+              <div className="text-sm font-bold text-ink">{STUDIO_ROLE_LABEL[r]}</div>
+              <p className="mt-0.5 text-xs leading-normal text-ink-soft">{ROLE_SUMMARY[r]}</p>
+              {/* Glyph, not colour alone — it has to survive a black-and-white print. */}
+              <div className="mt-2 flex flex-wrap gap-1 text-xs font-semibold">
+                <Cap on={caps.events}>אירועים</Cap>
+                <Cap on={caps.money}>מחירים</Cap>
+                <Cap on={caps.catalog}>קטלוג</Cap>
+                <Cap on={caps.people}>אנשים</Cap>
+              </div>
+            </div>
+          );
+        })}
+      </aside>
     </div>
   );
+}
+
+function Cap({ on, children }: { on: boolean; children: React.ReactNode }) {
+  return (
+    <span className={"inline-flex items-center gap-[3px] rounded-[6px] px-[7px] py-0.5 " + (on ? "bg-success-tint text-success-ink" : "bg-bg text-muted")}>
+      {on ? <Check className="h-[11px] w-[11px]" strokeWidth={2.5} aria-label="כן" /> : <X className="h-[11px] w-[11px]" strokeWidth={2.25} aria-label="לא" />}
+      {children}
+    </span>
+  );
+}
+
+/** "2 מתחמים" — how many of the studio's venues the person was granted. */
+function venuesWords(n: number): string {
+  return n === 0 ? "ללא מתחמים" : n === 1 ? "מתחם אחד" : `${n} מתחמים`;
+}
+
+/** The person's load: setups this week for the crew, events this month for everyone else. */
+function loadWords(role: StudioRole, l: MemberLoad | undefined): string {
+  if (!l) return "";
+  if (role === "crew") return l.setupsThisWeek === 0 ? "" : l.setupsThisWeek === 1 ? "הקמה אחת השבוע" : `${l.setupsThisWeek} הקמות השבוע`;
+  return l.eventsThisMonth === 0 ? "" : l.eventsThisMonth === 1 ? "אירוע אחד החודש" : `${l.eventsThisMonth} אירועים החודש`;
+}
+
+/** When the invitation went, beside the "הזמנה נשלחה" chip — a person invited a while ago may need a new link. */
+function sentWords(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (!Number.isFinite(days)) return "";
+  return days <= 0 ? "היום" : days === 1 ? "אתמול" : days === 2 ? "לפני יומיים" : `לפני ${days} ימים`;
 }
 
 /** A just-minted invitation: whose row, their address, and the one copy of the link. */
@@ -364,19 +406,5 @@ function InviteLink({ invite, emailEnabled, onDone }: { invite: Invite; emailEna
       </div>
       {mail.state === "failed" && <p className="mt-2 text-xs font-medium text-alert-ink">{mail.error}</p>}
     </div>
-  );
-}
-
-// Glyph, not colour alone — the table has to survive a black-and-white print like every other
-// meaningful mark in the system.
-function Cell({ on }: { on: boolean }) {
-  return (
-    <td className="px-2 py-3 text-center">
-      {on ? (
-        <Check className="inline h-4 w-4 text-success" strokeWidth={2.5} aria-label="כן" />
-      ) : (
-        <X className="inline h-4 w-4 text-quiet" strokeWidth={2} aria-label="לא" />
-      )}
-    </td>
   );
 }

@@ -25,6 +25,9 @@ export interface HeaderEnv {
   dev: boolean;
   /** NEXT_PUBLIC_R2_PUBLIC_URL — where uploaded files are served from. */
   filePublicUrl?: string;
+  /** NEXT_PUBLIC_R2_RETIRED_URLS — bases files USED to be served from (lib/files/keys.ts). A row
+   *  that still names one must keep loading, so they stay in the policy while they are listed. */
+  retiredFileUrls?: string;
   /** R2_ACCOUNT_ID — names the host a presigned upload PUTs to. */
   r2AccountId?: string;
   /** R2_JURISDICTION — "eu", "fedramp" or unset. */
@@ -35,6 +38,7 @@ export function headerEnvFromProcess(): HeaderEnv {
   return {
     dev: process.env.NODE_ENV === "development",
     filePublicUrl: process.env.NEXT_PUBLIC_R2_PUBLIC_URL,
+    retiredFileUrls: process.env.NEXT_PUBLIC_R2_RETIRED_URLS,
     r2AccountId: process.env.R2_ACCOUNT_ID,
     r2Jurisdiction: process.env.R2_JURISDICTION,
   };
@@ -63,7 +67,8 @@ function originOf(url?: string): string | undefined {
 }
 
 export function reportOnlyPolicy(env: HeaderEnv): string {
-  const files = originOf(env.filePublicUrl);
+  const retired = (env.retiredFileUrls ?? "").split(",").map((u) => originOf(u)).filter(Boolean);
+  const files = [originOf(env.filePublicUrl), ...retired].filter(Boolean).join(" ") || undefined;
   const upload = uploadOrigin(env.r2AccountId, env.r2Jurisdiction);
   const list = (...sources: (string | false | undefined)[]) => sources.filter(Boolean).join(" ");
 

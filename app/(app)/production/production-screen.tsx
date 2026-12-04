@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   ArchiveRestore,
   BadgeCheck,
   CalendarHeart,
+  Check,
   CircleCheck,
   CircleSlash,
   FileText,
@@ -20,6 +21,15 @@ import {
   Users,
 } from "lucide-react";
 import type { ActionTarget, Runway, RunwayRow } from "@/lib/production/runway";
+import { shiftDays } from "@/lib/production/runway";
+import { chaseList, type ChaseItem } from "@/lib/production/chase";
+import type { SetupRules } from "@/lib/production/setup-rules";
+import { fetchOrders } from "@/lib/orders/actions";
+import type { Order } from "@/lib/orders/types";
+import { fetchProcurement, fetchSuppliers } from "@/lib/suppliers/actions";
+import { reminderText, toOrder } from "@/lib/suppliers/to-order";
+import type { SupplierSummary } from "@/lib/suppliers/types";
+import { primaryPhone } from "@/lib/events/people";
 import { openingLane, scopeRunway, visibleRows, type ScopedRunway } from "@/lib/production/scope";
 import { useResolved } from "@/components/use-resolved";
 import { LANE_HINT, LANE_LABEL, type LaneId } from "@/lib/production/runway";
@@ -36,15 +46,18 @@ import { EmptyState, NoResults } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EventDialog } from "@/components/event-dialog";
 import { CrewDialog } from "@/components/crew-dialog";
+import { FilterChip } from "@/components/control-bar";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { SkeletonText } from "@/components/skeleton";
 import { EventDetailDrawer } from "../dashboard/event-detail-drawer";
 import { AppointmentDialog } from "../dashboard/appointment-dialog";
 import { toISODate } from "../dashboard/dashboard-view-utils";
-import type { FilterId } from "./lane-filter";
-import { ProductionBar, ProductionSkeletonRegion } from "./production-pending";
+import { CHASE_VERB, CHASE_VERB_CLASS, ChaseCard, ProductionBar, ProductionSkeletonRegion, type FilterId, type ProductionView } from "./production-pending";
 import { CollisionBand, RunwayRowCard } from "./runway-row";
-import { groupByMonth, planCollisions } from "./view-utils";
+import { EventPanel } from "./event-panel";
+import { rangeLabel, sundayOf, WeekView, type WeekLayers } from "./week-view";
+import { localDay } from "../suppliers/suppliers-bits";
+import { groupByMonth, planCollisions, todayOf } from "./view-utils";
 
 // THE PRODUCTION RUNWAY — what is coming, and what about it is late.
 //
@@ -91,10 +104,20 @@ export interface ProductionData {
   runway: Runway;
   events: EventSummary[];
   appointments: Appointment[];
+  /** The studio's setup-day rules — its usual hours and its chase waits (lib/production/setup-rules.ts). */
+  setupRules: SetupRules;
 }
 
-export function ProductionScreen({ data, venueId }: { data: ProductionData | Promise<ProductionData>; venueId?: string }) {
+export function ProductionScreen({ data, venueId, money = false }: { data: ProductionData | Promise<ProductionData>; venueId?: string; money?: boolean }) {
+  const router = useRouter();
   const { value, error, retry } = useResolved(data);
+  // The list, or the fortnight (the "Production" board's 1b) — and where the fortnight starts.
+  const [view, setView] = useState<ProductionView>("list");
+  const [weekFrom, setWeekFrom] = useState<string | null>(null);
+  const [layers, setLayers] = useState<WeekLayers>({ confirmed: true, pending: true, deliveries: true, crew: true });
+  const [creating, setCreating] = useState(false);
+  const today = value ? todayOf(value.runway) : null;
+  const from = weekFrom ?? (today ? sundayOf(today) : null);
   const scope = useMemo(() => (value ? scopeRunway(value.runway, venueId) : null), [value, venueId]);
   // `production` by default: the lane the designer is being PAID for — but never onto an empty lane
   // (lib/production/scope.ts openingLane). Applied ONCE, when the runway first lands, during render
@@ -137,6 +160,8 @@ export function ProductionScreen({ data, venueId }: { data: ProductionData | Pro
       )}
 
       <ProductionBar
+        view={view}
+        onView={setView}
         filter={lane}
         onFilter={setFilter}
         counts={scope?.counts}
@@ -144,6 +169,39 @@ export function ProductionScreen({ data, venueId }: { data: ProductionData | Pro
         query={query}
         onQuery={setQuery}
         shown={visible?.length}
+        onNew={() => setCreating(true)}
+        menu={[{ label: "יעדי ההפקה בהגדרות", onSelect: () => router.push("/settings#checkpoints") }]}
+        week={
+          from && today
+            ? {
+                label: rangeLabel(from),
+                onPrev: () => setWeekFrom(shiftDays(from, -14)),
+                onNext: () => setWeekFrom(shiftDays(from, 14)),
+                onToday: () => setWeekFrom(sundayOf(today)),
+              }
+            : undefined
+        }
+        layers={
+          scope && from ? (
+            <>
+              {/* LAYERS, not a filter: all on by default, so drawn quiet — a tick when shown, struck
+                  through when put away (never four filled chips reading as four filters). */}
+              <LayerChip on={layers.confirmed} count={inFortnight(scope.rows, from, "production")} onClick={() => setLayers((l) => ({ ...l, confirmed: !l.confirmed }))}>
+                מאושרים
+              </LayerChip>
+              <LayerChip on={layers.pending} count={inFortnight(scope.rows, from, "proposal")} onClick={() => setLayers((l) => ({ ...l, pending: !l.pending }))}>
+                ממתינים לאישור לקוח
+              </LayerChip>
+              <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+              <LayerChip on={layers.deliveries} onClick={() => setLayers((l) => ({ ...l, deliveries: !l.deliveries }))}>
+                אספקות
+              </LayerChip>
+              <LayerChip on={layers.crew} onClick={() => setLayers((l) => ({ ...l, crew: !l.crew }))}>
+                עומס צוות
+              </LayerChip>
+            </>
+          ) : undefined
+        }
       />
       {error && (
         <p role="alert" className="mb-3 flex items-center gap-3 rounded-md border border-alert bg-alert-tint px-4 py-2.5 text-sm text-ink">
@@ -156,12 +214,18 @@ export function ProductionScreen({ data, venueId }: { data: ProductionData | Pro
 
       {value && scope && lane && visible ? (
         <ProductionBody
+          view={view}
+          weekFrom={from!}
+          layers={layers}
+          money={money}
+          onNew={() => setCreating(true)}
           runway={value.runway}
           scope={scope}
           visible={visible}
           venueId={venueId}
           initialEvents={value.events}
           initialAppointments={value.appointments}
+          setupRules={value.setupRules}
           filter={lane}
           setFilter={setFilter}
           query={query}
@@ -171,16 +235,46 @@ export function ProductionScreen({ data, venueId }: { data: ProductionData | Pro
       ) : (
         <div className="min-h-0 flex-1 overflow-hidden">{!error && <ProductionSkeletonRegion />}</div>
       )}
+      <EventDialog open={creating} onClose={() => setCreating(false)} />
     </div>
   );
 }
 
+/** A week-view layer: shown (a tick) or put away (struck through) — FilterChip's frame, never filled. */
+function LayerChip({ on, count, onClick, children }: { on: boolean; count?: number; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <FilterChip active={false} count={count} onClick={onClick}>
+      {on ? <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} aria-hidden /> : null}
+      <span className={on ? "" : "text-muted line-through"}>{children}</span>
+      <span className="sr-only">{on ? "מוצג" : "מוסתר"}</span>
+    </FilterChip>
+  );
+}
+
+/** Every lane's rows the search leaves — the week view shows them all, each in its own look. */
+function visibleAll(rows: readonly RunwayRow[], query: string): readonly RunwayRow[] {
+  const q = query.trim().toLowerCase();
+  return q ? rows.filter((r) => `${r.event.clientName} ${r.event.zonesLabel}`.toLowerCase().includes(q)) : rows;
+}
+
+/** Events of a lane whose day falls in the fortnight from `from` — the week view's chip counts. */
+function inFortnight(rows: readonly RunwayRow[], from: string, lane: RunwayRow["lane"]): number {
+  const to = shiftDays(from, 13);
+  return rows.filter((r) => r.lane === lane && r.event.date >= from && r.event.date <= to).length;
+}
+
 function ProductionBody({
+  view,
+  weekFrom,
+  layers,
+  money,
+  onNew,
   runway,
   scope,
   venueId,
   initialEvents,
   initialAppointments,
+  setupRules,
   filter,
   setFilter,
   query,
@@ -188,12 +282,18 @@ function ProductionBody({
   visible,
   onFailure,
 }: {
+  view: ProductionView;
+  weekFrom: string;
+  layers: WeekLayers;
+  money: boolean;
+  onNew: () => void;
   runway: Runway;
   scope: ScopedRunway;
   venueId?: string;
   /** For the drawer. Both read on the server with the runway (page.tsx). */
   initialEvents: EventSummary[];
   initialAppointments: Appointment[];
+  setupRules: SetupRules;
   filter: FilterId;
   setFilter: (next: FilterId) => void;
   query: string;
@@ -216,7 +316,6 @@ function ProductionBody({
   const venue = venueId ? venues.find((v) => v.id === venueId) : undefined;
   const { rows, counts } = scope;
 
-  const [creating, setCreating] = useState(false);
   // Which row has a mutation in the air, so it can be dimmed and its menu left alone. One at a
   // time is enough — these are single clicks on single rows, not a batch surface.
   const [pending, setPending] = useState<string | null>(null);
@@ -248,6 +347,99 @@ function ProductionBody({
     [appointments, selectedEvent],
   );
   const [editingEvent, setEditingEvent] = useState<EventSummary | null>(null);
+
+  // ── The event panel (the board's 1a: a row fills the panel; the drawer is the "…"'s) ───────────
+  const today = useMemo(() => todayOf(runway), [runway]);
+  const [panelId, setPanelId] = useState<string | null | undefined>(undefined);
+  // undefined = the first upcoming row (the board opens on one); null = put away.
+  const panelRow =
+    panelId === null
+      ? null
+      : (visible.find((r) => r.event.id === panelId) ?? (panelId === undefined ? (visible.find((r) => r.lane !== "closed" && r.event.date) ?? visible[0]) : undefined) ?? null);
+
+  // ── Money-side reads: the orders and suppliers (the panel, the reminders) and the cards still
+  //    to send (the chase list). Only for a role that sees money; in the background, never blocking.
+  const [orders, setOrders] = useState<Order[] | null>(null);
+  const [supplierList, setSupplierList] = useState<SupplierSummary[]>([]);
+  const [unsent, setUnsent] = useState<{ supplierName: string; due: string; events: { label: string }[] }[]>([]);
+  useEffect(() => {
+    if (!money) return;
+    let live = true;
+    void Promise.all([fetchOrders(), fetchSuppliers(), fetchProcurement(today, shiftDays(today, 30))])
+      .then(([o, sup, report]) => {
+        if (!live) return;
+        setOrders(o);
+        setSupplierList(sup);
+        setUnsent(toOrder(report, o, today, { leadDays: setupRules.orderLeadDays }).send.filter((c) => c.late).map((c) => ({ supplierName: c.supplierName, due: c.due ?? today, events: c.events })));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [money, today, runway, setupRules.orderLeadDays]);
+
+  const chase = useMemo(() => {
+    const phoneByEvent = new Map(events.map((e) => [e.id, primaryPhone(e)]));
+    return chaseList({
+      rows: runway.rows,
+      today,
+      phoneOf: (id) => phoneByEvent.get(id) || undefined,
+      unsent,
+      waits: setupRules,
+      waiting: (orders ?? [])
+        .filter((o) => o.status === "sent")
+        .map((o) => ({
+          id: o.id,
+          supplierName: o.supplierName,
+          sentDay: localDay(o.sentAt),
+          windowFrom: o.windowFrom,
+          events: runway.rows.filter((r) => r.lane === "production" && r.event.date >= o.windowFrom && r.event.date <= o.windowTo).map((r) => ({ label: r.event.clientName, date: r.event.date })),
+        })),
+    });
+  }, [runway, today, events, orders, unsent, setupRules]);
+
+  const chaseAction = (i: ChaseItem) => {
+    const verb = CHASE_VERB[i.action.kind];
+    const inner = (
+      <>
+        <verb.Icon className="h-[13px] w-[13px]" strokeWidth={2} />
+        {verb.label}
+      </>
+    );
+    const a = i.action;
+    if (a.kind === "call") {
+      return a.phone ? (
+        <a href={`tel:${a.phone}`} className={CHASE_VERB_CLASS}>
+          {inner}
+        </a>
+      ) : null;
+    }
+    if (a.kind === "remind") {
+      const o = orders?.find((x) => x.id === a.orderId);
+      const phone = supplierList.find((x) => x.id === o?.supplierId)?.phone ?? "";
+      const wa = phone.replace(/\D/g, "").replace(/^0/, "972");
+      return o ? (
+        <a href={`https://wa.me/${wa}?text=${encodeURIComponent(reminderText(o))}`} target="_blank" rel="noreferrer" className={CHASE_VERB_CLASS}>
+          {inner}
+        </a>
+      ) : null;
+    }
+    return (
+      <button
+        type="button"
+        className={CHASE_VERB_CLASS}
+        onClick={() => {
+          if (a.kind === "send") router.push("/suppliers");
+          else {
+            const row = runway.rows.find((r) => r.event.id === a.eventId);
+            if (row) act(row, "crew");
+          }
+        }}
+      >
+        {inner}
+      </button>
+    );
+  };
   // The meeting dialog, as the dashboard keeps it: one object, so booking a new one can never leave
   // a stale `editing` behind.
   const [booking, setBooking] = useState<{ editing: Appointment | null; date: string; eventId?: string } | null>(null);
@@ -328,7 +520,7 @@ function ProductionBody({
       case "crew":
         return setCrewFor({ id: e.id, clientName: e.clientName, crewIds: (e.crew ?? []).map((c) => c.id) });
       case "orders":
-        return router.push("/suppliers?tab=orders");
+        return router.push("/suppliers");
       case "billing":
         // The event's own drawer carries its order, schedule and receipts.
         return setSelectedId(e.id);
@@ -417,7 +609,7 @@ function ProductionBody({
         title="אין עדיין אירועים"
         body="ההפקה נספרת אחורה מתאריך האירוע — עד האישור: אזורים, גלריה, סקיצה והצעה; אחריו: צוות, הזמנות, רשימת ציוד ומפות — כל אחד עם יעד משלו. ברגע שיהיה כאן אירוע ראשון עם תאריך, המסך הזה יתחיל לספור."
         action={
-          <Button onClick={() => setCreating(true)}>
+          <Button onClick={onNew}>
             <Plus className="h-4 w-4" strokeWidth={2.5} />
             צור אירוע ראשון
           </Button>
@@ -467,7 +659,8 @@ function ProductionBody({
                   <RunwayRowCard
                     row={row}
                     actions={actionsFor(row)}
-                    onOpen={() => setSelectedId(row.event.id)}
+                    selected={panelRow?.event.id === row.event.id}
+                    onOpen={() => setPanelId(row.event.id)}
                     onAction={(target) => act(row, target)}
                     notes={collisionPlan.notes.get(row.event.id) ?? []}
                     showMoney={showMoney}
@@ -483,7 +676,35 @@ function ProductionBody({
 
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          {view === "week" ? (
+            <WeekView from={weekFrom} today={today} rows={visibleAll(scope.rows, query)} runway={runway} layers={layers} selectedId={panelRow?.event.id ?? null} onOpen={setPanelId} />
+          ) : (
+            <>
+              <ChaseCard items={chase} action={chaseAction} />
+              {list}
+            </>
+          )}
+        </div>
+        {/* The fortnight wants the width: there the panel opens only on a click. */}
+        {panelRow && (view === "list" || typeof panelId === "string") && (
+          <div className="hidden min-h-0 overflow-y-auto lg:block">
+            <EventPanel
+              key={panelRow.event.id}
+              row={panelRow}
+              today={today}
+              money={money}
+              orders={orders}
+              setupRules={setupRules}
+              actions={actionsFor(panelRow)}
+              onAction={(target) => act(panelRow, target)}
+              onClose={() => setPanelId(null)}
+              onChanged={() => router.refresh()}
+            />
+          </div>
+        )}
+      </div>
 
       <EventDetailDrawer
         event={selectedEvent}
@@ -549,7 +770,6 @@ function ProductionBody({
         />
       )}
 
-      <EventDialog open={creating} onClose={() => setCreating(false)} />
       <EventDialog
         open={editingEvent !== null}
         event={editingEvent}
