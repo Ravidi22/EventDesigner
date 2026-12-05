@@ -207,7 +207,7 @@ The calendar scopes are "sensitive": until Google verifies the app you are cappe
 
 - **P2-22 · Kitchen and floor sheets** (listed as not built) — the menu to the kitchen and the evening's run sheet. A venue needs these first to run the evening from Eve.
 - **P2-23 · Seasonal prices, a venue runway, guest list / seating / hostess** (you said later).
-- **P2-24 · Cross-studio hall availability** — a model decision (roadmap §6).
+- **P2-24 · Cross-studio hall availability** — a model decision. `grantScope()` promises venue guests anonymous busy/free dates, and nothing draws them yet. They deliberately did NOT go on `/production`. Occupancy is a fact about a PROPERTY: it is true whoever booked the hall, so it belongs beside the plan, on the venue/halls surface, where a guest may already stand. The runway is one studio's own book of work (clients, quotes, money), of which a guest may see nothing. One screen showing both would render two access levels, which is how the wrong one leaks. Since 2026-10-30 every business may place events in any venue, so two studios CAN book the same hall. What is still open is how one studio's booking is shown to another, and what it reveals. (This text moved here from the retired docs/roadmap.md §6.)
 - **P2-25 · An online deposit** when a date is held.
 
 ### Client

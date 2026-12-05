@@ -111,7 +111,7 @@ function MenusBody({
   const [showArchived, setShowArchived] = useState(false);
   const [dish, setDish] = useState<Dish | null>(() => (openNew === "dishes" ? blankDish(initialDishes) : null));
   const [pkg, setPkg] = useState<MenuPackage | null>(() => (openNew === "packages" ? blankPackage() : null));
-  // A card whose menu is open is lifted over the next one (CLAUDE.md: card actions).
+  // A card whose menu is open is lifted over the next one (.claude/rules/ui-design-system.md: card actions).
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
 
   const liveDishes = dishes.filter((d) => showArchived || !d.archived);
