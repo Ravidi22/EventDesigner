@@ -14,6 +14,9 @@ import type { OrgKind } from "@/lib/auth/kinds";
 import { appOrigin } from "@/lib/app-url";
 import { armed, operatorOf, waitlistOpened } from "./gate";
 import { approvedWhatsapp } from "./rules";
+import { sendEmail } from "@/lib/email/send";
+import { sendLater } from "@/lib/email/send-later";
+import { accessApprovedEmail } from "@/lib/email/templates";
 
 async function requireOperator(): Promise<Session> {
   const session = await currentSession();
@@ -118,9 +121,10 @@ async function approveOne(userId: string, operatorId: string): Promise<boolean> 
     .update(accessRequests)
     .set({ approvedAt: new Date(), approvedBy: operatorId })
     .where(and(eq(accessRequests.userId, userId), isNull(accessRequests.approvedAt)));
-  // TODO(email): once Resend is on in production, mail the person here — "החשבון שלכם ב־Eve נפתח"
-  // with a link to /login (lib/email/templates.ts, sendLater). Until then the screen's WhatsApp link
-  // (approvedWhatsapp) and the waiting card's "בדיקה שוב" are how they hear (spec DECIDE-3).
+  // They hear by mail (dropped by sendEmail while mail is off), and the screen's WhatsApp link
+  // (approvedWhatsapp) and the waiting card's "בדיקה שוב" still work beside it (spec DECIDE-3).
+  const url = `${appOrigin() ?? "http://localhost:3000"}/login`;
+  sendLater(() => sendEmail({ to: r.email, ...accessApprovedEmail({ studioName: r.studioName, url }) }));
   return true;
 }
 

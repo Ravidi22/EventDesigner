@@ -45,6 +45,7 @@ export const PEOPLE_CASES: Cases = {
   "lib/auth/actions.ts#signIn": { reason: CREDENTIALS },
   "lib/auth/actions.ts#signInFromForm": { reason: `${CREDENTIALS}; a form post that redirects` },
   "lib/auth/actions.ts#startGoogleSignIn": { reason: "redirects to Google; takes no id" },
+  "lib/auth/actions.ts#startGoogleSignUp": { reason: "redirects to Google; takes no id" },
   "lib/auth/actions.ts#inviteInfo": { reason: "reads one invitation by its TOKEN — holding the token is the authorisation (/join is public by design)" },
   "lib/auth/actions.ts#acceptInvite": { reason: "accepts the invitation its TOKEN names — holding the token is the authorisation" },
   "lib/auth/actions.ts#signOut": { reason: "ends the caller's own session" },
