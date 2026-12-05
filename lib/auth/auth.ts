@@ -14,8 +14,10 @@
 //   - Verification identifiers are stored HASHED, so a database dump holds no usable reset link.
 //   - Rate limits live in the database. On Vercel each request may hit a different instance and an
 //     in-memory counter limits nothing.
-//   - Sign-in with Google never CREATES an account (disableImplicitSignUp): it signs in the person
-//     whose verified address matches, as the old hand-written flow did.
+//   - Sign-IN with Google never creates an account (disableImplicitSignUp): it signs in the person
+//     whose verified address matches. Only /signup's "הרשמה עם Google" asks for one (requestSignUp,
+//     startGoogleSignUp in ./actions.ts), and the person it creates is a studio account with no
+//     business yet — the same thing an email sign-up settles into (googleSignUpFields below).
 //   - A session is refused for any user whose state is not "active" — an invited row that never
 //     accepted must not be signed in by any route, Google included.
 //
@@ -42,6 +44,7 @@ import { sendEmail } from "@/lib/email/send";
 import { sendLater } from "@/lib/email/send-later";
 import { changeEmailEmail, resetPasswordEmail, verifyEmailEmail } from "@/lib/email/templates";
 import { googleConfig } from "@/lib/google/config";
+import { googleSignUpFields } from "./google-sign-up";
 import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
 import { TRUST_DEVICE_DAYS } from "./two-factor";
@@ -231,6 +234,17 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
     },
 
     databaseHooks: {
+      user: {
+        create: {
+          // A person Google creates came through /signup's "הרשמה עם Google" — the only request
+          // allowed to make one (requestSignUp; sign-in has disableImplicitSignUp). An email sign-up
+          // settles itself in signUp (./new-account.ts); an invitation never goes through Better Auth.
+          before: async (user, ctx) => {
+            const fields = googleSignUpFields(ctx?.path);
+            if (fields) return { data: { ...user, ...fields } };
+          },
+        },
+      },
       session: {
         create: {
           // Whatever route reached here — password, Google, a verification link — an account that

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/auth/guard";
 import { ORG_HOME } from "@/lib/auth/kinds";
 import { invitedAddress, requestOf, waitlistActive } from "@/lib/access/gate";
+import { acceptedTerms } from "@/lib/auth/new-account";
+import { LEGAL_VERSION, legalPublished } from "@/lib/legal/status";
 import { WelcomeScreen } from "./welcome-screen";
 
 export const metadata: Metadata = { title: "Welcome" };
@@ -22,5 +24,7 @@ export default async function WelcomePage() {
   const held = (await waitlistActive()) && !(await invitedAddress(session.email));
   const request = held ? await requestOf(session.userId) : null;
   const waiting = request && !request.approvedAt ? { studioName: request.studioName, orgKind: request.orgKind } : null;
-  return <WelcomeScreen name={session.name ?? ""} held={held} waiting={waiting} />;
+  // A Google sign-up came in with no form: the terms are asked here (once published).
+  const askTerms = legalPublished() && !(await acceptedTerms(session.userId, LEGAL_VERSION));
+  return <WelcomeScreen name={session.name ?? ""} held={held} waiting={waiting} askTerms={askTerms} />;
 }

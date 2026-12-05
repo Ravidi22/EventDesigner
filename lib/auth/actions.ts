@@ -19,7 +19,7 @@ import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
 import { emailEnabled } from "@/lib/email/config";
 import { authAccounts, eventClients, events, organizations, users } from "@/lib/db/schema";
-import { settleNewAccount } from "./new-account";
+import { acceptedTerms, recordTerms, settleNewAccount } from "./new-account";
 import { openBusiness } from "./open-business";
 import { invitedAddress, notifyOperators, recordRequest, requestOf, waitlistActive } from "@/lib/access/gate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
@@ -171,6 +171,8 @@ export async function completeOnboarding(input: {
   phone?: string;
   /** A designer's studio (the default) or a supplier. Checked, never cast — it arrives from a form. */
   orgKind?: OrgKind;
+  /** The terms line, for a person with no acceptance on record yet (a Google sign-up has no form). */
+  acceptTerms?: boolean;
 }): Promise<AuthResult> {
   const session = await currentSession();
   if (!session) return { error: "יש להתחבר מחדש" };
@@ -184,13 +186,21 @@ export async function completeOnboarding(input: {
   if (studioName.length > 120) return { error: "השם ארוך מדי", field: "studioName" };
   if (phone.length > 40) return { error: "מספר טלפון לא תקין", field: "phone" };
 
+  // The terms (EVE-9), for whoever reached here without accepting them: a Google sign-up. While the
+  // texts are drafts termsAcceptance answers null and nothing is asked or stored.
+  if (LEGAL_STATUS === "published" && !(await acceptedTerms(session.userId, LEGAL_VERSION))) {
+    const accepted = termsAcceptance({ status: LEGAL_STATUS, accepted: input?.acceptTerms, version: LEGAL_VERSION, now: new Date() });
+    if (accepted && "error" in accepted) return { error: accepted.error, field: "terms" };
+    if (accepted) await recordTerms(session.userId, accepted);
+  }
+
   // THE WAITLIST (lib/access/, spec 2026-12-04): while it holds, the business is not opened — the
   // answers wait for an operator, and /welcome shows the waiting card. A person something was
   // addressed to by a business already inside (a venue's invitation) passes, and so does an approved
   // request whose business did not open (a failure the person retries here).
   if ((await waitlistActive()) && !(await invitedAddress(session.email)) && !(await requestOf(session.userId))?.approvedAt) {
     const first = await recordRequest(session.userId, { studioName, phone, orgKind });
-    if (first) await notifyOperators(session.name || session.email, studioName);
+    if (first) await notifyOperators({ personName: session.name ?? "", personEmail: session.email, studioName, phone, orgKind });
     return { waiting: true };
   }
 
@@ -278,6 +288,32 @@ export async function startGoogleSignIn(input: {
   });
   if (!result.ok || !result.data.url) {
     return { error: result.ok || result.status !== 429 ? "הכניסה עם Google נכשלה. נסו שוב." : TOO_MANY };
+  }
+  return { url: result.data.url };
+}
+
+/**
+ * Begin "הרשמה עם Google" on /signup: the one request allowed to CREATE a person from Google
+ * (requestSignUp over disableImplicitSignUp). The user create hook in ./auth.ts makes them a studio
+ * account with no business yet, so they land on /welcome like an email sign-up — where the waitlist
+ * holds them and, once the legal texts are published, the terms are asked. An address that already
+ * has an account is simply signed in, and /welcome sends it home.
+ */
+export async function startGoogleSignUp(): Promise<{ url: string } | { error: string }> {
+  const config = googleConfig();
+  if (!config || redirectUriBlocks(checkRedirectUri(config))) {
+    return { error: "הרשמה עם Google אינה זמינה כאן. הירשמו עם אימייל וסיסמה." };
+  }
+  const result = await callAuth<{ url?: string }>("/sign-in/social", {
+    provider: "google",
+    requestSignUp: true,
+    callbackURL: WELCOME,
+    newUserCallbackURL: WELCOME,
+    errorCallbackURL: "/signup",
+    disableRedirect: true,
+  });
+  if (!result.ok || !result.data.url) {
+    return { error: result.ok || result.status !== 429 ? "ההרשמה עם Google נכשלה. נסו שוב." : TOO_MANY };
   }
   return { url: result.data.url };
 }

@@ -2,15 +2,28 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, CircleAlert } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
-import { signUp } from "@/lib/auth/actions";
+import { TermsLine } from "@/components/terms-line";
+import { signUp, startGoogleSignUp } from "@/lib/auth/actions";
+import { GoogleMark } from "@/components/google-mark";
 import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
 import { legalPublished } from "@/lib/legal/status";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Better Auth sends a failed Google sign-up back to /signup with `?error=<code>`. A cancel says
+ *  nothing; the rest are /login's sentences in the sign-up's words. */
+function returnedError(code: string | null): string | null {
+  if (!code || code === "access_denied") return null;
+  if (code.includes("state") || code === "please_restart_the_process") return "ההרשמה עם Google לא הושלמה בזמן. נסו שוב.";
+  // A session refused: the address holds an invitation never accepted (lib/auth/auth.ts).
+  if (code.includes("session")) return "הכתובת הזו הוזמנה לסטודיו. הצטרפו דרך קישור ההזמנה שקיבלתם.";
+  if (code.includes("email") && code.includes("verif")) return "Google לא אימת את כתובת האימייל של החשבון הזה.";
+  return "ההרשמה עם Google נכשלה. נסו שוב.";
+}
 
 // Opening a studio account: a person, three fields. The business itself (its name, its phone, the
 // organisation and its base catalog) is set up on /welcome right after — so this form stays the
@@ -18,8 +31,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 //
 // Event owners do not sign up here. They come in through their designer's invitation, which is what
 // attaches them to their event (see signUp in lib/auth/actions.ts).
-export function SignupScreen({ early = false }: { early?: boolean }) {
+export function SignupScreen({ early = false, google = false }: { early?: boolean; google?: boolean }) {
   const router = useRouter();
+  const params = useSearchParams();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,8 +43,9 @@ export function SignupScreen({ early = false }: { early?: boolean }) {
   const askTerms = legalPublished();
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(() => returnedError(params.get("error")));
   const [busy, setBusy] = useState(false);
+  const [busyGoogle, setBusyGoogle] = useState(false);
   // The address a verification mail went to — set when mail is configured and the account must be
   // confirmed before there is a session (lib/auth/auth.ts, requireEmailVerification).
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -69,6 +84,27 @@ export function SignupScreen({ early = false }: { early?: boolean }) {
     } catch {
       setFormError("לא ניתן לפתוח חשבון כרגע. נסו שוב.");
       setBusy(false);
+    }
+  };
+
+  // "הרשמה עם Google": no form to fill — Google says who this is, and /welcome asks the rest
+  // (the business, the waitlist, and the terms once they are published).
+  const withGoogle = async () => {
+    if (busy || busyGoogle) return;
+    setFormError(null);
+    setBusyGoogle(true);
+    try {
+      const result = await startGoogleSignUp();
+      if ("error" in result) {
+        setFormError(result.error);
+        setBusyGoogle(false);
+        return;
+      }
+      // A real navigation, off this site: Google's screen is not a route.
+      window.location.assign(result.url);
+    } catch {
+      setFormError("לא ניתן לפתוח חשבון כרגע. נסו שוב.");
+      setBusyGoogle(false);
     }
   };
 
@@ -168,46 +204,28 @@ export function SignupScreen({ early = false }: { early?: boolean }) {
         >
           {busy ? "פותחים…" : "פתיחת חשבון"}
         </Button>
+
+        {google && (
+          <>
+            <div className="flex items-center gap-3 text-xs text-muted" aria-hidden>
+              <span className="h-px flex-1 bg-border" />
+              או
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={busy || busyGoogle}
+              aria-busy={busyGoogle}
+              onClick={withGoogle}
+              icon={<GoogleMark />}
+              className="w-full short:h-11"
+            >
+              {busyGoogle ? "פותחים…" : "הרשמה עם Google"}
+            </Button>
+          </>
+        )}
       </form>
     </AuthShell>
-  );
-}
-
-/**
- * "I agree" (Claude Design board ב1/ב2, approved 2026-11-27). First person past tense — the same word
- * for every reader, so no slash forms. Unticked by default; the button is never disabled, the error
- * says why. Both links open in a new tab so what was typed here survives reading them.
- */
-function TermsLine({ checked, onChange, error }: { checked: boolean; onChange: (v: boolean) => void; error?: string }) {
-  const link = "font-medium text-accent underline decoration-accent-line underline-offset-[3px] hover:text-accent-hover";
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="flex items-start gap-2.5 text-sm text-ink">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.target.checked)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "terms-error" : undefined}
-          className={`mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)] ${error ? "rounded-[3px] outline-2 outline-offset-2 outline-alert" : ""}`}
-        />
-        <span>
-          קראתי והסכמתי ל
-          <Link href="/terms" target="_blank" className={link}>
-            תנאי השימוש
-          </Link>{" "}
-          ול
-          <Link href="/privacy" target="_blank" className={link}>
-            מדיניות הפרטיות
-          </Link>
-        </span>
-      </label>
-      {error && (
-        <p id="terms-error" className="inline-flex items-start gap-1.5 ps-[26px] text-caption text-alert-ink">
-          <CircleAlert aria-hidden className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

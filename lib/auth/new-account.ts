@@ -1,6 +1,6 @@
 // What sign-up writes after Better Auth has created the person (lib/auth/actions.ts signUp). A plain
 // module, not "use server": it is called by the action, never from a form.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { legalAcceptances, users } from "@/lib/db/schema";
 
@@ -30,4 +30,23 @@ export async function settleNewAccount(userId: string, accepted: { version: stri
       .catch((gone) => console.error("sign-up: …and it could not be removed", gone));
     return false;
   }
+}
+
+/** Has this person accepted the legal texts' CURRENT version? An email sign-up accepts on the form;
+ *  a Google sign-up has no form, so /welcome asks it (completeOnboarding). */
+export async function acceptedTerms(userId: string, version: string): Promise<boolean> {
+  const [row] = await db()
+    .select({ userId: legalAcceptances.userId })
+    .from(legalAcceptances)
+    .where(and(eq(legalAcceptances.userId, userId), eq(legalAcceptances.version, version)))
+    .limit(1);
+  return !!row;
+}
+
+/** Record an acceptance given on /welcome. Idempotent: a second press writes nothing new. */
+export async function recordTerms(userId: string, accepted: { version: string; at: Date }): Promise<void> {
+  await db()
+    .insert(legalAcceptances)
+    .values({ userId, version: accepted.version, acceptedAt: accepted.at })
+    .onConflictDoNothing();
 }

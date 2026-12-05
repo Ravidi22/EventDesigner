@@ -6,6 +6,8 @@ import { ArrowLeft, Hourglass } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { completeOnboarding, signOut } from "@/lib/auth/actions";
+import { TermsLine } from "@/components/terms-line";
+import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
 import { CHOICE_HINT, CHOICE_LABEL, CHOICE_OF, type OrgKind } from "@/lib/auth/kinds";
 import { setActiveVenueId } from "@/lib/venues/storage";
 
@@ -46,10 +48,13 @@ export function WelcomeScreen({
   name,
   held = false,
   waiting: initialWaiting = null,
+  askTerms = false,
 }: {
   name: string;
   held?: boolean;
   waiting?: WaitingRequest | null;
+  /** No acceptance on record (a Google sign-up) and the legal texts are published. */
+  askTerms?: boolean;
 }) {
   const router = useRouter();
   const [waiting, setWaiting] = useState<WaitingRequest | null>(initialWaiting);
@@ -59,16 +64,20 @@ export function WelcomeScreen({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setFormError(null);
-    if (!studioName.trim()) return setErrors({ studioName: "יש להזין שם עסק" });
-    setErrors({});
+    const next: Record<string, string> = {};
+    if (!studioName.trim()) next.studioName = "יש להזין שם עסק";
+    if (askTerms && !acceptTerms) next.terms = TERMS_REQUIRED;
+    setErrors(next);
+    if (Object.keys(next).length) return;
     setBusy(true);
     try {
-      const result = await completeOnboarding({ studioName, phone, orgKind: CHOICE_OF[business].orgKind });
+      const result = await completeOnboarding({ studioName, phone, orgKind: CHOICE_OF[business].orgKind, acceptTerms });
       if (result.error) {
         if (result.field) setErrors({ [result.field]: result.error });
         else setFormError(result.error);
@@ -121,6 +130,16 @@ export function WelcomeScreen({
           onChange={setPhone}
           error={errors.phone}
         />
+        {askTerms && (
+          <TermsLine
+            checked={acceptTerms}
+            onChange={(v) => {
+              setAcceptTerms(v);
+              if (v) setErrors(({ terms: _, ...rest }) => rest);
+            }}
+            error={errors.terms}
+          />
+        )}
         <Button
           type="submit"
           size="lg"
