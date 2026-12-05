@@ -22,6 +22,8 @@ export interface SheetContext {
   studio: string;
   /** Printed date, "05.12.2026". */
   date: string;
+  /** A picture of the finished item (a JPEG data URL) for the views sheet — colour and pattern. */
+  picture?: string;
 }
 
 type PageSpec =
@@ -50,7 +52,7 @@ export function BuildSheetPages({ sheet, ctx }: { sheet: BuildSheet; ctx: SheetC
     <>
       {pages.map((p, i) => (
         <Page key={i} sheet={sheet} ctx={ctx} no={i + 1} of={pages.length} title={titleOf(p)}>
-          {p.kind === "views" ? <ViewsSheet sheet={sheet} /> : p.kind === "schedule" ? <ScheduleSheet sheet={sheet} rows={p.rows} first={p.first} /> : <CardsSheet parts={p.parts} />}
+          {p.kind === "views" ? <ViewsSheet sheet={sheet} picture={ctx.picture} /> : p.kind === "schedule" ? <ScheduleSheet sheet={sheet} rows={p.rows} first={p.first} /> : <CardsSheet parts={p.parts} />}
         </Page>
       ))}
     </>
@@ -128,7 +130,7 @@ function viewsScale(sheet: BuildSheet): number {
 
 const sheetScaleLabel = (sheet: BuildSheet) => `1:${viewsScale(sheet)}`;
 
-function ViewsSheet({ sheet }: { sheet: BuildSheet }): ReactElement {
+function ViewsSheet({ sheet, picture }: { sheet: BuildSheet; picture?: string }): ReactElement {
   const scale = viewsScale(sheet);
   const notesW = 110;
   return (
@@ -153,6 +155,13 @@ function ViewsSheet({ sheet }: { sheet: BuildSheet }): ReactElement {
           <p style={{ margin: "0 0 4mm" }}>
             גוון: <b>{sheet.shade}</b>
           </p>
+        )}
+        {picture && (
+          <figure style={{ margin: "0 0 4mm" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a data URL the PDF photographs */}
+            <img src={picture} alt="הדמיית הפריט" style={{ display: "block", width: "100%", height: "58mm", objectFit: "cover", border: `0.25mm solid ${INK}` }} />
+            <figcaption style={{ fontSize: "2.6mm", color: "#555", marginTop: "0.8mm" }}>הדמיה להמחשת צבע ודוגמה בלבד — המידות והחומרים לפי השרטוט והטבלה.</figcaption>
+          </figure>
         )}
         <h3 style={{ fontSize: "4mm", fontWeight: 700, margin: 0 }}>חלקים</h3>
         <ol style={{ listStyle: "none", margin: "1.5mm 0 4mm", padding: 0 }}>

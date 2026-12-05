@@ -18,6 +18,7 @@ import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components
 import { Button } from "@/components/button";
 import { TextField } from "@/components/text-field";
 import { buildQuotePdf, downloadFile, quoteFileName, shareFile } from "../../outputs/quote-pdf";
+import { DesignShotPane } from "./design-shot";
 import { BuildSheetPages, SHEET_H_MM, SHEET_W_MM, sheetCount } from "./sheets";
 
 const MM_PX = 96 / 25.4;
@@ -51,11 +52,13 @@ export function BuildSheetDialog({
   const [spec, setSpec] = useState<BuildSpec>({});
   const [shadeId, setShadeId] = useState<string | undefined>();
   const [forId, setForId] = useState<string | null>(null);
+  const [picture, setPicture] = useState<string | null>(null);
   // State derived from a prop, adjusted in the render that sees the change (never in an effect).
   if (product && forId !== product.id + ":" + String(open) && open) {
     setForId(product.id + ":" + String(open));
     setSpec(buildSpecOf(product.appearance));
     setShadeId(undefined);
+    setPicture(null);
   }
 
   const [studio, setStudio] = useState("");
@@ -157,12 +160,13 @@ export function BuildSheetDialog({
             <div ref={hostRef} className="min-h-0 overflow-y-auto bg-inset p-3" aria-label="תצוגה מקדימה של השרטוטים">
               <div dir="ltr" style={{ width: pageW * k, height: (pageH * pageCount + 24 * Math.max(0, pageCount - 1)) * k }}>
                 <div ref={pagesRef} style={{ width: pageW, transform: `scale(${k})`, transformOrigin: "top left", display: "flex", flexDirection: "column", gap: 24 }}>
-                  <BuildSheetPages sheet={sheet} ctx={{ studio, date }} />
+                  <BuildSheetPages sheet={sheet} ctx={{ studio, date, picture: picture ?? undefined }} />
                 </div>
               </div>
               <style>{`[data-build-page]{box-shadow:0 1px 6px rgba(40,30,80,.18)}`}</style>
             </div>
             <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-s border-border p-4">
+              <DesignShotPane product={product} shade={shadeId ?? shades[0]?.id} onShot={setPicture} />
               {shades.length >= 2 && (
                 <div role="group" aria-label="גוון" className="flex flex-wrap gap-1.5">
                   {shades.map((v) => {
@@ -229,19 +233,19 @@ export function BuildSheetDialog({
             </aside>
           </div>
         )}
-        <ModalFooter>
-          <Button icon={<Download className="h-4 w-4" />} disabled={!sheet || busy !== null} onClick={() => run("pdf")}>
-            {busy === "pdf" ? "מפיק…" : "הורדת PDF"}
-          </Button>
-          <Button variant="outline" icon={<Share2 className="h-4 w-4" />} disabled={!sheet || busy !== null} onClick={() => run("share")}>
-            {busy === "share" ? "מפיק…" : "שיתוף"}
-          </Button>
+        <ModalFooter actions="end">
+          <ModalStatus at="start" tone={note?.alert ? "alert" : "default"}>{note?.text ?? "מידות במ״מ, כמויות ליחידה אחת. בלי מחירים."}</ModalStatus>
           {onSave && product?.appearance && (
             <Button variant="outline" icon={<Save className="h-4 w-4" />} disabled={!dirty || busy !== null} onClick={save}>
               שמירה בפריט
             </Button>
           )}
-          <ModalStatus tone={note?.alert ? "alert" : "default"}>{note?.text ?? "מידות במ״מ, כמויות ליחידה אחת. בלי מחירים."}</ModalStatus>
+          <Button variant="outline" icon={<Share2 className="h-4 w-4" />} disabled={!sheet || busy !== null} onClick={() => run("share")}>
+            {busy === "share" ? "מפיק…" : "שיתוף"}
+          </Button>
+          <Button icon={<Download className="h-4 w-4" />} disabled={!sheet || busy !== null} onClick={() => run("pdf")}>
+            {busy === "pdf" ? "מפיק…" : "הורדת PDF"}
+          </Button>
         </ModalFooter>
       </div>
     </dialog>
