@@ -1,7 +1,7 @@
 // LED in the room (spec 2026-11-07 §7): a STRIP is a thin glowing ribbon along its line, a SCREEN a
 // dark box whose front face glows. Both glow through their material (`glow`, ./types.ts MaterialKind)
 // and through nothing else: no emitter, no point light. The viewer's light pool is fixed at the
-// device's size and must never change with the content (CLAUDE.md, 2026-10-27: a light count that
+// device's size and must never change with the content (.claude/rules/scene-3d.md, 2026-10-27: a light count that
 // changes recompiles every shader) — a strip's light is its own face, which the mood brightens.
 //
 // Pure, as every builder here: the caller (./build.ts) resolves the rail to a path in the room and

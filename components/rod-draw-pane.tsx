@@ -9,7 +9,7 @@
 // The sketch and /halls both mount it as a layer of their PlanCanvas (the layer's `ctx`), and both
 // hand the finished points to their own write — a drape placement's rail, the venue curtain's. The
 // line under the pointer is written to the DOM by ref, never by a setState per pointermove (the
-// canvas performance rules, CLAUDE.md "The camera is a transform").
+// canvas performance rules, .claude/rules/plan-canvas.md "The camera is a transform").
 //
 // The same pane draws the other cloth in the air (spec 2026-11-07 §6.3/§6.4, lib/studio/ceiling-
 // cloth.ts), one option at a time rather than a second pane: a ceiling drape's RUN is two clicks

@@ -13,7 +13,7 @@
 //
 // The ring is for the HOLD and the flush snap between tables only. What a gap between two tables
 // IS — the spacing tool, the printed measurements, the clearance halos — stays table edge to table
-// edge, without the chairs (CLAUDE.md, "Gaps between tables … WITHOUT the chairs").
+// edge, without the chairs (.claude/rules/studio-sketch.md, "Gaps between tables … WITHOUT the chairs").
 //
 // Pure; self-checked: `npm run check:seat-ring`.
 import type { Point } from "./hall";

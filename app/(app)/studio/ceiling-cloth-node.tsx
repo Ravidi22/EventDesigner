@@ -12,7 +12,7 @@
 // of it (depth)"): its profile folded onto the plan beside its line — the curve it makes from the side
 // — with a diamond at its lowest point; pulled away from the line the swag hangs deeper. Every drag goes through startPointerGesture; nothing here sets
 // state per pointermove — each frame is the host's one `setPlacementRail`, the thing being dragged
-// re-rendering and nothing else (CLAUDE.md "Every drag is startPointerGesture").
+// re-rendering and nothing else (.claude/rules/plan-canvas.md "Every drag is startPointerGesture").
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { DesignDocumentContent, Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
