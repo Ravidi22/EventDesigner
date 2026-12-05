@@ -21,6 +21,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { ProductCard, shownPrice } from "./product-card";
 import { useProductViewer } from "./use-product-viewer";
+import { LazyBuildSheetDialog } from "./build-sheet/build-sheet-lazy";
 import { VirtualGrid } from "@/components/virtual-grid";
 import { Filters, EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterState, type SourcingFilter } from "./filters";
 import { BulkSourcingBar } from "./bulk-sourcing-bar";
@@ -71,6 +72,9 @@ export function CatalogScreen({
   // The drawer's preview pill opens the SAME dialog — one viewer on the screen — with no verb: the
   // drawer it is opened from is the edit.
   const onDraft3D = useCallback((p: Product) => open3d(p), [open3d]);
+  // The manufacturing drawing: ONE dialog, mounted on its first opening and then only hidden.
+  const [building, setBuilding] = useState<{ product: Product; open: boolean } | null>(null);
+  const onBuildSheet = useCallback((p: Product) => setBuilding({ product: p, open: true }), []);
   const fileRef = useRef<HTMLInputElement>(null);
   // The visible search box lives in the top header now (AppShell) — its value flows down
   // through context rather than a second, redundant input inside this page.
@@ -287,7 +291,7 @@ export function CatalogScreen({
               estimateRowPx={viewMode === "list" ? 74 : 355}
               resetKey={JSON.stringify({ ...filters, search, sort, viewMode })}
               renderItem={(p) => (
-                <ProductCard product={p} layout={viewMode} onEdit={setEditing} onDuplicate={duplicateProduct} onDelete={setDeleting} onView3D={onView3D} />
+                <ProductCard product={p} layout={viewMode} onEdit={setEditing} onDuplicate={duplicateProduct} onDelete={setDeleting} onView3D={onView3D} onBuildSheet={onBuildSheet} />
               )}
             />
           )}
@@ -312,6 +316,18 @@ export function CatalogScreen({
       />
 
       {viewer}
+
+      {building && (
+        <LazyBuildSheetDialog
+          product={building.product}
+          open={building.open}
+          onClose={() => setBuilding((b) => (b ? { ...b, open: false } : b))}
+          onSave={async (p) => {
+            if (await save(p)) setBuilding((b) => (b ? { product: p, open: b.open } : b));
+            else throw new Error("save refused");
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={!!deleting}
