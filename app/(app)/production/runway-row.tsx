@@ -97,7 +97,9 @@ export function RunwayRowCard({
     <li className={`relative ${menuOpen ? "z-30" : ""} ${busy ? "opacity-60" : ""}`}>
       {/* No hover lift: only the name is a target, and a card that rises under the cursor promises
           a click the card itself does not answer. */}
-      <article className={`${RUNWAY_ROW_FRAME} ${selected ? "ring-2 ring-accent" : ""}`} aria-current={selected || undefined}>
+      {/* No ring on the open row (Ravid, 2026-12-05: "I really hate the outline"): the side panel
+          already names the event; the row says it only to a screen reader. */}
+      <article className={RUNWAY_ROW_FRAME} aria-current={selected || undefined}>
         {/* The chips wrap to a line of their own under the name on a narrow screen (`order-last
             basis-full`) and sit in the row on a wide one; the "…" stays on the first line either
             way, so the row's end never moves. */}
