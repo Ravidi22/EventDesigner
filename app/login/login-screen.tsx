@@ -16,7 +16,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** What a Google sign-in came back with, in Hebrew. A cancel is not an error and says nothing. */
 const GOOGLE_OUTCOME: Record<string, string> = {
   // One line each: this screen fits one viewport, and the way onward is already on it.
-  "no-account": "לא נמצא חשבון עם כתובת ה-Google הזו.",
+  "no-account": "לא נמצא חשבון עם כתובת ה-Google הזו. לחשבון חדש: הרשמה עם Google בעמוד ההרשמה.",
   invited: "הכתובת הזו הוזמנה לסטודיו. הצטרפו דרך קישור ההזמנה שקיבלתם.",
   unverified: "Google לא אימת את כתובת האימייל של החשבון הזה.",
   expired: "הכניסה עם Google לא הושלמה בזמן. נסו שוב.",

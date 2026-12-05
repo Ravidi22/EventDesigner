@@ -6,6 +6,8 @@ import { businessClosedEmail } from "./business-closed";
 import { verifyEmailEmail } from "./verify-email";
 import { changeEmailEmail } from "./change-email";
 import { emailChangedEmail } from "./email-changed";
+import { accessRequestedEmail } from "./access-requested";
+import { accessApprovedEmail } from "./access-approved";
 import type { RenderedEmail } from "./layout";
 
 const assert = (c: boolean, m: string) => {
@@ -22,6 +24,9 @@ const rendered: [string, RenderedEmail][] = [
   ["verify", verifyEmailEmail({ url: URL_, expiresInHours: 24 })],
   ["change email", changeEmailEmail({ url: URL_, expiresInHours: 24 })],
   ["email changed", emailChangedEmail({ newEmail: "ronit.levi@gmail.com", url: URL_ })],
+  ["access requested", accessRequestedEmail({ personName: "רונית לוי", personEmail: "ronit.levi@gmail.com", studioName: "רונית עיצובים", orgKind: "studio", phone: "050-1234567", url: URL_ })],
+  ["access requested, no name or phone", accessRequestedEmail({ personName: "", personEmail: "ronit.levi@gmail.com", studioName: "אולם הגן", orgKind: "venue", phone: "", url: URL_ })],
+  ["access approved", accessApprovedEmail({ studioName: "רונית עיצובים", url: URL_ })],
 ];
 
 for (const [name, m] of rendered) {

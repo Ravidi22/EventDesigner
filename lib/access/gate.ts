@@ -7,6 +7,10 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accessRequests, eventLinks, platformSettings, users, venueGrants } from "@/lib/db/schema";
 import { notify } from "@/lib/notifications/write";
+import { sendEmail } from "@/lib/email/send";
+import { sendLater } from "@/lib/email/send-later";
+import { accessRequestedEmail } from "@/lib/email/templates";
+import { appOrigin } from "@/lib/app-url";
 import type { OrgKind } from "@/lib/auth/kinds";
 import type { Session } from "@/lib/auth/session";
 import { gateHolds, isOperatorEmail, operatorEmails, waitlistArmed } from "./rules";
@@ -99,11 +103,22 @@ export async function recordRequest(userId: string, answers: { studioName: strin
   return false;
 }
 
-/** Ring every operator's bell (DECIDE-1): the operators who have an account with a business in this
- *  database. Never throws — the request is already recorded. */
-export async function notifyOperators(actorName: string, studioName: string): Promise<void> {
+/** Tell every operator (DECIDE-1): their bell, for the operators who have an account with a business
+ *  in this database, and an email to every address on the list — the bell is seen only inside the
+ *  app. Never throws — the request is already recorded. */
+export async function notifyOperators(request: {
+  personName: string;
+  personEmail: string;
+  studioName: string;
+  phone: string;
+  orgKind: OrgKind;
+}): Promise<void> {
   const emails = [...operatorEmails(process.env.OPERATOR_EMAILS)];
   if (emails.length === 0) return;
+  // Dropped by sendEmail while mail is off.
+  const url = `${appOrigin() ?? "http://localhost:3000"}/admin/access`;
+  const message = accessRequestedEmail({ ...request, url });
+  for (const to of emails) sendLater(() => sendEmail({ to, ...message }));
   try {
     const rows = await db()
       .select({ id: users.id, organizationId: users.organizationId })
@@ -114,7 +129,7 @@ export async function notifyOperators(actorName: string, studioName: string): Pr
         kind: "access.requested",
         organizationId: r.organizationId!,
         eventId: null,
-        payload: { actorName, eventLabel: studioName },
+        payload: { actorName: request.personName || request.personEmail, eventLabel: request.studioName },
       });
     }
   } catch (err) {
