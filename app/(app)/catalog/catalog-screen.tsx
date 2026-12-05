@@ -313,6 +313,7 @@ export function CatalogScreen({
         onComposite={() => setEditing(blankComposite())}
         onClose={() => setEditing(null)}
         onView3D={onDraft3D}
+        onBuildSheet={onBuildSheet}
       />
 
       {viewer}
