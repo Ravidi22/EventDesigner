@@ -548,6 +548,11 @@ export interface MapAppearance {
    *  runner down its walk. Read for an `aisles` row only; which piece lines it is
    *  `categoryFields.piece`. Absent = the defaults. */
   aisle?: AisleSpec;
+  /** THE BUILD SPEC (lib/build-sheet/, 2026-12-05) — what a workshop needs that the look does not say:
+   *  stock, thickness, finish code, joint and note per part (keyed by the part's id, "base" for the
+   *  first shape), and the sheet's own code, revision, tolerance and general notes. Never drawn, never
+   *  priced; read only by the manufacturing drawing. Typed loosely here; read through cleanBuildSpec. */
+  build?: Record<string, unknown>;
   parts?: ShapePart[]; // shapes drawn beside the base one, as one item (see ShapePart)
   /** The sides nobody sits on — a head table facing the room, a table against a wall. Indices into
    *  seatSides() (lib/studio/seating.ts) of the item's resolved footprint. The chairs are not lost:
