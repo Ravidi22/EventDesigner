@@ -1,7 +1,8 @@
-// npm run check:build-sheet — the manufacturing drawing's data (./derive.ts, ./angles.ts, ./spec.ts, ./stock.ts).
+// npm run check:build-sheet: the manufacturing drawing's data (./solids.ts, ./project.ts, ./derive.ts, ./angles.ts, ./spec.ts, ./stock.ts).
 import type { Product } from "@/lib/catalog/types";
 import { cornerAngles, sidesOf, asRectangle } from "./angles";
-import { buildSheetOf, partSizeWords } from "./derive";
+import { buildSheetOf, cardWords, explodedOffsets } from "./derive";
+import { viewOf } from "./project";
 import { cleanBuildSpec, withBuildSpec, withPartBuild } from "./spec";
 import { MATERIALS } from "@/lib/catalog/material";
 import { STOCK_DEFAULTS } from "./stock";
@@ -29,7 +30,7 @@ const bow = sidesOf(sq, [{ c1: { x: 30, y: -30 }, c2: { x: 70, y: -30 } }, null,
 assert(!!bow[0].arcMm && !!bow[0].riseMm && bow[0].arcMm > 100 && (bow[0].riseMm ?? 0) > 20, "a bowed side has an arc longer than its chord and a rise");
 assert(cornerAngles(sq, [{ c1: { x: 30, y: -30 }, c2: { x: 70, y: -30 } }, null, null, null]).length === 2, "the corners a curve leaves have no one angle");
 
-// ── a table: a 120×60 top (18 plywood sheet), four legs by a repeat, a triangular shelf ───────────
+// ── a table drawn in the editor: a top, four legs by a repeat, a triangular shelf ──────────────────
 const table: Product = {
   id: "11111111-aaaa-bbbb-cccc-000000000001",
   name: "שולחן בדיקה",
@@ -50,36 +51,61 @@ const table: Product = {
   },
 };
 const sheet = buildSheetOf(table);
-assert(sheet.parts.length === 3, `three parts (${sheet.parts.length})`);
-assert(sheet.overall.widthMm === 1200 && sheet.overall.heightMm === 750, `overall ${sheet.overall.widthMm} × ${sheet.overall.depthMm} × ${sheet.overall.heightMm}`);
+assert(sheet.parts.length === 3, `three parts (${sheet.parts.map((p) => p.letter + ":" + p.kind).join(", ")})`);
+assert(sheet.overall.widthMm === 1200 && sheet.overall.depthMm === 600 && sheet.overall.heightMm === 750, `overall ${sheet.overall.widthMm} × ${sheet.overall.depthMm} × ${sheet.overall.heightMm}`);
 const [top, leg, shelf] = sheet.parts;
-assert(top.piece.kind === "rect" && top.piece.aMm === 1200 && top.piece.bMm === 600, "the top is a 1200 × 600 rectangle");
-assert(top.material === "wood" && top.stockIsDefault && top.stock.includes("18"), "the top is wood, on the default 18 mm stock, marked a default");
-assert(leg.material === "metal" && leg.trade === "metalwork", "the legs are metal, for the metalworker");
-assert(leg.qty === 4, `the repeat's four legs are one part, qty 4 (${leg.qty})`);
-assert(shelf.piece.kind === "polygon" && shelf.piece.corners.length === 3, "the shelf is a triangle with three corners");
-assert(shelf.zMm === 200 && shelf.heightMm === 18, "the shelf stands at 200 and is 18 thick");
-assert(shelf.piece.corners.map((c) => c.deg).sort((a, b) => a - b).join() === "45,45,90", "its angles are 45, 45, 90");
-assert(sheet.assumptions.length >= 2 && sheet.assumptions.some((s) => s.includes("ברירת מחדל")), "the defaults are listed as assumptions");
-assert(partSizeWords(top).includes("1200 × 600") && partSizeWords(top).includes("750"), `size words: ${partSizeWords(top)}`);
-assert(sheet.elevations.front.filter((b) => b.no === leg.no).length === 4, "a repeat's four legs are four boxes in the front view");
-assert(sheet.elevations.front.filter((b) => b.no === leg.no).some((b) => b.a0 < -500) && sheet.elevations.front.filter((b) => b.no === leg.no).some((b) => b.a1 > 500), "…standing at the corners, not at the middle");
-assert(sheet.stock.some((s) => s.trade === "metalwork" && s.qty === 4), "the stock list counts the four legs");
-assert(sheet.elevations.front.length === 6, `the front view has a box per part and per copy (${sheet.elevations.front.length})`);
-assert(sheet.assumptions.some((s) => s.includes("מצויר לפי סוג")) === false, "an item with its own parts carries no recipe note");
-assert(sheet.shade === "אלון" && top.colour === "#a87b52", "the colour is the shade's swatch");
+assert(top.letter === "A" && leg.letter === "B" && shelf.letter === "C", "parts are lettered A, B, C in build order");
+assert(top.material === "wood" && leg.material === "metal", "the base is wood, the legs metal");
+assert(leg.qty === 4 && leg.card.kind === "bar" && leg.card.l === 700 && leg.card.w === 50, `the four legs are ONE part: a 50×50 bar 700 long (${JSON.stringify(leg.card)})`);
+assert(leg.stockIsDefault && leg.stock.includes("50×50"), `the legs' stock is derived and marked (${leg.stock})`);
+assert(shelf.card.kind === "cut" && shelf.card.piece.corners.map((c) => c.deg).sort((a, b) => a - b).join() === "45,45,90" && shelf.card.t === 18, "the shelf is an 18 cut triangle, 45/45/90");
+assert(shelf.zMm === 200, "the shelf stands at 200");
+assert(sheet.levels.includes(218), `the shelf's top is a level (${sheet.levels.join(", ")})`);
+const legFront = sheet.spacings.find((p) => p.view === "front" && p.letter === "B");
+assert(!!legFront && Math.round(legFront.b - legFront.a) === 1150, "the legs stand 1150 apart, centre to centre, across the front");
+assert(sheet.cut.some((l) => l.group === "linear" && l.qty === 4 && l.amount === 2.8), "the cut list has 2.8 m of the legs' profile");
+for (const v of ["front", "side", "top", "iso"] as const) assert(viewOf(v, sheet.solids).length === sheet.solids.length, `the ${v} view draws every solid`);
+assert(sheet.shade === "אלון", "the shade is named");
 
 // typed answers win and stop being assumptions
-const typed = withBuildSpec(table.appearance!, withPartBuild({}, "base", { stock: "אורן 25 מ״מ", finishCode: "לכה שקופה", joint: "דיבלים" }));
+const typed = withBuildSpec(table.appearance!, withPartBuild({ hardware: [{ name: "בורג", size: "4×30", qty: 8 }] }, "shape:2", { stock: "פרופיל ברזל 40×40×2", finishCode: "RAL 9005 מט", joint: "ריתוך" }));
 const sheet2 = buildSheetOf({ ...table, appearance: typed });
-assert(sheet2.parts[0].stock === "אורן 25 מ״מ" && !sheet2.parts[0].stockIsDefault && sheet2.parts[0].joint === "דיבלים", "a typed stock and joint are used and are no longer defaults");
-assert(sheet2.parts[0].finish.includes("לכה שקופה") && sheet2.parts[0].finishCode === "לכה שקופה", "the finish code is printed");
-assert(cleanBuildSpec({ parts: { x: { stock: "   ", thicknessMm: -4 } }, code: 5 }) === undefined, "junk is cleaned to nothing");
+assert(sheet2.parts[1].stock === "פרופיל ברזל 40×40×2" && !sheet2.parts[1].stockIsDefault && sheet2.parts[1].joint === "ריתוך", "a typed stock and joint are used and are no longer defaults");
+assert(sheet2.parts[1].finish.includes("RAL 9005"), "the finish code is printed");
+assert(sheet2.hardware.length === 1 && sheet2.hardware[0].qty === 8, "the hardware list reaches the sheet");
+assert(cleanBuildSpec({ parts: { x: { stock: "   ", thicknessMm: -4 } }, hardware: [{ name: "", qty: 3 }, { name: "x", qty: -1 }], code: 5 }) === undefined, "junk is cleaned to nothing");
 assert(withBuildSpec(typed, undefined).build === undefined, "an empty spec removes the key");
 
-// no price or cost word reaches the data
-const json = JSON.stringify({ ...sheet, ...sheet2 });
+// ── a chair built by its RECIPE: no shapes of its own, yet every part with its real size ──────────
+const chair: Product = {
+  id: "11111111-aaaa-bbbb-cccc-000000000009",
+  name: "כיסא בנטווד",
+  category: "chairs",
+  layer: "floor",
+  dimensions: { widthMm: 450, depthMm: 520, heightMm: 880 },
+  categoryFields: {},
+  styleTags: [],
+  variants: [{ id: "v1", name: "אגוז", swatch: "#8a5a2b" }],
+  appearance: { shape: "rect", content: "none", symbolStyle: "bentwood" },
+};
+const cs = buildSheetOf(chair);
+const byKey = new Map(cs.parts.map((p) => [p.key, p]));
+const seat = byKey.get("seat:1");
+const legs = byKey.get("legs:1");
+assert(!!seat && seat.card.kind === "disc" && seat.zMm === 400, `the seat is a disc at 400 (${seat && cardWords(seat.card)})`);
+assert(!!legs && legs.qty === 4 && legs.card.kind === "rod" && legs.card.length === 400, "four legs, one part, 400 long");
+assert(cs.parts.filter((p) => p.card.kind === "ring").length === 2, "the foot ring and the back hoop are bent rings");
+assert(cs.parts.some((p) => p.card.kind === "ring" && p.leanDeg === 90), "the back hoop stands upright");
+assert(cs.levels.includes(440), `the seat's top is a level (${cs.levels.join(", ")})`);
+assert(cs.overall.heightMm === 880, "the chair is 880 high");
+assert(!!cs.topPart && cs.topPart.round, "the seat is dimensioned as a round on the plan");
+assert(explodedOffsets(cs).some((o) => !!o && o.z > 0), "the exploded view lifts the seat");
+assert(cs.assumptions.some((a) => a.includes("לא הוגדר חומר")), "a part with no material asks for one");
+
+// no price or cost word reaches the data, and nothing printed carries the long dash
+const json = JSON.stringify({ ...sheet, ...sheet2, cs: cs.parts, cut: cs.cut, as: cs.assumptions });
 assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json), "no price, cost or supplier in the sheet");
+assert(!json.includes("\u2014"), "no long dash in anything the sheet prints");
 
 // every material has a stock
 assert(MATERIALS.every((m) => !!STOCK_DEFAULTS[m]?.stock), "every material has a default stock");
@@ -89,10 +115,11 @@ const vase: Product = {
   ...table,
   id: "22222222-aaaa-bbbb-cccc-000000000002",
   name: "אגרטל",
+  category: "other",
   dimensions: { diameterMm: 200, heightMm: 400 },
   appearance: { shape: "circle", content: "none", material: "ceramic", revolve: [{ r: 0.5, z: 0 }, { r: 1, z: 0.5 }, { r: 0.4, z: 1 }] },
 };
-const v = buildSheetOf(vase).parts[0];
-assert(v.kind === "turned" && v.piece.kind === "circle" && v.piece.aMm === 200 && v.profile?.length === 3 && v.profile[1].rMm === 100 && v.profile[1].zMm === 200, "a turned part: ⌀200, profile in mm");
+const vp = buildSheetOf(vase).parts.find((p) => p.card.kind === "turned");
+assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.height === 400, `a turned part: ⌀200 × 400 (${vp && cardWords(vp.card)})`);
 
 console.log("build-sheet: all ok");

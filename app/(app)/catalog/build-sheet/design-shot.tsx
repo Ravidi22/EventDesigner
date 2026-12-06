@@ -122,7 +122,7 @@ export function DesignShotPane({ product, shade, onShot }: { product: Product; s
           <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-caption text-muted">{pending ? "בונה את הדגם…" : "אין מה להציג בתלת־ממד"}</div>
         )}
       </div>
-      <p className="text-xs text-muted">{failed ? "לא ניתן לצלם את הדגם בדפדפן הזה — הגיליון ייצא בלי הדמיה." : "ההדמיה בגיליון — הזווית שרואים כאן. גררו כדי לסובב."}</p>
+      <p className="text-xs text-muted">{failed ? "לא ניתן לצלם את הדגם בדפדפן הזה. הגיליון ייצא בלי הדמיה." : "ההדמיה בגיליון היא הזווית שרואים כאן. גררו כדי לסובב."}</p>
     </div>
   );
 }

@@ -8,11 +8,11 @@
 // The PDF is built in the browser from the very boxes shown (the quote's pipeline, quote-pdf.ts), at true
 // A3 size. Lazy: html-to-image and pdf-lib load on the press.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Download, Ruler, Save, Share2 } from "lucide-react";
+import { Download, Plus, Ruler, Save, Share2, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { buildSheetOf } from "@/lib/build-sheet/derive";
-import { DEFAULT_TOLERANCE, buildSpecOf, withBuildSpec, withPartBuild, type BuildSpec, type PartBuild } from "@/lib/build-sheet/spec";
-import { STOCK_DEFAULTS } from "@/lib/build-sheet/stock";
+import { cardWords } from "@/lib/build-sheet/derive";
+import { DEFAULT_TOLERANCE, buildSpecOf, withBuildSpec, withPartBuild, type BuildSpec, type Hardware, type PartBuild } from "@/lib/build-sheet/spec";
 import { fetchSettings } from "@/lib/settings/actions";
 import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { Button } from "@/components/button";
@@ -101,7 +101,7 @@ export function BuildSheetDialog({
   const makeFile = async () => {
     const pages = Array.from(pagesRef.current?.querySelectorAll<HTMLElement>("[data-build-page]") ?? []);
     if (!pages.length || !product) throw new Error("no pages");
-    return buildQuotePdf(pages, quoteFileName(product.name, undefined, "מפרט ייצור"), { title: `מפרט ייצור — ${product.name}`, author: studio || undefined, trueSize: true });
+    return buildQuotePdf(pages, quoteFileName(product.name, undefined, "מפרט ייצור"), { title: `מפרט ייצור: ${product.name}`, author: studio || undefined, trueSize: true });
   };
   const run = async (kind: "pdf" | "share") => {
     setBusy(kind);
@@ -112,8 +112,8 @@ export function BuildSheetDialog({
         downloadFile(file);
         setNote({ text: "הקובץ ירד." });
       } else {
-        const out = await shareFile(file, `מפרט ייצור — ${product?.name ?? ""}`);
-        setNote(out === "blocked" ? { text: "הדפדפן ביקש לחצן נוסף — לחצו שוב על שיתוף.", alert: true } : out === "cancelled" ? null : { text: out === "shared" ? "נשלח." : "הקובץ ירד." });
+        const out = await shareFile(file, `מפרט ייצור: ${product?.name ?? ""}`);
+        setNote(out === "blocked" ? { text: "הדפדפן ביקש לחיצה נוספת. לחצו שוב על שיתוף.", alert: true } : out === "cancelled" ? null : { text: out === "shared" ? "נשלח." : "הקובץ ירד." });
       }
     } catch {
       setNote({ text: "לא הצלחנו להפיק את הקובץ. נסו שוב.", alert: true });
@@ -137,6 +137,7 @@ export function BuildSheetDialog({
 
   const dirty = product ? JSON.stringify(buildSpecOf(product.appearance)) !== JSON.stringify(buildSpecOf(withBuildSpec(product.appearance ?? { shape: "rect", content: "none" }, spec))) : false;
   const part = (id: string, patch: Partial<PartBuild>) => setSpec((s) => withPartBuild(s, id, patch));
+  const hardware = (i: number, patch: Partial<Hardware>) => setSpec((s) => ({ ...s, hardware: (s.hardware ?? []).map((h, j) => (j === i ? { ...h, ...patch } : h)) }));
 
   return (
     <dialog
@@ -152,7 +153,7 @@ export function BuildSheetDialog({
           tile={<Ruler className="h-[18px] w-[18px]" strokeWidth={1.75} />}
           title={`מפרט ייצור · ${product?.name ?? ""}`}
           titleId={titleId}
-          facts={sheet ? `${sheet.parts.length} חלקים · ${Math.round(sheet.overall.widthMm)} × ${Math.round(sheet.overall.depthMm)} × ${Math.round(sheet.overall.heightMm)} מ״מ` : undefined}
+          facts={sheet ? `${sheet.parts.filter((p) => p.kind !== "mass").length} חלקים · ${Math.round(sheet.overall.widthMm)} × ${Math.round(sheet.overall.depthMm)} × ${Math.round(sheet.overall.heightMm)} מ״מ` : undefined}
           onClose={onClose}
         />
         {open && sheet && product && (
@@ -187,7 +188,7 @@ export function BuildSheetDialog({
                 </div>
               )}
               <p className="text-xs text-muted">
-                מידות, זוויות וכמויות נקראות מהשרטוט של הפריט. מה שהסדנה צריכה ואינו בשרטוט — חומר גלם, עובי, גימור וחיבור — נכתב כאן. חלק ללא הגדרה נבנה מברירת המחדל של החומר, והדף מציין זאת.
+                החלקים, המידות והזוויות נקראים מהדגם בתלת־ממד, כפי שהלקוח רואה אותו. מה שהסדנה צריכה ואינו בדגם נכתב כאן: חומר גלם, גימור, חיבור ופרזול. חלק בלי הגדרה מקבל חומר גלם לפי החומר והמידה, והדף מסמן אותו ״לאישור״.
               </p>
               <section className="grid gap-2">
                 <h3 className="text-sm font-bold text-ink">הדף</h3>
@@ -201,34 +202,46 @@ export function BuildSheetDialog({
               <section className="grid gap-3">
                 <h3 className="text-sm font-bold text-ink">חלקים</h3>
                 {sheet.parts.map((p) => {
-                  const typed = spec.parts?.[p.id] ?? {};
-                  const def = p.material ? STOCK_DEFAULTS[p.material] : undefined;
+                  const typed = spec.parts?.[p.key] ?? {};
                   return (
-                    <div key={p.id} className="grid gap-2 rounded-md border border-border bg-canvas p-3">
+                    <div key={p.key} className="grid gap-2 rounded-md border border-border bg-canvas p-3">
                       <div className="flex items-center gap-2 text-sm">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full border border-ink/40 text-xs font-bold">{p.no}</span>
-                        <b className="text-ink">{p.shape}</b>
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-ink/40 text-xs font-bold" dir="ltr">{p.letter}</span>
+                        <b className="text-ink">{p.name}</b>
                         <span className="text-xs text-muted">
                           {p.materialWord}
                           {p.qty > 1 ? ` · ×${p.qty}` : ""}
                         </span>
                       </div>
-                      {p.kind !== "outline" ? (
+                      {p.kind !== "mass" ? (
                         <>
-                          <TextField label="חומר גלם" value={typed.stock ?? ""} onChange={(v) => part(p.id, { stock: v })} placeholder={def?.stock ?? "לדוגמה: לוח אורן 18 מ״מ"} />
-                          {(p.kind === "sheet" || p.kind === "panel") && (
-                            <TextField label="עובי (מ״מ)" value={typed.thicknessMm ? String(typed.thicknessMm) : ""} onChange={(v) => part(p.id, { thicknessMm: v === "" ? undefined : Number(v) })} placeholder={String(p.thicknessMm ?? def?.thicknessMm ?? "")} dir="ltr" />
-                          )}
-                          <TextField label="גימור (קוד)" value={typed.finishCode ?? ""} onChange={(v) => part(p.id, { finishCode: v })} placeholder="RAL 9005 מט" />
-                          <TextField label="חיבור" value={typed.joint ?? ""} onChange={(v) => part(p.id, { joint: v })} placeholder="ברגים נסתרים / ריתוך רציף" />
-                          <TextField label="הערה" value={typed.note ?? ""} onChange={(v) => part(p.id, { note: v })} />
+                          <p className="text-xs text-muted">{cardWords(p.card)} מ״מ</p>
+                          <TextField label="חומר גלם" value={typed.stock ?? ""} onChange={(v) => part(p.key, { stock: v })} placeholder={p.stock || "לדוגמה: לוח אורן 18 מ״מ"} />
+                          <TextField label="גימור (קוד)" value={typed.finishCode ?? ""} onChange={(v) => part(p.key, { finishCode: v })} placeholder="RAL 9005 מט" />
+                          <TextField label="חיבור" value={typed.joint ?? ""} onChange={(v) => part(p.key, { joint: v })} placeholder="ברגים נסתרים / ריתוך רציף" />
+                          <TextField label="הערה" value={typed.note ?? ""} onChange={(v) => part(p.key, { note: v })} />
                         </>
                       ) : (
-                        <p className="text-xs text-muted">קו מתאר בלבד — לא נבנה.</p>
+                        <p className="text-xs text-muted">נספר ברשימת החיתוך, בלי כרטיס.</p>
                       )}
                     </div>
                   );
                 })}
+              </section>
+              <section className="grid gap-2">
+                <h3 className="text-sm font-bold text-ink">פרזול</h3>
+                <p className="text-xs text-muted">ברגים, ברגי חיבור, צירים, רגליות: מה שהסדנה צריכה לקנות ואינו בדגם.</p>
+                {(spec.hardware ?? []).map((h, i) => (
+                  <div key={i} className="grid grid-cols-[minmax(0,1fr)_88px_64px_auto] items-end gap-2">
+                    <TextField label="פריט" value={h.name} onChange={(v) => hardware(i, { name: v })} placeholder="בורג עץ" />
+                    <TextField label="מידה" value={h.size ?? ""} onChange={(v) => hardware(i, { size: v || undefined })} placeholder="4×30" dir="ltr" />
+                    <TextField label="כמות" value={String(h.qty)} onChange={(v) => hardware(i, { qty: Number(v) || 0 })} dir="ltr" />
+                    <Button variant="danger" size="sm" aria-label="הסרת שורה" icon={<Trash2 className="h-4 w-4" />} onClick={() => setSpec((s) => ({ ...s, hardware: (s.hardware ?? []).filter((_, j) => j !== i) }))} />
+                  </div>
+                ))}
+                <Button variant="outline" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setSpec((s) => ({ ...s, hardware: [...(s.hardware ?? []), { name: "", qty: 1 }] }))}>
+                  שורת פרזול
+                </Button>
               </section>
             </aside>
           </div>

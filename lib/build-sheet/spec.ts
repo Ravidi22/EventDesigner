@@ -23,9 +23,19 @@ export interface PartBuild {
   note?: string;
 }
 
-/** What is typed for the sheet. `parts` is keyed by the part's id — "base" for the first shape. */
+/** A screw, a bolt, a hinge: what the build cannot draw and the workshop must buy (DECIDE 3). */
+export interface Hardware {
+  name: string;
+  /** "M8 × 40", "4 × 30" — words, as the workshop writes them. */
+  size?: string;
+  qty: number;
+}
+
+/** What is typed for the sheet. `parts` is keyed by the part's key (lib/build-sheet/derive.ts:
+ *  "<piece>:<n>", "shape:<n>"). */
 export interface BuildSpec {
   parts?: Record<string, PartBuild>;
+  hardware?: Hardware[];
   code?: string;
   revision?: string;
   tolerance?: string;
@@ -72,6 +82,18 @@ export function cleanBuildSpec(raw: unknown): BuildSpec | undefined {
     }
   }
   if (Object.keys(parts).length) out.parts = parts;
+  if (Array.isArray(r.hardware)) {
+    const hw = r.hardware.flatMap((h): Hardware[] => {
+      if (!h || typeof h !== "object") return [];
+      const o = h as Record<string, unknown>;
+      const name = text(o.name, 80);
+      const qty = typeof o.qty === "number" && Number.isFinite(o.qty) ? Math.round(o.qty) : NaN;
+      if (!name || !(qty >= 1 && qty <= 9999)) return [];
+      const size = text(o.size, 40);
+      return [{ name, qty, ...(size ? { size } : {}) }];
+    });
+    if (hw.length) out.hardware = hw.slice(0, 40);
+  }
   const code = text(r.code, 40);
   const revision = text(r.revision, 12);
   const tolerance = text(r.tolerance, 80);
