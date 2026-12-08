@@ -70,6 +70,8 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
+import { withForms } from "./part-forms";
+import { cleanForms } from "@/lib/catalog/part-forms";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -471,7 +473,12 @@ export function rootDressed(kind: SymbolKind | null, ctx: ItemContext, b: ItemBu
 export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
-  const b = itemBuild(kind, ctx, finishes);
+  // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every
+  // stack of a reshaped turned part becomes one lathe in its envelope, so each copy follows; no form
+  // is the same build. Cleaned on read too (the unsaved draft reaches here through withResolved). It
+  // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did.
+  const stored = ctx.product?.appearance?.forms;
+  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new
