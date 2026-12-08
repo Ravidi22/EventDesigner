@@ -124,8 +124,8 @@ Each step ships on its own, parity green.
 
 | Step | What | Products |
 |---|---|---|
-| 1 | Registry: kinds on every part, the new parts split out and tagged by the recipes; tree icons. No look changes. | all five |
-| 2 | The צורה group + galleries for **turned** parts; part mode (S2). | candlestick body/neck/base/cup, chandelier column/crown/bobeches, candles |
+| 1 | Registry: kinds on every part, the new parts split out and tagged by the recipes; tree icons. No look changes. **Built in Plan 1 (PR #29)** — the candlestick's and chandelier's splits; the lamp's and vase's are Plan 6 (P1). | all five |
+| 2 | The צורה group + galleries for **turned** parts; part mode (S2). **Built in Plan 1 (PR #29)** — no whole-item inset yet (P4). | candlestick body/neck/base/cup, chandelier column/crown/bobeches, candles |
 | 3 | **Rod** parts: swept geometry, the path editor (S3), ends that follow. | chandelier and candlestick arms |
 | 4 | **Cut** parts: stones (board B4 + spec 2026-11-29 §2.6 strands), openings. | crystal (both), then chair seat/back |
 | 5 | **Shell** parts. | arm shades, wind guard, drum, lampshade, skirt |
