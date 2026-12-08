@@ -17,7 +17,7 @@ export type PartKey = string;
 /** The kind of shape a part is (spec 2026-12-08-part-shapes §1): a body of revolution (`turned`), a rod
  *  or bar along a path (`rod`), a flat piece (`cut`), a thin wall (`shell`). It decides the part's
  *  "צורה" group and the part-mode tool — never the product. */
-export type PartForm = "turned" | "rod" | "cut" | "shell";
+export type FormKind = "turned" | "rod" | "cut" | "shell";
 /** The item itself — the whole item, every part's last parent. */
 export const ROOT: PartKey = "item";
 
@@ -36,7 +36,7 @@ export interface PartDef {
   /** The kind of shape the part is (spec 2026-12-08 §1) — what its צורה group and part mode edit.
    *  Absent = its shape is not edited (a bulb, flowers, a tier as a whole). DERIVED, never stored on a
    *  row. */
-  form?: PartForm;
+  form?: FormKind;
   /** The picture builds it many times (arms, cups, candles): edited once, every copy follows. */
   repeats?: true;
 }
@@ -171,7 +171,7 @@ export function parentOf(kind: SymbolKind | undefined, key: PartKey, style?: str
 /** The kind of shape part `key` of a picture of `kind` is (PartDef.form) — undefined for a part whose
  *  shape is not edited, a tier, a slot, or a key the kind does not have. A chandelier's part keeps its
  *  kind whatever the style lists, as its parent does. */
-export function formOf(kind: SymbolKind | undefined, key: PartKey, style?: string): PartForm | undefined {
+export function formOf(kind: SymbolKind | undefined, key: PartKey, style?: string): FormKind | undefined {
   const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
   return defs.find((p) => p.key === key)?.form;
 }

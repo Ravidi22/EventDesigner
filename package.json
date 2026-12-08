@@ -107,6 +107,7 @@
     "check:candles": "tsx lib/catalog/candles.check.ts",
     "check:pieces": "tsx lib/catalog/pieces.check.ts",
     "check:part-registry": "tsx lib/catalog/part-registry.check.ts",
+    "check:part-forms": "tsx lib/catalog/part-forms.check.ts",
     "check:finish": "tsx lib/catalog/finish.check.ts",
     "check:finish-edit": "tsx lib/catalog/finish-edit.check.ts",
     "check:appearance-files": "tsx lib/catalog/appearance-files.check.ts",

@@ -6,6 +6,7 @@ import type { Texture, TextureImage } from "./textures";
 import type { ElementStyle } from "../element-style";
 import type { Border } from "./border";
 import type { AisleSpec } from "./aisle";
+import type { PartForm } from "./part-forms";
 
 export type { Layer };
 
@@ -537,6 +538,10 @@ export interface MapAppearance {
   /** `none` = the base shape is the item's outline only, with no body in the room — the parts are
    *  the body (a pergola, a canopy's reach). See PartBody. */
   body?: PartBody;
+  /** A part's own SHAPE (spec 2026-12-08-part-shapes §2), by part key — a gallery pick or a drawn side
+   *  outline of a turned part (lib/catalog/part-forms.ts). Absent = the recipe's own, to the digit.
+   *  Per row, never per shade. Cleaned on save and on read (cleanForms). */
+  forms?: Record<string, PartForm>;
   /** A chandelier's tiers and crystal — see ChandelierSpec. Read for the `chandeliers` picture only. */
   chandelier?: ChandelierSpec;
   /** A chuppah's posts, roof and flowers — see ChuppahSpec. Read for the `chuppahs` picture only. */

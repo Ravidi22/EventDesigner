@@ -1,5 +1,5 @@
 // npm run check:part-registry — the self-check of ./part-registry.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { ROOT, formOf, parentOf, partsOf, tierKey, type PartForm } from "./part-registry";
+import { ROOT, formOf, parentOf, partsOf, tierKey, type FormKind } from "./part-registry";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -31,7 +31,7 @@ assert(partsOf(undefined).length === 0 && parentOf("chair", ROOT) === undefined,
 assert(partsOf("chair").every((p) => p.label.length > 0) && partsOf("chandelier", "pendants").every((p) => p.label.length > 0), "every part has its label");
 
 // ── kinds (spec 2026-12-08 §1, board S6) ──────────────────────────────────────────────────────────
-const KINDS: [Parameters<typeof partsOf>[0], string | undefined, Record<string, PartForm | undefined>][] = [
+const KINDS: [Parameters<typeof partsOf>[0], string | undefined, Record<string, FormKind | undefined>][] = [
   ["chair", undefined, { frame: "rod", legs: "rod", seat: "cut", back: "cut", backPanel: "cut", cushion: "cut", skirt: "shell" }],
   ["lamp", undefined, { base: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
   ["vase", undefined, { body: "turned", rim: "turned", handles: "rod" }],
