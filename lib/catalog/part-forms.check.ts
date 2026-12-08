@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { PROFILE_MAX_POINTS, PROFILE_MAX_R, cleanForms, formAt, formWords, patchForm, turnedGallery, turnedProfileOf } from "./part-forms";
+import { PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, addedFormPoint, cleanForms, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import type { MapAppearance } from "./types";
 
@@ -83,5 +83,22 @@ assert(same(cleared, untouched) && !("forms" in cleared), "null clears a part's 
 assert(formWords("candlestick", "body", { preset: "baluster" }) === "בלוסטר", "a preset by its label");
 assert(formWords("candlestick", "body", { profile: drawn }) === "משלכם · 3 נקודות" && formWords("candlestick", "body", { preset: "pear", profile: drawn }) === "משלכם · 3 נקודות", "a drawn outline by its point count");
 assert(formWords("candlestick", "body", undefined) === null && formWords("candlestick", "body", { preset: "nope" }) === null, "nothing, or a preset it does not know: no words");
+
+// ── part mode's point edits (Task 6): the form's own bounds, not the plan rim's ──
+{
+  const cyl = [
+    { r: 1, z: 0 },
+    { r: 1, z: 1 },
+  ];
+  const three = addedFormPoint(cyl, 1.3, 0.5);
+  assert(three.length === 3 && three[1].r === 1.3 && three[1].z === 0.5, "a point added past r 1 stays there — a part may be drawn wider than the stack it replaces");
+  assert(movedFormPoint(three, 1, 9, 0.5)[1].r === PROFILE_MAX_R && movedFormPoint(three, 1, -1, 0.5)[1].r === PROFILE_MIN_R, "…a drag holds r to [PROFILE_MIN_R, PROFILE_MAX_R]");
+  assert(movedFormPoint(three, 1, 1, 2)[1].z === 1 && movedFormPoint(three, 0, 0.5, 0.7)[0].z === 0 && movedFormPoint(three, 2, 0.5, 0.2)[2].z === 1, "…between its neighbours' heights; the ends only sideways");
+  assert(movedFormPoint(three, 0, 1.4, 0)[1].r === 1.3, "…and an edit elsewhere never clips a wide point back to 1 (cleanRevolve would)");
+  assert(same(removedFormPoint(three, 1), cyl) && same(removedFormPoint(three, 0), three) && same(removedFormPoint(cyl, 1), cyl), "a point taken out — never an end, never below two");
+  const full = Array.from({ length: PROFILE_MAX_POINTS }, (_, i) => ({ r: 1, z: i / (PROFILE_MAX_POINTS - 1) }));
+  assert(addedFormPoint(full, 1, 0.5).length === PROFILE_MAX_POINTS, "never past PROFILE_MAX_POINTS");
+  assert(same(movedFormPoint(three, 1, Number.NaN, 0.5), three), "a NaN changes nothing");
+}
 
 console.log("check:part-forms ok");

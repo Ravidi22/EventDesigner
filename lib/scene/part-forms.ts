@@ -30,6 +30,9 @@ export interface TurnedStack {
   z0: number;
   z1: number;
   r: number;
+  /** The radius r 1 of a form stands for: the stack's own `r`, or — on a lathe this pass already made —
+   *  the radius of the stack it replaced (`Part.stackR`). */
+  unitR: number;
   indices: number[];
 }
 
@@ -66,7 +69,7 @@ function envelope(p: Part): { x: number; y: number; z0: number; z1: number; r: n
  *  same (x, y) to 0.5 mm. An axis with any primitive of the part on it that is not turned (a box, a
  *  tilted cylinder) has no stack; nor has an axis holding only balls. Lights are left out. */
 export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
-  type Group = { piece: PartKey; x: number; y: number; z0: number; z1: number; r: number; indices: number[]; broken: boolean; solid: boolean };
+  type Group = { piece: PartKey; x: number; y: number; z0: number; z1: number; r: number; unitR: number; indices: number[]; broken: boolean; solid: boolean };
   const groups: Group[] = [];
   parts.forEach((p, i) => {
     if (p.piece === undefined) return;
@@ -74,7 +77,7 @@ export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
     const e = envelope(p);
     const g = groups.find((q) => q.piece === p.piece && Math.abs(q.x - p.at.x) <= AXIS_MM && Math.abs(q.y - p.at.y) <= AXIS_MM);
     if (!g) {
-      groups.push({ piece: p.piece, x: p.at.x, y: p.at.y, z0: e?.z0 ?? 0, z1: e?.z1 ?? 0, r: e?.r ?? 0, indices: [i], broken: !e, solid: !!e && !e.ball });
+      groups.push({ piece: p.piece, x: p.at.x, y: p.at.y, z0: e?.z0 ?? 0, z1: e?.z1 ?? 0, r: e?.r ?? 0, unitR: p.stackR ?? e?.r ?? 0, indices: [i], broken: !e, solid: !!e && !e.ball });
       return;
     }
     g.indices.push(i);
@@ -85,9 +88,114 @@ export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
     g.z0 = Math.min(g.z0, e.z0);
     g.z1 = Math.max(g.z1, e.z1);
     g.r = Math.max(g.r, e.r);
+    g.unitR = Math.max(g.unitR, p.stackR ?? e.r);
     if (!e.ball) g.solid = true;
   });
-  return groups.filter((g) => !g.broken && g.solid && g.z1 - g.z0 > EPS && g.r > EPS).map(({ piece, x, y, z0, z1, r, indices }) => ({ piece, x, y, z0, z1, r, indices }));
+  return groups.filter((g) => !g.broken && g.solid && g.z1 - g.z0 > EPS && g.r > EPS).map(({ piece, x, y, z0, z1, r, unitR, indices }) => ({ piece, x, y, z0, z1, r, unitR, indices }));
+}
+
+/** A primitive's radius at height `z` (mm, the build's frame) — 0 where it does not reach. */
+function radiusAt(p: Part, z: number): number {
+  switch (p.shape) {
+    case "cylinder": {
+      const t = (z - p.at.z) / (p.h || 1);
+      return t < -EPS || t > 1 + EPS ? 0 : p.rBottom + (p.rTop - p.rBottom) * Math.min(1, Math.max(0, t));
+    }
+    case "lathe": {
+      let r = 0;
+      const q = p.profile;
+      for (let i = 1; i < q.length; i++) {
+        const a = { r: q[i - 1].r, z: q[i - 1].z + p.at.z };
+        const b = { r: q[i].r, z: q[i].z + p.at.z };
+        if (z < Math.min(a.z, b.z) - EPS || z > Math.max(a.z, b.z) + EPS) continue;
+        r = Math.max(r, Math.abs(b.z - a.z) < EPS ? Math.max(a.r, b.r) : a.r + ((b.r - a.r) * (z - a.z)) / (b.z - a.z));
+      }
+      return r;
+    }
+    case "sphere": {
+      const d = z - p.at.z;
+      return Math.abs(d) > p.r ? 0 : Math.sqrt(p.r * p.r - d * d);
+    }
+    case "torus": {
+      const d = z - p.at.z;
+      return Math.abs(d) > p.tube ? 0 : p.r + Math.sqrt(p.tube * p.tube - d * d);
+    }
+    default:
+      return 0;
+  }
+}
+
+/** Where a primitive's outline turns: the heights it must be read at. */
+function breaks(p: Part): number[] {
+  switch (p.shape) {
+    case "cylinder":
+      return [p.at.z, p.at.z + p.h];
+    case "lathe":
+      return p.profile.map((q) => q.z + p.at.z);
+    case "sphere":
+      return [-1, -0.7, -0.3, 0, 0.3, 0.7, 1].map((k) => p.at.z + k * p.r);
+    case "torus":
+      return [-1, -0.5, 0, 0.5, 1].map((k) => p.at.z + k * p.tube);
+    default:
+      return [];
+  }
+}
+
+/** The most points an outline read off a build keeps (lib/catalog/part-forms.ts PROFILE_MAX_POINTS). */
+const OUTLINE_MAX = 48;
+/** How far (in fractions) a dropped point may stand off the outline that is kept. */
+const OUTLINE_TOLERANCE = 0.004;
+
+/** `pts` with every point that stands within OUTLINE_TOLERANCE of its run's chord dropped. */
+function simplified(pts: RevolvePoint[]): RevolvePoint[] {
+  if (pts.length <= 2) return pts;
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  const dr = b.r - a.r;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dr, dz) || 1;
+  let far = 0;
+  let at = -1;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = Math.abs(dz * (pts[i].r - a.r) - dr * (pts[i].z - a.z)) / len;
+    if (d > far) {
+      far = d;
+      at = i;
+    }
+  }
+  if (far <= OUTLINE_TOLERANCE) return [a, b];
+  return [...simplified(pts.slice(0, at + 1)).slice(0, -1), ...simplified(pts.slice(at))];
+}
+
+/**
+ * A stack's side outline AS BUILT, as a form's fractions (r of `unitR`, z of its height): the outer
+ * edge of all its primitives together, read at every height one of them turns at (just under and just
+ * over it, so a step stays a step), points that say nothing new dropped. What part mode starts from
+ * when the part has no form of its own — the column as the recipe turned it, not a cylinder.
+ */
+export function stackOutline(parts: readonly Part[], s: TurnedStack): RevolvePoint[] {
+  const prims = s.indices.map((i) => parts[i]);
+  const h = s.z1 - s.z0;
+  const unit = s.unitR || s.r || 1;
+  if (h <= EPS) return [{ r: 1, z: 0 }, { r: 1, z: 1 }];
+  const step = Math.max(h * 1e-4, 0.01);
+  const zs = [s.z0, s.z1, ...prims.flatMap(breaks).flatMap((z) => [z - step, z + step])].filter((z) => z >= s.z0 && z <= s.z1).sort((a, b) => a - b);
+  const rAt = (z: number) => Math.max(...prims.map((p) => radiusAt(p, z)));
+  let pts: RevolvePoint[] = [];
+  for (const z of zs) {
+    const q = { r: Math.round((rAt(z) / unit) * 1000) / 1000, z: Math.round(((z - s.z0) / h) * 1000) / 1000 };
+    const last = pts[pts.length - 1];
+    if (last && Math.abs(last.z - q.z) < 1e-9 && Math.abs(last.r - q.r) < 1e-9) continue;
+    pts.push(q);
+  }
+  // Points that say nothing new — within OUTLINE_TOLERANCE of the line the kept ones draw — go
+  // (Douglas–Peucker: the farthest point from a run's chord is kept and both halves read again).
+  pts = simplified(pts);
+  if (pts.length > OUTLINE_MAX) pts = Array.from({ length: OUTLINE_MAX }, (_, k) => pts[Math.round((k * (pts.length - 1)) / (OUTLINE_MAX - 1))]);
+  pts = pts.map((q) => ({ r: Math.max(0.02, Math.min(1.5, q.r)), z: q.z }));
+  pts[0] = { ...pts[0], z: 0 };
+  pts[pts.length - 1] = { ...pts[pts.length - 1], z: 1 };
+  return pts;
 }
 
 /** A short, stable text hash (FNV-1a) — a reshaped request's key names the forms it used. */
@@ -115,11 +223,12 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
     const h = s.z1 - s.z0;
     const next: Part = {
       shape: "lathe",
-      profile: outlines.get(s.piece)!.map((q) => ({ r: q.r * s.r, z: q.z * h })),
+      profile: outlines.get(s.piece)!.map((q) => ({ r: q.r * s.unitR, z: q.z * h })),
       at: vec3(s.x, s.y, s.z0),
       segments: lathe?.segments ?? 32,
       ...(first.material ? { material: first.material } : {}),
       piece: s.piece,
+      stackR: s.unitR,
     };
     replace.set(s.indices[0], next);
     for (const i of s.indices.slice(1)) drop.add(i);

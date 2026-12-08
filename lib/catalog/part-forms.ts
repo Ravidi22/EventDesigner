@@ -135,6 +135,45 @@ function cleanProfile(raw: unknown): RevolvePoint[] | null {
   return out;
 }
 
+/** The narrowest a drawn point stands off the axis — a needle, never a hole through the part. */
+export const PROFILE_MIN_R = 0.02;
+
+/** An outline as part mode edits it: clean (cleanProfile), each r at least PROFILE_MIN_R. The shape
+ *  editor's own helpers (lib/element/revolve.ts) hold r to 1 — the plan's rim — and a part may be
+ *  drawn up to PROFILE_MAX_R of the stack it replaces. */
+function editable(points: readonly RevolvePoint[]): RevolvePoint[] {
+  const pts = cleanProfile(points) ?? [
+    { r: 1, z: 0 },
+    { r: 1, z: 1 },
+  ];
+  return pts.map((p) => ({ r: Math.max(PROFILE_MIN_R, p.r), z: p.z }));
+}
+
+/** Point `i` moved to (r, z): held between its neighbours' heights, the first and last only sideways,
+ *  r to [PROFILE_MIN_R, PROFILE_MAX_R]. */
+export function movedFormPoint(points: readonly RevolvePoint[], i: number, r: number, z: number): RevolvePoint[] {
+  const pts = editable(points);
+  if (i < 0 || i >= pts.length || !Number.isFinite(r) || !Number.isFinite(z)) return pts;
+  const last = pts.length - 1;
+  const zz = i === 0 ? 0 : i === last ? 1 : clamp(z, pts[i - 1].z, pts[i + 1].z);
+  pts[i] = { r: round(clamp(r, PROFILE_MIN_R, PROFILE_MAX_R)), z: round(zz) };
+  return pts;
+}
+
+/** A point added at (r, z) — strictly between the ends, never past PROFILE_MAX_POINTS. */
+export function addedFormPoint(points: readonly RevolvePoint[], r: number, z: number): RevolvePoint[] {
+  const pts = editable(points);
+  if (pts.length >= PROFILE_MAX_POINTS || !Number.isFinite(r) || !Number.isFinite(z)) return pts;
+  return editable([...pts, { r: clamp(r, PROFILE_MIN_R, PROFILE_MAX_R), z: clamp(z, 0.001, 0.999) }]);
+}
+
+/** Point `i` taken out — never the first or the last, never below two points. */
+export function removedFormPoint(points: readonly RevolvePoint[], i: number): RevolvePoint[] {
+  const pts = editable(points);
+  if (i <= 0 || i >= pts.length - 1) return pts;
+  return pts.filter((_, k) => k !== i);
+}
+
 /**
  * What a stored map may hold: the TURNED parts the kind has (any style — a form on a part this style
  * does not build is kept and ignored), each with a preset of that part's gallery and/or a clean drawn

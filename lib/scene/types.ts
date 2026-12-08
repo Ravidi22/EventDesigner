@@ -198,7 +198,13 @@ export type PartShape =
  *  part-registry.ts — a chair's seat, a lamp's shade outside, a chandelier's tier:0): what a finish
  *  dresses and what the editor picks by clicking the model. Never geometry — the parity guard
  *  (./parity.ts) strips it. Absent = a part no registry names (the room, an unconverted kind). */
-export type Part = PartShape & { piece?: PartKey };
+export type Part = PartShape & {
+  piece?: PartKey;
+  /** On a lathe the reshape pass made (./part-forms.ts withForms): the radius of the stack it
+   *  replaced — r 1 of the part's form — so the editor draws the form at its own scale. Never geometry;
+   *  the parity guard strips it. */
+  stackR?: number;
+};
 
 /** `p` as part `piece` of its item. */
 export const tagged = <P extends Part>(piece: PartKey, p: P): P => ({ ...p, piece });

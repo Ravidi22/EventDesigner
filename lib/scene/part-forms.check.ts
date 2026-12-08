@@ -9,7 +9,7 @@ import { DEFAULT_TONE } from "@/components/item-symbol";
 import type { ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
 import { itemBody } from "./items";
-import { turnedStacks, withForms } from "./part-forms";
+import { stackOutline, turnedStacks, withForms } from "./part-forms";
 import { transform, vec3, type MaterialRef, type Part } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -19,6 +19,17 @@ const assert = (ok: boolean, what: string) => {
 type Lathe = Extract<Part, { shape: "lathe" }>;
 const json = (v: unknown) => JSON.stringify(v);
 const of = (b: ItemBuild, piece: string) => b.parts.filter((p) => p.piece === piece);
+/** A lathe's outer radius at height `z` of its own profile (mm). */
+const stackRadius = (l: { profile: { r: number; z: number }[] }, z: number) => {
+  let r = 0;
+  for (let i = 1; i < l.profile.length; i++) {
+    const a = l.profile[i - 1];
+    const b = l.profile[i];
+    if (z < Math.min(a.z, b.z) - 1e-6 || z > Math.max(a.z, b.z) + 1e-6) continue;
+    r = Math.max(r, Math.abs(b.z - a.z) < 1e-6 ? Math.max(a.r, b.r) : a.r + ((b.r - a.r) * (z - a.z)) / (b.z - a.z));
+  }
+  return r;
+};
 
 /** A row's context as lib/scene/tables.ts builds one: the appearance on its product, its finishes
  *  resolved off it. */
@@ -69,6 +80,12 @@ assert(json(bl.material) === json(of(plain, "body")[0].material), "…in the ste
 const rest = (b: ItemBuild) => json(b.parts.filter((p) => p.piece !== "body"));
 assert(rest(baluster) === rest(plain) && json(baluster.emitters) === json(plain.emitters), "…every other part, and every flame, identical");
 assert(json(bl.profile) === json(turnedGallery("candlestick", "body").find((p) => p.key === "baluster")!.points.map((q) => ({ r: q.r * stem.r, z: q.z * (stem.z1 - stem.z0) }))), "…the tile's profile scaled to the stack");
+// The radius r 1 stands for survives the reshape (Task 6 — part mode draws a form at its own scale):
+// a narrow drawn outline's lathe is narrower than the stem, yet its stack still reads the stem's radius.
+const narrow = of(ring({ forms: { body: { profile: [{ r: 0.3, z: 0 }, { r: 0.5, z: 0.5 }, { r: 0.3, z: 1 }] } } }), "body") as Lathe[];
+const narrowStack = turnedStacks(narrow)[0];
+assert(narrow[0].stackR === stem.r && Math.abs(narrowStack.r - 0.5 * stem.r) < 1e-9 && narrowStack.unitR === stem.r, `a reshaped lathe keeps the radius it stands for (r ${narrowStack.r}, unit ${narrowStack.unitR}, the stem's ${stem.r})`);
+assert(stacks.every((s) => s.unitR === s.r), "…and a stack nobody reshaped stands for its own radius");
 
 const bowls = ring({ forms: { cup: { preset: "bowl" } } });
 const cups = of(bowls, "cup");
@@ -104,6 +121,27 @@ const chCandles = ch({ forms: { candles: { preset: "taper" } } });
 const flames = (b: ItemBuild) => of(b, "candles").filter((p) => (p.material as MaterialRef | undefined)?.kind === "emissive");
 assert(flames(chCandles).length === flames(chPlain).length && flames(chCandles).length >= 8, "its candles tapered — each flame bulb (lit) left as it was");
 assert(of(chCandles, "candles").filter((p) => p.shape === "lathe").length === flames(chPlain).length, "…each sleeve one lathe");
+
+// ── stackOutline: a part's outline as built, what part mode starts from (Task 6) ──────────────────
+{
+  const cyl = stackOutline(plain.parts, stem);
+  assert(json(cyl) === json([{ r: 1, z: 0 }, { r: 1, z: 1 }]), `a plain stem reads as a cylinder (${json(cyl)})`);
+  const foot = stackOutline(twoLathes, foot2[0]);
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+  assert(near(foot[0].r, 1) && near(foot[foot.length - 1].r, 20 / 60) && foot.some((q) => near(q.z, 20 / 45) && near(q.r, 40 / 60)), `a foot of two lathes reads as their joint outline (${json(foot)})`);
+  const col = turnedStacks(chPlain.parts).find((s) => s.piece === "column")!;
+  const colOut = stackOutline(chPlain.parts, col);
+  const turned = of(chPlain, "column")[0] as Lathe;
+  const widest = Math.max(...turned.profile.map((q) => q.r));
+  assert(colOut.length > 4 && colOut.length <= 48 && near(Math.max(...colOut.map((q) => q.r)), 1) && colOut[0].z === 0 && colOut[colOut.length - 1].z === 1, `a chandelier's turned column reads as its own profile, not a cylinder (${colOut.length} points)`);
+  // Given back as a form, the outline builds the column it was read off (to the outline's rounding).
+  const again = of(ch({ forms: { column: { profile: colOut } } }), "column")[0] as Lathe;
+  // Compared at the same heights in the build (the recipe's lathe stands at 0 with its profile lifted;
+  // the rebuilt one stands at the stack's foot).
+  const off = again.at.z - turned.at.z;
+  const worst = Math.max(...again.profile.map((q) => Math.abs(stackRadius(turned, q.z + off) - q.r)));
+  assert(worst < 0.006 * widest + 0.5, `…and given back as the part's form, it rebuilds that column (worst ${worst.toFixed(2)} mm)`);
+}
 
 // ── instanced requests (review focus 2) ───────────────────────────────────────────────────────────
 // The candlestick and chandelier recipes build loose parts; the pass treats a request's parts the same

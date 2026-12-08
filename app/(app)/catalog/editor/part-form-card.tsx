@@ -32,6 +32,7 @@ export function PartFormCard({
   partKey,
   form,
   envelope,
+  built,
   open,
   onToggle,
   onPick,
@@ -43,6 +44,8 @@ export function PartFormCard({
   form: PartForm | undefined;
   /** The part's first stack as the room built it (lib/scene/pieces.ts turnableParts), in mm. */
   envelope: PartEnvelope | undefined;
+  /** The part's outline as the room built it — what "משלכם" starts from with no preset picked. */
+  built?: readonly RevolvePoint[];
   open: boolean;
   onToggle: () => void;
   /** A tile picked: the new form, or null for "לפי הציור". */
@@ -54,13 +57,14 @@ export function PartFormCard({
   const drawn = !!form?.profile?.length;
   const preset = gallery.find((p) => p.key === form?.preset);
   const words = formWords(kind, partKey, form);
-  // "משלכם" with nothing drawn yet starts from the shape shown: the preset, else a cylinder — and keeps
-  // the preset's name, so the way back to it can be offered.
-  const own = (): PartForm => ({ ...(preset ? { preset: preset.key } : {}), profile: (preset?.points ?? CYLINDER).map((p) => ({ ...p })) });
+  // "משלכם" with nothing drawn yet starts from the shape shown: the preset, else the part as built
+  // (else a cylinder) — and keeps the preset's name, so the way back to it can be offered.
+  const start = preset?.points ?? (built && built.length >= 2 ? built : CYLINDER);
+  const own = (): PartForm => ({ ...(preset ? { preset: preset.key } : {}), profile: start.map((p) => ({ ...p })) });
   const tiles: { key: string; label: string; points: readonly RevolvePoint[]; on: boolean; dashed?: boolean; pick: () => void }[] = [
     { key: "__none", label: "לפי הציור", points: CYLINDER, on: !form, dashed: true, pick: () => onPick(null) },
     ...gallery.map((p) => ({ key: p.key, label: p.label, points: p.points, on: !drawn && form?.preset === p.key, pick: () => onPick({ preset: p.key }) })),
-    { key: "__own", label: "משלכם", points: drawn ? form!.profile! : (preset?.points ?? CYLINDER), on: drawn, dashed: true, pick: () => (drawn ? undefined : onPick(own())) },
+    { key: "__own", label: "משלכם", points: drawn ? form!.profile! : start, on: drawn, dashed: true, pick: () => (drawn ? undefined : onPick(own())) },
   ];
 
   return (
