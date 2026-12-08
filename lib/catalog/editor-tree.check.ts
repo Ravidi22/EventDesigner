@@ -65,7 +65,11 @@ assert(!!arms, "a candlestick lists its arms");
 {
   assert(arms.inheritsFromDefinite === "הגוף והרגל", "a candlestick's arms are \"כמו הגוף והרגל\", never \"הגוף ורגל\"");
   const frameCrumb = breadcrumb(candle, { kind: "part", key: "frame" });
-  assert(frameCrumb.sub === "הגימור עובר גם אל: הזרועות", "a candlestick frame's heirs, gender-free");
+  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body and cup (2026-12-08) and its arms");
+  // A frame whose every piece is one of its named parts (a ring candlestick) is still built: its parts are.
+  const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
+  const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
+  assert(ring.find((r) => r.key === "frame")?.absent !== true && ring.find((r) => r.key === "guards")?.absent === true, "a frame built only as its named parts is not ללא; a guard never built is");
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");

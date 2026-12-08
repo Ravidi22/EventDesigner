@@ -124,9 +124,14 @@ export function editorTree(input: {
     const states = levels.some((v) => !isEmpty(ownFinish(appearance, kind, key, v, style)));
     // A slot is built as its part until it says something of its own (a lamp shade's lining).
     const slotOf = rowKind === "slot" ? parentOf(kind, key, style) : undefined;
-    // A part counts as built when it or anything under it (a slot, a tier's stones) is — a lamp's shade
-    // is built as its outside and inside — and a slot when its part is.
-    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`));
+    // A part counts as built when it or anything under it (a slot, a tier's stones, a part whose parent
+    // it is) is — a lamp's shade is built as its outside and inside, a candlestick's frame as its base,
+    // neck, body and cups (2026-12-08) — and a slot when its part is.
+    const under = (b: PartKey): boolean => {
+      for (let k = parentOf(kind, b, style); k !== undefined && k !== ROOT; k = parentOf(kind, k, style)) if (k === key) return true;
+      return false;
+    };
+    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,
       kind: rowKind,

@@ -1,5 +1,5 @@
 // npm run check:part-registry — the self-check of ./part-registry.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { ROOT, parentOf, partsOf, tierKey } from "./part-registry";
+import { ROOT, formOf, parentOf, partsOf, tierKey, type PartForm } from "./part-registry";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -22,10 +22,37 @@ assert(parentOf("chandelier", "tier:a3.stones") === "crystal" && parentOf("chand
 assert(parentOf("chandelier", tierKey("0")) === "tiers" && tierKey("0") === "tier:0", "a tier's key is its id (its index, until ids are minted)");
 assert(parentOf("chandelier", "globes") === "shade" && parentOf("chandelier", "armShades") === "shade" && parentOf("chandelier", "drum") === "shade", "globes, arm shades and drums inherit the shade");
 assert(parentOf("chandelier", "arms") === "frame" && parentOf("candlestick", "arms") === "frame", "arms inherit the frame");
-assert(partsOf("candlestick").map((p) => p.key).join() === "frame,arms,candles,guards,drops,shades", "a candlestick's parts");
+assert(partsOf("candlestick").map((p) => p.key).join() === "frame,base,neck,body,cup,arms,candles,guards,drops,shades", "a candlestick's parts: the frame split into base, neck, body and cup (spec 2026-12-08)");
+assert(["base", "neck", "body", "cup", "arms"].every((k) => parentOf("candlestick", k) === "frame"), "…each of them the frame's, so a finish stored on the frame reaches them");
 assert(partsOf("vase").map((p) => p.key).join() === "body,rim,handles" && parentOf("vase", "body.inside") === "body", "a vessel's parts, its body inside and out");
 assert(parentOf("vase", "handles") === "body" && parentOf("vase", "body") === "item" && parentOf("vase", "rim") === "item", "a jar's handles are its body's; the body and the rim the item's");
 assert(partsOf("sofa").length === 0 && parentOf("sofa", "item") === undefined, "an unconverted kind has only its root");
 assert(partsOf(undefined).length === 0 && parentOf("chair", ROOT) === undefined, "no kind, no parts; the root has no parent");
 assert(partsOf("chair").every((p) => p.label.length > 0) && partsOf("chandelier", "pendants").every((p) => p.label.length > 0), "every part has its label");
+
+// ── kinds (spec 2026-12-08 §1, board S6) ──────────────────────────────────────────────────────────
+const KINDS: [Parameters<typeof partsOf>[0], string | undefined, Record<string, PartForm | undefined>][] = [
+  ["chair", undefined, { frame: "rod", legs: "rod", seat: "cut", back: "cut", backPanel: "cut", cushion: "cut", skirt: "shell" }],
+  ["lamp", undefined, { base: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
+  ["vase", undefined, { body: "turned", rim: "turned", handles: "rod" }],
+  ["candlestick", undefined, { frame: undefined, base: "turned", neck: "turned", body: "turned", cup: "turned", arms: "rod", candles: "turned", guards: "shell", drops: "cut", shades: "shell" }],
+  ["chandelier", "arms", { frame: undefined, column: "turned", crown: "turned", chain: undefined, arms: "rod", bobeches: "turned", candles: "turned", bulb: undefined, shade: undefined, armShades: "shell", tiers: undefined, crystal: "cut" }],
+  ["chandelier", "drums", { drum: "shell" }],
+  ["chandelier", "pendants", { globes: "shell" }],
+  ["chandelier", "floral", { flowers: undefined }],
+];
+for (const [kind, style, forms] of KINDS) {
+  const listed = partsOf(kind, style).map((p) => p.key);
+  for (const [key, form] of Object.entries(forms)) assert(listed.includes(key) && formOf(kind, key, style) === form, `${kind}${style ? "/" + style : ""} ${key}: ${form ?? "no kind"}`);
+}
+// Every part of the five products has its kind given above (or none, said above) — nothing unlisted.
+for (const [kind, style, forms] of KINDS.filter(([k, s]) => k !== "chandelier" || s === "arms")) for (const p of partsOf(kind, style)) assert(p.key in forms, `${kind} ${p.key} is in the kinds table`);
+const repeated = (kind: Parameters<typeof partsOf>[0], style?: string) => partsOf(kind, style).filter((p) => p.repeats).map((p) => p.key).join();
+assert(repeated("candlestick") === "cup,arms,candles,guards,drops,shades" && repeated("chandelier", "arms") === "arms,bobeches,candles,armShades,crystal", "the parts built many times repeat: cups, arms, candles, guards, drops, shades, bobeches, crystal");
+assert(partsOf("chandelier", "arms").map((p) => p.key).slice(0, 6).join() === "frame,column,crown,chain,arms,bobeches", "a chandelier's new parts come after the frame, the bobeches after the arms");
+assert(parentOf("chandelier", "column") === "frame" && parentOf("chandelier", "crown") === "frame" && parentOf("chandelier", "chain") === "frame", "the column, the crown and the chain are the frame's");
+assert(parentOf("chandelier", "bobeches") === "arms" && parentOf("candlestick", "body") === "frame", "a drip pan is the arms' (as it was built), a candlestick's body the frame's");
+assert(formOf("chandelier", "bobeches", "spiral") === "turned", "a chandelier's part keeps its kind whatever the style lists");
+assert(formOf("chandelier", tierKey("0")) === undefined && formOf("chandelier", "tier:0.stones") === undefined, "a tier and its stones have no kind");
+assert(formOf("candlestick", "nope") === undefined && formOf("sofa", "body") === undefined && formOf("lamp", "shade.inside") === undefined, "an unknown key, a kind not converted, a slot: no kind");
 console.log("check:part-registry ok");

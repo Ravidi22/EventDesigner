@@ -14,6 +14,10 @@ import type { SymbolKind } from "./symbols";
 import { TIERED_STYLES } from "./chandelier";
 
 export type PartKey = string;
+/** The kind of shape a part is (spec 2026-12-08-part-shapes §1): a body of revolution (`turned`), a rod
+ *  or bar along a path (`rod`), a flat piece (`cut`), a thin wall (`shell`). It decides the part's
+ *  "צורה" group and the part-mode tool — never the product. */
+export type PartForm = "turned" | "rod" | "cut" | "shell";
 /** The item itself — the whole item, every part's last parent. */
 export const ROOT: PartKey = "item";
 
@@ -29,6 +33,12 @@ export interface PartDef {
   slots?: { key: string; label: string; definite?: string }[];
   /** A part whose children are added, removed and reordered — a chandelier's tiers. */
   list?: "tiers";
+  /** The kind of shape the part is (spec 2026-12-08 §1) — what its צורה group and part mode edit.
+   *  Absent = its shape is not edited (a bulb, flowers, a tier as a whole). DERIVED, never stored on a
+   *  row. */
+  form?: PartForm;
+  /** The picture builds it many times (arms, cups, candles): edited once, every copy follows. */
+  repeats?: true;
 }
 
 /** A tier's key. Until tiers get ids of their own (plan 3) the recipes use the tier's index in
@@ -43,41 +53,49 @@ export const definiteOf = (p: { label: string; definite?: string }): string => p
 const slots = (part: string, ...pairs: [string, string][]) => pairs.map(([slot, label]) => ({ key: `${part}.${slot}`, label }));
 
 const CHAIR: PartDef[] = [
-  { key: "frame", label: "מסגרת" },
-  { key: "legs", label: "רגליים", parent: "frame" },
-  { key: "seat", label: "מושב" },
-  { key: "back", label: "גב", parent: "seat" },
+  { key: "frame", label: "מסגרת", form: "rod" },
+  { key: "legs", label: "רגליים", parent: "frame", form: "rod", repeats: true },
+  { key: "seat", label: "מושב", form: "cut" },
+  { key: "back", label: "גב", parent: "seat", form: "cut" },
   // When the design fills the back (ChairDesign.backPanel): a cane panel, a disc in a ring.
-  { key: "backPanel", label: "מילוי הגב", definite: "מילוי הגב", parent: "seat" },
-  { key: "cushion", label: "כרית" },
-  { key: "skirt", label: "חצאית", parent: "seat" },
+  { key: "backPanel", label: "מילוי הגב", definite: "מילוי הגב", parent: "seat", form: "cut" },
+  { key: "cushion", label: "כרית", form: "cut" },
+  { key: "skirt", label: "חצאית", parent: "seat", form: "shell" },
 ];
 
 const LAMP: PartDef[] = [
-  { key: "base", label: "בסיס" },
-  { key: "shade", label: "אהיל", slots: slots("shade", ["outside", "חוץ"], ["inside", "פנים"]) },
+  { key: "base", label: "בסיס", form: "turned" },
+  { key: "shade", label: "אהיל", slots: slots("shade", ["outside", "חוץ"], ["inside", "פנים"]), form: "shell" },
   { key: "trim", label: "קנט" },
   { key: "fringe", label: "פרנזים" },
-  { key: "bulb", label: "נורה" },
-  { key: "finial", label: "קישוט עליון", definite: "הקישוט העליון" },
+  { key: "bulb", label: "נורה", form: "turned" },
+  { key: "finial", label: "קישוט עליון", definite: "הקישוט העליון", form: "turned" },
   // A wall lamp's arm, an arc's, a side arm, a tree lamp's arms to its heads.
-  { key: "arm", label: "זרוע" },
+  { key: "arm", label: "זרוע", form: "rod" },
 ];
 
+// The frame is split into the parts a designer names (spec 2026-12-08 §2, DECIDE 8): the foot, the
+// collar where the arms meet the body (a candelabrum's hub — a single candlestick has none, P5), the
+// stem or turned body, and the cup under each candle. `frame` stays their parent and keeps what is none
+// of them (a bar, a tray, a lantern's posts), so a finish stored on it before still reaches them all.
 const CANDLESTICK: PartDef[] = [
   { key: "frame", label: "גוף ורגל", definite: "הגוף והרגל" },
-  { key: "arms", label: "זרועות", parent: "frame" },
-  { key: "candles", label: "נרות" },
-  { key: "guards", label: "מגן רוח", definite: "מגן הרוח" },
-  { key: "drops", label: "טיפות" },
-  { key: "shades", label: "אהילונים" },
+  { key: "base", label: "בסיס", parent: "frame", form: "turned" },
+  { key: "neck", label: "צוואר", parent: "frame", form: "turned" },
+  { key: "body", label: "גוף", parent: "frame", form: "turned" },
+  { key: "cup", label: "כוס נר", definite: "כוס הנר", parent: "frame", form: "turned", repeats: true },
+  { key: "arms", label: "זרועות", parent: "frame", form: "rod", repeats: true },
+  { key: "candles", label: "נרות", form: "turned", repeats: true },
+  { key: "guards", label: "מגן רוח", definite: "מגן הרוח", form: "shell", repeats: true },
+  { key: "drops", label: "טיפות", form: "cut", repeats: true },
+  { key: "shades", label: "אהילונים", form: "shell", repeats: true },
 ];
 
 const VASE: PartDef[] = [
-  { key: "body", label: "גוף", slots: slots("body", ["outside", "חוץ"], ["inside", "פנים"]) },
-  { key: "rim", label: "שפה" },
+  { key: "body", label: "גוף", slots: slots("body", ["outside", "חוץ"], ["inside", "פנים"]), form: "turned" },
+  { key: "rim", label: "שפה", form: "turned" },
   // A jar's handles are its body's: the body's finish reaches them, an outside's stays on its wall.
-  { key: "handles", label: "ידיות", parent: "body" },
+  { key: "handles", label: "ידיות", parent: "body", form: "rod", repeats: true },
 ];
 
 /** A chandelier's parts depend on its style (DECIDE 27): only the tiered styles have a list of tiers;
@@ -88,19 +106,28 @@ function chandelierParts(style: string | undefined): PartDef[] {
   const tiered = (TIERED_STYLES as readonly string[]).includes(s);
   return [
     { key: "frame", label: "מסגרת" },
-    { key: "arms", label: "זרועות", parent: "frame" },
-    { key: "candles", label: "נרות" },
+    // The frame split into the parts a designer names (spec 2026-12-08 §2): the turned column the arms
+    // come out of, the crown on top, the chain to the ceiling; what is none of them (a plate, the
+    // spokes, a hoop's cables) stays the frame's.
+    { key: "column", label: "עמוד מרכזי", definite: "העמוד המרכזי", parent: "frame", form: "turned" },
+    { key: "crown", label: "כתר", parent: "frame", form: "turned" },
+    // Arranged, not shaped (Plan 5): no form.
+    { key: "chain", label: "שרשרת", parent: "frame" },
+    { key: "arms", label: "זרועות", parent: "frame", form: "rod", repeats: true },
+    // The drip pan at every arm's end was built as the arms' — and still inherits them.
+    { key: "bobeches", label: "צלחות טפטוף", definite: "צלחות הטפטוף", parent: "arms", form: "turned", repeats: true },
+    { key: "candles", label: "נרות", form: "turned", repeats: true },
     // The lights that are not candles: a sputnik's and a cascade's lamps, a pendant's Edison bulb,
     // the LED strip in a hoop.
     { key: "bulb", label: "נורה" },
     { key: "shade", label: "אהיל" },
-    { key: "armShades", label: "אהילונים", parent: "shade" },
-    ...(s === "drums" ? [{ key: "drum", label: "תוף", parent: "shade" }] : []),
-    ...(s === "pendants" ? [{ key: "globes", label: "גלובוסים", parent: "shade" }] : []),
+    { key: "armShades", label: "אהילונים", parent: "shade", form: "shell", repeats: true },
+    ...(s === "drums" ? [{ key: "drum", label: "תוף", parent: "shade", form: "shell" as const }] : []),
+    ...(s === "pendants" ? [{ key: "globes", label: "גלובוסים", parent: "shade", form: "shell" as const }] : []),
     // The floral hoop's greenery and blooms.
     ...(s === "floral" ? [{ key: "flowers", label: "פרחים" }] : []),
     ...(tiered ? [{ key: "tiers", label: "קומות", list: "tiers" as const }] : []),
-    { key: "crystal", label: "קריסטל" },
+    { key: "crystal", label: "קריסטל", form: "cut", repeats: true },
   ];
 }
 
@@ -139,6 +166,14 @@ export function parentOf(kind: SymbolKind | undefined, key: PartKey, style?: str
   // style): looked up among every style's parts.
   const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
   return defs.find((p) => p.key === key)?.parent ?? ROOT;
+}
+
+/** The kind of shape part `key` of a picture of `kind` is (PartDef.form) — undefined for a part whose
+ *  shape is not edited, a tier, a slot, or a key the kind does not have. A chandelier's part keeps its
+ *  kind whatever the style lists, as its parent does. */
+export function formOf(kind: SymbolKind | undefined, key: PartKey, style?: string): PartForm | undefined {
+  const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
+  return defs.find((p) => p.key === key)?.form;
 }
 
 /** Every part a chandelier of some style has. */

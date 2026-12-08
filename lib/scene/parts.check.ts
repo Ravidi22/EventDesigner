@@ -180,7 +180,7 @@ for (const style of CANDLE_STYLES)
   }
 assert(true, "every candlestick style: its white wax is its candles, its candles' cylinders wax");
 const turned = holds("candlestick", "a candlestick turned to its own profile", row("candlesticks", "turned", { diameterMm: 200, heightMm: 400 }, { shape: "circle", symbolStyle: "ring", revolve: [{ r: 1, z: 0 }, { r: 0.3, z: 0.2 }, { r: 0.4, z: 1 }] }, { categoryFields: { arms: 5 } }));
-assert(!!turned.get("frame")?.length && !!turned.get("arms")?.length && !!turned.get("candles")?.length, "…its body, arms and candles");
+assert(!!turned.get("body")?.length && !!turned.get("arms")?.length && !!turned.get("candles")?.length, "…its body (its own part since 2026-12-08), arms and candles");
 
 // ── vessels ─────────────────────────────────────────────────────────────────────────────────────
 for (const style of SYMBOL_STYLES.vase!.styles) {

@@ -688,7 +688,9 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
 
   // The root is the frame's: a black item is a black foot, stem, cups and arms — white wax on it.
   const blackItem = stick({ finishes: { item: { colour: "#1f1f1f" } } }, { drawStyle: "ring", candles: { drops: "full" } });
-  assert(tagged(blackItem, "frame").length > 0 && [...tagged(blackItem, "frame"), ...tagged(blackItem, "arms")].every((p) => is(p, "#1f1f1f", "metal")) && blackItem.material.colour === "#1f1f1f", "{ item: black }: a black frame and arms");
+  // (The frame's family: since 2026-12-08 its foot, collar, stem and cups are parts of their own.)
+  const frameFamily = (b: ItemBuild) => ["frame", "base", "neck", "body", "cup"].flatMap((k) => tagged(b, k));
+  assert(frameFamily(blackItem).length > 0 && [...frameFamily(blackItem), ...tagged(blackItem, "arms")].every((p) => is(p, "#1f1f1f", "metal")) && blackItem.material.colour === "#1f1f1f", "{ item: black }: a black frame and arms");
   assert(waxCandles(blackItem).length === 5 && tagged(blackItem, "drops").every((p) => p.material?.kind === "glass" && p.material.colour !== "#1f1f1f"), "…its candles white wax, its drops crystal");
   const ownArms = stick({ finishes: { frame: { colour: "#1f1f1f", material: "metal" }, arms: { material: "glass-clear" } } }, { drawStyle: "ring" });
   assert(tagged(ownArms, "arms").every((p) => p.material?.kind === "glass") && tagged(ownArms, "frame").every((p) => is(p, "#1f1f1f", "metal")), "clear glass arms on a black frame");
@@ -700,7 +702,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [20, 20], direction: "along" };
   const baluster = [{ r: 0.6, z: 0 }, { r: 0.3, z: 0.5 }, { r: 0.5, z: 1 }];
   const turned = stick({ finishes: { frame: { pattern: ST } } }, { drawStyle: "ring", count: 1, profile: baluster }, { kind: "circle", diameterMm: 120 }, 400);
-  const body = turned.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "frame")!;
+  const body = turned.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "body")!;
   const rep = body.material?.pattern?.kind === "stripes" ? body.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
   const turns = (2 * Math.PI * Math.max(...body.profile.map((q) => q.r))) / rep;
   assert(Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 40, `a striped turned body: a whole number of stripes round it (${turns.toFixed(4)})`);
@@ -1116,6 +1118,45 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const fountainProduct: Product = { ...sofaRow({ shape: "circle", content: "none", finishes: { item: { shine: "gloss" } } }), category: "fountains", dimensions: { diameterMm: 1200, heightMm: 900 } };
   const fountain = itemBody("fountain", ctxOf({ kind: "circle", diameterMm: 1200 }, 900, { tone: DEFAULT_TONE.fountain, product: fountainProduct }));
   assert(fountain.parts.some((q) => (q.material ?? fountain.material).kind === "water") && fountain.parts.filter((q) => (q.material ?? fountain.material).kind === "water").every((q) => !(q.material ?? fountain.material).shine), "a fountain's water takes no shine");
+}
+
+// Part shapes, Plan 1 task 1 (2026-12-08) — a candlestick's frame split into the parts a designer
+// names: its base (the foot), neck (the collar the arms leave), body (the stem, a turned body) and
+// cup (under every candle). The frame stays their parent: what it says reaches all four; what one says
+// reaches only it.
+{
+  const CIRCLE: Footprint = { kind: "circle", diameterMm: 400 };
+  const stick = (appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}) => itemBody("candlestick", candleRowCtx(CIRCLE, 600, appearance, { count: 6, drawStyle: "ring", ...extra }));
+  const of = (b: ItemBuild, piece: string) => b.parts.filter((p) => p.piece === piece);
+  const plain = stick({});
+  assert(of(plain, "base").length === 1 && of(plain, "base")[0].shape === "lathe", "a ring candlestick's foot is its base (one lathe)");
+  assert(of(plain, "neck").length === 1 && of(plain, "body").length === 1 && of(plain, "body")[0].shape === "cylinder", "…its collar its neck, its stem its body");
+  assert(of(plain, "cup").length === 6 && of(plain, "arms").length === 6, "…a cup under each of its six candles, one per arm");
+  assert(of(plain, "frame").length === 0, "…and nothing of it is left untagged as the frame");
+  const baluster = [{ r: 0.6, z: 0 }, { r: 0.3, z: 0.5 }, { r: 0.5, z: 1 }];
+  const turnedStick = itemBody("candlestick", candleRowCtx({ kind: "circle", diameterMm: 120 }, 400, {}, { count: 1, profile: baluster }));
+  assert(of(turnedStick, "body").length === 1 && of(turnedStick, "body")[0].shape === "lathe" && of(turnedStick, "neck").length === 0 && of(turnedStick, "cup").length === 1, "a turned candlestick: its body the lathe, no neck (P5), one cup");
+  // A row of candles on a bar: the bar is still the frame's.
+  const rowStick = itemBody("candlestick", candleRowCtx({ kind: "rect", widthMm: 800, depthMm: 120 }, 300, {}, { count: 3 }));
+  assert(of(rowStick, "frame").some((p) => p.shape === "box") && of(rowStick, "body").length === 2, "a long row: its bar the frame's, its two posts its body");
+
+  // Finish inheritance after the split (review focus 5).
+  const marble = stick({ finishes: { frame: { material: "marble" } } });
+  for (const k of ["base", "neck", "body", "cup"]) assert(of(marble, k).length > 0 && of(marble, k).every((p) => p.material?.texture === "marble"), `{ frame: marble } reaches the ${k}`);
+  const bodyOnly = stick({ finishes: { body: { material: "marble" } } });
+  assert(of(bodyOnly, "body").every((p) => p.material?.texture === "marble"), "{ body: marble } builds the body in marble");
+  const others = (b: ItemBuild) => JSON.stringify(b.parts.filter((p) => p.piece !== "body"));
+  assert(others(bodyOnly) === others(plain), "…and changes nothing else");
+  const bodyColour = stick({ finishes: { frame: { material: "marble" }, body: { colour: "#13ab37" } } });
+  assert(of(bodyColour, "body").every((p) => p.material?.texture === "marble" && p.material.colour === "#13ab37") && of(bodyColour, "base").every((p) => p.material?.colour !== "#13ab37"), "a body that says a colour alone takes the frame's marble in it; the foot keeps the frame's");
+  // A cluster's candle cups are their own metal: the frame never reached them, nor does a cup finish.
+  const cluster = (a: Record<string, unknown>) => JSON.stringify(stick(a, { drawStyle: "cluster", count: 5 }));
+  assert(cluster({ finishes: { cup: { colour: "#13ab37" } } }) === cluster({}), "a cluster's cups are not the frame's: a cup finish leaves them");
+  // The whole item's relief presses a candlestick's turned foot (`base`) as it did while it was the
+  // frame's — only a LAMP's base is never pressed (withGlass).
+  const relieved = stick({ finishes: { item: { relief: { relief: "ribbed" } } } });
+  const foot = of(relieved, "base")[0];
+  assert(foot.shape === "lathe" && !!foot.relief, "the item's relief still presses the candlestick's foot, now its base");
 }
 
 console.log("scene items ok");

@@ -494,7 +494,10 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
 
   // The frame, and the root that is its: the column, the crown, the chain — and the arms and the tier
   // rings with it; never the crystal or the wax.
-  const frameParts = (b: ItemBuild) => b.parts.filter((p) => p.piece === "frame" || p.piece === "arms" || /^tier:\d+$/.test(p.piece ?? ""));
+  // (Since 2026-12-08 the column, the crown and the chain are parts of their own under the frame, the
+  // drip pans under the arms — the frame's family all the same.)
+  const FAMILY = ["frame", "column", "crown", "chain", "arms", "bobeches"];
+  const frameParts = (b: ItemBuild) => b.parts.filter((p) => FAMILY.includes(p.piece ?? "") || /^tier:\d+$/.test(p.piece ?? ""));
   for (const fin of [{ frame: { colour: "#1f1f1f", material: "metal" } }, { item: { colour: "#1f1f1f" } }]) {
     for (const style of ["arms", "crystal", "hoop", "prisms", "empire", "rings"] as const) {
       const b = ch({ finishes: fin }, { drawStyle: style });
@@ -529,7 +532,7 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   // A pattern on the frame runs a whole number of times round the turned column.
   const ST: Pattern = { kind: "stripes", colours: ["#ffffff", "#1f3a5f"], widthsMm: [30, 30], direction: "along" };
   const striped = ch({ finishes: { frame: { pattern: ST } } }, { drawStyle: "arms" });
-  const col = tagged(striped, "frame").find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.at.z === 0)!;
+  const col = tagged(striped, "column").find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.at.z === 0)!;
   const rep = col.material?.pattern?.kind === "stripes" ? col.material.pattern.widthsMm.reduce((a, b) => a + b, 0) : NaN;
   const turns = (2 * Math.PI * Math.max(...col.profile.map((q) => q.r))) / rep;
   assert(col.material?.kind === "metal" && Math.abs(turns - Math.round(turns)) < 1e-6 && rep !== 60, `a striped frame: the column wears its stripes a whole number of times round (${turns.toFixed(4)})`);
@@ -544,5 +547,22 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   assert(L0.stone("crystal", BUILT) === BUILT && L0.stone("tier:1.stones", BUILT) === BUILT && L0.stone("crystal") === CRYSTAL, "a stone with nothing said: the surface it was built in, the same object");
   const LA = chandelierLookOf(GOLD, undefined, chandelierFinishesOf({ finishes: { crystal: { colour: "#d9a441" } } } as unknown as MapAppearance, "row"));
   assert(LA.stone("crystal", BUILT).colour === "#d9a441" && LA.stone("crystal", BUILT).kind === "glass" && LA.stone("crystal").kind === "crystal", "…a colour said: what it was built in, in that colour");
+
+  // Part shapes, Plan 1 task 1 (2026-12-08): the frame split into the column, the crown and the chain,
+  // the drip pans out of the arms — each tagged, each in its parent's surface until it says otherwise.
+  const plainArms = ch({}, { drawStyle: "arms" });
+  const lights = tagged(plainArms, "candles").filter((p) => p.shape === "cylinder").length;
+  assert(tagged(plainArms, "column").length === 1 && tagged(plainArms, "column")[0].shape === "lathe", "a classic arms chandelier: its turned column");
+  assert(tagged(plainArms, "crown").length === 1 && tagged(plainArms, "crown")[0].shape === "lathe", "…its crown");
+  assert(lights >= 8 && tagged(plainArms, "bobeches").length === lights, `…a drip pan under each of its ${lights} candles`);
+  assert(tagged(plainArms, "chain").length === 0 && tagged(ch({}, { drawStyle: "arms", chainMm: 600 }), "chain").length === 1, "…and its chain once there is a ceiling to hang from");
+  const blackFrame = ch({ finishes: { frame: { colour: "#1f1f1f", material: "metal" } } }, { drawStyle: "arms", chainMm: 600 });
+  for (const k of ["column", "crown", "chain", "bobeches"]) assert(tagged(blackFrame, k).length > 0 && tagged(blackFrame, k).every((p) => is(p, "#1f1f1f", "metal")), `{ frame: black } reaches the ${k}`);
+  const blueArms = ch({ finishes: { arms: { colour: "#334455" } } }, { drawStyle: "arms" });
+  assert(tagged(blueArms, "bobeches").every((p) => is(p, "#334455", "metal")) && tagged(blueArms, "column").every((p) => is(p, GOLD, "metal")), "the drip pans are the arms': blue arms, blue pans, a gold column");
+  const ownPans = ch({ finishes: { bobeches: { material: "glass-clear" } } }, { drawStyle: "arms" });
+  assert(tagged(ownPans, "bobeches").every((p) => p.material?.kind === "glass"), "drip pans of their own: clear glass");
+  const notPans = (b: ItemBuild) => JSON.stringify(b.parts.filter((p) => p.piece !== "bobeches"));
+  assert(notPans(ownPans) === notPans(plainArms), "…nothing else changed");
 }
 console.log("scene overhead ok");
