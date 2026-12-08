@@ -34,7 +34,7 @@ import { type CameraPose, SceneCamera } from "./scene-camera";
 import { type AssignOpts, EmitterLights, SceneLights } from "./scene-lights";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
-import { isClick } from "./scene-rules";
+import { isClick, nextClick, type PendingClick } from "./scene-rules";
 import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 
 export interface SceneViewerProps {
@@ -81,6 +81,10 @@ export interface SceneViewerProps {
    *  on anything no recipe named: the floor, the sky. An orbit drag picks nothing. Absent = no
    *  picking. */
   onPick?: (hit: PieceHit | null) => void;
+  /** A DOUBLE-click on a part (the second click of a pair within DOUBLE_CLICK_MS on the same part,
+   *  never after an orbit drag — ./scene-rules.ts nextClick): the item editor opens it alone. Reported
+   *  apart from the two picks, which still arrive. Read only while `onPick` is given. */
+  onOpen?: (hit: PieceHit) => void;
   /** The part to outline, on the body that owns it; null or absent = none. */
   highlight?: PieceHit | null;
   /** Called with the viewer's renderer, scene and camera once the Canvas exists (and with null when it
@@ -205,32 +209,44 @@ function firstShownMesh(raycaster: Raycaster, graph: Object3D): Object3D | null 
 /** Inside the Canvas, while the host picks parts: the primary button's press is remembered, and
  *  let go where it went down (`isClick`) it raycasts the drawn meshes and hands `onPick` the first
  *  one's part (./drawn-bodies.ts pieceOfHit). Anything that travelled — an orbit, a pan — picks
- *  nothing; a double-click is two clicks on one part, and the camera still flies to it
- *  (./scene-camera.tsx). Two listeners on the canvas, nothing per move, no state. */
-function Picker({ onPick }: { onPick: (hit: PieceHit | null) => void }) {
+ *  nothing; a double-click is two clicks on one part — handed to `onOpen` as well (./scene-rules.ts
+ *  nextClick) — and the camera still flies to it (./scene-camera.tsx). Two listeners on the canvas,
+ *  nothing per move. */
+function Picker({ onPick, onOpen }: { onPick: (hit: PieceHit | null) => void; onOpen?: (hit: PieceHit) => void }) {
   const get = useThree((s) => s.get);
   const latest = useRef(onPick);
+  const latestOpen = useRef(onOpen);
   useLayoutEffect(() => {
     latest.current = onPick;
-  }, [onPick]);
+    latestOpen.current = onOpen;
+  }, [onPick, onOpen]);
   useEffect(() => {
     const el = get().gl.domElement;
     const raycaster = new Raycaster();
     const ndc = new Vector2();
     let press: { id: number; x: number; y: number } | null = null;
+    let pending: PendingClick | null = null;
     const down = (e: PointerEvent) => {
       press = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
     };
     const up = (e: PointerEvent) => {
       const from = press;
       press = null;
-      if (!from || e.pointerId !== from.id || !isClick(from, { x: e.clientX, y: e.clientY })) return;
+      if (!from || e.pointerId !== from.id) return;
+      if (!isClick(from, { x: e.clientX, y: e.clientY })) {
+        pending = nextClick(pending, { kind: "drag" }).pending;
+        return;
+      }
       const { camera, scene } = get();
       const rect = el.getBoundingClientRect();
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
       const hit = firstShownMesh(raycaster, scene);
-      latest.current(hit ? pieceOfHit(hit) : null);
+      const piece = hit ? pieceOfHit(hit) : null;
+      latest.current(piece);
+      const next = nextClick(pending, { kind: "click", t: e.timeStamp, hit: piece });
+      pending = next.pending;
+      if (next.open && piece) latestOpen.current?.(piece);
     };
     const cancel = () => {
       press = null;
@@ -363,6 +379,7 @@ export default function SceneViewer({
   hidden = false,
   compact = false,
   onPick,
+  onOpen,
   highlight = null,
   onHandle,
 }: SceneViewerProps) {
@@ -427,7 +444,7 @@ export default function SceneViewer({
           onCamera={onCamera}
         />
         {perf && <PerfProbe target={readout} stats={scene.stats} />}
-        {onPick && <Picker onPick={onPick} />}
+        {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
         {onPick && <OutlineWarmup colour={accent} />}
         {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} lodScale={profile.lodScale} />}
         <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
