@@ -70,6 +70,23 @@ assert(!!arms, "a candlestick lists its arms");
   const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
   const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
   assert(ring.find((r) => r.key === "frame")?.absent !== true && ring.find((r) => r.key === "guards")?.absent === true, "a frame built only as its named parts is not ללא; a guard never built is");
+  // Each part says what KIND of shape it is; the shape it was given only once one is stored (Plan 1 Task 5).
+  const order = candle.map((r) => r.key ?? r.label).join(" · ");
+  assert(order === "item · frame · base · neck · body · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
+  const kinds = (rows: TreeRow[]) => rows.filter((r) => r.kind === "part").map((r) => `${r.key}:${r.form ?? "-"}`).join(" ");
+  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
+  assert(candle.every((r) => r.formWords === undefined), "no row has a form's words before a form is stored");
+  const shaped = editorTree({
+    product: row("פמוט", "candlesticks", { shape: "circle", content: "none", forms: { body: { preset: "baluster" }, cup: { profile: [{ r: 0.5, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }] } } } as MapAppearance),
+    symbol: "candlestick",
+    shapes: [base],
+    shade: null,
+    built: null,
+    looks: null,
+    open,
+  });
+  const words = (k: string) => shaped.find((r) => r.key === k)?.formWords;
+  assert(words("body") === "בלוסטר" && words("cup") === "משלכם · 3 נקודות" && words("neck") === undefined, `a stored form is worded on its row — a preset by its name, a drawn one by its points (${words("body")}, ${words("cup")})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");

@@ -55,7 +55,9 @@ import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFini
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
-import { definiteOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { formAt, patchForm, type PartForm } from "@/lib/catalog/part-forms";
+import { PartFormCard } from "./editor/part-form-card";
 import type { ShapePart } from "@/lib/catalog/types";
 import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
@@ -162,6 +164,8 @@ export function AppearanceModal({
   const [pickingIcon, setPickingIcon] = useState(false);
   // Which side-panel groups are open — kept across selections, for the whole editing session.
   const [groupsOpen, setGroupsOpen] = useState<Record<GroupKey, boolean>>(GROUPS_OPEN);
+  // A turned part's "צורה" card (Plan 1 Task 5) — open by default, as board S1/S2 draw it.
+  const [formOpen, setFormOpen] = useState(true);
   // Opened on a row with no size yet, the editor drew it at a starting size (withSizeFor) — said over
   // the canvas until the first edit, so a stand-in size is never mistaken for a measured one.
   const [seeded] = useState(() => !stretch && withSizeFor(product) !== product);
@@ -412,6 +416,25 @@ export function AppearanceModal({
       onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
     />
   );
+  /** Part `key`'s turned form set (null = back to the picture) — one undo step, at the row's level: a
+   *  part's shape is never per shade. */
+  const setForm = (key: PartKey, form: PartForm | null) =>
+    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
+  /** Whether part `key` takes a turned form here: its kind says so AND the room built it as a stack. */
+  const turnable = (key: PartKey) => formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
+  const formCard = (key: PartKey) =>
+    turnable(key) && (
+      <PartFormCard
+        key={`form|${key}`}
+        kind={kindU}
+        partKey={key}
+        form={formAt(draft.appearance, key)}
+        envelope={pieces?.envelopes.get(key)}
+        open={formOpen}
+        onToggle={() => setFormOpen((o) => !o)}
+        onPick={(form) => setForm(key, form)}
+      />
+    );
   // THE ROOT'S COLOUR is the shade's swatch (written into `variants`) — the shade shown, or the one
   // shade there is; with no shades, the item's fill; on "כל הגוונים" every shade has its own.
   const colourShade = levelShade ?? (liveShades.length === 1 ? liveShades[0] : undefined);
@@ -824,6 +847,7 @@ export function AppearanceModal({
           {shownPart !== ROOT ? (
             <>
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
+              {formCard(shownPart)}
               {partCard(shownPart)}
             </>
           ) : (

@@ -13,7 +13,8 @@ import { CATEGORY_BY_ID } from "./categories";
 import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
 import { differsInShade, shapeFinishAt } from "./finish-edit";
 import { offeredParts } from "./part-fields";
-import { definiteOf, parentOf, ROOT, type PartKey } from "./part-registry";
+import { definiteOf, formOf, parentOf, ROOT, type FormKind, type PartKey } from "./part-registry";
+import { formWords } from "./part-forms";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
 
@@ -64,6 +65,10 @@ export interface TreeRow {
   /** It has a finish of its own in the shade looked at. */
   differs?: boolean;
   note?: string;
+  /** A part's KIND of shape (part-registry.ts formOf) — its glyph at the row's end. */
+  form?: FormKind;
+  /** The shape it was given ("בלוסטר", "משלכם · 7 נקודות") — only once a form is stored. */
+  formWords?: string;
   badge?: string;
   collapsible?: boolean;
 }
@@ -131,6 +136,8 @@ export function editorTree(input: {
       for (let k = parentOf(kind, b, style); k !== undefined && k !== ROOT; k = parentOf(kind, k, style)) if (k === key) return true;
       return false;
     };
+    const form = formOf(kind, key, style);
+    const words = formWords(kind, key, appearance?.forms?.[key]);
     const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,
@@ -140,6 +147,8 @@ export function editorTree(input: {
       definite: definiteOf(defs.get(key) ?? { label }),
       depth,
       look: ref ? lookOfRef(ref, resolved) : lookOfFinish(resolved, tone),
+      ...(form ? { form } : {}),
+      ...(words ? { formWords: words } : {}),
       ...(parent !== undefined && parent !== ROOT && !states && defs.has(parent) ? { inheritsFrom: defs.get(parent)!.label, inheritsFromDefinite: definiteOf(defs.get(parent)!) } : {}),
       ...(absent ? { absent: true, note: "ללא" } : {}),
       ...(shade !== null && differsInShade(appearance, key, shade) ? { differs: true } : {}),
