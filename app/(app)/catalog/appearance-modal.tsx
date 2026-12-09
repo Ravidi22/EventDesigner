@@ -56,7 +56,7 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { formAt, patchForm, removedFormPoint, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
+import { formAt, patchForm, removedFormPoint, reshapeable, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
@@ -340,10 +340,13 @@ export function AppearanceModal({
     setArmedShape(null);
     setSel([]);
     setPartKey(key);
-    // In part mode another turnable part is shown in its place; anything else leaves part mode.
+    // In part mode another turnable part is shown in its place; anything else leaves part mode as
+    // Escape does — back to the view the designer came from.
     if (partMode !== null) {
-      setPartMode(turnable(key) ? key : null);
-      setPartPoint(null);
+      if (turnable(key)) {
+        setPartMode(key);
+        setPartPoint(null);
+      } else leavePartMode();
     }
   };
   // The part outlined in the room: the selected one (never the root), on the body the room built it
@@ -440,8 +443,10 @@ export function AppearanceModal({
    *  part's shape is never per shade. */
   const setForm = (key: PartKey, form: PartForm | null) =>
     hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
-  /** Whether part `key` takes a turned form here: its kind says so AND the room built it as a stack. */
-  const turnable = (key: PartKey) => formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
+  /** Whether part `key` takes a turned form here: the product is one Plan 1 reshapes (a candlestick, a
+   *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
+   *  room built it as a stack. */
+  const turnable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
   const formCard = (key: PartKey) =>
     turnable(key) && (
       <PartFormCard
@@ -478,7 +483,7 @@ export function AppearanceModal({
   };
   // The part shown alone: only while it is the part selected, still turned and built as a stack (a
   // build in flight keeps it), and no outline is being drawn.
-  const shapingPart = partMode !== null && partMode === shownPart && !drawingPart && formOf(kindU, partMode, treeStyle) === "turned" && (!pieces || pieces.turnable.has(partMode)) ? partMode : null;
+  const shapingPart = partMode !== null && partMode === shownPart && !drawingPart && reshapeable(kindU) && formOf(kindU, partMode, treeStyle) === "turned" && (!pieces || pieces.turnable.has(partMode)) ? partMode : null;
   // The last envelope the room reported for it — a rebuild in flight does not blank the drawing.
   const liveEnvelope = shapingPart ? pieces?.envelopes.get(shapingPart) : undefined;
   if (shapingPart && liveEnvelope) {

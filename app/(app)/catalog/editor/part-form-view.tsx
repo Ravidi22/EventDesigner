@@ -132,11 +132,13 @@ export function PartFormView({
 
   return (
     <div className="absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
+      {/* The drawing leaves the point card a 204px column at the view's end — fitted beside it, never
+          under it (PR #29 review: at 1440 the card covered the upper neighbour). */}
       <svg
         ref={svg}
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="xMidYMid meet"
-        className="absolute inset-x-0 top-[60px] bottom-[60px] h-[calc(100%-120px)] w-full touch-none select-none"
+        className="absolute start-0 top-[60px] bottom-[60px] h-[calc(100%-120px)] w-[calc(100%-204px)] touch-none select-none"
         role="img"
         aria-label={`צללית ה${title} מהצד: מחצית ימנית עם נקודות עריכה, מחצית שמאלית משתקפת`}
         onPointerDown={(e) => {
@@ -232,7 +234,7 @@ export function PartFormView({
         </div>
       )}
       {widened > 1.05 && (
-        <p className="absolute start-4 top-[76px] rounded-pill bg-inset px-3 py-1 text-xs text-muted">{`מצויר רחב פי ${widened.toFixed(1)} מהאמת, כדי שהנקודות ייראו`}</p>
+        <p className="absolute end-4 bottom-4 w-[172px] rounded-md bg-inset px-3 py-1.5 text-xs text-muted">{`מצויר רחב פי ${widened.toFixed(1)} מהאמת, כדי שהנקודות ייראו`}</p>
       )}
     </div>
   );

@@ -124,7 +124,6 @@ export function editorTree(input: {
   const defs = new Map<PartKey, { label: string; definite?: string }>(parts.flatMap((p) => [[p.key, p] as const, ...(p.slots ?? []).map((s) => [s.key, s] as const)]));
   const partRow = (key: PartKey, label: string, rowKind: "part" | "slot", depth: 1 | 2): TreeRow => {
     const resolved = resolveFinish(appearance, kind, key, lookShade, style);
-    const ref = looks?.get(key);
     const parent = parentOf(kind, key, style);
     const states = levels.some((v) => !isEmpty(ownFinish(appearance, kind, key, v, style)));
     // A slot is built as its part until it says something of its own (a lamp shade's lining).
@@ -136,6 +135,9 @@ export function editorTree(input: {
       for (let k = parentOf(kind, b, style); k !== undefined && k !== ROOT; k = parentOf(kind, k, style)) if (k === key) return true;
       return false;
     };
+    // Its swatch: how the room built it — or, for a part built only as the parts under it (a
+    // candlestick's frame is its base, neck, body and cups), the first of those.
+    const ref = looks?.get(key) ?? (looks ? [...looks].find(([b]) => under(b))?.[1] : undefined);
     const form = formOf(kind, key, style);
     const words = formWords(kind, key, appearance?.forms?.[key]);
     const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));

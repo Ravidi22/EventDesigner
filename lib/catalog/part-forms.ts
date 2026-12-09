@@ -87,6 +87,13 @@ const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[
   chandelier: { column: BODY, crown: CROWN, bobeches: CUP, candles: CANDLE },
 };
 
+/** Whether a product of this kind offers its turned parts a shape — the "צורה" card and part mode.
+ *  Plan 1 shapes the candlestick and the chandelier; the lamp and the vase have turned parts too but
+ *  wait for Plan 6 (P1), so their parts keep the picture until then. */
+export function reshapeable(kind: SymbolKind | undefined): boolean {
+  return !!kind && !!GALLERY[kind];
+}
+
 /** The turned gallery of a part — S2's tiles; [] where the part has none. */
 export function turnedGallery(kind: SymbolKind | undefined, key: PartKey): readonly TurnedPreset[] {
   return (kind && GALLERY[kind]?.[key]) || [];

@@ -70,6 +70,11 @@ assert(!!arms, "a candlestick lists its arms");
   const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
   const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
   assert(ring.find((r) => r.key === "frame")?.absent !== true && ring.find((r) => r.key === "guards")?.absent === true, "a frame built only as its named parts is not ללא; a guard never built is");
+  // …and wears their look: the room tags no piece "frame" any more, so its swatch is its first part's (PR #29 review).
+  const gold = { colour: "#c8a24a" } as NonNullable<Parameters<typeof editorTree>[0]["looks"]> extends ReadonlyMap<string, infer R> ? R : never;
+  const ringLooks = new Map([["base", gold], ["arms", { colour: "#222222" } as typeof gold]]);
+  const ringLooked = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: ringLooks, open });
+  assert(ringLooked.find((r) => r.key === "frame")?.look?.colour === "#c8a24a", `a frame built only as its parts takes the first one's swatch (${ringLooked.find((r) => r.key === "frame")?.look?.colour})`);
   // Each part says what KIND of shape it is; the shape it was given only once one is stored (Plan 1 Task 5).
   const order = candle.map((r) => r.key ?? r.label).join(" · ");
   assert(order === "item · frame · base · neck · body · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
