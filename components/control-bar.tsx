@@ -57,11 +57,11 @@ export function FilterChip({
       aria-pressed={active}
       className={
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-4 py-1.5 text-sm font-medium transition-colors " +
-        (active ? "border-accent bg-accent text-canvas" : "border-border bg-surface text-ink-soft hover:border-accent-line hover:text-ink")
+        (active ? "border-accent-line bg-accent-wash text-accent-deep" : "border-border bg-surface text-ink-soft hover:border-control-line-hover hover:text-ink")
       }
     >
       {children}
-      {count !== undefined && <span className={"nums text-xs font-semibold " + (active ? "text-canvas" : "text-muted")}>{count}</span>}
+      {count !== undefined && <span className={"nums text-xs font-semibold " + (active ? "text-accent-deep" : "text-muted")}>{count}</span>}
     </button>
   );
 }

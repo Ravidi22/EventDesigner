@@ -51,14 +51,14 @@ typography:
     letterSpacing: "-1.5px"
     lineHeight: 1
   display:
-    fontFamily: "Frank Ruhl Libre, serif"
+    fontFamily: "IBM Plex Sans Hebrew, system-ui, sans-serif"
     fontSize: "2.875rem"
-    fontWeight: 500
+    fontWeight: 600
     lineHeight: 1.1
   h1:
-    fontFamily: "Frank Ruhl Libre, serif"
+    fontFamily: "IBM Plex Sans Hebrew, system-ui, sans-serif"
     fontSize: "1.875rem"
-    fontWeight: 500
+    fontWeight: 600
     lineHeight: 1.2
   h2:
     fontFamily: "IBM Plex Sans Hebrew, system-ui, sans-serif"
@@ -82,7 +82,7 @@ rounded:
   sm: "8px"
   md: "12px"
   lg: "14px"
-  pill: "999px"
+  pill: "8px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -131,8 +131,8 @@ The old system, "The Lit Studio", spent its richness on the chrome: a violet mes
 **Key characteristics:**
 - Ink on paper. One accent, blueprint blue, used for selection, links, focus and the active place.
 - The one filled control on a screen is ink, not colour.
-- A serif for headlines (Frank Ruhl Libre 500), a plain sans for everything else (IBM Plex Sans Hebrew), a mono for figures (IBM Plex Mono). Urbanist stays for the `Eve.` wordmark.
-- A control's corner is 8, a card's 12, a dialog's 14. A drawing sheet's corner is square (2px). No pill buttons.
+- One engineered family, IBM Plex Sans Hebrew, for headlines (600) and everything else, a mono for figures (IBM Plex Mono). Urbanist stays for the `Eve.` wordmark. (A headline serif, Frank Ruhl Libre, was tried and taken out on 2026-12-09: its calligraphic strokes read as imperfect beside the drawing.)
+- A control's corner is 8, a card's 12, a dialog's 14. A drawing sheet's corner is square (2px). No pills: `rounded-pill` IS the 8px control corner now; a true round (a switch track, a dot, an avatar) is `rounded-full`.
 - Neutral shadows, small, and only for what is above something else.
 - Every operational output survives black-and-white printing.
 
@@ -175,13 +175,13 @@ Each has a fill, a tint and an ink that clears AA on its tint: **Success** `#3A8
 
 ## 3. Typography
 
-**Headlines:** Frank Ruhl Libre 500, the Hebrew book serif (`font-display`).
+**Headlines:** IBM Plex Sans Hebrew 600 (`font-display`): one family, the headline held by its size and a firmer stroke.
 **Interface and body:** IBM Plex Sans Hebrew 400/500 (`font-sans`).
 **Figures:** IBM Plex Mono (`font-mono`): dimensions, scales and codes on a drawing.
 **Wordmark:** Urbanist 900, Latin, the `Eve.` lockup only.
 **Documents** keep their own fonts (`app/doc-fonts.ts`); Assistant stays available there, since saved documents name it.
 
-Scale: **46 / 30 / 22 / 17 / 16 / 13**, as `text-display` / `text-h1` / `text-h2` / `text-lede` / `text-body` / `text-caption`. Hierarchy comes from size and colour, never from weight: headlines are 500, labels are 500, body is 400, and nothing is 700 except where a rule file pins it (the active nav item).
+Scale: **46 / 30 / 22 / 17 / 16 / 13**, as `text-display` / `text-h1` / `text-h2` / `text-lede` / `text-body` / `text-caption`. Hierarchy comes from size and colour first: display and h1 headlines are 600 (the one place weight helps, since the headline shares the UI family), labels 500, body 400, and nothing is 700 except where a rule file pins it (the active nav item).
 
 ### Named Rules
 
@@ -215,7 +215,7 @@ Neutral and small. A card on the paper is held by its hairline; a shadow only sa
 - **Reduced motion:** no tour and no spring. The sheet rests on the standing table and the buttons switch views at once. The server draws the plan, so the sheet is whole before any script runs.
 - **Performance:** React draws the SVG once; every frame is written to the DOM (path data, paint order, colours as CSS variables). That is the canvas's own rule (`.claude/rules/plan-canvas.md`).
 
-The old brand surfaces (`.mesh`, `.mesh-soft`, `.glass`, `.grad-cta`, `.grain`) are retired. The class names stay so the screens still wearing them (the landing, the meeting, the presentation builder) fall back to a calm surface: `.mesh` is flat deep blue, `.grad-cta` is ink. Those screens are redesigned in later rounds; do not build anything new on these classes.
+The old brand surfaces (`.mesh`, `.mesh-soft`, `.glass`, `.grad-cta`, `.grain`) are retired. No screen wears them any more (2026-12-09: the landing opens on this same sheet, the dashboard's today card is flat deep blue, the presentation builder's header is an inset strip); the class names stay only as calm fallbacks — `.mesh` is flat deep blue, `.grad-cta` is ink. Never build on them. The landing page's hero is the account sheet itself (`app/page.tsx`), so a visitor sees the tour there and, at sign-in in the same tab, the table only stands up.
 
 ## 6. Components
 
@@ -229,6 +229,8 @@ The old brand surfaces (`.mesh`, `.mesh-soft`, `.glass`, `.grad-cta`, `.grain`) 
 - **Ghost:** no fill; hover lifts to `inset`.
 - **Danger:** muted at rest; on hover `alert-tint` with an `alert-ink` label.
 - `icon` renders beside the label. There is no puck.
+- **`buttonClass(variant, size, extra)`** gives a `<Link>`, an `<a>` or someone else's `<button>` the same look. Never hand-roll a CTA class string again (the old gradient pills were hand-rolled copies, one per screen).
+- **A chosen chip or tag** (`ControlBar`'s filters, `TagToggle`) is `accent-wash` with `accent-deep` text and an `accent-line` edge, never a filled blue block: the one filled control on a screen is the ink button. Small selection marks (a check badge, today's date) stay solid accent.
 
 ### Inputs (`controlClassName`, `SearchInput`)
 

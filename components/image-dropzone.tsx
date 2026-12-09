@@ -98,14 +98,14 @@ export function ImageDropzone({
             ? "border-accent bg-accent-tint"
             : value
               ? "border-transparent"
-              : "border-[#ddd6f0] bg-[#fcfbff] hover:border-accent hover:bg-[#f3effc]")
+              : "border-control-line bg-inset hover:border-accent hover:bg-tray")
         }
       >
         {value ? (
           // eslint-disable-next-line @next/next/no-img-element -- see components/photo.tsx
           <img src={value} alt="" className="h-full w-full object-cover" />
         ) : (
-          <div className="flex flex-col items-center gap-1.5 px-4 text-center text-[#8f78d8]">
+          <div className="flex flex-col items-center gap-1.5 px-4 text-center text-ink-soft">
             <ImagePlus className="h-6 w-6" strokeWidth={1.6} />
             <span className="text-xs font-medium leading-relaxed">
               גררו לכאן, הדביקו (Ctrl+V) או בחרו קובץ

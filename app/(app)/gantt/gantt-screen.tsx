@@ -349,7 +349,7 @@ function PipelineColumn({
       </div>
       <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto">
         {events.length === 0 ? (
-          <p className="rounded-md border border-dashed border-[#ddd6f0] px-3 py-6 text-center text-xs text-muted">
+          <p className="rounded-md border border-dashed border-control-line px-3 py-6 text-center text-xs text-muted">
             אין אירועים בשלב זה
           </p>
         ) : (
@@ -371,7 +371,7 @@ function PipelineColumn({
         <button
           type="button"
           onClick={onCreate}
-          className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-[#ddd6f0] bg-[#fcfbff] p-[13px] text-sm font-bold text-[#8f78d8] transition-colors hover:border-solid hover:bg-[#f3effc]"
+          className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-md border border-dashed border-control-line bg-inset p-[13px] text-sm font-medium text-ink-soft transition-colors hover:border-control-line-hover hover:bg-tray hover:text-ink"
         >
           <Plus className="h-4 w-4 shrink-0" strokeWidth={2.25} />
           הוספה
@@ -437,7 +437,7 @@ function NewStageColumn({
           type="button"
           onClick={() => setEditing((v) => !v)}
           aria-expanded={editing}
-          className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-[#ddd6f0] bg-[#fcfbff] p-[13px] text-sm font-bold text-[#8f78d8] transition-colors hover:border-solid hover:bg-[#f3effc]"
+          className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-md border border-dashed border-control-line bg-inset p-[13px] text-sm font-medium text-ink-soft transition-colors hover:border-control-line-hover hover:bg-tray hover:text-ink"
         >
           <Plus className={"h-4 w-4 shrink-0 transition-transform " + (editing ? "rotate-45" : "")} strokeWidth={2.25} />
           {editing ? "ביטול" : "הוספת סטטוס"}
@@ -474,7 +474,7 @@ function PipelineCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={
-        "group relative cursor-grab overflow-hidden rounded-md border border-[#eeebf6] bg-canvas shadow-[0_10px_22px_-18px_rgba(70,40,130,.55)] transition-all hover:shadow-lifted active:cursor-grabbing " +
+        "group relative cursor-grab overflow-hidden rounded-md border border-border bg-canvas transition-shadow hover:shadow-lifted active:cursor-grabbing " +
         (dragging ? "opacity-40" : "opacity-100")
       }
     >

@@ -12,6 +12,7 @@ import { LEGAL_FACTS, factHref } from "@/lib/legal/facts";
 import { LEGAL_VERSION, legalPublished } from "@/lib/legal/status";
 import type { LegalBlock, LegalContact, LegalSlug } from "@/lib/legal/types";
 import { NO_INDEX, publicPage } from "@/lib/seo/site";
+import { buttonClass } from "@/components/button";
 import { LegalText } from "./legal-text";
 import { LegalToc, LegalTocMobile } from "./legal-toc";
 
@@ -188,13 +189,13 @@ function PublicHeader() {
         <div className="ms-auto flex items-center gap-2">
           <Link
             href="/login"
-            className="press inline-flex h-10 items-center rounded-pill border-[1.5px] border-accent-line px-4 text-sm font-bold whitespace-nowrap text-accent hover:bg-accent-tint"
+            className={buttonClass("outline", "sm", "h-10")}
           >
             כניסה למערכת
           </Link>
           <Link
             href="/signup"
-            className="press grad-cta inline-flex h-10 items-center rounded-pill px-5 text-sm font-bold whitespace-nowrap text-canvas shadow-cta hover:brightness-110"
+            className={buttonClass("primary", "sm", "h-10")}
           >
             הרשמה
           </Link>

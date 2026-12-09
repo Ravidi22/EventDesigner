@@ -25,6 +25,12 @@ const heights: Record<Size, string> = {
   lg: "h-12 gap-2.5 px-6 text-[15px]",
 };
 
+/** The button's look for something that is not a `<Button>`: a `<Link>`, an `<a>`, a submit
+ *  inside someone else's markup. One look for every action, so nobody hand-rolls a pill again. */
+export function buttonClass(variant: Variant = "primary", size: Size = "md", className = "") {
+  return `${base} ${variants[variant]} ${heights[size]} ${className}`;
+}
+
 export function Button({
   variant = "primary",
   size = "md",

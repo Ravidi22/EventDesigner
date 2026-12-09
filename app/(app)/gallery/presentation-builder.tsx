@@ -244,10 +244,8 @@ export function PresentationBuilder({
     <div className="h-full p-3">
       {/* A floating card on the plane — rounded-xl, a soft lift, its own surface. */}
       <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface shadow-floating">
-        {/* Header — the design system's PALE lavender gradient (`.grad-soft`, the soft-button fill:
-            #efeafb → #e7e0f7). A whisper of the accent, not a saturated bar. A soft violet-cast
-            shadow lifts it off the white body. Dark ink on it, since it is nearly white. */}
-        <div className="grad-soft relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3 shadow-[0_8px_20px_-10px_rgb(75_58_140_/_0.25)]">
+        {/* Header — a quiet inset strip held by its hairline (DESIGN.md: no gradient, no coloured shadow). */}
+        <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-inset px-5 py-3">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}

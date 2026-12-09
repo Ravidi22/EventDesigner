@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Compass } from "lucide-react";
+import { buttonClass } from "@/components/button";
 import { Wordmark } from "@/components/wordmark";
 
 // The root not-found catches two things: an explicit notFound() from any segment, and — because
@@ -42,7 +43,7 @@ export default function NotFound() {
               own, so this one link is right in both cases. */}
           <Link
             href="/dashboard"
-            className="inline-flex items-center rounded-pill bg-accent px-5 py-2.5 text-sm font-bold text-canvas shadow-cta transition-colors hover:bg-accent-hover"
+            className={buttonClass("primary")}
           >
             חזרה ללוח הבקרה
           </Link>

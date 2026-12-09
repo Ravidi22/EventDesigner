@@ -37,7 +37,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={
-        "flex h-5 w-9 shrink-0 items-center rounded-pill p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 " +
+        "flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 " +
         (checked ? "justify-end bg-accent" : "justify-start bg-inset-border") +
         " " +
         className
@@ -79,7 +79,7 @@ export function SwitchRow({
       <span
         aria-hidden
         className={
-          "mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-pill p-0.5 transition-colors " +
+          "mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors " +
           (checked ? "justify-end bg-accent" : "justify-start bg-inset-border")
         }
       >

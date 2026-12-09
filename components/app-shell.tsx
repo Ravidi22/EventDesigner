@@ -30,6 +30,7 @@ import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
 import { requestNewEvent } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
+import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
@@ -342,7 +343,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
                   setDialogMounted(true);
                   setCreating(true);
                 }}
-                className="inline-flex items-center rounded-pill bg-accent px-5 py-2.5 text-sm font-bold text-canvas shadow-cta transition-colors hover:bg-accent-hover"
+                className={buttonClass("primary")}
               >
                 + יצירת אירוע חדש
               </button>

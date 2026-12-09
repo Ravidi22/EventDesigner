@@ -74,7 +74,10 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 14px;
-  --radius-pill: 999px; /* switches, dots and round icon buttons only — never a button or a field */
+  /* "pill" is a name kept from the old system: it is the control corner now (2026-12-09), so every
+     chip, tag, segmented rail and floating strip takes the drawing sheet's geometry. A true round —
+     a switch track, a dot, an avatar — is `rounded-full`. */
+  --radius-pill: 8px;
 
   /* --- Elevation: neutral and small. A card is held by its hairline; a shadow only says "above". --- */
   --shadow-floating: 0 1px 2px rgb(22 24 28 / 0.04), 0 2px 6px -2px rgb(22 24 28 / 0.06);
@@ -101,7 +104,7 @@
   --text-caption--line-height: 1.4;
 
   --font-sans: var(--font-plex), system-ui, sans-serif;
-  --font-display: var(--font-frank), "Times New Roman", serif;
+  --font-display: var(--font-plex), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --font-wordmark: var(--font-urbanist), system-ui, sans-serif;
   /* The old overline face. Overlines are gone; anything still asking for it gets the UI face. */
@@ -114,13 +117,14 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Display = the serif at 500. Hebrew headlines are Frank Ruhl Libre; hierarchy comes from size,
-   never from weight. Hebrew is never letter-spaced. Family and weight only — the size token carries
-   the line-height, and this class sits outside Tailwind's layers, so a line-height here would
-   silently beat every text-* utility. */
+/* Display = the UI face at 600: one family, the headline held by its size and a firmer stroke.
+   (A serif was tried on 2026-12-06 and taken out on 2026-12-09 — its strokes read as imperfect.)
+   Hebrew is never letter-spaced. Family and weight only — the size token carries the line-height,
+   and this class sits outside Tailwind's layers, so a line-height here would silently beat every
+   text-* utility. */
 .font-display {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* The Eve wordmark. Urbanist 900 at a fixed -1.5px track, flat ink — never re-spaced, stretched,
@@ -207,59 +211,6 @@ body {
     transform: translateY(0.75rem);
   }
 }
-/* The landing page's opening: the wordmark sets itself letter by letter on white, the dot lands,
-   and the plate lifts off the page. Pure CSS so there is no white flash waiting on hydration; an
-   inline script marks it [data-seen] on a repeat visit in the same tab and it never shows. What
-   follows it in the DOM reads --intro to hold its own entrance until the plate is gone. */
-.intro {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  background: var(--color-canvas);
-  pointer-events: none;
-  animation: intro-out 520ms var(--ease-fluid) 1300ms both;
-}
-.intro[data-seen] {
-  display: none;
-}
-.intro ~ * {
-  --intro: 1500ms;
-}
-.intro[data-seen] ~ * {
-  --intro: 0ms;
-}
-@keyframes intro-out {
-  to {
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-1.5rem);
-  }
-}
-.intro-letter {
-  display: inline-block;
-  animation: intro-letter 560ms var(--ease-fluid) both;
-}
-@keyframes intro-letter {
-  from {
-    opacity: 0;
-    transform: translateY(0.35em);
-  }
-}
-.intro-dot {
-  display: inline-block;
-  transform-origin: 50% 85%;
-  animation: intro-dot 420ms var(--ease-fluid) 560ms both;
-}
-@keyframes intro-dot {
-  /* Not from nothing: a dot that is already a dot, growing into place. */
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-
 /* In-page links on the landing page glide to their section instead of jumping. */
 html:has(.landing) {
   scroll-behavior: smooth;
@@ -584,12 +535,9 @@ input:-webkit-autofill:focus {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  /* Durations collapse above but delays do not — the plate would sit there, white, for 1.3s. */
-  .intro {
-    display: none;
-  }
-  .intro ~ * {
-    --intro: 0ms;
+  /* Durations collapse above but delays do not: a staggered line would sit invisible until its turn. */
+  .hero-rise {
+    animation-delay: 0ms !important;
   }
 }
 

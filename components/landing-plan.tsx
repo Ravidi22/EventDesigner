@@ -7,9 +7,9 @@ import type { Footprint } from "@/lib/studio/footprint";
 // the same seatsAround. True scale, in millimetres. A hall drawn here by hand would be a picture of
 // some other tool — and would stop matching the real one the first time a chair is redrawn.
 
-const INK = "#4a4658";
-const PRINT_INK = "#1b1725";
-const ACCENT = "#6d55bd";
+const INK = "#4a4d54"; // = ink-soft (app/globals.css)
+const PRINT_INK = "#16181c"; // = ink
+const ACCENT = "#1f4fc4"; // = accent
 const hair = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
 
 const ROUND_180: Footprint = { kind: "circle", diameterMm: 1800 };
@@ -109,14 +109,14 @@ export function HallPlan({ className }: { className?: string }) {
       <rect width={26000} height={16000} fill="#ffffff" stroke={INK} {...hair} strokeWidth={2} />
       {/* the entrance, and the swing of its door */}
       <path d="M 11800 16000 h 2400" stroke="#ffffff" {...hair} strokeWidth={4} />
-      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#a29eb2" {...hair} />
-      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#a29eb2" {...hair} />
+      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#a5a7ac" {...hair} />
+      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#a5a7ac" {...hair} />
 
-      <rect x={8500} y={400} width={9000} height={3000} fill="#efeafb" stroke={ACCENT} {...hair} strokeWidth={1.5} />
+      <rect x={8500} y={400} width={9000} height={3000} fill="#eef2fb" stroke={ACCENT} {...hair} strokeWidth={1.5} />
       <g transform="translate(13000 1900)">
         <ItemSymbol kind="chuppah" footprint={{ kind: "rect", widthMm: 3000, depthMm: 2200 }} count={1} tone="#ffffff" />
       </g>
-      <rect x={9500} y={4400} width={7000} height={4300} fill="#faf9fd" stroke="#a29eb2" strokeDasharray="6 5" {...hair} />
+      <rect x={9500} y={4400} width={7000} height={4300} fill="#f8f8f5" stroke="#a5a7ac" strokeDasharray="6 5" {...hair} />
 
       {/* One laid table per cloth shade, drawn once and stamped 22 times: the hall is ~2,000 shapes
           written out in full, and a landing page should not ship them twice over (markup + payload). */}

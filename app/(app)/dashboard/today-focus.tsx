@@ -120,10 +120,10 @@ function TodayEvents({
     .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 
   return (
-    // The one brand-toned card on this page — a quiet echo of the accent, not the full mesh. A
-    // two-stop gradient dark enough throughout that white text clears AA. No `h-fit`: it stretches
-    // to the grid row so it stays level with the tiles beside it.
-    <div className="flex flex-col gap-4 rounded-lg bg-[linear-gradient(150deg,#6d55bd,#4b3a8c)] p-5 shadow-lifted">
+    // The one deep card on this page: the blueprint's flat deep blue (DESIGN.md), white text at
+    // 10:1, no gradient and no shadow. No `h-fit`: it stretches to the grid row so it stays level
+    // with the tiles beside it.
+    <div className="flex flex-col gap-4 rounded-md bg-accent-deep p-5">
       <div>
         <h3 className="font-display text-h2 text-canvas">אירועים היום</h3>
         <p className="mt-0.5 text-xs text-canvas/75">{dateLine(today)}</p>
@@ -156,7 +156,7 @@ function TodayEvents({
             type="button"
             onClick={() => onOpenEvent(nextEvent)}
             aria-label={`פתיחת האירוע של ${nextEvent.clientName}`}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-pill bg-canvas px-3.5 py-1.5 text-[13px] font-bold text-accent-hover shadow-floating transition-colors hover:text-accent"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-canvas px-3.5 py-1.5 text-[13px] font-medium text-accent-deep transition-colors hover:bg-accent-tint"
           >
             פתיחה
             <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
@@ -167,7 +167,7 @@ function TodayEvents({
   );
 }
 
-const CHIP = "inline-flex items-center gap-1.5 rounded-pill bg-canvas/16 px-2.5 py-1 text-xs font-semibold text-canvas";
+const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-canvas/14 px-2 py-0.5 text-xs font-medium text-canvas";
 
 function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; onOpen: () => void }) {
   // On the day itself: when it starts, which zones, how many — not the stage it is parked on.
@@ -177,7 +177,7 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
   const setupEarlier = !!e.setupDate && e.setupDate < todayIso;
   const [, sm, sd] = (e.setupDate ?? "").split("-").map(Number);
   return (
-    // ⚠ GLASS, NOT `bg-canvas`: a white card on the violet gradient reads as a hole punched in it.
+    // ⚠ A DARK ROW, NOT `bg-canvas`: a white card on the deep blue reads as a hole punched in it.
     // `.glass-deep` keeps the row a surface while white type clears 8:1. Its border and background
     // are unlayered CSS, so the hover is a lift, not a colour.
     <button
@@ -190,7 +190,7 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
           {e.clientName}
         </span>
         {e.time && (
-          <span className="nums shrink-0 rounded-pill bg-canvas/20 px-2 py-0.5 text-[11px] font-bold text-canvas" dir="ltr">
+          <span className="nums shrink-0 font-mono text-xs text-canvas/85" dir="ltr">
             {e.time}
           </span>
         )}
