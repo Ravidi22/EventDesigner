@@ -404,7 +404,7 @@ function CrewSample({ setting, settings }: { setting: DocStyleSetting; settings:
   const t = docTheme(setting, { ink: true });
   const studio = settings.businessName || "סטודיו לביא";
   return (
-    <article className="relative flex shrink-0 flex-col bg-white shadow-lifted" style={{ width: "210mm", minHeight: "297mm", padding: `${t.dir === "stationery" ? 16 : 13}mm`, fontFamily: t.body, color: t.text }}>
+    <article className="paper relative flex shrink-0 flex-col bg-canvas" style={{ width: "210mm", minHeight: "297mm", padding: `${t.dir === "stationery" ? 16 : 13}mm`, fontFamily: t.body, color: t.text }}>
       <CrewHeader
         t={t}
         title="רשימת ציוד"

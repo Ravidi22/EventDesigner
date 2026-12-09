@@ -1,0 +1,56 @@
+import { useSyncExternalStore } from "react";
+
+// Light and dark (DESIGN.md "Paper & Ink": dark is the light one turned over — the same token names,
+// other values, under [data-theme="dark"] in app/globals.css).
+//
+// What a person CHOSE is one of three: light, dark, or "system" (follow the device). It lives in a
+// cookie, not the database: it is this device's lights, like the open event and venue are this
+// device's position (lib/studio/storage.ts) — a laptop in a bright venue and a phone at night may
+// want different answers from the same account. A cookie rather than localStorage so the server
+// could read it one day; today the inline script in ./script.ts reads it before the first paint, which is
+// what stops a dark page flashing white.
+
+import { THEME_COOKIE, type Theme, type ThemeChoice } from "./script";
+
+export type { Theme, ThemeChoice };
+const YEAR = 60 * 60 * 24 * 365;
+
+export function readThemeChoice(): ThemeChoice {
+  if (typeof document === "undefined") return "system";
+  const m = document.cookie.match(new RegExp(`(?:^|; )${THEME_COOKIE}=(light|dark|system)`));
+  return (m?.[1] as ThemeChoice | undefined) ?? "system";
+}
+
+function systemTheme(): Theme {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/** Saves the choice on this device and turns the lights at once. */
+export function setThemeChoice(choice: ThemeChoice) {
+  document.cookie = `${THEME_COOKIE}=${choice}; path=/; max-age=${YEAR}; samesite=lax`;
+  document.documentElement.dataset.theme = choice === "system" ? systemTheme() : choice;
+}
+
+// --- Reading the theme in render ---------------------------------------------------------------
+// The theme is an attribute on <html> that the head script sets and setThemeChoice() turns; a
+// component that draws differently in the dark (the sign-in's illustration) subscribes to it.
+
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
+
+const current = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+
+/** The theme the page is showing now. "light" on the server and through hydration, then the real
+ *  one — so a dark page's first client render may swap a light-only drawing for its dark twin. */
+export function useTheme(): Theme {
+  return useSyncExternalStore(subscribe, current, () => "light");
+}
+
+/** The person's choice (light / dark / system), for a control that changes it. */
+export function useThemeChoice(): ThemeChoice {
+  // The theme attribute changes whenever the choice does, so the same subscription serves.
+  return useSyncExternalStore(subscribe, readThemeChoice, () => "system");
+}

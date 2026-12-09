@@ -332,7 +332,7 @@ function PipelineColumn({
       }}
       className={
         "flex w-72 shrink-0 flex-col rounded-[20px] border p-4 shadow-floating transition-colors " +
-        (dragActive ? "border-accent-line bg-accent-tint ring-2 ring-accent-line" : "border-[#eae7f4] bg-tray")
+        (dragActive ? "border-accent-line bg-accent-tint ring-2 ring-accent-line" : "border-border-soft bg-tray")
       }
     >
       <div className="mb-3 flex items-center gap-2 border-b border-b-[#ebe8f5] px-1 pb-3">
@@ -398,7 +398,7 @@ function NewStageColumn({
   const disabledSteps = MEETING_STEPS.filter((s) => !flow.includes(s.id));
 
   return (
-    <div className="flex w-72 shrink-0 flex-col rounded-[20px] border border-[#eae7f4] bg-tray p-4 shadow-floating">
+    <div className="flex w-72 shrink-0 flex-col rounded-[20px] border border-border-soft bg-tray p-4 shadow-floating">
       <div className="mb-3 h-5 border-b border-b-[#ebe8f5] px-1 pb-3" aria-hidden />
       <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto">
         {/* The picker — a panel above the trigger rather than the trigger itself growing to hold

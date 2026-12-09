@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 
-import { Button } from "@/components/button";
+import { ArrowButton } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { requestPasswordReset } from "@/lib/auth/actions";
 
@@ -61,14 +61,14 @@ export function ForgotScreen() {
             placeholder="you@studio.co.il"
             autoFocus
           />
-          <Button
+          <ArrowButton
             type="submit"
-            size="lg"
+            running={busy}
             aria-busy={busy}
             className="mt-2 w-full"
           >
             {busy ? "שולחים…" : "שליחת קישור"}
-          </Button>
+          </ArrowButton>
         </form>
       )}
     </AuthShell>

@@ -309,7 +309,7 @@ export function CompositeDrawer({
         </div>
 
         <SaveError message={exit.error} />
-        <footer className="flex items-center gap-2 border-t border-[#ebe8f5] bg-surface px-5 py-3.5">
+        <footer className="flex items-center gap-2 border-t border-border-soft bg-surface px-5 py-3.5">
           <Button type="submit" disabled={exit.saving}>
             {exit.saving ? "שומר…" : "שמירה"}
           </Button>

@@ -275,7 +275,6 @@
     "check:legal": "tsx lib/legal/documents.check.ts",
     "check:seo": "tsx lib/seo/site.check.ts",
     "check:account": "tsx lib/account/rules.check.ts",
-    "check:account-sheet": "tsx components/account-sheet/figure.check.ts",
     "check:google-sign-up": "tsx lib/auth/google-sign-up.check.ts",
     "check:account-tables": "tsx lib/account/tables.check.ts",
     "check:export-csv": "tsx lib/account/export-csv.check.ts",

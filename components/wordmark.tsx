@@ -1,15 +1,15 @@
 type Tone = "gradient" | "solid" | "mono" | "on-dark" | "gold" | "outline";
 
-// Flat ink, always (DESIGN.md, 2026-12-06): the wordmark is printed, not lit. The tone names are
-// the old system's so no caller had to change; "gradient", "solid" and "mono" are all ink now, the
-// dot in the blueprint blue. On a dark ground the word is white and the dot the one warm mark.
+// Flat ink, always, with the dot in plum (DESIGN.md "Paper & Ink"): the wordmark is printed, not
+// lit. The tone names are the old system's so no caller had to change. "on-dark" / "outline" sit on
+// the always-dark ink sheet, so their colours do not turn with the theme.
 const tones: Record<Tone, { word: string; dot: string }> = {
   gradient: { word: "text-ink", dot: "text-accent" },
   solid: { word: "text-ink", dot: "text-accent" },
-  mono: { word: "text-ink", dot: "text-ink" },
-  "on-dark": { word: "text-canvas", dot: "text-gold" },
+  mono: { word: "text-ink", dot: "text-accent" },
+  "on-dark": { word: "text-on-ink", dot: "text-on-ink-accent" },
   gold: { word: "text-ink", dot: "text-accent" },
-  outline: { word: "text-canvas", dot: "text-gold" },
+  outline: { word: "text-on-ink", dot: "text-on-ink-accent" },
 };
 
 /**

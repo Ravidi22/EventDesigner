@@ -251,7 +251,7 @@ export function PresentationBuilder({
             onChange={(e) => setName(e.target.value)}
             placeholder={isNew ? "מצגת חדשה" : "שם המצגת"}
             aria-label="שם המצגת"
-            className="min-w-0 max-w-[46ch] flex-1 rounded-lg bg-transparent px-2.5 py-1.5 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-muted hover:bg-white/60 focus:bg-canvas focus-visible:ring-1 focus-visible:ring-accent-line"
+            className="min-w-0 max-w-[46ch] flex-1 rounded-lg bg-transparent px-2.5 py-1.5 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-muted hover:bg-tray focus:bg-canvas focus-visible:ring-1 focus-visible:ring-accent-line"
           />
 
           <div className="flex shrink-0 items-center gap-2">
@@ -263,7 +263,7 @@ export function PresentationBuilder({
               type="button"
               onClick={() => setFullscreen(true)}
               disabled={total === 0}
-              className="inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-white/60 hover:text-accent disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-tray hover:text-accent disabled:opacity-40"
             >
               <Play className="h-4 w-4 text-accent" strokeWidth={2} fill="currentColor" />
               הצגה
@@ -272,7 +272,7 @@ export function PresentationBuilder({
               type="button"
               onClick={onCancel}
               disabled={saving}
-              className="rounded-pill px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-white/60 disabled:opacity-50"
+              className="rounded-pill px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-tray disabled:opacity-50"
             >
               ביטול
             </button>

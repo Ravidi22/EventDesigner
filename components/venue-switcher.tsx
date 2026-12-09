@@ -33,7 +33,7 @@ function VenueAvatar({
         (venue.logoUrl
           ? "border border-border bg-canvas"
           : tone === "solid"
-            ? "bg-accent text-canvas"
+            ? "bg-ink text-canvas"
             : "bg-accent-tint text-accent")
       }
     >

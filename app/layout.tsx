@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans_Hebrew, Urbanist } from "next/font/google";
+import { Assistant, Space_Grotesk, Urbanist } from "next/font/google";
 import { docFontVariables } from "./doc-fonts";
 import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, openGraphBase, siteOrigin } from "@/lib/seo/site";
+import { THEME_SCRIPT } from "@/lib/theme/script";
 import "./globals.css";
 
-// The drawing sheet's faces (DESIGN.md). IBM Plex Sans Hebrew carries every Hebrew surface: the
-// headlines, the UI, labels and running text. A serif for headlines (Frank Ruhl Libre) was tried
-// and taken out on 2026-12-09: its calligraphic strokes read as imperfect beside the drawing.
-const plex = IBM_Plex_Sans_Hebrew({
-  variable: "--font-plex",
+// Paper & Ink's faces (DESIGN.md). Assistant carries every Hebrew word: headlines at 800, the UI and
+// running text at 400–700.
+const assistant = Assistant({
+  variable: "--font-assistant",
   subsets: ["hebrew", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-// IBM Plex Mono sets measurements on a drawing (26.00, 1:100) — figures, never words.
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-plex-mono",
+// Space Grotesk sets numbers, measurements and the Latin FIG captions on a drawing — never words.
+const grotesk = Space_Grotesk({
+  variable: "--font-grotesk",
   subsets: ["latin"],
   weight: ["400", "500"],
 });
@@ -57,9 +57,14 @@ export default function RootLayout({
     <html
       lang="he"
       dir="rtl"
-      className={`${plex.variable} ${plexMono.variable} ${urbanist.variable} ${docFontVariables} h-full antialiased`}
+      className={`${assistant.variable} ${grotesk.variable} ${urbanist.variable} ${docFontVariables} h-full antialiased`}
       suppressHydrationWarning
     >
+      {/* Light or dark before the first paint (lib/theme): the script sets data-theme on <html>,
+          which is why <html> carries suppressHydrationWarning — the server never knows the lights. */}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {children}
       </body>

@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Wordmark } from "@/components/wordmark";
-import { AccountSheet } from "@/components/account-sheet/account-sheet";
+import { AuthArt } from "@/components/auth-art/auth-art";
 import { CatalogItems, HallPlan, TableDetail } from "@/components/landing-plan";
 import type { AccountKind } from "@/lib/auth/kinds";
 import { LEGAL_DOCS } from "@/lib/legal/documents";
@@ -146,9 +146,9 @@ const FAQ: { q: string; a: string }[] = [
 
 // The drawing sheet's two link-buttons (components/button.tsx's primary and outline, as links).
 const inkCta =
-  "press inline-flex h-11 items-center justify-center rounded-sm bg-ink px-5 text-sm font-medium whitespace-nowrap text-canvas transition-colors hover:bg-ink-hover";
+  "press inline-flex h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-bold whitespace-nowrap text-canvas transition-colors hover:bg-ink-hover";
 const lineCta =
-  "press inline-flex h-11 items-center justify-center rounded-sm border border-control-line bg-canvas px-5 text-sm font-medium whitespace-nowrap text-ink transition-colors hover:border-ink-soft";
+  "press inline-flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink px-5 text-sm font-bold whitespace-nowrap text-ink transition-colors hover:bg-tray";
 
 const rise = (ms: number) => ({ animationDelay: `${ms}ms` });
 
@@ -178,18 +178,18 @@ export default function Home() {
         </div>
       </header>
 
-      {/* The first screen: the promise beside the drawing sheet the account screens open on — one
-          table going from the blueprint to the elevation to the product to its details. The same
-          sheet greets the visitor again at sign-in, where (seen once in this tab) it only stands up. */}
+      {/* The first screen: the promise beside the drawing the account screens open on
+          (components/auth-art) — the sketch that becomes the event on paper, the live hall in the
+          dark. The same drawing greets the visitor again at sign-in. */}
       <section id="top" className="scroll-mt-[68px]">
         <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:min-h-[calc(100dvh-68px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:py-10">
           <div className="flex flex-col items-start">
-            <h1 className="font-display text-display text-ink text-balance">
+            <h1 className="font-display text-display font-extrabold text-ink text-balance lg:text-display-xl">
               <span className="hero-rise block" style={rise(60)}>
                 מהסקיצה,
               </span>
               <span className="hero-rise block" style={rise(160)}>
-                אל האירוע
+                אל <span className="text-accent">האירוע.</span>
               </span>
             </h1>
             <p className="hero-rise mt-6 max-w-md text-lede text-ink-soft text-pretty" style={rise(280)}>
@@ -205,8 +205,8 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="hero-rise h-[min(640px,72dvh)] min-h-[420px] overflow-hidden rounded-[2px] border border-border bg-canvas" style={rise(200)}>
-            <AccountSheet />
+          <div className="hero-rise h-[min(640px,72dvh)] min-h-[420px]" style={rise(200)}>
+            <AuthArt />
           </div>
         </div>
       </section>

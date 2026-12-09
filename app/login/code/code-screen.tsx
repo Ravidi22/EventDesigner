@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Button } from "@/components/button";
+import { ArrowButton } from "@/components/button";
 import { AuthShell, FormError } from "@/components/auth-shell";
 import { controlClassName } from "@/components/control";
 import { signInCode, signInCodeFromForm } from "@/lib/auth/two-factor-actions";
@@ -103,14 +103,14 @@ export function CodeScreen() {
             לזכור את המכשיר הזה ל־<span className="nums">{TRUST_DEVICE_DAYS}</span> יום
           </span>
         </label>
-        <Button
+        <ArrowButton
           type="submit"
-          size="lg"
+          running={busy}
           aria-busy={busy}
           className="mt-2 w-full"
         >
           {busy ? "מתחברים…" : "כניסה"}
-        </Button>
+        </ArrowButton>
       </form>
     </AuthShell>
   );

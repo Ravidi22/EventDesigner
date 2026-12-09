@@ -10,8 +10,8 @@ import type { ReactNode } from "react";
  *  so "on" lands on the end side of the track in Hebrew exactly as it does in English, with no
  *  direction arithmetic and nothing to get backwards.
  *
- *  Geometry and colour come from the system: pill track, `bg-accent` when on against the neutral
- *  `bg-inset-border` when off, a white knob carrying the violet-cast `shadow-floating`.
+ *  Geometry and colour come from the system: pill track, `bg-ink` when on (Paper & Ink: the plum never fills) against the neutral
+ *  `bg-border` when off, a paper knob (no shadow: the language has none).
  */
 export function Switch({
   checked,
@@ -38,7 +38,7 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={
         "flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 " +
-        (checked ? "justify-end bg-accent" : "justify-start bg-inset-border") +
+        (checked ? "justify-end bg-ink" : "justify-start bg-border") +
         " " +
         className
       }
@@ -80,7 +80,7 @@ export function SwitchRow({
         aria-hidden
         className={
           "mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors " +
-          (checked ? "justify-end bg-accent" : "justify-start bg-inset-border")
+          (checked ? "justify-end bg-ink" : "justify-start bg-border")
         }
       >
         <span className="h-4 w-4 rounded-full bg-canvas shadow-floating" />

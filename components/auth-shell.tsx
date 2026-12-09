@@ -5,62 +5,80 @@ import { useState, type ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { controlClassName } from "@/components/control";
 import { Wordmark } from "@/components/wordmark";
-import { AccountSheet } from "@/components/account-sheet/account-sheet";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { AuthArt } from "@/components/auth-art/auth-art";
 
-// The chrome the account screens share (DESIGN.md "The drawing sheet", 2026-12-06): a form column on
-// paper, and beside it the product's own drawing sheet — one dressed table that goes from the
-// blueprint to the side view to the standing object to its details (components/account-sheet). One
-// file, because "כניסה" and "הרשמה" are the same screen with a different form in it.
-//
-// It was a card centred on the mesh gradient with a wave behind it (until 2026-12-06); the owner
-// found the whole look generated. The sheet replaced it because it is the one thing on these screens
-// only Eve could show: what the product draws.
+// The chrome the account screens share (DESIGN.md "Paper & Ink", boards 1b and 2b of the sign-in
+// redesign, 2026-12-09): a form column on the paper — the wordmark, one big headline with its last
+// word in plum, the form, and the way to the other door at the foot — and beside it the product's
+// own drawing (components/auth-art): the sketch that becomes the event on paper, the live hall in
+// the dark. One file, because "כניסה" and "הרשמה" are the same screen with a different form in it.
 export function AuthShell({
   title,
+  accent,
   lede,
   children,
   footer,
   wide = false,
-  tagline = true,
+  hero = false,
 }: {
   title: string;
+  /** The headline's last word(s), on a line of their own in plum — one word, never more (the
+   *  language's rule: a big headline carries ONE plum word). */
+  accent?: string;
   /** A line under the title — only when it says something the form does not. */
   lede?: string;
   children: ReactNode;
   footer: ReactNode;
   /** A form with fields side by side (sign-up), which needs the column a step wider to do it. */
   wide?: boolean;
-  /** The brand's sentence at the foot of the column — off where the screen is an ending (/closed). */
+  /** The sign-in's 68px headline; every other account screen speaks at the 46px display step. */
+  hero?: boolean;
+  /** Kept for callers from before 2026-12-09; the brand's sentence is the lede now. */
   tagline?: boolean;
 }) {
   return (
     // One viewport, and the PAGE never scrolls. The form column scrolls on its own when a form cannot
     // fit (sign-up in a very low window); `short:` gives up air before it gives up content. Below
-    // `lg` the sheet steps aside and the column is the whole screen.
+    // `lg` the drawing steps aside and the column is the whole screen.
     <main
       className={`grid h-dvh overflow-hidden bg-bg ${
-        wide ? "lg:grid-cols-[minmax(520px,600px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(440px,520px)_minmax(0,1fr)]"
+        wide ? "lg:grid-cols-[minmax(540px,620px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(460px,560px)_minmax(0,1fr)]"
       }`}
     >
-      <section className="flex min-h-0 flex-col overflow-y-auto px-6 py-8 sm:px-12 xl:px-16 short:py-5">
-        <Link href="/" className="self-start" aria-label="Eve — לעמוד הבית">
-          <Wordmark tone="mono" className="text-[28px]" />
-        </Link>
+      <section className="flex min-h-0 flex-col overflow-y-auto px-6 pb-11 pt-[52px] sm:px-12 xl:px-20 short:pb-5 short:pt-6">
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Eve — לעמוד הבית">
+            <Wordmark tone="solid" className="text-[30px]" />
+          </Link>
+          <ThemeToggle />
+        </div>
 
         <div className="flex flex-1 flex-col justify-center py-10 short:py-4">
           <div className={`w-full ${wide ? "max-w-[480px]" : "max-w-[400px]"}`}>
-            <h1 className="font-display text-[40px] leading-[1.2] text-ink short:text-[30px]">{title}</h1>
-            {lede && <p className="mt-3 text-[15px] leading-relaxed text-ink-soft short:hidden">{lede}</p>}
+            <h1
+              className={`font-display font-extrabold text-ink ${
+                hero ? "text-display-xl short:text-display" : "text-display short:text-h1"
+              }`}
+            >
+              {title}
+              {accent && (
+                <>
+                  <br />
+                  <span className="text-accent">{accent}</span>
+                </>
+              )}
+            </h1>
+            {lede && <p className="mt-4 max-w-[360px] text-lede text-ink-soft short:hidden">{lede}</p>}
             {children}
-            <div className="mt-8 text-sm text-ink-soft short:mt-5">{footer}</div>
           </div>
         </div>
 
-        {tagline && <p className="text-[13px] text-muted short:hidden">סקיצה אחת, שהופכת לתכנית עיצוב שלמה</p>}
+        <div className="text-sm text-ink-soft">{footer}</div>
       </section>
 
-      <aside className="hidden min-h-0 lg:block print:hidden">
-        <AccountSheet />
+      <aside className="hidden min-h-0 p-6 ps-0 lg:block print:hidden">
+        <AuthArt />
       </aside>
     </main>
   );
@@ -82,6 +100,7 @@ export function Field({
   placeholder,
   hint,
   autoFocus,
+  aside,
 }: {
   id: string;
   label: string;
@@ -93,6 +112,8 @@ export function Field({
   placeholder?: string;
   hint?: string;
   autoFocus?: boolean;
+  /** Something at the label's far end — the password's "שכחתי סיסמה". */
+  aside?: ReactNode;
 }) {
   const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ");
   // Every password field can be read back. `type` stays the caller's — "this is a password" — and
@@ -101,10 +122,13 @@ export function Field({
   const [shown, setShown] = useState(false);
   const latin = type === "email" || isPassword;
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-ink">
-        {label}
-      </label>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-[13px] font-semibold text-ink-soft">
+          {label}
+        </label>
+        {aside}
+      </div>
       {/* dir="ltr" on the wrapper too, so the eye sits at the END of what is typed (the right)
           rather than over its first characters. */}
       <div className="relative" dir={latin ? "ltr" : undefined}>
@@ -121,9 +145,9 @@ export function Field({
           // The email and the password are Latin even on a Hebrew page: dir="ltr" so the caret starts
           // where the characters do, and so an address doesn't render with its domain on the wrong end.
           dir={latin ? "ltr" : undefined}
-          className={`${controlClassName} h-11 w-full px-3 placeholder:text-quiet ${latin ? "text-start" : ""} ${
-            isPassword ? "pe-11" : ""
-          } ${error ? "border-alert" : ""}`}
+          className={`${controlClassName} h-11 w-full px-0.5 text-[17px] placeholder:text-quiet ${latin ? "text-start" : ""} ${
+            isPassword ? "pe-10" : ""
+          } ${error ? "border-alert hover:border-alert" : ""}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={described || undefined}
         />
@@ -134,8 +158,8 @@ export function Field({
             aria-label={shown ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
             aria-pressed={shown}
             title={shown ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
-            className={`absolute end-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-[6px] transition-colors hover:bg-inset hover:text-ink ${
-              shown ? "bg-inset text-ink" : "text-muted"
+            className={`absolute end-0 top-1 flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-tray hover:text-ink ${
+              shown ? "text-ink" : "text-ink-soft"
             }`}
           >
             {shown ? <EyeOff className="h-4 w-4" strokeWidth={1.6} /> : <Eye className="h-4 w-4" strokeWidth={1.6} />}
@@ -148,8 +172,7 @@ export function Field({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="inline-flex items-center gap-1.5 text-xs text-alert-ink">
-          <CircleAlert className="h-3.5 w-3.5" strokeWidth={2} />
+        <p id={`${id}-error`} className="text-[13px] font-semibold text-alert-ink">
           {error}
         </p>
       )}
@@ -164,7 +187,7 @@ export function FormError({ message }: { message: string | null }) {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-alert/30 bg-alert/5 px-3 py-2.5 text-sm text-alert-ink"
+      className="flex items-start gap-2 border-s-[1.5px] border-alert ps-3 text-sm font-semibold text-alert-ink"
     >
       <CircleAlert className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
       {message}

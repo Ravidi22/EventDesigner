@@ -464,7 +464,7 @@ function Running({
             aria-valuenow={run.done}
             className="h-2 overflow-hidden rounded-pill bg-accent-tint"
           >
-            <div className="h-full rounded-pill bg-accent transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
+            <div className="h-full rounded-pill bg-ink transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
           </div>
           <span className="text-xs text-muted">אפשר לבטל בכל רגע — שום דבר לא נשמר עד הסוף.</span>
         </div>

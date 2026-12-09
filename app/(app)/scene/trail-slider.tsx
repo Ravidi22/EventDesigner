@@ -74,7 +74,7 @@ export function TrailSlider({
       </span>
       <div
         dir="ltr"
-        className="relative h-[26px] overflow-hidden rounded-sm border border-inset-border bg-[#f8f6fd] transition-colors hover:border-accent-line has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent"
+        className="relative h-[26px] overflow-hidden rounded-sm border border-inset-border bg-inset transition-colors hover:border-accent-line has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-accent"
       >
         <span aria-hidden className="absolute inset-y-[7px] w-px bg-accent-line opacity-70" style={{ left: `${z}%` }} />
         <span

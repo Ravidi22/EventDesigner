@@ -120,10 +120,10 @@ function TodayEvents({
     .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 
   return (
-    // The one deep card on this page: the blueprint's flat deep blue (DESIGN.md), white text at
-    // 10:1, no gradient and no shadow. No `h-fit`: it stretches to the grid row so it stays level
+    // The one deep card on this page: a sheet of ink (DESIGN.md "Paper & Ink"), the paper's colour for
+    // its text — turned over in the dark, where it is the light card. No gradient and no shadow. No `h-fit`: it stretches to the grid row so it stays level
     // with the tiles beside it.
-    <div className="flex flex-col gap-4 rounded-md bg-accent-deep p-5">
+    <div className="flex flex-col gap-4 rounded-md bg-ink p-5">
       <div>
         <h3 className="font-display text-h2 text-canvas">אירועים היום</h3>
         <p className="mt-0.5 text-xs text-canvas/75">{dateLine(today)}</p>
@@ -139,7 +139,7 @@ function TodayEvents({
       ) : (
         // Capped and scrolling, so a Saturday in season with six events does not push the calendar
         // below the fold. `scroll-on-dark`: the scrollbar's ground is the violet (globals.css).
-        <div className="scroll-slim scroll-on-dark flex max-h-72 flex-col gap-3 overflow-y-auto pe-0.5">
+        <div className="scroll-slim flex max-h-72 flex-col gap-3 overflow-y-auto pe-0.5">
           {todayEvents.map((e) => (
             <TodayEventCard key={e.id} event={e} look={lookOf(e)} todayIso={todayIso} onOpen={() => onOpenEvent(e)} />
           ))}
@@ -177,13 +177,13 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
   const setupEarlier = !!e.setupDate && e.setupDate < todayIso;
   const [, sm, sd] = (e.setupDate ?? "").split("-").map(Number);
   return (
-    // ⚠ A DARK ROW, NOT `bg-canvas`: a white card on the deep blue reads as a hole punched in it.
-    // `.glass-deep` keeps the row a surface while white type clears 8:1. Its border and background
-    // are unlayered CSS, so the hover is a lift, not a colour.
+    // ⚠ A ROW OF THE SAME INK, NOT `bg-canvas`: a paper card on the ink sheet reads as a hole punched
+    // in it. A faint wash of the paper colour and a line of it keep the row a surface in both themes
+    // (the sheet is ink on paper, paper in the dark); the hover is a lift, not a colour.
     <button
       type="button"
       onClick={onOpen}
-      className="glass-deep flex shrink-0 flex-col gap-1.5 rounded-md p-3.5 text-start transition-transform hover:-translate-y-px"
+      className="flex shrink-0 flex-col gap-1.5 rounded-md border border-canvas/20 bg-canvas/[0.07] p-3.5 text-start transition-transform hover:-translate-y-px"
     >
       <div className="flex items-center gap-2">
         <span className={"min-w-0 flex-1 truncate text-base font-bold text-canvas " + (look.struck ? "line-through opacity-75" : "")}>

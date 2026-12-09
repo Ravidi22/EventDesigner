@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { Button } from "@/components/button";
+import { ArrowButton } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { resetPassword } from "@/lib/auth/actions";
 
@@ -57,14 +57,14 @@ export function ResetScreen({ token }: { token: string }) {
           onChange={setPassword}
           autoFocus
         />
-        <Button
+        <ArrowButton
           type="submit"
-          size="lg"
+          running={busy}
           aria-busy={busy}
           className="mt-2 w-full"
         >
           {busy ? "שומרים…" : "שמירת הסיסמה"}
-        </Button>
+        </ArrowButton>
       </form>
     </AuthShell>
   );

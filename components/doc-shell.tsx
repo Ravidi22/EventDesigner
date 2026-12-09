@@ -133,7 +133,7 @@ export function CheckRow({
         aria-hidden
         className={
           "flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] " +
-          (on ? "border-accent bg-accent text-white" : disabled ? "border-border bg-surface" : "border-quiet bg-surface")
+          (on ? "border-ink bg-ink text-canvas" : disabled ? "border-border bg-surface" : "border-quiet bg-surface")
         }
       >
         {on && <Check className="h-3 w-3" strokeWidth={3} />}
