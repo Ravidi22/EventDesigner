@@ -216,11 +216,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             tone={collapsed ? "gradient" : "solid"}
             className={"transition-[font-size] duration-200 " + (collapsed ? "text-[30px]" : "text-[28px]")}
           />
-          {!collapsed && (
-            <span dir="ltr" className="font-label mt-1 text-[10px] font-medium tracking-[3px] text-[#b6b2c4]">
-              EVENT STUDIO
-            </span>
-          )}
+          {!collapsed && <span className="mt-1.5 text-xs text-muted">אולפן עיצוב אירועים</span>}
         </Link>
 
         {/* A supplier has no properties — the switcher would be an empty list with an "add" button

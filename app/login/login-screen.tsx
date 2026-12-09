@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { signIn, signInFromForm, startGoogleSignIn } from "@/lib/auth/actions";
@@ -128,7 +128,6 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       // changes the words and where "new account" leads — never the form, which signs in whoever
       // the account turns out to be.
       title={kind ? KIND_ENTRY[kind] : "כניסה לחשבון"}
-      lede="הזינו את פרטי החשבון כדי להמשיך לסטודיו."
       footer={
         <>
           עדיין אין לכם חשבון?{" "}
@@ -146,7 +145,7 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       <form
         action={signInFromForm}
         onSubmit={submit}
-        className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3"
+        className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3"
         noValidate
       >
         <input type="hidden" name="next" value={params.get("next") ?? ""} />
@@ -200,13 +199,7 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
           size="lg"
           disabled={busy === "google"}
           aria-busy={busy === "password"}
-          icon={
-            <ArrowLeft
-              className={`h-[18px] w-[18px] ${busy === "password" ? "arrow-run" : "arrow-nudge"}`}
-              strokeWidth={1.8}
-            />
-          }
-          className="group mt-1 w-full"
+          className="mt-2 w-full"
         >
           {busy === "password" ? "מתחברים…" : "כניסה"}
         </Button>

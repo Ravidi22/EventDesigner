@@ -1,47 +1,49 @@
-<!-- Imported from the claude.ai/design project "אתר תכנון אירועים" (EvE Design System.dc.html),
-     then reconciled with the built app/globals.css and components/ (Next.js + Tailwind v4 @theme). -->
+<!-- The drawing sheet (2026-12-06, feat/2026-12-06-redesign). Replaces "The Lit Studio", the mesh-and-violet
+     system imported from the claude.ai/design project "אתר תכנון אירועים". Reconciled with app/globals.css
+     (Next.js + Tailwind v4 @theme). The token NAMES are the old system's (accent, indigo-*, tint, wash) so
+     every screen took the new values without an edit. -->
 ---
-name: EvE
-description: An indigo-violet studio for event designers — a warm mesh gradient for brand moments, grain over every gradient, pill geometry
+name: Eve
+description: An event designer's drawing sheet: ink on paper, one blueprint blue, hairlines instead of glow
 colors:
   canvas: "#ffffff"
-  bg: "#eeedf3"
+  bg: "#f4f4f1"
   surface: "#ffffff"
-  inset: "#faf9fd"
-  border: "#e9e7f0"
-  border-soft: "#f0eef5"
-  inset-border: "#eae8f0"
-  ink: "#1b1725"
-  ink-soft: "#4a4658"
-  muted: "#6c6877"
-  quiet: "#77718c"
-  faint: "#a29eb2"
-  indigo-900: "#4b3a8c"
-  indigo-700: "#6d55bd"
-  indigo-500: "#8f78d8"
-  indigo-300: "#b7a4ea"
-  indigo-100: "#e0d8f6"
-  indigo-50: "#f4f0fc"
-  accent: "#6d55bd"
-  accent-hover: "#5b4aa0"
-  accent-deep: "#4b3a8c"
-  accent-tint: "#efeafb"
-  accent-wash: "#e0d8f6"
-  accent-line: "#c9bdec"
-  soft-line: "#e0d8f2"
-  badge-line: "#e2daf5"
-  amber: "#eab887"
-  gold: "#f3d98a"
-  magenta: "#c77fc4"
-  blush: "#e8bcce"
-  peach: "#efc9ae"
-  success: "#3f9d76"
-  success-tint: "#dcefe5"
-  warn: "#c79a2e"
-  warn-ink: "#a97e1f"
-  warn-tint: "#f6ecd6"
-  alert: "#c9603f"
-  alert-tint: "#f6e3dc"
+  inset: "#f8f8f5"
+  tray: "#efefeb"
+  border: "#e2e2dd"
+  border-soft: "#ecece8"
+  inset-border: "#e5e5e0"
+  control-line: "#cfcfc9"
+  control-line-hover: "#a9aaa6"
+  ink: "#16181c"
+  ink-hover: "#2c2f35"
+  ink-soft: "#4a4d54"
+  muted: "#6b6e76"
+  quiet: "#74777e"
+  faint: "#a5a7ac"
+  indigo-900: "#143a82"
+  indigo-700: "#1f4fc4"
+  indigo-500: "#4a72d4"
+  indigo-300: "#9cb3ea"
+  indigo-100: "#dbe4f8"
+  indigo-50: "#f1f4fc"
+  accent: "#1f4fc4"
+  accent-hover: "#1a43a8"
+  accent-deep: "#143a82"
+  accent-tint: "#eef2fb"
+  accent-wash: "#dde6f8"
+  accent-line: "#b7c7ee"
+  gold: "#ffd27a"
+  success: "#3a8a64"
+  success-ink: "#1e6b46"
+  success-tint: "#e4efe8"
+  warn: "#c0952f"
+  warn-ink: "#7a5a12"
+  warn-tint: "#f3ecd9"
+  alert: "#c25a3a"
+  alert-ink: "#a3442a"
+  alert-tint: "#f6e5df"
 typography:
   wordmark:
     fontFamily: "Urbanist, system-ui, sans-serif"
@@ -49,44 +51,37 @@ typography:
     letterSpacing: "-1.5px"
     lineHeight: 1
   display:
-    fontFamily: "Assistant, system-ui, sans-serif"
+    fontFamily: "Frank Ruhl Libre, serif"
     fontSize: "2.875rem"
-    fontWeight: 700
-    lineHeight: 1.02
-  lede:
-    fontFamily: "Assistant, system-ui, sans-serif"
-    fontSize: "1.0625rem"
-    fontWeight: 400
-    lineHeight: 1.55
+    fontWeight: 500
+    lineHeight: 1.1
   h1:
-    fontFamily: "Assistant, system-ui, sans-serif"
+    fontFamily: "Frank Ruhl Libre, serif"
     fontSize: "1.875rem"
-    fontWeight: 700
-    lineHeight: 1.15
+    fontWeight: 500
+    lineHeight: 1.2
   h2:
-    fontFamily: "Assistant, system-ui, sans-serif"
+    fontFamily: "IBM Plex Sans Hebrew, system-ui, sans-serif"
     fontSize: "1.375rem"
-    fontWeight: 700
+    fontWeight: 500
     lineHeight: 1.3
   body:
-    fontFamily: "Assistant, system-ui, sans-serif"
+    fontFamily: "IBM Plex Sans Hebrew, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.6
   caption:
-    fontFamily: "Assistant, system-ui, sans-serif"
+    fontFamily: "IBM Plex Sans Hebrew, system-ui, sans-serif"
     fontSize: "0.8125rem"
-    fontWeight: 500
+    fontWeight: 400
     lineHeight: 1.4
-  overline:
-    fontFamily: "Space Grotesk, ui-monospace, monospace"
-    fontSize: "0.6875rem"
-    fontWeight: 500
-    letterSpacing: "4px"
+  figures:
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
 rounded:
+  sheet: "2px"
   sm: "8px"
-  md: "14px"
-  lg: "22px"
+  md: "12px"
+  lg: "14px"
   pill: "999px"
 spacing:
   xs: "4px"
@@ -96,294 +91,179 @@ spacing:
   xl: "40px"
 components:
   button-primary:
-    backgroundColor: "linear-gradient(150deg, #7f61d2, #6d55bd)"
+    backgroundColor: "{colors.ink}"
     textColor: "{colors.canvas}"
-    rounded: "{rounded.pill}"
-    padding: "6px 22px 6px 6px"
-    height: "58px"
-    shadow: "0 16px 30px -12px rgb(90 55 180 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.4)"
+    rounded: "{rounded.sm}"
+    height: "44px"
   button-soft:
-    backgroundColor: "linear-gradient(150deg, #efeafb, #e7e0f7)"
-    textColor: "{colors.accent-hover}"
-    borderColor: "{colors.soft-line}"
-    rounded: "{rounded.pill}"
-    padding: "6px 6px 6px 20px"
-    height: "54px"
-  button-outline:
-    backgroundColor: "transparent"
-    textColor: "{colors.accent}"
-    borderColor: "{colors.accent-line}"
-    borderWidth: "1.5px"
-    rounded: "{rounded.pill}"
-  button-ghost:
-    backgroundColor: "transparent"
-    textColor: "{colors.ink-soft}"
-    rounded: "{rounded.pill}"
-  button-ghost-hover:
     backgroundColor: "{colors.accent-tint}"
-    textColor: "{colors.accent-hover}"
-  button-danger:
-    backgroundColor: "transparent"
-    textColor: "{colors.muted}"
-    rounded: "{rounded.pill}"
-  button-danger-hover:
-    backgroundColor: "{colors.alert-tint}"
-    textColor: "{colors.alert}"
-  icon-button:
-    backgroundColor: "transparent"
-    textColor: "{colors.muted}"
-    rounded: "{rounded.pill}"
-    padding: "6px"
+    textColor: "{colors.accent-deep}"
+    borderColor: "{colors.soft-line}"
+    rounded: "{rounded.sm}"
+  button-outline:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.control-line}"
+    rounded: "{rounded.sm}"
   input:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    borderColor: "{colors.border}"
-    rounded: "{rounded.md}"
+    borderColor: "{colors.control-line}"
+    rounded: "{rounded.sm}"
     height: "40px"
-    padding: "0 12px"
-  chip:
-    backgroundColor: "{colors.accent-wash}"
-    textColor: "{colors.accent-hover}"
-    rounded: "{rounded.pill}"
-    padding: "6px 14px"
   card:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink}"
     borderColor: "{colors.border}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: "24px"
 ---
 
-# Design System: EvE
+# Design System: Eve
 
 ## 1. Overview
 
-**Creative North Star: "The Lit Studio"**
+**Creative North Star: "The drawing sheet"**
 
-An indigo-violet studio at golden hour. The working surfaces are quiet — a soft lavender-grey plane, white cards, hairline rules — and the brand arrives in a small number of deliberate moments: a mesh gradient of violet, blush, peach and gold, always worn under grain, carrying the `Eve.` wordmark. Between those moments the tool recedes and the designer's own work (the hall plan, the product photography) is the color on the screen.
+Eve turns one drawing into everything an event needs: the client's sketch, the crew's map, the packing list, the quote and the 3D room. The interface is the paper that drawing is made on. Paper (`#F4F4F1`), white sheets laid on it, ink for the type, hairlines for structure, and one blueprint blue that marks what is chosen. The designer's own work, the plan and the product photography, is the colour on the screen.
 
-The geometry is soft throughout: pill buttons, 22px cards, circular pucks carrying the icons on a CTA. Depth is cast in violet, never in neutral grey — a shadow here is a lit surface's own hue, deepened.
+The old system, "The Lit Studio", spent its richness on the chrome: a violet mesh, grain, glass, pill buttons with white pucks and violet shadows. It read as generated. This one spends its richness in one place, a drawing. On the account screens a round table set for ten goes from the blueprint to the side elevation to the standing product to its details (§5). Everywhere else the tool is quiet.
 
-Restraint here is not the same as unfinished. The system commits to one primary hue family, one gradient recipe, one wordmark, and then spends its care on the details a professional trusts: aligned tabular counts, legible RTL Hebrew, AA-clean labels, states that respond without shouting. This system explicitly rejects the generic SaaS dashboard (hero-metric cards, chart-everything), the trendy dark-mode developer terminal, the consumer-flashy/playful look, the cluttered enterprise CRM, and the gold-and-cream "luxury events" cliché — warmth here comes from the mesh, not from a beige page.
-
-**Key Characteristics:**
-- One primary hue family (indigo-violet), one accent gradient, one wordmark.
-- The mesh gradient appears at most once per screen, always grained, always scrimmed under text.
-- Assistant carries every Hebrew surface; Urbanist is the wordmark; Space Grotesk sets overlines only.
-- Pill and soft-corner geometry: 8 / 14 / 22 / pill.
-- Shadows are violet-cast and reserved for what lifts.
+**Key characteristics:**
+- Ink on paper. One accent, blueprint blue, used for selection, links, focus and the active place.
+- The one filled control on a screen is ink, not colour.
+- A serif for headlines (Frank Ruhl Libre 500), a plain sans for everything else (IBM Plex Sans Hebrew), a mono for figures (IBM Plex Mono). Urbanist stays for the `Eve.` wordmark.
+- A control's corner is 8, a card's 12, a dialog's 14. A drawing sheet's corner is square (2px). No pill buttons.
+- Neutral shadows, small, and only for what is above something else.
 - Every operational output survives black-and-white printing.
 
 ## 2. Colors
 
-An indigo-violet primary over a soft lavender-grey plane, with the warm mesh hues lifted out for touches.
-
-### Primary — Indigo
-
-A six-stop ramp: `900 #4B3A8C` · `700 #6D55BD` · `500 #8F78D8` · `300 #B7A4EA` · `100 #E0D8F6` · `50 #F4F0FC`.
-
-- **Accent** (`#6D55BD`, = indigo-700): the working accent. Filled CTAs, links, active nav, focus rings, selected tables on the canvas. 5.7:1 on white — safe for small text, and it carries white label text at the same ratio. Hover deepens to `#5B4AA0`.
-- **Accent Wash** (`#E0D8F6`, = indigo-100): a filled chip, the active nav pill, a monogram disc — presence without a border.
-- **Accent Tint** (`#EFEAFB`): the hover wash, one step lighter than the wash.
-- **Accent Line** (`#C9BDEC`): the outline-button stroke and the input hover border.
-
-`900` is for dark headings on a tint; `100`/`50` for gentle grounds and hover states. `300`/`500` are gradient and illustration members — they do not clear AA as text on white and must never be used for small copy.
-
 ### Neutral
 
-- **Canvas** (`#FFFFFF`): the plan surface and input fields — the whitest thing on screen, so product photography stays color-accurate.
-- **Background** (`#EEEDF3`): the app plane behind cards. A lavender-grey that lets a white card read as a card without a shadow.
-- **Surface** (`#FFFFFF`): cards and panels.
-- **Inset** (`#FAF9FD`): a well recessed *inside* a card — a code sample, a spec swatch, a read-only field.
-- **Ink** (`#1B1725`): primary text and icons, a violet-leaning near-black. 16:1 on white.
-- **Ink Soft** (`#4A4658`): secondary text and body copy. 8.6:1.
-- **Muted** (`#6C6877`): section subtitles, labels, and meta — text on any ground. 5.4:1 on white, 4.65:1 on the plane.
-- **Quiet** (`#77718C`): captions, counts, placeholders, kickers — on white only (4.6:1). On a tinted ground (inset, the plane, accent-tint) a caption is `muted` instead.
-- **Faint** (`#A29EB2`): never text that has to be read — rules, dividers, bullets, decorative and disabled glyphs.
-- **Border** (`#E9E7F0`) / **Border Soft** (`#F0EEF5`) / **Inset Border** (`#EAE8F0`): hairlines between panels, between rows inside a card, and around an inset well.
+- **Canvas** (`#FFFFFF`): the plan surface and input fields, the whitest thing on screen.
+- **Background / paper** (`#F4F4F1`): the plane behind cards. Warm-neutral grey, never cream.
+- **Surface** (`#FFFFFF`): cards and panels, a sheet on the paper.
+- **Inset** (`#F8F8F5`) and **Tray** (`#EFEFEB`): a well inside a card, and a grouping lane one step darker than the plane.
+- **Border** (`#E2E2DD`), **Border Soft** (`#ECECE8`), **Inset Border** (`#E5E5E0`): hairlines.
+- **Control line** (`#CFCFC9`, hover `#A9AAA6`): the edge of a field or an outline button, firmer than a card's hairline so a field reads as a field.
+- **Ink** (`#16181C`, 17.6:1 on white): text, icons and the primary button. **Ink Soft** (`#4A4D54`): body copy and strong labels. **Muted** (`#6B6E76`, 4.6:1 on paper): meta, on any ground. **Quiet** (`#74777E`): captions and placeholders, on white only. **Faint** (`#A5A7AC`): rules and disabled glyphs, never text.
 
-### Warm accents — lifted out of the mesh
+### Blueprint blue, the one accent
 
-**Amber** (`#EAB887`) is the warm shoulder of the mesh — the "bit of yellow" the brand runs on. **Gold** (`#F3D98A`) is its lighter sibling, for the wordmark dot and overlines on a dark ground. **Magenta** (`#C77FC4`) closes the mesh from below. **Blush** (`#E8BCCE`) and **Peach** (`#EFC9AE`) remain as secondary tints for illustration.
+The ramp keeps the old name `indigo-*` so nothing had to move: `900 #143A82` · `700 #1F4FC4` · `500 #4A72D4` · `300 #9CB3EA` · `100 #DBE4F8` · `50 #F1F4FC`.
 
-These are lights, not inks: they carry no small text on white, and they never fill a large flat area. Purple is the brand; amber is what the light does to it.
+- **Accent** (`#1F4FC4`, 6.6:1 on white): selection on the canvas, links, the focus ring, the active nav item. Hover `#1A43A8`.
+- **Accent Deep** (`#143A82`): dark text on a tint, and the ground of the blueprint on the account sheet.
+- **Accent Tint** (`#EEF2FB`) / **Wash** (`#DDE6F8`) / **Line** (`#B7C7EE`): a hover wash, a chosen option, a soft stroke.
+- `300`/`500` never carry small text.
+
+### Warm touches
+
+**Gold** (`#FFD27A`) is the one warm mark on deep blue: the wordmark's dot on a dark ground, and the highlighted line of the blueprint. Amber, magenta, blush and peach stay as content colours (the diary's kinds of entry). None of them is chrome.
 
 ### Semantic
 
-Each has a **hue** (the swatch, for fills, dots, and bars) and a **tint** (the chip ground):
-
-- **Success** — hue `#3F9D76`, tint `#DCEFE5`. Approved, paid, confirmed.
-- **Warn** — hue `#C79A2E`, tint `#F6ECD6`, and a deeper **Warn Ink** `#A97E1F` for the label. Pending, and the non-blocking geometry warnings (F-3.4: items exceed a table, a floor piece blocks a defined path).
-- **Alert** — hue `#C9603F`, tint `#F6E3DC`. Destructive actions, validation errors, overruns.
+Each has a fill, a tint and an ink that clears AA on its tint: **Success** `#3A8A64` / `#E4EFE8` / `#1E6B46`; **Warn** `#C0952F` / `#F3ECD9` / `#7A5A12`; **Alert** `#C25A3A` / `#F6E5DF` / `#A3442A`. Text in a semantic colour is always its `-ink`.
 
 ### Named Rules
 
-**The Swatch-Is-Not-A-Label Rule.** Indigo `300`/`500` and the warm accents are *fills* — gradient members, dots, bars, illustration. They never carry small text. Amber is the one hue with a separate label value (`warn-ink`): the `#C79A2E` swatch is for fills and dots, `#A97E1F` for any warning text.
+**The One-Accent Rule.** Blue marks what is chosen, linked or focused. It does not decorate. A screen whose chrome reads as blue has gone too far.
 
-**The Contrast Note (AA since 2026-11-27, EVE-10 — approved in Claude Design, "Eve — דפים משפטיים וניגודיות").** Every text pair clears WCAG AA: `muted` and `quiet` were deepened (above); `faint` carries no text; text in a semantic colour is its `-ink` (`alert-ink`, `success-ink`, `warn-ink` — the fills `alert`/`success`/`warn` are dots, bars, outlines and icons); the CTA gradient's light stop went from `#8B6FD6` to `#7F61D2` so white on it is 4.6:1. The one exception is the logo — the "EVENT STUDIO" caption under the wordmark is part of the mark.
+**The Ink-Button Rule.** The one filled control on a screen is ink. A colour fill on a button competes with the drawing.
 
-**The One-Saturated-Surface Rule.** At most one mesh-gradient surface per screen, and one filled CTA. Everything else is ink, muted, and space. If the chrome competes with a product photo for attention, the chrome is wrong.
-
-**The Print Rule.** Every operational output (placement map, packing list) must survive black-and-white printing. Distinctions carry through weight, shape, and label — never color alone. Gradients, grain, and glass are stripped in `@media print`.
+**The Print Rule.** Every operational output (placement map, packing list) survives black-and-white printing. Meaning travels in weight, shape and words, never colour alone.
 
 ## 3. Typography
 
-**Wordmark:** Urbanist 900 (Latin only)
-**Hebrew / UI / body:** Assistant (300–700)
-**Overline:** Space Grotesk 500 (Latin only)
+**Headlines:** Frank Ruhl Libre 500, the Hebrew book serif (`font-display`).
+**Interface and body:** IBM Plex Sans Hebrew 400/500 (`font-sans`).
+**Figures:** IBM Plex Mono (`font-mono`): dimensions, scales and codes on a drawing.
+**Wordmark:** Urbanist 900, Latin, the `Eve.` lockup only.
+**Documents** keep their own fonts (`app/doc-fonts.ts`); Assistant stays available there, since saved documents name it.
 
-**Character:** One workhorse family does almost everything. Assistant — a clean humanist Hebrew sans — carries display headings, body, buttons, labels and data alike; hierarchy comes from weight and size, not from a second family. Urbanist appears only in the wordmark, where its heavy geometric caps give the brand a mark that reads at any size. Space Grotesk appears only in wide-tracked Latin overlines, where it acts as a structural label rather than as reading text.
-
-### Hierarchy
-
-The scale is **46 / 30 / 22 / 17 / 16 / 13 / 11** and it lives in `@theme` as `--text-*` tokens, each paired with its line-height. Reach for the semantic utility, never a raw size.
-
-| Token | Size | Weight | Line-height | Use |
-|---|---|---|---|---|
-| `text-display` | 46 | 700 | 1.02 | the hero and large brand moments; set with `text-wrap: balance` |
-| `text-h1` | 30 | 700 | 1.15 | page and screen headers |
-| `text-h2` | 22 | 700 | 1.3 | section and panel headers |
-| `text-lede` | 17 | 400 | 1.55 | the one step above body — a page intro, a card title |
-| `text-body` | 16 | 400 | 1.6 | running text; cap measure at 65–75ch |
-| `text-caption` | 13 | 500 | 1.4 | meta, dates, hints |
-
-Plus two Latin-only label classes and the mark:
-
-- **Wordmark** (Urbanist 900, `-1.5px` absolute track, `.wordmark`): the `Eve.` lockup only. The track is absolute, not em-relative, so the mark holds its shape from 28px to 88px.
-- **Overline** (Space Grotesk 500, 11px, `4px` track, `.overline`): Latin-only labels — a spec-sheet section marker, a `CLIENT VIEW` badge. **Not** for Hebrew eyebrows; see The Hebrew-Is-Not-Decoration Rule.
-- **Kicker** (Space Grotesk 500, 12px, `4px` track, `faint`, `.kicker`): the overline's larger, quieter sibling, labelling a whole section or card.
-
-`.font-display` sets family and weight only. It sits outside Tailwind's layers, so a line-height there would silently beat every `text-*` utility — the size token owns the leading.
+Scale: **46 / 30 / 22 / 17 / 16 / 13**, as `text-display` / `text-h1` / `text-h2` / `text-lede` / `text-body` / `text-caption`. Hierarchy comes from size and colour, never from weight: headlines are 500, labels are 500, body is 400, and nothing is 700 except where a rule file pins it (the active nav item).
 
 ### Named Rules
 
-**The One-Wordmark Rule.** Urbanist appears in the wordmark and nowhere else. A heading, a button, or a number set in Urbanist is a bug — Assistant is the voice of the product, and the wordmark is the only place the brand speaks Latin.
+**The No-Eyebrow Rule.** No tracked capitals, no small caps, no Latin overline above Hebrew. `.overline` and `.kicker` survive as class names and now render a quiet, untracked label in the UI face.
 
-**The Closed-Scale Rule.** Tailwind's own `text-lg` / `text-xl` / `text-2xl` steps (18 / 20 / 24) are *off-system* — they are what pulled the headings off the specimen in the first place. Use `text-display` / `text-h1` / `text-h2` / `text-lede` / `text-body` / `text-caption` and nothing else; if a size seems to be missing, the layout is wrong before the scale is.
+**The Untracked-Hebrew Rule.** Hebrew is never letter-spaced.
 
-**The Hebrew-Is-Not-Decoration Rule.** The overline and kicker are Latin-only *by construction* — Space Grotesk has no Hebrew, and a 4px track would mangle Hebrew even if it did. That makes them a trap: reaching for one where Hebrew copy already stands means silently translating the product into English for the sake of a typographic texture. **Never replace Hebrew copy with a Latin overline.** This product is Hebrew-first; if a surface needs an eyebrow, set it in Assistant at 14px with the hairline rule, in `accent` on a light ground or `gold` on the mesh. The overline is for genuinely Latin content only — a spec-sheet section label, a `CLIENT VIEW` badge — and if you are unsure, it does not apply.
+**The Tabular Count Rule.** Every count, dimension and price uses `.nums`.
 
-**The Overline-Is-Not-Copy Rule.** Space Grotesk at a 4px track is a label, never a sentence. It carries two or three words, uppercase, Latin. Hebrew never gets letter-spaced — no display heading in this system carries tracking at all.
-
-**The Tabular Count Rule.** Every quantity and dimension (packing-list counts, mm measurements, quote line totals) uses `font-variant-numeric: tabular-nums` (`.nums`) so columns align down the page and in print.
+**The Closed-Scale Rule.** Tailwind's `text-lg`/`text-xl`/`text-2xl` are off-system.
 
 ## 4. Elevation
 
-Depth is **violet-cast**, never neutral grey. A white card on the `#EEEDF3` plane needs no shadow to read as a card — the plane does that work. A shadow appears when something genuinely lifts.
+Neutral and small. A card on the paper is held by its hairline; a shadow only says "this is above something".
 
-### Shadow Vocabulary
+- **Floating** (`--shadow-floating`): a hovered card, a segmented thumb.
+- **Lifted** (`--shadow-lifted`): menus, popovers, a dragged item.
+- **Dialog** (`--shadow-dialog`): modals.
+- `--shadow-cta` is `none`. The CTA shadow and the puck are gone.
+- **Backdrop:** the `<dialog>` scrim is `rgb(22 24 28 / 0.32)`.
 
-- **Floating** (`0 8px 18px -10px rgb(70 40 130 / .5)`, `--shadow-floating`): a card lifting on hover/focus, a small popover, a segmented-control thumb.
-- **Lifted** (`0 18px 40px -18px rgb(70 40 130 / .55)`, `--shadow-lifted`): dropdowns, a dragged item, a hovered event card.
-- **Dialog** (`0 30px 60px -22px rgb(70 40 130 / .6)`, `--shadow-dialog`): modal surfaces (export preview, quote composer).
-- **CTA** (`0 16px 30px -12px rgb(90 55 180 / .55), inset 0 1px 0 rgb(255 255 255 / .4)`, `--shadow-cta`): the filled gradient button only. The inset white line is the lit top edge — it is what keeps the gradient from looking flat.
-- **Puck** (`0 6px 14px -6px rgb(90 55 180 / .5)`, `--shadow-puck`): the white icon disc inside a button.
-- **Backdrop:** the `<dialog>` scrim is `rgb(40 26 74 / 0.28)`.
+**The Flat-By-Default Rule.** Surfaces are flat at rest.
 
-### Named Rules
+## 5. The brand moment: the account sheet
 
-**The Flat-By-Default Rule.** Surfaces are flat at rest. A shadow appears as a response to state — hover, drag, focus, opening — or to mark the single CTA. A resting card with a drop shadow is a bug.
+`components/account-sheet/` holds the account screens' second column (/login, /login/code, /signup, /forgot, /reset, /welcome, /closed through `AuthShell`, from `lg` up). It is a drawing sheet with a title strip, as on the product's printed sheet (`app/(app)/outputs/sheet-frame.tsx`).
 
-## 5. Brand Surfaces
+- **The figure** (`figure.ts`, pure, `check:account-sheet`): one round table set for ten (chairs, a floor-length cloth, plates, candles, a low flower arrangement), drawn through ONE camera whose tilt `k` goes from 1 (the plan) through 0 (the side elevation) to 0.5 (the isometric product). The solids are convex hulls painted back to front, in the Hairline style: a silhouette, one crease, plates filled with the ground colour, and one bright line at a time.
+- **The tour** plays once per tab (about 11 seconds, a pure function of time): plan on blueprint blue → side elevation with its height dimension → the table stands up as the sheet turns from blue to white paper → details with four callouts → rest on the standing table. The title strip names each sheet as it comes, and its four numbered buttons are also the control.
+- **At rest** the pointer turns the table a little on a spring. A second account screen in the same tab only lets the table stand up. Nothing loops.
+- **Reduced motion:** no tour and no spring. The sheet rests on the standing table and the buttons switch views at once. The server draws the plan, so the sheet is whole before any script runs.
+- **Performance:** React draws the SVG once; every frame is written to the DOM (path data, paint order, colours as CSS variables). That is the canvas's own rule (`.claude/rules/plan-canvas.md`).
 
-### The Mesh (`.mesh`)
-
-A **deep violet core** (`#241A3D`) with an **amber glow** (`#EAB887`) off one shoulder, **magenta** (`#C77FC4`) closing from below and **periwinkle** (`#B0A2E4`) opening the far corner — over a violet field (`linear-gradient(160deg, #A99FD8, #8F78D8, #9A7FD0)`), drifting on a 16s cycle.
-
-**The dark core is the point.** It is what makes the surface read as lit rather than as a flat gradient, and it is what gives white type something to sit on. A mesh without it is just a purple background.
-
-The reference composition is a phone screen — copy at the bottom, amber safely clear of it. On a wide RTL surface the copy sits at the *start* (right), so the mesh is authored mirrored: **the core falls under the copy at 66%, the warm lights open into the empty end side.** Keep that relationship when placing the mesh anywhere new — light in the open space, mass under the words. This is the brand at full voice: the entry hero, the login lockup, an export cover. Never behind working UI.
-
-### Grain (`.grain`, `.grain-strong`)
-
-A fractal-noise SVG at 22% (28% on a small plate), `mix-blend-mode: overlay`. The reference is heavily grained — this is not a subtle finish. **Every gradient wears grain.** It is what separates this from generic gradient UI — the texture reads as printed ink rather than as a CSS effect.
-
-### The Scrim (`.mesh-scrim`)
-
-The core carries white type on its own; the amber shoulder does not. The scrim is a vertical wash that deepens the top and bottom bands — where copy lands — and leaves the middle alone so the core stays vivid. It runs top-to-bottom, so it needs no RTL/LTR variant. Kept deliberately light (0.40 / 0.16 / 0.20 / 0.55): if copy needs more than this, move the copy onto the core rather than darkening the whole surface.
-
-### Glass (`.glass`)
-
-`rgb(255 255 255 / .16)` + `blur(16px)` + a white hairline + an inset top highlight. Only ever over the mesh — glass over a flat surface or over content is decoration, and this system doesn't do decoration.
-
-### The Glass CTA (`GlassCta`)
-
-The signature entry action, and the one component the reference specifies in full: a 76px glass pill, a **white disc at the start edge** carrying an ink glyph, the label **centred** in the remaining space, and **three chevrons trailing at the end**, each a step fainter, pointing the way forward. Note the label centres here — unlike the solid `primary` button, whose label sits flush to its puck. One per entry surface.
-
-### Named Rules
-
-**The Grain Rule.** No gradient ships without grain over it.
-
-**The Scrim Rule.** No text sits directly on the mesh. If copy needs to go there, the scrim goes under it first.
+The old brand surfaces (`.mesh`, `.mesh-soft`, `.glass`, `.grad-cta`, `.grain`) are retired. The class names stay so the screens still wearing them (the landing, the meeting, the presentation builder) fall back to a calm surface: `.mesh` is flat deep blue, `.grad-cta` is ink. Those screens are redesigned in later rounds; do not build anything new on these classes.
 
 ## 6. Components
 
 ### Buttons (`Button`)
 
-Five variants, all `{rounded.pill}`, label weight **700**, `transition-all` 150ms. The design system specifies the `lg` step exactly; `md` (44px) and `sm` (36px) scale it down for dense toolbar and inline use.
+`rounded-sm` (8px), weight 500, `transition-colors`, a slight give on press (`.press`). Heights: `sm` 36, `md` 44, `lg` 48.
 
-- **Primary:** the gradient fill (`150deg, #7F61D2 → #6D55BD`), white label, CTA shadow. **58px** tall at `lg`, 15px label. The one saturated control on a screen — one per view, on the single most important action. Hover brightens 10%.
-- **Soft:** the tint gradient (`150deg, #EFEAFB → #E7E0F7`) with a `soft-line` (`#E0D8F2`) hairline and an `accent-hover` label. **54px** at `lg`, 14px label. Secondary weight without competing.
-- **Outline:** no fill, a 1.5px `accent-line` stroke, `accent` label. **50px** at `lg`. Hover fills to `accent-tint`.
-- **Ghost:** no fill or border at rest, `ink-soft` label; background lifts to `accent-tint` and the label to `accent-hover` on hover. Not in the design system — the app needs a borderless toolbar action, and this is it.
-- **Danger:** the destructive affordance. Muted label at rest, no fill; on hover the background lifts to `alert-tint` and the label to `alert` — restraint until the moment it matters, never a red button sitting loud on the page.
-- **The puck:** pass `icon` to a `primary` or `soft` button and it renders inside a white circular disc (46px at `lg`) carrying the `accent` glyph. **It sits at the start edge on `primary` and the end edge on `soft`** — the two mirror each other, and that mirroring is the signature. Padding goes tight (6px) against the puck and roomy (22px / 20px) at the far end; the label takes `flex-1` so it sits flush to the disc.
-- **Disabled:** `opacity-50`, `not-allowed` cursor, no shadow, no hover response.
-- **Focus:** a 2px accent ring on `:focus-visible` (the global `outline`, 2px offset), consistent across every control. Instant under reduced motion.
+- **Primary:** ink fill, white label, hover `ink-hover`. One per screen.
+- **Soft:** accent tint with a deep-blue label and a soft hairline.
+- **Outline:** white with a `control-line` edge and an ink label.
+- **Ghost:** no fill; hover lifts to `inset`.
+- **Danger:** muted at rest; on hover `alert-tint` with an `alert-ink` label.
+- `icon` renders beside the label. There is no puck.
 
-### Icon buttons (`IconButton`)
+### Inputs (`controlClassName`, `SearchInput`)
 
-Icon-only ghost, `{rounded.pill}`, muted glyph, 6px / 8px padding by size; hover lifts to `accent-tint` with an `accent-hover` glyph. Always carries an `aria-label` and `title`. Disabled: `opacity-35`, no hover.
+White fill, `control-line` edge (hover `control-line-hover`, focus `accent` plus the global 2px ring), `rounded-sm`, 40px (44px on the account screens). Placeholder `quiet`. An error states itself in words in `alert-ink`.
 
-### Chips (`StatusChip`) / Toggles (`TagToggle`)
+### Close button (`CloseButton`)
 
-- **StatusChip:** pill, `7px 14px`, 13px semibold. Tones `neutral` / `accent` / `success` / `warn` / `alert`, each a tint fill with its AA-clean ink label. A chip that carries meaning pairs the fill with a word or a glyph, so it survives print.
-- **TagToggle:** pill, hairline border. Active fills `accent-wash` with an `accent-hover` label and an `accent-line` border; inactive hovers to an `accent-line` border over `accent-tint` — distinct by fill *and* border, not color alone, with `aria-pressed` carrying the state to AT.
+A neutral round puck: `bg-inset`, `ring-1 ring-border`, an `ink-soft` ✕, hover `bg-tray` and `ink`. Visible at rest.
 
-### Cards / Containers
+### Cards
 
-- **Corner:** `{rounded.lg}` (22px); an inner product image is `{rounded.md}` with a hairline border.
-- **Background:** surface (white) on the `bg` plane, hairline `{colors.border}`.
-- **Shadow:** flat at rest; Floating or Lifted appears on hover/focus (`ease-fluid`, 150ms) and while an item is dragged onto the canvas.
-- **Padding:** 24px on a content card; 8px on a catalog item, where the product image is the hero.
-- Never nest a card inside a card — use an `inset` well instead.
-
-### Inputs / Fields (`controlClassName`, `SearchInput`)
-
-Canvas (white) fill, hairline border, `{rounded.md}`, ink text, 40px height (`h-10`). A search field carries a leading muted icon and `ps-8` inset. Hover darkens the border to `accent-line`, focus shifts it to `accent` (plus the global 2px ring); no glow. Errors carry the message with an icon and words in `alert`, not a colored border alone. Placeholder text is `muted` (`#6F6B7D`), never lighter.
+`rounded-md` (12px), white on the paper, hairline `border`, flat at rest, 24px padding on a content card. Never a card inside a card; use an inset well.
 
 ### Navigation
 
-- **Sidebar:** a collapsible floating card (258px expanded, 96px as an icon rail) on the `bg` plane — inset from the viewport with a `p-3`/`gap-3` gutter rather than flush, `{rounded.md}` (14px), `shadow-floating`. A glass collapse toggle straddles the trailing edge, vertically centered, faintly visible at rest (not fully hidden — a hover-only reveal made it too easy to miss/mis-click). The full "Eve." wordmark sits at the top with a `26px` bottom margin — small, gradient-toned and centered (`text-[30px]`) in the collapsed rail; expanded is flat two-tone (`text-[28px]`, solid `accent` word, `indigo-500` dot, no gradient fill) with an English "EVENT STUDIO" overline underneath (Space Grotesk, `10px`, `3px` tracking, `#b6b2c4`) — a venue-switcher dropdown (circular venue mark, initials or logo) sits directly beneath that. Nav items, the bottom profile card, and the venue switcher share the *same* `{rounded.md}` (14px) as the outer card — never a full pill even under hover/active fill. Active nav is bold (700) `accent` on `accent-tint`; inactive is semibold (600) `muted`, hovering to `accent-tint`. The profile card carries its own hairline `border` and a recessed `inset` fill (not the accent tint — that's its hover state), with a `grad-cta`-gradient avatar disc.
-- **Top bar (app shell):** a floating card matching the sidebar exactly — `{rounded.md}` (14px), `shadow-floating`, same `gap-3` gutter to the sidebar and to `main` below it. Title only, no subtitle line (removed everywhere — the page title alone carries the header). The shared `SearchInput` component ("חיפוש לקוח או אירוע") sits centered between the title and the action group — same bordered-white, muted-placeholder field as every other search box in the app, not a one-off style. The action group is icon buttons (venue shortcut, notifications) beside the primary CTA — the one saturated surface here, and the richest gradient outside the mesh itself: a `150deg` purple base (the `grad-cta` recipe) layered with a glass-style specular sheen on top, an `amber` glow at the start corner and a `magenta` glow at the opposite corner (both pulled from the mesh's own accent vocabulary, not new colors), and `.grain` over the top so it doesn't read as flat UI chrome — an opaque, small-scale echo of the mesh treatment for a surface that never sits over the mesh itself. `text-canvas` label, kept in its own `z-10` layer so the grain never sits over the text.
-- **Canvas shell (studio, halls — "everything floats"):** a canvas screen is one white card in three columns — a start rail of tools, the canvas, and a 296px end panel (a 48px column with its button at the top when put away) — and **no header bar**. What a header carried floats on the canvas instead: history, zoom, the ruler and the named 3D toggle in a pill strip at the top, the view cluster (the zone chip, only with more than one zone) top-start, the 3D card bottom-left over the end panel — dragged by its header anywhere over the canvas and the panel, never over the catalog rail — the save state a pill bottom-start, hints and standing notices as pills in one row under the corners. There is no document "⋯" that would only open a panel group; the document's own questions are end-panel groups shown while nothing is selected.
-- **Quick bar + groups (the selection):** a selection is asked about in two places. The **quick bar** at the canvas's foot holds only what is read at a glance — title and facts, then at most three numbers (a W×D pair is one), at most one mode verb (an outline pill), then copy · delete · ⋯ with the ⋯ always last. The **end panel's groups** hold every field: one row per group with an icon, a title and a **mandatory summary** that reads the value back; a group that reports a problem is `warn` (summary in warn ink) and sorts first; the open/closed state is remembered per kind of selection. A popover is a **picker** (336px, opens from a pick row beside the panel, into the canvas) or a menu — never a place for fields. Segmented toggles show the chosen option as `accent-wash` with `accent-deep` bold ink, never a filled violet chip.
-- **Catalog rail (studio):** a 272px `border-e` aside on the surface plane (its hairline on the side facing the canvas) — a header (קטלוג, the pass, "+ מוצר"), search, departments with counts, draggable product rows (`cursor-grab`, a 40px plan glyph, name and size, no layer chip), tool cards among the rows (rows of chairs, the stage fill tool) and a hint footer. RTL: the rail sits on the right, the canvas fills the rest.
+The sidebar, the top bar, the canvas shell, the quick bar, the end panel's groups and the catalog rail keep their geometry (`.claude/rules/ui-design-system.md`, `.claude/rules/studio-sketch.md`). They take the new values through the tokens. The expanded sidebar's wordmark is ink with a blue dot, and the caption under it is Hebrew (אולפן עיצוב אירועים, `text-xs text-muted`), not the old tracked "EVENT STUDIO".
 
-### Signature: The Canvas
+### Signature: the canvas
 
-The 2D studio is the one place the accent does real work: selected tables and placements are outlined in `accent`, the rest of the plan stays in ink and the product imagery. The canvas surface is pure white so a printed or exported plan reads like paper. Konva can't read CSS variables, so `canvas-stage.tsx` mirrors the tokens in a local `C` map — keep it in sync with `@theme`.
+The studio canvas is the one place the accent does real work: selection is outlined in `accent`, and the rest of the plan stays in ink and the product imagery. The canvas is pure white so a printed plan reads as paper.
 
 ## 7. Do's and Don'ts
 
 ### Do:
-- **Do** keep the working surfaces quiet — one mesh surface and one filled CTA per screen, everything else ink on white (The One-Saturated-Surface Rule).
-- **Do** wear grain over every gradient, and scrim under every piece of text on the mesh (The Grain Rule, The Scrim Rule).
-- **Do** set text in the darkened semantic inks, not the brand fills (The AA-Ink Rule).
-- **Do** keep Urbanist to the wordmark and Space Grotesk to overlines (The One-Wordmark Rule).
-- **Do** design RTL-first; Hebrew is the primary direction, mirrored layouts are the default, not a retrofit. Hebrew copy stays Hebrew — a Latin overline never replaces it (The Hebrew-Is-Not-Decoration Rule).
-- **Do** use `.nums` on every count, dimension, and price (The Tabular Count Rule).
-- **Do** keep every operational output legible in black-and-white — carry meaning in weight, shape, and label (The Print Rule).
-- **Do** give every animation a `prefers-reduced-motion` alternative (a crossfade or an instant state change).
+- **Do** keep the chrome in ink, paper and hairlines, and let the drawing or the product carry the colour.
+- **Do** use one filled ink button per screen.
+- **Do** set figures in Plex Mono and counts with `.nums`.
+- **Do** design RTL-first with logical properties; Hebrew copy stays Hebrew.
+- **Do** give every animation a reduced-motion state that is complete, not blank.
 
 ### Don't:
-- **Don't** build a generic SaaS dashboard: no hero-metric cards, no chart-everything layouts, no endless icon-heading-text card grids.
-- **Don't** put the mesh behind working UI, or use more than one mesh surface on a screen.
-- **Don't** ship a gradient without grain, or glass over anything but the mesh.
-- **Don't** use gradient text anywhere but the wordmark.
-- **Don't** reach for a trendy dark-mode developer terminal — wrong world for event and interior design.
-- **Don't** go consumer-flashy or playful: no bright bounce, gamification, or illustration filler.
-- **Don't** become a cluttered enterprise CRM: no dense gray-on-gray toolbars or deep nav trees burying the canvas.
-- **Don't** use a colored side-stripe border (`border-left`/`border-right` > 1px) on cards, list items, or alerts — use full hairline borders or a tint wash.
-- **Don't** set body or placeholder text lighter than `quiet` (`#77718C`), nor `quiet` text on a tinted ground; `faint` is for rules, dividers and disabled glyphs.
-- **Don't** express luxury with a cream/sand/beige body background or gold gradients — the warmth in this system lives in the mesh and the accent, on a cool lavender-grey plane.
+- **Don't** bring back a gradient, grain, glass, a glow or a coloured shadow.
+- **Don't** make a button a pill, or put its icon in a puck.
+- **Don't** use tracked capitals, eyebrows, middle-dot meta strings or decorative status dots.
+- **Don't** set a heading at 700, or emphasise with italics.
+- **Don't** use cream, sand or beige for the plane, or gold as a fill. Luxury here is the precision of the drawing.
+- **Don't** build a generic SaaS dashboard, a dark developer terminal, a consumer-flashy page or a cluttered CRM.
+- **Don't** use a coloured side-stripe border on cards, rows or alerts.

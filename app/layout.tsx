@@ -1,26 +1,36 @@
 import type { Metadata } from "next";
-import { Assistant, Urbanist, Space_Grotesk } from "next/font/google";
+import { Frank_Ruhl_Libre, IBM_Plex_Mono, IBM_Plex_Sans_Hebrew, Urbanist } from "next/font/google";
 import { docFontVariables } from "./doc-fonts";
 import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, openGraphBase, siteOrigin } from "@/lib/seo/site";
 import "./globals.css";
 
-// Assistant carries every Hebrew surface — body, UI and display weights alike.
-const assistant = Assistant({
-  variable: "--font-assistant",
+// The drawing sheet's three faces (DESIGN.md, 2026-12-06). IBM Plex Sans Hebrew carries every
+// Hebrew surface: the UI, labels and running text.
+const plex = IBM_Plex_Sans_Hebrew({
+  variable: "--font-plex",
   subsets: ["hebrew", "latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-// Urbanist is reserved for the Eve wordmark and Latin brand moments.
+// Frank Ruhl Libre sets headlines only (`font-display`), at 500 — the voice of a title block.
+const frank = Frank_Ruhl_Libre({
+  variable: "--font-frank",
+  subsets: ["hebrew", "latin"],
+  weight: ["400", "500", "700"],
+});
+
+// IBM Plex Mono sets measurements on a drawing (26.00, 1:100) — figures, never words.
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
+  subsets: ["latin"],
+  weight: ["400", "500"],
+});
+
+// Urbanist is reserved for the Eve wordmark.
 const urbanist = Urbanist({
   variable: "--font-urbanist",
   subsets: ["latin"],
-});
-
-// Space Grotesk sets overlines and kickers only — never running text.
-const grotesk = Space_Grotesk({
-  variable: "--font-grotesk",
-  subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["900"],
 });
 
 // Every page's title is "<Its Own> | Eve" through the template, in English (lib/seo/site.ts says
@@ -53,7 +63,7 @@ export default function RootLayout({
     <html
       lang="he"
       dir="rtl"
-      className={`${assistant.variable} ${urbanist.variable} ${grotesk.variable} ${docFontVariables} h-full antialiased`}
+      className={`${plex.variable} ${frank.variable} ${plexMono.variable} ${urbanist.variable} ${docFontVariables} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
