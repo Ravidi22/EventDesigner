@@ -7,9 +7,9 @@ import type { Footprint } from "@/lib/studio/footprint";
 // the same seatsAround. True scale, in millimetres. A hall drawn here by hand would be a picture of
 // some other tool — and would stop matching the real one the first time a chair is redrawn.
 
-const INK = "#4a4d54"; // = ink-soft (app/globals.css)
-const PRINT_INK = "#16181c"; // = ink
-const ACCENT = "#1f4fc4"; // = accent
+const INK = "#5c564d"; // = ink-soft, paper (app/globals.css)
+const PRINT_INK = "#1d1a16"; // = ink
+const ACCENT = "#713a66"; // = accent, the plum (oklch 0.45 0.11 330)
 const hair = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
 
 const ROUND_180: Footprint = { kind: "circle", diameterMm: 1800 };
@@ -106,17 +106,17 @@ export function HallPlan({ className }: { className?: string }) {
       aria-label="סקיצת אולם מתוך Eve: במה עם חופה, רחבת ריקודים ו־22 שולחנות עגולים עם כיסאות ומפות בשני גוונים"
       className={className}
     >
-      <rect width={26000} height={16000} fill="#ffffff" stroke={INK} {...hair} strokeWidth={2} />
+      <rect width={26000} height={16000} fill="#fbf9f5" stroke={INK} {...hair} strokeWidth={2} />
       {/* the entrance, and the swing of its door */}
-      <path d="M 11800 16000 h 2400" stroke="#ffffff" {...hair} strokeWidth={4} />
-      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#a5a7ac" {...hair} />
-      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#a5a7ac" {...hair} />
+      <path d="M 11800 16000 h 2400" stroke="#fbf9f5" {...hair} strokeWidth={4} />
+      <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#8a8378" {...hair} />
+      <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#8a8378" {...hair} />
 
-      <rect x={8500} y={400} width={9000} height={3000} fill="#eef2fb" stroke={ACCENT} {...hair} strokeWidth={1.5} />
+      <rect x={8500} y={400} width={9000} height={3000} fill="#f5ecf2" stroke={ACCENT} {...hair} strokeWidth={1.5} />
       <g transform="translate(13000 1900)">
         <ItemSymbol kind="chuppah" footprint={{ kind: "rect", widthMm: 3000, depthMm: 2200 }} count={1} tone="#ffffff" />
       </g>
-      <rect x={9500} y={4400} width={7000} height={4300} fill="#f8f8f5" stroke="#a5a7ac" strokeDasharray="6 5" {...hair} />
+      <rect x={9500} y={4400} width={7000} height={4300} fill="#f4f1eb" stroke="#8a8378" strokeDasharray="6 5" {...hair} />
 
       {/* One laid table per cloth shade, drawn once and stamped 22 times: the hall is ~2,000 shapes
           written out in full, and a landing page should not ship them twice over (markup + payload). */}

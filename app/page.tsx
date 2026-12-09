@@ -230,7 +230,7 @@ export default function Home() {
           />
 
           {/* The hall, drawn by the studio's own drawing code: the page's one wide picture. */}
-          <figure className="mt-10 overflow-hidden rounded-md border border-border bg-canvas">
+          <figure className="paper mt-10 overflow-hidden rounded-md border border-border bg-canvas">
             {HERO_SHOT ? (
               <Image
                 src={HERO_SHOT}
@@ -370,9 +370,10 @@ function SectionHead({ title, body, className = "" }: { title: string; body?: st
 function Tile({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
   return (
     <article className="flex flex-col rounded-md border border-border bg-canvas">
-      <div className="flex h-[220px] items-center justify-center border-b border-border p-6">{children}</div>
+      {/* The drawing is paper in both themes (the product's pictures are coloured for a sheet). */}
+      <div className="paper flex h-[220px] items-center justify-center rounded-t-md border-b border-border bg-canvas p-6">{children}</div>
       <div className="p-6">
-        <h3 className="text-[17px] font-medium text-ink">{title}</h3>
+        <h3 className="text-[17px] font-bold text-ink">{title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft text-pretty">{body}</p>
       </div>
     </article>
