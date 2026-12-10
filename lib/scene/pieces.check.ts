@@ -171,6 +171,12 @@ const assert = (ok: boolean, what: string) => {
   assert(!!east && east.copies.length === 6 && east.from === "body" && has(east, "cup", "candles"), `a ring with no neck: its arms come out of its stem (${east?.from}, ${east?.ends.join(" ← ")})`);
   assert(!!east && storable(east) && east.builtPath.points.length > 2, `…its 35-bead S read back as a storable line of ${east?.builtPath.points.length} points`);
 
+  // A chandelier whose first tier is three stubs (sami/16684): the view reads its LONGEST arm (ruling R13).
+  const stubs = rodParts(itemScene(rows.find((r) => r.key === "sami/16684")!.product).scene).runs.get("arms");
+  const longestReach = Math.max(...(stubs?.copies.map((c) => c.reach) ?? [0]));
+  assert(!!stubs && stubs.len > 50 && near(stubs.len, longestReach, 0.5) && stubs.copies.length === 23, `…a stub tier never sets the card: the view is the longest arm's, ${stubs?.len.toFixed(1)} mm, not 10 (${stubs?.copies.length} copies)`);
+  assert(has(stubs, "bobeches", "candles") && stubs!.from === "column", `…which comes out of the column and carries a drip pan and a candle (${stubs?.from}, ${stubs?.ends.join(" ← ")})`);
+
   // Copies from above through each placement: turned, mirrored.
   const brass: MaterialRef = { colour: "#b08d57", kind: "metal" };
   const arm: Part = { shape: "cylinder", rTop: 3, rBottom: 3, h: 200, at: vec3(0, 0, 100), rotDeg: -90, tiltDeg: 90, piece: "arms", run: "0" };

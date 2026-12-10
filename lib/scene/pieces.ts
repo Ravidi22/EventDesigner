@@ -82,9 +82,10 @@ export function turnableParts(scene: Scene): { turnable: Set<PartKey>; envelopes
 
 /** An arm as the editor reads it (plan 2026-12-10-part-shapes-2-rods Task 5): the rod card's
  *  placeholders and מידות, and what rod part mode draws. Every length is in the build's mm, in the
- *  ARM frame of the part's first run — x out along its bearing from its start, z up. */
+ *  ARM frame of the part's LONGEST run as built (ruling R13 — a stub tier never sets what the card
+ *  shows; the first of equals) — x out along its bearing from its start, z up. */
 export type RodView = {
-  /** The FIRST run's chord as built, in its arm frame (mm): reach along its bearing and rise. */
+  /** The LONGEST run's chord as built (the first on a tie), in its arm frame (mm): reach along its bearing and rise. */
   len: number;
   rise: number;
   /** Its line as built, in chord fractions — what "משלכם" starts from with no preset. */
@@ -186,45 +187,54 @@ function fromOf(parts: readonly Part[], run: RodRun): PartKey | undefined {
 
 /**
  * Which built parts are arms the editor can reshape (spec 2026-12-08 §3, Plan 2): those with a named
- * run of some length (`Part.run`, ./rod-forms.ts rodRuns) in a drawn body — and each one's view: its
- * FIRST run's chord, line, thickness and section AS BUILT (on a build the rod pass already reshaped,
- * from `asBuilt` — never the moved end, review focus 4) and its end as it stands now; the part it
- * starts from; what rides its ends (PartDef.rides, matched as the pass matches them — ./rod-forms.ts
- * riddenBy, at the ends as they stand now, where the pass moved its riders); and every run of it in
- * every placement of its body, from above.
+ * run of some length (`Part.run`, ./rod-forms.ts rodRuns) in a drawn body — and each one's view of
+ * its LONGEST run (ruling R13): its chord, line, thickness and section AS BUILT (on a build the rod
+ * pass already reshaped, from `asBuilt` — never the moved end, review focus 4) and its end as it
+ * stands now; the part it starts from; what rides that end (PartDef.rides, matched as the pass
+ * matches them — ./rod-forms.ts riddenBy, at the ends as they stand now, where the pass moved its
+ * riders); and every run of the part in every placement of its body, from above.
  */
 export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey, RodView> } {
-  const rods = new Set<PartKey>();
-  const runs = new Map<PartKey, RodView>();
-  const ends = new Map<PartKey, Set<PartKey>>();
+  const copies = new Map<PartKey, RodView["copies"]>();
+  // Per part, the run its view describes (ruling R13): the longest chord as built, the first on a tie.
+  const longest = new Map<PartKey, { run: RodRun; body: BodyNode; mates: RodRun[]; chord: number }>();
   for (const b of drawn(scene)) {
     const own = rodRuns(b.parts).filter((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y, r.b.z - r.a.z) > 1e-6);
-    if (!own.length) continue;
     for (const run of own) {
-      let view = runs.get(run.piece);
-      if (!view) {
-        const { x: len, z: rise } = armOf(run, run.b);
-        const from = fromOf(b.parts, run);
-        view = { len, rise, builtPath: builtPathOf(run, len, rise), thickMm: Math.round(run.r * 2), section: run.section, end: armOf(run, run.end), ...(from === undefined ? {} : { from }), ends: [], copies: [] };
-        rods.add(run.piece);
-        runs.set(run.piece, view);
-        ends.set(run.piece, new Set());
-      }
+      const chord = Math.hypot(run.b.x - run.a.x, run.b.y - run.a.y, run.b.z - run.a.z);
+      const best = longest.get(run.piece);
+      if (!best || chord > best.chord + 1e-6) longest.set(run.piece, { run, body: b, mates: own, chord });
       const dir = vec3(Math.cos(run.bearingDeg * RAD), Math.sin(run.bearingDeg * RAD), 0);
       const reach = armOf(run, run.end).x;
+      const list = copies.get(run.piece) ?? [];
+      copies.set(run.piece, list);
       for (const t of b.instances) {
         const o = applyTransform(t, run.a);
         const d = applyTransform(t, vec3(run.a.x + dir.x, run.a.y + dir.y, run.a.z));
-        view.copies.push({ bearingDeg: Math.atan2(d.y - o.y, d.x - o.x) / RAD, reach: reach * (t.scale ?? 1) });
+        list.push({ bearingDeg: Math.atan2(d.y - o.y, d.x - o.x) / RAD, reach: reach * (t.scale ?? 1) });
       }
     }
-    const now = own.map((r) => ({ key: r.piece, b: r.end, end: r.end }));
-    for (const p of b.parts) {
-      if (p.piece === undefined || p.run !== undefined) continue;
-      const key = ridesAny(p.piece);
-      if (key !== undefined && riddenBy(p.at, now, key)) ends.get(key)?.add(p.piece);
-    }
   }
-  for (const [key, view] of runs) view.ends = [...(ends.get(key) ?? [])];
-  return { rods, runs };
+  const runs = new Map<PartKey, RodView>();
+  for (const [key, { run, body, mates }] of longest) {
+    const { x: len, z: rise } = armOf(run, run.b);
+    const from = fromOf(body.parts, run);
+    // Its riders: the parts that ride this part whose nearest end, of its body's runs as they stand now, is this run's.
+    const now = mates.map((r) => ({ key: r.piece, b: r.end, end: r.end }));
+    const mine = now[mates.indexOf(run)];
+    const ends = new Set<PartKey>();
+    for (const p of body.parts) if (p.piece !== undefined && p.run === undefined && ridesAny(p.piece) === key && riddenBy(p.at, now, key) === mine) ends.add(p.piece);
+    runs.set(key, {
+      len,
+      rise,
+      builtPath: builtPathOf(run, len, rise),
+      thickMm: Math.round(run.r * 2),
+      section: run.section,
+      end: armOf(run, run.end),
+      ...(from === undefined ? {} : { from }),
+      ends: [...ends],
+      copies: copies.get(key) ?? [],
+    });
+  }
+  return { rods: new Set(runs.keys()), runs };
 }
