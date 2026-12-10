@@ -14,10 +14,17 @@
 // Pure: no React, no three, no price. Run: npm run check:part-forms
 import { REVOLVE_PRESETS } from "@/lib/element/revolve";
 import type { Point } from "@/lib/design-document/types";
-import type { EdgeCurve } from "@/lib/studio/hall";
 import { formOf, type PartKey } from "./part-registry";
 import type { SymbolKind } from "./symbols";
 import type { MapAppearance, RevolvePoint } from "./types";
+
+/** A cubic bend of one edge of a rod line: its two control points are ABSOLUTE in the chord frame (x along
+ *  the arm, y off it, in chord lengths) — unlike lib/studio/hall.ts EdgeCurve, which stores offsets from
+ *  the edge's own endpoints. A different meaning, so a different type. */
+export interface RodCurve {
+  c1: Point;
+  c2: Point;
+}
 
 /** A rod's cross-section: round, square, flat, a twisted rope, or ornate (carved). */
 export type RodSection = "round" | "square" | "flat" | "rope" | "ornate";
@@ -35,8 +42,8 @@ export interface PartForm {
   /** Rod: the line, in the run's CHORD frame (x along built start → built end, y off it, up +, both in
    *  chord lengths); the first point is (0, 0). Wins over `preset`. */
   path?: Point[];
-  /** Rod: one per edge of `path` (length path.length − 1); null = straight. Cubic, as lib/studio/hall.ts EdgeCurve. */
-  edgeCurves?: (EdgeCurve | null)[];
+  /** Rod: one per edge of `path` (length path.length − 1); null = straight. Cubic, control points absolute in the chord frame (RodCurve). */
+  edgeCurves?: (RodCurve | null)[];
   section?: RodSection;
   /** Rod: diameters in mm at the start and at the end (DECIDE 11). Absent = as built. */
   thickMm?: [number, number];
@@ -55,13 +62,13 @@ export interface RodPreset {
   key: string;
   label: string;
   path: Point[];
-  edgeCurves: (EdgeCurve | null)[];
+  edgeCurves: (RodCurve | null)[];
 }
 
 /** A rod line: points in the chord frame, points[0] = (0, 0); one curve per edge, null = straight. */
 export interface RodPath {
   points: Point[];
-  curves: (EdgeCurve | null)[];
+  curves: (RodCurve | null)[];
 }
 
 /** The most points a drawn outline may have (more is dropped, not cut). */
@@ -134,7 +141,7 @@ const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[
 // ── The rod gallery: one list of arm lines for both products, each from (0, 0) to (1, 0) in the chord
 // frame (x along the arm, y off it, up +). Curves are cubic, control points in the same frame. ──
 const xy = (x: number, y: number): Point => ({ x, y });
-const bow = (x1: number, y1: number, x2: number, y2: number): EdgeCurve => ({ c1: xy(x1, y1), c2: xy(x2, y2) });
+const bow = (x1: number, y1: number, x2: number, y2: number): RodCurve => ({ c1: xy(x1, y1), c2: xy(x2, y2) });
 const ARM: readonly RodPreset[] = [
   { key: "straight", label: "ישר", path: [xy(0, 0), xy(1, 0)], edgeCurves: [null] },
   { key: "s", label: "S", path: [xy(0, 0), xy(0.5, -0.12), xy(1, 0)], edgeCurves: [bow(0.15, -0.22, 0.32, -0.2), bow(0.68, -0.04, 0.88, 0.2)] },
@@ -284,7 +291,7 @@ export function cleanRodPath(points: unknown, curves: unknown): RodPath | null {
   }
   out[0] = { x: 0, y: 0 };
   const edges = out.length - 1;
-  const kept: (EdgeCurve | null)[] = Array.isArray(curves) && curves.length === edges
+  const kept: (RodCurve | null)[] = Array.isArray(curves) && curves.length === edges
     ? curves.map((c) => {
         const c1 = isRecord(c) ? cleanRodPoint(c.c1) : null;
         const c2 = isRecord(c) ? cleanRodPoint(c.c2) : null;
