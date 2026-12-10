@@ -90,7 +90,9 @@ const CANDLESTICK: PartDef[] = [
   { key: "arms", label: "זרועות", parent: "frame", form: "rod", repeats: true },
   { key: "candles", label: "נרות", form: "turned", repeats: true, rides: "arms" },
   { key: "guards", label: "מגן רוח", definite: "מגן הרוח", form: "shell", repeats: true, rides: "arms" },
-  { key: "drops", label: "טיפות", form: "cut", repeats: true },
+  // Drops ride the arms too (ruling R11, DECIDE 14): the rider rule is geometric, so only a chain that
+  // hangs AT an arm's end (a tiered piece's "full" drops) follows it; drops between the arms stay.
+  { key: "drops", label: "טיפות", form: "cut", repeats: true, rides: "arms" },
   { key: "shades", label: "אהילונים", form: "shell", repeats: true, rides: "arms" },
 ];
 

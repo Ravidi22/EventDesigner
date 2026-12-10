@@ -6,8 +6,9 @@
 // vertical plane (P3), else along the points as built — in the run's material, thickness and section
 // unless the form says its own. What sits on the END of a run (PartDef.rides — a cup, a candle, a guard,
 // a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the built end
-// on the plan, nearest end only, it moves by however far that end moved. Drops, a garland, the column
-// and a centre candle ride nothing (P7). A gallery pick ends at (1, 0), so its end stays exactly where
+// on the plan, nearest end only, it moves by however far that end moved — so a drop chain hanging AT
+// an end goes with it, while drops between the arms, a garland, the column and a centre candle stay
+// (P7, ruling R11). A gallery pick ends at (1, 0), so its end stays exactly where
 // the recipe put it and nothing moves with it.
 //
 // The sweep keeps the run AS BUILT (`Part.asBuilt`, about its `at` as its path is): `rodRuns` on a build

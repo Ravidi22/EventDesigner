@@ -89,8 +89,32 @@ const centre = (b: ItemBuild) => b.parts.filter((p) => p.piece === "candles" && 
 assert(centre(plain7).length === 1 && json(centre(moved)) === json(centre(plain7)), "the centre candle (no arm under it) stays");
 const centreFlame = plain7.emitters.findIndex((e) => Math.hypot(e.at.x, e.at.y) < 1e-6);
 assert(centreFlame >= 0 && json(moved.emitters[centreFlame]) === json(plain7.emitters[centreFlame]), "…and its flame");
-assert(of(plain7, "drops").length > 0 && json(of(moved, "drops")) === json(of(plain7, "drops")), "the drops do not ride (P7)");
+assert(of(plain7, "drops").length > 0 && json(of(moved, "drops")) === json(of(plain7, "drops")), "the drops between the arms and under their middles stay — none hangs at an end (R11)");
 for (const k of ["base", "body", "neck"]) assert(json(of(moved, k)) === json(of(plain7, k)), `the ${k} does not move`);
+// Drops ride by where they hang (ruling R11): a tiered piece's "full" chain AT an arm's end goes with it;
+// the drops between the arms stay.
+{
+  const tiered = (forms?: Record<string, PartForm>) => ring(forms, { drawStyle: "tiered", count: 9, candles: { drops: "full" } });
+  const before = tiered();
+  const after = tiered({ arms: { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }] } });
+  const tRuns = rodRuns(after.parts);
+  const d0 = of(before, "drops");
+  const d1 = of(after, "drops");
+  assert(d0.length > 0 && d1.length === d0.length && tRuns.every((r) => dist(r.end, r.b) > 1), "a tiered piece with full drops, its arms drawn: every end moved");
+  let atEnd = 0;
+  let between = 0;
+  d0.forEach((p, i) => {
+    const run = tRuns.find((r) => Math.hypot(p.at.x - r.b.x, p.at.y - r.b.y) <= RIDE_MM);
+    if (run) {
+      atEnd++;
+      assert(dist(d1[i].at, plus(p.at, minus(run.end, run.b))) < 1e-6, "…a drop hanging at an arm's end moves by the end's delta");
+    } else {
+      between++;
+      assert(json(d1[i]) === json(p), "…a drop between the arms stays where it was built");
+    }
+  });
+  assert(atEnd > 0 && between > 0, `…both kinds were there (${atEnd} at the ends, ${between} between)`);
+}
 
 // ── a section and a thickness alone: the line as built ────────────────────────────────────────────
 const rope = ring({ arms: { section: "rope", thickMm: [14, 8] } }, { candles: { armShape: "s" } });

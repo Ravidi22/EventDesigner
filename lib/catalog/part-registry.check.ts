@@ -58,9 +58,9 @@ assert(formOf("candlestick", "nope") === undefined && formOf("sofa", "body") ===
 
 // ── what rides an arm (spec DECIDE 14): the parts that sit on the END of a rod ──
 const rider = (kind: Parameters<typeof partsOf>[0], key: string) => partsOf(kind, "arms").find((p) => p.key === key)?.rides;
-for (const k of ["cup", "candles", "guards", "shades"]) assert(rider("candlestick", k) === "arms", `candlestick ${k} rides the arms`);
+for (const k of ["cup", "candles", "guards", "shades", "drops"]) assert(rider("candlestick", k) === "arms", `candlestick ${k} rides the arms (drops: only those AT an end move — ruling R11)`);
 for (const k of ["bobeches", "candles", "armShades", "bulb"]) assert(rider("chandelier", k) === "arms", `chandelier ${k} rides the arms`);
-for (const k of ["drops", "body", "base", "neck", "frame", "arms"]) assert(rider("candlestick", k) === undefined, `candlestick ${k} rides nothing`);
+for (const k of ["body", "base", "neck", "frame", "arms"]) assert(rider("candlestick", k) === undefined, `candlestick ${k} rides nothing`);
 for (const k of ["drops", "crystal", "column", "crown", "chain", "frame", "arms", "shade"]) assert(rider("chandelier", k) === undefined && rider("chandelier", k) !== "arms", `chandelier ${k} rides nothing`);
-assert(ridesOf("candlestick", "cup") === "arms" && ridesOf("chandelier", "bulb", "pendants") === "arms" && ridesOf("chandelier", "armShades") === "arms" && ridesOf("candlestick", "drops") === undefined && ridesOf("lamp", "arm") === undefined, "ridesOf reads PartDef.rides, a chandelier's whatever the style lists");
+assert(ridesOf("candlestick", "cup") === "arms" && ridesOf("chandelier", "bulb", "pendants") === "arms" && ridesOf("chandelier", "armShades") === "arms" && ridesOf("candlestick", "drops") === "arms" && ridesOf("chandelier", "crystal") === undefined && ridesOf("candlestick", "body") === undefined && ridesOf("lamp", "arm") === undefined, "ridesOf reads PartDef.rides, a chandelier's whatever the style lists");
 console.log("check:part-registry ok");
