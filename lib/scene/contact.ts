@@ -26,9 +26,14 @@ import { type MaterialRef, type Transform, transform, vec3 } from "./types";
 export const CONTACT_LIFT_MM = 2;
 /** Contacts are sized in steps of this, so things of nearly one size share a body. */
 export const CONTACT_STEP_MM = 50;
-/** How far past its footprint a contact reaches, each way: a hand, and a share of its smaller side. */
+/** How far past its footprint a contact reaches, each way: a hand (never more than CONTACT_HAND_SHARE
+ *  of its smaller side — a small vase's shadow is small), and a share of its smaller side. */
 export const CONTACT_MARGIN_MM = 80;
+export const CONTACT_HAND_SHARE = 0.25;
 export const CONTACT_MARGIN_SHARE = 0.15;
+/** A footprint narrower than this both ways casts none: a stem, a bud vase, a single candle grounds
+ *  itself — a 20 cm dark patch under a 7 cm stem read as a stain (seen headless, 2026-12-10). */
+export const CONTACT_MIN_MM = 150;
 
 export const CONTACT_MATERIAL: MaterialRef = { colour: "#000000", kind: "contact" };
 
@@ -56,16 +61,18 @@ export function footprintBox(f: Footprint, share = 1): { w: number; d: number; c
 
 /** The plane's size for a footprint `widthMm` × `depthMm`: grown by the margin, rounded UP to the step. */
 export function contactSize(widthMm: number, depthMm: number): { w: number; d: number } {
-  const margin = CONTACT_MARGIN_MM + CONTACT_MARGIN_SHARE * Math.min(widthMm, depthMm);
+  const small = Math.min(widthMm, depthMm);
+  const margin = Math.min(CONTACT_MARGIN_MM, CONTACT_HAND_SHARE * small) + CONTACT_MARGIN_SHARE * small;
   const up = (v: number) => Math.max(CONTACT_STEP_MM, Math.ceil((v + 2 * margin) / CONTACT_STEP_MM) * CONTACT_STEP_MM);
   return { w: up(widthMm), d: up(depthMm) };
 }
 
 /** A contact under a footprint `widthMm` × `depthMm` centred on the thing's origin, at `at` (in the
  *  frame the caller hands the collector — the thing's own transform, or one inside it). Null when the
- *  footprint is nothing. */
+ *  footprint is nothing, or under CONTACT_MIN_MM both ways. */
 export function contactRequest(widthMm: number, depthMm: number, at: Transform = transform(vec3(0, 0, 0))): InstanceRequest | null {
   if (!(widthMm > 0) || !(depthMm > 0)) return null;
+  if (Math.max(widthMm, depthMm) < CONTACT_MIN_MM) return null;
   const { w, d } = contactSize(widthMm, depthMm);
   const hw = w / 2;
   const hd = d / 2;

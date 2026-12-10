@@ -571,8 +571,10 @@ export function dressingOf(
     // cover, not a mass.
     if (!spot.runner && casts(kind)) {
       const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
-      const w = kind === "candlestick" ? Math.min(box.w, 2 * CANDLE_FOOT_MM) : box.w;
-      const d = kind === "candlestick" ? Math.min(box.d, 2 * CANDLE_FOOT_MM) : box.d;
+      // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
+      const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);
+      const w = kind === "candlestick" ? foot(box.w) : box.w;
+      const d = kind === "candlestick" ? foot(box.d) : box.d;
       out.contact(w, d, standAt(topZ), box.centre);
     }
     const vaseId = vesselOf(p, (id) => resolve(id)?.product);

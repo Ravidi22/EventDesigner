@@ -22,6 +22,11 @@ const sameSpot = (a: Transform, b: Transform, eps = 1) => near(a.at.x, b.at.x, e
   assert(s.w > 450 && s.d > 500 && s.w % CONTACT_STEP_MM === 0 && s.d % CONTACT_STEP_MM === 0, `a contact reaches past its footprint, in whole steps (${s.w}×${s.d})`);
   assert(contactSize(452, 498).w === contactSize(449, 502).w, "…so things of nearly one size share a body");
   assert(contactRequest(0, 500) === null && contactRequest(500, Number.NaN) === null, "no footprint, no contact");
+  assert(contactRequest(70, 70) === null && contactRequest(120, 140) === null, "a stem or a bud vase casts none (a dark patch under it read as a stain)");
+  assert(contactRequest(160, 160) !== null && contactRequest(100, 900) !== null, "…a candlestick's foot, or anything long, does");
+  const small = contactSize(200, 200);
+  assert(small.w <= 400, `a small piece's contact stays about twice its size (${small.w} under a 200)`);
+  assert(contactSize(1800, 800).w === 1800 + 2 * 50 * Math.ceil((80 + 0.15 * 800) / 50), "a table's keeps the full hand");
   const r = contactRequest(1800, 1800)!;
   assert(r.parts.length === 1 && r.parts[0].shape === "plane" && r.parts[0].at.z === CONTACT_LIFT_MM, "one plane, a hair over the floor it stands on");
   assert(r.material.kind === "contact" && r.castShadow === false && r.tag.type === "contact", "…in the contact material, casting nothing");
