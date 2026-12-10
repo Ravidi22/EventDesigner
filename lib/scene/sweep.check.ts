@@ -1,6 +1,6 @@
 // npm run check:sweep — the self-check of ./sweep.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Part, Vec3 } from "./types";
-import { sweepSpan, sweepTriangles, turnSweep } from "./sweep";
+import { ringGap, sweepSpan, sweepTriangles, turnSweep } from "./sweep";
 
 const assert = (ok: boolean, msg: string) => {
   if (!ok) {
@@ -98,9 +98,19 @@ const ropeR = rope.map(fromAxis);
 assert(Math.min(...ropeR) >= 0.82 * 5 - 1e-6 && Math.max(...ropeR) <= 1.18 * 5 + 1e-6, "a rope's radius stays within 0.82–1.18 r");
 assert(Math.max(...ropeR) - Math.min(...ropeR) > 0.5, "…and is not all equal");
 assert(closed(sweepTriangles(sweep(along, [5, 5], "rope"))), "…closed");
-// Rings are at most 4 mm apart where the radius is modulated.
-const ropeXs = [...new Set(rope.map((p) => Math.round(p.x * 1e6)))].sort((a, b) => a - b).map((x) => x / 1e6);
-assert(ropeXs.every((x, i) => i === 0 || x - ropeXs[i - 1] <= 4 + 1e-6), "a rope's rings are at most 4 mm apart");
+// Rings are at most ringGap(r) apart where the radius is modulated — r, held to 4–12 mm: eight rings to a
+// rope's turn (a turn is 2 · ROPE_PITCH_DIAMETERS · r = 8 r long) from r 4 to r 12.
+const ringXs = (r: number, section: Sweep["section"] = "rope") =>
+  [...new Set(pointsOf(sweepTriangles(sweep(along, [r, r], section))).filter((p) => fromAxis(p) > 1e-9).map((p) => Math.round(p.x * 1e6)))].sort((a, b) => a - b).map((x) => x / 1e6);
+const widest = (xs: number[]) => Math.max(...xs.map((x, i) => (i ? x - xs[i - 1] : 0)));
+assert(ringGap(2) === 4 && ringGap(5) === 5 && ringGap(9) === 9 && ringGap(30) === 12, "the ring gap is the radius, held to 4–12 mm");
+for (const r of [2, 5, 8, 12, 20]) {
+  const gap = widest(ringXs(r));
+  assert(gap <= ringGap(r) + 1e-6, `a rope of r ${r}: rings at most ${ringGap(r)} mm apart (${gap.toFixed(2)})`);
+  if (r >= 4 && r <= 12) assert((8 * r) / gap >= 8 - 1e-6, `…eight rings or more to a turn (${((8 * r) / gap).toFixed(1)})`);
+}
+assert(ringXs(20).length < ringXs(5).length, "…and a thick rope has fewer rings along the same length than a thin one");
+assert(widest(ringXs(5, "ornate")) <= ringGap(5) + 1e-6, "an ornate rod: the same gap");
 
 // An ornate rod: swells to 1.35 r at its knops, is plain 5 between them.
 const ornate = pointsOf(sweepTriangles(sweep(along, [5, 5], "ornate"))).filter((p) => fromAxis(p) > 1e-9).map(fromAxis);
@@ -152,7 +162,7 @@ for (const section of ["round", "square", "flat", "rope", "ornate"] as const) {
     assert(m.positions.length > 0 && m.positions.every(Number.isFinite), `a ${name} ${section} bend builds, no NaN`);
     assert(m.indices.every((i) => i >= 0 && i < m.positions.length / 3), `…its indices are in range`);
     assert(closed(m), `…and it is a closed skin (${name} ${section})`);
-    // A rope or an ornate rod round a SHARP corner folds on its inside (rings 4 mm apart, one mitred): the look-away test is for the rest.
+    // A rope or an ornate rod round a SHARP corner folds on its inside (rings a radius apart, one mitred): the look-away test is for the rest.
     if (name === "sharp" && (section === "rope" || section === "ornate")) continue;
     const { inward, outward } = facing(m, path);
     assert(inward === 0 && outward > 0, `…every face of a ${name} ${section} bend looks away from the path (${inward} turned in)`);

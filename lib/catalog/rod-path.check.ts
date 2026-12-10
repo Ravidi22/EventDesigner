@@ -1,6 +1,6 @@
 // npm run check:rod-path — the self-check of ./rod-path.ts (the rod line's maths: sample, edit, the chord
 // frame), kept beside it so it never ships in the browser bundle (EVE-54).
-import { ROD_MAX_POINTS, ROD_X, ROD_Y, cleanRodPath, rodGallery, type RodPath } from "./part-forms";
+import { ROD_MAX_POINTS, ROD_MIN_END, ROD_X, ROD_Y, cleanRodPath, rodGallery, type RodPath } from "./part-forms";
 import { addedRodPoint, chordFrame, movedHandle, movedRodPoint, nearestOnPath, removedRodPoint, sampledPath, sharpenedAt } from "./rod-path";
 
 const assert = (ok: boolean, what: string) => {
@@ -41,6 +41,8 @@ assert(sampledPath({ points: [{ x: 0, y: 0 }, { x: 0.5, y: 0.1 }, { x: 1, y: 0 }
 // ── movedRodPoint ──────────────────────────────────────────────────────────────────────────────────
 assert(same(movedRodPoint(S, 0, 0.3, 0.3), S), "the start is fixed: point 0 refused, the path unchanged");
 assert(same(movedRodPoint(S, 9, 0.3, 0.3), S) && same(movedRodPoint(S, 1, NaN, 0), S), "a point that is not there, or a NaN, changes nothing");
+assert(same(movedRodPoint(STRAIGHT, 1, 0, 0), STRAIGHT) && same(movedRodPoint(S, 2, 0.03, -0.03), S) && same(movedRodPoint(S, 2, -0.02, 0.01), S), `the END dragged onto the start (within ${ROD_MIN_END} chord) is refused: it stays where it was`);
+assert(same(movedRodPoint(S, 2, 0.06, 0).points[2], { x: 0.06, y: 0 }) && same(movedRodPoint(S, 1, 0, 0).points[1], { x: 0, y: 0 }), "…just past it the end moves; a MIDDLE point may pass over the start");
 {
   const m = movedRodPoint(S, 1, 0.6, -0.1);
   assert(same(m.points[1], { x: 0.6, y: -0.1 }), "a middle point moves");

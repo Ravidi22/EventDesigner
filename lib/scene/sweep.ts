@@ -9,8 +9,10 @@
 // its thickness round the corner instead of pinching.
 //
 // The path is taken AS GIVEN: whoever builds the part samples its line first. Rings are added only
-// where the radius is modulated (a rope's strands, an ornate rod's knops), at most MAX_GAP_MM apart,
-// and at each knop's middle so its full swell is on a ring.
+// where the radius is modulated (a rope's strands, an ornate rod's knops), at most `ringGap(r)` apart
+// — the local radius, held to 4–12 mm, so a rope keeps eight rings to a turn (a turn is 8 r long) and a
+// thick one does not pay for rings it cannot show — and at each knop's middle so its full swell is on a
+// ring.
 import type { RodSection } from "@/lib/catalog/part-forms";
 import { turn } from "./frame";
 import type { Part, Vec3 } from "./types";
@@ -27,8 +29,11 @@ export interface SweepMesh {
   uv: number[];
 }
 
-/** Rings are at most this far apart where the radius is modulated. */
-const MAX_GAP_MM = 4;
+/** Rings are at most this far apart where the radius is modulated: the local radius, held to
+ *  [MIN_GAP_MM, MAX_GAP_MM] — eight rings to a rope's turn from r 4 to r 12, never sparser than 12 mm. */
+const MIN_GAP_MM = 4;
+const MAX_GAP_MM = 12;
+export const ringGap = (r: number): number => Math.min(MAX_GAP_MM, Math.max(MIN_GAP_MM, r));
 /** A rope: the radius swings this much of r, three strands, a turn every this many diameters. */
 const ROPE_SWING = 0.18;
 const ROPE_STRANDS = 3;
@@ -194,7 +199,7 @@ export function sweepTriangles(p: Sweep): SweepMesh {
     if (i === n - 1 || !modulated) continue;
     // Extra rings along the segment: even steps, and each knop's middle.
     const extra = new Set<number>();
-    const steps = Math.ceil(segLen[i] / MAX_GAP_MM);
+    const steps = Math.ceil(segLen[i] / ringGap(Math.min(radius(at[i]), radius(at[i + 1]))));
     for (let j = 1; j < steps; j++) extra.add(at[i] + (segLen[i] * j) / steps);
     for (const s of knops) if (s > at[i] + 1e-6 && s < at[i + 1] - 1e-6) extra.add(s);
     let prev = at[i];

@@ -1154,9 +1154,14 @@ export function flipPart(p: Part, H: number): Part {
       return { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), centre: vec3(p.centre.x, p.centre.y, -p.centre.z), cards: p.cards.map((c) => ({ ...c, z: -c.z, pitchDeg: -c.pitchDeg })) };
     case "sheet":
       return { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), rows: p.rows.map((row) => row.map((q) => vec3(q.x, q.y, -q.z))) };
-    case "sweep":
-      // Its radius runs start to end along the path, which keeps its order: only the heights turn over.
-      return { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), path: p.path.map((q) => vec3(q.x, q.y, -q.z)) };
+    case "sweep": {
+      // Its radius runs start to end along the path, which keeps its order: only the heights turn over
+      // — of the run as built too (`asBuilt`, about the same `at`), or the editor reads the arm upright.
+      const down = (q: Vec3) => vec3(q.x, q.y, -q.z);
+      const q: Part = { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), path: p.path.map(down) };
+      if (p.asBuilt) q.asBuilt = { ...p.asBuilt, a: down(p.asBuilt.a), b: down(p.asBuilt.b), path: p.asBuilt.path.map(down) };
+      return q;
+    }
   }
 }
 

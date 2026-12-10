@@ -270,6 +270,19 @@ const necklaceGap = (arm: Vec3[], beads: Vec3[]) => {
   }
 }
 
+// ── a fan built along y: its middle arm (a chord straight up) bends in the fan's plane (R18) ───────────
+{
+  const fanY = (forms?: Record<string, PartForm>) => ring(forms, { drawStyle: "fan", count: 5, widthMm: 200, depthMm: 400 });
+  const yRuns = rodRuns(fanY().parts);
+  const middle = yRuns.find((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < 1)!;
+  assert(yRuns.length === 5 && yRuns.every((r) => Math.abs(r.b.x) < 1e-6) && !!middle, "a 5-arm fan built along y: five arms in the plane x = 0, the middle one straight up");
+  assert(Math.abs(Math.abs(middle.bearingDeg) - 90) < 1e-6, `…the middle arm's plane is its siblings' (bearing ${middle.bearingDeg}°), not +x`);
+  const s = fanY({ arms: { preset: "s" } });
+  assert(sweeps(s).length === 5 && sweeps(s).every((w) => abs(w).every((q) => Math.abs(q.x) < 1e-6)) && sweeps(s).some((w) => w.run === middle.run && abs(w).some((q) => Math.abs(q.y) > 1)), "…an S on every arm, the middle one too, bends along the fan, never across it");
+  const xRuns = rodRuns(ring(undefined, { drawStyle: "fan", count: 5 }).parts);
+  assert(xRuns.every((r) => Math.abs(r.b.y) < 1e-6) && Math.abs(xRuns.find((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < 1)!.bearingDeg % 180) < 1e-6, "…and a fan along x keeps its middle arm's plane along x");
+}
+
 // ── sputnik, and a run standing straight up or down (review focus 1) ──────────────────────────────
 const sputnik = ch({ arms: { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }], ornament: "beads" } }, { count: 12 }, "sputnik");
 assert(sweeps(sputnik).length === 12 && finite(sputnik), "a sputnik's twelve arms drawn: twelve sweeps, not a NaN anywhere");

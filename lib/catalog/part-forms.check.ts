@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, turnedGallery, turnedProfileOf } from "./part-forms";
+import { PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import type { MapAppearance } from "./types";
 
@@ -103,13 +103,16 @@ assert(same(cleanRodPath([{ x: 0, y: 0 }, { x: 1, y: 0 }], null)?.curves, [null]
 assert(same(cleanRodPath(line4, [null, null])?.curves, [null, null, null]) && same(cleanRodPath(line4, "x")?.curves, [null, null, null]), "curves of the wrong length (or none at all) are dropped: the line stays, straight");
 assert(same(cleanRodPath(line4, [null, bow, "x"])?.curves, [null, bow, null]) && same(cleanRodPath(line4, [null, { c1: { x: 0, y: 0 }, c2: { x: NaN, y: 0 } }, null])?.curves, [null, null, null]), "a curve that is no curve, or has a NaN, is straight");
 assert(same(cleanRodPath([{ x: 0, y: 0 }, { x: 1, y: 0 }], [{ c1: { x: 9, y: -9 }, c2: { x: 0.123456, y: 0 } }])?.curves, [{ c1: { x: ROD_X[1], y: ROD_Y[0] }, c2: { x: 0.123, y: 0 } }]), "a curve's control points are held to the same bounds, to three decimals");
+assert(cleanRodPath([{ x: 0, y: 0 }, { x: 0, y: 0 }], null) === null && cleanRodPath([{ x: 0.3, y: 0.2 }, { x: 0.5, y: 0.4 }, { x: 0.02, y: -0.03 }], null) === null, `an end within ${ROD_MIN_END} chord of the start: no line (null — by the drawing)`);
+assert(cleanRodPath([{ x: 0, y: 0 }, { x: 0.5, y: 0.4 }, { x: 0.06, y: 0 }], null)?.points.length === 3, "…an end just past it is a line");
 const rodHuge = Array.from({ length: 10_000 }, (_, i) => ({ x: i / 9999, y: 0 }));
-assert(cleanRodPath(rodHuge, null) === null && cleanRodPath(rodHuge.slice(0, ROD_MAX_POINTS + 1), null) === null && cleanRodPath(rodHuge.slice(0, ROD_MAX_POINTS), null)?.points.length === ROD_MAX_POINTS, `more than ${ROD_MAX_POINTS} points: none (dropped, not cut); ${ROD_MAX_POINTS} are kept`);
+assert(cleanRodPath(rodHuge, null) === null && cleanRodPath(rodHuge.slice(0, ROD_MAX_POINTS + 1), null) === null && cleanRodPath(Array.from({ length: ROD_MAX_POINTS }, (_, i) => ({ x: i / (ROD_MAX_POINTS - 1), y: 0 })), null)?.points.length === ROD_MAX_POINTS, `more than ${ROD_MAX_POINTS} points: none (dropped, not cut); ${ROD_MAX_POINTS} are kept`);
 
 // ── cleanForms on a rod ──────────────────────────────────────────────────────────────────────────
 const rod = (x: unknown) => cleanForms("chandelier", { arms: x })?.arms;
 assert(rod({ path: rodHuge }) === undefined && rod({ path: rodHuge, preset: "s" })?.path === undefined && rod({ path: rodHuge, preset: "s" })?.preset === "s", "a path of 10 000 points is DROPPED, not cut — the preset beside it stays");
 assert(rod({ path: [{ x: 0, y: 0 }, { x: NaN, y: 0 }], section: "rope" })?.path === undefined && rod({ path: [{ x: 0, y: 0 }, { x: NaN, y: 0 }], section: "rope" })?.section === "rope", "a NaN point: the path is dropped, the rest stays");
+assert(rod({ path: [{ x: 0, y: 0 }, { x: 0, y: 0 }], section: "rope" })?.path === undefined && rod({ path: [{ x: 0, y: 0 }, { x: 0, y: 0 }], section: "rope" })?.section === "rope" && rod({ path: [{ x: 0, y: 0 }, { x: 0, y: 0 }] }) === undefined, "a stored line of no length is dropped — the part as drawn, the rest of its form kept");
 assert(same(rod({ path: [{ x: 0.2, y: 0.1 }, { x: 1, y: 0 }] })?.path, [{ x: 0, y: 0 }, { x: 1, y: 0 }]), "a first point (0.2, 0.1) is set to (0, 0)");
 assert(same(rod({ path: [{ x: 0, y: 0 }, { x: 9, y: -7 }] })?.path?.[1], { x: 2, y: -1.5 }), "x 9 / y −7 are clamped");
 const wrong = rod({ path: line4, edgeCurves: [bow] });

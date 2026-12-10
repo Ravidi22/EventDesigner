@@ -98,14 +98,34 @@ function radiusOf(p: Part): number {
   }
 }
 
-/** The plan direction of a run's plane (degrees): its chord's, else — a chord standing (near) upright —
- *  its first segment's, else +x. Never NaN. */
-function bearingOf(path: readonly Vec3[]): number {
+/** The plan direction of a run's chord (degrees) — null when it stands (near) upright. */
+function chordBearing(path: readonly Vec3[]): number | null {
   const a = path[0];
   const b = path[path.length - 1];
-  if (plan(a, b) >= PLANE_MM) return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-  if (path.length > 1 && plan(path[0], path[1]) > EPS) return (Math.atan2(path[1].y - a.y, path[1].x - a.x) * 180) / Math.PI;
-  return 0;
+  return plan(a, b) >= PLANE_MM ? (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI : null;
+}
+
+/** The plan direction of a run's first segment (degrees) — null when it too stands upright. */
+function firstBearing(path: readonly Vec3[]): number | null {
+  return path.length > 1 && plan(path[0], path[1]) > EPS ? (Math.atan2(path[1].y - path[0].y, path[1].x - path[0].x) * 180) / Math.PI : null;
+}
+
+/** The plan direction of a run's plane (degrees), never NaN: its chord's; else — a chord standing
+ *  (near) upright, a fan's middle arm — the chord's of its NEAREST sibling run of the same part that
+ *  has one (by their ends; ties to the first built), so the arm bends in the plane its fan was built in
+ *  (ruling R18); else its first segment's; else +x. */
+function bearingsOf(runs: readonly { piece: PartKey; b: Vec3; path: Vec3[] }[]): number[] {
+  const chords = runs.map((r) => chordBearing(r.path));
+  return runs.map((r, i) => {
+    const own = chords[i];
+    if (own !== null) return own;
+    let best = -1;
+    runs.forEach((s, j) => {
+      if (j === i || s.piece !== r.piece || chords[j] === null) return;
+      if (best < 0 || dist(s.b, r.b) < dist(runs[best].b, r.b) - EPS) best = j;
+    });
+    return best >= 0 ? chords[best]! : (firstBearing(r.path) ?? 0);
+  });
 }
 
 /** The length fraction (0..1) of point `i` of a polyline — its arc length from the start over the
@@ -181,7 +201,7 @@ export function rodRuns(parts: readonly Part[]): RodRun[] {
       const ab = swept.asBuilt;
       const path = ab.path.map((q) => plus(swept.at, q));
       const end = swept.path.length ? plus(swept.at, swept.path[swept.path.length - 1]) : plus(swept.at, ab.b);
-      out.push({ piece, run, a: plus(swept.at, ab.a), b: plus(swept.at, ab.b), end, path, r: ab.r, section: ab.section, bearingDeg: bearingOf(path), indices });
+      out.push({ piece, run, a: plus(swept.at, ab.a), b: plus(swept.at, ab.b), end, path, r: ab.r, section: ab.section, bearingDeg: 0, indices });
       continue;
     }
     const path: Vec3[] = [];
@@ -189,8 +209,10 @@ export function rodRuns(parts: readonly Part[]): RodRun[] {
       for (const q of endsOf(parts[i])) if (!path.length || dist(path[path.length - 1], q) > MERGE_MM) path.push(q);
     }
     const first = parts[indices[0]];
-    out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" ? "square" : "round", bearingDeg: bearingOf(path), indices });
+    out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" ? "square" : "round", bearingDeg: 0, indices });
   }
+  const bearings = bearingsOf(out);
+  out.forEach((r, i) => (r.bearingDeg = bearings[i]));
   return out;
 }
 

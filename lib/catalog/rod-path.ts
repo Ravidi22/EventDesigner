@@ -12,7 +12,7 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:rod-path
 import type { Point } from "@/lib/design-document/types";
-import { ROD_MAX_POINTS, ROD_X, ROD_Y, cleanRodPath, type RodCurve, type RodPath } from "./part-forms";
+import { ROD_MAX_POINTS, ROD_MIN_END, ROD_X, ROD_Y, cleanRodPath, type RodCurve, type RodPath } from "./part-forms";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -54,11 +54,13 @@ export function sampledPath(p: RodPath, steps = 12): Point[] {
 }
 
 /** Point `i` moved to (x, y), its two handles carried with it; i = 0 refused (the start is fixed);
- *  clamped to ROD_X/ROD_Y. */
+ *  clamped to ROD_X/ROD_Y; the END brought within ROD_MIN_END of the start refused (it stays where it was
+ *  — a line of no length is no arm). */
 export function movedRodPoint(p: RodPath, i: number, x: number, y: number): RodPath {
   if (!Number.isInteger(i) || i <= 0 || i >= p.points.length || !Number.isFinite(x) || !Number.isFinite(y)) return made(p, p.points, p.curves);
   const nx = clamp(x, ROD_X[0], ROD_X[1]);
   const ny = clamp(y, ROD_Y[0], ROD_Y[1]);
+  if (i === p.points.length - 1 && Math.hypot(Math.round(nx * 1000) / 1000, Math.round(ny * 1000) / 1000) < ROD_MIN_END) return made(p, p.points, p.curves);
   const dx = nx - p.points[i].x;
   const dy = ny - p.points[i].y;
   const points = p.points.map((q, k) => (k === i ? { x: nx, y: ny } : q));

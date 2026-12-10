@@ -154,9 +154,11 @@ export function RodFormView({
   // ── the picked point, in ס״מ from the start ──
   const sel = picked !== null && picked < path.points.length ? picked : null;
   const selArm = sel !== null ? arm(path.points[sel]) : null;
+  // Through `set`, as every other edit: a typed value that changes nothing (the same ס״מ, an end typed
+  // onto the start and refused) is no undo step.
   const typed = (i: number, a: ArmPoint) => {
     const q = frame.toChord(a);
-    onChange(movedRodPoint(path, i, q.x, q.y), "set");
+    set(movedRodPoint(path, i, q.x, q.y));
   };
 
   // ── the copies from above: every one as long as the end drawn now ──

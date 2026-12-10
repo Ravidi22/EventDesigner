@@ -80,6 +80,9 @@ export const ROD_MAX_POINTS = 24;
 /** Where a rod line may go, in chord lengths: x along the chord, y off it. */
 export const ROD_X: readonly [number, number] = [-0.5, 2];
 export const ROD_Y: readonly [number, number] = [-1.5, 1.5];
+/** An END nearer the start than this (chord lengths) draws no arm — no sweep, every rider on the hub:
+ *  refused (`cleanRodPath` keeps no such line, rod-path.ts `movedRodPoint` keeps the end where it was). */
+export const ROD_MIN_END = 0.05;
 /** The thinnest and the thickest a rod may be drawn, in mm. */
 export const ROD_THICK_MM: readonly [number, number] = [2, 60];
 
@@ -280,8 +283,9 @@ function cleanRodPoint(raw: unknown): Point | null {
 }
 
 /** A line as it may be stored or edited: 2..ROD_MAX_POINTS finite points, the first set to (0, 0), the
- *  rest clamped to ROD_X/ROD_Y, 3 decimals; curves of the wrong length dropped (every edge straight),
- *  one that is no curve straight; else null (dropped, never cut). */
+ *  rest clamped to ROD_X/ROD_Y, 3 decimals, the end at least ROD_MIN_END from the start; curves of the
+ *  wrong length dropped (every edge straight), one that is no curve straight; else null (dropped, never
+ *  cut — a part with no line is drawn as built). */
 export function cleanRodPath(points: unknown, curves: unknown): RodPath | null {
   if (!Array.isArray(points) || points.length < 2 || points.length > ROD_MAX_POINTS) return null;
   const out: Point[] = [];
@@ -291,6 +295,8 @@ export function cleanRodPath(points: unknown, curves: unknown): RodPath | null {
     out.push(q);
   }
   out[0] = { x: 0, y: 0 };
+  const end = out[out.length - 1];
+  if (Math.hypot(end.x, end.y) < ROD_MIN_END) return null;
   const edges = out.length - 1;
   const kept: (RodCurve | null)[] = Array.isArray(curves) && curves.length === edges
     ? curves.map((c) => {
