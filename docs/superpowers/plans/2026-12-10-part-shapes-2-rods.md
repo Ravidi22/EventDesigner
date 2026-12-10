@@ -49,6 +49,10 @@ the run's end, and every emitter there, moves by however far the end moved (DECI
   of the run's end on the plan, the NEAREST end winning — derived, never stored (DECIDE 14).
 - **P7. Drops and the chandelier's garland do not ride.** They hang between arms or under them, not on
   an end; they stay where the recipe put them, and the panel's words do not promise otherwise.
+  **Amended (R11, then R17 in the final review):** what hangs on an arm follows it. A chain hung AT an
+  end rides that end (R11); the garland, which crosses every tier-0 arm, and a candlestick's "full"
+  chain at 0.7 of its arm are TIED along the arm (`Part.tie`) and move with that point of it (R17). Only
+  what neither sits on an end nor is tied (drops between the arms, the column, a centre candle) stays.
 - **P8. Sections.** The arm's path is PLANAR (its run's vertical plane), so the section's frame is
   exact without parallel transport: `across` = the plane's horizontal normal, `up` = across × tangent.
   round = a circle; square = half-side r, a face up; flat = 2r across × 0.6r up (board S3's tile — a
@@ -372,7 +376,7 @@ export function RodFormView(props: {
 
 ## Built — and what Plan 2 hands on
 
-Built as planned (Tasks 1–7), with rulings R1–R15 in the ledger. Task 8 reshaped the arms of two of
+Built as planned (Tasks 1–7), with rulings R1–R18 in the ledger (R16–R18 from the final review). Task 8 reshaped the arms of two of
 Ravid's rows on copies in a throwaway studio on develop (backup first, originals only read and
 unchanged after, the studio deleted): `docs/qa/2026-12-10-part-shapes-2/t8-photo-before-after.png`.
 
@@ -381,10 +385,13 @@ unchanged after, the studio deleted): `docs/qa/2026-12-10-part-shapes-2/t8-photo
   and the Maria Theresa's 72 arms on four tiers (×72) are each one run, from the body / the column.
 - **Every rider followed:** cup, candle and wind guard on the candlestick; drip pan and candle on
   every chandelier arm.
-- **A rider that did not follow — by design (P7), and it shows:** the chandelier's necklace and the
-  drops between the arms stay where the recipe hung them. Once the arm no longer dips to them (מגילה,
-  end raised 9 cm), the lowest tier's necklace hangs in the air under it. A later plan should hang the
-  garland from the arms' built low points (or let it ride `arms` as a chain).
+- **The floating necklace — FIXED in the final review's wave (R17).** Under P7 as first written the
+  necklace stayed where the recipe hung it, so ANY line change (a gallery pick too) left it in the air
+  or the arms dipping through it (מגילה, end raised 9 cm: under the lowest tier). It is now tied where
+  it crosses every tier-0 arm (`Part.tie`, f = that point's arc-length fraction) and moves by how far
+  that point of the arms moved, interpolated by angle so it stays a circle; a candlestick's "full"
+  chain at 0.7 of its arm the same. Seen headless: `docs/qa/2026-12-10-part-shapes-2/fx-02-room-straight.png`,
+  `fx-03-room-c.png`. The drops between the arms still stay, by design.
 - **The sections beside the photographs:** מעוטר at 16 → 10 mm reads as a beaded crystal arm, close to
   the 2026-11-21 candelabrum. The Maria Theresa's photographed arms are big C-scrolls with leaves.
   The מגילה preset's curl is a hook at 0.14 of the chord, about 7 cm on a 52 cm reach, and 72 of them
@@ -398,7 +405,6 @@ unchanged after, the studio deleted): `docs/qa/2026-12-10-part-shapes-2/t8-photo
 - The copies figure is drawn only for 2+ copies. It lays every tier on ONE ring (×72), draws a
   backward arm (x < 0) outward, and ignores `tiltDeg`.
 - The reach text can clip under a short thick arm.
-- A typed point skips the no-op guard (an undo step, and preset → משלכם on a clamped no-op).
 - A double-click on the line is add + remove: two undo steps.
 - `startZ` is body-local; stacked bodies are untested.
 
@@ -410,17 +416,19 @@ unchanged after, the studio deleted): `docs/qa/2026-12-10-part-shapes-2/t8-photo
 - **Sweep:**
   - `sweepSpan` under-reports a mitred V-bend's lowest point (≤ 0.41 r).
   - The rope/ornate seam smears a pattern across the last strip.
-  - `flipPart` flips `path` but not `asBuilt`.
   - `turnPart`'s sweep arm is unchecked.
   - A sharp 90° rope/ornate corner folds a few inside faces (R10).
 - **Card:**
   - Re-picking the current tile, or emptying an empty field, is a no-op undo step.
   - The צורה summary repeats the section words.
-  - "→" in חיבורים and "14 → 8 מ״מ" read reversed in RTL.
   - A built diameter under 2 mm breaks "the other side stays built".
   - The tile markup is copied 3× (a shared `ShapeTile`).
   - `NumberField emptyValue` is not in the ui rule.
-  - scene-view.tsx:48's comment still says "first run" (R13).
+- **Fixed in the final review's wave (2026-12-11):** the garland and the full chain tied (R17);
+  thickness and joins read START ← END, the pair in a right-to-left isolate (`thickWords`); `flipPart`
+  turns `asBuilt` over too; an END within `ROD_MIN_END` (0.05 chord) of the start refused; a rope's /
+  ornate rod's rings `ringGap(r)` apart (r held to 4–12 mm); an upright chord's plane from its nearest
+  sibling run (R18); a typed point through the no-op guard.
 - **To Plan 3 (part sizes):**
   - The arm's שלוחה · עלייה typed, the item growing with it, and the plan symbol following a longer
     reach (P1).
