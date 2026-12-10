@@ -329,7 +329,10 @@ export interface SceneSettings {
 }
 
 export const DEFAULT_SETTINGS: SceneSettings = { mood: "evening", viewpoints: [], tour: null };
-export const DEFAULT_FOV_DEG = 55;
+/** The author camera's and every generated viewpoint's vertical field of view. 45° since 2026-12-10
+ *  (EVE-107): 55° gave a game camera's wide-angle stretch at the frame's edges. A saved viewpoint
+ *  keeps the fovDeg it was saved with (viewpoints-panel.tsx stores it). */
+export const DEFAULT_FOV_DEG = 45;
 export const EYE_MM = 1600;
 export const SEATED_EYE_MM = 1200;
 export const MAX_VIEWPOINTS = 40;

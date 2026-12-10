@@ -5,7 +5,8 @@ import { PerspectiveCamera, PMREMGenerator, type Texture, type WebGLRenderTarget
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { toWorld } from "@/lib/scene/frame";
 import type { ShotPose } from "@/lib/scene/shots";
-import { fitFov } from "../camera-rules";
+import { DEFAULT_FOV_DEG } from "@/lib/scene/types";
+import { fitFov, uprightEye, uprightReach } from "../camera-rules";
 import type { ViewerHandle } from "../viewer-handle";
 
 export interface ExportRenderer {
@@ -47,7 +48,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     pmrem.dispose();
     const env: Texture = envTarget.texture;
 
-    const camera = new PerspectiveCamera(55, w / h, 0.05, 800);
+    const camera = new PerspectiveCamera(DEFAULT_FOV_DEG, w / h, 0.05, 800);
     const scene = handle.scene;
     // The export's detail first, seen from where the live camera stands: compileAsync compiles only
     // what is visible, so the near levels an export frame draws are compiled here, not on its first
@@ -85,7 +86,9 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         // A live mood change mid-export would otherwise leave this frame under the old exposure.
         r.toneMappingExposure = handle.gl.toneMappingExposure;
 
-        const eye = toWorld(pose.eye);
+        // An upright frame (a story) past fitFov's ceiling: the eye steps back inside the room, as the
+        // client's curated camera does (camera-rules.ts uprightEye).
+        const eye = toWorld(uprightEye(pose.eye, pose.look, uprightReach(pose.fovDeg, width / height), handle.room));
         let look = toWorld(pose.look);
         if (Math.hypot(look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]) < MIN_LOOK_M) {
           // A room orbit from a viewpoint standing at the room's middle looks at its own eye, and

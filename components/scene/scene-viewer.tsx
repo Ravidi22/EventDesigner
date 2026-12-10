@@ -29,6 +29,7 @@ import { Box } from "lucide-react";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type Tour, type Viewpoint } from "@/lib/scene/types";
 import type { PieceHit } from "@/lib/scene/pieces";
+import type { RoomFrame } from "./camera-rules";
 import { type DeviceProfile, resolveDevice } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { type AssignOpts, EmitterLights, SceneLights } from "./scene-lights";
@@ -257,21 +258,30 @@ function Grab({
   lodRef,
   relightRef,
   lodScale,
+  room,
 }: {
   onHandle: (handle: ViewerHandle | null) => void;
   lodRef: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
   relightRef: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
   lodScale: number;
+  room: RoomFrame;
 }) {
   const get = useThree((s) => s.get);
   const latest = useRef(onHandle);
+  // Read through a ref: a rebuilt scene's new bounds object must not mint a new handle (the export
+  // renderer is keyed by it).
+  const roomRef = useRef(room);
   useLayoutEffect(() => {
     latest.current = onHandle;
-  }, [onHandle]);
+    roomRef.current = room;
+  }, [onHandle, room]);
   useEffect(() => {
     const handle: ViewerHandle = {
       get gl() {
         return get().gl;
+      },
+      get room() {
+        return roomRef.current;
       },
       get scene() {
         return get().scene;
@@ -429,7 +439,7 @@ export default function SceneViewer({
         {perf && <PerfProbe target={readout} stats={scene.stats} />}
         {onPick && <Picker onPick={onPick} />}
         {onPick && <OutlineWarmup colour={accent} />}
-        {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} lodScale={profile.lodScale} />}
+        {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} lodScale={profile.lodScale} room={scene.bounds} />}
         <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
       </Canvas>
       {mode === "author" && !compact && (

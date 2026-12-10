@@ -59,6 +59,8 @@ import {
   samePose,
   tourFrom,
   turnedLook,
+  uprightEye,
+  uprightReach,
   walkKeysLive,
   fitFov,
   wheelHead,
@@ -280,12 +282,17 @@ export function SceneCamera(props: SceneCameraProps) {
     const b = base.current;
     const curated = latest.current.mode === "curated";
     const h = curated ? head.current : CENTRED;
-    const look = turnedLook(b.eye, b.look, h.yawDeg, h.pitchDeg);
     const camera = get().camera;
     const cam = asPerspective(camera);
-    // Widened on a canvas narrower than the view was composed for (a phone held upright).
-    const fov = fitFov(zoomedFov(b.fovDeg, h.fovDeltaDeg), cam?.aspect ?? COMPOSED_ASPECT);
-    camera.position.set(...toWorld(b.eye));
+    const aspect = cam?.aspect ?? COMPOSED_ASPECT;
+    // Widened on a canvas narrower than the view was composed for (a phone held upright), up to
+    // FIT_FOV_MAX_DEG; past it the CLIENT's eye steps back along its line of sight, inside the room
+    // (camera-rules.ts uprightEye). The designer's free camera is never moved for them.
+    const composedFov = zoomedFov(b.fovDeg, h.fovDeltaDeg);
+    const fov = fitFov(composedFov, aspect);
+    const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect), latest.current.bounds) : b.eye;
+    const look = turnedLook(eye, b.look, h.yawDeg, h.pitchDeg);
+    camera.position.set(...toWorld(eye));
     tmp.current.set(...toWorld(look));
     camera.lookAt(tmp.current);
     if (cam && Math.abs(cam.fov - fov) > 1e-6) {
@@ -303,7 +310,15 @@ export function SceneCamera(props: SceneCameraProps) {
   useEffect(() => {
     const cam = asPerspective(get().camera);
     if (!cam) return;
-    const h = latest.current.mode === "curated" ? head.current : CENTRED;
+    // A curated camera stands where its viewpoint and this aspect put it (uprightEye): placed again.
+    if (latest.current.mode === "curated") {
+      cam.aspect = size.width / Math.max(1, size.height);
+      cam.updateProjectionMatrix();
+      apply();
+      invalidate();
+      return;
+    }
+    const h = CENTRED;
     const fov = fitFov(zoomedFov(base.current.fovDeg, h.fovDeltaDeg), size.width / Math.max(1, size.height));
     if (Math.abs(cam.fov - fov) > 1e-6) {
       cam.fov = fov;

@@ -42,7 +42,8 @@ const current: ShotPose = { eye: vec3(10, 20, 1500), look: vec3(900, 20, 1400), 
   const raw = { eye: vec3(1, 2, 3), look: vec3(4, 5, 6), fovDeg: 50 };
   const wide = livePose(raw, ctx, 16 / 9);
   assert(wide.fovDeg === 50 && wide.rollDeg === 0 && same(wide.eye, raw.eye), "a wide live canvas hands its fov as it is, no roll");
-  const tall = 0.8;
+  // Square: a fit under fitFov's ceiling (an upright 0.8 reaches it since EVE-108, and is not recoverable).
+  const tall = 1;
   const fitted = fitFov(50, tall);
   assert(fitted > 50, "a portrait canvas widens the fov (the case below means something)");
   assert(near(livePose({ ...raw, fovDeg: fitted }, ctx, tall).fovDeg, 50, 1e-6), "a portrait live fov is un-fitted back to what was composed");

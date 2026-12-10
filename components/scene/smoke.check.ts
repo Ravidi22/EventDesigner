@@ -11,7 +11,7 @@ import { GLOW_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/co
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
-import { COMPOSED_ASPECT, fitFov, unfitFov,
+import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR_MM, fitFov, unfitFov, uprightEye, uprightReach,
   CENTRED,
   FOV_MAX_DEG,
   FOV_MIN_DEG,
@@ -30,7 +30,7 @@ import { COMPOSED_ASPECT, fitFov, unfitFov,
   zoomedFov,
 } from "@/components/scene/camera-rules";
 import { toWorld } from "@/lib/scene/frame";
-import { vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
+import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -266,19 +266,59 @@ assert(proxyGeometry([]).getAttribute("position") === undefined, "far box of not
 {
   assert(fitFov(55, COMPOSED_ASPECT) === 55 && fitFov(55, 2) === 55, "fov: a canvas as wide as the view was composed for, or wider, keeps it");
   const tall = fitFov(55, 390 / 700);
-  assert(tall > 80 && tall <= 100, `fov: a phone held upright widens it to keep the room's breadth (${tall.toFixed(1)}°)`);
+  assert(tall === FIT_FOV_MAX_DEG, `fov: a phone held upright widens it, but never past the ${FIT_FOV_MAX_DEG}° ceiling (${tall.toFixed(1)}°)`);
+  const story = fitFov(DEFAULT_FOV_DEG, 9 / 16);
+  assert(story === FIT_FOV_MAX_DEG, `fov: a 9:16 story at the default ${DEFAULT_FOV_DEG}° is drawn at the ceiling, not ~99° (${story.toFixed(1)}°)`);
+  const square = fitFov(DEFAULT_FOV_DEG, 1);
+  assert(square > DEFAULT_FOV_DEG && square < FIT_FOV_MAX_DEG, `fov: a square canvas widens under the ceiling (${square.toFixed(1)}°)`);
+  assert(fitFov(80, 0.5) === 80, "fov: a viewpoint saved wider than the ceiling keeps its own fov");
   // unfitFov undoes the widening, so the export fits a live pose once, not twice.
   assert(unfitFov(55, COMPOSED_ASPECT) === 55 && unfitFov(70, 2) === 70, "unfit: a canvas as wide as the composition (or wider) keeps the fov");
-  for (const aspect of [0.8, 1, 1.25]) {
+  for (const aspect of [1, 1.25, 1.4]) {
     const fitted = fitFov(50, aspect);
     assert(near(unfitFov(fitted, aspect), 50, 1e-6), `unfit: fitFov(50°) on ${aspect} comes back as 50° (${unfitFov(fitted, aspect).toFixed(3)}°)`);
   }
   assert(near(fitFov(unfitFov(tall, 390 / 700), 390 / 700), tall, 1e-6), "unfit: fitting the unfitted fov on the same canvas gives the live fov back");
-  // Past fitFov's 100° ceiling the composed fov is not recoverable: the one that reaches 100° comes back.
+  // Past fitFov's ceiling the composed fov is not recoverable: the one that reaches the ceiling comes back.
   const capped = unfitFov(fitFov(50, 0.5625), 0.5625);
-  assert(capped < 50 && near(fitFov(capped, 0.5625), 100, 1e-6), `unfit: a fov held at the 100° ceiling comes back as the composed fov that reaches it (${capped.toFixed(1)}°)`);
+  assert(capped < 50 && near(fitFov(capped, 0.5625), FIT_FOV_MAX_DEG, 1e-6), `unfit: a fov held at the ceiling comes back as the composed fov that reaches it (${capped.toFixed(1)}°)`);
   assert(unfitFov(40, 1) <= 40 && unfitFov(40, 1) > 0, "unfit: never wider than it was handed");
   assert(unfitFov(55, 0) === 55, "unfit: no aspect, no change");
+}
+
+// --- an upright canvas steps the eye back instead of stretching (EVE-108) ---
+{
+  const rad = (d: number) => (d * Math.PI) / 180;
+  assert(uprightReach(DEFAULT_FOV_DEG, COMPOSED_ASPECT) === 1 && uprightReach(DEFAULT_FOV_DEG, 2) === 1, "upright: a wide canvas does not move the eye");
+  assert(uprightReach(DEFAULT_FOV_DEG, 1) === 1, "upright: a fit under the ceiling does not move the eye");
+  const reach = uprightReach(DEFAULT_FOV_DEG, 9 / 16);
+  // The composed breadth at the look point, kept: reach × tan(capped horizontal half) = tan(composed horizontal half).
+  const composedHalf = Math.tan(rad(DEFAULT_FOV_DEG) / 2) * COMPOSED_ASPECT;
+  const cappedHalf = Math.tan(rad(FIT_FOV_MAX_DEG) / 2) * (9 / 16);
+  assert(reach > 1 && near(reach * cappedHalf, composedHalf, 1e-9), `upright: a story steps back far enough to hold the composed breadth (×${reach.toFixed(2)})`);
+  assert(uprightReach(DEFAULT_FOV_DEG, 0.2) === UPRIGHT_REACH_MAX, "upright: never past UPRIGHT_REACH_MAX");
+
+  const room = { minX: 0, maxX: 20000, minY: 0, maxY: 12000 };
+  const look = vec3(10000, 6000, 760);
+  // Room to spare: the eye goes the whole way, along its own line (the look direction unchanged).
+  const free = uprightEye(vec3(10000, 3000, 1600), look, 1.5, room);
+  assert(near(free.x, 10000, 1e-9) && near(free.y, 1500, 1e-9) && near(free.z, 1600 + 840 * 0.5, 1e-9), `upright: steps back 1.5× its distance (${free.y}, ${free.z})`);
+  // Near a wall: it stops UPRIGHT_WALL_CLEAR_MM inside the frame, still on its line.
+  const walled = uprightEye(vec3(10000, 1000, 1600), look, 2, room);
+  assert(near(walled.y, UPRIGHT_WALL_CLEAR_MM, 1e-9) && near(walled.x, 10000, 1e-9), `upright: stops ${UPRIGHT_WALL_CLEAR_MM} mm inside the room (${walled.y})`);
+  const dirA = Math.atan2(look.z - 1600, look.y - 1000);
+  const dirB = Math.atan2(look.z - walled.z, look.y - walled.y);
+  assert(near(dirA, dirB, 1e-9), "upright: the step is shortened, never bent");
+  // Already in the clear band by the wall: it stays where it is.
+  const tight = vec3(10000, 100, 1600);
+  assert(uprightEye(tight, look, 2, room) === tight, "upright: an eye already by the wall does not move");
+  // Outside the room (the overview, high over the plan): the whole way.
+  const over = uprightEye(vec3(10000, -8000, 9000), vec3(10000, 6000, 0), 1.5, room);
+  assert(near(over.y, -15000, 1e-9) && near(over.z, 13500, 1e-9), `upright: an eye outside the room steps the whole way (${over.y}, ${over.z})`);
+  // Looking up at a chandelier: never steps under the floor's sane height.
+  const low = uprightEye(vec3(10000, 5000, 1000), vec3(10000, 6000, 4000), 2, null);
+  assert(low.z >= 300 - 1e-9 && low.z < 1000, `upright: looking up steps back toward the floor, never under it (${low.z.toFixed(0)})`);
+  assert(uprightEye(look, look, 1, room) === look, "upright: reach 1 = the eye as it is");
 }
 
 // --- materials ---
