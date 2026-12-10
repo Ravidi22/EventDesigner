@@ -301,10 +301,10 @@ export function cleanRodPath(points: unknown, curves: unknown): RodPath | null {
   return { points: out, curves: kept };
 }
 
-/** A rod's two diameters, each held to ROD_THICK_MM — null unless exactly two finite numbers. */
+/** A rod's two diameters, each held to ROD_THICK_MM and to whole millimetres (DECIDE 11) — null unless exactly two finite numbers. */
 function cleanThick(raw: unknown): [number, number] | null {
   if (!Array.isArray(raw) || raw.length !== 2 || !finite(raw[0]) || !finite(raw[1])) return null;
-  return [round(clamp(raw[0], ROD_THICK_MM[0], ROD_THICK_MM[1])), round(clamp(raw[1], ROD_THICK_MM[0], ROD_THICK_MM[1]))];
+  return [Math.round(clamp(raw[0], ROD_THICK_MM[0], ROD_THICK_MM[1])), Math.round(clamp(raw[1], ROD_THICK_MM[0], ROD_THICK_MM[1]))];
 }
 
 /**
