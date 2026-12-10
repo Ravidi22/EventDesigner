@@ -30,6 +30,9 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   zoomedFov,
 } from "@/components/scene/camera-rules";
 import { toWorld } from "@/lib/scene/frame";
+import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
+import { surfaceDetailOf } from "@/components/scene/scene-rules";
+import { MOODS } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
 
 let failed = 0;
@@ -533,6 +536,70 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   const o = tourFrom({ stops, loop: false }, 1);
   assert(o.tour.stops.map((s) => s.viewpointId).join() === "b,c" && o.indexOf(1) === 2, "tour: a one-way tour played from stop 1 is b, c");
   assert(tourFrom(loop, 0).tour === loop, "tour: from the first stop it is the tour itself");
+}
+
+// --- the light rig (EVE-109, EVE-110): the house light under a roof, the fade, the environment ----------
+{
+  const moods = Object.keys(RIGS) as (keyof typeof RIGS)[];
+  for (const m of moods) {
+    const r = RIGS[m];
+    assert(r.house.elevationDeg >= r.sun.elevationDeg, `rig ${m}: the house light stands at least as high as the sun`);
+    assert(r.house.skyShare > 0 && r.house.skyShare <= 1, `rig ${m}: a roof keeps some of the sky's fill, never more than all`);
+  }
+  for (const m of MOODS) assert(RIGS[m].skyEnvironment !== null, `rig ${m}: an event mood reflects its own sky outdoors`);
+  assert(RIGS.studio.skyEnvironment === null, "rig studio: the photo studio keeps the studio box");
+  const studio = RIGS.studio;
+  const s0 = blendRig(studio, 0);
+  const s1 = blendRig(studio, 1);
+  assert(s0.elevationDeg === s1.elevationDeg && s0.colour === s1.colour && s0.intensity === s1.intensity && s0.skyHemisphere === s1.skyHemisphere, "rig studio: the house light IS the key light — nothing moves under the item room's roof");
+
+  const day = RIGS.day;
+  const out = blendRig(day, 0);
+  const inn = blendRig(day, 1);
+  assert(out.elevationDeg === day.sun.elevationDeg && out.colour === day.sun.colour && out.intensity === day.sun.intensity, "blend: at 0 the light is the sun as it always was");
+  assert(inn.elevationDeg === day.house.elevationDeg && inn.colour === day.house.colour && inn.intensity === day.house.intensity, "blend: at 1 it is the house light");
+  assert(out.useSky && !inn.useSky && out.environmentIntensity === day.skyEnvironment && inn.environmentIntensity === day.environment, "blend: the sky outdoors, the studio box under a roof");
+  assert(out.ceilingsCast && !inn.ceilingsCast, "blend: ceilings cast outdoors (no sun in a hall), not under a roof (the house light is above them)");
+  assert(near(out.skyHemisphere, day.hemisphere) && near(inn.skyHemisphere, day.hemisphere * day.house.skyShare), "blend: a roof keeps only its share of the sky's fill");
+  const mid = blendRig(day, 0.25);
+  assert(mid.elevationDeg > out.elevationDeg && mid.elevationDeg < inn.elevationDeg && mid.useSky && mid.ceilingsCast, "blend: a quarter of the way the light is between, the swaps not yet made");
+  assert(!blendRig(day, 0.5).useSky && !blendRig(day, 0.5).ceilingsCast, "blend: the environment and the ceilings swap at the middle of the fade");
+  assert(mixHex("#000000", "#ffffff", 0.5) === "#808080" && mixHex("#ff0000", "#0000ff", 0) === "#ff0000" && mixHex("#ff0000", "#0000ff", 1) === "#0000ff", "blend: colours mix by channel");
+
+  const v = toLightPlan(52);
+  assert(near(Math.hypot(v.x, v.y, v.z), 1) && v.x < 0 && v.y > 0 && v.z > 0, "light: a unit vector off the plan's south-west corner, up");
+  assert(near(toLightPlan(90).z, 1), "light: at 90° it stands overhead");
+
+  assert(fadeStep(0, 1, INDOOR_FADE_S / 2) === 0.5 && fadeStep(0.5, 1, INDOOR_FADE_S) === 1, "fade: half the fade's time is half the way, and it stops at the target");
+  assert(fadeStep(1, 0, INDOOR_FADE_S / 4) === 0.75 && fadeStep(0.2, 0, 10) === 0 && fadeStep(1, 1, 1) === 1, "fade: back down, never past 0, still at the target");
+
+  // A 20 × 10 m hall (4 m ceiling) beside an open lawn.
+  const hall: Roof = { outline: [{ x: 0, y: 0 }, { x: 20000, y: 0 }, { x: 20000, y: 10000 }, { x: 0, y: 10000 }], ceilingMm: 4000 };
+  const roofs = [hall];
+  const level = { x: 1, y: 0, z: 0 };
+  const down = { x: 0, y: 0.5, z: -1 };
+  assert(indoorTarget({ x: 5000, y: 5000, z: 1600 }, level, roofs) === 1, "indoors: standing in the hall");
+  assert(indoorTarget({ x: 5000, y: 15000, z: 1600 }, level, roofs) === 0, "indoors: standing on the lawn — the sky's light");
+  assert(indoorTarget({ x: 5000, y: 15000, z: 1600 }, { x: 0, y: -1, z: -0.05 }, roofs) === 0, "indoors: on the lawn looking in through the door — still the sky's (4a)");
+  assert(indoorTarget({ x: 5000, y: -3000, z: 12000 }, down, roofs) === 1, "indoors: an aerial view looking down into the hall — the house light (its ceiling is not drawn from above)");
+  assert(indoorTarget({ x: 5000, y: -3000, z: 12000 }, { x: 0, y: -0.2, z: -1 }, roofs) === 0, "indoors: an aerial view looking down at the lawn — the sky's");
+  assert(indoorTarget({ x: 5000, y: 5000, z: 3000 }, { x: 0, y: 1, z: -0.1 }, roofs) === 1, "indoors: under the ceiling whatever the eye looks at");
+  assert(indoorTarget({ x: 5000, y: 5000, z: 1600 }, level, []) === 0, "indoors: no roof on the plan — always the sky's");
+
+  // Read off the built scene: one ceiling per roofed zone, where the builder put it.
+  const preview = roofsOf(previewScene());
+  assert(preview.length === 1 && preview[0].ceilingMm === 3000 && preview[0].outline.length >= 4, "roofs: the preview room's one ceiling, at 3 m");
+}
+
+// --- surface detail (EVE-111) -------------------------------------------------------------------------
+{
+  const plain = { colour: "#efece6", kind: "matte" as const };
+  assert(surfaceDetailOf("wall", plain) === "plaster" && surfaceDetailOf("ceiling", plain) === "plaster", "detail: a plain wall and ceiling are plaster");
+  assert(surfaceDetailOf("wall", { ...plain, texture: "marble" }) === null && surfaceDetailOf("wall", { ...plain, kind: "gloss" }) === null, "detail: a textured or glossy wall keeps its own look");
+  assert(surfaceDetailOf("cloth", { colour: "#ffffff", kind: "fabric" }) === "weave", "detail: a tablecloth has a weave");
+  assert(surfaceDetailOf("chair", plain) === null && surfaceDetailOf("table", { colour: "#ffffff", kind: "fabric" }) === null, "detail: nothing else gets one — its program is unchanged");
+  const cache = new MaterialCache();
+  assert(cache.get(plain, false, 0, "plaster") !== cache.get(plain, false, 0) && cache.get(plain, false, 0, "plaster") === cache.get(plain, false, 0, "plaster"), "detail: a wall's plaster is its own material, one per colour");
 }
 
 // --- whose keys the arrows are (2026-11-30 review): the studio's 3D card stays mounted when closed, and

@@ -1,12 +1,12 @@
 // The 3D export's renderer: a second WebGLRenderer on a detached canvas that draws the SAME scene the
 // viewer holds, from any pose, at any size, with its own environment light and full detail. three.js
 // is allowed here (components/scene/ is the boundary's folder). No price, no React.
-import { PerspectiveCamera, PMREMGenerator, type Texture, type WebGLRenderTarget, WebGLRenderer } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { PerspectiveCamera, type WebGLRenderTarget, WebGLRenderer } from "three";
 import { toWorld } from "@/lib/scene/frame";
 import type { ShotPose } from "@/lib/scene/shots";
 import { DEFAULT_FOV_DEG } from "@/lib/scene/types";
 import { fitFov, uprightEye, uprightReach } from "../camera-rules";
+import { bakeRoom, bakeSky } from "../environment";
 import type { ViewerHandle } from "../viewer-handle";
 
 export interface ExportRenderer {
@@ -25,6 +25,9 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
   let envTarget: WebGLRenderTarget | null = null;
+  // The mood's sky, baked on this context the first time a frame stands outdoors, and again if the
+  // mood changes meanwhile (its key).
+  let skyTarget: { key: string; target: WebGLRenderTarget } | null = null;
   let detailSet = false;
   try {
     // No preserveDrawingBuffer: whatever reads the canvas — a VideoFrame, the run's 2D copy, a
@@ -41,12 +44,8 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     r.setSize(w, h, false);
 
     // The live environment belongs to the live renderer's GL context, so this renderer builds its own.
-    const pmrem = new PMREMGenerator(r);
-    const room = new RoomEnvironment();
-    envTarget = pmrem.fromScene(room, 0.04);
-    room.dispose();
-    pmrem.dispose();
-    const env: Texture = envTarget.texture;
+    envTarget = bakeRoom(r);
+    const roomEnv = envTarget;
 
     const camera = new PerspectiveCamera(DEFAULT_FOV_DEG, w / h, 0.05, 800);
     const scene = handle.scene;
@@ -59,8 +58,9 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     handle.setDetail(camera);
     detailSet = true;
     // Compiled with the live scene as it stands — never swap the environment across this await (the
-    // viewer may draw meanwhile). Both environments are RoomEnvironment PMREMs of one size, so the
-    // programs match; the swap is only around the synchronous render() below.
+    // viewer may draw meanwhile). Every environment here and in the viewer is a PMREM of one size (the
+    // studio box, the mood's sky), so the programs match; the swap is only around the synchronous
+    // render() below.
     await r.compileAsync(scene, camera);
 
     let disposed = false;
@@ -111,8 +111,19 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         // Every render: a mood or scene change in the viewer resets both to the live camera's rule.
         handle.setDetail(camera);
         handle.relight(camera);
+        // The rig where THIS camera stands, at once (a story that walks into the hall has the house
+        // light from the frame it is under the roof): the live lights, held until dispose().
+        const rig = handle.rig(camera);
+        let env = roomEnv;
+        if (rig.sky) {
+          if (skyTarget?.key !== rig.sky.key) {
+            skyTarget?.target.dispose();
+            skyTarget = { key: rig.sky.key, target: bakeSky(r, rig.sky) };
+          }
+          env = skyTarget.target;
+        }
         const before = scene.environment;
-        scene.environment = env;
+        scene.environment = env.texture;
         try {
           r.render(scene, camera);
         } finally {
@@ -123,10 +134,12 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         if (disposed) return;
         disposed = true;
         envTarget?.dispose();
+        skyTarget?.target.dispose();
         r.dispose();
         r.forceContextLoss();
         handle.setDetail(null);
         handle.relight(null);
+        handle.rig(null);
         handle.invalidate();
       },
     };

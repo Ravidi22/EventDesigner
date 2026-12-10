@@ -19,106 +19,30 @@
 // bulbs before candles, intensity by strength, reach by radius, no shadows. The pool is JSX once;
 // the re-pick writes the lights' fields and invalidates — never a render per frame.
 import { type MutableRefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { BackSide, type Camera, Color, type DirectionalLight, PMREMGenerator, type PointLight, ShaderMaterial, Vector3 } from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { useThree } from "@react-three/fiber";
+import {
+  BackSide,
+  type Camera,
+  CircleGeometry,
+  Color,
+  type DirectionalLight,
+  DoubleSide,
+  type HemisphereLight,
+  Mesh,
+  MeshBasicMaterial,
+  type PointLight,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from "three";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { Bounds } from "@/lib/studio/geometry";
-import { toWorld } from "@/lib/scene/frame";
+import { fromWorld, toWorld } from "@/lib/scene/frame";
 import type { EmitterNode, Mood } from "@/lib/scene/types";
+import { bakeRoom, bakeSky } from "./environment";
+import { blendRig, fadeStep, indoorTarget, RIGS, type Rig, type Roof, toLightPlan } from "./light-rig";
 import { LAMP_CLASS, LIGHT_BY_MOOD, intensityOf, lightDistanceM, pickLit } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
-
-interface Rig {
-  sky: string;
-  ground: string;
-  hemisphere: number;
-  /** The image-based light every material reflects (a soft studio room, RoomEnvironment) — what
-   *  makes gold read as gold, glass as glass and a polished floor as polished. */
-  environment: number;
-  /** A warm fill standing for the room's own lighting where it is roofed (the sun never reaches
-   *  inside a hall): chandeliers, uplights, the house lights an event is held under. */
-  interior: { colour: string; intensity: number };
-  /** The renderer's exposure under neutral tone mapping. */
-  exposure: number;
-  /** The directional light: the sun by day and in the evening, the MOON at night. */
-  sun: { colour: string; intensity: number; elevationDeg: number };
-  dome: Dome;
-  /** The fog's colour: the dome's horizon, so the far ground melts into the sky. */
-  fog: string;
-}
-
-/** The sky dome of one mood (SKY_FRAGMENT's uniforms). Colours are the plan's hex, read linear. */
-interface Dome {
-  zenith: string;
-  /** The band a quarter of the way up — a sunset's rose, a day's mid-blue. */
-  mid: string;
-  horizon: string;
-  /** How much brighter the band hugging the horizon is, 0..1. */
-  haze: number;
-  /** The disc's angular radius in radians — drawn larger than life, as the eye remembers it. */
-  discRad: number;
-  /** The glow round the disc, 0..~1.5. */
-  glow: number;
-  /** A moon (seas, no hot core) instead of a sun. */
-  moon: boolean;
-  /** Cloud cover 0..1, the side facing the light and the side away. */
-  clouds: number;
-  cloudLit: string;
-  cloudShade: string;
-  /** Starlight 0..1. */
-  stars: number;
-}
-
-const RIGS: Record<Mood, Rig> = {
-  day: {
-    sky: "#dfe8f3",
-    ground: "#b9b3a6",
-    hemisphere: 0.6,
-    environment: 0.9,
-    interior: { colour: "#fff4e6", intensity: 0.55 },
-    exposure: 1.0,
-    sun: { colour: "#fff2dd", intensity: 2.2, elevationDeg: 52 },
-    dome: { zenith: "#3f78c9", mid: "#8cb6e6", horizon: "#dfeaf4", haze: 0.55, discRad: 0.011, glow: 0.7, moon: false, clouds: 0.5, cloudLit: "#ffffff", cloudShade: "#c4cfdc", stars: 0 },
-    fog: "#dfeaf4",
-  },
-  evening: {
-    sky: "#e6c4a8",
-    ground: "#7d6e66",
-    hemisphere: 0.35,
-    environment: 0.55,
-    interior: { colour: "#ffcf98", intensity: 0.6 },
-    exposure: 1.1,
-    sun: { colour: "#ffb070", intensity: 1.2, elevationDeg: 14 },
-    dome: { zenith: "#33366e", mid: "#d98a8c", horizon: "#f7a45c", haze: 0.7, discRad: 0.014, glow: 1.25, moon: false, clouds: 0.35, cloudLit: "#ffc38a", cloudShade: "#7a5878", stars: 0 },
-    fog: "#ec9f72",
-  },
-  night: {
-    sky: "#334466",
-    ground: "#1a1a2a",
-    hemisphere: 0.07,
-    environment: 0.16,
-    interior: { colour: "#ffb066", intensity: 0.36 },
-    exposure: 1.2,
-    // Moonlight: cool, dim, high enough that its shadows stay short.
-    sun: { colour: "#b4c6ea", intensity: 0.32, elevationDeg: 38 },
-    dome: { zenith: "#040819", mid: "#0c1636", horizon: "#232c55", haze: 0.45, discRad: 0.02, glow: 0.35, moon: true, clouds: 0.18, cloudLit: "#3a4670", cloudShade: "#10162e", stars: 1 },
-    fog: "#151b3d",
-  },
-  // The catalog pane's photo studio (the supplier gaps round 2): glass is photographed on black, so a
-  // charcoal sweep with a strong key light and a bright environment for the reflections — clear
-  // glass and crystal read by their edges and highlights, as in the suppliers' pictures.
-  studio: {
-    sky: "#3a3a40",
-    ground: "#141416",
-    hemisphere: 0.32,
-    environment: 1.25,
-    interior: { colour: "#ffffff", intensity: 0.35 },
-    exposure: 1.05,
-    sun: { colour: "#ffffff", intensity: 2.6, elevationDeg: 48 },
-    dome: { zenith: "#0e0e11", mid: "#1d1d22", horizon: "#2e2e34", haze: 0.2, discRad: 0.0001, glow: 0, moon: false, clouds: 0, cloudLit: "#2e2e34", cloudShade: "#1d1d22", stars: 0 },
-    fog: "#1d1d22",
-  },
-};
 
 const SKY_RADIUS_M = 400;
 const SHADOW_MAP = 2048;
@@ -279,6 +203,19 @@ function paintSky(m: ShaderMaterial, rig: Rig, toLight: Vector3): void {
   u.uStars.value = dome.stars;
 }
 
+/** How an export (or any other camera) asks the rig to stand where IT stands — at once, no fade —
+ *  and which environment that camera wants. null = back to the live camera, at once. */
+export type RigLock = (camera: Camera | null) => RigFor;
+
+export interface RigFor {
+  /** The camera is under a roof (the house light, the studio box). */
+  indoor: boolean;
+  /** The sky to reflect when it is not: the dome and ground disc to bake into the caller's OWN PMREM
+   *  (a texture belongs to one GL context), and a key that changes with the mood. null = the studio
+   *  box. */
+  sky: { scene: Scene; key: string } | null;
+}
+
 /** The plan's frame in metres: its centre on the floor and its diagonal. */
 function frameOf(bounds: Bounds) {
   const [cx, , cz] = toWorld({ x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2, z: 0 });
@@ -288,82 +225,222 @@ function frameOf(bounds: Bounds) {
   return { cx, cz, diag };
 }
 
+/** The longest frame step the fade takes: after an idle spell the first frame's delta is the whole
+ *  spell, and the fade would be a cut. */
+const MAX_FADE_DT_S = 0.05;
+
+/** The scene a sky environment is baked from: the dome (the live sky's own material, so it is the sky
+ *  on screen) and a disc of the mood's ground colour under it — the floor a sunset is reflected over.
+ *  Inside the PMREM's cube camera's far plane. */
+function skyEnvScene(sky: ShaderMaterial): { scene: Scene; ground: MeshBasicMaterial; dispose: () => void } {
+  const scene = new Scene();
+  const domeGeometry = new SphereGeometry(50, 24, 12);
+  scene.add(new Mesh(domeGeometry, sky));
+  const discGeometry = new CircleGeometry(400, 48);
+  const ground = new MeshBasicMaterial({ color: "#808080", side: DoubleSide });
+  const disc = new Mesh(discGeometry, ground);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = -1.6;
+  scene.add(disc);
+  return {
+    scene,
+    ground,
+    dispose: () => {
+      domeGeometry.dispose();
+      discGeometry.dispose();
+      ground.dispose();
+    },
+  };
+}
+
 export function SceneLights({
   mood,
   bounds,
   roofedMm,
+  roofs = NO_ROOFS,
   shadows,
   fogScale = 1,
   sky: withSky = true,
   fog: withFog = true,
+  skyEnvironment = true,
+  lockRef,
 }: {
   mood: Mood;
   bounds: Bounds;
   roofedMm: number | null;
+  /** The plan's roofed zones (light-rig.ts roofsOf): where the camera stands under a roof, the rig is
+   *  the house light. None = always the sky's light. */
+  roofs?: Roof[];
   shadows: boolean;
   /** Under 1 the fog closes in (a phone hides the far venue sooner). */
   fogScale?: number;
   /** False: no sky dome — the shape editor's side views draw the room over the canvas's own ground
-   *  (components/scene/ortho-underlay.tsx), and a dome would paint over it. Fixed per viewer. */
+   *  (components/scene/ortho-underlay.tsx), and a dome would paint over it. Fixed per viewer. With no
+   *  dome there is no sky to reflect either: the studio box. */
   sky?: boolean;
   /** False: no fog — an orthographic camera 15 m out would fog the item it is looking at. Fixed per
    *  viewer (a fog toggled at run time recompiles every lit program). */
   fog?: boolean;
+  /** False: the studio box outdoors too — a product's own room (the catalog's dialogs and editor),
+   *  tuned against the suppliers' studio photographs. Fixed per viewer. */
+  skyEnvironment?: boolean;
+  /** Filled with the rig's lock while mounted (the viewer's handle: the export's camera). */
+  lockRef?: MutableRefObject<RigLock | null>;
 }) {
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const get = useThree((s) => s.get);
   const rig = RIGS[mood];
   const { cx, cz, diag } = frameOf(bounds);
   const sunRef = useRef<DirectionalLight>(null);
+  const skyFillRef = useRef<HemisphereLight>(null);
   const boundsKey = `${bounds.minX},${bounds.minY},${bounds.maxX},${bounds.maxY}`;
+  const distance = diag + 10;
 
-  // The sun stands off the south-west corner (plan: −x, +y → three: −x, +z), `distance` out and
-  // `elevation` up, looking at the plan's centre. Low in the evening, so the shadows run long. At
-  // night the same light is the moon, so the light count never changes (the reason EmitterLights
-  // gives) and the dome's disc is always where the shadows come from.
-  const sunSpec = rig.sun;
-  const sun = useMemo(() => {
-    const el = (sunSpec.elevationDeg * Math.PI) / 180;
-    const distance = diag + 10;
-    const flat = (distance * Math.cos(el)) / Math.SQRT2;
-    const toLight = new Vector3(-Math.cos(el) / Math.SQRT2, Math.sin(el), Math.cos(el) / Math.SQRT2).normalize();
-    return { position: [cx - flat, distance * Math.sin(el), cz + flat] as [number, number, number], distance, toLight };
-  }, [sunSpec.elevationDeg, cx, cz, diag]);
-
-  useLayoutEffect(() => {
-    const light = sunRef.current;
-    if (!light) return;
-    const cam = light.shadow.camera;
-    const half = diag / 2 + 1;
-    cam.left = -half;
-    cam.right = half;
-    cam.top = half;
-    cam.bottom = -half;
-    cam.near = 0.1;
-    cam.far = sun.distance * 2 + diag;
-    cam.updateProjectionMatrix();
-    light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
-    light.shadow.bias = -0.0005;
-    light.shadow.normalBias = 0.02;
-    light.target.position.set(cx, 0, cz);
-    light.target.updateMatrixWorld();
-    light.shadow.needsUpdate = true;
-    invalidate();
-    // boundsKey stands in for the four numbers; roofedMm is accepted for the phase-C indoor rig.
-  }, [sun, diag, cx, cz, boundsKey, shadows, invalidate, roofedMm]);
+  // The dome always shows the SUN where the sun stands, whatever the rig is lighting the room with: a
+  // window in a hall shows the evening sky, not a sun overhead.
+  const outdoorToLight = useMemo(() => {
+    const d = toLightPlan(rig.sun.elevationDeg);
+    return new Vector3(d.x, d.z, d.y).normalize();
+  }, [rig.sun.elevationDeg]);
 
   const sky = useMemo(() => skyMaterial(), []);
   useEffect(() => () => sky.dispose(), [sky]);
-  // Before the frame (layout): a mood switch repaints the dome in the same frame as the lights.
+
+  // The two environments: the studio box (always — under a roof), and the mood's own sky (outdoors,
+  // when this viewer has a sky and the mood reflects it). The sky is baked again on a mood change.
+  const room = useMemo(() => bakeRoom(gl), [gl]);
+  useEffect(() => () => room.dispose(), [room]);
+  const envScene = useMemo(() => skyEnvScene(sky), [sky]);
+  useEffect(() => () => envScene.dispose(), [envScene]);
+  const wantsSky = withSky && skyEnvironment && rig.skyEnvironment !== null;
+  const skyEnv = useMemo(() => {
+    if (!wantsSky) return null;
+    paintSky(sky, rig, outdoorToLight);
+    envScene.ground.color.set(rig.ground);
+    return bakeSky(gl, envScene);
+  }, [wantsSky, sky, rig, outdoorToLight, envScene, gl]);
+  useEffect(() => () => skyEnv?.dispose(), [skyEnv]);
+
+  // Where the rig stands (0 = the sky's light, 1 = the house light), where it is fading to, and
+  // whether another camera holds it (the export).
+  const state = useRef({ t: 0, locked: false, ceilingsCast: null as boolean | null });
+
+  /** Write the rig at `t` onto the lights, the environment and the ceilings. Uniforms and flags only —
+   *  nothing is added, removed or recompiled. */
+  const apply = (t: number) => {
+    const b = blendRig(rig, t);
+    const light = sunRef.current;
+    if (light) {
+      const d = toLightPlan(b.elevationDeg);
+      light.position.set(cx + d.x * distance, d.z * distance, cz + d.y * distance);
+      light.color.set(b.colour);
+      light.intensity = b.intensity;
+      light.shadow.needsUpdate = true;
+    }
+    if (skyFillRef.current) skyFillRef.current.intensity = b.skyHemisphere;
+    const env = b.useSky && skyEnv ? skyEnv : room;
+    // eslint-disable-next-line react-hooks/immutability -- three.js scene state is written by the rig; that is how R3F works
+    scene.environment = env.texture;
+    scene.environmentIntensity = b.environmentIntensity;
+    const s = state.current;
+    if (s.ceilingsCast !== b.ceilingsCast) {
+      s.ceilingsCast = b.ceilingsCast;
+      scene.traverse((o) => {
+        if (o.userData.roof) o.castShadow = b.ceilingsCast;
+      });
+    }
+  };
+  const applyRef = useRef(apply);
+  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
+  applyRef.current = apply;
+
+  /** Where `camera` wants the rig: 1 under a roof (or looking down into one from above it), else 0. */
+  const targetFor = (camera: Camera): 0 | 1 => {
+    if (!withSky || roofs.length === 0) return 0;
+    const p = camera.position;
+    const f = camera.getWorldDirection(scratchDir);
+    return indoorTarget(fromWorld(p.x, p.y, p.z), { x: f.x, y: f.z, z: f.y }, roofs);
+  };
+  const targetRef = useRef(targetFor);
+  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
+  targetRef.current = targetFor;
+
+  // Before the frame (layout), and before FrameGate compiles (its layout effect runs after this one):
+  // the environment is part of every lit program. A new scene, mood or frame: the rig stands where
+  // the camera stands, at once — a cut is right when the whole room changes.
   useLayoutEffect(() => {
-    paintSky(sky, rig, sun.toLight);
+    const light = sunRef.current;
+    if (light) {
+      const cam = light.shadow.camera;
+      const half = diag / 2 + 1;
+      cam.left = -half;
+      cam.right = half;
+      cam.top = half;
+      cam.bottom = -half;
+      cam.near = 0.1;
+      cam.far = distance * 2 + diag;
+      cam.updateProjectionMatrix();
+      light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+      light.shadow.bias = -0.0005;
+      light.shadow.normalBias = 0.02;
+      light.target.position.set(cx, 0, cz);
+      light.target.updateMatrixWorld();
+    }
+    paintSky(sky, rig, outdoorToLight);
+    const s = state.current;
+    s.ceilingsCast = null;
+    if (!s.locked) s.t = targetRef.current(get().camera);
+    applyRef.current(s.t);
     invalidate();
-  }, [sky, rig, sun, invalidate]);
+    // boundsKey stands in for the four numbers.
+  }, [sky, rig, outdoorToLight, diag, distance, cx, cz, boundsKey, shadows, roofs, skyEnv, room, get, invalidate]);
+
+  useLayoutEffect(
+    () => () => {
+      if (scene.environment === room.texture || scene.environment === skyEnv?.texture) scene.environment = null;
+    },
+    [scene, room, skyEnv],
+  );
+
+  // Every drawn frame: the camera may have walked under a roof or out from under one. The fade asks
+  // for its own frames until it is done; a still camera costs a point-in-polygon per frame drawn.
+  useFrame((_, delta) => {
+    const s = state.current;
+    if (s.locked) return;
+    const target = targetRef.current(get().camera);
+    if (s.t === target) return;
+    s.t = fadeStep(s.t, target, Math.min(delta, MAX_FADE_DT_S));
+    applyRef.current(s.t);
+    invalidate();
+  });
+
+  const wantsSkyRef = useRef(wantsSky);
+  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the lock reads; deliberate
+  wantsSkyRef.current = wantsSky;
+  useEffect(() => {
+    if (!lockRef) return;
+    lockRef.current = (camera) => {
+      const s = state.current;
+      const live = camera === null;
+      s.locked = !live;
+      s.t = targetRef.current(camera ?? get().camera);
+      applyRef.current(s.t);
+      if (live) invalidate();
+      const indoor = s.t >= 0.5;
+      return { indoor, sky: !indoor && wantsSkyRef.current ? { scene: envScene.scene, key: mood } : null };
+    };
+    return () => {
+      lockRef.current = null;
+    };
+  });
+
   useEffect(() => {
     invalidate();
   }, [mood, fogScale, invalidate]);
 
   // Exposure per mood: an evening hall is bright where the candles are, not dimmer overall.
-  const gl = useThree((st) => st.gl);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/immutability -- three.js renderer state is set in an effect; that is how R3F works
     gl.toneMappingExposure = rig.exposure;
@@ -376,10 +453,12 @@ export function SceneLights({
 
   return (
     <>
-      <StudioEnvironment intensity={rig.environment} />
-      <hemisphereLight color={rig.sky} groundColor={rig.ground} intensity={rig.hemisphere} />
+      <hemisphereLight ref={skyFillRef} color={rig.sky} groundColor={rig.ground} />
       {roofedMm !== null && <hemisphereLight color={rig.interior.colour} groundColor="#2a2018" intensity={rig.interior.intensity} />}
-      <directionalLight ref={sunRef} position={sun.position} color={sunSpec.colour} intensity={sunSpec.intensity} castShadow={shadows} />
+      {/* The sun, the moon at night, the house light under a roof: ONE light, whatever it stands for
+          (the light count never changes — EmitterLights says why). Its position, colour and
+          intensity are the rig's (apply). */}
+      <directionalLight ref={sunRef} castShadow={shadows} />
       {/* Last of the opaque pass, on the far plane: only the pixels nothing else covered run the sky
           shader. noPick: a double-click focus (scene-camera.tsx) looks through it to the floor. */}
       {withSky && (
@@ -391,6 +470,9 @@ export function SceneLights({
     </>
   );
 }
+
+const NO_ROOFS: Roof[] = [];
+const scratchDir = new Vector3();
 
 // --- the emitters' real lights --------------------------------------------------------------------
 
@@ -506,40 +588,4 @@ export function EmitterLights({
       ))}
     </>
   );
-}
-
-/** The image-based light: three's RoomEnvironment (a neutral studio box with soft area lights)
- *  pre-filtered once into a PMREM and set as the scene's environment. No HDR file to fetch — it is
- *  built from geometry on the client. Every MeshStandard/Physical material reflects it: metal
- *  candlesticks catch highlights, glass gets an edge, the black tile floor its polish. */
-function StudioEnvironment({ intensity }: { intensity: number }) {
-  const gl = useThree((st) => st.gl);
-  const scene = useThree((st) => st.scene);
-  const invalidate = useThree((st) => st.invalidate);
-  const env = useMemo(() => {
-    const pmrem = new PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const target = pmrem.fromScene(room, 0.04);
-    room.dispose();
-    pmrem.dispose();
-    return target;
-  }, [gl]);
-  // A layout effect: the environment is part of every lit program, so it must be on the scene before
-  // the viewer's FrameGate compiles them (its layout effect runs after this one), or the first frame
-  // recompiles the room.
-  useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/immutability -- three.js scene state is set in an effect; that is how R3F works
-    scene.environment = env.texture;
-    invalidate();
-    return () => {
-      if (scene.environment === env.texture) scene.environment = null;
-      env.dispose();
-    };
-  }, [env, scene, invalidate]);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/immutability -- three.js scene state is set in an effect; that is how R3F works
-    scene.environmentIntensity = intensity;
-    invalidate();
-  }, [scene, intensity, invalidate]);
-  return null;
 }
