@@ -565,4 +565,23 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const notPans = (b: ItemBuild) => JSON.stringify(b.parts.filter((p) => p.piece !== "bobeches"));
   assert(notPans(ownPans) === notPans(plainArms), "…nothing else changed");
 }
+// Every arm a recipe builds is NAMED (Part.run, plan 2026-12-10 P6): the arms style's three rods per
+// arm are one run, the crystal style's rod one, a sputnik's cylinder one — unique by tier and arm.
+{
+  const armsOf = (b: ItemBuild) => b.parts.filter((p) => p.piece === "arms");
+  const twoTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 5, drawStyle: "arms", chandelier: { tiers: 2 } }));
+  const lights = chandelierTiers(chandelierOf("arms", { tiers: 2 }), 5).map((t) => t.count);
+  const runs = new Set(armsOf(twoTier).map((p) => p.run));
+  assert(lights.length === 2 && lights[0] === 5 && runs.size === lights[0] + lights[1], `a 2-tier classic arms chandelier: one run per light (${lights.join(" + ")} = ${runs.size})`);
+  assert([...runs].every((r) => armsOf(twoTier).filter((p) => p.run === r).length === 3), "…each run three rods");
+  const crystalStyle = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "crystal" }));
+  assert(new Set(armsOf(crystalStyle).map((p) => p.run)).size === armsOf(crystalStyle).length && armsOf(crystalStyle).length > 0, "a crystal chandelier: one rod, one run, per arm");
+  const sputnik = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 12, drawStyle: "sputnik" }));
+  assert(new Set(armsOf(sputnik).map((p) => p.run)).size === 12 && armsOf(sputnik).length === 12, "a sputnik: twelve arms, twelve runs");
+  for (const style of CHANDELIER_STYLES)
+    for (const extra of [{}, { tiers: 2 }, { armShades: true }] as ItemContext["chandelier"][]) {
+      const b = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: style, chandelier: extra }));
+      assert(armsOf(b).every((p) => typeof p.run === "string" && p.run.length > 0), `every primitive tagged arms has a run (${style} ${JSON.stringify(extra)})`);
+    }
+}
 console.log("scene overhead ok");

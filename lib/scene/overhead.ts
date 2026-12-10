@@ -581,7 +581,7 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
         const len = R * (0.6 + 0.36 * (((i * 7) % 5) / 4));
         const bearing = i * 137.508;
         const elev = ((i % 3) - 1) * 30;
-        b.parts.push({ shape: "cylinder", rTop: ARM_MM / 2, rBottom: ARM_MM / 2, h: len, at: vec3(0, 0, core), rotDeg: bearing - 90, tiltDeg: 90 - elev, segments: 6, material: armsM, piece: "arms" });
+        b.parts.push({ shape: "cylinder", rTop: ARM_MM / 2, rBottom: ARM_MM / 2, h: len, at: vec3(0, 0, core), rotDeg: bearing - 90, tiltDeg: 90 - elev, segments: 6, material: armsM, piece: "arms", run: String(i) });
         light(polar(len * Math.cos(rad(elev)), bearing), core + len * Math.sin(rad(elev)), R * 0.05);
       }
       b.parts.push(cyl(CHAIN_R_MM, h - core, vec3(0, 0, core), frame, 8));
@@ -1007,17 +1007,19 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
       tiers.forEach((t, k) => {
         const ringR = R * t.r;
         const z = h * t.z;
-        for (const a of t.angles) {
+        t.angles.forEach((a, i) => {
+          // Every primitive of one arm carries its name, unique in the build: tier and arm (Part.run).
+          const run = `${k}:${i}`;
           const d = polar(1, a);
           const at = (r: number, zz: number) => vec3(d.x * r, d.y * r, zz);
           if (arms) {
             const path = [at(hubR * 1.6, z - h * 0.02), at(ringR * 0.5, z - h * 0.075), at(ringR * 0.88, z - h * 0.06), at(ringR, z - h * 0.012)];
-            for (let i = 1; i < path.length; i++) b.parts.push(tagged("arms", rod(path[i - 1], path[i], armR, armsM)));
+            for (let j = 1; j < path.length; j++) b.parts.push({ ...tagged("arms", rod(path[j - 1], path[j], armR, armsM)), run });
           } else {
-            b.parts.push(tagged("arms", rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, armsM)));
+            b.parts.push({ ...tagged("arms", rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, armsM)), run });
           }
           candle(polar(ringR, a), z - h * 0.012);
-        }
+        });
         if (!arms) b.parts.push(tagged(tierKey(String(k)), torus(ringR * 1.05, clamp(R * 0.008, 3, 8), vec3(0, 0, z - h * 0.02), ring(k, frame))));
       });
       if (arms && built.crystals !== "none") {
