@@ -179,5 +179,12 @@ export function formOf(kind: SymbolKind | undefined, key: PartKey, style?: strin
   return defs.find((p) => p.key === key)?.form;
 }
 
+/** The part whose END part `key` of a picture of `kind` sits on (PartDef.rides — a candle on an arm),
+ *  read as `formOf` reads a part's kind: undefined for a part that rides nothing. */
+export function ridesOf(kind: SymbolKind | undefined, key: PartKey, style?: string): PartKey | undefined {
+  const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
+  return defs.find((p) => p.key === key)?.rides;
+}
+
 /** Every part a chandelier of some style has. */
 const EVERY_CHANDELIER_PART: PartDef[] = (["arms", "drums", "pendants", "floral"] as const).flatMap((s) => chandelierParts(s));

@@ -212,8 +212,9 @@ export type Part = PartShape & {
   /** The arm (one copy of a repeated rod part) this primitive is, or a piece of — named by the recipe.
    *  Never geometry; the parity guard strips it. */
   run?: string;
-  /** On a sweep the rod pass made: the run as the recipe built it — its start, end, radius, section and
-   *  points — so the editor reads the chord as built, never the moved end. Never geometry. */
+  /** On a sweep the rod pass made (./rod-forms.ts): the run as the recipe built it — its start, end,
+   *  radius, section and points, about the part's `at` as its `path` is — so the editor reads the chord
+   *  as built, never the moved end. Never geometry. */
   asBuilt?: { a: Vec3; b: Vec3; r: number; section: "round" | "square"; path: Vec3[] };
 };
 

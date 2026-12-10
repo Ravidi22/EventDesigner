@@ -1,5 +1,5 @@
 // npm run check:part-registry — the self-check of ./part-registry.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { ROOT, formOf, parentOf, partsOf, tierKey, type FormKind } from "./part-registry";
+import { ROOT, formOf, parentOf, partsOf, ridesOf, tierKey, type FormKind } from "./part-registry";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -62,4 +62,5 @@ for (const k of ["cup", "candles", "guards", "shades"]) assert(rider("candlestic
 for (const k of ["bobeches", "candles", "armShades", "bulb"]) assert(rider("chandelier", k) === "arms", `chandelier ${k} rides the arms`);
 for (const k of ["drops", "body", "base", "neck", "frame", "arms"]) assert(rider("candlestick", k) === undefined, `candlestick ${k} rides nothing`);
 for (const k of ["drops", "crystal", "column", "crown", "chain", "frame", "arms", "shade"]) assert(rider("chandelier", k) === undefined && rider("chandelier", k) !== "arms", `chandelier ${k} rides nothing`);
+assert(ridesOf("candlestick", "cup") === "arms" && ridesOf("chandelier", "bulb", "pendants") === "arms" && ridesOf("chandelier", "armShades") === "arms" && ridesOf("candlestick", "drops") === undefined && ridesOf("lamp", "arm") === undefined, "ridesOf reads PartDef.rides, a chandelier's whatever the style lists");
 console.log("check:part-registry ok");
