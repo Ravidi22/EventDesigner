@@ -38,6 +38,8 @@ import { chairRequest, type ChairLook } from "./items";
 
 /** The top slab of a stage — what the surface material is laid on; the dark body is under it. */
 export const DECK_TOP_MM = 40;
+/** The deck top's rounded rim (EVE-106). */
+export const DECK_BEVEL_MM = 12;
 /** A bare deck: timber boards, muted — the plan draws stages empty, 3D wants a floor to stand on. */
 export const DECK_TONE = "#cfc7bb";
 /** A banquette's strip is a solid block; a sofa cushion is this thick; its backrest this high. */
@@ -167,7 +169,9 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
         .map((h) => ({ outline: recessHole(h.outline) })),
     ];
     const hollow = holes.length ? { holes } : {};
-    tops.push({ shape: "extrude", outline: { outline: s.outline }, h: DECK_TOP_MM, at: vec3(0, 0, s.top - DECK_TOP_MM), ...hollow });
+    // The deck's rim rounded (DECK_BEVEL_MM) so the stage's edge catches the light; a deck with a
+    // recess is built sharp by the viewer.
+    tops.push({ shape: "extrude", outline: { outline: s.outline }, h: DECK_TOP_MM, at: vec3(0, 0, s.top - DECK_TOP_MM), bevelMm: DECK_BEVEL_MM, ...hollow });
     if (s.top - DECK_TOP_MM > 0) bodies.push({ shape: "extrude", outline: { outline: s.outline }, h: s.top - DECK_TOP_MM, at: vec3(0, 0, 0), ...hollow });
   }
   const deckTag: NodeTag = { type: "deck", id, label: "במה" };

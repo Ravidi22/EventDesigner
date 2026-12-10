@@ -117,8 +117,10 @@ export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string };
 export type PartShape =
   /** `tiltDeg` leans a box or cylinder about its own x axis AFTER `rotDeg` turns it on the plan
    *  (a crossback's X bar, a garden flower's leaning stem, a chuppah's sagging drape): positive
-   *  tips the top toward +y. */
-  | { shape: "box"; w: number; d: number; h: number; at: Vec3; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
+   *  tips the top toward +y. `bevelMm` (a box or an extrude) rounds its edges that much — a table
+   *  top, a bar counter, a stage deck catch a lit edge (EVE-106); the viewer builds it, the outline
+   *  stays the outline. Absent = sharp. */
+  | { shape: "box"; w: number; d: number; h: number; at: Vec3; rotDeg?: number; tiltDeg?: number; bevelMm?: number; material?: MaterialRef }
   | { shape: "cylinder"; rTop: number; rBottom: number; h: number; at: Vec3; segments?: number; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
   | { shape: "sphere"; r: number; at: Vec3; segments?: number; material?: MaterialRef }
   /** A ring lying flat at `at.z`: `r` to the tube's centre line, `tube` its radius (a chandelier's
@@ -126,7 +128,7 @@ export type PartShape =
    *  its centre, AFTER `rotDeg` turns that axis on the plan (a floating ring of light). */
   | { shape: "torus"; r: number; tube: number; at: Vec3; segments?: number; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
   /** A closed outline (bezier edges honoured) extruded `h` up from `at.z`; `holes` are cut out. */
-  | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; material?: MaterialRef }
+  | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; bevelMm?: number; material?: MaterialRef }
   /** A profile of (radius, height) pairs, bottom to top, revolved about the vertical axis at `at`;
    *  `scaleY` stretches it along the plan's y (an oval bowl: its depth over its width). */
   /** A lathe turned in `segments` steps from `phiStartDeg` (a box shade's 4 flat sides square to the

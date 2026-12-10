@@ -84,6 +84,10 @@ const ARCH_SPAN_MM = 120;
 const BAR_MM = 1100;
 const SHELF_SHARE = 0.85;
 const COUNTER_MM = 40;
+/** A counter top's rounded edge (EVE-106): it catches the light along the bar. A counter with a
+ *  well (a hole) is built sharp by the viewer. */
+const COUNTER_BEVEL_MM = 12;
+const bevelled = (p: Part): Part => (p.shape === "box" || p.shape === "extrude" ? { ...p, bevelMm: COUNTER_BEVEL_MM } : p);
 const COUNTER_PROUD_MM = 50;
 const SHELF_MM = 30;
 const BACK_BAR_MM = 1500;
@@ -702,7 +706,7 @@ function straightBar(ctx: ItemContext, L: number, D: number, h: number): ItemBui
   const b = make(body);
   b.parts.push(box(L, D - back, h, vec3(0, back / 2, 0), body));
   b.parts.push(box(L, back, shelfZ, vec3(0, -D / 2 + back / 2, 0), body));
-  b.parts.push(box(L, top + COUNTER_PROUD_MM, COUNTER_MM, vec3(0, D / 2 - top / 2 + COUNTER_PROUD_MM / 2, h), counter));
+  b.parts.push(bevelled(box(L, top + COUNTER_PROUD_MM, COUNTER_MM, vec3(0, D / 2 - top / 2 + COUNTER_PROUD_MM / 2, h), counter)));
   const tag = tagOf(ctx, "item");
   for (let i = 0; i < n; i++) b.instanced.push(bottle(-L / 2 + back / 2 + ((i + 0.5) * (L - back)) / n, -D / 2 + back / 2, shelfZ, r, tag));
   return b;
@@ -723,7 +727,7 @@ function roundBar(ctx: ItemContext, h: number): ItemBuild {
   const well = scaleOutline(outline, (rx - top) / rx, (ry - top) / ry);
   const b = make(body);
   b.parts.push(extrude(outline, h, vec3(0, 0, 0), body, [well]));
-  b.parts.push(extrude(scaleOutline(outline, (rx + COUNTER_PROUD_MM) / rx, (ry + COUNTER_PROUD_MM) / ry), COUNTER_MM, vec3(0, 0, h), counter, [well]));
+  b.parts.push(bevelled(extrude(scaleOutline(outline, (rx + COUNTER_PROUD_MM) / rx, (ry + COUNTER_PROUD_MM) / ry), COUNTER_MM, vec3(0, 0, h), counter, [well])));
   const n = Math.max(6, Math.round((2 * Math.PI * R * 0.3) / 220));
   const r = Math.min(R * 0.05, 45);
   const k = w / d > 1 ? w / d : 1;
@@ -837,7 +841,7 @@ function shapedBar(ctx: ItemContext, h: number): ItemBuild {
     const { base, inner, loop } = stripEdges(s);
     const proud = base.map((p, i) => proudVertex(base, inner, i, loop));
     const { outline, holes } = stripShape(proud, inner, loop);
-    b.parts.push(extrude(outline, COUNTER_MM, vec3(0, 0, h), counter, holes));
+    b.parts.push(bevelled(extrude(outline, COUNTER_MM, vec3(0, 0, h), counter, holes)));
   }
 
   const shelfZ = h * SHELF_SHARE;

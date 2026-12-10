@@ -71,6 +71,8 @@ export const CLOTH_FLARE_MM = 45;
 /** The fabric's own thickness — what a covered top is shortened by, so its face and the cloth's
  *  never coincide (two faces at one height flicker in any renderer). */
 export const CLOTH_THICK_MM = 2;
+/** A bare table top's rounded edge (EVE-106; the viewer holds it to a third of the top). */
+export const TOP_BEVEL_MM = 8;
 /** A long table's leg: square, this wide, its outer faces this far in from the box's corner. */
 export const LEG_MM = 60;
 export const LEG_INSET_MM = 80;
@@ -250,7 +252,8 @@ export function tableLegs(footprint: Footprint, pieces: readonly BuiltOutline[],
 export function tableTop(footprint: Footprint, heightMm: number, covered = false): Part[] {
   const pieces = footprintOutlines(footprint);
   const underside = heightMm - TABLE_TOP_MM;
-  const parts: Part[] = pieces.map((outline) => ({ shape: "extrude", outline, h: TABLE_TOP_MM - (covered ? CLOTH_THICK_MM : 0), at: vec3(0, 0, underside) }));
+  // A bare top's edge is rounded (TOP_BEVEL_MM) so it catches a highlight; under a cloth no one sees it.
+  const parts: Part[] = pieces.map((outline) => ({ shape: "extrude", outline, h: TABLE_TOP_MM - (covered ? CLOTH_THICK_MM : 0), at: vec3(0, 0, underside), ...(covered ? {} : { bevelMm: TOP_BEVEL_MM }) }));
   parts.push(...tableLegs(footprint, pieces, underside));
   return parts;
 }
