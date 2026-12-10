@@ -216,6 +216,13 @@ export type Part = PartShape & {
    *  radius, section and points, about the part's `at` as its `path` is — so the editor reads the chord
    *  as built, never the moved end. Never geometry. */
   asBuilt?: { a: Vec3; b: Vec3; r: number; section: "round" | "square"; path: Vec3[] };
+  /** Hung ALONG a rod part's runs, not on an end (ruling R17 — a chandelier's garland threads every
+   *  tier-0 arm's dip, a candlestick's "full" chain hangs at 0.7 of its arm): `piece` the rod part,
+   *  `runs` the run it hangs from or the prefix of a set of them ("0" = "0" and every "0:…"), `f` the
+   *  length fraction along the run as built. The rod pass (./rod-forms.ts) moves it by how far that
+   *  point of its arm moved; `from` is where the recipe put it, set once the pass has moved it, so a
+   *  second pass never moves it twice. Read by nothing else — never geometry; the parity guard strips it. */
+  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3 };
 };
 
 /** `p` as part `piece` of its item. */

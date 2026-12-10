@@ -41,6 +41,7 @@ import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, 
 import { ROOT, type PartKey, tierKey } from "@/lib/catalog/part-registry";
 import { frondSpan } from "./organic";
 import { sweepSpan } from "./sweep";
+import { fractionAtReach } from "./rod-forms";
 import { cageParts, rod, wireOf } from "./cage";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
 
@@ -1000,6 +1001,9 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
       const armR = clamp(R * 0.008, 4, 9);
       const arms = built.style === "arms";
       const tierZs = tiers.map((t) => h * t.z);
+      // An ARMS piece's arm, out along its bearing (r) and up (z): from the collar, down to its dip
+      // (point 1 — where the garland threads it), up again to the candle.
+      const armLine = (ringR: number, z: number): [number, number][] => [[hubR * 1.6, z - h * 0.02], [ringR * 0.5, z - h * 0.075], [ringR * 0.88, z - h * 0.06], [ringR, z - h * 0.012]];
       const topZ = h * 0.9;
       const finial = clamp(R * 0.05, 10, 40);
       b.parts.push(tagged("column", lathe(columnProfile(hubR, finial * 1.6, topZ, tierZs, h), vec3(0, 0, 0), frame)));
@@ -1013,7 +1017,7 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
           const d = polar(1, a);
           const at = (r: number, zz: number) => vec3(d.x * r, d.y * r, zz);
           if (arms) {
-            const path = [at(hubR * 1.6, z - h * 0.02), at(ringR * 0.5, z - h * 0.075), at(ringR * 0.88, z - h * 0.06), at(ringR, z - h * 0.012)];
+            const path = armLine(ringR, z).map(([r, zz]) => at(r, zz));
             for (let j = 1; j < path.length; j++) b.parts.push({ ...tagged("arms", rod(path[j - 1], path[j], armR, armsM)), run });
           } else {
             b.parts.push({ ...tagged("arms", rod(at(hubR * 1.6, z - h * 0.02), at(ringR, z - h * 0.012), armR, armsM)), run });
@@ -1024,12 +1028,19 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
       });
       if (arms && built.crystals !== "none") {
         // The garland round the lowest dip: a necklace of beads at 0.48 R — unless the row says the
-        // piece carries no crystal at all (the hard pass of 2026-11-26: an all-gold iron piece).
+        // piece carries no crystal at all (the hard pass of 2026-11-26: an all-gold iron piece). It
+        // crosses every tier-0 arm where the arm is 0.48 R out — its dip when the lowest tier is wide
+        // (0.96 R), the rise after it on a one-tier piece (0.74 R) — so it is TIED there (Part.tie,
+        // ruling R17): an arm drawn another way carries the necklace with it.
         const z = h * tiers[0].z - h * 0.075;
         const n = Math.max(16, Math.round((Math.PI * 2 * R * 0.48) / Math.max(20, R * 0.06)));
+        const line0 = armLine(R * tiers[0].r, h * tiers[0].z);
+        const out0 = line0[line0.length - 1][0] - line0[0][0];
+        const share = out0 > 1e-6 ? Math.min(1, Math.max(0, (R * 0.48 - line0[0][0]) / out0)) : 0;
+        const tie = { piece: "arms", runs: "0", f: fractionAtReach(line0.map(([r, zz]) => vec3(r, 0, zz)), share) };
         for (let i = 0; i < n; i++) {
           const p = polar(R * 0.48, (i * 360) / n);
-          b.parts.push(tagged("crystal", sphere(Math.max(5, R * 0.016), vec3(p.x, p.y, Math.max(0, z)), CRYSTAL, 6)));
+          b.parts.push({ ...tagged("crystal", sphere(Math.max(5, R * 0.016), vec3(p.x, p.y, Math.max(0, z)), CRYSTAL, 6)), tie });
         }
       }
       beads();

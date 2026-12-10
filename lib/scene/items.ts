@@ -72,6 +72,7 @@ import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { withForms } from "./part-forms";
+import { fractionAtReach } from "./rod-forms";
 import { cleanForms } from "@/lib/catalog/part-forms";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
@@ -292,16 +293,17 @@ function tulipGlass(R: number, h: number, at: Vec3): Part {
 }
 
 /** Crystal drops hanging from `at` (an arm's end or between arms): one pear, or — "full" — a short
- *  chain of three beads ending in a pear. */
-function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number, full: boolean) {
+ *  chain of three beads ending in a pear. `tie`, when the chain hangs ALONG an arm (Part.tie). */
+function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number, full: boolean, tie?: Part["tie"]) {
   const bead = Math.max(4, size * 0.45);
+  const tied = tie ? { tie } : {};
   let at = z;
   if (full)
     for (let k = 0; k < 3; k++) {
       at -= bead * 1.8;
-      b.parts.push(tagged("drops", sphere(bead, vec3(x, y, at), CRYSTAL)));
+      b.parts.push({ ...tagged("drops", sphere(bead, vec3(x, y, at), CRYSTAL)), ...tied });
     }
-  b.parts.push(tagged("drops", sphere(size, vec3(x, y, at - size * 1.4), CRYSTAL)));
+  b.parts.push({ ...tagged("drops", sphere(size, vec3(x, y, at - size * 1.4), CRYSTAL)), ...tied });
 }
 
 /** RODS ON A BASE (CandleStyle "rods" — Ravid's acrylic photograph): a low slab that is the
@@ -366,22 +368,26 @@ function foot(b: ItemBuild, R: number, metal: MaterialRef) {
 /** An arm from the hub out to `p` at height `z`: a thin bar lying along its bearing — or, an S-arm
  *  (CandleSpec.armShape), a curve leaving the stem lower, dipping and rising into the candle's cup,
  *  a string of beads thick enough to read as one bar. Every primitive of it carries `run` — the arm's
- *  name, unique in the build (Part.run; the rod pass, ./rod-forms.ts, sweeps it as one). */
-function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, run: string, shape?: CandleSpec["armShape"]) {
+ *  name, unique in the build (Part.run; the rod pass, ./rod-forms.ts, sweeps it as one). Answers its
+ *  centre line, start to end (what the rod pass reads it as), for a part hung along it to be tied by. */
+function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, run: string, shape?: CandleSpec["armShape"]): Vec3[] {
   const len = Math.hypot(p.x, p.y);
-  if (len < 1) return;
+  if (len < 1) return [];
   if (shape === "s") {
     const N = Math.max(12, Math.min(48, Math.round(len / (ARM_MM * 0.5))));
     const z0 = z - len * 0.35;
+    const line: Vec3[] = [];
     for (let i = 0; i <= N; i++) {
       const s = i / N;
       const zs = z0 + (z - z0) * (s * s * (3 - 2 * s)) - len * 0.08 * Math.sin(2 * Math.PI * s);
-      b.parts.push({ ...tagged("arms", sphere(ARM_MM * 0.75, vec3(p.x * s, p.y * s, zs), material)), run });
+      line.push(vec3(p.x * s, p.y * s, zs));
+      b.parts.push({ ...tagged("arms", sphere(ARM_MM * 0.75, line[i], material)), run });
     }
-    return;
+    return line;
   }
   const deg = (Math.atan2(p.y, p.x) * 180) / Math.PI;
   b.parts.push({ ...tagged("arms", box(len, ARM_MM, ARM_MM, vec3(p.x / 2, p.y / 2, z - ARM_MM / 2), material, deg)), run });
+  return [vec3(0, 0, z), vec3(p.x, p.y, z)];
 }
 
 // ── the fallback ────────────────────────────────────────────────────────────────────────────────
@@ -1490,13 +1496,14 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
   const arms = o?.arms ?? armMaterial(tone, material);
   for (let i = 0; i < ring; i++) {
     const p = polar(reach, -90 + (i * 360) / ring);
-    arm(b, p, armZ, arms, String(i), o?.spec?.armShape);
+    const line = arm(b, p, armZ, arms, String(i), o?.spec?.armShape);
     candle(b, p.x, p.y, real(r, sleeves), armZ, h * 0.95, metal, sleeves, FLAME, o?.look);
-    // Crystal drops (CandleSpec.drops): between the arms, and — full — on a chain under each arm too.
+    // Crystal drops (CandleSpec.drops): between the arms, and — full — on a chain under each arm too,
+    // at 0.7 of its reach: TIED there (Part.tie, ruling R17), so an arm drawn another way carries it.
     if (o?.spec?.drops && o.spec.drops !== "none") {
       const q = polar(reach * 0.85, -90 + ((i + 0.5) * 360) / ring);
       crystalDrop(b, q.x, q.y, armZ - 10, Math.max(8, R * 0.04), o.spec.drops === "full");
-      if (o.spec.drops === "full") crystalDrop(b, p.x * 0.7, p.y * 0.7, armZ - 10, Math.max(8, R * 0.04), true);
+      if (o.spec.drops === "full") crystalDrop(b, p.x * 0.7, p.y * 0.7, armZ - 10, Math.max(8, R * 0.04), true, line.length ? { piece: "arms", runs: String(i), f: fractionAtReach(line, 0.7) } : undefined);
     }
   }
   if (n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), armZ + 15, h, metal, sleeves, FLAME, o?.look);

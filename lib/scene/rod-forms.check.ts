@@ -12,7 +12,7 @@ import type { EmitterRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
 import { itemBody } from "./items";
 import { withForms } from "./part-forms";
-import { RIDE_MM, reshapedRods, rodRuns, type RodRun } from "./rod-forms";
+import { RIDE_MM, pointAlong, reshapedRods, rodRuns, type RodRun } from "./rod-forms";
 import { transform, vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -89,7 +89,13 @@ const centre = (b: ItemBuild) => b.parts.filter((p) => p.piece === "candles" && 
 assert(centre(plain7).length === 1 && json(centre(moved)) === json(centre(plain7)), "the centre candle (no arm under it) stays");
 const centreFlame = plain7.emitters.findIndex((e) => Math.hypot(e.at.x, e.at.y) < 1e-6);
 assert(centreFlame >= 0 && json(moved.emitters[centreFlame]) === json(plain7.emitters[centreFlame]), "…and its flame");
-assert(of(plain7, "drops").length > 0 && json(of(moved, "drops")) === json(of(plain7, "drops")), "the drops between the arms and under their middles stay — none hangs at an end (R11)");
+{
+  const d0 = of(plain7, "drops");
+  const d1 = of(moved, "drops");
+  const between = d0.filter((p) => !p.tie);
+  assert(between.length > 0 && d1.length === d0.length && json(d1.filter((p) => !p.tie)) === json(between), "the drops between the arms stay — none hangs at an end (R11)");
+  assert(d0.some((p) => p.tie) && d0.every((p, i) => !p.tie || dist(d1[i].at, p.at) > 1), "…the chains hung along the arms (tied, R17) move with them");
+}
 for (const k of ["base", "body", "neck"]) assert(json(of(moved, k)) === json(of(plain7, k)), `the ${k} does not move`);
 // Drops ride by where they hang (ruling R11): a tiered piece's "full" chain AT an arm's end goes with it;
 // the drops between the arms stay.
@@ -120,7 +126,7 @@ for (const k of ["base", "body", "neck"]) assert(json(of(moved, k)) === json(of(
 const rope = ring({ arms: { section: "rope", thickMm: [14, 8] } }, { candles: { armShape: "s" } });
 const ropes = sweeps(rope);
 const sBuilt = byRun(sRuns);
-assert(ropes.length === 6 && !of(rope, "arms").some((p) => p.shape === "sphere"), "section rope, 14→8 mm, on S-arms: six sweeps, no bead left");
+assert(ropes.length === 6 && !of(rope, "arms").some((p) => p.shape === "sphere"), "section rope, 14 to 8 mm, on S-arms: six sweeps, no bead left");
 assert(ropes.every((s) => s.section === "rope" && s.r[0] === 7 && s.r[1] === 4), "…each a rope, r 7 → 4");
 assert(ropes.every((s) => { const r = sBuilt.get(s.run!)!; return s.path.length === r.path.length && s.path.every((q, i) => dist(plus(s.at, q), r.path[i]) < 1e-9); }), "…through its beads' centres, as built");
 assert(notArms(rope) === notArms(sPlain), "…nothing that rides it moves");
@@ -133,7 +139,10 @@ const chPlain = ch(undefined, { chandelier: { armShades: true } });
 const chC = ch({ arms: { preset: "c" } }, { chandelier: { armShades: true } });
 assert(rodRuns(chPlain.parts).length === 8 && rodRuns(chPlain.parts).every((r) => r.indices.length === 3 && r.path.length === 4), "a classic arms chandelier: eight runs of three rods, four points each");
 assert(sweeps(chC).length === 8 && !of(chC, "arms").some((p) => p.shape === "cylinder"), "forms.arms = C: eight sweeps, no rod left");
-for (const k of ["bobeches", "candles", "armShades", "crystal", "column", "crown"]) assert(of(chPlain, k).length > 0 && json(of(chC, k)) === json(of(chPlain, k)), `…its ${k} where they were (a pick ends where the arm did)`);
+for (const k of ["bobeches", "candles", "armShades", "column", "crown"]) assert(of(chPlain, k).length > 0 && json(of(chC, k)) === json(of(chPlain, k)), `…its ${k} where they were (a pick ends where the arm did)`);
+const loose = (b: ItemBuild) => json(of(b, "crystal").filter((p) => !p.tie));
+assert(of(chPlain, "crystal").some((p) => !p.tie) && loose(chC) === loose(chPlain), "…its crystal, but for the garland, where it was");
+assert(of(chPlain, "crystal").some((p) => p.tie) && of(chC, "crystal").every((p, i) => !p.tie || dist(p.at, of(chPlain, "crystal")[i].at) > 1), "…the garland through the arms' dips follows the C, though the ends stay (R17)");
 const chMoved = ch({ arms: { path: [{ x: 0, y: 0 }, { x: 0.8, y: -0.2 }] } }, { chandelier: { armShades: true } });
 const chRuns = rodRuns(chPlain.parts);
 const ends = rodRuns(chMoved.parts);
@@ -142,7 +151,124 @@ for (const k of ["bobeches", "candles", "armShades"]) {
   const after = of(chMoved, k);
   assert(after.length === of(chPlain, k).length && ends.every((r) => after.some((p) => Math.hypot(p.at.x - r.end.x, p.at.y - r.end.y) < 1e-6)) && !chRuns.some((r) => after.some((p) => Math.hypot(p.at.x - r.b.x, p.at.y - r.b.y) < RIDE_MM)), `…its ${k} ride to the new ends, none left on the old`);
 }
-for (const k of ["crystal", "column", "crown"]) assert(json(of(chMoved, k)) === json(of(chPlain, k)), `…the ${k} (the garland, the column) stays`);
+for (const k of ["column", "crown"]) assert(json(of(chMoved, k)) === json(of(chPlain, k)), `…the ${k} stays`);
+assert(loose(chMoved) === loose(chPlain), "…the crystal off the arms stays");
+
+// ── what hangs ALONG the arms: the garland and the "full" chain are TIED (ruling R17) ─────────────────
+/** The nearest two segments come, a–b and c–d (exact: the closest pair of points, clamped to both). */
+const segDist = (p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3) => {
+  const d1 = minus(q1, p1);
+  const d2 = minus(q2, p2);
+  const r = minus(p1, p2);
+  const dot = (u: Vec3, v: Vec3) => u.x * v.x + u.y * v.y + u.z * v.z;
+  const a = dot(d1, d1);
+  const e = dot(d2, d2);
+  const f = dot(d2, r);
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  let s: number;
+  let t: number;
+  if (a <= 1e-12 && e <= 1e-12) return dist(p1, p2);
+  if (a <= 1e-12) {
+    s = 0;
+    t = clamp01(f / e);
+  } else {
+    const c = dot(d1, r);
+    if (e <= 1e-12) {
+      t = 0;
+      s = clamp01(-c / a);
+    } else {
+      const bb = dot(d1, d2);
+      const den = a * e - bb * bb;
+      s = den > 1e-12 ? clamp01((bb * f - c * e) / den) : 0;
+      t = (bb * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = clamp01(-c / a);
+      } else if (t > 1) {
+        t = 1;
+        s = clamp01((bb - c) / a);
+      }
+    }
+  }
+  return dist(vec3(p1.x + d1.x * s, p1.y + d1.y * s, p1.z + d1.z * s), vec3(p2.x + d2.x * t, p2.y + d2.y * t, p2.z + d2.z * t));
+};
+const abs = (s: Sweep) => s.path.map((q) => plus(s.at, q));
+/** How near the necklace (its beads joined round in order) comes to an arm's line. */
+const necklaceGap = (arm: Vec3[], beads: Vec3[]) => {
+  let best = Infinity;
+  for (let i = 1; i < arm.length; i++) for (let j = 0; j < beads.length; j++) best = Math.min(best, segDist(arm[i - 1], arm[i], beads[j], beads[(j + 1) % beads.length]));
+  return best;
+};
+{
+  const LINES: [string, PartForm][] = [
+    ["ישר", { preset: "straight" }],
+    ["C", { preset: "c" }],
+    ["מגילה", { preset: "scroll" }],
+    ["a drawn end", { path: [{ x: 0, y: 0 }, { x: 0.8, y: -0.2 }] }],
+    ["a drawn end with a bend", { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.3 }, { x: 1.1, y: 0.1 }] }],
+  ];
+  const SPECS: [string, NonNullable<ItemContext["chandelier"]>][] = [
+    ["1 tier", { tiers: 1 }],
+    ["4 tiers", { tiers: 4 }],
+    ["4 tiers in a silhouette", { tiers: 4, profile: [{ r: 0.8, z: 0 }, { r: 1, z: 0.5 }, { r: 0.6, z: 1 }] }],
+  ];
+  for (const [tiers, spec] of SPECS) {
+    const plainT = ch(undefined, { chandelier: spec });
+    const garland0 = plainT.parts.filter((p) => p.piece === "crystal" && p.tie);
+    const tier0 = rodRuns(plainT.parts).filter((r) => r.run.startsWith("0:"));
+    assert(garland0.length >= 16 && tier0.length > 2 && garland0.every((p) => p.tie!.piece === "arms" && p.tie!.runs === "0" && p.tie!.f > 0 && p.tie!.f < 1 && !p.tie!.from), `${tiers}: the garland's ${garland0.length} beads tied to the tier-0 arms (f ${garland0[0].tie!.f.toFixed(3)})`);
+    const beadR = (garland0[0] as Extract<Part, { shape: "sphere" }>).r;
+    const asBuilt = Math.max(...tier0.map((r) => necklaceGap(r.path, garland0.map((p) => p.at))));
+    assert(asBuilt <= tier0[0].r + beadR, `…as built the necklace threads every tier-0 arm (${asBuilt.toFixed(2)} mm ≤ arm r + bead r ${(tier0[0].r + beadR).toFixed(1)})`);
+    for (const [name, form] of LINES) {
+      const shaped = ch({ arms: form }, { chandelier: spec });
+      const beads = shaped.parts.filter((p) => p.piece === "crystal" && p.tie);
+      const arms0 = sweeps(shaped).filter((s) => s.run!.startsWith("0:"));
+      const limit = arms0[0].r[0] + beadR;
+      const gaps = arms0.map((s) => necklaceGap(abs(s), beads.map((p) => p.at)));
+      // What the necklace left where it was built would have been (the review's probe: 77 mm under ישר).
+      const stayed = Math.max(...arms0.map((s) => necklaceGap(abs(s), garland0.map((p) => p.at))));
+      assert(beads.length === garland0.length && Math.max(...gaps) <= limit, `${tiers}, ${name}: the necklace still threads every tier-0 arm — ${Math.max(...gaps).toFixed(2)} mm ≤ arm r + bead r ${limit.toFixed(1)} (left where built: ${stayed.toFixed(1)} mm)`);
+      const radii = beads.map((p) => Math.hypot(p.at.x, p.at.y));
+      const zs = beads.map((p) => p.at.z);
+      assert(Math.max(...radii) - Math.min(...radii) < 0.5 && Math.max(...zs) - Math.min(...zs) < 0.5, `…and is still a circle, level (radius ${Math.min(...radii).toFixed(1)}–${Math.max(...radii).toFixed(1)}, z ${Math.min(...zs).toFixed(1)}–${Math.max(...zs).toFixed(1)})`);
+      assert(beads.every((p) => p.tie!.from && dist(p.tie!.from, garland0[beads.indexOf(p)].at) < 1e-9), "…each bead remembering where it was built");
+      const again = reshapedRods(shaped.parts, "chandelier", new Map([["arms", form]]));
+      const twiceMoved = Math.max(...again.parts.filter((p) => p.tie).map((p, i) => dist(p.at, beads[i].at)));
+      assert(again.parts.filter((p) => p.tie).length === beads.length && twiceMoved < 1e-6, `…and a second pass moves it nowhere further (${twiceMoved.toExponential(1)} mm)`);
+    }
+    // A thickness alone keeps the line, so the necklace keeps its place: the same objects.
+    const thick = ch({ arms: { thickMm: [12, 6] } }, { chandelier: spec });
+    assert(json(thick.parts.filter((p) => p.tie)) === json(garland0), `${tiers}, a thickness alone: the necklace exactly as built`);
+  }
+  assert(withForms(ch(undefined), "chandelier", undefined) !== undefined && (() => { const b = ch(undefined); return withForms(b, "chandelier", undefined) === b && withForms(b, "chandelier", {}) === b; })(), "a chandelier with a garland and no form: the SAME build object");
+  const none = ch({ arms: { preset: "c" } }, { chandelier: { crystals: "none" } });
+  assert(!none.parts.some((p) => p.tie), "no crystal: no garland, nothing tied");
+
+  // candleRing's "full" chain at 0.7 of each arm: on its arm, before and after.
+  for (const armShape of [undefined, "s"] as const) {
+    const opts = { count: 7, candles: { drops: "full", ...(armShape ? { armShape } : {}) } } as Partial<ItemContext>;
+    const plainR = ring(undefined, opts);
+    const runsR = byRun(rodRuns(plainR.parts));
+    const chains0 = plainR.parts.filter((p) => p.tie);
+    assert(chains0.length === 6 * 4 && chains0.every((p) => p.piece === "drops" && runsR.has(p.tie!.runs)), `${armShape ?? "bar"} arms: six "full" chains of four, each tied to its own arm`);
+    // As built: each chain hangs straight under the arm's point at its fraction, 0.7 of the reach out.
+    assert(chains0.every((p) => { const r = runsR.get(p.tie!.runs)!; const q = pointAlong(r.path, p.tie!.f); return Math.hypot(p.at.x - q.x, p.at.y - q.y) < 1e-6 && q.z > p.at.z && Math.abs(Math.hypot(q.x - r.a.x, q.y - r.a.y) / Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) - 0.7) < 0.02; }), "…as built, straight under its arm at 0.7 of the reach");
+    for (const [name, form] of [["C", { preset: "c" }], ["a drawn end", { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }] }]] as [string, PartForm][]) {
+      const shaped = ring({ arms: form }, opts);
+      const byArm = new Map(sweeps(shaped).map((s) => [s.run!, abs(s)]));
+      const chains = shaped.parts.filter((p) => p.tie);
+      const ok = chains.every((p, i) => {
+        const before = chains0[i];
+        const r = runsR.get(p.tie!.runs)!;
+        const was = minus(before.at, pointAlong(r.path, p.tie!.f));
+        const now = minus(p.at, pointAlong(byArm.get(p.tie!.runs)!, p.tie!.f));
+        return dist(was, now) < 1e-6 && dist(p.at, before.at) > 1;
+      });
+      assert(chains.length === chains0.length && ok, `${armShape ?? "bar"} arms, ${name}: every chain moved with its arm, hanging the same way under the same point of it`);
+    }
+  }
+}
 
 // ── sputnik, and a run standing straight up or down (review focus 1) ──────────────────────────────
 const sputnik = ch({ arms: { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }], ornament: "beads" } }, { count: 12 }, "sputnik");

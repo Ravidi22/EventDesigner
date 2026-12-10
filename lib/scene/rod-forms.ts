@@ -7,9 +7,11 @@
 // unless the form says its own. What sits on the END of a run (PartDef.rides — a cup, a candle, a guard,
 // a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the built end
 // on the plan, nearest end only, it moves by however far that end moved — so a drop chain hanging AT
-// an end goes with it, while drops between the arms, a garland, the column and a centre candle stay
-// (P7, ruling R11). A gallery pick ends at (1, 0), so its end stays exactly where
-// the recipe put it and nothing moves with it.
+// an end goes with it (ruling R11). What hangs ALONG an arm is TIED to it by the recipe (Part.tie — a
+// chandelier's garland through every tier-0 arm's dip, a candlestick's "full" chain at 0.7 of its arm)
+// and moves by how far that point of the arm moved, even when the end stays (ruling R17: what hangs on
+// an arm follows it). Drops between the arms, the column and a centre candle stay. A gallery pick ends
+// at (1, 0), so its end stays exactly where the recipe put it and nothing rides it anywhere.
 //
 // The sweep keeps the run AS BUILT (`Part.asBuilt`, about its `at` as its path is): `rodRuns` on a build
 // this pass already reshaped reports the chord the recipe built and the end where it now is, so the
@@ -104,6 +106,56 @@ function bearingOf(path: readonly Vec3[]): number {
   if (plan(a, b) >= PLANE_MM) return (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   if (path.length > 1 && plan(path[0], path[1]) > EPS) return (Math.atan2(path[1].y - a.y, path[1].x - a.x) * 180) / Math.PI;
   return 0;
+}
+
+/** The length fraction (0..1) of point `i` of a polyline — its arc length from the start over the
+ *  whole. The ONE reading of "how far along" (`pointAlong` is its inverse): a recipe tags a part hung
+ *  along an arm with it (Part.tie), the pass finds the same place on the arm as built and as swept. */
+export function fractionAt(path: readonly Vec3[], i: number): number {
+  let upTo = 0;
+  let total = 0;
+  for (let k = 1; k < path.length; k++) {
+    const d = dist(path[k - 1], path[k]);
+    total += d;
+    if (k <= i) upTo += d;
+  }
+  return total > EPS ? Math.min(1, Math.max(0, upTo / total)) : 0;
+}
+
+/** The length fraction (0..1) where a polyline first reaches `share` of its start-to-end reach on the
+ *  plan — a recipe's "0.7 of the arm" read on its real points (an S-arm's beads are not evenly along). */
+export function fractionAtReach(path: readonly Vec3[], share: number): number {
+  if (path.length < 2) return 0;
+  const want = share * plan(path[0], path[path.length - 1]);
+  let upTo = 0;
+  let total = 0;
+  let found: number | null = null;
+  for (let k = 1; k < path.length; k++) {
+    const d = dist(path[k - 1], path[k]);
+    const r0 = plan(path[0], path[k - 1]);
+    const r1 = plan(path[0], path[k]);
+    if (found === null && r1 >= want - EPS) found = upTo + (r1 - r0 > EPS ? Math.min(1, Math.max(0, (want - r0) / (r1 - r0))) : 1) * d;
+    upTo += d;
+    total += d;
+  }
+  return total > EPS ? Math.min(1, Math.max(0, (found ?? total) / total)) : 0;
+}
+
+/** The point at length fraction `f` along a polyline (arc length — `fractionAt`'s reading). */
+export function pointAlong(path: readonly Vec3[], f: number): Vec3 {
+  if (path.length < 2) return path[0] ?? vec3(0, 0, 0);
+  const lengths = [0];
+  for (let k = 1; k < path.length; k++) lengths.push(lengths[k - 1] + dist(path[k - 1], path[k]));
+  const total = lengths[lengths.length - 1];
+  if (total <= EPS) return path[0];
+  const want = Math.min(1, Math.max(0, f)) * total;
+  let i = 1;
+  while (i < path.length - 1 && lengths[i] < want) i++;
+  const span = lengths[i] - lengths[i - 1];
+  const u = span > EPS ? Math.min(1, Math.max(0, (want - lengths[i - 1]) / span)) : 1;
+  const a = path[i - 1];
+  const b = path[i];
+  return vec3(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u);
 }
 
 /**
@@ -213,11 +265,46 @@ export function riddenBy(at: Vec3, moved: readonly { key: PartKey; b: Vec3; end:
   return best;
 }
 
+/** How far each point of a set of runs moved, read round their centre — what a part TIED along them
+ *  (Part.tie) moves by. Per run: its point at the tie's fraction as built (`at`), where the sweep put
+ *  that point (the move split into out from the centre, across, and up), and its angle about the
+ *  centre; sorted by angle. */
+interface TieField {
+  cx: number;
+  cy: number;
+  arms: { th: number; rad: number; tan: number; z: number; d: Vec3 }[];
+}
+
+/** The move of a tied part standing at `at`: one run's move as it is; between several, the two whose
+ *  angles about their centre bracket the part's own, weighed by angle — out, across and up apart, then
+ *  laid along the part's own bearing — so a necklace through the same place on every arm, moved the
+ *  same on every arm, stays a circle through that place (ruling R17). */
+function tieMove(field: TieField, at: Vec3): Vec3 {
+  const arms = field.arms;
+  if (arms.length === 1) return arms[0].d;
+  const phi = Math.atan2(at.y - field.cy, at.x - field.cx);
+  let k = arms.length - 1;
+  for (let i = 0; i < arms.length; i++) if (arms[i].th <= phi + EPS) k = i;
+  const A = arms[k];
+  const B = arms[(k + 1) % arms.length];
+  let span = B.th - A.th;
+  if (span <= EPS) span += 2 * Math.PI;
+  let off = phi - A.th;
+  if (off < 0) off += 2 * Math.PI;
+  const w = Math.min(1, Math.max(0, off / span));
+  const rad = A.rad + (B.rad - A.rad) * w;
+  const tan = A.tan + (B.tan - A.tan) * w;
+  const z = A.z + (B.z - A.z) * w;
+  return vec3(rad * Math.cos(phi) - tan * Math.sin(phi), rad * Math.sin(phi) + tan * Math.cos(phi), z);
+}
+
 /**
  * One part list (loose, or one request's) with every run of a reshaped rod part swept: ONE `sweep` at
  * the run's start, in its first primitive's material, tagged with the part and the run and carrying the
- * run as built; its ornament after it; the run's other primitives gone. Then the riders — every part
- * whose PartDef.rides is a swept key, within RIDE_MM of one of its runs' built ends on the plan —
+ * run as built; its ornament after it; the run's other primitives gone. Then what hangs on the arms:
+ * a part TIED along runs (Part.tie — a garland through the arms' dips, a chain at 0.7 of an arm) moved
+ * by how far that point of its arms moved (`tieMove`, ruling R17), and by nothing else; every other
+ * part whose PartDef.rides is a swept key, within RIDE_MM of one of its runs' built ends on the plan,
  * moved by (new end − built end) of its NEAREST end; `emitters` (the loose list's) likewise, by their
  * `at`, into a new list. The same arrays when nothing changed; `used` gathers the keys swept.
  */
@@ -230,6 +317,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
   const replace = new Map<number, Part[]>();
   const drop = new Set<number>();
   const moved: { key: PartKey; b: Vec3; end: Vec3 }[] = [];
+  const lines: { run: RodRun; now: Vec3[] }[] = [];
   for (const run of runs) {
     const form = live.get(run.piece)!;
     const first = parts[run.indices[0]];
@@ -249,7 +337,33 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     for (const i of run.indices.slice(1)) drop.add(i);
     used.add(run.piece);
     moved.push({ key: run.piece, b: run.b, end: plus(run.a, path[path.length - 1]) });
+    lines.push({ run, now: path.map((q) => plus(run.a, q)) });
   }
+  const fields = new Map<string, TieField | null>();
+  const fieldOf = (t: NonNullable<Part["tie"]>): TieField | null => {
+    const id = `${t.piece}\u0000${t.runs}\u0000${t.f}`;
+    if (fields.has(id)) return fields.get(id)!;
+    const mine = lines.filter((l) => l.run.piece === t.piece && (l.run.run === t.runs || l.run.run.startsWith(`${t.runs}:`)));
+    let field: TieField | null = null;
+    if (mine.length) {
+      // The same reading on both lines: arc length along the points (pointAlong).
+      const pts = mine.map((l) => {
+        const at = pointAlong(l.run.path, t.f);
+        return { at, d: minus(pointAlong(l.now, t.f), at) };
+      });
+      const cx = pts.reduce((s, q) => s + q.at.x, 0) / pts.length;
+      const cy = pts.reduce((s, q) => s + q.at.y, 0) / pts.length;
+      const arms = pts
+        .map(({ at, d }) => {
+          const th = Math.atan2(at.y - cy, at.x - cx);
+          return { th, rad: d.x * Math.cos(th) + d.y * Math.sin(th), tan: -d.x * Math.sin(th) + d.y * Math.cos(th), z: d.z, d };
+        })
+        .sort((a, b) => a.th - b.th);
+      field = { cx, cy, arms };
+    }
+    fields.set(id, field);
+    return field;
+  };
   const shift = (at: Vec3, key?: PartKey): Vec3 | null => {
     const m = riddenBy(at, moved, key);
     if (!m || dist(m.end, m.b) <= EPS) return null;
@@ -261,6 +375,15 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     const swept = replace.get(i);
     if (swept) {
       out.push(...swept);
+      return;
+    }
+    if (p.tie) {
+      // Tied along its arms: moved by its tie only, never also as a rider of an end.
+      const from = p.tie.from ?? p.at;
+      const field = used.has(p.tie.piece) ? fieldOf(p.tie) : null;
+      const d = field ? tieMove(field, from) : vec3(0, 0, 0);
+      if (Math.hypot(d.x, d.y, d.z) <= EPS && !p.tie.from) out.push(p);
+      else out.push({ ...p, at: plus(from, d), tie: { ...p.tie, from } });
       return;
     }
     const rides = p.piece !== undefined && p.run === undefined ? ridesOf(kind, p.piece) : undefined;
