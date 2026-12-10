@@ -584,4 +584,14 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
       assert(armsOf(b).every((p) => typeof p.run === "string" && p.run.length > 0), `every primitive tagged arms has a run (${style} ${JSON.stringify(extra)})`);
     }
 }
+// A sweep hung upside down turns over its path AND the run it was built from (asBuilt, about the same
+// `at`), or the editor would read the arm upright (final review 4a).
+{
+  const path = [vec3(0, 0, 0), vec3(100, 0, -40), vec3(200, 0, 30)];
+  const swept: Part = { shape: "sweep", path, r: [5, 4], section: "round", at: vec3(10, 20, 300), asBuilt: { a: vec3(0, 0, 0), b: vec3(200, 0, 30), r: 5, section: "round", path } };
+  const down = flipPart(swept, 1000) as Extract<Part, { shape: "sweep" }> & Part;
+  assert(down.at.z === 700 && down.path.every((q, i) => q.z === -path[i].z && q.x === path[i].x), "a flipped sweep: its at at H − z, its path's heights turned over");
+  assert(!!down.asBuilt && down.asBuilt.b.z === -30 && down.asBuilt.path.every((q, i) => q.z === -path[i].z && q.x === path[i].x) && down.asBuilt.r === 5, "…and its asBuilt with it, ends and points");
+  assert(swept.asBuilt!.b.z === 30 && path[1].z === -40, "…the one it was given untouched");
+}
 console.log("scene overhead ok");
