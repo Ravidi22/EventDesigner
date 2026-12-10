@@ -55,4 +55,11 @@ assert(parentOf("chandelier", "bobeches") === "arms" && parentOf("candlestick", 
 assert(formOf("chandelier", "bobeches", "spiral") === "turned", "a chandelier's part keeps its kind whatever the style lists");
 assert(formOf("chandelier", tierKey("0")) === undefined && formOf("chandelier", "tier:0.stones") === undefined, "a tier and its stones have no kind");
 assert(formOf("candlestick", "nope") === undefined && formOf("sofa", "body") === undefined && formOf("lamp", "shade.inside") === undefined, "an unknown key, a kind not converted, a slot: no kind");
+
+// ── what rides an arm (spec DECIDE 14): the parts that sit on the END of a rod ──
+const rider = (kind: Parameters<typeof partsOf>[0], key: string) => partsOf(kind, "arms").find((p) => p.key === key)?.rides;
+for (const k of ["cup", "candles", "guards", "shades"]) assert(rider("candlestick", k) === "arms", `candlestick ${k} rides the arms`);
+for (const k of ["bobeches", "candles", "armShades", "bulb"]) assert(rider("chandelier", k) === "arms", `chandelier ${k} rides the arms`);
+for (const k of ["drops", "body", "base", "neck", "frame", "arms"]) assert(rider("candlestick", k) === undefined, `candlestick ${k} rides nothing`);
+for (const k of ["drops", "crystal", "column", "crown", "chain", "frame", "arms", "shade"]) assert(rider("chandelier", k) === undefined && rider("chandelier", k) !== "arms", `chandelier ${k} rides nothing`);
 console.log("check:part-registry ok");
