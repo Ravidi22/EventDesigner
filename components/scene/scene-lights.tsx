@@ -214,6 +214,11 @@ export interface RigFor {
    *  (a texture belongs to one GL context), and a key that changes with the mood. null = the studio
    *  box. */
   sky: { scene: Scene; key: string } | null;
+  /** The rig's lights as they stand for that camera: the one directional light (the sun, the moon or
+   *  the house light) and the unshadowed hemisphere fills. For a caller that changes them around its
+   *  OWN synchronous render and puts every field back before it returns (the export's stills,
+   *  export/renderer.ts). null = not mounted. */
+  lights: { sun: DirectionalLight; fills: HemisphereLight[] } | null;
 }
 
 /** The plan's frame in metres: its centre on the floor and its diagonal. */
@@ -295,6 +300,7 @@ export function SceneLights({
   const { cx, cz, diag } = frameOf(bounds);
   const sunRef = useRef<DirectionalLight>(null);
   const skyFillRef = useRef<HemisphereLight>(null);
+  const interiorRef = useRef<HemisphereLight>(null);
   const boundsKey = `${bounds.minX},${bounds.minY},${bounds.maxX},${bounds.maxY}`;
   const distance = diag + 10;
 
@@ -429,7 +435,9 @@ export function SceneLights({
       applyRef.current(s.t);
       if (live) invalidate();
       const indoor = s.t >= 0.5;
-      return { indoor, sky: !indoor && wantsSkyRef.current ? { scene: envScene.scene, key: mood } : null };
+      const sun = sunRef.current;
+      const fills = [skyFillRef.current, interiorRef.current].filter((f): f is HemisphereLight => f !== null);
+      return { indoor, sky: !indoor && wantsSkyRef.current ? { scene: envScene.scene, key: mood } : null, lights: sun ? { sun, fills } : null };
     };
     return () => {
       lockRef.current = null;
@@ -454,7 +462,7 @@ export function SceneLights({
   return (
     <>
       <hemisphereLight ref={skyFillRef} color={rig.sky} groundColor={rig.ground} />
-      {roofedMm !== null && <hemisphereLight color={rig.interior.colour} groundColor="#2a2018" intensity={rig.interior.intensity} />}
+      {roofedMm !== null && <hemisphereLight ref={interiorRef} color={rig.interior.colour} groundColor="#2a2018" intensity={rig.interior.intensity} />}
       {/* The sun, the moon at night, the house light under a roof: ONE light, whatever it stands for
           (the light count never changes — EmitterLights says why). Its position, colour and
           intensity are the rig's (apply). */}

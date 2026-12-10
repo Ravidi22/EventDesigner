@@ -70,6 +70,12 @@ const TABS = [
 ] as const;
 const PRESET_IDS: readonly ExportPreset[] = ["story", "square", "tall", "wide", "custom"];
 const MOOD_OPTIONS = MOODS.map((m) => [m, MOOD_LABEL[m], MOOD_ICON[m]] as const);
+/** A video's quality: "סופית" draws every frame several times (smooth edges, motion blur) and takes
+ *  that many times as long; a picture is always at photo quality (components/scene/export/samples.ts). */
+const QUALITY_OPTIONS = [
+  ["standard", "רגילה"],
+  ["final", "סופית"],
+] as const;
 
 /** The setup reaches the scene settings this long after its last change (they debounce their own save). */
 const PUSH_MS = 300;
@@ -181,7 +187,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
   // Every Latin or numeric fact is its own left-to-right isolate (`ltr`) — between "·"s in a Hebrew
   // line the bidi algorithm would otherwise join "MB · 5" into one run and shuffle the line.
   const factsLine = video
-    ? `${sizeText(size)} · ${secondsFact(durationMs)} · ${ltr(String(draft.fps))} תמונות לשנייה · כ־${mb(videoBytes)} · ${videoBytes > WHATSAPP_MAX_BYTES ? "גדול מדי לוואטסאפ" : `${ltr("MP4")} שנפתח בוואטסאפ ובאינסטגרם`}${capped ? ` · וידאו עד ${ltr(String(MAX_VIDEO_LONG_PX))} בצד הארוך` : ""}`
+    ? `${sizeText(size)} · ${secondsFact(durationMs)} · ${ltr(String(draft.fps))} תמונות לשנייה${draft.quality === "final" ? " · איכות סופית: קצוות חלקים ותנועה רכה, הייצוא איטי יותר" : ""} · כ־${mb(videoBytes)} · ${videoBytes > WHATSAPP_MAX_BYTES ? "גדול מדי לוואטסאפ" : `${ltr("MP4")} שנפתח בוואטסאפ ובאינסטגרם`}${capped ? ` · וידאו עד ${ltr(String(MAX_VIDEO_LONG_PX))} בצד הארוך` : ""}`
     : `${sizeText(size)} · ${ltr(ext)}${draft.format === "png" ? ` · כ־${mb(size.w * size.h * PNG_BYTES_PER_PX)} לתמונה` : ""}${count > 1 ? ` · ${ltr(String(count))} תמונות בקובץ ${ltr("ZIP")}` : ""}`;
 
   const header: HeaderFn = (title, headFacts, tile, tileClassName) => (
@@ -238,6 +244,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             <div {...tabPanelProps(tabsId, draft.tab)} className="flex flex-col gap-4">
               {video ? <ExportCamera setup={draft} onSetup={setDraft} ctx={ctx} current={live} /> : <PictureFields setup={draft} ctx={ctx} onPatch={patch} />}
               <SizeTiles setup={draft} onPatch={patch} />
+              {video && <Segmented label="איכות" value={draft.quality} options={QUALITY_OPTIONS} onChange={(quality) => patch({ quality })} />}
               <div className="grid grid-cols-2 items-end gap-3">
                 <Segmented label="תאורה" value={mood} options={MOOD_OPTIONS} onChange={onMood} />
                 <SwitchRow
@@ -438,7 +445,7 @@ function Running({
   header: HeaderFn;
   onCancel: () => void;
 }) {
-  const share = run.total > 0 ? run.done / run.total : 0;
+  const share = run.total > 0 ? Math.min(1, (run.done + (run.part ?? 0)) / run.total) : 0;
   // Every frame or picture is drawn: the encoder flushing and the file put together (or the ZIP made).
   const finishing = run.total > 0 && run.done >= run.total;
   const title = video ? "מייצאים וידאו" : count > 1 ? "מייצאים תמונות" : "מייצאים תמונה";

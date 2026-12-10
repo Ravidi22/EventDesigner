@@ -65,6 +65,10 @@ assert(exportFileName("picture", new Date(2026, 0, 5, 12, 0), "png", 1) === "eve
 {
   const round = cleanExportSetup(JSON.parse(JSON.stringify(DEFAULT_EXPORT)));
   assert(same(round, DEFAULT_EXPORT), "the default round-trips");
+  // A video's quality: "final" is kept, anything else — and a setup saved before the field — is "standard".
+  assert(cleanExportSetup({ ...DEFAULT_EXPORT, quality: "final" })?.quality === "final", "a final-quality video is kept");
+  for (const q of [undefined, "best", 1, null]) assert(cleanExportSetup({ ...DEFAULT_EXPORT, quality: q })?.quality === "standard", `quality ${String(q)} reads as standard`);
+  assert(DEFAULT_EXPORT.quality === "standard", "a video is standard quality by default — today's speed");
   const bad = (k: string, v: unknown) => cleanExportSetup({ ...DEFAULT_EXPORT, [k]: v });
   assert(bad("preset", "huge") === null, "an unknown preset is refused");
   assert(bad("tab", "gif") === null, "an unknown tab is refused");
