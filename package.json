@@ -272,6 +272,7 @@
     "check:scene-flower-cover": "tsx lib/scene/flower-cover.check.ts",
     "check:plants": "tsx lib/scene/plants.check.ts",
     "check:organic": "tsx lib/scene/organic.check.ts",
+    "check:sweep": "tsx lib/scene/sweep.check.ts",
     "check:structures": "tsx lib/scene/structures.check.ts",
     "check:elevation": "tsx lib/scene/elevation.check.ts",
     "check:tableware": "tsx lib/scene/tableware.check.ts",

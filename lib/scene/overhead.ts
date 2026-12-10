@@ -40,6 +40,7 @@ import type { Material } from "@/lib/catalog/material";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, vec3 } from "./types";
 import { ROOT, type PartKey, tierKey } from "@/lib/catalog/part-registry";
 import { frondSpan } from "./organic";
+import { sweepSpan } from "./sweep";
 import { cageParts, rod, wireOf } from "./cage";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
 
@@ -1062,6 +1063,8 @@ export function partSpan(p: Part): [number, number] {
     }
     case "torus":
       return [p.at.z - p.tube, p.at.z + p.tube];
+    case "sweep":
+      return sweepSpan(p);
     case "panel":
       return [p.at.z, p.at.z + p.faceHeightMm];
     case "lathe": {
@@ -1138,6 +1141,9 @@ export function flipPart(p: Part, H: number): Part {
       return { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), centre: vec3(p.centre.x, p.centre.y, -p.centre.z), cards: p.cards.map((c) => ({ ...c, z: -c.z, pitchDeg: -c.pitchDeg })) };
     case "sheet":
       return { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), rows: p.rows.map((row) => row.map((q) => vec3(q.x, q.y, -q.z))) };
+    case "sweep":
+      // Its radius runs start to end along the path, which keeps its order: only the heights turn over.
+      return { ...p, at: vec3(p.at.x, p.at.y, H - p.at.z), path: p.path.map((q) => vec3(q.x, q.y, -q.z)) };
   }
 }
 
