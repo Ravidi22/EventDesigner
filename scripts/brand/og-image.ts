@@ -3,10 +3,10 @@
 // og:image / twitter:image tags of every page, made absolute by the root layout's metadataBase.
 //
 //   npm run brand:og   — needs Chrome (CHROME=<path> if it is not where it usually is) and the
-//                        network, for the two Google fonts.
+//                        network, for the three Google fonts.
 //
-// JPEG, not PNG: the grain makes a PNG of this frame ~1.5 MB, and WhatsApp drops a preview picture
-// much over 600 KB.
+// JPEG, not PNG: WhatsApp drops a preview picture much over 600 KB, and the file names are what the
+// pages already point at (the Lit Studio frame was grained, and its PNG was ~1.5 MB).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

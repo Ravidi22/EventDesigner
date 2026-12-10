@@ -17,8 +17,8 @@ colors:
     ink-3 (muted): "#6b655b"
     ink-2 (ink-soft): "#5c564d"
     ink: "#1d1a16"
-    plum (accent): "oklch(0.45 0.11 330)"
-    plum-tint (accent-wash): "oklch(0.94 0.025 330)"
+    plum (accent): "oklch(0.5 0.16 330)"
+    plum-tint (accent-wash): "oklch(0.92 0.045 330)"
     gold: "oklch(0.78 0.11 80)"
     alert: "oklch(0.52 0.15 30)"
   dark:
@@ -55,7 +55,7 @@ design project:
 
 1. **Paper, not a screen.** Warm grounds, lines instead of boxes. A field is an underline, not a frame.
 2. **Ink for the action, plum for the moment.** The primary action is always ink. The plum marks one
-   word, a link or a dot — never a surface.
+   word, a link or a dot — never a surface, save the one plum sheet (below).
 3. **Motion tells the product.** No animation for decoration. Every movement shows a sketch becoming
    a plan, and a plan becoming an event.
 
@@ -81,8 +81,8 @@ contrast.
 | Captions, meta | `muted`, `quiet` | ink-3 `#6B655B` (5.3:1) | `#A39B8E` (7.4:1) |
 | Body text, labels | `ink-soft` | ink-2 `#5C564D` (6.6:1) | `#C9C1B4` (11:1) |
 | Headlines, the primary action | `ink` | `#1D1A16` (15:1) | `#F2EDE4` (17:1) |
-| The accent: a word, a link, a dot | `accent` | plum `oklch(.45 .11 330)` | `oklch(.74 .11 330)` |
-| A selection, a chosen chip | `accent-wash` | plum-tint `oklch(.94 .025 330)` | `oklch(.30 .05 330)` |
+| The accent: a word, a link, a dot | `accent` | plum `oklch(.50 .16 330)` | `oklch(.74 .11 330)` |
+| A selection, a chosen chip | `accent-wash` | plum-tint `oklch(.92 .045 330)` | `oklch(.30 .05 330)` |
 | Light, in illustrations only | `gold` | `oklch(.78 .11 80)` | `oklch(.86 .10 85)` |
 | Error | `alert`, `alert-ink` | `oklch(.52 .15 30)` | `oklch(.72 .14 30)` |
 
@@ -91,9 +91,15 @@ and do not turn with the theme.
 
 ### Named rules
 
-- **The plum is never a surface.** No `bg-accent` fill behind words: a filled control is ink; a chosen
-  chip, option or row is `bg-accent-wash text-accent-deep`. A dot, a 2px underline, a scan line, a
-  progress tick may be plum.
+- **The plum is a surface once a screen, and only as `plum-sheet`.** No `bg-accent` fill behind words:
+  a filled control is ink; a chosen chip, option or row is `bg-accent-wash text-accent-deep`. A dot,
+  a 2px underline, a scan line, a progress tick may be plum. The one exception is the plum SHEET
+  (`bg-plum-sheet text-on-plum`): the dashboard's today card (2026-12-10, Ravid), deeper in the dark
+  (`oklch(.37 .085 330)`) so its paper type holds in both themes. A second one on a screen is a no.
+- **The light plum is as loud as the dark one.** 2026-12-10, Ravid: the first light plum
+  (`oklch(.45 .11)`) read as a muddy near-ink and its wash vanished, so the light theme looked as if it
+  had less plum than the dark. The light accent is `.50 .16` (5.8:1 on paper) and the wash `.92 .045`
+  — change one theme's plum and look at both.
 - **One plum word per headline.** A big headline carries at most one plum word, on its own line when
   it is the sign-in's.
 - **Text always uses the inks** (`ink`, `ink-soft`, `muted`, the semantic `*-ink`), never a fill.
@@ -189,7 +195,7 @@ a page.
 **Do:** ink for the action; plum for one word, a link, a dot; underline fields; a rule where a shadow
 used to be; keep the plan and documents paper; check every new surface in both themes.
 
-**Don't:** fill anything with plum; add a shadow, gradient, glow, grain or glass (`.mesh`, `.glass`,
+**Don't:** fill anything with plum but the one plum sheet; add a shadow, gradient, glow, grain or glass (`.mesh`, `.glass`,
 `.grad-cta`, `.grain` are retired fallbacks); letter-space Hebrew; use Space Grotesk for words; put a
 pill on a card or a nav row; hard-code a hex in a className; draw something white with `bg-white` —
 use `bg-canvas` / `bg-surface` so it turns with the theme.

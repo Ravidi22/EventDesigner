@@ -28,10 +28,10 @@ import { WeekAhead } from "./week-ahead";
 // tile keeps a job on an empty day: events say what is next, meetings offer to book one, the week
 // says it is free. The dashboard (designer's and hall's) renders this component as the row's cells.
 //
-// ONE BRAND MOMENT, NOT TWO. DESIGN.md allows one saturated surface a screen, so the EVENTS tile keeps
-// the violet gradient (the day's work) and the other two are white cards — which is also where the
-// diary's kind inks (KIND_CARD_THEME) were tuned to be read: on the gradient they went muddy and the
-// rows had to give up their colour for white type.
+// ONE PLUM SHEET, NOT TWO. The EVENTS tile is the screen's one plum surface (the day's work —
+// Ravid, 2026-12-10: the ink sheet read as a hole in the page) and the other two are paper cards,
+// which is also where the diary's kind inks (KIND_CARD_THEME) were tuned to be read: on a coloured
+// sheet they go muddy and the rows would have to give up their colour for paper type.
 //
 // ⚠ THE MEETINGS LIST USED TO BE UNREACHABLE. It read `event.meetingDate`, a column no form ever
 // wrote. It reads real records (lib/appointments/) and offers the way to make one.
@@ -120,13 +120,13 @@ function TodayEvents({
     .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
 
   return (
-    // The one deep card on this page: a sheet of ink (DESIGN.md "Paper & Ink"), the paper's colour for
-    // its text — turned over in the dark, where it is the light card. No gradient and no shadow. No `h-fit`: it stretches to the grid row so it stays level
-    // with the tiles beside it.
-    <div className="flex flex-col gap-4 rounded-md bg-ink p-5">
+    // The one plum sheet on this page (`--color-plum-sheet`, deeper in the dark so the paper type holds
+    // in both themes). No gradient and no shadow. No `h-fit`: it stretches to the grid row so it stays
+    // level with the tiles beside it.
+    <div className="flex flex-col gap-4 rounded-md bg-plum-sheet p-5">
       <div>
-        <h3 className="font-display text-h2 text-canvas">אירועים היום</h3>
-        <p className="mt-0.5 text-xs text-canvas/75">{dateLine(today)}</p>
+        <h3 className="font-display text-h2 text-on-plum">אירועים היום</h3>
+        <p className="mt-0.5 text-xs text-on-plum/80">{dateLine(today)}</p>
       </div>
 
       {todayEvents.length === 0 ? (
@@ -138,7 +138,7 @@ function TodayEvents({
         />
       ) : (
         // Capped and scrolling, so a Saturday in season with six events does not push the calendar
-        // below the fold. `scroll-on-dark`: the scrollbar's ground is the violet (globals.css).
+        // below the fold.
         <div className="scroll-slim flex max-h-72 flex-col gap-3 overflow-y-auto pe-0.5">
           {todayEvents.map((e) => (
             <TodayEventCard key={e.id} event={e} look={lookOf(e)} todayIso={todayIso} onOpen={() => onOpenEvent(e)} />
@@ -147,16 +147,16 @@ function TodayEvents({
       )}
 
       {nextEvent && (
-        <div className="mt-auto flex items-center gap-2.5 border-t border-canvas/20 pt-3.5">
-          <span className="min-w-0 flex-1 truncate text-[13px] text-canvas/80">
-            הבא: <b className="font-bold text-canvas">{nextEvent.clientName}</b> · {nextLine(nextEvent.date)}
+        <div className="mt-auto flex items-center gap-2.5 border-t border-on-plum/25 pt-3.5">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-on-plum/85">
+            הבא: <b className="font-bold text-on-plum">{nextEvent.clientName}</b> · {nextLine(nextEvent.date)}
           </span>
           {/* Not the shared Button: every variant is tuned for the light plane. The card's own pill. */}
           <button
             type="button"
             onClick={() => onOpenEvent(nextEvent)}
             aria-label={`פתיחת האירוע של ${nextEvent.clientName}`}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-canvas px-3.5 py-1.5 text-[13px] font-medium text-accent-deep transition-colors hover:bg-accent-tint"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-on-plum px-3.5 py-1.5 text-[13px] font-bold text-plum-sheet transition-opacity hover:opacity-90"
           >
             פתיחה
             <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
@@ -167,7 +167,7 @@ function TodayEvents({
   );
 }
 
-const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-canvas/14 px-2 py-0.5 text-xs font-medium text-canvas";
+const CHIP = "inline-flex items-center gap-1.5 rounded-sm bg-on-plum/15 px-2 py-0.5 text-xs font-medium text-on-plum";
 
 function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSummary; look: EventLook; todayIso: string; onOpen: () => void }) {
   // On the day itself: when it starts, which zones, how many — not the stage it is parked on.
@@ -177,25 +177,25 @@ function TodayEventCard({ event: e, look, todayIso, onOpen }: { event: EventSumm
   const setupEarlier = !!e.setupDate && e.setupDate < todayIso;
   const [, sm, sd] = (e.setupDate ?? "").split("-").map(Number);
   return (
-    // ⚠ A ROW OF THE SAME INK, NOT `bg-canvas`: a paper card on the ink sheet reads as a hole punched
-    // in it. A faint wash of the paper colour and a line of it keep the row a surface in both themes
-    // (the sheet is ink on paper, paper in the dark); the hover is a lift, not a colour.
+    // ⚠ A ROW OF THE SAME PLUM, NOT `bg-canvas`: a paper card on the plum sheet reads as a hole punched
+    // in it. A faint wash of the paper colour and a line of it keep the row a surface; the hover is a
+    // lift, not a colour.
     <button
       type="button"
       onClick={onOpen}
-      className="flex shrink-0 flex-col gap-1.5 rounded-md border border-canvas/20 bg-canvas/[0.07] p-3.5 text-start transition-transform hover:-translate-y-px"
+      className="flex shrink-0 flex-col gap-1.5 rounded-md border border-on-plum/25 bg-on-plum/[0.08] p-3.5 text-start transition-transform hover:-translate-y-px"
     >
       <div className="flex items-center gap-2">
-        <span className={"min-w-0 flex-1 truncate text-base font-bold text-canvas " + (look.struck ? "line-through opacity-75" : "")}>
+        <span className={"min-w-0 flex-1 truncate text-base font-bold text-on-plum " + (look.struck ? "line-through opacity-75" : "")}>
           {e.clientName}
         </span>
         {e.time && (
-          <span className="nums shrink-0 font-mono text-xs text-canvas/85" dir="ltr">
+          <span className="nums shrink-0 font-mono text-xs text-on-plum/85" dir="ltr">
             {e.time}
           </span>
         )}
       </div>
-      <span className="truncate text-[13px] text-canvas/85">{meta}</span>
+      <span className="truncate text-[13px] text-on-plum/85">{meta}</span>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <span className={CHIP}>
           {look.tone === "success" && <BadgeCheck className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden />}

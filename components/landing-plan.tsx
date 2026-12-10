@@ -9,7 +9,7 @@ import type { Footprint } from "@/lib/studio/footprint";
 
 const INK = "#5c564d"; // = ink-soft, paper (app/globals.css)
 const PRINT_INK = "#1d1a16"; // = ink
-const ACCENT = "#713a66"; // = accent, the plum (oklch 0.45 0.11 330)
+const ACCENT = "#93398e"; // = accent, the plum (oklch 0.5 0.16 330)
 const hair = { strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
 
 const ROUND_180: Footprint = { kind: "circle", diameterMm: 1800 };
@@ -112,7 +112,7 @@ export function HallPlan({ className }: { className?: string }) {
       <path d="M 11800 16000 a 1200 1200 0 0 1 1200 -1200" fill="none" stroke="#8a8378" {...hair} />
       <path d="M 14200 16000 a 1200 1200 0 0 0 -1200 -1200" fill="none" stroke="#8a8378" {...hair} />
 
-      <rect x={8500} y={400} width={9000} height={3000} fill="#f5ecf2" stroke={ACCENT} {...hair} strokeWidth={1.5} />
+      <rect x={8500} y={400} width={9000} height={3000} fill="#f7daf3" stroke={ACCENT} {...hair} strokeWidth={1.5} />
       <g transform="translate(13000 1900)">
         <ItemSymbol kind="chuppah" footprint={{ kind: "rect", widthMm: 3000, depthMm: 2200 }} count={1} tone="#ffffff" />
       </g>

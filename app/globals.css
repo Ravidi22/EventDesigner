@@ -36,26 +36,32 @@
   --color-faint: #8a8378;
 
   /* --- Plum, the one accent: a word, a link, a dot. The scale keeps its old name. --- */
-  --color-indigo-900: oklch(0.32 0.09 330);
-  --color-indigo-700: oklch(0.45 0.11 330);
-  --color-indigo-500: oklch(0.58 0.12 330);
-  --color-indigo-300: oklch(0.78 0.07 330);
-  --color-indigo-100: oklch(0.92 0.03 330);
-  --color-indigo-50: oklch(0.96 0.015 330);
+  --color-indigo-900: oklch(0.34 0.12 330);
+  --color-indigo-700: oklch(0.5 0.16 330);
+  --color-indigo-500: oklch(0.62 0.16 330);
+  --color-indigo-300: oklch(0.8 0.09 330);
+  --color-indigo-100: oklch(0.92 0.045 330);
+  --color-indigo-50: oklch(0.955 0.025 330);
 
-  --color-accent: oklch(0.45 0.11 330); /* plum — links, the chosen tab, focus, a dot */
-  --color-accent-hover: oklch(0.38 0.11 330);
-  --color-accent-deep: oklch(0.4 0.11 330); /* plum text on a plum tint */
-  --color-accent-tint: oklch(0.96 0.015 330); /* hover wash */
-  --color-accent-wash: oklch(0.94 0.025 330); /* plum-tint: a selection, a chosen chip */
-  --color-accent-line: oklch(0.82 0.05 330);
-  --color-soft-line: oklch(0.88 0.035 330);
-  --color-badge-line: oklch(0.9 0.03 330);
+  --color-accent: oklch(0.5 0.16 330); /* plum — links, the chosen tab, focus, a dot. 5.8:1 on paper. Raised 2026-12-10 (Ravid: the light plum read weak beside the dark one) */
+  --color-accent-hover: oklch(0.44 0.16 330);
+  --color-accent-deep: oklch(0.42 0.15 330); /* plum text on a plum tint */
+  --color-accent-tint: oklch(0.955 0.025 330); /* hover wash */
+  --color-accent-wash: oklch(0.92 0.045 330); /* plum-tint: a selection, a chosen chip */
+  --color-accent-line: oklch(0.8 0.09 330);
+  --color-soft-line: oklch(0.87 0.055 330);
+  --color-badge-line: oklch(0.89 0.05 330);
 
   /* --- On the ink sheet (.mesh, a dark photo): the same in both themes — that sheet is always dark. --- */
   --color-on-ink: #f4f1eb;
   --color-on-ink-soft: #c9c1b4;
   --color-on-ink-accent: oklch(0.74 0.11 330);
+
+  /* --- The plum sheet: the ONE plum surface on a screen (the dashboard's today card, 2026-12-10,
+     Ravid). Plum is otherwise never a fill. In the dark it deepens rather than following the accent
+     to its light value, so the paper type on it holds in both themes. --- */
+  --color-plum-sheet: oklch(0.48 0.15 330);
+  --color-on-plum: #fbf9f5;
 
   /* --- Content colours (the diary's kinds, light in an illustration) — never chrome. --- */
   --color-amber: #e3b27f;
@@ -147,20 +153,21 @@
   --color-muted: #6b655b;
   --color-quiet: #6b655b;
   --color-faint: #8a8378;
-  --color-indigo-900: oklch(0.32 0.09 330);
-  --color-indigo-700: oklch(0.45 0.11 330);
-  --color-indigo-500: oklch(0.58 0.12 330);
-  --color-indigo-300: oklch(0.78 0.07 330);
-  --color-indigo-100: oklch(0.92 0.03 330);
-  --color-indigo-50: oklch(0.96 0.015 330);
-  --color-accent: oklch(0.45 0.11 330);
-  --color-accent-hover: oklch(0.38 0.11 330);
-  --color-accent-deep: oklch(0.4 0.11 330);
-  --color-accent-tint: oklch(0.96 0.015 330);
-  --color-accent-wash: oklch(0.94 0.025 330);
-  --color-accent-line: oklch(0.82 0.05 330);
-  --color-soft-line: oklch(0.88 0.035 330);
-  --color-badge-line: oklch(0.9 0.03 330);
+  --color-indigo-900: oklch(0.34 0.12 330);
+  --color-indigo-700: oklch(0.5 0.16 330);
+  --color-indigo-500: oklch(0.62 0.16 330);
+  --color-indigo-300: oklch(0.8 0.09 330);
+  --color-indigo-100: oklch(0.92 0.045 330);
+  --color-indigo-50: oklch(0.955 0.025 330);
+  --color-plum-sheet: oklch(0.48 0.15 330);
+  --color-accent: oklch(0.5 0.16 330);
+  --color-accent-hover: oklch(0.44 0.16 330);
+  --color-accent-deep: oklch(0.42 0.15 330);
+  --color-accent-tint: oklch(0.955 0.025 330);
+  --color-accent-wash: oklch(0.92 0.045 330);
+  --color-accent-line: oklch(0.8 0.09 330);
+  --color-soft-line: oklch(0.87 0.055 330);
+  --color-badge-line: oklch(0.89 0.05 330);
   --color-gold: oklch(0.78 0.11 80);
   --color-magenta-tint: #f5ebf2;
   --color-blush-tint: #f6eae9;
@@ -202,6 +209,7 @@
   --color-indigo-300: oklch(0.46 0.09 330);
   --color-indigo-100: oklch(0.3 0.05 330);
   --color-indigo-50: oklch(0.22 0.03 330);
+  --color-plum-sheet: oklch(0.37 0.085 330);
   --color-accent: oklch(0.74 0.11 330);
   --color-accent-hover: oklch(0.82 0.09 330);
   --color-accent-deep: oklch(0.86 0.07 330);

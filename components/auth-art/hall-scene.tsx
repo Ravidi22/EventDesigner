@@ -45,7 +45,7 @@ const THEMES: Record<"light" | "dark", Palette> = {
     line: "#3d3832",
     linen: "#fbf9f5",
     chair: "#3d3832",
-    plum: "oklch(0.45 0.11 330)",
+    plum: "oklch(0.5 0.16 330)",
     plum2: "oklch(0.62 0.12 330)",
     gold: "oklch(0.78 0.11 80)",
     shadow: "rgba(40,30,20,.35)",
