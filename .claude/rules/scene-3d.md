@@ -70,3 +70,9 @@ paths:
   - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
   - An upright canvas steps back instead of stretching: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightReach`/`uprightEye` move the client's curated eye and the export's — never the designer's free camera (`check:scene-viewer`).
   - `check:item-parity`'s baseline was rewritten for contacts and bevels only (proven by hashing with them stripped).
+- **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; branch feat/2026-12-10-3d-indoor-light; plan questions 3 and 4 unanswered, so 3a and 4a are DECIDEs).**
+  - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
+  - The CAMERA chooses (4a): `indoorTarget` is 1 when the eye is under a ceiling, or above every ceiling looking down onto a roofed floor; the rig fades over `INDOOR_FADE_S` 0.5 s in `useFrame`, dt clamped. An overview therefore follows what the screen's middle is on.
+  - Under a roof ceilings do not cast (`userData.roof`, set only on a ceiling built to cast); outdoors they do, as before.
+  - Outdoors the environment is the mood's own sky baked to a PMREM (`environment.ts` `bakeSky`; `skyEnvironment` per mood, none for studio); under a roof `RoomEnvironment`. Same-size PMREMs: swapping recompiles nothing. The export bakes its own (`ViewerHandle.rig`). Item rooms (`PaneViewer`) keep the studio box: `skyEnvironment={false}`.
+  - Surface detail is a material key (`surfaceDetailOf`): plain matte walls and ceilings get a plaster bump + roughness map, fabric cloths a weave bump; floors take the GPU's max anisotropy.
