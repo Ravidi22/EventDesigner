@@ -2,6 +2,7 @@
 paths:
   - "app/*/catalog/**"
   - "lib/element/**"
+  - "lib/build-sheet/**"
   - "lib/studio/footprint.ts"
   - "lib/catalog/shape-list.ts"
   - "lib/catalog/finish*"
@@ -63,3 +64,12 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Escape always `preventDefault`s and never closes the modal. Shape keys do nothing in 3D or with a field focused; Ctrl+Z/Y by the physical key (`isShortcut`).
   - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`) — the user asked. Lengths in CENTIMETRES.
   - A free drawing finished WITHOUT closing is LINES ONLY (`ShapePart.open`/`MapAppearance.open`); everything that measures reads the closed outline. Nobody sits at a line (`compositeSides` in lib/studio/seating.ts).
+
+- **The manufacturing drawing — "מפרט ייצור (PDF)" (2026-12-05, Ravid: a sheet for a נגר / רתך / מפעל with angles, sizes, material "and everything they need to create it", "like an architect will produce"; branch `feat/2026-12-05-build-sheet`).**
+  - `BuildSheetDialog` (app/(app)/catalog/build-sheet/, lazy via `next/dynamic`) builds A3 sheets in the BROWSER on the quote's PDF pipeline (`buildQuotePdf(…, { trueSize: true })`). No server work.
+  - `lib/build-sheet/` is PURE (`check:build-sheet`). The geometry is the item's 3D BUILD (`itemScene` bodies → `solids.ts` → `project.ts`), never the editor's shapes. Parts are lettered A, B, C… so a balloon is never read as a size.
+  - What the look cannot say is typed in `MapAppearance.build` (`BuildSpec`) and read ONLY through `cleanBuildSpec`; no migration.
+  - A part with nothing typed is cut from its material's default stock (`STOCK_DEFAULTS`, stock.ts) and marked "לאישור", so a workshop never mistakes a guess for an instruction.
+  - Nothing the sheet prints or the dialog says uses the long dash — Ravid; `check:build-sheet` asserts it. No price, cost or supplier on the sheet (`check:costs`).
+  - The preview scales real-mm boxes inside an explicit-size `dir="ltr"` sizer (RTL pinned a scaled page to the wrong edge). The design picture (`design-shot.tsx`) uses the 3D export's renderer and is never stored.
+  - Not built: GLB/OBJ/STL, an entry from the item editor's header, angles of a hollow band, tiers and stones.
