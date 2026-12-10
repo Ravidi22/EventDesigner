@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, turnedGallery, turnedProfileOf } from "./part-forms";
+import { PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import type { MapAppearance } from "./types";
 
@@ -144,7 +144,9 @@ assert(formWords("candlestick", "body", { preset: "baluster" }) === "בלוסט�
 assert(formWords("candlestick", "body", { profile: drawn }) === "משלכם · 3 נקודות" && formWords("candlestick", "body", { preset: "pear", profile: drawn }) === "משלכם · 3 נקודות", "a drawn outline by its point count");
 assert(formWords("chandelier", "arms", { preset: "s" }) === "S" && formWords("candlestick", "arms", { preset: "swan" }) === "ברבור", "a rod's preset by its label");
 assert(formWords("chandelier", "arms", { path: line4 }) === "משלכם · 4 נקודות", "a drawn line by its point count");
-assert(formWords("chandelier", "arms", { section: "rope", thickMm: [14, 8] }) === "לפי הציור · חבל · 14←8 מ״מ", "no line: \"as drawn\", then the section and the thickness — start ← end, read right to left");
+assert(formWords("chandelier", "arms", { section: "rope", thickMm: [14, 8] }) === "לפי הציור · חבל · \u206714 ← 8 מ״מ\u2069", "no line: \"as drawn\", then the section and the thickness — start ← end, read right to left");
+assert(formWords("chandelier", "arms", { preset: "c", thickMm: [14, 8] }) === "C · \u206714 ← 8 מ״מ\u2069" && formWords("chandelier", "arms", { thickMm: [9, 9] }) === "לפי הציור · 9 מ״מ", "a pair is held in a right-to-left isolate (after a Latin \"C\" too); one thickness is one number");
+assert(thickWords([14, 8]).startsWith("\u2067") && thickWords([14, 8]).endsWith("\u2069") && thickWords([14, 8]).indexOf("14") < thickWords([14, 8]).indexOf("←") && thickWords([14, 8]).indexOf("←") < thickWords([14, 8]).indexOf("8"), "…start, then ←, then end, in reading order");
 assert(formWords("chandelier", "arms", { preset: "c", ornament: "beads" }) === "C · חרוזים" && formWords("chandelier", "arms", { section: "ornate", ornament: "leaves" }) === "לפי הציור · מעוטר · עלים", "the ornament last");
 assert(formWords("chandelier", "arms", undefined) === null && formWords("chandelier", "arms", {}) === null, "a rod with nothing stated: no words");
 assert(formWords("candlestick", "body", undefined) === null && formWords("candlestick", "body", { preset: "nope" }) === null, "nothing, or a preset it does not know: no words");

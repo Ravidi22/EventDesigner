@@ -10,7 +10,7 @@ import { useState } from "react";
 import { CircleDot, Link2, Ruler, Shapes } from "lucide-react";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
-import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, rodGallery, SECTION_LABEL, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, rodGallery, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
 import { sampledPath } from "@/lib/catalog/rod-path";
 import type { RodView } from "@/lib/scene/pieces";
 import { FoldRow } from "@/components/fold-row";
@@ -142,9 +142,7 @@ export function RodFormCard({
     else next.thickMm = pair;
     pick(next);
   };
-  // START ← END (lib/catalog/part-forms.ts formWords): in a right-to-left line "←" points from the start to the end.
-  const thickWords = thick[0] === thick[1] ? `${thick[0]} מ״מ` : `${thick[0]} ← ${thick[1]} מ״מ`;
-  const sectionWords = [!form?.section && !stated ? "כמו בציור" : null, SECTION_LABEL[section], thickWords, form?.ornament ? ORNAMENT_LABEL[form.ornament] : null]
+  const sectionWords = [!form?.section && !stated ? "כמו בציור" : null, SECTION_LABEL[section], thickWords(thick), form?.ornament ? ORNAMENT_LABEL[form.ornament] : null]
     .filter(Boolean)
     .join(" · ");
   const setOrnament = (o: "none" | RodOrnament) => {
