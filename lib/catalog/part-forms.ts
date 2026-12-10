@@ -346,16 +346,18 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown): Record
   return Object.keys(out).length ? out : undefined;
 }
 
-/** "בלוסטר", "משלכם · 11 נקודות", "S · חבל · 14→8 מ״מ" — a part's form in words, for the tree and its
+/** "בלוסטר", "משלכם · 11 נקודות", "S · חבל · 14←8 מ״מ" — a part's form in words, for the tree and its
  *  צורה group; null when it has none (or a preset nobody knows). A rod reads shape · section · thickness ·
- *  ornament, each after the shape only when stated. */
+ *  ornament, each after the shape only when stated. A pair reads START ← END: in a right-to-left line the
+ *  numbers fall right to left and an arrow is never mirrored, so "←" points from the start to the end
+ *  where "→" pointed back at the start (a taper read as thickening). The card says it the same way. */
 export function formWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): string | null {
   if (formOf(kind, key) === "rod") {
     if (!form) return null;
     const shape = form.path?.length ? `משלכם · ${form.path.length} נקודות` : form.preset ? (rodGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null) : null;
     const rest = [
       form.section ? SECTION_LABEL[form.section] : null,
-      form.thickMm ? `${form.thickMm[0]}→${form.thickMm[1]} מ״מ` : null,
+      form.thickMm ? `${form.thickMm[0]}←${form.thickMm[1]} מ״מ` : null,
       form.ornament ? ORNAMENT_LABEL[form.ornament] : null,
     ].filter((w): w is string => !!w);
     if (!shape && !rest.length) return null;

@@ -142,7 +142,8 @@ export function RodFormCard({
     else next.thickMm = pair;
     pick(next);
   };
-  const thickWords = thick[0] === thick[1] ? `${thick[0]} מ״מ` : `${thick[0]} → ${thick[1]} מ״מ`;
+  // START ← END (lib/catalog/part-forms.ts formWords): in a right-to-left line "←" points from the start to the end.
+  const thickWords = thick[0] === thick[1] ? `${thick[0]} מ״מ` : `${thick[0]} ← ${thick[1]} מ״מ`;
   const sectionWords = [!form?.section && !stated ? "כמו בציור" : null, SECTION_LABEL[section], thickWords, form?.ornament ? ORNAMENT_LABEL[form.ornament] : null]
     .filter(Boolean)
     .join(" · ");
@@ -252,7 +253,7 @@ export function RodFormCard({
           <Segmented label="קישוט לאורך" value={form?.ornament ?? "none"} options={ORNAMENTS} onChange={setOrnament} />
         </div>
       </FoldRow>
-      <FoldRow variant="panel" icon={Link2} title="חיבורים" summary={riders.length ? `${from} → ${riders[0]}` : from} open={open.joins} onToggle={toggle("joins")}>
+      <FoldRow variant="panel" icon={Link2} title="חיבורים" summary={riders.length ? `${from} ← ${riders[0]}` : from} open={open.joins} onToggle={toggle("joins")}>
         <div className="space-y-2 text-[13px] text-ink-soft">
           <p className="flex items-center justify-between gap-2">
             <span>מתחילה ב</span>
