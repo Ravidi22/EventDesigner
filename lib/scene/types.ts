@@ -63,7 +63,9 @@ export interface LatheRelief {
   rimDepthMm?: number;
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal" | "contact";
+// `contact` is a contact shadow (./contact.ts): black, unlit, its alpha falling off from its middle,
+// its strength the mood's (components/scene/scene-rules.ts CONTACT_BY_MOOD) — never a thing's surface.
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere
 // is an octagon bead), mirror-bright and clearer-than-clear but never invisible. Plain `glass` at a
 // fifth opacity is a window pane's; on a bead 2 cm across it was a ghost (2026-11-08, the photographs).
@@ -227,7 +229,9 @@ export interface LeafCard {
 export type NodeType =
   | "ground" | "floor" | "wall" | "door" | "window" | "ceiling" | "feature"
   | "table" | "cloth" | "chair" | "item" | "flowers" | "tableware"
-  | "stage" | "deck" | "edge" | "skirt" | "corner" | "railing";
+  | "stage" | "deck" | "edge" | "skirt" | "corner" | "railing"
+  /** A contact shadow under a standing thing (./contact.ts) — never picked, never a shadow's target. */
+  | "contact";
 
 /** What a body is, for the author's hover name and for the self-check's counts. `id` is the
  *  document/venue id of the thing it belongs to, when it has one. */

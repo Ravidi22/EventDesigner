@@ -32,6 +32,7 @@ import { isRailed, isRodRow, offsetPath, railLines, railOf, rodPostMm, rodThickM
 import type { Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
 import { SceneCollector } from "./collect";
+import { casts } from "./contact";
 import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venues/led";
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
@@ -154,7 +155,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     // ONE chair — its look resolved and its parts built once for the whole block; only where each
     // stands differs. Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
     const chair = chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id });
-    for (const c of layout.chairs) out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
+    for (const c of layout.chairs) {
+      out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
+      out.contact(block.chair.widthMm, block.chair.depthMm, at, { x: c.x, y: c.y });
+    }
     return;
   }
   // AN AISLE (lib/catalog/aisle.ts) is its runner and the piece that lines it at every spot — each one
@@ -185,6 +189,8 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     return;
   }
   const z = floorOf(footprint);
+  // Its contact shadow on what it stands on (./contact.ts) — once, under the vessel when it has one.
+  if (casts(kind)) out.contactUnder(footprint, roomTransform(p, z));
   // A chuppah hung with no posts rides on cables to the ceiling over it (lib/venues/roofs.ts).
   if (kind === "chuppah" && roofedMm && roofedMm > z + ctx.heightMm) ctx.chainMm = roofedMm - z - ctx.heightMm;
   // An arrangement standing on the floor IN A VESSEL (lib/catalog/vessel.ts) — an urn, or a PLINTH it
@@ -208,8 +214,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
 function perched(input: SceneInput, out: SceneCollector, p: Placement, elevation: Elevation): void {
   const perch = elevation.perchOf(p);
   if (!perch) return; // its banquette is gone: the plan draws nothing either
-  const { product, kind, ctx } = contextOf(input, p);
-  out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), transform(vec3(perch.at.x, perch.at.y, perch.zMm), p.rotation ?? 0, p.mirrored, p.scale));
+  const { product, kind, ctx, footprint } = contextOf(input, p);
+  const at = transform(vec3(perch.at.x, perch.at.y, perch.zMm), p.rotation ?? 0, p.mirrored, p.scale);
+  if (casts(kind)) out.contactUnder(footprint, at);
+  out.item(p.id, tagOf(kind, p, product?.name), itemBody(kind, ctx), at);
 }
 
 function ceilingPlacement(input: SceneInput, out: SceneCollector, p: Placement, roofedMm: number | null): void {

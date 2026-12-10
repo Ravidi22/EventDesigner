@@ -865,7 +865,10 @@ function seatingBodies(f: StructureFeature, out: SceneCollector, floorOf: FloorO
   const h = f.heightMm > 0 ? f.heightMm : 900;
   const frame = { ...featureFrame(f), at: vec3(f.x, f.y, floorOfFeature(f, floorOf)) };
   const tag = { type: "chair" as const, id: f.id };
-  for (const c of layout.chairs) out.instance(chairRequest(style, chair.widthMm, chair.depthMm, h, tone, transform(vec3(c.x, c.y, 0), 0), tag), frame);
+  for (const c of layout.chairs) {
+    out.instance(chairRequest(style, chair.widthMm, chair.depthMm, h, tone, transform(vec3(c.x, c.y, 0), 0), tag), frame);
+    out.contact(chair.widthMm, chair.depthMm, frame, { x: c.x, y: c.y });
+  }
 }
 
 /** The venue's own fixed things, as this event has them (moved and removed applied upstream). */

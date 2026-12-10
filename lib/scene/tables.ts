@@ -40,6 +40,7 @@ import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } fro
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
 import { SceneCollector } from "./collect";
+import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import { finishesFor } from "@/lib/catalog/finish";
@@ -359,7 +360,10 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
   }
   // The parts are built once; every instance is the same request at its own transform.
   const base = chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag);
-  for (const t of at) out.instance({ ...base, at: t });
+  for (const t of at) {
+    out.instance({ ...base, at: t });
+    out.contact(spec.widthMm, spec.depthMm, t);
+  }
 }
 
 /** The ring round one table that is in no block: `seatsAround` its footprint, through the table's
@@ -559,6 +563,15 @@ export function dressingOf(
     const ctx = itemContextOf(p, product, resolved, footprint, author);
     const standAt = (z: number) => transform(vec3(spot.at.x, spot.at.y, z), spot.rotation, !!p.mirrored, p.scale || 1);
     let z = topZ;
+    // Its contact on the top (./contact.ts), once — under the vase when it stands in one — the size
+    // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
+    // cover, not a mass.
+    if (!spot.runner && casts(kind)) {
+      const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
+      const w = kind === "candlestick" ? Math.min(box.w, 2 * CANDLE_FOOT_MM) : box.w;
+      const d = kind === "candlestick" ? Math.min(box.d, 2 * CANDLE_FOOT_MM) : box.d;
+      out.contact(w, d, standAt(topZ), box.centre);
+    }
     const vaseId = vesselOf(p, (id) => resolve(id)?.product);
     const vase = vaseId ? resolve(vaseId) : undefined;
     if (vase) {
@@ -640,6 +653,8 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     const top = own && !own.whole ? own.rest : footprint;
     const topParts = tableTop(top, heightMm, !!cover).map((q, i) => (own?.materials[i] && q.shape === "extrude" ? { ...q, material: own.materials[i] } : q));
     out.body(`table:${t.id}`, { type: "table", id: t.id, label: product?.name }, material, [...topParts, ...(own?.parts ?? [])], [frame]);
+    // Its contact shadow on the floor it stands on (./contact.ts) — under the cloth's fall too.
+    out.contactUnder(footprint, frame);
     if (cover) {
       const c = resolve(cover.variantId);
       const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;

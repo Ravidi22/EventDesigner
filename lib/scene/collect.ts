@@ -11,6 +11,8 @@
 // to, the item's `at` in the room (or a table's frame, composed by the caller) — the SVG nesting,
 // in data.
 import { applyTransform, compose } from "./frame";
+import { contactRequest, footprintBox } from "./contact";
+import type { Footprint } from "@/lib/studio/footprint";
 import { type BodyNode, type EmitterNode, type LabelNode, type MaterialRef, type NodeTag, type Part, type SceneNode, type Transform, type Vec3 } from "./types";
 
 /** "Draw this geometry here, and share it with everything else that asks with the same key." */
@@ -73,6 +75,20 @@ export class SceneCollector {
     if (req.lod) node.lod = req.lod;
     if (req.castShadow !== undefined) node.castShadow = req.castShadow;
     this.shared.set(req.key, node);
+  }
+
+  /** A contact shadow (./contact.ts) under a footprint `widthMm` × `depthMm` centred on `at`'s
+   *  origin, on the floor `at` stands on — merged with every contact of its size in the room. */
+  contact(widthMm: number, depthMm: number, at: Transform, centre?: { x: number; y: number }): void {
+    const req = contactRequest(widthMm, depthMm, centre && (centre.x || centre.y) ? { at: { x: centre.x, y: centre.y, z: 0 }, rotationDeg: 0 } : undefined);
+    if (req) this.instance(req, at);
+  }
+
+  /** A contact under a footprint, at the thing's own transform `at` (`share` of its box — ./contact.ts
+   *  footprintBox). */
+  contactUnder(footprint: Footprint, at: Transform, share = 1): void {
+    const box = footprintBox(footprint, share);
+    this.contact(box.w, box.d, at, box.centre);
   }
 
   emit(e: EmitterRequest, outer?: Transform): void {

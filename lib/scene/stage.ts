@@ -31,7 +31,7 @@ import { featurePlacement, type StructureFeature, type VenueStructure } from "@/
 import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { BenchBlock } from "@/lib/design-document/bench";
 import { SceneCollector } from "./collect";
-import { headingDeg, roomTransform, turn } from "./frame";
+import { compose, headingDeg, roomTransform, turn } from "./frame";
 import { ENVELOPE, hexOf, metalMaterial, surfaceMaterial, swatchMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
 import { chairRequest, type ChairLook } from "./items";
@@ -200,6 +200,8 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
         out.body(bid, tag, benchMaterial, b.parts, [at]);
         for (const c of b.chairs) {
           out.instance(chairRequest(opts.chair.style, opts.chair.widthMm, opts.chair.depthMm, opts.chair.heightMm, opts.chair.look ?? opts.chair.tone, c, { type: "chair", id }), at);
+          // Its contact on the deck it stands on (./contact.ts), in the chair's own frame.
+          out.contact(opts.chair.widthMm, opts.chair.depthMm, compose(at, c));
         }
         break;
       }

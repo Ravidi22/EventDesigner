@@ -987,7 +987,8 @@ export function bodyGeometry(body: BodyNode): Built[] {
     if (material.kind === "foliage" || material.kind === "petal") for (const p of pieces) withColour(p);
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
-    if (isStretched(material)) normaliseUv(geometry);
+    // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
+    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }

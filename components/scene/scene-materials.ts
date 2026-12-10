@@ -14,6 +14,7 @@ import {
   Color,
   DataTexture,
   DoubleSide,
+  MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -27,7 +28,10 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { polygonOffsetOf, SHINE_ROUGHNESS, shineApplies } from "./scene-rules";
+import { MAX_SURFACE_RANK, polygonOffsetOf, SHINE_ROUGHNESS, shineApplies } from "./scene-rules";
+
+/** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
+const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
@@ -495,6 +499,45 @@ function haloTexture(): CanvasTexture | null {
   return t;
 }
 
+/** A contact shadow's falloff (lib/scene/contact.ts), stretched once over its plane (the plane's UVs
+ *  are its own 0–1 — scene-geometry.ts bodyGeometry): black, its ALPHA full in the middle and falling
+ *  to nothing at the edge along a superellipse (p = CONTACT_SHAPE_P), round enough under a round
+ *  table, square enough to reach a long table's corners. */
+export const CONTACT_SHAPE_P = 2.6;
+const CONTACT_CORE = 0.3;
+const CONTACT_TEX = 128;
+
+/** The falloff at a point `u, v` ∈ −1…1 of the plane: 1 in the core, 0 at and past the edge. */
+export function contactAlpha(u: number, v: number): number {
+  const r = Math.pow(Math.pow(Math.abs(u), CONTACT_SHAPE_P) + Math.pow(Math.abs(v), CONTACT_SHAPE_P), 1 / CONTACT_SHAPE_P);
+  if (r >= 1) return 0;
+  const t = Math.max(0, (r - CONTACT_CORE) / (1 - CONTACT_CORE));
+  const s = t * t * (3 - 2 * t);
+  return Math.pow(1 - s, 1.6);
+}
+
+function contactTexture(): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = CONTACT_TEX;
+  canvas.height = CONTACT_TEX;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(CONTACT_TEX, CONTACT_TEX);
+  for (let y = 0; y < CONTACT_TEX; y++) {
+    for (let x = 0; x < CONTACT_TEX; x++) {
+      const a = contactAlpha(((x + 0.5) / CONTACT_TEX) * 2 - 1, ((y + 0.5) / CONTACT_TEX) * 2 - 1);
+      img.data[(y * CONTACT_TEX + x) * 4 + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = ClampToEdgeWrapping;
+  t.wrapT = ClampToEdgeWrapping;
+  return t;
+}
+
 // --- the materials --------------------------------------------------------------------------------
 
 /** How rough each floor and furniture material is: the plan's materials, given a finish. A hall's
@@ -793,6 +836,11 @@ export class MaterialCache {
    *  not a ranked floor) gives a coplanar floor its polygon offset — the ground pushed back, a
    *  surface laid on the floor pulled in — and is part of the key, because the same paving in the
    *  same tint may be the ground under one venue and a zone's floor in the next. */
+  /** What a body's mesh wears: `get`'s material, or for a contact shadow the one unlit contact sheet. */
+  forBody(ref: MaterialRef, mirrored: boolean, floorRank = 0): MeshStandardMaterial | MeshBasicMaterial {
+    return ref.kind === "contact" ? this.contactMaterial() : this.get(ref, mirrored, floorRank);
+  }
+
   get(ref: MaterialRef, mirrored: boolean, floorRank = 0): MeshStandardMaterial {
     const key = JSON.stringify(ref) + (mirrored ? "|m" : "") + (floorRank ? `|f${floorRank}` : "");
     const hit = this.materials.get(key);
@@ -839,6 +887,40 @@ export class MaterialCache {
     return this.glows.size > 0;
   }
 
+  /** Every contact shadow in the room is ONE material (lib/scene/contact.ts): unlit — a black sheet
+   *  needs no light, and a basic program compiles in a fraction of a standard one's time — its falloff
+   *  in the map's alpha, how dark it is the mood's (`setContact`, a uniform). Pulled toward the camera
+   *  past every ranked floor (scene-rules.ts MAX_SURFACE_RANK) so it lies over a rug or a lawn it
+   *  is a hair above; it writes no depth and casts nothing. */
+  private contact: MeshBasicMaterial | null = null;
+  private contactLevel = 0.6;
+
+  private contactMaterial(): MeshBasicMaterial {
+    if (this.contact) return this.contact;
+    const map = this.textures.get("contact") ?? contactTexture();
+    if (map) this.textures.set("contact", map);
+    const mat = new MeshBasicMaterial({ color: "#000000", transparent: true, depthWrite: false, opacity: this.contactLevel });
+    // In Node (the smoke check) there is no canvas: an empty sheet rather than a black square.
+    if (map) mat.map = map;
+    else mat.opacity = 0;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = CONTACT_OFFSET;
+    mat.polygonOffsetUnits = CONTACT_OFFSET;
+    // A shadow is never a thing: picking (scene-camera.tsx, drawn-bodies.ts) looks through it.
+    mat.userData.noPick = true;
+    this.contact = mat;
+    return mat;
+  }
+
+  /** How dark every contact shadow is (scene-rules.ts CONTACT_BY_MOOD) — written in place, no
+   *  recompile. True when it changed and there is a contact to show it. */
+  setContact(level: number): boolean {
+    if (level === this.contactLevel) return false;
+    this.contactLevel = level;
+    if (this.contact && this.contact.map) this.contact.opacity = level;
+    return this.contact !== null;
+  }
+
   /** The emitters' halo, drawn once. */
   haloMap(): CanvasTexture | null {
     if (this.halo === undefined) this.halo = haloTexture();
@@ -848,6 +930,8 @@ export class MaterialCache {
   dispose(): void {
     for (const m of this.materials.values()) m.dispose();
     this.materials.clear();
+    this.contact?.dispose();
+    this.contact = null;
     // A picture still on its way dresses nothing after this.
     for (const p of this.pictures.values()) p.waiting.clear();
     this.pictures.clear();
