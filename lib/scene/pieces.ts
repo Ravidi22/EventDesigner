@@ -1,13 +1,20 @@
 // THE PARTS A ROOM BUILT — what the item editor's tree lists (every part a recipe named and the
 // one-item scene drew) and the look each was drawn in (its row's swatch), and who a click in the
 // viewer names: the part (`Part.piece`, lib/catalog/part-registry.ts) and the body it belongs to.
-// The picking itself is the viewer's (components/scene/drawn-bodies.ts pieceOfHit).
+// The picking itself is the viewer's (components/scene/drawn-bodies.ts pieceOfHit). And which parts
+// can take a shape: a turned part's stacks (`turnableParts`), an arm's runs (`rodParts`).
 //
 // Pure. Run: npm run check:scene-pieces
-import type { PartKey } from "@/lib/catalog/part-registry";
+import { ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import { cleanRodPath, ROD_MAX_POINTS, type RodPath } from "@/lib/catalog/part-forms";
+import { chordFrame } from "@/lib/catalog/rod-path";
+import { SYMBOL_BY_CATEGORY } from "@/lib/catalog/symbols";
+import type { Point } from "@/lib/design-document/types";
 import { stackOutline, turnedStacks } from "./part-forms";
+import { applyTransform } from "./frame";
+import { riddenBy, rodRuns, type RodRun } from "./rod-forms";
 import type { RevolvePoint } from "@/lib/catalog/types";
-import type { BodyNode, MaterialRef, Scene } from "./types";
+import { vec3, type BodyNode, type MaterialRef, type Part, type Scene, type Vec3 } from "./types";
 
 /** What a click in the viewer landed on: a part, and the body that owns it (`ownerOf`) — a composite's
  *  arrangement has a seat on every chair. */
@@ -71,4 +78,153 @@ export function turnableParts(scene: Scene): { turnable: Set<PartKey>; envelopes
       if (!envelopes.has(s.piece)) envelopes.set(s.piece, { r: s.r, h: s.z1 - s.z0, z0: s.z0, unitR: s.unitR, x: s.x, y: s.y, outline: stackOutline(b.parts, s) });
     }
   return { turnable, envelopes };
+}
+
+/** An arm as the editor reads it (plan 2026-12-10-part-shapes-2-rods Task 5): the rod card's
+ *  placeholders and מידות, and what rod part mode draws. Every length is in the build's mm, in the
+ *  ARM frame of the part's first run — x out along its bearing from its start, z up. */
+export type RodView = {
+  /** The FIRST run's chord as built, in its arm frame (mm): reach along its bearing and rise. */
+  len: number;
+  rise: number;
+  /** Its line as built, in chord fractions — what "משלכם" starts from with no preset. */
+  builtPath: RodPath;
+  /** Built diameter (mm) and section — the thickness fields' placeholders. */
+  thickMm: number;
+  section: "round" | "square";
+  /** The current end in the arm frame (mm) — the מידות; it differs from (len, rise) once drawn. */
+  end: { x: number; z: number };
+  /** The part it starts from (the turned stack nearest its start on the plan whose span holds it), and what rides its end. */
+  from?: PartKey;
+  ends: PartKey[];
+  /** Every copy from above, for the ×N inset. */
+  copies: { bearingDeg: number; reach: number }[];
+};
+
+/** Within this of each other (mm), two heights or two plan distances are one. */
+const HOLD_MM = 0.5;
+/** A built line is read back without the points that lie within this of it (chord lengths). */
+const SIMPLE = 0.01;
+const RAD = Math.PI / 180;
+const STRAIGHT: RodPath = { points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], curves: [null] };
+
+/** Every picture a catalog row is drawn as. */
+const KINDS = [...new Set(Object.values(SYMBOL_BY_CATEGORY))];
+const riding = new Map<PartKey, PartKey | undefined>();
+/** The part whose ends `piece` sits on (PartDef.rides). A scene does not say what it is a picture of,
+ *  and a part key means one thing in every picture that names it — a candle rides the arms of a
+ *  candlestick and of a chandelier alike — so every picture is asked, once per key. */
+function ridesAny(piece: PartKey): PartKey | undefined {
+  if (!riding.has(piece)) riding.set(piece, KINDS.map((k) => ridesOf(k, piece)).find((r) => r !== undefined));
+  return riding.get(piece);
+}
+
+/** A point of a run in its arm frame (mm): out along its bearing from its start, and up. */
+function armOf(run: RodRun, q: Vec3): { x: number; z: number } {
+  return { x: (q.x - run.a.x) * Math.cos(run.bearingDeg * RAD) + (q.y - run.a.y) * Math.sin(run.bearingDeg * RAD), z: q.z - run.a.z };
+}
+
+/** How far `q` is from the segment a–b. */
+function offSegment(q: Point, a: Point, b: Point): number {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const l2 = vx * vx + vy * vy;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, ((q.x - a.x) * vx + (q.y - a.y) * vy) / l2)) : 0;
+  return Math.hypot(q.x - (a.x + vx * t), q.y - (a.y + vy * t));
+}
+
+/** A polyline with the points that lie within SIMPLE of it dropped (Douglas–Peucker) — a string of
+ *  beads reads back as the few points of its bend — and, if still too many to store, ROD_MAX_POINTS of
+ *  them evenly spaced, its first and last kept. */
+function simplified(points: readonly Point[]): Point[] {
+  const last = points.length - 1;
+  if (last < 2) return [...points];
+  const keep = points.map((_, i) => i === 0 || i === last);
+  const spans: [number, number][] = [[0, last]];
+  while (spans.length) {
+    const [i, j] = spans.pop()!;
+    let far = -1;
+    let worst = SIMPLE;
+    for (let k = i + 1; k < j; k++) {
+      const d = offSegment(points[k], points[i], points[j]);
+      if (d > worst) {
+        worst = d;
+        far = k;
+      }
+    }
+    if (far < 0) continue;
+    keep[far] = true;
+    spans.push([i, far], [far, j]);
+  }
+  const kept = points.filter((_, i) => keep[i]);
+  if (kept.length <= ROD_MAX_POINTS) return kept;
+  return Array.from({ length: ROD_MAX_POINTS }, (_, k) => kept[Math.round((k * (kept.length - 1)) / (ROD_MAX_POINTS - 1))]);
+}
+
+/** A run's line as built, in its chord frame (straight edges) — clean, so a store keeps it as it is. */
+function builtPathOf(run: RodRun, len: number, rise: number): RodPath {
+  const frame = chordFrame(len, rise);
+  // The run's points are the primitives' own `at` objects: read here, never written.
+  const points = simplified(run.path.map((q) => frame.toChord(armOf(run, q))));
+  return cleanRodPath(points, points.slice(1).map(() => null)) ?? STRAIGHT;
+}
+
+/** The part a run starts from (ruling R3): of the turned stacks of its own body — not its own part's,
+ *  nor a part that rides it — those whose height holds its start, the nearest on the plan; a tie (a
+ *  ring's neck inside its stem) to the one whose middle is nearest the start's height. */
+function fromOf(parts: readonly Part[], run: RodRun): PartKey | undefined {
+  let best: { piece: PartKey; d: number; mid: number } | undefined;
+  for (const s of turnedStacks(parts)) {
+    if (s.piece === run.piece || ridesAny(s.piece) === run.piece) continue;
+    if (run.a.z < s.z0 - HOLD_MM || run.a.z > s.z1 + HOLD_MM) continue;
+    const d = Math.hypot(s.x - run.a.x, s.y - run.a.y);
+    const mid = Math.abs((s.z0 + s.z1) / 2 - run.a.z);
+    if (!best || d < best.d - HOLD_MM || (Math.abs(d - best.d) <= HOLD_MM && mid < best.mid)) best = { piece: s.piece, d, mid };
+  }
+  return best?.piece;
+}
+
+/**
+ * Which built parts are arms the editor can reshape (spec 2026-12-08 §3, Plan 2): those with a named
+ * run of some length (`Part.run`, ./rod-forms.ts rodRuns) in a drawn body — and each one's view: its
+ * FIRST run's chord, line, thickness and section AS BUILT (on a build the rod pass already reshaped,
+ * from `asBuilt` — never the moved end, review focus 4) and its end as it stands now; the part it
+ * starts from; what rides its ends (PartDef.rides, matched as the pass matches them — ./rod-forms.ts
+ * riddenBy, at the ends as they stand now, where the pass moved its riders); and every run of it in
+ * every placement of its body, from above.
+ */
+export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey, RodView> } {
+  const rods = new Set<PartKey>();
+  const runs = new Map<PartKey, RodView>();
+  const ends = new Map<PartKey, Set<PartKey>>();
+  for (const b of drawn(scene)) {
+    const own = rodRuns(b.parts).filter((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y, r.b.z - r.a.z) > 1e-6);
+    if (!own.length) continue;
+    for (const run of own) {
+      let view = runs.get(run.piece);
+      if (!view) {
+        const { x: len, z: rise } = armOf(run, run.b);
+        const from = fromOf(b.parts, run);
+        view = { len, rise, builtPath: builtPathOf(run, len, rise), thickMm: Math.round(run.r * 2), section: run.section, end: armOf(run, run.end), ...(from === undefined ? {} : { from }), ends: [], copies: [] };
+        rods.add(run.piece);
+        runs.set(run.piece, view);
+        ends.set(run.piece, new Set());
+      }
+      const dir = vec3(Math.cos(run.bearingDeg * RAD), Math.sin(run.bearingDeg * RAD), 0);
+      const reach = armOf(run, run.end).x;
+      for (const t of b.instances) {
+        const o = applyTransform(t, run.a);
+        const d = applyTransform(t, vec3(run.a.x + dir.x, run.a.y + dir.y, run.a.z));
+        view.copies.push({ bearingDeg: Math.atan2(d.y - o.y, d.x - o.x) / RAD, reach: reach * (t.scale ?? 1) });
+      }
+    }
+    const now = own.map((r) => ({ key: r.piece, b: r.end, end: r.end }));
+    for (const p of b.parts) {
+      if (p.piece === undefined || p.run !== undefined) continue;
+      const key = ridesAny(p.piece);
+      if (key !== undefined && riddenBy(p.at, now, key)) ends.get(key)?.add(p.piece);
+    }
+  }
+  for (const [key, view] of runs) view.ends = [...(ends.get(key) ?? [])];
+  return { rods, runs };
 }

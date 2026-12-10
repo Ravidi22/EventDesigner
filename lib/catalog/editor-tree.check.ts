@@ -92,6 +92,13 @@ assert(!!arms, "a candlestick lists its arms");
   });
   const words = (k: string) => shaped.find((r) => r.key === k)?.formWords;
   assert(words("body") === "בלוסטר" && words("cup") === "משלכם · 3 נקודות" && words("neck") === undefined, `a stored form is worded on its row — a preset by its name, a drawn one by its points (${words("body")}, ${words("cup")})`);
+  // The arms (a rod) likewise: nothing until a form is stored, then the line it was given.
+  const armsRow = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "arms")!;
+  assert(armsRow().form === "rod" && armsRow().formWords === undefined, "the arms row is a rod and reads nothing until a form is set");
+  assert(armsRow({ arms: { preset: "s" } }).formWords === "S", `…then "S" (${armsRow({ arms: { preset: "s" } }).formWords})`);
+  const drawnArms = armsRow({ arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 1, y: 0 }], section: "rope", thickMm: [14, 8] } }).formWords;
+  assert(drawnArms === "משלכם · 3 נקודות · חבל · 14→8 מ״מ", `…and a drawn line its points, section and thickness (${drawnArms})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");

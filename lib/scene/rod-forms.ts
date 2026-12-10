@@ -195,8 +195,9 @@ function ornamentOf(s: Extract<Part, { shape: "sweep" }>, form: PartForm, run: R
 }
 
 /** The run end a point rides, if any: of the runs `moved` of key `key` (any key when undefined), those
- *  whose built end is within RIDE_MM of it on the plan — the nearest on the plan, then in height. */
-function riddenBy(at: Vec3, moved: readonly { key: PartKey; b: Vec3; end: Vec3 }[], key?: PartKey) {
+ *  whose built end is within RIDE_MM of it on the plan — the nearest on the plan, then in height. The
+ *  editor's view (./pieces.ts rodParts) asks it of the ends as they stand now. */
+export function riddenBy(at: Vec3, moved: readonly { key: PartKey; b: Vec3; end: Vec3 }[], key?: PartKey) {
   let best: (typeof moved)[number] | undefined;
   for (const m of moved) {
     if (key !== undefined && m.key !== key) continue;
