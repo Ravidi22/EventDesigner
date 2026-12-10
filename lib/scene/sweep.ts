@@ -12,9 +12,12 @@
 // where the radius is modulated (a rope's strands, an ornate rod's knops), at most MAX_GAP_MM apart,
 // and at each knop's middle so its full swell is on a ring.
 import type { RodSection } from "@/lib/catalog/part-forms";
+import { turn } from "./frame";
 import type { Part, Vec3 } from "./types";
 
 type Sweep = Extract<Part, { shape: "sweep" }>;
+/** A sweep part: the primitive and the bookkeeping a Part carries (`asBuilt`). */
+export type SweepPart = Sweep & Pick<Part, "asBuilt">;
 
 /** The skin as triangles about the part's `at` (mm), a uv per vertex (u round the section, v along
  *  the rod, mm), every face turned outward; both ends closed by their own fans. */
@@ -57,6 +60,17 @@ export function sweepSpan(p: Sweep): [number, number] {
   // A square's corner reaches √2 r only on the diagonal; up it reaches r — the bound stays simple, not tight.
   const reach = Math.max(p.r[0], p.r[1]) * (p.section === "square" ? 1 : BULGE[p.section]);
   return [p.at.z + lo - reach, p.at.z + hi + reach];
+}
+
+/** `p` turned `deg` clockwise on the plan about its own origin — what a turned build (items.ts,
+ *  floor-kinds.ts turnPart) does to a part: its path and the run it was built from (`asBuilt`), both in
+ *  the part's frame, turn like its `at`'s offset; the caller turns `at`. A sweep has no `rotDeg`, and
+ *  its `across` is read off the path's heading, so turning the points is all it takes. */
+export function turnSweep<P extends SweepPart>(p: P, deg: number): P {
+  const pt = (q: Vec3): Vec3 => ({ ...turn(q, deg), z: q.z });
+  const out: P = { ...p, path: p.path.map(pt) };
+  if (p.asBuilt) out.asBuilt = { ...p.asBuilt, a: pt(p.asBuilt.a), b: pt(p.asBuilt.b), path: p.asBuilt.path.map(pt) };
+  return out;
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });

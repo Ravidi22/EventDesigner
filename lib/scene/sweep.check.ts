@@ -1,6 +1,6 @@
 // npm run check:sweep — the self-check of ./sweep.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Part, Vec3 } from "./types";
-import { sweepSpan, sweepTriangles } from "./sweep";
+import { sweepSpan, sweepTriangles, turnSweep } from "./sweep";
 
 const assert = (ok: boolean, msg: string) => {
   if (!ok) {
@@ -189,5 +189,19 @@ const [lo, hi] = sweepSpan(sweep(bend, [5, 3], "round"));
 assert(near(lo, -5, 1e-9) && near(hi, 105, 1e-9), "a sweep's z span is the path's, a radius wider each way");
 const [lo2, hi2] = sweepSpan(sweep(along, [5, 5], "ornate"));
 assert(lo2 <= -1.35 * 5 + 1e-9 && hi2 >= 1.35 * 5 - 1e-9, "…an ornate rod's knops included");
+
+// A turned build turns its sweeps: path and asBuilt rotate a quarter clockwise on the plan (x -> y), z stays.
+const bent = { ...sweep([v(0, 0, 0), v(100, 0, 0), v(100, 0, 100)], [5, 5], "round"), asBuilt: { a: v(0, 0, 0), b: v(100, 0, 100), r: 5, section: "round" as const, path: [v(0, 0, 0), v(100, 0, 0), v(100, 0, 100)] } };
+const quarter = turnSweep(bent, 90);
+assert(quarter.path.every((q, i) => near(q.x, -bent.path[i].y, 1e-9) && near(q.y, bent.path[i].x, 1e-9) && q.z === bent.path[i].z), "a sweep turned 90 degrees has its path's points turned 90 degrees, heights kept");
+assert(!!quarter.asBuilt && near(quarter.asBuilt.b.y, 100, 1e-9) && near(quarter.asBuilt.b.x, 0, 1e-9) && quarter.asBuilt.b.z === 100 && near(quarter.asBuilt.path[1].y, 100, 1e-9) && quarter.asBuilt.r === 5, "…and its asBuilt (ends and points) with it");
+assert(bent.path[1].x === 100 && bent.asBuilt.path[1].x === 100, "…without touching the one it was given");
+// The turned rod is the rod, turned: every vertex a quarter on the plan.
+const before = sweepTriangles(bent).positions;
+const after = sweepTriangles(quarter).positions;
+let same = before.length === after.length;
+for (let i = 0; same && i < before.length; i += 3) same = near(after[i], -before[i + 1], 1e-6) && near(after[i + 1], before[i], 1e-6) && near(after[i + 2], before[i + 2], 1e-6);
+assert(same, "…and builds the same rod, turned");
+assert(turnSweep(sweep(along, [5, 5], "round"), 90).asBuilt === undefined, "a sweep with no asBuilt gains none");
 
 console.log("sweep: ok");

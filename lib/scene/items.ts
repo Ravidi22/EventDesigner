@@ -48,6 +48,7 @@ export { type ItemContext, fallbackBody } from "./item-context";
 import { FALL_DROP_MM, flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { applyTransform, compose, turn } from "./frame";
+import { turnSweep } from "./sweep";
 import { ENVELOPE, clothMaterial, emissiveMaterial, glassMaterial, glossMaterial, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
@@ -184,6 +185,8 @@ function turnPart(p: Part, t: Transform, deg: number): Part {
       return { ...p, at, rotDeg: (p.rotDeg ?? 0) + deg };
     case "ribbon":
       return { ...p, at, path: p.path.map((q) => turn(q, deg)) };
+    case "sweep":
+      return { ...turnSweep(p, deg), at };
     default:
       return { ...p, at };
   }
