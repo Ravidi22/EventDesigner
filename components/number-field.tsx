@@ -56,6 +56,7 @@ export function NumberField({
   "aria-label": ariaLabel,
   disabled,
   onEmpty,
+  emptyValue,
 }: {
   label?: string;
   value: number;
@@ -91,6 +92,9 @@ export function NumberField({
    *  placeholder says what that is): the caller takes the value back to unset. Without it an emptied
    *  box shows `value` again, as it always has. */
   onEmpty?: () => void;
+  /** What an EMPTY box stands for (its placeholder's number, when `value` is only a "not stated"
+   *  sentinel): ArrowUp/ArrowDown in an empty box step from it, not from `value`. */
+  emptyValue?: number;
 }) {
   const focused = useRef(false);
   // Typed (or nudged) since the focus — only then does a blur commit (blurValue).
@@ -126,7 +130,8 @@ export function NumberField({
 
   const nudge = (dir: 1 | -1) => {
     const current = parseFloat(text);
-    const next = clamp((Number.isFinite(current) ? current : value) + dir * step);
+    const base = Number.isFinite(current) ? current : emptyValue !== undefined && text.trim() === "" ? emptyValue : value;
+    const next = clamp(base + dir * step);
     edited.current = true;
     setText(display(next));
     onChange(next);

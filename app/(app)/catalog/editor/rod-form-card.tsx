@@ -242,6 +242,8 @@ export function RodFormCard({
               hideZero
               commitOnBlur
               placeholder={String(built)}
+              // An empty side stands for the built diameter: an arrow steps from it, never from 0.
+              emptyValue={built}
               value={sideOf(i)}
               onChange={(v) => setSide(i, v)}
               onEmpty={() => setSide(i, built)}
