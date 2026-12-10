@@ -372,8 +372,59 @@ export function RodFormView(props: {
 
 ## Built — and what Plan 2 hands on
 
-Fill in at Task 8: a run the recipes named wrongly, a rider that did not follow, what the sections
-look like beside the photographs, part mode's limits.
+Built as planned (Tasks 1–7), with rulings R1–R15 in the ledger. Task 8 reshaped the arms of two of
+Ravid's rows on copies in a throwaway studio on develop (backup first, originals only read and
+unchanged after, the studio deleted): `docs/qa/2026-12-10-part-shapes-2/t8-photo-before-after.png`.
+
+**What the rows showed (2026-12-11)**
+- **No run named wrongly** on either row: the candlestick's four S arms (×4, the centre candle stays)
+  and the Maria Theresa's 72 arms on four tiers (×72) are each one run, from the body / the column.
+- **Every rider followed:** cup, candle and wind guard on the candlestick; drip pan and candle on
+  every chandelier arm.
+- **A rider that did not follow — by design (P7), and it shows:** the chandelier's necklace and the
+  drops between the arms stay where the recipe hung them. Once the arm no longer dips to them (מגילה,
+  end raised 9 cm), the lowest tier's necklace hangs in the air under it. A later plan should hang the
+  garland from the arms' built low points (or let it ride `arms` as a chain).
+- **The sections beside the photographs:** מעוטר at 16 → 10 mm reads as a beaded crystal arm, close to
+  the 2026-11-21 candelabrum. The Maria Theresa's photographed arms are big C-scrolls with leaves.
+  The מגילה preset's curl is a hook at 0.14 of the chord, about 7 cm on a 52 cm reach, and 72 of them
+  knot into a gold mass at each tier's root. That needs a larger scroll tile, then עלים (built but
+  not tried on these rows).
+- **One form for every tier.** A Maria Theresa's tiers cannot differ yet; that is a tier's own form
+  (Plan 6, DECIDE 3).
+
+**Part mode's limits (board S3, tell Ravid)**
+- The start's words sit UNDER the drawing, not beside the start (the overlap fix).
+- The copies figure is drawn only for 2+ copies. It lays every tier on ONE ring (×72), draws a
+  backward arm (x < 0) outward, and ignores `tiltDeg`.
+- The reach text can clip under a short thick arm.
+- A typed point skips the no-op guard (an undo step, and preset → משלכם on a clamped no-op).
+- A double-click on the line is add + remove: two undo steps.
+- `startZ` is body-local; stacked bodies are untested.
+
+**Deferred minors a later plan inherits (ledger, Tasks 3–7)**
+- **Rod pass:** `reshapedRods` on an already-reshaped build matches riders at `run.b`, not `run.end`
+  (`withForms` always starts fresh today). `ridesOf` is rebuilt per part, and the rider predicate is
+  written twice (pieces.ts / rod-forms.ts). pieces.ts' rod view wants its own `rod-view.ts`.
+  "5 + 3" tiers are not buildable (R12).
+- **Sweep:**
+  - `sweepSpan` under-reports a mitred V-bend's lowest point (≤ 0.41 r).
+  - The rope/ornate seam smears a pattern across the last strip.
+  - `flipPart` flips `path` but not `asBuilt`.
+  - `turnPart`'s sweep arm is unchecked.
+  - A sharp 90° rope/ornate corner folds a few inside faces (R10).
+- **Card:**
+  - Re-picking the current tile, or emptying an empty field, is a no-op undo step.
+  - The צורה summary repeats the section words.
+  - "→" in חיבורים and "14 → 8 מ״מ" read reversed in RTL.
+  - A built diameter under 2 mm breaks "the other side stays built".
+  - The tile markup is copied 3× (a shared `ShapeTile`).
+  - `NumberField emptyValue` is not in the ui rule.
+  - scene-view.tsx:48's comment still says "first run" (R13).
+- **To Plan 3 (part sizes):**
+  - The arm's שלוחה · עלייה typed, the item growing with it, and the plan symbol following a longer
+    reach (P1).
+  - The build sheet's form lines for turned and rod parts, once master is in the base (P9).
 
 ## The next plans (Plan 1's table, as it stands after P1)
 
