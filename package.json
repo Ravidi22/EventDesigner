@@ -31,6 +31,7 @@
     "check:scene-front": "tsx lib/scene/front.check.ts",
     "check:has-item-scene": "tsx lib/scene/has-item-scene.check.ts",
     "check:product-viewer": "tsx \"app/(app)/catalog/product-viewer-key.check.ts\"",
+    "check:rod-form-layout": "tsx \"app/(app)/catalog/editor/rod-form-layout.check.ts\"",
     "check:item-scene": "tsx lib/scene/item-scene.check.ts",
     "parity-sheet": "tsx scripts/parity-sheet.ts",
     "check:label-anchor": "tsx lib/studio/label-anchor.check.ts",

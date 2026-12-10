@@ -142,6 +142,8 @@ const assert = (ok: boolean, what: string) => {
   assert(arms?.copies.length === 6, `…six copies of it (${arms?.copies.length})`);
   assert(arms?.from === "neck", `…coming out of its neck, not its stem — both hold the arms' start, the neck's middle is nearer (${arms?.from})`);
   assert(has(arms, "cup", "candles") && !arms!.ends.includes("arms"), `…with a cup and a candle on each end (${arms?.ends.join(" ← ")})`);
+  const neck = turnableParts(itemScene(ringRow()).scene).envelopes.get("neck");
+  assert(!!arms && !!neck && arms.startZ >= neck.z0 - 0.5 && arms.startZ <= neck.z0 + neck.h + 0.5, `…starting at ${arms?.startZ.toFixed(1)} mm, inside the neck it starts from (${neck?.z0.toFixed(1)}–${neck ? (neck.z0 + neck.h).toFixed(1) : "?"})`);
   assert(!!arms && near(arms.len, 136) && near(arms.rise, 0) && near(arms.end.x, 136) && near(arms.end.z, 0), `…its first arm 136 mm out, level, its end where it was built (${arms?.len}, ${arms?.rise} → ${JSON.stringify(arms?.end)})`);
   assert(arms?.section === "square" && arms.thickMm === 10, `…a box arm: square, 10 mm (${arms?.section}, ${arms?.thickMm})`);
   assert(!!arms && JSON.stringify(arms.builtPath) === JSON.stringify({ points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], curves: [null] }) && storable(arms), `…its line as built: start to end, straight (${JSON.stringify(arms?.builtPath)})`);
@@ -162,6 +164,8 @@ const assert = (ok: boolean, what: string) => {
   const sami = rodParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene);
   const ch = sami.runs.get("arms");
   assert(sami.rods.has("arms") && ch?.from === "column", `a classic chandelier's arms come out of its column (${ch?.from})`);
+  const samiRow = rows.find((r) => r.key === "sami/15601")!.product;
+  assert(!!ch && ch.startZ > 0 && ch.startZ < (samiRow.dimensions.heightMm ?? 0), `…starting ${ch?.startZ.toFixed(1)} mm above the piece's own underside — inside its height, never the hang height`);
   assert(has(ch, "bobeches", "candles") && !ch!.ends.includes("crystal") && !ch!.ends.includes("column"), `…drip pans and candles on their ends, no crystal (${ch?.ends.join(" ← ")})`);
   assert(ch?.copies.length === 35 && ch.section === "round" && ch.thickMm === 10, `…35 copies over its two tiers, round, 10 mm (${ch?.copies.length}, ${ch?.section}, ${ch?.thickMm})`);
   assert(!!ch && storable(ch) && ch.builtPath.points.length >= 2 && near(ch.builtPath.points.at(-1)!.x, 1, 0.002) && near(ch.builtPath.points.at(-1)!.y, 0, 0.002), `…its line as built a storable path from (0, 0) to (1, 0) (${JSON.stringify(ch?.builtPath.points)})`);

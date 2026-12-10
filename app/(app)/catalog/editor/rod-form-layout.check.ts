@@ -1,0 +1,68 @@
+// npm run check:rod-form-layout — ./rod-form-layout.ts: rod part mode's drawing arithmetic (the fit with
+// the start at the right, the screen ↔ arm frame mapping, the thick → thin band, the copies from above).
+import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
+
+const assert = (ok: unknown, what: string) => {
+  if (!ok) {
+    console.error(`check:rod-form-layout FAILED — ${what}`);
+    process.exit(1);
+  }
+  console.log(`  ok   ${what}`);
+};
+const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) <= tol;
+
+const box: FitBox = { w: 600, h: 560, start: 100, end: 90, top: 110, bottom: 80 };
+
+// ── the fit: start at the right, reach to the left, up up, inside the margins ──
+{
+  const l = fitRod([{ x: 300, z: 0 }, { x: 300, z: 120 }], box);
+  const s = toScreen(l, { x: 0, z: 0 });
+  const e = toScreen(l, { x: 300, z: 120 });
+  assert(s.x > e.x, `the start is to the right of the end (${s.x.toFixed(1)} > ${e.x.toFixed(1)})`);
+  assert(e.y < s.y, "an end that rises is drawn higher");
+  assert(near(s.x, box.w - box.start, 1e-6) && near(e.x, box.end, 1e-6), `a wide arm fills the width between the margins (${s.x.toFixed(1)}, ${e.x.toFixed(1)})`);
+  const back = fromScreen(l, e);
+  assert(near(back.x, 300, 1e-9) && near(back.z, 120, 1e-9), "fromScreen undoes toScreen");
+  // A level straight arm keeps its proportions: one scale both ways, not stretched to the box's height.
+  const flat = fitRod([{ x: 400, z: 0 }], box);
+  assert(near(flat.k, (box.w - box.start - box.end) / 400), `a level arm is fitted by its reach (${flat.k.toFixed(3)} px/mm)`);
+  // Everything fitted lies inside the inner box.
+  const pts = [{ x: -40, z: -80 }, { x: 260, z: 200 }];
+  const l2 = fitRod(pts, box);
+  const inside = [{ x: 0, z: 0 }, ...pts].every((p) => {
+    const q = toScreen(l2, p);
+    return q.x >= box.end - 1e-6 && q.x <= box.w - box.start + 1e-6 && q.y >= box.top - 1e-6 && q.y <= box.h - box.bottom + 1e-6;
+  });
+  assert(inside, "every fitted point (the start too) lies inside the margins");
+  // A zero arm does not divide by zero.
+  const zero = fitRod([], box);
+  assert(Number.isFinite(zero.k) && Number.isFinite(zero.sx0) && Number.isFinite(zero.sy0), "an arm of no length still fits");
+}
+
+// ── the band: as wide as asked at each end, closed ──
+{
+  const d = bandPath([{ x: 0, y: 0 }, { x: 100, y: 0 }], 20, 6);
+  const nums = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+  // M left0 L left1 L right1 L right0 Z → (0,10) (100,3) (100,-3) (0,-10)
+  assert(d.startsWith("M") && d.endsWith("Z"), "the band is one closed path");
+  assert(near(Math.abs(nums[1] - nums[7]), 20, 0.11) && near(Math.abs(nums[3] - nums[5]), 6, 0.11), `20 wide at the start, 6 at the end (${d})`);
+  assert(bandPath([{ x: 5, y: 5 }, { x: 5, y: 5 }], 10, 10) === "", "a line of one point draws nothing");
+}
+
+// ── the copies from above ──
+{
+  const eight = Array.from({ length: 8 }, (_, i) => ({ bearingDeg: i * 45, reach: 300 }));
+  const f = copiesFigure(eight, 150);
+  assert(f.lines.length === 8, "a line per copy");
+  const r = f.lines.map((q) => Math.hypot(q.x2 - f.c, q.y2 - f.c));
+  assert(r.every((v) => near(v, r[0], 1e-9)) && r[0] < f.c, `equal arms reach equally, inside the figure (${r[0].toFixed(1)} < ${f.c})`);
+  assert(near(f.lines[2].x2, f.c, 1e-9) && f.lines[2].y2 > f.c, "a bearing of 90° points down the screen, as plan +y does");
+  const mixed = copiesFigure([{ bearingDeg: 0, reach: 300 }, { bearingDeg: 180, reach: 100 }], 150);
+  const [a, b] = mixed.lines.map((q) => Math.hypot(q.x2 - q.x1, q.y2 - q.y1));
+  assert(near(a / b, 3, 1e-9), "a shorter copy is drawn shorter in proportion");
+  assert(copiesFigure([], 150).lines.length === 0, "no copies, no lines");
+}
+
+assert(wholeCm(1234) === 123 && tenthCm(1234) === 123.4 && tenthCm(-55) === -5.5, "ס״מ: whole and to one decimal");
+
+console.log("check:rod-form-layout — ok");

@@ -1,0 +1,333 @@
+"use client";
+// ROD PART MODE (spec docs/superpowers/specs/2026-12-08-part-shapes-design.md §3, Plan 2 Task 7, the
+// user's board S3): one arm alone, its line under the hand. The arm is drawn in its true front view —
+// its ARM frame (mm: x out along its bearing from its start, z up), reached from the stored chord-frame
+// line through `chordFrame(view.len, view.rise)` — with the start at the RIGHT and the arm reaching
+// left, as a Hebrew page reads (./rod-form-layout.ts holds that arithmetic). What it starts from is a
+// faint dashed stub with its name; the line is a band thick → thin (the resolved diameters at scale)
+// under an accent centre line; the start (fixed) and the end are filled dots, the middle points hollow,
+// each curved edge's two handles small squares on lines to their points (a STRAIGHT edge beside the
+// picked point shows its two at its thirds, faint — dragging one bends it); what rides the end is drawn
+// faint at the end, the measures from the CURRENT end, and the copies from above in the view's
+// end-bottom corner — every copy follows the one drawn.
+//
+// The hand, as Plan 1's turned part mode (./part-form-view.tsx): a drag on a point moves it
+// (`movedRodPoint`), on a handle bends its edge (`movedHandle`) — `live` frames then ONE `commit`, one
+// undo step — a click on the line adds a point there (`addedRodPoint` at `nearestOnPath`), a
+// double-click on a middle point takes it out (`removedRodPoint`; Delete does too, from the editor's
+// keys), Alt+click on a point lays its handles onto it (`sharpenedAt`). The drawing's scale is HELD for
+// the length of a drag, so the point stays under the pointer while the fit would move.
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { Point } from "@/lib/design-document/types";
+import type { PartKey } from "@/lib/catalog/part-registry";
+import type { RodPath } from "@/lib/catalog/part-forms";
+import { addedRodPoint, chordFrame, movedHandle, movedRodPoint, nearestOnPath, removedRodPoint, sampledPath, sharpenedAt } from "@/lib/catalog/rod-path";
+import type { RodView } from "@/lib/scene/pieces";
+import { startPointerGesture } from "@/lib/studio/gesture";
+import { NumberField } from "@/components/number-field";
+import type { PartFormGesture } from "./part-form-view";
+import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
+
+/** The drawing's box (SVG units — it is fitted into the view) and the room round the arm: the stub and
+ *  its words at the start (right), the rise measure at the end (left), the riders above, the measures
+ *  below. */
+const W = 600;
+const H = 560;
+const BOX: FitBox = { w: W, h: H, start: 70, end: 84, top: 120, bottom: 130 };
+/** The stub of what the arm starts from: its width and half-height (SVG units). */
+const STUB_W = 22;
+const STUB_H = 48;
+/** The copies-from-above figure (px, S3). */
+const FIG = 150;
+
+export function RodFormView({
+  title,
+  path,
+  view,
+  thickMm,
+  labelOf,
+  picked,
+  onPicked,
+  onChange,
+}: {
+  /** The part's name ("זרועות"). */
+  title: string;
+  /** The line being edited, in the chord frame (the stored one, a preset's, else the build's). */
+  path: RodPath;
+  /** The arm as the room built it (lib/scene/pieces.ts rodParts) — its longest run. */
+  view: RodView;
+  /** The diameters drawn, start and end (mm): the form's, else the build's. */
+  thickMm: [number, number];
+  /** A part's name as the tree shows it; "" when it has none (a frame, a tier — never shown raw). */
+  labelOf: (key: PartKey) => string;
+  /** The picked point (its card shows), or null. */
+  picked: number | null;
+  onPicked: (i: number | null) => void;
+  onChange: (path: RodPath, gesture: PartFormGesture) => void;
+}) {
+  const svg = useRef<SVGSVGElement>(null);
+  // The layout held for a drag's length — the fit follows the line only between gestures.
+  const [held, setHeld] = useState<RodLayout | null>(null);
+  const frame = chordFrame(view.len, view.rise);
+  const arm = (q: Point): ArmPoint => frame.toArm(q);
+  const samples = sampledPath(path, 16).map(arm);
+  const handles = path.curves.flatMap((c) => (c ? [arm(c.c1), arm(c.c2)] : []));
+  const endArm = arm(path.points[path.points.length - 1]);
+  const chord = Math.hypot(view.len, view.rise);
+  const layout = held ?? fitRod([...samples, ...handles], BOX, Math.max(40, chord * 0.5));
+  const scr = (a: ArmPoint) => toScreen(layout, a);
+  const start = scr({ x: 0, z: 0 });
+  const end = scr(endArm);
+  const line = samples.map(scr);
+  const centre = `M${line.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`;
+  const band = bandPath(line, Math.max(2, thickMm[0] * layout.k), Math.max(2, thickMm[1] * layout.k));
+
+  /** A pointer as a chord-frame point, through the layout the gesture holds. */
+  const at = (e: { clientX: number; clientY: number }, l: RodLayout): Point => {
+    const m = svg.current?.getScreenCTM();
+    if (!m) return path.points[path.points.length - 1];
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return frame.toChord(fromScreen(l, { x: p.x, y: p.y }));
+  };
+  /** One edit that is not a drag — nothing when it changes nothing (an Alt+click on a straight corner). */
+  const set = (next: RodPath) => {
+    if (JSON.stringify(next) !== JSON.stringify(path)) onChange(next, "set");
+  };
+  const drag = (e: ReactPointerEvent<SVGElement>, move: (q: Point) => RodPath) => {
+    const l = layout;
+    let last = path;
+    setHeld(l);
+    startPointerGesture(e, {
+      onMove: (m) => {
+        last = move(at(m, l));
+        onChange(last, "live");
+      },
+      onEnd: (_, moved) => {
+        setHeld(null);
+        if (moved) onChange(last, "commit");
+      },
+    });
+  };
+  const pressPoint = (e: ReactPointerEvent<SVGElement>, i: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onPicked(i);
+    if (e.altKey) set(sharpenedAt(path, i));
+    // The start is fixed: it is picked, never dragged.
+    else if (i > 0) drag(e, (q) => movedRodPoint(path, i, q.x, q.y));
+  };
+  const pressHandle = (e: ReactPointerEvent<SVGElement>, edge: number, which: "c1" | "c2") => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    drag(e, (q) => movedHandle(path, edge, which, q.x, q.y));
+  };
+  const add = (e: { clientX: number; clientY: number }) => {
+    const near = nearestOnPath(path, at(e, layout));
+    const next = addedRodPoint(path, near.edge, near.t);
+    // Refused (at a point already, or ROD_MAX_POINTS): nothing is added.
+    if (next.points.length <= path.points.length) return;
+    onChange(next, "set");
+    onPicked(near.edge + 1);
+  };
+  const remove = (i: number) => {
+    if (i <= 0 || i >= path.points.length - 1) return;
+    onChange(removedRodPoint(path, i), "set");
+    onPicked(null);
+  };
+
+  // ── what it starts from, what rides its end, the measures ──
+  const from = (view.from !== undefined && labelOf(view.from)) || "הגוף";
+  const riders = view.ends.map(labelOf).filter((l) => !!l);
+  const cupW = Math.min(40, Math.max(16, 50 * layout.k));
+  const cupH = cupW * 0.35;
+  const candleW = cupW * 0.34;
+  const candleH = cupW * 1.3;
+  // Under everything drawn (the stub, the band): the start's words, then the reach — never across the line.
+  const handleYs = handles.map((h) => scr(h).y + 5);
+  const lowest = Math.max(start.y + STUB_H, ...handleYs, ...line.map((p) => p.y + (Math.max(thickMm[0], thickMm[1]) * layout.k) / 2)) + 4;
+  const reachY = lowest + 34;
+  const leftmost = Math.min(end.x, ...line.map((p) => p.x));
+  const riseX = leftmost - 30;
+
+  // ── the picked point, in ס״מ from the start ──
+  const sel = picked !== null && picked < path.points.length ? picked : null;
+  const selArm = sel !== null ? arm(path.points[sel]) : null;
+  const typed = (i: number, a: ArmPoint) => {
+    const q = frame.toChord(a);
+    onChange(movedRodPoint(path, i, q.x, q.y), "set");
+  };
+
+  // ── the copies from above: every one as long as the end drawn now ──
+  const grow = Math.abs(view.end.x) > 1 ? endArm.x / view.end.x : 1;
+  const fig = copiesFigure(view.copies, FIG, grow);
+
+  return (
+    <div className="absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
+      {/* As Plan 1's: the drawing leaves the point card and the copies a 204px column at the view's end. */}
+      <svg
+        ref={svg}
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="xMidYMid meet"
+        className="absolute start-0 top-[60px] bottom-[60px] h-[calc(100%-120px)] w-[calc(100%-204px)] touch-none select-none"
+        style={{ direction: "rtl" }}
+        role="img"
+        aria-label={`ה${title} מהחזית: הקו מההתחלה מימין עד הקצה משמאל, עם נקודות וידיות עריכה`}
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) onPicked(null);
+        }}
+      >
+        {/* What it starts from: a faint stub with its name. */}
+        <rect x={start.x} y={start.y - STUB_H} width={STUB_W} height={2 * STUB_H} className="fill-inset stroke-border" strokeDasharray="4 3" />
+        <text x={start.x + STUB_W / 2} y={start.y} textAnchor="middle" dominantBaseline="central" transform={`rotate(-90 ${start.x + STUB_W / 2} ${start.y})`} className="fill-quiet text-[11px]">
+          {from}
+        </text>
+        <text x={start.x + STUB_W} y={lowest + 14} className="fill-ink-soft text-[13px]">
+          {`מתחילה ב${from} · ${wholeCm(view.startZ)} ס״מ מלמטה`}
+        </text>
+        {/* What rides the end, faint at the end: a cup and a candle. */}
+        {view.ends.length > 0 && (
+          <g className="fill-none stroke-faint" strokeDasharray="3 2">
+            <path d={`M${end.x - cupW / 2},${end.y - cupH} L${end.x + cupW / 2},${end.y - cupH} L${end.x + cupW * 0.18},${end.y} L${end.x - cupW * 0.18},${end.y} Z`} />
+            <rect x={end.x - candleW / 2} y={end.y - cupH - candleH} width={candleW} height={candleH} />
+            {riders.length > 0 && (
+              <text x={end.x} y={end.y - cupH - candleH - 10} textAnchor="middle" className="fill-quiet stroke-none text-[12px]">
+                {`בקצה: ${riders.join(" · ")}`}
+              </text>
+            )}
+          </g>
+        )}
+        {/* The line: a band thick → thin under the accent centre line; a click on it adds a point. */}
+        <path d={band} className="fill-accent-tint stroke-indigo-300" strokeWidth={1} strokeLinejoin="round" />
+        <path d={centre} fill="none" className="stroke-accent" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+        <path d={centre} fill="none" stroke="transparent" strokeWidth={14} style={{ cursor: "copy" }} onClick={add} />
+        {/* The measures, from the current end: the reach under it, the rise beside it. */}
+        <g className="fill-ink-soft text-[13px]">
+          <line x1={start.x} x2={end.x} y1={reachY} y2={reachY} className="stroke-faint" />
+          <line x1={start.x} x2={start.x} y1={reachY - 6} y2={reachY + 6} className="stroke-faint" />
+          <line x1={end.x} x2={end.x} y1={reachY - 6} y2={reachY + 6} className="stroke-faint" />
+          <text x={(start.x + end.x) / 2} y={reachY + 22} textAnchor="middle">{`שלוחה ${wholeCm(endArm.x)} ס״מ`}</text>
+          <line x1={riseX} x2={riseX} y1={start.y} y2={end.y} className="stroke-faint" />
+          <line x1={riseX - 6} x2={riseX + 6} y1={start.y} y2={start.y} className="stroke-faint" />
+          <line x1={riseX - 6} x2={riseX + 6} y1={end.y} y2={end.y} className="stroke-faint" />
+          <text x={riseX - 12} y={(start.y + end.y) / 2} textAnchor="middle" transform={`rotate(-90 ${riseX - 12} ${(start.y + end.y) / 2})`}>
+            {`עלייה ${wholeCm(endArm.z)} ס״מ`}
+          </text>
+        </g>
+        {/* Each curved edge's two handles, on lines to their points — and, faint, the handles a STRAIGHT
+            edge beside the picked point would bend from (at its thirds: `movedHandle` makes the curve). */}
+        {path.curves.map((c, e) => {
+          const ghost = !c;
+          if (ghost && (sel === null || (sel !== e && sel !== e + 1))) return null;
+          const p0 = path.points[e];
+          const p1 = path.points[e + 1];
+          const a = scr(arm(p0));
+          const b = scr(arm(p1));
+          const h1 = scr(arm(c ? c.c1 : { x: p0.x + (p1.x - p0.x) / 3, y: p0.y + (p1.y - p0.y) / 3 }));
+          const h2 = scr(arm(c ? c.c2 : { x: p0.x + ((p1.x - p0.x) * 2) / 3, y: p0.y + ((p1.y - p0.y) * 2) / 3 }));
+          return (
+            <g key={`h${e}`} opacity={ghost ? 0.6 : 1}>
+              <line x1={a.x} y1={a.y} x2={h1.x} y2={h1.y} className="stroke-indigo-300" strokeWidth={1} strokeDasharray={ghost ? "2 2" : undefined} />
+              <line x1={b.x} y1={b.y} x2={h2.x} y2={h2.y} className="stroke-indigo-300" strokeWidth={1} strokeDasharray={ghost ? "2 2" : undefined} />
+              {(
+                [
+                  ["c1", h1],
+                  ["c2", h2],
+                ] as const
+              ).map(([which, h]) => (
+                <rect
+                  key={which}
+                  x={h.x - 4.5}
+                  y={h.y - 4.5}
+                  width={9}
+                  height={9}
+                  className="fill-surface stroke-accent hover:fill-accent-wash"
+                  strokeWidth={1.5}
+                  style={{ cursor: "move" }}
+                  onPointerDown={(ev) => pressHandle(ev, e, which)}
+                  onClick={(ev) => ev.stopPropagation()}
+                >
+                  <title>{ghost ? "ידית — גרירה מעקלת את הקטע" : "ידית עיקול"}</title>
+                </rect>
+              ))}
+            </g>
+          );
+        })}
+        {/* The points: the start (fixed) and the end filled, the middle ones hollow. */}
+        {path.points.map((q, i) => {
+          const p = scr(arm(q));
+          const solid = i === 0 || i === path.points.length - 1;
+          const on = i === sel;
+          return (
+            <circle
+              key={i}
+              cx={p.x}
+              cy={p.y}
+              r={on ? 7.5 : 5.5}
+              className={solid || on ? "fill-accent stroke-accent" : "fill-surface stroke-accent hover:fill-accent-wash"}
+              strokeWidth={on ? 3 : 2}
+              style={{ cursor: i === 0 ? "pointer" : "move" }}
+              onPointerDown={(e) => pressPoint(e, i)}
+              onDoubleClick={(e) => {
+                e.preventDefault();
+                remove(i);
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <title>{i === 0 ? "נקודת ההתחלה" : `נקודה ${i + 1}`}</title>
+            </circle>
+          );
+        })}
+      </svg>
+
+      {/* The picked point, in ס״מ from the start: its reach and its height. */}
+      {sel !== null && selArm && (
+        <div className="nums absolute end-4 top-[76px] z-10 flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
+          {sel === 0 ? (
+            <b className="text-ink">נקודת ההתחלה — קבועה</b>
+          ) : (
+            <>
+              <b className="text-ink">{`נקודה ${sel + 1}`}</b>
+              <NumberField
+                key={`x${sel}`}
+                layout="inline"
+                label="שלוחה (ס״מ)"
+                decimals={1}
+                commitOnBlur
+                value={tenthCm(selArm.x)}
+                onChange={(v) => typed(sel, { x: v * 10, z: selArm.z })}
+                className="w-16"
+              />
+              <NumberField
+                key={`z${sel}`}
+                layout="inline"
+                label="גובה (ס״מ)"
+                decimals={1}
+                commitOnBlur
+                value={tenthCm(selArm.z)}
+                onChange={(v) => typed(sel, { x: selArm.x, z: v * 10 })}
+                className="w-16"
+              />
+            </>
+          )}
+        </div>
+      )}
+      {/* The copies from above (S3): every one changes with the one drawn. */}
+      {fig.lines.length > 1 && (
+        <figure className="absolute end-4 bottom-16 flex w-[172px] flex-col items-center gap-1 rounded-md border border-border-soft bg-surface/90 p-2">
+          <svg width={FIG} height={FIG} viewBox={`0 0 ${FIG} ${FIG}`} role="img" aria-label={`${view.copies.length} עותקים של ה${title} מלמעלה`}>
+            <circle cx={fig.c} cy={fig.c} r={fig.inner} className="fill-inset stroke-border" strokeDasharray="3 2" />
+            {fig.lines.map((q, i) => (
+              <g key={i}>
+                <line x1={q.x1} y1={q.y1} x2={q.x2} y2={q.y2} className="stroke-accent" strokeWidth={2} strokeLinecap="round" />
+                <circle cx={q.x2} cy={q.y2} r={3} className="fill-accent" />
+              </g>
+            ))}
+          </svg>
+          <figcaption className="nums text-center text-xs text-muted">{`×${view.copies.length} בטבעת · כולן משתנות יחד`}</figcaption>
+        </figure>
+      )}
+    </div>
+  );
+}

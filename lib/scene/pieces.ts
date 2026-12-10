@@ -95,6 +95,9 @@ export type RodView = {
   section: "round" | "square";
   /** The current end in the arm frame (mm) — the מידות; it differs from (len, rise) once drawn. */
   end: { x: number; z: number };
+  /** Where that run starts, in mm above the item's own base (z 0 = the floor it stands on, or a hung
+   *  piece's underside — the body's frame, never the hang height): part mode's "N ס״מ מלמטה". */
+  startZ: number;
   /** The part it starts from (the turned stack nearest its start on the plan whose span holds it), and what rides its end. */
   from?: PartKey;
   ends: PartKey[];
@@ -231,6 +234,7 @@ export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey,
       thickMm: Math.round(run.r * 2),
       section: run.section,
       end: armOf(run, run.end),
+      startZ: run.a.z,
       ...(from === undefined ? {} : { from }),
       ends: [...ends],
       copies: copies.get(key) ?? [],
