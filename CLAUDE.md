@@ -6,7 +6,7 @@ A Hebrew, RTL-first web app (Next.js, Postgres on Neon) where an event designer 
 
 This file holds only what applies everywhere. The rest lives beside the code it describes:
 
-- **`.claude/rules/*.md`** — the rules and decisions for one area of the code. Each file has a `paths:` header and loads when you work on matching files. **Before planning work in an area, read its rule file** — most areas have invariants that a reading of the code will not reveal.
+- **`.claude/rules/*.md`** — the rules for one area of the code, in SHORT form: what must not be got wrong, and where it lives. Each file has a `paths:` header and loads when you work on matching files. **Before planning work in an area, read its rule file** — most areas have invariants that a reading of the code will not reveal. The reasoning, the history and the ways a rule has broken are in `docs/decisions/<area>.md` (for every area large enough to need one) under the same bold title: Grep for the title there and read that entry before changing the code it covers.
 
   | Rule file | Area |
   | --- | --- |
@@ -30,9 +30,9 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `platform` | nightly backups, file URL bases, environment variables |
 
 - **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`impeccable`, `design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.
-- **`docs/`** — requirements (01), architecture of record (02), specs and plans in `docs/superpowers/`, QA findings in `docs/qa/`, runbooks.
+- **`docs/`** — requirements (01), architecture of record (02), the long form of the rule files in `docs/decisions/`, specs and plans in `docs/superpowers/`, QA findings in `docs/qa/`, runbooks.
 
-**Where new knowledge goes:** a decision about one area goes into that area's rule file (or a new rule file with its own `paths:`), not here. A repeatable procedure becomes a skill. Add to this file only what holds for every change in the repo.
+**Where new knowledge goes:** a decision about one area is written in full in `docs/decisions/<area>.md` and gets a line or two, under the same bold title, in that area's rule file (or a new rule file with its own `paths:`) — not here. A repeatable procedure becomes a skill. Add to this file only what holds for every change in the repo. Whatever loads without being asked for is paid for by every session: `npm run check:context-budget` holds this file to 16 KB and each rule file to 12 KB.
 
 ## Design context
 
