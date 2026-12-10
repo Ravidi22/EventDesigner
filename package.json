@@ -193,6 +193,7 @@
     "check:readiness": "tsx lib/production/readiness.check.ts",
     "check:costs": "tsx lib/suppliers/cost-boundary.check.ts",
     "check:headers": "tsx lib/security/headers.check.ts",
+    "check:bot-check": "tsx lib/bot-check/siteverify.check.ts",
     "check:csp-report": "tsx lib/security/csp-report.check.ts",
     "check:health": "tsx lib/health/probe.check.ts",
     "check:env-clean": "tsx lib/env/clean.check.ts",
