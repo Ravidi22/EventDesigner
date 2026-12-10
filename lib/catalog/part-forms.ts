@@ -83,10 +83,11 @@ export const ROD_Y: readonly [number, number] = [-1.5, 1.5];
 /** The thinnest and the thickest a rod may be drawn, in mm. */
 export const ROD_THICK_MM: readonly [number, number] = [2, 60];
 
-const SECTIONS: readonly RodSection[] = ["round", "square", "flat", "rope", "ornate"];
-const SECTION_LABEL: Record<RodSection, string> = { round: "עגול", square: "מרובע", flat: "שטוח", rope: "חבל", ornate: "מעוטר" };
+/** Every section, in the order the rod card offers them, and each one's word. */
+export const ROD_SECTIONS: readonly RodSection[] = ["round", "square", "flat", "rope", "ornate"];
+export const SECTION_LABEL: Record<RodSection, string> = { round: "עגול", square: "מרובע", flat: "שטוח", rope: "חבל", ornate: "מעוטר" };
 const ORNAMENTS: readonly RodOrnament[] = ["leaves", "beads"];
-const ORNAMENT_LABEL: Record<RodOrnament, string> = { leaves: "עלים", beads: "חרוזים" };
+export const ORNAMENT_LABEL: Record<RodOrnament, string> = { leaves: "עלים", beads: "חרוזים" };
 
 const pts = (...pairs: [number, number][]): RevolvePoint[] => pairs.map(([r, z]) => ({ r, z }));
 
@@ -333,7 +334,7 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown): Record
         // Curves only mean something beside the path they bend.
         if (Array.isArray(raw.edgeCurves) && raw.edgeCurves.length === line.curves.length) form.edgeCurves = line.curves;
       }
-      const section = SECTIONS.find((s) => s === raw.section);
+      const section = ROD_SECTIONS.find((s) => s === raw.section);
       if (section) form.section = section;
       const thick = cleanThick(raw.thickMm);
       if (thick) form.thickMm = thick;

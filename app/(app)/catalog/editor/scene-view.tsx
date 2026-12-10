@@ -24,7 +24,7 @@ export interface BuiltParts {
   envelopes: ReadonlyMap<PartKey, PartEnvelope>;
   /** The parts built as named arms, which can take a rod form (lib/scene/pieces.ts rodParts). */
   rods: ReadonlySet<PartKey>;
-  /** Each arm part's view: its first run as built, its end now, what it starts from and carries, its copies. */
+  /** Each arm part's view: its longest run as built, its end now, what it starts from and carries, its copies. */
   runs: ReadonlyMap<PartKey, RodView>;
 }
 
