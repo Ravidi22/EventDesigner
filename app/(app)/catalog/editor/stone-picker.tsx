@@ -9,10 +9,12 @@
 // A tile or a chip picked is ONE change (the card makes it one undo step); so is a committed number. The
 // arrow keys move between the tiles, flipped under RTL (→ = the previous, ↓ the row below); Space or
 // Enter picks. A drawn stone picked takes its drawn height as its size (ruling T2-a); its thickness stays
-// its own. "+ אבן משלכם" (drawing one) is Task 7's, with its dialog — not offered before it does
-// something (ruling P3). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
+// its own. "+ אבן משלכם" in שמורות — and the "משלכם" tile while the row holds no drawn stone yet — opens
+// Task 7's dialog (./stone-dialog.tsx, ruling P3) through `onDraw`, from the stone shown. A saved stone's
+// chip has a ✕: asked first (ConfirmDialog), and refused while a strand of the row hangs it ("האבן בשימוש
+// במחרוזת", C8). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
 import { useState, type KeyboardEvent } from "react";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
 import { tabKeyTarget } from "@/components/tab-keys";
 import { fieldLabelClassName } from "@/components/control";
@@ -101,6 +103,9 @@ export function StonePicker({
   onNone,
   onRemove,
   removeName,
+  onDraw,
+  onForget,
+  inUse,
 }: {
   /** The stone shown — null while nothing is picked yet ("+ אבן" before its first tile). */
   stone: Stone | null;
@@ -120,14 +125,29 @@ export function StonePicker({
   onRemove?: () => void;
   /** The run in words, for the question. */
   removeName?: string;
+  /** "+ אבן משלכם": draw a stone, starting from `from` (the stone shown, a pear when none). */
+  onDraw?: (from: Stone) => void;
+  /** A drawn stone taken off the row — asked first; never while `inUse` says a strand hangs it. */
+  onForget?: (c: CustomStone) => void;
+  inUse?: (id: string) => boolean;
 }) {
   const [asking, setAsking] = useState(false);
+  const [forgetting, setForgetting] = useState<CustomStone | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const size = stone?.sizeMm ?? draftSize ?? 14;
   const shownShape = stone?.shape ?? null;
+  const draw = () => onDraw?.(stone ?? { shape: "pear", sizeMm: size });
   const onTile = (shape: StoneShape) => {
     if (shape !== "custom") return onStone({ shape, sizeMm: size });
     const first = custom[0];
     if (first) onStone({ shape: "custom", sizeMm: drawnHeightMm(first), customId: first.id });
+    // None drawn yet: the tile draws one (P3).
+    else draw();
+  };
+  const forget = (c: CustomStone) => {
+    if (inUse?.(c.id)) return setRefused(c.id);
+    setRefused(null);
+    setForgetting(c);
   };
   // The arrow keys move the focus between the tiles; the picked one (else the first) is the one Tab
   // reaches.
@@ -154,8 +174,8 @@ export function StonePicker({
               on={shownShape === shape}
               dashed={own}
               tabIndex={i === tabbed ? 0 : -1}
-              disabled={own && !custom.length}
-              title={own && !custom.length ? "אין עדיין אבנים משלכם בפריט" : undefined}
+              disabled={own && !custom.length && !onDraw}
+              title={own && !custom.length ? (onDraw ? "ציור אבן משלכם" : "אין עדיין אבנים משלכם בפריט") : undefined}
               onPick={() => onTile(shape)}
             >
               <svg width={26} height={26} viewBox="0 0 26 26" aria-hidden>
@@ -165,31 +185,76 @@ export function StonePicker({
           );
         })}
       </div>
-      {custom.length > 0 && (
+      {(custom.length > 0 || onDraw) && (
         <div>
           <span className={fieldLabelClassName}>שמורות</span>
           <div className="flex flex-wrap gap-1.5">
             {custom.map((c) => {
               const on = stone?.shape === "custom" && stone.customId === c.id;
               return (
-                <button
+                <span
                   key={c.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => {
-                    if (!on) onStone({ shape: "custom", sizeMm: drawnHeightMm(c), customId: c.id });
-                  }}
                   className={
-                    "inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-pill border px-2.5 text-[13px] transition-colors " +
+                    "inline-flex h-[30px] max-w-full items-center rounded-pill border text-[13px] transition-colors " +
                     (on ? "border-accent-line bg-accent-wash font-bold text-accent-deep" : "border-border bg-inset text-ink hover:border-accent-line")
                   }
                 >
-                  <StoneGlyph stone={{ shape: "custom", sizeMm: 0, customId: c.id }} custom={custom} size={14} />
-                  <span className="truncate">{c.name}</span>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      if (!on) onStone({ shape: "custom", sizeMm: drawnHeightMm(c), customId: c.id });
+                    }}
+                    className={"inline-flex h-full min-w-0 items-center gap-1.5 rounded-pill ps-2.5 " + (onForget ? "pe-1" : "pe-2.5")}
+                  >
+                    <StoneGlyph stone={{ shape: "custom", sizeMm: 0, customId: c.id }} custom={custom} size={14} />
+                    <span className="truncate">{c.name}</span>
+                  </button>
+                  {onForget && (
+                    <button
+                      type="button"
+                      aria-label={`הסרת ${c.name} מהפריט`}
+                      title={`הסרת ${c.name} מהפריט`}
+                      onClick={() => forget(c)}
+                      className="me-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-accent-tint hover:text-accent"
+                    >
+                      <X className="h-3 w-3" strokeWidth={2.2} aria-hidden />
+                    </button>
+                  )}
+                </span>
               );
             })}
+            {onDraw && (
+              <button
+                type="button"
+                onClick={draw}
+                className="inline-flex h-[30px] items-center gap-1 rounded-pill border border-dashed border-accent-line px-2.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+                אבן משלכם
+              </button>
+            )}
           </div>
+          {refused && custom.some((c) => c.id === refused) && (
+            <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
+              האבן בשימוש במחרוזת
+            </p>
+          )}
+          {onForget && (
+            <ConfirmDialog
+              open={!!forgetting}
+              title={`להסיר את ${forgetting?.name ?? "האבן"} מהפריט?`}
+              body="היא לא תופיע עוד בבחירת האבן. אפשר להחזיר אותה בביטול (Ctrl+Z)."
+              confirmLabel="הסרה"
+              confirmIcon={Trash2}
+              onConfirm={() => {
+                const c = forgetting;
+                setForgetting(null);
+                if (c) onForget(c);
+              }}
+              onClose={() => setForgetting(null)}
+            />
+          )}
         </div>
       )}
       <NumberField

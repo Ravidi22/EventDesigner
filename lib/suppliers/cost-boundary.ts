@@ -53,6 +53,8 @@ export const CLIENT_FACING = [
   "lib/catalog/strand-layout.ts",
   // The strand card's edits (Plan 4, Task 6): the editor's strand and stone picker.
   "lib/catalog/strand-edit.ts",
+  // A drawn outline's edits (Plan 4, Task 7): the stone dialog, and a chair's part mode (Task 8).
+  "lib/catalog/cut-outline.ts",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

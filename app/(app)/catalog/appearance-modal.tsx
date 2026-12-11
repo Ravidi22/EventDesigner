@@ -57,7 +57,7 @@ import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/l
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
-import { cleanCustomStones, type Strand } from "@/lib/catalog/stones";
+import { CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
 import { StrandCard } from "./editor/strand-card";
@@ -502,6 +502,34 @@ export function AppearanceModal({
     const kept = cleanForms(kindU, { [k]: form }, cleanCustomStones(draft.appearance?.stones) ?? [])?.[k] ?? null;
     if (JSON.stringify(kept) !== JSON.stringify(cur ?? null)) setForm(k, kept);
   };
+  // ── A stone of the row's own (Plan 4 Task 7, board B4's "אבן משלכם", C8) ──
+  /** The row's drawn stones, as a save keeps them. */
+  const stonesNow = () => cleanCustomStones(draft.appearance?.stones) ?? [];
+  /** A drawn stone saved from the dialog: its id minted here, written to the row's stones AND set into
+   *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept. */
+  const setStones = (key: PartKey, stone: Omit<CustomStone, "id">, place: (saved: CustomStone) => Strand): string | void => {
+    const had = stonesNow();
+    if (had.length >= CUSTOM_STONES_MAX) return `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט`;
+    let id = `stone-${crypto.randomUUID()}`;
+    while (had.some((c) => c.id === id)) id = `stone-${crypto.randomUUID()}`;
+    const stones = cleanCustomStones([...had, { ...stone, id }]);
+    const saved = stones?.find((c) => c.id === id);
+    if (!stones || !saved) return "קו המתאר חוצה את עצמו — יש לתקן אותו לפני השמירה";
+    const k = formKeyOf(key);
+    const form: PartForm = { ...formAt(draft.appearance, k) };
+    form.strand = place(saved);
+    const kept = cleanForms(kindU, { [k]: form }, stones)?.[k] ?? null;
+    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, stones }, k, kept) } }));
+  };
+  /** Whether any strand of the row hangs drawn stone `id` (its run or its end) — then it stays (C8). */
+  const stoneInUse = (id: string) =>
+    Object.values(draft.appearance?.forms ?? {}).some((f) => !!f?.strand && [...f.strand.run.map((r) => r.stone), ...(f.strand.end ? [f.strand.end] : [])].some((s) => s.shape === "custom" && s.customId === id));
+  /** A drawn stone taken off the row — one undo step; never one in use (the picker refuses first). */
+  const forgetStone = (c: CustomStone) => {
+    if (stoneInUse(c.id)) return;
+    const rest = stonesNow().filter((x) => x.id !== c.id);
+    setAppearance({ stones: rest.length ? rest : undefined });
+  };
   /** The crystal's colour in its finish, as the room built it — the strand line's stones and the first swatch. */
   const finishHexOf = (key: PartKey): string => {
     const c = (pieces?.looks.get(key) ?? pieces?.looks.get(formKeyOf(key)))?.colour?.toLowerCase();
@@ -525,6 +553,10 @@ export function AppearanceModal({
         open={formOpen}
         onToggle={() => setFormOpen((o) => !o)}
         onChange={(next) => setStrand(key, next)}
+        onSaveStone={(stone, place) => setStones(key, stone, place)}
+        onForgetStone={forgetStone}
+        stoneInUse={stoneInUse}
+        stonesFull={custom.length >= CUSTOM_STONES_MAX ? `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט` : undefined}
       />
     );
   };

@@ -287,7 +287,7 @@ function toSegment(p: Point, a: Point, b: Point): number {
 }
 
 /** Whether p is strictly inside the polygon (on its edge is not). */
-function insidePolygon(p: Point, poly: readonly Point[]): boolean {
+export function insidePolygon(p: Point, poly: readonly Point[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i];

@@ -17,9 +17,15 @@
 // first edit writes the whole strand. Every change is ONE `onChange` (one undo step) — the edits are
 // lib/catalog/strand-edit.ts, clean as a save stores them; the last run removed gives null (the piece as
 // built again). No price here.
+//
+// "+ אבן משלכם" in a picker (Task 7) closes it and opens the drawing dialog (./stone-dialog.tsx) from the
+// stone the picker showed; "שמירת האבן" hands the drawn stone up (`onSaveStone`), and the item writes it
+// to the row AND into the strand — in place of the run (or end stone) that picker edited, appended from
+// "+ אבן" — as ONE step.
 import { useEffect, useRef, useState } from "react";
 import { Gem, Plus } from "lucide-react";
-import { STONE_LABEL, STONE_SHAPES, sampledOutline, strandWords, type ColourSequence, type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
+import { STONE_LABEL, STONE_SHAPES, STONE_THICK_MM, sampledOutline, strandWords, type ColourSequence, type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
+import { shapeOutline } from "@/lib/catalog/cut-outline";
 import { colourAt, END_ENTRY, STRAND_GAP_DEFAULT_MM } from "@/lib/catalog/strand-layout";
 import { colourWords, CRYSTAL_TONES, strandLengthMm, withColours, withEnd, withGap, withoutRun, withRun } from "@/lib/catalog/strand-edit";
 import { STRAND_GAP_MM, STRAND_RUNS_MAX } from "@/lib/catalog/stones";
@@ -28,7 +34,27 @@ import { Popover } from "@/components/popover";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
-import { GLYPH_SPAN, STONE_GLYPH, StoneGlyph, StonePicker } from "./stone-picker";
+import { GLYPH_SPAN, STONE_GLYPH, StoneGlyph, StonePicker, drawnHeightMm } from "./stone-picker";
+import { StoneDialog, type StoneDraft } from "./stone-dialog";
+
+/** Where a stone drawn from a picker goes: in place of run `i`, appended (from "+ אבן"), or the end. */
+type DrawTarget = { kind: "run"; i: number; count: number } | { kind: "append"; count: number } | { kind: "end" };
+
+/** What the drawing dialog starts from: the stone the picker showed, as an outline at its size (a drawn
+ *  one its own outline, thickness, facets and hole) — its thickness the shape's depth (C5), held to a
+ *  drawn stone's bounds; ליטוש · למעלה, B4's. */
+function draftFrom(from: Stone, custom: readonly CustomStone[]): StoneDraft {
+  const drawn = drawnOf(from, custom);
+  const depth = STONE_SHAPES[from.shape === "custom" && !drawn ? "pear" : from.shape].depth ?? 0.38;
+  const thick = Math.min(STONE_THICK_MM[1], Math.max(STONE_THICK_MM[0], Math.round(depth * from.sizeMm)));
+  return {
+    name: "",
+    outline: shapeOutline(from.shape, from.sizeMm, drawn),
+    thicknessMm: drawn?.thicknessMm ?? thick,
+    facet: drawn?.facet ?? "polished",
+    hang: drawn?.hang ?? "top",
+  };
+}
 
 /** The strand line's box, px. */
 const LW = 264;
@@ -146,6 +172,10 @@ export function StrandCard({
   open,
   onToggle,
   onChange,
+  onSaveStone,
+  onForgetStone,
+  stoneInUse,
+  stonesFull,
 }: {
   /** The strand stored on the part, at the row's level; undefined = the piece as built. */
   strand: Strand | undefined;
@@ -163,6 +193,15 @@ export function StrandCard({
   onToggle: () => void;
   /** The new strand, or null when nothing is left of it — one undo step. */
   onChange: (next: Strand | null) => void;
+  /** A stone drawn and saved: the item mints its id, writes it to the row and sets `place(stone)` as the
+   *  strand — ONE undo step. Answers an error to show in the dialog, or nothing when it was saved. */
+  onSaveStone?: (stone: Omit<CustomStone, "id">, place: (saved: CustomStone) => Strand) => string | void;
+  /** A drawn stone taken off the row (one undo step). */
+  onForgetStone?: (c: CustomStone) => void;
+  /** Whether a strand of the row hangs drawn stone `id` — then it is not taken off (C8). */
+  stoneInUse?: (id: string) => boolean;
+  /** The row holds the most drawn stones it may: why a new one cannot be saved. */
+  stonesFull?: string;
 }) {
   const shown = strand ?? built;
   const asBuilt = !strand;
@@ -170,6 +209,22 @@ export function StrandCard({
   // Which run "+ אבן" added while its picker stays open: the picker goes on editing it.
   const [added, setAdded] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ sizeMm: number; count: number } | null>(null);
+  // The drawing dialog, open: where its stone goes and what it starts from.
+  const [drawing, setDrawing] = useState<{ target: DrawTarget; start: StoneDraft } | null>(null);
+  /** The picker's "+ אבן משלכם": the picker closed, the dialog opened from the stone it showed. */
+  const drawFor = (target: DrawTarget, close: () => void) =>
+    onSaveStone
+      ? (from: Stone) => {
+          close();
+          setDrawing({ target, start: draftFrom(from, custom) });
+        }
+      : undefined;
+  const placeOf = (target: DrawTarget) => (saved: CustomStone): Strand => {
+    const stone: Stone = { shape: "custom", sizeMm: drawnHeightMm(saved), customId: saved.id };
+    if (target.kind === "end") return withEnd(shown, stone);
+    return withRun(shown, target.kind === "run" ? target.i : null, { stone, count: target.count });
+  };
+  const forgetProps = { onForget: onForgetStone, inUse: stoneInUse };
 
   const words = strandWords(shown, custom);
   const [first, ...rest] = words.split(" ← ");
@@ -258,18 +313,22 @@ export function StrandCard({
                   </>
                 }
               >
-                <StonePicker
-                  stone={r.stone}
-                  count={r.count}
-                  custom={custom}
-                  onStone={(stone) => onChange(withRun(shown, i, { stone, count: r.count }))}
-                  onSize={(sizeMm) => sizeMm !== r.stone.sizeMm && onChange(withRun(shown, i, { stone: { ...r.stone, sizeMm }, count: r.count }))}
-                  onCount={(count) => count !== r.count && onChange(withRun(shown, i, { stone: r.stone, count }))}
-                  // As built with one run, taking it away leaves what is already there (no strand):
-                  // never offer what does nothing.
-                  onRemove={!asBuilt || shown.run.length > 1 ? () => onChange(withoutRun(shown, i)) : undefined}
-                  removeName={chipWords(r.stone, custom)}
-                />
+                {(close) => (
+                  <StonePicker
+                    stone={r.stone}
+                    count={r.count}
+                    custom={custom}
+                    onStone={(stone) => onChange(withRun(shown, i, { stone, count: r.count }))}
+                    onSize={(sizeMm) => sizeMm !== r.stone.sizeMm && onChange(withRun(shown, i, { stone: { ...r.stone, sizeMm }, count: r.count }))}
+                    onCount={(count) => count !== r.count && onChange(withRun(shown, i, { stone: r.stone, count }))}
+                    // As built with one run, taking it away leaves what is already there (no strand):
+                    // never offer what does nothing.
+                    onRemove={!asBuilt || shown.run.length > 1 ? () => onChange(withoutRun(shown, i)) : undefined}
+                    removeName={chipWords(r.stone, custom)}
+                    onDraw={drawFor({ kind: "run", i, count: r.count }, close)}
+                    {...forgetProps}
+                  />
+                )}
               </Popover>
             ))}
             {shown.run.length < STRAND_RUNS_MAX && (
@@ -294,7 +353,7 @@ export function StrandCard({
                   if (o) setDraft(null);
                 }}
               >
-                {(() => {
+                {(close) => {
                   // Until a tile is picked the picker holds a draft (the last run's size, one stone);
                   // the pick appends it, and from then on the picker edits the run it added.
                   const r = added !== null ? shown.run[added] : undefined;
@@ -313,6 +372,8 @@ export function StrandCard({
                         }}
                         onSize={(sizeMm) => setDraft({ ...d, sizeMm })}
                         onCount={(count) => setDraft({ ...d, count })}
+                        onDraw={drawFor({ kind: "append", count: d.count }, close)}
+                        {...forgetProps}
                       />
                     );
                   const i = added!;
@@ -324,9 +385,11 @@ export function StrandCard({
                       onStone={(stone) => onChange(withRun(shown, i, { stone, count: r.count }))}
                       onSize={(sizeMm) => sizeMm !== r.stone.sizeMm && onChange(withRun(shown, i, { stone: { ...r.stone, sizeMm }, count: r.count }))}
                       onCount={(count) => count !== r.count && onChange(withRun(shown, i, { stone: r.stone, count }))}
+                      onDraw={drawFor({ kind: "run", i, count: r.count }, close)}
+                      {...forgetProps}
                     />
                   );
-                })()}
+                }}
               </Popover>
             )}
             <Popover
@@ -357,6 +420,8 @@ export function StrandCard({
                     onChange(withEnd(shown, null));
                     close();
                   }}
+                  onDraw={drawFor({ kind: "end" }, close)}
+                  {...forgetProps}
                 />
               )}
             </Popover>
@@ -432,6 +497,18 @@ export function StrandCard({
 
         {tier && <p className="text-[13px] text-ink-soft">אותה מחרוזת לכל הקומות</p>}
       </div>
+      {drawing && onSaveStone && (
+        <StoneDialog
+          start={drawing.start}
+          saveRefusal={stonesFull}
+          onSave={(stone) => {
+            const out = onSaveStone(stone, placeOf(drawing.target));
+            if (!out) setDrawing(null);
+            return out;
+          }}
+          onClose={() => setDrawing(null)}
+        />
+      )}
     </FoldRow>
   );
 }
