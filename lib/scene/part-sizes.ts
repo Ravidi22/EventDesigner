@@ -1,0 +1,255 @@
+// THE TURNED SIZE PASS — a turned part takes its typed height and ⌀ (plan docs/superpowers/plans/
+// 2026-12-11-part-shapes-3-sizes.md Task 2, decisions S2 and S3; beside the reshape pass in
+// ./part-forms.ts). A part's size (lib/catalog/part-sizes.ts, `MapAppearance.sizes`) is what the editor
+// SHOWS of it: its FIRST stack's height and widest ⌀ as drawn, after its form. Every stack of the part —
+// every copy, loose or instanced — is scaled by the same kz (height) and kr (radius) about its own axis
+// and bottom; nothing is rebuilt, nothing a recipe did is rewritten.
+//
+// What stands on a scaled stack is LIFTED, never resized (S3):
+//  - a SPINE — a stack of a part that does not repeat, in the loose list, on the item's own axis (a
+//    candlestick's body, base or neck, a chandelier's column or crown) — remaps the whole item's height
+//    by `liftAt`: below its bottom nothing moves, inside its span a thing moves in proportion, above its
+//    top by Δ. Each loose part moves rigidly WITH WHAT CARRIES IT: an arm (a run) by liftAt of its
+//    start; what rides an arm's end (PartDef.rides, matched as the rod pass matches it) as that arm; a
+//    part tied along arms (Part.tie) as its first tied run; anything else by liftAt of its bottom (a
+//    turned stack's primitives together, by the stack's). Every instanced request's `at.z` and every
+//    emitter goes through it too (an emitter at an arm's end as that arm).
+//  - any OTHER stack (a cup, a drip pan, a chandelier's candle) lifts only what stands on its own axis
+//    at or above its bottom — the candle on that cup and its flame.
+// Stacks are applied bottom-up, each read on the build as the last one left it. A scale of 1 is no
+// scale: no size, or a size as built, is the SAME build object (`check:item-parity`).
+//
+// Pure: no React, no three, no price. Run: npm run check:scene-part-sizes
+import { repeatsOf, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import type { SymbolKind } from "@/lib/catalog/symbols";
+import type { EmitterRequest, InstanceRequest, ItemBuild } from "./collect";
+import { hashOf, turnedStacks, type TurnedStack } from "./part-forms";
+import { riddenBy, rodRuns, type RodRun } from "./rod-forms";
+import { vec3, type Part } from "./types";
+
+/** Within this, an axis is the item's own (the spine's) — the same 0.5 mm as part-forms' AXIS_MM. */
+export const SPINE_MM = 0.5;
+/** A move smaller than this is no move — the part is left the very object it was. */
+const EPS = 1e-6;
+/** A scale this close to 1 is 1. */
+const UNIT = 1e-9;
+
+/** The height `z` becomes when a span [z0, z1] is stretched by k (k > 0): itself below z0, in
+ *  proportion inside, moved by (z1 − z0)(k − 1) above. Continuous. */
+export function liftAt(z: number, z0: number, z1: number, k: number): number {
+  if (z <= z0) return z;
+  if (z >= z1) return z + (z1 - z0) * (k - 1);
+  return z0 + (z - z0) * k;
+}
+
+/** Per sized turned part: kr and kz from its FIRST stack — the loose list's first, else the first
+ *  request's — as it stands NOW (after the form pass): kz = heightMm / (z1 − z0), kr = (diameterMm / 2) / r.
+ *  A field not typed = 1. A part with no stack is absent. */
+export function turnedScales(b: ItemBuild, sizes: ReadonlyMap<PartKey, PartSize>): Map<PartKey, { kr: number; kz: number }> {
+  const out = new Map<PartKey, { kr: number; kz: number }>();
+  if (!sizes.size) return out;
+  const loose = turnedStacks(b.parts);
+  let requests: TurnedStack[][] | null = null;
+  for (const [key, size] of sizes) {
+    if (size.heightMm === undefined && size.diameterMm === undefined) continue;
+    let s = loose.find((q) => q.piece === key);
+    if (!s) {
+      requests ??= b.instanced.map((r) => turnedStacks(r.parts));
+      for (const list of requests) if ((s = list.find((q) => q.piece === key))) break;
+    }
+    if (!s) continue;
+    const h = s.z1 - s.z0;
+    const kz = size.heightMm !== undefined && h > EPS ? size.heightMm / h : 1;
+    const kr = size.diameterMm !== undefined && s.r > EPS ? size.diameterMm / 2 / s.r : 1;
+    out.set(key, { kr: Number.isFinite(kr) && kr > 0 ? kr : 1, kz: Number.isFinite(kz) && kz > 0 ? kz : 1 });
+  }
+  return out;
+}
+
+/** A part's bottom (mm, its list's frame): a sphere's, a bloom's or a blob's centre less its radius, a
+ *  ring's centre less its tube, a lathe's lowest profile point; anything else grows up from `at.z`. */
+function bottomOf(p: Part): number {
+  switch (p.shape) {
+    case "sphere":
+    case "bloom":
+      return p.at.z - p.r;
+    case "blob":
+      return p.at.z - p.r * (p.squash ?? 1);
+    case "torus":
+      return p.at.z - p.tube;
+    case "lathe":
+      return p.profile.length ? p.at.z + Math.min(...p.profile.map((q) => q.z)) : p.at.z;
+    default:
+      return p.at.z;
+  }
+}
+
+/** `p` moved `dz` up — the same object when that is no move. A tied part's `from` (where the rod pass
+ *  reads it was put) goes with it. */
+function raised(p: Part, dz: number): Part {
+  if (Math.abs(dz) <= EPS) return p;
+  const next: Part = { ...p, at: vec3(p.at.x, p.at.y, p.at.z + dz) };
+  if (p.tie?.from) next.tie = { ...p.tie, from: vec3(p.tie.from.x, p.tie.from.y, p.tie.from.z + dz) };
+  return next;
+}
+
+/** One primitive of a stack scaled about the stack's axis and bottom `z0`: a cylinder's radii by kr and
+ *  height by kz; a lathe's profile r by kr and z by kz (and the radius it stands for); a ring's r by kr
+ *  and tube by the lesser; a ball's r by the lesser — each lifted to where kz puts its foot or centre. */
+function scaledPrim(p: Part, z0: number, kr: number, kz: number): Part {
+  const z = (v: number) => (kz === 1 ? v : z0 + (v - z0) * kz);
+  const at = vec3(p.at.x, p.at.y, z(p.at.z));
+  const k = Math.min(kr, kz);
+  switch (p.shape) {
+    case "cylinder":
+      return { ...p, rTop: p.rTop * kr, rBottom: p.rBottom * kr, h: p.h * kz, at };
+    case "lathe":
+      return { ...p, profile: p.profile.map((q) => ({ r: q.r * kr, z: q.z * kz })), at, ...(p.stackR !== undefined ? { stackR: p.stackR * kr } : {}) };
+    case "torus":
+      return { ...p, r: p.r * kr, tube: p.tube * k, at };
+    case "sphere":
+      return { ...p, r: p.r * k, at };
+    default:
+      return p;
+  }
+}
+
+/** The bottom each primitive of a turned stack moves by — its stack's, so a foot of two lathes or a
+ *  strand of stones moves as one — leaving out the stack being scaled. */
+function stackBottoms(parts: readonly Part[], skip: ReadonlySet<number>): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const s of turnedStacks(parts)) for (const i of s.indices) if (!skip.has(i)) out.set(i, s.z0);
+  return out;
+}
+
+/** Where a list stands after one stack of it is scaled: its parts, emitters and requests. */
+interface Laid {
+  parts: Part[];
+  emitters: EmitterRequest[];
+  instanced: InstanceRequest[];
+}
+
+/** The loose list with the spine stack `s` (now [z0, z1]) scaled and the whole item's height remapped by
+ *  liftAt: every arm by its start, what rides an arm's end and every emitter at one as that arm, a tied
+ *  part as its first tied run, anything else by its bottom; every request's `at.z` by liftAt. */
+function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number): Laid {
+  const { parts } = laid;
+  const lift = (z: number) => liftAt(z, s.z0, s.z1, kz);
+  const mine = new Set(s.indices);
+  const runs = rodRuns(parts);
+  const dzOf = new Map<RodRun, number>(runs.map((r) => [r, lift(r.a.z) - r.a.z]));
+  const runOf = new Map<number, RodRun>();
+  for (const r of runs) for (const i of r.indices) runOf.set(i, r);
+  // An end as it stands now (before the rod pass, where the recipe built it).
+  const ends = runs.map((r) => ({ key: r.piece, b: r.end, end: r.end }));
+  const ridden = (at: Part["at"], key?: PartKey): number | undefined => {
+    const m = riddenBy(at, ends, key);
+    return m ? dzOf.get(runs[ends.indexOf(m)]) : undefined;
+  };
+  const bottoms = stackBottoms(parts, mine);
+  const byBottom = (i: number, p: Part) => {
+    const z = bottoms.get(i) ?? bottomOf(p);
+    return lift(z) - z;
+  };
+  const out = parts.map((p, i): Part => {
+    if (mine.has(i)) return p;
+    const run = runOf.get(i);
+    if (run) return raised(p, dzOf.get(run)!);
+    if (p.tie) {
+      const tie = p.tie;
+      const first = runs.find((r) => r.piece === tie.piece && (r.run === tie.runs || r.run.startsWith(`${tie.runs}:`)));
+      return raised(p, first ? dzOf.get(first)! : byBottom(i, p));
+    }
+    const rides = p.piece !== undefined ? ridesOf(kind, p.piece) : undefined;
+    const dz = rides !== undefined ? ridden(p.at, rides) : undefined;
+    return raised(p, dz ?? byBottom(i, p));
+  });
+  let emitters = laid.emitters;
+  const lit = emitters.map((e) => {
+    const dz = ridden(e.at) ?? lift(e.at.z) - e.at.z;
+    return Math.abs(dz) <= EPS ? e : { ...e, at: vec3(e.at.x, e.at.y, e.at.z + dz) };
+  });
+  if (lit.some((e, i) => e !== emitters[i])) emitters = lit;
+  let instanced = laid.instanced;
+  const moved = instanced.map((r) => {
+    const z = lift(r.at.at.z);
+    return Math.abs(z - r.at.at.z) <= EPS ? r : { ...r, at: { ...r.at, at: vec3(r.at.at.x, r.at.at.y, z) } };
+  });
+  if (moved.some((r, i) => r !== instanced[i])) instanced = moved;
+  return { parts: out, emitters, instanced };
+}
+
+/** A list with a stack `s` (now [z0, z1]) that is no spine scaled: only what stands on its own axis
+ *  (within SPINE_MM, not of the stack) at or above its bottom is lifted, each by liftAt of its bottom —
+ *  the candle on a cup, and its flame (`emitters`, the loose list's alone). */
+function liftedOnAxis(laid: Laid, s: TurnedStack, kz: number): Laid {
+  const lift = (z: number) => liftAt(z, s.z0, s.z1, kz);
+  const mine = new Set(s.indices);
+  const onAxis = (at: Part["at"]) => Math.abs(at.x - s.x) <= SPINE_MM && Math.abs(at.y - s.y) <= SPINE_MM;
+  const bottoms = stackBottoms(laid.parts, mine);
+  const parts = laid.parts.map((p, i) => {
+    if (mine.has(i) || !onAxis(p.at)) return p;
+    const z = bottoms.get(i) ?? bottomOf(p);
+    return z < s.z0 - EPS ? p : raised(p, lift(z) - z);
+  });
+  let emitters = laid.emitters;
+  const lit = emitters.map((e) => {
+    if (!onAxis(e.at) || e.at.z < s.z0 - EPS) return e;
+    const dz = lift(e.at.z) - e.at.z;
+    return Math.abs(dz) <= EPS ? e : { ...e, at: vec3(e.at.x, e.at.y, e.at.z + dz) };
+  });
+  if (lit.some((e, i) => e !== emitters[i])) emitters = lit;
+  return { ...laid, parts, emitters };
+}
+
+/** One list (loose, with the item's emitters and requests; or one request's parts alone) with every
+ *  stack of a scaled part scaled, bottom-up, and what stands on each lifted. `used` gathers the parts
+ *  scaled. */
+function sizedList(kind: SymbolKind, laid: Laid, scales: ReadonlyMap<PartKey, { kr: number; kz: number }>, loose: boolean, used: Set<PartKey>): Laid {
+  const stacks = turnedStacks(laid.parts)
+    .filter((s) => scales.has(s.piece))
+    .sort((a, b) => a.z0 - b.z0);
+  let now = laid;
+  for (const built of stacks) {
+    const { kr, kz } = scales.get(built.piece)!;
+    // Where the stack stands now: every move before it was vertical, so its axis and members hold.
+    const s = turnedStacks(built.indices.map((i) => now.parts[i]))[0];
+    if (!s) continue;
+    const at = { ...s, indices: built.indices };
+    const parts = now.parts.slice();
+    for (const i of at.indices) parts[i] = scaledPrim(parts[i], at.z0, kr, kz);
+    used.add(at.piece);
+    const scaled = { ...now, parts };
+    if (kz === 1) {
+      now = scaled;
+      continue;
+    }
+    const spine = loose && !repeatsOf(kind, at.piece) && Math.abs(at.x) <= SPINE_MM && Math.abs(at.y) <= SPINE_MM;
+    now = spine ? liftedBySpine(kind, scaled, at, kz) : liftedOnAxis(scaled, at, kz);
+  }
+  return now;
+}
+
+/** The build with every stack of a scaled part scaled about its own axis and bottom (cylinder: rTop,
+ *  rBottom × kr, h × kz; lathe: profile r × kr, z × kz, stackR × kr; torus: r × kr, tube × min(kr, kz),
+ *  at.z lifted; sphere: r × min(kr, kz), centre lifted) and what stands on it lifted (S3). A request
+ *  whose parts changed takes the key `${key}:s:${hash}` of the scales it used. The SAME object when
+ *  nothing changed. */
+export function sizedTurned(b: ItemBuild, kind: SymbolKind, scales: ReadonlyMap<PartKey, { kr: number; kz: number }>): ItemBuild {
+  const live = new Map<PartKey, { kr: number; kz: number }>();
+  for (const [key, { kr, kz }] of scales) {
+    const s = { kr: Math.abs(kr - 1) < UNIT ? 1 : kr, kz: Math.abs(kz - 1) < UNIT ? 1 : kz };
+    if (s.kr !== 1 || s.kz !== 1) live.set(key, s);
+  }
+  if (!live.size) return b;
+  const loose = sizedList(kind, { parts: b.parts, emitters: b.emitters, instanced: b.instanced }, live, true, new Set());
+  const instanced = loose.instanced.map((r): InstanceRequest => {
+    const used = new Set<PartKey>();
+    const own = sizedList(kind, { parts: r.parts, emitters: [], instanced: [] }, live, false, used);
+    if (own.parts === r.parts) return r;
+    return { ...r, key: `${r.key}:s:${hashOf(JSON.stringify([...used].sort().map((k) => [k, live.get(k)])))}`, parts: own.parts };
+  });
+  const changed = loose.parts !== b.parts || loose.emitters !== b.emitters || instanced.some((r, i) => r !== b.instanced[i]);
+  return changed ? { ...b, parts: loose.parts, instanced, emitters: loose.emitters } : b;
+}

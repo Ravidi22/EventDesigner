@@ -1,0 +1,207 @@
+// npm run check:scene-part-sizes — the self-check of ./part-sizes.ts (the turned size pass, plan
+// docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md Task 2), on real recipes through itemBody.
+// Kept beside it so it never ships in the browser bundle (EVE-54).
+import type { Footprint } from "@/lib/studio/footprint";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
+import { finishesFor } from "@/lib/catalog/finish";
+import { DEFAULT_TONE } from "@/components/item-symbol";
+import type { ItemBuild } from "./collect";
+import type { ItemContext } from "./item-context";
+import { itemBody } from "./items";
+import { turnedStacks, withForms, type TurnedStack } from "./part-forms";
+import { liftAt } from "./part-sizes";
+import { RIDE_MM, rodRuns } from "./rod-forms";
+import { transform, vec3, type MaterialRef, type Part } from "./types";
+
+const assert = (ok: boolean, what: string) => {
+  if (!ok) throw new Error("FAIL: " + what);
+  console.log(`  ok   ${what}`);
+};
+type Lathe = Extract<Part, { shape: "lathe" }>;
+const json = (v: unknown) => JSON.stringify(v);
+const of = (b: ItemBuild | Part[], piece: string) => (Array.isArray(b) ? b : b.parts).filter((p) => p.piece === piece);
+const near = (a: number, b: number, tol = 0.01) => Math.abs(a - b) < tol;
+const onPlan = (a: { x: number; y: number }, b: { x: number; y: number }, tol = 1e-6) => Math.hypot(a.x - b.x, a.y - b.y) <= tol;
+const stacksOf = (b: ItemBuild | Part[], piece: string): TurnedStack[] => turnedStacks(Array.isArray(b) ? b : b.parts).filter((s) => s.piece === piece);
+const height = (s: TurnedStack) => s.z1 - s.z0;
+/** A part's bottom (mm, the build's frame): a sphere's centre less its radius, a ring's less its tube,
+ *  a lathe's lowest profile point, anything else its `at.z`. */
+const bottomOf = (p: Part): number =>
+  p.shape === "sphere" ? p.at.z - p.r : p.shape === "torus" ? p.at.z - p.tube : p.shape === "lathe" ? p.at.z + Math.min(...p.profile.map((q) => q.z)) : p.at.z;
+
+/** A row's context as lib/scene/tables.ts builds one: the appearance on its product, its finishes
+ *  resolved off it. */
+function rowCtx(kind: "candlestick" | "chandelier", footprint: Footprint, heightMm: number, appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}): ItemContext {
+  const a = appearance as unknown as MapAppearance;
+  const d = footprint.kind === "circle" ? footprint.diameterMm : 400;
+  const product: Product = { id: `${kind}-row`, name: kind, category: kind === "candlestick" ? "candlesticks" : "chandeliers", layer: kind === "candlestick" ? "table" : "ceiling", dimensions: { widthMm: d, depthMm: d, heightMm }, categoryFields: {}, styleTags: [], variants: [], appearance: a };
+  const finishes = finishesFor(a, kind, product.id, (extra.drawStyle ?? a.symbolStyle) as string | undefined);
+  return { product, resolved: undefined, footprint, widthMm: d, depthMm: d, heightMm, tone: kind === "candlestick" ? DEFAULT_TONE.candlestick : "#c9a24a", count: 1, author: false, ...(Object.keys(finishes).length ? { finishes } : {}), ...extra };
+}
+const CIRCLE: Footprint = { kind: "circle", diameterMm: 400 };
+const ring = (appearance: Record<string, unknown>, extra: Partial<ItemContext> = {}) =>
+  itemBody("candlestick", rowCtx("candlestick", CIRCLE, 600, { shape: "circle", content: "none", ...appearance }, { count: 6, drawStyle: "ring", ...extra }));
+
+// ── liftAt ────────────────────────────────────────────────────────────────────────────────────────
+assert(liftAt(5, 10, 20, 2) === 5 && liftAt(15, 10, 20, 2) === 20 && liftAt(25, 10, 20, 2) === 35, "liftAt: below the span stays, inside in proportion, above by (z1 − z0)(k − 1)");
+assert(near(liftAt(10 - 1e-9, 10, 20, 2), liftAt(10 + 1e-9, 10, 20, 2), 1e-6) && near(liftAt(20 - 1e-9, 10, 20, 2), liftAt(20 + 1e-9, 10, 20, 2), 1e-6), "…continuous at both ends of the span");
+
+// ── a 6-arm ring, its body typed 100 mm taller ────────────────────────────────────────────────────
+const plain = ring({});
+const body0 = stacksOf(plain, "body")[0];
+const built = height(body0);
+const tall = ring({ sizes: { body: { heightMm: built + 100 } } });
+const body1 = stacksOf(tall, "body")[0];
+assert(tall.parts.length === plain.parts.length && tall.emitters.length === plain.emitters.length, `a 6-arm ring's body ${built} → ${built + 100} mm: the same parts, the same flames`);
+assert(near(height(body1), built + 100), `…its body's stack exactly the typed height (${height(body1).toFixed(3)})`);
+assert(body1.z0 === body0.z0 && body1.r === body0.r, "…standing where it stood, its ⌀ unchanged");
+assert(json(of(tall, "base")) === json(of(plain, "base")), "…the foot does not move");
+const rose = (piece: string, by: number, b0 = plain, b1 = tall, which: (p: Part) => boolean = () => true) => {
+  const a = of(b0, piece).filter(which);
+  const b = of(b1, piece).filter(which);
+  return a.length > 0 && a.length === b.length && a.every((p, i) => near(b[i].at.z - p.at.z, by) && onPlan(b[i].at, p.at));
+};
+for (const piece of ["arms", "cup", "candles"]) assert(rose(piece, 100), `…every ${piece} primitive rises by exactly 100`);
+assert(plain.emitters.every((e, i) => near(tall.emitters[i].at.z - e.at.z, 100) && onPlan(tall.emitters[i].at, e.at)), "…and every flame's emitter");
+const neck1 = stacksOf(tall, "neck")[0];
+assert(neck1.z0 < body1.z1 && neck1.z1 > body1.z1, `…the neck still overlaps the body's new top (${neck1.z0.toFixed(1)}–${neck1.z1.toFixed(1)} round ${body1.z1.toFixed(1)})`);
+assert(plain.parts.every((p, i) => tall.parts[i].at.z >= p.at.z - 1e-9 && onPlan(tall.parts[i].at, p.at)), "…no part moves down, none moves on the plan");
+{
+  const plain7 = ring({}, { count: 7 });
+  const tall7 = ring({ sizes: { body: { heightMm: height(stacksOf(plain7, "body")[0]) + 100 } } }, { count: 7 });
+  const centre = (p: Part) => onPlan(p.at, { x: 0, y: 0 });
+  assert(rose("candles", 100, plain7, tall7, centre) && rose("cup", 100, plain7, tall7, centre), "a 7-arm ring: the centre candle and its cup rise by exactly 100 too");
+  const flame = plain7.emitters.findIndex((e) => onPlan(e.at, { x: 0, y: 0 }));
+  assert(flame >= 0 && near(tall7.emitters[flame].at.z - plain7.emitters[flame].at.z, 100), "…and its flame");
+}
+
+// ── a 9-candle tiered piece: its outer arms come out of the body's middle ─────────────────────────
+{
+  const tiers = (appearance: Record<string, unknown>) => itemBody("candlestick", rowCtx("candlestick", CIRCLE, 600, { shape: "circle", content: "none", ...appearance }, { count: 9, drawStyle: "tiered" }));
+  const t0 = tiers({});
+  const b0 = stacksOf(t0, "body")[0];
+  const t1 = tiers({ sizes: { body: { heightMm: 1.4 * height(b0) } } });
+  const b1 = stacksOf(t1, "body")[0];
+  const k = height(b1) / height(b0);
+  assert(k > 1.3 && k < 1.5, `a tiered piece's body ×1.4 (cleaned to whole cm: k ${k.toFixed(4)})`);
+  const runs0 = rodRuns(t0.parts).filter((r) => r.run.startsWith("o"));
+  const runs1 = new Map(rodRuns(t1.parts).map((r) => [r.run, r]));
+  assert(runs0.length === 5 && runs0.every((r) => r.a.z > b0.z0 && r.a.z < b0.z1), `…its ${runs0.length} outer arms start inside the body's span`);
+  for (const r0 of runs0) {
+    const r1 = runs1.get(r0.run)!;
+    assert(near(r1.a.z, liftAt(r0.a.z, b0.z0, b0.z1, k)), `…outer arm ${r0.run} starts at liftAt(its start) (${r0.a.z.toFixed(1)} → ${r1.a.z.toFixed(1)})`);
+    const cups = of(t1, "cup").filter((p) => onPlan(p.at, r1.b, RIDE_MM));
+    const candles = of(t1, "candles").filter((p) => onPlan(p.at, r1.b, RIDE_MM));
+    const candles0 = of(t0, "candles").filter((p) => onPlan(p.at, r0.b, RIDE_MM));
+    assert(cups.length === 1 && near(cups[0].at.z, r1.b.z), "…its cup still stands on its end");
+    assert(candles.length === 1 && near(candles[0].at.z - candles0[0].at.z, r1.b.z - r0.b.z), "…and its candle, moved as its arm moved");
+  }
+}
+
+// ── a body twice as wide: nothing else moves ──────────────────────────────────────────────────────
+{
+  const wide = ring({ sizes: { body: { diameterMm: 2 * 2 * body0.r } } });
+  const s = stacksOf(wide, "body")[0];
+  assert(near(2 * s.r, 4 * body0.r) && near(height(s), built), `the body typed ⌀ ${(4 * body0.r).toFixed(0)}: its widest exactly that, its height as built`);
+  assert(json(wide.parts.filter((p) => p.piece !== "body")) === json(plain.parts.filter((p) => p.piece !== "body")) && json(wide.emitters) === json(plain.emitters), "…nothing else moves");
+}
+
+// ── the cups twice as tall, on a 7-arm ring ───────────────────────────────────────────────────────
+{
+  const p7 = ring({}, { count: 7 });
+  const cups0 = stacksOf(p7, "cup");
+  const cupH = height(cups0[0]);
+  const c7 = ring({ sizes: { cup: { heightMm: 2 * cupH } } }, { count: 7 });
+  const cups1 = stacksOf(c7, "cup");
+  assert(cups0.length === 7 && cups1.length === 7 && cups1.every((s, i) => near(height(s), 2 * height(cups0[i])) && s.z0 === cups0[i].z0 && s.r === cups0[i].r), `sizes.cup ${2 * cupH} mm on a 7-arm ring: every cup twice as tall (the same kz), on its own foot, as wide`);
+  for (let i = 0; i < cups0.length; i++) {
+    const grew = height(cups1[i]) - height(cups0[i]);
+    const axis = { x: cups0[i].x, y: cups0[i].y };
+    const candle0 = of(p7, "candles").filter((p) => onPlan(p.at, axis, 0.5));
+    const candle1 = of(c7, "candles").filter((p) => onPlan(p.at, axis, 0.5));
+    const flame = p7.emitters.findIndex((e) => onPlan(e.at, axis, 0.5));
+    assert(candle0.length === 1 && candle1.length === 1 && near(candle1[0].at.z - candle0[0].at.z, grew) && near(candle1[0].at.z, cups1[i].z1), `…the candle on cup ${i} lifted by that cup's growth (${grew.toFixed(1)}), standing on its new top`);
+    assert(flame >= 0 && near(c7.emitters[flame].at.z - p7.emitters[flame].at.z, grew), "…and its flame's emitter");
+  }
+  // The centre candle stands on a cup of its own (candle() builds one under every candle): that cup is a
+  // copy of the part as every other is, so it grows too and lifts only ITS candle, by its own growth —
+  // never by a ring cup's (the cups are no spine).
+  const centre = cups0.findIndex((s) => onPlan(s, { x: 0, y: 0 }, 0.5));
+  assert(centre >= 0, "…the centre candle has a cup of its own");
+  for (const piece of ["body", "arms", "neck", "base"]) assert(json(of(c7, piece)) === json(of(p7, piece)), `…the ${piece} does not move`);
+  const between = (b: ItemBuild) => json(b.parts.filter((p) => p.piece !== "cup" && p.piece !== "candles"));
+  assert(between(c7) === between(p7), "…nor does anything but the cups and the candles on them");
+}
+
+// ── the classic arms chandelier, its column 1.5× tall ─────────────────────────────────────────────
+{
+  const ch = (appearance: Record<string, unknown>) => itemBody("chandelier", rowCtx("chandelier", { kind: "circle", diameterMm: 1000 }, 800, { shape: "circle", content: "none", symbolStyle: "arms", ...appearance }, { count: 8, drawStyle: "arms", chainMm: 300 }));
+  const c0 = ch({});
+  const col0 = stacksOf(c0, "column")[0];
+  const kz = 1.5;
+  const c1 = ch({ sizes: { column: { heightMm: kz * height(col0) } } });
+  const col1 = stacksOf(c1, "column")[0];
+  const delta = height(col1) - height(col0);
+  const lift = (z: number) => liftAt(z, col0.z0, col0.z1, kz);
+  assert(near(height(col1), kz * height(col0)) && col1.z0 === col0.z0, `a classic arms chandelier's column ${height(col0).toFixed(0)} → ${height(col1).toFixed(0)} mm, on its own foot`);
+  assert(of(c0, "chain").length > 0 && rose("crown", delta, c0, c1) && rose("chain", delta, c0, c1), `…the crown and the chain above its top rise by Δ (${delta.toFixed(0)})`);
+  const runs0 = rodRuns(c0.parts);
+  const runs1 = new Map(rodRuns(c1.parts).map((r) => [r.run, r]));
+  assert(runs0.length === 8 && runs0.every((r) => near(runs1.get(r.run)!.a.z, lift(r.a.z))), "…every arm (out of the column's span) starts at liftAt(its start)");
+  const armDz = runs1.get(runs0[0].run)!.a.z - runs0[0].a.z;
+  assert(rose("bobeches", armDz, c0, c1) && rose("candles", armDz, c0, c1), `…its drip pans and candles ride their arms (${armDz.toFixed(1)})`);
+  assert(c0.emitters.every((e, i) => near(c1.emitters[i].at.z - e.at.z, armDz)), "…and so do their flames");
+  const garland = (b: ItemBuild) => of(b, "crystal").filter((p) => p.tie);
+  assert(garland(c0).length > 0 && garland(c0).every((p, i) => near(garland(c1)[i].at.z - p.at.z, armDz)), "…the garland tied to the arms moves with its first arm");
+  const under = c0.parts.map((p, i) => [p, i] as const).filter(([p]) => p.run === undefined && !p.tie && bottomOf(p) < col0.z0 && p.piece !== "bobeches" && p.piece !== "candles");
+  assert(under.length > 0 && under.every(([p, i]) => c1.parts[i] === p || json(c1.parts[i]) === json(p)), `…nothing under the column's bottom moves (${under.length} parts)`);
+  // A part standing at the column's mid-height, and instanced crystal requests below, inside and above
+  // its span (the arms recipe builds none of its own — every request goes through liftAt).
+  const gold: MaterialRef = { colour: "#c9a24a", kind: "metal" };
+  const mid = (col0.z0 + col0.z1) / 2;
+  const bead: Part = { shape: "sphere", r: 6, at: vec3(0, 0, 0), material: gold, piece: "crystal" };
+  const req = (z: number) => ({ key: "bead", parts: [bead], material: gold, tag: { type: "item" as const }, at: transform(vec3(100, 0, z)) });
+  const extra: ItemBuild = { ...c0, parts: [...c0.parts, { shape: "box", w: 10, d: 10, h: 10, at: vec3(200, 0, mid), material: gold }], instanced: [req(10), req(mid), req(col0.z1 + 30)] };
+  const extra1 = withForms(extra, "chandelier", undefined, { column: { heightMm: kz * height(col0) } });
+  const box1 = extra1.parts[extra1.parts.length - 1];
+  assert(near(box1.at.z, (col0.z0 + col1.z1) / 2), `…a part whose bottom is at the column's mid-height stays at its mid-height (${mid.toFixed(0)} → ${box1.at.z.toFixed(0)})`);
+  assert(extra1.instanced.every((r, i) => near(r.at.at.z, lift(extra.instanced[i].at.at.z)) && r.key === "bead" && r.parts === extra.instanced[i].parts), "…every instanced crystal request's at.z goes through liftAt, its key and parts as they were");
+  assert(extra1.instanced[0] === extra.instanced[0], "…a request under the column's bottom is the same object");
+}
+
+// ── a form and a size together ────────────────────────────────────────────────────────────────────
+{
+  const both = ring({ forms: { body: { preset: "baluster" } }, sizes: { body: { diameterMm: 80 } } });
+  const lathes = of(both, "body") as Lathe[];
+  assert(lathes.length === 1 && lathes[0].shape === "lathe" && near(Math.max(...lathes[0].profile.map((q) => q.r)), 40, 1e-9), "forms.body = baluster, sizes.body ⌀ 80: the lathe's widest radius is 40");
+}
+
+// ── what does nothing ─────────────────────────────────────────────────────────────────────────────
+{
+  const single = ring({}, { count: 1 });
+  assert(withForms(single, "candlestick", undefined, { neck: { heightMm: 100 } }) === single, "a neck size on a single candlestick (no neck built): the same object");
+  assert(withForms(plain, "candlestick", undefined, undefined) === plain && withForms(plain, "candlestick", undefined, {}) === plain, "no sizes, no forms: the same object");
+  const forms = { body: { preset: "baluster" } };
+  assert(json(withForms(plain, "candlestick", forms, {})) === json(withForms(plain, "candlestick", forms)), "empty sizes beside forms: the build the forms alone make");
+  assert(withForms(plain, "candlestick", undefined, { body: { heightMm: built } }) === plain && json(ring({ sizes: { body: { heightMm: built } } })) === json(plain), `the body typed at its built height (${built}): the same object, the same build`);
+  assert(json(ring({ sizes: { body: { heightMm: "tall", diameterMm: -4 }, arms: { heightMm: 900 }, nope: { heightMm: 300 } } })) === json(plain), "a hostile sizes payload is cleaned on read: nothing changes");
+}
+
+// ── instanced requests take a :s: key ─────────────────────────────────────────────────────────────
+{
+  const gold: MaterialRef = { colour: "#c9a24a", kind: "metal" };
+  const cup: Part = { shape: "cylinder", rTop: 14, rBottom: 14, h: 20, at: vec3(0, 0, 0), material: gold, piece: "cup" };
+  const wax: Part = { shape: "cylinder", rTop: 11, rBottom: 11, h: 120, at: vec3(0, 0, 20), material: gold, piece: "candles" };
+  const req = (key: string, parts: Part[]) => ({ key, parts, material: gold, tag: { type: "item" as const }, at: transform(vec3(50, 0, 300)) });
+  const b: ItemBuild = { parts: [], material: gold, emitters: [], instanced: [req("holder", [cup, wax]), req("other", [{ ...wax, piece: "drops" }])] };
+  const s1 = withForms(b, "candlestick", undefined, { cup: { heightMm: 40 } });
+  assert(/^holder:s:[0-9a-z]+$/.test(s1.instanced[0].key), `a request whose cup was sized takes the key ${s1.instanced[0].key}`);
+  const [c1, w1] = s1.instanced[0].parts;
+  assert(c1.shape === "cylinder" && c1.h === 40 && w1.at.z === 40 && json(s1.instanced[0].at) === json(b.instanced[0].at), "…its cup 40 tall, the candle on it lifted 20, the request where it was");
+  assert(s1.instanced[1] === b.instanced[1], "…a request with no cup keeps its key and object");
+  assert(withForms(b, "candlestick", undefined, { cup: { heightMm: 40 } }).instanced[0].key === s1.instanced[0].key && withForms(b, "candlestick", undefined, { cup: { heightMm: 60 } }).instanced[0].key !== s1.instanced[0].key, "…the same size the same key, another size another");
+  const both = withForms(b, "candlestick", { cup: { preset: "bowl" } }, { cup: { heightMm: 40 } });
+  assert(/^holder:f:[0-9a-z]+:s:[0-9a-z]+$/.test(both.instanced[0].key), `…a form and a size: ${both.instanced[0].key}`);
+}
+
+console.log("check:scene-part-sizes ok");

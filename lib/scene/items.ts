@@ -74,6 +74,7 @@ import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Tran
 import { withForms } from "./part-forms";
 import { fractionAtReach } from "./rod-forms";
 import { cleanForms } from "@/lib/catalog/part-forms";
+import { cleanSizes } from "@/lib/catalog/part-sizes";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -486,9 +487,11 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every
   // stack of a reshaped turned part becomes one lathe in its envelope, so each copy follows; no form
   // is the same build. Cleaned on read too (the unsaved draft reaches here through withResolved). It
-  // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did.
+  // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did. A
+  // part's typed SIZE (./part-sizes.ts) scales its stacks in the same pass, cleaned on read as well.
   const stored = ctx.product?.appearance?.forms;
-  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined);
+  const storedSizes = ctx.product?.appearance?.sizes;
+  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined, storedSizes ? cleanSizes(kind ?? undefined, storedSizes) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new
