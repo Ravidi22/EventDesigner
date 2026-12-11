@@ -54,6 +54,9 @@ assert(same(sizeFieldsOf("candlestick", "arms", "ring"), ["reachMm", "riseMm"]) 
 assert(same(cleanSizes("candlestick", { cup: { heightMm: 100, diameterMm: 40 }, body: { heightMm: 300 } }, "lantern"), { cup: { diameterMm: 40 }, body: { heightMm: 300 } }), "cleaned on a lantern, the cup's height goes, its ⌀ and the other parts stay");
 assert(cleanSizes("candlestick", { cup: { heightMm: 100 } }, "lantern") === undefined, "…a lantern's cup typed by height alone leaves nothing");
 assert(same(cleanSizes("candlestick", { cup: { heightMm: 100, diameterMm: 40 } }), { cup: { heightMm: 100, diameterMm: 40 } }), "…with no style said (or another), the cup keeps both");
+// ── the crystal style's arms take no reach or rise (ruling R23) ────────────────────────────────────
+assert(same(sizeFieldsOf("chandelier", "arms", "crystal"), []) && same(sizeFieldsOf("chandelier", "arms", "arms"), ["reachMm", "riseMm"]), "a crystal chandelier's arms offer no reach or rise; an arms chandelier's do");
+assert(cleanSizes("chandelier", { arms: { reachMm: 600, riseMm: 80 } }, "crystal") === undefined && same(cleanSizes("chandelier", { arms: { reachMm: 600 }, column: { heightMm: 900 } }, "crystal"), { column: { heightMm: 900 } }), "…cleaned on the crystal style, the arms' size goes, the column's stays");
 
 // ── sizeAt / patchSize ────────────────────────────────────────────────────────────────────────────
 const row: MapAppearance = { ...A, sizes: { body: { heightMm: 400 } } };

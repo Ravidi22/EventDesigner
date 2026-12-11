@@ -259,26 +259,34 @@ const stonesOf = (bd: CrystalBead): PartKey => (bd.tier !== undefined ? `${tierK
 
 /** A bead of cut crystal where the layout hangs it (fractions of R and h): a round bead, or — the
  *  big ones, the PEARS under an arm, the balls of a spiral — a teardrop, its point up. */
-function crystalPart(b: ItemBuild, bd: CrystalBead, R: number, h: number, round = false) {
+/** What a bead is TIED to (Part.tie), if anything — the arms style ties its strands and garlands to their
+ *  tier's arm ends (ruling R23). */
+type BeadTie = (bd: CrystalBead) => Part["tie"] | undefined;
+/** `p` with its bead's tie, if it has one. */
+const withTie = (p: Part, tie: Part["tie"] | undefined): Part => (tie ? { ...p, tie } : p);
+
+function crystalPart(b: ItemBuild, bd: CrystalBead, R: number, h: number, round = false, tieOf?: BeadTie) {
   const r = Math.max(5, bd.r * R);
   const at = vec3(bd.x * R, bd.y * R, bd.z * h);
   const piece = stonesOf(bd);
+  const tie = tieOf?.(bd);
   if (!round && bd.r >= 0.028 * 1.4) {
-    b.parts.push(tagged(piece, sphere(r, at, CRYSTAL, 6)));
-    b.parts.push({ shape: "cylinder", rTop: r * 0.12, rBottom: r * 0.9, h: r * 1.6, at: vec3(at.x, at.y, at.z + r * 0.15), segments: 6, material: CRYSTAL, piece });
-  } else b.parts.push(tagged(piece, sphere(r, at, CRYSTAL, 6)));
+    b.parts.push(withTie(tagged(piece, sphere(r, at, CRYSTAL, 6)), tie));
+    b.parts.push(withTie({ shape: "cylinder", rTop: r * 0.12, rBottom: r * 0.9, h: r * 1.6, at: vec3(at.x, at.y, at.z + r * 0.15), segments: 6, material: CRYSTAL, piece }, tie));
+  } else b.parts.push(withTie(tagged(piece, sphere(r, at, CRYSTAL, 6)), tie));
 }
 
 /** Every strand's beads linked into one chain of crystal, bead to bead in hanging order: from the
- *  floor a strand of octagons touching reads as a line of light, never as a row of dots. */
-function chains(b: ItemBuild, beads: readonly CrystalBead[], R: number, h: number) {
+ *  floor a strand of octagons touching reads as a line of light, never as a row of dots. A link is tied
+ *  as its beads are. */
+function chains(b: ItemBuild, beads: readonly CrystalBead[], R: number, h: number, tieOf?: BeadTie) {
   const last = new Map<number, CrystalBead>();
   for (const bd of beads) {
     if (bd.strand === undefined) continue;
     const prev = last.get(bd.strand);
     last.set(bd.strand, bd);
     if (!prev) continue;
-    b.parts.push(tagged(stonesOf(bd), rod(vec3(prev.x * R, prev.y * R, prev.z * h), vec3(bd.x * R, bd.y * R, bd.z * h), Math.max(1.5, Math.min(prev.r, bd.r) * R * 0.32), CRYSTAL, 4)));
+    b.parts.push(withTie(tagged(stonesOf(bd), rod(vec3(prev.x * R, prev.y * R, prev.z * h), vec3(bd.x * R, bd.y * R, bd.z * h), Math.max(1.5, Math.min(prev.r, bd.r) * R * 0.32), CRYSTAL, 4)), tieOf?.(bd)));
   }
 }
 
@@ -535,10 +543,10 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
   /** A lamp you do not see as a bulb — an LED in a hoop, a downlight in a plate: its glow only. */
   const glowAt = (p: Point, z: number, r: number) => b.emitters.push({ at: vec3(p.x, p.y, z), radiusMm: r * 2, colour: ENVELOPE.bulb, strength: BULB });
   const lampR = (pitch: number) => Math.min(LAMP_MAX_R_MM, pitch);
-  const beads = () => {
+  const beads = (tieOf?: BeadTie) => {
     const all = crystalBeads(built, tiers);
-    for (const bd of all) crystalPart(b, bd, R, h);
-    chains(b, all, R, h);
+    for (const bd of all) crystalPart(b, bd, R, h, false, tieOf);
+    chains(b, all, R, h, tieOf);
   };
   /** The crown on top, from the body's highest joint up to h: a turned cup the chain rises from. */
   const crown = (r: number, from = h * 0.9) =>
@@ -1043,7 +1051,12 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
           b.parts.push({ ...tagged("crystal", sphere(Math.max(5, R * 0.016), vec3(p.x, p.y, Math.max(0, z)), CRYSTAL, 6)), tie });
         }
       }
-      beads();
+      // An ARMS piece's strands (hung off the drip pans' rims) and garlands (swagged end to end) are TIED
+      // to their tier's arm ends (Part.tie at f = 1, ruling R23): a typed reach or rise, a drawn arm and
+      // a sized column carry each one whole, as the garland above. Its drops hang right under the ends
+      // and ride them (R10); the crystal style's strands hang from its ring, which no arm carries.
+      const tiedOf: BeadTie | undefined = arms && (built.crystals === "strands" || built.crystals === "garlands") ? (bd) => (bd.tier !== undefined ? { piece: "arms", runs: String(bd.tier), f: 1 } : undefined) : undefined;
+      beads(tiedOf);
       crown(clamp(R * 0.14, 25, 160), topZ);
       b.parts.push(...chainOf(h, ctx.chainMm, R * 0.2, frame));
       return b;

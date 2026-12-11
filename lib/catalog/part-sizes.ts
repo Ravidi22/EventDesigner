@@ -51,20 +51,22 @@ function positive(raw: unknown, bounds: readonly [number, number], step: number)
 
 /** The fields part `key` takes, on style `style` (the row's `symbolStyle`): a turned part its height and
  *  ⌀, a rod its reach and rise — except a LANTERN's cup, which takes its ⌀ only (ruling R24: a taller cup
- *  lifted the lantern's roof and candle through its glass, which stays). None for a key of no turned or
- *  rod form, nor for a candlestick's candles (CandleSpec's — S6). The editor offers these fields alone,
- *  and `cleanSizes` keeps these alone. */
+ *  lifted the lantern's roof and candle through its glass, which stays), and a CRYSTAL chandelier's arms,
+ *  which take none (ruling R23: their ends carry a tier ring that does not scale with them yet — the arms
+ *  ran 131 mm past it). None for a key of no turned or rod form, nor for a candlestick's candles
+ *  (CandleSpec's — S6). The editor offers these fields alone, and `cleanSizes` keeps these alone — on
+ *  save and on read, so the room ignores what a row holds beyond them. */
 export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): (keyof PartSize)[] {
   const part = formOf(kind, key);
   if (sizedByCandleSpec(kind, key)) return [];
-  if (part === "rod") return ["reachMm", "riseMm"];
+  if (part === "rod") return kind === "chandelier" && style === "crystal" ? [] : ["reachMm", "riseMm"];
   if (part !== "turned") return [];
   return kind === "candlestick" && style === "lantern" && key === "cup" ? ["diameterMm"] : ["heightMm", "diameterMm"];
 }
 
 /** What a stored map may hold: the TURNED and ROD parts the kind has (any style), each keeping only the
  *  fields it takes on `style` (`sizeFieldsOf`) — turned: height, ⌀; rod: reach, rise; a lantern's cup
- *  its ⌀ alone — each finite, positive where it must be, clamped to its bounds and rounded; every other
+ *  its ⌀ alone, a crystal chandelier's arms nothing — each finite, positive where it must be, clamped to its bounds and rounded; every other
  *  key, field and value dropped, a candlestick's candles too (`sizedByCandleSpec`). Undefined when
  *  nothing is left. */
 export function cleanSizes(kind: SymbolKind | undefined, raw: unknown, style?: string): Record<PartKey, PartSize> | undefined {

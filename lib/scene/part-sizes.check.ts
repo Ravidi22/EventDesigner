@@ -10,6 +10,7 @@ import type { ItemContext } from "./item-context";
 import { itemBody } from "./items";
 import { turnedStacks, withForms, type TurnedStack } from "./part-forms";
 import { liftAt } from "./part-sizes";
+import { cleanSizes } from "@/lib/catalog/part-sizes";
 import { RIDE_MM, rodRuns } from "./rod-forms";
 import { transform, vec3, type MaterialRef, type Part } from "./types";
 
@@ -217,6 +218,28 @@ for (const times of [0.5, 2]) {
   assert(extra1.instanced[0] === extra.instanced[0], "…a request under the column's bottom is the same object");
 }
 
+// ── a sized column keeps every strand of crystal whole (ruling R23) ─────────────────────────────────
+{
+  const ch = (style: "arms" | "crystal", appearance: Record<string, unknown>) =>
+    itemBody("chandelier", rowCtx("chandelier", { kind: "circle", diameterMm: 1000 }, 800, { shape: "circle", content: "none", symbolStyle: style, ...appearance }, { count: 8, drawStyle: style, chainMm: 300, chandelier: { crystals: "strands" } }));
+  /** Each strand's beads (stones on one plan axis), bottom-up, as their gaps. */
+  const pitches = (b: ItemBuild) => {
+    const strands = new Map<string, number[]>();
+    for (const p of b.parts) if (p.shape === "sphere" && p.piece?.endsWith(".stones")) strands.set(`${p.piece}|${p.at.x.toFixed(1)}|${p.at.y.toFixed(1)}`, [...(strands.get(`${p.piece}|${p.at.x.toFixed(1)}|${p.at.y.toFixed(1)}`) ?? []), p.at.z]);
+    return [...strands.values()].filter((zs) => zs.length >= 2).map((zs) => zs.sort((a, b) => a - b).slice(1).map((z, j) => z - zs[j]));
+  };
+  for (const style of ["arms", "crystal"] as const)
+    for (const times of [1.5, 0.6]) {
+      const c0 = ch(style, {});
+      const col = stacksOf(c0, "column")[0];
+      const c1 = ch(style, { sizes: { column: { heightMm: Math.round((times * height(col)) / 10) * 10 } } });
+      const p0 = pitches(c0);
+      const p1 = pitches(c1);
+      const worst = Math.max(...p0.flatMap((g, i) => g.map((d, j) => Math.abs(p1[i][j] - d))));
+      assert(p0.length >= 8 && p1.length === p0.length && worst < 0.01, `the ${style} style's strands, its column ×${times}: each of ${p0.length} strands keeps its bead pitch (worst ${worst.toFixed(3)} mm)`);
+    }
+}
+
 // ── a fan's middle arm stands upright: its end is on the item's own axis ──────────────────────────
 {
   // A part that rides nothing rides an arm's end only when that end stands off the arm's start on the
@@ -293,6 +316,11 @@ for (const times of [0.5, 2]) {
   const lantern = (appearance: Record<string, unknown>) => ring(appearance, { drawStyle: "lantern", count: 1 });
   const l0 = lantern({});
   assert(of(l0, "cup").length === 1 && json(lantern({ sizes: { cup: { heightMm: 100 } } })) === json(l0), "a lantern's cup typed 10 cm tall: nothing moves (the height is dropped on read)");
+  // The CRYSTAL style's arms carry a tier ring at their ends: a typed reach or rise is not applied there
+  // (ruling R23) — dropped on read, so the build is the very one with nothing typed.
+  const crystal = (appearance: Record<string, unknown>) => itemBody("chandelier", rowCtx("chandelier", { kind: "circle", diameterMm: 1000 }, 800, { shape: "circle", content: "none", symbolStyle: "crystal", ...appearance }, { count: 8, drawStyle: "crystal" }));
+  const k0 = crystal({});
+  assert(json(crystal({ sizes: { arms: { reachMm: 600, riseMm: 80 } } })) === json(k0) && withForms(k0, "chandelier", undefined, cleanSizes("chandelier", { arms: { reachMm: 600 } }, "crystal")) === k0, "the crystal style with sizes.arms: the same build as without (the same object through withForms)");
   const wide = lantern({ sizes: { cup: { diameterMm: 60 } } });
   assert(near(stacksOf(wide, "cup")[0].r, 30) && json(of(wide, "guards")) === json(of(l0, "guards")), "…its ⌀ typed: the cup is that wide, the glass as it was");
 }

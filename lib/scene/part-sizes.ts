@@ -30,6 +30,10 @@
 //         the floor or lifts it off it;
 //      6. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
 //         the floor under the spine stays.
+//    A STRAND of stones (two or more beads of one stone part on one plan axis, untied) moves as one
+//    body — as the end its top bead rides (rule 3), else by liftAt of the point it hangs by (its top
+//    bead's top) — so its beads keep their pitch (ruling R23); a strand tied to arms (the arms style's
+//    strands and garlands) moves by rule 2 as one body already.
 //    A spine that another spine part ENCLOSES — that part's bottom at or under its bottom, its top over
 //    its top: the body from the floor through its foot — carries nothing: it is resized in place and lifts
 //    nothing at all (ruling R9), so a sized foot changes only the foot. Its own scale still applies.
@@ -137,6 +141,9 @@ function topOf(p: Part): number {
   }
 }
 
+/** A stone of cut crystal: the piece's own crystal, or a tier's stones. */
+const isStone = (piece: PartKey | undefined): boolean => piece === "crystal" || !!piece?.endsWith(".stones");
+
 /** `p` moved `dz` up — the same object when that is no move. A tied part's `from` (where the rod pass
  *  reads it was put) goes with it. */
 function raised(p: Part, dz: number): Part {
@@ -168,7 +175,8 @@ function scaledPrim(p: Part, z0: number, kr: number, kz: number): Part {
 }
 
 /** The bottom and top each primitive of a turned stack moves by — its stack's, so a foot of two lathes
- *  or a strand of stones moves as one — leaving out the stack being scaled. */
+ *  moves as one — leaving out the stack being scaled. (A strand of stones is no stack — its links lean —
+ *  and is held together in `liftedBySpine`.) */
 function stackSpans(parts: readonly Part[], skip: ReadonlySet<number>): Map<number, [number, number]> {
   const out = new Map<number, [number, number]>();
   for (const s of turnedStacks(parts)) for (const i of s.indices) if (!skip.has(i)) out.set(i, [s.z0, s.z1]);
@@ -211,6 +219,30 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
     }
     return lift(z) - z;
   };
+  // A declared rider (PartDef.rides) rides its own key's ends; any other part hung at an arm's end out
+  // on the plan (a strand of crystal under it) rides that end too (R3, R4) — as the rod pass matches
+  // them (`riderOf`); anything else by rules 4–6.
+  const own = (i: number, p: Part) => ridden(riderOf(kind, p.piece, p.at, ends)) ?? byBottom(i, p);
+  // A STRAND of stones — two or more beads of one stone part on one plan axis, untied, on no arm —
+  // moves as ONE body: as the end its top bead rides, else by liftAt of the point it hangs by (that
+  // bead's top), so its beads keep their pitch and it stays on what it hangs from (ruling R23: a crystal
+  // piece's strands under its ring); a tied strand moves by its tie (rule 2).
+  const strandDz = new Map<number, number>();
+  const strands = new Map<string, number[]>();
+  parts.forEach((p, i) => {
+    if (mine.has(i) || runOf.has(i) || p.tie || !isStone(p.piece)) return;
+    const axis = `${p.piece}|${Math.round(p.at.x / SPINE_MM)}|${Math.round(p.at.y / SPINE_MM)}`;
+    strands.set(axis, [...(strands.get(axis) ?? []), i]);
+  });
+  for (const members of strands.values()) {
+    const beads = members.filter((i) => parts[i].shape === "sphere");
+    if (beads.length < 2) continue;
+    // Its top bead, and the point it hangs by — that bead's top (a link's box reads nothing: it leans).
+    const top = beads.reduce((a, b) => (parts[b].at.z > parts[a].at.z ? b : a));
+    const hang = topOf(parts[top]);
+    const dz = ridden(riderOf(kind, parts[top].piece, parts[top].at, ends)) ?? lift(hang) - hang;
+    for (const i of members) strandDz.set(i, dz);
+  }
   const out = parts.map((p, i): Part => {
     if (mine.has(i)) return p;
     const run = runOf.get(i);
@@ -220,10 +252,7 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
       const first = runs.find((r) => r.piece === tie.piece && (r.run === tie.runs || r.run.startsWith(`${tie.runs}:`)));
       return raised(p, first ? dzOf.get(first)! : byBottom(i, p));
     }
-    // A declared rider (PartDef.rides) rides its own key's ends; any other part hung at an arm's end
-    // out on the plan (a strand of crystal under it) rides that end too (R3, R4) — as the rod pass
-    // matches them (`riderOf`).
-    return raised(p, ridden(riderOf(kind, p.piece, p.at, ends)) ?? byBottom(i, p));
+    return raised(p, strandDz.get(i) ?? own(i, p));
   });
   let emitters = laid.emitters;
   const lit = emitters.map((e) => {

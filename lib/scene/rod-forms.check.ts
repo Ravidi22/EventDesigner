@@ -537,7 +537,45 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(nearArm(armAt(dL, dL.end), { x: 400, z: 50 }), `a drawn end (1.2, 0.3) with { reach 400, rise 50 }: the longest end is at exactly ${fmt(armAt(dL, dL.end))}`);
   assert(rides(c0, drawn, "bobeches", runs0) && rides(c0, drawn, ".stones", runs0, 0.01), "…its drip pans and crystal strands on the new ends");
 
-  // Degenerate: typed straight up (review focus 5).
+  // STRANDS and GARLANDS on the arms style (ruling R23): tied to their tier's arm ends, so a typed reach
+  // or rise carries every stone — each keeps its offset to its ends (out from their ring along its own
+  // bearing, and up) and its bearing; a strand stays one body.
+  {
+    const tierOfStone = (p: Part) => Number(/^tier:(\d+)\.stones$/.exec(p.piece ?? "")?.[1] ?? NaN);
+    /** Per tier: the radius and height of its arms' ends as they stand. */
+    const ringsOf = (b: ItemBuild) => {
+      const out = new Map<number, { r: number; z: number }>();
+      for (const r of rodRuns(b.parts)) {
+        const k = Number(tierOf(r));
+        if (!out.has(k)) out.set(k, { r: Math.hypot(r.end.x, r.end.y), z: r.end.z });
+      }
+      return out;
+    };
+    for (const crystals of ["strands", "garlands"] as const)
+      for (const [what, sizes] of [[`reach ${want.toFixed(0)}`, { arms: { reachMm: want } }], [`rise ${(E.z + 100).toFixed(0)}`, { arms: { riseMm: E.z + 100 } }]] as const) {
+        const spec = { tiers: 2, crystals };
+        const b0 = sizedCh(undefined, undefined, spec);
+        const b1 = sizedCh(sizes, undefined, spec);
+        const st0 = ofKey(b0, ".stones");
+        const st1 = ofKey(b1, ".stones");
+        const ring0 = ringsOf(b0);
+        const ring1 = ringsOf(b1);
+        let worst = 0;
+        st0.forEach((p, i) => {
+          const k = tierOfStone(p);
+          const q = st1[i];
+          const e0 = ring0.get(k)!;
+          const e1 = ring1.get(k)!;
+          const out = Math.hypot(q.at.x, q.at.y) - e1.r - (Math.hypot(p.at.x, p.at.y) - e0.r);
+          const up = q.at.z - e1.z - (p.at.z - e0.z);
+          const turn = Math.atan2(q.at.y, q.at.x) - Math.atan2(p.at.y, p.at.x);
+          worst = Math.max(worst, Math.abs(out), Math.abs(up), Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * 1000);
+        });
+        assert(st0.length > 0 && st1.length === st0.length && st0.every((p) => Number.isFinite(tierOfStone(p))) && worst < 0.01, `the arms style's ${crystals}, ${what}: every one of ${st0.length} stones keeps its offset to its tier's ends and its bearing (worst ${worst.toFixed(4)} mm)`);
+      }
+  }
+
+  // Degenerate: typed straight up (review focus 5).  // Degenerate: typed straight up (review focus 5).
   const steep = sizedCh({ arms: { reachMm: 10, riseMm: 3000 } });
   const sL = byRun(rodRuns(steep.parts)).get(L.run)!;
   assert(finite(steep) && nearArm(armAt(sL, sL.end), { x: 10, z: 3000 }), `{ reach 10, rise 3000 }: no NaN anywhere, the longest end at ${fmt(armAt(sL, sL.end))}`);

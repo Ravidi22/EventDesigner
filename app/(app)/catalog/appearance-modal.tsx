@@ -1203,7 +1203,8 @@ export function AppearanceModal({
               picked={partPoint}
               onPicked={setPartPoint}
               onChange={setRodPath}
-              size={partSizeOf(draft.appearance, kindU, shapingRod)}
+              // Drawn as sized only where the style takes a reach (a crystal chandelier's arms take none, R23).
+              size={sizeFieldsOf(kindU, shapingRod, treeStyle).length ? partSizeOf(draft.appearance, kindU, shapingRod) : undefined}
               onSize={setRodEnd}
               inset={pieces?.insetOf(shapingRod)}
             />
