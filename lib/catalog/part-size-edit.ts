@@ -6,11 +6,11 @@
 // (app/(app)/catalog/appearance-modal.tsx) hands the result to ONE `hist.set`.
 //
 // A candlestick's candles are the exception (S6): their size is the CandleSpec's (./candles.ts), and the
-// door writes it RAW (ruling R13) — the typed field as typed, the other from the candle as BUILT, so
-// typing one never moves the other and a size equal to the kind's default (a 25 cm taper) is kept. It
-// never grows the item (R1). Pure: no React, no three, no price. Run: npm run check:part-size-edit
+// door writes it RAW (ruling R13) — the typed field as typed, the other from the candle as BUILT, read in
+// CandleSpec's terms (the whole candle, ruling R20), so typing one never moves the other and a size
+// equal to the kind's default (a 25 cm taper) is kept. It never grows the item (R1). Pure: no React, no three, no price. Run: npm run check:part-size-edit
 import type { CandleSpec } from "./candles";
-import { CANDLE_SIZE, candleSpecOf } from "./candles";
+import { CANDLE_SIZE, candleLook, candleSpecOf, wholeCandleMm } from "./candles";
 import { fitDimensions } from "./part-fit";
 import type { PartKey } from "./part-registry";
 import { growthWords, patchSize, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
@@ -44,10 +44,18 @@ export function partSizeOf(appearance: MapAppearance | undefined, kind: SymbolKi
   return Object.keys(size).length ? size : undefined;
 }
 
-/** A candlestick's candle as built (mm): the room's envelope when it reported one, else its spec's kind's
- *  own size (CANDLE_SIZE, a taper when it names none). */
+/** A candlestick's candle as built, in CandleSpec's terms (mm — ruling R20): the numbers the door shows
+ *  and fills the untyped field from, so a ⌀ typed alone keeps the candle's height and a height alone
+ *  its ⌀. A spec that states the candle (candleLook) is built at its own whole candle — its height and
+ *  ⌀, whatever share of it is wax (a הידורית's 0.4, a floating candle's 0.5). The recipe's own candle
+ *  (no candle stated) is read off the room's envelope — the wax over its cup — as the WHOLE candle that
+ *  builds that wax (wholeCandleMm: wax + cup), never the wax stack alone, which stored as the whole
+ *  candle rebuilt it 12% shorter. Unreported, its spec's kind's own size (CANDLE_SIZE, a taper when it
+ *  names none). The kind is never read or written here: typing a size keeps the kind the row has. */
 export function candleBuiltOf(spec: CandleSpec | undefined, envelope?: { h: number; r: number }): { heightMm: number; diameterMm: number } {
-  if (envelope && envelope.h > 0 && envelope.r > 0) return { heightMm: envelope.h, diameterMm: 2 * envelope.r };
+  const look = candleLook(spec);
+  if (look) return { heightMm: look.hMm, diameterMm: look.dMm };
+  if (envelope && envelope.h > 0 && envelope.r > 0) return { heightMm: wholeCandleMm(envelope.h), diameterMm: 2 * envelope.r };
   const own = (spec?.kind && CANDLE_SIZE[spec.kind]) || CANDLE_SIZE.taper;
   return { heightMm: own.h, diameterMm: own.d };
 }

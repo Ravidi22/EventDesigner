@@ -107,6 +107,14 @@ export function candleLook(spec: CandleSpec | undefined, sleeves = false): Candl
   };
 }
 
+/** The whole candle (CandleSpec.heightMm) whose wax stands `waxMm` tall above its cup, as the room
+ *  builds a taper or a pillar (lib/scene/items.ts candleAs: its cup min(25, 0.12·h), its wax the rest) —
+ *  the item editor's candle door reads a recipe's own candle in CandleSpec's terms with it (ruling R20),
+ *  so a ⌀ typed alone rebuilds the wax as high as it stood. */
+export function wholeCandleMm(waxMm: number): number {
+  return waxMm >= 25 / 0.12 - 25 ? waxMm + 25 : waxMm / 0.88;
+}
+
 /** The spec with `patch` applied — a field given as undefined/null is cleared, a size equal to its
  *  kind's or its guard's default is not stored; nothing left = undefined. */
 export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof CandleSpec]?: CandleSpec[K] | null }): CandleSpec | undefined {
