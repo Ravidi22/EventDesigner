@@ -408,7 +408,13 @@ export function SceneLights({
   const refit = (camera: Camera) => {
     const s = state.current;
     const light = sunRef.current;
-    if (!shadows || !light) return;
+    // No shadow map (MODEST, a touch laptop): nothing to fit, but the rig is still written — the
+    // lock's release relies on this to put the live camera's light back after an export.
+    if (!shadows || !light) {
+      s.fit = null;
+      applyRef.current(s.t);
+      return;
+    }
     if (s.top === null) s.top = sceneTop(scene);
     const room = roomBox(bounds, s.top);
     const seen = liveSeen(camera, room);
