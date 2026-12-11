@@ -5,6 +5,7 @@ import {
   Amphora,
   Banknote,
   Box,
+  Ruler,
   Check,
   ChevronDown,
   Circle,
@@ -570,11 +571,14 @@ export function ProductDrawer({
   categories = CATEGORIES,
   knownFlowers = NO_KNOWN_FLOWERS,
   onView3D,
+  onBuildSheet,
 }: {
   /** The preview's "תלת־ממד" pill: the screen's OWN product dialog (useProductViewer), so a screen
    *  that has one keeps ONE viewer and one GL context — /catalog passes its own, with no verb (the
    *  drawer IS the edit). Absent = the drawer's own dialog, let go of whenever the drawer closes. */
   onView3D?: (p: Product) => void;
+  /** The preview's "מפרט ייצור" pill: the screen's manufacturing-drawing dialog for this row. Absent = no pill. */
+  onBuildSheet?: (p: Product) => void;
   product: Product | null;
   /** The drawer closes once this answers that the save took, and stays open on the draft — saying why —
    *  when it answers false or a reason (see DrawerSaveAnswer). */
@@ -1232,16 +1236,31 @@ export function ProductDrawer({
                     </span>
                   </button>
                   {/* A SIBLING of the preview's button — that one is a <button> already. */}
-                  {hasItemScene(draft) && (
-                    <button
-                      type="button"
-                      onClick={() => open3d(draft)}
-                      aria-label="הפריט בתלת־ממד"
-                      className="absolute bottom-2.5 start-2.5 inline-flex h-8 items-center gap-1.5 rounded-pill border-[1.5px] border-accent-line bg-surface px-3 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
-                    >
-                      <Box className="h-3.5 w-3.5" strokeWidth={2} />
-                      תלת־ממד
-                    </button>
+                  {(hasItemScene(draft) || (onBuildSheet && draft.id && !draft.composition)) && (
+                    <div className="absolute bottom-2.5 start-2.5 flex items-center gap-2">
+                      {hasItemScene(draft) && (
+                        <button
+                          type="button"
+                          onClick={() => open3d(draft)}
+                          aria-label="הפריט בתלת־ממד"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-pill border-[1.5px] border-accent-line bg-surface px-3 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
+                        >
+                          <Box className="h-3.5 w-3.5" strokeWidth={2} />
+                          תלת־ממד
+                        </button>
+                      )}
+                      {onBuildSheet && draft.id && !draft.composition && (
+                        <button
+                          type="button"
+                          onClick={() => onBuildSheet(draft)}
+                          aria-label="מפרט ייצור (PDF)"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-pill border-[1.5px] border-accent-line bg-surface px-3 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
+                        >
+                          <Ruler className="h-3.5 w-3.5" strokeWidth={2} />
+                          מפרט ייצור
+                        </button>
+                      )}
+                    </div>
                   )}
                   {flash && (
                     <span className="pointer-events-none absolute start-2.5 top-2.5 inline-flex items-center gap-1 rounded-pill bg-success-tint px-2.5 py-1 text-xs font-semibold text-success-ink">

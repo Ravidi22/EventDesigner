@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Copy, Globe, Layers, Palette, Pencil, Trash2 } from "lucide-react";
+import { Copy, Globe, Layers, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
 import { formatDimensions, formatPrice } from "@/lib/catalog/format";
@@ -53,6 +53,7 @@ export const ProductCard = memo(function ProductCard({
   onDuplicate,
   onDelete,
   onView3D,
+  onBuildSheet,
 }: {
   product: Product;
   layout?: "grid" | "list";
@@ -64,6 +65,9 @@ export const ProductCard = memo(function ProductCard({
   /** Opens the product's 3D dialog (the screen owns the one viewer). The chip shows only on a row
    *  that draws something (`hasItemScene`); a screen with no viewer passes none. */
   onView3D?: (p: Product) => void;
+  /** Opens the manufacturing drawing (app/(app)/catalog/build-sheet). The menu row shows for a row that
+   *  is built of shapes — never a composite, which is made of other rows. */
+  onBuildSheet?: (p: Product) => void;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const tags = product.styleTags;
@@ -87,6 +91,7 @@ export const ProductCard = memo(function ProductCard({
   const chip3d = onView3D && hasItemScene(product);
   const actions: MenuItem[] = [
     { label: "עריכה", icon: Pencil, onSelect: () => onEdit(product) },
+    ...(onBuildSheet && !product.composition ? [{ label: "מפרט ייצור (PDF)", icon: Ruler, onSelect: () => onBuildSheet(product) }] : []),
     ...(canDuplicate(product, supplierOrg) ? [{ label: "שכפול", icon: Copy, onSelect: () => onDuplicate(product) }] : []),
     ...(canDelete(product) ? [{ label: "מחיקה", icon: Trash2, onSelect: () => onDelete(product), danger: true }] : []),
   ];
