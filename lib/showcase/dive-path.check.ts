@@ -1,7 +1,7 @@
 // npm run check:dive-path — the self-check of ./dive-path.ts, kept beside it so it never ships in the browser bundle.
 import { fitFov, uprightReach } from "@/components/scene/camera-rules";
 import { EYE_MM } from "@/lib/scene/types";
-import { WELCOME_ASPECT, FILM, LIGHTS_OFF_MOOD, LIGHTS_ON_MOOD, WELCOME_SHOTS, diveAt, planFrame, type DiveFrame } from "./dive-path";
+import { FILM, LIGHTS_OFF_MOOD, LIGHTS_ON_MOOD, TABLE_TOP_MM, WELCOME_ASPECT, WELCOME_SHOTS, diveAt, planEyeMm, planFrame, type DiveFrame } from "./dive-path";
 import { SHOWCASE_BOUNDS, SHOWCASE_CEILING_MM, SHOWCASE_COUNTS } from "./event";
 
 const assert = (c: boolean, m: string) => {
@@ -40,14 +40,14 @@ for (const set of ["wide", "tall"] as const) {
       rotateDeg,
     } = planFrame(set);
   const half = Math.tan((fitFov(p0.fovDeg, f.w / f.h) * Math.PI) / 360) * p0.eye.z; // vertical half-extent on the floor
-  const screenH = rotateDeg === 90 ? w : h;
+  const screenH = rotateDeg === -90 ? w : h;
   assert(near(screenH / 2, half, 1), `${set}: plan rect matches frame 0`);
-  assert(rotateDeg === (set === "tall" ? 90 : 0), `${set}: the roll`);
+  assert(rotateDeg === (set === "tall" ? -90 : 0), `${set}: the roll`);
 
   // --- beyond the brief's shape ---
   // The rect has the frame's shape, and the whole hall is inside it.
   const [x, y] = planFrame(set).viewBox;
-  const screenW = rotateDeg === 90 ? h : w;
+  const screenW = rotateDeg === -90 ? h : w;
   assert(near(screenW / screenH, f.w / f.h, 1e-9), `${set}: the plan rect has the frame's aspect`);
   assert(x < SHOWCASE_BOUNDS.minX && y < SHOWCASE_BOUNDS.minY && x + w > SHOWCASE_BOUNDS.maxX && y + h > SHOWCASE_BOUNDS.maxY, `${set}: frame 0 holds the whole hall`);
   for (let i = 0; i < n; i++) {
@@ -59,7 +59,7 @@ for (const set of ["wide", "tall"] as const) {
     assert(fr.hud.lights === (fr.lights > 0 ? SHOWCASE_COUNTS.lights : 0), `${set}: lights count from the first dissolve frame at ${i}`);
     assert(fr.phase === 4 ? near(fr.pose.eye.z, EYE_MM, 1e-9) : true, `${set}: phase 4 is at eye level at ${i}`);
   }
-  assert(at(0).pose.rollDeg === (set === "tall" ? 90 : 0) && at(f.phaseStart[3]).pose.rollDeg === 0, `${set}: the roll is planFrame's, unwound by phase 4`);
+  assert(at(0).pose.rollDeg === (set === "tall" ? -90 : 0) && at(f.phaseStart[3]).pose.rollDeg === 0, `${set}: the roll is planFrame's, unwound by phase 4`);
   // The dissolve is phase 3's last 12 frames, ending fully lit.
   const dissolve = Array.from({ length: n }, (_, i) => at(i)).filter((fr) => fr.lights > 0 && fr.lights < 1);
   assert(dissolve.length === 11 && dissolve.every((fr) => fr.phase === 3) && at(f.phaseStart[3] - 1).lights === 1, `${set}: a 12-frame dissolve at the end of phase 3`);
@@ -69,6 +69,29 @@ for (const set of ["wide", "tall"] as const) {
     assert(near(state.dressed * 15, Math.round(state.dressed * 15), 1e-9), `${set}: whole tables at ${i}`);
     assert(hud.seats === Math.round(state.dressed * 15) * 10 && hud.arrangements === Math.round(state.dressed * 15), `${set}: the HUD counts dressed tables at ${i}`);
   }
+  // A scroll film never freezes: from the dive on, no run of more than 2 frames whose eye moves under
+  // 5 mm (the very last frame, where the push comes to rest, excepted)…
+  const stepAt = (i: number) => {
+    const a = at(i - 1).pose.eye,
+      b = at(i).pose.eye;
+    return { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z, len: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) };
+  };
+  let still = 0;
+  for (let i = f.phaseStart[2] + 1; i < n - 1; i++) {
+    still = stepAt(i).len < 5 ? still + 1 : 0;
+    assert(still <= 2, `${set}: the camera stands still at ${i}`);
+  }
+  // …and the dive runs into the push at one speed (frame to frame within 20%), and along its line:
+  // the curve lands moving +x, the way the push leaves (its bend before that is the swoop's own).
+  const handoff = f.phaseStart[3];
+  for (let i = handoff - 2; i <= handoff + 2; i++) {
+    const ratio = stepAt(i + 1).len / stepAt(i).len;
+    assert(ratio > 0.8 && ratio < 1.25, `${set}: the hand-off keeps its speed at ${i + 1} (×${ratio.toFixed(2)})`);
+  }
+  const into = stepAt(handoff),
+    out = stepAt(handoff + 1);
+  assert((into.x * out.x + into.y * out.y + into.z * out.z) / (into.len * out.len) > 0.99, `${set}: the hand-off keeps its heading`);
+  assert(planEyeMm(set) === at(0).pose.eye.z, `${set}: planEyeMm is frame 0's eye`);
   let threw = false;
   try {
     diveAt(set, n);
@@ -86,5 +109,7 @@ assert(WELCOME_SHOTS.venue.state.dressed === 0 && near(WELCOME_SHOTS.venue.pose.
 assert(near(WELCOME_SHOTS.supplier.pose.eye.z, 1200) && WELCOME_SHOTS.supplier.state.dressed === 1 && WELCOME_SHOTS.supplier.lights === 1, "welcome supplier: a dressed table from 1.2 m");
 assert(WELCOME_SHOTS.designer.every((d) => d.phase === 4 && d.state.dressed === 1 && d.lights === 1), "welcome designer: phase-4 poses of the finished hall");
 assert(new Set(WELCOME_SHOTS.designer.map((d) => d.pose.eye.x)).size === 3, "welcome designer: three different poses");
+
+assert(TABLE_TOP_MM === 750, "the bare table top is the round table's 750 mm");
 
 console.log("dive-path: ok");
