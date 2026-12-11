@@ -1116,8 +1116,16 @@ export function partSpan(p: Part): [number, number] {
 /** One part turned upside down about z = H/2: what stood between z and z + h now stands between
  *  H − (z + h) and H − z. A tapered cylinder swaps its radii, a lathe's profile is read the other
  *  way up, a plane faces the other way, a lean tips the other way (mirrored about its base line —
- *  nothing hung is tilted today). A sphere and a torus flip by their centre. */
+ *  nothing hung is tilted today). A sphere and a torus flip by their centre. A part TIED along an arm
+ *  (`Part.tie`) carries `from`, where the recipe put its `at`, in the same frame: it flips exactly as
+ *  `at` does, by the part's own rule, so a later rod pass moves the part from where it now hangs. */
 export function flipPart(p: Part, H: number): Part {
+  const q = flipShape(p, H);
+  const from = p.tie?.from;
+  return from && p.tie ? { ...q, tie: { ...p.tie, from: flipShape({ ...p, at: from }, H).at } } : q;
+}
+
+function flipShape(p: Part, H: number): Part {
   switch (p.shape) {
     case "box": {
       const q: Part = { ...p, at: vec3(p.at.x, p.at.y, H - (p.at.z + p.h)) };

@@ -70,7 +70,8 @@ export function sweepSpan(p: Sweep): [number, number] {
 
 /** `p` turned `deg` clockwise on the plan about its own origin — what a turned build (items.ts,
  *  floor-kinds.ts turnPart) does to a part: its path and the run it was built from (`asBuilt`), both in
- *  the part's frame, turn like its `at`'s offset; the caller turns `at`. A sweep has no `rotDeg`, and
+ *  the part's frame, turn like its `at`'s offset; the caller turns `at` (and a tie's `from`, in the item
+ *  frame as `at` is — Part.tie). A sweep has no `rotDeg`, and
  *  its `across` is read off the path's heading, so turning the points is all it takes. */
 export function turnSweep<P extends SweepPart>(p: P, deg: number): P {
   const pt = (q: Vec3): Vec3 => ({ ...turn(q, deg), z: q.z });

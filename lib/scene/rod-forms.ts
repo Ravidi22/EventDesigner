@@ -5,12 +5,12 @@
 // becomes ONE `sweep` (./sweep.ts) — along the form's line, mapped from the run's CHORD frame into its
 // vertical plane (P3), else along the points as built — in the run's material, thickness and section
 // unless the form says its own. What sits on the END of a run (PartDef.rides — a cup, a candle, a guard,
-// a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the built end
-// on the plan, nearest end only, it moves by however far that end moved — so a drop chain hanging AT
-// an end goes with it (ruling R11); a part that declares nothing rides an end too when it hangs under
-// one that stands out on the plan from its own start — a chandelier's crystal strand (`riderOf`, R10,
-// shared with the size pass). What hangs ALONG an arm is TIED to it by the recipe (Part.tie — a
-// chandelier's garland through every tier-0 arm's dip, a candlestick's "full" chain at 0.7 of its arm)
+// a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the end AS IT
+// STANDS on the plan (as built, or where a pass before moved it), nearest end only, it moves by however
+// far that end moved — so a drop chain hanging AT an end goes with it (ruling R11); a part that declares
+// nothing rides an end too when it hangs under one that stands out on the plan from its own start — a
+// chandelier's crystal strand (`riderOf`, R10, shared with the size pass). What hangs ALONG an arm is TIED to it by the recipe (Part.tie — a
+// chandelier's garland where it crosses the tier-0 arm, a candlestick's "full" chain at 0.7 of its arm)
 // and moves by how far that point of the arm moved, even when the end stays (ruling R17: what hangs on
 // an arm follows it). Drops between the arms, the column and a centre candle stay. A gallery pick ends
 // at (1, 0), so its end stays exactly where the recipe put it and nothing rides it anywhere.
@@ -276,8 +276,9 @@ function ornamentOf(s: Extract<Part, { shape: "sweep" }>, form: PartForm, run: R
 }
 
 /** The run end a point rides, if any: of the runs `moved` of key `key` (any key when undefined), those
- *  whose built end is within RIDE_MM of it on the plan — the nearest on the plan, then in height. The
- *  editor's view (./pieces.ts rodParts) asks it of the ends as they stand now. */
+ *  whose end `b` is within RIDE_MM of it on the plan — the nearest on the plan, then in height. Every
+ *  caller hands it the ends AS THEY STAND (`RodRun.end`): the rod pass, the size pass's spine lift and
+ *  the editor's view (./pieces.ts rodParts). */
 export function riddenBy<T extends { key: PartKey; b: Vec3; end: Vec3 }>(at: Vec3, moved: readonly T[], key?: PartKey): T | undefined {
   let best: T | undefined;
   for (const m of moved) {
@@ -298,7 +299,8 @@ export function riddenBy<T extends { key: PartKey; b: Vec3; end: Vec3 }>(at: Vec
  *  alike): a declared rider (PartDef.rides) the nearest of its own key's ends (`riddenBy`); any other
  *  part — a crystal strand under an arm's end — the nearest end that stands off its own run's start on
  *  the plan (more than RIDE_MM), so the foot under a fan's upright middle arm is no rider of it. An
- *  emitter rides ANY end: ask `riddenBy` with no key. `b` is where an end is matched, `a` its start. */
+ *  emitter rides ANY end: ask `riddenBy` with no key. `b` is where an end is matched — the end as it
+ *  stands — and `a` its start. */
 export function riderOf<T extends { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }>(kind: SymbolKind, piece: PartKey | undefined, at: Vec3, ends: readonly T[]): T | undefined {
   const rides = piece !== undefined ? ridesOf(kind, piece) : undefined;
   return rides !== undefined ? riddenBy(at, ends, rides) : riddenBy(at, ends.filter((e) => plan(e.b, e.a) > RIDE_MM));
@@ -404,10 +406,11 @@ export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, 
  * run as built; its ornament after it; the run's other primitives gone. A part in `turns` (a typed reach
  * and rise, `rodTurns`) is swept too, form or none: its line — the form's, else as built — turned by its
  * s about each run's start (S2). Then what hangs on the arms: a part TIED along runs (Part.tie — a
- * garland through the arms' dips, a chain at 0.7 of an arm) moved by how far that point of its arms
- * moved (`tieMove`, ruling R17), and by nothing else; every other part that rides a swept run's end
+ * garland where it crosses the tier-0 arm, a chain at 0.7 of an arm) moved by how far that point of its
+ * arms moved (`tieMove`, ruling R17), and by nothing else; every other part that rides a swept run's end
  * (`riderOf`: a declared rider its own key's, any other part an end out on the plan — R10), within
- * RIDE_MM of its built end on the plan, moved by (new end − built end) of its NEAREST end; `emitters`
+ * RIDE_MM of its end AS IT STANDS on the plan (`RodRun.end`: as built, or where a pass before this one
+ * moved it — so a second pass keeps them), moved by (new end − that end) of its NEAREST end; `emitters`
  * (the loose list's) likewise at any end, by their `at`, into a new list. The same arrays when nothing
  * changed; `used` gathers the keys swept.
  */
@@ -419,6 +422,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
   if (!runs.length) return { parts, emitters, used };
   const replace = new Map<number, Part[]>();
   const drop = new Set<number>();
+  // Per swept run: its start a, its end as it stood before this pass b (where riders are matched), its new end.
   const moved: { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }[] = [];
   const lines: { run: RodRun; now: Vec3[] }[] = [];
   for (const run of runs) {
@@ -441,7 +445,9 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     replace.set(run.indices[0], [sweep, ...ornamentOf(sweep, form, run, run.piece)]);
     for (const i of run.indices.slice(1)) drop.add(i);
     used.add(run.piece);
-    moved.push({ key: run.piece, a: run.a, b: run.b, end: plus(run.a, path[path.length - 1]) });
+    // Matched at the end AS IT STANDS (`run.end` — b, unless a pass before this one moved it, where it
+    // carried the riders): on a second pass over a swept build, matched at b they would be lost.
+    moved.push({ key: run.piece, a: run.a, b: run.end, end: plus(run.a, path[path.length - 1]) });
     lines.push({ run, now: path.map((q) => plus(run.a, q)) });
   }
   const fields = new Map<string, TieField | null>();

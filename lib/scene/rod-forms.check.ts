@@ -144,7 +144,7 @@ assert(sweeps(chC).length === 8 && !of(chC, "arms").some((p) => p.shape === "cyl
 for (const k of ["bobeches", "candles", "armShades", "column", "crown"]) assert(of(chPlain, k).length > 0 && json(of(chC, k)) === json(of(chPlain, k)), `…its ${k} where they were (a pick ends where the arm did)`);
 const loose = (b: ItemBuild) => json(of(b, "crystal").filter((p) => !p.tie));
 assert(of(chPlain, "crystal").some((p) => !p.tie) && loose(chC) === loose(chPlain), "…its crystal, but for the garland, where it was");
-assert(of(chPlain, "crystal").some((p) => p.tie) && of(chC, "crystal").every((p, i) => !p.tie || dist(p.at, of(chPlain, "crystal")[i].at) > 1), "…the garland through the arms' dips follows the C, though the ends stay (R17)");
+assert(of(chPlain, "crystal").some((p) => p.tie) && of(chC, "crystal").every((p, i) => !p.tie || dist(p.at, of(chPlain, "crystal")[i].at) > 1), "…the garland, where the garland crosses the tier-0 arm, follows the C, though the ends stay (R17)");
 const chMoved = ch({ arms: { path: [{ x: 0, y: 0 }, { x: 0.8, y: -0.2 }] } }, { chandelier: { armShades: true } });
 const chRuns = rodRuns(chPlain.parts);
 const ends = rodRuns(chMoved.parts);
@@ -360,6 +360,74 @@ assert(again.every((r) => r.indices.length === 1 && moved.parts[r.indices[0]].sh
 assert(runs7.size === 6 && [...runs7.values()].every((r) => dist(r.end, r.b) < 1e-12), "…and on a build nobody reshaped, the end IS b");
 const twice = reshapedRods(moved.parts, "candlestick", new Map([["arms", { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }] }]]));
 assert(sweeps(twice.parts).every((s) => { const r = runs7.get(s.run!)!; return dist(s.at, r.a) < 1e-9; }) && json(sweeps(twice.parts).map((s) => s.path)) === json(sweeps(moved).map((s) => s.path)), "…reshaping it again draws from the chord as built: no drift");
+
+// ── a second pass over a swept build keeps its riders (plan 2026-12-11-part-shapes-3-sizes Task 8) ───
+// The first pass moved every end (an S typed to a longer reach); the second (a C) is matched at the end AS
+// IT STANDS, so every cup, candle, guard and flame the first pass carried there rides on to the C's end —
+// exactly where one pass of the C alone puts it. Matched at the end as BUILT, they would all stay behind.
+{
+  const reachOf = (r: RodRun) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y);
+  const longest7 = [...runs7.values()].reduce((best, r) => (reachOf(r) > reachOf(best) + 1e-6 ? r : best));
+  const sized = { arms: { reachMm: Math.round(1.4 * reachOf(longest7)) } };
+  const sFirst = withForms(plain7, "candlestick", { arms: { preset: "s" } }, sized);
+  assert(rodRuns(sFirst.parts).every((r) => dist(r.end, r.b) > 1), `pass 1, an S typed to reach ${sized.arms.reachMm}: every end moved`);
+  const C = new Map([["arms", { preset: "c" } as PartForm]]);
+  const pairs: [string, ItemBuild, ItemBuild][] = [];
+  {
+    // A C with no size: its ends are the built ends again.
+    const second = reshapedRods(sFirst.parts, "candlestick", C, sFirst.emitters);
+    pairs.push(["a C with no size", { ...sFirst, parts: second.parts, emitters: second.emitters ?? sFirst.emitters }, ring({ arms: { preset: "c" } }, { count: 7, candles: SPEC })]);
+  }
+  {
+    // A C with the same size: its ends where the sized C alone puts them.
+    const turns = rodTurns([plain7.parts], "candlestick", C, new Map(Object.entries(sized)));
+    const second = reshapedRods(sFirst.parts, "candlestick", C, sFirst.emitters, turns);
+    pairs.push(["the same size on a C", { ...sFirst, parts: second.parts, emitters: second.emitters ?? sFirst.emitters }, withForms(plain7, "candlestick", { arms: { preset: "c" } }, sized)]);
+  }
+  for (const [name, two, one] of pairs) {
+    const ends2 = rodRuns(two.parts);
+    assert(ends2.length === 6 && ends2.every((r) => dist(r.end, byRun(rodRuns(one.parts)).get(r.run)!.end) < 1e-6), `pass 2, ${name}: every arm ends where one pass of it ends`);
+    for (const piece of ["cup", "candles", "guards"]) {
+      const a = of(two, piece);
+      const b = of(one, piece);
+      const off = Math.max(...a.map((p, i) => dist(p.at, b[i].at)));
+      const onEnds = ends2.every((r) => a.some((p) => Math.hypot(p.at.x - r.end.x, p.at.y - r.end.y) <= 1e-6));
+      assert(a.length === b.length && a.length > 0 && off < 1e-6 && onEnds, `…its ${piece} on the C's ends (${off.toExponential(1)} mm from one pass)`);
+    }
+    const flames = Math.max(...two.emitters.map((e, i) => dist(e.at, one.emitters[i].at)));
+    assert(two.emitters.length === one.emitters.length && flames < 1e-6, `…its flames on them too (${flames.toExponential(1)} mm)`);
+  }
+}
+{
+  // The classic arms chandelier, twice over: its drip pans, candles, shades, flames and the crystal strands
+  // under its ends ride on to the C's ends; its garland stays tied where it crosses the tier-0 arm.
+  const chSpec = { chandelier: { armShades: true } };
+  const reachOf = (r: RodRun) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y);
+  const sized = { arms: { reachMm: Math.round(1.3 * Math.max(...chRuns.map(reachOf))) } };
+  const C = new Map([["arms", { preset: "c" } as PartForm]]);
+  const sFirst = withForms(chPlain, "chandelier", { arms: { preset: "s" } }, sized);
+  assert(rodRuns(sFirst.parts).every((r) => dist(r.end, r.b) > 1), `a classic arms chandelier, pass 1 an S typed to reach ${sized.arms.reachMm}: every end moved`);
+  const cases: [string, ReadonlyMap<string, readonly [number, number]> | undefined, ItemBuild][] = [
+    ["a C with no size", undefined, ch({ arms: { preset: "c" } }, chSpec)],
+    ["the same size on a C", rodTurns([chPlain.parts], "chandelier", C, new Map(Object.entries(sized))), withForms(chPlain, "chandelier", { arms: { preset: "c" } }, sized)],
+  ];
+  for (const [name, turns, one] of cases) {
+    const second = reshapedRods(sFirst.parts, "chandelier", C, sFirst.emitters, turns);
+    const two: ItemBuild = { ...sFirst, parts: second.parts, emitters: second.emitters ?? sFirst.emitters };
+    for (const k of ["bobeches", "candles", "armShades", ".stones"]) {
+      const a = two.parts.filter((p) => p.piece === k || (k.startsWith(".") && !!p.piece?.endsWith(k)));
+      const b = one.parts.filter((p) => p.piece === k || (k.startsWith(".") && !!p.piece?.endsWith(k)));
+      const off = Math.max(...a.map((p, i) => dist(p.at, b[i].at)));
+      assert(a.length === b.length && a.length > 0 && off < 1e-6, `pass 2, ${name}: its ${k} where one pass of it puts them (${off.toExponential(1)} mm)`);
+    }
+    const flames = Math.max(...two.emitters.map((e, i) => dist(e.at, one.emitters[i].at)));
+    assert(two.emitters.length === one.emitters.length && flames < 1e-6, `…its flames with them (${flames.toExponential(1)} mm)`);
+    const g2 = two.parts.filter((p) => p.tie);
+    const g1 = one.parts.filter((p) => p.tie);
+    const gOff = Math.max(...g2.map((p, i) => dist(p.at, g1[i].at)));
+    assert(g2.length === g1.length && g2.length > 0 && gOff < 1e-6 && g2.every((p, i) => dist(p.tie!.from!, g1[i].tie!.from!) < 1e-9), `…its garland where the garland crosses the tier-0 arm, as one pass hangs it (${gOff.toExponential(1)} mm)`);
+  }
+}
 
 // ── ornament ──────────────────────────────────────────────────────────────────────────────────────
 const beaded = ring({ arms: { preset: "c", ornament: "beads" } });
