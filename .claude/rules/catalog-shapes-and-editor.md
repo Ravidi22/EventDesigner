@@ -73,7 +73,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Kinds are DERIVED, never stored (`PartDef.form`, `formOf` in lib/catalog/part-registry.ts: `turned` · `rod` · `cut` · `shell`).
   - A part's shape is a PASS OVER THE BUILD, never a recipe rewrite (`withForms`, lib/scene/part-forms.ts, run in `itemBody` before `withGlass`); every copy of a repeated part takes it. `Part.stackR` keeps an envelope from being scaled twice.
   - `MapAppearance.forms` is per ROW, not per shade, read and saved only through `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity`'s hashes must not move; `NON_VISUAL_PART_KEYS` (lib/scene/parity.ts).
-  - The "צורה" card and part mode are on a candlestick or a chandelier only (`reshapeable`) until Plan 6. One drag = one Ctrl+Z. In part mode Escape leaves after a focused field, a popover and a drawing; every other shape key does nothing there.
+  - The "צורה" card and part mode are on a candlestick or a chandelier only (`reshapeable`) until Plan 7. One drag = one Ctrl+Z. In part mode Escape leaves after a focused field, a popover and a drawing; every other shape key does nothing there.
 
 - **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, plan docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md, board S3; branch feat/2026-12-10-part-shapes-2-rods, stacked on PR #29).**
   - Recipes only NAME each arm (`Part.run`); a SECOND pass in `withForms` (lib/scene/rod-forms.ts, `check:scene-rod-forms`) turns every run of a reshaped key into ONE `sweep` part (lib/scene/sweep.ts, `check:sweep`). A form = `preset` · `path` · `section` · `thickMm` · `ornament`, cleaned by `cleanRodPath`. ABSENT = THE BUILD ITSELF.
