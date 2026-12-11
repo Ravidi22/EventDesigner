@@ -10,10 +10,14 @@
 //   whose bottom stays `STRAND_CLEAR` × h above the tier below; on the lowest tier it is never cut, and
 //   hangs whole even below the underside (the item never grows for it).
 // - A FIXED-END strand (a garland, light to light) repeats its run along the sag to fill the arc, and
-//   stops at the last whole stone; the end stone (if any) sits at the arc's middle. A span shorter than
-//   one stone hangs none (the end stone alone when only it fits).
+//   stops at the last whole stone — the filled chain CENTRED on the arc, its slack shared equally by the
+//   two lights (ruling T3-d). The end stone (if any) HANGS as a pendant under the sag's lowest point
+//   (ruling T3-c), unrolled — dropped on an upper tier when it would pass the clearance over the tier
+//   below. A span shorter than one stone hangs no chain (the end stone alone when only it fits).
 // - An EMPIRE basket and a SPIRAL keep the style's own places (crystalBeads'); the stone at bead i of a
 //   strand is the sequence's (i mod its length). A cascade of rods (prisms) is its rods: none.
+// - A LINEAR piece gives none here: the room hangs its crystal round its rectangle (`rectStrands`) and
+//   under its bar, never on crystalBeads' ring — its recipe strings each drop with `dropPlaces`.
 //
 // A stone's `hang` is its TOP; it fills [hang.z − sizeMm, hang.z] (a drawn stone too: it is scaled to its
 // entry's size). Its face looks away from the item's axis (`turnDeg`, stoneParts' meaning: the face's +x
@@ -131,9 +135,11 @@ export function dropPlaces(top: XYZ, strand: Strand, floorMm: number, custom: re
 }
 
 /** One garland swag from light `a` to light `b` (mm on the plan) at the tier's height `z0` (mm), sagging
- *  `sag` mm at its middle: the run repeated along the arc from `a` until the next whole stone would pass
- *  `b`, the end stone at the arc's middle (the run then carries on past it), at most GARLAND_MAX stones. */
-function garland(a: { x: number; y: number }, b: { x: number; y: number }, z0: number, sag: number, seq: readonly Seq[], gap: number, strandId: number, colours: ColourSequence | undefined, tier: number): StonePlace[] {
+ *  `sag` mm at its middle: the run repeated along the arc as many whole stones as fit (at most
+ *  GARLAND_MAX), the filled chain centred so the slack is shared equally by the two lights (T3-d); the end
+ *  stone a pendant under the sag's lowest point, unrolled (T3-c) — when it alone fits the span and its
+ *  bottom stays at or above `floor` (mm; −∞ on the lowest tier). */
+function garland(a: { x: number; y: number }, b: { x: number; y: number }, z0: number, sag: number, seq: readonly Seq[], gap: number, floor: number, strandId: number, colours: ColourSequence | undefined, tier: number): StonePlace[] {
   const chord = Math.hypot(b.x - a.x, b.y - a.y);
   const zAt = (s: number) => z0 - sag * Math.sin(Math.PI * s);
   // The arc's length at every step.
@@ -148,41 +154,39 @@ function garland(a: { x: number; y: number }, b: { x: number; y: number }, z0: n
     return Math.max(0, Math.min(1, (j + f) / ARC_STEPS));
   };
   const turn = deg(Math.atan2(b.y - a.y, b.x - a.x));
+  const end = seq.find((s) => s.end);
+  const pendant = !!end && end.stone.sizeMm <= L && z0 - sag - end.stone.sizeMm >= floor;
+  // How many whole stones of the run fit the arc, and the chain's length.
+  const cycle = seq.filter((s) => !s.end);
+  const most = GARLAND_MAX - (pendant ? 1 : 0);
+  const chain: Seq[] = [];
+  let used = -gap;
+  while (cycle.length && chain.length < most) {
+    const s = cycle[chain.length % cycle.length];
+    if (used + gap + s.stone.sizeMm > L + 1e-9) break;
+    used += gap + s.stone.sizeMm;
+    chain.push(s);
+  }
   const out: StonePlace[] = [];
-  /** A stone from arc length `l`: hung on the curve, rolled to its tangent at the stone's middle (its
-   *  foot swung toward `b` as the curve runs: 90 = level). */
-  const put = (l: number, s: Seq) => {
-    const t = sAt(l);
-    const m = sAt(l + s.stone.sizeMm / 2);
+  // Each stone from arc length `at`, centred: hung on the curve, rolled to its tangent at the stone's
+  // middle (its foot swung toward `b` as the curve runs: 90 = level).
+  let at = chain.length ? (L - used) / 2 : 0;
+  for (const s of chain) {
+    const t = sAt(at);
+    const m = sAt(at + s.stone.sizeMm / 2);
     const roll = deg(Math.atan2(chord, sag * Math.PI * Math.cos(Math.PI * m)));
     out.push(placeOf({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: zAt(t) }, s, out.length, strandId, colours, turn, roll, tier));
-  };
-  const cycle = seq.filter((s) => !s.end);
-  let k = 0;
-  const run = (from: number, limit: number, most: number) => {
-    let at = from;
-    while (cycle.length && out.length < most) {
-      const s = cycle[k % cycle.length];
-      if (at + s.stone.sizeMm > limit + 1e-9) break;
-      put(at, s);
-      at += s.stone.sizeMm + gap;
-      k++;
-    }
-  };
-  const end = seq.find((s) => s.end);
-  if (end && end.stone.sizeMm <= L) {
-    const e0 = (L - end.stone.sizeMm) / 2;
-    run(0, e0 - gap, GARLAND_MAX - 1);
-    put(e0, end);
-    run(e0 + end.stone.sizeMm + gap, L, GARLAND_MAX);
-  } else run(0, L, GARLAND_MAX);
+    at += s.stone.sizeMm + gap;
+  }
+  if (pendant) out.push(placeOf({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: z0 - sag }, end, out.length, strandId, colours, turn, 0, tier));
   return out;
 }
 
 /** Every stone of a chandelier's crystal strung with `strand` — mm in the item's frame, R the piece's
  *  radius and h its height (crystalBeads' fractions × R on the plan, × h up). Only the styles whose crystal
  *  is a choice (CRYSTAL_STYLES) re-lay their drops, strands and garlands; an empire basket and a spiral
- *  hang the sequence on their own beads; prisms and a piece with no crystal give none. */
+ *  hang the sequence on their own beads; prisms, a linear piece (its recipe lays its own, see the head)
+ *  and a piece with no crystal give none. */
 export function strandPlaces(c: ResolvedChandelier, tiers: readonly ChandelierTier[], strand: Strand, R: number, h: number, custom: readonly CustomStone[]): StonePlace[] {
   if (!(R > 0) || !(h > 0) || !tiers.length || c.crystals === "none" || c.style === "prisms") return [];
   const seq = sequenceOf(strand, custom);
@@ -190,7 +194,8 @@ export function strandPlaces(c: ResolvedChandelier, tiers: readonly ChandelierTi
   const colours = strand.colours;
   const gap = gapOf(strand);
   if (c.style === "empire" || c.style === "spiral") return cycled(crystalBeads(c, tiers), seq, colours, R, h);
-  if (!CRYSTAL_STYLES.includes(c.style)) return [];
+  // A linear piece's crystal hangs round its rectangle and under its bar (its recipe, with dropPlaces).
+  if (!CRYSTAL_STYLES.includes(c.style) || c.style === "linear") return [];
   const beads = crystalBeads(c, tiers);
   const floorOf = (k: number | undefined) => (k === undefined || k <= 0 || !tiers[k - 1] ? -Infinity : (tiers[k - 1].z + STRAND_CLEAR) * h);
   const out: StonePlace[] = [];
@@ -213,7 +218,7 @@ export function strandPlaces(c: ResolvedChandelier, tiers: readonly ChandelierTi
   tiers.forEach((t, k) => {
     const n = t.angles.length;
     const at = (d: number) => ({ x: R * t.r * Math.cos((d * Math.PI) / 180), y: R * t.r * Math.sin((d * Math.PI) / 180) });
-    for (let i = 0; i < n; i++) out.push(...garland(at(t.angles[i]), at(t.angles[(i + 1) % n]), t.z * h, GARLAND_SAG * h, seq, gap, sid++, colours, k));
+    for (let i = 0; i < n; i++) out.push(...garland(at(t.angles[i]), at(t.angles[(i + 1) % n]), t.z * h, GARLAND_SAG * h, seq, gap, floorOf(k), sid++, colours, k));
   });
   return out;
 }

@@ -158,6 +158,7 @@ const GAP = 3;
   let onCurve = true;
   let spaced = true;
   let filled = true;
+  let even = true;
   let middle = true;
   let rolled = true;
   let turned = true;
@@ -165,28 +166,31 @@ const GAP = 3;
     const w = swag(i);
     const arcs = ps.map((p) => w.arcAt(w.sOf(p.hang)));
     ps.forEach((p, j) => {
-      const s = w.sOf(p.hang);
-      onCurve &&= near(p.hang.z, w.zAt(s), 0.5);
+      turned &&= near(((p.turnDeg - w.turn + 540) % 360) - 180, 0, 1e-6);
+      if (p.end) return;
+      onCurve &&= near(p.hang.z, w.zAt(w.sOf(p.hang)), 0.5);
       // Its roll is the curve's tangent at its middle.
       rolled &&= near(p.rollDeg, w.roll(w.sAtArc(arcs[j] + p.stone.sizeMm / 2)), 0.5);
-      turned &&= near(((p.turnDeg - w.turn + 540) % 360) - 180, 0, 1e-6);
-      if (j > 0 && !p.end && !ps[j - 1].end) spaced &&= near(arcs[j] - arcs[j - 1], ps[j - 1].stone.sizeMm + GAP, 1);
+      if (j > 0) spaced &&= near(arcs[j] - arcs[j - 1], ps[j - 1].stone.sizeMm + GAP, 1);
     });
-    const end = ps.find((p) => p.end)!;
-    const e = arcs[ps.indexOf(end)];
-    middle &&= !!end && same(end.stone, strand.end) && near(e + end.stone.sizeMm / 2, w.L / 2, 1) && near(end.rollDeg, 90, 0.5);
-    // The run repeats in its own order on either side of the end stone, until the next whole stone would pass the arc's end.
+    // T3-c: the end stone hangs as a pendant straight under the sag's lowest point, unrolled, last.
+    const end = ps[ps.length - 1];
+    middle &&= !!end.end && ps.filter((p) => p.end).length === 1 && same(end.stone, strand.end) && near(end.hang.x, (w.a.x + w.b.x) / 2, 1e-6) && near(end.hang.y, (w.a.y + w.b.y) / 2, 1e-6) && near(end.hang.z, w.zAt(0.5), 1e-6) && end.rollDeg === 0;
+    // The run repeats in its own order as many whole stones as fit the arc…
     const run = ps.filter((p) => !p.end);
     run.forEach((p, j) => (filled &&= same(p.stone, cycle[j % cycle.length])));
     const last = run[run.length - 1];
-    const lastArc = arcs[ps.indexOf(last)];
+    const lastFoot = arcs[run.length - 1] + last.stone.sizeMm;
     const next = cycle[run.length % cycle.length];
-    filled &&= lastArc + last.stone.sizeMm <= w.L + 1 && lastArc + last.stone.sizeMm + GAP + next.sizeMm > w.L - 1;
+    filled &&= lastFoot - arcs[0] <= w.L + 1 && lastFoot - arcs[0] + GAP + next.sizeMm > w.L - 1;
+    // …T3-d: centred, the first stone as far from its light as the last stone's foot from its own.
+    even &&= arcs[0] > 1 && near(arcs[0], w.L - lastFoot, 0.5);
   });
   assert(onCurve, "a garland's stones follow the sag (0.1 h) from light to light");
   assert(spaced, "…edge to edge along the arc, the gap between them");
-  assert(filled, "…the run repeats until the next whole stone would pass the arc's end");
-  assert(middle, "…the end stone sits at the middle, its roll the level tangent there (90°)");
+  assert(filled, "…the run repeats as many whole stones as fit the arc");
+  assert(even, "…the chain centred: its first and last stones equidistant from their lights (0.5 mm)");
+  assert(middle, "…the end stone hangs as a pendant straight under the sag's middle, unrolled");
   assert(rolled, "every stone's roll is the curve's tangent at it");
   assert(turned, "every stone's face lies in the swag's own plane (the chord's direction)");
   assert(places.every((p) => p.tier === 0), "…tagged with their tier");
@@ -197,6 +201,15 @@ const GAP = 3;
   assert(tiny.length === 0, "a span shorter than one stone gives none — not even the end stone");
   const lone = strandPlaces(c, tiers, { run: [{ stone: oct(40), count: 3 }], end: pear(10) }, tinyR, tinyH, NONE);
   assert(lone.length === tiers[0].count && lone.every((p) => p.end), "…the end stone alone when only it fits");
+  // On an upper tier the pendant is dropped when it would pass the clearance over the tier below.
+  const c2 = chandelierOf("arms", { tiers: 2, crystals: "garlands" });
+  const t2 = chandelierTiers(c2, 8);
+  const room = (t2[1].z - 0.1 - t2[0].z - STRAND_CLEAR) * H;
+  const withEnd = (e: number) => strandPlaces(c2, t2, { run: [{ stone: oct(14), count: 1 }], end: pear(e) }, R, H, NONE);
+  const long = withEnd(Math.ceil(room) + 2);
+  const fits = withEnd(Math.floor(room) - 2);
+  assert(long.filter((p) => p.end).every((p) => p.tier === 0) && long.filter((p) => p.end).length === t2[0].count && long.some((p) => p.tier === 1), "an upper tier's pendant longer than its clearance is dropped (never on tier 0), its chain kept");
+  assert(fits.filter((p) => p.end && p.tier === 1).length === t2[1].count, "…one within it hangs");
   // A 4 mm stone on a huge span stops at the bound.
   const huge = byStrand(strandPlaces(c, tiers, { run: [{ stone: oct(4), count: 1 }], gapMm: 0 }, 40000, 40000, NONE));
   assert([...huge.values()].every((ps) => ps.length === GARLAND_MAX) && GARLAND_MAX === 200, "a swag holds at most 200 stones");
@@ -229,6 +242,8 @@ for (const style of ["empire", "spiral"] as const) {
   assert(strandPlaces(prisms, chandelierTiers(prisms, 8), one, R, H, NONE).length === 0, "prisms: [] — its crystal is the rod");
   const bare = chandelierOf("arms", { crystals: "none" });
   assert(strandPlaces(bare, chandelierTiers(bare, 8), one, R, H, NONE).length === 0, "no crystal: []");
+  const linear = chandelierOf("linear", { crystals: "strands" });
+  assert(strandPlaces(linear, chandelierTiers(linear, 8), one, R, H, NONE).length === 0, "linear: [] — its recipe strings its own drops (dropPlaces)");
   const drums = chandelierOf("drums", undefined);
   assert(strandPlaces(drums, chandelierTiers(drums, 8), one, R, H, NONE).length === 0, "drum shades hang none: []");
 }
