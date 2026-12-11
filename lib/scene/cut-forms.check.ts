@@ -20,6 +20,8 @@ import { SceneCollector } from "./collect";
 import { chairSpecOf, tableNodes } from "./tables";
 import { storedForms, withForms } from "./part-forms";
 import { transform, vec3, type BodyNode, type MaterialRef, type Part } from "./types";
+// The check alone reads the viewer's geometry (three stays in components/scene; this file never ships).
+import { partGeometry } from "@/components/scene/scene-geometry";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -335,6 +337,62 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
   assert(storedForms("chair", row.appearance).forms === chairSpecOf({ chairVariantId: "cut-chair-ivory" }).forms, "chairSpecOf carries the row's memoised cleaned forms (the same object) — a banquette's default chair (stageOpts) reads them from it");
   const bare = chairRequest("dining", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" });
   assert(cutRequest(bare, undefined) === bare && cutRequest(bare, {}) === bare && cutRequest(chairRequest("stool", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" }), forms).key.indexOf(":c:") < 0, "cutRequest: no forms, or a stool, = the SAME request");
+}
+
+// ── I-4 (final review): a rounded or carved edge never closes over an opening near it ──────────────
+{
+  /** The area of a panel's FRONT cap as three builds it, mm²: the triangles on its front face. */
+  const frontArea = (part: Part): number => {
+    const g = partGeometry(part);
+    const pos = g.getAttribute("position");
+    const idx = g.getIndex();
+    g.computeBoundingBox();
+    const bb = g.boundingBox!;
+    const ext = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
+    const ax = ext.indexOf(Math.min(...ext));
+    const top = [bb.max.x, bb.max.y, bb.max.z][ax];
+    const at = (i: number) => [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const n = (idx ? idx.count : pos.count) / 3;
+    let area = 0;
+    for (let t = 0; t < n; t++) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(idx ? idx.getX(3 * t + k) : 3 * t + k));
+      if ([a, b, c].some((q) => Math.abs(q[ax] - top) > 1e-6)) continue;
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      area += Math.abs([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]][ax]) / 2;
+    }
+    return area * 1e6;
+  };
+  const hole = (x0: number, x1: number, y0 = 0.3, y1 = 0.6): CutOpening => ({ outline: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], fill: "empty" });
+  const backOf = (form: PartForm) => of(reqOf(chair("dining", { forms: { back: form } })).parts, "back").find((p): p is Panel => p.shape === "panel" && !!p.cutFrame)!;
+  for (const [what, edge, openings] of [
+    ["an opening 9 mm from the side, rounded", "rounded", [hole(0.02, 0.3)]],
+    ["an opening 2 mm from the side, rounded", "rounded", [hole(0.005, 0.3)]],
+    ["an opening 15 mm from the side, rounded", "rounded", [hole(15 / W, 15 / W + 0.25)]],
+    ["an opening 9 mm from the side, carved", "carved", [hole(0.02, 0.3)]],
+    ["two openings 4.5 mm apart, rounded", "rounded", [hole(0.2, 0.45), hole(0.46, 0.7)]],
+  ] as const) {
+    const back = backOf({ preset: "rect", edge, thicknessMm: 40, openings: [...openings] });
+    const area = frontArea(back);
+    const holesArea = openings.reduce((n, o) => n + (o.outline[1].x - o.outline[0].x) * back.widthMm * (o.outline[2].y - o.outline[1].y) * back.faceHeightMm, 0);
+    // The whole face at this bevel: the outline contracted by it all round (no opening).
+    const b = back.bevel?.mm ?? 0;
+    const whole = (back.widthMm - 2 * b) * (back.faceHeightMm - 2 * b);
+    assert(back.holes?.length === openings.length && area < whole - holesArea, `${what}: the face keeps its ${openings.length === 1 ? "hole" : "holes"} (front ${(area / 100).toFixed(0)} cm² < the whole face's ${(whole / 100).toFixed(0)} cm² less the ${(holesArea / 100).toFixed(0)} cm² cut), bevel ${back.bevel ? back.bevel.mm.toFixed(2) + " mm" : "none"}`);
+  }
+  const mid = backOf({ preset: "rect", edge: "rounded", thicknessMm: 40, openings: [hole(0.3, 0.7)] });
+  assert(mid.bevel?.mm === 8, "an opening well inside keeps the whole 8 mm round edge");
+  const near15 = backOf({ preset: "rect", edge: "rounded", thicknessMm: 40, openings: [hole(15 / W, 15 / W + 0.25)] });
+  assert(!!near15.bevel && near15.bevel.mm < 8, `…one 15 mm from the edge cuts the bevel back (${near15.bevel?.mm.toFixed(2)} mm) rather than lose the hole`);
+}
+
+// ── M-1: an opening outside a seat that was round as built is dropped, never a hole in nothing ───────
+{
+  const corner: CutOpening = { outline: [{ x: 0.02, y: 0.02 }, { x: 0.12, y: 0.02 }, { x: 0.12, y: 0.12 }, { x: 0.02, y: 0.12 }], fill: "cane" };
+  const middle: CutOpening = { outline: [{ x: 0.4, y: 0.4 }, { x: 0.6, y: 0.4 }, { x: 0.6, y: 0.6 }, { x: 0.4, y: 0.6 }], fill: "cane" };
+  const seat = (openings: CutOpening[]) => of(reqOf(chair("bentwood", { forms: { seat: { thicknessMm: 30, openings } } })).parts, "seat").find((p): p is Extrude => p.shape === "extrude" && !!p.cutFrame)!;
+  assert(!!seat([corner]).outline.edgeCurves?.some(Boolean) && !seat([corner]).holes?.length, "bentwood (round as built): a corner opening outside its round seat is dropped");
+  assert(seat([corner, middle]).holes?.length === 1, "…one inside it is kept");
 }
 
 console.log("\nscene-cut-forms: all checks passed");

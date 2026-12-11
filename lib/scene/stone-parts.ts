@@ -171,9 +171,11 @@ export function insetOutline(outline: readonly Point[], mm: number): Point[] | n
   return signedArea(out) < -1e-9 ? out : null;
 }
 
-/** Whether a bevel of `mm` leaves a sound cap on `outline`: three triangulates the outline AS DRAWN and
- *  moves its corners, so the cap must keep its winding, never cross itself, and lie inside the outline
- *  (a star whose inner corners passed its points would keep its winding and turn every face over). */
+/** Whether a bevel of `mm` leaves a sound cap on `outline`: three triangulates the cap as the outline
+ *  CONTRACTED by the bevel (ExtrudeGeometry's contractedContourVertices — and every hole grown by it,
+ *  which ./cut-forms.ts capFitsWith tests), so the cap must keep its winding, never cross itself, and lie
+ *  inside the outline (a star whose inner corners passed its points would keep its winding and turn
+ *  every face over). */
 export function capFits(outline: readonly Point[], mm: number): boolean {
   const cap = insetOutline(outline, mm);
   if (!cap || selfIntersects(cap)) return false;

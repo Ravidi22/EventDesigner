@@ -29,7 +29,8 @@ import type { Point } from "@/lib/studio/hall";
 import type { BuiltOutline } from "@/lib/studio/footprint";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { cutGallery, takesOutline, type CutEdge, type CutOpening, type OpeningFill, type PartForm, type RodCurve } from "@/lib/catalog/part-forms";
-import { insideOutline, sampledOutline } from "@/lib/catalog/stones";
+import { insideOutline, insidePolygon, sampledOutline } from "@/lib/catalog/stones";
+import { segmentsCross, selfIntersects } from "@/lib/studio/geometry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { partBox } from "@/lib/build-sheet/solids";
 import type { InstanceRequest, ItemBuild } from "./collect";
@@ -131,7 +132,9 @@ function builtOutline(key: PartKey, prims: readonly Part[]): Outline {
 /** What a cut form cuts: its drawn outline (+ curves), else its preset's, else the part's outline AS
  *  BUILT (`builtOutline`) — and its openings: its own (an explicit empty list = none), else, when they
  *  are ABSENT and the outline is the preset's, the preset's (the ladder's slots). Every zero-length edge
- *  dropped; an opening that collapses is dropped. */
+ *  dropped; an opening that collapses is dropped, and so is one that does not lie inside the outline it
+ *  is cut from (ruling T8-a: an opening cleaned against the unit square can fall outside a seat that was
+ *  ROUND as built — a hole in nothing). */
 function cutOf(kind: SymbolKind, key: PartKey, form: PartForm, prims: readonly Part[]): { outline: Outline; openings: { outline: Outline; fill: OpeningFill }[] } {
   const tile = form.preset ? cutGallery(kind, key).find((p) => p.key === form.preset) : undefined;
   const drawn = form.outline ? withoutRepeats(form.outline, form.edgeCurves) : null;
@@ -139,7 +142,7 @@ function cutOf(kind: SymbolKind, key: PartKey, form: PartForm, prims: readonly P
   const raw: readonly CutOpening[] = form.openings ?? (drawn ? undefined : tile?.openings) ?? [];
   const openings = raw.flatMap((o) => {
     const ol = withoutRepeats(o.outline, o.edgeCurves);
-    return ol ? [{ outline: ol, fill: o.fill }] : [];
+    return ol && insideOutline(ol, outline) ? [{ outline: ol, fill: o.fill }] : [];
   });
   return { outline, openings };
 }
@@ -178,18 +181,45 @@ const boxOf = (pts: readonly Point[]) => ({
 });
 const shifted = (o: BuiltOutline, dx: number, dy: number): BuiltOutline => ({ ...o, outline: o.outline.map((p) => ({ x: p.x - dx, y: p.y - dy })) });
 
-/** A bevel that fits: `want`, cut back until its cap fits the outline (./stone-parts.ts capFits) — null
- *  when none does. Memoised by the polygon: a room's chairs of one row cut the same outline. */
+/** Whether two closed polygons share no point: no edge of one crosses the other's, and no corner of one
+ *  lies inside the other. */
+function apart(a: readonly Point[], b: readonly Point[]): boolean {
+  if (a.some((p) => insidePolygon(p, b)) || b.some((p) => insidePolygon(p, a))) return false;
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) if (segmentsCross(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return false;
+  return true;
+}
+
+/** Whether a bevel of `mm` leaves a sound cap on `poly` WITH its openings `holes` (polygons): three
+ *  triangulates the cap as the CONTRACTED outline with every hole GROWN by the bevel (ExtrudeGeometry's
+ *  contractedContourVertices / expandedHoleVertices) — so the outline's cap must fit (`capFits`), and each
+ *  grown hole must stay simple, inside that cap and clear of the others; else earcut drops the holes and
+ *  the face closes over them (an 8 mm round edge closed an opening 15 mm from the edge). */
+function capFitsWith(poly: readonly Point[], holes: readonly (readonly Point[])[], mm: number): boolean {
+  if (!capFits(poly, mm)) return false;
+  if (!holes.length) return true;
+  const cap = insetOutline(poly, mm);
+  if (!cap) return false;
+  const grown = holes.map((h) => insetOutline(h, -mm));
+  if (grown.some((g) => !g || selfIntersects(g))) return false;
+  const straight = (pts: readonly Point[]) => ({ points: pts.slice(), curves: pts.map(() => null) });
+  if (!grown.every((g) => insideOutline(straight(g!), straight(cap)))) return false;
+  for (let i = 0; i < grown.length; i++) for (let j = i + 1; j < grown.length; j++) if (!apart(grown[i]!, grown[j]!)) return false;
+  return true;
+}
+
+/** A bevel that fits: `want`, cut back until its cap fits the outline and its openings (`capFitsWith`)
+ *  — null when none does. Memoised by the polygons: a room's chairs of one row cut the same outline. */
 const BEVELS = new Map<string, Bevel | null>();
 const BEVELS_MAX = 256;
-function fitted(poly: readonly Point[], want: Bevel): Bevel | null {
-  const key = `${want.mm}|${want.segments}|${JSON.stringify(poly)}`;
+function fitted(poly: readonly Point[], want: Bevel, holes: readonly BuiltOutline[] = []): Bevel | null {
+  const hs = holes.map(polygonOf);
+  const key = `${want.mm}|${want.segments}|${JSON.stringify(poly)}|${JSON.stringify(hs)}`;
   const known = BEVELS.get(key);
   if (known !== undefined) return known;
   let mm = want.mm;
   let out: Bevel | null = null;
   for (let i = 0; i < BEVEL_TRIES; i++) {
-    if (capFits(poly, mm)) {
+    if (capFitsWith(poly, hs, mm)) {
       out = { mm, segments: want.segments };
       break;
     }
@@ -203,9 +233,10 @@ function fitted(poly: readonly Point[], want: Bevel): Bevel | null {
 /** A rounded edge on a part `t` thick (C12): min(0.4 t, 8 mm) in 3 segments. */
 const rounded = (t: number): Bevel => ({ mm: Math.min(ROUND_SHARE * t, ROUND_MAX_MM), segments: ROUND_SEGMENTS });
 
-/** An edge's bevel on `poly`, a part `t` thick: straight none, rounded and carved rounded (C12). */
-function edgeBevel(edge: CutEdge | undefined, poly: readonly Point[], t: number): Bevel | null {
-  return edge === "rounded" || edge === "carved" ? fitted(poly, rounded(t)) : null;
+/** An edge's bevel on `poly` with its openings `holes`, a part `t` thick: straight none, rounded and
+ *  carved rounded (C12) — cut back, or dropped, until the cap keeps every opening (`capFitsWith`). */
+function edgeBevel(edge: CutEdge | undefined, poly: readonly Point[], holes: readonly BuiltOutline[], t: number): Bevel | null {
+  return edge === "rounded" || edge === "carved" ? fitted(poly, rounded(t), holes) : null;
 }
 
 /** A carved edge's moulding outline: `poly` inset by 6 % of its box's smaller side, and the openings cut
@@ -258,14 +289,14 @@ function panelCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, piece
     return { shape: "panel", face: [shifted(o, mx, my)], widthMm: b.x1 - b.x0, faceHeightMm: b.y1 - b.y0, thicknessMm: depth, bendDeg: 0, at: vec3(cx + mx, y, z0 + H / 2 - b.y1), ...(hs?.length ? { holes: hs.map((h) => shifted(h, mx, my)) } : {}), ...extra };
   };
   const main: Extract<Part, { shape: "panel" }> & Part = { shape: "panel", face: [outline], widthMm: W, faceHeightMm: H, thicknessMm: t, bendDeg: 0, at: vec3(cx, cy, z0), ...(holes.length ? { holes } : {}), ...withMaterial(material), piece, cutFrame: frame };
-  const bevel = edgeBevel(form.edge, poly, t);
+  const bevel = edgeBevel(form.edge, poly, holes, t);
   if (bevel) main.bevel = bevel;
   const out: Part[] = [main];
   if (form.edge === "carved") {
     const m = mouldingOf(poly, holes);
     if (m) {
       const mo = sub({ outline: m.outline }, MOULDING_MM, cy + t / 2, { ...withMaterial(material), piece }, m.holes);
-      const mb = fitted(m.outline, rounded(MOULDING_MM));
+      const mb = fitted(m.outline, rounded(MOULDING_MM), m.holes);
       if (mb) mo.bevel = mb;
       out.push(mo);
     }
@@ -295,14 +326,14 @@ function seatCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, materi
   const poly = polygonOf(outline);
   const holes = cut.openings.map((o) => laid(o.outline, plan));
   const main: Extract<Part, { shape: "extrude" }> & Part = { shape: "extrude", outline, h: t, at: vec3(cx, cy, base), ...(holes.length ? { holes } : {}), ...withMaterial(material), piece: "seat", cutFrame: frame };
-  const bevel = edgeBevel(form.edge, poly, t);
+  const bevel = edgeBevel(form.edge, poly, holes, t);
   if (bevel) main.bevel = bevel;
   const out: Part[] = [main];
   if (form.edge === "carved") {
     const m = mouldingOf(poly, holes);
     if (m) {
       const mo: Extract<Part, { shape: "extrude" }> = { shape: "extrude", outline: { outline: m.outline }, h: MOULDING_MM, at: vec3(cx, cy, base + t - MOULDING_PROUD_MM), ...(m.holes.length ? { holes: m.holes } : {}), ...withMaterial(material), piece: "seat" };
-      const mb = fitted(m.outline, rounded(MOULDING_MM));
+      const mb = fitted(m.outline, rounded(MOULDING_MM), m.holes);
       if (mb) mo.bevel = mb;
       out.push(mo);
     }
