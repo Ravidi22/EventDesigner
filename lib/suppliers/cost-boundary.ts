@@ -49,6 +49,8 @@ export const CLIENT_FACING = [
   "lib/catalog/rod-path.ts",
   // Stones and strands (Plan 4): read by the room and the build sheet.
   "lib/catalog/stones.ts",
+  // Where a strand's stones hang at real size (Plan 4, Task 3): read by the room.
+  "lib/catalog/strand-layout.ts",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the
