@@ -238,6 +238,13 @@
   color-scheme: light;
 }
 
+/* A pair drawn for each light (components/auth-art): both are in the page and the head script's
+   data-theme on <html> picks one before the first paint — no flash, no hydration swap. */
+html[data-theme="dark"] .theme-light-only,
+html:not([data-theme="dark"]) .theme-dark-only {
+  display: none;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-ink);

@@ -357,7 +357,7 @@ function mount(host: HTMLDivElement, th: Palette, speed: number): () => void {
 
   const last: { s?: number; f?: number; l?: number; p?: number } = {};
   const pad = (n: number) => String(n).padStart(3, "0");
-  const t0 = performance.now();
+  let t0 = performance.now();
 
   const frame = (now: number) => {
     const t = reduce ? 10 : (((now - t0) / 1000) * speed) % LOOP;
@@ -438,21 +438,51 @@ function mount(host: HTMLDivElement, th: Palette, speed: number): () => void {
     bar.style.width = (clamp(t / 14.2) * 100).toFixed(2) + "%";
   };
 
+  // The loop runs only while the hall can be seen: on screen (an IntersectionObserver — which also
+  // reports a hall hidden by display:none, as AuthArt's light-theme twin is) and in a visible tab.
+  // A paused hall resumes where it stopped (t0 moves on by the time it slept), not mid-jump.
+  // Reduced motion: one frame, the finished room, and no loop — drawn when it first shows and
+  // again on a window resize at the new fit (onResizeStill).
   let raf = 0;
+  let onScreen = false;
+  let pausedAt: number | null = performance.now();
+  const canRun = () => onScreen && !document.hidden;
   const loop = (now: number) => {
     frame(now);
-    // Reduced motion: one frame, the finished room, and the loop ends — a window resize draws it
-    // once more at the new fit (onResizeStill).
-    if (!reduce) raf = requestAnimationFrame(loop);
+    raf = canRun() ? requestAnimationFrame(loop) : 0;
+    if (!raf) pausedAt = performance.now();
   };
-  raf = requestAnimationFrame(loop);
+  const wake = () => {
+    if (!canRun()) {
+      if (raf) cancelAnimationFrame(raf);
+      if (raf) pausedAt = performance.now();
+      raf = 0;
+      return;
+    }
+    if (reduce) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (raf) return;
+    if (pausedAt !== null) t0 += performance.now() - pausedAt;
+    pausedAt = null;
+    raf = requestAnimationFrame(loop);
+  };
+  const io = new IntersectionObserver((entries) => {
+    onScreen = entries[entries.length - 1].isIntersecting;
+    wake();
+  });
+  io.observe(host);
+  document.addEventListener("visibilitychange", wake);
   const onResizeStill = () => {
-    if (reduce) requestAnimationFrame(frame);
+    if (reduce && canRun()) requestAnimationFrame(frame);
   };
   window.addEventListener("resize", onResizeStill);
 
   return () => {
     cancelAnimationFrame(raf);
+    io.disconnect();
+    document.removeEventListener("visibilitychange", wake);
     ro.disconnect();
     window.removeEventListener("resize", onResizeStill);
     host.removeEventListener("pointermove", onMove);

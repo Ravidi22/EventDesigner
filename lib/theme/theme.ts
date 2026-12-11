@@ -27,7 +27,8 @@ function systemTheme(): Theme {
 
 /** Saves the choice on this device and turns the lights at once. */
 export function setThemeChoice(choice: ThemeChoice) {
-  document.cookie = `${THEME_COOKIE}=${choice}; path=/; max-age=${YEAR}; samesite=lax`;
+  const secure = location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${THEME_COOKIE}=${choice}; path=/; max-age=${YEAR}; samesite=lax${secure}`;
   document.documentElement.dataset.theme = choice === "system" ? systemTheme() : choice;
 }
 
@@ -44,7 +45,9 @@ function subscribe(onChange: () => void) {
 const current = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
 /** The theme the page is showing now. "light" on the server and through hydration, then the real
- *  one — so a dark page's first client render may swap a light-only drawing for its dark twin. */
+ *  one — so a dark page's first client render would swap a light-only drawing for its dark twin.
+ *  For a drawing that must not flash, render both and let CSS pick (`.theme-light-only` /
+ *  `.theme-dark-only`, as components/auth-art/auth-art.tsx does). */
 export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, current, () => "light");
 }

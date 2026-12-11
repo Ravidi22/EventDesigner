@@ -644,7 +644,8 @@ function FilmstripCard({
         className="absolute inset-0"
       >
         <Photo image={slide} className="h-full w-full" />
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 bg-gradient-to-t from-ink/80 to-transparent px-1.5 pb-0.5 pt-4">
+        {/* A light island, like the slide's caption (components/presentation-slide.tsx): a scrim on a photo. */}
+        <span data-theme="light" className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 bg-gradient-to-t from-ink/80 to-transparent px-1.5 pb-0.5 pt-4">
           <span className="nums text-[10px] font-semibold text-canvas/90">{index + 1}</span>
           <span className="truncate text-[10px] text-canvas/85">{slide.name || "בלי שם"}</span>
         </span>
