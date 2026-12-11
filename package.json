@@ -241,6 +241,7 @@
     "check:dive-path": "tsx lib/showcase/dive-path.check.ts",
     "check:encode-plan": "tsx lib/showcase/encode-plan.check.ts",
     "dive:encode": "tsx scripts/dive-encode.ts",
+    "dive:docs": "node scripts/dive-docs.mjs",
     "check:pencil": "tsx lib/showcase/pencil.check.ts",
     "check:frame-target": "tsx lib/showcase/frame-target.check.ts",
     "check:scene-contact": "tsx lib/scene/contact.check.ts",
