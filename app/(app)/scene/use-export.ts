@@ -26,7 +26,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExportRenderer } from "@/components/scene/export";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import { exportFileName, exportSize, type ExportSetup } from "@/lib/scene/export-setup";
-import { THUMB_EVERY, frameCount, maxFrames, picturePoses, progressDue, thumbSize } from "@/lib/scene/export-run";
+import { PROGRESS_EVERY_MS, THUMB_EVERY, frameCount, maxFrames, picturePoses, progressDue, thumbSize } from "@/lib/scene/export-run";
 import { shotDurationMs, shotPoseAt, type ShotContext, type ShotPose } from "@/lib/scene/shots";
 import { sameOriginUrl } from "@/lib/files/keys";
 
@@ -78,6 +78,8 @@ export type ExportRun =
       kind: "running";
       done: number;
       total: number;
+      /** How far into the picture being drawn now (0–1): a photo-quality still is many draws. */
+      part?: number;
       /** The run's small 2D picture — never the renderer's own canvas. */
       thumb: HTMLCanvasElement;
     }
@@ -97,9 +99,25 @@ export type ExportRun =
   | { kind: "failed"; message: string };
 
 const IDLE: ExportRun = { kind: "idle" };
+/** A still's draws between two breaths: about 50 ms of drawing on the RTX 3060 at 1080×1920. */
+const STILL_DRAWS_PER_TASK = 8;
 const FAILED = "הייצוא נכשל. אפשר לנסות שוב.";
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
+/** The next task, without a timer: Chrome holds a background tab's setTimeout to once a second (and
+ *  to once a minute after five minutes hidden), which turned a still's 8-draw breaths into a crawl
+ *  once the designer switched tabs. A message is not throttled. */
+function nextTask(): Promise<void> {
+  return new Promise((res) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      ch.port1.close();
+      res();
+    };
+    ch.port2.postMessage(null);
+  });
+}
 
 /** The live camera's aspect, read off the handle (a PerspectiveCamera has one; anything else none). */
 export function liveAspectOf(handle: ViewerHandle | null): number | undefined {
@@ -186,8 +204,11 @@ export function useExportRun({
             frameCount: total,
             draw: (i) => {
               own();
-              // From the second frame on, the light rig fades between frames (no cut at a doorway).
-              r.render(shotPoseAt(shot, ctx, (i * 1000) / fps), i === 0 ? undefined : 1 / fps);
+              // "final": the frame's draws spread across its open shutter (export/samples.ts). From the
+              // second frame on, the light rig fades between frames (no cut at a doorway).
+              const fade = i === 0 ? undefined : 1 / fps;
+              if (setup.quality === "final") r.motion((share) => shotPoseAt(shot, ctx, ((i + share) * 1000) / fps), fade);
+              else r.render(shotPoseAt(shot, ctx, (i * 1000) / fps), fade);
               // Read in this task: the renderer keeps no drawing buffer.
               if (i % THUMB_EVERY === 0) m.drawThumb(thumb, r.canvas);
               return comp.frame(r.canvas, logo);
@@ -222,17 +243,33 @@ export function useExportRun({
         const files: { name: string; blob: Blob }[] = [];
         for (let i = 0; i < total; i++) {
           own();
-          r.render(poses[i]);
+          // A photo-quality still: its draws a few at a time, a breath between, so the count is
+          // painted and a cancel is heard (export/renderer.ts `still`). Nothing is read until finish().
+          const still = r.still(poses[i]);
+          let painted = performance.now();
+          while (still.done < still.total) {
+            own();
+            still.step(STILL_DRAWS_PER_TASK);
+            const now = performance.now();
+            if (now - painted >= PROGRESS_EVERY_MS) {
+              painted = now;
+              setRun({ kind: "running", done: i, total, part: still.done / still.total, thumb });
+            }
+            await nextTask();
+            if (signal.aborted) return;
+          }
+          own();
+          still.finish();
           // Both copies in this task — the renderer's buffer is gone once it ends; toBlob reads the 2D copy.
           m.drawThumb(thumb, r.canvas);
-          const still = comp.frame(r.canvas, logo, { copy: true });
-          const blob = await m.canvasBlob(still, type);
+          const picture = comp.frame(r.canvas, logo, { copy: true });
+          const blob = await m.canvasBlob(picture, type);
           if (signal.aborted) return;
           files.push({ name: exportFileName("picture", at, ext, total > 1 ? i + 1 : undefined), blob });
           setRun({ kind: "running", done: i + 1, total, thumb });
           // A breath between pictures, so the thumbnail and the count are painted (a task, not an
           // animation frame — a tab put in the background must not stop the export).
-          await new Promise<void>((res) => setTimeout(res, 0));
+          await nextTask();
           if (signal.aborted) return;
         }
         if (total === 1) {

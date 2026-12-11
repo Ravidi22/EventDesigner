@@ -23,6 +23,11 @@ export interface ExportSetup {
   viewpointId?: string;
   fps: 24 | 30;
   watermark: boolean;
+  /** A video's quality (round 3 of the 3D realism plan, EVE-112): "standard" draws each frame once, as
+   *  fast as the machine goes; "final" draws it MOTION_SAMPLES times across its open shutter (smooth
+   *  edges, motion blur on a moving camera) and takes about that many times as long. A picture is
+   *  always drawn at photo quality. A setup saved before this field is "standard". */
+  quality: "standard" | "final";
   shot: Shot;
 }
 
@@ -34,6 +39,7 @@ export const DEFAULT_EXPORT: ExportSetup = {
   what: "current",
   fps: 30,
   watermark: false,
+  quality: "standard",
   shot: { kind: "move", from: { id: "" }, offsets: NO_OFFSETS, durationMs: 8000, ease: "soft" },
 };
 
@@ -180,6 +186,7 @@ export function cleanExportSetup(input: unknown): ExportSetup | null {
     what: input.what,
     fps: input.fps,
     watermark: input.watermark === true,
+    quality: input.quality === "final" ? "final" : "standard",
     shot: cleanShot(input.shot),
   };
   if (typeof input.viewpointId === "string" && input.viewpointId && input.viewpointId.length <= MAX_ID) out.viewpointId = input.viewpointId;
