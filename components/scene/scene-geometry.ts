@@ -58,7 +58,7 @@ import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
 import type { PartKey } from "@/lib/catalog/part-registry";
-import type { BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
+import type { Bevel, BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -213,18 +213,62 @@ function torusGeometry(r: number, tube: number, segments: number): BufferGeometr
   return g;
 }
 
-function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[]): BufferGeometry {
+/** The thinnest core a bevel leaves between its two chamfers, mm. */
+const BEVEL_CORE_MM = 0.1;
+
+/** A bevel on a slab `t` thick as three's extrude takes it: at most what leaves BEVEL_CORE_MM between
+ *  the two chamfers (a deeper one is cut back), 1–8 segments — null when none is left. */
+function bevelOn(b: Bevel | undefined, t: number): Bevel | null {
+  if (!b || !Number.isFinite(b.mm) || b.mm <= 0) return null;
+  const mm = Math.min(b.mm, (t - BEVEL_CORE_MM) / 2);
+  if (!(mm > 0)) return null;
+  return { mm, segments: Math.max(1, Math.min(8, Math.round(Number.isFinite(b.segments) ? b.segments : 1))) };
+}
+
+/** `shape` extruded `t` along three's +z with its two faces chamfered by `b`: the silhouette is the
+ *  outline as drawn (three moves a bevel's contour out by bevelSize + bevelOffset = 0 at the middle)
+ *  and the faces the outline `b.mm` in; it spans z 0..t — the core `t − 2·b.mm` deep, lifted by the
+ *  chamfer three hangs below z 0. */
+function bevelledExtrude(shape: Shape, t: number, b: Bevel): ExtrudeGeometry {
+  const g = new ExtrudeGeometry(shape, {
+    depth: m(t - 2 * b.mm),
+    bevelEnabled: true,
+    bevelThickness: m(b.mm),
+    bevelSize: m(b.mm),
+    bevelOffset: -m(b.mm),
+    bevelSegments: b.segments,
+    curveSegments: CURVE_SEGMENTS,
+  });
+  g.translate(0, 0, m(b.mm));
+  return g;
+}
+
+function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[], bevelAsked?: Bevel): BufferGeometry {
   if (h <= 0) return planeGeometry(outline, "up", holes);
   const shape = shapeOf(outline, -1, holes);
   if (!shape) return new BufferGeometry();
+  const bevel = bevelOn(bevelAsked, h);
   try {
-    const g = new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
+    // No bevel: today's extrude, to the option.
+    const g = bevel ? bevelledExtrude(shape, h, bevel) : new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
     g.clearGroups();
     g.rotateX(-Math.PI / 2);
     return g;
   } catch {
     return new BufferGeometry();
   }
+}
+
+/** Whether `p` lies inside the polygon `pts` (its curves read as straight — enough to say which face
+ *  outline a hole is cut from). */
+function insidePoints(p: { x: number; y: number }, pts: readonly { x: number; y: number }[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i];
+    const b = pts[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
 }
 
 /** A FRONT shape's panel (lib/scene/types.ts Part "panel"), about its plan band's box centre with
@@ -238,10 +282,20 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   const lift = m(part.faceHeightMm / 2);
   const cuts = bendCuts(part.widthMm, part.bendDeg);
   const flat = cuts.length === 2 && Math.abs(part.bendDeg || 0) < 0.5;
+  // Holes and a bevel are a FLAT panel's only: a bent one is cut across into slabs, and a slab's bevel
+  // would chamfer every cut (a seam per slab) — a bent panel ignores both.
+  const bevel = flat ? bevelOn(part.bevel, t) : null;
+  const holes = flat && part.holes?.length ? part.holes : undefined;
   const pieces: BufferGeometry[] = [];
   const extrude = (shape: Shape | null): BufferGeometry | null => {
     if (!shape) return null;
     try {
+      if (bevel) {
+        const b = bevelledExtrude(shape, t, bevel);
+        b.clearGroups();
+        b.translate(0, lift, -m(t / 2));
+        return b;
+      }
       const g = new ExtrudeGeometry(shape, { depth: m(t), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
       g.clearGroups();
       g.translate(0, lift, -m(t / 2));
@@ -252,7 +306,9 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   };
   for (const o of part.face) {
     if (flat) {
-      const g = extrude(shapeOf(o, -1));
+      // Each hole is cut from the face outline round it (one outline: every hole).
+      const mine = holes && (part.face.length === 1 ? holes : holes.filter((h) => h.outline.length > 0 && insidePoints(h.outline[0], o.outline)));
+      const g = extrude(mine?.length ? shapeOf(o, -1, mine) : shapeOf(o, -1));
       if (g) pieces.push(g);
       continue;
     }
@@ -812,7 +868,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "bloom":
       return bloomGeometry(part);
     case "extrude":
-      return extrudeGeometry(part.outline, part.h, part.holes);
+      return extrudeGeometry(part.outline, part.h, part.holes, part.bevel);
     case "lathe": {
       let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
       if (part.faceted && !part.relief) {
@@ -1137,6 +1193,12 @@ export function geometrySignature(body: BodyNode): string {
         outline(p.outline);
         num(p.holes?.length ?? 0);
         for (const h of p.holes ?? []) outline(h);
+        // Only when set, so every part without one keys as it always did.
+        if (p.bevel) {
+          str("bevel");
+          num(p.bevel.mm * 1000);
+          num(p.bevel.segments);
+        }
         break;
       case "lathe":
         num(p.segments ?? 0);
@@ -1187,6 +1249,17 @@ export function geometrySignature(body: BodyNode): string {
         num(p.rotDeg ?? 0);
         num(p.face.length);
         for (const o of p.face) outline(o);
+        // Only when set, so every panel without them keys as it always did.
+        if (p.holes?.length) {
+          str("holes");
+          num(p.holes.length);
+          for (const h of p.holes) outline(h);
+        }
+        if (p.bevel) {
+          str("bevel");
+          num(p.bevel.mm * 1000);
+          num(p.bevel.segments);
+        }
         break;
     }
   }

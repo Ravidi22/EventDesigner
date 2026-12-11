@@ -23,6 +23,9 @@ export type PatternIn = Frozen<ScenePattern>;
 /** One repeat of each WEAVE, mm — today's sizes (the old viewer's WEAVE_MM), kept to the millimetre
  *  so every woven row looks as it did. */
 export const WEAVE_REPEAT_MM = { cane: 24, boucle: 24, basket: 32 } as const;
+/** A lattice's diamond (plan 2026-12-11 part shapes 4, C11), mm across, and its bars' width. */
+export const LATTICE_REPEAT_MM = 40;
+export const LATTICE_BAR_MM = 6;
 
 /** `hex` moved `t` of the way toward `toward` — surface-fill.tsx's own mix, so a joint is darkened
  *  the way the plan darkens it. Lowercase out; anything that is no #rrggbb comes back as it was. */
@@ -46,7 +49,7 @@ export function patternColour(c: PatternColour | string, base: string): string {
   return c;
 }
 
-/** The two colours of a two-colour weave (cane, basket): `colour` when the pattern names one, else
+/** The two colours of a two-colour weave (cane, basket, lattice): `colour` when the pattern names one, else
  *  the darker cut of the base — today's `weaveColour ?? darker`. */
 export const weaveSecond = (p: { readonly colour?: string }, base: string): string => (p.colour ? patternColour(p.colour, base) : darkerOf(base));
 
@@ -69,6 +72,8 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
     case "boucle":
     case "basket":
       return { wMm: WEAVE_REPEAT_MM[p.kind], hMm: WEAVE_REPEAT_MM[p.kind] };
+    case "lattice":
+      return { wMm: LATTICE_REPEAT_MM, hMm: LATTICE_REPEAT_MM };
     case "image":
       return { wMm: p.tileMm, hMm: p.tileMm };
   }

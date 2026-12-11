@@ -90,7 +90,8 @@ function lookOfFinish(f: Finish, tone: string | undefined): TreeRow["look"] {
 
 /** A built part's swatch: the colour and pattern the room drew it in, the material it was finished in. */
 function lookOfRef(ref: MaterialRef, f: Finish): TreeRow["look"] {
-  const pattern = ref.pattern && ref.pattern.kind !== "basket" ? ref.pattern : drawnPattern(f.pattern);
+  // The room-only patterns (a basket weave, a lattice) are no finish's: the swatch shows the finish's own.
+  const pattern = ref.pattern && ref.pattern.kind !== "basket" && ref.pattern.kind !== "lattice" ? ref.pattern : drawnPattern(f.pattern);
   return { colour: ref.colour, pattern, material: f.material };
 }
 
