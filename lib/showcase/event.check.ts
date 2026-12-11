@@ -1,6 +1,6 @@
 // npm run check:showcase — the self-check of ./event.ts, kept beside it so it never ships in the browser bundle.
 import { buildScene } from "@/lib/scene/build";
-import { DRESS_ORDER, SHOWCASE_CAPTION, SHOWCASE_COUNTS, SHOWCASE_DOC, SHOWCASE_PRODUCTS, SHOWCASE_CEILING_MM, showcaseInput } from "./event";
+import { DRESS_ORDER, SHOWCASE_CAPTION, SHOWCASE_COUNTS, SHOWCASE_DOC, SHOWCASE_PRODUCTS, SHOWCASE_STRUCTURE, SHOWCASE_CEILING_MM, showcaseInput } from "./event";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -46,3 +46,40 @@ assert(SHOWCASE_DOC.placements.filter((p) => p.variantId.startsWith("v-chand")).
 assert(/150/.test(SHOWCASE_CAPTION) && SHOWCASE_CAPTION.includes("30×18"), "the caption");
 const sceneBare = buildScene(bare);
 assert(sceneBare.stats.instances < scene.stats.instances, "chairs come with dressing");
+
+// --- the layout, pinned (a table with its chairs is a circle of CHAIR_R round its centre)
+const CHAIR_R = 900 + 230; // the table's radius and a chair's depth, as the scene seats them
+// Two such circles may touch, and no closer; the plan keeps a person's width (600 mm) between
+// neighbouring chairs, and the check allows 50 mm for rounding the hand-set coordinates.
+const MIN_CENTRES = 2 * CHAIR_R + 600 - 50;
+const AISLE_CLEAR = 1500;
+type Rect = { minX: number; maxX: number; minY: number; maxY: number };
+const rectAt = (x: number, y: number, w: number, d: number): Rect => ({ minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2 });
+const gap = (c: { x: number; y: number }, r: Rect) => Math.hypot(c.x - Math.max(r.minX, Math.min(c.x, r.maxX)), c.y - Math.max(r.minY, Math.min(c.y, r.maxY)));
+const placed = (id: string) => {
+  const p = SHOWCASE_DOC.placements.find((q) => q.id === id);
+  assert(!!p && !!p.sizeMm, `${id} is laid at a size`);
+  return rectAt(p!.position.x, p!.position.y, p!.sizeMm!.widthMm, p!.sizeMm!.depthMm);
+};
+const dance = placed("p-dance");
+const rug = placed("p-rug");
+const barAt = SHOWCASE_DOC.placements.find((p) => p.id === "p-bar")!.position;
+const bar = rectAt(barAt.x, barAt.y, 3000, 600);
+const columns = SHOWCASE_STRUCTURE.features.filter((f) => f.kind === "column").map((f) => rectAt(f.x, f.y, f.widthMm, f.depthMm));
+const centres = SHOWCASE_DOC.tables.map((t) => t.position);
+const aisle = { x0: dance.maxX, x1: rug.minX, y: (dance.minY + dance.maxY) / 2 };
+assert(aisle.y === 9000 && aisle.x0 < aisle.x1, "the film's aisle runs along y = 9000, dance floor to rug");
+for (let i = 0; i < centres.length; i++) {
+  const c = centres[i];
+  for (let j = i + 1; j < centres.length; j++) {
+    assert(Math.hypot(c.x - centres[j].x, c.y - centres[j].y) >= MIN_CENTRES, `tables ${i + 1} and ${j + 1} leave room between their chairs`);
+  }
+  assert(gap(c, dance) >= CHAIR_R, `table ${i + 1} clears the dance floor`);
+  assert(gap(c, rug) >= CHAIR_R, `table ${i + 1} clears the chuppah's rug`);
+  assert(gap(c, bar) >= CHAIR_R, `table ${i + 1} clears the bar`);
+  assert(columns.every((col) => gap(c, col) >= CHAIR_R), `table ${i + 1} clears every column`);
+  assert(c.x - CHAIR_R >= 0 && c.x + CHAIR_R <= 30000 && c.y - CHAIR_R >= 0 && c.y + CHAIR_R <= 18000, `table ${i + 1} is inside the hall`);
+  const nearest = gap(c, { minX: aisle.x0, maxX: aisle.x1, minY: aisle.y, maxY: aisle.y });
+  assert(nearest >= CHAIR_R + AISLE_CLEAR, `table ${i + 1} keeps ${AISLE_CLEAR} mm off the aisle (${Math.round(nearest - CHAIR_R)} mm)`);
+}
+assert(DRESS_ORDER[DRESS_ORDER.length - 1] === "t15", "the table nearest the chuppah is dressed last");

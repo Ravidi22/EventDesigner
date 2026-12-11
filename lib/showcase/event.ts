@@ -100,10 +100,13 @@ export const SHOWCASE_ZONES: Zone[] = [
 // --- the drawing ---------------------------------------------------------------------------------
 
 const CHUPPAH = { x: 28000, y: 9000 };
-// Twelve tables in three columns left of the dance floor, three in a column right of it.
+// Twelve tables in three columns left of the dance floor, three right of it — none on the line
+// y = 9000 from the dance floor to the chuppah, which the film's last push walks (an aisle, checked).
 const TABLE_AT: { x: number; y: number }[] = [
   ...[2800, 5800, 8800].flatMap((x) => [4000, 7500, 11000, 14500].map((y) => ({ x, y }))),
-  ...[4500, 9000, 13500].map((y) => ({ x: 22500, y })),
+  { x: 22500, y: 4500 },
+  { x: 22500, y: 13500 },
+  { x: 26700, y: 14000 },
 ];
 
 const tables: DesignTable[] = TABLE_AT.map((at, i) => ({
