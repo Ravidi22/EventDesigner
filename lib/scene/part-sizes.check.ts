@@ -110,6 +110,18 @@ for (const times of [3, 0.6]) {
   const neck = stacksOf(t1, "neck")[0];
   const inner = rodRuns(t1.parts).filter((r) => r.run.startsWith("i"));
   assert(inner.length === 3 && inner.every((r) => neck.z0 <= r.a.z && r.a.z <= neck.z1), `…its neck (${neck.z0.toFixed(1)}–${neck.z1.toFixed(1)}) still covers the inner arms' joint (${inner[0].a.z.toFixed(1)})`);
+  // The neck lies WHOLLY inside the body's span: it moves by liftAt of its MIDDLE (ruling R6), so it
+  // stays centred on the inner arms' joint as built — no drift at any k.
+  const centred = (b: ItemBuild) => {
+    const n = stacksOf(b, "neck")[0];
+    return Math.max(...rodRuns(b.parts).filter((r) => r.run.startsWith("i")).map((r) => Math.abs((n.z0 + n.z1) / 2 - r.a.z)));
+  };
+  const n0 = stacksOf(t0, "neck")[0];
+  assert(n0.z0 > b0.z0 && n0.z1 < b0.z1 && near(centred(t0), 0), "…as built, its neck lies wholly inside the body's span, centred on the inner arms' joint");
+  assert(near(centred(t1), 0), `…at k ${k.toFixed(4)} the neck's drift off that joint is 0 (${centred(t1).toFixed(4)} mm)`);
+  const t3 = tiers({ sizes: { body: { heightMm: 3 * height(b0) } } });
+  const k3 = height(stacksOf(t3, "body")[0]) / height(b0);
+  assert(k3 > 2.9 && near(centred(t3), 0), `…and at k ${k3.toFixed(4)} too (${centred(t3).toFixed(4)} mm)`);
 }
 
 // ── a body twice as wide: nothing else moves ──────────────────────────────────────────────────────
@@ -178,16 +190,17 @@ for (const times of [3, 0.6]) {
   assert(of(c1, "candles").filter((p) => p.shape === "cylinder").every((p, i) => near(p.at.z, of(c1, "bobeches")[i].at.z + (of(c0, "candles").filter((q) => q.shape === "cylinder")[i].at.z - of(c0, "bobeches")[i].at.z))), "…and the candles on them");
   const under = c0.parts.map((p, i) => [p, i] as const).filter(([p]) => p.run === undefined && !p.tie && bottomOf(p) < col0.z0 && !atEnd(p, c0));
   assert(under.length > 0 && under.every(([p, i]) => c1.parts[i] === p || json(c1.parts[i]) === json(p)), `…nothing else under the column's bottom moves (${under.length} parts — the finial)`);
-  // A part standing at the column's mid-height, and instanced crystal requests below, inside and above
-  // its span (the arms recipe builds none of its own — every request goes through liftAt).
+  // A part centred on the column's mid-height (wholly inside its span, so it moves by liftAt of its
+  // middle — ruling R6), and instanced crystal requests below, inside and above its span (the arms
+  // recipe builds none of its own — every request goes through liftAt).
   const gold: MaterialRef = { colour: "#c9a24a", kind: "metal" };
   const mid = (col0.z0 + col0.z1) / 2;
   const bead: Part = { shape: "sphere", r: 6, at: vec3(0, 0, 0), material: gold, piece: "crystal" };
   const req = (z: number) => ({ key: "bead", parts: [bead], material: gold, tag: { type: "item" as const }, at: transform(vec3(100, 0, z)) });
-  const extra: ItemBuild = { ...c0, parts: [...c0.parts, { shape: "box", w: 10, d: 10, h: 10, at: vec3(200, 0, mid), material: gold }], instanced: [req(10), req(mid), req(col0.z1 + 30)] };
+  const extra: ItemBuild = { ...c0, parts: [...c0.parts, { shape: "box", w: 10, d: 10, h: 10, at: vec3(200, 0, mid - 5), material: gold }], instanced: [req(10), req(mid), req(col0.z1 + 30)] };
   const extra1 = withForms(extra, "chandelier", undefined, { column: { heightMm: kz * height(col0) } });
   const box1 = extra1.parts[extra1.parts.length - 1];
-  assert(near(box1.at.z, (col0.z0 + col1.z1) / 2), `…a part whose bottom is at the column's mid-height stays at its mid-height (${mid.toFixed(0)} → ${box1.at.z.toFixed(0)})`);
+  assert(near(box1.at.z + 5, (col0.z0 + col1.z1) / 2), `…a part centred on the column's mid-height stays centred on its new mid-height (${mid.toFixed(0)} → ${(box1.at.z + 5).toFixed(0)})`);
   assert(extra1.instanced.every((r, i) => near(r.at.at.z, lift(extra.instanced[i].at.at.z)) && r.key === "bead" && r.parts === extra.instanced[i].parts), "…every instanced crystal request's at.z goes through liftAt, its key and parts as they were");
   assert(extra1.instanced[0] === extra.instanced[0], "…a request under the column's bottom is the same object");
 }

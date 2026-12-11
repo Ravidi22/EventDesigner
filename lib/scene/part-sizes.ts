@@ -19,7 +19,11 @@
 //         start on the plan, within RIDE_MM (ruling R3 — a chandelier's crystal strand under each end);
 //      4. a part that STRADDLES the spine's top — its bottom in [z0, z1), its top above z1 — by Δ (ruling
 //         R5: a candlestick's collar round the joint goes up with the arms, at any k);
-//      5. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
+//      5. a part WHOLLY inside the span — its bottom above z0, its top at or under z1 — by liftAt of its
+//         MIDDLE (ruling R6: a tiered piece's collar round a joint in the body's middle stays centred on
+//         it, as the arm's start moves by liftAt). A part standing ON z0 (a foot under the body, both
+//         from the floor) is not inside: it stays, by rule 6;
+//      6. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
 //         the floor under the spine stays.
 //    A turned stack's primitives move together, by the stack's bottom and top. Every instanced request's
 //    `at.z` goes through liftAt. An emitter moves as the arm whose end it is at, ANY end (ruling R4): a
@@ -173,7 +177,8 @@ interface Laid {
 /** The loose list with the spine stack `s` (now [z0, z1]) scaled and the whole item's height remapped by
  *  liftAt, by the rules in the header's order: every arm by its start, a tied part as its first tied
  *  run, what hangs at an arm's end (and every emitter at one) as that arm, a part straddling the spine's
- *  top by Δ, anything else by its bottom; every request's `at.z` by liftAt. */
+ *  top by Δ, one wholly inside its span by its middle, anything else by its bottom; every request's
+ *  `at.z` by liftAt. */
 function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number): Laid {
   const { parts } = laid;
   const lift = (z: number) => liftAt(z, s.z0, s.z1, kz);
@@ -194,11 +199,15 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   };
   const spans = stackSpans(parts, mine);
   const delta = lift(s.z1) - s.z1;
-  // Rules 4 and 5: a part straddling the spine's top goes up (or down) by Δ; anything else by liftAt of
-  // its bottom.
+  // Rules 4–6: a part straddling the spine's top goes up (or down) by Δ; one wholly inside its span by
+  // liftAt of its middle; anything else by liftAt of its bottom.
   const byBottom = (i: number, p: Part) => {
     const [z, top] = spans.get(i) ?? [bottomOf(p), topOf(p)];
     if (z >= s.z0 - EPS && z < s.z1 - EPS && top > s.z1 + EPS) return delta;
+    if (z > s.z0 + EPS && top <= s.z1 + EPS) {
+      const middle = (z + top) / 2;
+      return lift(middle) - middle;
+    }
     return lift(z) - z;
   };
   const out = parts.map((p, i): Part => {
