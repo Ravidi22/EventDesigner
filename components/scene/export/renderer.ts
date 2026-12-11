@@ -231,7 +231,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
               const wgt = drawWeights(s.sky ? "sky" : "sun", { ao: skyShare > 0 ? ao : 0, skyShare, ambient });
               lights.fills.forEach((f, i) => (f.intensity = saved.fills[i].intensity * wgt.fills));
               const sun = lights.sun;
-              const dir = s.sky ? new Vector3(s.sky[0], s.sky[1], s.sky[2]) : onDisc(saved.dir, s.disc, discRad);
+              const dir = s.sky ? scratchSky.set(s.sky[0], s.sky[1], s.sky[2]) : onDisc(saved.dir, s.disc, discRad, scratchSky);
               if (s.sky && skyColour) {
                 sun.color.copy(skyColour);
                 sun.intensity = wgt.sky;
@@ -276,12 +276,19 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
       still(pose) {
         const samples = accumulator ? stillSamples() : [];
         let done = 0;
-        let ctx: { rig: RigFor; env: Texture; fit: { room: PlainBox; seen: PlainBox } | null } | null = null;
+        let ctx: { rig: RigFor; env: Texture; fit: { room: PlainBox; seen: PlainBox } | null; key: string } | null = null;
+        // The light every draw of this still was made under. drawSamples puts every field back after
+        // each step, so between steps they are the rig's own: if they moved (a mood or scene change
+        // while the still runs), the draws so far are another picture's and the still starts again.
+        const rigKey = (rig: RigFor) => {
+          const sun = rig.lights?.sun;
+          return `${handle.gl.toneMappingExposure}|${scene.environmentIntensity}|${sun ? `${sun.color.getHex()}|${sun.intensity}` : ""}|${rig.sky?.key ?? ""}`;
+        };
         const begin = () => {
           aim(pose);
           const { rig, env } = prepare();
           const room = fitRoom();
-          ctx = { rig, env, fit: { room, seen: seenBox(frustumPoints(camera, room), room) } };
+          ctx = { rig, env, fit: { room, seen: seenBox(frustumPoints(camera, room), room) }, key: rigKey(rig) };
           accumulator?.reset(width, height);
         };
         return {
@@ -298,6 +305,10 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
               return;
             }
             if (done >= samples.length) return;
+            if (ctx && rigKey(ctx.rig) !== ctx.key) {
+              ctx = null;
+              done = 0;
+            }
             if (!ctx) begin();
             if (!ctx) return;
             const next = samples.slice(done, done + Math.max(1, max));
@@ -412,14 +423,21 @@ function skyColourOf(fills: SavedLights["fills"]): Color | null {
   return c;
 }
 
-/** `dir` turned by up to `radius` radians toward `disc` (a point in the unit disc). */
-function onDisc(dir: Vector3, disc: readonly [number, number], radius: number): Vector3 {
-  const up = Math.abs(dir.y) < 0.99 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
-  const t1 = new Vector3().crossVectors(dir, up).normalize();
-  const t2 = new Vector3().crossVectors(t1, dir).normalize();
+// A still is 64 draws and a "final" video frame several: the per-draw directions live here, not in a
+// fresh Vector3 each (placeLight reads `dir` and keeps nothing of it).
+const scratchSky = new Vector3();
+const scratchUp = new Vector3();
+const scratchT1 = new Vector3();
+const scratchT2 = new Vector3();
+
+/** `dir` turned by up to `radius` radians toward `disc` (a point in the unit disc), written to `out`. */
+function onDisc(dir: Vector3, disc: readonly [number, number], radius: number, out: Vector3): Vector3 {
+  const up = Math.abs(dir.y) < 0.99 ? scratchUp.set(0, 1, 0) : scratchUp.set(1, 0, 0);
+  const t1 = scratchT1.crossVectors(dir, up).normalize();
+  const t2 = scratchT2.crossVectors(t1, dir).normalize();
   const k = Math.tan(radius);
-  return dir
-    .clone()
+  return out
+    .copy(dir)
     .addScaledVector(t1, disc[0] * k)
     .addScaledVector(t2, disc[1] * k)
     .normalize();

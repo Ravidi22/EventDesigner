@@ -105,6 +105,20 @@ const FAILED = "הייצוא נכשל. אפשר לנסות שוב.";
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
+/** The next task, without a timer: Chrome holds a background tab's setTimeout to once a second (and
+ *  to once a minute after five minutes hidden), which turned a still's 8-draw breaths into a crawl
+ *  once the designer switched tabs. A message is not throttled. */
+function nextTask(): Promise<void> {
+  return new Promise((res) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      ch.port1.close();
+      res();
+    };
+    ch.port2.postMessage(null);
+  });
+}
+
 /** The live camera's aspect, read off the handle (a PerspectiveCamera has one; anything else none). */
 export function liveAspectOf(handle: ViewerHandle | null): number | undefined {
   const aspect = handle ? (handle.camera as { aspect?: unknown }).aspect : undefined;
@@ -241,7 +255,7 @@ export function useExportRun({
               painted = now;
               setRun({ kind: "running", done: i, total, part: still.done / still.total, thumb });
             }
-            await new Promise<void>((res) => setTimeout(res, 0));
+            await nextTask();
             if (signal.aborted) return;
           }
           own();
@@ -255,7 +269,7 @@ export function useExportRun({
           setRun({ kind: "running", done: i + 1, total, thumb });
           // A breath between pictures, so the thumbnail and the count are painted (a task, not an
           // animation frame — a tab put in the background must not stop the export).
-          await new Promise<void>((res) => setTimeout(res, 0));
+          await nextTask();
           if (signal.aborted) return;
         }
         if (total === 1) {
