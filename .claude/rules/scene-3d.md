@@ -63,21 +63,22 @@ paths:
   - `hasItemScene` (lib/scene/has-item-scene.ts) decides which rows get the chip WITHOUT a build: it imports only categories and types, never the builder (`check:has-item-scene`).
   - By design NO chip: curtains, curtain rods, sails, ceiling drapes, tablecloths/runners, LED strips; an aisle until `categoryFields.piece` names a piece; in the marketplace, a row that depends on OTHER rows (`dependsOnRows`).
 
-- **Grounding, round 1 of the 3D realism plan (2026-12-10, epic EVE-102, `docs/Eve 3D — improvement plan.md`; branch feat/2026-12-10-3d-grounding; Ravid had not answered the plan's questions, so 5a and 6a were taken as DECIDEs).**
+- **Grounding, round 1 of the 3D realism plan (2026-12-10, epic EVE-102, `docs/Eve 3D — improvement plan.md`; DECIDEs 5a, 6a).**
   - Contact shadows come from the BUILDER (`lib/scene/contact.ts`, `check:scene-contact`): one soft `plane` under each standing thing, instanced by size. Never under what `casts` refuses, a rug, a place setting, a wall, or a footprint under `CONTACT_MIN_MM` both ways.
   - The viewer draws `MaterialKind "contact"` as ONE unlit `MeshBasicMaterial`; its strength is a MOOD UNIFORM (`CONTACT_BY_MOOD`) — a mood change recompiles nothing. `userData.noPick`.
   - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature.
   - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
   - An upright canvas steps back instead of stretching: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightReach`/`uprightEye` move the client's curated eye and the export's — never the designer's free camera (`check:scene-viewer`).
   - `check:item-parity`'s baseline was rewritten for contacts and bevels only (proven by hashing with them stripped).
-- **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; branch feat/2026-12-10-3d-indoor-light; plan questions 3 and 4 unanswered, so 3a and 4a are DECIDEs).**
+- **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; DECIDEs 3a, 4a).**
   - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
   - The CAMERA chooses (4a): `indoorTarget` is 1 when the eye is under a ceiling, or above every ceiling looking down onto a roofed floor; the rig fades over `INDOOR_FADE_S` 0.5 s in `useFrame`, dt clamped. An overview therefore follows what the screen's middle is on.
   - Under a roof ceilings do not cast (`userData.roof`, set only on a ceiling built to cast); outdoors they do, as before.
   - Outdoors the environment is the mood's own sky baked to a PMREM (`environment.ts` `bakeSky`; `skyEnvironment` per mood, none for studio); under a roof `RoomEnvironment`. Same-size PMREMs: swapping recompiles nothing. The export bakes its own (`ViewerHandle.rig`). Item rooms (`PaneViewer`) keep the studio box: `skyEnvironment={false}`.
   - Surface detail is a material key (`surfaceDetailOf`): plain matte walls and ceilings get a plaster bump + roughness map, fabric cloths a weave bump; floors take the GPU's max anisotropy.
-- **Photo stills, round 3 of the 3D realism plan (2026-12-10, EVE-112; branch feat/2026-12-10-3d-photo-stills; plan question 9 unanswered, so 9a is a DECIDE).**
+- **Photo stills, round 3 of the 3D realism plan (2026-12-10, EVE-112; DECIDE 9a).**
   - A still is the AVERAGE of `STILL_SAMPLES` 64 draws (`components/scene/export/samples.ts`, `check:export-samples`): sub-pixel jitter, the light on a small disc, and on half the draws the one directional light from across the sky with the fills dimmed by `AO` — the still's occlusion. Only uniforms change; restore every light field before returning.
   - Each draw goes to the canvas as a live frame does, is copied off and folded into a half-float mean under `expand`/`compress` (`accumulate.ts`). Never Neutral's exact inverse: untone-mapped halos and the sun disc became white blots.
   - A still's shadow map is fitted to what it sees; a video keeps the plan-wide fit (no shimmer). `ExportSetup.quality` "final" = `MOTION_SAMPLES` 6 draws across the shutter; default "standard".
 - **Live shadows fitted on settle, round 4 (2026-12-11, EVE-113; 7a: no live AO yet).** `shadow-fit.ts`: fitted on settle if `fitGains`; plan-wide while moving and for a locked camera.
+- **A large hall's rebuild, round 5 (2026-12-11, EVE-116; no worker yet).** `laySettings` asks only seats within 2×`REACH_MM`; `floorUnder`/`floorZ` ask a box first. Output must stay bit-identical (`check:tableware`, `check:elevation`).
