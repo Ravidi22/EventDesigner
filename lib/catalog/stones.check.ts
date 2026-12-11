@@ -153,10 +153,10 @@ assert(bulge.length > 4 && bulge.some((p) => p.y > 0.3), "a curved edge is sampl
 
 // ── strandWords: B4's line ────────────────────────────────────────────────────────────────────────
 const words = strandWords(good, CUSTOM);
-assert(words === "מתומן \u206614\u2069 מ״מ \u2066×6\u2069 → עלה 30 → אגס \u206638\u2069 בסוף", "B4's line: a drawn stone by its name alone (\"עלה 30\"), each typed number (and ×6) in a left-to-right isolate");
-assert(words.replace(/[\u2066-\u2069]/g, "") === "מתומן 14 מ״מ ×6 → עלה 30 → אגס 38 בסוף", "…which reads B4's words exactly");
+assert(words === "מתומן \u206614\u2069 מ״מ \u2066×6\u2069 ← עלה 30 ← אגס \u206638\u2069 בסוף", "B4's line: a drawn stone by its name alone (\"עלה 30\"), each typed number (and ×6) in a left-to-right isolate");
+assert(words.replace(/[\u2066-\u2069]/g, "") === "מתומן 14 מ״מ ×6 ← עלה 30 ← אגס 38 בסוף", "…which reads B4's words, each arrow pointing onward in the right-to-left line (ruling T6-a: \"←\", not B4's \"→\")");
 assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "gone" }, count: 2 }] }, CUSTOM).replace(/[\u2066-\u2069]/g, "") === "מתומן 30 מ״מ ×2", "a stone the row no longer holds is named as it is built: an octagon");
 assert(strandWords({ run: [{ stone: { shape: "k9", sizeMm: 20 }, count: 1 }] }, []).replace(/[\u2066-\u2069]/g, "") === "K9 20 מ״מ", "one stone alone: its word and size, no ×1");
-assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "leaf" }, count: 3 }], end: { shape: "custom", sizeMm: 12, customId: "leaf" } }, CUSTOM) === "עלה 30 \u2066×3\u2069 → עלה 30 בסוף", "a drawn stone first, or at the end: its name, never its size, and no unit after it");
+assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "leaf" }, count: 3 }], end: { shape: "custom", sizeMm: 12, customId: "leaf" } }, CUSTOM) === "עלה 30 \u2066×3\u2069 ← עלה 30 בסוף", "a drawn stone first, or at the end: its name, never its size, and no unit after it");
 
 console.log("check:stones ok");

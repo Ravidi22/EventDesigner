@@ -4,7 +4,8 @@
 // which edit the same strand) and of a candlestick's drops, in the part's panel above its גימור.
 //
 //  1. The strand line as B4 draws it — "מחרוזת היא רצף": a thin line with the stones on it in their
-//     shapes and colours, its first stone at the line's start; beside it the strand in words
+//     shapes and colours, its first stone at the line's INLINE START (the right: the words beside it read
+//     from there, "←" pointing onward — ruling T6-a); beside it the strand in words
 //     (`strandWords`), "אורך המחרוזת N ס״מ · <the colours in words>", and on a garland B4's line on how
 //     it fills.
 //  2. One chip per run, "+ אבן" (each opens B4's stone picker, ./stone-picker.tsx) and "בסוף".
@@ -60,7 +61,8 @@ function coloursFor(kind: Exclude<Kind, "one">, had: readonly string[], finish: 
   return pool.slice(0, n);
 }
 
-/** One stone along the strand line: its drawn outline, the stone's top at the line's start side. */
+/** One stone along the strand line, its top at `x` and its body running toward the line's END — to the
+ *  LEFT: the line reads from its inline start, the right of the right-to-left card. */
 function stonePath(stone: Stone, custom: readonly CustomStone[], x: number, len: number): { d?: string; transform?: string; glyph?: string } {
   const drawn = drawnOf(stone, custom);
   if (drawn) {
@@ -68,14 +70,14 @@ function stonePath(stone: Stone, custom: readonly CustomStone[], x: number, len:
     const ys = pts.map((p) => p.y);
     const top = Math.max(...ys);
     const k = len / Math.max(top - Math.min(...ys), 1e-3);
-    // The outline is mm about its hang point, y up: down the stone runs along the line.
-    return { d: pts.map((p, i) => `${i ? "L" : "M"}${(x + (top - p.y) * k).toFixed(1)} ${(LH / 2 + p.x * k).toFixed(1)}`).join("") + "Z" };
+    // The outline is mm about its hang point, y up: down the stone runs along the line, leftward.
+    return { d: pts.map((p, i) => `${i ? "L" : "M"}${(x - (top - p.y) * k).toFixed(1)} ${(LH / 2 + p.x * k).toFixed(1)}`).join("") + "Z" };
   }
   const shape = stone.shape === "custom" ? "octagon" : stone.shape;
   const [y0, y1] = GLYPH_SPAN[shape];
   const k = len / (y1 - y0);
-  // The glyph's top to the line at x, turned so it runs along the line (its top to the start).
-  return { glyph: STONE_GLYPH[shape], transform: `translate(${x.toFixed(1)} ${LH / 2}) rotate(-90) scale(${k.toFixed(3)}) translate(-13 ${-y0})` };
+  // The glyph's top to the line at x, turned a quarter so its body runs leftward (its top to the start).
+  return { glyph: STONE_GLYPH[shape], transform: `translate(${x.toFixed(1)} ${LH / 2}) rotate(90) scale(${k.toFixed(3)}) translate(-13 ${-y0})` };
 }
 
 /** B4's strand line: the stones of the sequence along a thin line, in their shapes and colours. */
@@ -91,14 +93,15 @@ function StrandLine({ strand, custom, finish, label }: { strand: Strand; custom:
   // As wide as the line, never past MAX_SCALE, and never wider across than the box is tall.
   const across = Math.max(...stones.map(({ stone }) => (STONE_SHAPES[stone.shape]?.width ?? 1) * stone.sizeMm), 1);
   const scale = Math.min((LW - 2 * PAD) / Math.max(long, 1), MAX_SCALE, (LH - 10) / across);
-  let x = PAD;
+  // From the line's inline start, the right, toward its end.
+  let x = LW - PAD;
   return (
     <svg viewBox={`0 0 ${LW} ${LH}`} className="h-auto w-full" role="img" aria-label={label}>
       <line x1={PAD / 2} y1={LH / 2} x2={LW - PAD / 2} y2={LH / 2} className="stroke-faint" strokeWidth={1.2} />
       {stones.map(({ stone, colour }, i) => {
         const len = stone.sizeMm * scale;
         const p = stonePath(stone, custom, x, len);
-        x += len + gap * scale;
+        x -= len + gap * scale;
         const style = { fill: colour, stroke: `color-mix(in oklab, ${colour} 62%, black)` };
         return p.d ? (
           <path key={i} d={p.d} style={style} strokeWidth={1} strokeLinejoin="round" />
@@ -169,7 +172,7 @@ export function StrandCard({
   const [draft, setDraft] = useState<{ sizeMm: number; count: number } | null>(null);
 
   const words = strandWords(shown, custom);
-  const [first, ...rest] = words.split(" → ");
+  const [first, ...rest] = words.split(" ← ");
   const colours = shown.colours;
   const lengthCm = Math.max(1, Math.round(strandLengthMm(shown) / 10));
   const kind: Kind = colours?.kind ?? "one";
@@ -224,7 +227,7 @@ export function StrandCard({
           <div className={"nums mt-2 flex flex-col gap-1 text-[13px] leading-snug " + (asBuilt ? "text-muted" : "text-ink-soft")}>
             <span>
               <b className={asBuilt ? "font-semibold" : "font-bold text-ink"}>{first}</b>
-              {rest.length > 0 && ` → ${rest.join(" → ")}`}
+              {rest.length > 0 && ` ← ${rest.join(" ← ")}`}
             </span>
             <span>{`אורך המחרוזת ${num(lengthCm)} ס״מ · ${colourWords(colours)}`}</span>
             {garland && <span>חוט בין שני קצוות קבועים (גרלנדה) — הרצף חוזר עד שהמרווח מתמלא</span>}

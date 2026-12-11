@@ -360,11 +360,13 @@ function stoneWords(s: Stone, custom: readonly CustomStone[]): string {
   return `${STONE_LABEL[s.shape === "custom" ? "octagon" : s.shape]} ${num(s.sizeMm)}`;
 }
 
-/** "מתומן 14 מ״מ ×6 → עלה 30 → אגס 38 בסוף" — a strand in words (board B4's line): each run entry its
+/** "מתומן 14 מ״מ ×6 ← עלה 30 ← אגס 38 בסוף" — a strand in words (board B4's line): each run entry its
  *  stone in words (`stoneWords`; the unit once, after the first when it is sized), "×N" when it repeats;
- *  then the end stone, "בסוף". Every number in an isolate (`num`). */
+ *  then the end stone, "בסוף". Every number in an isolate (`num`). The entries are joined by "←", which in
+ *  a right-to-left line points ONWARD, from the first stone to the next (ruling T6-a, as `thickWords`'
+ *  "14 ← 8"): B4 drew "→", which in the Hebrew line pointed back at the first. */
 export function strandWords(s: Strand, custom: readonly CustomStone[]): string {
   const runs = s.run.map((r, i) => `${stoneWords(r.stone, custom)}${i === 0 && !drawnOf(r.stone, custom) ? " מ״מ" : ""}${r.count > 1 ? ` ${num(`×${r.count}`)}` : ""}`);
   if (s.end) runs.push(`${stoneWords(s.end, custom)} בסוף`);
-  return runs.join(" → ");
+  return runs.join(" ← ");
 }
