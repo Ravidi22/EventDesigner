@@ -75,6 +75,7 @@ import { withForms } from "./part-forms";
 import { fractionAtReach } from "./rod-forms";
 import { cleanForms } from "@/lib/catalog/part-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
+import { cleanCustomStones } from "@/lib/catalog/stones";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -497,9 +498,10 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did. A
   // part's typed SIZE (./part-sizes.ts) scales its stacks in the same pass, cleaned on read as well —
   // by the style built (a lantern's cup keeps its ⌀ alone, ruling R24).
+  // A strand's drawn stones are the row's own (lib/catalog/stones.ts), cleaned before the forms.
   const stored = ctx.product?.appearance?.forms;
   const storedSizes = ctx.product?.appearance?.sizes;
-  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined);
+  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored, cleanCustomStones(ctx.product?.appearance?.stones) ?? []) : undefined, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new

@@ -47,6 +47,8 @@ export const CLIENT_FACING = [
   "lib/catalog/part-size-edit.ts",
   // The rod line's maths (same spec, Plan 2): read by the room.
   "lib/catalog/rod-path.ts",
+  // Stones and strands (Plan 4): read by the room and the build sheet.
+  "lib/catalog/stones.ts",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

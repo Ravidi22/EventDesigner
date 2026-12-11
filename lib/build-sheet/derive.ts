@@ -20,6 +20,7 @@ import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
 import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, formWords, SECTION_LABEL, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanCustomStones } from "@/lib/catalog/stones";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
@@ -428,7 +429,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const kind: SymbolKind | undefined = symbolOf(product, resolveFootprint(product)) ?? undefined;
   const style = a?.symbolStyle;
   const labels = new Map(partsOf(kind, style).map((p) => [p.key, p.label]));
-  const forms = cleanForms(kind, a?.forms);
+  const forms = cleanForms(kind, a?.forms, cleanCustomStones(a?.stones) ?? []);
 
   const solids = grounded(solidsOf(itemScene(product, shade?.id).scene));
 
