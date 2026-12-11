@@ -45,13 +45,15 @@ export interface ExportRenderer {
   readonly height: number;
   resize(w: number, h: number): void;
   /** One draw of `pose`, as the live view draws it. */
-  render(pose: ShotPose): void;
+  /** `fadeS`: a video's frame interval — the light rig fades between frames as the live view's does,
+   *  instead of cutting where the camera passes under a roof. Absent = the rig at once. */
+  render(pose: ShotPose, fadeS?: number): void;
   /** A photo-quality picture of `pose`: step() it until `done === total`, then finish() — and read the
    *  canvas in the task finish() ran in. */
   still(pose: ShotPose): Still;
   /** A "final" video frame: `poseAt(share)` is the pose `share` of a frame's time after its start. The
    *  canvas holds the frame when this returns (read it in this task). */
-  motion(poseAt: (share: number) => ShotPose): void;
+  motion(poseAt: (share: number) => ShotPose, fadeS?: number): void;
   dispose(): void;
 }
 
@@ -70,8 +72,8 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
   let envTarget: WebGLRenderTarget | null = null;
-  // The mood's sky, baked on this context the first time a frame stands outdoors, and again if the
-  // mood changes meanwhile (its key).
+  // The mood's sky, baked on this context before the first frame (when the mood reflects one), and
+  // again if the mood changes meanwhile (its key).
   let skyTarget: { key: string; target: WebGLRenderTarget } | null = null;
   let acc: Accumulator | null = null;
   let detailSet = false;
@@ -111,6 +113,11 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     // studio box, the mood's sky), so the programs match; the swap is only around the synchronous
     // render() below.
     await r.compileAsync(scene, camera);
+    // The sky's PMREM now, not on the first outdoor frame: a story that walks out of the hall would
+    // otherwise stall on that frame. Asked of the rig with the live camera (render() asks again for
+    // its own pose; dispose() hands the rig back).
+    const first = handle.rig(camera);
+    if (first.moodSky) skyTarget = { key: first.moodSky.key, target: bakeSky(r, first.moodSky) };
 
     let disposed = false;
     let width = w;
@@ -144,7 +151,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     };
 
     /** The detail, the lamps and the rig for the camera as it stands, and the environment it wants. */
-    const prepare = (): { rig: RigFor; env: Texture } => {
+    const prepare = (fadeS?: number): { rig: RigFor; env: Texture } => {
       // A live mood change mid-export would otherwise leave this frame under the old exposure.
       r.toneMappingExposure = handle.gl.toneMappingExposure;
       // Every render: a mood or scene change in the viewer resets both to the live camera's rule.
@@ -152,7 +159,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
       handle.relight(camera);
       // The rig where THIS camera stands, at once (a story that walks into the hall has the house
       // light from the frame it is under the roof): the live lights, held until dispose().
-      const rig = handle.rig(camera);
+      const rig = handle.rig(camera, fadeS);
       let env = roomEnv;
       if (rig.sky) {
         if (skyTarget?.key !== rig.sky.key) {
@@ -201,7 +208,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
               const wgt = drawWeights(s.sky ? "sky" : "sun", { ao: skyShare > 0 ? ao : 0, skyShare, ambient });
               lights.fills.forEach((f, i) => (f.intensity = saved.fills[i].intensity * wgt.fills));
               const sun = lights.sun;
-              const dir = s.sky ? new Vector3(s.sky[0], s.sky[1], s.sky[2]) : onDisc(saved.dir, s.disc, discRad);
+              const dir = s.sky ? scratchSky.set(s.sky[0], s.sky[1], s.sky[2]) : onDisc(saved.dir, s.disc, discRad, scratchSky);
               if (s.sky && skyColour) {
                 sun.color.copy(skyColour);
                 sun.intensity = wgt.sky;
@@ -237,21 +244,28 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         camera.aspect = nw / nh;
         camera.updateProjectionMatrix();
       },
-      render(pose) {
+      render(pose, fadeS) {
         if (disposed) return;
         aim(pose);
-        const { env } = prepare();
+        const { env } = prepare(fadeS);
         withEnv(env, () => r.render(scene, camera));
       },
       still(pose) {
         const samples = accumulator ? stillSamples() : [];
         let done = 0;
-        let ctx: { rig: RigFor; env: Texture; fit: { room: PlainBox; seen: PlainBox } | null } | null = null;
+        let ctx: { rig: RigFor; env: Texture; fit: { room: PlainBox; seen: PlainBox } | null; key: string } | null = null;
+        // The light every draw of this still was made under. drawSamples puts every field back after
+        // each step, so between steps they are the rig's own: if they moved (a mood or scene change
+        // while the still runs), the draws so far are another picture's and the still starts again.
+        const rigKey = (rig: RigFor) => {
+          const sun = rig.lights?.sun;
+          return `${handle.gl.toneMappingExposure}|${scene.environmentIntensity}|${sun ? `${sun.color.getHex()}|${sun.intensity}` : ""}|${rig.sky?.key ?? ""}`;
+        };
         const begin = () => {
           aim(pose);
           const { rig, env } = prepare();
           const room = fitRoom();
-          ctx = { rig, env, fit: { room, seen: seenBox(frustumPoints(camera, room), room) } };
+          ctx = { rig, env, fit: { room, seen: seenBox(frustumPoints(camera, room), room) }, key: rigKey(rig) };
           accumulator?.reset(width, height);
         };
         return {
@@ -268,6 +282,10 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
               return;
             }
             if (done >= samples.length) return;
+            if (ctx && rigKey(ctx.rig) !== ctx.key) {
+              ctx = null;
+              done = 0;
+            }
             if (!ctx) begin();
             if (!ctx) return;
             const next = samples.slice(done, done + Math.max(1, max));
@@ -284,16 +302,16 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
           },
         };
       },
-      motion(poseAt) {
+      motion(poseAt, fadeS) {
         if (disposed) return;
         if (!accumulator) {
-          out.render(poseAt(0));
+          out.render(poseAt(0), fadeS);
           return;
         }
         const samples = motionSamples();
         // The detail, the lamps and the rig from the frame's middle draw.
         aim(poseAt(samples[samples.length >> 1].time));
-        const { rig, env } = prepare();
+        const { rig, env } = prepare(fadeS);
         accumulator.reset(width, height);
         // A video keeps the plan-wide shadow fit: one fitted per frame would shimmer as the camera moves.
         drawSamples(samples, (s) => poseAt(s.time), { rig, env, fit: null });
@@ -382,14 +400,21 @@ function skyColourOf(fills: SavedLights["fills"]): Color | null {
   return c;
 }
 
-/** `dir` turned by up to `radius` radians toward `disc` (a point in the unit disc). */
-function onDisc(dir: Vector3, disc: readonly [number, number], radius: number): Vector3 {
-  const up = Math.abs(dir.y) < 0.99 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
-  const t1 = new Vector3().crossVectors(dir, up).normalize();
-  const t2 = new Vector3().crossVectors(t1, dir).normalize();
+// A still is 64 draws and a "final" video frame several: the per-draw directions live here, not in a
+// fresh Vector3 each (placeLight reads `dir` and keeps nothing of it).
+const scratchSky = new Vector3();
+const scratchUp = new Vector3();
+const scratchT1 = new Vector3();
+const scratchT2 = new Vector3();
+
+/** `dir` turned by up to `radius` radians toward `disc` (a point in the unit disc), written to `out`. */
+function onDisc(dir: Vector3, disc: readonly [number, number], radius: number, out: Vector3): Vector3 {
+  const up = Math.abs(dir.y) < 0.99 ? scratchUp.set(0, 1, 0) : scratchUp.set(1, 0, 0);
+  const t1 = scratchT1.crossVectors(dir, up).normalize();
+  const t2 = scratchT2.crossVectors(t1, dir).normalize();
   const k = Math.tan(radius);
-  return dir
-    .clone()
+  return out
+    .copy(dir)
     .addScaledVector(t1, disc[0] * k)
     .addScaledVector(t2, disc[1] * k)
     .normalize();

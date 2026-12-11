@@ -585,6 +585,12 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   assert(indoorTarget({ x: 5000, y: -3000, z: 12000 }, { x: 0, y: -0.2, z: -1 }, roofs) === 0, "indoors: an aerial view looking down at the lawn — the sky's");
   assert(indoorTarget({ x: 5000, y: 5000, z: 3000 }, { x: 0, y: 1, z: -0.1 }, roofs) === 1, "indoors: under the ceiling whatever the eye looks at");
   assert(indoorTarget({ x: 5000, y: 5000, z: 1600 }, level, []) === 0, "indoors: no roof on the plan — always the sky's");
+  // An aerial look point 300 mm past the hall's south edge (y = 0): without a history, the lawn's; with
+  // one, whatever the rig had — the edge is inside the hysteresis band. 1 m past, it follows.
+  const edge = (yMm: number) => ({ x: 5000, y: yMm - 12000 * 0.5, z: 12000 });
+  assert(indoorTarget(edge(-300), down, roofs) === 0 && indoorTarget(edge(-300), down, roofs, 1) === 1 && indoorTarget(edge(-300), down, roofs, 0) === 0, "indoors: an aerial look point near a roof's edge keeps the rig it had (no flicker on a pan)");
+  assert(indoorTarget(edge(-1000), down, roofs, 1) === 0 && indoorTarget(edge(1000), down, roofs, 0) === 1, "indoors: …and follows once it is past the band");
+  assert(indoorTarget({ x: 5000, y: 200, z: 1600 }, level, roofs, 0) === 1, "indoors: the hysteresis is the aerial view's only — an eye under the roof is indoors at once");
 
   // Read off the built scene: one ceiling per roofed zone, where the builder put it.
   const preview = roofsOf(previewScene());

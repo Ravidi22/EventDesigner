@@ -1,6 +1,6 @@
 // npm run check:scene-settings — the self-check of ./clean.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { MAX_VIEWPOINTS } from "./types";
-import { cleanSceneSettings, forClient, FOV_RANGE, TRAVEL_RANGE } from "./clean";
+import { cleanSceneSettings, forClient, FOV_RANGE, LEGACY_FOV_DEG, TRAVEL_RANGE } from "./clean";
 import { DEFAULT_EXPORT } from "./export-setup";
 
 const assert = (ok: boolean, msg: string) => {
@@ -16,6 +16,7 @@ assert(!("error" in ok), "a good one passes");
 if (!("error" in ok)) {
   assert(ok.mood === "night" && ok.viewpoints.length === 2 && ok.viewpoints[0].name === "a", "names are trimmed");
   assert(ok.viewpoints[1].fovDeg === FOV_RANGE.max, "a field of view is clamped");
+  assert(ok.viewpoints[0].fovDeg === LEGACY_FOV_DEG, "a stored viewpoint without a field of view reads back at the legacy 55° (EVE-107: it opens unchanged)");
   assert(!!ok.tour && ok.tour.stops.length === 1 && ok.tour.loop === false, "the tour is kept, loop as sent");
 }
 const odd = cleanSceneSettings({ mood: "dusk", viewpoints: [vp("a"), vp("a"), { id: "b", name: "  ", eye: { x: 0, y: 0, z: 0 }, look: { x: 0, y: 0, z: 0 } }, vp("c", { eye: { x: NaN, y: 0, z: 0 } }), vp("d", { eye: { x: 1e12, y: 0, z: 0 } })], tour: { stops: [{ viewpointId: "zz", dwellMs: 1, travelMs: 1 }, { viewpointId: "default:overview", dwellMs: -5, travelMs: 99999999 }] } });

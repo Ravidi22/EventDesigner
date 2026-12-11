@@ -171,6 +171,10 @@ export function createAccumulator(r: WebGLRenderer): Accumulator | null {
     fold() {
       if (!draw || !targets) return;
       // The canvas is the current framebuffer right after a draw to it.
+      // UNVERIFIED on Safari: the export canvas is antialiased (multisampled), and copyTexSubImage2D
+      // from a multisampled default framebuffer relies on the browser's implicit resolve. Chrome
+      // (ANGLE) does it; WebKit has had bugs here. If a Safari still comes out black or unaveraged,
+      // draw each sample into a non-MSAA render target instead of the canvas and fold that.
       r.setRenderTarget(null);
       r.copyFramebufferToTexture(draw);
       n += 1;
