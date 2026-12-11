@@ -2,6 +2,7 @@
 // (a second camera, its own renderer settings, stills and video). Type only: three.js is imported
 // as types, and this file sits under components/scene/ like the rest of the boundary.
 import type { Camera, Scene, WebGLRenderer } from "three";
+import type { RoomFrame } from "./camera-rules";
 
 /** The level-of-detail scale another camera's detail is judged at (× the device's own, never under
  *  1): the live rule with every near level reaching three times as far — near everywhere a hall
@@ -14,6 +15,9 @@ export interface ViewerHandle {
   scene: Scene;
   /** The viewer's live camera (read afresh each time — fiber may swap it). */
   camera: Camera;
+  /** The room's frame on the plan (the scene's bounds, read afresh): an upright export's eye steps
+   *  back inside it (camera-rules.ts uprightEye). */
+  room: RoomFrame;
   /** The detail as seen from `camera`: the live LOD rule at `EXPORT_LOD_SCALE`. No live frame is
    *  asked for. null = back to the live camera's rule, and the live view redraws. */
   setDetail(camera: Camera | null): void;

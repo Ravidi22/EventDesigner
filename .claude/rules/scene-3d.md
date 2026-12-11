@@ -62,3 +62,11 @@ paths:
   - Built ONLY from `clientProduct(product)` — never a price, cost or supplier. `productViewerKey` (`check:product-viewer`): a price edit rebuilds nothing.
   - `hasItemScene` (lib/scene/has-item-scene.ts) decides which rows get the chip WITHOUT a build: it imports only categories and types, never the builder (`check:has-item-scene`).
   - By design NO chip: curtains, curtain rods, sails, ceiling drapes, tablecloths/runners, LED strips; an aisle until `categoryFields.piece` names a piece; in the marketplace, a row that depends on OTHER rows (`dependsOnRows`).
+
+- **Grounding, round 1 of the 3D realism plan (2026-12-10, epic EVE-102, `docs/Eve 3D — improvement plan.md`; branch feat/2026-12-10-3d-grounding; Ravid had not answered the plan's questions, so 5a and 6a were taken as DECIDEs).**
+  - Contact shadows come from the BUILDER (`lib/scene/contact.ts`, `check:scene-contact`): one soft `plane` under each standing thing, instanced by size. Never under what `casts` refuses, a rug, a place setting, a wall, or a footprint under `CONTACT_MIN_MM` both ways.
+  - The viewer draws `MaterialKind "contact"` as ONE unlit `MeshBasicMaterial`; its strength is a MOOD UNIFORM (`CONTACT_BY_MOOD`) — a mood change recompiles nothing. `userData.noPick`.
+  - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature.
+  - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
+  - An upright canvas steps back instead of stretching: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightReach`/`uprightEye` move the client's curated eye and the export's — never the designer's free camera (`check:scene-viewer`).
+  - `check:item-parity`'s baseline was rewritten for contacts and bevels only (proven by hashing with them stripped).

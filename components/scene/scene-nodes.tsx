@@ -50,7 +50,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
 import { GeometryCache } from "./scene-geometry";
 import { MaterialCache } from "./scene-materials";
-import { GLOW_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
+import { CONTACT_BY_MOOD, GLOW_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
@@ -143,7 +143,7 @@ function Instanced({
   mirroredSet = false,
 }: {
   geometry: BufferGeometry;
-  material: ReturnType<MaterialCache["get"]>;
+  material: ReturnType<MaterialCache["forBody"]>;
   instances: Transform[];
   castShadow: boolean;
   receiveShadow: boolean;
@@ -189,7 +189,7 @@ function Instanced({
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       renderOrder={renderOrder}
-      userData={{ piece: piece ?? null, owner }}
+      userData={material.userData.noPick ? { noPick: true } : { piece: piece ?? null, owner }}
       {...(mirroredSet ? { scale: MIRRORED_SET_SCALE } : {})}
     >
       {children}
@@ -342,11 +342,11 @@ const BodyView = memo(function BodyView({
             <mesh
               key={i}
               geometry={b.geometry}
-              material={caches.material.get(b.material, !!t.mirrored, offsetRank)}
+              material={caches.material.forBody(b.material, !!t.mirrored, offsetRank)}
               castShadow={castShadow && b.material.kind !== "leaves"}
               receiveShadow={receiveShadow}
               renderOrder={renderOrder}
-              userData={{ piece: b.piece ?? null, owner: body.owner }}
+              userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner }}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} colour={outlineColour} />}
             </mesh>
@@ -354,7 +354,7 @@ const BodyView = memo(function BodyView({
         </group>
         {proxy && (
           <group ref={farRef}>
-            <mesh geometry={proxy} material={caches.material.get(body.material, !!t.mirrored)} castShadow={castShadow} receiveShadow={receiveShadow} />
+            <mesh geometry={proxy} material={caches.material.forBody(body.material, !!t.mirrored)} castShadow={castShadow} receiveShadow={receiveShadow} />
           </group>
         )}
       </group>
@@ -370,7 +370,7 @@ const BodyView = memo(function BodyView({
             <Instanced
               key={`${i}${set.key}`}
               geometry={b.geometry}
-              material={caches.material.get(b.material, false, offsetRank)}
+              material={caches.material.forBody(b.material, false, offsetRank)}
               instances={set.instances}
               mirroredSet={set.mirroredSet}
               // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's.
@@ -392,7 +392,7 @@ const BodyView = memo(function BodyView({
             <Instanced
               key={set.key}
               geometry={proxy}
-              material={caches.material.get(body.material, false)}
+              material={caches.material.forBody(body.material, false)}
               instances={set.instances}
               mirroredSet={set.mirroredSet}
               castShadow={castShadow}
@@ -515,7 +515,10 @@ export function SceneNodes({
   // Every LED face shines by the mood (lib/scene/led.ts): a uniform written in place before the frame,
   // and again whenever a new body may have made a glow material — never a light, never a recompile.
   useLayoutEffect(() => {
-    if (caches.material.setGlow(GLOW_BY_MOOD[mood])) invalidate();
+    const glow = caches.material.setGlow(GLOW_BY_MOOD[mood]);
+    // …and every contact shadow is as dark as the mood says (lib/scene/contact.ts), the same way.
+    const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
+    if (glow || contact) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is
