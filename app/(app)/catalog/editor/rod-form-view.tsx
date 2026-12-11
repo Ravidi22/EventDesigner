@@ -23,9 +23,10 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import type { RodPath } from "@/lib/catalog/part-forms";
 import { addedRodPoint, chordFrame, movedHandle, movedRodPoint, nearestOnPath, removedRodPoint, sampledPath, sharpenedAt } from "@/lib/catalog/rod-path";
 import type { RodView } from "@/lib/scene/pieces";
+import type { PartInset } from "@/lib/build-sheet/inset";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { NumberField } from "@/components/number-field";
-import type { PartFormGesture } from "./part-form-view";
+import { EndColumn, PartInsetFigure, type PartFormGesture } from "./part-form-view";
 import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
 
 /** The drawing's box (SVG units — it is fitted into the view) and the room round the arm: the stub and
@@ -49,6 +50,7 @@ export function RodFormView({
   picked,
   onPicked,
   onChange,
+  inset,
 }: {
   /** The part's name ("זרועות"). */
   title: string;
@@ -64,6 +66,8 @@ export function RodFormView({
   picked: number | null;
   onPicked: (i: number | null) => void;
   onChange: (path: RodPath, gesture: PartFormGesture) => void;
+  /** The whole item from the front, this part marked (lib/build-sheet/inset.ts); null hides it. */
+  inset?: PartInset | null;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   // The layout held for a drag's length — the fit follows the line only between gestures.
@@ -166,7 +170,7 @@ export function RodFormView({
   const fig = copiesFigure(view.copies, FIG, grow);
 
   return (
-    <div className="absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
+    <div className="@container absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
       {/* As Plan 1's: the drawing leaves the point card and the copies a 204px column at the view's end. */}
       <svg
         ref={svg}
@@ -283,38 +287,41 @@ export function RodFormView({
         })}
       </svg>
 
-      {/* The picked point, in ס״מ from the start: its reach and its height. */}
-      {sel !== null && selArm && (
-        <div className="nums absolute end-4 top-[76px] z-10 flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
-          {sel === 0 ? (
-            <b className="text-ink">נקודת ההתחלה — קבועה</b>
-          ) : (
-            <>
-              <b className="text-ink">{`נקודה ${sel + 1}`}</b>
-              <NumberField
-                key={`x${sel}`}
-                layout="inline"
-                label="שלוחה (ס״מ)"
-                decimals={1}
-                commitOnBlur
-                value={tenthCm(selArm.x)}
-                onChange={(v) => typed(sel, { x: v * 10, z: selArm.z })}
-                className="w-16"
-              />
-              <NumberField
-                key={`z${sel}`}
-                layout="inline"
-                label="גובה (ס״מ)"
-                decimals={1}
-                commitOnBlur
-                value={tenthCm(selArm.z)}
-                onChange={(v) => typed(sel, { x: selArm.x, z: v * 10 })}
-                className="w-16"
-              />
-            </>
-          )}
-        </div>
-      )}
+      <EndColumn>
+        <PartInsetFigure inset={inset} title={title} />
+        {/* The picked point, in ס״מ from the start: its reach and its height. */}
+        {sel !== null && selArm && (
+          <div className="nums flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
+            {sel === 0 ? (
+              <b className="text-ink">נקודת ההתחלה — קבועה</b>
+            ) : (
+              <>
+                <b className="text-ink">{`נקודה ${sel + 1}`}</b>
+                <NumberField
+                  key={`x${sel}`}
+                  layout="inline"
+                  label="שלוחה (ס״מ)"
+                  decimals={1}
+                  commitOnBlur
+                  value={tenthCm(selArm.x)}
+                  onChange={(v) => typed(sel, { x: v * 10, z: selArm.z })}
+                  className="w-16"
+                />
+                <NumberField
+                  key={`z${sel}`}
+                  layout="inline"
+                  label="גובה (ס״מ)"
+                  decimals={1}
+                  commitOnBlur
+                  value={tenthCm(selArm.z)}
+                  onChange={(v) => typed(sel, { x: selArm.x, z: v * 10 })}
+                  className="w-16"
+                />
+              </>
+            )}
+          </div>
+        )}
+      </EndColumn>
       {/* The copies from above (S3): every one changes with the one drawn. */}
       {fig.lines.length > 1 && (
         <figure className="absolute end-4 bottom-16 flex w-[172px] flex-col items-center gap-1 rounded-md border border-border-soft bg-surface/90 p-2">

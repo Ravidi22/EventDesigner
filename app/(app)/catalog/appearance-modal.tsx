@@ -1165,7 +1165,7 @@ export function AppearanceModal({
           {!drawingPart && !shapingPart && <ViewTabs view={view} onChange={showView} roomShown={roomShown} onRoomShown={setRoomShown} />}
           {/* PART MODE: the part alone over the view, and its strip in place of the tabs. */}
           {shapingTurned && partView === "front" && shapingEnvelope && (
-            <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} />
+            <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} inset={pieces?.insetOf(shapingTurned)} />
           )}
           {shapingRod && partView === "front" && shapingRun && shapingPath && (
             <RodFormView
@@ -1177,6 +1177,7 @@ export function AppearanceModal({
               picked={partPoint}
               onPicked={setPartPoint}
               onChange={setRodPath}
+              inset={pieces?.insetOf(shapingRod)}
             />
           )}
           {shapingPart && <PartModeBanner title={shapingLabel} kind={shapingRod ? "rod" : "turned"} view={partView} onView={setPartView} onBack={leavePartMode} />}
