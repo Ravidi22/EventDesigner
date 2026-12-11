@@ -5,6 +5,7 @@ import type { DesignDocumentContent, Placement } from "@/lib/design-document/typ
 import { rectOutline } from "@/lib/design-document/stage";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { elevationOf, RUG_MM } from "./elevation";
+import { pointInPolygon } from "@/lib/venues/faces";
 
 // ponytail: self-check. Run: npm run check:elevation
 const assert = (ok: boolean, msg: string) => {
@@ -45,4 +46,13 @@ const ell: Placement = {
 };
 const onEll = elevationOf({ ...doc, placements: [stage, ell] }, { nodes: [], walls: [], entrances: [], features: [] });
 assert(onEll.floorUnder(square(-1500, 1000)) === 500 + RUG_MM && onEll.floorUnder(square(1500, 1000)) === 500, "on an outline carpet a thing stands a rug higher; in its notch, on the bare deck");
+// The box asked before the polygon (2026-12-11, EVE-116) changes no answer: off the rug, every
+// point's floor is the highest platform holding it, asked polygon by polygon — right at the
+// platforms' corners and edges too, where a box and its polygon meet.
+const brute = (p: Point) => el.platforms.reduce((z, s) => (s.topMm > z && pointInPolygon(p, s.outline) ? s.topMm : z), 0);
+const probes: Point[] = [];
+for (const s of el.platforms) for (const c of s.outline) for (const dx of [-1.5, -1, -0.5, 0, 0.5, 1, 1.5]) for (const dy of [-1.5, 0, 1.5]) probes.push({ x: c.x + dx, y: c.y + dy });
+for (let x = -4000; x <= 33000; x += 250) for (let y = -6000; y <= 6000; y += 250) probes.push({ x, y });
+const offRug = (p: Point) => !(p.x >= -3001 && p.x <= 1 && p.y >= -1001 && p.y <= 1001);
+for (const p of probes.filter(offRug)) assert(el.floorZ(p) === brute(p), `floorZ asks the box first and answers as the polygons do (${p.x}, ${p.y})`);
 console.log("scene elevation ok");

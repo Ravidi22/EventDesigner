@@ -90,6 +90,41 @@ export function platformRow(product: Product | undefined): boolean {
   return h > 0 && h <= PLATFORM_MAX_MM && Math.min(box.widthMm, box.depthMm) >= PLATFORM_MIN_SIDE_MM;
 }
 
+interface Box {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+function boxOf(points: readonly Point[]): Box {
+  const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  for (const p of points) {
+    if (p.x < b.minX) b.minX = p.x;
+    if (p.x > b.maxX) b.maxX = p.x;
+    if (p.y < b.minY) b.minY = p.y;
+    if (p.y > b.maxY) b.maxY = p.y;
+  }
+  return b;
+}
+
+/** Whether two boxes come within BOX_SLACK_MM of each other. The slack is wider than any rounding
+ *  in pointInPolygon's crossing, so a "no" here is a "no" there for every point of `a`. */
+const BOX_SLACK_MM = 1;
+function meetsBox(a: Box, b: Box): boolean {
+  return a.minX <= b.maxX + BOX_SLACK_MM && b.minX <= a.maxX + BOX_SLACK_MM && a.minY <= b.maxY + BOX_SLACK_MM && b.minY <= a.maxY + BOX_SLACK_MM;
+}
+
+const platformBoxes = new WeakMap<Platform, Box>();
+function platformBox(s: Platform): Box {
+  let b = platformBoxes.get(s);
+  if (!b) {
+    b = boxOf(s.outline);
+    platformBoxes.set(s, b);
+  }
+  return b;
+}
+
 /** Points spread over a footprint (its outlines in the room): a grid inside it and its first
  *  outline's middle — what "how much of it is on that platform" is counted over. */
 function samplesOf(outlines: readonly Point[][]): Point[] {
@@ -177,12 +212,17 @@ export function elevationOf(doc: DesignDocumentContent, structure: VenueStructur
   }
 
   const shareOn = (samples: readonly Point[], outline: Point[]) => samples.filter((q) => pointInPolygon(q, outline)).length / samples.length;
+  // A footprint whose samples all lie clear of an outline's box is on none of it — pointInPolygon
+  // says "out" for every point past the box — so the box is asked first and the polygon only near
+  // it. A hall's every chair and table asked every platform point by point (2026-12-11, EVE-116).
+  const rugBoxes = rugs.map(boxOf);
   const floorUnder = (outlines: readonly Point[][], selfId?: string): number => {
     const samples = samplesOf(outlines);
     if (!samples.length) return 0;
+    const near = boxOf(samples);
     let z = 0;
-    for (const s of platforms) if (s.topMm > z && s.id !== selfId && shareOn(samples, s.outline) >= ON_SHARE) z = s.topMm;
-    if (rugs.some((r) => shareOn(samples, r) >= ON_SHARE)) z += RUG_MM;
+    for (const s of platforms) if (s.topMm > z && s.id !== selfId && meetsBox(near, platformBox(s)) && shareOn(samples, s.outline) >= ON_SHARE) z = s.topMm;
+    if (rugs.some((r, i) => meetsBox(near, rugBoxes[i]) && shareOn(samples, r) >= ON_SHARE)) z += RUG_MM;
     return z;
   };
   // A loose platform stands on what is under it (a podium on a stage), in the document's order.
@@ -222,9 +262,11 @@ export function elevationOf(doc: DesignDocumentContent, structure: VenueStructur
       // A level lies inside its stage, so the HIGHEST platform containing the point wins; a rug on
       // a stage adds its thickness to the stage's top.
       let z = 0;
-      for (const s of platforms) if (s.topMm > z && pointInPolygon(p, s.outline)) z = s.topMm;
-      for (const r of rugs) {
-        if (pointInPolygon(p, r)) {
+      const at = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y };
+      for (const s of platforms) if (s.topMm > z && meetsBox(at, platformBox(s)) && pointInPolygon(p, s.outline)) z = s.topMm;
+      for (let i = 0; i < rugs.length; i++) {
+        const r = rugs[i];
+        if (meetsBox(at, rugBoxes[i]) && pointInPolygon(p, r)) {
           z += RUG_MM;
           break;
         }

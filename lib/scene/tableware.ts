@@ -135,15 +135,22 @@ interface Slot {
 /** A setting may slide this far along its edge, a step at a time, before it is shrunk instead. */
 const MAX_SLIDE_MM = 120;
 const SLIDE_STEP_MM = 20;
+/** The furthest any part of a setting's discs stands from its seat's edge point, with a millimetre
+ *  to spare: slid all the way, stood in by a full charger, its furthest disc at full size. */
+export const REACH_MM = MAX_SLIDE_MM + CHARGER_R_MM + EDGE_GAP_MM + Math.max(Math.hypot(CORE.c.x, CORE.c.y) + CORE.r, Math.hypot(GLASSES.c.x, GLASSES.c.y) + GLASSES.r) + 1;
 
 /** The setting at scale `s` in slot `q` — with its glasses, or `bare` without — its middle, the
  *  discs it keeps to itself and the room point of a frame point. */
 export function placed(q: Slot, s: number, bare = false) {
   const inset = CHARGER_R_MM * s + EDGE_GAP_MM;
   const centre = { x: q.edge.x - q.facing.y * q.shift + q.facing.x * inset, y: q.edge.y + q.facing.x * q.shift + q.facing.y * inset };
+  // The turn's cosine and sine, once per placing rather than per point: `turn` of the unit x is
+  // exactly (cos, sin), so every point below lands where `turn` would put it, to the last bit.
+  const { x: cos, y: sin } = turn({ x: 1, y: 0 }, q.rotationDeg);
   const room = (p: Point): Point => {
-    const t = turn({ x: p.x * s, y: p.y * s }, q.rotationDeg);
-    return { x: centre.x + t.x, y: centre.y + t.y };
+    const px = p.x * s;
+    const py = p.y * s;
+    return { x: centre.x + (px * cos - py * sin), y: centre.y + (px * sin + py * cos) };
   };
   const discs: Disc[] = [{ c: room(CORE.c), r: CORE.r * s }];
   if (!bare) discs.push({ c: room(GLASSES.c), r: GLASSES.r * s });
@@ -208,19 +215,44 @@ export function laySettings(seats: readonly SettingSeat[], tops: readonly Point[
     }
     return full ?? S_MIN;
   });
+  // Each seat's setting as it now stands, placed again only when its slot, scale or bareness
+  // changed: the rounds below ask for every pair's discs, and placing them afresh for each ask was
+  // three quarters of a large hall's build (2026-12-11, EVE-116).
+  const memo: ({ q: Slot; s: number; bare: boolean; at: ReturnType<typeof placed> } | null)[] = slots.map(() => null);
+  const at = (i: number) => {
+    const q = slots[i]!;
+    const m = memo[i];
+    if (m && m.q === q && m.s === scale[i] && m.bare === bare[i]) return m.at;
+    const fresh = placed(q, scale[i], bare[i]);
+    memo[i] = { q, s: scale[i], bare: bare[i], at: fresh };
+    return fresh;
+  };
   // Neighbours that meet shrink together, a little each round, until they clear or bottom out.
   const meets = (i: number, j: number) => {
-    const a = placed(slots[i]!, scale[i], bare[i]).discs;
-    const b = placed(slots[j]!, scale[j], bare[j]).discs;
+    const a = at(i).discs;
+    const b = at(j).discs;
     return a.some((x) => b.some((y) => discsMeet(x, y)));
   };
+  // The seats whose settings could ever touch: a setting never strays more than REACH_MM from its
+  // edge point (slid at most MAX_SLIDE_MM, stood in at most a charger and a gap, its discs at full
+  // size), so two edge points further apart than twice that can neither meet nor stand in each
+  // other. Asking only these pairs — in the same order — changes no answer; a long block's ring of
+  // forty asked every pair forty rounds over (2026-12-11, EVE-116).
+  const near: number[][] = slots.map((qi, i) => {
+    const out: number[] = [];
+    if (!qi) return out;
+    for (let k = 0; k < slots.length; k++) {
+      const qk = slots[k];
+      if (k !== i && qk && Math.hypot(qi.edge.x - qk.edge.x, qi.edge.y - qk.edge.y) <= 2 * REACH_MM) out.push(k);
+    }
+    return out;
+  });
   // How deep a setting at `q` (scale and bareness of slot `a`) stands in every other setting.
   const depthIn = (a: number, q: Slot): number => {
-    const mine = placed(q, scale[a], bare[a]).discs;
+    const mine = q === slots[a] ? at(a).discs : placed(q, scale[a], bare[a]).discs;
     let sum = 0;
-    for (let k = 0; k < slots.length; k++) {
-      if (k === a || !slots[k]) continue;
-      for (const x of mine) for (const y of placed(slots[k]!, scale[k], bare[k]).discs) sum += Math.max(0, x.r + y.r - Math.hypot(x.c.x - y.c.x, x.c.y - y.c.y));
+    for (const k of near[a]) {
+      for (const x of mine) for (const y of at(k).discs) sum += Math.max(0, x.r + y.r - Math.hypot(x.c.x - y.c.x, x.c.y - y.c.y));
     }
     return sum;
   };
@@ -231,8 +263,8 @@ export function laySettings(seats: readonly SettingSeat[], tops: readonly Point[
   // the ring shrinks instead.
   const slide = (a: number, b: number): boolean => {
     const q = slots[a]!;
-    const ca = placed(q, scale[a], bare[a]).centre;
-    const cb = placed(slots[b]!, scale[b], bare[b]).centre;
+    const ca = at(a).centre;
+    const cb = at(b).centre;
     const along = (ca.x - cb.x) * -q.facing.y + (ca.y - cb.y) * q.facing.x;
     const next = q.shift + (along >= 0 ? SLIDE_STEP_MM : -SLIDE_STEP_MM);
     if (Math.abs(next) > MAX_SLIDE_MM) return false;
@@ -246,8 +278,8 @@ export function laySettings(seats: readonly SettingSeat[], tops: readonly Point[
     let moved = false;
     for (let i = 0; i < slots.length; i++) {
       if (!slots[i]) continue;
-      for (let j = i + 1; j < slots.length; j++) {
-        if (!slots[j] || !meets(i, j)) continue;
+      for (const j of near[i]) {
+        if (j <= i || !meets(i, j)) continue;
         const slid = slide(j, i);
         if (slide(i, j) || slid) {
           moved = true;
@@ -265,7 +297,8 @@ export function laySettings(seats: readonly SettingSeat[], tops: readonly Point[
   const kept: boolean[] = slots.map((q) => !!q);
   for (let j = 0; j < slots.length; j++) {
     if (!kept[j]) continue;
-    for (let i = 0; i < j; i++) {
+    for (const i of near[j]) {
+      if (i >= j) break;
       if (kept[i] && meets(i, j)) {
         kept[j] = false;
         break;
@@ -274,7 +307,7 @@ export function laySettings(seats: readonly SettingSeat[], tops: readonly Point[
   }
   return slots.map((q, i) => {
     if (!q || !kept[i]) return null;
-    const { centre } = placed(q, scale[i], bare[i]);
+    const { centre } = at(i);
     return { x: centre.x, y: centre.y, rotationDeg: q.rotationDeg, scale: scale[i], bare: bare[i] };
   });
 }
