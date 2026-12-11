@@ -5,12 +5,16 @@
 //   dive/{wide,tall}/NNN.avif|webp   the films (quality searched: 55, down in 5s to 30, until the set fits)
 //   dive/plan-{wide,tall}.svg        the pencil plans, copied as they are
 //   dive/manifest.json               { version, placeholder, sets, hud } — written ONLY when every budget passes
-//   dive/.encode.json                the encoder's memory: { inProgress, placeholder, sets: { quality, w, h } }
 //   welcome/*.avif|webp, docs/*.avif|webp
 //
-// Safe to interrupt: manifest.json is deleted and .encode.json marked in progress BEFORE the first output is
-// written; every output is written to a .tmp name and renamed; a run that finds the in-progress marker (or no
-// record, or another size) encodes everything again from quality 55. A finished run re-encodes a frame only
+// The encoder's memory is .dive-out/encode-state.json (never in the target, which is the landing page's public
+// folder): { target, inProgress, placeholder, sets: { quality, w, h, ok } }.
+//
+// Safe to interrupt: manifest.json is deleted and the state marked in progress BEFORE the first output is
+// written; every output is written to a .tmp name and renamed (a failed write removes its .tmp files, and a
+// killed run's are swept at the next start); a run that finds the in-progress marker (or no record, another
+// size, another target, a set that was over budget, or every frame of a set stale) encodes everything again
+// from quality 55. A finished run re-encodes a frame only
 // when its PNG is newer than its AVIF and WebP, so a re-render of frames 140–167 costs 28 encodes, at the
 // quality the set already has; if the set then goes over budget it is encoded again one step lower.
 // Exit code 1: a missing input (named), a source smaller than its target size (named, never upscaled), or a set
@@ -19,6 +23,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -107,9 +112,14 @@ async function encodePair(
       () => base().webp({ quality: webpQ }).toFile(`${outBase}.webp.tmp`),
     ],
   ];
-  await Promise.all(out.map(([, write]) => write()));
-  for (const [ext] of out)
-    renameSync(`${outBase}.${ext}.tmp`, `${outBase}.${ext}`);
+  try {
+    await Promise.all(out.map(([, write]) => write()));
+    for (const [ext] of out)
+      renameSync(`${outBase}.${ext}.tmp`, `${outBase}.${ext}`);
+  } catch (e) {
+    for (const [ext] of out) rmSync(`${outBase}.${ext}.tmp`, { force: true });
+    throw e;
+  }
 }
 
 // --- 1. every input must exist --------------------------------------------------------------------
@@ -136,7 +146,7 @@ if (missing.length) {
 
 async function main(): Promise<void> {
   const manifestPath = join(target, "dive", "manifest.json");
-  const statePath = join(target, "dive", ".encode.json");
+  const statePath = join(src, "encode-state.json");
   let previous: Partial<EncodeState> = {};
   try {
     previous = JSON.parse(
@@ -145,6 +155,8 @@ async function main(): Promise<void> {
   } catch {
     /* first run */
   }
+  // What another target holds is not what this one holds.
+  if (previous.target !== target) previous = {};
   // A state file that is missing while outputs exist, or one marked in progress, is a run that never finished.
   const inProgress = previous.inProgress !== false;
 
@@ -152,7 +164,7 @@ async function main(): Promise<void> {
   // and a run cut short must be recognised by the next one.
   mkdirSync(join(target, "dive"), { recursive: true });
   rmSync(manifestPath, { force: true });
-  const state: EncodeState = { inProgress: true, placeholder, sets: {} };
+  const state: EncodeState = { target, inProgress: true, placeholder, sets: {} };
   const saveState = () =>
     writeFileSync(statePath, JSON.stringify(state) + "\n");
   saveState();
@@ -168,6 +180,10 @@ async function main(): Promise<void> {
     const dir = join(target, "dive", set);
     const planOut = join(target, "dive", `plan-${set}.svg`);
     mkdirSync(dir, { recursive: true });
+    // Leftovers of a run that was killed mid-write.
+    for (const d of [dir, join(target, "dive")])
+      for (const f of readdirSync(d))
+        if (f.endsWith(".tmp")) rmSync(join(d, f), { force: true });
     const planSrc = join(src, "plan", `plan-${set}.svg`);
     if (isStale(mtime(planSrc)!, [mtime(planOut)])) {
       copyFileSync(planSrc, `${planOut}.tmp`);
@@ -175,23 +191,22 @@ async function main(): Promise<void> {
     }
 
     const recorded = previous.sets?.[set];
-    const forceAll = mustReencodeAll(recorded, { w, h }, inProgress);
-    const start = startQuality(recorded, { w, h }, inProgress);
     const frames = Array.from({ length: f.frames }, (_, i) => frameName(i));
+    const stale = (n: string) =>
+      isStale(mtime(join(src, set, `${n}.png`))!, [
+        mtime(join(dir, `${n}.avif`)),
+        mtime(join(dir, `${n}.webp`)),
+      ]);
+    const allStale = frames.every(stale);
+    const forceAll = mustReencodeAll(recorded, { w, h }, inProgress, allStale);
+    const start = startQuality(recorded, { w, h }, inProgress, allStale);
 
     const result = await searchQuality(
       set,
       start,
       forceAll,
       async (q, force) => {
-        const todo = frames.filter(
-          (n) =>
-            force ||
-            isStale(mtime(join(src, set, `${n}.png`))!, [
-              mtime(join(dir, `${n}.avif`)),
-              mtime(join(dir, `${n}.webp`)),
-            ]),
-        );
+        const todo = frames.filter((n) => force || stale(n));
         // Never upscale: every frame about to be encoded must be at least the size it is encoded at.
         const small: string[] = [];
         for (const n of todo) {
@@ -259,7 +274,7 @@ async function main(): Promise<void> {
       for (const p of result.problems) console.error("  " + p);
     }
     results.push({ ok: result.ok });
-    state.sets[set] = { quality: result.quality, w, h };
+    state.sets[set] = { quality: result.quality, w, h, ok: result.ok };
     setsOut[set] = { w, h, frames: f.frames, phaseStart: f.phaseStart };
     hudOut[set] = frames.map((_, i) => {
       const hud = diveAt(set, i).hud;

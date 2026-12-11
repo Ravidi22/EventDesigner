@@ -222,7 +222,7 @@ function hudOf(state: ShowcaseState, lights: number): DiveFrame["hud"] {
   return {
     seats: SHOWCASE_DOC.tables.filter((t) => ids.has(t.id)).reduce((n, t) => n + (t.seats ?? 0), 0),
     arrangements: SHOWCASE_DOC.placements.filter((p) => p.layer === "table" && p.variantId.startsWith("v-sc-arr") && p.tableId !== undefined && ids.has(p.tableId)).length,
-    lights: lights > 0 ? SHOWCASE_COUNTS.lights : 0,
+    lights: lights >= 0.5 ? SHOWCASE_COUNTS.lights : 0,
   };
 }
 

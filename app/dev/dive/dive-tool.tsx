@@ -318,7 +318,12 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
         // A state handed over by a cancelled run whose wait never ended: the viewer commits it anyway
         // (it was set), so its wait is finished first — else `shown` would claim a room not yet drawn.
         if (unsettled.current) {
-          await waitFor(handle, unsettled.current, signal);
+          try {
+            await waitFor(handle, unsettled.current, signal);
+          } catch (e) {
+            unsettled.current = null;
+            throw e;
+          }
           if (signal.aborted) return;
           unsettled.current = null;
         }
@@ -339,7 +344,13 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
         shown.current = next;
         unsettled.current = { before, mood };
         setView(next);
-        await waitFor(handle, unsettled.current, signal);
+        try {
+          await waitFor(handle, unsettled.current, signal);
+        } catch (e) {
+          // A wait that timed out is over: the next run must not wait on it again.
+          unsettled.current = null;
+          throw e;
+        }
         if (signal.aborted) return;
         unsettled.current = null;
       };

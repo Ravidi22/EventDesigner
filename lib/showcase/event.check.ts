@@ -102,3 +102,5 @@ for (const e of SHOWCASE_STRUCTURE.entrances) {
   assert(hung.every((p) => p.rail?.type !== "wall" || p.rail.wallId !== e.wallId || p.rail.to <= a || p.rail.from >= b), `no curtain over door ${e.id}`);
 }
 assert(SHOWCASE_COUNTS.arrangements === SHOWCASE_DOC.placements.filter((p) => SHOWCASE_PRODUCTS.find((q) => q.variants.some((v) => v.id === p.variantId))?.category === "flower-arrangements").length, "arrangements = every flower arrangement placed");
+
+console.log("showcase: ok");

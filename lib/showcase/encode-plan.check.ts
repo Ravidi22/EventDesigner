@@ -18,6 +18,7 @@ import {
   webpQuality,
   type SetSizes,
 } from "./encode-plan";
+import { FILM } from "./dive-path";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -119,6 +120,25 @@ assert(
 assert(
   startQuality(undefined, { w: 1920, h: 1080 }) === 55,
   "nothing recorded starts at 55",
+);
+assert(
+  startQuality({ quality: 40, w: 1920, h: 1080 }, { w: 1920, h: 1080 }, false, true) === 55 &&
+    mustReencodeAll({ quality: 40, w: 1920, h: 1080 }, { w: 1920, h: 1080 }, false, true),
+  "every frame stale: the quality starts over from 55 (it can climb back)",
+);
+assert(
+  startQuality({ quality: 30, w: 1920, h: 1080, ok: false }, { w: 1920, h: 1080 }) === 55 &&
+    mustReencodeAll({ quality: 30, w: 1920, h: 1080, ok: false }, { w: 1920, h: 1080 }, false),
+  "a run that ended over budget starts over from 55",
+);
+assert(
+  startQuality({ quality: 40, w: 1920, h: 1080, ok: true }, { w: 1920, h: 1080 }, false, false) === 40,
+  "a good run with some fresh frames keeps its quality",
+);
+assert(
+  same(filmSize("wide", false), { w: FILM.wide.w, h: FILM.wide.h }) &&
+    same(filmSize("tall", false), { w: FILM.tall.w, h: FILM.tall.h }),
+  "the encoded size is the film's own",
 );
 
 // the search: step down until it fits; the first try respects `forceAll`, the later ones re-encode the whole set

@@ -4,7 +4,7 @@
 // The landing page (built on another branch) reads only what the encoder writes into its target folder:
 //   dive/{wide,tall}/NNN.avif|webp, dive/plan-{wide,tall}.svg, dive/manifest.json,
 //   welcome/{venue,designer-1..3,supplier}.avif|webp, docs/{sketch,map,packing,quote}.avif|webp.
-import type { FilmSet } from "./dive-path";
+import { FILM, type FilmSet } from "./dive-path";
 
 export const KB = 1000;
 export const MB = 1000 * KB;
@@ -35,16 +35,12 @@ export const DOC_LONG_SIDE = 2400;
 
 export const frameName = (i: number): string => String(i).padStart(3, "0");
 
-const FILM_SIZE: Record<FilmSet, { w: number; h: number }> = {
-  wide: { w: 1920, h: 1080 },
-  tall: { w: 1080, h: 1920 },
-};
 /** The encoded film size of a set; `--placeholder` halves it. */
 export function filmSize(
   set: FilmSet,
   placeholder: boolean,
 ): { w: number; h: number } {
-  const { w, h } = FILM_SIZE[set];
+  const { w, h } = FILM[set];
   return placeholder ? { w: w / 2, h: h / 2 } : { w, h };
 }
 
@@ -103,26 +99,35 @@ export interface RecordedEncode {
   quality: number;
   w: number;
   h: number;
+  /** False when that run ended with the set over budget (its files are the floor's, not a fit). */
+  ok?: boolean;
 }
 
-/** The encoder's memory, `dive/.encode.json` (never the manifest, which the landing page trusts as "ready"):
+/** The encoder's memory, `.dive-out/encode-state.json` (never the manifest, which the landing page trusts as "ready"):
  *  written `inProgress: true` before the first output is touched and rewritten finished at the end. */
 export interface EncodeState {
+  /** The target folder this memory is about: another target's files are not these. */
+  target?: string;
   inProgress: boolean;
   placeholder: boolean;
   sets: Partial<Record<FilmSet, RecordedEncode>>;
 }
 
 /** A set is encoded again from its first frame when nothing usable is recorded: no record, another size,
- *  or a run that never finished (its files may be half-written or of mixed quality). */
+ *  a run that never finished (its files may be half-written or of mixed quality), a run that ended over
+ *  budget, or every frame stale anyway (then nothing is lost by starting from the top, and the quality
+ *  can climb back after a lower one was needed). */
 export function mustReencodeAll(
   recorded: RecordedEncode | undefined,
   size: { w: number; h: number },
   inProgress: boolean,
+  allStale = false,
 ): boolean {
   return (
     inProgress ||
+    allStale ||
     !recorded ||
+    recorded.ok === false ||
     recorded.w !== size.w ||
     recorded.h !== size.h ||
     recorded.quality < QUALITY.floor ||
@@ -136,8 +141,9 @@ export function startQuality(
   recorded: RecordedEncode | undefined,
   size: { w: number; h: number },
   inProgress = false,
+  allStale = false,
 ): number {
-  return mustReencodeAll(recorded, size, inProgress)
+  return mustReencodeAll(recorded, size, inProgress, allStale)
     ? QUALITY.start
     : recorded!.quality;
 }

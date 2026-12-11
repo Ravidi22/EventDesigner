@@ -56,7 +56,7 @@ for (const set of ["wide", "tall"] as const) {
     assert(uprightReach(fr.pose.fovDeg, f.w / f.h) <= 1 + 1e-9, `${set}: aim() never moves the eye at ${i}`);
     assert(fr.state.mood === (fr.lights === 1 ? LIGHTS_ON_MOOD : LIGHTS_OFF_MOOD), `${set}: the mood follows the lights at ${i}`);
     assert(fr.pose.rollDeg === 0 || fr.phase < 4, `${set}: no roll at eye level at ${i}`);
-    assert(fr.hud.lights === (fr.lights > 0 ? SHOWCASE_COUNTS.lights : 0), `${set}: lights count from the first dissolve frame at ${i}`);
+    assert(fr.hud.lights === (fr.lights >= 0.5 ? SHOWCASE_COUNTS.lights : 0), `${set}: the lights count at the dissolve's half way, not its first frame, at ${i}`);
     assert(fr.phase === 4 ? near(fr.pose.eye.z, EYE_MM, 1e-9) : true, `${set}: phase 4 is at eye level at ${i}`);
   }
   assert(at(0).pose.rollDeg === (set === "tall" ? -90 : 0) && at(f.phaseStart[3]).pose.rollDeg === 0, `${set}: the roll is planFrame's, unwound by phase 4`);
