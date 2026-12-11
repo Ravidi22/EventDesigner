@@ -77,16 +77,17 @@ for (const times of [3, 0.6]) {
   assert(near(height(body), Math.round((times * built) / 10) * 10) && neck.z0 < body.z1 && neck.z1 > body.z1, `the body typed ×${times} (${height(body).toFixed(0)} mm): the neck still overlaps its new top (${neck.z0.toFixed(1)}–${neck.z1.toFixed(1)} round ${body.z1.toFixed(1)})`);
   assert(starts.length === 6 && starts.every((z) => neck.z0 <= z && z <= neck.z1 && near(z - neck.z0, (neck0.z0 + neck0.z1) / 2 - neck0.z0)), "…and covers the arms' start height, centred on it as built");
 }
-// The FOOT sized: the body stands ON the foot's bottom (both from the floor), so it neither straddles
-// the foot's top nor lies inside it — it moves by its bottom, so it stays (ruling R8).
+// The FOOT sized: the body runs from the floor THROUGH it (its bottom at the foot's, its top far above),
+// so the foot carries nothing — an enclosed spine is resized in place and lifts nothing (ruling R9). Only
+// the foot's own height changes. (The counter-case — a spine nothing encloses lifts what stands on it —
+// is the body typed 100 taller above, and the chandelier's column below.)
 for (const times of [0.5, 2]) {
   const foot0 = stacksOf(plain, "base")[0];
   const b = ring({ sizes: { base: { heightMm: times * height(foot0) } } });
   const foot = stacksOf(b, "base")[0];
-  const body = stacksOf(b, "body")[0];
-  assert(near(height(foot), Math.round((times * height(foot0)) / 10) * 10) && foot.z0 === 0, `the foot typed ×${times} (${height(foot0).toFixed(0)} → ${height(foot).toFixed(0)} mm), on the floor`);
-  assert(body.z0 === 0 && json(of(b, "body")) === json(of(plain, "body")), "…the body's bottom stays at 0, the body unchanged");
-  assert(b.parts.every((p) => bottomOf(p) >= -1e-6) && b.emitters.every((e) => e.at.z >= 0), "…nothing ends below the floor");
+  assert(near(height(foot), Math.round((times * height(foot0)) / 10) * 10) && foot.z0 === 0 && foot.r === foot0.r, `the foot typed ×${times} (${height(foot0).toFixed(0)} → ${height(foot).toFixed(0)} mm), on the floor, as wide`);
+  for (const piece of ["body", "neck", "arms", "cup", "candles"]) assert(json(of(b, piece)) === json(of(plain, piece)), `…the ${piece} unchanged`);
+  assert(json(b.emitters) === json(plain.emitters) && json(b.parts.filter((p) => p.piece !== "base")) === json(plain.parts.filter((p) => p.piece !== "base")), "…every flame and every other part unchanged: only the foot's own height changed");
 }
 {
   const plain7 = ring({}, { count: 7 });

@@ -28,6 +28,9 @@
 //         the floor or lifts it off it;
 //      6. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
 //         the floor under the spine stays.
+//    A spine that another spine part ENCLOSES — that part's bottom at or under its bottom, its top over
+//    its top: the body from the floor through its foot — carries nothing: it is resized in place and lifts
+//    nothing at all (ruling R9), so a sized foot changes only the foot. Its own scale still applies.
 //    A turned stack's primitives move together, by the stack's bottom and top. Every instanced request's
 //    `at.z` goes through liftAt. An emitter moves as the arm whose end it is at, ANY end (ruling R4): a
 //    flame is a candle's, and a fan's upright middle arm carries its candle's flame over the item's axis;
@@ -266,6 +269,12 @@ function liftedOnAxis(laid: Laid, s: TurnedStack, kz: number): Laid {
   return { ...laid, parts, emitters };
 }
 
+/** Whether another spine stack of the list (`isSpine`, another part) encloses stack `s` vertically: from
+ *  at or under its bottom to over its top — a body from the floor through its foot. */
+function enclosed(parts: readonly Part[], s: TurnedStack, isSpine: (q: TurnedStack) => boolean): boolean {
+  return turnedStacks(parts).some((q) => q.piece !== s.piece && isSpine(q) && q.z0 <= s.z0 + EPS && q.z1 > s.z1 + EPS);
+}
+
 /** One list (loose, with the item's emitters and requests; or one request's parts alone) with every
  *  stack of a scaled part scaled, bottom-up, and what stands on each lifted. `used` gathers the parts
  *  scaled. */
@@ -288,7 +297,14 @@ function sizedList(kind: SymbolKind, laid: Laid, scales: ReadonlyMap<PartKey, { 
       now = scaled;
       continue;
     }
-    const spine = loose && !repeatsOf(kind, at.piece) && Math.abs(at.x) <= SPINE_MM && Math.abs(at.y) <= SPINE_MM;
+    const onSpine = (q: { piece: PartKey; x: number; y: number }) => !repeatsOf(kind, q.piece) && Math.abs(q.x) <= SPINE_MM && Math.abs(q.y) <= SPINE_MM;
+    const spine = loose && onSpine(at);
+    // A spine another spine part encloses (the body from the floor through its foot) carries nothing:
+    // it is resized in place and lifts nothing (ruling R9).
+    if (spine && enclosed(scaled.parts, at, onSpine)) {
+      now = scaled;
+      continue;
+    }
     now = spine ? liftedBySpine(kind, scaled, at, kz) : liftedOnAxis(scaled, at, kz);
   }
   return now;
