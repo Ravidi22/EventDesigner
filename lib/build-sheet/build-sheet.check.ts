@@ -270,7 +270,7 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
       { stone: { shape: "custom", sizeMm: 12, customId: "disc" }, count: 1 },
     ],
     end: { shape: "pear", sizeMm: 38 },
-    colours: { kind: "alternate", colours: ["#ffffff", "#d4af37"] },
+    colours: { kind: "alternate", colours: ["#ffffff", "#3355ff"] },
   };
   const chand3 = (forms?: Record<string, unknown>): Product => ({
     ...table,
@@ -302,7 +302,30 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const sumKey = (r: { shape: string; name?: string; sizeMm: number; colour?: string; hang?: string }) => [r.shape, r.name ?? "", r.sizeMm, r.colour ?? "", r.hang ?? ""].join("|");
   assert(totals.every((t) => t.count === sheet.stones.filter((r) => sumKey(r) === sumKey(t)).reduce((n, r) => n + r.count, 0)) && new Set(totals.map(sumKey)).size === totals.length, "each total is the sum of its rows over the tiers");
   assert(totals.reduce((n, t) => n + t.count, 0) === tags.length, `the totals add up to every stone built (${tags.length})`);
-  assert(totals.some((t) => t.colour === "#ffffff") && totals.some((t) => t.colour === "#d4af37"), "a colour sequence splits the stones by colour");
+  assert(totals.some((t) => t.colour === "#ffffff") && totals.some((t) => t.colour === "#3355ff"), "a colour sequence splits the stones by colour");
+  // T9-e: a colour is named, never a bare code — the crystal tone's name, else its place in the sequence.
+  assert(sheet.stones.every((r) => !r.colour || (!!r.colourName && !r.colourName.includes("#"))), "every coloured stone has a name, and no name is a code");
+  assert(totals.find((t) => t.colour === "#ffffff")?.colourName === "שקוף" && totals.find((t) => t.colour === "#3355ff")?.colourName === "צבע 2", `a crystal tone by its name ("שקוף"), any other by its place in the sequence ("צבע 2") (${totals.map((t) => t.colourName).join(", ")})`);
+  // T9-f: the strand, once, in words.
+  assert(sheet.strand?.words === strandWords(strand, [LEAF, DISC]) && sheet.strand?.colours === "לסירוגין שקוף / צבע 2", `the strand in words, and its colours (${sheet.strand?.colours})`);
+  // T9-d: on the parts list a stone is named by its stone, one part per shape · size across the tiers and
+  // colours, so its count is the stones page's total; the links are named as links.
+  const stoneParts = sheet.parts.filter((p) => p.role === "stone");
+  assert(stoneParts.length > 0 && stoneParts.every((p) => strip(p.name).startsWith("אבן · ") && !p.name.includes("חזית")), `the stone parts are named by their stone (${stoneParts.map((p) => strip(p.name)).join(" / ")})`);
+  assert(stoneParts.some((p) => strip(p.name) === "אבן · מתומן 14 מ״מ"), "…\"אבן · מתומן 14 מ״מ\"");
+  const totalOf = (shape: string, name: string | undefined, size: number) => totals.filter((t) => t.shape === shape && t.name === name && t.sizeMm === size).reduce((n, t) => n + t.count, 0);
+  assert(
+    stoneParts.every((p) => {
+      const t = sheet.solids[p.solids[0]].part.stone!;
+      return p.qty === totalOf(t.shape, t.name, t.sizeMm);
+    }) && stoneParts.reduce((n, p) => n + p.qty, 0) === tags.length,
+    `each stone part's count is the stones page's total for it, and together they are every stone (${stoneParts.map((p) => p.qty).join(" + ")} = ${tags.length})`,
+  );
+  assert(stoneParts.every((p) => !p.stockIsDefault && p.stock.startsWith("אבן מוכנה") && !sheet.assumptions.some((a) => a.includes(`חלק ${p.letter}:`) || a.includes(`חלק ${p.letter} (`))), "a stone is bought as it is: its stock says so and asks nothing");
+  assert(sheet.cut.every((l) => !l.letters.some((x) => stoneParts.some((p) => p.letter === x)) || (l.group === "piece" && l.amount === undefined)), "on the cut list a stone is a finished piece, never m² of sheet");
+  const links = sheet.parts.filter((p) => p.role === "link");
+  assert(links.length > 0 && links.every((p) => p.name === "חוליית חיבור בין אבנים" && p.stock.startsWith("פין או חוט חיבור")), `the links between the stones are named as links (${links.map((p) => `${p.name} ×${p.qty}`).join(", ")})`);
+  assert(new Set(links.map((p) => cardWords(p.card))).size === links.length, "one link part per length, across the tiers");
   const leaf = sheet.stones.find((r) => r.shape === "custom" && r.name === "עלה");
   const disc = sheet.stones.find((r) => r.shape === "custom" && r.name === "מטבע");
   assert(!!leaf && leaf.hang === "both" && !!disc && disc.hang === "top", "a drawn stone carries its name and its hang hole");
@@ -325,7 +348,8 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   });
   assert(drops.stones.length > 0 && drops.stones.every((r) => r.tier === null), `a candlestick's drops are the piece's own (tier null) (${drops.stones.length} rows)`);
   // An unstrung piece: no stones section, as today.
-  assert(buildSheetOf(chand3()).stones.length === 0, "an unstrung chandelier: no stones");
+  const unstrung = buildSheetOf(chand3());
+  assert(unstrung.stones.length === 0 && unstrung.strand === undefined && unstrung.parts.every((p) => !p.role), "an unstrung chandelier: no stones, no strand line, no stone or link parts");
   assert(buildSheetOf(table).stones.length === 0 && buildSheetOf(chair).stones.length === 0, "a table and a chair: no stones");
 
   // formWords: the sheet reads a cut part in full, the tree and the card keep the short words.

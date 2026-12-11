@@ -11,7 +11,7 @@
 // scaled, the PDF photographs them whole (quote-pdf.ts, `trueSize`). No price, cost or supplier is
 // anywhere in a sheet. No long dash in anything printed (Ravid, 2026-12-05).
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { cardWords, PART_KIND_LABEL, stoneTotals, stoneWords, type BuildPart, type BuildSheet, type CutLine, type StoneLine } from "@/lib/build-sheet/derive";
+import { cardWords, PART_KIND_LABEL, ROLE_LABEL, stoneTotals, stoneWords, type BuildPart, type BuildSheet, type CutLine, type StoneLine } from "@/lib/build-sheet/derive";
 import { Balloon, Exploded, INK, leanWords, PartDrawing, ProjectionSymbol, scaleFor, Thumb, Views } from "./drawings";
 
 export const SHEET_W_MM = 420;
@@ -41,6 +41,8 @@ type PageSpec =
   | { kind: "cut" };
 
 const made = (sheet: BuildSheet) => sheet.parts.filter((p) => p.kind !== "mass");
+/** A part's kind in words: a stone or a link by what it is, anything else by its primitive. */
+const kindWord = (p: BuildPart) => (p.role ? ROLE_LABEL[p.role] : PART_KIND_LABEL[p.kind]);
 
 /** The sheets this item needs, in order. */
 function layout(sheet: BuildSheet): PageSpec[] {
@@ -271,7 +273,7 @@ function ExplodedSheet({ sheet, rows, first }: { sheet: BuildSheet; rows: BuildP
                     </div>
                   )}
                   <div style={{ fontSize: "2.6mm", color: "#555" }}>
-                    {PART_KIND_LABEL[p.kind]} · {p.materialWord}
+                    {kindWord(p)} · {p.materialWord}
                   </div>
                 </td>
                 <td style={{ ...TD, fontWeight: 700, fontSize: "3.6mm" }}>
@@ -328,7 +330,7 @@ function PartCardBox({ sheet, part, w, h }: { sheet: BuildSheet; part: BuildPart
             </span>
           )}
         </div>
-        <span style={{ fontSize: "3mm", color: "#444" }}>{PART_KIND_LABEL[part.kind]}</span>
+        <span style={{ fontSize: "3mm", color: "#444" }}>{kindWord(part)}</span>
         <span style={{ marginInlineStart: "auto", fontSize: "3.8mm", fontWeight: 700 }}>
           <bdi>×{part.qty}</bdi>
         </span>
@@ -368,13 +370,15 @@ function stoneRows(stones: readonly StoneLine[]): StoneRow[] {
   return out;
 }
 
-/** A stone's colour: its swatch and its code, or the finish's when the strand gives none. */
-function StoneColour({ colour }: { colour?: string }): ReactElement {
-  if (!colour) return <span style={{ color: "#555" }}>לפי הגימור</span>;
+/** A stone's colour: its swatch and its NAME (ruling T9-e — a tone's name, else "צבע N" by its place in
+ *  the strand's sequence; never a code, which means nothing printed in black and white), or the finish's
+ *  when the strand gives none. */
+function StoneColour({ line }: { line: Pick<StoneLine, "colour" | "colourName"> }): ReactElement {
+  if (!line.colour) return <span style={{ color: "#555" }}>לפי הגימור</span>;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: "1.5mm" }}>
-      <span style={{ width: "3.2mm", height: "3.2mm", background: colour, border: `0.25mm solid ${INK}`, flexShrink: 0 }} />
-      <bdi>{colour}</bdi>
+      <span style={{ width: "3.2mm", height: "3.2mm", background: line.colour, border: `0.25mm solid ${INK}`, flexShrink: 0 }} />
+      <span>{line.colourName}</span>
     </span>
   );
 }
@@ -401,7 +405,7 @@ function StoneTable({ rows }: { rows: readonly StoneRow[] }): ReactElement {
             <tr key={i}>
               <td style={TD}>{stoneWords(r.line)}</td>
               <td style={TD}>
-                <StoneColour colour={r.line.colour} />
+                <StoneColour line={r.line} />
               </td>
               <td style={{ ...TD, fontWeight: 700 }}>
                 <bdi>{r.line.count}</bdi>
@@ -422,6 +426,20 @@ function StonesSheet({ sheet, rows, first }: { sheet: BuildSheet; rows: StoneRow
     <div style={{ position: "absolute", inset: 0, padding: "5mm 6mm", boxSizing: "border-box", display: "flex", gap: "8mm", overflow: "hidden" }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <h3 style={{ ...H3, marginBottom: "2mm" }}>אבנים</h3>
+        {first && sheet.strand && (
+          <div style={{ fontSize: "3.1mm", lineHeight: 1.45, margin: "0 0 3mm" }}>
+            <div>
+              <span style={{ color: "#555" }}>מחרוזת: </span>
+              {sheet.strand.words}
+            </div>
+            {sheet.strand.colours && (
+              <div>
+                <span style={{ color: "#555" }}>צבעים: </span>
+                {sheet.strand.colours}
+              </div>
+            )}
+          </div>
+        )}
         <StoneTable rows={rows} />
         {first && sheet.stones.some((l) => l.tier !== null) && <p style={{ fontSize: "2.8mm", color: "#444", margin: "1.5mm 0 0" }}>קומה 1 היא התחתונה. הכמויות כפי שנבנו בשרטוט, לפריט אחד.</p>}
       </div>
