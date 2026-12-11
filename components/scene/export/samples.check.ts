@@ -1,5 +1,5 @@
 // npm run check:export-samples — the self-check of ./samples.ts: a still's draws, a video frame's
-// draws, the sky's directions and weights, the shadow fit and the tone curve's inverse.
+// draws, the sky's directions and weights and the tone curve's inverse (the shadow fit: ../shadow-fit.check.ts).
 import {
   AO,
   MOTION_SAMPLES,
@@ -7,7 +7,6 @@ import {
   SKY_MIN_ELEVATION_DEG,
   SKY_SHARE,
   STILL_SAMPLES,
-  corners,
   drawWeights,
   halton,
   compress,
@@ -18,8 +17,6 @@ import {
   MAX_LIGHT,
   motionSamples,
   neutral,
-  seenBox,
-  shadowBounds,
   skyDirections,
   srgbToLinear,
   stillSamples,
@@ -99,35 +96,6 @@ const motion = motionSamples();
 assert(motion.length === MOTION_SAMPLES, "a final frame is MOTION_SAMPLES draws");
 assert(motion.every((s) => s.sky === null), "video has no sky draws");
 assert(motion.every((s, i) => s.time >= 0 && s.time < SHUTTER && (i === 0 || s.time > motion[i - 1].time)), "the draws spread across the open shutter, in order");
-
-// --- the shadow fit ----------------------------------------------------------------------------
-{
-  const room = { min: [0, 0, 0] as const, max: [90, 8, 40] as const };
-  const close = seenBox(
-    [
-      [10, 0, 10],
-      [14, 3, 16],
-    ],
-    room,
-  );
-  assert(close.min[0] === 10 && close.max[0] === 14 && close.max[2] === 16, "a close picture's box is what it sees");
-  const wide = seenBox(
-    [
-      [-50, -5, -50],
-      [200, 30, 200],
-    ],
-    room,
-  );
-  assert(JSON.stringify(wide) === JSON.stringify({ min: [0, 0, 0], max: [90, 8, 40] }), "a picture past the room is cut to the room");
-  assert(seenBox([[200, 0, 200], [300, 1, 300]], room) === room, "a picture that misses the room fits the room");
-  assert(corners(room).length === 8, "a box has eight corners");
-  // Straight down (the light's view looks along −y, so view z = world y): the sides from the picture,
-  // the depth from the room.
-  const toView = (p: readonly number[]) => [p[0], -p[2], p[1] - 100] as const;
-  const b = shadowBounds(corners(close).map(toView), corners(room).map(toView));
-  assert(b.left === 9 && b.right === 15 && b.bottom === -17 && b.top === -9, "the sides are the picture's, a metre out");
-  assert(near(b.near, 91) && near(b.far, 101), "the depth is the whole room's, a metre out");
-}
 
 // --- the tone curve and its inverse ------------------------------------------------------------
 for (let v = 0; v <= 12; v += 0.05) assert(near(expandPeak(compressPeak(v)), v, 1e-6 * Math.max(1, v * v)), `expand undoes compress at ${v.toFixed(2)}`);

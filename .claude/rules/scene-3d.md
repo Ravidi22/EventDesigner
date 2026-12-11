@@ -80,3 +80,4 @@ paths:
   - A still is the AVERAGE of `STILL_SAMPLES` 64 draws (`components/scene/export/samples.ts`, `check:export-samples`): sub-pixel jitter, the light on a small disc, and on half the draws the one directional light from across the sky with the fills dimmed by `AO` — the still's occlusion. Only uniforms change; restore every light field before returning.
   - Each draw goes to the canvas as a live frame does, is copied off and folded into a half-float mean under `expand`/`compress` (`accumulate.ts`). Never Neutral's exact inverse: untone-mapped halos and the sun disc became white blots.
   - A still's shadow map is fitted to what it sees; a video keeps the plan-wide fit (no shimmer). `ExportSetup.quality` "final" = `MOTION_SAMPLES` 6 draws across the shutter; default "standard".
+- **Live shadows fitted on settle, round 4 (2026-12-11, EVE-113; 7a: no live AO yet).** `shadow-fit.ts`: fitted on settle if `fitGains`; plan-wide while moving and for a locked camera.

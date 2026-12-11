@@ -1,6 +1,6 @@
 ﻿"use client";
 // The three moods as one rig (spec §4): a hemisphere light for the sky's ambient, a sun with one
-// shadow map fitted to the plan's bounds, a sky dome, and fog the colour of the horizon starting
+// shadow map fitted to the plan's bounds (to what the camera sees once it settles — shadow-fit.ts), a sky dome, and fog the colour of the horizon starting
 // past the bounds. DAY: a high warm sun in a blue sky with fair-weather cloud. EVENING: the sun low
 // on the horizon (14°, long shadows) in gold, a sunset sky — orange at the horizon, rose above it,
 // violet overhead — its clouds lit from below. NIGHT: the MOON — the same light, cool and dim, so
@@ -30,6 +30,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   type PointLight,
+  Quaternion,
   Scene,
   ShaderMaterial,
   SphereGeometry,
@@ -43,6 +44,7 @@ import { bakeRoom, bakeSky } from "./environment";
 import { blendRig, fadeStep, indoorTarget, RIGS, type Rig, type Roof, toLightPlan } from "./light-rig";
 import { LAMP_CLASS, LIGHT_BY_MOOD, intensityOf, lightDistanceM, pickLit } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
+import { type Box3 as FitBox, fitGains, fitLight, fitPlacement, liveSeen, roomBox, sceneTop } from "./shadow-fit";
 
 const SKY_RADIUS_M = 400;
 const SHADOW_MAP = 2048;
@@ -336,8 +338,41 @@ export function SceneLights({
 
   // Where the rig stands (0 = the sky's light, 1 = the house light), where it is fading to, and
   // whether another camera holds it (the export).
+  // `fit`: the live camera's fitted shadow box (null = the plan-wide one), set on settle and dropped on
+  // the first frame the camera leaves `fitPose`; `top`: the tallest thing, read once per built scene;
   // `target` is the live camera's last answer, the aerial view's hysteresis (light-rig.ts indoorTarget).
-  const state = useRef({ t: 0, locked: false, ceilingsCast: null as boolean | null, target: undefined as 0 | 1 | undefined });
+  const state = useRef({
+    t: 0,
+    locked: false,
+    ceilingsCast: null as boolean | null,
+    fit: null as { room: FitBox; seen: FitBox } | null,
+    fitPose: { p: new Vector3(), q: new Quaternion() },
+    top: null as number | null,
+    target: undefined as 0 | 1 | undefined,
+  });
+
+  /** The light along the rig's direction: aimed at what the settled camera sees, its shadow camera
+   *  fitted to that — or at the plan's centre, its shadow camera over the whole plan. */
+  const place = (light: DirectionalLight, toLight: Vector3) => {
+    const fit = state.current.fit;
+    if (fit) {
+      fitLight(light, toLight, fit.room, fit.seen);
+      return;
+    }
+    light.target.position.set(cx, 0, cz);
+    light.target.updateMatrixWorld();
+    light.position.set(cx, 0, cz).addScaledVector(toLight, distance);
+    const cam = light.shadow.camera;
+    const half = diag / 2 + 1;
+    cam.left = -half;
+    cam.right = half;
+    cam.top = half;
+    cam.bottom = -half;
+    cam.near = 0.1;
+    cam.far = distance * 2 + diag;
+    cam.updateProjectionMatrix();
+    light.shadow.needsUpdate = true;
+  };
 
   /** Write the rig at `t` onto the lights, the environment and the ceilings. Uniforms and flags only —
    *  nothing is added, removed or recompiled. */
@@ -346,7 +381,7 @@ export function SceneLights({
     const light = sunRef.current;
     if (light) {
       const d = toLightPlan(b.elevationDeg);
-      light.position.set(cx + d.x * distance, d.z * distance, cz + d.y * distance);
+      place(light, scratchToLight.set(d.x, d.z, d.y).normalize());
       light.color.set(b.colour);
       light.intensity = b.intensity;
       light.shadow.needsUpdate = true;
@@ -368,6 +403,32 @@ export function SceneLights({
   // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
   applyRef.current = apply;
 
+  /** The settled live camera's fit: what it sees out to LIVE_REACH_M past where it looks
+   *  (shadow-fit.ts), or the plan-wide fit when that gains nothing. Never per frame. */
+  const refit = (camera: Camera) => {
+    const s = state.current;
+    const light = sunRef.current;
+    // No shadow map (MODEST, a touch laptop): nothing to fit, but the rig is still written — the
+    // lock's release relies on this to put the live camera's light back after an export.
+    if (!shadows || !light) {
+      s.fit = null;
+      applyRef.current(s.t);
+      return;
+    }
+    if (s.top === null) s.top = sceneTop(scene);
+    const room = roomBox(bounds, s.top);
+    const seen = liveSeen(camera, room);
+    // Kept only when it is tighter than the plan-wide fit, in the light's own view.
+    const toLight = light.position.clone().sub(light.target.position).normalize();
+    s.fit = seen && fitGains(fitPlacement(toLight, room, seen).bounds, diag + 2) ? { room, seen } : null;
+    s.fitPose.p.copy(camera.position);
+    s.fitPose.q.copy(camera.quaternion);
+    applyRef.current(s.t);
+  };
+  const refitRef = useRef(refit);
+  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the settle and the lock read; deliberate
+  refitRef.current = refit;
+
   /** Where `camera` wants the rig: 1 under a roof (or looking down into one from above it), else 0. */
   const targetFor = (camera: Camera, prev?: 0 | 1): 0 | 1 => {
     if (!withSky || roofs.length === 0) return 0;
@@ -379,26 +440,20 @@ export function SceneLights({
   // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
   targetRef.current = targetFor;
 
+  // A rebuilt scene may stand taller: its top is read again at the next fit. Before the effect below.
+  useLayoutEffect(() => {
+    state.current.top = null;
+  }, [bounds]);
+
   // Before the frame (layout), and before FrameGate compiles (its layout effect runs after this one):
   // the environment is part of every lit program. A new scene, mood or frame: the rig stands where
   // the camera stands, at once — a cut is right when the whole room changes.
   useLayoutEffect(() => {
     const light = sunRef.current;
     if (light) {
-      const cam = light.shadow.camera;
-      const half = diag / 2 + 1;
-      cam.left = -half;
-      cam.right = half;
-      cam.top = half;
-      cam.bottom = -half;
-      cam.near = 0.1;
-      cam.far = distance * 2 + diag;
-      cam.updateProjectionMatrix();
       light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
       light.shadow.bias = -0.0005;
       light.shadow.normalBias = 0.02;
-      light.target.position.set(cx, 0, cz);
-      light.target.updateMatrixWorld();
     }
     paintSky(sky, rig, outdoorToLight);
     const s = state.current;
@@ -407,7 +462,10 @@ export function SceneLights({
     // every remount of a ceiling comes with a new `roofs` and runs this effect after the meshes exist.
     s.ceilingsCast = null;
     if (!s.locked) s.t = s.target = targetRef.current(get().camera);
-    applyRef.current(s.t);
+    // A new frame or mood on a camera that is not moving (so no settle will come): its fit made again
+    // over the new bounds, at once.
+    if (s.fit && !s.locked) refitRef.current(get().camera);
+    else applyRef.current(s.t);
     invalidate();
     // boundsKey stands in for the four numbers.
   }, [sky, rig, outdoorToLight, diag, distance, cx, cz, boundsKey, shadows, roofs, skyEnv, room, get, invalidate]);
@@ -424,11 +482,24 @@ export function SceneLights({
   useFrame((_, delta) => {
     const s = state.current;
     if (s.locked) return;
-    const target = targetRef.current(get().camera, s.target);
+    const camera = get().camera;
+    // The camera moved off the pose its fit was made for: the plan-wide fit, at once, until it settles
+    // again (a fitted box would leave what the camera turns to without shadows).
+    if (s.fit && !(s.fitPose.p.equals(camera.position) && s.fitPose.q.equals(camera.quaternion))) {
+      s.fit = null;
+      applyRef.current(s.t);
+    }
+    const target = targetRef.current(camera, s.target);
     s.target = target;
     if (s.t === target) return;
     s.t = fadeStep(s.t, target, Math.min(delta, MAX_FADE_DT_S));
     applyRef.current(s.t);
+    invalidate();
+  });
+
+  useCameraSettle((camera) => {
+    if (state.current.locked || !shadows) return;
+    refitRef.current(camera);
     invalidate();
   });
 
@@ -445,8 +516,15 @@ export function SceneLights({
       const at = targetRef.current(camera ?? get().camera);
       // A video's next frame fades as the live view does (EVE-109: no cut in the light at a doorway).
       s.t = !live && held && fadeS !== undefined ? fadeStep(s.t, at, Math.min(fadeS, MAX_FADE_DT_S)) : at;
-      if (live) s.target = at;
-      applyRef.current(s.t);
+      // Another camera draws with the plan-wide fit (a still fits its own, export/renderer.ts); back to
+      // the live camera, its own fit at once — it has not moved, so no settle would come.
+      if (live) {
+        s.target = at;
+        refitRef.current(get().camera);
+      } else {
+        s.fit = null;
+        applyRef.current(s.t);
+      }
       if (live) invalidate();
       const indoor = s.t >= 0.5;
       const sun = sunRef.current;
@@ -496,6 +574,7 @@ export function SceneLights({
 
 const NO_ROOFS: Roof[] = [];
 const scratchDir = new Vector3();
+const scratchToLight = new Vector3();
 
 // --- the emitters' real lights --------------------------------------------------------------------
 
