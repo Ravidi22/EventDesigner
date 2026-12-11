@@ -195,6 +195,17 @@ function localOf(part: Part): Local {
         }
         out.rims.push({ pts: front, normal: v(0, 1, 0) }, { pts: back, normal: v(0, -1, 0) });
       }
+      // A flat panel's openings (a ladder back's slots, a medallion's cane): each one's front and back rim,
+      // as the extrude's — the sheet draws the holes the room cuts (a bent panel builds none).
+      if (!part.bendDeg)
+        for (const h of part.holes ?? []) {
+          const hl = flatOutline(h);
+          const at = (p: Point, w: number) => {
+            const q = panelPoint(p.x, w, part.widthMm, t, 0);
+            return v(q.x, q.y, part.faceHeightMm / 2 - p.y);
+          };
+          out.rims.push({ pts: hl.map((p) => at(p, t / 2)), normal: v(0, 1, 0) }, { pts: hl.map((p) => at(p, -t / 2)), normal: v(0, -1, 0) });
+        }
       return out;
     }
     case "ribbon": {

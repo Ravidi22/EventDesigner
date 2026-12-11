@@ -379,6 +379,18 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const backPart = cutChair.parts.find((p) => p.key.startsWith("back"));
   assert(backPart?.form === "מדליון · מעוגל · עובי 4 ס״מ · פתח: קש", `the chair's back part reads the sheet's words (${backPart?.form})`);
   assert(cutChair.stones.length === 0, "…and the chair has no stones");
+  // I-6 (final review): a holed back is drawn with its openings — each one's front and back rim, as an
+  // extruded seat's holes are; the front view shows them over the slab.
+  const ladder = buildSheetOf({ ...chair, id: "11111111-aaaa-bbbb-cccc-000000000011", appearance: { shape: "rect", content: "none", symbolStyle: "dining", forms: { back: { preset: "ladder" } } } as unknown as MapAppearance });
+  const ladderBack = ladder.parts.find((p) => p.key.startsWith("back"))!;
+  const slab = ladder.solids[ladderBack.solids[0]];
+  const holes = slab.part.shape === "panel" ? (slab.part.holes?.length ?? 0) : 0;
+  assert(holes === 4 && slab.rims.length === 2 + 2 * holes, `a ladder back's four slots are drawn: ${slab.rims.length} rims (the slab's 2 and each slot's front and back)`);
+  const seen = viewOf("front", ladder.solids, { only: [ladderBack.solids[0]] })[0];
+  assert(seen.rims.length === 1 + holes, `…and seen from the front, its outline and its ${holes} slots (${seen.rims.length} loops)`);
+  const box = (pts: { x: number; y: number }[]) => ({ minX: Math.min(...pts.map((p) => p.x)), maxX: Math.max(...pts.map((p) => p.x)), minY: Math.min(...pts.map((p) => p.y)), maxY: Math.max(...pts.map((p) => p.y)) });
+  const outer = box(seen.rims[0].pts);
+  assert(seen.rims.slice(1).every((r) => { const b = box(r.pts); return b.minX > outer.minX && b.maxX < outer.maxX && b.minY > outer.minY && b.maxY < outer.maxY; }), "…every slot inside the back's outline");
 }
 
 console.log("build-sheet: all ok");
