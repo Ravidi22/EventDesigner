@@ -135,7 +135,7 @@ export function PartFormView({
   const widest = Math.max(...pts.map((p) => p.r));
 
   return (
-    <div className="@container absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
+    <div className="absolute inset-0 bg-surface [container-type:size] [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
       {/* The drawing leaves the point card a 204px column at the view's end — fitted beside it, never
           under it (PR #29 review: at 1440 the card covered the upper neighbour). */}
       <svg
@@ -262,8 +262,10 @@ const INSET_PAD = 2;
 /** Part mode's inset (board S2, plan S7): the WHOLE item seen from the front, as the build sheet draws
  *  it, the part being edited in accent and the rest faint, in the view's top-end corner. Each path is
  *  stroked at twice the line and filled over with the surface, so only its outline is left (the
- *  build sheet's way — a lathe's slices and the seams between solids leave no line), then washed. A
- *  view narrower than 560px has no room for it: hidden. */
+ *  build sheet's way — a lathe's slices and the seams between solids leave no line), then washed.
+ *  Hidden where it has no room (the view is a SIZE container): narrower than 560px, or shorter than
+ *  520px — under the banner it ends 76 + 178 = 254px down, and the rod view's copies figure starts
+ *  ~252px above the view's foot (bottom-16 + ~188), so below 506px they would meet; 520 keeps a gap. */
 export function PartInsetFigure({ inset, title }: { inset: PartInset | null | undefined; title: string }) {
   if (!inset) return null;
   const pad = INSET_PAD / Math.min(INSET_W / Math.max(inset.w, 1), INSET_H / Math.max(inset.h, 1));
@@ -275,7 +277,7 @@ export function PartInsetFigure({ inset, title }: { inset: PartInset | null | un
     </>
   );
   return (
-    <figure className="hidden flex-col items-center gap-1 rounded-md border border-border-soft bg-surface/90 p-2 @min-[560px]:flex" data-part-inset>
+    <figure className="hidden flex-col items-center gap-1 rounded-md border border-border-soft bg-surface/90 p-2 [@container(min-width:560px)_and_(min-height:520px)]:flex" data-part-inset>
       <svg
         width={INSET_W}
         height={INSET_H}
@@ -287,7 +289,10 @@ export function PartInsetFigure({ inset, title }: { inset: PartInset | null | un
         {inset.others && layer(inset.others, "stroke-muted", "fill-ink/5")}
         {layer(inset.mine, "stroke-accent", "fill-accent/30")}
       </svg>
-      <figcaption className="text-xs text-muted">הפריט כולו</figcaption>
+      {/* The drawing's name already says it — read once. */}
+      <figcaption aria-hidden className="text-xs text-muted">
+        הפריט כולו
+      </figcaption>
     </figure>
   );
 }

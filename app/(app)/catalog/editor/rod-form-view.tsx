@@ -170,7 +170,7 @@ export function RodFormView({
   const fig = copiesFigure(view.copies, FIG, grow);
 
   return (
-    <div className="@container absolute inset-0 bg-surface [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
+    <div className="absolute inset-0 bg-surface [container-type:size] [background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]">
       {/* As Plan 1's: the drawing leaves the point card and the copies a 204px column at the view's end. */}
       <svg
         ref={svg}
