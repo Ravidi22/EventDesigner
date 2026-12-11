@@ -14,12 +14,13 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-part-forms
 import { formOf, type PartKey } from "@/lib/catalog/part-registry";
-import { turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
+import { cleanForms, takesOutline, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
-import type { RevolvePoint } from "@/lib/catalog/types";
+import type { MapAppearance, RevolvePoint } from "@/lib/catalog/types";
 import type { PartSize } from "@/lib/catalog/part-sizes";
-import type { CustomStone, Strand } from "@/lib/catalog/stones";
+import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import type { InstanceRequest, ItemBuild } from "./collect";
+import { cutPass } from "./cut-forms";
 import { sizedTurned, turnedScales } from "./part-sizes";
 import { reshapedRods, rodTurns } from "./rod-forms";
 import { vec3, type Part } from "./types";
@@ -213,6 +214,30 @@ export function hashOf(s: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** What a row's stored forms are once cleaned (lib/catalog/part-forms.ts cleanForms), with the drawn
+ *  stones they may name (lib/catalog/stones.ts cleanCustomStones): no forms = none and no stones. */
+export interface StoredForms {
+  stones: CustomStone[];
+  forms: Record<PartKey, PartForm> | undefined;
+}
+const NO_FORMS: StoredForms = { stones: [], forms: undefined };
+/** Cleaned ONCE per appearance object and kind: itemBody reads a row's forms on every placement, and a
+ *  room of 300 cut chairs of one row is one appearance (a draft edit is a new object, so it is read anew).
+ *  The answer is shared — never mutated by a pass. */
+const STORED = new WeakMap<MapAppearance, Map<string, StoredForms>>();
+export function storedForms(kind: SymbolKind | null, appearance: MapAppearance | undefined): StoredForms {
+  if (!appearance?.forms) return NO_FORMS;
+  let byKind = STORED.get(appearance);
+  if (!byKind) STORED.set(appearance, (byKind = new Map()));
+  const k = kind ?? "";
+  const known = byKind.get(k);
+  if (known) return known;
+  const stones = cleanCustomStones(appearance.stones) ?? [];
+  const made: StoredForms = { stones, forms: cleanForms(kind ?? undefined, appearance.forms, stones) };
+  byKind.set(k, made);
+  return made;
+}
+
 /** A STRUNG build's requests keyed by their strand (plan 2026-12-11 part shapes 4, Task 4): every request
  *  key gains `:t:${hash}` of the strand and the drawn stones it uses — as `:f:` names the forms — so two
  *  rows that differ only by a strand never share a geometry. No strand, or no request = the SAME build. */
@@ -264,7 +289,9 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
  * then the ROD pass (./rod-forms.ts `reshapedRods`): each named run of a rod part (an arm) ONE sweep
  * along its line — turned, for a sized arm, by `rodTurns`' s = T / E, so its longest run ends where its
  * reach and rise were typed — and what rides its end (a cup, a candle, a drip pan, the lathe the turned
- * pass just made, the flame over it, a crystal strand under it) moved with it. A request that changed
+ * pass just made, the flame over it, a crystal strand under it) moved with it; last the CUT pass
+ * (./cut-forms.ts `cutPass`): a chair's seat one extrude, its back one panel, with an edge and filled
+ * openings, the cushion on the seat following its outline (key `:c:${hash}`). A request that changed
  * takes the key `${key}:f:${hash}` for the turned forms it used, then `:s:${hash}` for the scales, then
  * `:r:${hash}` for the rod forms and turns, so two rows that differ only by a form or a size never share
  * a geometry and two placements of one row still do. A form or a size on a part the build has no stack
@@ -283,12 +310,15 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
     if (points && points.length >= 2) outlines.set(key, points);
   }
   const sized = sizes ? new Map(Object.entries(sizes)) : undefined;
-  if (!outlines.size && !rods.size && !sized?.size) return b;
+  // A chair's seat, back or back fill with a form of its own (./cut-forms.ts, C10).
+  const cuts = !!forms && Object.keys(forms).some((key) => takesOutline(kind, key));
+  if (!outlines.size && !rods.size && !sized?.size && !cuts) return b;
   let out = outlines.size ? turnedPass(b, outlines) : b;
   if (sized?.size) out = sizedTurned(out, kind, turnedScales(out, sized));
   // Each sized arm's turn, read once over every list as the turned passes left it.
   const turns = sized?.size ? rodTurns([out.parts, ...out.instanced.map((r) => r.parts)], kind, rods, sized) : new Map<PartKey, [number, number]>();
-  return rods.size || turns.size ? rodPass(out, kind, rods, turns) : out;
+  if (rods.size || turns.size) out = rodPass(out, kind, rods, turns);
+  return cuts && forms ? cutPass(out, kind, forms) : out;
 }
 
 /** The turned forms over a build: every stack of a reshaped part one lathe, loose and in every request

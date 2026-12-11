@@ -32,7 +32,8 @@ for (const [kind, key, labels] of TURNED) {
   assert(g.every((p) => p.points[0].z === 0 && p.points[p.points.length - 1].z === 1 && Math.max(...p.points.map((q) => q.r)) === 1), "…each runs bottom to top and reaches r = 1 (the part's widest as built)");
   assert(new Set(g.map((p) => p.key)).size === g.length, "…its keys distinct");
 }
-assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("lamp") && !reshapeable("vase") && !reshapeable(undefined), "only the candlestick and the chandelier are reshaped in Plan 1 (P1: the lamp and the vase are Plan 6)");
+assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("lamp") && !reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the lamp and the vase not yet (P1: Plan 6)");
+assert(reshapeable("chair"), "the chair is reshaped too: its seat, back and back fill are cut parts (Plan 4, Task 5)");
 assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "base").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part Plan 1 does not shape (a lamp's base: Plan 6), or the frame");
 // The body's baluster IS the element model's (REVOLVE_PRESETS), not a second copy.
 assert(same(turnedGallery("candlestick", "body").find((p) => p.key === "baluster")!.points, cleanRevolve([{ r: 1, z: 0 }, { r: 1, z: 0.08 }, { r: 0.45, z: 0.15 }, { r: 0.9, z: 0.45 }, { r: 0.5, z: 0.75 }, { r: 0.45, z: 0.92 }, { r: 1, z: 1 }])), "the baluster tile is revolve.ts's baluster");

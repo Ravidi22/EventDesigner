@@ -285,6 +285,30 @@ function instancePoint(t: Transform, p: V3): V3 {
 const partNormal = (part: Part, n: V3): V3 => turn(lean(n, "tiltDeg" in part ? part.tiltDeg : undefined), "rotDeg" in part ? part.rotDeg : undefined);
 const instanceNormal = (t: Transform, n: V3): V3 => turn(lean(v(t.mirrored ? -n.x : n.x, n.y, n.z), t.tiltDeg), t.rotationDeg);
 
+/** The box round points — null for none. */
+function boxAround(all: readonly V3[]): { min: V3; max: V3 } | null {
+  if (!all.length) return null;
+  const min = v(Infinity, Infinity, Infinity);
+  const max = v(-Infinity, -Infinity, -Infinity);
+  for (const p of all) {
+    min.x = Math.min(min.x, p.x);
+    min.y = Math.min(min.y, p.y);
+    min.z = Math.min(min.z, p.z);
+    max.x = Math.max(max.x, p.x);
+    max.y = Math.max(max.y, p.y);
+    max.z = Math.max(max.z, p.z);
+  }
+  return { min, max };
+}
+
+/** One primitive's box in its body's own frame — leaned, turned, at its place: a solid's `box` before
+ *  any instance moves it (the cut pass, lib/scene/cut-forms.ts, reads a part's envelope off it). Null for
+ *  a primitive with no points. */
+export function partBox(part: Part): { min: V3; max: V3 } | null {
+  const local = localOf(part);
+  return boxAround([...local.hulls.flat(), ...local.faces.flat()].map((p) => partPoint(part, p)));
+}
+
 /** The bodies of the item in an item scene: drawn, near, not the room. */
 export function itemBodies(scene: Scene): BodyNode[] {
   return scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.instances.length > 0 && !ROOM.has(n.tag.type) && n.lod?.tier !== "far");
@@ -301,19 +325,9 @@ export function solidsOf(scene: Scene): Solid[] {
         const hulls = local.hulls.map((h) => h.map(w));
         const faces = local.faces.map((f) => f.map(w));
         const rims = local.rims.map((r) => ({ ...r, pts: r.pts.map(w), normal: instanceNormal(inst, partNormal(part, r.normal)) }));
-        const all = [...hulls.flat(), ...faces.flat()];
-        if (!all.length) continue;
-        const min = v(Infinity, Infinity, Infinity);
-        const max = v(-Infinity, -Infinity, -Infinity);
-        for (const p of all) {
-          min.x = Math.min(min.x, p.x);
-          min.y = Math.min(min.y, p.y);
-          min.z = Math.min(min.z, p.z);
-          max.x = Math.max(max.x, p.x);
-          max.y = Math.max(max.y, p.y);
-          max.z = Math.max(max.z, p.z);
-        }
-        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box: { min, max } });
+        const box = boxAround([...hulls.flat(), ...faces.flat()]);
+        if (!box) continue;
+        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box });
       }
     }
   }

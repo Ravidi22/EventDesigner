@@ -319,11 +319,13 @@ export function takesStrand(kind: SymbolKind | undefined, key: PartKey): boolean
   return !!kind && !!STRAND_PARTS[kind]?.includes(key);
 }
 
-/** Whether a product of this kind offers its turned parts a shape — the "צורה" card and part mode.
- *  Plan 1 shapes the candlestick and the chandelier; the lamp and the vase have turned parts too but
- *  wait for Plan 6 (P1), so their parts keep the picture until then. */
+/** Whether a product of this kind offers its parts a shape — the "צורה" card and part mode. Plan 1
+ *  shapes the candlestick and the chandelier; Plan 4 the chair's cut parts (its seat, back and back fill
+ *  — `CUT_GALLERY`). The lamp and the vase have turned parts too but wait for Plan 6 (P1), so their parts
+ *  keep the picture until then. A chair's frame and legs are rod parts, yet no chair recipe names a run
+ *  (Part.run), so the editor's rod card never shows for them (it needs the build's runs). */
 export function reshapeable(kind: SymbolKind | undefined): boolean {
-  return !!kind && !!GALLERY[kind];
+  return !!kind && (!!GALLERY[kind] || !!CUT_GALLERY[kind]);
 }
 
 /** The turned gallery of a part — S2's tiles; [] where the part has none. */

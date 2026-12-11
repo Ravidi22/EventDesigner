@@ -74,11 +74,10 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
-import { strungKeys, withForms } from "./part-forms";
+import { storedForms, strungKeys, withForms } from "./part-forms";
 import { fractionAtReach } from "./rod-forms";
-import { cleanForms } from "@/lib/catalog/part-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
-import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import type { CustomStone, Strand } from "@/lib/catalog/stones";
 import { dropPlaces } from "@/lib/catalog/strand-layout";
 import { strungParts } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
@@ -517,10 +516,9 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // A strand's drawn stones are the row's own (lib/catalog/stones.ts), cleaned before the forms. A STRAND
   // (a chandelier's crystal, a candlestick's drops — plan 2026-12-11 part shapes 4) is the recipe's to
   // hang (ItemContext.strand): the build's requests keyed `:t:` by it; no strand = the same context.
-  const stored = ctx.product?.appearance?.forms;
+  // Cleaned once per row's appearance (./part-forms.ts storedForms), not once per placement.
   const storedSizes = ctx.product?.appearance?.sizes;
-  const stones = stored ? (cleanCustomStones(ctx.product?.appearance?.stones) ?? []) : [];
-  const forms = stored ? cleanForms(kind ?? undefined, stored, stones) : undefined;
+  const { stones, forms } = storedForms(kind, ctx.product?.appearance);
   const strand = kind === "chandelier" ? forms?.crystal?.strand : kind === "candlestick" ? forms?.drops?.strand : undefined;
   const used = strand ? stones.filter((c) => [...strand.run.map((r) => r.stone), ...(strand.end ? [strand.end] : [])].some((s) => s.shape === "custom" && s.customId === c.id)) : [];
   const built = strand ? strungKeys(itemBuild(kind, { ...ctx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, ctx, finishes);
