@@ -3,12 +3,12 @@ paths:
   - "components/**/*.tsx"
   - "app/**/*.tsx"
   - "app/globals.css"
-  - "DESIGN.md"
+  - ".claude/DESIGN.md"
 ---
 
 # UI design system — components and look
 
-How the shared components look and behave, against the `@theme` tokens in `app/globals.css`; `DESIGN.md` is the visual system behind them. This is the short form: each rule's reasoning and history is in `docs/decisions/ui-design-system.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+How the shared components look and behave, against the `@theme` tokens in `app/globals.css`; `.claude/DESIGN.md` is the visual system behind them. This is the short form: each rule's reasoning and history is in `docs/decisions/ui-design-system.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **Paper & Ink (2026-12-09, DESIGN.md) — light AND dark.**
   - The tokens changed value, not name (`accent`/`indigo-*`/`tint`/`wash` are PLUM). Dark is the same names under `[data-theme="dark"]` (app/globals.css), set from the `eve-theme` cookie by lib/theme's head script.

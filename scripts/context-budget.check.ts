@@ -8,17 +8,25 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const CORE_MAX = 16_000; // bytes — CLAUDE.md
+const CORE_MAX = 16_000; // bytes — .claude/CLAUDE.md
 const RULE_MAX = 12_000; // bytes — one .claude/rules/*.md
 
 const root = process.cwd();
 const failures: string[] = [];
 const bytes = (text: string) => Buffer.byteLength(text, "utf8");
 
-const core = readFileSync(join(root, "CLAUDE.md"), "utf8");
+// The agent docs live in .claude/ (2026-12-11): one CLAUDE.md, no AGENTS.md, and PRODUCT.md / DESIGN.md
+// beside it. A copy back at the root would be a second, drifting authority — Claude Code would load both.
+for (const stray of ["CLAUDE.md", "AGENTS.md", "PRODUCT.md", "DESIGN.md"]) {
+  if (existsSync(join(root, stray))) {
+    failures.push(`${stray} is at the repo root. The agent docs live in .claude/ — merge it into .claude/ and delete it.`);
+  }
+}
+
+const core = readFileSync(join(root, ".claude", "CLAUDE.md"), "utf8");
 if (bytes(core) > CORE_MAX) {
   failures.push(
-    `CLAUDE.md is ${bytes(core)} bytes (limit ${CORE_MAX}). It holds only what applies to every change; ` +
+    `.claude/CLAUDE.md is ${bytes(core)} bytes (limit ${CORE_MAX}). It holds only what applies to every change; ` +
       `move the rest to the area's rule file.`,
   );
 }
@@ -59,4 +67,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`FAIL: ${failure}`);
   process.exit(1);
 }
-console.log(`  ok   CLAUDE.md ${bytes(core)} bytes, ${rules.length} rule files each within ${RULE_MAX} bytes`);
+console.log(`  ok   .claude/CLAUDE.md ${bytes(core)} bytes, ${rules.length} rule files each within ${RULE_MAX} bytes`);
