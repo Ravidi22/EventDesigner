@@ -143,6 +143,19 @@ export function kept(kind: SymbolKind | undefined, key: PartKey, next: PartForm 
   return k;
 }
 
+/** What an edit did: "changed" (one undo step), "same" (nothing to do — no step, and no message: a tile
+ *  clicked that is already on) or "refused" (it would lose what was asked — the card says so). */
+export type CutTake = "changed" | "same" | "refused";
+
+/** An edit `next` measured against the part's stored form `now`: refused when keeping it would lose an
+ *  outline or an opening (kept), "same" when what would be kept is what is stored — else the form to store. */
+export function cutTake(kind: SymbolKind | undefined, key: PartKey, now: PartForm | undefined, next: PartForm | null): { take: "refused" | "same" } | { take: "changed"; form: PartForm | null } {
+  const k = kept(kind, key, next);
+  if (k === undefined) return { take: "refused" };
+  if (JSON.stringify(k) === JSON.stringify(now ?? null)) return { take: "same" };
+  return { take: "changed", form: k };
+}
+
 /** A gallery tile picked: its outline (by its key), the part's thickness and edge kept. Its openings are
  *  the tile's own when it has them (the ladder's slots); else the openings there are, each that still fits
  *  inside the new outline kept, the rest dropped (T8-a). */

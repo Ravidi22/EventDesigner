@@ -23,7 +23,7 @@ import type { Point } from "@/lib/design-document/types";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { CUT_EDGES, EDGE_LABEL, FILL_LABEL, OPENING_FILLS, OPENINGS_MAX, cutGallery, formWords, type CutEdge, type OpeningFill, type PartForm } from "@/lib/catalog/part-forms";
-import { addedHole, cutShapeOf, holeName, pickedOwn, pickedTile, withEdge, withFill, withThickness, withoutHole } from "@/lib/catalog/cut-edit";
+import { addedHole, cutShapeOf, holeName, pickedOwn, pickedTile, withEdge, withFill, withThickness, withoutHole, type CutTake } from "@/lib/catalog/cut-edit";
 import { outlineBox } from "@/lib/catalog/cut-outline";
 import type { Outline } from "@/lib/catalog/stones";
 import type { CutView } from "@/lib/scene/pieces";
@@ -93,8 +93,9 @@ export function CutFormCard({
   onOpening: (i: number | null) => void;
   open: boolean;
   onToggle: () => void;
-  /** The new form — one undo step; false when it was refused (it would lose what was asked). */
-  onChange: (next: PartForm) => boolean;
+  /** The new form — one undo step when "changed"; "same" changes nothing and says nothing; "refused"
+   *  (it would lose what was asked) is said under the card. */
+  onChange: (next: PartForm) => CutTake;
   /** "עריכת הצורה" — the part opens alone (part mode). */
   onEdit: () => void;
 }) {
@@ -104,7 +105,7 @@ export function CutFormCard({
   const aspect = view.w / Math.max(view.h, 1);
   const change = (next: PartForm | null, why = "אי אפשר לשמור את השינוי הזה") => {
     if (!next) return;
-    setRefusal(onChange(next) ? null : why);
+    setRefusal(onChange(next) === "refused" ? why : null);
   };
 
   // ── the gallery ──
@@ -117,6 +118,8 @@ export function CutFormCard({
       on: !shape.asBuilt && !shape.drawn && shape.preset === p.key,
       dashed: false,
       pick: () => {
+        // The tile already on: nothing to do (no step, no message).
+        if (!shape.asBuilt && !shape.drawn && shape.preset === p.key) return;
         // The openings may change wholesale (a ladder's slots): nothing stays picked.
         onOpening(null);
         change(pickedTile(kind, partKey, form, shape, p));
@@ -129,7 +132,9 @@ export function CutFormCard({
       holes: shape.openings.map((h) => h.outline),
       on: shape.drawn,
       dashed: true,
-      pick: () => change(pickedOwn(kind, partKey, form, shape)),
+      pick: () => {
+        if (!shape.drawn) change(pickedOwn(kind, partKey, form, shape));
+      },
     },
   ];
   // The picked tile, else the first, is the one Tab reaches; the arrows move the focus (a pick is an undo
@@ -171,7 +176,7 @@ export function CutFormCard({
   const addOne = () => {
     const made = addedHole(kind, partKey, form, shape, size);
     if (!made) return setRefusal("אין מקום לפתח באמצע הצורה — בעריכת הצורה, לחיצה כפולה בתוך הצורה פותחת פתח במקום אחר");
-    if (onChange(made.form)) {
+    if (onChange(made.form) === "changed") {
       setRefusal(null);
       onOpening(made.index);
     }

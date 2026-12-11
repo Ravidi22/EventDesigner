@@ -57,7 +57,7 @@ import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/l
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
-import { kept as keptCut } from "@/lib/catalog/cut-edit";
+import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView } from "@/lib/scene/pieces";
 import { CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
@@ -577,16 +577,17 @@ export function AppearanceModal({
   /** Part `key`'s cut form set as a save keeps it (lib/catalog/cut-edit.ts kept) — ONE undo step, a drag
    *  ONE ("live" amends, "commit" closes it); refused (false) when cleaning would lose the outline or an
    *  opening, and no step when it changes nothing. */
-  const setCut = (key: PartKey, next: PartForm, gesture?: PartFormGesture): boolean => {
+  /** A cut part's edit: "changed" is one undo step; "same" (a tile already on, a drag back where it was)
+   *  and "refused" are none — and only "refused" is a message. */
+  const setCut = (key: PartKey, next: PartForm, gesture?: PartFormGesture): CutTake => {
     if (gesture === "commit") {
       hist.commit();
-      return true;
+      return "changed";
     }
-    const k = keptCut(kindU, key, next);
-    if (k === undefined) return false;
-    if (JSON.stringify(k) === JSON.stringify(formAt(hist.present.look.appearance, key) ?? null)) return false;
-    step(gesture === "live" ? "live" : undefined, (d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, k) } }));
-    return true;
+    const t = cutTake(kindU, key, formAt(hist.present.look.appearance, key), next);
+    if (t.take !== "changed") return t.take;
+    step(gesture === "live" ? "live" : undefined, (d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, t.form) } }));
+    return "changed";
   };
   const cutCard = (key: PartKey) => {
     const cv = cutViewAt(key);

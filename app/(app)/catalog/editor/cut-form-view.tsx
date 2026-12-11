@@ -27,7 +27,7 @@ import type { PartForm } from "@/lib/catalog/part-forms";
 import { FILL_LABEL } from "@/lib/catalog/part-forms";
 import type { Outline } from "@/lib/catalog/stones";
 import { addedPoint, bentEdge, movedPoint, nearestOnOutline, outlineBox, pointInOutline, removedPoint, sharpenedAt } from "@/lib/catalog/cut-outline";
-import { addedHole, cutShapeOf, withHole, withOutline } from "@/lib/catalog/cut-edit";
+import { addedHole, cutShapeOf, withHole, withOutline, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView } from "@/lib/scene/pieces";
 import type { PartInset } from "@/lib/build-sheet/inset";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -101,9 +101,9 @@ export function CutFormView({
   /** The opening picked, or null — the card shows its fill. */
   opening: number | null;
   onOpening: (i: number | null) => void;
-  /** An edit: "live" while a drag moves, "commit" on its release, "set" for one at a time. Answers whether
-   *  it was taken (false: refused — what a save keeps would lose it). */
-  onChange: (next: PartForm, gesture: PartFormGesture) => boolean;
+  /** An edit: "live" while a drag moves, "commit" on its release, "set" for one at a time. Answers what it
+   *  did ("changed"; "same" — nothing to do; "refused" — what a save keeps would lose it). */
+  onChange: (next: PartForm, gesture: PartFormGesture) => CutTake;
   /** Why a double-click opened nothing — said over the view for a moment. */
   onRefused: (why: string) => void;
   /** The whole item from the front, this part marked (lib/build-sheet/inset.ts); null hides it. */
@@ -142,7 +142,7 @@ export function CutFormView({
     const was = outlineOf(on);
     if (!next || !was || next === was) return false;
     const f = formFor(form, shape, on, next);
-    return !!f && onChange(f, "set");
+    return !!f && onChange(f, "set") === "changed";
   };
   /** A drag: every move made from the shape as it STARTED (`move`), taken only when the geometry and the
    *  openings allow it — a refused move leaves the last good one standing. No step at all unless one was taken. */
@@ -160,7 +160,7 @@ export function CutFormView({
         const next = move(q);
         if (next === start) return;
         const f = formFor(f0, s0, on, next);
-        if (f && onChange(f, "live")) took = true;
+        if (f && onChange(f, "live") === "changed") took = true;
       },
       onEnd: (_, moved) => {
         if (took) onChange(form ?? {}, "commit");
@@ -214,7 +214,7 @@ export function CutFormView({
     if (inHole >= 0) return onOpening(inHole);
     const made = addedHole(kind, partKey, form, shape, size, q);
     if (!made) return onRefused("אין כאן מקום לפתח — הוא צריך להישאר בתוך הצורה, בלי לגעת בפתח אחר");
-    if (onChange(made.form, "set")) {
+    if (onChange(made.form, "set") === "changed") {
       onOpening(made.index);
       setPicked(null);
     }

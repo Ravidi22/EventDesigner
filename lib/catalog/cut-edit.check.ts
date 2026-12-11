@@ -1,7 +1,7 @@
 // npm run check:cut-edit — the self-check of ./cut-edit.ts (a chair's seat and back edited: board S4, plan
 // docs/superpowers/plans/2026-12-11-part-shapes-4-cut.md Task 8, rulings T5-c and T8-a), kept beside it so
 // it never ships in the browser bundle (EVE-54).
-import { addedHole, cutShapeOf, holeName, kept, OPENING_SHARE, pickedOwn, pickedTile, withEdge, withFill, withHole, withOutline, withoutHole, withThickness } from "./cut-edit";
+import { addedHole, cutShapeOf, cutTake, holeName, kept, OPENING_SHARE, pickedOwn, pickedTile, withEdge, withFill, withHole, withOutline, withoutHole, withThickness } from "./cut-edit";
 import { movedPoint, outlineBox } from "./cut-outline";
 import { cleanForms, cutGallery, formWords, OPENINGS_MAX, type PartForm } from "./part-forms";
 import { insideOutline, type Outline } from "./stones";
@@ -101,6 +101,25 @@ console.log("check:cut-edit");
   assert(holeName(cutShapeOf("chair", "back", toLadder, false).openings[0].outline, BACK) === "מלבן", "…each a מלבן");
   const own = pickedOwn("chair", "back", caned, s);
   assert(own.outline?.length === med.outline.length && own.preset === "medallion" && own.openings?.length === 1, "משלכם: the outline shown, as a drawing, the preset kept");
+  // Ruling T8-a′, both halves: a tile with no openings of its own keeps what fits (above: the medallion →
+  // מלבן keeps its cane, מלבן → מדליון drops the corner one); a tile that brings its own REPLACES them.
+  assert(!toLadder.openings!.some((o) => o.fill === "cane") && json(toLadder.openings!.map((o) => o.outline)) === json(tile("back", "ladder").openings!.map((o) => o.outline)), "T8-a′: סולם over a caned medallion — its own slots, the cane opening gone");
+  const ladderThenRect = pickedTile("chair", "back", toLadder, cutShapeOf("chair", "back", toLadder, false), tile("back", "rect"));
+  assert(ladderThenRect.openings?.length === 4, "T8-a′: …and סולם → מלבן keeps the four slots, which fit");
+
+  // The no-op path: what would be kept is what is stored — "same" (no step, no message), never "refused".
+  const onMed = kept("chair", "back", { ...caned, edge: "rounded" })!;
+  const sOnMed = cutShapeOf("chair", "back", onMed, false);
+  assert(cutTake("chair", "back", onMed, pickedTile("chair", "back", onMed, sOnMed, med)).take === "same", "the tile already on (מדליון) picked again: \"same\", not refused");
+  const drawn = kept("chair", "back", pickedOwn("chair", "back", onMed, sOnMed))!;
+  const sDrawn = cutShapeOf("chair", "back", drawn, false);
+  assert(sDrawn.drawn && cutTake("chair", "back", drawn, pickedOwn("chair", "back", drawn, sDrawn)).take === "same", "משלכם picked when the outline is already drawn: \"same\"");
+  assert(cutTake("chair", "back", onMed, withEdge("chair", "back", onMed, sOnMed, "rounded")).take === "same", "an edge picked that is already on: \"same\"");
+  const toRect = cutTake("chair", "back", onMed, pickedTile("chair", "back", onMed, sOnMed, tile("back", "rect")));
+  assert(toRect.take === "changed" && "form" in toRect && toRect.form?.preset === "rect", "another tile: \"changed\", the form to store");
+  const outside = { ...onMed, outline: tile("back", "rect").outline.map((p) => ({ x: p.x * 0.2, y: p.y * 0.2 })) };
+  assert(cutTake("chair", "back", onMed, outside).take === "refused", "an outline that would leave the opening outside: \"refused\"");
+  assert(cutTake("chair", "back", undefined, null).take === "same" && cutTake("chair", "back", onMed, null).take === "changed", "null against none is \"same\"; against a form it clears it");
 
   // As many as OPENINGS_MAX.
   let f: PartForm = { preset: "square" };
