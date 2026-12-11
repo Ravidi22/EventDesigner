@@ -19,6 +19,7 @@ import { isMaterial, MATERIAL_LABEL, type Material } from "@/lib/catalog/materia
 import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
 import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { cleanForms, formWords, SECTION_LABEL, type RodSection } from "@/lib/catalog/part-forms";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
@@ -49,7 +50,8 @@ export type PartCard =
   | { kind: "block"; l: number; w: number; t: number }
   /** A long thin box: a beam, a rail, a square tube. `w × t` is its section, `l` its cut length. */
   | { kind: "bar"; l: number; w: number; t: number }
-  | { kind: "rod"; dTop: number; dBottom: number; length: number }
+  /** `section`: a bent arm's own (the sweep's); absent = round. */
+  | { kind: "rod"; dTop: number; dBottom: number; length: number; section?: RodSection }
   | { kind: "disc"; d: number; t: number }
   | { kind: "ring"; centreD: number; tubeD: number }
   | { kind: "turned"; profile: { r: number; z: number }[]; widthD: number; height: number }
@@ -84,6 +86,8 @@ export interface BuildPart {
   name: string;
   kind: PartKind;
   card: PartCard;
+  /** The part's form in words (`formWords`: "S · מרובע · 14 ← 8 מ״מ", "בלוסטר"); absent when it has none. */
+  form?: string;
   qty: number;
   /** Its solids (indices into the sheet's `solids`), one per copy. */
   solids: number[];
@@ -230,7 +234,7 @@ function cardOf(part: Part): PartCard {
       // A bent arm is a rod cut to its developed length: the line's own, start thickness to end.
       let length = 0;
       for (let i = 1; i < part.path.length; i++) length += Math.hypot(part.path[i].x - part.path[i - 1].x, part.path[i].y - part.path[i - 1].y, part.path[i].z - part.path[i - 1].z);
-      return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length) };
+      return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length), ...(part.section !== "round" ? { section: part.section } : {}) };
     }
     default:
       return { kind: "mass" };
@@ -249,8 +253,10 @@ export function cardWords(c: PartCard): string {
       return num(`${c.l} × ${c.w} × ${c.t}`);
     case "bar":
       return `${num(`${c.w}×${c.t}`)}, אורך ${num(String(c.l))}`;
-    case "rod":
-      return c.dTop === c.dBottom ? num(`⌀${c.dTop} × ${c.length}`) : num(`⌀${c.dBottom}→⌀${c.dTop} × ${c.length}`);
+    case "rod": {
+      const size = c.dTop === c.dBottom ? num(`⌀${c.dTop} × ${c.length}`) : num(`⌀${c.dBottom}→⌀${c.dTop} × ${c.length}`);
+      return c.section ? `${SECTION_LABEL[c.section]} ${size}` : size;
+    }
     case "disc":
       return num(`⌀${c.d} × ${c.t}`);
     case "ring":
@@ -395,6 +401,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const kind: SymbolKind | undefined = symbolOf(product, resolveFootprint(product)) ?? undefined;
   const style = a?.symbolStyle;
   const labels = new Map(partsOf(kind, style).map((p) => [p.key, p.label]));
+  const forms = cleanForms(kind, a?.forms);
 
   const solids = grounded(solidsOf(itemScene(product, shade?.id).scene));
 
@@ -439,6 +446,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
     const name = label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
     const typed: PartBuild = spec.parts?.[key] ?? {};
+    const formText = first.piece ? formWords(kind, first.piece as PartKey, forms?.[first.piece]) : null;
 
     const finish = first.piece ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     const material: Material | undefined = (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
@@ -456,6 +464,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
       name,
       kind: card.kind,
       card,
+      ...(formText ? { form: formText } : {}),
       qty: g.solids.length,
       solids: g.solids,
       leanDeg: r1(leanOf(first.part)),

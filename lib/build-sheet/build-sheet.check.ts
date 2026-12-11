@@ -9,6 +9,8 @@ import type { Part, Scene } from "@/lib/scene/types";
 import { cleanBuildSpec, withBuildSpec, withPartBuild } from "./spec";
 import { MATERIALS } from "@/lib/catalog/material";
 import { STOCK_DEFAULTS } from "./stock";
+import { formWords } from "@/lib/catalog/part-forms";
+import type { MapAppearance } from "@/lib/catalog/types";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -181,6 +183,36 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
     return solidsOf({ nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [part], instances: [{ at: { x: 0, y: 0, z: 0 } }] }] } as unknown as Scene);
   };
   assert(signatureOf(mk(1, 0)[0]) === signatureOf(mk(1, 1.1)[0]) && signatureOf(mk(1, 0)[0]) === signatureOf(mk(-1, 2.5)[0]), "a sweep turned or mirrored on the plan has the same signature");
+}
+
+// ── a part says its FORM, and an arm its section (plan 2026-12-11-part-shapes-3-sizes, Task 7, S8) ───
+{
+  const candle = (forms?: Record<string, unknown>): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000c",
+    name: "פמוט",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 400, heightMm: 500 },
+    categoryFields: { arms: 5 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "ring", ...(forms ? { forms } : {}) } as unknown as MapAppearance,
+  });
+  const armsForm = { preset: "s", section: "square", thickMm: [14, 8] };
+  const sq = buildSheetOf(candle({ arms: armsForm }));
+  const armPart = sq.parts.find((p) => p.key.startsWith("arms"));
+  const want = formWords("candlestick", "arms", armsForm as never);
+  assert(!!want && armPart?.form === want, `the arms part's form is formWords exactly (${armPart?.form})`);
+  assert(!!armPart && armPart.card.kind === "rod" && armPart.card.section === "square", "the arm's card carries the sweep's own section");
+  assert(!!armPart && cardWords(armPart.card).replace(/[\u2066\u2067\u2069]/g, "").startsWith("מרובע "), `a square arm's card words begin "מרובע" (${armPart && cardWords(armPart.card)})`);
+  const roundArm = buildSheetOf(candle({ arms: { preset: "s", section: "round" } })).parts.find((p) => p.key.startsWith("arms"));
+  assert(!!roundArm && roundArm.card.kind === "rod" && roundArm.card.section === undefined && !cardWords(roundArm.card).includes("עגול"), "a round arm names no section (absent = round)");
+  const bal = buildSheetOf(candle({ body: { preset: "baluster" } }));
+  assert(bal.parts.find((p) => p.key.startsWith("body"))?.form === "בלוסטר", "forms.body = baluster: the body part's form is \"בלוסטר\"");
+  const none = buildSheetOf(candle());
+  assert(none.parts.every((p) => !("form" in p)), "a row with no forms: no part has a form");
+  assert(buildSheetOf(candle({ body: { preset: "nope" } })).parts.every((p) => !("form" in p)), "a form that says nothing is absent, never an empty string");
+  const json2 = JSON.stringify(sq.parts.concat(bal.parts));
+  assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json2) && !json2.includes("\u2014"), "the form words carry no price, cost or long dash");
 }
 
 console.log("build-sheet: all ok");
