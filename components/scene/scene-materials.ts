@@ -1022,6 +1022,7 @@ export class MaterialCache {
   setContact(level: number): boolean {
     if (level === this.contactLevel) return false;
     this.contactLevel = level;
+    // No map = Node (the smoke check): the sheet stays pinned at opacity 0, so the level is only kept.
     if (this.contact && this.contact.map) this.contact.opacity = level;
     return this.contact !== null;
   }

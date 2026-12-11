@@ -53,13 +53,15 @@ export interface ExportRenderer {
   readonly height: number;
   resize(w: number, h: number): void;
   /** One draw of `pose`, as the live view draws it. */
-  render(pose: ShotPose): void;
+  /** `fadeS`: a video's frame interval — the light rig fades between frames as the live view's does,
+   *  instead of cutting where the camera passes under a roof. Absent = the rig at once. */
+  render(pose: ShotPose, fadeS?: number): void;
   /** A photo-quality picture of `pose`: step() it until `done === total`, then finish() — and read the
    *  canvas in the task finish() ran in. */
   still(pose: ShotPose): Still;
   /** A "final" video frame: `poseAt(share)` is the pose `share` of a frame's time after its start. The
    *  canvas holds the frame when this returns (read it in this task). */
-  motion(poseAt: (share: number) => ShotPose): void;
+  motion(poseAt: (share: number) => ShotPose, fadeS?: number): void;
   dispose(): void;
 }
 
@@ -84,8 +86,8 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
   let envTarget: WebGLRenderTarget | null = null;
-  // The mood's sky, baked on this context the first time a frame stands outdoors, and again if the
-  // mood changes meanwhile (its key).
+  // The mood's sky, baked on this context before the first frame (when the mood reflects one), and
+  // again if the mood changes meanwhile (its key).
   let skyTarget: { key: string; target: WebGLRenderTarget } | null = null;
   let acc: Accumulator | null = null;
   let detailSet = false;
@@ -125,6 +127,11 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     // studio box, the mood's sky), so the programs match; the swap is only around the synchronous
     // render() below.
     await r.compileAsync(scene, camera);
+    // The sky's PMREM now, not on the first outdoor frame: a story that walks out of the hall would
+    // otherwise stall on that frame. Asked of the rig with the live camera (render() asks again for
+    // its own pose; dispose() hands the rig back).
+    const first = handle.rig(camera);
+    if (first.moodSky) skyTarget = { key: first.moodSky.key, target: bakeSky(r, first.moodSky) };
 
     let disposed = false;
     let width = w;
@@ -158,7 +165,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     };
 
     /** The detail, the lamps and the rig for the camera as it stands, and the environment it wants. */
-    const prepare = (): { rig: RigFor; env: Texture } => {
+    const prepare = (fadeS?: number): { rig: RigFor; env: Texture } => {
       // A live mood change mid-export would otherwise leave this frame under the old exposure.
       r.toneMappingExposure = handle.gl.toneMappingExposure;
       // Every render: a mood or scene change in the viewer resets both to the live camera's rule.
@@ -166,7 +173,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
       handle.relight(camera);
       // The rig where THIS camera stands, at once (a story that walks into the hall has the house
       // light from the frame it is under the roof): the live lights, held until dispose().
-      const rig = handle.rig(camera);
+      const rig = handle.rig(camera, fadeS);
       let env = roomEnv;
       if (rig.sky) {
         if (skyTarget?.key !== rig.sky.key) {
@@ -260,10 +267,10 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         camera.aspect = nw / nh;
         camera.updateProjectionMatrix();
       },
-      render(pose) {
+      render(pose, fadeS) {
         if (disposed) return;
         aim(pose);
-        const { env } = prepare();
+        const { env } = prepare(fadeS);
         withEnv(env, () => r.render(scene, camera));
       },
       still(pose) {
@@ -307,16 +314,16 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
           },
         };
       },
-      motion(poseAt) {
+      motion(poseAt, fadeS) {
         if (disposed) return;
         if (!accumulator) {
-          out.render(poseAt(0));
+          out.render(poseAt(0), fadeS);
           return;
         }
         const samples = motionSamples();
         // The detail, the lamps and the rig from the frame's middle draw.
         aim(poseAt(samples[samples.length >> 1].time));
-        const { rig, env } = prepare();
+        const { rig, env } = prepare(fadeS);
         accumulator.reset(width, height);
         // A video keeps the plan-wide shadow fit: one fitted per frame would shimmer as the camera moves.
         drawSamples(samples, (s) => poseAt(s.time), { rig, env, fit: null });

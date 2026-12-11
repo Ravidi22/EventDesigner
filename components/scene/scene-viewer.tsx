@@ -311,9 +311,9 @@ function Grab({
           get().invalidate();
         }
       },
-      rig(camera) {
+      rig(camera, fadeS) {
         // No rig mounted (cannot happen inside the viewer): the studio box, as it always was.
-        return rigRef.current?.(camera) ?? { indoor: true, sky: null, lights: null };
+        return rigRef.current?.(camera, fadeS) ?? { indoor: true, sky: null, moodSky: null, lights: null };
       },
       invalidate() {
         get().invalidate();

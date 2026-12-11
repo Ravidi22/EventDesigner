@@ -190,9 +190,11 @@ export function useExportRun({
             frameCount: total,
             draw: (i) => {
               own();
-              // "final": the frame's draws spread across its open shutter (export/samples.ts).
-              if (setup.quality === "final") r.motion((share) => shotPoseAt(shot, ctx, ((i + share) * 1000) / fps));
-              else r.render(shotPoseAt(shot, ctx, (i * 1000) / fps));
+              // "final": the frame's draws spread across its open shutter (export/samples.ts). From the
+              // second frame on, the light rig fades between frames (no cut at a doorway).
+              const fade = i === 0 ? undefined : 1 / fps;
+              if (setup.quality === "final") r.motion((share) => shotPoseAt(shot, ctx, ((i + share) * 1000) / fps), fade);
+              else r.render(shotPoseAt(shot, ctx, (i * 1000) / fps), fade);
               // Read in this task: the renderer keeps no drawing buffer.
               if (i % THUMB_EVERY === 0) m.drawThumb(thumb, r.canvas);
               return comp.frame(r.canvas, logo);
