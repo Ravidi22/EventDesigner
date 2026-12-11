@@ -119,6 +119,10 @@ export function uprightEye(eye: Vec3, look: Vec3, reach: number, room: RoomFrame
   const d = { x: eye.x - look.x, y: eye.y - look.y, z: eye.z - look.z };
   let t = reach - 1;
   const inside = room !== null && eye.x >= room.minX && eye.x <= room.maxX && eye.y >= room.minY && eye.y <= room.maxY;
+  // TODO(L-shaped halls): `room` is the plan's bounding rectangle, so in an L- or U-shaped hall an
+  // eye in one wing may step back into the bounding box's empty corner — outside the walls. Clamp
+  // against the zone the eye stands in (or a wall-sight test, viewpoints.ts `sightOf`) when a real
+  // venue shows it.
   if (inside) {
     const c = UPRIGHT_WALL_CLEAR_MM;
     const stop = (at: number, dir: number, lo: number, hi: number) =>

@@ -29,6 +29,6 @@ export interface ViewerHandle {
    *  strength) set at once for `camera`, held there until null hands it back to the live camera (at
    *  once, and the live view redraws). Says which environment that camera wants — the export bakes its
    *  own, a texture belongs to one GL context. */
-  rig(camera: Camera | null): RigFor;
+  rig(camera: Camera | null, fadeS?: number): RigFor;
   invalidate(): void;
 }

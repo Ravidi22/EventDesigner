@@ -205,9 +205,11 @@ function paintSky(m: ShaderMaterial, rig: Rig, toLight: Vector3): void {
   u.uStars.value = dome.stars;
 }
 
-/** How an export (or any other camera) asks the rig to stand where IT stands — at once, no fade —
- *  and which environment that camera wants. null = back to the live camera, at once. */
-export type RigLock = (camera: Camera | null) => RigFor;
+/** How an export (or any other camera) asks the rig to stand where IT stands, and which environment
+ *  that camera wants. null = back to the live camera, at once. `fadeS`: seconds since this camera's
+ *  last frame of the same run (a video) — the rig steps toward where the camera stands at the live
+ *  view's pace (fadeStep) instead of cutting to it. Absent = at once (a still, the preview, frame 0). */
+export type RigLock = (camera: Camera | null, fadeS?: number) => RigFor;
 
 export interface RigFor {
   /** The camera is under a roof (the house light, the studio box). */
@@ -221,6 +223,9 @@ export interface RigFor {
    *  OWN synchronous render and puts every field back before it returns (the export's stills,
    *  export/renderer.ts). null = not mounted. */
   lights: { sun: DirectionalLight; fills: HemisphereLight[] } | null;
+  /** The mood's sky wherever the camera stands (null = the mood reflects none): what an export bakes
+   *  BEFORE its first frame, so a run that walks out of a hall never bakes mid-run. */
+  moodSky: { scene: Scene; key: string } | null;
 }
 
 /** The plan's frame in metres: its centre on the floor and its diagonal. */
@@ -334,7 +339,8 @@ export function SceneLights({
   // Where the rig stands (0 = the sky's light, 1 = the house light), where it is fading to, and
   // whether another camera holds it (the export).
   // `fit`: the live camera's fitted shadow box (null = the plan-wide one), set on settle and dropped on
-  // the first frame the camera leaves `fitPose`; `top`: the tallest thing, read once per built scene.
+  // the first frame the camera leaves `fitPose`; `top`: the tallest thing, read once per built scene;
+  // `target` is the live camera's last answer, the aerial view's hysteresis (light-rig.ts indoorTarget).
   const state = useRef({
     t: 0,
     locked: false,
@@ -342,6 +348,7 @@ export function SceneLights({
     fit: null as { room: FitBox; seen: FitBox } | null,
     fitPose: { p: new Vector3(), q: new Quaternion() },
     top: null as number | null,
+    target: undefined as 0 | 1 | undefined,
   });
 
   /** The light along the rig's direction: aimed at what the settled camera sees, its shadow camera
@@ -417,11 +424,11 @@ export function SceneLights({
   refitRef.current = refit;
 
   /** Where `camera` wants the rig: 1 under a roof (or looking down into one from above it), else 0. */
-  const targetFor = (camera: Camera): 0 | 1 => {
+  const targetFor = (camera: Camera, prev?: 0 | 1): 0 | 1 => {
     if (!withSky || roofs.length === 0) return 0;
     const p = camera.position;
     const f = camera.getWorldDirection(scratchDir);
-    return indoorTarget(fromWorld(p.x, p.y, p.z), { x: f.x, y: f.z, z: f.y }, roofs);
+    return indoorTarget(fromWorld(p.x, p.y, p.z), { x: f.x, y: f.z, z: f.y }, roofs, prev);
   };
   const targetRef = useRef(targetFor);
   // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the frame callback reads; deliberate
@@ -444,8 +451,11 @@ export function SceneLights({
     }
     paintSky(sky, rig, outdoorToLight);
     const s = state.current;
+    // Forget the ceilings' flag, so apply() walks the scene again: a new scene's ceilings mount casting.
+    // `roofs` is derived from the same `scene` SceneNodes draws its bodies from (scene-viewer.tsx), so
+    // every remount of a ceiling comes with a new `roofs` and runs this effect after the meshes exist.
     s.ceilingsCast = null;
-    if (!s.locked) s.t = targetRef.current(get().camera);
+    if (!s.locked) s.t = s.target = targetRef.current(get().camera);
     // A new frame or mood on a camera that is not moving (so no settle will come): its fit made again
     // over the new bounds, at once.
     if (s.fit && !s.locked) refitRef.current(get().camera);
@@ -473,7 +483,8 @@ export function SceneLights({
       s.fit = null;
       applyRef.current(s.t);
     }
-    const target = targetRef.current(camera);
+    const target = targetRef.current(camera, s.target);
+    s.target = target;
     if (s.t === target) return;
     s.t = fadeStep(s.t, target, Math.min(delta, MAX_FADE_DT_S));
     applyRef.current(s.t);
@@ -491,15 +502,20 @@ export function SceneLights({
   wantsSkyRef.current = wantsSky;
   useEffect(() => {
     if (!lockRef) return;
-    lockRef.current = (camera) => {
+    lockRef.current = (camera, fadeS) => {
       const s = state.current;
       const live = camera === null;
+      const held = s.locked;
       s.locked = !live;
-      s.t = targetRef.current(camera ?? get().camera);
+      const at = targetRef.current(camera ?? get().camera);
+      // A video's next frame fades as the live view does (EVE-109: no cut in the light at a doorway).
+      s.t = !live && held && fadeS !== undefined ? fadeStep(s.t, at, Math.min(fadeS, MAX_FADE_DT_S)) : at;
       // Another camera draws with the plan-wide fit (a still fits its own, export/renderer.ts); back to
       // the live camera, its own fit at once — it has not moved, so no settle would come.
-      if (live) refitRef.current(get().camera);
-      else {
+      if (live) {
+        s.target = at;
+        refitRef.current(get().camera);
+      } else {
         s.fit = null;
         applyRef.current(s.t);
       }
@@ -507,7 +523,8 @@ export function SceneLights({
       const indoor = s.t >= 0.5;
       const sun = sunRef.current;
       const fills = [skyFillRef.current, interiorRef.current].filter((f): f is HemisphereLight => f !== null);
-      return { indoor, sky: !indoor && wantsSkyRef.current ? { scene: envScene.scene, key: mood } : null, lights: sun ? { sun, fills } : null };
+      const moodSky = wantsSkyRef.current ? { scene: envScene.scene, key: mood } : null;
+      return { indoor, sky: indoor ? null : moodSky, moodSky, lights: sun ? { sun, fills } : null };
     };
     return () => {
       lockRef.current = null;
