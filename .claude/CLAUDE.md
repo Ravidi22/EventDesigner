@@ -29,7 +29,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `auth-accounts` | Better Auth, two-step sign-in, account lifecycle, audit log |
   | `platform` | nightly backups, file URL bases, environment variables |
 
-- **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`impeccable`, `design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.
+- **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.
 - **`docs/`** — requirements (01), architecture of record (02), the long form of the rule files in `docs/decisions/`, specs and plans in `docs/superpowers/`, QA findings in `docs/qa/`, runbooks.
 
 **Where new knowledge goes:** a decision about one area is written in full in `docs/decisions/<area>.md` and gets a line or two, under the same bold title, in that area's rule file (or a new rule file with its own `paths:`) — not here. A repeatable procedure becomes a skill. Add to this file only what holds for every change in the repo. Whatever loads without being asked for is paid for by every session: `npm run check:context-budget` holds this file to 16 KB and each rule file to 12 KB.
@@ -38,7 +38,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
 
 - **[.claude/PRODUCT.md](PRODUCT.md)** — strategy. Register: **product**. Platform: **web** (Next.js). A quiet operational studio for event designers; the tool recedes so the designer's work is the color. Anti-references: generic SaaS dashboard, dark-mode terminal, consumer-flashy, cluttered CRM. RTL/Hebrew-first, WCAG AA, B&W-print-legible outputs.
 - **[.claude/DESIGN.md](DESIGN.md)** — visual system ("EvE" / The Lit Studio, imported from the claude.ai/design project): lavender-grey plane with white cards, indigo-violet accent `#6D55BD`, a warm mesh gradient reserved for brand moments (at most one saturated surface + one filled CTA per screen), Assistant for all Hebrew/UI, Urbanist for the `Eve.` wordmark only, Space Grotesk for overlines only. Pill geometry (8/14/22/pill), violet-cast shadows. Every gradient wears grain; no text sits on the mesh without a scrim; text always uses the darkened semantic inks, never the brand fills.
-- Run `/impeccable <command>` for design work. The component rules are in `.claude/rules/ui-design-system.md`. Impeccable looks for PRODUCT.md and DESIGN.md only at the root or in `docs/`, so when it reports `NO_PRODUCT_MD` or a null `designPath`, read the two files in `.claude/` yourself, and never let it write new copies at the root.
+- The component rules are in `.claude/rules/ui-design-system.md`.
 
 ## Working rules
 
