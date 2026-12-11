@@ -134,6 +134,8 @@ Each step ships on its own, parity green.
 | 8 | The library of forms (save / pick). | all |
 | 9 | Lamp, then chair, then vase — their remaining parts through steps 2–6's tools. | lamp → chair → vase |
 
+Part sizes (spec 2026-11-29 §2.4) — **built in Plan 3 (PR #42)**: turned and rod parts, as a pass (S1); layouts not built.
+
 ---
 
 ## 6. DECIDEs

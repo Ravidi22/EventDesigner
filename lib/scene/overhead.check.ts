@@ -594,4 +594,20 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   assert(!!down.asBuilt && down.asBuilt.b.z === -30 && down.asBuilt.path.every((q, i) => q.z === -path[i].z && q.x === path[i].x) && down.asBuilt.r === 5, "…and its asBuilt with it, ends and points");
   assert(swept.asBuilt!.b.z === 30 && path[1].z === -40, "…the one it was given untouched");
 }
+// A part TIED along an arm (Part.tie) carries `from`, where the recipe put its `at`, in the item frame:
+// hung upside down, `from` flips exactly as `at` does — else a second rod pass moves it from a stale
+// place (plan 2026-12-11-part-shapes-3-sizes Task 8).
+{
+  const tie = { piece: "arms", runs: "0", f: 0.4, from: vec3(10, 20, 300) };
+  const bead: Part = { shape: "sphere", r: 4, at: vec3(12, 22, 310), piece: "crystal", tie };
+  const down = flipPart(bead, 1000);
+  assert(down.at.z === 690 && !!down.tie?.from && down.tie.from.x === 10 && down.tie.from.y === 20 && down.tie.from.z === 700, "a flipped tied bead: its tie's from flips with its at (z 300 → 700)");
+  assert(down.tie!.piece === "arms" && down.tie!.runs === "0" && down.tie!.f === 0.4 && bead.tie!.from!.z === 300, "…the rest of the tie kept, the one it was given untouched");
+  const link: Part = { shape: "box", w: 6, d: 6, h: 20, at: vec3(0, 0, 400), piece: "drops", tie: { piece: "arms", runs: "1", f: 0.7, from: vec3(0, 0, 380) } };
+  const linkDown = flipPart(link, 1000);
+  assert(linkDown.at.z === 580 && linkDown.tie!.from!.z === 600, "a flipped tied box: its from flips by its own shape's rule, H − (z + h), as its at does");
+  const fresh: Part = { shape: "sphere", r: 4, at: vec3(0, 0, 300), piece: "crystal", tie: { piece: "arms", runs: "0", f: 0.4 } };
+  const freshDown = flipPart(fresh, 1000);
+  assert(freshDown.tie === fresh.tie && freshDown.tie!.from === undefined, "a tie the rod pass has not set: no from invented");
+}
 console.log("scene overhead ok");

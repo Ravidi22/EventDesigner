@@ -1,22 +1,24 @@
 "use client";
 // AN ARM'S PANEL (spec docs/superpowers/specs/2026-12-08-part-shapes-design.md §3, Plan 2 Task 6, the
-// user's board S3 aside): four FoldRows in the part's panel, above its גימור — צורה (the line gallery as
+// user's board S3 aside): three FoldRows in the part's panel, above its גימור — צורה (the line gallery as
 // tiles, "לפי הציור" first, which clears the line alone; "משלכם" last, the line drawn in part mode; the
-// way into part mode), חתך ועובי (five sections, the two diameters typed in מ״מ, what runs along it),
-// חיבורים (what the arm starts from and what rides its end — READ, never chosen, P5) and מידות (its reach
-// and rise as the room built them, "מחושב"). Every pick and every committed number is ONE undo step;
-// what is stored is the form alone (lib/catalog/part-forms.ts), cleaned as a save would clean it.
+// way into part mode), חתך ועובי (five sections, the two diameters typed in מ״מ, what runs along it)
+// and חיבורים (what the arm starts from and what rides its end — READ, never chosen, P5). Its reach and
+// rise are typed in the מידות group the modal sets under it (./size-fields.tsx, Plan 3 Task 5). Every
+// pick and every committed number is ONE undo step; what is stored is the form alone
+// (lib/catalog/part-forms.ts), cleaned as a save would clean it.
 import { useState } from "react";
-import { CircleDot, Link2, Ruler, Shapes } from "lucide-react";
+import { CircleDot, Link2, Shapes } from "lucide-react";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
-import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, rodGallery, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, ROD_THICK_MM, rodGallery, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
 import { sampledPath } from "@/lib/catalog/rod-path";
 import type { RodView } from "@/lib/scene/pieces";
 import { FoldRow } from "@/components/fold-row";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
+import { ShapeTile } from "./shape-tile";
 
 const TW = 28;
 const TH = 36;
@@ -92,11 +94,17 @@ export function RodFormCard({
   /** "עריכת הצורה" — the arm opens alone, in חזית (part mode). */
   onEdit: () => void;
 }) {
-  const [open, setOpen] = useState({ shape: true, section: true, joins: true, size: false });
+  const [open, setOpen] = useState({ shape: true, section: true, joins: true });
   const toggle = (k: keyof typeof open) => () => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
-  /** A form as a save would keep it (cleanForms: thickness held to 2–60 whole mm), or null when empty. */
-  const pick = (next: PartForm) => onPick(cleanForms(kind, { [partKey]: next })?.[partKey] ?? null);
+  /** A form as a save would keep it (cleanForms: thickness held to 2–60 whole mm), or null when empty —
+   *  and nothing at all when it is the form already there (a re-picked tile, an empty field emptied):
+   *  no undo step that changes nothing. */
+  const cleaned = (f: PartForm | undefined) => (f ? (cleanForms(kind, { [partKey]: f })?.[partKey] ?? null) : null);
+  const pick = (next: PartForm) => {
+    const kept = cleaned(next);
+    if (JSON.stringify(kept) !== JSON.stringify(cleaned(form))) onPick(kept);
+  };
 
   // ── צורה ──
   const gallery = rodGallery(kind, partKey);
@@ -106,6 +114,9 @@ export function RodFormCard({
   const ownLine: RodPath = drawn ? { points: form!.path!, curves: form!.edgeCurves ?? form!.path!.slice(1).map(() => null) } : seed;
   // The thickness the tiles draw: the arm's mean diameter now, at each tile's own scale.
   const built = view.thickMm;
+  // What an empty thickness field SHOWS (its placeholder): the built diameter, held to the thinnest a
+  // form may state (ROD_THICK_MM) — so the side kept when the other is typed is the number shown.
+  const shown = Math.max(ROD_THICK_MM[0], built);
   const thick = form?.thickMm ?? [built, built];
   const meanFrac = (thick[0] + thick[1]) / 2 / Math.max(Math.hypot(view.len, view.rise), 1);
   const tiles: { key: string; label: string; line: RodPath; on: boolean; dashed?: boolean; pick: () => void }[] = [
@@ -117,7 +128,7 @@ export function RodFormCard({
       line: ownLine,
       on: drawn,
       dashed: true,
-      pick: () => (drawn ? undefined : pick({ ...withoutLine(form), ...(preset ? { preset: preset.key } : {}), ...copied(seed) })),
+      pick: () => pick({ ...withoutLine(form), ...(preset ? { preset: preset.key } : {}), ...copied(seed) }),
     },
   ];
 
@@ -130,15 +141,19 @@ export function RodFormCard({
     else next.section = s;
     pick(next);
   };
-  // A side equal to the built diameter is not stated (its field shows the placeholder); a side typed
-  // keeps the other as it is, so the pair is whole; both at the built diameter → no thickMm.
+  // A side equal to the built diameter — or to `shown`, on an arm built thinner — is not stated (its
+  // field shows the placeholder, the number it stands for). A side typed
+  // keeps the other as the field shows it — stated, else `shown` — so the pair is whole; both at the
+  // built diameter → no thickMm. A side emptied goes back to what its field shows empty: with the other
+  // unstated too, the arm as built (no thickMm); else `shown`.
   const stated = form?.thickMm;
-  const sideOf = (i: 0 | 1) => (stated && stated[i] !== built ? stated[i] : 0);
-  const setSide = (i: 0 | 1, v: number) => {
-    const pair: [number, number] = [stated?.[0] ?? built, stated?.[1] ?? built];
-    pair[i] = Math.round(v);
+  const sideOf = (i: 0 | 1) => (stated && stated[i] !== built && stated[i] !== shown ? stated[i] : 0);
+  const setSide = (i: 0 | 1, v: number | null) => {
+    const pair: [number, number] = [stated?.[0] ?? shown, stated?.[1] ?? shown];
+    pair[i] = v === null ? shown : Math.round(v);
     const next = { ...form };
-    if (pair[0] === built && pair[1] === built) delete next.thickMm;
+    const asBuilt = v === null ? pair[1 - i] === shown : pair[0] === built && pair[1] === built;
+    if (asBuilt) delete next.thickMm;
     else next.thickMm = pair;
     pick(next);
   };
@@ -156,10 +171,6 @@ export function RodFormCard({
   const from = (view.from !== undefined && labelOf(view.from)) || "הגוף";
   const riders = view.ends.map(labelOf).filter((l) => !!l);
 
-  // ── מידות ── (the end as it stands now, whole ס״מ)
-  const reach = Math.round(view.end.x / 10);
-  const rise = Math.round(view.end.z / 10);
-
   return (
     <>
       <FoldRow variant="panel" icon={Shapes} title="צורה" summary={formWords(kind, partKey, form) ?? "לפי הציור"} open={open.shape} onToggle={toggle("shape")}>
@@ -168,31 +179,12 @@ export function RodFormCard({
             {tiles.map((t) => {
               const { d, scale } = tileLine(t.line);
               return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={t.on}
-                  title={t.label}
-                  onClick={t.pick}
-                  className={
-                    "flex min-w-0 flex-col items-center gap-0.5 rounded-sm border px-0.5 pb-1 pt-1.5 text-xs transition-colors " +
-                    (t.on ? "border-accent-line bg-accent-wash font-bold text-accent-deep" : "border-border-soft bg-surface font-semibold text-ink-soft hover:border-accent-line")
-                  }
-                >
+                <ShapeTile key={t.key} label={t.label} on={t.on} dashed={t.dashed} onPick={t.pick}>
                   <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
-                    <path
-                      d={d}
-                      fill="none"
-                      className={t.on ? "stroke-accent" : "stroke-muted"}
-                      strokeWidth={Math.min(4, Math.max(1.4, meanFrac * scale))}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeDasharray={t.dashed && !t.on ? "3 2" : undefined}
-                    />
+                    {/* A line, never filled (the tile fills its drawings). */}
+                    <path d={d} style={{ fill: "none" }} strokeWidth={Math.min(4, Math.max(1.4, meanFrac * scale))} strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="w-full truncate text-center leading-tight">{t.label}</span>
-                </button>
+                </ShapeTile>
               );
             })}
           </div>
@@ -207,27 +199,13 @@ export function RodFormCard({
       <FoldRow variant="panel" icon={CircleDot} title="חתך ועובי" summary={<span className="nums truncate">{sectionWords}</span>} open={open.section} onToggle={toggle("section")}>
         <div className="space-y-3">
           <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="חתך">
-            {ROD_SECTIONS.map((s) => {
-              const on = section === s;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => pickSection(s)}
-                  className={
-                    "flex min-w-0 flex-col items-center gap-0.5 rounded-sm border px-0.5 pb-1 pt-1.5 text-xs transition-colors " +
-                    (on ? "border-accent-line bg-accent-wash font-bold text-accent-deep" : "border-border-soft bg-surface font-semibold text-ink-soft hover:border-accent-line")
-                  }
-                >
-                  <svg width={26} height={26} viewBox="0 0 26 26" aria-hidden>
-                    <path d={SECTION_D[s]} className={on ? "fill-accent/25 stroke-accent" : "fill-accent-tint stroke-muted"} strokeWidth={1.2} strokeLinejoin="round" />
-                  </svg>
-                  <span className="w-full truncate text-center leading-tight">{SECTION_LABEL[s]}</span>
-                </button>
-              );
-            })}
+            {ROD_SECTIONS.map((s) => (
+              <ShapeTile key={s} label={SECTION_LABEL[s]} on={section === s} onPick={() => pickSection(s)}>
+                <svg width={26} height={26} viewBox="0 0 26 26" aria-hidden>
+                  <path d={SECTION_D[s]} strokeWidth={1.2} strokeLinejoin="round" />
+                </svg>
+              </ShapeTile>
+            ))}
           </div>
           {([0, 1] as const).map((i) => (
             <NumberField
@@ -236,18 +214,19 @@ export function RodFormCard({
               label={i === 0 ? "עובי בהתחלה (מ״מ)" : "עובי בקצה (מ״מ)"}
               wrapperClassName="justify-between"
               className="w-16"
-              min={2}
-              max={60}
+              min={ROD_THICK_MM[0]}
+              max={ROD_THICK_MM[1]}
               hideZero
               commitOnBlur
-              placeholder={String(built)}
-              // An empty side stands for the built diameter: an arrow steps from it, never from 0.
-              emptyValue={built}
+              placeholder={String(shown)}
+              // An empty side stands for the number it shows: an arrow steps from it, never from 0.
+              emptyValue={shown}
               value={sideOf(i)}
               onChange={(v) => setSide(i, v)}
-              onEmpty={() => setSide(i, built)}
+              onEmpty={() => setSide(i, null)}
             />
           ))}
+          {built < ROD_THICK_MM[0] && <p className="text-[13px] text-ink-soft">{`הדק ביותר ${ROD_THICK_MM[0]} מ״מ`}</p>}
           <Segmented label="קישוט לאורך" value={form?.ornament ?? "none"} options={ORNAMENTS} onChange={setOrnament} />
         </div>
       </FoldRow>
@@ -263,9 +242,6 @@ export function RodFormCard({
           </p>
           {riders.length > 0 && <p className="leading-relaxed">מה שבקצה נע עם הזרוע למקום החדש.</p>}
         </div>
-      </FoldRow>
-      <FoldRow variant="panel" icon={Ruler} title="מידות" summary={<span className="nums">{`שלוחה ${reach} · עלייה ${rise} ס״מ`}</span>} open={open.size} onToggle={toggle("size")}>
-        <p className="nums text-[13px] text-muted">{`שלוחה ${reach} · עלייה ${rise} ס״מ · מחושב`}</p>
       </FoldRow>
     </>
   );

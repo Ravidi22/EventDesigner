@@ -61,6 +61,10 @@ import { removedRodPoint } from "@/lib/catalog/rod-path";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
 import { RodFormCard } from "./editor/rod-form-card";
+import { SizeFields } from "./editor/size-fields";
+import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
+import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
 import type { ShapePart } from "@/lib/catalog/types";
@@ -294,7 +298,7 @@ export function AppearanceModal({
 
 
   // What the plan will draw — the row as it would be saved right now.
-  const preview: Product = shapes.length ? { ...draft, ...lookOf(draft, shapes) } : draft;
+  const preview: Product = previewOfDraft(hist.present);
   const footprint = !stretch && shapes.length ? resolveFootprint(preview) : null;
   const previewSymbol = footprint ? symbolOf(preview, footprint) : null;
   // An AISLE's plan is its lining (lib/catalog/aisle.ts) — the piece its row names down both sides,
@@ -482,12 +486,54 @@ export function AppearanceModal({
         kind={kindU}
         partKey={key}
         form={formAt(draft.appearance, key)}
-        envelope={pieces?.envelopes.get(key)}
         built={pieces?.envelopes.get(key)?.outline}
         open={formOpen}
         onToggle={() => setFormOpen((o) => !o)}
         onPick={(form) => setForm(key, form)}
         onEdit={() => enterPartMode(key)}
+      />
+    );
+  };
+  // ── מידות (Plan 3 Task 5): a part's height and ⌀, or an arm's reach and rise, TYPED ──
+  // "הפריט גדל: …" — said under the part whose size grew the item, until another part is selected or
+  // the history takes any other step (an undo, a redo, the next edit): the draft it was said of.
+  const [grewNote, setGrewNote] = useState<{ key: PartKey; words: string; state: Draft } | null>(null);
+  if (grewNote && (grewNote.state !== hist.present || grewNote.key !== shownPart)) setGrewNote(null);
+  /** Part `key` typed to `size` (null = as built) — ONE undo step that writes the size and, when the
+   *  part no longer fits, GROWS the item in the same step and says so (lib/catalog/part-size-edit.ts
+   *  sizedDraft: S4, R12; a candlestick's candles R1, R13). An edit that changes nothing adds no step. */
+  const setSize = (key: PartKey, size: PartSize | null) => {
+    const d = hist.present;
+    const candle = sizedByCandleSpec(kindU, key) ? candleBuiltOf(candleSpecOf(d.look.appearance), pieces?.envelopes.get(key)) : undefined;
+    const out = sizedDraft(d, key, size, { kind: kindU, shadeId: sceneShade ?? undefined, candle, reshape: withShapes });
+    if (!out) return;
+    hist.set(out.draft);
+    setGrewNote(out.words ? { key, words: out.words, state: out.draft } : null);
+  };
+  /** Part `key`'s מידות group — only where its form card shows (turnable / rodable: never offer what
+   *  does nothing), with the fields the part takes on this style (sizeFieldsOf — a lantern's cup its ⌀
+   *  alone, ruling R24); a candlestick's candles take CandleSpec's two. */
+  const sizeCard = (key: PartKey) => {
+    const arm = rodView(key);
+    if (!arm && !turnable(key)) return null;
+    const only = sizedByCandleSpec(kindU, key) ? undefined : sizeFieldsOf(kindU, key, treeStyle);
+    if (only && !only.length) return null;
+    const env = arm ? undefined : pieces?.envelopes.get(key);
+    // A candlestick's candle the room has not reported yet reads its kind's own size.
+    const candle = sizedByCandleSpec(kindU, key) ? candleBuiltOf(candleSpecOf(draft.appearance), env) : undefined;
+    const built = arm ? { a: arm.end.x, b: arm.end.z } : candle ? { a: candle.heightMm, b: candle.diameterMm } : env ? { a: env.h, b: 2 * env.r } : { a: 0, b: 0 };
+    return (
+      <SizeFields
+        key={`size|${key}`}
+        form={arm ? "rod" : "turned"}
+        only={only}
+        size={partSizeOf(draft.appearance, kindU, key)}
+        built={built}
+        copies={arm ? arm.copies.length : (env?.copies ?? 1)}
+        grew={grewNote?.key === key ? grewNote.words : null}
+        open={groupsOpen.size}
+        onToggle={() => setGroupsOpen((o) => ({ ...o, size: !o.size }))}
+        onChange={(next) => setSize(key, next)}
       />
     );
   };
@@ -559,6 +605,28 @@ export function AppearanceModal({
       delete own.preset;
       return { ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, own) } };
     });
+  };
+  // The draft a sized arm's end drag began on: its release grows the item from there (R19), once.
+  const endDragFrom = useRef<Draft | null>(null);
+  /** A SIZED arm's end moved in part mode (ruling R22): it writes the arm's reach and rise. A drag is ONE
+   *  step — its live frames write the size alone (no growth on a live frame), its release the size and
+   *  the growth it makes from the draft the drag began on (sizedDraft) — and a typed end one set. */
+  const setRodEnd = (end: { x: number; z: number }, gesture: PartFormGesture) => {
+    const key = shapingRod;
+    if (!key) return;
+    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end));
+    const from = endDragFrom.current ?? hist.present;
+    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end);
+    if (gesture === "live") {
+      endDragFrom.current = from;
+      hist.amend(withSize(from, key, size));
+      return;
+    }
+    endDragFrom.current = null;
+    const out = sizedDraft(from, key, size, { kind: kindU, shadeId: sceneShade ?? undefined, reshape: withShapes });
+    hist.amend(out ? out.draft : from);
+    hist.commit();
+    setGrewNote(out?.words ? { key, words: out.words, state: out.draft } : null);
   };
   // The parts standing on the same axis — drawn faint above and below it.
   const partNeighbours = shapingTurned && shapingEnvelope && pieces
@@ -993,6 +1061,7 @@ export function AppearanceModal({
             <>
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
               {formCard(shownPart)}
+              {sizeCard(shownPart)}
               {partCard(shownPart)}
             </>
           ) : (
@@ -1122,7 +1191,7 @@ export function AppearanceModal({
           {!drawingPart && !shapingPart && <ViewTabs view={view} onChange={showView} roomShown={roomShown} onRoomShown={setRoomShown} />}
           {/* PART MODE: the part alone over the view, and its strip in place of the tabs. */}
           {shapingTurned && partView === "front" && shapingEnvelope && (
-            <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} />
+            <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} inset={pieces?.insetOf(shapingTurned)} />
           )}
           {shapingRod && partView === "front" && shapingRun && shapingPath && (
             <RodFormView
@@ -1134,6 +1203,10 @@ export function AppearanceModal({
               picked={partPoint}
               onPicked={setPartPoint}
               onChange={setRodPath}
+              // Drawn as sized only where the style takes a reach (a crystal chandelier's arms take none, R23).
+              size={sizeFieldsOf(kindU, shapingRod, treeStyle).length ? partSizeOf(draft.appearance, kindU, shapingRod) : undefined}
+              onSize={setRodEnd}
+              inset={pieces?.insetOf(shapingRod)}
             />
           )}
           {shapingPart && <PartModeBanner title={shapingLabel} kind={shapingRod ? "rod" : "turned"} view={partView} onView={setPartView} onBack={leavePartMode} />}

@@ -1,0 +1,117 @@
+"use client";
+// A PART'S "מידות" (plan docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md Task 5, board S1's
+// panel — צורה · מידות · גימור): the part's measures TYPED. A turned part's height and widest ⌀, an
+// arm's reach (שלוחה) and rise (עלייה) — the end of its longest run, in its arm frame (S2). Each box
+// shows what was typed, else nothing over the part as the room built it now (the placeholder), so a
+// size is never stated by accident. Heights are whole ס״מ, a ⌀ and a reach ס״מ to one decimal (S5);
+// everything is handed back in whole mm. An emptied box clears its own field (both empty → the part
+// as built); a number equal to what is stored is no edit. Every copy of a repeated part takes the size
+// (S2), and the item grows in the same step when the part no longer fits (S4) — said here, under it.
+import { Ruler } from "lucide-react";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { FoldRow } from "@/components/fold-row";
+import { NumberField } from "@/components/number-field";
+
+type Field = keyof PartSize;
+type FieldSpec = { key: Field; label: string; word: string; decimals: 0 | 1; min: number; max: number; built: number };
+
+/** A length in mm as ס״מ — whole, or to one decimal with a whole number shown bare. */
+const cmOf = (mm: number, decimals: 0 | 1) => (decimals ? String(Math.round(mm) / 10).replace(/\.0$/, "") : String(Math.round(mm / 10)));
+/** A number in a Hebrew line: a negative one in a left-to-right isolate (LRI … PDI), or the bidi
+ *  algorithm prints its minus after it ("8-"). */
+const signed = (t: string) => (t.startsWith("-") ? `⁦${t}⁩` : t);
+
+export function SizeFields({
+  form,
+  only,
+  size,
+  built,
+  copies,
+  grew,
+  open,
+  onToggle,
+  onChange,
+}: {
+  form: "turned" | "rod";
+  /** The fields this part takes (lib/catalog/part-sizes.ts sizeFieldsOf — a lantern's cup its ⌀ alone,
+   *  ruling R24); absent = both of its form's. */
+  only?: readonly Field[];
+  /** What was typed (sizes, or a candlestick candle's CandleSpec read as { heightMm, diameterMm }). */
+  size: PartSize | undefined;
+  /** As built NOW, in mm (the placeholders, the summary's "מחושב"): turned — its first stack's height
+   *  and 2r; rod — its longest run's end, x and z. */
+  built: { a: number; b: number };
+  /** ×N when the part repeats: "כל N העותקים משתנים יחד". */
+  copies: number;
+  /** "הפריט גדל: …" after the edit that grew it; null otherwise. */
+  grew: string | null;
+  open: boolean;
+  onToggle(): void;
+  /** The part's new size — null when nothing is typed any more (the part as built). One undo step. */
+  onChange(size: PartSize | null): void;
+}) {
+  const turned = form === "turned";
+  // The two fields, in the order the board reads them: turned גובה then קוטר; rod שלוחה then עלייה.
+  const both: FieldSpec[] = turned
+    ? [
+        { key: "heightMm", label: "גובה (ס״מ)", word: "גובה", decimals: 0, min: 1, max: 500, built: built.a },
+        { key: "diameterMm", label: "קוטר (ס״מ)", word: "⌀", decimals: 1, min: 0.2, max: 500, built: built.b },
+      ]
+    : [
+        { key: "reachMm", label: "שלוחה (ס״מ)", word: "שלוחה", decimals: 1, min: 1, max: 500, built: built.a },
+        { key: "riseMm", label: "עלייה (ס״מ)", word: "עלייה", decimals: 0, min: -500, max: 500, built: built.b },
+      ];
+  const fields = both.filter((f) => !only || only.includes(f.key));
+  const typed = !!size && fields.some((f) => size[f.key] !== undefined);
+
+  /** Field `key` set to `mm` (undefined = cleared) — no edit when it already says that. */
+  const set = (key: Field, mm: number | undefined) => {
+    if (size?.[key] === mm) return;
+    const next: PartSize = { ...size };
+    if (mm === undefined) delete next[key];
+    else next[key] = mm;
+    onChange(fields.some((f) => next[f.key] !== undefined) ? next : null);
+  };
+  // A height or a rise is whole ס״מ, a ⌀ or a reach one decimal of it — stored as whole mm (S5).
+  const toMm = (v: number, decimals: 0 | 1) => (decimals ? Math.round(v * 10) : Math.round(v) * 10);
+
+  const summary = `${fields.map((f) => `${f.word} ${signed(cmOf(size?.[f.key] ?? f.built, f.decimals))}`).join(" · ")} ס״מ${typed ? "" : " · מחושב"}`;
+
+  return (
+    <FoldRow variant="panel" icon={Ruler} title="מידות" summary={<span className="nums truncate">{summary}</span>} open={open} onToggle={onToggle}>
+      <div className="space-y-3">
+        {fields.map((f) => {
+          const stored = size?.[f.key];
+          const builtCm = f.decimals ? Math.round(f.built) / 10 : Math.round(f.built / 10);
+          return (
+            <NumberField
+              key={f.key}
+              layout="inline"
+              label={f.label}
+              wrapperClassName="justify-between"
+              className="w-16"
+              decimals={f.decimals || undefined}
+              min={f.min}
+              max={f.max}
+              commitOnBlur
+              // Not typed: the box is empty over the part as built, and any number typed is a size —
+              // a rise of 0 included (`blank`); an arrow steps from the built value.
+              blank={stored === undefined}
+              value={stored !== undefined ? (f.decimals ? stored / 10 : Math.round(stored / 10)) : builtCm}
+              emptyValue={builtCm}
+              placeholder={cmOf(f.built, f.decimals)}
+              onChange={(v) => set(f.key, toMm(v, f.decimals))}
+              onEmpty={() => set(f.key, undefined)}
+            />
+          );
+        })}
+        {copies >= 2 && <p className="text-[13px] text-muted">{`כל ${copies} העותקים משתנים יחד`}</p>}
+        {/* Always mounted, so a screen reader hears the growth the moment it is said; out of the flow
+            (sr-only) while there is nothing to say. */}
+        <p aria-live="polite" className={grew ? "nums text-[13px] font-semibold text-accent-deep" : "sr-only"}>
+          {grew}
+        </p>
+      </div>
+    </FoldRow>
+  );
+}

@@ -1,11 +1,15 @@
 // ROD PART MODE'S ARITHMETIC (Plan 2 Task 7, board S3) — the pure half of ./rod-form-view.tsx: where the
 // arm stands on the drawing (its ARM frame — mm, x out along its bearing from its start, z up — fitted
 // into the view's box with the START AT THE RIGHT and the arm reaching left, as a Hebrew page reads),
-// the screen ↔ arm mapping both ways, the band drawn thick → thin along the line, and the copies'
-// figure from above. No React, no DOM.
+// the screen ↔ arm mapping both ways, the band drawn thick → thin along the line, the copies' figure
+// from above, and where the start's words and the reach's figure go so they stay in view (Plan 3
+// Task 9), and the arm frame turned by a typed reach and rise, so the arm is drawn as sized (ruling
+// R22). No React, no DOM.
 //
 // Run: npm run check:rod-form-layout
 import type { Point } from "@/lib/design-document/types";
+import { ROD_MIN_END } from "@/lib/catalog/part-forms";
+import { chordFrame } from "@/lib/catalog/rod-path";
 
 /** A point in the arm frame (mm). */
 export type ArmPoint = { x: number; z: number };
@@ -13,6 +17,35 @@ export type ArmPoint = { x: number; z: number };
 export type RodLayout = { k: number; sx0: number; sy0: number };
 /** The box the arm is fitted into, and the room kept clear round it (SVG units). */
 export type FitBox = { w: number; h: number; start: number; end: number; top: number; bottom: number };
+
+/**
+ * The stored chord-frame line ↔ the arm frame as the room builds it with a typed size (S2, ruling R22):
+ * `chordFrame(len, rise)` (the arm as built), then turned by s = T / E about the start, as the rod pass
+ * turns it (lib/scene/rod-forms.ts rodTurns) — E the line's `end` in the arm frame, T the typed end
+ * (reachMm, riseMm; a field not typed read off E). The plain chord frame (s = 1) when nothing is typed,
+ * when E is at the start, or when T is within ROD_MIN_END × |E| of it (the pass leaves the arm as
+ * drawn then). `turn` is s as [re, im].
+ */
+export function sizedArmFrame(len: number, rise: number, end: Point, size?: { reachMm?: number; riseMm?: number }): { toArm(q: Point): ArmPoint; toChord(a: ArmPoint): Point; turn: [number, number] } {
+  const frame = chordFrame(len, rise);
+  const e = frame.toArm(end);
+  const e2 = e.x * e.x + e.z * e.z;
+  const th = size?.reachMm ?? e.x;
+  const tz = size?.riseMm ?? e.z;
+  const turned = !!size && (size.reachMm !== undefined || size.riseMm !== undefined) && e2 > 1e-12 && Number.isFinite(th) && Number.isFinite(tz) && Math.hypot(th, tz) >= ROD_MIN_END * Math.sqrt(e2);
+  if (!turned) return { ...frame, turn: [1, 0] };
+  const s0 = (th * e.x + tz * e.z) / e2;
+  const s1 = (tz * e.x - th * e.z) / e2;
+  const s2 = s0 * s0 + s1 * s1;
+  return {
+    toArm: (q) => {
+      const a = frame.toArm(q);
+      return { x: s0 * a.x - s1 * a.z, z: s0 * a.z + s1 * a.x };
+    },
+    toChord: (a) => frame.toChord({ x: (s0 * a.x + s1 * a.z) / s2, z: (s0 * a.z - s1 * a.x) / s2 }),
+    turn: [s0, s1],
+  };
+}
 
 /** The least span (mm) either way a fit allows — a level arm is not blown up to fill the height. */
 const MIN_SPAN_SHARE = 0.4;
@@ -84,15 +117,16 @@ export type CopyLine = { x1: number; y1: number; x2: number; y2: number };
  * The copies from above in a `size`-px square: a small ring for the body they leave, and each copy a
  * line out along its bearing as long as its reach (plan y is down the screen, as every plan draws it),
  * scaled so the longest reaches the figure's margin. `grow` scales every reach (the end being dragged,
- * before the room has rebuilt). Empty when there is nothing to draw.
+ * before the room has rebuilt). One copy is drawn as any other; a copy of no reach (an upright arm, a
+ * fan of one) is its foot alone, a dot on the ring. Empty only when there are no copies.
  */
 export function copiesFigure(copies: readonly { bearingDeg: number; reach: number }[], size: number, grow = 1): { c: number; inner: number; lines: CopyLine[] } {
   const c = size / 2;
   const inner = size * 0.09;
   const outer = c - size * 0.07;
   const longest = Math.max(0, ...copies.map((q) => Math.abs(q.reach * grow)));
-  if (!copies.length || longest <= 0) return { c, inner, lines: [] };
-  const scale = (outer - inner) / longest;
+  if (!copies.length) return { c, inner, lines: [] };
+  const scale = longest > 0 ? (outer - inner) / longest : 0;
   const lines = copies.map((q) => {
     const t = (q.bearingDeg * Math.PI) / 180;
     const ux = Math.cos(t);
@@ -101,6 +135,46 @@ export function copiesFigure(copies: readonly { bearingDeg: number; reach: numbe
     return { x1: c + ux * inner, y1: c + uy * inner, x2: c + ux * r, y2: c + uy * r };
   });
   return { c, inner, lines };
+}
+
+/** The words' width in SVG units, a little over what Assistant sets (≈0.5 em a letter): an estimate on
+ *  the generous side, so what is held inside by it stays inside. */
+export const textWidth = (text: string, px: number) => text.length * px * 0.55;
+
+/** How far the start's words stand off the start, and off the drawing's edge (SVG units). */
+const LABEL_GAP = 6;
+const EDGE = 4;
+/** The reach's figure needs its own width and this much more of its line to sit on it (px). */
+const REACH_ROOM = 8;
+
+/**
+ * Where "מתחילה ב…" goes: beside the start, on the side AWAY from the arm (`armDir` is the way the arm
+ * runs on screen, +1 right, −1 left — a Hebrew arm reaches left), and held inside the drawing: a start at
+ * either edge slides its words in rather than run them off it. `start.y` is the words' row, held between
+ * the drawing's top and foot. `anchor` is SVG's `text-anchor` under the drawing's `direction: rtl`:
+ * "start" — the words run LEFT from x; "end" — right. They are anchored at the edge nearer the drawing's
+ * own, so a word wider than `textW` grows away from it.
+ */
+export function startLabelAt(start: { x: number; y: number }, armDir: number, box: { w: number; h: number }, textW: number): { x: number; y: number; anchor: "start" | "end" } {
+  const away = armDir > 0 ? -1 : 1;
+  const want = away > 0 ? start.x + LABEL_GAP : start.x - LABEL_GAP - textW;
+  // The words' left edge, held so both edges are inside (wider than the drawing: from its left edge).
+  const left = Math.max(EDGE, Math.min(want, box.w - EDGE - textW));
+  const right = left + textW;
+  const y = Math.max(EDGE + 10, Math.min(start.y, box.h - EDGE));
+  return box.w - right <= left ? { x: Math.min(right, box.w - EDGE), y, anchor: "start" } : { x: left, y, anchor: "end" };
+}
+
+/**
+ * Where the reach's figure goes on its measure line, drawn from `lineFrom` (the start) to `lineTo` (the
+ * end) on screen: in its middle when the line is at least the figure's width + 8 px long; else
+ * `outside`, 8 px beyond the outer end (the end's side — leftwards for a line of no length, as an arm
+ * reaches), for the caller to set on the line's own height running away from it.
+ */
+export function reachTextAt(lineFrom: number, lineTo: number, textW: number): { x: number; outside: boolean } {
+  if (Math.abs(lineTo - lineFrom) >= textW + REACH_ROOM) return { x: (lineFrom + lineTo) / 2, outside: false };
+  const dir = lineTo > lineFrom ? 1 : -1;
+  return { x: lineTo + dir * REACH_ROOM, outside: true };
 }
 
 /** Whether the copies stand round the body (a chandelier, a ring candlestick) rather than on one line (a

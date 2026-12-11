@@ -7,6 +7,7 @@ import type { ElementStyle } from "../element-style";
 import type { Border } from "./border";
 import type { AisleSpec } from "./aisle";
 import type { PartForm } from "./part-forms";
+import type { PartSize } from "./part-sizes";
 
 export type { Layer };
 
@@ -542,6 +543,9 @@ export interface MapAppearance {
    *  outline of a turned part (lib/catalog/part-forms.ts). Absent = the recipe's own, to the digit.
    *  Per row, never per shade. Cleaned on save and on read (cleanForms). */
   forms?: Record<string, PartForm>;
+  /** A part's own size, by part key (plan 2026-12-11 Plan 3): what was TYPED, in mm. Absent = as built,
+   *  to the digit. Per row, never per shade. Cleaned on save and on read (cleanSizes). */
+  sizes?: Record<string, PartSize>;
   /** A chandelier's tiers and crystal — see ChandelierSpec. Read for the `chandeliers` picture only. */
   chandelier?: ChandelierSpec;
   /** A chuppah's posts, roof and flowers — see ChuppahSpec. Read for the `chuppahs` picture only. */

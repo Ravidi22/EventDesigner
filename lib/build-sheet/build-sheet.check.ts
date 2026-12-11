@@ -1,7 +1,7 @@
 // npm run check:build-sheet: the manufacturing drawing's data (./solids.ts, ./project.ts, ./derive.ts, ./angles.ts, ./spec.ts, ./stock.ts).
 import type { Product } from "@/lib/catalog/types";
 import { cornerAngles, sidesOf, asRectangle } from "./angles";
-import { buildSheetOf, cardWords, explodedOffsets } from "./derive";
+import { buildSheetOf, cardWords, explodedOffsets, rodLabel, stockWords, type PartCard } from "./derive";
 import { viewOf } from "./project";
 import { signatureOf } from "./derive";
 import { solidsOf, type Solid } from "./solids";
@@ -9,6 +9,8 @@ import type { Part, Scene } from "@/lib/scene/types";
 import { cleanBuildSpec, withBuildSpec, withPartBuild } from "./spec";
 import { MATERIALS } from "@/lib/catalog/material";
 import { STOCK_DEFAULTS } from "./stock";
+import { formWords, type RodSection } from "@/lib/catalog/part-forms";
+import type { MapAppearance } from "@/lib/catalog/types";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -181,6 +183,75 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
     return solidsOf({ nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [part], instances: [{ at: { x: 0, y: 0, z: 0 } }] }] } as unknown as Scene);
   };
   assert(signatureOf(mk(1, 0)[0]) === signatureOf(mk(1, 1.1)[0]) && signatureOf(mk(1, 0)[0]) === signatureOf(mk(-1, 2.5)[0]), "a sweep turned or mirrored on the plan has the same signature");
+}
+
+// ── a part says its FORM, and an arm its section (plan 2026-12-11-part-shapes-3-sizes, Task 7, S8) ───
+{
+  const candle = (forms?: Record<string, unknown>): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000c",
+    name: "פמוט",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 400, heightMm: 500 },
+    categoryFields: { arms: 5 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "ring", ...(forms ? { forms } : {}) } as unknown as MapAppearance,
+  });
+  const armsForm = { preset: "s", section: "square", thickMm: [14, 8] };
+  const sq = buildSheetOf(candle({ arms: armsForm }));
+  const armPart = sq.parts.find((p) => p.key.startsWith("arms"));
+  const want = formWords("candlestick", "arms", armsForm as never);
+  assert(!!want && armPart?.form === want, `the arms part's form is formWords exactly (${armPart?.form})`);
+  assert(!!armPart && armPart.card.kind === "rod" && armPart.card.section === "square", "the arm's card carries the sweep's own section");
+  assert(!!armPart && cardWords(armPart.card).replace(/[\u2066\u2067\u2069]/g, "").startsWith("מרובע "), `a square arm's card words begin "מרובע" (${armPart && cardWords(armPart.card)})`);
+  const roundArm = buildSheetOf(candle({ arms: { preset: "s", section: "round" } })).parts.find((p) => p.key.startsWith("arms"));
+  assert(!!roundArm && roundArm.card.kind === "rod" && roundArm.card.section === undefined && !cardWords(roundArm.card).includes("עגול"), "a round arm names no section (absent = round)");
+  const bal = buildSheetOf(candle({ body: { preset: "baluster" } }));
+  assert(bal.parts.find((p) => p.key.startsWith("body"))?.form === "בלוסטר", "forms.body = baluster: the body part's form is \"בלוסטר\"");
+  const none = buildSheetOf(candle());
+  assert(none.parts.every((p) => !("form" in p)), "a row with no forms: no part has a form");
+  assert(buildSheetOf(candle({ body: { preset: "nope" } })).parts.every((p) => !("form" in p)), "a form that says nothing is absent, never an empty string");
+  const json2 = JSON.stringify(sq.parts.concat(bal.parts));
+  assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json2) && !json2.includes("\u2014"), "the form words carry no price, cost or long dash");
+}
+
+// ── every section is named for what it is: a side, a width × thickness, an envelope (R16) ──────────
+{
+  const strip = (t: string) => t.replace(/[\u2066\u2067\u2069]/g, "");
+  const rod = (section: RodSection | undefined, dTop = 10, dBottom = 10): PartCard => ({ kind: "rod", dTop, dBottom, length: 157.1, ...(section ? { section } : {}) });
+  const words = (c: PartCard) => strip(cardWords(c));
+  const stock = (c: PartCard) => strip(stockWords(c, "מתכת"));
+  assert(words(rod(undefined)) === "⌀10 × 157.1" && stock(rod(undefined)) === "מוט עגול מתכת ⌀10", "round: as it was, ⌀10 × 157.1 and מוט עגול מתכת ⌀10");
+  assert(words(rod("square")) === "מרובע צלע 10 × 157.1" && stock(rod("square")) === "מוט מרובע מתכת 10×10", `square: a SIDE and a square stock (${words(rod("square"))} / ${stock(rod("square"))})`);
+  assert(words(rod("flat")) === "שטוח 10×3 × 157.1" && stock(rod("flat")) === "פס שטוח מתכת 10×3", `flat: width × thickness, thickness = 0.6 of r = 0.3 of the width (${words(rod("flat"))} / ${stock(rod("flat"))})`);
+  assert(words(rod("rope")) === "חבל ⌀10 × 157.1" && stock(rod("rope")) === "מוט חבל מתכת ⌀10", "rope: the envelope with the word");
+  assert(words(rod("ornate")) === "מעוטר ⌀10 × 157.1" && stock(rod("ornate")) === "מוט מעוטר מתכת ⌀10", "ornate: the envelope with the word");
+  assert(words(rod("square", 14, 8)) === "מרובע צלע 8→14 × 157.1" && words(rod("flat", 14, 8)) === "שטוח 8×2.4→14×4.2 × 157.1" && words(rod(undefined, 14, 8)) === "⌀8→⌀14 × 157.1", "a taper keeps the notation, applied to the section's own measure (start→end as the sheet always had it)");
+  assert(stock(rod("flat", 14, 8)) === "פס שטוח מתכת 14×4.2", "the stock of a taper is its widest end");
+  assert(rodLabel(undefined, 10) === "⌀10" && rodLabel("square", 14) === "צלע 14" && rodLabel("flat", 10) === "10×3" && rodLabel("rope", 10) === "⌀10", "the drawing's end labels follow the section");
+  // Every printed pair is held in an isolate, and nothing uses the long dash.
+  const printed = (["round", "square", "flat", "rope", "ornate"] as const).flatMap((sec) => [cardWords(rod(sec, 14, 8)), stockWords(rod(sec), "מתכת")]);
+  assert(printed.every((t) => !t.includes("\u2014")), "no long dash in any section's words");
+  assert(cardWords(rod("flat")).includes("\u2066") && stockWords(rod("flat"), "מתכת").includes("\u2066") && stockWords(rod("square"), "מתכת").includes("\u2066"), "a pair of numbers is inside a bidi isolate");
+  // The arm on the sheet: the derived stock says it too, and two arms that differ only by section stay two parts.
+  const candle2 = (section: string): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000d",
+    name: "פמוט",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 400, heightMm: 500 },
+    categoryFields: { arms: 5 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "ring", material: "metal", forms: { arms: { preset: "s", section } } } as unknown as MapAppearance,
+  });
+  const armOf = (section: string) => buildSheetOf(candle2(section)).parts.find((p) => p.key.startsWith("arms"))!;
+  assert(armOf("flat").stock.startsWith("פס שטוח") && armOf("square").stock.startsWith("מוט מרובע") && armOf("rope").stock.startsWith("מוט חבל"), `the arm's derived stock follows its section (${armOf("flat").stock} / ${armOf("square").stock})`);
+  const sweepSolid = (section: "round" | "square" | "flat"): Solid => {
+    const part: Part = { shape: "sweep", path: [{ x: 0, y: 0, z: 0 }, { x: 100, y: 0, z: 40 }, { x: 200, y: 0, z: 0 }], r: [6, 4], section, at: { x: 0, y: 0, z: 0 } };
+    return solidsOf({ nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [part], instances: [{ at: { x: 0, y: 0, z: 0 } }] }] } as unknown as Scene)[0];
+  };
+  const sigs = new Set((["round", "square", "flat"] as const).map((sec) => signatureOf(sweepSolid(sec))));
+  assert(sigs.size === 3, "two arms that differ only by section have different signatures (stay two groups)");
 }
 
 console.log("build-sheet: all ok");

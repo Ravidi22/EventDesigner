@@ -42,8 +42,9 @@ const ROPE_PITCH_DIAMETERS = 4;
 const KNOP_SWELL = 0.35;
 const KNOP_PITCH = 10;
 const KNOP_HALF = 1.5;
-/** A flat rod is 2r across and this much of r up. */
-const FLAT_THICKNESS = 0.6;
+/** A flat rod is 2r across and this much of r up — 0.6·r, which is 0.3 of its width (a 10 mm flat is
+ *  10×3). The build sheet reads it too. */
+export const FLAT_THICKNESS = 0.6;
 /** The most a mitre stretches a ring: a hairpin turn must not blow it up. */
 const MAX_MITRE = 1 / 0.35;
 const MIN_R = 0.01;
@@ -69,7 +70,8 @@ export function sweepSpan(p: Sweep): [number, number] {
 
 /** `p` turned `deg` clockwise on the plan about its own origin — what a turned build (items.ts,
  *  floor-kinds.ts turnPart) does to a part: its path and the run it was built from (`asBuilt`), both in
- *  the part's frame, turn like its `at`'s offset; the caller turns `at`. A sweep has no `rotDeg`, and
+ *  the part's frame, turn like its `at`'s offset; the caller turns `at` (and a tie's `from`, in the item
+ *  frame as `at` is — Part.tie). A sweep has no `rotDeg`, and
  *  its `across` is read off the path's heading, so turning the points is all it takes. */
 export function turnSweep<P extends SweepPart>(p: P, deg: number): P {
   const pt = (q: Vec3): Vec3 => ({ ...turn(q, deg), z: q.z });

@@ -188,5 +188,13 @@ export function ridesOf(kind: SymbolKind | undefined, key: PartKey, style?: stri
   return defs.find((p) => p.key === key)?.rides;
 }
 
+/** Whether the picture of `kind` builds part `key` many times (PartDef.repeats — cups, arms, candles),
+ *  read as `formOf` reads a part's kind. A part that does not repeat and stands on the item's axis is
+ *  its SPINE (lib/scene/part-sizes.ts). */
+export function repeatsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): boolean {
+  const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
+  return !!defs.find((p) => p.key === key)?.repeats;
+}
+
 /** Every part a chandelier of some style has. */
 const EVERY_CHANDELIER_PART: PartDef[] = (["arms", "drums", "pendants", "floral"] as const).flatMap((s) => chandelierParts(s));

@@ -5,13 +5,19 @@
 // becomes ONE `sweep` (./sweep.ts) — along the form's line, mapped from the run's CHORD frame into its
 // vertical plane (P3), else along the points as built — in the run's material, thickness and section
 // unless the form says its own. What sits on the END of a run (PartDef.rides — a cup, a candle, a guard,
-// a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the built end
-// on the plan, nearest end only, it moves by however far that end moved — so a drop chain hanging AT
-// an end goes with it (ruling R11). What hangs ALONG an arm is TIED to it by the recipe (Part.tie — a
-// chandelier's garland through every tier-0 arm's dip, a candlestick's "full" chain at 0.7 of its arm)
+// a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the end AS IT
+// STANDS on the plan (as built, or where a pass before moved it), nearest end only, it moves by however
+// far that end moved — so a drop chain hanging AT an end goes with it (ruling R11); a part that declares
+// nothing rides an end too when it hangs under one that stands out on the plan from its own start — a
+// chandelier's crystal strand (`riderOf`, R10, shared with the size pass). What hangs ALONG an arm is TIED to it by the recipe (Part.tie — a
+// chandelier's garland where it crosses the tier-0 arm, a candlestick's "full" chain at 0.7 of its arm)
 // and moves by how far that point of the arm moved, even when the end stays (ruling R17: what hangs on
 // an arm follows it). Drops between the arms, the column and a centre candle stay. A gallery pick ends
 // at (1, 0), so its end stays exactly where the recipe put it and nothing rides it anywhere.
+//
+// A SIZED arm (Plan 3, S2 — `MapAppearance.sizes`, a typed reach and rise) is a turn: `rodTurns` reads
+// s = T / E off the part's LONGEST run (E its end now, T the typed one, complex in the arm plane) and
+// every run of the part is swept along its line — the form's, else as built — times s about its start.
 //
 // The sweep keeps the run AS BUILT (`Part.asBuilt`, about its `at` as its path is): `rodRuns` on a build
 // this pass already reshaped reports the chord the recipe built and the end where it now is, so the
@@ -19,7 +25,8 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-rod-forms
 import { ridesOf, type PartKey } from "@/lib/catalog/part-registry";
-import { rodPathOf, type PartForm } from "@/lib/catalog/part-forms";
+import { ROD_MIN_END, rodPathOf, type PartForm } from "@/lib/catalog/part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
 import { chordFrame, sampledPath } from "@/lib/catalog/rod-path";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { EmitterRequest } from "./collect";
@@ -269,10 +276,11 @@ function ornamentOf(s: Extract<Part, { shape: "sweep" }>, form: PartForm, run: R
 }
 
 /** The run end a point rides, if any: of the runs `moved` of key `key` (any key when undefined), those
- *  whose built end is within RIDE_MM of it on the plan — the nearest on the plan, then in height. The
- *  editor's view (./pieces.ts rodParts) asks it of the ends as they stand now. */
-export function riddenBy(at: Vec3, moved: readonly { key: PartKey; b: Vec3; end: Vec3 }[], key?: PartKey) {
-  let best: (typeof moved)[number] | undefined;
+ *  whose end `b` is within RIDE_MM of it on the plan — the nearest on the plan, then in height. Every
+ *  caller hands it the ends AS THEY STAND (`RodRun.end`): the rod pass, the size pass's spine lift and
+ *  the editor's view (./pieces.ts rodParts). */
+export function riddenBy<T extends { key: PartKey; b: Vec3; end: Vec3 }>(at: Vec3, moved: readonly T[], key?: PartKey): T | undefined {
+  let best: T | undefined;
   for (const m of moved) {
     if (key !== undefined && m.key !== key) continue;
     const d = plan(at, m.b);
@@ -285,6 +293,17 @@ export function riddenBy(at: Vec3, moved: readonly { key: PartKey; b: Vec3; end:
     if (d < bd - EPS || (Math.abs(d - bd) <= EPS && Math.abs(at.z - m.b.z) < Math.abs(at.z - best.b.z))) best = m;
   }
   return best;
+}
+
+/** The run end a PART rides, if any (rulings R3, R4, R10 — the rod pass and the size pass's spine lift
+ *  alike): a declared rider (PartDef.rides) the nearest of its own key's ends (`riddenBy`); any other
+ *  part — a crystal strand under an arm's end — the nearest end that stands off its own run's start on
+ *  the plan (more than RIDE_MM), so the foot under a fan's upright middle arm is no rider of it. An
+ *  emitter rides ANY end: ask `riddenBy` with no key. `b` is where an end is matched — the end as it
+ *  stands — and `a` its start. */
+export function riderOf<T extends { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }>(kind: SymbolKind, piece: PartKey | undefined, at: Vec3, ends: readonly T[]): T | undefined {
+  const rides = piece !== undefined ? ridesOf(kind, piece) : undefined;
+  return rides !== undefined ? riddenBy(at, ends, rides) : riddenBy(at, ends.filter((e) => plan(e.b, e.a) > RIDE_MM));
 }
 
 /** How far each point of a set of runs moved, read round their centre — what a part TIED along them
@@ -320,30 +339,98 @@ function tieMove(field: TieField, at: Vec3): Vec3 {
   return vec3(rad * Math.cos(phi) - tan * Math.sin(phi), rad * Math.sin(phi) + tan * Math.cos(phi), z);
 }
 
+/** A line about a run's start (mm) turned by `s` (S2): each point's (out along the run's bearing, up)
+ *  taken as h + i·z and multiplied by s = [re, im]; what stands off the run's plane is kept. */
+function turnedLine(line: readonly Vec3[], run: RodRun, s: readonly [number, number]): Vec3[] {
+  const dx = Math.cos(rad(run.bearingDeg));
+  const dy = Math.sin(rad(run.bearingDeg));
+  return line.map((q) => {
+    const h = q.x * dx + q.y * dy;
+    const off = -q.x * dy + q.y * dx;
+    const h2 = s[0] * h - s[1] * q.z;
+    const z2 = s[0] * q.z + s[1] * h;
+    return vec3(h2 * dx - off * dy, h2 * dy + off * dx, z2);
+  });
+}
+
+/** The turn a run takes of its part's s (S2): s itself; but a run whose built chord stands upright on
+ *  the plan (its end within RIDE_MM of its start — a fan's middle arm) has no bearing of its own, only
+ *  one borrowed from a neighbour, so it takes the scale |s| alone, never the turn (ruling R11): it grows
+ *  straight up its own axis and never leans to one side. */
+function turnOf(run: RodRun, s: readonly [number, number] | undefined): readonly [number, number] | undefined {
+  if (!s || plan(run.a, run.b) > RIDE_MM) return s;
+  return [Math.hypot(s[0], s[1]), 0];
+}
+
+/** A turn this close to [1, 0] is no turn — a size at the end as it stands changes nothing. */
+const UNIT = 1e-9;
+
+/** Per sized rod part, the similarity every one of its runs takes (S2): s = T / E as [re, im], where E
+ *  is the current end of its LONGEST run (its form's line, else as built) in that run's arm frame
+ *  (x out along its bearing, z up) and T the typed end — reachMm and riseMm, a field not typed read off E.
+ *  Over every list given (the loose parts and each request's); the longest by its chord as built, the
+ *  first of equals (ruling R13, as the editor reads it). A part with no run of some length, or a T within
+ *  ROD_MIN_END × |E| of the start, is absent; so is a turn of [1, 0] (a size at the end as it stands).
+ *  The lists are expected UNSWEPT — E is read off the build as built (with the form's line), never off
+ *  a sweep a rod pass already made. Were the LONGEST run upright on the plan, its arm frame would be
+ *  the bearing it borrows (`bearingsOf`, R18); no recipe builds one today — a fan's upright middle arm
+ *  is never its longest. An upright run takes |s| alone (`turnOf`, R11). */
+export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, sizes: ReadonlyMap<PartKey, PartSize>): Map<PartKey, [number, number]> {
+  const out = new Map<PartKey, [number, number]>();
+  const typed = [...sizes].filter(([, z]) => z.reachMm !== undefined || z.riseMm !== undefined);
+  if (!typed.length) return out;
+  const runs = lists.flatMap((list) => rodRuns(list));
+  for (const [key, size] of typed) {
+    let best: RodRun | undefined;
+    for (const r of runs) if (r.piece === key && dist(r.a, r.b) > EPS && (!best || dist(r.a, r.b) > dist(best.a, best.b) + EPS)) best = r;
+    if (!best) continue;
+    const line = lineOf(kind, best, forms.get(key) ?? {});
+    const e = line[line.length - 1];
+    const eh = e.x * Math.cos(rad(best.bearingDeg)) + e.y * Math.sin(rad(best.bearingDeg));
+    const ez = e.z;
+    const e2 = eh * eh + ez * ez;
+    if (!(e2 > EPS * EPS)) continue;
+    const th = size.reachMm ?? eh;
+    const tz = size.riseMm ?? ez;
+    if (!Number.isFinite(th) || !Number.isFinite(tz) || Math.hypot(th, tz) < ROD_MIN_END * Math.sqrt(e2)) continue;
+    const s: [number, number] = [(th * eh + tz * ez) / e2, (tz * eh - th * ez) / e2];
+    if (Math.abs(s[0] - 1) < UNIT && Math.abs(s[1]) < UNIT) continue;
+    out.set(key, s);
+  }
+  return out;
+}
+
 /**
  * One part list (loose, or one request's) with every run of a reshaped rod part swept: ONE `sweep` at
  * the run's start, in its first primitive's material, tagged with the part and the run and carrying the
- * run as built; its ornament after it; the run's other primitives gone. Then what hangs on the arms:
- * a part TIED along runs (Part.tie — a garland through the arms' dips, a chain at 0.7 of an arm) moved
- * by how far that point of its arms moved (`tieMove`, ruling R17), and by nothing else; every other
- * part whose PartDef.rides is a swept key, within RIDE_MM of one of its runs' built ends on the plan,
- * moved by (new end − built end) of its NEAREST end; `emitters` (the loose list's) likewise, by their
- * `at`, into a new list. The same arrays when nothing changed; `used` gathers the keys swept.
+ * run as built; its ornament after it; the run's other primitives gone. A part in `turns` (a typed reach
+ * and rise, `rodTurns`) is swept too, form or none: its line — the form's, else as built — turned by its
+ * s about each run's start (S2). Then what hangs on the arms: a part TIED along runs (Part.tie — a
+ * garland where it crosses the tier-0 arm, a chain at 0.7 of an arm) moved by how far that point of its
+ * arms moved (`tieMove`, ruling R17), and by nothing else; every other part that rides a swept run's end
+ * (`riderOf`: a declared rider its own key's, any other part an end out on the plan — R10), within
+ * RIDE_MM of its end AS IT STANDS on the plan (`RodRun.end`: as built, or where a pass before this one
+ * moved it — so a second pass keeps them), moved by (new end − that end) of its NEAREST end; `emitters`
+ * (the loose list's) likewise at any end, by their `at`, into a new list. The same arrays when nothing
+ * changed; `used` gathers the keys swept.
  */
-export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, emitters?: EmitterRequest[]): { parts: Part[]; emitters?: EmitterRequest[]; used: Set<PartKey> } {
+export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, emitters?: EmitterRequest[], turns?: ReadonlyMap<PartKey, readonly [number, number]>): { parts: Part[]; emitters?: EmitterRequest[]; used: Set<PartKey> } {
   const used = new Set<PartKey>();
   const live = new Map([...forms].filter(([key, f]) => says(kind, key, f)));
   // A run with no length (one ball) has no line to lay anything along: it stays as built.
-  const runs = live.size ? rodRuns(parts).filter((r) => live.has(r.piece) && dist(r.a, r.b) > EPS) : [];
+  const runs = live.size || turns?.size ? rodRuns(parts).filter((r) => (live.has(r.piece) || !!turns?.has(r.piece)) && dist(r.a, r.b) > EPS) : [];
   if (!runs.length) return { parts, emitters, used };
   const replace = new Map<number, Part[]>();
   const drop = new Set<number>();
-  const moved: { key: PartKey; b: Vec3; end: Vec3 }[] = [];
+  // Per swept run: its start a, its end as it stood before this pass b (where riders are matched), its new end.
+  const moved: { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }[] = [];
   const lines: { run: RodRun; now: Vec3[] }[] = [];
   for (const run of runs) {
-    const form = live.get(run.piece)!;
+    // A part sized with no form: its line as built, turned (an upright run only scaled, R11).
+    const form = live.get(run.piece) ?? {};
     const first = parts[run.indices[0]];
-    const path = lineOf(kind, run, form);
+    const turn = turnOf(run, turns?.get(run.piece));
+    const path = turn ? turnedLine(lineOf(kind, run, form), run, turn) : lineOf(kind, run, form);
     const sweep: Extract<Part, { shape: "sweep" }> & Part = {
       shape: "sweep",
       path,
@@ -358,7 +445,9 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     replace.set(run.indices[0], [sweep, ...ornamentOf(sweep, form, run, run.piece)]);
     for (const i of run.indices.slice(1)) drop.add(i);
     used.add(run.piece);
-    moved.push({ key: run.piece, b: run.b, end: plus(run.a, path[path.length - 1]) });
+    // Matched at the end AS IT STANDS (`run.end` — b, unless a pass before this one moved it, where it
+    // carried the riders): on a second pass over a swept build, matched at b they would be lost.
+    moved.push({ key: run.piece, a: run.a, b: run.end, end: plus(run.a, path[path.length - 1]) });
     lines.push({ run, now: path.map((q) => plus(run.a, q)) });
   }
   const fields = new Map<string, TieField | null>();
@@ -386,8 +475,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     fields.set(id, field);
     return field;
   };
-  const shift = (at: Vec3, key?: PartKey): Vec3 | null => {
-    const m = riddenBy(at, moved, key);
+  const shift = (at: Vec3, m: (typeof moved)[number] | undefined): Vec3 | null => {
     if (!m || dist(m.end, m.b) <= EPS) return null;
     return plus(at, minus(m.end, m.b));
   };
@@ -408,15 +496,15 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
       else out.push({ ...p, at: plus(from, d), tie: { ...p.tie, from } });
       return;
     }
-    const rides = p.piece !== undefined && p.run === undefined ? ridesOf(kind, p.piece) : undefined;
-    const to = rides !== undefined && used.has(rides) ? shift(p.at, rides) : null;
+    // What rides an end (riderOf): a declared rider its own key's; any other part an end out on the plan (R10).
+    const to = p.run === undefined ? shift(p.at, riderOf(kind, p.piece, p.at, moved)) : null;
     out.push(to ? { ...p, at: to } : p);
   });
   let lit = emitters;
   if (emitters) {
     let any = false;
     const next = emitters.map((e) => {
-      const to = shift(e.at);
+      const to = shift(e.at, riddenBy(e.at, moved));
       if (!to) return e;
       any = true;
       return { ...e, at: to };
