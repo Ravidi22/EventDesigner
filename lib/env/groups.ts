@@ -1,13 +1,14 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads nineteen variables in seven groups, and every group is all-or-nothing by design
-// (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts each fall back to "off" when one
+// The app reads its variables in eight groups, and every group is all-or-nothing by design
+// (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts, lib/bot-check/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
 // off means uploads land on a disk that vanishes with the instance. Nothing on screen says so.
 // This names every group that is off, half-set or mis-set — and NEVER prints a value.
 import { parseBases } from "@/lib/files/keys";
 import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
+import { isTestSecret } from "@/lib/bot-check/rules";
 import { cleanEnv, hasStrayEdge } from "./clean";
 
 export type EnvMap = Record<string, string | undefined>;
@@ -46,6 +47,7 @@ function base64Bytes(value: string): number {
 const FILES = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "NEXT_PUBLIC_R2_PUBLIC_URL"];
 const GOOGLE = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI", "GOOGLE_TOKEN_KEY"];
 const EMAIL = ["RESEND_API_KEY", "EMAIL_FROM"];
+const BOT_CHECK = ["NEXT_PUBLIC_TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"];
 
 /** Every variable the check knows, for the script's "set / not set" table. */
 export const KNOWN_VARIABLES = [
@@ -57,6 +59,7 @@ export const KNOWN_VARIABLES = [
   "R2_JURISDICTION",
   "NEXT_PUBLIC_R2_RETIRED_URLS",
   ...GOOGLE,
+  ...BOT_CHECK,
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
 ];
@@ -134,6 +137,18 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
     // Left at localhost on a hosted deployment, Google sends the designer's browser to their own machine.
     say("google", production ? "error" : "warn", "GOOGLE_REDIRECT_URI must be exactly APP_URL + /api/google/callback, and registered on the Google project");
   } else say("google", "ok", "Google (four variables)");
+
+  // ── The bot check (lib/bot-check/, EVE-21) ────────────────────────────────────────────────────
+  const botMissing = missing(env, BOT_CHECK);
+  if (botMissing.length === BOT_CHECK.length) {
+    say("bot-check", production ? "warn" : "off", "the bot check is off (NEXT_PUBLIC_TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY) — a script can post sign-ups and reset requests");
+  } else if (botMissing.length) {
+    say("bot-check", "error", `the bot check is half-set: missing ${botMissing.join(", ")} — the app treats that as off`);
+  } else if (cleanEnv(env.TURNSTILE_SECRET_KEY) === cleanEnv(env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)) {
+    say("bot-check", "error", "TURNSTILE_SECRET_KEY holds the same value as the site key — paste the SECRET key from the widget's page");
+  } else if (isTestSecret(cleanEnv(env.TURNSTILE_SECRET_KEY))) {
+    say("bot-check", production ? "error" : "ok", production ? "TURNSTILE_SECRET_KEY is one of Cloudflare's TEST secrets — the check passes (or refuses) everyone; use the widget's real secret" : "Turnstile with Cloudflare's test keys");
+  } else say("bot-check", "ok", "Turnstile (two keys)");
 
   // ── The waitlist (lib/access/, spec 2026-12-04) ─────────────────────────────────────────────────
   const waitlistOn = waitlistArmed(env.ACCESS_WAITLIST);

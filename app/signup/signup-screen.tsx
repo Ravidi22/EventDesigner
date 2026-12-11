@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -11,6 +11,8 @@ import { signUp, startGoogleSignUp } from "@/lib/auth/actions";
 import { GoogleMark } from "@/components/google-mark";
 import { TERMS_REQUIRED } from "@/lib/legal/acceptance";
 import { legalPublished } from "@/lib/legal/status";
+import { BotCheck, type BotCheckHandle } from "@/components/bot-check";
+import { BOT_CHECK_WAITING } from "@/lib/bot-check/rules";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,7 +33,17 @@ function returnedError(code: string | null): string | null {
 //
 // Event owners do not sign up here. They come in through their designer's invitation, which is what
 // attaches them to their event (see signUp in lib/auth/actions.ts).
-export function SignupScreen({ early = false, google = false }: { early?: boolean; google?: boolean }) {
+export function SignupScreen({
+  early = false,
+  google = false,
+  botCheckKey = null,
+}: {
+  early?: boolean;
+  google?: boolean;
+  /** The Turnstile site key when the bot check is on (EVE-21, lib/bot-check/config.ts). Google's
+   *  button skips it: Google has already decided the person is one. */
+  botCheckKey?: string | null;
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const [name, setName] = useState("");
@@ -49,6 +61,8 @@ export function SignupScreen({ early = false, google = false }: { early?: boolea
   // The address a verification mail went to — set when mail is configured and the account must be
   // confirmed before there is a session (lib/auth/auth.ts, requireEmailVerification).
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [botToken, setBotToken] = useState<string | null>(null);
+  const botCheck = useRef<BotCheckHandle>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -64,13 +78,16 @@ export function SignupScreen({ early = false, google = false }: { early?: boolea
     if (askTerms && !acceptTerms) next.terms = TERMS_REQUIRED;
     setErrors(next);
     if (Object.keys(next).length) return;
+    if (botCheckKey && !botToken) return setFormError(BOT_CHECK_WAITING);
 
     setBusy(true);
     try {
-      const result = await signUp({ name, email, password, remember, acceptTerms });
+      const result = await signUp({ name, email, password, remember, acceptTerms, botToken: botToken ?? undefined });
       if (result.error) {
         if (result.field) setErrors({ [result.field]: result.error });
         else setFormError(result.error);
+        // The server may have spent the token on its check; the next try needs a fresh one.
+        botCheck.current?.reset();
         setBusy(false);
         return;
       }
@@ -83,6 +100,7 @@ export function SignupScreen({ early = false, google = false }: { early?: boolea
       router.refresh();
     } catch {
       setFormError("לא ניתן לפתוח חשבון כרגע. נסו שוב.");
+      botCheck.current?.reset();
       setBusy(false);
     }
   };
@@ -194,6 +212,8 @@ export function SignupScreen({ early = false, google = false }: { early?: boolea
             error={errors.terms}
           />
         )}
+
+        {botCheckKey && <BotCheck ref={botCheck} siteKey={botCheckKey} action="signup" onToken={setBotToken} />}
 
         <ArrowButton
           type="submit"
