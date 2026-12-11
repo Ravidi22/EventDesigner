@@ -57,6 +57,8 @@ export const CLIENT_FACING = [
   "lib/catalog/cut-outline.ts",
   // A chair's seat and back edited (Plan 4, Task 8): the cut card and part mode.
   "lib/catalog/cut-edit.ts",
+  // The build sheet's maths (Plan 4): the room's cut forms and parts read its solids and stock.
+  "lib/build-sheet",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

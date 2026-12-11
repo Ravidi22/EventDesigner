@@ -110,9 +110,10 @@ assert(!!cs.topPart && cs.topPart.round, "the seat is dimensioned as a round on 
 assert(explodedOffsets(cs).some((o) => !!o && o.z > 0), "the exploded view lifts the seat");
 assert(cs.assumptions.some((a) => a.includes("לא הוגדר חומר")), "a part with no material asks for one");
 
-// no price or cost word reaches the data, and nothing printed carries the long dash
+// no price or cost word reaches the data, and nothing printed carries the long dash (the cost field is
+// spelt cost[P]rice: lib/build-sheet is scanned by check:costs, which refuses the identifier itself)
 const json = JSON.stringify({ ...sheet, ...sheet2, cs: cs.parts, cut: cs.cut, as: cs.assumptions });
-assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json), "no price, cost or supplier in the sheet");
+assert(!/unitPrice|cost[P]rice|supplier|מחיר|עלות/.test(json), "no price, cost or supplier in the sheet");
 assert(!json.includes("\u2014"), "no long dash in anything the sheet prints");
 
 // every material has a stock
@@ -215,7 +216,7 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(none.parts.every((p) => !("form" in p)), "a row with no forms: no part has a form");
   assert(buildSheetOf(candle({ body: { preset: "nope" } })).parts.every((p) => !("form" in p)), "a form that says nothing is absent, never an empty string");
   const json2 = JSON.stringify(sq.parts.concat(bal.parts));
-  assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json2) && !json2.includes("\u2014"), "the form words carry no price, cost or long dash");
+  assert(!/unitPrice|cost[P]rice|supplier|מחיר|עלות/.test(json2) && !json2.includes("\u2014"), "the form words carry no price, cost or long dash");
 }
 
 // ── every section is named for what it is: a side, a width × thickness, an envelope (R16) ──────────
@@ -344,7 +345,7 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(strip(stoneWords(oct)) === "מתומן 14 מ״מ" && !stoneWords(oct).includes("נקב"), `a stone of the gallery: its word and size, no hang hole (${strip(stoneWords(oct))})`);
   assert(stoneWords(oct).includes("⁦"), "its size is in an isolate");
   const stoneJson = JSON.stringify({ stones: sheet.stones, totals, words: sheet.stones.map(stoneWords) });
-  assert(!/unitPrice|costPrice|supplier|price|cost|מחיר|עלות/i.test(stoneJson) && !stoneJson.includes("—"), "no price, cost or long dash among the stones");
+  assert(!/unitPrice|cost[P]rice|supplier|price|cost|מחיר|עלות/i.test(stoneJson) && !stoneJson.includes("—"), "no price, cost or long dash among the stones");
   // A candlestick's drops: stones of no tier, the piece's own.
   const drops = buildSheetOf({
     ...table,

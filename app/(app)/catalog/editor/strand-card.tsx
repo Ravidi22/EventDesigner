@@ -212,6 +212,9 @@ export function StrandCard({
   // Which run "+ אבן" added while its picker stays open: the picker goes on editing it.
   const [added, setAdded] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ sizeMm: number; count: number } | null>(null);
+  // The end stone's size while the strand has none (M-4 of the final review): typed before a tile is
+  // picked, it is the size the pick takes, as "+ אבן"'s draft is.
+  const [endDraft, setEndDraft] = useState<number | null>(null);
   // The drawing dialog, open: where its stone goes and what it starts from.
   const [drawing, setDrawing] = useState<{ target: DrawTarget; start: StoneDraft } | null>(null);
   /** The picker's "+ אבן משלכם": the picker closed, the dialog opened from the stone it showed. */
@@ -406,6 +409,7 @@ export function StrandCard({
               triggerLabel={`בסוף: ${shown.end ? chipWords(shown.end, custom) : "ללא"}`}
               chevron={false}
               pillClassName={chip}
+              onOpenChange={(o) => o && setEndDraft(null)}
               value={
                 <>
                   <span className="text-muted">בסוף</span>
@@ -417,9 +421,12 @@ export function StrandCard({
               {(close) => (
                 <StonePicker
                   stone={shown.end ?? null}
+                  draftSize={endDraft ?? undefined}
                   custom={custom}
-                  onStone={(stone) => onChange(withEnd(shown, stone.shape === "custom" || !shown.end ? stone : { ...stone, sizeMm: shown.end.sizeMm }))}
-                  onSize={(sizeMm) => shown.end && sizeMm !== shown.end.sizeMm && onChange(withEnd(shown, { ...shown.end, sizeMm }))}
+                  onStone={(stone) =>
+                    onChange(withEnd(shown, stone.shape === "custom" ? stone : { ...stone, sizeMm: shown.end?.sizeMm ?? endDraft ?? stone.sizeMm }))
+                  }
+                  onSize={(sizeMm) => (shown.end ? sizeMm !== shown.end.sizeMm && onChange(withEnd(shown, { ...shown.end, sizeMm })) : setEndDraft(sizeMm))}
                   onNone={() => {
                     onChange(withEnd(shown, null));
                     close();
