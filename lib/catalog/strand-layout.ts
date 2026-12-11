@@ -13,7 +13,7 @@
 //   stops at the last whole stone — the filled chain CENTRED on the arc, its slack shared equally by the
 //   two lights (ruling T3-d). The end stone (if any) HANGS as a pendant under the sag's lowest point
 //   (ruling T3-c), unrolled — dropped on an upper tier when it would pass the clearance over the tier
-//   below. A span shorter than one stone hangs no chain (the end stone alone when only it fits).
+//   below. A span shorter than one stone hangs nothing: no chain, no pendant (ruling T3-e).
 // - An EMPIRE basket and a SPIRAL keep the style's own places (crystalBeads'); the stone at bead i of a
 //   strand is the sequence's (i mod its length). A cascade of rods (prisms) is its rods: none.
 // - A LINEAR piece gives none here: the room hangs its crystal round its rectangle (`rectStrands`) and
@@ -137,8 +137,8 @@ export function dropPlaces(top: XYZ, strand: Strand, floorMm: number, custom: re
 /** One garland swag from light `a` to light `b` (mm on the plan) at the tier's height `z0` (mm), sagging
  *  `sag` mm at its middle: the run repeated along the arc as many whole stones as fit (at most
  *  GARLAND_MAX), the filled chain centred so the slack is shared equally by the two lights (T3-d); the end
- *  stone a pendant under the sag's lowest point, unrolled (T3-c) — when it alone fits the span and its
- *  bottom stays at or above `floor` (mm; −∞ on the lowest tier). */
+ *  stone a pendant under the sag's lowest point, unrolled (T3-c) — only under a chain (T3-e: with none
+ *  it would float) and when its bottom stays at or above `floor` (mm; −∞ on the lowest tier). */
 function garland(a: { x: number; y: number }, b: { x: number; y: number }, z0: number, sag: number, seq: readonly Seq[], gap: number, floor: number, strandId: number, colours: ColourSequence | undefined, tier: number): StonePlace[] {
   const chord = Math.hypot(b.x - a.x, b.y - a.y);
   const zAt = (s: number) => z0 - sag * Math.sin(Math.PI * s);
@@ -155,10 +155,10 @@ function garland(a: { x: number; y: number }, b: { x: number; y: number }, z0: n
   };
   const turn = deg(Math.atan2(b.y - a.y, b.x - a.x));
   const end = seq.find((s) => s.end);
-  const pendant = !!end && end.stone.sizeMm <= L && z0 - sag - end.stone.sizeMm >= floor;
+  const clears = !!end && z0 - sag - end.stone.sizeMm >= floor;
   // How many whole stones of the run fit the arc, and the chain's length.
   const cycle = seq.filter((s) => !s.end);
-  const most = GARLAND_MAX - (pendant ? 1 : 0);
+  const most = GARLAND_MAX - (clears ? 1 : 0);
   const chain: Seq[] = [];
   let used = -gap;
   while (cycle.length && chain.length < most) {
@@ -167,6 +167,7 @@ function garland(a: { x: number; y: number }, b: { x: number; y: number }, z0: n
     used += gap + s.stone.sizeMm;
     chain.push(s);
   }
+  const pendant = clears && chain.length > 0;
   const out: StonePlace[] = [];
   // Each stone from arc length `at`, centred: hung on the curve, rolled to its tangent at the stone's
   // middle (its foot swung toward `b` as the curve runs: 90 = level).

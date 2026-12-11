@@ -194,13 +194,13 @@ const GAP = 3;
   assert(rolled, "every stone's roll is the curve's tangent at it");
   assert(turned, "every stone's face lies in the swag's own plane (the chord's direction)");
   assert(places.every((p) => p.tier === 0), "…tagged with their tier");
-  // A span shorter than one stone hangs none; the end stone alone, when only it fits.
+  // A span shorter than one stone hangs none; T3-e: not even an end stone that would fit — no chain, no pendant.
   const tinyR = 30;
   const tinyH = 40;
   const tiny = strandPlaces(c, tiers, { run: [{ stone: oct(40), count: 3 }], end: pear(38) }, tinyR, tinyH, NONE);
   assert(tiny.length === 0, "a span shorter than one stone gives none — not even the end stone");
   const lone = strandPlaces(c, tiers, { run: [{ stone: oct(40), count: 3 }], end: pear(10) }, tinyR, tinyH, NONE);
-  assert(lone.length === tiers[0].count && lone.every((p) => p.end), "…the end stone alone when only it fits");
+  assert(lone.length === 0, "…no chain, no pendant: a small end stone does not hang alone");
   // On an upper tier the pendant is dropped when it would pass the clearance over the tier below.
   const c2 = chandelierOf("arms", { tiers: 2, crystals: "garlands" });
   const t2 = chandelierTiers(c2, 8);
