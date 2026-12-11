@@ -46,6 +46,7 @@ import { DEFAULT_SETTINGS, type Mood, type Scene, type SceneSettings } from "@/l
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { SHOWCASE_CEILING_MM, dressedIds, showcaseInput, type ShowcaseState } from "@/lib/showcase/event";
 import { FILM, LIGHTS_OFF_MOOD, LIGHTS_ON_MOOD, WELCOME_SHOTS, diveAt, type DiveFrame, type FilmSet } from "@/lib/showcase/dive-path";
+import { pencilPlan } from "@/lib/showcase/pencil";
 
 type ExportModule = typeof import("@/components/scene/export");
 const loadExport = (): Promise<ExportModule> => import("@/components/scene/export");
@@ -446,6 +447,21 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
     return () => window.clearTimeout(t);
   }, [handle, initial.auto, start]);
 
+  // The pencil plan (lib/showcase/pencil.ts): two SVG files, the wide and the tall, written to .dive-out/plan/.
+  const writePlans = useCallback(async () => {
+    setStatus({ kind: "running", text: "Writing the pencil plans…" });
+    try {
+      for (const set of ["wide", "tall"] as const) {
+        const res = await fetch(`/api/dev/dive-frame?folder=plan&name=plan-${set}.svg`, { method: "POST", body: new Blob([pencilPlan(set)], { type: "image/svg+xml" }) });
+        if (!res.ok || res.redirected) throw new Error(res.redirected ? "the sink redirected (signed out?) — sign in and run again" : `the sink answered ${res.status}`);
+      }
+      setStatus({ kind: "done", text: "Done: plan-wide.svg, plan-tall.svg → .dive-out/plan/" });
+    } catch (e) {
+      console.error("[dive] the plan failed", e);
+      setStatus({ kind: "failed", text: `Failed: ${e instanceof Error ? e.message : String(e)}` });
+    }
+  }, []);
+
   const running = status.kind === "running";
   const film = job !== "welcome";
   const last = film ? FILM[job].frames - 1 : 0;
@@ -521,6 +537,9 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
             Render
           </button>
         )}
+        <button type="button" className="rounded-md border border-border px-4 py-1.5 font-semibold disabled:opacity-40" disabled={running} onClick={() => void writePlans()}>
+          Plan SVG
+        </button>
       </div>
       <p id="dive-status" data-status={status.kind} role="status" className={status.kind === "failed" ? "font-semibold text-alert-ink" : "text-ink-soft"}>
         {status.text || (handle ? "Ready." : "Loading the viewer…")}
