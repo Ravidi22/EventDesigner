@@ -201,6 +201,9 @@ assert(inUnit(Array.from({ length: 8 }, (_, i) => opening(0.05 + i * 0.11, 0.4, 
 assert(inUnit([opening(0.2, 0.2, 0.4, 0.4, "glass")]) === undefined && inUnit([{ outline: [{ x: 0.2, y: 0.2 }, { x: 0.4, y: 0.4 }], fill: "cane" }]) === undefined && inUnit([{ outline: [{ x: 0.2, y: 0.2 }, { x: 0.4, y: 0.4 }, { x: 0.4, y: 0.2 }, { x: 0.2, y: 0.4 }], fill: "cane" }]) === undefined && inUnit(["x"]) === undefined, "an opening with an unknown fill, 2 points, or crossing itself is dropped");
 assert(same(inUnit([{ ...opening(0.2, 0.2, 0.4, 0.4), edgeCurves: [{ c1: { x: 0.25, y: 0.15 }, c2: { x: 0.35, y: 0.15 } }, null, null, null] }]), [{ ...opening(0.2, 0.2, 0.4, 0.4), edgeCurves: [{ c1: { x: 0.25, y: 0.15 }, c2: { x: 0.35, y: 0.15 } }, null, null, null] }]) && chair("back", { outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0.5, y: 1 }], openings: [{ ...opening(0.4, 0.5, 0.6, 0.7), edgeCurves: [null, null, { c1: { x: 0.6, y: 1 }, c2: { x: 0.4, y: 1 } }, null] }] })?.openings === undefined && chair("back", { outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0.5, y: 1 }], openings: [opening(0.4, 0.5, 0.6, 0.7)] })?.openings?.length === 1, "an opening's curves are its own: inside, kept; one bent out through the outline's edge, dropped");
 
+assert(same(chair("back", { preset: "ladder", openings: [] }), { preset: "ladder", openings: [] }) && same(chair("back", { openings: [] }), { openings: [] }), "an explicit EMPTY openings list is kept — \"none\", distinct from absent (the ladder with its slots taken out)");
+assert(chair("back", { preset: "ladder" })?.openings === undefined, "…and an absent one stays absent (the preset's own apply)");
+
 // absent stays absent
 assert(cleanForms("chair", { seat: {}, back: { foo: 1 }, backPanel: { strand: crystalStrand } }) === undefined && cleanForms("chair", undefined) === undefined, "with no cut fields an absent form stays absent");
 

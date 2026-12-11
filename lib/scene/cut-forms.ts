@@ -7,7 +7,8 @@
 //
 // The ENVELOPE of a part is the union box of its primitives (the build sheet's arithmetic,
 // lib/build-sheet/solids.ts partBox). Outlines and openings are FRACTIONS of it (lib/catalog/part-forms.ts):
-//  - `back`, `backPanel` — drawn FRONT-ON, as one stands before the chair (at plan +y) looking at its
+//  - `back` (its BAND: a back primitive deeper than it is wide — an armchair's armrest — is left as
+//    built), `backPanel` — drawn FRONT-ON, as one stands before the chair (at plan +y) looking at its
 //    back: x 0..1 across from plan −x to +x, y 0..1 up from its bottom to its top. Built as ONE `panel`
 //    as deep as the envelope (or `thicknessMm`) about its middle, its face toward plan +y.
 //  - `seat` — drawn FROM ABOVE with the chair's front at the bottom: x 0..1 across from plan −x to +x,
@@ -17,6 +18,8 @@
 //  - the `cushion` has no form: the pads LYING ON the old seat (their bottom at its top) take the seat's
 //    outline fitted to their own envelope, edge rounded, riding the seat's new top; an upright pad (the
 //    back's, "seat-back") stays as built.
+// A form with neither outline nor preset keeps the part's outline AS BUILT: one upright cylinder (a seat)
+// or one disc facing the front (a back fill) is round, anything else the unit rectangle.
 // When the back is reshaped the picture's own `backPanel` primitives are dropped and each opening's fill
 // IS the back fill (tagged `backPanel`, so "מילוי הגב" keeps its finish); a backPanel reshaped alone is
 // reshaped in its own envelope. The stool (lib/scene/items.ts poufParts) is left as built.
@@ -98,14 +101,32 @@ function withoutRepeats(points: readonly Point[], curves: readonly (RodCurve | n
 }
 
 const UNIT: Outline = { points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], curves: [null, null, null, null] };
+const ROUND_TILE = cutGallery("chair", "seat").find((p) => p.key === "round");
+/** The round outline — the seat gallery's "עגול" (a circle filling the unit box). */
+const ROUND: Outline = ROUND_TILE ? { points: ROUND_TILE.outline, curves: ROUND_TILE.edgeCurves } : UNIT;
+const EPS = 1e-6;
 
-/** What a cut form cuts: its drawn outline (+ curves), else its preset's, else the unit rectangle (P1) —
- *  and its openings: its own, else (an outline from the preset) the preset's (the ladder's slots). Every
- *  zero-length edge dropped; an opening that collapses is dropped. */
-function cutOf(kind: SymbolKind, key: PartKey, form: PartForm): { outline: Outline; openings: { outline: Outline; fill: OpeningFill }[] } {
+/** The outline a part has AS BUILT, for a form with neither outline nor preset (ruling T5-c): ONE
+ *  cylinder seen end-on — a seat's standing upright (no lean), a back's or back fill's a disc facing the
+ *  front (leaned a quarter turn, its axis along plan y) — is the round outline; one box, or anything else,
+ *  the unit rectangle. */
+function builtOutline(key: PartKey, prims: readonly Part[]): Outline {
+  if (prims.length !== 1 || prims[0].shape !== "cylinder") return UNIT;
+  const p = prims[0];
+  const tilt = p.tiltDeg ?? 0;
+  if (key === "seat") return Math.abs(tilt) < EPS ? ROUND : UNIT;
+  const turn = ((((p.rotDeg ?? 0) % 180) + 180) % 180);
+  return Math.abs(Math.abs(tilt) - 90) < EPS && (turn < EPS || 180 - turn < EPS) ? ROUND : UNIT;
+}
+
+/** What a cut form cuts: its drawn outline (+ curves), else its preset's, else the part's outline AS
+ *  BUILT (`builtOutline`) — and its openings: its own (an explicit empty list = none), else, when they
+ *  are ABSENT and the outline is the preset's, the preset's (the ladder's slots). Every zero-length edge
+ *  dropped; an opening that collapses is dropped. */
+function cutOf(kind: SymbolKind, key: PartKey, form: PartForm, prims: readonly Part[]): { outline: Outline; openings: { outline: Outline; fill: OpeningFill }[] } {
   const tile = form.preset ? cutGallery(kind, key).find((p) => p.key === form.preset) : undefined;
   const drawn = form.outline ? withoutRepeats(form.outline, form.edgeCurves) : null;
-  const outline = drawn ?? (tile ? withoutRepeats(tile.outline, tile.edgeCurves) : null) ?? UNIT;
+  const outline = drawn ?? (tile ? withoutRepeats(tile.outline, tile.edgeCurves) : null) ?? builtOutline(key, prims);
   const raw: readonly CutOpening[] = form.openings ?? (drawn ? undefined : tile?.openings) ?? [];
   const openings = raw.flatMap((o) => {
     const ol = withoutRepeats(o.outline, o.edgeCurves);
@@ -311,19 +332,25 @@ function cutParts(parts: Part[], kind: SymbolKind, forms: Record<PartKey, PartFo
   };
   const materialAt = (i: number) => parts[i].material;
 
-  // The back, or the back fill alone (C10).
-  const backs = idx("back");
+  // The back, or the back fill alone (C10). Only the back BAND (ruling T5-a): a back primitive running
+  // front to back — deeper than it is wide, an armchair's armrest — is left as built and is no part of the
+  // envelope.
+  const band = (i: number) => {
+    const b = partBox(parts[i]);
+    return !!b && b.max.y - b.min.y <= b.max.x - b.min.x;
+  };
+  const backs = idx("back").filter(band);
   const fills = idx("backPanel");
   const backEnv = forms.back && backs.length ? envelopeOf(backs.map((i) => parts[i])) : null;
   if (forms.back && backEnv) {
     const fillBase = fills.length ? (parts[fills[0]].material ?? body) : (materialAt(backs[0]) ?? body);
-    put(backs, panelCut(backEnv, forms.back, cutOf(kind, "back", forms.back), "back", materialAt(backs[0]), "backPanel", fillBase));
+    put(backs, panelCut(backEnv, forms.back, cutOf(kind, "back", forms.back, backs.map((i) => parts[i])), "back", materialAt(backs[0]), "backPanel", fillBase));
     for (const i of fills) drop.add(i);
     used.add("back");
   } else if (forms.backPanel && fills.length) {
     const env = envelopeOf(fills.map((i) => parts[i]));
     if (env) {
-      put(fills, panelCut(env, forms.backPanel, cutOf(kind, "backPanel", forms.backPanel), "backPanel", materialAt(fills[0]), "backPanel", materialAt(fills[0]) ?? body));
+      put(fills, panelCut(env, forms.backPanel, cutOf(kind, "backPanel", forms.backPanel, fills.map((i) => parts[i])), "backPanel", materialAt(fills[0]), "backPanel", materialAt(fills[0]) ?? body));
       used.add("backPanel");
     }
   }
@@ -332,7 +359,7 @@ function cutParts(parts: Part[], kind: SymbolKind, forms: Record<PartKey, PartFo
   const seats = idx("seat");
   const seatEnv = forms.seat && seats.length ? envelopeOf(seats.map((i) => parts[i])) : null;
   if (forms.seat && seatEnv) {
-    const cut = cutOf(kind, "seat", forms.seat);
+    const cut = cutOf(kind, "seat", forms.seat, seats.map((i) => parts[i]));
     const made = seatCut(seatEnv, forms.seat, cut, materialAt(seats[0]), materialAt(seats[0]) ?? body);
     put(seats, made.parts);
     const pads = idx("cushion").filter((i) => {
@@ -382,4 +409,15 @@ export function cutPass(b: ItemBuild, kind: SymbolKind | null, forms: Record<Par
     return { ...r, key: `${r.key}${keyed(used)}`, parts: next };
   });
   return changed ? { ...b, parts, instanced } : b;
+}
+
+/** One chair request with its ROW's cut forms (ruling T5-b): a chair row's chairs built outside itemBody —
+ *  round a table (./tables.ts placeChairs), in a block of rows (./build.ts), on a banquette (./stage.ts) —
+ *  cut as the row placed alone is, with the same `:c:` key. `forms` are the row's cleaned forms
+ *  (./part-forms.ts storedForms); none, or none that applies (a stool), = the SAME request. */
+export function cutRequest(r: InstanceRequest, forms: Record<PartKey, PartForm> | undefined): InstanceRequest {
+  if (!forms) return r;
+  const b: ItemBuild = { parts: [], material: r.material, instanced: [r], emitters: [] };
+  const out = cutPass(b, "chair", forms);
+  return out === b ? r : out.instanced[0];
 }

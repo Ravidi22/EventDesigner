@@ -525,7 +525,8 @@ function cleanCutThick(raw: unknown): number | undefined {
  * a clean drawn line with its curves (cleanRodPath), a section, thicknesses and an ornament; cut, on a
  * chair's seat, back and back fill (`takesOutline`): a preset of its gallery, a clean closed outline with
  * its curves (cleanOutline), a thickness, an edge and its openings (cleanOpenings — tested against the
- * drawn outline, else the preset's, else the envelope); cut, on a stone part (`takesStrand`): a strand
+ * drawn outline, else the preset's, else the envelope; an explicit empty list kept as "none", distinct
+ * from absent); cut, on a stone part (`takesStrand`): a strand
  * (cleanStrand, its `customId`s against `customStones` — the row's own, cleaned); the cushion nothing.
  * Every other key, field and value dropped. Undefined when nothing is left.
  */
@@ -555,6 +556,9 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customS
         if (edge) form.edge = edge;
         const openings = cleanOpenings(raw.openings, drawn ?? (tile ? { points: tile.outline, curves: tile.edgeCurves } : ENVELOPE));
         if (openings) form.openings = openings;
+        // An explicit EMPTY list is kept: it says "no openings" — a ladder whose slots were all taken
+        // out — where an absent one takes the preset's own (lib/scene/cut-forms.ts, ruling T5-c).
+        else if (Array.isArray(raw.openings) && raw.openings.length === 0) form.openings = [];
       }
     } else if (part === "turned") {
       if (typeof raw.preset === "string" && turnedGallery(kind, key).some((p) => p.key === raw.preset)) form.preset = raw.preset;

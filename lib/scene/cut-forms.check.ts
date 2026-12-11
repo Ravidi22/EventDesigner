@@ -12,10 +12,14 @@ import { formOf } from "@/lib/catalog/part-registry";
 import { partBox } from "@/lib/build-sheet/solids";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
-import { itemBody } from "./items";
-import { cutPass, CUT_FILL_MM, MOULDING_PROUD_MM } from "./cut-forms";
+import { chairRequest, itemBody } from "./items";
+import { cutPass, cutRequest, CUT_FILL_MM, MOULDING_PROUD_MM } from "./cut-forms";
+import { primeCatalog } from "@/lib/catalog/storage";
+import type { DesignDocumentContent } from "@/lib/design-document/types";
+import { SceneCollector } from "./collect";
+import { chairSpecOf, tableNodes } from "./tables";
 import { storedForms, withForms } from "./part-forms";
-import { vec3, type MaterialRef, type Part } from "./types";
+import { transform, vec3, type BodyNode, type MaterialRef, type Part } from "./types";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -79,12 +83,16 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
 // ── a medallion back with one cane opening, over every style ─────────────────────────────────────
 {
   let reshaped = 0;
+  let armchair = false;
   for (const style of CHAIR_STYLES) {
     const plain = chair(style);
     const cut = chair(style, { forms: { back: MEDALLION } });
     const p0 = reqOf(plain);
     const p1 = reqOf(cut);
-    const oldBack = of(p0.parts, "back");
+    // The back BAND (ruling T5-a): a back primitive deeper than it is wide (an armchair's armrest) stays.
+    const deep = (p: Part) => { const b = partBox(p)!; return b.max.y - b.min.y > b.max.x - b.min.x; };
+    const oldBack = of(p0.parts, "back").filter((p) => !deep(p));
+    const arms = of(p0.parts, "back").filter(deep);
     if (!oldBack.length || style === "stool") {
       // A style that builds no back is left as built (the stool's seat too, below).
       if (json(cut) !== json(plain)) throw new Error(`FAIL: ${style}: no back, yet the build changed`);
@@ -92,7 +100,12 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
     }
     reshaped++;
     const env = envOf(oldBack)!;
-    const back = of(p1.parts, "back");
+    if (style === "armchair") {
+      armchair = arms.length === 2 && json(of(p1.parts, "back").filter((p) => p.shape !== "panel")) === json(arms);
+      const panel = of(p1.parts, "back").find((p) => p.shape === "panel") as Panel | undefined;
+      armchair &&= !!panel && panel.thicknessMm <= envOf(oldBack)!.max.y - envOf(oldBack)!.min.y + 1e-6 && envOf(oldBack)!.max.y - envOf(oldBack)!.min.y < 0.3 * D;
+    } else if (arms.length) throw new Error(`FAIL: ${style}: a back primitive deeper than wide`);
+    const back = of(p1.parts, "back").filter((p) => p.shape === "panel" || !arms.some((a) => json(a) === json(p)));
     if (back.length !== 1 || back[0].shape !== "panel") throw new Error(`FAIL: ${style}: the back is not ONE panel (${back.map((p) => p.shape)})`);
     const panel = back[0] as Panel;
     if (!inside(partBox(panel)!, env)) throw new Error(`FAIL: ${style}: the panel leaves the old back's envelope ${json(partBox(panel))} vs ${json(env)}`);
@@ -114,6 +127,7 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
     for (const piece of ["frame", "legs", "seat", "cushion", "skirt"]) if (json(of(p1.parts, piece)) !== json(of(p0.parts, piece))) throw new Error(`FAIL: ${style}: its ${piece} moved`);
     if (!p1.key.startsWith(p0.key) || !/^:c:[0-9a-z]+$/.test(p1.key.slice(p0.key.length))) throw new Error(`FAIL: ${style}: the key did not gain :c: (${p1.key})`);
   }
+  assert(armchair, "the armchair: only its back BAND is cut (ruling T5-a) — its two armrests (tagged back, deeper than wide) byte-equal, the panel no deeper than the old band");
   assert(reshaped === 6, "a medallion back with a cane opening — on each of the 6 styles that build a back (dining, ghost, folding, armchair, pad, bolster): ONE panel inside the old back's envelope (±0.5 mm), as deep as it about its middle, in its first primitive's material; its hole the opening; ONE 3 mm fill tagged backPanel at its middle carrying cane, standing in the hole; the frame, legs, seat, cushion and skirt byte-equal; the key gains :c:");
   assert(json(chair("chiavari", { chair: { backPanel: true }, forms: { back: MEDALLION } })) === json(chair("chiavari", { chair: { backPanel: true } })), "a style with no back keeps its own back fill when only the back is reshaped (the form has nothing to cut)");
 }
@@ -270,6 +284,57 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
   assert(storedForms("chair", appearance) === one && one.forms?.back?.preset === "medallion", "the row's forms are cleaned ONCE per appearance (a room of 300 cut chairs does not clean 300 times)");
   assert(storedForms("candlestick", appearance) !== one, "…per kind");
   assert(storedForms("chair", undefined).forms === undefined && storedForms("chair", { shape: "rect" } as unknown as MapAppearance).forms === undefined, "…and a row with no forms has none");
+}
+
+// ── an unshaped cut keeps its form: the outline AS BUILT (ruling T5-c) ─────────────────────────────
+{
+  const round = cutGallery("chair", "seat").find((p) => p.key === "round")!;
+  const seatOf = (style: ChairStyle, form: PartForm) => of(reqOf(chair(style, { forms: { seat: form } })).parts, "seat")[0] as Extrude;
+  const bent = seatOf("bentwood", { edge: "rounded" });
+  assert(bent.outline.outline.length === round.outline.length && !!bent.outline.edgeCurves?.every(Boolean), "a bentwood seat (one upright cylinder) given only an edge stays ROUND — the gallery's round outline");
+  const bentEnv = envOf(of(reqOf(chair("bentwood")).parts, "seat"))!;
+  const bb = partBox(bent)!;
+  assert(near(bb.min.x, bentEnv.min.x) && near(bb.max.x, bentEnv.max.x) && near(bb.min.y, bentEnv.min.y) && near(bb.max.y, bentEnv.max.y), "…filling the disc's own box");
+  const din = seatOf("dining", { thicknessMm: 30 });
+  assert(din.outline.outline.length === 4 && !din.outline.edgeCurves, "a dining seat (a tapered extrude — not a box, not a cylinder) given only a thickness: the unit rectangle");
+  const armSeat = seatOf("armchair", { edge: "straight" });
+  assert(armSeat.outline.outline.length === 4 && !armSeat.outline.edgeCurves, "an armchair's seat (one box): the unit rectangle");
+  const ringFill = of(reqOf(chair("ring", { chair: { backPanel: true }, forms: { backPanel: { edge: "rounded" } } })).parts, "backPanel")[0] as Panel;
+  assert(ringFill.shape === "panel" && ringFill.face[0].outline.length === round.outline.length && !!ringFill.face[0].edgeCurves?.every(Boolean), "a ring's back fill (one disc facing the front) given only an edge: round");
+  const chiFill = of(reqOf(chair("chiavari", { chair: { backPanel: true }, forms: { backPanel: { edge: "rounded" } } })).parts, "backPanel")[0] as Panel;
+  assert(chiFill.face[0].outline.length === 4 && !chiFill.face[0].edgeCurves, "a chiavari's back fill (one box): the unit rectangle");
+  const padBack = of(reqOf(chair("pad", { forms: { back: { edge: "rounded" } } })).parts, "back")[0] as Panel;
+  assert(padBack.face[0].outline.length === 4, "a pad back (a rod lying across, seen side-on): the unit rectangle");
+  // An explicit empty openings list is none; an absent one takes the preset's.
+  const noSlots = of(reqOf(chair("dining", { forms: { back: { preset: "ladder", openings: [] } } })).parts, "back")[0] as Panel;
+  const slots = of(reqOf(chair("dining", { forms: { back: { preset: "ladder" } } })).parts, "back")[0] as Panel;
+  assert(noSlots.holes === undefined && slots.holes?.length === 4, "a ladder with `openings: []` has no slots; with openings absent, its four");
+}
+
+// ── a chair row's chairs placed outside itemBody take their cut (ruling T5-b) ──────────────────────
+{
+  const forms = { back: MEDALLION };
+  const row: Product = { id: "cut-chair", name: "כיסא מדליון", category: "chairs", layer: "floor", dimensions: { widthMm: 450, depthMm: 500, heightMm: 900 }, categoryFields: {}, styleTags: [], variants: [{ id: "cut-chair-ivory", name: "שנהב", swatch: "#f7f6fc" }], appearance: { shape: "rect", content: "none", forms } as unknown as MapAppearance };
+  const plainRow: Product = { ...row, id: "plain-chair", variants: [{ id: "plain-chair-ivory", name: "שנהב", swatch: "#f7f6fc" }], appearance: { shape: "rect", content: "none" } as unknown as MapAppearance };
+  const table: Product = { id: "tbl", name: "שולחן עגול", category: "tables", layer: "floor", dimensions: { diameterMm: 1800, heightMm: 750 }, categoryFields: { seats: 8 }, styleTags: [], variants: [] };
+  primeCatalog([row, plainRow, table]);
+  const alone = reqOf(itemBody("chair", chairCtx("dining", { shape: "rect", content: "none", forms })));
+  const suffix = alone.key.slice(alone.key.indexOf(":c:"));
+  const ringOf = (chairVariantId: string) => {
+    const doc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [{ id: "t1", type: "round", number: 1, position: { x: 5000, y: 5000 }, rotation: 0, seats: 8, variantId: "tbl", chairVariantId }], placements: [] };
+    const out = new SceneCollector();
+    tableNodes({ doc, author: true }, out, () => 0);
+    return out.nodes().filter((n): n is BodyNode => n.kind === "body" && n.tag.type === "chair");
+  };
+  const cutRing = ringOf("cut-chair-ivory");
+  assert(cutRing.length === 1 && cutRing[0].id.endsWith(suffix) && cutRing[0].instances.length === 8, "the chairs round a table of a row with a cut back: ONE body keyed with the row's own :c: hash, all eight");
+  const ringBack = cutRing[0].parts.filter((p) => p.piece === "back");
+  assert(ringBack.length === 1 && ringBack[0].shape === "panel" && (ringBack[0] as Panel).holes?.length === 1 && cutRing[0].parts.filter((p) => p.piece === "backPanel").length === 1, "…each with the medallion panel, its hole and its cane fill");
+  const plainRing = ringOf("plain-chair-ivory");
+  assert(plainRing.length === 1 && !plainRing[0].id.includes(":c:"), "a row with no forms: its ring as it always was");
+  assert(storedForms("chair", row.appearance).forms === chairSpecOf({ chairVariantId: "cut-chair-ivory" }).forms, "chairSpecOf carries the row's memoised cleaned forms (the same object) — a banquette's default chair (stageOpts) reads them from it");
+  const bare = chairRequest("dining", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" });
+  assert(cutRequest(bare, undefined) === bare && cutRequest(bare, {}) === bare && cutRequest(chairRequest("stool", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" }), forms).key.indexOf(":c:") < 0, "cutRequest: no forms, or a stool, = the SAME request");
 }
 
 console.log("\nscene-cut-forms: all checks passed");
