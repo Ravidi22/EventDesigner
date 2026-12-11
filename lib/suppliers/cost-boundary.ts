@@ -39,6 +39,8 @@ export const CLIENT_FACING = [
   "lib/element",
   // A part's own shape (spec 2026-12-08-part-shapes): read by the room, so as client-facing as it.
   "lib/catalog/part-forms.ts",
+  // A part's own size (plan 2026-12-11 Plan 3): read by the room too.
+  "lib/catalog/part-sizes.ts",
   // The rod line's maths (same spec, Plan 2): read by the room.
   "lib/catalog/rod-path.ts",
 ];
