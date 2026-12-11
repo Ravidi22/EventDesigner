@@ -3,6 +3,7 @@
 // as types, and this file sits under components/scene/ like the rest of the boundary.
 import type { Camera, Scene, WebGLRenderer } from "three";
 import type { RoomFrame } from "./camera-rules";
+import type { RigFor } from "./scene-lights";
 
 /** The level-of-detail scale another camera's detail is judged at (× the device's own, never under
  *  1): the live rule with every near level reaching three times as far — near everywhere a hall
@@ -24,5 +25,10 @@ export interface ViewerHandle {
   /** The point-light pool aimed at the emitters nearest `camera`, WITHOUT asking the live view for a
    *  frame (the export draws its own). null = back to the live camera, and the live view redraws. */
   relight(camera: Camera | null): void;
+  /** The light rig (the sun or a hall's house light, the ceilings' shadows, the environment's
+   *  strength) set at once for `camera`, held there until null hands it back to the live camera (at
+   *  once, and the live view redraws). Says which environment that camera wants — the export bakes its
+   *  own, a texture belongs to one GL context. */
+  rig(camera: Camera | null, fadeS?: number): RigFor;
   invalidate(): void;
 }
