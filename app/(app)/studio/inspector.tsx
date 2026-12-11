@@ -3376,13 +3376,32 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
   const all = canAll && scope === "all";
   const current = swap.options.find((p) => p.id === swap.current);
   const q = query.trim();
-  const shown = q ? swap.options.filter((p) => p.name.includes(q)) : swap.options;
-  // The current row's category first; the rest in the order the catalog has them.
-  const categories = [...new Set(shown.map((p) => p.category))].sort((a, b) =>
-    a === current?.category ? -1 : b === current?.category ? 1 : 0,
-  );
+  const currentCategory = current?.category;
+  // Memoised: the virtual list re-measures every row when it is handed a new `sections`.
+  const { shown, sections } = useMemo(() => {
+    const shown = q ? swap.options.filter((p) => p.name.includes(q)) : swap.options;
+    // One pass by category, in the order the catalog has them; then the current row's category first.
+    const byCategory = new Map<string, Product[]>();
+    for (const p of shown) {
+      const list = byCategory.get(p.category);
+      if (list) list.push(p);
+      else byCategory.set(p.category, [p]);
+    }
+    const categories = [...byCategory.keys()].sort((a, b) => (a === currentCategory ? -1 : b === currentCategory ? 1 : 0));
+    // Headings only when there is more than one category, as before.
+    const headless = categories.length <= 1;
+    const sections = categories.map((c) => ({ id: c, label: CATEGORY_BY_ID[c]?.label ?? c, headless, items: byCategory.get(c)! }));
+    return { shown, sections };
+  }, [swap.options, q, currentCategory]);
   const [one, many] = swap.kind === "tables" ? ["שולחן", "שולחנות"] : ["פריט", "פריטים"];
-  const sections = categories.map((c) => ({ id: c, label: CATEGORY_BY_ID[c]?.label ?? c, items: shown.filter((p) => p.category === c) }));
+  const renderRow = useCallback(
+    (p: Product) => (
+      <div role="listitem">
+        <SwapRow product={p} on={p.id === swap.current} facts={swapFacts(swap, p)} all={all} onSwap={onSwap} />
+      </div>
+    ),
+    [swap, all, onSwap],
+  );
 
   return (
     <>
@@ -3404,16 +3423,17 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
       )}
       {/* Only the rows in view are drawn (2026-12-10, the user: "the lists are getting slow to
           scroll"): a class like "on the table" offers hundreds of rows, each a photo or the item as
-          the plan draws it. Headings only when there is more than one category, as before. */}
+          the plan draws it. A list to assistive tech, as the <ul> it replaced was. */}
       <VirtualSectionList
         className="scroll-slim -mx-1 max-h-72 px-1"
         sections={sections}
         estimateRowPx={SWAP_ROW_PX}
-        estimateHeadingPx={categories.length > 1 ? 30 : 0}
+        estimateHeadingPx={30}
         rowGapPx={2}
         sectionGapPx={0}
-        renderHeading={(h) => (categories.length > 1 ? <p className="px-1 pb-1 pt-2 text-xs font-medium text-ink-soft">{h.label}</p> : null)}
-        renderRow={(p) => <SwapRow product={p} on={p.id === swap.current} facts={swapFacts(swap, p)} all={all} onSwap={onSwap} />}
+        listLabel={swap.label ?? (swap.kind === "tables" ? "שולחנות להחלפה" : "פריטים להחלפה")}
+        renderHeading={renderSwapHeading}
+        renderRow={renderRow}
         after={shown.length === 0 && <p className="p-3 text-center text-sm text-muted">אין תוצאות</p>}
       />
       <Note>
@@ -3423,6 +3443,10 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
       </Note>
     </>
   );
+}
+
+function renderSwapHeading(h: { label: ReactNode }) {
+  return <p className="px-1 pb-1 pt-2 text-xs font-medium text-ink-soft">{h.label}</p>;
 }
 
 /** A swap row's height: the 36px picture, its padding. */
