@@ -59,7 +59,7 @@ import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView } from "@/lib/scene/pieces";
-import { CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
 import { StrandCard } from "./editor/strand-card";
@@ -519,9 +519,12 @@ export function AppearanceModal({
     if (had.length >= CUSTOM_STONES_MAX) return `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט`;
     let id = `stone-${crypto.randomUUID()}`;
     while (had.some((c) => c.id === id)) id = `stone-${crypto.randomUUID()}`;
+    // Why the drawing cannot be kept, in its own words (a sliver, a crossing, too big…), never a guess.
+    const drawn = stoneOutline(stone.outline, stone.edgeCurves);
+    if ("problem" in drawn) return stoneProblemWords(drawn.problem);
     const stones = cleanCustomStones([...had, { ...stone, id }]);
     const saved = stones?.find((c) => c.id === id);
-    if (!stones || !saved) return "קו המתאר חוצה את עצמו — יש לתקן אותו לפני השמירה";
+    if (!stones || !saved) return "אי אפשר לשמור את האבן הזו";
     const k = formKeyOf(key);
     const form: PartForm = { ...formAt(draft.appearance, k) };
     form.strand = place(saved);
@@ -575,18 +578,24 @@ export function AppearanceModal({
   /** The opening picked on part `key`, or null. */
   const holeOf = (key: PartKey) => (cutHole?.key === key ? cutHole.i : null);
   const pickHole = (key: PartKey) => (i: number | null) => setCutHole(i === null ? null : { key, i });
-  /** Part `key`'s cut form set as a save keeps it (lib/catalog/cut-edit.ts kept) — ONE undo step, a drag
-   *  ONE ("live" amends, "commit" closes it); refused (false) when cleaning would lose the outline or an
-   *  opening, and no step when it changes nothing. */
   /** A cut part's edit: "changed" is one undo step; "same" (a tile already on, a drag back where it was)
-   *  and "refused" are none — and only "refused" is a message. */
+   *  and "refused" are none — and only "refused" is a message. A drag compares each move against the
+   *  form as it now IS (`cutDrag`, written by the drag itself), never the render the drag began in — and a
+   *  drag that ends where it began leaves no step (`hist.cancel`). */
+  const cutDrag = useRef<{ key: PartKey; start: PartForm | null; now: PartForm | null } | null>(null);
   const setCut = (key: PartKey, next: PartForm, gesture?: PartFormGesture): CutTake => {
+    const live = cutDrag.current?.key === key ? cutDrag.current : null;
     if (gesture === "commit") {
-      hist.commit();
+      cutDrag.current = null;
+      if (live && JSON.stringify(live.now) === JSON.stringify(live.start)) hist.cancel();
+      else hist.commit();
       return "changed";
     }
-    const t = cutTake(kindU, key, formAt(hist.present.look.appearance, key), next);
+    const now = live ? live.now ?? undefined : formAt(hist.present.look.appearance, key);
+    const t = cutTake(kindU, key, now, next);
     if (t.take !== "changed") return t.take;
+    if (gesture === "live") cutDrag.current = { key, start: live ? live.start : (now ?? null), now: t.form };
+    else cutDrag.current = null;
     step(gesture === "live" ? "live" : undefined, (d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, t.form) } }));
     return "changed";
   };

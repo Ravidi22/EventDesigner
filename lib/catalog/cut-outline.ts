@@ -6,7 +6,8 @@
 //
 // An outline is stones.ts's `Outline` — its points and one curve per edge (edge i runs from point i to
 // point i + 1, the last back to the first), a `RodCurve`'s control points ABSOLUTE in the same frame, as
-// Plan 2's rod line (./rod-path.ts). An edit that cannot be made — a point or an edge that is not there,
+// Plan 2's rod line (./rod-path.ts). `framedAt` is the one exception to "frame-agnostic": where the HAND
+// may put a point of a drawn stone, so what a save keeps is what was drawn. An edit that cannot be made — a point or an edge that is not there,
 // a NaN, past CUT_MAX_POINTS, or one that would leave the outline crossing itself or with no area —
 // answers the SAME outline object, so a caller can tell "nothing happened" by identity.
 //
@@ -14,7 +15,7 @@
 import type { Point } from "@/lib/design-document/types";
 import { polygonAreaMm2, selfIntersects } from "@/lib/studio/geometry";
 import type { RodCurve } from "./part-forms";
-import { CUT_MAX_POINTS, STONE_SHAPES, insidePolygon, sampledOutline, type CustomStone, type Outline, type StoneShape } from "./stones";
+import { CUT_MAX_POINTS, STONE_SHAPES, insidePolygon, sampledOutline, type CustomStone, type Outline, type OutlineFrame, type StoneShape } from "./stones";
 
 /** A closed outline under the hand — the same shape as the store's (`Outline`, ./stones.ts). */
 export type CutOutline = Outline;
@@ -224,6 +225,41 @@ export function outlineBox(o: Outline): { minX: number; maxX: number; minY: numb
     maxY = Math.max(maxY, p.y);
   }
   return { minX, maxX, minY, maxY };
+}
+
+/** Whether two outlines are the same drawing, point for point and curve for curve (a drag that ended where
+ *  it began). */
+export function sameOutline(a: Outline, b: Outline): boolean {
+  if (a === b) return true;
+  const pt = (p: Point, q: Point) => Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9;
+  return (
+    a.points.length === b.points.length &&
+    a.curves.length === b.curves.length &&
+    a.points.every((p, i) => pt(p, b.points[i])) &&
+    a.curves.every((c, i) => {
+      const d = b.curves[i];
+      return !c || !d ? !c && !d : pt(c.c1, d.c1) && pt(c.c2, d.c2);
+    })
+  );
+}
+
+/** Where the hand may put point `i` (null: a handle or a new point — anything but point 0) of a DRAWN
+ *  STONE so the outline stays inside `f` ABOUT ITS POINT 0 (./stones.ts STONE_FRAME: a save hangs the
+ *  stone from point 0 and keeps it only inside the frame round it — ruling T7-4): any other point held to
+ *  point 0 ± the frame; point 0 itself held where every other point stays inside the frame round it. */
+export function framedAt(o: Outline, i: number | null, p: Point, f: OutlineFrame): Point {
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? v : Math.min(hi, Math.max(lo, v)));
+  if (!finite(p) || !o.points.length) return p;
+  if (i !== 0) {
+    const a = o.points[0];
+    return { x: clamp(p.x, a.x + f.x[0], a.x + f.x[1]), y: clamp(p.y, a.y + f.y[0], a.y + f.y[1]) };
+  }
+  const rest = o.points.slice(1);
+  if (!rest.length) return p;
+  return {
+    x: clamp(p.x, Math.max(...rest.map((q) => q.x - f.x[1])), Math.min(...rest.map((q) => q.x - f.x[0]))),
+    y: clamp(p.y, Math.max(...rest.map((q) => q.y - f.y[1])), Math.min(...rest.map((q) => q.y - f.y[0]))),
+  };
 }
 
 /** The outline moved so its point 0 — a stone's hang point — is at (0, 0). */

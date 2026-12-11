@@ -7,7 +7,7 @@
 // above it), the width under it and the height beside it in מ״מ, and B4's hint pill; a 300 px panel of
 // שם, "עובי (מ״מ)", פאות (שטוח · ליטוש · חיתוך), "נקב לתלייה" (למעלה · שני קצוות) and the dark preview
 // tile — an SVG of the outline with its facets, never a second WebGL view (C8: one GL context per
-// screen). No "שמירה גם בספרייה" (Plan 7's library). Footer: "שמירת האבן", ביטול, and where it will show.
+// screen). No "שמירה גם בספרייה" (Plan 7's library). Footer: "שמירת האבן", ביטול, and where it will show: on this item only (C8 — a drawn stone is the row's until Plan 7's library).
 //
 // The outline is mm about its hang point (point 0), y UP — the stone hangs below it (Task 1's frame,
 // lib/catalog/stones.ts CustomStone). It starts from the tile last picked (`start`, made by the caller
@@ -25,8 +25,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import type { Point } from "@/lib/design-document/types";
-import { STONE_THICK_MM, sampledOutline, type CustomStone, type Facet, type Outline } from "@/lib/catalog/stones";
-import { addedPoint, bentEdge, hungFromFirst, movedPoint, nearestOnOutline, outlineBox, removedPoint, sharpenedAt } from "@/lib/catalog/cut-outline";
+import { STONE_FRAME, STONE_THICK_MM, sampledOutline, type CustomStone, type Facet, type Outline } from "@/lib/catalog/stones";
+import { addedPoint, bentEdge, framedAt, hungFromFirst, movedPoint, nearestOnOutline, outlineBox, removedPoint, sameOutline, sharpenedAt } from "@/lib/catalog/cut-outline";
 import { useHistory } from "@/lib/studio/use-history";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -54,6 +54,8 @@ const HIT = 11;
 /** A nudge with the arrow keys, mm (Shift: more). */
 const NUDGE = 0.5;
 const NUDGE_BIG = 2;
+/** A double-click this soon after a click on an edge added a point is that click's second half (ms). */
+const DOUBLE_MS = 600;
 
 /** A number in a LEFT-TO-RIGHT isolate, so "18 × 30" stays one unit in the Hebrew line. */
 const num = (v: string | number) => `⁦${v}⁩`;
@@ -219,6 +221,8 @@ export function StoneDialog({
   const [held, setHeld] = useState<Layout | null>(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // When a click on an edge last added a point: the double-click it was the first half of leaves it.
+  const addedAt = useRef(-Infinity);
   const changed = hist.canUndo;
 
   useEffect(() => {
@@ -244,21 +248,30 @@ export function StoneDialog({
   const setOutline = (next: Outline | null) => {
     if (next && next !== o) hist.set((d) => ({ ...d, outline: next }));
   };
+  /** A drag: every move made from the outline as it STARTED (`move`, the pointer held to the stone's frame
+   *  about its point 0 — what a save keeps, never distorted by the store's clamp); a refused move leaves the
+   *  last good one standing. No step at all unless one was taken, and none when it ends where it began. */
   const drag = (e: ReactPointerEvent<SVGElement>, move: (q: Point) => Outline, onClick?: (q: Point) => void) => {
     const l = layout;
     const at0 = mmAt(e, l);
+    const from = o;
+    let last = from;
     setHeld(l);
     startPointerGesture(e, {
       onMove: (m) => {
         const q = mmAt(m, l);
         if (!q) return;
         const next = move(q);
+        if (next === from || next === last) return;
+        last = next;
         hist.amend((d) => ({ ...d, outline: next }));
       },
       onEnd: (_, moved) => {
         setHeld(null);
-        if (moved) hist.commit();
-        else if (onClick && at0) onClick(at0);
+        if (last === from) {
+          if (!moved && onClick && at0) onClick(at0);
+        } else if (sameOutline(last, from)) hist.cancel();
+        else hist.commit();
       },
     });
   };
@@ -270,7 +283,7 @@ export function StoneDialog({
     setPicked(i);
     if (e.altKey) return setOutline(sharpenedAt(o, i));
     const from = o;
-    drag(e, (q) => movedPoint(from, i, q));
+    drag(e, (q) => movedPoint(from, i, framedAt(from, i, q, STONE_FRAME)));
   };
   const pressEdge = (e: ReactPointerEvent<SVGElement>, edge: number) => {
     if (e.button !== 0) return;
@@ -284,14 +297,21 @@ export function StoneDialog({
     const t = near.edge === edge ? Math.min(0.9, Math.max(0.1, near.t)) : 0.5;
     drag(
       e,
-      (q) => bentEdge(from, edge, q, t),
+      (q) => bentEdge(from, edge, framedAt(from, null, q, STONE_FRAME), t),
       (q) => {
-        const next = addedPoint(from, edge, q);
+        const next = addedPoint(from, edge, framedAt(from, null, q, STONE_FRAME));
         if (next === from) return;
         setOutline(next);
         setPicked(edge + 1);
+        addedAt.current = e.timeStamp;
       },
     );
+  };
+  /** A double-click on a point takes it out — unless its first click was on an edge and ADDED that point
+   *  (the new point is what the second click lands on): a double-click on an edge adds one point, once. */
+  const removeOnDouble = (e: { timeStamp: number }, i: number) => {
+    if (e.timeStamp - addedAt.current < DOUBLE_MS) return;
+    remove(i);
   };
   const remove = (i: number) => {
     const next = removedPoint(o, i);
@@ -336,7 +356,8 @@ export function StoneDialog({
       e.preventDefault();
       hist.redo();
       setPicked(null);
-    } else if (!mod && (e.key === "Delete" || e.key === "Backspace") && picked !== null) {
+    } else if (!mod && (e.key === "Delete" || e.key === "Backspace") && picked !== null && (e.target as Element).closest?.("svg") === svg.current) {
+      // Only from the drawing: Backspace on a radio or a button must not take a point out.
       e.preventDefault();
       remove(picked);
     } else if (!mod && picked !== null && e.key.startsWith("Arrow") && (e.target as Element).closest?.("svg") === svg.current) {
@@ -347,7 +368,7 @@ export function StoneDialog({
       if (dx || dy) {
         e.preventDefault();
         const p = o.points[picked];
-        setOutline(movedPoint(o, picked, { x: Math.round((p.x + dx) * 10) / 10, y: Math.round((p.y + dy) * 10) / 10 }));
+        setOutline(movedPoint(o, picked, framedAt(o, picked, { x: Math.round((p.x + dx) * 10) / 10, y: Math.round((p.y + dy) * 10) / 10 }, STONE_FRAME)));
       }
     }
   };
@@ -396,7 +417,7 @@ export function StoneDialog({
               ref={svg}
               viewBox={`0 0 ${W} ${H}`}
               preserveAspectRatio="xMidYMid meet"
-              className="absolute inset-0 h-full w-full touch-none select-none outline-none"
+              className="absolute inset-0 h-full w-full touch-none select-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
               role="img"
               aria-label={words}
               tabIndex={0}
@@ -418,7 +439,7 @@ export function StoneDialog({
                 const s = scr(p);
                 const on = picked === i;
                 return (
-                  <g key={`p${i}`} className="cursor-grab" onPointerDown={(e) => pressPoint(e, i)} onDoubleClick={() => remove(i)}>
+                  <g key={`p${i}`} className="cursor-grab" onPointerDown={(e) => pressPoint(e, i)} onDoubleClick={(e) => removeOnDouble(e, i)}>
                     <circle cx={s.x} cy={s.y} r={HIT} fill="transparent" />
                     {on && <circle cx={s.x} cy={s.y} r={DOT + 4} fill="none" stroke="var(--color-accent)" strokeOpacity={0.35} strokeWidth={3} />}
                     <circle cx={s.x} cy={s.y} r={DOT} fill={i === 0 ? "var(--color-accent)" : "var(--color-surface)"} stroke="var(--color-accent)" strokeWidth={2} />
@@ -467,7 +488,7 @@ export function StoneDialog({
           <Button size="sm" variant="outline" onClick={requestClose}>
             ביטול
           </Button>
-          <ModalStatus tone={error || saveRefusal ? "alert" : "default"}>{error ?? saveRefusal ?? "האבן תופיע בבחירת האבן של כל פריט"}</ModalStatus>
+          <ModalStatus tone={error || saveRefusal ? "alert" : "default"}>{error ?? saveRefusal ?? "האבן תישמר בפריט הזה ותופיע בבחירת האבן שלו"}</ModalStatus>
         </ModalFooter>
       </div>
       <ConfirmDialog

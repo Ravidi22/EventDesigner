@@ -2,8 +2,8 @@
 // and a chair's cut part share; plan docs/superpowers/plans/2026-12-11-part-shapes-4-cut.md Task 7),
 // kept beside it so it never ships in the browser bundle (EVE-54). Frame-agnostic: the medallion is in
 // FRACTIONS (a chair back, Task 8), the leaf in mm (B4's "עלה 30").
-import { CUT_MAX_POINTS, sampledOutline, type Outline } from "./stones";
-import { addedPoint, bentEdge, cubicAt, leafOutline, movedPoint, outlineBox, pointInOutline, removedPoint, shapeOutline, soundOutline } from "./cut-outline";
+import { CUT_MAX_POINTS, STONE_FRAME, sampledOutline, type Outline } from "./stones";
+import { addedPoint, bentEdge, cubicAt, framedAt, leafOutline, movedPoint, outlineBox, pointInOutline, removedPoint, sameOutline, shapeOutline, soundOutline } from "./cut-outline";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -121,6 +121,19 @@ assert(pointInOutline(triangle, xy(0, -6)) && !pointInOutline(triangle, xy(5, -2
     all = all && soundOutline(o) && Math.abs(b.maxY - b.minY - 20) < 0.05 && Math.abs(b.maxY) < 1e-6 && near(o.points[0], xy(0, 0), 1e-6) && o.points.length <= CUT_MAX_POINTS;
   }
   assert(all, "every tile's outline is sound, as high as its size, hung from its top at (0, 0)");
+}
+
+// ── framedAt / sameOutline: the stone dialog never draws what a save would refuse (I-5, ruling T7-4) ──
+{
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const sq: Outline = { points: [xy(10, 0), xy(20, 0), xy(20, -10), xy(10, -10)], curves: [null, null, null, null] };
+  assert(same(framedAt(sq, 2, xy(400, -400), STONE_FRAME), xy(160, -150)), "a point is held to point 0 ± 150 mm (point 0 at x 10: x up to 160)");
+  assert(same(framedAt(sq, null, xy(-999, 999), STONE_FRAME), xy(-140, 150)), "…and so is a handle or a new point");
+  assert(same(framedAt(sq, 1, xy(15, -5), STONE_FRAME), xy(15, -5)), "…one inside is left where it is");
+  assert(same(framedAt(sq, 0, xy(500, 0), STONE_FRAME), xy(160, 0)), "point 0 is held where every other point stays inside the frame round it");
+  assert(same(framedAt(sq, 0, xy(-500, 200), STONE_FRAME), xy(-130, 140)), "…on every side");
+  assert(sameOutline(sq, { points: sq.points.map((p) => ({ ...p })), curves: [null, null, null, null] }), "sameOutline: a copy is the same");
+  assert(!sameOutline(sq, { ...sq, points: [xy(10, 0), xy(20, 0), xy(20, -10.5), xy(10, -10)] }) && !sameOutline(sq, { ...sq, curves: [{ c1: xy(1, 1), c2: xy(2, 2) }, null, null, null] }), "…a moved point or a bent edge is not");
 }
 
 console.log("check:cut-outline ok");

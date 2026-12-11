@@ -311,11 +311,58 @@ export function insideOutline(inner: Outline, outer: Outline): boolean {
 }
 
 /** A drawn stone's outline: mm about its hang point, held to ±150 mm, to 0.1 mm. */
-const STONE_FRAME: OutlineFrame = { x: [-STONE_SIZE_MM[1], STONE_SIZE_MM[1]], y: [-STONE_SIZE_MM[1], STONE_SIZE_MM[1]], decimals: 1 };
+export const STONE_FRAME: OutlineFrame = { x: [-STONE_SIZE_MM[1], STONE_SIZE_MM[1]], y: [-STONE_SIZE_MM[1], STONE_SIZE_MM[1]], decimals: 1 };
+/** A drawn stone is at least this high as drawn, mm: the room scales it to its size by its HEIGHT, so a
+ *  sliver 0.1 mm high built a stone 21 m wide (I-5 of the final review). */
+export const STONE_MIN_HEIGHT_MM = 2;
+/** …and at most this many times as wide as it is high, or as high as it is wide. */
+export const STONE_ASPECT_MAX = 6;
+
+/** Why a drawn outline cannot be a stone. */
+export type StoneProblem = "points" | "crossing" | "thin" | "aspect" | "frame";
+
+/** A drawn stone's outline as it may be stored, or why not: a clean outline (`cleanOutline` in the stone's
+ *  frame) RE-ANCHORED so its point 0 — the hang point — is (0, 0), every point and control still inside
+ *  STONE_FRAME about it, at least STONE_MIN_HEIGHT_MM high, and within STONE_ASPECT_MAX either way. The
+ *  room hangs the stone from (0, 0) and scales it by its height: an outline away from it hung metres off
+ *  its strand. */
+export function stoneOutline(points: unknown, curves: unknown): { outline: Outline } | { problem: StoneProblem } {
+  if (!Array.isArray(points) || points.length < 3 || points.length > CUT_MAX_POINTS) return { problem: "points" };
+  const o = cleanOutline(points, curves, STONE_FRAME);
+  if (!o) return { problem: "crossing" };
+  const { x: dx, y: dy } = o.points[0];
+  const k = 10 ** STONE_FRAME.decimals;
+  const at = (p: Point): Point => ({ x: Math.round((p.x - dx) * k) / k + 0, y: Math.round((p.y - dy) * k) / k + 0 });
+  const hung: Outline = { points: o.points.map(at), curves: o.curves.map((c) => (c ? { c1: at(c.c1), c2: at(c.c2) } : null)) };
+  const within = (p: Point) => p.x >= STONE_FRAME.x[0] && p.x <= STONE_FRAME.x[1] && p.y >= STONE_FRAME.y[0] && p.y <= STONE_FRAME.y[1];
+  if (!hung.points.every(within) || !hung.curves.every((c) => !c || (within(c.c1) && within(c.c2)))) return { problem: "frame" };
+  const poly = sampledOutline(hung);
+  const w = Math.max(...poly.map((p) => p.x)) - Math.min(...poly.map((p) => p.x));
+  const h = Math.max(...poly.map((p) => p.y)) - Math.min(...poly.map((p) => p.y));
+  if (!(h >= STONE_MIN_HEIGHT_MM)) return { problem: "thin" };
+  if (!(w > 0) || w > STONE_ASPECT_MAX * h || h > STONE_ASPECT_MAX * w) return { problem: "aspect" };
+  return { outline: hung };
+}
+
+/** Why a drawn stone was not kept, in words — what the drawing dialog says instead of saving. */
+export function stoneProblemWords(problem: StoneProblem): string {
+  switch (problem) {
+    case "points":
+      return `לקו המתאר צריכות להיות ${num(3)} עד ${num(CUT_MAX_POINTS)} נקודות`;
+    case "crossing":
+      return "קו המתאר חוצה את עצמו או שאין לו שטח. יש לתקן אותו לפני השמירה";
+    case "thin":
+      return `האבן נמוכה מדי: גובהה לפחות ${num(STONE_MIN_HEIGHT_MM)} מ״מ`;
+    case "aspect":
+      return `האבן צרה או רחבה מדי: רוחבה וגובהה עד פי ${num(STONE_ASPECT_MAX)} זה מזה`;
+    case "frame":
+      return `האבן גדולה מדי: עד ${num(STONE_SIZE_MM[1])} מ״מ מנקודת התלייה לכל צד`;
+  }
+}
 
 /** The row's drawn stones as they may be stored: at most 24 (of the first 96 sent), each with an id (1–64 characters, the
- *  first of a repeated id kept), a name (trimmed, at most 40 characters; blank reads "משלכם"), a clean outline (cleanOutline,
- *  in mm), a thickness of 2–60 whole mm; facets and hang one of theirs (else B4's defaults ליטוש ·
+ *  first of a repeated id kept), a name (trimmed, at most 40 characters; blank reads "משלכם"), a clean outline hung from its
+ *  point 0, not a sliver (`stoneOutline`, in mm), a thickness of 2–60 whole mm; facets and hang one of theirs (else B4's defaults ליטוש ·
  *  למעלה); curves only beside an outline of their length. A stone missing any of the first four is
  *  dropped. Undefined when none is left. */
 export function cleanCustomStones(raw: unknown): CustomStone[] | undefined {
@@ -327,7 +374,8 @@ export function cleanCustomStones(raw: unknown): CustomStone[] | undefined {
     if (!isRecord(s) || typeof s.id !== "string" || !s.id || s.id.length > 64 || typeof s.name !== "string") continue;
     const id = s.id;
     if (out.some((o) => o.id === id)) continue;
-    const outline = cleanOutline(s.outline, s.edgeCurves, STONE_FRAME);
+    const kept = stoneOutline(s.outline, s.edgeCurves);
+    const outline = "outline" in kept ? kept.outline : null;
     const thicknessMm = whole(s.thicknessMm, STONE_THICK_MM);
     if (!outline || thicknessMm === undefined) continue;
     const stone: CustomStone = {

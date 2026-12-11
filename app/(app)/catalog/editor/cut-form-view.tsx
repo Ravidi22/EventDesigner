@@ -43,6 +43,8 @@ const HIT = 11;
 /** A nudge with the arrow keys, mm (Shift: more). */
 const NUDGE_MM = 2;
 const NUDGE_BIG_MM = 10;
+/** A double-click this soon after a click on an edge added a point is that click's second half (ms). */
+const DOUBLE_MS = 600;
 
 /** A number in a LEFT-TO-RIGHT isolate, so it stays one unit in the Hebrew line. */
 const num = (v: string | number) => `⁦${v}⁩`;
@@ -111,6 +113,8 @@ export function CutFormView({
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [picked, setPicked] = useState<Pick | null>(null);
+  // When a click on an edge last added a point: the double-click it was the first half of leaves it.
+  const addedAt = useRef(-Infinity);
   const shape = cutShapeOf(kind, partKey, form, view.round);
   const size = { w: view.w, h: view.h };
   const sel = opening !== null && opening < shape.openings.length ? opening : null;
@@ -197,9 +201,17 @@ export function CutFormView({
       on,
       (q) => bentEdge(o, edge, q, t),
       (q) => {
-        if (setOne(on, addedPoint(o, edge, q))) setPicked({ on, i: edge + 1 });
+        if (!setOne(on, addedPoint(o, edge, q))) return;
+        setPicked({ on, i: edge + 1 });
+        addedAt.current = e.timeStamp;
       },
     );
+  };
+  /** A double-click on a point takes it out — unless its first click was on an edge and ADDED that point
+   *  (the second click lands on the new point): a double-click on an edge adds one point, one step. */
+  const removeOnDouble = (e: { timeStamp: number }, on: number, i: number) => {
+    if (e.timeStamp - addedAt.current < DOUBLE_MS) return;
+    remove(on, i);
   };
   const remove = (on: number, i: number) => {
     const o = outlineOf(on);
@@ -318,7 +330,7 @@ export function CutFormView({
             const s = scr(p);
             const on1 = pick?.on === on && pick.i === i;
             return (
-              <g key={`p${on}:${i}`} className="cursor-grab" onPointerDown={(e) => pressPoint(e, on, i)} onDoubleClick={() => remove(on, i)}>
+              <g key={`p${on}:${i}`} className="cursor-grab" onPointerDown={(e) => pressPoint(e, on, i)} onDoubleClick={(e) => removeOnDouble(e, on, i)}>
                 <circle cx={s.x} cy={s.y} r={HIT} fill="transparent" />
                 {on1 && <circle cx={s.x} cy={s.y} r={DOT + 4} fill="none" className="stroke-accent" strokeOpacity={0.35} strokeWidth={3} />}
                 <circle cx={s.x} cy={s.y} r={on < 0 ? DOT : DOT - 1} className={on1 ? "fill-accent stroke-accent" : "fill-surface stroke-accent"} strokeWidth={2} />

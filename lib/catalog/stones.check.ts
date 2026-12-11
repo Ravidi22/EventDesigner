@@ -12,11 +12,16 @@ import {
   STONE_THICK_MM,
   STRAND_GAP_MM,
   STRAND_RUNS_MAX,
+  STONE_ASPECT_MAX,
+  STONE_FRAME,
+  STONE_MIN_HEIGHT_MM,
   cleanCustomStones,
   cleanOutline,
   cleanStrand,
   insideOutline,
   sampledOutline,
+  stoneOutline,
+  stoneProblemWords,
   strandWords,
   type CustomStone,
   type Strand,
@@ -158,5 +163,21 @@ assert(words.replace(/[\u2066-\u2069]/g, "") === "מתומן 14 מ״מ ×6 ← �
 assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "gone" }, count: 2 }] }, CUSTOM).replace(/[\u2066-\u2069]/g, "") === "מתומן 30 מ״מ ×2", "a stone the row no longer holds is named as it is built: an octagon");
 assert(strandWords({ run: [{ stone: { shape: "k9", sizeMm: 20 }, count: 1 }] }, []).replace(/[\u2066-\u2069]/g, "") === "K9 20 מ״מ", "one stone alone: its word and size, no ×1");
 assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "leaf" }, count: 3 }], end: { shape: "custom", sizeMm: 12, customId: "leaf" } }, CUSTOM) === "עלה 30 \u2066×3\u2069 ← עלה 30 בסוף", "a drawn stone first, or at the end: its name, never its size, and no unit after it");
+
+// ── a drawn stone is held to a stone (I-5 of the final review): hung from (0, 0), high enough, in frame ──
+const problemOf = (pts: unknown) => {
+  const r = stoneOutline(pts, null);
+  return "problem" in r ? r.problem : null;
+};
+assert(problemOf([xy(0, 0), xy(150, 0), xy(0, -0.1)]) === "thin" && stones([stone({ outline: [xy(0, 0), xy(150, 0), xy(0, -0.1)] })]) === undefined, `a sliver 0.1 mm high (it built a stone 21 m wide) is "thin" and dropped: at least ${STONE_MIN_HEIGHT_MM} mm`);
+assert(problemOf([xy(0, 0), xy(60, 0), xy(60, -5), xy(0, -5)]) === "aspect" && problemOf([xy(0, 0), xy(5, 0), xy(5, -60), xy(0, -60)]) === "aspect", `one more than ${STONE_ASPECT_MAX} times as wide as high, or as high as wide, is "aspect"`);
+assert(problemOf([xy(0, 0), xy(30, 0), xy(30, -30), xy(0, -30)]) === null, "…a square 30 mm is a stone");
+const far = stones([stone({ outline: [xy(140, 140), xy(150, 140), xy(150, 130), xy(140, 130)] })])?.[0].outline;
+assert(same(far, [xy(0, 0), xy(10, 0), xy(10, -10), xy(0, -10)]), "a stone drawn away from (0, 0) is re-anchored: its point 0 is its hang point, so it hangs at its strand, not 20 cm off it");
+const bent = stoneOutline([xy(10, 10), xy(20, 10), xy(20, 0)], [{ c1: xy(12, 14), c2: xy(18, 14) }, null, null]);
+assert("outline" in bent && same(bent.outline.curves[0], { c1: xy(2, 4), c2: xy(8, 4) }), "…and its curves move with it");
+assert(problemOf([xy(-150, 0), xy(150, 0), xy(150, -40), xy(-150, -40)]) === "frame", `an outline reaching past ${STONE_FRAME.x[1]} mm from its point 0 is "frame"`);
+assert(problemOf([xy(0, 0), xy(1, 0)]) === "points" && problemOf("x") === "points" && problemOf([xy(-10, 0), xy(10, -20), xy(10, 0), xy(-10, -20)]) === "crossing", "too few points, no points, a bow tie: each its own problem");
+assert((["points", "crossing", "thin", "aspect", "frame"] as const).every((p) => stoneProblemWords(p).length > 0 && !/[\u2014\u2013]/.test(stoneProblemWords(p))), "every problem has its words, none with a long dash");
 
 console.log("check:stones ok");
