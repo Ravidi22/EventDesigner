@@ -127,7 +127,7 @@ Each step ships on its own, parity green.
 | 1 | Registry: kinds on every part, the new parts split out and tagged by the recipes; tree icons. No look changes. **Built in Plan 1 (PR #29)** — the candlestick's and chandelier's splits; the lamp's and vase's are Plan 6 (P1). | all five |
 | 2 | The צורה group + galleries for **turned** parts; part mode (S2). **Built in Plan 1 (PR #29)** — no whole-item inset yet (P4). | candlestick body/neck/base/cup, chandelier column/crown/bobeches, candles |
 | 3 | **Rod** parts: swept geometry, the path editor (S3), ends that follow. **Built in Plan 2 (PR #38)** — ornament leaves/beads; no redraw tool (P4); part sizes move to their own plan (P1). | chandelier and candlestick arms |
-| 4 | **Cut** parts: stones (board B4 + spec 2026-11-29 §2.6 strands), openings. **Built in Plan 4 (PR #N)** — stones laid by the recipe, one strand per part for every tier (C1, C2); a stone's size in the strand, not `PartSize` (C9); a tier's own strand and the empire / spiral / prisms levels are Plan 6. | crystal (both), then chair seat/back |
+| 4 | **Cut** parts: stones (board B4 + spec 2026-11-29 §2.6 strands), openings. **Built in Plan 4 (PR #43)** — stones laid by the recipe, one strand per part for every tier (C1, C2); a stone's size in the strand, not `PartSize` (C9); a tier's own strand and the empire / spiral / prisms levels are Plan 6. | crystal (both), then chair seat/back |
 | 5 | **Shell** parts. | arm shades, wind guard, drum, lampshade, skirt |
 | 6 | **סידור** in levels (S5a), with a level's own form. | chandelier tiers, candlestick arm levels, strands |
 | 7 | "+ חלק" and the starting point (S5b, S5c). | all |
