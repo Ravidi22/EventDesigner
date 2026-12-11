@@ -13,6 +13,7 @@ import { formWords, turnedGallery, type PartForm } from "@/lib/catalog/part-form
 import { FoldRow } from "@/components/fold-row";
 import { Button } from "@/components/button";
 import { silhouettePath } from "../revolve-editor";
+import { ShapeTile } from "./shape-tile";
 
 /** What "לפי הציור" draws, and what "משלכם" starts from with no preset picked: a plain cylinder. */
 export const CYLINDER: readonly RevolvePoint[] = [
@@ -54,10 +55,11 @@ export function PartFormCard({
   // (else a cylinder) — and keeps the preset's name, so the way back to it can be offered.
   const start = preset?.points ?? (built && built.length >= 2 ? built : CYLINDER);
   const own = (): PartForm => ({ ...(preset ? { preset: preset.key } : {}), profile: start.map((p) => ({ ...p })) });
+  // A picked tile does nothing on a click (ShapeTile): re-picking is no undo step.
   const tiles: { key: string; label: string; points: readonly RevolvePoint[]; on: boolean; dashed?: boolean; pick: () => void }[] = [
     { key: "__none", label: "לפי הציור", points: CYLINDER, on: !form, dashed: true, pick: () => onPick(null) },
     ...gallery.map((p) => ({ key: p.key, label: p.label, points: p.points, on: !drawn && form?.preset === p.key, pick: () => onPick({ preset: p.key }) })),
-    { key: "__own", label: "משלכם", points: drawn ? form!.profile! : start, on: drawn, dashed: true, pick: () => (drawn ? undefined : onPick(own())) },
+    { key: "__own", label: "משלכם", points: drawn ? form!.profile! : start, on: drawn, dashed: true, pick: () => onPick(own()) },
   ];
 
   return (
@@ -65,29 +67,11 @@ export function PartFormCard({
       <div className="space-y-3">
         <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="צורת החלק">
           {tiles.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="radio"
-              aria-checked={t.on}
-              title={t.label}
-              onClick={t.pick}
-              className={
-                "flex min-w-0 flex-col items-center gap-0.5 rounded-sm border px-0.5 pb-1 pt-1.5 text-xs transition-colors " +
-                (t.on ? "border-accent-line bg-accent-wash font-bold text-accent-deep" : "border-border-soft bg-surface font-semibold text-ink-soft hover:border-accent-line")
-              }
-            >
+            <ShapeTile key={t.key} label={t.label} on={t.on} dashed={t.dashed} onPick={t.pick}>
               <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
-                <path
-                  d={silhouettePath(t.points, TW, TH, 2)}
-                  className={t.on ? "fill-accent/25 stroke-accent" : "fill-accent-tint stroke-muted"}
-                  strokeWidth={1.4}
-                  strokeLinejoin="round"
-                  strokeDasharray={t.dashed && !t.on ? "3 2" : undefined}
-                />
+                <path d={silhouettePath(t.points, TW, TH, 2)} strokeWidth={1.4} strokeLinejoin="round" />
               </svg>
-              <span className="w-full truncate text-center leading-tight">{t.label}</span>
-            </button>
+            </ShapeTile>
           ))}
         </div>
         {onEdit && (

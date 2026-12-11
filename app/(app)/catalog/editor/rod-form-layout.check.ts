@@ -1,6 +1,6 @@
 // npm run check:rod-form-layout — ./rod-form-layout.ts: rod part mode's drawing arithmetic (the fit with
 // the start at the right, the screen ↔ arm frame mapping, the thick → thin band, the copies from above).
-import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
+import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
 
 const assert = (ok: unknown, what: string) => {
   if (!ok) {
@@ -61,7 +61,59 @@ const box: FitBox = { w: 600, h: 560, start: 100, end: 90, top: 110, bottom: 80 
   const [a, b] = mixed.lines.map((q) => Math.hypot(q.x2 - q.x1, q.y2 - q.y1));
   assert(near(a / b, 3, 1e-9), "a shorter copy is drawn shorter in proportion");
   assert(copiesFigure([], 150).lines.length === 0, "no copies, no lines");
+  // One copy is drawn too (Plan 3 Task 9: "זרוע אחת"), and an upright one (reach 0 — a fan of one) is a
+  // dot on the ring, never nothing.
+  const one = copiesFigure([{ bearingDeg: 0, reach: 300 }], 150);
+  assert(one.lines.length === 1 && one.lines[0].x2 > one.c, "one copy draws one line, out along its bearing");
+  const upright = copiesFigure([{ bearingDeg: 0, reach: 0 }], 150);
+  const u = upright.lines[0];
+  assert(upright.lines.length === 1 && [u.x1, u.y1, u.x2, u.y2].every(Number.isFinite) && near(Math.hypot(u.x2 - upright.c, u.y2 - upright.c), upright.inner, 1e-9), "an upright copy (reach 0) is a dot on the inner ring — finite, drawn");
 }
+
+// ── the start's words: beside the start, away from the arm, inside the drawing (Plan 3 Task 9) ──
+{
+  const B = { w: 600, h: 560 };
+  const W = 170;
+  /** The words' span on screen: under the drawing's `direction: rtl`, "start" runs LEFT from x, "end" right. */
+  const span = (l: { x: number; anchor: "start" | "end" }) => (l.anchor === "start" ? [l.x - W, l.x] : [l.x, l.x + W]);
+  const inside = (l: { x: number; y: number; anchor: "start" | "end" }) => {
+    const [a, b] = span(l);
+    return a >= -1e-9 && b <= B.w + 1e-9 && l.y >= 0 && l.y <= B.h;
+  };
+  // A start at the RIGHT edge, the arm reaching left (the usual): the words would run off the right.
+  const right = startLabelAt({ x: 590, y: 300 }, -1, B, W);
+  assert(inside(right), `a start at the right edge keeps its words inside (${span(right).map((v) => v.toFixed(1)).join("…")})`);
+  // A start at the LEFT edge, the arm reaching right (a backward arm, x < 0): the words would run off the left.
+  const left = startLabelAt({ x: 10, y: 300 }, 1, B, W);
+  assert(inside(left), `a start at the left edge keeps its words inside (${span(left).map((v) => v.toFixed(1)).join("…")})`);
+  // With room, the words sit on the side AWAY from the arm.
+  const midL = span(startLabelAt({ x: 300, y: 300 }, -1, B, W));
+  assert(midL[0] >= 300, `an arm reaching left: the words run right of the start (${midL[0].toFixed(1)} ≥ 300)`);
+  const midR = span(startLabelAt({ x: 300, y: 300 }, 1, B, W));
+  assert(midR[1] <= 300, `an arm reaching right: the words run left of the start (${midR[1].toFixed(1)} ≤ 300)`);
+  // Below the drawing's foot, the words come back up into it.
+  assert(inside(startLabelAt({ x: 300, y: 900 }, -1, B, W)), "a start row below the drawing is held inside it");
+  // Words wider than the drawing still start inside it.
+  const wide = startLabelAt({ x: 300, y: 300 }, -1, { w: 100, h: 560 }, W);
+  assert(wide.anchor === "start" ? wide.x <= 100 : wide.x >= 0, "words wider than the drawing start at its edge");
+}
+
+// ── the reach's figure: on its line when it fits, else beyond the outer end (Plan 3 Task 9) ──
+{
+  const W = 90;
+  const on = reachTextAt(500, 100, W);
+  assert(!on.outside && near(on.x, 300), "a long reach: the figure in the middle of its line");
+  assert(!reachTextAt(500, 500 - (W + 8), W).outside, "a line exactly the figure + 8 px long still holds it");
+  const short = reachTextAt(300, 280, W);
+  assert(short.outside && short.x < 280, `a short reach (an arm reaching left): outside, beyond its end (${short.x} < 280)`);
+  assert(reachTextAt(300, 300 - (W + 7.9), W).outside, "a line shorter than the figure + 8 px: outside");
+  const back = reachTextAt(100, 130, W);
+  assert(back.outside && back.x > 130, "a short backward reach (to the right): outside, beyond its end on the right");
+  const zero = reachTextAt(300, 300, W);
+  assert(zero.outside && zero.x < 300 && Number.isFinite(zero.x), "no reach (an upright arm): outside, to the left as an arm reaches");
+}
+
+assert(textWidth("שלוחה 12 ס״מ", 13) >= 60 && textWidth("", 13) === 0, "a text's width is estimated from its length and size");
 
 assert(wholeCm(1234) === 123 && tenthCm(1234) === 123.4 && tenthCm(-55) === -5.5, "ס״מ: whole and to one decimal");
 

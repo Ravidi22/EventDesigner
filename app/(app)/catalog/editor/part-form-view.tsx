@@ -247,11 +247,17 @@ export function PartFormView({
   );
 }
 
-/** The view's end column under the banner (S2): the whole item's inset at its top, the picked point's
- *  card under it — stacked, so the card never covers the inset. */
+/** The view's end column, from under the banner (S2) to above the view's foot (`bottom-16` — the keys'
+ *  hint bar sits at the foot): the whole item's inset at its
+ *  top, the picked point's card under it — stacked, so the card never covers the inset — and whatever
+ *  sits at the foot (`mt-auto`: the rod view's copies figure) in the same flow, so nothing in it ever
+ *  meets anything else in it; it only rises to the card when the view is short. */
 export function EndColumn({ children }: { children: ReactNode }) {
-  return <div className="absolute end-4 top-[76px] z-10 flex w-[172px] flex-col gap-2">{children}</div>;
+  return <div className="absolute end-4 top-[76px] bottom-16 z-10 flex w-[172px] flex-col gap-2">{children}</div>;
 }
+
+/** The frame of a part view's figures (the inset, the copies from above): one look. */
+export const FIGURE_FRAME = "rounded-md border border-border-soft bg-surface/90 p-2";
 
 /** The drawing's size in the inset (px): the whole item fitted, its proportions kept. */
 const INSET_W = 112;
@@ -264,8 +270,8 @@ const INSET_PAD = 2;
  *  stroked at twice the line and filled over with the surface, so only its outline is left (the
  *  build sheet's way — a lathe's slices and the seams between solids leave no line), then washed.
  *  Hidden where it has no room (the view is a SIZE container): narrower than 560px, or shorter than
- *  520px — under the banner it ends 76 + 178 = 254px down, and the rod view's copies figure starts
- *  ~252px above the view's foot (bottom-16 + ~188), so below 506px they would meet; 520 keeps a gap. */
+ *  520px — it is 178px tall under the banner's 76, and the rod view's copies figure shares its column
+ *  (`EndColumn`), so on a short view the drawing keeps its room before the inset does. */
 export function PartInsetFigure({ inset, title }: { inset: PartInset | null | undefined; title: string }) {
   if (!inset) return null;
   const pad = INSET_PAD / Math.min(INSET_W / Math.max(inset.w, 1), INSET_H / Math.max(inset.h, 1));
@@ -277,7 +283,7 @@ export function PartInsetFigure({ inset, title }: { inset: PartInset | null | un
     </>
   );
   return (
-    <figure className="hidden flex-col items-center gap-1 rounded-md border border-border-soft bg-surface/90 p-2 [@container(min-width:560px)_and_(min-height:520px)]:flex" data-part-inset>
+    <figure className={`hidden shrink-0 flex-col items-center gap-1 ${FIGURE_FRAME} [@container(min-width:560px)_and_(min-height:520px)]:flex`} data-part-inset>
       <svg
         width={INSET_W}
         height={INSET_H}

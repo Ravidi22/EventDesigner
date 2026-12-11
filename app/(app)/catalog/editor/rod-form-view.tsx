@@ -8,8 +8,9 @@
 // under an accent centre line; the start (fixed) and the end are filled dots, the middle points hollow,
 // each curved edge's two handles small squares on lines to their points (a STRAIGHT edge beside the
 // picked point shows its two at its thirds, faint — dragging one bends it); what rides the end is drawn
-// faint at the end, the measures from the CURRENT end, and the copies from above in the view's
-// end-bottom corner — every copy follows the one drawn.
+// faint at the end, the measures from the CURRENT end (the start's words and the reach's figure placed
+// by ./rod-form-layout.ts so they stay in view), and the copies from above at the foot of the view's
+// end column, under the inset and the point card in one flow — every copy follows the one drawn.
 //
 // The hand, as Plan 1's turned part mode (./part-form-view.tsx): a drag on a point moves it
 // (`movedRodPoint`), on a handle bends its edge (`movedHandle`) — `live` frames then ONE `commit`, one
@@ -26,8 +27,8 @@ import type { RodView } from "@/lib/scene/pieces";
 import type { PartInset } from "@/lib/build-sheet/inset";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { NumberField } from "@/components/number-field";
-import { EndColumn, PartInsetFigure, type PartFormGesture } from "./part-form-view";
-import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
+import { EndColumn, FIGURE_FRAME, PartInsetFigure, type PartFormGesture } from "./part-form-view";
+import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
 
 /** The drawing's box (SVG units — it is fitted into the view) and the room round the arm: the stub and
  *  its words at the start (right), the rise measure at the end (left), the riders above, the measures
@@ -38,8 +39,14 @@ const BOX: FitBox = { w: W, h: H, start: 70, end: 84, top: 120, bottom: 130 };
 /** The stub of what the arm starts from: its width and half-height (SVG units). */
 const STUB_W = 22;
 const STUB_H = 48;
-/** The copies-from-above figure (px, S3). */
+/** The copies-from-above figure: its drawing's units, and its height in the end column at full size
+ *  (px, S3). It is the column's foot and gives way first: on a short view, with the inset and a point's
+ *  card above it, it shrinks rather than meet them (1280×800, a point picked: 76 + 178 + 8 + 142 + 8 +
+ *  142 + 64 = 618 of a 609px view — 9px less drawing; 1440×900 has 94px to spare). */
 const FIG = 150;
+const FIG_PX = 104;
+/** The measures' type size (SVG units, as text-[13px]). */
+const MEASURE_PX = 13;
 
 export function RodFormView({
   title,
@@ -154,6 +161,14 @@ export function RodFormView({
   const reachY = lowest + 34;
   const leftmost = Math.min(end.x, ...line.map((p) => p.x));
   const riseX = leftmost - 30;
+  // The start's words beside the start, away from the arm (the way its end lies on screen; an upright
+  // arm counts as reaching left, as a Hebrew one does), held inside the drawing.
+  const startWords = `מתחילה ב${from} · ${wholeCm(view.startZ)} ס״מ מלמטה`;
+  const startAt = startLabelAt({ x: start.x, y: lowest + 14 }, end.x > start.x + 1 ? 1 : -1, { w: W, h: H }, textWidth(startWords, MEASURE_PX));
+  // The reach's figure on its line, else beyond the end on the line's own height, running away from it.
+  const reachWords = `שלוחה ${wholeCm(endArm.x)} ס״מ`;
+  const reachAt = reachTextAt(start.x, end.x, textWidth(reachWords, MEASURE_PX));
+  const reachRunsRight = end.x > start.x;
 
   // ── the picked point, in ס״מ from the start ──
   const sel = picked !== null && picked < path.points.length ? picked : null;
@@ -189,8 +204,8 @@ export function RodFormView({
         <text x={start.x + STUB_W / 2} y={start.y} textAnchor="middle" dominantBaseline="central" transform={`rotate(-90 ${start.x + STUB_W / 2} ${start.y})`} className="fill-quiet text-[11px]">
           {from}
         </text>
-        <text x={start.x + STUB_W} y={lowest + 14} className="fill-ink-soft text-[13px]">
-          {`מתחילה ב${from} · ${wholeCm(view.startZ)} ס״מ מלמטה`}
+        <text x={startAt.x} y={startAt.y} textAnchor={startAt.anchor} className="fill-ink-soft text-[13px]">
+          {startWords}
         </text>
         {/* What rides the end, faint at the end: a cup and a candle. */}
         {view.ends.length > 0 && (
@@ -213,7 +228,16 @@ export function RodFormView({
           <line x1={start.x} x2={end.x} y1={reachY} y2={reachY} className="stroke-faint" />
           <line x1={start.x} x2={start.x} y1={reachY - 6} y2={reachY + 6} className="stroke-faint" />
           <line x1={end.x} x2={end.x} y1={reachY - 6} y2={reachY + 6} className="stroke-faint" />
-          <text x={(start.x + end.x) / 2} y={reachY + 22} textAnchor="middle">{`שלוחה ${wholeCm(endArm.x)} ס״מ`}</text>
+          {reachAt.outside ? (
+            // Under the drawing's `direction: rtl`, "start" runs left of x and "end" right.
+            <text x={reachAt.x} y={reachY} dominantBaseline="central" textAnchor={reachRunsRight ? "end" : "start"}>
+              {reachWords}
+            </text>
+          ) : (
+            <text x={reachAt.x} y={reachY + 22} textAnchor="middle">
+              {reachWords}
+            </text>
+          )}
           <line x1={riseX} x2={riseX} y1={start.y} y2={end.y} className="stroke-faint" />
           <line x1={riseX - 6} x2={riseX + 6} y1={start.y} y2={start.y} className="stroke-faint" />
           <line x1={riseX - 6} x2={riseX + 6} y1={end.y} y2={end.y} className="stroke-faint" />
@@ -321,22 +345,31 @@ export function RodFormView({
             )}
           </div>
         )}
+        {/* The copies from above (S3): every one changes with the one drawn — at the column's foot, the
+            first to give way on a short view (it shrinks, never meets the card). */}
+        {fig.lines.length > 0 && (
+          <figure className={`mt-auto flex min-h-0 w-full flex-col items-center gap-1 ${FIGURE_FRAME}`}>
+            <svg
+              viewBox={`0 0 ${FIG} ${FIG}`}
+              className="min-h-0 w-full shrink"
+              style={{ height: FIG_PX }}
+              role="img"
+              aria-label={view.copies.length === 1 ? `ה${title} מלמעלה` : `${view.copies.length} עותקים של ה${title} מלמעלה`}
+            >
+              <circle cx={fig.c} cy={fig.c} r={fig.inner} className="fill-inset stroke-border" strokeDasharray="3 2" />
+              {fig.lines.map((q, i) => (
+                <g key={i}>
+                  <line x1={q.x1} y1={q.y1} x2={q.x2} y2={q.y2} className="stroke-accent" strokeWidth={2} strokeLinecap="round" />
+                  <circle cx={q.x2} cy={q.y2} r={3} className="fill-accent" />
+                </g>
+              ))}
+            </svg>
+            <figcaption className="nums shrink-0 text-center text-xs text-muted">
+              {view.copies.length === 1 ? "זרוע אחת" : `×${view.copies.length} בטבעת · כולן משתנות יחד`}
+            </figcaption>
+          </figure>
+        )}
       </EndColumn>
-      {/* The copies from above (S3): every one changes with the one drawn. */}
-      {fig.lines.length > 1 && (
-        <figure className="absolute end-4 bottom-16 flex w-[172px] flex-col items-center gap-1 rounded-md border border-border-soft bg-surface/90 p-2">
-          <svg width={FIG} height={FIG} viewBox={`0 0 ${FIG} ${FIG}`} role="img" aria-label={`${view.copies.length} עותקים של ה${title} מלמעלה`}>
-            <circle cx={fig.c} cy={fig.c} r={fig.inner} className="fill-inset stroke-border" strokeDasharray="3 2" />
-            {fig.lines.map((q, i) => (
-              <g key={i}>
-                <line x1={q.x1} y1={q.y1} x2={q.x2} y2={q.y2} className="stroke-accent" strokeWidth={2} strokeLinecap="round" />
-                <circle cx={q.x2} cy={q.y2} r={3} className="fill-accent" />
-              </g>
-            ))}
-          </svg>
-          <figcaption className="nums text-center text-xs text-muted">{`×${view.copies.length} בטבעת · כולן משתנות יחד`}</figcaption>
-        </figure>
-      )}
     </div>
   );
 }
