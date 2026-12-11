@@ -2,8 +2,10 @@
 // ROD PART MODE (spec docs/superpowers/specs/2026-12-08-part-shapes-design.md §3, Plan 2 Task 7, the
 // user's board S3): one arm alone, its line under the hand. The arm is drawn in its true front view —
 // its ARM frame (mm: x out along its bearing from its start, z up), reached from the stored chord-frame
-// line through `chordFrame(view.len, view.rise)` — with the start at the RIGHT and the arm reaching
-// left, as a Hebrew page reads (./rod-form-layout.ts holds that arithmetic). What it starts from is a
+// line through `sizedArmFrame` (the arm as built, turned by a typed reach and rise as the room turns it,
+// ruling R22 — so the drawing, its measures, the point card and the copies all read the size typed) —
+// with the start at the RIGHT and the arm reaching left, as a Hebrew page reads (./rod-form-layout.ts
+// holds that arithmetic). What it starts from is a
 // faint dashed stub with its name; the line is a band thick → thin (the resolved diameters at scale)
 // under an accent centre line; the start (fixed) and the end are filled dots, the middle points hollow,
 // each curved edge's two handles small squares on lines to their points (a STRAIGHT edge beside the
@@ -16,19 +18,22 @@
 // (`movedRodPoint`), on a handle bends its edge (`movedHandle`) — `live` frames then ONE `commit`, one
 // undo step — a click on the line adds a point there (`addedRodPoint` at `nearestOnPath`), a
 // double-click on a middle point takes it out (`removedRodPoint`; Delete does too, from the editor's
-// keys), Alt+click on a point lays its handles onto it (`sharpenedAt`). The drawing's scale is HELD for
-// the length of a drag, so the point stays under the pointer while the fit would move.
+// keys), Alt+click on a point lays its handles onto it (`sharpenedAt`). With a reach or rise TYPED, the
+// END is the size's (R22): dragging it, or typing it in the point card, writes the size (`onSize`) —
+// the line's own end stays, so the drawn end never snaps back to the typed one. The drawing's scale is
+// HELD for the length of a drag, so the point stays under the pointer while the fit would move.
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { Point } from "@/lib/design-document/types";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { RodPath } from "@/lib/catalog/part-forms";
-import { addedRodPoint, chordFrame, movedHandle, movedRodPoint, nearestOnPath, removedRodPoint, sampledPath, sharpenedAt } from "@/lib/catalog/rod-path";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { addedRodPoint, movedHandle, movedRodPoint, nearestOnPath, removedRodPoint, sampledPath, sharpenedAt } from "@/lib/catalog/rod-path";
 import type { RodView } from "@/lib/scene/pieces";
 import type { PartInset } from "@/lib/build-sheet/inset";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { NumberField } from "@/components/number-field";
 import { EndColumn, FIGURE_FRAME, PartInsetFigure, type PartFormGesture } from "./part-form-view";
-import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
+import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, sizedArmFrame, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
 
 /** The drawing's box (SVG units — it is fitted into the view) and the room round the arm: the stub and
  *  its words at the start (right), the rise measure at the end (left), the riders above, the measures
@@ -57,6 +62,8 @@ export function RodFormView({
   picked,
   onPicked,
   onChange,
+  size,
+  onSize,
   inset,
 }: {
   /** The part's name ("זרועות"). */
@@ -73,18 +80,26 @@ export function RodFormView({
   picked: number | null;
   onPicked: (i: number | null) => void;
   onChange: (path: RodPath, gesture: PartFormGesture) => void;
+  /** The arm's typed size (reach, rise) — the arm is drawn as it turns it; absent = as drawn. */
+  size?: PartSize;
+  /** The END moved while a size is typed (R22): the new end in the arm frame (mm) — the size to write. */
+  onSize?: (end: ArmPoint, gesture: PartFormGesture) => void;
   /** The whole item from the front, this part marked (lib/build-sheet/inset.ts); null hides it. */
   inset?: PartInset | null;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   // The layout held for a drag's length — the fit follows the line only between gestures.
   const [held, setHeld] = useState<RodLayout | null>(null);
-  const frame = chordFrame(view.len, view.rise);
+  const last = path.points.length - 1;
+  // The arm as built, turned by its typed size as the room turns it (R22): what is drawn is what is built.
+  const frame = sizedArmFrame(view.len, view.rise, path.points[last], size);
+  // With a size typed, the end is the size's: dragged or typed, it writes the size.
+  const sized = !!onSize && !!size && (size.reachMm !== undefined || size.riseMm !== undefined);
   const arm = (q: Point): ArmPoint => frame.toArm(q);
   const samples = sampledPath(path, 16).map(arm);
   const handles = path.curves.flatMap((c) => (c ? [arm(c.c1), arm(c.c2)] : []));
-  const endArm = arm(path.points[path.points.length - 1]);
-  const chord = Math.hypot(view.len, view.rise);
+  const endArm = arm(path.points[last]);
+  const chord = Math.hypot(view.len, view.rise) * Math.hypot(frame.turn[0], frame.turn[1]);
   const layout = held ?? fitRod([...samples, ...handles], BOX, Math.max(40, chord * 0.5));
   const scr = (a: ArmPoint) => toScreen(layout, a);
   const start = scr({ x: 0, z: 0 });
@@ -93,12 +108,17 @@ export function RodFormView({
   const centre = `M${line.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`;
   const band = bandPath(line, Math.max(2, thickMm[0] * layout.k), Math.max(2, thickMm[1] * layout.k));
 
-  /** A pointer as a chord-frame point, through the layout the gesture holds. */
-  const at = (e: { clientX: number; clientY: number }, l: RodLayout): Point => {
+  /** A pointer in the arm frame (mm, as sized), through the layout the gesture holds; null off the drawing. */
+  const armAt = (e: { clientX: number; clientY: number }, l: RodLayout): ArmPoint | null => {
     const m = svg.current?.getScreenCTM();
-    if (!m) return path.points[path.points.length - 1];
+    if (!m) return null;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    return frame.toChord(fromScreen(l, { x: p.x, y: p.y }));
+    return fromScreen(l, { x: p.x, y: p.y });
+  };
+  /** A pointer as a chord-frame point (the stored line's), through the layout the gesture holds. */
+  const at = (e: { clientX: number; clientY: number }, l: RodLayout): Point => {
+    const a = armAt(e, l);
+    return a ? frame.toChord(a) : path.points[last];
   };
   /** One edit that is not a drag — nothing when it changes nothing (an Alt+click on a straight corner). */
   const set = (next: RodPath) => {
@@ -119,13 +139,30 @@ export function RodFormView({
       },
     });
   };
+  /** The end dragged while a size is typed (R22): every frame the size, ONE step on release. */
+  const dragEnd = (e: ReactPointerEvent<SVGElement>) => {
+    const l = layout;
+    let to: ArmPoint | null = null;
+    setHeld(l);
+    startPointerGesture(e, {
+      onMove: (m) => {
+        to = armAt(m, l);
+        if (to) onSize?.(to, "live");
+      },
+      onEnd: (_, moved) => {
+        setHeld(null);
+        if (moved && to) onSize?.(to, "commit");
+      },
+    });
+  };
   const pressPoint = (e: ReactPointerEvent<SVGElement>, i: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     onPicked(i);
     if (e.altKey) set(sharpenedAt(path, i));
-    // The start is fixed: it is picked, never dragged.
+    // The start is fixed: it is picked, never dragged. A sized arm's end is its size's.
+    else if (i === last && sized) dragEnd(e);
     else if (i > 0) drag(e, (q) => movedRodPoint(path, i, q.x, q.y));
   };
   const pressHandle = (e: ReactPointerEvent<SVGElement>, edge: number, which: "c1" | "c2") => {
@@ -176,6 +213,11 @@ export function RodFormView({
   // Through `set`, as every other edit: a typed value that changes nothing (the same ס״מ, an end typed
   // onto the start and refused) is no undo step.
   const typed = (i: number, a: ArmPoint) => {
+    // A sized arm's end typed is its size (R22), one step.
+    if (i === last && sized) {
+      if (Math.abs(a.x - endArm.x) > 1e-6 || Math.abs(a.z - endArm.z) > 1e-6) onSize?.(a, "set");
+      return;
+    }
     const q = frame.toChord(a);
     set(movedRodPoint(path, i, q.x, q.y));
   };

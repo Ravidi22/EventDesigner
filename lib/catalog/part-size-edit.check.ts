@@ -5,7 +5,7 @@
 import { itemScene } from "@/lib/scene/item-scene";
 import { turnableParts } from "@/lib/scene/pieces";
 import { candleSpecOf, type CandleSpec } from "./candles";
-import { candleBuiltOf, candleSized, grownTo, partSizeOf, previewOf, sizedDraft, type PartDraft } from "./part-size-edit";
+import { armEndSize, candleBuiltOf, candleSized, grownTo, partSizeOf, previewOf, sizedDraft, withSize, type PartDraft } from "./part-size-edit";
 import { shapesOf } from "./shape-list";
 import type { MapAppearance, Product, ShapePart } from "./types";
 
@@ -75,6 +75,17 @@ const KIND = { kind: "candlestick" as const };
   const a = once.look.dimensions.heightMm;
   const b = nudged.look.dimensions.heightMm;
   assert(Math.abs(a - b) <= 10, `body typed 65 in one go (${a}) and nudged 60 → 65 (${b}) end within 1 cm`);
+}
+
+// ── a sized arm's END dragged in part mode writes its size (ruling R22) ──
+{
+  assert(JSON.stringify(armEndSize({ reachMm: 250, riseMm: 80 }, { x: 301.4, z: 46 })) === JSON.stringify({ reachMm: 301, riseMm: 50 }), "the end's reach to 1 mm, its rise to whole cm");
+  assert(armEndSize(undefined, { x: 3, z: -4 }).reachMm === 10 && armEndSize(undefined, { x: 3, z: -4 }).riseMm === 0, "…a reach dragged onto the start is held to 1 cm; a rise under half a cm is level (never −0)");
+  const d = draftOf(row());
+  const live = withSize(d, "arms", { reachMm: 300 });
+  assert(live.look.appearance?.sizes?.arms?.reachMm === 300 && live.look.dimensions === d.look.dimensions && live.shapes === d.shapes, "a live frame writes the size and grows nothing");
+  const done = sizedDraft(d, "arms", { reachMm: 300 }, KIND);
+  assert(!!done && done.draft.shapes[0].diameterMm === 630, `the release, from the draft the drag began on, grows it once (${done?.draft.shapes[0].diameterMm})`);
 }
 
 // ── no edit, no step ──

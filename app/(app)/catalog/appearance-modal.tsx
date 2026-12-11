@@ -63,7 +63,7 @@ import { CYLINDER, PartFormCard } from "./editor/part-form-card";
 import { RodFormCard } from "./editor/rod-form-card";
 import { SizeFields } from "./editor/size-fields";
 import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
-import { candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft } from "@/lib/catalog/part-size-edit";
+import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
@@ -605,6 +605,28 @@ export function AppearanceModal({
       delete own.preset;
       return { ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, own) } };
     });
+  };
+  // The draft a sized arm's end drag began on: its release grows the item from there (R19), once.
+  const endDragFrom = useRef<Draft | null>(null);
+  /** A SIZED arm's end moved in part mode (ruling R22): it writes the arm's reach and rise. A drag is ONE
+   *  step — its live frames write the size alone (no growth on a live frame), its release the size and
+   *  the growth it makes from the draft the drag began on (sizedDraft) — and a typed end one set. */
+  const setRodEnd = (end: { x: number; z: number }, gesture: PartFormGesture) => {
+    const key = shapingRod;
+    if (!key) return;
+    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end));
+    const from = endDragFrom.current ?? hist.present;
+    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end);
+    if (gesture === "live") {
+      endDragFrom.current = from;
+      hist.amend(withSize(from, key, size));
+      return;
+    }
+    endDragFrom.current = null;
+    const out = sizedDraft(from, key, size, { kind: kindU, shadeId: sceneShade ?? undefined, reshape: withShapes });
+    hist.amend(out ? out.draft : from);
+    hist.commit();
+    setGrewNote(out?.words ? { key, words: out.words, state: out.draft } : null);
   };
   // The parts standing on the same axis — drawn faint above and below it.
   const partNeighbours = shapingTurned && shapingEnvelope && pieces
@@ -1181,6 +1203,8 @@ export function AppearanceModal({
               picked={partPoint}
               onPicked={setPartPoint}
               onChange={setRodPath}
+              size={partSizeOf(draft.appearance, kindU, shapingRod)}
+              onSize={setRodEnd}
               inset={pieces?.insetOf(shapingRod)}
             />
           )}

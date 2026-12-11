@@ -13,7 +13,7 @@ import type { CandleSpec } from "./candles";
 import { CANDLE_SIZE, candleLook, candleSpecOf, wholeCandleMm } from "./candles";
 import { fitDimensions } from "./part-fit";
 import type { PartKey } from "./part-registry";
-import { growthWords, patchSize, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
+import { growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
 import { lookOf, patchedPart, squareSide } from "./shape-list";
 import type { SymbolKind } from "./symbols";
 import { usesDiameter, type MapAppearance, type Product, type ShapePart } from "./types";
@@ -98,6 +98,25 @@ export function grownTo(d: PartDraft, fit: Product["dimensions"], reshape: Resha
   return Object.keys(p).length ? reshape({ ...d, look }, d.shapes.map((x, i) => (i === 0 ? patchedPart(x, p) : x))) : { ...d, look };
 }
 
+/** The row's appearance as every edit of the editor writes it (lookPatched): its shape and content stated. */
+function statedOf(d: PartDraft): MapAppearance {
+  const shape = d.look.appearance?.shape ?? (d.look.dimensions.diameterMm ? "circle" : "rect");
+  return { shape, content: d.look.appearance?.content ?? resolveContent(d.look).mode, ...d.look.appearance };
+}
+
+/** The draft with part `key`'s size written and NOTHING grown — a live frame of a drag (growth is
+ *  never computed on one: the release goes through `sizedDraft` from the draft the drag began on). */
+export function withSize(d: PartDraft, key: PartKey, size: PartSize | null): PartDraft {
+  return { ...d, look: { ...d.look, appearance: patchSize(statedOf(d), key, size) } };
+}
+
+/** An arm's size from its END dragged or typed in part mode (ruling R22): the reach and rise of `end`
+ *  (the arm frame, mm), held as `cleanSizes` holds them — a reach to 1 mm and at least 1 cm, a rise to
+ *  whole cm — over what else the size says. */
+export function armEndSize(cur: PartSize | undefined, end: { x: number; z: number }): PartSize {
+  return { ...cur, reachMm: Math.max(SIZE_REACH_MM[0], Math.round(end.x)), riseMm: Math.round(end.z / 10) * 10 || 0 };
+}
+
 /** The draft with part `key` typed to `size` (null = as built), and the item GROWN to fit it in the same
  *  draft, with "הפריט גדל: …" when it grew (S4, R12) — by what this edit added over the draft before it
  *  (R19), so an earlier growth's overhang never grows the item again on an unrelated edit. A candlestick's candles write their CandleSpec
@@ -115,9 +134,7 @@ export function sizedDraft(
     reshape?: Reshape;
   },
 ): { draft: PartDraft; words: string | null } | null {
-  // As every edit of the editor writes it (lookPatched): the row's shape and content stated.
-  const shape = d.look.appearance?.shape ?? (d.look.dimensions.diameterMm ? "circle" : "rect");
-  const app: MapAppearance = { shape, content: d.look.appearance?.content ?? resolveContent(d.look).mode, ...d.look.appearance };
+  const app = statedOf(d);
   if (sizedByCandleSpec(opts.kind, key)) {
     const cur = candleSpecOf(app);
     const candles = candleSized(cur, size, opts.candle ?? candleBuiltOf(cur));
@@ -127,7 +144,7 @@ export function sizedDraft(
     return { draft: { ...d, look: { ...d.look, appearance } }, words: null };
   }
   if (JSON.stringify(size ?? null) === JSON.stringify(sizeAt(app, key) ?? null)) return null;
-  const next: PartDraft = { ...d, look: { ...d.look, appearance: patchSize(app, key, size) } };
+  const next = withSize(d, key, size);
   const sized = previewOf(next);
   const fit = fitDimensions(sized, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: next, words: null };

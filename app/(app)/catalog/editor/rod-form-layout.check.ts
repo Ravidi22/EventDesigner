@@ -1,6 +1,11 @@
 // npm run check:rod-form-layout — ./rod-form-layout.ts: rod part mode's drawing arithmetic (the fit with
 // the start at the right, the screen ↔ arm frame mapping, the thick → thin band, the copies from above).
-import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
+import { itemScene } from "@/lib/scene/item-scene";
+import { rodParts } from "@/lib/scene/pieces";
+import { rodPathOf } from "@/lib/catalog/part-forms";
+import { chordFrame } from "@/lib/catalog/rod-path";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
+import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, sizedArmFrame, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
 
 const assert = (ok: unknown, what: string) => {
   if (!ok) {
@@ -111,6 +116,32 @@ const box: FitBox = { w: 600, h: 560, start: 100, end: 90, top: 110, bottom: 80 
   assert(back.outside && back.x > 130, "a short backward reach (to the right): outside, beyond its end on the right");
   const zero = reachTextAt(300, 300, W);
   assert(zero.outside && zero.x < 300 && Number.isFinite(zero.x), "no reach (an upright arm): outside, to the left as an arm reaches");
+}
+
+// ── part mode draws the SIZED arm (ruling R22): its drawn end is the end the room built ──
+{
+  const row = (category: string, dims: Product["dimensions"], arms: number, appearance: Record<string, unknown>): Product =>
+    ({ id: "layout-row", name: "x", category, layer: category === "chandeliers" ? "ceiling" : "table", dimensions: dims, categoryFields: { arms }, styleTags: [], variants: [], appearance: { shape: "circle", content: "none", ...appearance } as unknown as MapAppearance }) as Product;
+  const cases: [string, Product][] = [
+    ["a ring candlestick, reach 25 / rise 8", row("candlesticks", { diameterMm: 400, heightMm: 500 }, 5, { symbolStyle: "ring", sizes: { arms: { reachMm: 250, riseMm: 80 } } })],
+    ["…its reach alone typed", row("candlesticks", { diameterMm: 400, heightMm: 500 }, 5, { symbolStyle: "ring", sizes: { arms: { reachMm: 220 } } })],
+    ["…a drawn arm with a reach typed", row("candlesticks", { diameterMm: 400, heightMm: 500 }, 5, { symbolStyle: "ring", forms: { arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 1.2, y: 0.3 }] } }, sizes: { arms: { reachMm: 260 } } })],
+    ["a classic chandelier, reach 50 / rise −6", row("chandeliers", { diameterMm: 1000, heightMm: 800 }, 8, { symbolStyle: "arms", sizes: { arms: { reachMm: 500, riseMm: -60 } } })],
+    ["…the same with nothing typed", row("chandeliers", { diameterMm: 1000, heightMm: 800 }, 8, { symbolStyle: "arms" })],
+  ];
+  for (const [what, p] of cases) {
+    const view = rodParts(itemScene(p).scene).runs.get("arms")!;
+    const path = rodPathOf(p.category === "chandeliers" ? "chandelier" : "candlestick", "arms", p.appearance?.forms?.arms) ?? view.builtPath;
+    const last = path.points[path.points.length - 1];
+    const f = sizedArmFrame(view.len, view.rise, last, p.appearance?.sizes?.arms);
+    const drawn = f.toArm(last);
+    const plain = chordFrame(view.len, view.rise).toArm(last);
+    console.log(`  ${what}: drawn end ${drawn.x.toFixed(1)} / ${drawn.z.toFixed(1)}, room ${view.end.x.toFixed(1)} / ${view.end.z.toFixed(1)} (unsized frame ${plain.x.toFixed(1)} / ${plain.z.toFixed(1)})`);
+    assert(near(drawn.x, view.end.x, 0.5) && near(drawn.z, view.end.z, 0.5), `${what}: the drawn end is the end the room built`);
+    const mid = path.points[Math.floor(path.points.length / 2)];
+    const back = f.toChord(f.toArm(mid));
+    assert(near(back.x, mid.x, 1e-9) && near(back.y, mid.y, 1e-9), "…and a pointer maps back to the stored line exactly");
+  }
 }
 
 assert(textWidth("שלוחה 12 ס״מ", 13) >= 60 && textWidth("", 13) === 0, "a text's width is estimated from its length and size");

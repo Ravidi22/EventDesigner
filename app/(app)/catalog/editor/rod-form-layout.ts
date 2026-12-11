@@ -3,10 +3,13 @@
 // into the view's box with the START AT THE RIGHT and the arm reaching left, as a Hebrew page reads),
 // the screen ↔ arm mapping both ways, the band drawn thick → thin along the line, the copies' figure
 // from above, and where the start's words and the reach's figure go so they stay in view (Plan 3
-// Task 9). No React, no DOM.
+// Task 9), and the arm frame turned by a typed reach and rise, so the arm is drawn as sized (ruling
+// R22). No React, no DOM.
 //
 // Run: npm run check:rod-form-layout
 import type { Point } from "@/lib/design-document/types";
+import { ROD_MIN_END } from "@/lib/catalog/part-forms";
+import { chordFrame } from "@/lib/catalog/rod-path";
 
 /** A point in the arm frame (mm). */
 export type ArmPoint = { x: number; z: number };
@@ -14,6 +17,35 @@ export type ArmPoint = { x: number; z: number };
 export type RodLayout = { k: number; sx0: number; sy0: number };
 /** The box the arm is fitted into, and the room kept clear round it (SVG units). */
 export type FitBox = { w: number; h: number; start: number; end: number; top: number; bottom: number };
+
+/**
+ * The stored chord-frame line ↔ the arm frame as the room builds it with a typed size (S2, ruling R22):
+ * `chordFrame(len, rise)` (the arm as built), then turned by s = T / E about the start, as the rod pass
+ * turns it (lib/scene/rod-forms.ts rodTurns) — E the line's `end` in the arm frame, T the typed end
+ * (reachMm, riseMm; a field not typed read off E). The plain chord frame (s = 1) when nothing is typed,
+ * when E is at the start, or when T is within ROD_MIN_END × |E| of it (the pass leaves the arm as
+ * drawn then). `turn` is s as [re, im].
+ */
+export function sizedArmFrame(len: number, rise: number, end: Point, size?: { reachMm?: number; riseMm?: number }): { toArm(q: Point): ArmPoint; toChord(a: ArmPoint): Point; turn: [number, number] } {
+  const frame = chordFrame(len, rise);
+  const e = frame.toArm(end);
+  const e2 = e.x * e.x + e.z * e.z;
+  const th = size?.reachMm ?? e.x;
+  const tz = size?.riseMm ?? e.z;
+  const turned = !!size && (size.reachMm !== undefined || size.riseMm !== undefined) && e2 > 1e-12 && Number.isFinite(th) && Number.isFinite(tz) && Math.hypot(th, tz) >= ROD_MIN_END * Math.sqrt(e2);
+  if (!turned) return { ...frame, turn: [1, 0] };
+  const s0 = (th * e.x + tz * e.z) / e2;
+  const s1 = (tz * e.x - th * e.z) / e2;
+  const s2 = s0 * s0 + s1 * s1;
+  return {
+    toArm: (q) => {
+      const a = frame.toArm(q);
+      return { x: s0 * a.x - s1 * a.z, z: s0 * a.z + s1 * a.x };
+    },
+    toChord: (a) => frame.toChord({ x: (s0 * a.x + s1 * a.z) / s2, z: (s0 * a.z - s1 * a.x) / s2 }),
+    turn: [s0, s1],
+  };
+}
 
 /** The least span (mm) either way a fit allows — a level arm is not blown up to fill the height. */
 const MIN_SPAN_SHARE = 0.4;
