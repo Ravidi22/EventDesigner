@@ -26,7 +26,7 @@ import type { RodView } from "@/lib/scene/pieces";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { NumberField } from "@/components/number-field";
 import type { PartFormGesture } from "./part-form-view";
-import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
+import { bandPath, copiesFigure, fitRod, fromScreen, inRing, tenthCm, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
 
 /** The drawing's box (SVG units — it is fitted into the view) and the room round the arm: the stub and
  *  its words at the start (right), the rise measure at the end (left), the riders above, the measures
@@ -327,7 +327,7 @@ export function RodFormView({
               </g>
             ))}
           </svg>
-          <figcaption className="nums text-center text-xs text-muted">{`×${view.copies.length} בטבעת · כולן משתנות יחד`}</figcaption>
+          <figcaption className="nums text-center text-xs text-muted">{`×${view.copies.length}${inRing(view.copies) ? " בטבעת" : ""} · כולן משתנות יחד`}</figcaption>
         </figure>
       )}
     </div>

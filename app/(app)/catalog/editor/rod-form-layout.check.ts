@@ -1,6 +1,6 @@
 // npm run check:rod-form-layout — ./rod-form-layout.ts: rod part mode's drawing arithmetic (the fit with
 // the start at the right, the screen ↔ arm frame mapping, the thick → thin band, the copies from above).
-import { bandPath, copiesFigure, fitRod, fromScreen, tenthCm, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
+import { bandPath, copiesFigure, fitRod, fromScreen, inRing, tenthCm, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
 
 const assert = (ok: unknown, what: string) => {
   if (!ok) {
@@ -61,6 +61,11 @@ const box: FitBox = { w: 600, h: 560, start: 100, end: 90, top: 110, bottom: 80 
   const [a, b] = mixed.lines.map((q) => Math.hypot(q.x2 - q.x1, q.y2 - q.y1));
   assert(near(a / b, 3, 1e-9), "a shorter copy is drawn shorter in proportion");
   assert(copiesFigure([], 150).lines.length === 0, "no copies, no lines");
+  assert(inRing(eight), "eight copies spread round stand in a ring");
+  assert(!inRing([0, 180, 0, 180, 0].map((bearingDeg) => ({ bearingDeg }))), "a fan in one plane is not a ring");
+  assert(!inRing([{ bearingDeg: 0 }, { bearingDeg: 120 }]), "two copies are never a ring");
+  assert(!inRing([0, 30, 60, 90].map((bearingDeg) => ({ bearingDeg }))), "copies bunched on one side are not a ring");
+  assert(inRing([-120, 0, 120].map((bearingDeg) => ({ bearingDeg }))), "negative bearings are read round the circle");
 }
 
 assert(wholeCm(1234) === 123 && tenthCm(1234) === 123.4 && tenthCm(-55) === -5.5, "ס״מ: whole and to one decimal");

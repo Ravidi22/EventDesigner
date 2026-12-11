@@ -103,6 +103,15 @@ export function copiesFigure(copies: readonly { bearingDeg: number; reach: numbe
   return { c, inner, lines };
 }
 
+/** Whether the copies stand round the body (a chandelier, a ring candlestick) rather than on one line (a
+ *  fan, a row): three or more bearings, no gap between neighbours of 180° or more. */
+export function inRing(copies: readonly { bearingDeg: number }[]): boolean {
+  if (copies.length < 3) return false;
+  const b = copies.map((q) => ((q.bearingDeg % 360) + 360) % 360).sort((x, y) => x - y);
+  const gaps = b.map((v, i) => (i ? v - b[i - 1] : v + 360 - b[b.length - 1]));
+  return Math.max(...gaps) < 180 - 1e-6;
+}
+
 /** A length in mm as whole ס״מ, and as ס״מ to one decimal. */
 export const wholeCm = (mm: number) => Math.round(mm / 10);
 export const tenthCm = (mm: number) => Math.round(mm) / 10;
