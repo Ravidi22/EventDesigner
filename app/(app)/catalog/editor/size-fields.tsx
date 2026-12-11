@@ -100,7 +100,11 @@ export function SizeFields({
           );
         })}
         {copies >= 2 && <p className="text-[13px] text-muted">{`כל ${copies} העותקים משתנים יחד`}</p>}
-        {grew && <p className="nums text-[13px] font-semibold text-accent-deep">{grew}</p>}
+        {/* Always mounted, so a screen reader hears the growth the moment it is said; out of the flow
+            (sr-only) while there is nothing to say. */}
+        <p aria-live="polite" className={grew ? "nums text-[13px] font-semibold text-accent-deep" : "sr-only"}>
+          {grew}
+        </p>
       </div>
     </FoldRow>
   );

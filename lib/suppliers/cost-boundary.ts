@@ -43,6 +43,8 @@ export const CLIENT_FACING = [
   "lib/catalog/part-sizes.ts",
   // How far an item grows to fit its typed parts (same plan, Task 4): built through the room.
   "lib/catalog/part-fit.ts",
+  // The editor's size door (same plan, Task 5): the draft a typed size makes, grown through the room.
+  "lib/catalog/part-size-edit.ts",
   // The rod line's maths (same spec, Plan 2): read by the room.
   "lib/catalog/rod-path.ts",
 ];

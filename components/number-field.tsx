@@ -121,10 +121,12 @@ export function NumberField({
 
   const commit = () => {
     focused.current = false;
-    if (onEmpty && edited.current && text.trim() === "") {
+    // An emptied box — and, in a `blank` box, anything that is not a number ("-", "."): its `value` is
+    // only a stand-in, so a stray sign must not commit it as if it were typed.
+    if (edited.current && (onEmpty || blank) && (text.trim() === "" || (blank && !Number.isFinite(parseFloat(text))))) {
       edited.current = false;
       setText("");
-      onEmpty();
+      onEmpty?.();
       return;
     }
     const next = blurValue(text, value, edited.current, clamp);

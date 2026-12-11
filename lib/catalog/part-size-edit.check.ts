@@ -1,0 +1,99 @@
+// npm run check:part-size-edit — the self-check of ./part-size-edit.ts (the item editor's מידות door,
+// plan docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md Task 5): the draft one typed size makes,
+// the growth written as the quick bar writes the base, the no-op guards, and a candlestick's candle
+// written raw (ruling R13). Kept beside it so it never ships in the browser bundle (EVE-54).
+import type { CandleSpec } from "./candles";
+import { candleBuiltOf, candleSized, grownTo, partSizeOf, previewOf, sizedDraft, type PartDraft } from "./part-size-edit";
+import { shapesOf } from "./shape-list";
+import type { MapAppearance, Product, ShapePart } from "./types";
+
+const assert = (ok: boolean, what: string) => {
+  if (!ok) throw new Error("FAIL: " + what);
+  console.log(`  ok   ${what}`);
+};
+
+/** A ring candlestick, ⌀40 × 50 cm, as the editor drafts it. */
+const row = (appearance: Record<string, unknown> = {}): Product => ({
+  id: "edit-row",
+  name: "פמוט",
+  category: "candlesticks",
+  layer: "table",
+  dimensions: { diameterMm: 400, heightMm: 500 },
+  categoryFields: { arms: 5 },
+  styleTags: [],
+  variants: [],
+  appearance: { shape: "circle", content: "none", symbolStyle: "ring", ...appearance } as unknown as MapAppearance,
+} as Product);
+const draftOf = (p: Product): PartDraft => ({ look: p, shapes: shapesOf(p) });
+const KIND = { kind: "candlestick" as const };
+
+// ── the growth, written as the quick bar writes the base ──
+{
+  const d = draftOf(row());
+  const tall = sizedDraft(d, "body", { heightMm: 600 }, KIND);
+  assert(!!tall && tall.draft.look.dimensions.heightMm! > 500 && tall.draft.look.appearance?.sizes?.body?.heightMm === 600, `a body typed past the item writes its size and grows the item's height, in one draft (${tall?.draft.look.dimensions.heightMm})`);
+  assert(!!tall?.words?.startsWith("הפריט גדל: ") && tall.words.includes("גובה"), `…and says so (${tall?.words})`);
+  assert(tall?.draft.shapes[0] === d.shapes[0], "…a height growth leaves the base shape as it was");
+  const wide = sizedDraft(d, "arms", { reachMm: 300 }, KIND);
+  const base = wide?.draft.shapes[0];
+  assert(!!base && base.diameterMm! > 400 && previewOf(wide!.draft).dimensions.diameterMm === base.diameterMm, `a reach past the box grows a ROUND base's diameter, as the bar's ⌀ does (${base?.diameterMm})`);
+  assert(!!wide?.words?.includes("קוטר"), `…said as its ⌀ (${wide?.words})`);
+  const small = sizedDraft(d, "body", { heightMm: 100 }, KIND);
+  assert(!!small && small.words === null && small.draft.look.dimensions.heightMm === 500 && small.draft.shapes === d.shapes, "a smaller size is written and grows nothing");
+}
+{
+  const d = draftOf(row());
+  const fit = { ...d.look.dimensions, heightMm: 500 };
+  const at = (s: Partial<ShapePart>): PartDraft => ({ ...d, shapes: [{ ...d.shapes[0], diameterMm: undefined, ...s }, ...d.shapes.slice(1)] });
+  const sq = grownTo(at({ shape: "square", widthMm: 400, depthMm: 400 }), { ...fit, widthMm: 700, depthMm: 700 });
+  assert(sq.shapes[0].widthMm === 700 && sq.shapes[0].depthMm === 700, `a SQUARE base grows its one side (${sq.shapes[0].widthMm} × ${sq.shapes[0].depthMm})`);
+  const rect = grownTo(at({ shape: "rect", widthMm: 400, depthMm: 300 }), { ...fit, widthMm: 400, depthMm: 650 });
+  assert(rect.shapes[0].widthMm === 400 && rect.shapes[0].depthMm === 650, `a RECTANGLE grows only the axis that grew (${rect.shapes[0].widthMm} × ${rect.shapes[0].depthMm})`);
+  const front = at({ shape: "rect", plane: "front", widthMm: 400, depthMm: 500 });
+  const fr = grownTo(front, { ...fit, widthMm: 900, heightMm: 800 });
+  assert(fr.shapes === front.shapes && fr.look.dimensions.heightMm === 800, "a FRONT base takes only the height — its depth is a thickness, its face the item's height");
+  const same = grownTo(d, { ...d.look.dimensions });
+  assert(same.shapes === d.shapes, "a base already at the grown size is not rewritten");
+  let reshaped = 0;
+  grownTo(at({ shape: "rect", widthMm: 400, depthMm: 300 }), { ...fit, widthMm: 500 }, (x, shapes) => (reshaped++, { ...x, shapes }));
+  assert(reshaped === 1, "a grown base goes through the editor's own reshape (its withShapes)");
+}
+
+// ── no edit, no step ──
+{
+  const d = draftOf(row({ sizes: { body: { heightMm: 300 } } }));
+  assert(sizedDraft(d, "body", { heightMm: 300 }, KIND) === null, "a size equal to the stored one is no edit (null)");
+  assert(sizedDraft(draftOf(row()), "body", null, KIND) === null, "clearing a part that has no size is no edit");
+  const cleared = sizedDraft(d, "body", null, KIND);
+  assert(!!cleared && cleared.draft.look.appearance?.sizes === undefined, "clearing the one size leaves no `sizes` at all");
+}
+
+// ── a candlestick's candle: CandleSpec, raw (R13), never growing the item (R1) ──
+{
+  const built = { heightMm: 280, diameterMm: 24 };
+  const spec = (d: PartDraft) => d.look.appearance?.candles as CandleSpec | undefined;
+  const d = draftOf(row({ candles: { guard: "cylinder" } }));
+  const std = sizedDraft(d, "candles", { heightMm: 250 }, { ...KIND, candle: built });
+  assert(spec(std!.draft)?.heightMm === 250, `a candle typed to the taper's own 25 cm is KEPT, never folded away (${JSON.stringify(spec(std!.draft))})`);
+  assert(spec(std!.draft)?.diameterMm === 24, "…and its untyped ⌀ is the candle as BUILT (2.4), not the kind's 2.2");
+  assert(spec(std!.draft)?.guard === "cylinder", "…every other CandleSpec field untouched");
+  assert(std!.words === null && std!.draft.look.dimensions === d.look.dimensions && std!.draft.shapes === d.shapes, "a candle edit never grows the item");
+  const huge = sizedDraft(d, "candles", { heightMm: 2000 }, { ...KIND, candle: built });
+  assert(huge!.words === null && huge!.draft.look.dimensions.heightMm === 500, "…not even a candle taller than the item");
+  assert(sizedDraft(std!.draft, "candles", { heightMm: 250, diameterMm: 24 }, { ...KIND, candle: built }) === null, "the same candle typed again is no edit");
+  const both = sizedDraft(std!.draft, "candles", null, { ...KIND, candle: built });
+  assert(!!both && spec(both.draft)?.heightMm === undefined && spec(both.draft)?.diameterMm === undefined && spec(both.draft)?.guard === "cylinder", "both emptied → both gone, back to the recipe's candle; the guard stays");
+  const one = sizedDraft(std!.draft, "candles", { diameterMm: 24 }, { ...KIND, candle: built });
+  assert(!!one && spec(one.draft)?.heightMm === undefined && spec(one.draft)?.diameterMm === undefined, "one box emptied clears the pair (one size alone would let the recipe default the other)");
+  const bare = sizedDraft(draftOf(row()), "candles", { diameterMm: 30 }, { ...KIND, candle: built });
+  assert(JSON.stringify(spec(bare!.draft)) === JSON.stringify({ heightMm: 280, diameterMm: 30 }), `a candle with no spec yet takes the typed ⌀ and the built height (${JSON.stringify(spec(bare!.draft))})`);
+  const cleared = sizedDraft(bare!.draft, "candles", null, { ...KIND, candle: built });
+  assert(!!cleared && cleared.draft.look.appearance?.candles === undefined, "…and cleared, no CandleSpec is left at all");
+  assert(JSON.stringify(partSizeOf(std!.draft.look.appearance, "candlestick", "candles")) === JSON.stringify({ heightMm: 250, diameterMm: 24 }), "the door reads the CandleSpec back as the candle's size");
+  assert(partSizeOf(std!.draft.look.appearance, "chandelier", "candles") === undefined, "…a chandelier's candles are `sizes`, never the CandleSpec");
+  assert(candleSized(undefined, null, built) === undefined, "nothing typed, nothing stored");
+  const fb = candleBuiltOf({ kind: "pillar" });
+  assert(fb.heightMm === 150 && fb.diameterMm === 70 && candleBuiltOf(undefined, { h: 180, r: 12 }).diameterMm === 24, "a candle the room has not reported reads its kind's size; one it has, its envelope");
+}
+
+console.log("check:part-size-edit — ok");
