@@ -22,6 +22,7 @@ import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
+import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity";
 import type { MaterialRef, Part } from "@/lib/scene/types";
 import { resolveFootprint, sampledBounds } from "@/lib/studio/footprint";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
@@ -280,10 +281,12 @@ const MASS_NAME: Partial<Record<Part["shape"], string>> = {
 };
 
 /** Two primitives are the same part when they are the same piece, kind and size. */
-function signatureOf(s: Solid): string {
+export function signatureOf(s: Solid): string {
   const p = s.part;
   if (s.organic) return `${s.piece ?? "-"}|${p.shape}|${p.shape === "bloom" ? p.form : ""}`;
-  const omit = new Set(["at", "rotDeg", "material", "segments", "seed", "piece", "phiStartDeg", "relief"]);
+  // The keys that are never geometry (parity.ts: run, asBuilt, tie, stackR) stay out too: every arm of a
+  // chandelier would be its own part by its `run`.
+  const omit = new Set(["at", "rotDeg", "material", "segments", "seed", "piece", "phiStartDeg", "relief", ...NON_VISUAL_PART_KEYS]);
   const norm = (x: unknown): unknown => {
     if (typeof x === "number") return Math.round(x * 2) / 2;
     // A drawn outline is in the body's frame: compare it centred on its own box.
@@ -301,7 +304,31 @@ function signatureOf(s: Solid): string {
     if (x && typeof x === "object") return Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([k]) => !omit.has(k)).map(([k, v]) => [k, norm(v)]));
     return x;
   };
+  // A sweep's path has its plan bearing baked into x and y (it has no `rotDeg`), so six identical arms
+  // would never group: sign it by what a turn or a mirror on the plan leaves alone.
+  if (p.shape === "sweep") return `${s.piece ?? "-"}|${JSON.stringify(norm({ ...p, path: undefined, profile: sweepProfile(p.path) }))}`;
   return `${s.piece ?? "-"}|${JSON.stringify(norm(p))}`;
+}
+
+/** A sweep's line as the workshop bends it: each point's distance along its chord (start to end on the
+ *  plan) and height above the start, and its distance off the chord with the first bend taken as positive
+ *  — unchanged by turning the arm on the plan or mirroring it. */
+function sweepProfile(path: { x: number; y: number; z: number }[]): { along: number; up: number; off: number }[] {
+  const a = path[0];
+  const b = path[path.length - 1];
+  const cx = b.x - a.x;
+  const cy = b.y - a.y;
+  const cl = Math.hypot(cx, cy);
+  const pts = path.map((q) => {
+    const dx = q.x - a.x;
+    const dy = q.y - a.y;
+    // A chord with no run on the plan (a vertical arm): the plan distance from the start, unsigned.
+    return cl > 1e-6 ? { along: (dx * cx + dy * cy) / cl, up: q.z - a.z, off: (dx * cy - dy * cx) / cl } : { along: Math.hypot(dx, dy), up: q.z - a.z, off: 0 };
+  });
+  const first = pts.find((q) => Math.abs(q.off) > 0.5);
+  const flip = first && first.off < 0 ? -1 : 1;
+  // Zero off the chord is zero whichever way it is signed (not -0 in the JSON).
+  return pts.map((q) => ({ along: q.along, up: q.up, off: q.off * flip + 0 }));
 }
 
 /** The material a 3D look plainly is, when the finish says nothing. */
