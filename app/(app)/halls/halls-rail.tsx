@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { MousePointerClick, PenLine, SquareDashed } from "lucide-react";
 import { ToolTile } from "@/components/tool-tile";
 import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
@@ -196,6 +196,10 @@ function BuildTab({
       }),
     [tools],
   );
+  const renderRow = useCallback(
+    (line: BuildCell[]) => <BuildLine line={line} structure={structure} armedId={armedId} drawingSurface={drawingSurface} onPick={onPick} />,
+    [structure, armedId, drawingSurface, onPick],
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col" {...tabPanelProps("halls-rail", "build")}>
       <VirtualSectionList
@@ -205,8 +209,8 @@ function BuildTab({
         estimateHeadingPx={22}
         rowGapPx={4}
         sectionGapPx={12}
-        renderHeading={(h) => <span className="block pb-1.5 ps-0.5 text-xs font-semibold text-muted">{h.label}</span>}
-        renderRow={(line) => <BuildLine line={line} structure={structure} armedId={armedId} drawingSurface={drawingSurface} onPick={onPick} />}
+        renderHeading={renderBuildHeading}
+        renderRow={renderRow}
         before={
           <div className="flex flex-col gap-1.5 pb-3">
             <button
@@ -237,6 +241,10 @@ function BuildTab({
       />
     </div>
   );
+}
+
+function renderBuildHeading(h: { label: ReactNode }) {
+  return <span className="block pb-1.5 ps-0.5 text-xs font-semibold text-muted">{h.label}</span>;
 }
 
 // MEMO: the build tab's virtual list re-renders as it scrolls, and a tile may draw an SVG of its shape.
