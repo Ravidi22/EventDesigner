@@ -265,7 +265,9 @@ export function StrandCard({
                   onStone={(stone) => onChange(withRun(shown, i, { stone, count: r.count }))}
                   onSize={(sizeMm) => sizeMm !== r.stone.sizeMm && onChange(withRun(shown, i, { stone: { ...r.stone, sizeMm }, count: r.count }))}
                   onCount={(count) => count !== r.count && onChange(withRun(shown, i, { stone: r.stone, count }))}
-                  onRemove={() => onChange(withoutRun(shown, i))}
+                  // As built with one run, taking it away leaves what is already there (no strand):
+                  // never offer what does nothing.
+                  onRemove={!asBuilt || shown.run.length > 1 ? () => onChange(withoutRun(shown, i)) : undefined}
                   removeName={chipWords(r.stone, custom)}
                 />
               </Popover>
