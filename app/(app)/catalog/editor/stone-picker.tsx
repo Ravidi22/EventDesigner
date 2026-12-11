@@ -11,10 +11,10 @@
 // Enter picks. A drawn stone picked takes its drawn height as its size (ruling T2-a); its thickness stays
 // its own. "+ אבן משלכם" in שמורות — and the "משלכם" tile while the row holds no drawn stone yet — opens
 // Task 7's dialog (./stone-dialog.tsx, ruling P3) through `onDraw`, from the stone shown. A saved stone's
-// chip has a ✕: asked first (ConfirmDialog), and refused while a strand of the row hangs it ("האבן בשימוש
-// במחרוזת", C8). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
+// chip has a bin — a removal is `danger` with a bin, never an ✕ (ui-design-system.md, ruling T7-b): asked
+// first (ConfirmDialog), and refused while a strand of the row hangs it ("האבן בשימוש במחרוזת", C8). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
 import { useState, type KeyboardEvent } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
 import { tabKeyTarget } from "@/components/tab-keys";
 import { fieldLabelClassName } from "@/components/control";
@@ -211,14 +211,15 @@ export function StonePicker({
                     <span className="truncate">{c.name}</span>
                   </button>
                   {onForget && (
+                    // Button's `danger` look (components/button.tsx), at the chip's size.
                     <button
                       type="button"
-                      aria-label={`הסרת ${c.name} מהפריט`}
-                      title={`הסרת ${c.name} מהפריט`}
+                      aria-label={`הסרת האבן ״${c.name}״ מהפריט`}
+                      title={`הסרת האבן ״${c.name}״ מהפריט`}
                       onClick={() => forget(c)}
-                      className="me-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-accent-tint hover:text-accent"
+                      className="me-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
                     >
-                      <X className="h-3 w-3" strokeWidth={2.2} aria-hidden />
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
                     </button>
                   )}
                 </span>

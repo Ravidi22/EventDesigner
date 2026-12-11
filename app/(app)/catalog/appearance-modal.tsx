@@ -802,6 +802,12 @@ export function AppearanceModal({
   // `useHistory`'s (physical key, off while drawing) and are not handled here.
   const onKey = (e: KeyboardEvent) => {
     if (confirmDiscard) return; // the "close without saving?" question owns its own Escape
+    // A <dialog> opened INSIDE the editor — a picker's ConfirmDialog ("הסרה מהמחרוזת", a drawn stone's
+    // bin), the stone dialog — answers its own keys. Its Escape belongs to its close watcher, which a
+    // preventDefault here would cancel; and the step back below (the part deselected) would unmount the
+    // picker, the question and all (ruling T7-c). The editor's own <dialog> is `ref`.
+    const inner = e.target instanceof Element ? e.target.closest("dialog") : null;
+    if (inner && inner !== ref.current) return;
     if (e.key === "Escape") {
       // ESCAPE NEVER CLOSES THIS MODAL — it steps back one level, the first that applies: a focused
       // field gives up focus · an open Popover (it takes its own Escape in the capture phase and marks
