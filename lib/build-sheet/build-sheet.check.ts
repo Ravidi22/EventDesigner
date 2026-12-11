@@ -3,6 +3,9 @@ import type { Product } from "@/lib/catalog/types";
 import { cornerAngles, sidesOf, asRectangle } from "./angles";
 import { buildSheetOf, cardWords, explodedOffsets } from "./derive";
 import { viewOf } from "./project";
+import { signatureOf } from "./derive";
+import { solidsOf, type Solid } from "./solids";
+import type { Part, Scene } from "@/lib/scene/types";
 import { cleanBuildSpec, withBuildSpec, withPartBuild } from "./spec";
 import { MATERIALS } from "@/lib/catalog/material";
 import { STOCK_DEFAULTS } from "./stock";
@@ -121,5 +124,63 @@ const vase: Product = {
 };
 const vp = buildSheetOf(vase).parts.find((p) => p.card.kind === "turned");
 assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.height === 400, `a turned part: ⌀200 × 400 (${vp && cardWords(vp.card)})`);
+
+// ── a bent arm (a sweep): its solids hold the whole line, its card is a rod of the line's length ───
+{
+  const path = [{ x: 0, y: 0, z: 0 }, { x: 100, y: 0, z: 60 }, { x: 200, y: 0, z: 0 }];
+  const sweepPart: Part = { shape: "sweep", path, r: [10, 4], section: "round", at: { x: 50, y: -20, z: 300 } };
+  const scene = {
+    nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [sweepPart], instances: [{ at: { x: 0, y: 0, z: 0 } }] }],
+  } as unknown as Scene;
+  const sol = solidsOf(scene);
+  assert(sol.length === 1 && sol[0].hulls.length === path.length - 1, "a sweep is one capsule hull per segment");
+  const bx = sol[0].box;
+  const R = 10;
+  assert(
+    path.every((p) => p.x + 50 >= bx.min.x - 1e-6 && p.x + 50 <= bx.max.x + 1e-6 && p.y - 20 >= bx.min.y - 1e-6 && p.y - 20 <= bx.max.y + 1e-6 && p.z + 300 >= bx.min.z - 1e-6 && p.z + 300 <= bx.max.z + 1e-6) &&
+      bx.min.x <= 50 - 4 + 1e-6 && bx.max.x >= 250 + 4 - 1e-6 && bx.max.z >= 360 && bx.min.y <= -20 - 4 && bx.max.y >= -20 + 4 && bx.max.y <= -20 + R + 1e-6,
+    `the sweep's box holds every path point and the rod's thickness (${JSON.stringify(bx)})`,
+  );
+}
+
+// A chandelier whose arms are reshaped (withForms) derives without throwing, and its arms still GROUP: the
+// keys that are not geometry (run, asBuilt, tie) and a sweep's plan bearing must not make each arm a part.
+{
+  const chand = (tiers: number, forms?: Record<string, { preset: string }>): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000b",
+    name: "נברשת",
+    category: "chandeliers",
+    layer: "ceiling",
+    dimensions: { diameterMm: 900, heightMm: 900 },
+    categoryFields: { arms: 6 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "arms", chandelier: { tiers, crystals: "strands" }, ...(forms ? { forms } : {}) },
+  });
+  const arms = (p: Product) => buildSheetOf(p).parts.filter((q) => q.key.startsWith("arms"));
+  const one = arms(chand(1));
+  assert(one.length === 3 && one.every((q) => q.qty === 6), `six arms with no form: three rods of qty 6, never one part each (${one.map((q) => q.key + "x" + q.qty).join(", ")})`);
+  const oneS = arms(chand(1, { arms: { preset: "s" } }));
+  assert(oneS.length === 1 && oneS[0].qty === 6 && oneS[0].card.kind === "rod" && oneS[0].card.length > 0, `six S arms: ONE part, qty 6, a rod (${oneS.map((q) => q.key + "x" + q.qty).join(", ")})`);
+  const oneStraight = arms(chand(1, { arms: { preset: "straight" } }));
+  assert(oneStraight.length === 1 && oneStraight[0].qty === 6, "six straight arms: ONE part, qty 6");
+  assert(oneS[0].card.kind === "rod" && oneStraight[0].card.kind === "rod" && oneS[0].card.length > oneStraight[0].card.length, `a bent arm is cut longer than its chord (${oneS[0].card.kind === "rod" ? oneS[0].card.length : "?"} against ${oneStraight[0].card.kind === "rod" ? oneStraight[0].card.length : "?"})`);
+  // The 6-arm, 3-tier chandelier: 23 parts with no form — what the base branch (origin/feat/2026-12-08-part-shapes,
+  // before the rod pass) derives for the same row, run in a temporary worktree on 2026-12-11.
+  const plain3 = buildSheetOf(chand(3));
+  assert(plain3.parts.length === 23, `the 3-tier chandelier has the base branch's 23 parts (${plain3.parts.length})`);
+  const s3 = buildSheetOf(chand(3, { arms: { preset: "s" } }));
+  const arm3 = s3.parts.filter((q) => q.key.startsWith("arms"));
+  assert(arm3.length === 3 && arm3.map((q) => q.qty).sort().join() === "4,5,6", `…and with S arms one rod group per tier (${arm3.map((q) => q.key + "x" + q.qty).join(", ")})`);
+  const garland = (b: typeof plain3) => b.parts.find((q) => q.key === "crystal:3");
+  assert(!!garland(plain3) && garland(plain3)!.qty === garland(s3)!.qty && garland(s3)!.qty > 1, `the garland crystals group as before, one part (${garland(s3)?.qty})`);
+  assert(s3.parts.length === 17, `the S-armed chandelier has 17 parts (${s3.parts.length})`);
+  // Turned on the plan or mirrored, an arm is the same part.
+  const mk = (sign: number, theta: number): Solid[] => {
+    const path = [{ x: 0, y: 0, z: 0 }, { x: 60, y: 10 * sign, z: 40 }, { x: 120, y: 0, z: 0 }].map((q) => ({ x: q.x * Math.cos(theta) - q.y * Math.sin(theta), y: q.x * Math.sin(theta) + q.y * Math.cos(theta), z: q.z }));
+    const part: Part = { shape: "sweep", path, r: [6, 4], section: "round", at: { x: 0, y: 0, z: 0 } };
+    return solidsOf({ nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [part], instances: [{ at: { x: 0, y: 0, z: 0 } }] }] } as unknown as Scene);
+  };
+  assert(signatureOf(mk(1, 0)[0]) === signatureOf(mk(1, 1.1)[0]) && signatureOf(mk(1, 0)[0]) === signatureOf(mk(-1, 2.5)[0]), "a sweep turned or mirrored on the plan has the same signature");
+}
 
 console.log("build-sheet: all ok");

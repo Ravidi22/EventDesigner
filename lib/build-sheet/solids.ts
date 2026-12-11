@@ -235,6 +235,26 @@ function localOf(part: Part): Local {
       out.hulls.push([v(0, 0, 0), v(-part.w / 2, mid.y, mid.z), v(part.w / 2, mid.y, mid.z), tip]);
       return out;
     }
+    case "sweep": {
+      // A rod bent along its line: a capsule per segment (a small ball round each end, its radius
+      // running from r[0] at the start to r[1] at the end by the length gone), so a bend shows as the
+      // chain it is. The section (square, flat, rope) is not drawn apart: the sheet dimensions the line.
+      const path = part.path;
+      const gone = [0];
+      for (let i = 1; i < path.length; i++) gone.push(gone[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y, path[i].z - path[i - 1].z));
+      const total = gone[gone.length - 1] || 1;
+      const ball = (c: V3, r: number): V3[] => {
+        const pts: V3[] = [v(c.x, c.y, c.z + r), v(c.x, c.y, c.z - r)];
+        for (let k = 1; k < 4; k++) {
+          const a = (Math.PI * k) / 4;
+          pts.push(...circle(r * Math.sin(a), -r * Math.cos(a), 12).map((q) => v(c.x + q.x, c.y + q.y, c.z + q.z)));
+        }
+        return pts;
+      };
+      const rAt = (i: number) => Math.max(0, part.r[0] + (part.r[1] - part.r[0]) * (gone[i] / total));
+      for (let i = 0; i + 1 < path.length; i++) out.hulls.push([...ball(path[i], rAt(i)), ...ball(path[i + 1], rAt(i + 1))]);
+      return out;
+    }
     case "leaves": {
       for (const c of part.cards) {
         const h = c.size / 2;

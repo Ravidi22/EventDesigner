@@ -248,9 +248,15 @@ const PART_VIEWS = [
   ["3d", "תלת־ממד"],
 ] as const;
 
-/** Part mode's strip across the view's top (board S2): the way back, what is edited, its kind, and
- *  the view — in place of the editor's view tabs. */
-export function PartModeBanner({ title, view, onView, onBack }: { title: string; view: PartModeView; onView: (v: PartModeView) => void; onBack: () => void }) {
+/** The kind chip's words: how a part of each kind is drawn in part mode. */
+const KIND_CHIP: Record<"turned" | "rod", string> = {
+  turned: "מסובב — מציירים חצי, הוא מסתובב סביב הציר",
+  rod: "מסלול — קו, חתך ועובי",
+};
+
+/** Part mode's strip across the view's top (boards S2, S3): the way back, what is edited, its kind,
+ *  and the view — in place of the editor's view tabs. */
+export function PartModeBanner({ title, kind, view, onView, onBack }: { title: string; kind: "turned" | "rod"; view: PartModeView; onView: (v: PartModeView) => void; onBack: () => void }) {
   return (
     <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2.5 border-b border-border-soft bg-surface/95 px-3.5 py-2.5">
       <Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -259,8 +265,8 @@ export function PartModeBanner({ title, view, onView, onBack }: { title: string;
       </Button>
       <span className="truncate text-[15px] font-bold text-ink">{`עריכת צורה · ${title}`}</span>
       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-badge-line bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-accent-deep">
-        <FormGlyph form="turned" size={13} />
-        מסובב — מציירים חצי, הוא מסתובב סביב הציר
+        <FormGlyph form={kind} size={13} />
+        {KIND_CHIP[kind]}
       </span>
       <div className="ms-auto w-[168px] shrink-0">
         <Segmented label="מבט על החלק" hideLabel value={view} options={PART_VIEWS} onChange={onView} />

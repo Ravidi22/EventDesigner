@@ -21,6 +21,7 @@ import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
+import type { RodSection } from "@/lib/catalog/part-forms";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -163,6 +164,10 @@ export type PartShape =
    *  halves folded `foldDeg` up; or, with `leaflets`, pinnate — that many pairs of leaflets up to `w`
    *  long off a thin rachis, hanging `foldDeg` below it (./organic.ts frondTriangles). */
   | { shape: "frond"; len: number; w: number; at: Vec3; rotDeg?: number; liftDeg?: number; droopDeg?: number; leaflets?: number; foldDeg?: number; material?: MaterialRef }
+  /** A rod swept along a PLANAR path (./sweep.ts): `path` in the part's frame about `at` (mm, z up,
+   *  at least 2 points), its radius running from r[0] at the start to r[1] at the end, its section
+   *  (P8 of plan 2026-12-10). Both ends closed. */
+  | { shape: "sweep"; path: Vec3[]; r: [number, number]; section: RodSection; at: Vec3; segments?: number; material?: MaterialRef }
   /** A crown's LEAF CARDS (./plants.ts): square sprites of a leaf cluster, cut out by the `leaves`
    *  material's alpha — what breaks a canopy's outline into leaves and lets the sky through, where
    *  the clumps under them keep its mass. Each card stands about `at`; every card is lit as if the
@@ -204,6 +209,20 @@ export type Part = PartShape & {
    *  replaced — r 1 of the part's form — so the editor draws the form at its own scale. Never geometry;
    *  the parity guard strips it. */
   stackR?: number;
+  /** The arm (one copy of a repeated rod part) this primitive is, or a piece of — named by the recipe.
+   *  Never geometry; the parity guard strips it. */
+  run?: string;
+  /** On a sweep the rod pass made (./rod-forms.ts): the run as the recipe built it — its start, end,
+   *  radius, section and points, about the part's `at` as its `path` is — so the editor reads the chord
+   *  as built, never the moved end. Never geometry. */
+  asBuilt?: { a: Vec3; b: Vec3; r: number; section: "round" | "square"; path: Vec3[] };
+  /** Hung ALONG a rod part's runs, not on an end (ruling R17 — a chandelier's garland threads every
+   *  tier-0 arm's dip, a candlestick's "full" chain hangs at 0.7 of its arm): `piece` the rod part,
+   *  `runs` the run it hangs from or the prefix of a set of them ("0" = "0" and every "0:…"), `f` the
+   *  length fraction along the run as built. The rod pass (./rod-forms.ts) moves it by how far that
+   *  point of its arm moved; `from` is where the recipe put it, set once the pass has moved it, so a
+   *  second pass never moves it twice. Read by nothing else — never geometry; the parity guard strips it. */
+  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3 };
 };
 
 /** `p` as part `piece` of its item. */

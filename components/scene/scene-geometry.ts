@@ -50,6 +50,7 @@ import {
 } from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { frondTriangles, lumpField } from "@/lib/scene/organic";
+import { sweepTriangles } from "@/lib/scene/sweep";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
 import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
@@ -689,6 +690,21 @@ function frondGeometry(part: Extract<Part, { shape: "frond" }>): BufferGeometry 
   return g;
 }
 
+/** A swept rod (Part "sweep"): its triangles from lib/scene/sweep.ts, plan mm about the part's `at`,
+ *  into three metres — plan (x, y, z-up) → three (x, z, y) as a frond's are — smooth-shaded, its uv
+ *  u round the section and v along the rod. */
+function sweepGeometry(part: Extract<Part, { shape: "sweep" }>): BufferGeometry {
+  const mesh = sweepTriangles(part);
+  const pos: number[] = [];
+  for (let i = 0; i < mesh.positions.length; i += 3) pos.push(m(mesh.positions[i]), m(mesh.positions[i + 2]), m(mesh.positions[i + 1]));
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(mesh.uv.map(m), 2));
+  g.setIndex(mesh.indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A crown's leaf cards (Part "leaves"): one quad per card in metres, about the part's own `at` —
  *  upright, tipped back `pitchDeg` about its own x, turned `yawDeg` on the plan — its UVs one cell of
  *  the 2×2 leaf atlas (scene-materials.ts leafCardTexture), its NORMAL pointing away from the
@@ -789,6 +805,8 @@ export function partGeometry(part: Part): BufferGeometry {
       return blobGeometry(part.r, part.seed, part.lumps ?? 4, part.rough ?? 0.2, part.squash ?? 1, part.detail ?? 3);
     case "frond":
       return frondGeometry(part);
+    case "sweep":
+      return sweepGeometry(part);
     case "leaves":
       return leavesGeometry(part);
     case "bloom":
@@ -1076,6 +1094,14 @@ export function geometrySignature(body: BodyNode): string {
         num(p.droopDeg ?? 0);
         num(p.leaflets ?? 0);
         num(p.foldDeg ?? 0);
+        break;
+      case "sweep":
+        num(p.r[0]);
+        num(p.r[1]);
+        str(p.section);
+        num(p.segments ?? 0);
+        num(p.path.length);
+        for (const q of p.path) v3(q);
         break;
       case "torus":
         num(p.r);

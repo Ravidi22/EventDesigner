@@ -6,7 +6,7 @@
 // mounts it on the first visit to the tab and then only HIDES it — shaders compile once per GL
 // context, so one context per editing session.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { builtPieces, pieceLooks, pieceOwners, turnableParts, type PartEnvelope, type PieceHit } from "@/lib/scene/pieces";
+import { builtPieces, pieceLooks, pieceOwners, rodParts, turnableParts, type PartEnvelope, type PieceHit, type RodView } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { MaterialRef } from "@/lib/scene/types";
 import { detectDevice } from "@/components/scene/device";
@@ -22,6 +22,10 @@ export interface BuiltParts {
   turnable: ReadonlySet<PartKey>;
   /** Each turnable part's first envelope in mm — part mode's proportions and the "צורה" card's מידות. */
   envelopes: ReadonlyMap<PartKey, PartEnvelope>;
+  /** The parts built as named arms, which can take a rod form (lib/scene/pieces.ts rodParts). */
+  rods: ReadonlySet<PartKey>;
+  /** Each arm part's view: its longest run as built, its end now, what it starts from and carries, its copies. */
+  runs: ReadonlyMap<PartKey, RodView>;
 }
 
 export function ItemSceneView({
@@ -54,7 +58,7 @@ export function ItemSceneView({
   const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
   // Read off the settled build itself (not the backdrop's copy, which only re-lays the floor).
   const pieces = useMemo<BuiltParts | null>(
-    () => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built), ...turnableParts(built) } : null),
+    () => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built), ...turnableParts(built), ...rodParts(built) } : null),
     [built],
   );
   const onPiecesRef = useRef(onPieces);

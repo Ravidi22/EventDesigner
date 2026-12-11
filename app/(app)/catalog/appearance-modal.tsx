@@ -56,15 +56,18 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { formAt, patchForm, removedFormPoint, reshapeable, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
+import { formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { removedRodPoint } from "@/lib/catalog/rod-path";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
+import { RodFormCard } from "./editor/rod-form-card";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
+import { RodFormView } from "./editor/rod-form-view";
 import type { ShapePart } from "@/lib/catalog/types";
 import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
-import type { PieceHit } from "@/lib/scene/pieces";
+import type { PieceHit, RodView } from "@/lib/scene/pieces";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
 const ALL_OPEN: ReadonlySet<string> = new Set([ROOT, SHAPES_ROW]);
@@ -176,6 +179,8 @@ export function AppearanceModal({
   const viewBeforePart = useRef<EditorView>("3d");
   // The last envelope the room reported for the part shown — a rebuild in flight does not blank it.
   const [partEnvelope, setPartEnvelope] = useState<{ key: PartKey; r: number; h: number; x: number; y: number; z0: number; outline: RevolvePoint[] } | null>(null);
+  // …and the last view of the arm shown (Plan 2 Task 7), for the same reason.
+  const [partRun, setPartRun] = useState<{ key: PartKey; view: RodView } | null>(null);
   // Opened on a row with no size yet, the editor drew it at a starting size (withSizeFor) — said over
   // the canvas until the first edit, so a stand-in size is never mistaken for a measured one.
   const [seeded] = useState(() => !stretch && withSizeFor(product) !== product);
@@ -340,10 +345,10 @@ export function AppearanceModal({
     setArmedShape(null);
     setSel([]);
     setPartKey(key);
-    // In part mode another turnable part is shown in its place; anything else leaves part mode as
-    // Escape does — back to the view the designer came from.
+    // In part mode another part that takes a shape is shown in its place; anything else leaves part
+    // mode as Escape does — back to the view the designer came from.
     if (partMode !== null) {
-      if (turnable(key)) {
+      if (shapeable(key)) {
         setPartMode(key);
         setPartPoint(null);
       } else leavePartMode();
@@ -360,8 +365,8 @@ export function AppearanceModal({
   // built one of its parts on) and the tree lists it; else — empty space, a part the tree does not
   // offer — the item. The viewer tells an orbit drag from a click and picks nothing on it.
   const ownsHit = (hit: PieceHit) => hit.owner === ITEM_ID || !!owners && [...owners.values()].includes(hit.owner);
-  /** A double-click on a part in the room: a turnable part of this item opens alone (its two clicks
-   *  already picked it); anything else was only picked. */
+  /** A double-click on a part in the room: a part of this item that takes a shape opens alone (its
+   *  two clicks already picked it); anything else was only picked. */
   const openInScene = (hit: PieceHit) => {
     if (ownsHit(hit) && allRows.some((r) => isPartRow(r, hit.piece))) enterPartMode(hit.piece);
   };
@@ -439,7 +444,7 @@ export function AppearanceModal({
       onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
     />
   );
-  /** Part `key`'s turned form set (null = back to the picture) — one undo step, at the row's level: a
+  /** Part `key`'s form set, turned or rod (null = back to the picture) — one undo step, at the row's level: a
    *  part's shape is never per shade. */
   const setForm = (key: PartKey, form: PartForm | null) =>
     hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
@@ -447,8 +452,31 @@ export function AppearanceModal({
    *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
    *  room built it as a stack. */
   const turnable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
-  const formCard = (key: PartKey) =>
-    turnable(key) && (
+  /** Whether part `key` is an ARM that takes a rod form here (Plan 2): the product reshapes, the part's
+   *  kind is a rod, AND the settled room built it as a named run. */
+  const rodable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, key, treeStyle) === "rod" && !!pieces?.rods.has(key);
+  /** Whether part `key` takes a shape of its own — the card, the double-click and part mode. */
+  const shapeable = (key: PartKey) => turnable(key) || rodable(key);
+  /** A part's name as the tree shows it — "" for a part the tree does not list (a frame, a tier). */
+  const partLabelOf = (key: PartKey) => allRows.find((r) => isPartRow(r, key))?.label ?? "";
+  const rodView = (key: PartKey) => (rodable(key) ? pieces?.runs.get(key) : undefined);
+  const formCard = (key: PartKey) => {
+    const arm = rodView(key);
+    if (arm)
+      return (
+        <RodFormCard
+          key={`rod|${key}`}
+          kind={kindU}
+          partKey={key}
+          form={formAt(draft.appearance, key)}
+          view={arm}
+          labelOf={partLabelOf}
+          onPick={(form) => setForm(key, form)}
+          onEdit={() => enterPartMode(key)}
+        />
+      );
+    if (!turnable(key)) return null;
+    return (
       <PartFormCard
         key={`form|${key}`}
         kind={kindU}
@@ -462,10 +490,11 @@ export function AppearanceModal({
         onEdit={() => enterPartMode(key)}
       />
     );
+  };
   // ── Part mode ──
   /** Opens part `key` alone, in חזית — from the card's "עריכת הצורה" or a double-click on it in 3D. */
   const enterPartMode = (key: PartKey) => {
-    if (drawingPart || !turnable(key)) return;
+    if (drawingPart || !shapeable(key)) return;
     if (partMode === null) viewBeforePart.current = view;
     // The editor's own view stands behind as the room (its canvases hidden, their keys off).
     if (view !== "3d") showView("3d");
@@ -481,33 +510,60 @@ export function AppearanceModal({
     setPartPoint(null);
     if (viewBeforePart.current !== "3d") showView(viewBeforePart.current);
   };
-  // The part shown alone: only while it is the part selected, still turned and built as a stack (a
-  // build in flight keeps it), and no outline is being drawn.
-  const shapingPart = partMode !== null && partMode === shownPart && !drawingPart && reshapeable(kindU) && formOf(kindU, partMode, treeStyle) === "turned" && (!pieces || pieces.turnable.has(partMode)) ? partMode : null;
+  // The part shown alone: only while it is the part selected, still turned and built as a stack or
+  // still an arm built as a run (a build in flight keeps it), and no outline is being drawn.
+  const shapingForm = partMode !== null && reshapeable(kindU) ? formOf(kindU, partMode, treeStyle) : undefined;
+  const shapingPart =
+    partMode !== null && partMode === shownPart && !drawingPart && ((shapingForm === "turned" && (!pieces || pieces.turnable.has(partMode))) || (shapingForm === "rod" && (!pieces || pieces.rods.has(partMode))))
+      ? partMode
+      : null;
+  // A turned part's outline editor, or an arm's line editor (Plan 2 Task 7) — by the part's kind.
+  const shapingTurned = shapingPart !== null && shapingForm === "turned" ? shapingPart : null;
+  const shapingRod = shapingPart !== null && shapingForm === "rod" ? shapingPart : null;
   // The last envelope the room reported for it — a rebuild in flight does not blank the drawing.
-  const liveEnvelope = shapingPart ? pieces?.envelopes.get(shapingPart) : undefined;
-  if (shapingPart && liveEnvelope) {
+  const liveEnvelope = shapingTurned ? pieces?.envelopes.get(shapingTurned) : undefined;
+  if (shapingTurned && liveEnvelope) {
     const last = partEnvelope;
-    if (!last || last.key !== shapingPart || last.r !== liveEnvelope.unitR || last.h !== liveEnvelope.h || last.z0 !== liveEnvelope.z0 || last.x !== liveEnvelope.x || last.y !== liveEnvelope.y || last.outline !== liveEnvelope.outline)
-      setPartEnvelope({ key: shapingPart, r: liveEnvelope.unitR, h: liveEnvelope.h, x: liveEnvelope.x, y: liveEnvelope.y, z0: liveEnvelope.z0, outline: liveEnvelope.outline });
+    if (!last || last.key !== shapingTurned || last.r !== liveEnvelope.unitR || last.h !== liveEnvelope.h || last.z0 !== liveEnvelope.z0 || last.x !== liveEnvelope.x || last.y !== liveEnvelope.y || last.outline !== liveEnvelope.outline)
+      setPartEnvelope({ key: shapingTurned, r: liveEnvelope.unitR, h: liveEnvelope.h, x: liveEnvelope.x, y: liveEnvelope.y, z0: liveEnvelope.z0, outline: liveEnvelope.outline });
   }
-  const shapingEnvelope = shapingPart && partEnvelope?.key === shapingPart ? partEnvelope : null;
+  const shapingEnvelope = shapingTurned && partEnvelope?.key === shapingTurned ? partEnvelope : null;
   // What is edited: the part's form, else its outline as the room built it (the recipe's column, not a cylinder).
-  const shapingPoints: RevolvePoint[] = shapingPart ? (turnedProfileOf(kindU, shapingPart, formAt(draft.appearance, shapingPart)) ?? shapingEnvelope?.outline ?? CYLINDER.map((q) => ({ ...q }))) : [];
+  const shapingPoints: RevolvePoint[] = shapingTurned ? (turnedProfileOf(kindU, shapingTurned, formAt(draft.appearance, shapingTurned)) ?? shapingEnvelope?.outline ?? CYLINDER.map((q) => ({ ...q }))) : [];
   /** Part mode's outline changed: drawn as the part's own (`profile`, the preset it started from kept);
    *  a drag is ONE step ("live" amends, "commit" closes it), a click or a typed number one set. */
   const setPartOutline = (points: RevolvePoint[], gesture: PartFormGesture) => {
-    const key = shapingPart;
+    const key = shapingTurned;
     if (!key) return;
     step(gesture === "set" ? undefined : gesture, (d) => {
       const cur = formAt(d.look.appearance, key);
       return { ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, { ...(cur?.preset ? { preset: cur.preset } : {}), profile: points }) } };
     });
   };
+  // ── An arm in part mode: its view as the room built it (the last one, while a rebuild is in flight). ──
+  const liveRun = shapingRod ? pieces?.runs.get(shapingRod) : undefined;
+  if (shapingRod && liveRun && (partRun?.key !== shapingRod || partRun.view !== liveRun)) setPartRun({ key: shapingRod, view: liveRun });
+  const shapingRun = shapingRod && partRun?.key === shapingRod ? partRun.view : null;
+  const rodForm = shapingRod ? formAt(draft.appearance, shapingRod) : undefined;
+  // What is edited: the arm's drawn line, else its preset's, else its line as the room built it. Entering
+  // writes nothing — the first edit writes the line (see setRodPath).
+  const shapingPath: RodPath | null = shapingRod && shapingRun ? (rodPathOf(kindU, shapingRod, rodForm) ?? shapingRun.builtPath) : null;
+  /** Part mode's arm line changed: written as the arm's own (`path` + `edgeCurves`, copied — a preset's
+   *  arrays are shared — the preset let go, so the form reads "משלכם"); its section, thickness and
+   *  ornament kept. A drag is ONE step ("live" amends, "commit" closes it), a click or a typed number one set. */
+  const setRodPath = (path: RodPath, gesture: PartFormGesture) => {
+    const key = shapingRod;
+    if (!key) return;
+    step(gesture === "set" ? undefined : gesture, (d) => {
+      const own: PartForm = { ...formAt(d.look.appearance, key), path: path.points.map((q) => ({ ...q })), edgeCurves: path.curves.map((c) => (c ? { c1: { ...c.c1 }, c2: { ...c.c2 } } : null)) };
+      delete own.preset;
+      return { ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, own) } };
+    });
+  };
   // The parts standing on the same axis — drawn faint above and below it.
-  const partNeighbours = shapingPart && shapingEnvelope && pieces
+  const partNeighbours = shapingTurned && shapingEnvelope && pieces
     ? [...pieces.envelopes]
-        .filter(([k, e]) => k !== shapingPart && Math.abs(e.x - shapingEnvelope.x) < 1 && Math.abs(e.y - shapingEnvelope.y) < 1 && formOf(kindU, k, treeStyle) === "turned")
+        .filter(([k, e]) => k !== shapingTurned && Math.abs(e.x - shapingEnvelope.x) < 1 && Math.abs(e.y - shapingEnvelope.y) < 1 && formOf(kindU, k, treeStyle) === "turned")
         .map(([k, e]) => ({ label: allRows.find((r) => isPartRow(r, k))?.label ?? k, r: e.r, z0: e.z0 - shapingEnvelope.z0, z1: e.z0 + e.h - shapingEnvelope.z0 }))
     : [];
   const shapingLabel = shapingPart ? (allRows.find((r) => isPartRow(r, shapingPart))?.label ?? shapingPart) : "";
@@ -605,12 +661,14 @@ export function AppearanceModal({
       else if (partKey !== ROOT) setPartKey(ROOT);
       return;
     }
-    // Part mode: Delete takes the picked point out (never the first or last); nothing else is a key here.
+    // Part mode: Delete takes the picked point out (never the first or last — an arm's start is fixed, the
+    // part itself never goes); nothing else is a key here.
     if (shapingPart) {
-      const n = shapingPoints.length;
+      const n = shapingTurned ? shapingPoints.length : (shapingPath?.points.length ?? 0);
       if (!isTypingTarget() && !(e.ctrlKey || e.metaKey) && (e.key === "Delete" || e.key === "Backspace") && partPoint !== null && partPoint > 0 && partPoint < n - 1) {
         e.preventDefault();
-        setPartOutline(removedFormPoint(shapingPoints, partPoint), "set");
+        if (shapingTurned) setPartOutline(removedFormPoint(shapingPoints, partPoint), "set");
+        else if (shapingPath) setRodPath(removedRodPoint(shapingPath, partPoint), "set");
         setPartPoint(null);
       }
       return;
@@ -1063,10 +1121,22 @@ export function AppearanceModal({
               shape is being drawn: the drawing is its view's. */}
           {!drawingPart && !shapingPart && <ViewTabs view={view} onChange={showView} roomShown={roomShown} onRoomShown={setRoomShown} />}
           {/* PART MODE: the part alone over the view, and its strip in place of the tabs. */}
-          {shapingPart && partView === "front" && shapingEnvelope && (
+          {shapingTurned && partView === "front" && shapingEnvelope && (
             <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} />
           )}
-          {shapingPart && <PartModeBanner title={shapingLabel} view={partView} onView={setPartView} onBack={leavePartMode} />}
+          {shapingRod && partView === "front" && shapingRun && shapingPath && (
+            <RodFormView
+              title={shapingLabel}
+              path={shapingPath}
+              view={shapingRun}
+              thickMm={rodForm?.thickMm ?? [shapingRun.thickMm, shapingRun.thickMm]}
+              labelOf={partLabelOf}
+              picked={partPoint}
+              onPicked={setPartPoint}
+              onChange={setRodPath}
+            />
+          )}
+          {shapingPart && <PartModeBanner title={shapingLabel} kind={shapingRod ? "rod" : "turned"} view={partView} onView={setPartView} onBack={leavePartMode} />}
         </>
       )}
 
@@ -1076,8 +1146,10 @@ export function AppearanceModal({
           Everything else about a selection is in the part panel. */}
       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
         <div className="pointer-events-auto max-w-full">
-          {shapingPart && partView === "front" ? (
+          {shapingTurned && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · Delete מוחק</span>
+          ) : shapingRod && partView === "front" ? (
+            <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · גרירת ידית מעקלת · Alt — פינה חדה · Delete מוחק</span>
           ) : drawingPart ? (
             <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} />
           ) : view === "3d" && selection.kind === "part" ? (
