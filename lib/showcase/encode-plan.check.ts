@@ -11,6 +11,9 @@ import {
   isStale,
   nextQuality,
   searchQuality,
+  mustReencodeAll,
+  shouldWriteManifest,
+  sourceSizeProblem,
   startQuality,
   webpQuality,
   type SetSizes,
@@ -170,10 +173,6 @@ void (async () => {
       tall: { w: 540, h: 960, frames: 120, phaseStart: [0, 16, 52, 94] },
     },
     hud: { wide: [[0, 0, 0]], tall: [[1, 2, 3]] },
-    quality: {
-      wide: { quality: 45, w: 960, h: 540 },
-      tall: { quality: 50, w: 540, h: 960 },
-    },
   });
   assert(
     m.version === 1 && m.placeholder === true,
@@ -190,8 +189,76 @@ void (async () => {
     "hud is [seats, arrangements, lights]",
   );
   assert(
-    m.encode.wide.quality === 45,
-    "the chosen quality is recorded for the next run",
+    !("encode" in m) &&
+      same(Object.keys(m).sort(), ["hud", "placeholder", "sets", "version"]),
+    "the manifest carries nothing of the encoder's memory",
+  );
+
+  // the rules of the fix round
+  assert(
+    shouldWriteManifest([{ ok: true }, { ok: true }]),
+    "every set fits: the manifest is written",
+  );
+  assert(
+    !shouldWriteManifest([{ ok: true }, { ok: false }]),
+    "one set over budget: no manifest",
+  );
+  assert(!shouldWriteManifest([]), "no sets: no manifest");
+  const size = { w: 1920, h: 1080 };
+  assert(
+    startQuality({ quality: 40, w: 1920, h: 1080 }, size, true) === 55,
+    "an unfinished run starts over from 55",
+  );
+  assert(
+    mustReencodeAll({ quality: 40, w: 1920, h: 1080 }, size, true) &&
+      !mustReencodeAll({ quality: 40, w: 1920, h: 1080 }, size, false),
+    "in-progress forces a full re-encode; a clean record does not",
+  );
+  assert(
+    mustReencodeAll(undefined, size, false) &&
+      mustReencodeAll({ quality: 40, w: 960, h: 540 }, size, false),
+    "no record or another size: full re-encode",
+  );
+  assert(
+    sourceSizeProblem(
+      "wide/003.png",
+      { w: 1920, h: 1080 },
+      { w: 1920, h: 1080 },
+    ) === null,
+    "a source of the target size is fine",
+  );
+  assert(
+    sourceSizeProblem(
+      "wide/003.png",
+      { w: 1920, h: 1080 },
+      { w: 960, h: 540 },
+    ) === null,
+    "placeholder accepts a full-size source",
+  );
+  assert(
+    sourceSizeProblem(
+      "wide/003.png",
+      { w: 960, h: 540 },
+      { w: 960, h: 540 },
+    ) === null,
+    "placeholder accepts a half-size source",
+  );
+  const up = sourceSizeProblem(
+    "wide/003.png",
+    { w: 960, h: 540 },
+    { w: 1920, h: 1080 },
+  );
+  assert(
+    up !== null && up.includes("wide/003.png") && up.includes("upscaled"),
+    "an undersized source is named",
+  );
+  assert(
+    sourceSizeProblem(
+      "tall/000.png",
+      { w: 1920, h: 1080 },
+      { w: 540, h: 960 },
+    ) !== null,
+    "the wrong shape is named too",
   );
   console.log("encode-plan: all checks passed");
 })().catch((e) => {

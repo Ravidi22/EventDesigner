@@ -4,18 +4,24 @@
 //
 //   dive/{wide,tall}/NNN.avif|webp   the films (quality searched: 55, down in 5s to 30, until the set fits)
 //   dive/plan-{wide,tall}.svg        the pencil plans, copied as they are
-//   dive/manifest.json               { version, placeholder, sets, hud, encode }
+//   dive/manifest.json               { version, placeholder, sets, hud } — written ONLY when every budget passes
+//   dive/.encode.json                the encoder's memory: { inProgress, placeholder, sets: { quality, w, h } }
 //   welcome/*.avif|webp, docs/*.avif|webp
 //
-// A frame is re-encoded only when its PNG is newer than its AVIF and WebP, so a re-render of frames
-// 140–167 costs 28 encodes. The chosen quality is kept in the manifest and reused; when the set then
-// goes over its budget the whole set is encoded again one step lower. A frame missing from .dive-out/
-// is an error naming it. Exit code 1 on a missing input or a set over budget (the sizes are printed).
+// Safe to interrupt: manifest.json is deleted and .encode.json marked in progress BEFORE the first output is
+// written; every output is written to a .tmp name and renamed; a run that finds the in-progress marker (or no
+// record, or another size) encodes everything again from quality 55. A finished run re-encodes a frame only
+// when its PNG is newer than its AVIF and WebP, so a re-render of frames 140–167 costs 28 encodes, at the
+// quality the set already has; if the set then goes over budget it is encoded again one step lower.
+// Exit code 1: a missing input (named), a source smaller than its target size (named, never upscaled), or a set
+// over budget (the sizes are printed, no manifest).
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -30,9 +36,13 @@ import {
   formatBytes,
   frameName,
   isStale,
+  mustReencodeAll,
   searchQuality,
+  shouldWriteManifest,
+  sourceSizeProblem,
   startQuality,
   webpQuality,
+  type EncodeState,
   type HudTriple,
   type Manifest,
   type SetSizes,
@@ -85,10 +95,21 @@ async function encodePair(
     const s = sharp(png);
     return w && h ? s.resize(w, h, { fit: "fill" }) : s;
   };
-  await Promise.all([
-    base().avif({ quality: avifQ }).toFile(`${outBase}.avif`),
-    base().webp({ quality: webpQ }).toFile(`${outBase}.webp`),
-  ]);
+  // Written to a temp name and renamed: a run cut short never leaves a truncated file under a real name
+  // (which, being newer than its PNG, would count as fresh for ever).
+  const out: [string, () => Promise<unknown>][] = [
+    [
+      "avif",
+      () => base().avif({ quality: avifQ }).toFile(`${outBase}.avif.tmp`),
+    ],
+    [
+      "webp",
+      () => base().webp({ quality: webpQ }).toFile(`${outBase}.webp.tmp`),
+    ],
+  ];
+  await Promise.all(out.map(([, write]) => write()));
+  for (const [ext] of out)
+    renameSync(`${outBase}.${ext}.tmp`, `${outBase}.${ext}`);
 }
 
 // --- 1. every input must exist --------------------------------------------------------------------
@@ -115,18 +136,29 @@ if (missing.length) {
 
 async function main(): Promise<void> {
   const manifestPath = join(target, "dive", "manifest.json");
-  let previous: Partial<Manifest> = {};
+  const statePath = join(target, "dive", ".encode.json");
+  let previous: Partial<EncodeState> = {};
   try {
     previous = JSON.parse(
-      readFileSync(manifestPath, "utf8"),
-    ) as Partial<Manifest>;
+      readFileSync(statePath, "utf8"),
+    ) as Partial<EncodeState>;
   } catch {
     /* first run */
   }
+  // A state file that is missing while outputs exist, or one marked in progress, is a run that never finished.
+  const inProgress = previous.inProgress !== false;
+
+  // Before the first output is touched: the landing page must never see a manifest over files in flux,
+  // and a run cut short must be recognised by the next one.
+  mkdirSync(join(target, "dive"), { recursive: true });
+  rmSync(manifestPath, { force: true });
+  const state: EncodeState = { inProgress: true, placeholder, sets: {} };
+  const saveState = () =>
+    writeFileSync(statePath, JSON.stringify(state) + "\n");
+  saveState();
 
   const t0 = Date.now();
-  let failed = false;
-  const encodeRecord = {} as Manifest["encode"];
+  const results: { ok: boolean }[] = [];
   const setsOut = {} as Manifest["sets"];
   const hudOut = {} as Manifest["hud"];
 
@@ -137,12 +169,14 @@ async function main(): Promise<void> {
     const planOut = join(target, "dive", `plan-${set}.svg`);
     mkdirSync(dir, { recursive: true });
     const planSrc = join(src, "plan", `plan-${set}.svg`);
-    if (isStale(mtime(planSrc)!, [mtime(planOut)]))
-      copyFileSync(planSrc, planOut);
+    if (isStale(mtime(planSrc)!, [mtime(planOut)])) {
+      copyFileSync(planSrc, `${planOut}.tmp`);
+      renameSync(`${planOut}.tmp`, planOut);
+    }
 
-    const recorded = previous.encode?.[set];
-    const start = startQuality(recorded, { w, h });
-    const forceAll = start !== recorded?.quality; // nothing recorded, or recorded at another size
+    const recorded = previous.sets?.[set];
+    const forceAll = mustReencodeAll(recorded, { w, h }, inProgress);
+    const start = startQuality(recorded, { w, h }, inProgress);
     const frames = Array.from({ length: f.frames }, (_, i) => frameName(i));
 
     const result = await searchQuality(
@@ -158,6 +192,26 @@ async function main(): Promise<void> {
               mtime(join(dir, `${n}.webp`)),
             ]),
         );
+        // Never upscale: every frame about to be encoded must be at least the size it is encoded at.
+        const small: string[] = [];
+        for (const n of todo) {
+          const meta = await sharp(join(src, set, `${n}.png`)).metadata();
+          const problem = sourceSizeProblem(
+            `${set}/${n}.png`,
+            { w: meta.width ?? 0, h: meta.height ?? 0 },
+            { w, h },
+          );
+          if (problem) small.push(problem);
+        }
+        if (small.length) {
+          console.error(
+            `dive:encode: ${small.length} source frame(s) are the wrong size:`,
+          );
+          for (const m of small.slice(0, 20)) console.error("  " + m);
+          if (small.length > 20)
+            console.error(`  … and ${small.length - 20} more`);
+          process.exit(1);
+        }
         console.log(
           `${set}: quality ${q}, encoding ${todo.length} of ${frames.length} frame(s)${force && todo.length ? " (the whole set)" : ""}…`,
         );
@@ -197,7 +251,6 @@ async function main(): Promise<void> {
       `${set}: ${result.ok ? "fits" : "OVER BUDGET"} at quality ${result.quality} — AVIF ${formatBytes(result.tries.at(-1)!.sumBytes)}, WebP ${formatBytes(webpTotal)} (not budgeted), frame 0 + plan ${formatBytes(result.tries.at(-1)!.firstBytes + result.tries.at(-1)!.planBytes)}`,
     );
     if (!result.ok) {
-      failed = true;
       console.error(`${set}: every quality down to the floor is over budget:`);
       for (const t of result.tries)
         console.error(
@@ -205,7 +258,8 @@ async function main(): Promise<void> {
         );
       for (const p of result.problems) console.error("  " + p);
     }
-    encodeRecord[set] = { quality: result.quality, w, h };
+    results.push({ ok: result.ok });
+    state.sets[set] = { quality: result.quality, w, h };
     setsOut[set] = { w, h, frames: f.frames, phaseStart: f.phaseStart };
     hudOut[set] = frames.map((_, i) => {
       const hud = diveAt(set, i).hud;
@@ -249,24 +303,21 @@ async function main(): Promise<void> {
 
   // --- 4. the manifest ------------------------------------------------------------------------------
 
-  // Written even over budget: it records the qualities the files on disk were made at, so a re-run reuses them.
-  writeFileSync(
-    manifestPath,
-    JSON.stringify(
-      buildManifest({
-        placeholder,
-        sets: setsOut,
-        hud: hudOut,
-        quality: encodeRecord,
-      }),
-    ) + "\n",
-  );
-  if (failed) {
+  // The finished state first (the files on disk now have the qualities recorded), then the manifest —
+  // and the manifest only when every set is inside its budget: it is the landing page's "ready".
+  state.inProgress = false;
+  saveState();
+  if (!shouldWriteManifest(results)) {
     console.error(
-      "dive:encode: over budget — manifest.json is written, but do not ship this film.",
+      "dive:encode: over budget — no manifest.json written (the film is not ready to ship).",
     );
     process.exit(1);
   }
+  writeFileSync(
+    manifestPath,
+    JSON.stringify(buildManifest({ placeholder, sets: setsOut, hud: hudOut })) +
+      "\n",
+  );
   console.log(
     `dive:encode: done in ${((Date.now() - t0) / 1000).toFixed(1)} s → ${target}${placeholder ? " (placeholder)" : ""}`,
   );

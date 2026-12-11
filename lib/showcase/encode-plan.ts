@@ -105,18 +105,59 @@ export interface RecordedEncode {
   h: number;
 }
 
-/** Where the search starts: the quality recorded by the last run, if the frames were then the size they are now. */
+/** The encoder's memory, `dive/.encode.json` (never the manifest, which the landing page trusts as "ready"):
+ *  written `inProgress: true` before the first output is touched and rewritten finished at the end. */
+export interface EncodeState {
+  inProgress: boolean;
+  placeholder: boolean;
+  sets: Partial<Record<FilmSet, RecordedEncode>>;
+}
+
+/** A set is encoded again from its first frame when nothing usable is recorded: no record, another size,
+ *  or a run that never finished (its files may be half-written or of mixed quality). */
+export function mustReencodeAll(
+  recorded: RecordedEncode | undefined,
+  size: { w: number; h: number },
+  inProgress: boolean,
+): boolean {
+  return (
+    inProgress ||
+    !recorded ||
+    recorded.w !== size.w ||
+    recorded.h !== size.h ||
+    recorded.quality < QUALITY.floor ||
+    recorded.quality > QUALITY.start
+  );
+}
+
+/** Where the search starts: from 55 whenever the whole set is encoded anyway (so the quality can climb back),
+ *  else at the quality the set's files already have. */
 export function startQuality(
   recorded: RecordedEncode | undefined,
   size: { w: number; h: number },
+  inProgress = false,
 ): number {
-  return recorded &&
-    recorded.w === size.w &&
-    recorded.h === size.h &&
-    recorded.quality >= QUALITY.floor &&
-    recorded.quality <= QUALITY.start
-    ? recorded.quality
-    : QUALITY.start;
+  return mustReencodeAll(recorded, size, inProgress)
+    ? QUALITY.start
+    : recorded!.quality;
+}
+
+/** The manifest is the landing page's "this film is ready": written only when every set is inside its budget. */
+export const shouldWriteManifest = (results: { ok: boolean }[]): boolean =>
+  results.length > 0 && results.every((r) => r.ok);
+
+/** A source frame must be at least the size it is encoded at (and the same shape): never upscale, never distort.
+ *  `--placeholder` passes the halved size as `target`, so any source from half size up is accepted. Null when fine. */
+export function sourceSizeProblem(
+  name: string,
+  src: { w: number; h: number },
+  target: { w: number; h: number },
+): string | null {
+  if (src.w < target.w || src.h < target.h)
+    return `${name} is ${src.w}×${src.h}, smaller than the ${target.w}×${target.h} it is encoded at (it would be upscaled) — render it again`;
+  if (Math.abs(src.w / src.h - target.w / target.h) > 0.01)
+    return `${name} is ${src.w}×${src.h}, not the ${target.w}×${target.h} shape — render it again`;
+  return null;
 }
 
 export interface Try extends SetSizes {
@@ -164,21 +205,17 @@ export interface Manifest {
     }
   >;
   hud: Record<FilmSet, HudTriple[]>;
-  /** The encoder's own memory (the page ignores it): each set's quality and size at the last run. */
-  encode: Record<FilmSet, RecordedEncode>;
 }
 
 export function buildManifest(a: {
   placeholder: boolean;
   sets: Manifest["sets"];
   hud: Manifest["hud"];
-  quality: Manifest["encode"];
 }): Manifest {
   return {
     version: 1,
     placeholder: a.placeholder,
     sets: a.sets,
     hud: a.hud,
-    encode: a.quality,
   };
 }
