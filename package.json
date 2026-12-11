@@ -21,6 +21,7 @@
     "check:plan-checks": "tsx lib/studio/plan-checks.check.ts",
     "check:element": "tsx lib/element/geometry.check.ts",
     "check:build-sheet": "tsx lib/build-sheet/build-sheet.check.ts",
+    "check:build-sheet-pages": "tsx \"app/(app)/catalog/build-sheet/stone-pages.check.ts\"",
     "check:revolve": "tsx lib/element/revolve.check.ts",
     "check:elevation-view": "tsx lib/element/elevation.check.ts",
     "check:front": "tsx lib/element/front.check.ts",
