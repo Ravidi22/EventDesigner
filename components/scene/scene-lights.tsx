@@ -203,11 +203,10 @@ function paintSky(m: ShaderMaterial, rig: Rig, toLight: Vector3): void {
   u.uStars.value = dome.stars;
 }
 
-/** How an export (or any other camera) asks the rig to stand where IT stands — at once, no fade —
- *  and which environment that camera wants. null = back to the live camera, at once. */
-/** `fadeS`: seconds since this camera's last frame of the same run (a video) — the rig steps toward
- *  where the camera stands at the live view's pace (fadeStep) instead of cutting to it. Absent = at
- *  once (a still, the preview, the first frame). */
+/** How an export (or any other camera) asks the rig to stand where IT stands, and which environment
+ *  that camera wants. null = back to the live camera, at once. `fadeS`: seconds since this camera's
+ *  last frame of the same run (a video) — the rig steps toward where the camera stands at the live
+ *  view's pace (fadeStep) instead of cutting to it. Absent = at once (a still, the preview, frame 0). */
 export type RigLock = (camera: Camera | null, fadeS?: number) => RigFor;
 
 export interface RigFor {
