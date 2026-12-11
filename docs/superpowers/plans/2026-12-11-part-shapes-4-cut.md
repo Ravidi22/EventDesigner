@@ -575,6 +575,133 @@ The rows are per tier (null = the piece's own crystal), then per shape · size �
 
 ---
 
+## Built — and what Plan 4 hands on
+
+Built as planned (Tasks 1–9), with rulings P1–P5 and T1-a … T10-a in the ledger
+(`.superpowers/sdd/2026-12-11-part-shapes-4-cut/progress.md`). The long form, C1–C13 as built and every
+ruling, is docs/decisions/catalog-shapes-and-editor.md under **CUT PARTS — stones on a strand, a stone of
+your own, a chair's seat and back**, and the room's half docs/decisions/scene-3d.md under **Cut parts in
+the room — stones, holes and bevels, the cut pass**. `check:item-parity` stayed `773 scenes, 0 failed, 0
+moved` through every task, the baseline never rewritten. Task 10 strung, drew and cut Ravid's rows on
+copies in a throwaway studio on develop (backup first, the originals only read and unchanged after, the
+studio deleted): `docs/qa/2026-12-11-part-shapes-4/t10-*.png`.
+
+**Where the build differs from the plan as written**
+- **A strand reads in the reading direction** (T6-a, supersedes T1-c): `strandWords` joins with "←", as
+  Plan 3's "14 ← 8", and the strand line starts at the inline start. B4's literal "→" read backwards in RTL.
+- **The layout's edge cases** (Task 3): a linear piece is strung by its own recipe with `dropPlaces` from
+  `rectStrands`' points, and `strandPlaces` gives `[]` for it (T3-a). An empire fringe's bead + drop are one
+  two-bead strand; only the drop cluster and the finial take the sequence one bead at a time (T3-b′). A
+  garland's end stone hangs as a PENDANT under the sag's lowest point (T3-c), the chain fills symmetrically
+  (T3-d), and a span with no room for a chain stone hangs nothing, not even the pendant (T3-e).
+- **The recipes** (Task 4): a linear piece's drops / garlands under its bar, and the tiered candlestick's
+  "some" drops, hang the same strand (T4-a). The arms necklace, the column's finial bead and the prisms
+  tail stay today's beads (T4-b). `defaultStrandOf` takes the row's box (T4-c). lib/scene/part-sizes.ts
+  was touched so a sized column keeps a strung strand's pitch (worst 10.5 mm → 0).
+- **A stone's geometry** (Task 2): a drawn stone is scaled to its entry's size, aspect kept, thickness its
+  own (T2-a); pears and drops are faceted teardrops (T2-b); a k9's height is exact, its squash fitted (T2-c).
+- **The model's defaults** (Task 1): the galleries are catalog data written in Task 1 (P1); an outline over
+  24 points drops the whole stone (T1-a); a drawn stone reads by its name alone (T1-b); a bad colour
+  sequence reads `one`, an unknown facet polished, an unknown hang top (T1-d).
+- **The chair's cut** (Task 5): only the back BAND is cut, so an armchair's arms stay (T5-a); a catalog chair
+  placed round a table, in rows, on a stage or a banquette takes the same cut (`cutRequest`, T5-b); an
+  edge- or thickness-only form keeps the as-built outline, round where it was round (T5-c).
+- **The editor** (Tasks 6–8): "+ אבן משלכם" arrived with its dialog (P3, T7-a); a saved stone is removed by
+  a danger bin through ConfirmDialog, not B4's ✕ (T7-b); a ConfirmDialog opened inside a picker answers
+  Escape (T7-c); the picker's ✕ reads "סגירה · Esc" and Popover and ShapeTile gained optional props.
+  `BuiltParts.cuts` came in Task 6 and the cut envelopes in Task 8 (P4). Beyond the brief, Task 8 added
+  lib/catalog/cut-edit.ts (`check:cut-edit`), the non-visual `Part.cutFrame`, `instancePoint` and
+  `cutWords`. An opening stays inside its outline: an outline edit that would leave one outside is refused
+  (T8-a); a tile with its own openings (סולם) replaces them, one without keeps those that fit (T8-a′);
+  removing an opening is a bin with no question (T8-b); `setCut` answers changed | same | refused, so a
+  tile clicked again is no refusal and no step. `pointInOutline` is cut-outline.ts's point test (P5).
+- **The selection outline** (T8-c): the crack from an opening to the back's edge was drei `Outlines` over
+  three's creased normals; the shell is now `outlineGeometry` with angle-weighted normals (components/scene).
+- **The build sheet** (Task 9): the sheet reads the long cut words, the tree the short ones (T9-a); tier and
+  hang come off the built parts' `Part.stone` (T9-b); a stone part is named by its stone and agrees with
+  the stones page, the links "חוליית חיבור בין אבנים" (T9-d); a colour by name or "צבע N", never a hex
+  (T9-e); the strand line above each piece's tiers (T9-f).
+- Process: Task 10 recorded the round and committed; the controller ships after the final review (T10-a).
+
+**The final review's fix wave** — to come (the controller appends it).
+
+**What the rows showed (2026-12-11)** — copies in a throwaway studio "בדיקת חיתוך T10" on develop
+(backup `backups/2026-12-11-t10-cut-parts-before.json` first; the five originals, their variants and every
+product and variant outside the throwaway compared with it before and after the delete: 0 differences;
+the studio deleted). Each copy was edited in the item editor, saved, and reopened; the cards read the
+strand or the cut back, and the database holds the forms and the drawn stone.
+- **"נברשת גדילים"** (Sami, hoop · strands): as built "מתומן 56 מ״מ ×2"; strung "מתומן 14 מ״מ ×3 ← גדיל 50 ←
+  אגס 38 בסוף", "גדיל 50" drawn in the dialog and saved with the row. At real size the strand is 14 cm on a
+  ⌀200 piece — a light fringe beside the photo's long tassels.
+- **"נברשת אימפריה אגס זהב 120"** (Sami, empire): as built "מתומן 34 ×14"; strung "מתומן 14 ×2 ← אגס 30",
+  cycled over the style's own places — the basket thins to a sparse net (C4's cost, seen).
+- **"פמוט קריסטל שולחני עם אהילונים 90 ס״מ"** (Sami, ring · drops full): as built "חרוז 9 ×3 ← כדור 20 בסוף";
+  strung "מתומן 10 ×4 ← אגס 30 בסוף", as the photo. The first pick, **"פמוט איסט 6 קנים זהב"**, builds no
+  drops at all: a candlestick turned to its own profile ignores `CandleSpec.drops`.
+- **"כיסא מדליון שקוף"** (Ravid's, ghost): a rectangular back as built; cut "מדליון · מעוגל" it reads as
+  the photo's medallion, sitting on the seat where the photo lifts it on two posts; thickness 8.1 ס״מ
+  (the envelope, T5-a).
+- The copies of Sami's rows lost their photograph on save (another business's file URL, `ownedFileUrl`).
+
+**For Ravid's eye**
+- **T4-b:** the arms necklace at 0.48 R, the column's finial bead and the prisms tail keep the old octagon
+  look beside a strung piece.
+- **Linear free drops are never cut** (−∞ floor): a long strand can pass the room floor.
+- **T3-c:** a 38 mm pear under every swag reaches lower than the chain.
+- **T6-a's "←"** against B4's "→".
+- **The chair** (Task 8): white cane barely reads on a white back (the default finish); a back's as-built
+  thickness reads 8.5 ס״מ (the envelope's depth, T5-a); 1–2 px violet specks by an opening's rim at
+  grazing views (T8-c, drei's limit).
+- **A candlestick tiers-style "as built" grey drop** ≈1 mm off (Task 6).
+- **Real size on a big piece** (Task 10): a ⌀200 strands piece strung at real size reads as a light
+  fringe, and an empire basket thins to a net (C4): longer stones or runs, or Plan 6's levels.
+- **A turned candlestick builds no drops** ("פמוט איסט 6 קנים זהב"), though its photo has them: string drops
+  on `turnedCandlestick`, or leave them off? (outside this plan)
+- **The ghost medallion back** stands on the seat; the photo lifts it on two posts (a chair's back posts are
+  Plan 7's remaining parts).
+- **A row's own finish dresses its stones:** Sami's strands piece wears velvet, so its stones are velvet.
+
+**Deferred minors a later plan inherits (ledger)**
+- **The model:** `cleanForms`/`cleanCustomStones` rerun per placement in `itemBody` (memoise by appearance);
+  `cleanStrand` walks all of `raw.run` (no scan cap); `whole`/`finite`/`isRecord`/`clamp` re-declared in
+  stones.ts and part-forms.ts; stones are kept on rows of any category; `cleanOutline` passes repeated
+  consecutive points; other `segmentsCross` copies (proximity.ts, measurements.ts, design-document/stage.ts,
+  stage-fill.ts) could move onto lib/studio/geometry.ts.
+- **The engine:** `capFits`/`safeBevel`'s comment cites an old three triangulation; `safeBevel` is O(n²) per
+  try for drawn stones (memoise per id and size); the panel's hole lookup reads curves straight; the stone
+  check passes a sliver when the bevel is dropped; the prism hexagon jumps 30° between roll 0 and ε.
+- **The layout and the recipes:** the check's `cut` assertion needs every upper-tier strand cut (fixture);
+  `GARLAND_SAG` 0.1 duplicates `crystalBeads`' literal; `colourAt` trusts `colours` is an array; `strungIn`
+  allocates a MaterialRef per coloured stone; a k9's seed is its index in one call (seed by strand id); a
+  strung spiral's threads end at today's bead ends; strung.check's arms "within 1 mm" is relative.
+- **The cut pass:** the stool is skipped by its key prefix (pass the style); a part-forms ↔ cut-forms
+  import cycle (`hashOf`); the rows and banquette wiring is untested; the cut is recomputed per chair
+  request (memoise); `storedForms` is called twice in `chairSpecOf`.
+- **The editor:** arrow keys stall on the disabled "משלכם" tile; the colour swatches are role=radio
+  without arrow keys and named "צבע N"; the 8th run unmounts the open picker; "אחר…" does not follow the
+  swatch; the stone dialog — a drag that ends unchanged is a step, a refused move snaps to the drag's start,
+  Delete/Backspace is not scoped to the drawing, the drawing is not clamped to `STONE_FRAME`, no
+  focus-visible ring, the bin hand-rolls Button's danger classes, a hard-coded axis colour, the
+  cut-outline fuzz never grows the outline, and Ctrl+Z inside a picker's ConfirmDialog still undoes the
+  item; part mode — a drag back to its start, each arrow nudge a step, Escape with an opening picked leaves
+  part mode, tile arrows move focus without picking, no keyboard way to pick a point, a double-click on an
+  edge is two steps netting nothing, an aria-label number pair without a bidi isolate;
+  appearance-modal.tsx is ≈1608 lines (split it).
+- **The scene and the sheet:** scene-geometry.check asserts three's `toCreasedNormals` still folds; links
+  are found by geometry, not a tag (T9-b ruled re-derivation out); a link reads "חיבור · קריסטל" while its
+  stock says pin/wire לאישור; a continuation stones page loses its "קומה N" heading; `strandLine`
+  duplicates `colourWords`; two `stoneWords` phrase a stone differently; two close colours print the
+  same name.
+
+**To the next plans**
+- **Plan 5 (shells):** a shell's top/bottom ⌀ and height join `PartSize`; a chair's skirt; the arm
+  shades, wind guards and drums.
+- **Plan 6 (levels):** a tier's OWN strand (C2) and a tier sized and shaped apart; empire, spiral and
+  prisms strands re-laid as levels (C4's cost — a basket's stones crowd or gap far from the style's bead);
+  T4-b's necklace, finial and tail strung.
+- **Plan 7 (library):** `library_items` kinds `form` and `stone` — "שמירה גם בספרייה" (C8); the chair's
+  remaining parts; the lamp and the vase.
+
 ## The next plans
 
 | Plan | Spec step | What |
