@@ -242,9 +242,11 @@ export type Part = PartShape & {
    *  geometry; the parity guard strips it. */
   tie?: { piece: PartKey; runs: string; f: number; from?: Vec3 };
   /** One stone of a strand (./stone-parts.ts): its shape, its size along its hanging axis (mm), the
-   *  colour its strand's sequence gave it and a drawn stone's name — what the build sheet counts. Never
-   *  geometry: the colour that is SEEN rides on the part's MaterialRef; the parity guard strips it. */
-  stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string };
+   *  colour its strand's sequence gave it, a drawn stone's name and hang hole, and the tier it hangs from
+   *  (absent = the piece's own crystal, a candlestick's drops) — what the build sheet counts
+   *  (lib/build-sheet/derive.ts). Never geometry: the colour that is SEEN rides on the part's MaterialRef;
+   *  the parity guard strips it. */
+  stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string; hang?: "top" | "both"; tier?: number };
   /** On the ONE primitive the cut pass made a chair's seat, back or back fill into (./cut-forms.ts): the
    *  envelope its fractions are of — the part's box AS BUILT, in the body's frame — and whether it was
    *  round as built, so the editor draws a part cut smaller in the frame it was cut in (ruling P4). Never

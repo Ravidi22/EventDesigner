@@ -273,7 +273,7 @@ export function stoneParts(stone: Stone, hang: Vec3, turnDeg: number, rollDeg: n
   const size = stone.sizeMm;
   const drawn = stone.shape === "custom" ? custom.find((c) => c.id === stone.customId) : undefined;
   const shape = stone.shape === "custom" && !drawn ? "octagon" : stone.shape;
-  const tag: NonNullable<Part["stone"]> = drawn ? { shape: "custom", sizeMm: size, name: drawn.name } : { shape, sizeMm: size };
+  const tag: NonNullable<Part["stone"]> = drawn ? { shape: "custom", sizeMm: size, name: drawn.name, hang: drawn.hang } : { shape, sizeMm: size };
   const def = STONE_SHAPES[shape];
   // The face's +x on the plan, and where a point (x across, u up) of the face about the hang point lands.
   const ax = Math.cos(rad(turnDeg));
@@ -350,10 +350,11 @@ function footOf(p: StonePlace): Vec3 {
  * A strand's stones where the layout hangs them (lib/catalog/strand-layout.ts `StonePlace`, in the
  * build's mm), in their order: each stone (`stoneParts`) in `base`, or — when its sequence gives it a
  * colour — `base` in that colour (its kind unchanged: cut crystal stays crystal), the colour on its
- * `stone` tag too; and before every stone but a strand's first, its LINK: a rod STONE_LINK_MM thick from
- * the previous stone's foot to this one's top, in `base` (a garland's pendant — an end stone under a
- * rolled chain — from the chain's lowest point). `pieceOf` names a place's part; `tieOf` its tie
- * (Part.tie), which a link takes from the stone it leads to. A k9's seed is its index in `places`.
+ * `stone` tag too, as is the tier the place hangs from; and before every stone but a strand's first, its
+ * LINK: a rod STONE_LINK_MM thick from the previous stone's foot to this one's top, in `base` (a
+ * garland's pendant — an end stone under a rolled chain — from the chain's lowest point). `pieceOf`
+ * names a place's part; `tieOf` its tie (Part.tie), which a link takes from the stone it leads to. A
+ * k9's seed is its index in `places`.
  */
 export function strungParts(places: readonly StonePlace[], base: MaterialRef, custom: readonly CustomStone[], pieceOf: (p: StonePlace) => PartKey, tieOf?: (p: StonePlace) => Part["tie"] | undefined): Part[] {
   const out: Part[] = [];
@@ -376,7 +377,10 @@ export function strungParts(places: readonly StonePlace[], base: MaterialRef, cu
       const from = pl.end && prev.rollDeg !== 0 ? prior.flatMap((q) => [q.hang, footOf(q)]).reduce((a, b) => (b.z < a.z ? b : a)) : footOf(prev);
       out.push({ ...rod(from, pl.hang, STONE_LINK_MM, base, 4), piece, ...tied });
     }
-    for (const p of stoneParts(pl.stone, pl.hang, pl.turnDeg, pl.rollDeg, material, custom, i)) out.push({ ...p, piece, ...(pl.colour !== undefined && p.stone ? { stone: { ...p.stone, colour: pl.colour } } : {}), ...tied });
+    // The stone's tag takes its colour and its tier too: what the build sheet counts them by.
+    const more = { ...(pl.colour !== undefined ? { colour: pl.colour } : {}), ...(pl.tier !== undefined ? { tier: pl.tier } : {}) };
+    const tagMore = Object.keys(more).length > 0;
+    for (const p of stoneParts(pl.stone, pl.hang, pl.turnDeg, pl.rollDeg, material, custom, i)) out.push({ ...p, piece, ...(tagMore && p.stone ? { stone: { ...p.stone, ...more } } : {}), ...tied });
     prior.push(pl);
   });
   return out;

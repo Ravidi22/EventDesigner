@@ -20,7 +20,7 @@ import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
 import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, formWords, SECTION_LABEL, type RodSection } from "@/lib/catalog/part-forms";
-import { cleanCustomStones } from "@/lib/catalog/stones";
+import { cleanCustomStones, STONE_LABEL, type StoneShape } from "@/lib/catalog/stones";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
@@ -136,6 +136,64 @@ export interface Spacing {
   letter: string;
 }
 
+/** One line of the stones list (plan 2026-12-11-part-shapes-4-cut Task 9): the stones of one tier of one
+ *  shape, size, colour (and a drawn stone's name and hang hole), counted off the BUILT parts' `stone`
+ *  tags. `tier` null = the piece's own crystal (a candlestick's drops). */
+export interface StoneLine {
+  tier: number | null;
+  shape: StoneShape;
+  /** A drawn stone's name. */
+  name?: string;
+  sizeMm: number;
+  colour?: string;
+  /** A drawn stone's hang hole. */
+  hang?: "top" | "both";
+  count: number;
+}
+
+/** The order the stones list is read in: tier by tier (the piece's own crystal last), then shape · size · colour. */
+export function stoneOrder(a: Omit<StoneLine, "count">, b: Omit<StoneLine, "count">): number {
+  const ta = a.tier ?? Infinity;
+  const tb = b.tier ?? Infinity;
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return sameStoneOrder(a, b);
+}
+
+/** Shape (the picker's order, a drawn stone by its name) · size · colour · hang. */
+function sameStoneOrder(a: Omit<StoneLine, "count" | "tier">, b: Omit<StoneLine, "count" | "tier">): number {
+  const sa = STONE_KEYS.indexOf(a.shape);
+  const sb = STONE_KEYS.indexOf(b.shape);
+  if (sa !== sb) return sa - sb;
+  if ((a.name ?? "") !== (b.name ?? "")) return (a.name ?? "") < (b.name ?? "") ? -1 : 1;
+  if (a.sizeMm !== b.sizeMm) return a.sizeMm - b.sizeMm;
+  if ((a.colour ?? "") !== (b.colour ?? "")) return (a.colour ?? "") < (b.colour ?? "") ? -1 : 1;
+  return (a.hang ?? "") < (b.hang ?? "") ? -1 : (a.hang ?? "") > (b.hang ?? "") ? 1 : 0;
+}
+const STONE_KEYS = Object.keys(STONE_LABEL) as StoneShape[];
+
+/** The total to order: the stones of every tier summed by shape, size, colour, name and hang hole. */
+export function stoneTotals(lines: readonly StoneLine[]): Omit<StoneLine, "tier">[] {
+  const out = new Map<string, Omit<StoneLine, "tier">>();
+  for (const l of lines) {
+    const k = [l.shape, l.name ?? "", l.sizeMm, l.colour ?? "", l.hang ?? ""].join("|");
+    const t = out.get(k);
+    if (t) t.count += l.count;
+    else out.set(k, { shape: l.shape, ...(l.name ? { name: l.name } : {}), sizeMm: l.sizeMm, ...(l.colour ? { colour: l.colour } : {}), ...(l.hang ? { hang: l.hang } : {}), count: l.count });
+  }
+  return [...out.values()].sort(sameStoneOrder);
+}
+
+/** A stone's hang hole in the workshop's words. */
+export const STONE_HANG_LABEL: Record<"top" | "both", string> = { top: "למעלה", both: "שני קצוות" };
+
+/** A stone in words: a drawn stone by its name, its size and its hang hole ("עלה 30 מ״מ · נקב: שני
+ *  קצוות"), any other by its shape's word and size ("מתומן 14 מ״מ"). The size in an isolate. */
+export function stoneWords(l: Omit<StoneLine, "count" | "tier">): string {
+  const word = l.shape === "custom" ? (l.name ?? STONE_LABEL.custom) : STONE_LABEL[l.shape];
+  const size = `${word} ${num(String(l.sizeMm))} מ״מ`;
+  return l.hang ? `${size} · נקב: ${STONE_HANG_LABEL[l.hang]}` : size;
+}
+
 export interface BuildSheet {
   name: string;
   code: string;
@@ -156,6 +214,8 @@ export interface BuildSheet {
   hardware: Hardware[];
   assumptions: string[];
   shade?: string;
+  /** The stones a strung piece is hung with, per tier (`StoneLine`, in `stoneOrder`); empty when it has none. */
+  stones: StoneLine[];
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -429,7 +489,8 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const kind: SymbolKind | undefined = symbolOf(product, resolveFootprint(product)) ?? undefined;
   const style = a?.symbolStyle;
   const labels = new Map(partsOf(kind, style).map((p) => [p.key, p.label]));
-  const forms = cleanForms(kind, a?.forms, cleanCustomStones(a?.stones) ?? []);
+  const custom = cleanCustomStones(a?.stones) ?? [];
+  const forms = cleanForms(kind, a?.forms, custom);
 
   const solids = grounded(solidsOf(itemScene(product, shade?.id).scene));
 
@@ -474,7 +535,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
     const name = label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
     const typed: PartBuild = spec.parts?.[key] ?? {};
-    const formText = first.piece ? formWords(kind, first.piece as PartKey, forms?.[first.piece]) : null;
+    const formText = first.piece ? formWords(kind, first.piece as PartKey, forms?.[first.piece], { sheet: true, custom }) : null;
 
     const finish = first.piece ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     const material: Material | undefined = (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
@@ -596,6 +657,18 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     cut.set(k, line);
   }
   const ORDER: CutLine["group"][] = ["sheet", "linear", "piece", "mass"];
+
+  // The stones: every solid the build tagged a stone (one per stone, per instance), counted.
+  const stoneLines = new Map<string, StoneLine>();
+  for (const s of solids) {
+    const t = s.part.stone;
+    if (!t) continue;
+    const line: StoneLine = { tier: t.tier ?? null, shape: t.shape, ...(t.name ? { name: t.name } : {}), sizeMm: t.sizeMm, ...(t.colour ? { colour: t.colour } : {}), ...(t.hang ? { hang: t.hang } : {}), count: 0 };
+    const k = [line.tier ?? "-", line.shape, line.name ?? "", line.sizeMm, line.colour ?? "", line.hang ?? ""].join("|");
+    const known = stoneLines.get(k);
+    if (known) known.count++;
+    else stoneLines.set(k, { ...line, count: 1 });
+  }
   const cutLines = [...cut.values()].sort((p, q) => ORDER.indexOf(p.group) - ORDER.indexOf(q.group));
 
   return {
@@ -615,6 +688,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     hardware: cleanBuildSpec(spec)?.hardware ?? [],
     assumptions,
     ...(shade ? { shade: shade.name } : {}),
+    stones: [...stoneLines.values()].sort(stoneOrder),
   };
 }
 

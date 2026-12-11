@@ -17,7 +17,7 @@
 import { REVOLVE_PRESETS } from "@/lib/element/revolve";
 import type { Point } from "@/lib/design-document/types";
 import { formOf, type PartKey } from "./part-registry";
-import { CUT_MAX_POINTS, cleanOutline, cleanStrand, insideOutline, sampledOutline, type CustomStone, type Outline, type OutlineFrame, type Strand } from "./stones";
+import { CUT_MAX_POINTS, cleanOutline, cleanStrand, insideOutline, sampledOutline, strandWords, type CustomStone, type Outline, type OutlineFrame, type Strand } from "./stones";
 import type { SymbolKind } from "./symbols";
 import type { MapAppearance, RevolvePoint } from "./types";
 
@@ -593,10 +593,20 @@ export function thickWords(thickMm: readonly [number, number]): string {
   return thickMm[0] === thickMm[1] ? `${thickMm[0]} מ״מ` : `\u2067${thickMm[0]} ← ${thickMm[1]} מ״מ\u2069`;
 }
 
+/** How `formWords` is read. `sheet`: the manufacturing drawing's words (lib/build-sheet/derive.ts, ruling
+ *  T9-a) — a cut part in full (its thickness, each opening's fill) and a strand in `strandWords`, its
+ *  drawn stones named from `custom` (the row's own). Absent: the tree's and the card's short words. */
+export interface FormWordsOptions {
+  sheet?: boolean;
+  custom?: readonly CustomStone[];
+}
+
 /** "בלוסטר", "משלכם · 11 נקודות", "S · חבל · 14 ← 8 מ״מ" — a part's form in words, for the tree and its
  *  צורה group; null when it has none (or a preset nobody knows). A rod reads shape · section · thickness
- *  (`thickWords`) · ornament, each after the shape only when stated. */
-export function formWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): string | null {
+ *  (`thickWords`) · ornament, each after the shape only when stated. On the sheet (`options.sheet`) a cut
+ *  part reads in full (`cutWords`) and a strand as `strandWords`; the tree has no words for a strand. */
+export function formWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined, options: FormWordsOptions = {}): string | null {
+  if (options.sheet && form?.strand && takesStrand(kind, key)) return strandWords(form.strand, options.custom ?? []);
   if (formOf(kind, key) === "rod") {
     if (!form) return null;
     const shape = form.path?.length ? `משלכם · ${form.path.length} נקודות` : form.preset ? (rodGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null) : null;
@@ -608,7 +618,7 @@ export function formWords(kind: SymbolKind | undefined, key: PartKey, form: Part
     if (!shape && !rest.length) return null;
     return [shape ?? "לפי הציור", ...rest].join(" · ");
   }
-  if (takesOutline(kind, key)) return cutWords(kind, key, form);
+  if (takesOutline(kind, key)) return cutWords(kind, key, form, !!options.sheet);
   if (form?.profile?.length) return `משלכם · ${form.profile.length} נקודות`;
   if (form?.preset) return turnedGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null;
   return null;
@@ -616,14 +626,30 @@ export function formWords(kind: SymbolKind | undefined, key: PartKey, form: Part
 
 /** A chair's seat or back in words (board S4): its shape — a tile's name, or "משלכם · N נקודות" — its
  *  edge when not straight, and its openings ("פתח אחד", "3 פתחים"); "כפי שנבנה" stands for a shape not
- *  yet stated. Null with no form. */
-function cutWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): string | null {
+ *  yet stated. Null with no form. On the SHEET (ruling T9-a) its stated thickness joins, in ס״מ ("עובי 4
+ *  ס״מ", one decimal when not whole), and the openings say their fills: "פתח: קש", "2 פתחים: קש",
+ *  "3 פתחים: קש ×2, ריק" (each fill once, in the order met, "×N" in an isolate when it repeats). */
+function cutWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined, sheet: boolean): string | null {
   if (!form) return null;
   const tile = form.preset ? cutGallery(kind, key).find((p) => p.key === form.preset) : undefined;
   const drawn = (form.outline?.length ?? 0) >= 3;
   const shape = drawn ? `משלכם · ${form.outline!.length} נקודות` : (tile?.label ?? null);
-  const n = (form.openings ?? (drawn ? undefined : tile?.openings) ?? []).length;
-  const rest = [form.edge && form.edge !== "straight" ? EDGE_LABEL[form.edge] : null, n === 1 ? "פתח אחד" : n > 1 ? `${n} פתחים` : null].filter((w): w is string => !!w);
-  if (!shape && !rest.length && form.thicknessMm === undefined) return null;
-  return [shape ?? "כפי שנבנה", ...rest].join(" · ");
+  const openings = form.openings ?? (drawn ? undefined : tile?.openings) ?? [];
+  const n = openings.length;
+  const edge = form.edge && form.edge !== "straight" ? EDGE_LABEL[form.edge] : null;
+  const rest = sheet
+    ? [edge, form.thicknessMm !== undefined ? `עובי ${Math.round(form.thicknessMm) / 10} ס״מ` : null, n ? openingWords(openings) : null]
+    : [edge, n === 1 ? "פתח אחד" : n > 1 ? `${n} פתחים` : null];
+  const said = rest.filter((w): w is string => !!w);
+  if (!shape && !said.length && form.thicknessMm === undefined) return null;
+  return [shape ?? "כפי שנבנה", ...said].join(" · ");
+}
+
+/** A cut part's openings with their fills, for the sheet: "פתח: קש", "2 פתחים: קש", "3 פתחים: קש ×2, ריק". */
+function openingWords(openings: readonly CutOpening[]): string {
+  const byFill = new Map<OpeningFill, number>();
+  for (const o of openings) byFill.set(o.fill, (byFill.get(o.fill) ?? 0) + 1);
+  const head = openings.length === 1 ? "פתח" : `${openings.length} פתחים`;
+  if (byFill.size === 1) return `${head}: ${FILL_LABEL[openings[0].fill]}`;
+  return `${head}: ${[...byFill].map(([f, k]) => (k > 1 ? `${FILL_LABEL[f]} \u2066×${k}\u2069` : FILL_LABEL[f])).join(", ")}`;
 }
