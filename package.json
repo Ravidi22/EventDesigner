@@ -239,6 +239,8 @@
     "check:scene": "tsx lib/scene/wiring.check.ts",
     "check:showcase": "tsx lib/showcase/event.check.ts",
     "check:dive-path": "tsx lib/showcase/dive-path.check.ts",
+    "check:encode-plan": "tsx lib/showcase/encode-plan.check.ts",
+    "dive:encode": "tsx scripts/dive-encode.ts",
     "check:pencil": "tsx lib/showcase/pencil.check.ts",
     "check:frame-target": "tsx lib/showcase/frame-target.check.ts",
     "check:scene-contact": "tsx lib/scene/contact.check.ts",
