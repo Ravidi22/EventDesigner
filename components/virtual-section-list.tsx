@@ -50,6 +50,9 @@ export interface VirtualSectionListProps<T> {
   after?: ReactNode;
   /** The scroller's classes — it scrolls itself (`overflow-y-auto` is added). */
   className?: string;
+  /** Give the rows list semantics: the list is `role="list"` named by this, and `renderRow` wraps
+   *  each row in a `role="listitem"` (the swap picker, which was a `<ul>` before it was virtual). */
+  listLabel?: string;
 }
 
 export function VirtualSectionList<T>({
@@ -63,6 +66,7 @@ export function VirtualSectionList<T>({
   before,
   after,
   className = "",
+  listLabel,
 }: VirtualSectionListProps<T>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -107,7 +111,12 @@ export function VirtualSectionList<T>({
   return (
     <div ref={scrollRef} className={`relative overflow-y-auto ${className}`}>
       <div ref={beforeRef}>{before}</div>
-      <div ref={listRef} style={{ position: "relative", height: virtualizer.getTotalSize() }}>
+      <div
+        ref={listRef}
+        role={listLabel ? "list" : undefined}
+        aria-label={listLabel}
+        style={{ position: "relative", height: virtualizer.getTotalSize() }}
+      >
         {virtualizer.getVirtualItems().map((v) => {
           const it = items[v.index];
           if (!it) return null;
