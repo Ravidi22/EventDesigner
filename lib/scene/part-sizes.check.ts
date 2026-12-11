@@ -232,6 +232,46 @@ for (const times of [0.5, 2]) {
   assert(rose("arms", 100, f0, f1) && rose("cup", 100, f0, f1) && rose("candles", 100, f0, f1), "…every arm, cup and candle (out of the body's top) rises by 100");
 }
 
+// ── a part of several stacks: the spine only when they share one span (ruling R21) ────────────────
+{
+  // RODS of stepped heights: the middle rod stands on the item's axis but is no spine — each rod lifts
+  // only its own plate, candle and flame, so no plate floats over its rod or sinks into it.
+  const rods = (n: number, appearance: Record<string, unknown>) => itemBody("candlestick", rowCtx("candlestick", { kind: "rect", widthMm: 600, depthMm: 200 } as Footprint, 600, { shape: "rect", content: "none", ...appearance }, { count: n, drawStyle: "rods", widthMm: 600, depthMm: 200 }));
+  /** Each rod's top to the plate on its own axis (the 6 mm disc the candle stands on). */
+  const gaps = (b: ItemBuild) =>
+    stacksOf(b, "body").map((s) => {
+      const plate = b.parts.find((p) => p.piece === "frame" && p.shape === "cylinder" && near(p.h, 6) && onPlan(p.at, s, 0.5));
+      return plate ? plate.at.z - s.z1 : NaN;
+    });
+  for (const n of [3, 5])
+    for (const times of [1.6, 0.6]) {
+      const r0 = rods(n, {});
+      const first = stacksOf(r0, "body")[0];
+      const r1 = rods(n, { sizes: { body: { heightMm: Math.round((times * height(first)) / 10) * 10 } } });
+      const g = gaps(r1);
+      const h1 = stacksOf(r1, "body").map((s) => height(s).toFixed(0));
+      assert(g.length === n && g.every((v) => near(v, 0)), `rods ×${n}, the first typed ×${times} (rods ${h1.join(" / ")} mm): every rod's top meets its plate (gaps ${g.map((v) => v.toFixed(1)).join(", ")})`);
+      const flames = r1.emitters.length === r0.emitters.length && r0.emitters.every((e, i) => onPlan(r1.emitters[i].at, e.at));
+      assert(flames && stacksOf(r1, "body").every((s, i) => near(r1.emitters[i].at.z - r0.emitters[i].at.z, s.z1 - stacksOf(r0, "body")[i].z1)), "…and each rod's flame moves with that rod's top alone");
+    }
+  // A LONG ROW (and long sleeves): two posts under a bar share one span, so together they are the
+  // spine — the bar straddling their tops and every candle over it move by Δ.
+  for (const style of ["row", "sleeves"])
+    for (const by of [100, -100]) {
+      const row = (appearance: Record<string, unknown>) => itemBody("candlestick", rowCtx("candlestick", { kind: "rect", widthMm: 900, depthMm: 200 } as Footprint, 500, { shape: "rect", content: "none", ...appearance }, { count: 5, drawStyle: style, widthMm: 900, depthMm: 200 }));
+      const r0 = row({});
+      const posts0 = stacksOf(r0, "body");
+      const r1 = row({ sizes: { body: { heightMm: height(posts0[0]) + by } } });
+      const posts1 = stacksOf(r1, "body");
+      const bar = (b: ItemBuild) => b.parts.find((p) => p.shape === "box")!;
+      const seat0 = posts0[0].z1 - bar(r0).at.z;
+      const seat1 = posts1.map((s) => s.z1 - bar(r1).at.z);
+      assert(posts0.length === 2 && posts1.every((s) => near(height(s), height(posts0[0]) + by)), `a long ${style} (two posts): the body typed ${by > 0 ? "+" : ""}${by} → both posts ${height(posts1[0]).toFixed(0)} mm`);
+      assert(seat1.every((v) => near(v, seat0)), `…the bar's bottom stays on the posts' tops (${seat0.toFixed(1)} → ${seat1.map((v) => v.toFixed(1)).join(", ")})`);
+      assert(rose("candles", by, r0, r1) && r0.emitters.every((e, i) => near(r1.emitters[i].at.z - e.at.z, by)), `…and every candle and flame over it moves by ${by}`);
+    }
+}
+
 // ── a form and a size together ────────────────────────────────────────────────────────────────────
 {
   const both = ring({ forms: { body: { preset: "baluster" } }, sizes: { body: { diameterMm: 80 } } });

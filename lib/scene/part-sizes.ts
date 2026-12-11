@@ -6,8 +6,10 @@
 // and bottom; nothing is rebuilt, nothing a recipe did is rewritten.
 //
 // What stands on a scaled stack is LIFTED, never resized (S3):
-//  - a SPINE — a stack of a part that does not repeat, in the loose list, on the item's own axis (a
-//    candlestick's body, base or neck, a chandelier's column or crown) — remaps the whole item's height
+//  - a SPINE — a part that does not repeat, in the loose list, whose one stack stands on the item's own
+//    axis (a candlestick's body, base or neck, a chandelier's column or crown), or whose several stacks
+//    share one z-span (a long row's two posts under its bar — ruling R21; rods of different heights are
+//    no spine, each lifts its own axis as any other stack) — remaps the whole item's height
 //    by `liftAt`: below its bottom nothing moves, inside its span a thing moves in proportion, above its
 //    top by Δ (= liftAt(z1) − z1, negative when it shrinks). Every other loose part moves rigidly WITH
 //    WHAT CARRIES IT, by the first of these that holds, in the order the code checks them:
@@ -267,33 +269,63 @@ function enclosed(parts: readonly Part[], s: TurnedStack, isSpine: (q: TurnedSta
   return turnedStacks(parts).some((q) => q.piece !== s.piece && isSpine(q) && q.z0 <= s.z0 + EPS && q.z1 > s.z1 + EPS);
 }
 
+/** The parts of a loose list that are the item's SPINE (S3, ruling R21): a part that does not repeat,
+ *  whose stacks are either ONE on the item's own axis (a body, a column), or SEVERAL that share one
+ *  z-span (two posts under a long row's bar — together they carry it). A part of several stacks of
+ *  different heights (a "rods" piece's stepped rods, its middle one on the axis) is no spine: each of
+ *  its stacks lifts only its own axis, so no side rod's plate floats or sinks by the middle rod's Δ. */
+function spinePartsOf(kind: SymbolKind, stacks: readonly TurnedStack[]): Set<PartKey> {
+  const byPart = new Map<PartKey, TurnedStack[]>();
+  for (const s of stacks) byPart.set(s.piece, [...(byPart.get(s.piece) ?? []), s]);
+  const out = new Set<PartKey>();
+  for (const [piece, list] of byPart) {
+    if (repeatsOf(kind, piece)) continue;
+    const [first] = list;
+    const spine =
+      list.length === 1
+        ? Math.abs(first.x) <= SPINE_MM && Math.abs(first.y) <= SPINE_MM
+        : list.every((q) => Math.abs(q.z0 - first.z0) <= SPINE_MM && Math.abs(q.z1 - first.z1) <= SPINE_MM);
+    if (spine) out.add(piece);
+  }
+  return out;
+}
+
 /** One list (loose, with the item's emitters and requests; or one request's parts alone) with every
- *  stack of a scaled part scaled, bottom-up, and what stands on each lifted. `used` gathers the parts
- *  scaled. */
+ *  stack of a scaled part scaled, bottom-up, and what stands on each lifted. A spine part of several
+ *  stacks (R21) is scaled all at once and lifts the item ONCE over their shared span. `used` gathers the
+ *  parts scaled. */
 function sizedList(kind: SymbolKind, laid: Laid, scales: ReadonlyMap<PartKey, { kr: number; kz: number }>, loose: boolean, used: Set<PartKey>): Laid {
-  const stacks = turnedStacks(laid.parts)
-    .filter((s) => scales.has(s.piece))
-    .sort((a, b) => a.z0 - b.z0);
+  const all = turnedStacks(laid.parts);
+  const spines = loose ? spinePartsOf(kind, all) : new Set<PartKey>();
+  const stacks = all.filter((s) => scales.has(s.piece)).sort((a, b) => a.z0 - b.z0);
+  const done = new Set<TurnedStack>();
   let now = laid;
   for (const built of stacks) {
+    if (done.has(built)) continue;
     const { kr, kz } = scales.get(built.piece)!;
-    // Where the stack stands now: every move before it was vertical, so its axis and members hold.
-    const s = turnedStacks(built.indices.map((i) => now.parts[i]))[0];
-    if (!s) continue;
-    const at = { ...s, indices: built.indices };
+    const spine = spines.has(built.piece);
+    // A spine's stacks go together (they share one span); any other stack alone.
+    const group = spine ? stacks.filter((q) => q.piece === built.piece) : [built];
+    for (const q of group) done.add(q);
+    // Where each stack stands now: every move before it was vertical, so its axis and members hold.
     const parts = now.parts.slice();
-    for (const i of at.indices) parts[i] = scaledPrim(parts[i], at.z0, kr, kz);
+    let at: TurnedStack | undefined;
+    for (const g of group) {
+      const s = turnedStacks(g.indices.map((i) => now.parts[i]))[0];
+      if (!s) continue;
+      for (const i of g.indices) parts[i] = scaledPrim(parts[i], s.z0, kr, kz);
+      at = at ? { ...at, indices: [...at.indices, ...g.indices] } : { ...s, indices: g.indices };
+    }
+    if (!at) continue;
     used.add(at.piece);
     const scaled = { ...now, parts };
     if (kz === 1) {
       now = scaled;
       continue;
     }
-    const onSpine = (q: { piece: PartKey; x: number; y: number }) => !repeatsOf(kind, q.piece) && Math.abs(q.x) <= SPINE_MM && Math.abs(q.y) <= SPINE_MM;
-    const spine = loose && onSpine(at);
     // A spine another spine part encloses (the body from the floor through its foot) carries nothing:
     // it is resized in place and lifts nothing (ruling R9).
-    if (spine && enclosed(scaled.parts, at, onSpine)) {
+    if (spine && enclosed(scaled.parts, at, (q) => spines.has(q.piece))) {
       now = scaled;
       continue;
     }
