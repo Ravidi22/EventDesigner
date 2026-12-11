@@ -25,6 +25,8 @@ import type { Bevel, MaterialRef, Part, Vec3 } from "./types";
 
 /** The radius of the link that joins two stones of a strand (Task 4). */
 export const STONE_LINK_MM = 1.5;
+/** Two stones closer than this (mm, foot to top) touch: no link is built between them (a gap of 0). */
+export const LINK_MIN_MM = 0.5;
 
 /** A k9's lumps round its girth (the viewer's own default for a blob, written out so `blobBox` and
  *  the viewer read the same surface). */
@@ -351,8 +353,9 @@ function footOf(p: StonePlace): Vec3 {
  * build's mm), in their order: each stone (`stoneParts`) in `base`, or — when its sequence gives it a
  * colour — `base` in that colour (its kind unchanged: cut crystal stays crystal), the colour on its
  * `stone` tag too, as is the tier the place hangs from; and before every stone but a strand's first, its
- * LINK: a rod STONE_LINK_MM thick from the previous stone's foot to this one's top, in `base` (a
- * garland's pendant — an end stone under a rolled chain — from the chain's lowest point). `pieceOf`
+ * LINK: a rod STONE_LINK_MM thick from the previous stone's foot to this one's top, in `base`, tagged
+ * `link` (a garland's pendant — an end stone under a rolled chain — from the chain's lowest point); none
+ * where the two touch (closer than LINK_MIN_MM: a gap of 0). `pieceOf`
  * names a place's part; `tieOf` its tie (Part.tie), which a link takes from the stone it leads to. A
  * k9's seed is its index in `places`.
  */
@@ -375,7 +378,8 @@ export function strungParts(places: readonly StonePlace[], base: MaterialRef, cu
     if (prev) {
       // A pendant under a garland hangs from the chain's lowest point; anything else from the stone above.
       const from = pl.end && prev.rollDeg !== 0 ? prior.flatMap((q) => [q.hang, footOf(q)]).reduce((a, b) => (b.z < a.z ? b : a)) : footOf(prev);
-      out.push({ ...rod(from, pl.hang, STONE_LINK_MM, base, 4), piece, ...tied });
+      // Stones that touch (a gap of 0) are strung with nothing between them.
+      if (Math.hypot(pl.hang.x - from.x, pl.hang.y - from.y, pl.hang.z - from.z) >= LINK_MIN_MM) out.push({ ...rod(from, pl.hang, STONE_LINK_MM, base, 4), piece, link: true, ...tied });
     }
     // The stone's tag takes its colour and its tier too: what the build sheet counts them by.
     const more = { ...(pl.colour !== undefined ? { colour: pl.colour } : {}), ...(pl.tier !== undefined ? { tier: pl.tier } : {}) };

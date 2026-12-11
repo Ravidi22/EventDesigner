@@ -56,7 +56,7 @@ const ch = (style: string, spec: Spec, strand?: Strand, more: { forms?: Record<s
 const isStonePiece = (p: Part) => p.piece === "crystal" || !!p.piece?.endsWith(".stones");
 /** A strand's stones (the parts tagged `stone`), its links (thin rods of a stone part, no `stone` tag). */
 const stonesOf = (b: ItemBuild) => b.parts.filter((p) => !!p.stone);
-const linksOf = (b: ItemBuild) => b.parts.filter((p) => isStonePiece(p) && !p.stone && p.shape === "cylinder" && p.rTop === STONE_LINK_MM && p.rBottom === STONE_LINK_MM);
+const linksOf = (b: ItemBuild) => b.parts.filter((p) => p.link === true);
 /** A stone's top, the point it hangs from (an unrolled panel: its base + its face's height). */
 const topOf = (p: Part) => (p.shape === "panel" ? p.at.z + p.faceHeightMm : p.shape === "sphere" ? p.at.z + p.r : p.shape === "cylinder" ? p.at.z + p.h : p.at.z);
 const bottomOf = (p: Part) => (p.shape === "sphere" ? p.at.z - p.r : p.at.z);
@@ -123,6 +123,11 @@ const SIX: Strand = { run: [{ stone: oct(14), count: 6 }] };
   assert(st.every((p, i) => Math.abs(topOf(p) - places[i].hang.z) < 1e-6 && Math.hypot(p.at.x - places[i].hang.x, p.at.y - places[i].hang.y) < 1e-6), "…each stone's top is its place's hang point");
   const links = linksOf(b);
   assert(links.length === linksWanted(places), `…one link between consecutive stones: ${links.length}`);
+  assert(links.every((l) => isStonePiece(l) && !l.stone && l.shape === "cylinder" && l.rTop === STONE_LINK_MM && l.rBottom === STONE_LINK_MM) && b.parts.filter((p) => isStonePiece(p) && !p.stone && p.shape === "cylinder" && p.rTop === STONE_LINK_MM).every((p) => p.link), "…every link is TAGGED a link (Part.link), and only the links");
+  // I-3: stones that touch (a gap of 0) are strung with nothing between them; a gap of 1 mm keeps its link.
+  const at = (gapMm: number) => ch("crystal", spec, { ...strand, gapMm });
+  assert(linksOf(at(0)).length === 0 && stonesOf(at(0)).length > 0, `a gap of 0: ${stonesOf(at(0)).length} stones touching, no link`);
+  assert(linksOf(at(1)).length === linksWanted(strandPlaces(c, tiers, { ...strand, gapMm: 1 }, R, H, [])), "a gap of 1 mm: every link kept");
   // A link runs from a stone's bottom to the next one's top: a gap long (rod: at least 1 mm).
   assert(links.every((l) => l.shape === "cylinder" && Math.abs(l.h - Math.max(1, STRAND_GAP_DEFAULT_MM)) < 1e-6), "…each a gap long, from one stone's foot to the next one's top");
   const idx = new Map<number, number>();

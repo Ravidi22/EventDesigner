@@ -282,6 +282,13 @@ function boxCard(a: number, b: number, c: number): PartCard {
   return { kind: "block", l, w, t };
 }
 
+/** A strand's link as the workshop reads it, whatever its primitive: a pin or a wire STONE_LINK_MM
+ *  thick and as long as it is built (a 1 mm link reads as a "disc" to `cardOf`). */
+function linkCard(part: Part): PartCard {
+  const length = part.shape === "cylinder" ? part.h : 0;
+  return { kind: "rod", dTop: r1(2 * STONE_LINK_MM), dBottom: r1(2 * STONE_LINK_MM), length: r1(length) };
+}
+
 /** What a primitive is to the workshop. */
 function cardOf(part: Part): PartCard {
   switch (part.shape) {
@@ -524,9 +531,9 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
 
   // A strung piece's stones and the links between them (ruling T9-d): a stone is one part per shape · size
   // (· name · hang hole) whatever its tier or colour, so the parts list adds up to the stones page; a link
-  // is a STONE_LINK_MM rod of a piece that hangs stones, one part per length across the tiers.
-  const stonePieces = new Set(solids.filter((s) => s.part.stone).map((s) => s.piece));
-  const isLink = (s: Solid) => !s.part.stone && stonePieces.has(s.piece) && s.part.shape === "cylinder" && s.part.rTop === STONE_LINK_MM && s.part.rBottom === STONE_LINK_MM;
+  // is a part the build TAGGED a link (Part.link, ruling T9-b: never found by its geometry), one part per
+  // length across the tiers.
+  const isLink = (s: Solid) => s.part.link === true && !s.part.stone;
   const groupOf = (s: Solid): string => {
     const t = s.part.stone;
     if (t) return `stone|${t.shape}|${t.name ?? ""}|${t.sizeMm}|${t.hang ?? ""}`;
@@ -568,8 +575,9 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const tag = first.part.stone;
     const role: BuildPart["role"] = tag ? "stone" : isLink(first) ? "link" : undefined;
     const built = cardOf(first.part);
-    // A k9 is a lumped ball: the workshop reads it as a ball of its size.
-    const card: PartCard = tag && built.kind === "mass" ? { kind: "ball", d: tag.sizeMm } : built;
+    // A k9 is a lumped ball: the workshop reads it as a ball of its size. A link is a pin or a wire
+    // whatever its primitive reads as (a 1 mm link is a "disc"): a rod of its thickness and length.
+    const card: PartCard = tag && built.kind === "mass" ? { kind: "ball", d: tag.sizeMm } : role === "link" ? linkCard(first.part) : built;
     const kindWord = PART_KIND_LABEL[card.kind];
     const label = first.piece ? labels.get(first.piece as PartKey) : undefined;
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
@@ -577,12 +585,13 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const typed: PartBuild = spec.parts?.[key] ?? {};
     const formText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : first.piece ? formWords(kind, first.piece as PartKey, forms?.[first.piece], { sheet: true, custom }) : null;
 
-    const finish = first.piece ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
-    const material: Material | undefined = (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
+    const finish = first.piece && role !== "link" ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
+    // A link is a metal pin or wire (its stock "לאישור"), never the crystal its piece is finished in.
+    const material: Material | undefined = role === "link" ? "metal" : (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
     const materialWord = material ? MATERIAL_LABEL[material] : "לא הוגדר";
     const def = stockDefaultOf(material);
     // A stone is bought as it is; a link is a pin or a wire of its thickness, the workshop's to confirm.
-    const roleStock = tag ? `אבן מוכנה: ${stoneWords(tag)}` : role === "link" && card.kind === "rod" ? `פין או חוט חיבור ⌀${card.dTop}` : undefined;
+    const roleStock = tag ? `אבן מוכנה: ${stoneWords(tag)}` : role === "link" ? `פין או חוט חיבור ⌀${r1(2 * STONE_LINK_MM)}` : undefined;
     const stock = typed.stock ?? roleStock ?? (card.kind === "mass" ? "" : derivedStock(card, material ? MATERIAL_LABEL[material] : ""));
     const stockIsDefault = !typed.stock && card.kind !== "mass" && !tag;
     const colour = finish.colour ?? first.material.colour ?? itemColour;

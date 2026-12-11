@@ -326,6 +326,16 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const links = sheet.parts.filter((p) => p.role === "link");
   assert(links.length > 0 && links.every((p) => p.name === "חוליית חיבור בין אבנים" && p.stock.startsWith("פין או חוט חיבור")), `the links between the stones are named as links (${links.map((p) => `${p.name} ×${p.qty}`).join(", ")})`);
   assert(new Set(links.map((p) => cardWords(p.card))).size === links.length, "one link part per length, across the tiers");
+  // I-3 (final review): a link is found by its TAG, named and stocked by its role whatever its primitive
+  // reads as, a metal pin or wire to confirm, never the crystal its piece is finished in; none at a gap of 0.
+  const gapped = (gapMm: number) => buildSheetOf(chand3({ crystal: { strand: { run: [{ stone: { shape: "octagon", sizeMm: 14 }, count: 3 }], end: { shape: "pear", sizeMm: 38 }, gapMm } } }));
+  const touching = gapped(0);
+  assert(touching.parts.every((p) => p.role !== "link") && touching.cut.every((l) => !l.stock.includes("חיבור")), "a gap of 0: the stones touch, no link part and no link stock");
+  const oneMm = gapped(1);
+  const pin = oneMm.parts.filter((p) => p.role === "link");
+  assert(pin.length === 1 && pin[0].kind === "rod" && pin[0].card.kind === "rod" && pin[0].card.length === 1 && strip(pin[0].stock) === "פין או חוט חיבור ⌀3" && pin[0].stockIsDefault, `a gap of 1 mm: the 1 mm link is a pin ⌀3 × 1 to confirm, never a "disc" (${pin.map((p) => `${strip(cardWords(p.card))} · ${strip(p.stock)}`).join(", ")})`);
+  assert([...links, ...pin].every((p) => p.material === "metal" && p.materialWord === "מתכת" && p.tradeWord !== "זגגות" && !p.finish.includes("קריסטל")), `a link's material is metal, never the crystal (${pin.map((p) => `${p.materialWord} · ${p.tradeWord}`).join(", ")})`);
+  assert(oneMm.cut.every((l) => !/לוח קריסטל 1 מ״מ/.test(strip(l.stock))) && oneMm.cut.some((l) => l.group === "linear" && strip(l.stock) === "פין או חוט חיבור ⌀3"), "…on the cut list a linear pin, never a 1 mm crystal sheet");
   const leaf = sheet.stones.find((r) => r.shape === "custom" && r.name === "עלה");
   const disc = sheet.stones.find((r) => r.shape === "custom" && r.name === "מטבע");
   assert(!!leaf && leaf.hang === "both" && !!disc && disc.hang === "top", "a drawn stone carries its name and its hang hole");

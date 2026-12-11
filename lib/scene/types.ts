@@ -247,6 +247,10 @@ export type Part = PartShape & {
    *  (lib/build-sheet/derive.ts). Never geometry: the colour that is SEEN rides on the part's MaterialRef;
    *  the parity guard strips it. */
   stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string; hang?: "top" | "both"; tier?: number };
+  /** The LINK between two stones of a strand (./stone-parts.ts strungParts): a pin or a wire, which the
+   *  build sheet names and stocks by this role whatever its primitive reads as (a 1 mm link is a disc).
+   *  Never geometry; the parity guard strips it. */
+  link?: true;
   /** On the ONE primitive the cut pass made a chair's seat, back or back fill into (./cut-forms.ts): the
    *  envelope its fractions are of — the part's box AS BUILT, in the body's frame — and whether it was
    *  round as built, so the editor draws a part cut smaller in the frame it was cut in (ruling P4). Never

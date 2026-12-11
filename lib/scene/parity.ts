@@ -15,7 +15,7 @@ import type { Scene } from "./types";
 /** Keys that tag a part without changing what is drawn — stripped from every part before hashing.
  *  Add a name here and every baseline comparison ignores it (a later task adds `keepPieces`, the
  *  body-node flag that keeps pieces apart, the same way). */
-export const NON_VISUAL_PART_KEYS: readonly string[] = ["piece", "stackR", "run", "asBuilt", "tie", "stone", "cutFrame"];
+export const NON_VISUAL_PART_KEYS: readonly string[] = ["piece", "stackR", "run", "asBuilt", "tie", "stone", "cutFrame", "link"];
 
 /** Numbers are rounded to this many decimals (a ten-thousandth of a millimetre) so a reordered sum
  *  does not read as a moved part. */
