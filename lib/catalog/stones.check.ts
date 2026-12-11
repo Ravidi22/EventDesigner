@@ -54,7 +54,7 @@ assert(STONE_SHAPES.prism.segments === 6 && STONE_SHAPES.ball.segments === 8 && 
 assert(same(STONE_SHAPES.k9.blob, { detail: 1, rough: 0.3, squash: 1.2 }), "K9: a blob of detail 1, rough 0.3, squash 1.2 (seeded)");
 
 // ── cleanStrand: a good strand to the digit ───────────────────────────────────────────────────────
-const leaf: CustomStone = { id: "leaf", name: "עלה", outline: [xy(0, 0), xy(9, -15), xy(0, -30), xy(-9, -15)], thicknessMm: 8, facet: "polished", hang: "top" };
+const leaf: CustomStone = { id: "leaf", name: "עלה 30", outline: [xy(0, 0), xy(9, -15), xy(0, -30), xy(-9, -15)], thicknessMm: 8, facet: "polished", hang: "top" };
 const CUSTOM: CustomStone[] = [leaf];
 const good: Strand = {
   run: [
@@ -127,9 +127,10 @@ assert(stones([stone({ outline: [xy(0, 0), xy(NaN, -15), xy(0, -30)] })]) === un
 assert(same(stones([stone({ outline: [xy(0, 0), xy(500, -15.04), xy(0, -999)] })])?.[0].outline, [xy(0, 0), xy(150, -15), xy(0, -150)]), "points held to ±150 mm, one decimal");
 assert(stones([stone({ thicknessMm: 0.5 })])?.[0].thicknessMm === STONE_THICK_MM[0] && stones([stone({ thicknessMm: 999 })])?.[0].thicknessMm === STONE_THICK_MM[1] && stones([stone({ thicknessMm: 7.6 })])?.[0].thicknessMm === 8, "thickness held to 2–60 whole mm");
 assert(stones([stone({ thicknessMm: NaN })]) === undefined && stones([stone({ thicknessMm: "8" })]) === undefined && stones([stone({ thicknessMm: -4 })]) === undefined, "…a thickness that is none drops the stone");
-assert(same(stones([leaf, stone({ name: "שני" }), stone({ id: "other" })])?.map((s) => [s.id, s.name]), [["leaf", "עלה"], ["other", "עלה"]]), "ids are de-duplicated: the first keeps its id");
+assert(same(stones([leaf, stone({ name: "שני" }), stone({ id: "other" })])?.map((s) => [s.id, s.name]), [["leaf", "עלה 30"], ["other", "עלה 30"]]), "ids are de-duplicated: the first keeps its id");
 assert(stones([stone({ id: "" })]) === undefined && stones([stone({ id: 7 })]) === undefined && stones([stone({ id: "x".repeat(65) })]) === undefined, "an id that is empty, a number or over 64 characters drops the stone");
 assert(stones([stone({ name: "  עלה גדול  " })])?.[0].name === "עלה גדול" && stones([stone({ name: "א".repeat(100) })])?.[0].name.length === 40 && stones([stone({ name: 7 })]) === undefined, "a name trimmed and held to 40 characters; no name, no stone");
+assert(stones([stone({ name: "   " })])?.[0].name === "משלכם" && stones([stone({ name: "" })])?.[0].name === "משלכם", "a name blank after trimming reads משלכם");
 assert(stones(Array.from({ length: 30 }, (_, i) => stone({ id: `s${i}` })))?.length === CUSTOM_STONES_MAX && stones(Array.from({ length: 1e6 }, (_, i) => stone({ id: `s${i}` })))?.length === CUSTOM_STONES_MAX, "at most 24 stones (of 30, or of 10⁶)");
 assert(stones([stone({ facet: "glossy", hang: "side" })])?.[0].facet === "polished" && stones([stone({ facet: "glossy", hang: "side" })])?.[0].hang === "top", "an unknown facet reads B4's ליטוש, an unknown hang למעלה");
 assert(stones([stone({ facet: "flat", hang: "both" })])?.[0].facet === "flat" && stones([stone({ facet: "cut", hang: "both" })])?.[0].hang === "both", "…a known one is kept");
@@ -152,9 +153,10 @@ assert(bulge.length > 4 && bulge.some((p) => p.y > 0.3), "a curved edge is sampl
 
 // ── strandWords: B4's line ────────────────────────────────────────────────────────────────────────
 const words = strandWords(good, CUSTOM);
-assert(words === "מתומן ⁦14⁩ מ״מ ⁦×6⁩ → עלה ⁦30⁩ → אגס ⁦38⁩ בסוף", "B4's line, each number (and ×6) in a left-to-right isolate");
-assert(words.replace(/[⁦-⁩]/g, "") === "מתומן 14 מ״מ ×6 → עלה 30 → אגס 38 בסוף", "…which reads B4's words exactly");
-assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "gone" }, count: 2 }] }, CUSTOM).replace(/[⁦-⁩]/g, "") === "מתומן 30 מ״מ ×2", "a stone the row no longer holds is named as it is built: an octagon");
-assert(strandWords({ run: [{ stone: { shape: "k9", sizeMm: 20 }, count: 1 }] }, []).replace(/[⁦-⁩]/g, "") === "K9 20 מ״מ", "one stone alone: its word and size, no ×1");
+assert(words === "מתומן \u206614\u2069 מ״מ \u2066×6\u2069 → עלה 30 → אגס \u206638\u2069 בסוף", "B4's line: a drawn stone by its name alone (\"עלה 30\"), each typed number (and ×6) in a left-to-right isolate");
+assert(words.replace(/[\u2066-\u2069]/g, "") === "מתומן 14 מ״מ ×6 → עלה 30 → אגס 38 בסוף", "…which reads B4's words exactly");
+assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "gone" }, count: 2 }] }, CUSTOM).replace(/[\u2066-\u2069]/g, "") === "מתומן 30 מ״מ ×2", "a stone the row no longer holds is named as it is built: an octagon");
+assert(strandWords({ run: [{ stone: { shape: "k9", sizeMm: 20 }, count: 1 }] }, []).replace(/[\u2066-\u2069]/g, "") === "K9 20 מ״מ", "one stone alone: its word and size, no ×1");
+assert(strandWords({ run: [{ stone: { shape: "custom", sizeMm: 30, customId: "leaf" }, count: 3 }], end: { shape: "custom", sizeMm: 12, customId: "leaf" } }, CUSTOM) === "עלה 30 \u2066×3\u2069 → עלה 30 בסוף", "a drawn stone first, or at the end: its name, never its size, and no unit after it");
 
 console.log("check:stones ok");

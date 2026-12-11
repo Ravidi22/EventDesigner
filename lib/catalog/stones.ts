@@ -12,6 +12,7 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:stones
 import type { Point } from "@/lib/design-document/types";
+import { polygonAreaMm2, segmentsCross, selfIntersects } from "@/lib/studio/geometry";
 import type { RodCurve } from "./part-forms";
 
 /** A stone's shape (DECIDE 11) — `custom` is one the studio drew, named by `Stone.customId`. */
@@ -250,39 +251,6 @@ export function sampledOutline(o: Outline): Point[] {
   return out;
 }
 
-const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-
-/** Whether segments ab and cd cross at a point inside both (touching at an end does not count). */
-function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
-  const d1 = cross(c, d, a);
-  const d2 = cross(c, d, b);
-  const d3 = cross(a, b, c);
-  const d4 = cross(a, b, d);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-}
-
-/** Whether a closed polygon crosses itself (two edges that are not neighbours cross). */
-function selfCrossing(poly: readonly Point[]): boolean {
-  const n = poly.length;
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      if (segmentsCross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return true;
-    }
-  }
-  return false;
-}
-
-function area(poly: readonly Point[]): number {
-  let s = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    s += a.x * b.y - b.x * a.y;
-  }
-  return Math.abs(s) / 2;
-}
-
 /** An outline as it may be stored: 3..CUT_MAX_POINTS finite points held to the frame (more is DROPPED,
  *  not cut — half an outline is no shape), its curves one per edge with their control points held to the
  *  same frame (the wrong length: every edge straight; a curve that is no curve: straight), with an area
@@ -304,7 +272,8 @@ export function cleanOutline(points: unknown, curves: unknown, f: OutlineFrame):
     : out.map(() => null);
   const o = { points: out, curves: kept };
   const poly = sampledOutline(o);
-  if (area(poly) < 1e-9 || selfCrossing(poly)) return null;
+  // The crossing test and the area are the studio's (lib/studio/geometry.ts), one copy of each.
+  if (polygonAreaMm2(poly) < 1e-9 || selfIntersects(poly)) return null;
   return o;
 }
 
@@ -345,7 +314,7 @@ export function insideOutline(inner: Outline, outer: Outline): boolean {
 const STONE_FRAME: OutlineFrame = { x: [-STONE_SIZE_MM[1], STONE_SIZE_MM[1]], y: [-STONE_SIZE_MM[1], STONE_SIZE_MM[1]], decimals: 1 };
 
 /** The row's drawn stones as they may be stored: at most 24 (of the first 96 sent), each with an id (1–64 characters, the
- *  first of a repeated id kept), a name (trimmed, at most 40 characters), a clean outline (cleanOutline,
+ *  first of a repeated id kept), a name (trimmed, at most 40 characters; blank reads "משלכם"), a clean outline (cleanOutline,
  *  in mm), a thickness of 2–60 whole mm; facets and hang one of theirs (else B4's defaults ליטוש ·
  *  למעלה); curves only beside an outline of their length. A stone missing any of the first four is
  *  dropped. Undefined when none is left. */
@@ -363,7 +332,7 @@ export function cleanCustomStones(raw: unknown): CustomStone[] | undefined {
     if (!outline || thicknessMm === undefined) continue;
     const stone: CustomStone = {
       id,
-      name: s.name.trim().slice(0, 40),
+      name: s.name.trim().slice(0, 40) || STONE_LABEL.custom,
       outline: outline.points,
       thicknessMm,
       facet: FACETS.find((f) => f === s.facet) ?? "polished",
@@ -375,22 +344,27 @@ export function cleanCustomStones(raw: unknown): CustomStone[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** A stone's word: its shape's, or the drawn stone's name (one the row no longer holds: an octagon's,
- *  as it is built). */
-function stoneWord(s: Stone, custom: readonly CustomStone[]): string {
-  if (s.shape !== "custom") return STONE_LABEL[s.shape];
-  return custom.find((c) => c.id === s.customId)?.name ?? STONE_LABEL.octagon;
-}
-
 /** A number (or "×6") in a LEFT-TO-RIGHT isolate (LRI … PDI): in the Hebrew line it stays one unit, "×6"
  *  never turned into "6×". */
-const num = (v: string | number) => `⁦${v}⁩`;
+const num = (v: string | number) => `\u2066${v}\u2069`;
+
+/** The drawn stone a stone names, if the row holds it. */
+const drawnOf = (s: Stone, custom: readonly CustomStone[]) => (s.shape === "custom" ? custom.find((c) => c.id === s.customId) : undefined);
+
+/** A stone in words: a shape's word and its size ("מתומן 14"); a DRAWN stone by its name alone (B4's chip
+ *  "עלה 30" — the designer's name says what it is, and its size was drawn, not typed). A drawn stone the
+ *  row no longer holds is named as it is built: an octagon of its size. */
+function stoneWords(s: Stone, custom: readonly CustomStone[]): string {
+  const drawn = drawnOf(s, custom);
+  if (drawn) return drawn.name;
+  return `${STONE_LABEL[s.shape === "custom" ? "octagon" : s.shape]} ${num(s.sizeMm)}`;
+}
 
 /** "מתומן 14 מ״מ ×6 → עלה 30 → אגס 38 בסוף" — a strand in words (board B4's line): each run entry its
- *  stone's word and size (the unit once, after the first), "×N" when it repeats; then the end stone, "בסוף".
- *  Every number in an isolate (`num`). */
+ *  stone in words (`stoneWords`; the unit once, after the first when it is sized), "×N" when it repeats;
+ *  then the end stone, "בסוף". Every number in an isolate (`num`). */
 export function strandWords(s: Strand, custom: readonly CustomStone[]): string {
-  const runs = s.run.map((r, i) => `${stoneWord(r.stone, custom)} ${num(r.stone.sizeMm)}${i === 0 ? " מ״מ" : ""}${r.count > 1 ? ` ${num(`×${r.count}`)}` : ""}`);
-  if (s.end) runs.push(`${stoneWord(s.end, custom)} ${num(s.end.sizeMm)} בסוף`);
+  const runs = s.run.map((r, i) => `${stoneWords(r.stone, custom)}${i === 0 && !drawnOf(r.stone, custom) ? " מ״מ" : ""}${r.count > 1 ? ` ${num(`×${r.count}`)}` : ""}`);
+  if (s.end) runs.push(`${stoneWords(s.end, custom)} בסוף`);
   return runs.join(" → ");
 }

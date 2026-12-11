@@ -22,6 +22,11 @@
 //
 // Pure, no DOM, self-checked: `npm run check:stage-draw`.
 import type { Point } from "@/lib/design-document/types";
+import { selfIntersects } from "./geometry";
+
+/** Does the outline cross itself? The one test, lib/studio/geometry.ts's — re-exported here for the
+ *  stage editors that have always read it from this module. */
+export { selfIntersects };
 
 export const DRAW_ANGLE_STEP_DEG = 45;
 export const DRAW_LENGTH_STEP_MM = 100;
@@ -170,25 +175,6 @@ export function squareUp(poly: readonly Point[], tolDeg = 6): Point[] {
     const y = ys[i];
     return { x: Math.round(o.x + x * c - y * s), y: Math.round(o.y + x * s + y * c) };
   });
-}
-
-/** Does the outline cross itself (two sides that are not neighbours intersect)? */
-export function selfIntersects(poly: readonly Point[]): boolean {
-  const n = poly.length;
-  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const hit = (p1: Point, p2: Point, q1: Point, q2: Point) => {
-    const d1 = cross(q1, q2, p1);
-    const d2 = cross(q1, q2, p2);
-    const d3 = cross(p1, p2, q1);
-    const d4 = cross(p1, p2, q2);
-    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-  };
-  for (let i = 0; i < n; i++)
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      if (hit(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return true;
-    }
-  return false;
 }
 
 // ── Several stages ────────────────────────────────────────────────────────────────────────────

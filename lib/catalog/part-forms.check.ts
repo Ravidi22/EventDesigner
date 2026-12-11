@@ -128,7 +128,7 @@ assert(same(rod(good), { path: [{ x: 0, y: 0 }, { x: 0.512, y: -0.123 }, { x: 1,
 assert(same(cleanForms("candlestick", { arms: { preset: "swan", section: "flat" } }), { arms: { preset: "swan", section: "flat" } }), "a candlestick's arms take the same");
 assert(cleanForms("chandelier", { arms: { profile: drawn } }) === undefined && cleanForms("chandelier", { arms: { profile: drawn, preset: "c" } })?.arms.profile === undefined, "a profile on `arms` is dropped (each kind keeps only its own fields)");
 assert(cleanForms("chandelier", { column: { path: line4 } }) === undefined && cleanForms("chandelier", { column: { path: line4, section: "rope", ornament: "leaves", thickMm: [5, 5], preset: "rings" } })?.column.section === undefined, "a path (and every rod field) on `column` is dropped");
-assert(cleanForms("chandelier", { crystal: { path: line4 }, shade: { path: line4 } }) === undefined, "a cut part or a part with no kind keeps nothing (Plans 3–4)");
+assert(cleanForms("chandelier", { crystal: { path: line4 }, shade: { path: line4 } }) === undefined, "a rod's path on a stone part (the crystal) or on a part with no kind (the shade) keeps nothing");
 
 // ── the cut galleries (Plan 4, board S4) ──────────────────────────────────────────────────────────
 const FRAME = { x: [0, 1], y: [0, 1], decimals: 3 } as const;
