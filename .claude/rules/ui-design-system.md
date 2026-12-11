@@ -3,12 +3,12 @@ paths:
   - "components/**/*.tsx"
   - "app/**/*.tsx"
   - "app/globals.css"
-  - "DESIGN.md"
+  - ".claude/DESIGN.md"
 ---
 
 # UI design system — components and look
 
-How the shared components look and behave, against the `@theme` tokens in `app/globals.css`; `DESIGN.md` is the visual system behind them. This is the short form: each rule's reasoning and history is in `docs/decisions/ui-design-system.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+How the shared components look and behave, against the `@theme` tokens in `app/globals.css`; `.claude/DESIGN.md` is the visual system behind them. This is the short form: each rule's reasoning and history is in `docs/decisions/ui-design-system.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **Border radius — uniform `rounded-md` (14px):** the sidebar `<aside>`, nav items, the profile card and the venue switcher's trigger/panel all share it — no tiered scheme. Never `rounded-full`/`rounded-pill` on a nav item, card or dropdown panel.
 
