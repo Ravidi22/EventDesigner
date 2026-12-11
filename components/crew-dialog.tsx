@@ -97,7 +97,7 @@ export function CrewDialog({
                     >
                       <span
                         aria-hidden
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${on ? "bg-accent text-canvas" : "border border-border bg-canvas"}`}
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${on ? "bg-ink text-canvas" : "border border-border bg-canvas"}`}
                       >
                         {on && <Check className="h-3 w-3" strokeWidth={3} />}
                       </span>

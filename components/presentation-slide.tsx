@@ -46,8 +46,11 @@ export function PresentationSlide({
       <Photo image={image} fit={fit} className="absolute inset-0 h-full w-full" />
 
       {/* Name + description overlay the photo's lower edge, over an ink scrim for legibility.
-          Assistant, not font-display — that face (Urbanist) is Latin-only, wrong for Hebrew. */}
-      <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/25 to-transparent px-5 pb-4 pt-12">
+          Assistant, not font-display — that face (Urbanist) is Latin-only, wrong for Hebrew.
+          A light island (data-theme="light"): the scrim sits on a PHOTOGRAPH, not on the page, so
+          it stays dark ink with paper text in both themes — in the dark the turned-over tokens
+          would lay a pale haze over the client's picture with dark words on it. */}
+      <figcaption data-theme="light" className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/25 to-transparent px-5 pb-4 pt-12">
         {showIndex && (
           <p className="nums text-[11px] tracking-wide text-canvas/70">
             {index + 1} מתוך {total}

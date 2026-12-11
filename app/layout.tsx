@@ -1,26 +1,30 @@
 import type { Metadata } from "next";
-import { Assistant, Urbanist, Space_Grotesk } from "next/font/google";
+import { Assistant, Space_Grotesk, Urbanist } from "next/font/google";
 import { docFontVariables } from "./doc-fonts";
 import { NO_INDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, TITLE_TEMPLATE, openGraphBase, siteOrigin } from "@/lib/seo/site";
+import { THEME_SCRIPT } from "@/lib/theme/script";
 import "./globals.css";
 
-// Assistant carries every Hebrew surface — body, UI and display weights alike.
+// Paper & Ink's faces (DESIGN.md). Assistant carries every Hebrew word: headlines at 800, the UI and
+// running text at 400–700.
 const assistant = Assistant({
   variable: "--font-assistant",
   subsets: ["hebrew", "latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-// Urbanist is reserved for the Eve wordmark and Latin brand moments.
-const urbanist = Urbanist({
-  variable: "--font-urbanist",
-  subsets: ["latin"],
-});
-
-// Space Grotesk sets overlines and kickers only — never running text.
+// Space Grotesk sets numbers, measurements and the Latin FIG captions on a drawing — never words.
 const grotesk = Space_Grotesk({
   variable: "--font-grotesk",
   subsets: ["latin"],
   weight: ["400", "500"],
+});
+
+// Urbanist is reserved for the Eve wordmark.
+const urbanist = Urbanist({
+  variable: "--font-urbanist",
+  subsets: ["latin"],
+  weight: ["900"],
 });
 
 // Every page's title is "<Its Own> | Eve" through the template, in English (lib/seo/site.ts says
@@ -53,9 +57,14 @@ export default function RootLayout({
     <html
       lang="he"
       dir="rtl"
-      className={`${assistant.variable} ${urbanist.variable} ${grotesk.variable} ${docFontVariables} h-full antialiased`}
+      className={`${assistant.variable} ${grotesk.variable} ${urbanist.variable} ${docFontVariables} h-full antialiased`}
       suppressHydrationWarning
     >
+      {/* Light or dark before the first paint (lib/theme): the script sets data-theme on <html>,
+          which is why <html> carries suppressHydrationWarning — the server never knows the lights. */}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         {children}
       </body>

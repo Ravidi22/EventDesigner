@@ -285,7 +285,7 @@ export function EventDetailDrawer({
                   <span
                     key={stage}
                     title={STEP_BY_ID[stage].label}
-                    className={"h-1.5 rounded-pill " + (i < current ? "bg-accent" : i === current ? "bg-accent/45" : "bg-inset-border")}
+                    className={"h-1.5 rounded-pill " + (i < current ? "bg-ink" : i === current ? "bg-ink/45" : "bg-inset-border")}
                   />
                 ))}
               </div>

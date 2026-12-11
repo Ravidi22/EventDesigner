@@ -3,8 +3,8 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/button";
+
+import { ArrowButton, Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { TermsLine } from "@/components/terms-line";
 import { signUp, startGoogleSignUp } from "@/lib/auth/actions";
@@ -159,7 +159,7 @@ export function SignupScreen({
         </>
       }
     >
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3" noValidate>
+      <form onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>
         <FormError message={formError} />
         <Field
           id="name"
@@ -215,15 +215,14 @@ export function SignupScreen({
 
         {botCheckKey && <BotCheck ref={botCheck} siteKey={botCheckKey} action="signup" onToken={setBotToken} />}
 
-        <Button
+        <ArrowButton
           type="submit"
-          size="lg"
+          running={busy}
           aria-busy={busy}
-          icon={<ArrowLeft className={`h-[18px] w-[18px] ${busy ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />}
-          className="group mt-1 w-full"
+          className="mt-2 w-full"
         >
           {busy ? "פותחים…" : "פתיחת חשבון"}
-        </Button>
+        </ArrowButton>
 
         {google && (
           <>

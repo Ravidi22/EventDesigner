@@ -425,7 +425,7 @@ function DishTile({ dish, on, fixed, full, onToggle }: { dish: Dish; on: boolean
           </span>
         )}
         {on && (
-          <span className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-canvas shadow-floating">
+          <span className="absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-canvas">
             <Check className="h-3.5 w-3.5" strokeWidth={3} />
           </span>
         )}

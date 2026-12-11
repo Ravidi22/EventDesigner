@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Check, Eye, type LucideIcon } from "lucide-react";
+import { buttonClass } from "@/components/button";
 import { Skeleton } from "@/components/skeleton";
 
 // The pieces the outputs and 3D screens share (2026-11-11, the user's claude.ai/design board
@@ -51,7 +52,7 @@ export function PanelFoot({
               onClick={action.onClick}
               disabled={action.disabled}
               title={action.title}
-              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2.5 rounded-pill grad-cta text-sm font-bold text-canvas shadow-cta transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className={buttonClass("primary", "md", "min-w-0 flex-1")}
             >
               <action.icon className="h-4 w-4 shrink-0" strokeWidth={2} />
               <span className="truncate">{action.label}</span>
@@ -94,7 +95,7 @@ export function CollapsedAction({ action }: { action: FootAction }) {
       disabled={action.disabled}
       title={action.label}
       aria-label={action.label}
-      className="flex h-9 w-9 items-center justify-center rounded-full grad-cta text-canvas shadow-cta transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+      className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-canvas transition-colors hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
     >
       <action.icon className="h-4 w-4" strokeWidth={2} />
     </button>
@@ -132,7 +133,7 @@ export function CheckRow({
         aria-hidden
         className={
           "flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] " +
-          (on ? "border-accent bg-accent text-white" : disabled ? "border-border bg-surface" : "border-quiet bg-surface")
+          (on ? "border-ink bg-ink text-canvas" : disabled ? "border-border bg-surface" : "border-quiet bg-surface")
         }
       >
         {on && <Check className="h-3 w-3" strokeWidth={3} />}

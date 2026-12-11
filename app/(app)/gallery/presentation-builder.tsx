@@ -244,16 +244,14 @@ export function PresentationBuilder({
     <div className="h-full p-3">
       {/* A floating card on the plane — rounded-xl, a soft lift, its own surface. */}
       <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface shadow-floating">
-        {/* Header — the design system's PALE lavender gradient (`.grad-soft`, the soft-button fill:
-            #efeafb → #e7e0f7). A whisper of the accent, not a saturated bar. A soft violet-cast
-            shadow lifts it off the white body. Dark ink on it, since it is nearly white. */}
-        <div className="grad-soft relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3 shadow-[0_8px_20px_-10px_rgb(75_58_140_/_0.25)]">
+        {/* Header — a quiet inset strip held by its hairline (DESIGN.md: no gradient, no coloured shadow). */}
+        <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-border bg-inset px-5 py-3">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={isNew ? "מצגת חדשה" : "שם המצגת"}
             aria-label="שם המצגת"
-            className="min-w-0 max-w-[46ch] flex-1 rounded-lg bg-transparent px-2.5 py-1.5 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-muted hover:bg-white/60 focus:bg-canvas focus-visible:ring-1 focus-visible:ring-accent-line"
+            className="min-w-0 max-w-[46ch] flex-1 rounded-lg bg-transparent px-2.5 py-1.5 text-lg font-semibold text-ink outline-none transition-colors placeholder:text-muted hover:bg-tray focus:bg-canvas focus-visible:ring-1 focus-visible:ring-accent-line"
           />
 
           <div className="flex shrink-0 items-center gap-2">
@@ -265,7 +263,7 @@ export function PresentationBuilder({
               type="button"
               onClick={() => setFullscreen(true)}
               disabled={total === 0}
-              className="inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-white/60 hover:text-accent disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-tray hover:text-accent disabled:opacity-40"
             >
               <Play className="h-4 w-4 text-accent" strokeWidth={2} fill="currentColor" />
               הצגה
@@ -274,7 +272,7 @@ export function PresentationBuilder({
               type="button"
               onClick={onCancel}
               disabled={saving}
-              className="rounded-pill px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-white/60 disabled:opacity-50"
+              className="rounded-pill px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:bg-tray disabled:opacity-50"
             >
               ביטול
             </button>
@@ -646,7 +644,8 @@ function FilmstripCard({
         className="absolute inset-0"
       >
         <Photo image={slide} className="h-full w-full" />
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 bg-gradient-to-t from-ink/80 to-transparent px-1.5 pb-0.5 pt-4">
+        {/* A light island, like the slide's caption (components/presentation-slide.tsx): a scrim on a photo. */}
+        <span data-theme="light" className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1 bg-gradient-to-t from-ink/80 to-transparent px-1.5 pb-0.5 pt-4">
           <span className="nums text-[10px] font-semibold text-canvas/90">{index + 1}</span>
           <span className="truncate text-[10px] text-canvas/85">{slide.name || "בלי שם"}</span>
         </span>

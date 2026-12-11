@@ -173,7 +173,7 @@ function Plan({
                 aria-hidden
                 className={
                   "nums flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-sm text-[13px] font-bold " +
-                  (confirm ? "bg-accent-deep text-canvas" : "bg-accent-tint text-accent")
+                  (confirm ? "bg-ink text-canvas" : "bg-accent-tint text-accent")
                 }
               >
                 {first + i}

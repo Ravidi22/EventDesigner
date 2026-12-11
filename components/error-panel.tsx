@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
+import { buttonClass } from "@/components/button";
 
 /** What every error.tsx in the app receives. `unstable_retry` replaced `reset` as the recommended
  *  recovery prop in Next 16.2: `reset` only clears the boundary's state and re-renders the same
@@ -43,7 +44,7 @@ export function ErrorPanel({
       <button
         type="button"
         onClick={retry}
-        className="mt-6 inline-flex items-center gap-2.5 rounded-pill bg-accent px-5 py-2.5 text-sm font-bold text-canvas shadow-cta transition-colors hover:bg-accent-hover"
+        className={buttonClass("primary", "md", "mt-6")}
       >
         <RotateCw className="h-4 w-4" strokeWidth={2.5} />
         נסו שוב

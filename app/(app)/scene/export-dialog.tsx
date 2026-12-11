@@ -20,7 +20,7 @@ import { Check, Clapperboard, Download, Info, Play, Share2 } from "lucide-react"
 import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
 import { Segmented } from "@/components/segmented";
-import { Button } from "@/components/button";
+import { Button, buttonClass } from "@/components/button";
 import { SwitchRow } from "@/components/toggle";
 import { Select } from "@/components/select";
 import { NumberField } from "@/components/number-field";
@@ -464,7 +464,7 @@ function Running({
             aria-valuenow={run.done}
             className="h-2 overflow-hidden rounded-pill bg-accent-tint"
           >
-            <div className="h-full rounded-pill bg-accent transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
+            <div className="h-full rounded-pill bg-ink transition-[width] duration-150" style={{ width: `${share * 100}%` }} />
           </div>
           <span className="text-xs text-muted">אפשר לבטל בכל רגע — שום דבר לא נשמר עד הסוף.</span>
         </div>
@@ -531,7 +531,7 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
         <a
           href={run.url}
           download={run.name}
-          className="inline-flex h-9 items-center gap-2 rounded-pill px-4 text-[13px] font-bold text-canvas shadow-cta transition-all grad-cta hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className={buttonClass("primary", "sm")}
         >
           <Download className="h-4 w-4" strokeWidth={2} aria-hidden />
           הורדה

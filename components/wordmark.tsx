@@ -1,20 +1,15 @@
 type Tone = "gradient" | "solid" | "mono" | "on-dark" | "gold" | "outline";
 
-// The dot is always the focal accent — light violet on light grounds, gold on dark.
+// Flat ink, always, with the dot in plum (DESIGN.md "Paper & Ink"): the wordmark is printed, not
+// lit. The tone names are the old system's so no caller had to change. "on-dark" / "outline" sit on
+// the always-dark ink sheet, so their colours do not turn with the theme.
 const tones: Record<Tone, { word: string; dot: string }> = {
-  gradient: {
-    word: "bg-[linear-gradient(135deg,#8f78d8,#6d55bd)] bg-clip-text text-transparent",
-    dot: "text-indigo-500 [-webkit-text-fill-color:#8f78d8]",
-  },
-  // Flat two-tone read (no gradient fill) — word in the primary accent, dot a shade lighter.
-  solid: { word: "text-accent", dot: "text-indigo-500" },
-  mono: { word: "text-accent", dot: "text-accent" },
-  "on-dark": { word: "text-canvas", dot: "text-gold" },
-  gold: { word: "text-warn", dot: "text-indigo-500" },
-  outline: {
-    word: "text-transparent [-webkit-text-stroke:1.5px_#fff]",
-    dot: "[-webkit-text-stroke-color:#f3d98a]",
-  },
+  gradient: { word: "text-ink", dot: "text-accent" },
+  solid: { word: "text-ink", dot: "text-accent" },
+  mono: { word: "text-ink", dot: "text-accent" },
+  "on-dark": { word: "text-on-ink", dot: "text-on-ink-accent" },
+  gold: { word: "text-ink", dot: "text-accent" },
+  outline: { word: "text-on-ink", dot: "text-on-ink-accent" },
 };
 
 /**
