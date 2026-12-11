@@ -17,12 +17,15 @@
 //      3. what hangs at an arm's END, as that arm: a declared rider (PartDef.rides) at its own key's
 //         ends, matched as the rod pass matches it; any other part at an end that stands off its arm's
 //         start on the plan, within RIDE_MM (ruling R3 — a chandelier's crystal strand under each end);
-//      4. a part that STRADDLES the spine's top — its bottom in [z0, z1), its top above z1 — by Δ (ruling
-//         R5: a candlestick's collar round the joint goes up with the arms, at any k);
+//      4. a part that STRADDLES the spine's top — its bottom above z0 and under z1, its top above z1 — by Δ
+//         (ruling R5: a candlestick's collar round the joint goes up with the arms, at any k);
 //      5. a part WHOLLY inside the span — its bottom above z0, its top at or under z1 — by liftAt of its
 //         MIDDLE (ruling R6: a tiered piece's collar round a joint in the body's middle stays centred on
-//         it, as the arm's start moves by liftAt). A part standing ON z0 (a foot under the body, both
-//         from the floor) is not inside: it stays, by rule 6;
+//         it, as the arm's start moves by liftAt);
+//         rules 4 and 5 both leave out a part whose bottom stands AT z0 (rulings R7, R8): standing on the
+//         spine's own bottom (a body from the floor through its foot, a foot under the body) it is no
+//         straddler and not inside, so it stays, by rule 6 — a sized foot never sinks the body under
+//         the floor or lifts it off it;
 //      6. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
 //         the floor under the spine stays.
 //    A turned stack's primitives move together, by the stack's bottom and top. Every instanced request's
@@ -203,7 +206,7 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   // liftAt of its middle; anything else by liftAt of its bottom.
   const byBottom = (i: number, p: Part) => {
     const [z, top] = spans.get(i) ?? [bottomOf(p), topOf(p)];
-    if (z >= s.z0 - EPS && z < s.z1 - EPS && top > s.z1 + EPS) return delta;
+    if (z > s.z0 + EPS && z < s.z1 - EPS && top > s.z1 + EPS) return delta;
     if (z > s.z0 + EPS && top <= s.z1 + EPS) {
       const middle = (z + top) / 2;
       return lift(middle) - middle;
