@@ -5,7 +5,7 @@ import { rodParts } from "@/lib/scene/pieces";
 import { rodPathOf } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
-import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, sizedArmFrame, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
+import { bandPath, copiesFigure, fitRod, fromScreen, inRing, reachTextAt, sizedArmFrame, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type FitBox } from "./rod-form-layout";
 
 const assert = (ok: unknown, what: string) => {
   if (!ok) {
@@ -73,6 +73,11 @@ const box: FitBox = { w: 600, h: 560, start: 100, end: 90, top: 110, bottom: 80 
   const upright = copiesFigure([{ bearingDeg: 0, reach: 0 }], 150);
   const u = upright.lines[0];
   assert(upright.lines.length === 1 && [u.x1, u.y1, u.x2, u.y2].every(Number.isFinite) && near(Math.hypot(u.x2 - upright.c, u.y2 - upright.c), upright.inner, 1e-9), "an upright copy (reach 0) is a dot on the inner ring — finite, drawn");
+  assert(inRing(eight), "eight copies spread round stand in a ring");
+  assert(!inRing([0, 180, 0, 180, 0].map((bearingDeg) => ({ bearingDeg }))), "a fan in one plane is not a ring");
+  assert(!inRing([{ bearingDeg: 0 }, { bearingDeg: 120 }]), "two copies are never a ring");
+  assert(!inRing([0, 30, 60, 90].map((bearingDeg) => ({ bearingDeg }))), "copies bunched on one side are not a ring");
+  assert(inRing([-120, 0, 120].map((bearingDeg) => ({ bearingDeg }))), "negative bearings are read round the circle");
 }
 
 // ── the start's words: beside the start, away from the arm, inside the drawing (Plan 3 Task 9) ──

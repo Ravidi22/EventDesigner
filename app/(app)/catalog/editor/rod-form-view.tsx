@@ -33,7 +33,7 @@ import type { PartInset } from "@/lib/build-sheet/inset";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { NumberField } from "@/components/number-field";
 import { EndColumn, FIGURE_FRAME, PartInsetFigure, type PartFormGesture } from "./part-form-view";
-import { bandPath, copiesFigure, fitRod, fromScreen, reachTextAt, sizedArmFrame, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
+import { bandPath, copiesFigure, fitRod, fromScreen, inRing, reachTextAt, sizedArmFrame, startLabelAt, tenthCm, textWidth, toScreen, wholeCm, type ArmPoint, type FitBox, type RodLayout } from "./rod-form-layout";
 
 /** The drawing's box (SVG units — it is fitted into the view) and the room round the arm: the stub and
  *  its words at the start (right), the rise measure at the end (left), the riders above, the measures
@@ -407,7 +407,7 @@ export function RodFormView({
               ))}
             </svg>
             <figcaption className="nums shrink-0 text-center text-xs text-muted">
-              {view.copies.length === 1 ? "זרוע אחת" : `×${view.copies.length} בטבעת · כולן משתנות יחד`}
+              {view.copies.length === 1 ? "זרוע אחת" : `×${view.copies.length}${inRing(view.copies) ? " בטבעת" : ""} · כולן משתנות יחד`}
             </figcaption>
           </figure>
         )}
