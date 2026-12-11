@@ -27,9 +27,17 @@ import { flattenSections, type Section, type SectionItem } from "@/lib/ui/sectio
 //  - the flattened items and the two callbacks change only when `sections` does;
 //  - `useFlushSync: false` lets React render after the scroll event instead of inside it.
 
+/**
+ * CONTRACT: pass `sections` memoised (`useMemo`) and `renderHeading`/`renderRow` stable
+ * (`useCallback`, or module-level). A new `sections` array re-flattens and re-measures every row;
+ * a new render callback re-renders every visible row — either one and the row memo does nothing.
+ */
 export interface VirtualSectionListProps<T> {
+  /** Memoise it — a new array on every render re-measures the whole list. */
   sections: readonly Section<T>[];
+  /** Keep it stable across renders, or every visible row re-renders. */
   renderHeading: (heading: { id: string; label: ReactNode; count?: number }) => ReactNode;
+  /** Keep it stable across renders, or every visible row re-renders. */
   renderRow: (item: T, key: string) => ReactNode;
   estimateRowPx: number;
   estimateHeadingPx?: number;
@@ -91,6 +99,8 @@ export function VirtualSectionList<T>({
     overscan: 6,
     scrollMargin: margin,
     getItemKey,
+    // If blank frames show on a fast fling, raise `overscan` — do not turn flushSync back on: it
+    // puts the render inside the scroll event, which is the lag this list was fixed for.
     useFlushSync: false,
   });
 
