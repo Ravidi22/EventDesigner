@@ -225,6 +225,12 @@ function cardOf(part: Part): PartCard {
     }
     case "plane":
       return { kind: "sheet", piece: pieceOf(part.outline, roundHint(flatOutline(part.outline))) };
+    case "sweep": {
+      // A bent arm is a rod cut to its developed length: the line's own, start thickness to end.
+      let length = 0;
+      for (let i = 1; i < part.path.length; i++) length += Math.hypot(part.path[i].x - part.path[i - 1].x, part.path[i].y - part.path[i - 1].y, part.path[i].z - part.path[i - 1].z);
+      return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length) };
+    }
     default:
       return { kind: "mass" };
   }

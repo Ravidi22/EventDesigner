@@ -3,6 +3,8 @@ import type { Product } from "@/lib/catalog/types";
 import { cornerAngles, sidesOf, asRectangle } from "./angles";
 import { buildSheetOf, cardWords, explodedOffsets } from "./derive";
 import { viewOf } from "./project";
+import { solidsOf } from "./solids";
+import type { Part, Scene } from "@/lib/scene/types";
 import { cleanBuildSpec, withBuildSpec, withPartBuild } from "./spec";
 import { MATERIALS } from "@/lib/catalog/material";
 import { STOCK_DEFAULTS } from "./stock";
@@ -121,5 +123,42 @@ const vase: Product = {
 };
 const vp = buildSheetOf(vase).parts.find((p) => p.card.kind === "turned");
 assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.height === 400, `a turned part: ⌀200 × 400 (${vp && cardWords(vp.card)})`);
+
+// ── a bent arm (a sweep): its solids hold the whole line, its card is a rod of the line's length ───
+{
+  const path = [{ x: 0, y: 0, z: 0 }, { x: 100, y: 0, z: 60 }, { x: 200, y: 0, z: 0 }];
+  const sweepPart: Part = { shape: "sweep", path, r: [10, 4], section: "round", at: { x: 50, y: -20, z: 300 } };
+  const scene = {
+    nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [sweepPart], instances: [{ at: { x: 0, y: 0, z: 0 } }] }],
+  } as unknown as Scene;
+  const sol = solidsOf(scene);
+  assert(sol.length === 1 && sol[0].hulls.length === path.length - 1, "a sweep is one capsule hull per segment");
+  const bx = sol[0].box;
+  const R = 10;
+  assert(
+    path.every((p) => p.x + 50 >= bx.min.x - 1e-6 && p.x + 50 <= bx.max.x + 1e-6 && p.y - 20 >= bx.min.y - 1e-6 && p.y - 20 <= bx.max.y + 1e-6 && p.z + 300 >= bx.min.z - 1e-6 && p.z + 300 <= bx.max.z + 1e-6) &&
+      bx.min.x <= 50 - 4 + 1e-6 && bx.max.x >= 250 + 4 - 1e-6 && bx.max.z >= 360 && bx.min.y <= -20 - 4 && bx.max.y >= -20 + 4 && bx.max.y <= -20 + R + 1e-6,
+    `the sweep's box holds every path point and the rod's thickness (${JSON.stringify(bx)})`,
+  );
+}
+
+// A chandelier whose arms are reshaped (withForms) derives without throwing: each swept arm is a rod of its line's length.
+{
+  const chand = (forms?: Record<string, { preset: string }>): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000b",
+    name: "נברשת",
+    category: "chandeliers",
+    layer: "ceiling",
+    dimensions: { diameterMm: 800, heightMm: 700 },
+    categoryFields: { arms: 6 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "arms", ...(forms ? { forms } : {}) },
+  });
+  const lengths = (p: Product) => buildSheetOf(p).parts.filter((q) => q.key.startsWith("arms")).map((q) => (q.card.kind === "rod" ? q.card.length : -1));
+  const straight = lengths(chand({ arms: { preset: "straight" } }));
+  const bent = lengths(chand({ arms: { preset: "s" } }));
+  assert(bent.length > 0 && bent.every((l) => l > 0), `a chandelier with S arms derives, every arm a rod (${bent.join(", ")})`);
+  assert(straight.length > 0 && bent[0] > straight[0], `a bent arm is cut longer than its chord (${bent[0]} against ${straight[0]})`);
+}
 
 console.log("build-sheet: all ok");
