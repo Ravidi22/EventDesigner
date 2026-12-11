@@ -1,7 +1,9 @@
 // The viewer's geometry grouping: the room merges every part of one material into one geometry; the
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
-import { bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
+import { Matrix4, Vector3, type BufferGeometry } from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bodyGeometry, geometrySignature, outlineGeometry, partGeometry } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
@@ -327,6 +329,66 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   }
   const lat = patternRepeat({ kind: "lattice" });
   assert(lat.wMm === 40 && lat.hMm === 40, "a lattice repeats every 40 mm");
+}
+
+// ── the picked part's outline shell (outlineGeometry) ───────────────────────────────────────────
+// drei's Outlines pushes every corner of a BackSide copy a few screen pixels along its normal as
+// projected; a face triangle that faces the camera before the push and away after it is drawn ON the
+// face, at the face's own depth — the dotted line Task 8 saw on a round back with an opening. Seen
+// orthographically, pitched down and turned: count the flat face's triangles that fold.
+{
+  const folds = (g: BufferGeometry, pushMm: number): number => {
+    const pos = g.getAttribute("position");
+    const nor = g.getAttribute("normal");
+    const v = new Vector3();
+    const nv = new Vector3();
+    let n = 0;
+    for (const pitch of [-20, 0, 10, 20, 30, 45, 70])
+      for (const yaw of [0, 25, -40, 70, 180]) {
+        const view = new Matrix4().makeRotationX((pitch * Math.PI) / 180).multiply(new Matrix4().makeRotationY((yaw * Math.PI) / 180));
+        for (let k = 0; k + 2 < pos.count; k += 3) {
+          // The flat faces only: a slab cut in three's x/y, its faces at one z.
+          if (Math.abs(pos.getZ(k) - pos.getZ(k + 1)) > 1e-7 || Math.abs(pos.getZ(k) - pos.getZ(k + 2)) > 1e-7) continue;
+          const at: number[][] = [];
+          const pushed: number[][] = [];
+          for (let j = 0; j < 3; j++) {
+            v.fromBufferAttribute(pos, k + j).applyMatrix4(view).multiplyScalar(1000);
+            nv.fromBufferAttribute(nor, k + j).transformDirection(view);
+            const l = Math.hypot(nv.x, nv.y) || 1;
+            at.push([v.x, v.y]);
+            pushed.push([v.x + (nv.x / l) * pushMm, v.y + (nv.y / l) * pushMm]);
+          }
+          const cross = (q: number[][]) => (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+          if (cross(at) > 0 && cross(pushed) < 0) n++;
+        }
+      }
+    return n;
+  };
+  // A round back 450 across, 40 thick, a rounded edge, an oval opening low in it: earcut fans the face
+  // from a corner at the bottom up to the opening.
+  const ring = (cx: number, cy: number, rx: number, ry: number, k: number) => Array.from({ length: k }, (_, i) => ({ x: cx + rx * Math.cos((2 * Math.PI * i) / k), y: cy + ry * Math.sin((2 * Math.PI * i) / k) }));
+  const back: Part = { shape: "panel", face: [{ outline: ring(0, -225, 225, 225, 48) }], holes: [{ outline: ring(0, -270, 40, 68, 24) }], widthMm: 450, faceHeightMm: 450, thicknessMm: 40, bendDeg: 0, bevel: { mm: 8, segments: 3 }, at: vec3(0, 0, 0) };
+  const g = partGeometry(back);
+  const before = g.getAttribute("normal").array.slice();
+  const creased = toCreasedNormals(g.clone(), Math.PI);
+  const shell = outlineGeometry(g);
+  assert(folds(creased, 4) > 0, `(the fixture shows it: on three's creased normals ${folds(creased, 4)} slivers fold)`);
+  assert(folds(shell, 3) === 0 && folds(shell, 6) === 0 && folds(shell, 12) === 0, "a round back with an opening: no triangle of its face folds in the outline shell, from any side");
+  const seat = outlineGeometry(partGeometry({ shape: "extrude", outline: { outline: ring(0, 0, 225, 225, 48) }, h: 40, bevel: { mm: 8, segments: 3 }, at: vec3(0, 0, 0) }).rotateX(Math.PI / 2));
+  assert(folds(seat, 6) === 0, "…nor a round seat's, from above");
+  assert(shell !== g && g.getAttribute("normal").array.every((x, i) => x === before[i]), "the part's own geometry is left as it was (the shell is a new one)");
+  assert(shell.getAttribute("position").count === g.getAttribute("position").count && !shell.index, "…the same triangles, unindexed");
+  const cube = outlineGeometry(partGeometry({ shape: "box", w: 100, d: 100, h: 100, at: vec3(0, 0, 0) }));
+  const cp = cube.getAttribute("position");
+  const cn = cube.getAttribute("normal");
+  let corners = true;
+  for (let i = 0; i < cp.count; i++) {
+    const want = new Vector3(Math.sign(cp.getX(i)), Math.sign(cp.getY(i) - 0.05), Math.sign(cp.getZ(i))).normalize();
+    if (new Vector3().fromBufferAttribute(cn, i).distanceTo(want) > 1e-6) corners = false;
+  }
+  assert(corners, "a box: every corner pushed straight out along its diagonal (the shell closes over a hard edge)");
+  const empty = outlineGeometry(partGeometry({ shape: "extrude", outline: { outline: [] }, h: 10, at: vec3(0, 0, 0) }));
+  assert(!empty.getAttribute("position"), "nothing to outline: an empty shell");
 }
 
 if (failed) {

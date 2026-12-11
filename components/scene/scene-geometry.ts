@@ -1294,6 +1294,82 @@ export function proxyGeometry(built: Built[]): BufferGeometry {
   return g;
 }
 
+/** Positions closer than this (metres) are one corner to `outlineGeometry`. */
+const OUTLINE_WELD_M = 1e-5;
+
+/** The shell a picked part's outline is pushed out from (./scene-nodes.tsx PieceOutline): the part's
+ *  triangles, a NEW geometry (the part's own is never touched), each corner's normal the average of
+ *  every face meeting at that point weighted by the face's ANGLE there — smooth across hard edges, so
+ *  the shell closes round a pad's end seen edge-on. The angle weighting is the point: drei pushes each
+ *  corner a few screen pixels along its normal as projected, and a plain average (three's
+ *  toCreasedNormals) counts faces, so a corner that earcut made the apex of a fan — the bottom of a
+ *  round back, a seat's front, twenty slivers reaching up to an opening — got the flat face's own
+ *  normal, nearly at the camera, its push then set by the camera's tilt and not by the outline. A
+ *  sliver whose other corners went outward folded over to face away, and the back-face shell drew it
+ *  ON the face, at the face's own depth: a dotted accent line from the opening to the edge. Weighted
+ *  by angle, a corner's normal does not depend on how its face was cut into triangles. */
+export function outlineGeometry(geometry: BufferGeometry): BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const src = flat.getAttribute("position");
+  const out = new BufferGeometry();
+  if (!src || src.count < 3) {
+    if (flat !== geometry) flat.dispose();
+    return out;
+  }
+  const n = src.count - (src.count % 3);
+  const position = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    position[i * 3] = src.getX(i);
+    position[i * 3 + 1] = src.getY(i);
+    position[i * 3 + 2] = src.getZ(i);
+  }
+  if (flat !== geometry) flat.dispose();
+  // One slot per welded point, its weighted normal summed there.
+  const slotOf = new Map<string, number>();
+  const slots = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(position[i * 3] / OUTLINE_WELD_M)},${Math.round(position[i * 3 + 1] / OUTLINE_WELD_M)},${Math.round(position[i * 3 + 2] / OUTLINE_WELD_M)}`;
+    let s = slotOf.get(k);
+    if (s === undefined) {
+      s = slotOf.size;
+      slotOf.set(k, s);
+    }
+    slots[i] = s;
+  }
+  const sums = new Float64Array(slotOf.size * 3);
+  const p = [new Vector3(), new Vector3(), new Vector3()];
+  const face = new Vector3();
+  const e1 = new Vector3();
+  const e2 = new Vector3();
+  for (let t = 0; t < n; t += 3) {
+    for (let j = 0; j < 3; j++) p[j].fromArray(position, (t + j) * 3);
+    face.subVectors(p[2], p[1]).cross(e1.subVectors(p[0], p[1]));
+    if (face.lengthSq() === 0) continue; // no area, no direction
+    face.normalize();
+    for (let j = 0; j < 3; j++) {
+      const angle = e1.subVectors(p[(j + 1) % 3], p[j]).angleTo(e2.subVectors(p[(j + 2) % 3], p[j]));
+      const s = slots[t + j] * 3;
+      sums[s] += face.x * angle;
+      sums[s + 1] += face.y * angle;
+      sums[s + 2] += face.z * angle;
+    }
+  }
+  const normal = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const s = slots[i] * 3;
+    const len = Math.hypot(sums[s], sums[s + 1], sums[s + 2]);
+    if (len > 0) {
+      normal[i * 3] = sums[s] / len;
+      normal[i * 3 + 1] = sums[s + 1] / len;
+      normal[i * 3 + 2] = sums[s + 2] / len;
+    } else normal[i * 3 + 1] = 1; // a point on no face with area: pushed nowhere in particular
+  }
+  out.setAttribute("position", new Float32BufferAttribute(position, 3));
+  out.setAttribute("normal", new Float32BufferAttribute(normal, 3));
+  out.computeBoundingSphere();
+  return out;
+}
+
 interface CacheEntry {
   signature: string;
   built: Built[];
