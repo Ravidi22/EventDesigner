@@ -21,7 +21,13 @@ const nextConfig: NextConfig = {
   // A stray lockfile higher up the tree confuses Next's root inference; pin it here.
   turbopack: { root: __dirname },
 
+  // The repo's agent instructions are .claude/CLAUDE.md and nothing else. Left on, `next dev` writes
+  // (and re-writes) an AGENTS.md at the root with its own Next.js block and upgrade reminders — a second
+  // file saying a smaller version of the same thing. The block's message lives in .claude/CLAUDE.md.
+  agentRules: false,
+
   experimental: {
+    agentUpgrade: false,
     // How long the ROUTER may reuse a page segment it already has, in seconds.
     //
     // `dynamic` defaults to 0, which means every navigation back to a tab you were just on refetches
