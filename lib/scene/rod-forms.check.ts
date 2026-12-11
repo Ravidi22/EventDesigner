@@ -1,5 +1,6 @@
 // npm run check:scene-rod-forms — the self-check of ./rod-forms.ts (the rod pass, plan
-// docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md Task 4), on real recipes through itemBody.
+// docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md Task 4; a typed reach and rise, plan
+// docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md Task 3), on real recipes through itemBody.
 // Kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Footprint } from "@/lib/studio/footprint";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
@@ -11,8 +12,9 @@ import { DEFAULT_TONE } from "@/components/item-symbol";
 import type { EmitterRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
 import { itemBody } from "./items";
-import { withForms } from "./part-forms";
-import { RIDE_MM, pointAlong, reshapedRods, rodRuns, type RodRun } from "./rod-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { hashOf, withForms } from "./part-forms";
+import { RIDE_MM, pointAlong, reshapedRods, rodRuns, rodTurns, type RodRun } from "./rod-forms";
 import { transform, vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -152,7 +154,27 @@ for (const k of ["bobeches", "candles", "armShades"]) {
   assert(after.length === of(chPlain, k).length && ends.every((r) => after.some((p) => Math.hypot(p.at.x - r.end.x, p.at.y - r.end.y) < 1e-6)) && !chRuns.some((r) => after.some((p) => Math.hypot(p.at.x - r.b.x, p.at.y - r.b.y) < RIDE_MM)), `…its ${k} ride to the new ends, none left on the old`);
 }
 for (const k of ["column", "crown"]) assert(json(of(chMoved, k)) === json(of(chPlain, k)), `…the ${k} stays`);
-assert(loose(chMoved) === loose(chPlain), "…the crystal off the arms stays");
+{
+  // The crystal strand hung under each arm's end (its stones, `….stones`) rides it, though it declares
+  // nothing (ruling R10); the crystal off the arms stays where it was built.
+  const stone = (b: ItemBuild) => b.parts.filter((p) => p.piece === "crystal" || !!p.piece?.endsWith(".stones"));
+  const c0 = stone(chPlain);
+  const c1 = stone(chMoved);
+  let under = 0;
+  let still = 0;
+  c0.forEach((p, i) => {
+    if (p.tie) return;
+    const r = ends.find((e) => Math.hypot(p.at.x - e.b.x, p.at.y - e.b.y) <= RIDE_MM);
+    if (r) {
+      under++;
+      if (dist(c1[i].at, plus(p.at, minus(r.end, r.b))) >= 1e-6) throw new Error(`FAIL: a stone under arm ${r.run}'s end did not ride it`);
+    } else {
+      still++;
+      if (json(c1[i]) !== json(p)) throw new Error("FAIL: a crystal off the arms moved");
+    }
+  });
+  assert(c1.length === c0.length && under > 0 && still > 0, `…its crystal under each arm's end rides it (${under}, R10), the crystal off the arms stays (${still})`);
+}
 
 // ── what hangs ALONG the arms: the garland and the "full" chain are TIED (ruling R17) ─────────────────
 /** The nearest two segments come, a–b and c–d (exact: the closest pair of points, clamped to both). */
@@ -353,5 +375,174 @@ for (const s of sweeps(leafy)) {
   assert(fronds.length >= 2 && fronds.length % 2 === 0, `leaves on arm ${s.run}: ${fronds.length} fronds, in pairs`);
 }
 assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), "an ornament adds to the arm only");
+
+// ── a typed reach and rise (plan 2026-12-11-part-shapes-3-sizes Task 3, S2) ─────────────────────────
+// The END of the part's LONGEST run, in its arm frame, goes where it was typed: s = T / E (complex, the
+// arm plane — out along the bearing + i·up), and every run of the part takes the same s about its own start.
+{
+  const RAD = Math.PI / 180;
+  type Arm = { x: number; z: number };
+  /** A point in a run's arm frame (mm): out along its bearing from its start, and up. */
+  const armAt = (r: RodRun, q: Vec3): Arm => ({ x: (q.x - r.a.x) * Math.cos(r.bearingDeg * RAD) + (q.y - r.a.y) * Math.sin(r.bearingDeg * RAD), z: q.z - r.a.z });
+  /** …and how far off that plane, across the bearing. */
+  const offPlane = (r: RodRun, q: Vec3) => -(q.x - r.a.x) * Math.sin(r.bearingDeg * RAD) + (q.y - r.a.y) * Math.cos(r.bearingDeg * RAD);
+  /** The longest run as built (its 3D chord), the first of equals — the one the editor shows (R13). */
+  const longestOf = (rs: RodRun[]) => rs.reduce((best, r) => (dist(r.a, r.b) > dist(best.a, best.b) + 1e-6 ? r : best));
+  const over = (t: Arm, e: Arm): [number, number] => {
+    const e2 = e.x * e.x + e.z * e.z;
+    return [(t.x * e.x + t.z * e.z) / e2, (t.z * e.x - t.x * e.z) / e2];
+  };
+  const times = (k: [number, number], q: Arm): Arm => ({ x: k[0] * q.x - k[1] * q.z, z: k[0] * q.z + k[1] * q.x });
+  const nearArm = (a: Arm, b: Arm, tol = 1e-6) => Math.abs(a.x - b.x) < tol && Math.abs(a.z - b.z) < tol;
+  const fmt = (a: Arm) => `(${a.x.toFixed(2)}, ${a.z.toFixed(2)})`;
+  const sizedCh = (sizes?: Record<string, PartSize>, forms?: Record<string, PartForm>, spec: NonNullable<ItemContext["chandelier"]> = { tiers: 2 }) =>
+    itemBody("chandelier", rowCtx("chandelier", { kind: "circle", diameterMm: 1000 }, 800, { shape: "circle", content: "none", symbolStyle: "arms", ...(forms ? { forms } : {}), ...(sizes ? { sizes } : {}) }, { count: 12, drawStyle: "arms", chandelier: spec }));
+  /** The parts of `piece` — or, for ".stones", of every key ending in it (a strand's stones). */
+  const ofKey = (b: ItemBuild, piece: string) => b.parts.filter((p) => p.piece === piece || (piece.startsWith(".") && !!p.piece?.endsWith(piece)));
+  /** Every part of `piece` in `b0` that stands within RIDE_MM of a run's built end on the plan, with the
+   *  run (the nearest) — what should ride. */
+  const ridersOf = (b0: ItemBuild, piece: string, rs: RodRun[]) =>
+    ofKey(b0, piece)
+      .map((p, i) => ({ p, i, r: rs.filter((r) => Math.hypot(p.at.x - r.b.x, p.at.y - r.b.y) <= RIDE_MM).sort((u, v) => Math.hypot(p.at.x - u.b.x, p.at.y - u.b.y) - Math.hypot(p.at.x - v.b.x, p.at.y - v.b.y))[0] }))
+      .filter((q) => !q.p.tie && q.r !== undefined);
+  /** Whether every rider of `piece` keeps its offset to its run's end (to `tol` mm), and everything else of it stays. */
+  const rides = (b0: ItemBuild, b1: ItemBuild, piece: string, rs0: RodRun[], tol = 1e-6) => {
+    const now = byRun(rodRuns(b1.parts));
+    const on = ridersOf(b0, piece, rs0);
+    const after = ofKey(b1, piece);
+    const moved = on.every(({ p, i, r }) => dist(minus(after[i].at, now.get(r.run)!.end), minus(p.at, r.b)) < tol);
+    const rest = ofKey(b0, piece).every((p, i) => p.tie || on.some((q) => q.i === i) || json(after[i]) === json(p));
+    return on.length > 0 && after.length === ofKey(b0, piece).length && moved && rest;
+  };
+  const flamesRide = (b0: ItemBuild, b1: ItemBuild, rs0: RodRun[]) => {
+    const now = byRun(rodRuns(b1.parts));
+    return b0.emitters.every((e, i) => {
+      const r = rs0.find((q) => Math.hypot(e.at.x - q.b.x, e.at.y - q.b.y) <= RIDE_MM);
+      return r ? dist(minus(b1.emitters[i].at, now.get(r.run)!.end), minus(e.at, r.b)) < 1e-6 : json(b1.emitters[i]) === json(e);
+    });
+  };
+
+  // The classic 2-tier arms chandelier, its arms typed to 1.5 × the longest reach.
+  const c0 = sizedCh();
+  const runs0 = rodRuns(c0.parts);
+  const L = longestOf(runs0);
+  const E = armAt(L, L.b);
+  const tierOf = (r: RodRun) => r.run.split(":")[0];
+  assert(new Set(runs0.map(tierOf)).size === 2 && runs0.some((r) => dist(r.a, r.b) < dist(L.a, L.b) - 1), `a 2-tier arms chandelier: ${runs0.length} arms in two tiers, the longest ${L.run} ending at ${fmt(E)}`);
+  const want = 1.5 * E.x;
+  const c1 = sizedCh({ arms: { reachMm: want } });
+  const s1 = over({ x: Math.round(want), z: E.z }, E);
+  const now1 = byRun(rodRuns(c1.parts));
+  const end1 = armAt(now1.get(L.run)!, now1.get(L.run)!.end);
+  assert(sweeps(c1).length === runs0.length && !of(c1, "arms").some((p) => p.shape === "cylinder"), `sizes.arms reach ${want.toFixed(1)}: every arm one sweep, though no form was drawn`);
+  assert(Math.abs(end1.x - want) <= 0.5 && Math.abs(end1.z - E.z) < 1e-6, `…the longest arm ends at that reach (${end1.x.toFixed(2)}, typed to whole mm), its rise unchanged (${end1.z.toFixed(3)})`);
+  const shorter = runs0.filter((r) => tierOf(r) !== tierOf(L));
+  const worst = Math.max(...shorter.map((r) => Math.abs(armAt(now1.get(r.run)!, now1.get(r.run)!.end).x - 1.5 * armAt(r, r.b).x)));
+  assert(shorter.length > 0 && worst <= 0.5, `…the shorter tier's ${shorter.length} arms end at 1.5× their own reach (worst ${worst.toFixed(3)} mm)`);
+  assert(runs0.every((r) => nearArm(armAt(now1.get(r.run)!, now1.get(r.run)!.end), times(s1, armAt(r, r.b)))), "…every arm's end is s × its built end, about its own start");
+  for (const k of ["bobeches", "candles"]) assert(rides(c0, c1, k, runs0), `…its ${k} stand on every new end`);
+  assert(of(c1, "bobeches").every((p) => [...now1.values()].some((r) => dist(p.at, r.end) < 1e-6)), "…each drip pan exactly on its arm's end");
+  assert(flamesRide(c0, c1, runs0), "…every flame with its candle");
+  assert(rides(c0, c1, ".stones", runs0, 0.01), "…each crystal strand under an arm's end keeps its offset to the end (0.01 mm, R10)");
+  {
+    const garland0 = c0.parts.filter((p) => p.piece === "crystal" && p.tie);
+    const beads = c1.parts.filter((p) => p.piece === "crystal" && p.tie);
+    const arms0 = sweeps(c1).filter((w) => w.run!.startsWith("0:"));
+    const limit = arms0[0].r[0] + (garland0[0] as Extract<Part, { shape: "sphere" }>).r;
+    const gap = Math.max(...arms0.map((w) => necklaceGap(abs(w), beads.map((p) => p.at))));
+    const radii = beads.map((p) => Math.hypot(p.at.x, p.at.y));
+    const zs = beads.map((p) => p.at.z);
+    assert(beads.length === garland0.length && gap <= limit && Math.max(...radii) - Math.min(...radii) < 0.5 && Math.max(...zs) - Math.min(...zs) < 0.5, `…the garland stays tied: it threads every tier-0 arm (${gap.toFixed(2)} ≤ ${limit.toFixed(1)} mm), a level circle (R17)`);
+  }
+  for (const k of ["column", "crown"]) assert(json(of(c1, k)) === json(of(c0, k)), `…the ${k} stays`);
+  assert(json(withForms(c0, "chandelier", undefined, { arms: { reachMm: Math.round(want) } })) === json(c1), "…withForms over the plain build makes the very same build");
+
+  // A rise alone.
+  const up = withForms(c0, "chandelier", undefined, { arms: { riseMm: E.z + 100 } });
+  const upL = byRun(rodRuns(up.parts)).get(L.run)!;
+  assert(nearArm(armAt(upL, upL.end), { x: E.x, z: E.z + 100 }), `{ riseMm: ${(E.z + 100).toFixed(1)} } alone: the longest end is 100 higher, its reach unchanged ${fmt(armAt(upL, upL.end))}`);
+  assert(rides(c0, up, "candles", runs0) && flamesRide(c0, up, runs0), "…its candles and flames ride every end");
+
+  // A drawn path and a size: the size is where the end goes.
+  const drawn = sizedCh({ arms: { reachMm: 400, riseMm: 50 } }, { arms: { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }] } });
+  const dL = byRun(rodRuns(drawn.parts)).get(L.run)!;
+  assert(nearArm(armAt(dL, dL.end), { x: 400, z: 50 }), `a drawn end (1.2, 0.3) with { reach 400, rise 50 }: the longest end is at exactly ${fmt(armAt(dL, dL.end))}`);
+  assert(rides(c0, drawn, "bobeches", runs0) && rides(c0, drawn, ".stones", runs0, 0.01), "…its drip pans and crystal strands on the new ends");
+
+  // Degenerate: typed straight up (review focus 5).
+  const steep = sizedCh({ arms: { reachMm: 10, riseMm: 3000 } });
+  const sL = byRun(rodRuns(steep.parts)).get(L.run)!;
+  assert(finite(steep) && nearArm(armAt(sL, sL.end), { x: 10, z: 3000 }), `{ reach 10, rise 3000 }: no NaN anywhere, the longest end at ${fmt(armAt(sL, sL.end))}`);
+  for (const k of ["bobeches", "candles"]) assert(rides(c0, steep, k, runs0), `…its ${k} on the ends`);
+  assert(flamesRide(c0, steep, runs0), "…and its flames");
+
+  // A 6-arm candlestick ring with a size and no form: six sweeps along the built line, turned.
+  const rRuns = rodRuns(plain.parts);
+  const rL = longestOf(rRuns);
+  const rE = armAt(rL, rL.b);
+  const rT = { x: 1.3 * rE.x, z: rE.z + 40 };
+  const rS = over(rT, rE);
+  const rSizes = new Map<string, PartSize>([["arms", { reachMm: rT.x, riseMm: rT.z }]]);
+  const turns = rodTurns([plain.parts], "candlestick", new Map(), rSizes).get("arms");
+  assert(!!turns && Math.abs(turns[0] - rS[0]) < 1e-12 && Math.abs(turns[1] - rS[1]) < 1e-12, `rodTurns on a 6-arm ring, reach ×1.3 and 40 higher: s = [${rS[0].toFixed(4)}, ${rS[1].toFixed(4)}]`);
+  const rSized = withForms(plain, "candlestick", undefined, { arms: { reachMm: rT.x, riseMm: rT.z } });
+  const rSw = sweeps(rSized);
+  assert(rSw.length === 6 && !of(rSized, "arms").some((p) => p.shape === "box"), "…six sweeps, no box left");
+  const laid = (r: RodRun, q: Vec3) => {
+    const m = times(rS, armAt(r, q));
+    const off = offPlane(r, q);
+    const c = Math.cos(r.bearingDeg * RAD);
+    const sn = Math.sin(r.bearingDeg * RAD);
+    return vec3(m.x * c - off * sn, m.x * sn + off * c, m.z);
+  };
+  const rBy = byRun(rRuns);
+  assert(rSw.every((w) => { const r = rBy.get(w.run!)!; return dist(w.at, r.a) < 1e-9 && w.path.length === r.path.length && w.path.every((q, i) => dist(q, laid(r, r.path[i])) < 1e-6); }), "…each along its built line, every point turned by s about its start");
+  assert(rSw.every((w) => { const r = rBy.get(w.run!)!; return nearArm(armAt(r, lastOf(w)), times(rS, armAt(r, r.b))); }), "…each ending where s puts it");
+  assert(rSw.every((w) => { const r = rBy.get(w.run!)!; return w.section === r.section && w.r[0] === r.r && w.r[1] === r.r && !!w.asBuilt && dist(w.asBuilt.b, minus(r.b, r.a)) < 1e-9; }), "…in its built section and thickness, keeping the run as built");
+  for (const k of ["cup", "candles"]) assert(rides(plain, rSized, k, rRuns), `…its ${k} ride the new ends`);
+  for (const k of ["base", "body", "neck"]) assert(json(of(rSized, k)) === json(of(plain, k)), `…the ${k} does not move`);
+
+  // candleTiers: the outer arms are the longest; the inner ones take the same s.
+  const tiered = ring(undefined, { drawStyle: "tiered", count: 9 });
+  const tRuns = rodRuns(tiered.parts);
+  const tL = longestOf(tRuns);
+  const tE = armAt(tL, tL.b);
+  const tT = { x: 1.2 * tE.x, z: tE.z + 30 };
+  const tS = over(tT, tE);
+  const tSized = withForms(tiered, "candlestick", undefined, { arms: { reachMm: tT.x, riseMm: tT.z } });
+  const tNow = byRun(rodRuns(tSized.parts));
+  const inner = tRuns.filter((r) => r.run.startsWith("i"));
+  assert(tL.run.startsWith("o") && inner.length === 3 && inner.every((r) => dist(r.a, r.b) < dist(tL.a, tL.b) - 1), `a tiered piece: the longest arm is an outer one (${tL.run}), the ${inner.length} inner ones shorter`);
+  assert(nearArm(armAt(tNow.get(tL.run)!, tNow.get(tL.run)!.end), tT), "…typed: that outer arm ends exactly there");
+  assert(tRuns.every((r) => nearArm(armAt(tNow.get(r.run)!, tNow.get(r.run)!.end), times(tS, armAt(r, r.b)))), "…and every arm, inner ones too, ends at the same s × its own built end");
+  for (const k of ["cup", "candles"]) assert(rides(tiered, tSized, k, tRuns), `…its ${k} ride them`);
+
+  // A 5-arm fan with a size: the upright middle arm ends over the foot, which stays on the floor (R4, R10).
+  const fan5 = ring(undefined, { drawStyle: "fan", count: 5 });
+  const fRuns = rodRuns(fan5.parts);
+  const fE = armAt(longestOf(fRuns), longestOf(fRuns).b);
+  const fSized = withForms(fan5, "candlestick", undefined, { arms: { reachMm: 1.3 * fE.x } });
+  assert(fRuns.some((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < RIDE_MM) && sweeps(fSized).length === 5, "a 5-arm fan (its middle arm upright), reach ×1.3: five sweeps");
+  for (const k of ["base", "body", "neck"]) assert(json(of(fSized, k)) === json(of(fan5, k)), `…the ${k} stays where it was built — the foot on the floor`);
+  assert(rides(fan5, fSized, "candles", fRuns), "…every candle rides its arm, the middle one's too");
+
+  // A size equal to the current end is no size.
+  assert(withForms(plain, "candlestick", undefined, { arms: { reachMm: rE.x, riseMm: rE.z } }) === plain, `sizes.arms at the built end ${fmt(rE)}: the SAME build object`);
+  const cForm = { arms: { path: [{ x: 0, y: 0 }, { x: 1.2, y: 0.3 }] } };
+  const formed = withForms(c0, "chandelier", cForm);
+  const fL = byRun(rodRuns(formed.parts)).get(L.run)!;
+  const fEnd = armAt(fL, fL.end);
+  assert(json(withForms(c0, "chandelier", cForm, { arms: { reachMm: fEnd.x, riseMm: fEnd.z } })) === json(formed), `…and beside a drawn arm, a size at its drawn end ${fmt(fEnd)}: deep-equal to the form alone`);
+  assert(rodTurns([plain.parts], "candlestick", new Map(), new Map([["arms", { reachMm: 0.01 * rE.x, riseMm: 0 }]])).size === 0, "…a typed end within ROD_MIN_END of the start: no turn");
+
+  // Requests: `:r:` only when the parts changed, and the hash names the turn.
+  const sizedReqs = withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 150 } });
+  const reqSw = sweeps(sizedReqs.instanced[0].parts);
+  assert(/^arm:r:[0-9a-z]+$/.test(sizedReqs.instanced[0].key) && reqSw.length === 1 && dist(lastOf(reqSw[0]), vec3(150, 0, 203)) < 1e-6, `a request's arm typed to 150: swept along its line to 150 (${sizedReqs.instanced[0].key})`);
+  assert(sizedReqs.instanced[1] === withReqs.instanced[1], "…a request it did not touch keeps its key and object");
+  assert(sizedReqs.instanced[0].key !== reqShaped.instanced[0].key && withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 160 } }).instanced[0].key !== sizedReqs.instanced[0].key, "…another turn, another key");
+  assert(reqShaped.instanced[0].key === `arm:r:${hashOf(json([["arms", { preset: "s" }]]))}`, "…and a form with no size keeps Plan 2's key, to the character");
+  assert(withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 100 } }) === withReqs, "…a request arm typed to its own reach: the same build object");
+}
 
 console.log("check:scene-rod-forms ok");

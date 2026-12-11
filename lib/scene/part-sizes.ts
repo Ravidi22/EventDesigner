@@ -42,12 +42,12 @@
 // scale: no size, or a size as built, is the SAME build object (`check:item-parity`).
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-part-sizes
-import { repeatsOf, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import { repeatsOf, type PartKey } from "@/lib/catalog/part-registry";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { EmitterRequest, InstanceRequest, ItemBuild } from "./collect";
 import { hashOf, turnedStacks, type TurnedStack } from "./part-forms";
-import { RIDE_MM, riddenBy, rodRuns, type RodRun } from "./rod-forms";
+import { riddenBy, riderOf, rodRuns, type RodRun } from "./rod-forms";
 import { vec3, type Part } from "./types";
 
 /** Within this, an axis is the item's own (the spine's) — the same 0.5 mm as part-forms' AXIS_MM. */
@@ -194,15 +194,8 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   const runOf = new Map<number, RodRun>();
   for (const r of runs) for (const i of r.indices) runOf.set(i, r);
   // An end as it stands now (before the rod pass, where the recipe built it).
-  const ends = runs.map((r) => ({ key: r.piece, b: r.end, end: r.end }));
-  // The ends that stand off their own start on the plan: what rides nothing hangs only from those
-  // (ruling R3) — an upright arm (a fan's middle one) ends over the item's own axis, and the foot under
-  // it is no rider of it.
-  const outEnds = ends.filter((_, i) => Math.hypot(runs[i].end.x - runs[i].a.x, runs[i].end.y - runs[i].a.y) > RIDE_MM);
-  const ridden = (at: Part["at"], key?: PartKey, among = ends): number | undefined => {
-    const m = riddenBy(at, among, key);
-    return m ? dzOf.get(runs[ends.indexOf(m)]) : undefined;
-  };
+  const ends = runs.map((r) => ({ key: r.piece, a: r.a, b: r.end, end: r.end }));
+  const ridden = (m: (typeof ends)[number] | undefined): number | undefined => (m ? dzOf.get(runs[ends.indexOf(m)]) : undefined);
   const spans = stackSpans(parts, mine);
   const delta = lift(s.z1) - s.z1;
   // Rules 4–6: a part straddling the spine's top goes up (or down) by Δ; one wholly inside its span by
@@ -225,15 +218,14 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
       const first = runs.find((r) => r.piece === tie.piece && (r.run === tie.runs || r.run.startsWith(`${tie.runs}:`)));
       return raised(p, first ? dzOf.get(first)! : byBottom(i, p));
     }
-    // A declared rider (PartDef.rides) rides its own key's ends, as the rod pass matches it; any other
-    // part hung at an arm's end on the plan (a strand of crystal under it) rides that end too (R3).
-    const rides = p.piece !== undefined ? ridesOf(kind, p.piece) : undefined;
-    const dz = rides !== undefined ? ridden(p.at, rides) : ridden(p.at, undefined, outEnds);
-    return raised(p, dz ?? byBottom(i, p));
+    // A declared rider (PartDef.rides) rides its own key's ends; any other part hung at an arm's end
+    // out on the plan (a strand of crystal under it) rides that end too (R3, R4) — as the rod pass
+    // matches them (`riderOf`).
+    return raised(p, ridden(riderOf(kind, p.piece, p.at, ends)) ?? byBottom(i, p));
   });
   let emitters = laid.emitters;
   const lit = emitters.map((e) => {
-    const dz = ridden(e.at) ?? lift(e.at.z) - e.at.z;
+    const dz = ridden(riddenBy(e.at, ends)) ?? lift(e.at.z) - e.at.z;
     return Math.abs(dz) <= EPS ? e : { ...e, at: vec3(e.at.x, e.at.y, e.at.z + dz) };
   });
   if (lit.some((e, i) => e !== emitters[i])) emitters = lit;
