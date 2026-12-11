@@ -111,6 +111,7 @@
     "check:part-registry": "tsx lib/catalog/part-registry.check.ts",
     "check:part-forms": "tsx lib/catalog/part-forms.check.ts",
     "check:part-sizes": "tsx lib/catalog/part-sizes.check.ts",
+    "check:part-fit": "tsx lib/catalog/part-fit.check.ts",
     "check:rod-path": "tsx lib/catalog/rod-path.check.ts",
     "check:finish": "tsx lib/catalog/finish.check.ts",
     "check:finish-edit": "tsx lib/catalog/finish-edit.check.ts",
