@@ -9,13 +9,23 @@
 //  - a SPINE — a stack of a part that does not repeat, in the loose list, on the item's own axis (a
 //    candlestick's body, base or neck, a chandelier's column or crown) — remaps the whole item's height
 //    by `liftAt`: below its bottom nothing moves, inside its span a thing moves in proportion, above its
-//    top by Δ. Each loose part moves rigidly WITH WHAT CARRIES IT: an arm (a run) by liftAt of its
-//    start; what rides an arm's end as that arm — a declared rider (PartDef.rides, matched as the rod
-//    pass matches it), and any other part hung at an end that stands off its arm's start on the plan,
-//    within RIDE_MM (ruling R3: a chandelier's strand of crystal under each arm's end); a
-//    part tied along arms (Part.tie) as its first tied run; anything else by liftAt of its bottom (a
-//    turned stack's primitives together, by the stack's). Every instanced request's `at.z` and every
-//    emitter goes through it too (an emitter at an arm's end as that arm).
+//    top by Δ (= liftAt(z1) − z1, negative when it shrinks). Every other loose part moves rigidly WITH
+//    WHAT CARRIES IT, by the first of these that holds, in the order the code checks them:
+//      1. an arm (a run) by liftAt of its START — an arm out of the body's middle stays at its middle;
+//      2. a part tied along arms (Part.tie) as its first tied run — checked before 3, as the rod pass
+//         does, so a chain hung along an arm is never also taken for a rider of an end;
+//      3. what hangs at an arm's END, as that arm: a declared rider (PartDef.rides) at its own key's
+//         ends, matched as the rod pass matches it; any other part at an end that stands off its arm's
+//         start on the plan, within RIDE_MM (ruling R3 — a chandelier's crystal strand under each end);
+//      4. a part that STRADDLES the spine's top — its bottom in [z0, z1), its top above z1 — by Δ (ruling
+//         R5: a candlestick's collar round the joint goes up with the arms, at any k);
+//      5. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
+//         the floor under the spine stays.
+//    A turned stack's primitives move together, by the stack's bottom and top. Every instanced request's
+//    `at.z` goes through liftAt. An emitter moves as the arm whose end it is at, ANY end (ruling R4): a
+//    flame is a candle's, and a fan's upright middle arm carries its candle's flame over the item's axis;
+//    a PART matches only the ends out on the plan, so the foot under that upright arm is no rider of it.
+//    Every other emitter by liftAt of its own z.
 //  - any OTHER stack (a cup, a drip pan, a chandelier's candle) lifts only what stands on its own axis
 //    at or above its bottom — the candle on that cup and its flame.
 // Stacks are applied bottom-up, each read on the build as the last one left it. A scale of 1 is no
@@ -87,6 +97,34 @@ function bottomOf(p: Part): number {
   }
 }
 
+/** A part's top (mm, its list's frame), read as `bottomOf` reads its bottom; a flat or open shape (a
+ *  plane, a frond, leaves, a sheet) is its bottom — it never straddles anything. */
+function topOf(p: Part): number {
+  switch (p.shape) {
+    case "sphere":
+    case "bloom":
+      return p.at.z + p.r;
+    case "blob":
+      return p.at.z + p.r * (p.squash ?? 1);
+    case "torus":
+      return p.at.z + p.tube;
+    case "lathe":
+      return p.profile.length ? p.at.z + Math.max(...p.profile.map((q) => q.z)) : p.at.z;
+    case "cylinder":
+    case "box":
+    case "extrude":
+    case "ribbon":
+    case "drape":
+      return p.at.z + p.h;
+    case "panel":
+      return p.at.z + p.faceHeightMm;
+    case "sweep":
+      return p.path.length ? p.at.z + Math.max(...p.path.map((q) => q.z)) : p.at.z;
+    default:
+      return bottomOf(p);
+  }
+}
+
 /** `p` moved `dz` up — the same object when that is no move. A tied part's `from` (where the rod pass
  *  reads it was put) goes with it. */
 function raised(p: Part, dz: number): Part {
@@ -117,11 +155,11 @@ function scaledPrim(p: Part, z0: number, kr: number, kz: number): Part {
   }
 }
 
-/** The bottom each primitive of a turned stack moves by — its stack's, so a foot of two lathes or a
- *  strand of stones moves as one — leaving out the stack being scaled. */
-function stackBottoms(parts: readonly Part[], skip: ReadonlySet<number>): Map<number, number> {
-  const out = new Map<number, number>();
-  for (const s of turnedStacks(parts)) for (const i of s.indices) if (!skip.has(i)) out.set(i, s.z0);
+/** The bottom and top each primitive of a turned stack moves by — its stack's, so a foot of two lathes
+ *  or a strand of stones moves as one — leaving out the stack being scaled. */
+function stackSpans(parts: readonly Part[], skip: ReadonlySet<number>): Map<number, [number, number]> {
+  const out = new Map<number, [number, number]>();
+  for (const s of turnedStacks(parts)) for (const i of s.indices) if (!skip.has(i)) out.set(i, [s.z0, s.z1]);
   return out;
 }
 
@@ -133,8 +171,9 @@ interface Laid {
 }
 
 /** The loose list with the spine stack `s` (now [z0, z1]) scaled and the whole item's height remapped by
- *  liftAt: every arm by its start, what rides an arm's end and every emitter at one as that arm, a tied
- *  part as its first tied run, anything else by its bottom; every request's `at.z` by liftAt. */
+ *  liftAt, by the rules in the header's order: every arm by its start, a tied part as its first tied
+ *  run, what hangs at an arm's end (and every emitter at one) as that arm, a part straddling the spine's
+ *  top by Δ, anything else by its bottom; every request's `at.z` by liftAt. */
 function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number): Laid {
   const { parts } = laid;
   const lift = (z: number) => liftAt(z, s.z0, s.z1, kz);
@@ -153,9 +192,13 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
     const m = riddenBy(at, among, key);
     return m ? dzOf.get(runs[ends.indexOf(m)]) : undefined;
   };
-  const bottoms = stackBottoms(parts, mine);
+  const spans = stackSpans(parts, mine);
+  const delta = lift(s.z1) - s.z1;
+  // Rules 4 and 5: a part straddling the spine's top goes up (or down) by Δ; anything else by liftAt of
+  // its bottom.
   const byBottom = (i: number, p: Part) => {
-    const z = bottoms.get(i) ?? bottomOf(p);
+    const [z, top] = spans.get(i) ?? [bottomOf(p), topOf(p)];
+    if (z >= s.z0 - EPS && z < s.z1 - EPS && top > s.z1 + EPS) return delta;
     return lift(z) - z;
   };
   const out = parts.map((p, i): Part => {
@@ -195,10 +238,10 @@ function liftedOnAxis(laid: Laid, s: TurnedStack, kz: number): Laid {
   const lift = (z: number) => liftAt(z, s.z0, s.z1, kz);
   const mine = new Set(s.indices);
   const onAxis = (at: Part["at"]) => Math.abs(at.x - s.x) <= SPINE_MM && Math.abs(at.y - s.y) <= SPINE_MM;
-  const bottoms = stackBottoms(laid.parts, mine);
+  const spans = stackSpans(laid.parts, mine);
   const parts = laid.parts.map((p, i) => {
     if (mine.has(i) || !onAxis(p.at)) return p;
-    const z = bottoms.get(i) ?? bottomOf(p);
+    const z = spans.get(i)?.[0] ?? bottomOf(p);
     return z < s.z0 - EPS ? p : raised(p, lift(z) - z);
   });
   let emitters = laid.emitters;

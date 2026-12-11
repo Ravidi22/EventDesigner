@@ -66,6 +66,17 @@ assert(plain.emitters.every((e, i) => near(tall.emitters[i].at.z - e.at.z, 100) 
 const neck1 = stacksOf(tall, "neck")[0];
 assert(neck1.z0 < body1.z1 && neck1.z1 > body1.z1, `…the neck still overlaps the body's new top (${neck1.z0.toFixed(1)}–${neck1.z1.toFixed(1)} round ${body1.z1.toFixed(1)})`);
 assert(plain.parts.every((p, i) => tall.parts[i].at.z >= p.at.z - 1e-9 && onPlan(tall.parts[i].at, p.at)), "…no part moves down, none moves on the plan");
+// The collar STRADDLES the body's top (its bottom inside the span, its top above it): it moves by Δ
+// with the arms, never in proportion — at any k, growing or shrinking (ruling R5).
+for (const times of [3, 0.6]) {
+  const b = ring({ sizes: { body: { heightMm: times * built } } });
+  const body = stacksOf(b, "body")[0];
+  const neck = stacksOf(b, "neck")[0];
+  const starts = rodRuns(b.parts).map((r) => r.a.z);
+  const neck0 = stacksOf(plain, "neck")[0];
+  assert(near(height(body), Math.round((times * built) / 10) * 10) && neck.z0 < body.z1 && neck.z1 > body.z1, `the body typed ×${times} (${height(body).toFixed(0)} mm): the neck still overlaps its new top (${neck.z0.toFixed(1)}–${neck.z1.toFixed(1)} round ${body.z1.toFixed(1)})`);
+  assert(starts.length === 6 && starts.every((z) => neck.z0 <= z && z <= neck.z1 && near(z - neck.z0, (neck0.z0 + neck0.z1) / 2 - neck0.z0)), "…and covers the arms' start height, centred on it as built");
+}
 {
   const plain7 = ring({}, { count: 7 });
   const tall7 = ring({ sizes: { body: { heightMm: height(stacksOf(plain7, "body")[0]) + 100 } } }, { count: 7 });
@@ -96,6 +107,9 @@ assert(plain.parts.every((p, i) => tall.parts[i].at.z >= p.at.z - 1e-9 && onPlan
     assert(cups.length === 1 && near(cups[0].at.z, r1.b.z), "…its cup still stands on its end");
     assert(candles.length === 1 && near(candles[0].at.z - candles0[0].at.z, r1.b.z - r0.b.z), "…and its candle, moved as its arm moved");
   }
+  const neck = stacksOf(t1, "neck")[0];
+  const inner = rodRuns(t1.parts).filter((r) => r.run.startsWith("i"));
+  assert(inner.length === 3 && inner.every((r) => neck.z0 <= r.a.z && r.a.z <= neck.z1), `…its neck (${neck.z0.toFixed(1)}–${neck.z1.toFixed(1)}) still covers the inner arms' joint (${inner[0].a.z.toFixed(1)})`);
 }
 
 // ── a body twice as wide: nothing else moves ──────────────────────────────────────────────────────
