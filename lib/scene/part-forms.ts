@@ -257,8 +257,9 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
  * pass just made, the flame over it, a crystal strand under it) moved with it. A request that changed
  * takes the key `${key}:f:${hash}` for the turned forms it used, then `:s:${hash}` for the scales, then
  * `:r:${hash}` for the rod forms and turns, so two rows that differ only by a form or a size never share
- * a geometry and two placements of one row still do. A form or a size on a part the build has no stack or run of (a neck on a single candlestick, arms
- * on a pillar) does nothing. No form and no size, or nothing reshaped = the SAME build object.
+ * a geometry and two placements of one row still do. A form or a size on a part the build has no stack
+ * or run of (a neck on a single candlestick, arms on a pillar) does nothing. No form and no size, or
+ * nothing reshaped = the SAME build object.
  */
 export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<PartKey, PartForm> | undefined, sizes?: Record<PartKey, PartSize>): ItemBuild {
   if (!kind) return b;

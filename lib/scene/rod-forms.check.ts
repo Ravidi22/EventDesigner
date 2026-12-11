@@ -525,6 +525,27 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(fRuns.some((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < RIDE_MM) && sweeps(fSized).length === 5, "a 5-arm fan (its middle arm upright), reach ×1.3: five sweeps");
   for (const k of ["base", "body", "neck"]) assert(json(of(fSized, k)) === json(of(fan5, k)), `…the ${k} stays where it was built — the foot on the floor`);
   assert(rides(fan5, fSized, "candles", fRuns), "…every candle rides its arm, the middle one's too");
+  {
+    // The upright middle arm borrows a neighbour's bearing: it takes the scale |s| alone, never the turn
+    // (ruling R11) — it grows straight up its own axis, its candle on the item's axis.
+    const mid = fRuns.find((r) => Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) < RIDE_MM)!;
+    const midNow = byRun(rodRuns(fSized.parts)).get(mid.run)!;
+    const fS = over({ x: 1.3 * fE.x, z: fE.z }, fE);
+    const k = Math.hypot(fS[0], fS[1]);
+    assert(Math.abs(fS[1]) > 0.01, `…s turns as well as scales (s = [${fS[0].toFixed(3)}, ${fS[1].toFixed(3)}])`);
+    assert(Math.hypot(midNow.end.x - mid.a.x, midNow.end.y - mid.a.y) < 0.01 && Math.abs(midNow.end.z - mid.a.z - k * (mid.b.z - mid.a.z)) < 1e-6, `…the middle arm's end stays over its start (${Math.hypot(midNow.end.x - mid.a.x, midNow.end.y - mid.a.y).toExponential(1)} mm off), |s| × its height`);
+    assert(Math.hypot(mid.a.x, mid.a.y) < 0.01, "…the middle arm starts on the item's own axis");
+    const centre = of(fSized, "candles").filter((p) => Math.hypot(p.at.x, p.at.y) < 0.01);
+    assert(centre.length === of(fan5, "candles").filter((p) => Math.hypot(p.at.x, p.at.y) < 0.01).length && centre.length > 0 && centre.every((p) => p.at.z > mid.b.z), `…its candle stays on the item's axis (${centre.length} parts), lifted with the arm`);
+    const flank = fRuns.filter((r) => r !== mid);
+    assert(flank.every((r) => nearArm(armAt(r, byRun(rodRuns(fSized.parts)).get(r.run)!.end), times(fS, armAt(r, r.b)))), "…the other four arms take s itself, turn and all");
+  }
+
+  // A size on a style that builds no arms does nothing (review focus 5).
+  {
+    const single = ring(undefined, { count: 1 });
+    assert(rodRuns(single.parts).length === 0 && withForms(single, "candlestick", undefined, { arms: { reachMm: 300, riseMm: 100 } }) === single, "sizes.arms on a single candlestick (no arms built): the SAME build object");
+  }
 
   // A size equal to the current end is no size.
   assert(withForms(plain, "candlestick", undefined, { arms: { reachMm: rE.x, riseMm: rE.z } }) === plain, `sizes.arms at the built end ${fmt(rE)}: the SAME build object`);

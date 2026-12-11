@@ -351,6 +351,15 @@ function turnedLine(line: readonly Vec3[], run: RodRun, s: readonly [number, num
   });
 }
 
+/** The turn a run takes of its part's s (S2): s itself; but a run whose built chord stands upright on
+ *  the plan (its end within RIDE_MM of its start — a fan's middle arm) has no bearing of its own, only
+ *  one borrowed from a neighbour, so it takes the scale |s| alone, never the turn (ruling R11): it grows
+ *  straight up its own axis and never leans to one side. */
+function turnOf(run: RodRun, s: readonly [number, number] | undefined): readonly [number, number] | undefined {
+  if (!s || plan(run.a, run.b) > RIDE_MM) return s;
+  return [Math.hypot(s[0], s[1]), 0];
+}
+
 /** A turn this close to [1, 0] is no turn — a size at the end as it stands changes nothing. */
 const UNIT = 1e-9;
 
@@ -359,7 +368,11 @@ const UNIT = 1e-9;
  *  (x out along its bearing, z up) and T the typed end — reachMm and riseMm, a field not typed read off E.
  *  Over every list given (the loose parts and each request's); the longest by its chord as built, the
  *  first of equals (ruling R13, as the editor reads it). A part with no run of some length, or a T within
- *  ROD_MIN_END × |E| of the start, is absent; so is a turn of [1, 0] (a size at the end as it stands). */
+ *  ROD_MIN_END × |E| of the start, is absent; so is a turn of [1, 0] (a size at the end as it stands).
+ *  The lists are expected UNSWEPT — E is read off the build as built (with the form's line), never off
+ *  a sweep a rod pass already made. Were the LONGEST run upright on the plan, its arm frame would be
+ *  the bearing it borrows (`bearingsOf`, R18); no recipe builds one today — a fan's upright middle arm
+ *  is never its longest. An upright run takes |s| alone (`turnOf`, R11). */
 export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, sizes: ReadonlyMap<PartKey, PartSize>): Map<PartKey, [number, number]> {
   const out = new Map<PartKey, [number, number]>();
   const typed = [...sizes].filter(([, z]) => z.reachMm !== undefined || z.riseMm !== undefined);
@@ -409,10 +422,10 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
   const moved: { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }[] = [];
   const lines: { run: RodRun; now: Vec3[] }[] = [];
   for (const run of runs) {
-    // A part sized with no form: its line as built, turned.
+    // A part sized with no form: its line as built, turned (an upright run only scaled, R11).
     const form = live.get(run.piece) ?? {};
     const first = parts[run.indices[0]];
-    const turn = turns?.get(run.piece);
+    const turn = turnOf(run, turns?.get(run.piece));
     const path = turn ? turnedLine(lineOf(kind, run, form), run, turn) : lineOf(kind, run, form);
     const sweep: Extract<Part, { shape: "sweep" }> & Part = {
       shape: "sweep",
