@@ -59,6 +59,22 @@ const KIND = { kind: "candlestick" as const };
   assert(reshaped === 1, "a grown base goes through the editor's own reshape (its withShapes)");
 }
 
+// ── growth by what THIS edit added (ruling R19): no ratchet after a height growth ──
+{
+  const d = draftOf(row());
+  const tall = sizedDraft(d, "body", { heightMm: 600 }, KIND)!;
+  const h = tall.draft.look.dimensions.heightMm;
+  assert(h === 830, `body 60 cm in one edit grows the item to 83 cm, as R12 measured it (${h})`);
+  const cup = sizedDraft(tall.draft, "cup", { diameterMm: 40 }, KIND);
+  assert(!!cup && cup.words === null && cup.draft.look.dimensions.heightMm === h && cup.draft.shapes === tall.draft.shapes, `after a height growth, a cup ⌀ edit leaves the dimensions alone (${cup?.draft.look.dimensions.heightMm}, ${cup?.words})`);
+  let nudged = tall.draft;
+  for (const cm of [61, 62, 63, 64, 65]) nudged = sizedDraft(nudged, "body", { heightMm: cm * 10 }, KIND)?.draft ?? nudged;
+  const once = sizedDraft(d, "body", { heightMm: 650 }, KIND)!.draft;
+  const a = once.look.dimensions.heightMm;
+  const b = nudged.look.dimensions.heightMm;
+  assert(Math.abs(a - b) <= 10, `body typed 65 in one go (${a}) and nudged 60 → 65 (${b}) end within 1 cm`);
+}
+
 // ── no edit, no step ──
 {
   const d = draftOf(row({ sizes: { body: { heightMm: 300 } } }));

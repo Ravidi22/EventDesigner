@@ -1,8 +1,9 @@
 // A PART'S SIZE TYPED IN THE ITEM EDITOR — the pure half of the editor's מידות door (plan
 // docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md Task 5): what part `key` is typed to, and the
 // draft one typed size makes — the size written, and the item GROWN to fit it in the same draft (S4,
-// ruling R12: ./part-fit.ts, one round at the row's own dimensions), with the words that say so. The
-// modal (app/(app)/catalog/appearance-modal.tsx) hands the result to ONE `hist.set`.
+// rulings R12 and R19: ./part-fit.ts, one round at the row's own dimensions, by what THIS edit added
+// over the draft before it), with the words that say so. The modal
+// (app/(app)/catalog/appearance-modal.tsx) hands the result to ONE `hist.set`.
 //
 // A candlestick's candles are the exception (S6): their size is the CandleSpec's (./candles.ts), and the
 // door writes it RAW (ruling R13) — the typed field as typed, the other from the candle as BUILT, so
@@ -90,7 +91,8 @@ export function grownTo(d: PartDraft, fit: Product["dimensions"], reshape: Resha
 }
 
 /** The draft with part `key` typed to `size` (null = as built), and the item GROWN to fit it in the same
- *  draft, with "הפריט גדל: …" when it grew (S4, R12). A candlestick's candles write their CandleSpec
+ *  draft, with "הפריט גדל: …" when it grew (S4, R12) — by what this edit added over the draft before it
+ *  (R19), so an earlier growth's overhang never grows the item again on an unrelated edit. A candlestick's candles write their CandleSpec
  *  (R13) and never grow the item (R1). Null when the edit changes nothing — no history step. */
 export function sizedDraft(
   d: PartDraft,
@@ -118,10 +120,10 @@ export function sizedDraft(
   }
   if (JSON.stringify(size ?? null) === JSON.stringify(sizeAt(app, key) ?? null)) return null;
   const next: PartDraft = { ...d, look: { ...d.look, appearance: patchSize(app, key, size) } };
-  const before = previewOf(next);
-  const fit = fitDimensions(before, opts.shadeId);
+  const sized = previewOf(next);
+  const fit = fitDimensions(sized, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: next, words: null };
   const grown = grownTo(next, fit, opts.reshape);
   const base = grown.shapes[0];
-  return { draft: grown, words: growthWords(before.dimensions, previewOf(grown).dimensions, !!base && usesDiameter(base.shape)) };
+  return { draft: grown, words: growthWords(sized.dimensions, previewOf(grown).dimensions, !!base && usesDiameter(base.shape)) };
 }
