@@ -139,6 +139,7 @@ function Instanced({
   vary = false,
   piece,
   owner,
+  roof = false,
   children,
   mirroredSet = false,
 }: {
@@ -156,6 +157,8 @@ function Instanced({
   piece?: PartKey;
   /** The body it belongs to, for the same read. */
   owner: string;
+  /** A ceiling that casts: the light rig turns its shadow off under a roof (scene-lights.tsx apply). */
+  roof?: boolean;
   /** The picked part's outline, when it is this one. */
   children?: ReactNode;
   /** These are a body's MIRRORED instances (./scene-rules.ts splitMirrored): the mesh wears the mirror
@@ -189,7 +192,7 @@ function Instanced({
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       renderOrder={renderOrder}
-      userData={material.userData.noPick ? { noPick: true } : { piece: piece ?? null, owner }}
+      userData={material.userData.noPick ? { noPick: true } : { piece: piece ?? null, owner, ...(roof ? { roof: true } : {}) }}
       {...(mirroredSet ? { scale: MIRRORED_SET_SCALE } : {})}
     >
       {children}
@@ -302,6 +305,10 @@ const BodyView = memo(function BodyView({
   const built = caches.geometry.get(body);
   const n = body.instances.length;
   const castShadow = body.castShadow ?? true;
+  // `roof`: a ceiling that casts, whose shadow the light rig turns off under a roof (light-rig.ts) —
+  // on EVERY mesh of it (one or many instances, near or far), or a far proxy would still shade the
+  // hall. One built not to cast is never marked, so the rig never turns its shadow on.
+  const roof = body.tag.type === "ceiling" && castShadow;
   const receiveShadow = RECEIVES.has(body.tag.type);
   const rank = floorRank(body);
   const renderOrder = rank === null ? undefined : renderOrderOf(rank);
@@ -346,9 +353,7 @@ const BodyView = memo(function BodyView({
               castShadow={castShadow && b.material.kind !== "leaves"}
               receiveShadow={receiveShadow}
               renderOrder={renderOrder}
-              // `roof`: a ceiling that casts, whose shadow the light rig turns off under a roof (light-rig.ts);
-              // one built not to cast is never marked, so the rig never turns its shadow on.
-              userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner, ...(body.tag.type === "ceiling" && castShadow ? { roof: true } : {}) }}
+              userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner, ...(roof ? { roof: true } : {}) }}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} colour={outlineColour} />}
             </mesh>
@@ -356,7 +361,7 @@ const BodyView = memo(function BodyView({
         </group>
         {proxy && (
           <group ref={farRef}>
-            <mesh geometry={proxy} material={caches.material.forBody(body.material, !!t.mirrored)} castShadow={castShadow} receiveShadow={receiveShadow} />
+            <mesh geometry={proxy} material={caches.material.forBody(body.material, !!t.mirrored)} castShadow={castShadow} receiveShadow={receiveShadow} userData={roof ? { roof: true } : {}} />
           </group>
         )}
       </group>
@@ -381,6 +386,7 @@ const BodyView = memo(function BodyView({
               renderOrder={renderOrder}
               piece={b.piece}
               owner={body.owner}
+              roof={roof}
               vary={body.tag.type === "flowers" || body.id.includes(":flower:") || (body.tag.type === "feature" && body.material.kind === "foliage")}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} instances={set.instances} mirroredSet={set.mirroredSet} colour={outlineColour} />}
@@ -400,6 +406,7 @@ const BodyView = memo(function BodyView({
               castShadow={castShadow}
               receiveShadow={receiveShadow}
               owner={body.owner}
+              roof={roof}
             />
           ))}
         </group>

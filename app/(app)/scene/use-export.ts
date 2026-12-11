@@ -186,7 +186,8 @@ export function useExportRun({
             frameCount: total,
             draw: (i) => {
               own();
-              r.render(shotPoseAt(shot, ctx, (i * 1000) / fps));
+              // From the second frame on, the light rig fades between frames (no cut at a doorway).
+              r.render(shotPoseAt(shot, ctx, (i * 1000) / fps), i === 0 ? undefined : 1 / fps);
               // Read in this task: the renderer keeps no drawing buffer.
               if (i % THUMB_EVERY === 0) m.drawThumb(thumb, r.canvas);
               return comp.frame(r.canvas, logo);

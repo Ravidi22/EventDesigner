@@ -14,7 +14,9 @@ export interface ExportRenderer {
   readonly width: number;
   readonly height: number;
   resize(w: number, h: number): void;
-  render(pose: ShotPose): void;
+  /** `fadeS`: a video's frame interval — the light rig fades between frames as the live view's does,
+   *  instead of cutting where the camera passes under a roof. Absent = the rig at once. */
+  render(pose: ShotPose, fadeS?: number): void;
   dispose(): void;
 }
 
@@ -25,8 +27,8 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
   let envTarget: WebGLRenderTarget | null = null;
-  // The mood's sky, baked on this context the first time a frame stands outdoors, and again if the
-  // mood changes meanwhile (its key).
+  // The mood's sky, baked on this context before the first frame (when the mood reflects one), and
+  // again if the mood changes meanwhile (its key).
   let skyTarget: { key: string; target: WebGLRenderTarget } | null = null;
   let detailSet = false;
   try {
@@ -62,6 +64,11 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     // studio box, the mood's sky), so the programs match; the swap is only around the synchronous
     // render() below.
     await r.compileAsync(scene, camera);
+    // The sky's PMREM now, not on the first outdoor frame: a story that walks out of the hall would
+    // otherwise stall on that frame. Asked of the rig with the live camera (render() asks again for
+    // its own pose; dispose() hands the rig back).
+    const first = handle.rig(camera);
+    if (first.moodSky) skyTarget = { key: first.moodSky.key, target: bakeSky(r, first.moodSky) };
 
     let disposed = false;
     let width = w;
@@ -81,7 +88,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         camera.aspect = nw / nh;
         camera.updateProjectionMatrix();
       },
-      render(pose) {
+      render(pose, fadeS) {
         if (disposed) return;
         // A live mood change mid-export would otherwise leave this frame under the old exposure.
         r.toneMappingExposure = handle.gl.toneMappingExposure;
@@ -113,7 +120,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
         handle.relight(camera);
         // The rig where THIS camera stands, at once (a story that walks into the hall has the house
         // light from the frame it is under the roof): the live lights, held until dispose().
-        const rig = handle.rig(camera);
+        const rig = handle.rig(camera, fadeS);
         let env = roomEnv;
         if (rig.sky) {
           if (skyTarget?.key !== rig.sky.key) {

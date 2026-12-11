@@ -196,7 +196,7 @@ function under(p: Vec3, roof: Roof): boolean {
  *  - Anything else — the garden, a terrace, a view from the lawn through a door — the sky's light.
  *    Seen through a door, the hall is then lit by the sun's rig (DECIDE 4a: each view right where the
  *    camera stands). */
-export function indoorTarget(eye: Vec3, forward: Vec3, roofs: Roof[]): 0 | 1 {
+export function indoorTarget(eye: Vec3, forward: Vec3, roofs: Roof[], prev?: 0 | 1): 0 | 1 {
   if (roofs.length === 0) return 0;
   if (roofs.some((r) => under(eye, r))) return 1;
   if (forward.z >= -1e-6) return 0;
@@ -204,7 +204,27 @@ export function indoorTarget(eye: Vec3, forward: Vec3, roofs: Roof[]): 0 | 1 {
   if (eye.z < tallest) return 0;
   const k = -eye.z / forward.z;
   const floor = { x: eye.x + forward.x * k, y: eye.y + forward.y * k, z: 0 };
-  return roofs.some((r) => under(floor, r)) ? 1 : 0;
+  const inside = roofs.some((r) => under(floor, r));
+  // An aerial pan whose look point runs along a roof's edge would flip the rig every few frames: within
+  // AERIAL_HYSTERESIS_MM of an edge the rig keeps what it had (`prev`, the live camera's last answer).
+  if (prev !== undefined && (inside ? 1 : 0) !== prev && roofs.some((r) => nearOutline(floor, r.outline, AERIAL_HYSTERESIS_MM))) return prev;
+  return inside ? 1 : 0;
+}
+
+/** How far (mm, on the floor) an aerial look point must pass a roof's edge before the rig follows it. */
+export const AERIAL_HYSTERESIS_MM = 600;
+
+function nearOutline(p: { x: number; y: number }, outline: { x: number; y: number }[], within: number): boolean {
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i];
+    const b = outline[(i + 1) % outline.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+    if (Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)) < within) return true;
+  }
+  return false;
 }
 
 /** One frame's step of the fade toward `target`, `dtS` seconds after the last. */
