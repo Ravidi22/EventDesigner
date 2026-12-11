@@ -43,7 +43,8 @@ const KNOP_SWELL = 0.35;
 const KNOP_PITCH = 10;
 const KNOP_HALF = 1.5;
 /** A flat rod is 2r across and this much of r up. */
-const FLAT_THICKNESS = 0.6;
+/** A flat rod's thickness as a fraction of its width (2r). The build sheet reads it too. */
+export const FLAT_THICKNESS = 0.6;
 /** The most a mitre stretches a ring: a hairpin turn must not blow it up. */
 const MAX_MITRE = 1 / 0.35;
 const MIN_R = 0.01;

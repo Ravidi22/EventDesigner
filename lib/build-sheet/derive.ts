@@ -23,6 +23,7 @@ import { cleanForms, formWords, SECTION_LABEL, type RodSection } from "@/lib/cat
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
+import { FLAT_THICKNESS } from "@/lib/scene/sweep";
 import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity";
 import type { MaterialRef, Part } from "@/lib/scene/types";
 import { resolveFootprint, sampledBounds } from "@/lib/studio/footprint";
@@ -246,6 +247,26 @@ function cardOf(part: Part): PartCard {
 const LRI = "⁦";
 const PDI = "⁩";
 const num = (t: string) => LRI + t + PDI;
+
+/** What a rod's SECTION changes on the sheet, in ONE table (R16). `d` is the card's dTop / dBottom, which
+ *  is 2r for every section (lib/scene/sweep.ts): a round rod's diameter, a square rod's SIDE, a flat
+ *  rod's WIDTH (its thickness is FLAT_THICKNESS of that), a rope's or an ornate rod's envelope.
+ *  `lead` is the Hebrew qualifier that stands before the figure, `fig` the figure itself, `stock` the
+ *  workshop's word for the stock, `stockFig` its figure. */
+const ROD_WORDS: Record<RodSection, { lead: string; fig: (d: number) => string; stock: string; stockFig: (d: number) => string }> = {
+  round: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט עגול", stockFig: (d) => `⌀${d}` },
+  square: { lead: "צלע", fig: (d) => `${d}`, stock: "מוט מרובע", stockFig: (d) => num(`${d}×${d}`) },
+  flat: { lead: "", fig: (d) => `${d}×${r1(FLAT_THICKNESS * d / 2)}`, stock: "פס שטוח", stockFig: (d) => num(`${d}×${r1(FLAT_THICKNESS * d / 2)}`) },
+  rope: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט חבל", stockFig: (d) => `⌀${d}` },
+  ornate: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט מעוטר", stockFig: (d) => `⌀${d}` },
+};
+
+/** A rod's figure at one end, as the drawing labels it: "⌀10", "צלע 14", "10×3". */
+export function rodLabel(section: RodSection | undefined, d: number): string {
+  const w = ROD_WORDS[section ?? "round"];
+  return w.lead ? `${w.lead} ${w.fig(d)}` : w.fig(d);
+}
+
 export function cardWords(c: PartCard): string {
   switch (c.kind) {
     case "board":
@@ -254,8 +275,12 @@ export function cardWords(c: PartCard): string {
     case "bar":
       return `${num(`${c.w}×${c.t}`)}, אורך ${num(String(c.l))}`;
     case "rod": {
-      const size = c.dTop === c.dBottom ? num(`⌀${c.dTop} × ${c.length}`) : num(`⌀${c.dBottom}→⌀${c.dTop} × ${c.length}`);
-      return c.section ? `${SECTION_LABEL[c.section]} ${size}` : size;
+      // The section's word and qualifier stand outside the isolate; the figures (a taper: start→end) inside.
+      const w = ROD_WORDS[c.section ?? "round"];
+      const fig = c.dTop === c.dBottom ? w.fig(c.dTop) : `${w.fig(c.dBottom)}→${w.fig(c.dTop)}`;
+      const size = num(`${fig} × ${c.length}`);
+      const words = [c.section ? SECTION_LABEL[c.section] : "", w.lead].filter(Boolean);
+      return words.length ? `${words.join(" ")} ${size}` : size;
     }
     case "disc":
       return num(`⌀${c.d} × ${c.t}`);
@@ -354,7 +379,7 @@ function derivedStock(card: PartCard, material: string): string {
   const tidy = (t: string) => t.replace(/\s+/g, " ").replace(" ,", ",").trim();
   return tidy(stockWords(card, materialWord));
 }
-function stockWords(card: PartCard, materialWord: string): string {
+export function stockWords(card: PartCard, materialWord: string): string {
   switch (card.kind) {
     case "board":
       return `לוח ${materialWord} ${card.t} מ״מ`;
@@ -362,8 +387,10 @@ function stockWords(card: PartCard, materialWord: string): string {
       return `בלוק ${materialWord}`;
     case "bar":
       return `פרופיל ${materialWord} ${card.w}×${card.t}`;
-    case "rod":
-      return `מוט עגול ${materialWord} ⌀${Math.max(card.dTop, card.dBottom)}`;
+    case "rod": {
+      const w = ROD_WORDS[card.section ?? "round"];
+      return `${w.stock} ${materialWord} ${w.stockFig(Math.max(card.dTop, card.dBottom))}`;
+    }
     case "disc":
       return `לוח ${materialWord} ${card.t} מ״מ, חיתוך עגול`;
     case "ring":

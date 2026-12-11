@@ -313,7 +313,7 @@ function PartCardBox({ sheet, part, w, h }: { sheet: BuildSheet; part: BuildPart
         <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
           <b style={{ fontSize: "3.8mm" }}>{part.name}</b>
           {part.form && (
-            <span style={{ fontSize: "2.6mm", color: "#555" }}>
+            <span style={{ fontSize: "2.6mm", color: "#555", overflowWrap: "anywhere", lineHeight: 1.25 }}>
               <bdi>{part.form}</bdi>
             </span>
           )}
