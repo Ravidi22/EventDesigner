@@ -83,3 +83,22 @@ for (let i = 0; i < centres.length; i++) {
   assert(nearest >= CHAIR_R + AISLE_CLEAR, `table ${i + 1} keeps ${AISLE_CLEAR} mm off the aisle (${Math.round(nearest - CHAIR_R)} mm)`);
 }
 assert(DRESS_ORDER[DRESS_ORDER.length - 1] === "t15", "the table nearest the chuppah is dressed last");
+
+// --- the dressing (Task 4b)
+const variant = (id: string) => SHOWCASE_PRODUCTS.flatMap((p) => p.variants.map((v) => ({ p, v }))).find((x) => x.v.id === id);
+assert(SHOWCASE_DOC.tables.every((t) => t.chairVariantId === "v-sc-chair-gold"), "every table is set with the gold chiavari");
+assert(variant("v-sc-chair-gold")?.p.appearance?.symbolStyle === "chiavari", "the chair is a chiavari");
+const aisleP = placed("p-aisle");
+assert(aisleP.minX === aisle.x0 && aisleP.maxX === aisle.x1 && (aisleP.minY + aisleP.maxY) / 2 === aisle.y, "the runner fills the film's aisle, dance floor to rug");
+assert(centres.every((c) => gap(c, aisleP) >= CHAIR_R), "no table's chairs reach the runner's lanterns");
+// Phases 1–2 look down through the ceiling: nothing hung may cover the plan but the chandeliers
+// and the curtains on the walls.
+const hung = SHOWCASE_DOC.placements.filter((p) => p.layer === "ceiling");
+assert(hung.every((p) => p.variantId.startsWith("v-chand") || (p.variantId === "v-sc-curtain-ivory" && p.rail?.type === "wall")), "only chandeliers and wall curtains hang");
+// The curtains on the south wall leave both doors clear (a door's middle is `distanceMm` from node a).
+const south = 30000;
+for (const e of SHOWCASE_STRUCTURE.entrances) {
+  const [a, b] = [(e.distanceMm - e.widthMm / 2) / south, (e.distanceMm + e.widthMm / 2) / south];
+  assert(hung.every((p) => p.rail?.type !== "wall" || p.rail.wallId !== e.wallId || p.rail.to <= a || p.rail.from >= b), `no curtain over door ${e.id}`);
+}
+assert(SHOWCASE_COUNTS.arrangements === SHOWCASE_DOC.placements.filter((p) => SHOWCASE_PRODUCTS.find((q) => q.variants.some((v) => v.id === p.variantId))?.category === "flower-arrangements").length, "arrangements = every flower arrangement placed");
