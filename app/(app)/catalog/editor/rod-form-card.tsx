@@ -1,13 +1,14 @@
 "use client";
 // AN ARM'S PANEL (spec docs/superpowers/specs/2026-12-08-part-shapes-design.md §3, Plan 2 Task 6, the
-// user's board S3 aside): four FoldRows in the part's panel, above its גימור — צורה (the line gallery as
+// user's board S3 aside): three FoldRows in the part's panel, above its גימור — צורה (the line gallery as
 // tiles, "לפי הציור" first, which clears the line alone; "משלכם" last, the line drawn in part mode; the
-// way into part mode), חתך ועובי (five sections, the two diameters typed in מ״מ, what runs along it),
-// חיבורים (what the arm starts from and what rides its end — READ, never chosen, P5) and מידות (its reach
-// and rise as the room built them, "מחושב"). Every pick and every committed number is ONE undo step;
-// what is stored is the form alone (lib/catalog/part-forms.ts), cleaned as a save would clean it.
+// way into part mode), חתך ועובי (five sections, the two diameters typed in מ״מ, what runs along it)
+// and חיבורים (what the arm starts from and what rides its end — READ, never chosen, P5). Its reach and
+// rise are typed in the מידות group the modal sets under it (./size-fields.tsx, Plan 3 Task 5). Every
+// pick and every committed number is ONE undo step; what is stored is the form alone
+// (lib/catalog/part-forms.ts), cleaned as a save would clean it.
 import { useState } from "react";
-import { CircleDot, Link2, Ruler, Shapes } from "lucide-react";
+import { CircleDot, Link2, Shapes } from "lucide-react";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, rodGallery, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
@@ -92,7 +93,7 @@ export function RodFormCard({
   /** "עריכת הצורה" — the arm opens alone, in חזית (part mode). */
   onEdit: () => void;
 }) {
-  const [open, setOpen] = useState({ shape: true, section: true, joins: true, size: false });
+  const [open, setOpen] = useState({ shape: true, section: true, joins: true });
   const toggle = (k: keyof typeof open) => () => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   /** A form as a save would keep it (cleanForms: thickness held to 2–60 whole mm), or null when empty. */
@@ -155,10 +156,6 @@ export function RodFormCard({
   // ── חיבורים ──
   const from = (view.from !== undefined && labelOf(view.from)) || "הגוף";
   const riders = view.ends.map(labelOf).filter((l) => !!l);
-
-  // ── מידות ── (the end as it stands now, whole ס״מ)
-  const reach = Math.round(view.end.x / 10);
-  const rise = Math.round(view.end.z / 10);
 
   return (
     <>
@@ -263,9 +260,6 @@ export function RodFormCard({
           </p>
           {riders.length > 0 && <p className="leading-relaxed">מה שבקצה נע עם הזרוע למקום החדש.</p>}
         </div>
-      </FoldRow>
-      <FoldRow variant="panel" icon={Ruler} title="מידות" summary={<span className="nums">{`שלוחה ${reach} · עלייה ${rise} ס״מ`}</span>} open={open.size} onToggle={toggle("size")}>
-        <p className="nums text-[13px] text-muted">{`שלוחה ${reach} · עלייה ${rise} ס״מ · מחושב`}</p>
       </FoldRow>
     </>
   );

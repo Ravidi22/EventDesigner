@@ -61,6 +61,10 @@ import { removedRodPoint } from "@/lib/catalog/rod-path";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
 import { RodFormCard } from "./editor/rod-form-card";
+import { SizeFields } from "./editor/size-fields";
+import { growthWords, patchSize, sizeAt, sizedByCandleSpec, type PartSize } from "@/lib/catalog/part-sizes";
+import { fitDimensions } from "@/lib/catalog/part-fit";
+import { CANDLE_SIZE, candlePatch, candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
 import type { ShapePart } from "@/lib/catalog/types";
@@ -293,8 +297,10 @@ export function AppearanceModal({
 
 
 
-  // What the plan will draw — the row as it would be saved right now.
-  const preview: Product = shapes.length ? { ...draft, ...lookOf(draft, shapes) } : draft;
+  // What the plan will draw — the row as it would be saved right now (of any draft: a size's growth is
+  // judged on the draft it makes, before it is set).
+  const previewOf = (d: Draft): Product => (d.shapes.length ? { ...d.look, ...lookOf(d.look, d.shapes) } : d.look);
+  const preview: Product = previewOf(hist.present);
   const footprint = !stretch && shapes.length ? resolveFootprint(preview) : null;
   const previewSymbol = footprint ? symbolOf(preview, footprint) : null;
   // An AISLE's plan is its lining (lib/catalog/aisle.ts) — the piece its row names down both sides,
@@ -482,12 +488,98 @@ export function AppearanceModal({
         kind={kindU}
         partKey={key}
         form={formAt(draft.appearance, key)}
-        envelope={pieces?.envelopes.get(key)}
         built={pieces?.envelopes.get(key)?.outline}
         open={formOpen}
         onToggle={() => setFormOpen((o) => !o)}
         onPick={(form) => setForm(key, form)}
         onEdit={() => enterPartMode(key)}
+      />
+    );
+  };
+  // ── מידות (Plan 3 Task 5): a part's height and ⌀, or an arm's reach and rise, TYPED ──
+  // "הפריט גדל: …" — said under the part whose size grew the item, until another part is selected or
+  // the history takes any other step (an undo, a redo, the next edit): the draft it was said of.
+  const [grewNote, setGrewNote] = useState<{ key: PartKey; words: string; state: Draft } | null>(null);
+  if (grewNote && (grewNote.state !== hist.present || grewNote.key !== shownPart)) setGrewNote(null);
+  /** What part `key` is typed to: its `sizes`, or a candlestick candle's CandleSpec (S6, one number with
+   *  two doors — the ציור panel's candle fields write the same two). */
+  const sizeOf = (key: PartKey): PartSize | undefined => {
+    if (!sizedByCandleSpec(kindU, key)) return sizeAt(draft.appearance, key);
+    const spec = candleSpecOf(draft.appearance);
+    const size: PartSize = {};
+    if (spec?.heightMm) size.heightMm = spec.heightMm;
+    if (spec?.diameterMm) size.diameterMm = spec.diameterMm;
+    return Object.keys(size).length ? size : undefined;
+  };
+  /** The first shape grown to `fit` (lib/catalog/part-fit.ts) the way the item's quick bar sizes it
+   *  (setBase): a round base its diameter, a square its side, anything else width × depth — plus the
+   *  item's height. A front base's face IS the item's height and its depth a thickness: it takes none. */
+  const grownTo = (d: Draft, fit: Product["dimensions"]): Draft => {
+    const look = { ...d.look, dimensions: { ...d.look.dimensions, heightMm: fit.heightMm } };
+    const base = d.shapes[0];
+    if (!base || base.plane === "front") return { ...d, look };
+    const p: Partial<ShapePart> = {};
+    if (usesDiameter(base.shape)) {
+      if (fit.diameterMm && fit.diameterMm !== roundSizeMm(base.shape, base)) p.diameterMm = fit.diameterMm;
+    } else if (base.shape === "square") {
+      if (fit.widthMm && fit.widthMm !== squareSide(base)) p.widthMm = fit.widthMm;
+    } else {
+      if (fit.widthMm && fit.widthMm !== base.widthMm) p.widthMm = fit.widthMm;
+      if (fit.depthMm && fit.depthMm !== base.depthMm) p.depthMm = fit.depthMm;
+    }
+    return Object.keys(p).length ? withShapes({ ...d, look }, d.shapes.map((x, i) => (i === 0 ? patchedPart(x, p) : x))) : { ...d, look };
+  };
+  /** Part `key` typed to `size` (null = as built) — ONE undo step that writes the size and, when the
+   *  part no longer fits, GROWS the item in the same step (S4, ruling R12: one round at the row's own
+   *  dimensions) and says so. A candlestick's candles write their CandleSpec and never grow the item
+   *  (S6, ruling R1). An edit that changes nothing adds no step. */
+  const setSize = (key: PartKey, size: PartSize | null) => {
+    const d = hist.present;
+    const app: MapAppearance = { shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance };
+    let appearance: MapAppearance;
+    if (sizedByCandleSpec(kindU, key)) {
+      const cur = candleSpecOf(app);
+      const candles = candlePatch(cur, { heightMm: size?.heightMm ?? null, diameterMm: size?.diameterMm ?? null });
+      if (JSON.stringify(candles ?? null) === JSON.stringify(cur ?? null)) return;
+      appearance = { ...app, candles: candles as Record<string, unknown> | undefined };
+      if (!candles) delete appearance.candles;
+    } else {
+      if (JSON.stringify(size ?? null) === JSON.stringify(sizeAt(app, key) ?? null)) return;
+      appearance = patchSize(app, key, size);
+    }
+    let next: Draft = { ...d, look: { ...d.look, appearance } };
+    let words: string | null = null;
+    if (!sizedByCandleSpec(kindU, key)) {
+      const before = previewOf(next);
+      const fit = fitDimensions(before, sceneShade ?? undefined);
+      if (fit) {
+        next = grownTo(next, fit);
+        words = growthWords(before.dimensions, previewOf(next).dimensions, !!next.shapes[0] && usesDiameter(next.shapes[0].shape));
+      }
+    }
+    hist.set(next);
+    setGrewNote(words ? { key, words, state: next } : null);
+  };
+  /** Part `key`'s מידות group — only where its form card shows (turnable / rodable: never offer what
+   *  does nothing). */
+  const sizeCard = (key: PartKey) => {
+    const arm = rodView(key);
+    if (!arm && !turnable(key)) return null;
+    const env = arm ? undefined : pieces?.envelopes.get(key);
+    // A candlestick's candle the room has not reported yet reads its kind's own size.
+    const candle = CANDLE_SIZE[(candleSpecOf(draft.appearance)?.kind as keyof typeof CANDLE_SIZE | undefined) ?? "taper"] ?? CANDLE_SIZE.taper;
+    const built = arm ? { a: arm.end.x, b: arm.end.z } : env ? { a: env.h, b: 2 * env.r } : sizedByCandleSpec(kindU, key) ? { a: candle.h, b: candle.d } : { a: 0, b: 0 };
+    return (
+      <SizeFields
+        key={`size|${key}`}
+        form={arm ? "rod" : "turned"}
+        size={sizeOf(key)}
+        built={built}
+        copies={arm ? arm.copies.length : (env?.copies ?? 1)}
+        grew={grewNote?.key === key ? grewNote.words : null}
+        open={groupsOpen.size}
+        onToggle={() => setGroupsOpen((o) => ({ ...o, size: !o.size }))}
+        onChange={(next) => setSize(key, next)}
       />
     );
   };
@@ -993,6 +1085,7 @@ export function AppearanceModal({
             <>
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
               {formCard(shownPart)}
+              {sizeCard(shownPart)}
               {partCard(shownPart)}
             </>
           ) : (

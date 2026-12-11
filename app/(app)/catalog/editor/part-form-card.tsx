@@ -1,16 +1,15 @@
 "use client";
 // A TURNED PART'S "צורה" (spec docs/superpowers/specs/2026-12-08-part-shapes-design.md §3, Plan 1 Task 5,
 // the user's board S1/S2 panel): a FoldRow in the part's panel, above its גימור — the part's gallery as
-// tiles ("לפי הציור" first, which clears the form; "משלכם" last, the outline drawn in part mode), the
-// way into part mode ("עריכת הצורה"), and the part's measures as the room built them, read-only
-// ("מחושב" — typed sizes are Plan 2's). A pick is one undo step; what is stored is the form alone
+// tiles ("לפי הציור" first, which clears the form; "משלכם" last, the outline drawn in part mode) and the
+// way into part mode ("עריכת הצורה"). Its measures are a group of their own under it (./size-fields.tsx,
+// Plan 3: צורה · מידות · גימור). A pick is one undo step; what is stored is the form alone
 // (lib/catalog/part-forms.ts), the build reshapes itself (lib/scene/part-forms.ts withForms).
 import { Shapes } from "lucide-react";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { formWords, turnedGallery, type PartForm } from "@/lib/catalog/part-forms";
-import type { PartEnvelope } from "@/lib/scene/pieces";
 import { FoldRow } from "@/components/fold-row";
 import { Button } from "@/components/button";
 import { silhouettePath } from "../revolve-editor";
@@ -24,14 +23,10 @@ export const CYLINDER: readonly RevolvePoint[] = [
 const TW = 28;
 const TH = 36;
 
-/** A length in mm as ס״מ, whole or to one decimal. */
-const cm = (mm: number) => String(Math.round(mm) / 10).replace(/\.0$/, "");
-
 export function PartFormCard({
   kind,
   partKey,
   form,
-  envelope,
   built,
   open,
   onToggle,
@@ -42,8 +37,6 @@ export function PartFormCard({
   partKey: PartKey;
   /** The form stored for the part, at the row's level (a form is never per shade). */
   form: PartForm | undefined;
-  /** The part's first stack as the room built it (lib/scene/pieces.ts turnableParts), in mm. */
-  envelope: PartEnvelope | undefined;
   /** The part's outline as the room built it — what "משלכם" starts from with no preset picked. */
   built?: readonly RevolvePoint[];
   open: boolean;
@@ -109,9 +102,6 @@ export function PartFormCard({
           <button type="button" className="text-[13px] font-bold text-accent hover:text-accent-hover" onClick={() => onPick({ preset: preset.key })}>
             {`חזרה לצורה ״${preset.label}״ שממנה התחלתם`}
           </button>
-        )}
-        {envelope && (
-          <p className="nums text-[13px] text-muted">{`גובה ${cm(envelope.h)} ס״מ · ⌀ ${cm(2 * envelope.r)} ס״מ · מחושב`}</p>
         )}
       </div>
     </FoldRow>
