@@ -62,7 +62,7 @@ import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
 import { RodFormCard } from "./editor/rod-form-card";
 import { SizeFields } from "./editor/size-fields";
-import { sizedByCandleSpec, type PartSize } from "@/lib/catalog/part-sizes";
+import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
 import { candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft } from "@/lib/catalog/part-size-edit";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
@@ -511,10 +511,13 @@ export function AppearanceModal({
     setGrewNote(out.words ? { key, words: out.words, state: out.draft } : null);
   };
   /** Part `key`'s מידות group — only where its form card shows (turnable / rodable: never offer what
-   *  does nothing). */
+   *  does nothing), with the fields the part takes on this style (sizeFieldsOf — a lantern's cup its ⌀
+   *  alone, ruling R24); a candlestick's candles take CandleSpec's two. */
   const sizeCard = (key: PartKey) => {
     const arm = rodView(key);
     if (!arm && !turnable(key)) return null;
+    const only = sizedByCandleSpec(kindU, key) ? undefined : sizeFieldsOf(kindU, key, treeStyle);
+    if (only && !only.length) return null;
     const env = arm ? undefined : pieces?.envelopes.get(key);
     // A candlestick's candle the room has not reported yet reads its kind's own size.
     const candle = sizedByCandleSpec(kindU, key) ? candleBuiltOf(candleSpecOf(draft.appearance), env) : undefined;
@@ -523,6 +526,7 @@ export function AppearanceModal({
       <SizeFields
         key={`size|${key}`}
         form={arm ? "rod" : "turned"}
+        only={only}
         size={partSizeOf(draft.appearance, kindU, key)}
         built={built}
         copies={arm ? arm.copies.length : (env?.copies ?? 1)}

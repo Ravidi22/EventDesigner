@@ -49,27 +49,44 @@ function positive(raw: unknown, bounds: readonly [number, number], step: number)
   return Math.round(clamp(raw, bounds[0], bounds[1]) / step) * step;
 }
 
-/** What a stored map may hold: the TURNED and ROD parts the kind has (any style), each keeping only its
- *  own kind's fields — turned: height, ⌀; rod: reach, rise — each finite, positive where it must be,
- *  clamped to its bounds and rounded; every other key, field and value dropped, a candlestick's candles
- *  too (`sizedByCandleSpec`). Undefined when nothing is left. */
-export function cleanSizes(kind: SymbolKind | undefined, raw: unknown): Record<PartKey, PartSize> | undefined {
+/** The fields part `key` takes, on style `style` (the row's `symbolStyle`): a turned part its height and
+ *  ⌀, a rod its reach and rise — except a LANTERN's cup, which takes its ⌀ only (ruling R24: a taller cup
+ *  lifted the lantern's roof and candle through its glass, which stays). None for a key of no turned or
+ *  rod form, nor for a candlestick's candles (CandleSpec's — S6). The editor offers these fields alone,
+ *  and `cleanSizes` keeps these alone. */
+export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): (keyof PartSize)[] {
+  const part = formOf(kind, key);
+  if (sizedByCandleSpec(kind, key)) return [];
+  if (part === "rod") return ["reachMm", "riseMm"];
+  if (part !== "turned") return [];
+  return kind === "candlestick" && style === "lantern" && key === "cup" ? ["diameterMm"] : ["heightMm", "diameterMm"];
+}
+
+/** What a stored map may hold: the TURNED and ROD parts the kind has (any style), each keeping only the
+ *  fields it takes on `style` (`sizeFieldsOf`) — turned: height, ⌀; rod: reach, rise; a lantern's cup
+ *  its ⌀ alone — each finite, positive where it must be, clamped to its bounds and rounded; every other
+ *  key, field and value dropped, a candlestick's candles too (`sizedByCandleSpec`). Undefined when
+ *  nothing is left. */
+export function cleanSizes(kind: SymbolKind | undefined, raw: unknown, style?: string): Record<PartKey, PartSize> | undefined {
   if (!isRecord(raw)) return undefined;
   const out: Record<PartKey, PartSize> = {};
   for (const [key, value] of Object.entries(raw)) {
-    const part = formOf(kind, key);
-    if (!isRecord(value) || (part !== "turned" && part !== "rod") || sizedByCandleSpec(kind, key)) continue;
+    const fields = sizeFieldsOf(kind, key, style);
+    if (!isRecord(value) || !fields.length) continue;
     const size: PartSize = {};
-    if (part === "turned") {
+    if (fields.includes("heightMm")) {
       const height = positive(value.heightMm, SIZE_HEIGHT_MM, 10);
       if (height !== undefined) size.heightMm = height;
+    }
+    if (fields.includes("diameterMm")) {
       const diameter = positive(value.diameterMm, SIZE_DIAMETER_MM, 1);
       if (diameter !== undefined) size.diameterMm = diameter;
-    } else {
+    }
+    if (fields.includes("reachMm")) {
       const reach = positive(value.reachMm, SIZE_REACH_MM, 1);
       if (reach !== undefined) size.reachMm = reach;
-      if (finite(value.riseMm)) size.riseMm = Math.round(clamp(value.riseMm, SIZE_RISE_MM[0], SIZE_RISE_MM[1]) / 10) * 10 || 0;
     }
+    if (fields.includes("riseMm") && finite(value.riseMm)) size.riseMm = Math.round(clamp(value.riseMm, SIZE_RISE_MM[0], SIZE_RISE_MM[1]) / 10) * 10 || 0;
     if (Object.keys(size).length) out[key] = size;
   }
   return Object.keys(out).length ? out : undefined;

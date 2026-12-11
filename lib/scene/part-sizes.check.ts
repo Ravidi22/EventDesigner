@@ -256,7 +256,7 @@ for (const times of [0.5, 2]) {
     }
   // A LONG ROW (and long sleeves): two posts under a bar share one span, so together they are the
   // spine — the bar straddling their tops and every candle over it move by Δ.
-  for (const style of ["row", "sleeves"])
+  for (const style of ["row", "sleeves"] as const)
     for (const by of [100, -100]) {
       const row = (appearance: Record<string, unknown>) => itemBody("candlestick", rowCtx("candlestick", { kind: "rect", widthMm: 900, depthMm: 200 } as Footprint, 500, { shape: "rect", content: "none", ...appearance }, { count: 5, drawStyle: style, widthMm: 900, depthMm: 200 }));
       const r0 = row({});
@@ -288,6 +288,13 @@ for (const times of [0.5, 2]) {
   assert(json(withForms(plain, "candlestick", forms, {})) === json(withForms(plain, "candlestick", forms)), "empty sizes beside forms: the build the forms alone make");
   assert(withForms(plain, "candlestick", undefined, { body: { heightMm: built } }) === plain && json(ring({ sizes: { body: { heightMm: built } } })) === json(plain), `the body typed at its built height (${built}): the same object, the same build`);
   assert(json(ring({ sizes: { body: { heightMm: "tall", diameterMm: -4 }, arms: { heightMm: 900 }, nope: { heightMm: 300 } } })) === json(plain), "a hostile sizes payload is cleaned on read: nothing changes");
+  // A LANTERN's cup takes its ⌀ only (ruling R24): a height stored anyway is dropped on read, so the
+  // roof and the candle never rise through the glass.
+  const lantern = (appearance: Record<string, unknown>) => ring(appearance, { drawStyle: "lantern", count: 1 });
+  const l0 = lantern({});
+  assert(of(l0, "cup").length === 1 && json(lantern({ sizes: { cup: { heightMm: 100 } } })) === json(l0), "a lantern's cup typed 10 cm tall: nothing moves (the height is dropped on read)");
+  const wide = lantern({ sizes: { cup: { diameterMm: 60 } } });
+  assert(near(stacksOf(wide, "cup")[0].r, 30) && json(of(wide, "guards")) === json(of(l0, "guards")), "…its ⌀ typed: the cup is that wide, the glass as it was");
 }
 
 // ── instanced requests take a :s: key ─────────────────────────────────────────────────────────────

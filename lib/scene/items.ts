@@ -495,10 +495,11 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // stack of a reshaped turned part becomes one lathe in its envelope, so each copy follows; no form
   // is the same build. Cleaned on read too (the unsaved draft reaches here through withResolved). It
   // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did. A
-  // part's typed SIZE (./part-sizes.ts) scales its stacks in the same pass, cleaned on read as well.
+  // part's typed SIZE (./part-sizes.ts) scales its stacks in the same pass, cleaned on read as well —
+  // by the style built (a lantern's cup keeps its ⌀ alone, ruling R24).
   const stored = ctx.product?.appearance?.forms;
   const storedSizes = ctx.product?.appearance?.sizes;
-  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined, storedSizes ? cleanSizes(kind ?? undefined, storedSizes) : undefined);
+  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new

@@ -1,7 +1,7 @@
 // npm run check:part-sizes — the self-check of ./part-sizes.ts (a part's own size, plan
 // docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md Task 1), kept beside it so it never ships in
 // the browser bundle (EVE-54).
-import { SIZE_DIAMETER_MM, SIZE_HEIGHT_MM, SIZE_REACH_MM, SIZE_RISE_MM, cleanSizes, growthWords, patchSize, sizeAt, sizedByCandleSpec } from "./part-sizes";
+import { SIZE_DIAMETER_MM, SIZE_HEIGHT_MM, SIZE_REACH_MM, SIZE_RISE_MM, cleanSizes, growthWords, patchSize, sizeAt, sizedByCandleSpec, sizeFieldsOf } from "./part-sizes";
 import type { MapAppearance } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -46,6 +46,14 @@ assert(cleanSizes("chandelier", { arms: { riseMm: 0 } })?.arms.riseMm === 0, "a 
 assert(SIZE_HEIGHT_MM[0] === 10 && SIZE_HEIGHT_MM[1] === 5000 && SIZE_DIAMETER_MM[0] === 2 && SIZE_REACH_MM[0] === 10 && SIZE_RISE_MM[0] === -5000, "the bounds are the plan's");
 const once = cleanSizes("candlestick", { body: { heightMm: 455.5, diameterMm: 33.4 }, base: { diameterMm: 90.5 } });
 assert(same(cleanSizes("candlestick", once), once), "cleaning is idempotent");
+
+// ── a lantern's cup takes its ⌀ only (ruling R24) ──────────────────────────────────────────────────
+assert(same(sizeFieldsOf("candlestick", "cup", "lantern"), ["diameterMm"]), "a lantern's cup offers its ⌀ alone");
+assert(same(sizeFieldsOf("candlestick", "cup", "ring"), ["heightMm", "diameterMm"]) && same(sizeFieldsOf("candlestick", "cup", undefined), ["heightMm", "diameterMm"]), "…any other style's cup its height and ⌀");
+assert(same(sizeFieldsOf("candlestick", "arms", "ring"), ["reachMm", "riseMm"]) && same(sizeFieldsOf("candlestick", "candles", "ring"), []) && same(sizeFieldsOf("chandelier", "nope", undefined), []), "…an arm its reach and rise; a candlestick's candles (CandleSpec) and an unknown key nothing");
+assert(same(cleanSizes("candlestick", { cup: { heightMm: 100, diameterMm: 40 }, body: { heightMm: 300 } }, "lantern"), { cup: { diameterMm: 40 }, body: { heightMm: 300 } }), "cleaned on a lantern, the cup's height goes, its ⌀ and the other parts stay");
+assert(cleanSizes("candlestick", { cup: { heightMm: 100 } }, "lantern") === undefined, "…a lantern's cup typed by height alone leaves nothing");
+assert(same(cleanSizes("candlestick", { cup: { heightMm: 100, diameterMm: 40 } }), { cup: { heightMm: 100, diameterMm: 40 } }), "…with no style said (or another), the cup keeps both");
 
 // ── sizeAt / patchSize ────────────────────────────────────────────────────────────────────────────
 const row: MapAppearance = { ...A, sizes: { body: { heightMm: 400 } } };

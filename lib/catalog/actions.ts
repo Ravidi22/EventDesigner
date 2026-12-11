@@ -163,7 +163,8 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   const forms = cleanForms(kind, owned.forms);
   if (forms) next.forms = forms;
   else delete next.forms;
-  const sizes = cleanSizes(kind, owned.sizes);
+  // By the row's style too: a lantern's cup keeps its ⌀ alone (ruling R24).
+  const sizes = cleanSizes(kind, owned.sizes, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined);
   if (sizes) next.sizes = sizes;
   else delete next.sizes;
   return next;

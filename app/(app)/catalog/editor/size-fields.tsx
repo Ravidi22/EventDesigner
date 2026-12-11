@@ -13,6 +13,7 @@ import { FoldRow } from "@/components/fold-row";
 import { NumberField } from "@/components/number-field";
 
 type Field = keyof PartSize;
+type FieldSpec = { key: Field; label: string; word: string; decimals: 0 | 1; min: number; max: number; built: number };
 
 /** A length in mm as ס״מ — whole, or to one decimal with a whole number shown bare. */
 const cmOf = (mm: number, decimals: 0 | 1) => (decimals ? String(Math.round(mm) / 10).replace(/\.0$/, "") : String(Math.round(mm / 10)));
@@ -22,6 +23,7 @@ const signed = (t: string) => (t.startsWith("-") ? `⁦${t}⁩` : t);
 
 export function SizeFields({
   form,
+  only,
   size,
   built,
   copies,
@@ -31,6 +33,9 @@ export function SizeFields({
   onChange,
 }: {
   form: "turned" | "rod";
+  /** The fields this part takes (lib/catalog/part-sizes.ts sizeFieldsOf — a lantern's cup its ⌀ alone,
+   *  ruling R24); absent = both of its form's. */
+  only?: readonly Field[];
   /** What was typed (sizes, or a candlestick candle's CandleSpec read as { heightMm, diameterMm }). */
   size: PartSize | undefined;
   /** As built NOW, in mm (the placeholders, the summary's "מחושב"): turned — its first stack's height
@@ -47,7 +52,7 @@ export function SizeFields({
 }) {
   const turned = form === "turned";
   // The two fields, in the order the board reads them: turned גובה then קוטר; rod שלוחה then עלייה.
-  const fields: { key: Field; label: string; word: string; decimals: 0 | 1; min: number; max: number; built: number }[] = turned
+  const both: FieldSpec[] = turned
     ? [
         { key: "heightMm", label: "גובה (ס״מ)", word: "גובה", decimals: 0, min: 1, max: 500, built: built.a },
         { key: "diameterMm", label: "קוטר (ס״מ)", word: "⌀", decimals: 1, min: 0.2, max: 500, built: built.b },
@@ -56,6 +61,7 @@ export function SizeFields({
         { key: "reachMm", label: "שלוחה (ס״מ)", word: "שלוחה", decimals: 1, min: 1, max: 500, built: built.a },
         { key: "riseMm", label: "עלייה (ס״מ)", word: "עלייה", decimals: 0, min: -500, max: 500, built: built.b },
       ];
+  const fields = both.filter((f) => !only || only.includes(f.key));
   const typed = !!size && fields.some((f) => size[f.key] !== undefined);
 
   /** Field `key` set to `mm` (undefined = cleared) — no edit when it already says that. */
