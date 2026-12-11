@@ -164,59 +164,6 @@ export function upwardBalance(samples: Sample[], opts: { ao: number; skyShare: n
   return sum / samples.length - (opts.sun + opts.ambient);
 }
 
-// --- the shadow map fitted to the picture --------------------------------------------------------
-
-export interface Box3 {
-  min: Dir3;
-  max: Dir3;
-}
-
-/** The box of `points`, cut to `room`; the room itself when they miss it (a camera outside looking
- *  away). What the picture sees, within what casts or takes a shadow. */
-export function seenBox(points: readonly Dir3[], room: Box3): Box3 {
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
-  for (const p of points)
-    for (let a = 0; a < 3; a++) {
-      min[a] = Math.min(min[a], p[a]);
-      max[a] = Math.max(max[a], p[a]);
-    }
-  const lo = [0, 1, 2].map((a) => Math.max(min[a], room.min[a]));
-  const hi = [0, 1, 2].map((a) => Math.min(max[a], room.max[a]));
-  if (lo.some((v, a) => !(v < hi[a]))) return room;
-  return { min: lo as unknown as Dir3, max: hi as unknown as Dir3 };
-}
-
-export const corners = (b: Box3): Dir3[] => {
-  const out: Dir3[] = [];
-  for (const x of [b.min[0], b.max[0]]) for (const y of [b.min[1], b.max[1]]) for (const z of [b.min[2], b.max[2]]) out.push([x, y, z]);
-  return out;
-};
-
-/** An orthographic shadow camera's bounds from points already in the light's view space (looking down
- *  −z): the picture's box gives the sides, the whole room the depth — a caster between the light and
- *  the picture still casts into it. A metre's margin on each side. */
-export function shadowBounds(seen: readonly Dir3[], room: readonly Dir3[]): { left: number; right: number; bottom: number; top: number; near: number; far: number } {
-  const M = 1;
-  let left = Infinity;
-  let right = -Infinity;
-  let bottom = Infinity;
-  let top = -Infinity;
-  for (const [x, y] of seen) {
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    bottom = Math.min(bottom, y);
-    top = Math.max(top, y);
-  }
-  let near = Infinity;
-  let far = -Infinity;
-  for (const [, , z] of room) {
-    near = Math.min(near, -z);
-    far = Math.max(far, -z);
-  }
-  return { left: left - M, right: right + M, bottom: bottom - M, top: top + M, near: Math.max(0.05, near - M), far: far + M };
-}
-
 // --- the tone curve ------------------------------------------------------------------------------
 // Each draw goes to the export canvas exactly as a live frame does (three's Neutral tone mapping, sRGB
 // out), so the sky, the halos and the colours are the live view's. The average is taken in the light

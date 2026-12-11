@@ -12,13 +12,9 @@
 // camera, the fills' strength, `scene.environment`) is changed only around its synchronous render and
 // put back before it returns — the live view never sees a sample's light.
 import {
-  Box3,
   Color,
   type DirectionalLight,
-  type Mesh,
-  OrthographicCamera,
   PerspectiveCamera,
-  type Scene,
   type Texture,
   Vector3,
   type WebGLRenderTarget,
@@ -30,20 +26,16 @@ import { DEFAULT_FOV_DEG } from "@/lib/scene/types";
 import { fitFov, uprightEye, uprightReach } from "../camera-rules";
 import { bakeRoom, bakeSky } from "../environment";
 import type { RigFor } from "../scene-lights";
+import { type Box3 as PlainBox, fitLight, frustumPoints, roomBox, sceneTop, seenBox } from "../shadow-fit";
 import type { ViewerHandle } from "../viewer-handle";
 import { type Accumulator, createAccumulator } from "./accumulate";
 import {
   AO,
   DISC_RAD,
-  type Box3 as PlainBox,
-  type Dir3,
   type Sample,
   SKY_SHARE,
-  corners,
   drawWeights,
   motionSamples,
-  seenBox,
-  shadowBounds,
   stillSamples,
 } from "./samples";
 
@@ -74,12 +66,6 @@ export interface Still {
 
 /** Closer than this (metres) the look point is no direction at all. */
 const MIN_LOOK_M = 0.001;
-/** The fitted shadow box's floor and ceiling (metres): a hall's things stand between them. */
-const FIT_FLOOR_M = -0.5;
-const FIT_TOP_MAX_M = 30;
-/** The plan's bounds widened by this (metres) to make the box a still's shadows are fitted inside. */
-const FIT_MARGIN_M = 2;
-
 export async function createExportRenderer(handle: ViewerHandle, w: number, h: number): Promise<ExportRenderer> {
   const canvas = document.createElement("canvas");
   let renderer: WebGLRenderer | null = null;
@@ -191,16 +177,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
 
     /** The box (world metres) a still's shadows are fitted in: the plan's bounds and a margin, from the
      *  floor to the tallest thing in the room. Read once per still. */
-    const fitRoom = (): PlainBox => {
-      const room = handle.room;
-      const a = toWorld({ x: room.minX, y: room.minY, z: 0 });
-      const b = toWorld({ x: room.maxX, y: room.maxY, z: 0 });
-      const top = Math.min(FIT_TOP_MAX_M, Math.max(3, sceneTop(scene)));
-      return {
-        min: [Math.min(a[0], b[0]) - FIT_MARGIN_M, FIT_FLOOR_M, Math.min(a[2], b[2]) - FIT_MARGIN_M],
-        max: [Math.max(a[0], b[0]) + FIT_MARGIN_M, top, Math.max(a[2], b[2]) + FIT_MARGIN_M],
-      };
-    };
+    const fitRoom = (): PlainBox => roomBox(handle.room, sceneTop(scene));
 
     /** The draws of `samples`, each folded into the average; every light field put back after. */
     const drawSamples = (
@@ -418,8 +395,6 @@ function onDisc(dir: Vector3, disc: readonly [number, number], radius: number): 
     .normalize();
 }
 
-const scratchView = new OrthographicCamera();
-
 /** The light along `dir`, aimed at what the picture sees (or where it was aimed), its shadow camera
  *  fitted to that (or left as the rig set it). */
 function placeLight(sun: DirectionalLight, dir: Vector3, saved: SavedLights, fit: { room: PlainBox; seen: PlainBox } | null): void {
@@ -429,56 +404,5 @@ function placeLight(sun: DirectionalLight, dir: Vector3, saved: SavedLights, fit
     sun.shadow.needsUpdate = true;
     return;
   }
-  const { seen, room } = fit;
-  const centre = new Vector3((seen.min[0] + seen.max[0]) / 2, (seen.min[1] + seen.max[1]) / 2, (seen.min[2] + seen.max[2]) / 2);
-  const reach = Math.hypot(room.max[0] - room.min[0], room.max[1] - room.min[1], room.max[2] - room.min[2]) + 10;
-  sun.target.position.copy(centre);
-  sun.position.copy(centre).addScaledVector(dir, reach);
-  sun.updateMatrixWorld();
-  sun.target.updateMatrixWorld();
-  // The light's view, as three's DirectionalLightShadow sets it: at the light, looking at its target.
-  scratchView.position.copy(sun.position);
-  scratchView.lookAt(centre);
-  scratchView.updateMatrixWorld(true);
-  const view = scratchView.matrixWorldInverse;
-  const toView = (p: Dir3): Dir3 => {
-    const v = new Vector3(p[0], p[1], p[2]).applyMatrix4(view);
-    return [v.x, v.y, v.z];
-  };
-  const b = shadowBounds(corners(seen).map(toView), corners(room).map(toView));
-  const c = sun.shadow.camera;
-  Object.assign(c, b);
-  c.updateProjectionMatrix();
-  sun.shadow.needsUpdate = true;
-}
-
-/** The corners of `camera`'s frustum, its far end as far as the room's farthest corner. */
-function frustumPoints(camera: PerspectiveCamera, room: PlainBox): Dir3[] {
-  const eye = camera.position;
-  let far = 1;
-  for (const c of corners(room)) far = Math.max(far, eye.distanceTo(new Vector3(c[0], c[1], c[2])));
-  const out: Dir3[] = [];
-  for (const x of [-1, 1])
-    for (const y of [-1, 1]) {
-      const p = new Vector3(x, y, -1).unproject(camera);
-      const d = p.clone().sub(eye).normalize();
-      out.push([p.x, p.y, p.z]);
-      const q = eye.clone().addScaledVector(d, far);
-      out.push([q.x, q.y, q.z]);
-    }
-  return out;
-}
-
-const scratchBox = new Box3();
-
-/** The top of the tallest drawn thing (metres), the sky dome and the halos left out. */
-function sceneTop(scene: Scene): number {
-  let top = 0;
-  scene.traverseVisible((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh || !m.frustumCulled || m.userData.noPick) return;
-    scratchBox.setFromObject(m);
-    if (Number.isFinite(scratchBox.max.y)) top = Math.max(top, scratchBox.max.y);
-  });
-  return top;
+  fitLight(sun, dir, fit.room, fit.seen);
 }
