@@ -162,7 +162,7 @@ export const SHOWCASE_CAPTION = `FIG. 01 — אולם 30×18, ${SHOWCASE_COUNTS.
 // --- one state of the film -----------------------------------------------------------------------
 
 /** The tables the state has dressed: the first `floor(dressed × 15)` of `DRESS_ORDER`. */
-function dressedIds(dressed: number): Set<string> {
+export function dressedIds(dressed: number): Set<string> {
   const n = Math.floor(Math.max(0, Math.min(1, dressed)) * DRESS_ORDER.length + 1e-9);
   return new Set(DRESS_ORDER.slice(0, n));
 }
