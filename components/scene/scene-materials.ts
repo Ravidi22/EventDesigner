@@ -25,7 +25,7 @@ import { sameOriginUrl } from "@/lib/files/keys";
 import { TEXTURE_TILE_MM, type Texture } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
-import { patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
 import { polygonOffsetOf, SHINE_ROUGHNESS, shineApplies } from "./scene-rules";
 
@@ -216,7 +216,7 @@ function patternTexture(texture: Texture, base: string): CanvasTexture | null {
  * A surface's PATTERN (MaterialRef.pattern) drawn once per (pattern, colour): one repeat at its real
  * size (lib/scene/pattern.ts patternRepeat) on the canvas, repeated MM_PER_M / repeat per metre and
  * turned by its direction (patternAngle) — stripes of any colours and widths, checks, a chevron,
- * dots, the cane's octagon mesh, bouclé's loops, a basket's over-under. Every colour is resolved
+ * dots, the cane's octagon mesh, bouclé's loops, a basket's over-under, a lattice's diagonal bars. Every colour is resolved
  * against `base`, the surface's own (a word never reaches the canvas). The weaves are drawn exactly
  * as the room always drew them, at today's sizes. A fabric photo is not drawn here — it is loaded
  * (MaterialCache.photoPattern).
@@ -296,6 +296,25 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.lineTo(c, d);
         ctx.stroke();
       }
+      break;
+    }
+    case "lattice": {
+      // שבכה (a cut part's opening, plan 2026-12-11 part shapes 4): diagonal bars LATTICE_BAR_MM wide
+      // crossing on the repeat's diamond, in the pattern's colour (else the surface's) over a darker
+      // ground. Each diagonal is drawn a repeat either side too, so the bars run on across the seams.
+      const bar = p.colour ? patternColour(p.colour, base) : base;
+      ctx.fillStyle = darkerOf(bar);
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = bar;
+      ctx.lineWidth = LATTICE_BAR_MM;
+      for (const dx of [-w, 0, w])
+        for (const dy of [-h, 0, h])
+          for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h]]) {
+            ctx.beginPath();
+            ctx.moveTo(a + dx, b + dy);
+            ctx.lineTo(c + dx, d + dy);
+            ctx.stroke();
+          }
       break;
     }
     case "boucle": {

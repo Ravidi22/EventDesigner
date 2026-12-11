@@ -90,7 +90,8 @@ function lookOfFinish(f: Finish, tone: string | undefined): TreeRow["look"] {
 
 /** A built part's swatch: the colour and pattern the room drew it in, the material it was finished in. */
 function lookOfRef(ref: MaterialRef, f: Finish): TreeRow["look"] {
-  const pattern = ref.pattern && ref.pattern.kind !== "basket" ? ref.pattern : drawnPattern(f.pattern);
+  // The room-only patterns (a basket weave, a lattice) are no finish's: the swatch shows the finish's own.
+  const pattern = ref.pattern && ref.pattern.kind !== "basket" && ref.pattern.kind !== "lattice" ? ref.pattern : drawnPattern(f.pattern);
   return { colour: ref.colour, pattern, material: f.material };
 }
 
@@ -139,7 +140,8 @@ export function editorTree(input: {
     // candlestick's frame is its base, neck, body and cups), the first of those.
     const ref = looks?.get(key) ?? (looks ? [...looks].find(([b]) => under(b))?.[1] : undefined);
     const form = formOf(kind, key, style);
-    const words = formWords(kind, key, appearance?.forms?.[key]);
+    // A chair's cushion has no shape of its own: it takes the seat's (C10).
+    const words = kind === "chair" && key === "cushion" ? (appearance?.forms?.seat ? "כצורת המושב" : null) : formWords(kind, key, appearance?.forms?.[key]);
     const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,

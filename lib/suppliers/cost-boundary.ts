@@ -47,6 +47,18 @@ export const CLIENT_FACING = [
   "lib/catalog/part-size-edit.ts",
   // The rod line's maths (same spec, Plan 2): read by the room.
   "lib/catalog/rod-path.ts",
+  // Stones and strands (Plan 4): read by the room and the build sheet.
+  "lib/catalog/stones.ts",
+  // Where a strand's stones hang at real size (Plan 4, Task 3): read by the room.
+  "lib/catalog/strand-layout.ts",
+  // The strand card's edits (Plan 4, Task 6): the editor's strand and stone picker.
+  "lib/catalog/strand-edit.ts",
+  // A drawn outline's edits (Plan 4, Task 7): the stone dialog, and a chair's part mode (Task 8).
+  "lib/catalog/cut-outline.ts",
+  // A chair's seat and back edited (Plan 4, Task 8): the cut card and part mode.
+  "lib/catalog/cut-edit.ts",
+  // The build sheet's maths (Plan 4): the room's cut forms and parts read its solids and stock.
+  "lib/build-sheet",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the

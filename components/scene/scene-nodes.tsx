@@ -40,7 +40,6 @@
 // (`OutlineWarmup`), so the first click draws its outline without compiling anything.
 import { type MutableRefObject, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferGeometry, Color, type Camera, Float32BufferAttribute, type Group, InstancedBufferAttribute, type InstancedMesh, type Material, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from "three";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Html, Outlines } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { fromWorld, toWorld } from "@/lib/scene/frame";
@@ -48,7 +47,7 @@ import { vec3, type BodyNode, type EmitterNode, type LabelNode, type Mood, type 
 import type { PieceHit } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
-import { GeometryCache } from "./scene-geometry";
+import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache } from "./scene-materials";
 import { GLOW_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf } from "./scene-rules";
@@ -205,9 +204,10 @@ type OutlineCarrier = Object3D & { geometry: BufferGeometry; isInstancedMesh?: b
 
 /** The picked part's outline: drei's back-face shell, `OUTLINE_PX` CSS px wide, hung on a CARRIER —
  *  a bare Object3D where the part stands, drawn and picked as nothing, holding a COPY of the part's
- *  geometry with its normals creased smooth (so the shell closes over a hard edge: on the part's own
- *  normals a pad's end, seen edge-on, had no outline at all) and, for an instanced part, the same
- *  instance matrices. Never drei's own crease (`angle`) on the part itself: three's toCreasedNormals
+ *  triangles with smooth normals weighted by angle (./scene-geometry.ts outlineGeometry: the shell
+ *  closes over a hard edge — on the part's own normals a pad's end, seen edge-on, had no outline at
+ *  all — and no sliver of a fan folds onto the face as a dotted line) and, for an instanced part, the
+ *  same instance matrices. Never drei's own crease (`angle`) on the part itself: three's toCreasedNormals
  *  rewrites a NON-indexed geometry's normals in place — every merged part here is one
  *  (./scene-geometry.ts mergeNonIndexed) — and drei then disposes it when the outline goes. A MIRRORED
  *  set's carrier holds the set's own instance matrices and hangs under the set's mirrored mesh, so its
@@ -218,7 +218,7 @@ function PieceOutline({ geometry, instances, mirroredSet = false, colour }: { ge
   const dpr = useThree((s) => s.viewport.dpr);
   const carrier = useMemo(() => {
     const o = new Object3D() as OutlineCarrier;
-    o.geometry = toCreasedNormals(geometry.clone(), Math.PI);
+    o.geometry = outlineGeometry(geometry);
     if (instances) {
       const m = new InstancedBufferAttribute(new Float32Array(instances.length * 16), 16);
       instances.forEach((t, i) => instanceMatrixIn(t, mirroredSet, scratchM).toArray(m.array, i * 16));

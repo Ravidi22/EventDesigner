@@ -47,6 +47,7 @@ import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
 import type { MapAppearance, Product, RevolvePoint } from "@/lib/catalog/types";
 import type { ChandelierDraw } from "@/lib/catalog/chandelier";
 import type { ChuppahDraw } from "@/lib/catalog/chuppah";
+import type { CustomStone, Strand } from "@/lib/catalog/stones";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
 import type { ChairStyle, DrawStyle } from "@/lib/catalog/symbols";
 import type { FlowerDrawSpec } from "@/lib/catalog/flower-draw";
@@ -136,6 +137,12 @@ export interface ItemContext {
    *  and the height): what the kind's recipe reads as its own outline (lib/catalog/body-profiles.ts).
    *  Absent = none, and the recipe builds what it always did. */
   profile?: RevolvePoint[];
+  /** The STRAND its crystal is strung with (plan 2026-12-11 part shapes 4, DECIDE 28): a chandelier's
+   *  `crystal` form's, a candlestick's `drops` form's — set by ./items.ts itemBody from the cleaned forms.
+   *  The recipe hangs real stones where lib/catalog/strand-layout.ts lays them. Absent = today's beads. */
+  strand?: Strand;
+  /** The row's drawn stones the strand names (cleaned, lib/catalog/stones.ts cleanCustomStones). */
+  customStones?: CustomStone[];
 }
 
 /**

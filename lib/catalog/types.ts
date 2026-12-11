@@ -8,6 +8,7 @@ import type { Border } from "./border";
 import type { AisleSpec } from "./aisle";
 import type { PartForm } from "./part-forms";
 import type { PartSize } from "./part-sizes";
+import type { CustomStone } from "./stones";
 
 export type { Layer };
 
@@ -546,6 +547,10 @@ export interface MapAppearance {
   /** A part's own size, by part key (plan 2026-12-11 Plan 3): what was TYPED, in mm. Absent = as built,
    *  to the digit. Per row, never per shade. Cleaned on save and on read (cleanSizes). */
   sizes?: Record<string, PartSize>;
+  /** The stones this row's studio drew (board B4's "אבן משלכם", lib/catalog/stones.ts), named by a
+   *  strand's `customId` (`forms.crystal.strand`, `forms.drops.strand`). Per row. Cleaned on save and on
+   *  read (cleanCustomStones) — before the forms, whose strands are cleaned against them. */
+  stones?: CustomStone[];
   /** A chandelier's tiers and crystal — see ChandelierSpec. Read for the `chandeliers` picture only. */
   chandelier?: ChandelierSpec;
   /** A chuppah's posts, roof and flowers — see ChuppahSpec. Read for the `chuppahs` picture only. */

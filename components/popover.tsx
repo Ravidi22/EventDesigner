@@ -46,6 +46,8 @@ export function Popover({
   chevron = true,
   trigger: triggerKind = "chip",
   triggerText,
+  triggerLabel,
+  triggerIcon = true,
   pillClassName,
   variant = "panel",
   panelClassName: panelClassNameProp,
@@ -74,6 +76,12 @@ export function Popover({
   trigger?: "chip" | "icon" | "pill";
   /** The words on a `pill` trigger — "החלפה" on a pick row — when they are not the panel's title. */
   triggerText?: string;
+  /** A `pill` trigger's accessible name and tooltip when it is not the panel's title — one of several
+   *  chips opening the same panel (the strand card's stones, each "אבן" inside). */
+  triggerLabel?: string;
+  /** Off for a `pill` trigger that draws its own picture in `value` (a stone's glyph): the panel's
+   *  icon stays in its header, not on the chip. */
+  triggerIcon?: boolean;
   /** A `pill` trigger's own look in place of ModeVerb's — the item editor's "+ חלק" at the foot of
    *  its parts tree (13/700, a rounded-full accent outline). Its open state is still `aria-expanded`. */
   pillClassName?: string;
@@ -244,8 +252,8 @@ export function Popover({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          aria-label={label}
-          title={label}
+          aria-label={triggerLabel ?? label}
+          title={triggerLabel ?? label}
           onClick={toggle}
           className={
             (pillClassName ??
@@ -254,7 +262,7 @@ export function Popover({
             (open ? "bg-accent-wash" : "bg-surface")
           }
         >
-          {Icon && (!triggerText || pillClassName) && <Icon className="h-3.5 w-3.5" strokeWidth={2} />}
+          {Icon && triggerIcon && (!triggerText || pillClassName) && <Icon className="h-3.5 w-3.5" strokeWidth={2} />}
           {triggerText ?? value ?? label}
         </button>
       ) : triggerKind === "icon" ? (

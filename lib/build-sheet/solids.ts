@@ -195,6 +195,17 @@ function localOf(part: Part): Local {
         }
         out.rims.push({ pts: front, normal: v(0, 1, 0) }, { pts: back, normal: v(0, -1, 0) });
       }
+      // A flat panel's openings (a ladder back's slots, a medallion's cane): each one's front and back rim,
+      // as the extrude's — the sheet draws the holes the room cuts (a bent panel builds none).
+      if (!part.bendDeg)
+        for (const h of part.holes ?? []) {
+          const hl = flatOutline(h);
+          const at = (p: Point, w: number) => {
+            const q = panelPoint(p.x, w, part.widthMm, t, 0);
+            return v(q.x, q.y, part.faceHeightMm / 2 - p.y);
+          };
+          out.rims.push({ pts: hl.map((p) => at(p, t / 2)), normal: v(0, 1, 0) }, { pts: hl.map((p) => at(p, -t / 2)), normal: v(0, -1, 0) });
+        }
       return out;
     }
     case "ribbon": {
@@ -277,13 +288,37 @@ function partPoint(part: Part, p: V3): V3 {
   return add(turn(lean(p, tilt), rot), part.at);
 }
 /** A body's point where its instance stands. */
-function instancePoint(t: Transform, p: V3): V3 {
+export function instancePoint(t: Transform, p: V3): V3 {
   const s = t.scale ?? 1;
   const q = v((t.mirrored ? -1 : 1) * s * p.x, s * p.y, p.z);
   return add(turn(lean(q, t.tiltDeg), t.rotationDeg), t.at);
 }
 const partNormal = (part: Part, n: V3): V3 => turn(lean(n, "tiltDeg" in part ? part.tiltDeg : undefined), "rotDeg" in part ? part.rotDeg : undefined);
 const instanceNormal = (t: Transform, n: V3): V3 => turn(lean(v(t.mirrored ? -n.x : n.x, n.y, n.z), t.tiltDeg), t.rotationDeg);
+
+/** The box round points — null for none. */
+function boxAround(all: readonly V3[]): { min: V3; max: V3 } | null {
+  if (!all.length) return null;
+  const min = v(Infinity, Infinity, Infinity);
+  const max = v(-Infinity, -Infinity, -Infinity);
+  for (const p of all) {
+    min.x = Math.min(min.x, p.x);
+    min.y = Math.min(min.y, p.y);
+    min.z = Math.min(min.z, p.z);
+    max.x = Math.max(max.x, p.x);
+    max.y = Math.max(max.y, p.y);
+    max.z = Math.max(max.z, p.z);
+  }
+  return { min, max };
+}
+
+/** One primitive's box in its body's own frame — leaned, turned, at its place: a solid's `box` before
+ *  any instance moves it (the cut pass, lib/scene/cut-forms.ts, reads a part's envelope off it). Null for
+ *  a primitive with no points. */
+export function partBox(part: Part): { min: V3; max: V3 } | null {
+  const local = localOf(part);
+  return boxAround([...local.hulls.flat(), ...local.faces.flat()].map((p) => partPoint(part, p)));
+}
 
 /** The bodies of the item in an item scene: drawn, near, not the room. */
 export function itemBodies(scene: Scene): BodyNode[] {
@@ -301,19 +336,9 @@ export function solidsOf(scene: Scene): Solid[] {
         const hulls = local.hulls.map((h) => h.map(w));
         const faces = local.faces.map((f) => f.map(w));
         const rims = local.rims.map((r) => ({ ...r, pts: r.pts.map(w), normal: instanceNormal(inst, partNormal(part, r.normal)) }));
-        const all = [...hulls.flat(), ...faces.flat()];
-        if (!all.length) continue;
-        const min = v(Infinity, Infinity, Infinity);
-        const max = v(-Infinity, -Infinity, -Infinity);
-        for (const p of all) {
-          min.x = Math.min(min.x, p.x);
-          min.y = Math.min(min.y, p.y);
-          min.z = Math.min(min.z, p.z);
-          max.x = Math.max(max.x, p.x);
-          max.y = Math.max(max.y, p.y);
-          max.z = Math.max(max.z, p.z);
-        }
-        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box: { min, max } });
+        const box = boxAround([...hulls.flat(), ...faces.flat()]);
+        if (!box) continue;
+        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box });
       }
     }
   }

@@ -38,6 +38,30 @@ export function polygonCentroid(outline: Point[]): Point {
   return { x: cx / (3 * a2), y: cy / (3 * a2) };
 }
 
+const turn = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+/** Do segments p1p2 and q1q2 cross at a point inside both? Touching at an end, or lying along each
+ *  other, does not count. The one crossing test: a stage's outline (stage-draw.ts `selfIntersects`), a
+ *  drawn stone's and a chair part's outline and its openings (lib/catalog/stones.ts) all read it. */
+export function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
+  const d1 = turn(q1, q2, p1);
+  const d2 = turn(q1, q2, p2);
+  const d3 = turn(p1, p2, q1);
+  const d4 = turn(p1, p2, q2);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+/** Does the closed outline cross itself (two sides that are not neighbours cross — `segmentsCross`)? */
+export function selfIntersects(poly: readonly Point[]): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segmentsCross(poly[i], poly[(i + 1) % n], poly[j], poly[(j + 1) % n])) return true;
+    }
+  return false;
+}
+
 // EdgeCurve stores control points as offsets from their own edge's endpoints (see hall.ts) so
 // that moving a vertex carries its curves along. These resolve an edge's curve to absolute mm.
 export function absoluteControlPoints(a: Point, b: Point, curve: EdgeCurve): { c1: Point; c2: Point } {

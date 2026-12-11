@@ -1,11 +1,15 @@
 // The viewer's geometry grouping: the room merges every part of one material into one geometry; the
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
-import { bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
+import { Matrix4, Vector3, type BufferGeometry } from "three";
+import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bodyGeometry, geometrySignature, outlineGeometry, partGeometry } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
-import { fittedRound } from "@/lib/scene/pattern";
+import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
+import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
+import type { CustomStone, StoneShape } from "@/lib/catalog/stones";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -220,6 +224,171 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(near(bu0, 0) && near(bu1, 0.4) && near(bv0, 0) && near(bv1, 0.3), `…and its origin: 0..w across, 0..d deep, from its corner (${bu0}..${bu1}, ${bv0}..${bv1})`);
   const plainHoop = bodyGeometry(one({ shape: "torus", r: 400, tube: 30, at: vec3(0, 0, 0), segments: 48 } as Part, WOOD))[0].geometry;
   assert(near(range(plainHoop, "x")[1], 2 * Math.PI * 0.4) && near(range(plainHoop, "y")[1], 2 * Math.PI * 0.03), "a plain torus keeps u round the ring, v round the tube");
+}
+
+// HOLES AND BEVELS ON A PANEL, A BEVEL ON AN EXTRUDE (plan 2026-12-11 part shapes 4, Task 2): a bevel
+// chamfers the two faces and keeps the silhouette as drawn and the thickness as given; a FLAT panel cuts
+// its holes. Read in the part's own frame (three: x across, y up, z the thickness — the front +z).
+{
+  type PanelPart = Extract<Part, { shape: "panel" }>;
+  type Box = { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
+  const bbox = (g: ReturnType<typeof partGeometry>): Box => {
+    g.computeBoundingBox();
+    return g.boundingBox as Box;
+  };
+  const sameBox = (a: Box, b: Box, tol = 1e-6) => (["x", "y", "z"] as const).every((k) => Math.abs(a.min[k] - b.min[k]) < tol && Math.abs(a.max[k] - b.max[k]) < tol);
+  /** The front (or back) cap's triangles: every vertex on the face's outermost plane. */
+  const capTriangles = (g: ReturnType<typeof partGeometry>, which: "front" | "back") => {
+    const flat = g.index ? g.toNonIndexed() : g;
+    const pos = flat.getAttribute("position");
+    const z = which === "front" ? bbox(flat).max.z : bbox(flat).min.z;
+    const tris: [number, number, number][][] = [];
+    for (let i = 0; i + 2 < pos.count; i += 3) {
+      const t = [0, 1, 2].map((k) => [pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)] as [number, number, number]);
+      if (t.every((p) => Math.abs(p[2] - z) < 1e-9)) tris.push(t);
+    }
+    return tris;
+  };
+  const area2 = (t: [number, number, number][]) => (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]);
+  const square = (half: number) => [{ x: -half, y: -half }, { x: half, y: -half }, { x: half, y: half }, { x: -half, y: half }];
+  const plate: PanelPart = { shape: "panel", face: [{ outline: square(50) }], widthMm: 100, faceHeightMm: 100, thicknessMm: 20, bendDeg: 0, at: vec3(0, 0, 0) };
+  const plain = partGeometry(plate);
+  const bevelled = partGeometry({ ...plate, bevel: { mm: 5, segments: 1 } });
+  assert(sameBox(bbox(plain), bbox(bevelled)), "a bevelled panel keeps its silhouette and its thickness (the same box)");
+  const front = capTriangles(bevelled, "front").flat();
+  const capW = Math.max(...front.map((p) => p[0])) - Math.min(...front.map((p) => p[0]));
+  assert(Math.abs(capW - 0.09) < 1e-6, `…its front face is the outline 5 mm in (${(capW * 1000).toFixed(2)} mm of 100)`);
+  const rounded = partGeometry({ ...plate, bevel: { mm: 5, segments: 3 } });
+  assert(sameBox(bbox(plain), bbox(rounded)) && rounded.getAttribute("position").count > bevelled.getAttribute("position").count, "a rounded bevel: the same box, more segments");
+  const over = partGeometry({ ...plate, bevel: { mm: 15, segments: 1 } });
+  assert(sameBox(bbox(plain), bbox(over)), "a bevel deeper than half the thickness is cut back: the thickness stays");
+  // A hole in a flat panel: the front cap is the square less the hole.
+  const holed = partGeometry({ ...plate, holes: [{ outline: square(20) }] });
+  const capArea = capTriangles(holed, "front").reduce((s, t) => s + Math.abs(area2(t)) / 2, 0);
+  assert(Math.abs(capArea - (0.1 * 0.1 - 0.04 * 0.04)) < 1e-8, `a panel's hole is cut out of its face (${(capArea * 1e6).toFixed(0)} mm² of ${(0.1 * 0.1 - 0.04 * 0.04) * 1e6})`);
+  assert(sameBox(bbox(plain), bbox(holed)), "…and the panel keeps its box");
+  const both = partGeometry({ ...plate, holes: [{ outline: square(20) }], bevel: { mm: 3, segments: 2 } });
+  assert(sameBox(bbox(plain), bbox(both)) && capTriangles(both, "front").length > 0, "a panel with a hole and a bevel");
+  // Two face outlines: each hole is cut from the outline round it.
+  const pair = partGeometry({ ...plate, face: [{ outline: square(50).map((p) => ({ x: p.x - 100, y: p.y })) }, { outline: square(50).map((p) => ({ x: p.x + 100, y: p.y })) }], holes: [{ outline: square(20).map((p) => ({ x: p.x + 100, y: p.y })) }] });
+  const pairArea = capTriangles(pair, "front").reduce((s, t) => s + Math.abs(area2(t)) / 2, 0);
+  assert(Math.abs(pairArea - (2 * 0.01 - 0.0016)) < 1e-8, `two face outlines: the hole cut from the one round it only (${(pairArea * 1e6).toFixed(0)} mm²)`);
+  // A bent panel ignores both (its slabs would be chamfered at every cut across it).
+  const bent: PanelPart = { ...plate, bendDeg: 40, widthMm: 100 };
+  const bentPlain = partGeometry(bent).getAttribute("position").array;
+  const bentBoth = partGeometry({ ...bent, holes: [{ outline: square(20) }], bevel: { mm: 5, segments: 2 } }).getAttribute("position").array;
+  assert(bentPlain.length === bentBoth.length && bentPlain.every((v, i) => v === bentBoth[i]), "a bent panel ignores its holes and bevel");
+  // The cache key tells them apart, and an absent field keys as today.
+  const sig = (parts: Part[]) => geometrySignature({ ...body, parts } as BodyNode);
+  assert(sig([plate]) === sig([{ ...plate, holes: undefined, bevel: undefined }]), "absent holes and bevel key as today");
+  assert(sig([plate]) !== sig([{ ...plate, bevel: { mm: 5, segments: 1 } }]) && sig([plate]) !== sig([{ ...plate, holes: [{ outline: square(20) }] }]), "a bevel or a hole is in the cache key");
+
+  // An extrude's bevel: the plan outline and the height kept, its top the outline moved in.
+  const slabPart = { shape: "extrude", outline: { outline: square(50) }, h: 40, at: vec3(0, 0, 0) } as Part;
+  const slabBev = { ...slabPart, bevel: { mm: 4, segments: 3 } } as Part;
+  const sb0 = bbox(partGeometry(slabPart));
+  const sb1 = bbox(partGeometry(slabBev));
+  assert(sameBox(sb0, sb1) && Math.abs(sb1.min.y) < 1e-9 && Math.abs(sb1.max.y - 0.04) < 1e-9, "a bevelled extrude: the same box, from 0 to its height");
+  const topXs: number[] = [];
+  {
+    const pos = partGeometry(slabBev).getAttribute("position");
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getY(i) - 0.04) < 1e-9) topXs.push(pos.getX(i));
+  }
+  assert(Math.abs(Math.max(...topXs) - Math.min(...topXs) - 0.092) < 1e-6, "…its top the outline 4 mm in");
+  assert(sig([slabPart]) !== sig([slabBev]), "…and the bevel is in the cache key");
+
+  // EVERY STONE's cap: no triangle turned over (three triangulates the outline as drawn and moves its
+  // corners in — lib/scene/stone-parts.ts capFits), and its box the stone's.
+  const CRYSTAL: MaterialRef = { colour: "#f4f6ff", kind: "crystal" };
+  const leaf: CustomStone = { id: "leaf", name: "עלה", outline: [{ x: 0, y: 0 }, { x: 15, y: -20 }, { x: 0, y: -60 }, { x: -15, y: -20 }], thicknessMm: 6, facet: "cut", hang: "top" };
+  for (const shape of ["octagon", "pear", "drop", "square", "star", "custom"] as StoneShape[]) {
+    for (const size of [14, 80]) {
+      const p = stoneParts(shape === "custom" ? { shape, sizeMm: size, customId: "leaf" } : { shape, sizeMm: size }, vec3(0, 0, 0), 0, 0, CRYSTAL, [leaf], 0)[0] as PanelPart;
+      const g = partGeometry(p);
+      const fr = capTriangles(g, "front");
+      const bk = capTriangles(g, "back");
+      assert(!!p.bevel && fr.length > 0 && fr.every((t) => area2(t) > 0) && bk.every((t) => area2(t) < 0), `${shape} ${size}: a bevelled stone's caps face out, none turned over (${fr.length} + ${bk.length})`);
+      const b = bbox(g);
+      assert(Math.abs((b.max.y - b.min.y) * 1000 - size) < 0.01 && Math.abs((b.max.z - b.min.z) * 1000 - p.thicknessMm) < 0.01, `${shape} ${size}: built ${((b.max.y - b.min.y) * 1000).toFixed(2)} high, ${((b.max.z - b.min.z) * 1000).toFixed(2)} thick`);
+    }
+  }
+  // A k9's box as lib/scene reads it (blobBox) is three's own, to a thousandth of a millimetre.
+  for (const seed of [1, 2, 7, 99]) {
+    for (const detail of [1, 3]) {
+      const part = { shape: "blob", r: 30, at: vec3(0, 0, 0), seed, lumps: 4, rough: 0.3, squash: 1.2, detail } as Extract<Part, { shape: "blob" }>;
+      const tb = bbox(partGeometry(part));
+      const lb = blobBox(part);
+      // three (x, y up, z) is the plan's (x, z up, y).
+      const d = Math.max(
+        Math.abs(tb.min.x * 1000 - lb.min.x), Math.abs(tb.max.x * 1000 - lb.max.x),
+        Math.abs(tb.min.z * 1000 - lb.min.y), Math.abs(tb.max.z * 1000 - lb.max.y),
+        Math.abs(tb.min.y * 1000 - lb.min.z), Math.abs(tb.max.y * 1000 - lb.max.z),
+      );
+      assert(d < 1e-3, `a blob (seed ${seed}, detail ${detail}): blobBox is three's box (off by ${d.toExponential(1)} mm)`);
+    }
+  }
+  const lat = patternRepeat({ kind: "lattice" });
+  assert(lat.wMm === 40 && lat.hMm === 40, "a lattice repeats every 40 mm");
+}
+
+// ── the picked part's outline shell (outlineGeometry) ───────────────────────────────────────────
+// drei's Outlines pushes every corner of a BackSide copy a few screen pixels along its normal as
+// projected; a face triangle that faces the camera before the push and away after it is drawn ON the
+// face, at the face's own depth — the dotted line Task 8 saw on a round back with an opening. Seen
+// orthographically, pitched down and turned: count the flat face's triangles that fold.
+{
+  const folds = (g: BufferGeometry, pushMm: number): number => {
+    const pos = g.getAttribute("position");
+    const nor = g.getAttribute("normal");
+    const v = new Vector3();
+    const nv = new Vector3();
+    let n = 0;
+    for (const pitch of [-20, 0, 10, 20, 30, 45, 70])
+      for (const yaw of [0, 25, -40, 70, 180]) {
+        const view = new Matrix4().makeRotationX((pitch * Math.PI) / 180).multiply(new Matrix4().makeRotationY((yaw * Math.PI) / 180));
+        for (let k = 0; k + 2 < pos.count; k += 3) {
+          // The flat faces only: a slab cut in three's x/y, its faces at one z.
+          if (Math.abs(pos.getZ(k) - pos.getZ(k + 1)) > 1e-7 || Math.abs(pos.getZ(k) - pos.getZ(k + 2)) > 1e-7) continue;
+          const at: number[][] = [];
+          const pushed: number[][] = [];
+          for (let j = 0; j < 3; j++) {
+            v.fromBufferAttribute(pos, k + j).applyMatrix4(view).multiplyScalar(1000);
+            nv.fromBufferAttribute(nor, k + j).transformDirection(view);
+            const l = Math.hypot(nv.x, nv.y) || 1;
+            at.push([v.x, v.y]);
+            pushed.push([v.x + (nv.x / l) * pushMm, v.y + (nv.y / l) * pushMm]);
+          }
+          const cross = (q: number[][]) => (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]);
+          if (cross(at) > 0 && cross(pushed) < 0) n++;
+        }
+      }
+    return n;
+  };
+  // A round back 450 across, 40 thick, a rounded edge, an oval opening low in it: earcut fans the face
+  // from a corner at the bottom up to the opening.
+  const ring = (cx: number, cy: number, rx: number, ry: number, k: number) => Array.from({ length: k }, (_, i) => ({ x: cx + rx * Math.cos((2 * Math.PI * i) / k), y: cy + ry * Math.sin((2 * Math.PI * i) / k) }));
+  const back: Part = { shape: "panel", face: [{ outline: ring(0, -225, 225, 225, 48) }], holes: [{ outline: ring(0, -270, 40, 68, 24) }], widthMm: 450, faceHeightMm: 450, thicknessMm: 40, bendDeg: 0, bevel: { mm: 8, segments: 3 }, at: vec3(0, 0, 0) };
+  const g = partGeometry(back);
+  const before = g.getAttribute("normal").array.slice();
+  const creased = toCreasedNormals(g.clone(), Math.PI);
+  const shell = outlineGeometry(g);
+  assert(folds(creased, 4) > 0, `(the fixture shows it: on three's creased normals ${folds(creased, 4)} slivers fold)`);
+  assert(folds(shell, 3) === 0 && folds(shell, 6) === 0 && folds(shell, 12) === 0, "a round back with an opening: no triangle of its face folds in the outline shell, from any side");
+  const seat = outlineGeometry(partGeometry({ shape: "extrude", outline: { outline: ring(0, 0, 225, 225, 48) }, h: 40, bevel: { mm: 8, segments: 3 }, at: vec3(0, 0, 0) }).rotateX(Math.PI / 2));
+  assert(folds(seat, 6) === 0, "…nor a round seat's, from above");
+  assert(shell !== g && g.getAttribute("normal").array.every((x, i) => x === before[i]), "the part's own geometry is left as it was (the shell is a new one)");
+  assert(shell.getAttribute("position").count === g.getAttribute("position").count && !shell.index, "…the same triangles, unindexed");
+  const cube = outlineGeometry(partGeometry({ shape: "box", w: 100, d: 100, h: 100, at: vec3(0, 0, 0) }));
+  const cp = cube.getAttribute("position");
+  const cn = cube.getAttribute("normal");
+  let corners = true;
+  for (let i = 0; i < cp.count; i++) {
+    const want = new Vector3(Math.sign(cp.getX(i)), Math.sign(cp.getY(i) - 0.05), Math.sign(cp.getZ(i))).normalize();
+    if (new Vector3().fromBufferAttribute(cn, i).distanceTo(want) > 1e-6) corners = false;
+  }
+  assert(corners, "a box: every corner pushed straight out along its diagonal (the shell closes over a hard edge)");
+  const empty = outlineGeometry(partGeometry({ shape: "extrude", outline: { outline: [] }, h: 10, at: vec3(0, 0, 0) }));
+  assert(!empty.getAttribute("position"), "nothing to outline: an empty shell");
 }
 
 if (failed) {

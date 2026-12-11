@@ -30,10 +30,10 @@
 //         the floor or lifts it off it;
 //      6. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
 //         the floor under the spine stays.
-//    A STRAND of stones (two or more beads of one stone part on one plan axis, untied) moves as one
-//    body — as the end its top bead rides (rule 3), else by liftAt of the point it hangs by (its top
-//    bead's top) — so its beads keep their pitch (ruling R23); a strand tied to arms (the arms style's
-//    strands and garlands) moves by rule 2 as one body already.
+//    A STRAND of stones (two or more beads — or strung stones — of one stone part on one plan axis,
+//    untied) moves as one body — as the end its top bead rides (rule 3), else by liftAt of the point it
+//    hangs by (its top bead's top) — so its beads keep their pitch (ruling R23); a strand tied to arms
+//    (the arms style's strands and garlands) moves by rule 2 as one body already.
 //    A spine that another spine part ENCLOSES — that part's bottom at or under its bottom, its top over
 //    its top: the body from the floor through its foot — carries nothing: it is resized in place and lifts
 //    nothing at all (ruling R9), so a sized foot changes only the foot. Its own scale still applies.
@@ -235,10 +235,13 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
     strands.set(axis, [...(strands.get(axis) ?? []), i]);
   });
   for (const members of strands.values()) {
-    const beads = members.filter((i) => parts[i].shape === "sphere");
+    // Its beads: today's spheres, or a strung strand's stones (Part.stone — a panel, a ball, a prism: plan
+    // 2026-12-11 part shapes 4), ranked by their tops.
+    const beads = members.filter((i) => parts[i].shape === "sphere" || !!parts[i].stone);
     if (beads.length < 2) continue;
+    const rank = (i: number) => (parts[i].stone ? topOf(parts[i]) : parts[i].at.z);
     // Its top bead, and the point it hangs by — that bead's top (a link's box reads nothing: it leans).
-    const top = beads.reduce((a, b) => (parts[b].at.z > parts[a].at.z ? b : a));
+    const top = beads.reduce((a, b) => (rank(b) > rank(a) ? b : a));
     const hang = topOf(parts[top]);
     const dz = ridden(riderOf(kind, parts[top].piece, parts[top].at, ends)) ?? lift(hang) - hang;
     for (const i of members) strandDz.set(i, dz);

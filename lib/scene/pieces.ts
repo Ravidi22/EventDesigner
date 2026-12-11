@@ -2,15 +2,19 @@
 // one-item scene drew) and the look each was drawn in (its row's swatch), and who a click in the
 // viewer names: the part (`Part.piece`, lib/catalog/part-registry.ts) and the body it belongs to.
 // The picking itself is the viewer's (components/scene/drawn-bodies.ts pieceOfHit). And which parts
-// can take a shape: a turned part's stacks (`turnableParts`), an arm's runs (`rodParts`).
+// can take a shape: a turned part's stacks (`turnableParts`), an arm's runs (`rodParts`), the cut parts
+// it built (`cutParts`).
 //
 // Pure. Run: npm run check:scene-pieces
-import { ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import { formOf, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanRodPath, ROD_MAX_POINTS, type RodPath } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
 import { SYMBOL_BY_CATEGORY } from "@/lib/catalog/symbols";
 import type { Point } from "@/lib/design-document/types";
+import { instancePoint, solidsOf, type Solid } from "@/lib/build-sheet/solids";
+import { viewOf } from "@/lib/build-sheet/project";
 import { stackOutline, turnedStacks } from "./part-forms";
+import { cutFrames, STOOL_KEY } from "./cut-forms";
 import { applyTransform } from "./frame";
 import { riddenBy, rodRuns, type RodRun } from "./rod-forms";
 import type { RevolvePoint } from "@/lib/catalog/types";
@@ -126,6 +130,86 @@ const riding = new Map<PartKey, PartKey | undefined>();
 function ridesAny(piece: PartKey): PartKey | undefined {
   if (!riding.has(piece)) riding.set(piece, KINDS.map((k) => ridesOf(k, piece)).find((r) => r !== undefined));
   return riding.get(piece);
+}
+
+const cutting = new Map<PartKey, boolean>();
+/** Whether `piece` is a CUT part in any picture that names it (PartDef.form) — asked of every picture,
+ *  once per key, as `ridesAny` is. */
+function cutAny(piece: PartKey): boolean {
+  if (!cutting.has(piece)) cutting.set(piece, KINDS.some((k) => formOf(k, piece) === "cut"));
+  return cutting.get(piece)!;
+}
+/** A tier's stones (`tier:<k>.stones`, lib/catalog/part-registry.ts): the crystal's, on that tier. */
+const TIER_STONES = /^tier:[^.]+\.stones$/;
+
+/** Which built parts are CUT parts (plan 2026-12-11-part-shapes-4-cut Task 6): those a drawn body has
+ *  any part tagged with, whose kind is cut — a chandelier's crystal, a candlestick's drops, a chair's
+ *  seat and back — and every tier's stones, which are the crystal's: a build that hangs stones only on
+ *  its tiers has its crystal too (the tier's stones show the crystal's card, plan C2). What the strand
+ *  or the outline does with each is the editor's to ask (`takesStrand`, `takesOutline`). `stonesTrimmed`:
+ *  a stone the item's budget cut (Part.stone.trimmed) was built. */
+export function cutParts(scene: Scene): { cuts: Set<PartKey>; stonesTrimmed: boolean } {
+  const cuts = new Set<PartKey>();
+  for (const piece of builtPieces(scene)) {
+    if (TIER_STONES.test(piece)) cuts.add(piece).add("crystal");
+    else if (cutAny(piece)) cuts.add(piece);
+  }
+  // Whether the item's strands were laid shorter to keep within STONES_MAX (ruling F-a): the strand card's note.
+  const stonesTrimmed = drawn(scene).some((b) => b.parts.some((p) => p.stone?.trimmed === true));
+  return { cuts, stonesTrimmed };
+}
+
+/** A chair's seat, back or back fill as its cut card and part mode see it (plan 2026-12-11-part-shapes-4-cut
+ *  Task 8, ruling P4): the frame its form's fractions are of — its envelope AS BUILT (./cut-forms.ts
+ *  cutFrames), in mm — and the rest of the item seen the same way, drawn faint round it. */
+export type CutView = {
+  /** How the part is drawn: a back and a back fill front-on, a seat from above (its front at the bottom). */
+  view: "front" | "top";
+  /** Across (plan x), along (a back: up; a seat: front to back) and its thickness, as built, mm. */
+  w: number;
+  h: number;
+  t: number;
+  /** Its outline as built is round (one upright cylinder, one disc facing the front): ruling T5-c. */
+  round: boolean;
+  /** Every other solid of the item in the same view, as polygons in mm: x from the envelope's start (plan
+   *  −x), y UP from its bottom (a seat: from its front edge). The part's own fills, and a seat's cushion
+   *  (which takes the seat's outline), are not others. */
+  others: Point[][];
+};
+
+/** What part mode leaves out of a part's neighbours: its own, and what follows it. */
+const NOT_OTHERS: Record<PartKey, readonly PartKey[]> = { back: ["back", "backPanel"], backPanel: ["backPanel"], seat: ["seat", "cushion"] };
+
+/** Each cut-outline part's view off one settled build, drawn once per part on first asking — null where
+ *  the build has no such part a cut could reshape (a stool is left as built: ./cut-forms.ts cutPass). */
+export function cutViewsOf(scene: Scene): (piece: PartKey) => CutView | null {
+  const made = new Map<PartKey, CutView | null>();
+  let solids: Solid[] | null = null;
+  const view = (piece: PartKey): CutView | null => {
+    const skip = NOT_OTHERS[piece];
+    if (!skip) return null;
+    for (const b of drawn(scene)) {
+      if (b.id.startsWith(`i:${STOOL_KEY}`)) continue;
+      const f = cutFrames(b.parts).get(piece);
+      if (!f) continue;
+      // The envelope where the body's first placement stands — the frame the solids are in.
+      const corners = [0, 1].flatMap((i) => [0, 1].flatMap((j) => [0, 1].map((k) => instancePoint(b.instances[0], vec3(i ? f.max.x : f.min.x, j ? f.max.y : f.min.y, k ? f.max.z : f.min.z)))));
+      const lo = vec3(Math.min(...corners.map((c) => c.x)), Math.min(...corners.map((c) => c.y)), Math.min(...corners.map((c) => c.z)));
+      const hi = vec3(Math.max(...corners.map((c) => c.x)), Math.max(...corners.map((c) => c.y)), Math.max(...corners.map((c) => c.z)));
+      const top = piece === "seat";
+      solids ??= solidsOf(scene);
+      const sils = viewOf(top ? "top" : "front", solids.filter((s) => s.piece === undefined || !skip.includes(s.piece)));
+      // The view's screen frame (lib/build-sheet/project.ts): front x = plan x, y = −z; top x = plan x, y = plan y.
+      const bottom = top ? hi.y : -lo.z;
+      const others = sils.flatMap((s) => s.polys.map((poly) => poly.map((p) => ({ x: p.x - lo.x, y: bottom - p.y }))));
+      return { view: top ? "top" : "front", w: hi.x - lo.x, h: top ? hi.y - lo.y : hi.z - lo.z, t: top ? hi.z - lo.z : hi.y - lo.y, round: f.round, others };
+    }
+    return null;
+  };
+  return (piece) => {
+    if (!made.has(piece)) made.set(piece, view(piece));
+    return made.get(piece) ?? null;
+  };
 }
 
 /** A point of a run in its arm frame (mm): out along its bearing from its start, and up. */

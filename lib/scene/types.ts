@@ -22,6 +22,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
 import type { RodSection } from "@/lib/catalog/part-forms";
+import type { StoneShape } from "@/lib/catalog/stones";
 
 /** A point in plan mm with a height: +y down the plan, z up from the floor. */
 export interface Vec3 {
@@ -107,8 +108,18 @@ export interface MaterialRef {
 
 /** A pattern the room draws: a finish's (never plain — a plain finish is a surface with NO pattern,
  *  lib/catalog/finish.ts drawnPattern), or a woven material's basket weave (rattan, straw), which no
- *  finish offers — it is the material's own surface. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string };
+ *  finish offers — it is the material's own surface. `lattice` (שבכה) is a cut part's opening filled
+ *  with a diagonal lattice (plan 2026-12-11 part shapes 4, C11): room-only like `basket`, never offered
+ *  as a finish — bars in `colour` (else the surface's) over a darker ground. */
+export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string };
+
+/** A chamfer round a flat outline's two faces (a cut stone's facets, a rounded seat's edge): `mm` in
+ *  from the outline on each face and `mm` deep, in `segments` (1 = a straight chamfer, more = rounded).
+ *  The SILHOUETTE stays the outline as drawn and the thickness stays the part's: the faces shrink. */
+export interface Bevel {
+  mm: number;
+  segments: number;
+}
 
 /** One primitive in a body's own frame. Every `at` is the primitive's BASE centre — x/y its
  *  middle, z its bottom — except a sphere's, which is its centre; a part grows UP from `at.z`.
@@ -124,8 +135,9 @@ export type PartShape =
    *  ring, a rotunda's entablature, a vase's rim). `tiltDeg` leans it about its own x axis through
    *  its centre, AFTER `rotDeg` turns that axis on the plan (a floating ring of light). */
   | { shape: "torus"; r: number; tube: number; at: Vec3; segments?: number; rotDeg?: number; tiltDeg?: number; material?: MaterialRef }
-  /** A closed outline (bezier edges honoured) extruded `h` up from `at.z`; `holes` are cut out. */
-  | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; material?: MaterialRef }
+  /** A closed outline (bezier edges honoured) extruded `h` up from `at.z`; `holes` are cut out; a
+   *  `bevel` chamfers its top and bottom, its plan outline and its height kept. */
+  | { shape: "extrude"; outline: BuiltOutline; holes?: BuiltOutline[]; h: number; at: Vec3; rotDeg?: number; bevel?: Bevel; material?: MaterialRef }
   /** A profile of (radius, height) pairs, bottom to top, revolved about the vertical axis at `at`;
    *  `scaleY` stretches it along the plan's y (an oval bowl: its depth over its width). */
   /** A lathe turned in `segments` steps from `phiStartDeg` (a box shade's 4 flat sides square to the
@@ -186,7 +198,9 @@ export type PartShape =
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan
    *  (lib/element/front.ts panelPoint), turned `rotDeg` on the plan. `at` is the centre of its plan
-   *  band's box, z its bottom. */
+   *  band's box, z its bottom. `holes` (in the face's frame, each cut from the face outline round it)
+   *  and `bevel` (its front and back chamfered, the silhouette and thickness kept) are a FLAT panel's:
+   *  a bent one ignores both. */
   | {
       shape: "panel";
       face: BuiltOutline[];
@@ -196,6 +210,8 @@ export type PartShape =
       bendDeg: number;
       at: Vec3;
       rotDeg?: number;
+      holes?: BuiltOutline[];
+      bevel?: Bevel;
       material?: MaterialRef;
     };
 
@@ -225,6 +241,22 @@ export type Part = PartShape & {
    *  moves `at` (overhead.ts flipPart, items.ts / floor-kinds.ts turnPart). Read by nothing else — never
    *  geometry; the parity guard strips it. */
   tie?: { piece: PartKey; runs: string; f: number; from?: Vec3 };
+  /** One stone of a strand (./stone-parts.ts): its shape, its size along its hanging axis (mm), the
+   *  colour its strand's sequence gave it, a drawn stone's name and hang hole, and the tier it hangs from
+   *  (absent = the piece's own crystal, a candlestick's drops) — what the build sheet counts
+   *  (lib/build-sheet/derive.ts). `trimmed`: the item's stones passed STONES_MAX and its strands were laid
+   *  shorter (lib/catalog/strand-layout.ts `budgeted`) — what the strand card notes. Never geometry: the colour that is SEEN rides on the part's MaterialRef;
+   *  the parity guard strips it. */
+  stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string; hang?: "top" | "both"; tier?: number; trimmed?: true };
+  /** The LINK between two stones of a strand (./stone-parts.ts strungParts): a pin or a wire, which the
+   *  build sheet names and stocks by this role whatever its primitive reads as (a 1 mm link is a disc).
+   *  Never geometry; the parity guard strips it. */
+  link?: true;
+  /** On the ONE primitive the cut pass made a chair's seat, back or back fill into (./cut-forms.ts): the
+   *  envelope its fractions are of — the part's box AS BUILT, in the body's frame — and whether it was
+   *  round as built, so the editor draws a part cut smaller in the frame it was cut in (ruling P4). Never
+   *  geometry; the parity guard strips it. */
+  cutFrame?: { min: Vec3; max: Vec3; round: boolean };
 };
 
 /** `p` as part `piece` of its item. */

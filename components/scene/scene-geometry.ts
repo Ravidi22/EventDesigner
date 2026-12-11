@@ -58,7 +58,7 @@ import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
 import type { PartKey } from "@/lib/catalog/part-registry";
-import type { BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
+import type { Bevel, BodyNode, LatheRelief, MaterialRef, Part, Vec3 } from "@/lib/scene/types";
 
 const m = (mm: number) => mm / MM_PER_M;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -213,18 +213,62 @@ function torusGeometry(r: number, tube: number, segments: number): BufferGeometr
   return g;
 }
 
-function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[]): BufferGeometry {
+/** The thinnest core a bevel leaves between its two chamfers, mm. */
+const BEVEL_CORE_MM = 0.1;
+
+/** A bevel on a slab `t` thick as three's extrude takes it: at most what leaves BEVEL_CORE_MM between
+ *  the two chamfers (a deeper one is cut back), 1–8 segments — null when none is left. */
+function bevelOn(b: Bevel | undefined, t: number): Bevel | null {
+  if (!b || !Number.isFinite(b.mm) || b.mm <= 0) return null;
+  const mm = Math.min(b.mm, (t - BEVEL_CORE_MM) / 2);
+  if (!(mm > 0)) return null;
+  return { mm, segments: Math.max(1, Math.min(8, Math.round(Number.isFinite(b.segments) ? b.segments : 1))) };
+}
+
+/** `shape` extruded `t` along three's +z with its two faces chamfered by `b`: the silhouette is the
+ *  outline as drawn (three moves a bevel's contour out by bevelSize + bevelOffset = 0 at the middle)
+ *  and the faces the outline `b.mm` in; it spans z 0..t — the core `t − 2·b.mm` deep, lifted by the
+ *  chamfer three hangs below z 0. */
+function bevelledExtrude(shape: Shape, t: number, b: Bevel): ExtrudeGeometry {
+  const g = new ExtrudeGeometry(shape, {
+    depth: m(t - 2 * b.mm),
+    bevelEnabled: true,
+    bevelThickness: m(b.mm),
+    bevelSize: m(b.mm),
+    bevelOffset: -m(b.mm),
+    bevelSegments: b.segments,
+    curveSegments: CURVE_SEGMENTS,
+  });
+  g.translate(0, 0, m(b.mm));
+  return g;
+}
+
+function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[], bevelAsked?: Bevel): BufferGeometry {
   if (h <= 0) return planeGeometry(outline, "up", holes);
   const shape = shapeOf(outline, -1, holes);
   if (!shape) return new BufferGeometry();
+  const bevel = bevelOn(bevelAsked, h);
   try {
-    const g = new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
+    // No bevel: today's extrude, to the option.
+    const g = bevel ? bevelledExtrude(shape, h, bevel) : new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
     g.clearGroups();
     g.rotateX(-Math.PI / 2);
     return g;
   } catch {
     return new BufferGeometry();
   }
+}
+
+/** Whether `p` lies inside the polygon `pts` (its curves read as straight — enough to say which face
+ *  outline a hole is cut from). */
+function insidePoints(p: { x: number; y: number }, pts: readonly { x: number; y: number }[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i];
+    const b = pts[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
 }
 
 /** A FRONT shape's panel (lib/scene/types.ts Part "panel"), about its plan band's box centre with
@@ -238,10 +282,20 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   const lift = m(part.faceHeightMm / 2);
   const cuts = bendCuts(part.widthMm, part.bendDeg);
   const flat = cuts.length === 2 && Math.abs(part.bendDeg || 0) < 0.5;
+  // Holes and a bevel are a FLAT panel's only: a bent one is cut across into slabs, and a slab's bevel
+  // would chamfer every cut (a seam per slab) — a bent panel ignores both.
+  const bevel = flat ? bevelOn(part.bevel, t) : null;
+  const holes = flat && part.holes?.length ? part.holes : undefined;
   const pieces: BufferGeometry[] = [];
   const extrude = (shape: Shape | null): BufferGeometry | null => {
     if (!shape) return null;
     try {
+      if (bevel) {
+        const b = bevelledExtrude(shape, t, bevel);
+        b.clearGroups();
+        b.translate(0, lift, -m(t / 2));
+        return b;
+      }
       const g = new ExtrudeGeometry(shape, { depth: m(t), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
       g.clearGroups();
       g.translate(0, lift, -m(t / 2));
@@ -252,7 +306,9 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
   };
   for (const o of part.face) {
     if (flat) {
-      const g = extrude(shapeOf(o, -1));
+      // Each hole is cut from the face outline round it (one outline: every hole).
+      const mine = holes && (part.face.length === 1 ? holes : holes.filter((h) => h.outline.length > 0 && insidePoints(h.outline[0], o.outline)));
+      const g = extrude(mine?.length ? shapeOf(o, -1, mine) : shapeOf(o, -1));
       if (g) pieces.push(g);
       continue;
     }
@@ -812,7 +868,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "bloom":
       return bloomGeometry(part);
     case "extrude":
-      return extrudeGeometry(part.outline, part.h, part.holes);
+      return extrudeGeometry(part.outline, part.h, part.holes, part.bevel);
     case "lathe": {
       let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
       if (part.faceted && !part.relief) {
@@ -1137,6 +1193,12 @@ export function geometrySignature(body: BodyNode): string {
         outline(p.outline);
         num(p.holes?.length ?? 0);
         for (const h of p.holes ?? []) outline(h);
+        // Only when set, so every part without one keys as it always did.
+        if (p.bevel) {
+          str("bevel");
+          num(p.bevel.mm * 1000);
+          num(p.bevel.segments);
+        }
         break;
       case "lathe":
         num(p.segments ?? 0);
@@ -1187,6 +1249,17 @@ export function geometrySignature(body: BodyNode): string {
         num(p.rotDeg ?? 0);
         num(p.face.length);
         for (const o of p.face) outline(o);
+        // Only when set, so every panel without them keys as it always did.
+        if (p.holes?.length) {
+          str("holes");
+          num(p.holes.length);
+          for (const h of p.holes) outline(h);
+        }
+        if (p.bevel) {
+          str("bevel");
+          num(p.bevel.mm * 1000);
+          num(p.bevel.segments);
+        }
         break;
     }
   }
@@ -1219,6 +1292,82 @@ export function proxyGeometry(built: Built[]): BufferGeometry {
   g.translate((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
   g.computeBoundingSphere();
   return g;
+}
+
+/** Positions closer than this (metres) are one corner to `outlineGeometry`. */
+const OUTLINE_WELD_M = 1e-5;
+
+/** The shell a picked part's outline is pushed out from (./scene-nodes.tsx PieceOutline): the part's
+ *  triangles, a NEW geometry (the part's own is never touched), each corner's normal the average of
+ *  every face meeting at that point weighted by the face's ANGLE there — smooth across hard edges, so
+ *  the shell closes round a pad's end seen edge-on. The angle weighting is the point: drei pushes each
+ *  corner a few screen pixels along its normal as projected, and a plain average (three's
+ *  toCreasedNormals) counts faces, so a corner that earcut made the apex of a fan — the bottom of a
+ *  round back, a seat's front, twenty slivers reaching up to an opening — got the flat face's own
+ *  normal, nearly at the camera, its push then set by the camera's tilt and not by the outline. A
+ *  sliver whose other corners went outward folded over to face away, and the back-face shell drew it
+ *  ON the face, at the face's own depth: a dotted accent line from the opening to the edge. Weighted
+ *  by angle, a corner's normal does not depend on how its face was cut into triangles. */
+export function outlineGeometry(geometry: BufferGeometry): BufferGeometry {
+  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+  const src = flat.getAttribute("position");
+  const out = new BufferGeometry();
+  if (!src || src.count < 3) {
+    if (flat !== geometry) flat.dispose();
+    return out;
+  }
+  const n = src.count - (src.count % 3);
+  const position = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    position[i * 3] = src.getX(i);
+    position[i * 3 + 1] = src.getY(i);
+    position[i * 3 + 2] = src.getZ(i);
+  }
+  if (flat !== geometry) flat.dispose();
+  // One slot per welded point, its weighted normal summed there.
+  const slotOf = new Map<string, number>();
+  const slots = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(position[i * 3] / OUTLINE_WELD_M)},${Math.round(position[i * 3 + 1] / OUTLINE_WELD_M)},${Math.round(position[i * 3 + 2] / OUTLINE_WELD_M)}`;
+    let s = slotOf.get(k);
+    if (s === undefined) {
+      s = slotOf.size;
+      slotOf.set(k, s);
+    }
+    slots[i] = s;
+  }
+  const sums = new Float64Array(slotOf.size * 3);
+  const p = [new Vector3(), new Vector3(), new Vector3()];
+  const face = new Vector3();
+  const e1 = new Vector3();
+  const e2 = new Vector3();
+  for (let t = 0; t < n; t += 3) {
+    for (let j = 0; j < 3; j++) p[j].fromArray(position, (t + j) * 3);
+    face.subVectors(p[2], p[1]).cross(e1.subVectors(p[0], p[1]));
+    if (face.lengthSq() === 0) continue; // no area, no direction
+    face.normalize();
+    for (let j = 0; j < 3; j++) {
+      const angle = e1.subVectors(p[(j + 1) % 3], p[j]).angleTo(e2.subVectors(p[(j + 2) % 3], p[j]));
+      const s = slots[t + j] * 3;
+      sums[s] += face.x * angle;
+      sums[s + 1] += face.y * angle;
+      sums[s + 2] += face.z * angle;
+    }
+  }
+  const normal = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const s = slots[i] * 3;
+    const len = Math.hypot(sums[s], sums[s + 1], sums[s + 2]);
+    if (len > 0) {
+      normal[i * 3] = sums[s] / len;
+      normal[i * 3 + 1] = sums[s + 1] / len;
+      normal[i * 3 + 2] = sums[s + 2] / len;
+    } else normal[i * 3 + 1] = 1; // a point on no face with area: pushed nowhere in particular
+  }
+  out.setAttribute("position", new Float32BufferAttribute(position, 3));
+  out.setAttribute("normal", new Float32BufferAttribute(normal, 3));
+  out.computeBoundingSphere();
+  return out;
 }
 
 interface CacheEntry {
