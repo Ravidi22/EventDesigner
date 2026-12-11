@@ -398,10 +398,13 @@ export function SheetFrame({
             {`הופק ב־${date}`}
           </text>
           <text
-            x={t.dir === "stationery" ? paper.widthMm / 2 + 3 : left}
+            // Stationery centres the pair: the date runs right of the centre (an RTL "end" is its
+            // left edge), so the mark ENDS just left of it — starting it right of the centre too
+            // printed one over the other.
+            x={t.dir === "stationery" ? paper.widthMm / 2 - 1 : left}
             y={paper.heightMm - marginMm + 5}
             direction="ltr"
-            textAnchor="start"
+            textAnchor={t.dir === "stationery" ? "end" : "start"}
             fontSize={3}
             fontWeight={900}
             style={{ fontFamily: "var(--font-wordmark)" }}
