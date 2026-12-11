@@ -70,6 +70,8 @@ interface CandleOpts {
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
+import { withForms } from "./part-forms";
+import { cleanForms } from "@/lib/catalog/part-forms";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -224,8 +226,8 @@ function candle(b: ItemBuild, x: number, y: number, r: number, from: number, top
   // In a hurricane the GLASS reaches the top and the candle stands inside it, its flame under the rim.
   const wax = sleeve ? Math.max(10, height * 0.78) : height;
   const cup = Math.min(25, wax * 0.15);
-  // Its cup is the frame's; the wax is the candle; a sleeve its guard (hurricane).
-  b.parts.push(tagged("frame", cyl(r * 1.15, cup, vec3(x, y, from), metal)));
+  // Its cup (a part of the frame's, spec 2026-12-08); the wax is the candle; a sleeve its guard (hurricane).
+  b.parts.push(tagged("cup", cyl(r * 1.15, cup, vec3(x, y, from), metal)));
   b.parts.push(tagged("candles", cyl(r, wax - cup, vec3(x, y, from + cup), WAX_M)));
   if (sleeve) b.parts.push(hurricane(r * 1.75, height, vec3(x, y, from)));
   b.emitters.push({ at: vec3(x, y, from + wax), radiusMm: FLAME_R_MM, colour: ENVELOPE.flame, strength: flame });
@@ -266,7 +268,7 @@ function candleAs(b: ItemBuild, x: number, y: number, from: number, metal: Mater
     }
     default: {
       const cup = Math.min(25, h * 0.12);
-      b.parts.push(tagged("frame", cyl(r * 1.15, cup, vec3(x, y, from), metal)));
+      b.parts.push(tagged("cup", cyl(r * 1.15, cup, vec3(x, y, from), metal)));
       b.parts.push(tagged("candles", cyl(r, h - cup, vec3(x, y, from + cup), WAX_M)));
       flameZ = from + h;
     }
@@ -319,7 +321,7 @@ function candleRods(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
     const s = n === 1 ? 0 : -L / 2 + (i * L) / (n - 1);
     const x = along ? s : 0;
     const y = along ? 0 : s;
-    b.parts.push(cyl(ROD_MM, levels[i] - slab, vec3(x, y, slab), metal));
+    b.parts.push(tagged("body", cyl(ROD_MM, levels[i] - slab, vec3(x, y, slab), metal)));
     b.parts.push(cyl(Math.max(look.guardDMm, look.dMm) * 0.55, 6, vec3(x, y, levels[i]), metal));
     candleAs(b, x, y, levels[i] + 6, metal, look);
   }
@@ -353,9 +355,9 @@ export const TAPER_R_MM = 12;
 export const PILLAR_R_MM = 40;
 const real = (r: number, sleeve = false): number => Math.min(r, sleeve ? PILLAR_R_MM * 0.8 : TAPER_R_MM);
 
-/** A turned foot under a stem: `R` wide at the floor, narrowing to the stem in 45 mm. */
+/** A turned foot under a stem: `R` wide at the floor, narrowing to the stem in 45 mm — its base. */
 function foot(b: ItemBuild, R: number, metal: MaterialRef) {
-  b.parts.push(lathe([{ r: R, z: 0 }, { r: R, z: 8 }, { r: R * 0.6, z: 25 }, { r: R * 0.3, z: 45 }], vec3(0, 0, 0), metal));
+  b.parts.push(tagged("base", lathe([{ r: R, z: 0 }, { r: R, z: 8 }, { r: R * 0.6, z: 25 }, { r: R * 0.3, z: 45 }], vec3(0, 0, 0), metal)));
 }
 
 /** An arm from the hub out to `p` at height `z`: a thin bar lying along its bearing — or, an S-arm
@@ -471,7 +473,12 @@ export function rootDressed(kind: SymbolKind | null, ctx: ItemContext, b: ItemBu
 export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
-  const b = itemBuild(kind, ctx, finishes);
+  // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every
+  // stack of a reshaped turned part becomes one lathe in its envelope, so each copy follows; no form
+  // is the same build. Cleaned on read too (the unsaved draft reaches here through withResolved). It
+  // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did.
+  const stored = ctx.product?.appearance?.forms;
+  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new
@@ -496,7 +503,8 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
  *    today's rule: every turned body that is a real part of the piece, a lathe at least
  *    `GLASS_MIN_SHARE` of the widest one (counted over every turned part, a lamp's foot too), never a
  *    part tagged `base` (a lamp's foot, stem or turned base is its metal or its ceramic, not its glass
- *    — the item editor round's one allowed correction: the foot used to be pressed with its shade).
+ *    — the item editor round's one allowed correction: the foot used to be pressed with its shade; a
+ *    CANDLESTICK's `base` is its frame's foot, pressed as before the frame was split).
  * A glowing bulb or filament is never pressed; the candles, a cord or a socket are never touched. A
  * lamp shade's inner shell (`shade.inside`, the same surface seen from within) is pressed as its
  * outside is, in its own finish, and wears no band of its own. The band round a lip is its part's
@@ -510,7 +518,10 @@ export function withGlass(b: ItemBuild, spec: GlassSpec | undefined, reads: Glas
   if (!turned.size) return b;
   const radius = (p: Lathe) => Math.max(0, ...p.profile.map((q) => q.r));
   const widest = Math.max(...[...turned].map(radius));
-  const byRule = new Set(spec ? [...turned].filter((p) => p.piece !== "base" && radius(p) >= widest * GLASS_MIN_SHARE) : []);
+  // A lamp's `base` is its metal or ceramic foot; a candlestick's `base` (its foot, split out of its
+  // frame in 2026-12-08) is pressed as the frame it was always part of.
+  const notGlass = (p: Lathe) => p.piece === "base" && finishes?.kind !== "candlestick";
+  const byRule = new Set(spec ? [...turned].filter((p) => !notGlass(p) && radius(p) >= widest * GLASS_MIN_SHARE) : []);
   const reliefOf = (p: Lathe): GlassSpec | undefined => said(p.piece === "shade.inside" ? "shade.outside" : p.piece).relief ?? (byRule.has(p) ? spec : undefined);
   const bands: Part[] = [];
   let pressed = false;
@@ -1239,10 +1250,19 @@ function candleDress(look: CandlestickLook): (p: Part) => Part {
   return (p) => {
     const m = p.material;
     if (!m || m.kind === "water" || m.kind === "emissive") return p;
-    const next = p.piece === "candles" ? look.candles(m) : p.piece === "guards" ? look.guards(m) : p.piece === "drops" ? look.drops(m) : m;
+    // A part of the frame (its base, neck, body or cup) BUILT IN THE FRAME that states something of its
+    // own is built in that — what the frame never reached (a cluster's cups in their own metal), its
+    // parts do not either.
+    const next = p.piece === "candles" ? look.candles(m) : p.piece === "guards" ? look.guards(m) : p.piece === "drops" ? look.drops(m) : isFramePart(p.piece) && m === look.frame ? look.part(p.piece) : m;
     return next === m ? p : { ...p, material: next };
   };
 }
+
+/** The parts of a candlestick's frame (spec 2026-12-08 §2): its foot, its collar, its stem or turned
+ *  body, the cup under each candle — the frame's until one says something of its own. */
+export type CandleFramePart = "base" | "neck" | "body" | "cup";
+const FRAME_PARTS: readonly PartKey[] = ["base", "neck", "body", "cup"];
+const isFramePart = (piece: PartKey | undefined): piece is CandleFramePart => !!piece && FRAME_PARTS.includes(piece);
 
 /** A candlestick's finishes (./item-context.ts PartFinishes) — BOTH records: the resolved one alone
  *  would hand the row's metal to the wax and the glass round it. */
@@ -1256,6 +1276,10 @@ export interface CandlestickLook {
   /** The FRAME — the foot, the stem, the hub, the bar, a candle's cup, a turned body. The root is its:
    *  the whole item's colour, material, pattern and shine build it. */
   frame: MaterialRef;
+  /** A part of the frame (its base, neck, body, cup): the very `frame` object until that part states
+   *  something of its own (`saysSurface(finishes.own[key])`), then the frame's rule in what it
+   *  resolves to — so a finish on the frame reaches all four and one on the body only the body. */
+  part: (key: CandleFramePart) => MaterialRef;
   /** The arms: the frame's when the frame says something and they say nothing; else the arms' rule
    *  (faint glass on a crystal-white piece) in their own, else the frame's. */
   arms: MaterialRef;
@@ -1294,14 +1318,25 @@ export function candlestickLookOf(tone: string, material: Material | undefined, 
   const arms = saysSurface(finishes?.own.frame) && !saysSurface(finishes?.own.arms) ? frame : dressedIn(armMaterial(a.colour ?? tone, a.material ?? material), a);
   const said = { candles: mine("candles"), guards: mine("guards"), drops: mine("drops") };
   const shade = candleShadeIn(mine("shades"));
+  // The frame's parts that state something of their own, each built once.
+  const parts = new Map<CandleFramePart, MaterialRef>();
+  for (const key of FRAME_PARTS as CandleFramePart[]) {
+    if (!saysSurface(finishes?.own[key])) continue;
+    const f = part(key);
+    parts.set(key, dressedIn(frameOf(f.colour ?? tone, f.material ?? material), f));
+  }
+  const partsSaid = parts.size ? Object.fromEntries([...parts.keys()].map((k) => [k, finishes!.own[k]])) : null;
   return {
     frame,
+    part: (key) => parts.get(key) ?? frame,
     arms,
     candles: (built) => surfaceIn(built, said.candles),
     guards: (built) => surfaceIn(built, said.guards),
     drops: (built) => surfaceIn(built, said.drops),
     shade,
-    key: JSON.stringify(said),
+    // What the frame's parts say joins the key only when one says something, so an unchanged row
+    // keeps its key.
+    key: JSON.stringify(said) + (partsSaid ? `|${JSON.stringify(partsSaid)}` : ""),
   };
 }
 
@@ -1378,7 +1413,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
   const bodyH = holderOnly ? h : h * 0.78;
   const candleH = o?.look?.hMm ?? 150;
   const top = holderOnly ? h + candleH : h;
-  b.parts.push(turnedPart(ctx, ctx.profile!, metal, bodyH));
+  b.parts.push(tagged("body", turnedPart(ctx, ctx.profile!, metal, bodyH)));
   if (n <= 1) {
     candle(b, 0, 0, Math.min(R * (sleeves ? 0.32 : 0.5), PILLAR_R_MM), bodyH, top, metal, sleeves, FLAME, o?.look);
     return b;
@@ -1410,7 +1445,7 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
   const R = Math.min(w, d) / 2;
   const hubZ = h * 0.45;
   foot(b, Math.min(R * 0.8, L * 0.2), metal);
-  b.parts.push(cyl(Math.max(8, R * 0.08), hubZ, vec3(0, 0, 0), metal));
+  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.08), hubZ, vec3(0, 0, 0), metal)));
   const reach = Math.min(L / 2 * 0.92, (h - hubZ) * 0.75);
   const r = Math.min(TAPER_R_MM * 1.6, (L / Math.max(1, n)) * 0.25);
   const candleH = o?.look?.hMm ?? Math.max(60, h * 0.12);
@@ -1436,7 +1471,7 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
   const b = make(metal);
   if (n <= 1) {
     // item-symbol.tsx:395: a foot 0.92 R wide and one candle 0.5 R (0.32 R in its sleeve).
-    b.parts.push(cyl(R * 0.92, 15, vec3(0, 0, 0), metal));
+    b.parts.push(tagged("base", cyl(R * 0.92, 15, vec3(0, 0, 0), metal)));
     candle(b, 0, 0, Math.min(R * (sleeves ? 0.32 : 0.5), PILLAR_R_MM), 15, h, metal, sleeves, FLAME, o?.look);
     return b;
   }
@@ -1445,8 +1480,9 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
   const r = Math.min(R * 0.21, ((Math.PI * reach) / ring) * 0.55) / (sleeves ? 1.6 : 1);
   const armZ = h * 0.55;
   foot(b, R * 0.4, metal);
-  b.parts.push(cyl(Math.max(8, R * 0.07), armZ, vec3(0, 0, 0), metal));
-  b.parts.push(cyl(R * 0.2, 30, vec3(0, 0, armZ - 15), metal));
+  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.07), armZ, vec3(0, 0, 0), metal)));
+  // The collar where the arms meet the body (P5): its neck.
+  b.parts.push(tagged("neck", cyl(R * 0.2, 30, vec3(0, 0, armZ - 15), metal)));
   const arms = o?.arms ?? armMaterial(tone, material);
   for (let i = 0; i < ring; i++) {
     const p = polar(reach, -90 + (i * 360) / ring);
@@ -1481,8 +1517,8 @@ function candleTiers(w: number, d: number, h: number, n: number, tone: string, m
   const zOuter = h * 0.42;
   const zInner = h * 0.58;
   foot(b, R * 0.4, metal);
-  b.parts.push(cyl(Math.max(8, R * 0.06), zInner + 20, vec3(0, 0, 0), metal));
-  b.parts.push(cyl(R * 0.16, 30, vec3(0, 0, zInner - 15), metal));
+  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.06), zInner + 20, vec3(0, 0, 0), metal)));
+  b.parts.push(tagged("neck", cyl(R * 0.16, 30, vec3(0, 0, zInner - 15), metal)));
   for (let i = 0; i < outer; i++) {
     const p = polar(R * 0.76, -90 + (i * 360) / outer);
     arm(b, p, zOuter, arms, o?.spec?.armShape);
@@ -1518,10 +1554,10 @@ function candleRow(w: number, d: number, h: number, n: number, long: boolean, sl
     const barZ = h * 0.5;
     const barT = Math.max(10, bar * 0.5);
     if (long) {
-      for (const sx of [-1, 1]) b.parts.push(cyl(Math.max(8, bar * 0.45), barZ, vec3(sx * L * 0.32, 0, 0), metal));
+      for (const sx of [-1, 1]) b.parts.push(tagged("body", cyl(Math.max(8, bar * 0.45), barZ, vec3(sx * L * 0.32, 0, 0), metal)));
     } else {
       foot(b, Math.min(D * 0.36, L * 0.16), metal);
-      b.parts.push(cyl(Math.max(8, bar * 0.4), barZ, vec3(0, 0, 0), metal));
+      b.parts.push(tagged("body", cyl(Math.max(8, bar * 0.4), barZ, vec3(0, 0, 0), metal)));
     }
     b.parts.push(box(L * 0.92, bar, barT, vec3(0, 0, barZ - barT / 2), metal));
     // The arms' heights (CandleSpec.heights): each candle on a post of its own up from the bar.

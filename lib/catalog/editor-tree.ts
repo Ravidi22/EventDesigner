@@ -13,7 +13,8 @@ import { CATEGORY_BY_ID } from "./categories";
 import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
 import { differsInShade, shapeFinishAt } from "./finish-edit";
 import { offeredParts } from "./part-fields";
-import { definiteOf, parentOf, ROOT, type PartKey } from "./part-registry";
+import { definiteOf, formOf, parentOf, ROOT, type FormKind, type PartKey } from "./part-registry";
+import { formWords } from "./part-forms";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
 
@@ -64,6 +65,10 @@ export interface TreeRow {
   /** It has a finish of its own in the shade looked at. */
   differs?: boolean;
   note?: string;
+  /** A part's KIND of shape (part-registry.ts formOf) — its glyph at the row's end. */
+  form?: FormKind;
+  /** The shape it was given ("בלוסטר", "משלכם · 7 נקודות") — only once a form is stored. */
+  formWords?: string;
   badge?: string;
   collapsible?: boolean;
 }
@@ -119,14 +124,23 @@ export function editorTree(input: {
   const defs = new Map<PartKey, { label: string; definite?: string }>(parts.flatMap((p) => [[p.key, p] as const, ...(p.slots ?? []).map((s) => [s.key, s] as const)]));
   const partRow = (key: PartKey, label: string, rowKind: "part" | "slot", depth: 1 | 2): TreeRow => {
     const resolved = resolveFinish(appearance, kind, key, lookShade, style);
-    const ref = looks?.get(key);
     const parent = parentOf(kind, key, style);
     const states = levels.some((v) => !isEmpty(ownFinish(appearance, kind, key, v, style)));
     // A slot is built as its part until it says something of its own (a lamp shade's lining).
     const slotOf = rowKind === "slot" ? parentOf(kind, key, style) : undefined;
-    // A part counts as built when it or anything under it (a slot, a tier's stones) is — a lamp's shade
-    // is built as its outside and inside — and a slot when its part is.
-    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`));
+    // A part counts as built when it or anything under it (a slot, a tier's stones, a part whose parent
+    // it is) is — a lamp's shade is built as its outside and inside, a candlestick's frame as its base,
+    // neck, body and cups (2026-12-08) — and a slot when its part is.
+    const under = (b: PartKey): boolean => {
+      for (let k = parentOf(kind, b, style); k !== undefined && k !== ROOT; k = parentOf(kind, k, style)) if (k === key) return true;
+      return false;
+    };
+    // Its swatch: how the room built it — or, for a part built only as the parts under it (a
+    // candlestick's frame is its base, neck, body and cups), the first of those.
+    const ref = looks?.get(key) ?? (looks ? [...looks].find(([b]) => under(b))?.[1] : undefined);
+    const form = formOf(kind, key, style);
+    const words = formWords(kind, key, appearance?.forms?.[key]);
+    const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,
       kind: rowKind,
@@ -135,6 +149,8 @@ export function editorTree(input: {
       definite: definiteOf(defs.get(key) ?? { label }),
       depth,
       look: ref ? lookOfRef(ref, resolved) : lookOfFinish(resolved, tone),
+      ...(form ? { form } : {}),
+      ...(words ? { formWords: words } : {}),
       ...(parent !== undefined && parent !== ROOT && !states && defs.has(parent) ? { inheritsFrom: defs.get(parent)!.label, inheritsFromDefinite: definiteOf(defs.get(parent)!) } : {}),
       ...(absent ? { absent: true, note: "ללא" } : {}),
       ...(shade !== null && differsInShade(appearance, key, shade) ? { differs: true } : {}),

@@ -91,11 +91,20 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     },
   },
   candlestick: {
-    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, arms: SURFACE, candles: SURFACE, guards: GLASSY, drops: SURFACE, shades: GLASSY },
+    // The frame's parts (2026-12-08: base · neck · body · cup) take what the frame reaches on them; a
+    // relief only where the part is turned (a foot's lathe, a turned body) — a collar and a cup are
+    // cylinders, never pressed; a single candle's foot is a plain disc (its own relief comes from the
+    // frame's, which still reaches a foot that is turned).
+    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, base: SURFACE, neck: SURFACE, body: GLASSY, cup: SURFACE, arms: SURFACE, candles: SURFACE, guards: GLASSY, drops: SURFACE, shades: GLASSY },
     styles: {
       // Glass sleeves on a metal frame, rods on a base: no glass frame to press a relief into.
-      sleeves: { frame: SURFACE },
-      rods: { frame: SURFACE },
+      sleeves: { frame: SURFACE, body: SURFACE },
+      rods: { frame: SURFACE, body: SURFACE },
+      // A candelabrum's foot is turned; a row's stems and a fan's stem are cylinders (no body relief).
+      ring: { base: GLASSY },
+      tiered: { base: GLASSY },
+      row: { base: GLASSY, body: SURFACE },
+      fan: { base: GLASSY, body: SURFACE },
       // A cluster of glasses (pillar, floating or powder candles), a tray of pillars, a lantern and a
       // fire trough build their own body as they always did: no frame finish, and the item's material,
       // shine and pattern reach nothing (the candles are wax) — but a fire trough's low body is built in
@@ -105,12 +114,13 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
       // lantern's flat panes are its guards' — never pressed. The tray's 12 mm lip does turn ribbed
       // under a relief (the glass rule reaches any wide lathe), but a tray is not a glass to press —
       // withheld (NOT_OFFERED in scripts/part-fields.check.ts).
-      cluster: { [ROOT]: NONE, frame: NONE },
-      floating: { [ROOT]: ["relief"], frame: NONE },
-      powder: { [ROOT]: ["relief"], frame: NONE },
-      fire: { [ROOT]: ["material", "relief"], frame: NONE },
-      pillars: { [ROOT]: NONE, frame: NONE },
-      lantern: { [ROOT]: NONE, frame: NONE, guards: SURFACE },
+      // Their candles' cups are their own metal, never the frame's: no cup finish either.
+      cluster: { [ROOT]: NONE, frame: NONE, cup: NONE },
+      floating: { [ROOT]: ["relief"], frame: NONE, cup: NONE },
+      powder: { [ROOT]: ["relief"], frame: NONE, cup: NONE },
+      fire: { [ROOT]: ["material", "relief"], frame: NONE, cup: NONE },
+      pillars: { [ROOT]: NONE, frame: NONE, cup: NONE },
+      lantern: { [ROOT]: NONE, frame: NONE, guards: SURFACE, cup: NONE },
     },
   },
   vase: {
@@ -120,6 +130,14 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     parts: {
       [ROOT]: ["material", "shine", "pattern"],
       frame: SURFACE,
+      // Split out of the frame (2026-12-08): the turned column, the crown, the chain; the drip pans out
+      // of the arms.
+      column: SURFACE,
+      crown: SURFACE,
+      // The chain rises to a CEILING, and the one-item room has none, so nothing the editor shows builds
+      // it: withheld until that room hangs it (the event room dresses it as stated all the same).
+      chain: NONE,
+      bobeches: SURFACE,
       arms: SURFACE,
       candles: SURFACE,
       // The light itself: its glass and filament are the bulb's own (a pendant's Edison bulb turns
@@ -137,8 +155,9 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     },
     styles: {
       // A classic arms piece hangs its stones on tiers but builds no tier ring of its own.
-      arms: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, tiers: NONE },
-      crystal: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY },
+      // …its turned column and crown take a relief, as the frame does.
+      arms: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, column: GLASSY, crown: GLASSY, tiers: NONE },
+      crystal: { [ROOT]: ["material", "shine", "pattern", "relief"], frame: GLASSY, column: GLASSY, crown: GLASSY },
       pendants: { [ROOT]: ["material", "shine", "pattern", "relief"], shade: SHADE },
       drums: { shade: ["colour"] },
     },

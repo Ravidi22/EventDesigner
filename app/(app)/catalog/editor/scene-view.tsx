@@ -6,7 +6,7 @@
 // mounts it on the first visit to the tab and then only HIDES it — shaders compile once per GL
 // context, so one context per editing session.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { builtPieces, pieceLooks, pieceOwners, type PieceHit } from "@/lib/scene/pieces";
+import { builtPieces, pieceLooks, pieceOwners, turnableParts, type PartEnvelope, type PieceHit } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { MaterialRef } from "@/lib/scene/types";
 import { detectDevice } from "@/components/scene/device";
@@ -18,12 +18,17 @@ export interface BuiltParts {
   looks: ReadonlyMap<PartKey, MaterialRef>;
   /** The body each part was built on — what a pick names as its owner and a highlight must name. */
   owners: ReadonlyMap<PartKey, string>;
+  /** The parts that stand on an axis and can take a turned form (lib/scene/pieces.ts turnableParts). */
+  turnable: ReadonlySet<PartKey>;
+  /** Each turnable part's first envelope in mm — part mode's proportions and the "צורה" card's מידות. */
+  envelopes: ReadonlyMap<PartKey, PartEnvelope>;
 }
 
 export function ItemSceneView({
   subject,
   highlight,
   onPick,
+  onOpen,
   hidden,
   glassy,
   emptyText,
@@ -35,6 +40,8 @@ export function ItemSceneView({
   highlight: PieceHit | null;
   /** A click on the model: the part under it, or null for empty space. */
   onPick: (hit: PieceHit | null) => void;
+  /** A double-click on a part (after its two picks): the editor opens a turnable part alone. */
+  onOpen?: (hit: PieceHit) => void;
   hidden: boolean;
   /** Mostly clear glass or crystal (lib/scene/item-scene.ts isGlassy). */
   glassy: boolean;
@@ -46,7 +53,10 @@ export function ItemSceneView({
   const { scene: built, focus, pending } = useSettledScene(subject);
   const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
   // Read off the settled build itself (not the backdrop's copy, which only re-lays the floor).
-  const pieces = useMemo<BuiltParts | null>(() => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built) } : null), [built]);
+  const pieces = useMemo<BuiltParts | null>(
+    () => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built), ...turnableParts(built) } : null),
+    [built],
+  );
   const onPiecesRef = useRef(onPieces);
   useEffect(() => {
     onPiecesRef.current = onPieces;
@@ -69,6 +79,11 @@ export function ItemSceneView({
     if (hit) setPicked(true);
     onPickRef.current(hit);
   }, []);
+  const onOpenRef = useRef(onOpen);
+  useEffect(() => {
+    onOpenRef.current = onOpen;
+  }, [onOpen]);
+  const open = useCallback((hit: PieceHit) => onOpenRef.current?.(hit), []);
 
   return (
     <div className={"absolute inset-0 bg-inset " + (hidden ? "invisible pointer-events-none" : "")} aria-hidden={hidden} data-scene-view={hidden ? "hidden" : "shown"}>
@@ -89,6 +104,7 @@ export function ItemSceneView({
           hidden={hidden}
           compact
           onPick={pick}
+          onOpen={open}
           highlight={highlight}
           className="h-full w-full"
         />

@@ -65,7 +65,33 @@ assert(!!arms, "a candlestick lists its arms");
 {
   assert(arms.inheritsFromDefinite === "הגוף והרגל", "a candlestick's arms are \"כמו הגוף והרגל\", never \"הגוף ורגל\"");
   const frameCrumb = breadcrumb(candle, { kind: "part", key: "frame" });
-  assert(frameCrumb.sub === "הגימור עובר גם אל: הזרועות", "a candlestick frame's heirs, gender-free");
+  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body and cup (2026-12-08) and its arms");
+  // A frame whose every piece is one of its named parts (a ring candlestick) is still built: its parts are.
+  const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
+  const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
+  assert(ring.find((r) => r.key === "frame")?.absent !== true && ring.find((r) => r.key === "guards")?.absent === true, "a frame built only as its named parts is not ללא; a guard never built is");
+  // …and wears their look: the room tags no piece "frame" any more, so its swatch is its first part's (PR #29 review).
+  const gold = { colour: "#c8a24a" } as NonNullable<Parameters<typeof editorTree>[0]["looks"]> extends ReadonlyMap<string, infer R> ? R : never;
+  const ringLooks = new Map([["base", gold], ["arms", { colour: "#222222" } as typeof gold]]);
+  const ringLooked = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: ringLooks, open });
+  assert(ringLooked.find((r) => r.key === "frame")?.look?.colour === "#c8a24a", `a frame built only as its parts takes the first one's swatch (${ringLooked.find((r) => r.key === "frame")?.look?.colour})`);
+  // Each part says what KIND of shape it is; the shape it was given only once one is stored (Plan 1 Task 5).
+  const order = candle.map((r) => r.key ?? r.label).join(" · ");
+  assert(order === "item · frame · base · neck · body · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
+  const kinds = (rows: TreeRow[]) => rows.filter((r) => r.kind === "part").map((r) => `${r.key}:${r.form ?? "-"}`).join(" ");
+  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
+  assert(candle.every((r) => r.formWords === undefined), "no row has a form's words before a form is stored");
+  const shaped = editorTree({
+    product: row("פמוט", "candlesticks", { shape: "circle", content: "none", forms: { body: { preset: "baluster" }, cup: { profile: [{ r: 0.5, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }] } } } as MapAppearance),
+    symbol: "candlestick",
+    shapes: [base],
+    shade: null,
+    built: null,
+    looks: null,
+    open,
+  });
+  const words = (k: string) => shaped.find((r) => r.key === k)?.formWords;
+  assert(words("body") === "בלוסטר" && words("cup") === "משלכם · 3 נקודות" && words("neck") === undefined, `a stored form is worded on its row — a preset by its name, a drawn one by its points (${words("body")}, ${words("cup")})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");

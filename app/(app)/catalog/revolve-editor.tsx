@@ -20,7 +20,7 @@ const fieldLabelClassName = "mb-1 block text-xs font-medium text-muted";
 
 /** A unit body's silhouette as an SVG path in a box `w` × `h` with `pad` round it: the axis at the
  *  middle, the foot at the bottom. */
-function silhouettePath(points: readonly RevolvePoint[], w: number, h: number, pad: number): string {
+export function silhouettePath(points: readonly RevolvePoint[], w: number, h: number, pad: number): string {
   const R = (w - 2 * pad) / 2;
   const H = h - 2 * pad;
   const cx = w / 2;

@@ -147,6 +147,31 @@ export function isClick(down: { x: number; y: number }, up: { x: number; y: numb
   return Math.hypot(up.x - down.x, up.y - down.y) < CLICK_TRAVEL_PX;
 }
 
+/** The longest gap between the two clicks of a double-click on a part (ms). */
+export const DOUBLE_CLICK_MS = 300;
+
+/** The first click of a possible double-click: when, and what it landed on. */
+export interface PendingClick {
+  t: number;
+  hit: { piece: string; owner: string } | null;
+}
+
+/** One release of the primary button over the model: a CLICK at `t` (ms) on `hit` (isClick held), or a
+ *  DRAG (the press travelled — an orbit, a pan). */
+export type ModelRelease = { kind: "click"; t: number; hit: { piece: string; owner: string } | null } | { kind: "drag" };
+
+/** A double-click on a part (the item editor's "open this part", spec 2026-12-08 §3): the SECOND click
+ *  of a pair within DOUBLE_CLICK_MS on the same part of the same body opens it. A drag between them
+ *  breaks the pair; a click on empty space opens nothing; a pair that opened starts afresh, so a third
+ *  click is the first of a new pair. Returns whether this release opens a part and the pending click
+ *  to remember. Pure — ./scene-viewer.tsx Picker drives it. */
+export function nextClick(pending: PendingClick | null, r: ModelRelease): { open: boolean; pending: PendingClick | null } {
+  if (r.kind === "drag") return { open: false, pending: null };
+  const same = !!pending?.hit && !!r.hit && pending.hit.piece === r.hit.piece && pending.hit.owner === r.hit.owner;
+  if (pending && same && r.t - pending.t <= DOUBLE_CLICK_MS) return { open: true, pending: null };
+  return { open: false, pending: { t: r.t, hit: r.hit } };
+}
+
 /** How wide the picked part's outline is, in CSS px (drei's Outlines takes drawing-buffer px: the
  *  viewer multiplies by the pixel ratio). */
 export const OUTLINE_PX = 2.5;

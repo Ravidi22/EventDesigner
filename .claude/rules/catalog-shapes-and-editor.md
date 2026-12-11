@@ -73,3 +73,9 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Nothing the sheet prints or the dialog says uses the long dash — Ravid; `check:build-sheet` asserts it. No price, cost or supplier on the sheet (`check:costs`).
   - The preview scales real-mm boxes inside an explicit-size `dir="ltr"` sizer (RTL pinned a scaled page to the wrong edge). The design picture (`design-shot.tsx`) uses the 3D export's renderer and is never stored.
   - Not built: GLB/OBJ/STL, an entry from the item editor's header, angles of a hollow band, tiers and stones.
+
+- **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts; spec docs/superpowers/specs/2026-12-08-part-shapes-design.md, plan docs/superpowers/plans/2026-12-08-part-shapes-1-turned.md, boards S1–S2 of "עורך הפריט"; branch feat/2026-12-08-part-shapes).**
+  - Kinds are DERIVED, never stored (`PartDef.form`, `formOf` in lib/catalog/part-registry.ts: `turned` · `rod` · `cut` · `shell`).
+  - A part's shape is a PASS OVER THE BUILD, never a recipe rewrite (`withForms`, lib/scene/part-forms.ts, run in `itemBody` before `withGlass`); every copy of a repeated part takes it. `Part.stackR` keeps an envelope from being scaled twice.
+  - `MapAppearance.forms` is per ROW, not per shade, read and saved only through `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity`'s hashes must not move; `NON_VISUAL_PART_KEYS` (lib/scene/parity.ts) holds `piece` and `stackR`.
+  - The "צורה" card and part mode are on a candlestick or a chandelier only (`reshapeable`) until Plan 6. One drag = one Ctrl+Z. In part mode Escape leaves after a focused field, a popover and a drawing; every other shape key does nothing there.

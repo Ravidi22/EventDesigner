@@ -27,6 +27,8 @@ import { compositeShell, fromTableDesign } from "./composition";
 import { markBuiltIns, builtInKeyOf } from "./standard/built-ins";
 import { BUILT_IN_CATEGORY_REFUSAL, BUILT_IN_DELETE_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
 import { productProblem } from "./product-values";
+import { cleanForms } from "./part-forms";
+import { SYMBOL_BY_CATEGORY } from "./symbols";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
 //
@@ -148,9 +150,18 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
   return catalogShades(await fetchProducts());
 }
 
-/** The appearance with every file it names kept only if THIS studio uploaded it. */
-const ownedAppearance = (appearance: Product["appearance"], organizationId: string) =>
-  mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
+/** The appearance with every file it names kept only if THIS studio uploaded it — and its parts' own
+ *  shapes (`forms`, lib/catalog/part-forms.ts) cleaned: a browser chose that payload. Cleaned by the
+ *  CATEGORY's picture, since a row saved with `symbol: false` may turn its picture back on. */
+function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
+  const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
+  if (!owned || !("forms" in owned)) return owned;
+  const forms = cleanForms(SYMBOL_BY_CATEGORY[category], owned.forms);
+  const next = { ...owned };
+  if (forms) next.forms = forms;
+  else delete next.forms;
+  return next;
+}
 
 /** Create or update one product and its variants, atomically.
  *
@@ -186,7 +197,7 @@ export async function saveProduct(product: Product): Promise<{ products: Product
   // …and the pictures inside the look (a fabric photo, a texture) are files too, held in the jsonb
   // where no column says so: one this studio did not upload is dropped, the part keeps its colour
   // (./appearance-files.ts).
-  row.appearance = ownedAppearance(product.appearance, organizationId) ?? null;
+  row.appearance = ownedAppearance(product.appearance, organizationId, product.category) ?? null;
 
   // Read BEFORE the write: an upsert answers with the new row, so the old URL has to be fetched
   // while it is still the current one.
@@ -481,7 +492,7 @@ export async function importProducts(list: Product[]): Promise<Product[]> {
   // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
   // sheet names none, a request may name anybody's.
   await db().transaction(async (tx) => {
-    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId) ?? null })));
+    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));
     const variantRows = list.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
     if (variantRows.length) await tx.insert(productVariants).values(variantRows);
   });

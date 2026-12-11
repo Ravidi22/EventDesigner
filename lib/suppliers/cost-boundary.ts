@@ -37,6 +37,8 @@ export const CLIENT_FACING = [
   // The element model: one definition read by the sketch, the print, the room and the client's
   // surfaces alike (spec 2026-11-07-element-model §3) — no price may ever enter it.
   "lib/element",
+  // A part's own shape (spec 2026-12-08-part-shapes): read by the room, so as client-facing as it.
+  "lib/catalog/part-forms.ts",
 ];
 
 /** What none of them may reference. Import paths and identifiers, not loose words: matching the
@@ -56,6 +58,13 @@ export const FORBIDDEN: { pattern: RegExp; why: string }[] = [
 const SOURCE = /\.(ts|tsx)$/;
 
 function walk(dir: string, out: string[] = []): string[] {
+  // A listed FILE (lib/catalog/part-forms.ts) is scanned itself.
+  if (SOURCE.test(dir)) {
+    try {
+      if (statSync(dir).isFile()) out.push(dir);
+    } catch {}
+    return out;
+  }
   let entries: string[];
   try {
     entries = readdirSync(dir);
