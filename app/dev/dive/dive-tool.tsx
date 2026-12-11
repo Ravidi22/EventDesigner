@@ -26,7 +26,15 @@
 // the run with an error rather than draw the old room.
 //
 // One run at a time, cancellable (an AbortController, as app/(app)/scene/use-export.ts): every await
-// is followed by a look at the signal, and nothing writes state after a cancel.
+// is followed by a look at the signal, and nothing writes state after a cancel. A new run starts only
+// once the last one has unwound, and a state a cancelled run handed the viewer is waited for before
+// anything is drawn — so Cancel then Render never draws the old room.
+//
+// THE RENDERER IS CACHED across runs (made at the first run, resized per job): making it compiles the
+// whole hall again — ~12 s under SwiftShader, more for a final run's first still. It is disposed when a
+// run is cancelled or fails, when the viewer's handle changes and when the page goes; and at the end of
+// EVERY run the live viewer gets its own detail, lamps and light rig back (setDetail / relight / rig
+// with null), so nothing of the export is left on it between runs.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { ExportRenderer } from "@/components/scene/export";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
@@ -137,6 +145,26 @@ function markOf(handle: ViewerHandle): string {
   return `${n}:${h}`;
 }
 
+interface Pending {
+  /** The graph's mark before the state was handed over. */
+  before: string;
+  mood: Mood;
+}
+
+/** Until the viewer has committed what was handed over after `p.before` was taken (see the header),
+ *  then two frames. Returns early on abort; throws after VIEWER_WAIT_MS. */
+async function waitFor(handle: ViewerHandle, p: Pending, signal: AbortSignal): Promise<void> {
+  const exposure = RIGS[p.mood].exposure;
+  const t0 = performance.now();
+  while (!(handle.gl.toneMappingExposure === exposure && markOf(handle) !== p.before)) {
+    if (performance.now() - t0 > VIEWER_WAIT_MS) throw new Error("the viewer never showed the new scene");
+    await sleep(POLL_MS);
+    if (signal.aborted) return;
+  }
+  await nextFrame();
+  await nextFrame();
+}
+
 const pad3 = (i: number) => String(i).padStart(3, "0");
 
 interface Item {
@@ -223,6 +251,10 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
   }, []);
 
   const renderer = useRef<{ handle: ViewerHandle; r: ExportRenderer } | null>(null);
+  /** Settles when the last run has fully unwound (its finally ran). */
+  const settled = useRef<Promise<void>>(Promise.resolve());
+  /** A state handed to the viewer whose commit was not yet seen (its run was cancelled mid-wait). */
+  const unsettled = useRef<Pending | null>(null);
   const ctrl = useRef<AbortController | null>(null);
   const thumb = useRef<HTMLCanvasElement>(null);
   const autoDone = useRef(false);
@@ -242,6 +274,11 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
     const ac = new AbortController();
     ctrl.current = ac;
     const { signal } = ac;
+    // A cancelled run may still be unwinding (its finally disposes the renderer): this one starts after.
+    const prev = settled.current;
+    let release = () => {};
+    settled.current = new Promise<void>((res) => (release = res));
+    let failed = false;
     const say = (kind: Status["kind"], text: string) => {
       if (!signal.aborted) setStatus({ kind, text });
     };
@@ -249,6 +286,8 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
     const folder = job;
     const set: FilmSet | null = job === "welcome" ? null : job;
     try {
+      await prev;
+      if (signal.aborted) return;
       if (set) {
         const last = FILM[set].frames - 1;
         if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= last && from <= to)) throw new Error(`frames run 0..${last}, from ≤ to`);
@@ -275,6 +314,13 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
 
       /** Hands the viewer `state` in `mood`, and returns once it has drawn them into its graph. */
       const show = async (state: ShowcaseState, mood: Mood) => {
+        // A state handed over by a cancelled run whose wait never ended: the viewer commits it anyway
+        // (it was set), so its wait is finished first — else `shown` would claim a room not yet drawn.
+        if (unsettled.current) {
+          await waitFor(handle, unsettled.current, signal);
+          if (signal.aborted) return;
+          unsettled.current = null;
+        }
         const key = sceneKey(state);
         const was = built.current;
         const now = shown.current;
@@ -290,16 +336,11 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
         const before = markOf(handle);
         const next: View = { scene: target.scene, settings: now.settings.mood === mood ? now.settings : { ...now.settings, mood }, zones: target.zones };
         shown.current = next;
+        unsettled.current = { before, mood };
         setView(next);
-        const exposure = RIGS[mood].exposure;
-        const t0 = performance.now();
-        while (!(handle.gl.toneMappingExposure === exposure && markOf(handle) !== before)) {
-          if (performance.now() - t0 > VIEWER_WAIT_MS) throw new Error("the viewer never showed the new scene");
-          await sleep(POLL_MS);
-          if (signal.aborted) return;
-        }
-        await nextFrame();
-        await nextFrame();
+        await waitFor(handle, unsettled.current, signal);
+        if (signal.aborted) return;
+        unsettled.current = null;
       };
 
       /** Draws `pose` and calls `read` in the same task as the last draw. */
@@ -368,10 +409,23 @@ export function DiveTool({ initial }: { initial: DiveToolInitial }) {
       say("done", `Done: ${items.length} frame${items.length === 1 ? "" : "s"} → .dive-out/${folder}/ in ${secs} s`);
     } catch (e) {
       if (signal.aborted || isAbort(e)) return;
+      failed = true;
       console.error("[dive] the run failed", e);
       setStatus({ kind: "failed", text: `Failed: ${e instanceof Error ? e.message : String(e)}` });
     } finally {
+      // The live viewer back to its own camera's detail, lamps and rig after EVERY run. A finished run
+      // keeps the renderer for the next (cached, see the header); a cancelled or failed one disposes it,
+      // which hands the viewer back as well.
+      const held = renderer.current;
+      if (held && (signal.aborted || failed)) {
+        held.r.dispose();
+        renderer.current = null;
+      }
+      handle.setDetail(null);
+      handle.relight(null);
+      handle.rig(null);
       if (ctrl.current === ac) ctrl.current = null;
+      release();
     }
   }, [handle, job, quality, from, to]);
 
