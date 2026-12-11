@@ -70,13 +70,16 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - An untyped part is default stock marked "לאישור". No long dash, price, cost or supplier on the sheet.
 
 - **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts; spec docs/superpowers/specs/2026-12-08-part-shapes-design.md, plan docs/superpowers/plans/2026-12-08-part-shapes-1-turned.md, boards S1–S2 of "עורך הפריט"; branch feat/2026-12-08-part-shapes).**
-  - Kinds are DERIVED, never stored (`PartDef.form`, `formOf` in lib/catalog/part-registry.ts: `turned` · `rod` · `cut` · `shell`).
-  - A part's shape is a PASS OVER THE BUILD, never a recipe rewrite (`withForms`, lib/scene/part-forms.ts, run in `itemBody` before `withGlass`); every copy of a repeated part takes it. `Part.stackR` keeps an envelope from being scaled twice.
-  - `MapAppearance.forms` is per ROW, not per shade, read and saved only through `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity`'s hashes must not move; `NON_VISUAL_PART_KEYS` (lib/scene/parity.ts).
-  - The "צורה" card and part mode are on a candlestick or a chandelier only (`reshapeable`) until Plan 7. One drag = one Ctrl+Z. In part mode Escape leaves after a focused field, a popover and a drawing; every other shape key does nothing there.
+  - Kinds are DERIVED (`formOf`). A shape is a PASS OVER THE BUILD (`withForms`, lib/scene/part-forms.ts); every copy takes it; `Part.stackR` stops a double scale.
+  - `MapAppearance.forms` per ROW, only through `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity` must not move (`NON_VISUAL_PART_KEYS`).
+  - Card and part mode: candlestick and chandelier only (`reshapeable`). One drag = one Ctrl+Z.
 
 - **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, plan docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md, board S3; branch feat/2026-12-10-part-shapes-2-rods, stacked on PR #29).**
-  - Recipes only NAME each arm (`Part.run`); a SECOND pass in `withForms` (lib/scene/rod-forms.ts, `check:scene-rod-forms`) turns every run of a reshaped key into ONE `sweep` part (lib/scene/sweep.ts, `check:sweep`). A form = `preset` · `path` · `section` · `thickMm` · `ornament`, cleaned by `cleanRodPath`. ABSENT = THE BUILD ITSELF.
-  - A path lives in the run's CHORD frame (P3; lib/catalog/rod-path.ts, `check:rod-path`). What rides an end is FOUND (`PartDef.rides`, `RIDE_MM`); what hangs ALONG an arm is TIED by its recipe (R17, `Part.tie`); only what is neither stays (P7).
-  - The sweep keeps the run AS BUILT (`Part.asBuilt`, R12); `run`, `asBuilt`, `tie` are `NON_VISUAL_PART_KEYS`; the editor reads `rodParts(scene)`, the LONGEST run (R13).
-  - Rod card (editor/rod-form-card.tsx) and part mode (editor/rod-form-view.tsx, `check:rod-form-layout`): thickness reads START ← END in an RTL isolate (`thickWords`). P1–P9: long form.
+  - Recipes NAME each arm (`Part.run`); `withForms`' SECOND pass (lib/scene/rod-forms.ts) sweeps every run of a reshaped key into a `sweep`. Paths in the run's CHORD frame (rod-path.ts), `cleanRodPath`.
+  - What rides an end is FOUND (`PartDef.rides`, `RIDE_MM`; any part off the start at an end, R10); what hangs along is TIED (`Part.tie`); the rest stays (P7). The editor reads the LONGEST run (`rodParts`); thickness reads START ← END (`thickWords`).
+
+- **SIZES — a part takes its typed height, ⌀, reach and rise (2026-12-11, Plan 3, plan docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md, stacked on PR #38).**
+  - `MapAppearance.sizes` (mm) only through `cleanSizes` (lib/catalog/part-sizes.ts). ABSENT = the same build object.
+  - `withForms`' THIRD pass (lib/scene/part-sizes.ts): one kz/kr for every stack of a key; a SPINE remaps the item's height by `liftAt`, parts move with what carries them (R3–R9); another stack lifts only its axis. Arms: each run by one `s = T/E` about its start (`rodTurns`; an upright run |s| only, R11).
+  - `fitDimensions` (part-fit.ts) grows from SIZES only, one round (R12), whole cm, never shrinks; edit + growth = ONE `hist.set` (part-size-edit.ts).
+  - A candlestick's candles stay CandleSpec, written raw (S6, R13–R14), never grow it (R1). Part mode's inset: `partInset` (lib/build-sheet/inset.ts).

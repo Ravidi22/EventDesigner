@@ -510,7 +510,90 @@ export function reachTextAt(lineFrom: number, lineTo: number, textW: number): { 
 
 ## Built — and what Plan 3 hands on
 
-(Filled in Task 10.)
+Built as planned (Tasks 1–9), with rulings R1–R18 in the ledger
+(`.superpowers/sdd/2026-12-11-part-shapes-3-sizes/progress.md`). The long form, S1–S9 as built, is
+docs/decisions/catalog-shapes-and-editor.md under **SIZES — a part takes its typed height, ⌀, reach and
+rise**. `check:item-parity` stayed `773 scenes, 0 failed, 0 moved` through every task, the baseline
+never rewritten. Task 10 sized two of Ravid's rows on copies in a throwaway studio on develop (backup
+first, the originals only read and unchanged after, the studio deleted):
+`docs/qa/2026-12-11-part-shapes-3/t10-photo-before-after.png`.
+
+**Where the build differs from the plan as written**
+- **The spine lift (S3) has more rules than the plan's four** (R3–R9). Rule 3 also takes an UNDECLARED
+  part at an arm's outward end (R3 — the chandelier's crystal strand under each end), only an end that
+  stands off its own start (R4 — a fan's upright middle arm over the foot); a part straddling the
+  spine's top moves by Δ (R5 — the collar stays on the arms); a part wholly inside the span by its
+  middle (R6 — a mid-body collar stays centred); a part standing AT the spine's bottom is neither (R7,
+  R8 — a sized foot never sinks the body or lifts it); a spine enclosed by another spine part is
+  resized in place and lifts nothing (R9 — a sized foot changes only the foot). A ring's centre candle
+  rises with its own cup (R2).
+- **The rod pass finds the same riders** (R10), for forms and sizes alike; **an upright run takes only
+  |s|**, never the turn (R11 — a fan's middle arm leaned 16 mm off the axis).
+- **Growth is ONE round** (R12): `FIT_ROUNDS` is gone. Iterating converged where the recipe's own part
+  equalled the typed one (a body typed 60 in a 50 cm candlestick → 109 cm, every other part ×2.2).
+- **The candle door writes CandleSpec RAW** (R13): the typed field as typed, the other as built, never
+  folded to `CANDLE_SIZE`; emptying either box clears both (R14). A candle's size never grows the item
+  (R1).
+- **The inset yields on short views** (R15: shown at ≥ 560 × 520 px); the copies figure moved under it
+  in one flow (Task 9).
+- **Every rod section is printed true on the whole sheet** (R16: a square's side, a flat's width ×
+  thickness, a rope's / ornate rod's ⌀ envelope with its word; stock lines to match), not only on its
+  card as Task 7 planned.
+- Process: Task 10 recorded the round and committed; the controller ships after the final review
+  (R17); the copies in the throwaway were saved and reopened to read the sizes back (R18).
+
+**What the rows showed (2026-12-11)**
+- **"פמוט קריסטל 5 קנים בהוריקן"** (no photo; row ⌀42 × 65, built ⌀37.6 × 67.3 — narrower and taller
+  than its row): body 36 → 34 cm, arms' reach 14.3 → 16.5 cm (×4) → built ⌀42 × 65.5, nothing grew.
+  Cups, candles and wind guards stay on every end; the foot stays on the floor. A trial body of 45 cm
+  said "הפריט גדל: גובה 77 ס״מ" and went back in one Ctrl+Z; this recipe does not re-lay at the new
+  height (76.5 at 77).
+- **"שנדליר מריה תרזה זהב"** (photo): reach 47.7 → 65 cm (×72, four tiers) → built ⌀149, the photo's
+  lowest tier filling the ⌀150; column 111 → 120 cm → "הפריט גדל: גובה 143 ס״מ". Drip pans, candles
+  and the drops under the ends follow (R10); the tiers ride the column in proportion; the scroll's dip
+  deepens with the arm (×1.36); the drops between the arms stay (P7).
+- Both saved and reopened: the מידות read the typed values (no "מחושב"), and the database holds
+  `sizes` and the grown 1430.
+
+**For Ravid's eye**
+- **R12's cost:** after a HEIGHT growth the recipe re-lays its untyped parts at the new box, so the
+  build can stand taller than the new figure — the Maria Theresa 145.1 against 143, a ring candlestick
+  ≈97 against 83. A ⌀ growth from a reach is near exact.
+- The candlestick's typed sizes made it SMALLER than the recipe's (a body 2 cm shorter): a smaller size
+  never shrinks the item, so the row stays ⌀42 × 65 and the build now matches it.
+- The Maria Theresa's photo has five tiers of wide, flat C-scrolls; the row builds four tiers of
+  מגילה arms. A tier's own size and form is Plan 6.
+- Unchanged from Plan 2 (S9): the מגילה curl's size on the tile; one form for every tier.
+
+**Deferred minors a later plan inherits (ledger)**
+- **Part sizes:** a rise's exact half rounds toward +∞ (−45 → −40); `growthWords` compares whole cm
+  (504 → 506 mm reads "+1 cm") and a round item on mixed bases (⌀ vs max(w, d)); a round row keeps a
+  stale `widthMm`/`depthMm` beside the grown ⌀; an unequal "square" row gets both sides set.
+- **The spine lift:** loose drops "between the arms" move a few mm less than the arms under a sized
+  body (rule 6, proportional); spheres and tori in a sized stack scale by min(kr, kz), so a torus-only
+  ring misses its typed ⌀ by ≈ tube·(k − 1); R3's undeclared-rider match has no z band; emitters match
+  every end, parts only outward ones (R4); R9 also catches the tiered NECK inside the body, so typing it
+  taller resizes it in place; import cycle part-forms.ts ↔ part-sizes.ts (functions only);
+  candleTiers' inner arms and crowning candle, and a request at an arm's end, are unchecked.
+- **The rod pass:** an upright run with a DRAWN form lays its line along the borrowed bearing, so its
+  end need not sit over its start under |s|; R10 is exercised on four recipes only.
+- **The editor:** arrow-key nudges are a step and two builds each (a stutter on a 35-arm chandelier);
+  the field shows "30.0" where the summary says "30"; the ציור panel's candle fields still fold
+  default-equal values (its next edit can drop the size door's explicit 25), and typing any candle size
+  makes `candleLook` say "taper"; `grownTo` mirrors `setBase`'s branching; a front base grows only its
+  height; the thin-arm rule is inline and untested; the ×N caption is not bidi-isolated; the tile
+  radiogroups have no arrow-key roving; the inset frame is 172 px wide (drawing 112 × 140) and its
+  first `insetOf` costs ≈30 ms on the render path.
+- **The scene and the sheet:** the two exported `turnPart`s (items.ts, floor-kinds.ts) differ on a
+  cylinder's `rotDeg`; a flat rod is drawn at full width with no thickness view (the label says 10×3);
+  the tapered arm's words are checked, not seen; whether a chandelier's height extent should count its
+  ceiling cord (`fitDimensions`).
+
+**To the next plans**
+- Plan 4 (cut parts): a stone's size in מ״מ (DECIDE 11) joins `PartSize` for `cut`.
+- Plan 5 (shells): a shell's top/bottom ⌀ and height join `PartSize`.
+- Plan 6 (levels): a tier sized and shaped on its own (S2's cost); the layouts S1 set aside, if
+  Ravid wants a neighbour to shrink rather than the item to grow.
 
 ## The next plans
 
