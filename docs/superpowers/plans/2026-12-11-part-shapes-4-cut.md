@@ -623,7 +623,26 @@ studio deleted): `docs/qa/2026-12-11-part-shapes-4/t10-*.png`.
   (T9-e); the strand line above each piece's tiers (T9-f).
 - Process: Task 10 recorded the round and committed; the controller ships after the final review (T10-a).
 
-**The final review's fix wave** — to come (the controller appends it).
+**The final review's fix wave** (verdict "with fixes", 0 Critical; rulings F-a, F-b, F-c in the ledger).
+- **I-1** the stones page is cut to what a sheet holds: a row is a fixed 7 mm, ./stone-pages.ts counts
+  the rows from the sheet's heights, the total to order paginates too, and a list that goes on is headed
+  "(המשך)" with its tier's heading again (`check:build-sheet-pages`).
+- **I-2, F-a** one item hangs at most `STONES_MAX` = 2000 stones (`budgeted`, `strungWithin`): past it each
+  drop is cut from its bottom to an even share, each garland repeats fewer whole runs over its span, and
+  the strand card says "המחרוזת קוצרה ל-2000 אבנים בפריט". The linear 1600 mm worst case went from 34,347
+  stones (a 58 s build sheet) to 1,926 (0.3 s); a typical linear strand is ×3.4, untouched.
+- **I-3** a link is tagged `Part.link` (non-visual), none is built where stones touch, and the sheet names
+  and stocks it as a metal pin or wire, never a crystal disc.
+- **I-4, M-1** a rounded or carved edge keeps the openings near it: the bevel is fitted with the holes
+  grown by it, cut back or dropped when they do not fit; an opening outside a round seat is dropped.
+- **I-5** a drawn stone is hung from its point 0, at least 2 mm high and within 6:1 (`stoneOutline`), the
+  save says why it refuses one, and the dialog holds every move in `STONE_FRAME` (`framedAt`).
+- **I-6, F-b** the build sheet draws a holed back with its openings.
+- **Minors** M-2 lib/build-sheet in `CLIENT_FACING`; M-3 the dialog says the stone stays with this item;
+  M-4 the end stone's size works before a pick; M-5, M-6 a drag that ends where it began is no step
+  (`useHistory.cancel`); M-7 Delete in the drawing only; M-8 a focus ring; M-9 a double-click that added a
+  point does not remove it; M-10 C6's 518 recounted; M-11 the rule file's paths; M-12 this list.
+- **F-c** the reviewer's "declined to judge" items stay where they are listed.
 
 **What the rows showed (2026-12-11)** — copies in a throwaway studio "בדיקת חיתוך T10" on develop
 (backup `backups/2026-12-11-t10-cut-parts-before.json` first; the five originals, their variants and every
@@ -667,31 +686,23 @@ strand or the cut back, and the database holds the forms and the drawn stone.
   stones.ts and part-forms.ts; stones are kept on rows of any category; `cleanOutline` passes repeated
   consecutive points; other `segmentsCross` copies (proximity.ts, measurements.ts, design-document/stage.ts,
   stage-fill.ts) could move onto lib/studio/geometry.ts.
-- **The engine:** `capFits`/`safeBevel`'s comment cites an old three triangulation; `safeBevel` is O(n²) per
-  try for drawn stones (memoise per id and size); the panel's hole lookup reads curves straight; the stone
-  check passes a sliver when the bevel is dropped; the prism hexagon jumps 30° between roll 0 and ε.
+- **The engine:** the panel's hole lookup reads curves straight.
 - **The layout and the recipes:** the check's `cut` assertion needs every upper-tier strand cut (fixture);
   `GARLAND_SAG` 0.1 duplicates `crystalBeads`' literal; `colourAt` trusts `colours` is an array; `strungIn`
   allocates a MaterialRef per coloured stone; a k9's seed is its index in one call (seed by strand id); a
   strung spiral's threads end at today's bead ends; strung.check's arms "within 1 mm" is relative.
 - **The cut pass:** the stool is skipped by its key prefix (pass the style); a part-forms ↔ cut-forms
   import cycle (`hashOf`); the rows and banquette wiring is untested; the cut is recomputed per chair
-  request (memoise); `storedForms` is called twice in `chairSpecOf`.
-- **The editor:** arrow keys stall on the disabled "משלכם" tile; the colour swatches are role=radio
-  without arrow keys and named "צבע N"; the 8th run unmounts the open picker; "אחר…" does not follow the
-  swatch; the stone dialog — a drag that ends unchanged is a step, a refused move snaps to the drag's start,
-  Delete/Backspace is not scoped to the drawing, the drawing is not clamped to `STONE_FRAME`, no
-  focus-visible ring, the bin hand-rolls Button's danger classes, a hard-coded axis colour, the
-  cut-outline fuzz never grows the outline, and Ctrl+Z inside a picker's ConfirmDialog still undoes the
-  item; part mode — a drag back to its start, each arrow nudge a step, Escape with an opening picked leaves
-  part mode, tile arrows move focus without picking, no keyboard way to pick a point, a double-click on an
-  edge is two steps netting nothing, an aria-label number pair without a bidi isolate;
-  appearance-modal.tsx is ≈1608 lines (split it).
-- **The scene and the sheet:** scene-geometry.check asserts three's `toCreasedNormals` still folds; links
-  are found by geometry, not a tag (T9-b ruled re-derivation out); a link reads "חיבור · קריסטל" while its
-  stock says pin/wire לאישור; a continuation stones page loses its "קומה N" heading; `strandLine`
-  duplicates `colourWords`; two `stoneWords` phrase a stone differently; two close colours print the
-  same name.
+  request (memoise).
+- **The editor:** the colour swatches are role=radio without arrow keys and named "צבע N"; the 8th run
+  unmounts the open picker; "אחר…" does not follow the swatch; the stone dialog — the bin hand-rolls
+  Button's danger classes, a hard-coded axis colour, the cut-outline fuzz never grows the outline, and
+  Ctrl+Z inside a picker's ConfirmDialog still undoes the item; part mode — each arrow nudge a step, Escape
+  with an opening picked leaves part mode, tile arrows move focus without picking, no keyboard way to pick
+  a point, an aria-label number pair without a bidi isolate; appearance-modal.tsx is ≈1620 lines (split it).
+- **The scene and the sheet:** scene-geometry.check asserts three's `toCreasedNormals` still folds;
+  `strandLine` duplicates `colourWords`; two `stoneWords` phrase a stone differently; two close colours
+  print the same name; the openings of a holed back are drawn but not dimensioned (F-b).
 
 **To the next plans**
 - **Plan 5 (shells):** a shell's top/bottom ⌀ and height join `PartSize`; a chair's skirt; the arm
