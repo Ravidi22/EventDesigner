@@ -162,6 +162,11 @@ for (const shape of ["octagon", "drop", "prism", "ball", "custom"] as const) {
   assert(near(oct.w, 80) && near(oct.h, 80) && near(oct.d, 40), `an octagon rolled 90° keeps its face in the face's plane (${f1(oct.w)} × ${f1(oct.d)} × ${f1(oct.h)})`);
   const half = boxOf(stoneParts(stoneOf("drop", 80), HANG, 0, 45, CRYSTAL, CUSTOM, 0));
   assert(half.max.x > HANG.x + 30 && half.max.z <= HANG.z + 15, "a drop rolled 45° swings its foot out toward +x");
+  // A prism's hexagon turns as one with its roll: upright and rolled the least, the same turn on the plan.
+  type Cyl = Extract<Part, { shape: "cylinder" }>;
+  const [up] = stoneParts(stoneOf("prism", 80), HANG, 30, 0, CRYSTAL, CUSTOM, 0) as Cyl[];
+  const [eps] = stoneParts(stoneOf("prism", 80), HANG, 30, 1e-6, CRYSTAL, CUSTOM, 0) as Cyl[];
+  assert(up.shape === "cylinder" && up.rotDeg === eps.rotDeg && up.rotDeg === 120 && (up.tiltDeg ?? 0) === 0, `a prism upright and rolled 1e-6°: one turn (${up.rotDeg}°, ${eps.rotDeg}°) — its hexagon never jumps`);
 }
 
 // ── a custom stone: its outline's aspect, its own thickness ──

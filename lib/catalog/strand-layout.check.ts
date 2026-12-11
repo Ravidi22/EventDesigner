@@ -1,7 +1,7 @@
 // npm run check:strand-layout — the self-check of ./strand-layout.ts (a strand laid at real size, plan
 // docs/superpowers/plans/2026-12-11-part-shapes-4-cut.md Task 3, DECIDE 28), kept beside it so it never
 // ships in the browser bundle (EVE-54).
-import { BEAD, chandelierOf, chandelierTiers, crystalBeads, type ChandelierTier, type CrystalBead, type ResolvedChandelier } from "./chandelier";
+import { BEAD, CHANDELIER_H_MM, chandelierOf, chandelierTiers, crystalBeads, rectStrandR, type ChandelierTier, type CrystalBead, type ResolvedChandelier } from "./chandelier";
 import { STONE_COUNT, STRAND_RUNS_MAX, type CustomStone, type Stone, type Strand } from "./stones";
 import { END_ENTRY, GARLAND_MAX, STRAND_CLEAR, STRAND_GAP_DEFAULT_MM, colourAt, defaultStrandOf, dropPlaces, strandPlaces, type StonePlace } from "./strand-layout";
 
@@ -307,6 +307,19 @@ for (const style of ["empire", "spiral"] as const) {
   const empire = chandelierOf("empire", undefined);
   const spiral = chandelierOf("spiral", undefined);
   assert(defaultStrandOf(empire, chandelierTiers(empire, 8), R) !== null && defaultStrandOf(spiral, chandelierTiers(spiral, 8), R) !== null, "empire and spiral: their own as-built strand");
+  // A LINEAR piece reads its own crystal, never crystalBeads' ring (ruling T3-a): round its rectangle,
+  // octagons as thick as a strand filling its first strand (0.8 h), the default gap apart.
+  const lin = chandelierOf("linear", { crystals: "strands" });
+  const box = { widthMm: 1200, depthMm: 400, heightMm: 900 };
+  const strandR = rectStrandR(box.widthMm, box.depthMm);
+  const s = Math.round(2 * strandR);
+  const n = Math.floor((0.8 * 900 + STRAND_GAP_DEFAULT_MM) / (s + STRAND_GAP_DEFAULT_MM));
+  assert(same(defaultStrandOf(lin, chandelierTiers(lin, 8), 200, box), { run: [{ stone: oct(s), count: Math.min(STONE_COUNT[1], n) }] }), `linear / strands: ${Math.min(STONE_COUNT[1], n)} octagons of ${s} mm (a strand ${strandR.toFixed(2)} mm thick, 720 long)`);
+  const short = defaultStrandOf(lin, chandelierTiers(lin, 8), 200, { ...box, heightMm: 300 })!;
+  assert(short.run[0].count === Math.floor((0.8 * 300 + STRAND_GAP_DEFAULT_MM) / (s + STRAND_GAP_DEFAULT_MM)), "…a lower piece, fewer");
+  assert(same(defaultStrandOf(lin, chandelierTiers(lin, 8), 200), defaultStrandOf(lin, chandelierTiers(lin, 8), 200, { widthMm: 400, depthMm: 400, heightMm: CHANDELIER_H_MM })), "…no size: a square 2R across, CHANDELIER_H_MM high");
+  const bar = chandelierOf("linear", { crystals: "drops" });
+  assert(same(defaultStrandOf(bar, chandelierTiers(bar, 8), 400), { run: [{ stone: oct(Math.round(2 * Math.max(6, 400 * 0.028))), count: 1 }], end: { shape: "ball", sizeMm: Math.round(2 * Math.max(6, 400 * 0.04)) } }), "linear / drops: the bar's drop — an octagon and an end ball, today's two beads");
 }
 
 console.log("strand-layout: all checks passed");

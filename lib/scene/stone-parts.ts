@@ -10,12 +10,16 @@
 // lies level, its foot toward +x). The face's +x on the plan is (cos turnDeg, sin turnDeg).
 //
 // Every part carries `stone` (non-visual, ./parity.ts): what the build sheet counts. A stone is at most
-// two parts; the link between two stones is the layout's (Task 4).
+// two parts. A whole strand as the layout lays it (lib/catalog/strand-layout.ts) — its stones and the
+// links between them — is `strungParts` (Task 4: a chandelier's crystal, a candlestick's drops).
 //
 // PURE: no three, no price. Run: npm run check:scene-stones
 import type { Point } from "@/lib/studio/hall";
 import { selfIntersects } from "@/lib/studio/geometry";
 import { STONE_SHAPES, insideOutline, sampledOutline, type CustomStone, type Facet, type Stone } from "@/lib/catalog/stones";
+import type { StonePlace } from "@/lib/catalog/strand-layout";
+import type { PartKey } from "@/lib/catalog/part-registry";
+import { rod } from "./cage";
 import { lumpField } from "./organic";
 import type { Bevel, MaterialRef, Part, Vec3 } from "./types";
 
@@ -187,6 +191,21 @@ function safeBevel(outline: readonly Point[], want: Bevel | null, t: number): Be
   return null;
 }
 
+/** A drawn stone's bevel, by its drawing and its size: `safeBevel` tests every try's cap against the
+ *  outline (O(n²) in its points), and a strand hangs the same drawn stone dozens of times. */
+const DRAWN_BEVELS = new Map<string, Bevel | null>();
+/** The most drawn bevels kept (a row has a handful of drawn stones in a few sizes). */
+const DRAWN_BEVELS_MAX = 256;
+function drawnBevel(drawn: CustomStone, size: number, outline: readonly Point[], t: number): Bevel | null {
+  const key = `${size}|${JSON.stringify(drawn)}`;
+  const known = DRAWN_BEVELS.get(key);
+  if (known !== undefined) return known;
+  const bevel = safeBevel(outline, facetBevel(drawn.facet, t), t);
+  if (DRAWN_BEVELS.size >= DRAWN_BEVELS_MAX) DRAWN_BEVELS.clear();
+  DRAWN_BEVELS.set(key, bevel);
+  return bevel;
+}
+
 // ── a k9's real surface ─────────────────────────────────────────────────────────────────────────
 
 /** three's IcosahedronGeometry(1, detail): its 12 corners, each face cut into (detail + 1)² and every
@@ -275,9 +294,9 @@ export function stoneParts(stone: Stone, hang: Vec3, turnDeg: number, rollDeg: n
   if (def.build === "cylinder") {
     const r = ((def.width ?? 0.22) * size) / 2;
     const segments = def.segments ?? 6;
-    // Upright it stands on its foot; rolled, it leans about its foot so its top stays at the hang point
-    // (a lean tips the top toward the part's own +y, which a quarter turn more lays along the face's −x).
-    if (Math.abs(rollDeg) < 1e-9) return [{ shape: "cylinder", rTop: r, rBottom: r, h: size, at: down(size), segments, rotDeg: turnDeg, material, stone: tag }];
+    // It leans about its foot so its top stays at the hang point (a lean tips the top toward the part's
+    // own +y, which a quarter turn more lays along the face's −x) — upright too, so its hexagon never
+    // jumps 30° between a roll of 0 and the least roll.
     return [{ shape: "cylinder", rTop: r, rBottom: r, h: size, at: down(size), segments, rotDeg: turnDeg + 90, tiltDeg: rollDeg, material, stone: tag }];
   }
   if (def.build === "blob") {
@@ -300,7 +319,7 @@ export function stoneParts(stone: Stone, hang: Vec3, turnDeg: number, rollDeg: n
   const cx = (b.minX + b.maxX) / 2;
   const cu = (b.minY + b.maxY) / 2;
   const base = onFace(cx, b.minY);
-  const bevel = safeBevel(outline, facetBevel(drawn ? drawn.facet : (def.facet ?? "flat"), t), t);
+  const bevel = drawn ? drawnBevel(drawn, size, outline, t) : safeBevel(outline, facetBevel(def.facet ?? "flat", t), t);
   const part: Extract<Part, { shape: "panel" }> = {
     shape: "panel",
     // The face's own frame: x across about its middle, y = −up about its middle.
@@ -316,4 +335,49 @@ export function stoneParts(stone: Stone, hang: Vec3, turnDeg: number, rollDeg: n
   };
   if (bevel) part.bevel = bevel;
   return [part];
+}
+
+// ── a strand ────────────────────────────────────────────────────────────────────────────────────
+
+/** Where a stone's foot is: `sizeMm` down its hanging axis from its top, rolled inside its face. */
+function footOf(p: StonePlace): Vec3 {
+  const size = p.stone.sizeMm;
+  const out = size * Math.sin(rad(p.rollDeg));
+  return { x: p.hang.x + Math.cos(rad(p.turnDeg)) * out, y: p.hang.y + Math.sin(rad(p.turnDeg)) * out, z: p.hang.z - size * Math.cos(rad(p.rollDeg)) };
+}
+
+/**
+ * A strand's stones where the layout hangs them (lib/catalog/strand-layout.ts `StonePlace`, in the
+ * build's mm), in their order: each stone (`stoneParts`) in `base`, or — when its sequence gives it a
+ * colour — `base` in that colour (its kind unchanged: cut crystal stays crystal), the colour on its
+ * `stone` tag too; and before every stone but a strand's first, its LINK: a rod STONE_LINK_MM thick from
+ * the previous stone's foot to this one's top, in `base` (a garland's pendant — an end stone under a
+ * rolled chain — from the chain's lowest point). `pieceOf` names a place's part; `tieOf` its tie
+ * (Part.tie), which a link takes from the stone it leads to. A k9's seed is its index in `places`.
+ */
+export function strungParts(places: readonly StonePlace[], base: MaterialRef, custom: readonly CustomStone[], pieceOf: (p: StonePlace) => PartKey, tieOf?: (p: StonePlace) => Part["tie"] | undefined): Part[] {
+  const out: Part[] = [];
+  const coloured = new Map<string, MaterialRef>();
+  const strands = new Map<number, StonePlace[]>();
+  places.forEach((pl, i) => {
+    const piece = pieceOf(pl);
+    const tie = tieOf?.(pl);
+    const tied = tie ? { tie } : {};
+    let material = base;
+    if (pl.colour !== undefined) {
+      material = coloured.get(pl.colour) ?? { ...base, colour: pl.colour };
+      coloured.set(pl.colour, material);
+    }
+    let prior = strands.get(pl.strand);
+    if (!prior) strands.set(pl.strand, (prior = []));
+    const prev = prior[prior.length - 1];
+    if (prev) {
+      // A pendant under a garland hangs from the chain's lowest point; anything else from the stone above.
+      const from = pl.end && prev.rollDeg !== 0 ? prior.flatMap((q) => [q.hang, footOf(q)]).reduce((a, b) => (b.z < a.z ? b : a)) : footOf(prev);
+      out.push({ ...rod(from, pl.hang, STONE_LINK_MM, base, 4), piece, ...tied });
+    }
+    for (const p of stoneParts(pl.stone, pl.hang, pl.turnDeg, pl.rollDeg, material, custom, i)) out.push({ ...p, piece, ...(pl.colour !== undefined && p.stone ? { stone: { ...p.stone, colour: pl.colour } } : {}), ...tied });
+    prior.push(pl);
+  });
+  return out;
 }

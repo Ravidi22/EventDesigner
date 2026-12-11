@@ -18,6 +18,7 @@ import { turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { PartSize } from "@/lib/catalog/part-sizes";
+import type { CustomStone, Strand } from "@/lib/catalog/stones";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { sizedTurned, turnedScales } from "./part-sizes";
 import { reshapedRods, rodTurns } from "./rod-forms";
@@ -210,6 +211,15 @@ export function hashOf(s: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(36);
+}
+
+/** A STRUNG build's requests keyed by their strand (plan 2026-12-11 part shapes 4, Task 4): every request
+ *  key gains `:t:${hash}` of the strand and the drawn stones it uses — as `:f:` names the forms — so two
+ *  rows that differ only by a strand never share a geometry. No strand, or no request = the SAME build. */
+export function strungKeys(b: ItemBuild, strand: Strand | undefined, used: readonly CustomStone[]): ItemBuild {
+  if (!strand || !b.instanced.length) return b;
+  const t = `:t:${hashOf(JSON.stringify([strand, used]))}`;
+  return { ...b, instanced: b.instanced.map((r) => ({ ...r, key: `${r.key}${t}` })) };
 }
 
 /** `parts` with every stack of a reshaped part replaced by one lathe — the outline scaled to the stack

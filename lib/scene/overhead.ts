@@ -24,7 +24,8 @@ import type { Point } from "@/lib/studio/hall";
 import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, type CrystalBead, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrands, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type CrystalBead, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
+import { dropPlaces, strandPlaces, type StonePlace } from "@/lib/catalog/strand-layout";
 import type { MapAppearance, PendantFitting } from "@/lib/catalog/types";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { darkerShade } from "@/lib/catalog/border";
@@ -43,6 +44,7 @@ import { frondSpan } from "./organic";
 import { sweepSpan } from "./sweep";
 import { fractionAtReach } from "./rod-forms";
 import { cageParts, rod, wireOf } from "./cage";
+import { strungParts } from "./stone-parts";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
 
 // ── the constants ───────────────────────────────────────────────────────────────────────────────
@@ -52,8 +54,8 @@ import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/s
 export const HANG_UNDER_CEILING_MM = 1200;
 export const HANG_OPEN_SKY_MM = 3000;
 
-/** A chandelier whose row has no height (the plan draws it flat): a plain one's. */
-export const CHANDELIER_H_MM = 600;
+/** A chandelier whose row has no height (the plan draws it flat): a plain one's (lib/catalog/chandelier.ts). */
+export { CHANDELIER_H_MM };
 /** An arm's section (items.ts ARM_MM — the same thin bar a candelabrum's arms are). */
 const ARM_MM = 10;
 export const CHAIN_R_MM = 8;
@@ -253,15 +255,16 @@ const CORD_R_MM = 2.5;
 /** A turned profile (bottom to top, body frame) standing at `at`. */
 const lathe = (profile: { r: number; z: number }[], at: Vec3, material?: MaterialRef, segments = 16): Part => (material ? { shape: "lathe", profile, at, segments, material } : { shape: "lathe", profile, at, segments });
 
-/** The part a bead is (lib/catalog/part-registry.ts): its tier's stones when it hangs from one, else
- *  the piece's own crystal. */
-const stonesOf = (bd: CrystalBead): PartKey => (bd.tier !== undefined ? `${tierKey(String(bd.tier))}.stones` : "crystal");
+/** The part a bead (or a strung stone, a StonePlace) is (lib/catalog/part-registry.ts): its tier's
+ *  stones when it hangs from one, else the piece's own crystal. */
+const stonesOf = (bd: { tier?: number }): PartKey => (bd.tier !== undefined ? `${tierKey(String(bd.tier))}.stones` : "crystal");
 
 /** A bead of cut crystal where the layout hangs it (fractions of R and h): a round bead, or — the
  *  big ones, the PEARS under an arm, the balls of a spiral — a teardrop, its point up. */
-/** What a bead is TIED to (Part.tie), if anything — the arms style ties its strands and garlands to their
- *  tier's arm ends (ruling R23). */
-type BeadTie = (bd: CrystalBead) => Part["tie"] | undefined;
+/** What a bead — or a strung stone where it hangs (a StonePlace, by the same tier) — is TIED to
+ *  (Part.tie), if anything: the arms style ties its strands and garlands to their tier's arm ends
+ *  (ruling R23). */
+type BeadTie = (bd: { tier?: number }) => Part["tie"] | undefined;
 /** `p` with its bead's tie, if it has one. */
 const withTie = (p: Part, tie: Part["tie"] | undefined): Part => (tie ? { ...p, tie } : p);
 
@@ -356,12 +359,17 @@ function chandelierBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "chandelie
   // pattern fitted round it as it is drawn (lib/scene/pattern.ts fittedIn; a pendant's globes are
   // fitted where they are built).
   const parts = b.parts.map((p) => {
-    const m = p.material && isStone(p.piece) ? look.stone(p.piece!, p.material) : p.material && p.piece ? (look.part(p.piece) ?? p.material) : p.material;
+    const m = p.material && isStone(p.piece) ? (p.stone ? strungIn(look.stone(p.piece!), p.material) : look.stone(p.piece!, p.material)) : p.material && p.piece ? (look.part(p.piece) ?? p.material) : p.material;
     const q = m === p.material ? p : { ...p, material: m };
     return p.piece === "globes" ? q : fittedIn(q, b.material);
   });
   return { ...b, parts };
 }
+
+/** A strung stone in its part's finish (`dressed`, look.stone over cut crystal — ruling: the strand's
+ *  stones are always built in CRYSTAL): the colour its strand's sequence gave it (`built` is CRYSTAL in
+ *  that colour, ./stone-parts.ts strungParts) over the finish's, its kind the finish's. */
+const strungIn = (dressed: MaterialRef, built: MaterialRef): MaterialRef => (built === CRYSTAL || built.colour === dressed.colour ? dressed : { ...dressed, colour: built.colour });
 
 /** The parts split out of a chandelier's frame (and its drip pans, out of its arms) — 2026-12-08. */
 const NAMED_PARTS: readonly PartKey[] = ["column", "crown", "chain", "bobeches"];
@@ -543,7 +551,12 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
   /** A lamp you do not see as a bulb — an LED in a hoop, a downlight in a plate: its glow only. */
   const glowAt = (p: Point, z: number, r: number) => b.emitters.push({ at: vec3(p.x, p.y, z), radiusMm: r * 2, colour: ENVELOPE.bulb, strength: BULB });
   const lampR = (pitch: number) => Math.min(LAMP_MAX_R_MM, pitch);
+  // A strand on the crystal (MapAppearance.forms.crystal.strand — ItemContext.strand): its stones at
+  // their real size where the layout lays them (lib/catalog/strand-layout.ts), linked, in cut crystal.
+  const custom = ctx.customStones ?? [];
+  const strung = (places: readonly StonePlace[], tieOf?: BeadTie) => b.parts.push(...strungParts(places, CRYSTAL, custom, stonesOf, tieOf));
   const beads = (tieOf?: BeadTie) => {
+    if (ctx.strand) return void strung(strandPlaces(built, tiers, ctx.strand, R, h, custom), tieOf);
     const all = crystalBeads(built, tiers);
     for (const bd of all) crystalPart(b, bd, R, h, false, tieOf);
     chains(b, all, R, h, tieOf);
@@ -732,13 +745,15 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
       // crystal piece says chains, beads or amber (chandelierBody re-dresses them).
       if (built.crystals === "strands") {
         const hw = Math.max(40, ctx.widthMm / 2), hd = Math.max(40, ctx.depthMm / 2);
-        const topZ = h * 0.92, footZ = h * 0.12;
+        const topZ = h * RECT_STRAND_Z.top, footZ = h * RECT_STRAND_Z.foot;
         const bar = clamp(Math.min(hw, hd) * 0.06, 8, 25);
         b.parts.push(box(hw * 2, bar, bar, vec3(0, -hd, topZ), frame), box(hw * 2, bar, bar, vec3(0, hd, topZ), frame));
         b.parts.push(box(bar, hd * 2, bar, vec3(-hw, 0, topZ), frame), box(bar, hd * 2, bar, vec3(hw, 0, topZ), frame));
         const strandsAt = rectStrands(ctx.widthMm, ctx.depthMm);
-        const strandR = clamp((4 * (hw + hd)) / strandsAt.length * 0.14, 3, 7);
-        strandsAt.forEach((p, i) => {
+        const strandR = rectStrandR(ctx.widthMm, ctx.depthMm);
+        // Strung (ruling T3-a): each a free drop of the strand from the frame, never cut — it is the lowest.
+        if (ctx.strand) strung(strandsAt.flatMap((p, i) => dropPlaces({ x: p.x, y: p.y, z: topZ }, ctx.strand!, -Infinity, custom, i)));
+        else strandsAt.forEach((p, i) => {
           // a little longer and shorter by turns, as hand-hung strands are
           const foot = footZ + (i % 3) * h * 0.025;
           b.parts.push(tagged("crystal", cyl(strandR, Math.max(1, topZ - foot), vec3(p.x, p.y, foot), CRYSTAL, 6)));
@@ -772,7 +787,9 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
         b.parts.push(cyl(3, Math.max(1, drop - r), vec3(p.x, p.y, barZ - drop + r), frame, 6));
         if (built.crystals !== "none" && i < m - 1) {
           const q = at(-span / 2 + ((i + 0.5) * span) / (m - 1));
-          b.parts.push(tagged("crystal", sphere(Math.max(6, R * 0.028), vec3(q.x, q.y, barZ - D * 0.1), CRYSTAL, 6)), tagged("crystal", sphere(Math.max(6, R * 0.04), vec3(q.x, q.y, barZ - D * 0.2), CRYSTAL, 6)));
+          // Strung: the strand a free drop from the bar's underside, never cut.
+          if (ctx.strand) strung(dropPlaces({ x: q.x, y: q.y, z: barZ }, ctx.strand, -Infinity, custom, i));
+          else b.parts.push(tagged("crystal", sphere(Math.max(6, R * 0.028), vec3(q.x, q.y, barZ - D * 0.1), CRYSTAL, 6)), tagged("crystal", sphere(Math.max(6, R * 0.04), vec3(q.x, q.y, barZ - D * 0.2), CRYSTAL, 6)));
         }
       }
       for (const s of [-1, 1]) {
@@ -948,7 +965,8 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
       const ends = all.filter((bd) => bd.r > 0.03);
       // A strand's thread hangs its beads as a cable hangs a hoop: the frame's.
       for (const e of ends) b.parts.push(tagged("frame", cyl(1.2, Math.max(1, h * SPIRAL.plateZ - e.z * h), vec3(e.x * R, e.y * R, e.z * h), { colour: "#e9eef3", kind: "glass", opacity: 0.5 }, 3)));
-      for (const bd of all) crystalPart(b, bd, R, h, true);
+      if (ctx.strand) strung(strandPlaces(built, tiers, ctx.strand, R, h, custom));
+      else for (const bd of all) crystalPart(b, bd, R, h, true);
       b.parts.push(...chainOf(h, ctx.chainMm, R * 0.2, frame));
       return b;
     }

@@ -24,7 +24,7 @@
 // on the plan is (cos, sin) of it); a garland's stone rolls inside its face to the curve (`rollDeg`).
 //
 // Pure: no React, no three, no lib/scene, no price. Run: npm run check:strand-layout
-import { CRYSTAL_STYLES, crystalBeads, type ChandelierTier, type CrystalBead, type ResolvedChandelier } from "./chandelier";
+import { CHANDELIER_H_MM, CRYSTAL_STYLES, RECT_STRAND_Z, crystalBeads, rectStrandR, type ChandelierTier, type CrystalBead, type ResolvedChandelier } from "./chandelier";
 import { STONE_COUNT, STONE_SHAPES, STONE_SIZE_MM, STRAND_GAP_MM, STRAND_RUNS_MAX, type ColourSequence, type CustomStone, type Stone, type Strand } from "./stones";
 
 /** A free drop stops this share of h above the tier below (crystalBeads' own clearance). */
@@ -275,14 +275,30 @@ export function colourAt(seq: ColourSequence | undefined, index: number, runEntr
 /** The strand a piece hangs TODAY, in stones — what the editor's card shows, in grey, before the first
  *  edit (plan C3). Read off crystalBeads' first strand: octagons of its beads' size (round(2 r R), held to
  *  STONE_SIZE_MM), as many as it has; DROPS one octagon and an end pear the size of today's pear; a
- *  SPIRAL's first strand of more than one bead (its first is a lone ball), its ball the end. Null when the
- *  piece hangs no crystal a strand lays (none, prisms). */
-export function defaultStrandOf(c: ResolvedChandelier, tiers: readonly ChandelierTier[], R: number): Strand | null {
+ *  SPIRAL's first strand of more than one bead (its first is a lone ball), its ball the end. A LINEAR
+ *  piece reads its own (the room's, not crystalBeads' ring — `box` its size, else a square 2R across and
+ *  CHANDELIER_H_MM high): its STRANDS octagons as thick as a strand (rectStrandR) filling its first
+ *  strand, the default gap apart; its bar's drops an octagon and an end ball the size of today's two
+ *  beads. Null when the piece hangs no crystal a strand lays (none, prisms). */
+export function defaultStrandOf(c: ResolvedChandelier, tiers: readonly ChandelierTier[], R: number, box?: { widthMm: number; depthMm: number; heightMm: number }): Strand | null {
   if (c.crystals === "none" || c.style === "prisms") return null;
   if (!CRYSTAL_STYLES.includes(c.style) && c.style !== "empire" && c.style !== "spiral") return null;
+  const held = (mm: number) => Math.min(STONE_SIZE_MM[1], Math.max(STONE_SIZE_MM[0], Math.round(mm)));
+  if (c.style === "linear") {
+    if (c.crystals === "strands") {
+      const w = box?.widthMm ?? 2 * R;
+      const d = box?.depthMm ?? 2 * R;
+      const h = box && box.heightMm > 0 ? box.heightMm : CHANDELIER_H_MM;
+      const s = held(2 * rectStrandR(w, d));
+      const long = (RECT_STRAND_Z.top - RECT_STRAND_Z.foot) * h;
+      const count = Math.min(STONE_COUNT[1], Math.max(STONE_COUNT[0], Math.floor((long + STRAND_GAP_DEFAULT_MM) / (s + STRAND_GAP_DEFAULT_MM))));
+      return { run: [{ stone: { shape: "octagon", sizeMm: s }, count }] };
+    }
+    return { run: [{ stone: { shape: "octagon", sizeMm: held(2 * Math.max(6, R * 0.028)) }, count: 1 }], end: { shape: "ball", sizeMm: held(2 * Math.max(6, R * 0.04)) } };
+  }
   const beads = crystalBeads(c, tiers);
   if (!beads.length) return null;
-  const size = (r: number) => Math.min(STONE_SIZE_MM[1], Math.max(STONE_SIZE_MM[0], Math.round(2 * r * R)));
+  const size = (r: number) => held(2 * r * R);
   const octagon = (r: number): Stone => ({ shape: "octagon", sizeMm: size(r) });
   if (c.crystals === "drops" && c.style !== "empire" && c.style !== "spiral") {
     return { run: [{ stone: octagon(beads[0].r), count: 1 }], ...(beads[1] ? { end: { shape: "pear", sizeMm: size(beads[1].r) } } : {}) };

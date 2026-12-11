@@ -272,6 +272,7 @@
     "check:scene-part-forms": "tsx lib/scene/part-forms.check.ts",
     "check:scene-part-sizes": "tsx lib/scene/part-sizes.check.ts",
     "check:scene-stones": "tsx lib/scene/stone-parts.check.ts",
+    "check:scene-strung": "tsx lib/scene/strung.check.ts",
     "check:scene-rod-forms": "tsx lib/scene/rod-forms.check.ts",
     "check:picking": "tsx components/scene/picking.check.ts",
     "check:floor-kinds": "tsx lib/scene/floor-kinds.check.ts",
