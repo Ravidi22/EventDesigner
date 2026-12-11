@@ -13,7 +13,7 @@ import { seatsAround } from "@/lib/studio/seating";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { newBorder, takesBorder } from "@/lib/catalog/border";
 import { isMaterial } from "@/lib/catalog/material";
-import { chandelierOf, PROFILED_STYLES } from "@/lib/catalog/chandelier";
+import { chandelierDrawOf, chandelierOf, chandelierTiers, PROFILED_STYLES } from "@/lib/catalog/chandelier";
 import { followsShape } from "@/lib/catalog/flower-spec";
 import { BODY_UNREAD } from "@/lib/catalog/body-profiles";
 import type { SelectedRef } from "@/lib/studio/use-outline-editor";
@@ -56,7 +56,11 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanCustomStones, type Strand } from "@/lib/catalog/stones";
+import { defaultStrandOf } from "@/lib/catalog/strand-layout";
+import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
+import { StrandCard } from "./editor/strand-card";
 import { removedRodPoint } from "@/lib/catalog/rod-path";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
@@ -464,7 +468,69 @@ export function AppearanceModal({
   /** A part's name as the tree shows it — "" for a part the tree does not list (a frame, a tier). */
   const partLabelOf = (key: PartKey) => allRows.find((r) => isPartRow(r, key))?.label ?? "";
   const rodView = (key: PartKey) => (rodable(key) ? pieces?.runs.get(key) : undefined);
+  // ── A strand (Plan 4 Task 6, board B4) ──
+  /** The part whose form a cut part's card edits: a tier's stones edit the crystal's strand (C2). */
+  const formKeyOf = (key: PartKey): PartKey => (/^tier:[^.]+\.stones$/.test(key) ? "crystal" : key);
+  /** Whether part `key` is a CUT part that takes a shape here: the product reshapes, the part's kind is
+   *  cut, AND the settled room built it — never offer what does nothing. */
+  const cuttable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, formKeyOf(key), treeStyle) === "cut" && !!pieces?.cuts.has(key);
+  /** The strand the piece hangs today — the card's grey "כפי שנבנה" — or null where no strand applies
+   *  (no crystal, a cascade of prisms: lib/catalog/strand-layout.ts defaultStrandOf). */
+  const builtStrandOf = (key: PartKey): Strand | null => {
+    const d = preview.dimensions;
+    const w = d.diameterMm || d.widthMm || 0;
+    const dp = d.diameterMm || d.depthMm || 0;
+    const R = Math.max(50, Math.min(w, dp) / 2);
+    if (kindU === "chandelier" && formKeyOf(key) === "crystal") {
+      const c = chandelierOf(treeStyle, chandelierDrawOf(preview.appearance, preview.variants));
+      return defaultStrandOf(c, chandelierTiers(c, symbolCount(preview, "chandelier")), R, { widthMm: w, depthMm: dp, heightMm: d.heightMm ?? 0 });
+    }
+    if (kindU === "candlestick" && key === "drops") {
+      const drops = candleSpecOf(preview.appearance)?.drops;
+      return drops === "none" ? null : defaultDropsStrand(drops ?? "some", R);
+    }
+    return null;
+  };
+  /** Part `key`'s strand set (null = none: the piece as built) — ONE undo step, cleaned as a save cleans
+   *  it, on the crystal's form for a tier's stones; one that changes nothing adds no step. */
+  const setStrand = (key: PartKey, next: Strand | null) => {
+    const k = formKeyOf(key);
+    const cur = formAt(draft.appearance, k);
+    const form: PartForm = { ...cur };
+    delete form.strand;
+    if (next) form.strand = next;
+    const kept = cleanForms(kindU, { [k]: form }, cleanCustomStones(draft.appearance?.stones) ?? [])?.[k] ?? null;
+    if (JSON.stringify(kept) !== JSON.stringify(cur ?? null)) setForm(k, kept);
+  };
+  /** The crystal's colour in its finish, as the room built it — the strand line's stones and the first swatch. */
+  const finishHexOf = (key: PartKey): string => {
+    const c = (pieces?.looks.get(key) ?? pieces?.looks.get(formKeyOf(key)))?.colour?.toLowerCase();
+    return c && /^#[0-9a-f]{6}$/.test(c) ? c : "#eef3f7";
+  };
+  const strandCard = (key: PartKey) => {
+    const k = formKeyOf(key);
+    if (!cuttable(key) || !takesStrand(kindU, k)) return null;
+    const built = builtStrandOf(key);
+    if (!built) return null;
+    const custom = cleanCustomStones(draft.appearance?.stones) ?? [];
+    return (
+      <StrandCard
+        key={`strand|${k}`}
+        strand={formAt(draft.appearance, k)?.strand}
+        built={built}
+        custom={custom}
+        finish={finishHexOf(key)}
+        garland={kindU === "chandelier" && chandelierOf(treeStyle, chandelierDrawOf(preview.appearance, preview.variants)).crystals === "garlands"}
+        tier={k !== key}
+        open={formOpen}
+        onToggle={() => setFormOpen((o) => !o)}
+        onChange={(next) => setStrand(key, next)}
+      />
+    );
+  };
   const formCard = (key: PartKey) => {
+    const strung = strandCard(key);
+    if (strung) return strung;
     const arm = rodView(key);
     if (arm)
       return (

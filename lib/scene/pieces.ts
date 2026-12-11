@@ -2,10 +2,11 @@
 // one-item scene drew) and the look each was drawn in (its row's swatch), and who a click in the
 // viewer names: the part (`Part.piece`, lib/catalog/part-registry.ts) and the body it belongs to.
 // The picking itself is the viewer's (components/scene/drawn-bodies.ts pieceOfHit). And which parts
-// can take a shape: a turned part's stacks (`turnableParts`), an arm's runs (`rodParts`).
+// can take a shape: a turned part's stacks (`turnableParts`), an arm's runs (`rodParts`), the cut parts
+// it built (`cutParts`).
 //
 // Pure. Run: npm run check:scene-pieces
-import { ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import { formOf, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanRodPath, ROD_MAX_POINTS, type RodPath } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
 import { SYMBOL_BY_CATEGORY } from "@/lib/catalog/symbols";
@@ -126,6 +127,30 @@ const riding = new Map<PartKey, PartKey | undefined>();
 function ridesAny(piece: PartKey): PartKey | undefined {
   if (!riding.has(piece)) riding.set(piece, KINDS.map((k) => ridesOf(k, piece)).find((r) => r !== undefined));
   return riding.get(piece);
+}
+
+const cutting = new Map<PartKey, boolean>();
+/** Whether `piece` is a CUT part in any picture that names it (PartDef.form) — asked of every picture,
+ *  once per key, as `ridesAny` is. */
+function cutAny(piece: PartKey): boolean {
+  if (!cutting.has(piece)) cutting.set(piece, KINDS.some((k) => formOf(k, piece) === "cut"));
+  return cutting.get(piece)!;
+}
+/** A tier's stones (`tier:<k>.stones`, lib/catalog/part-registry.ts): the crystal's, on that tier. */
+const TIER_STONES = /^tier:[^.]+\.stones$/;
+
+/** Which built parts are CUT parts (plan 2026-12-11-part-shapes-4-cut Task 6): those a drawn body has
+ *  any part tagged with, whose kind is cut — a chandelier's crystal, a candlestick's drops, a chair's
+ *  seat and back — and every tier's stones, which are the crystal's: a build that hangs stones only on
+ *  its tiers has its crystal too (the tier's stones show the crystal's card, plan C2). What the strand
+ *  or the outline does with each is the editor's to ask (`takesStrand`, `takesOutline`). */
+export function cutParts(scene: Scene): { cuts: Set<PartKey> } {
+  const cuts = new Set<PartKey>();
+  for (const piece of builtPieces(scene)) {
+    if (TIER_STONES.test(piece)) cuts.add(piece).add("crystal");
+    else if (cutAny(piece)) cuts.add(piece);
+  }
+  return { cuts };
 }
 
 /** A point of a run in its arm frame (mm): out along its bearing from its start, and up. */

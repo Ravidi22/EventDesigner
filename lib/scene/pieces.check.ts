@@ -2,7 +2,7 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
+import { builtPieces, cutParts, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
@@ -199,6 +199,26 @@ const assert = (ok: boolean, what: string) => {
   const turned = one?.copies.map((c) => Math.round(c.bearingDeg)).join();
   assert(turned === "0,90,-150" && one!.copies.every((c) => near(c.reach, 200)) && one!.from === undefined, `each placement of a body is a copy, its bearing turned (and mirrored) with it; nothing turned to start from (${turned})`);
   assert(rodParts(itemScene(rows.find((r) => r.key === "kiss/saint-tropez")!.product).scene).rods.size === 0, "a chair has no arms to reshape");
+}
+
+// ── which parts are cut (cutParts, Plan 4 Task 6) ──
+{
+  const glass: MaterialRef = { colour: "#eef3f7", kind: "crystal" };
+  const ball = (piece: string): Part => ({ shape: "sphere", r: 6, at: vec3(0, 0, 0), piece });
+  const scene: Scene = {
+    nodes: [body("i:c", { type: "item", id: "c" }, glass, [ball("tier:0.stones"), ball("tier:1.stones"), ball("arms"), ball("seat"), ball("drops")], [{ at: vec3(0, 0, 0), rotationDeg: 0 }])],
+    bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1, widthMm: 1, heightMm: 1 },
+    roofedMm: null,
+    stats: { bodies: 1, instances: 1, emitters: 0 },
+  };
+  const { cuts } = cutParts(scene);
+  assert(
+    ["tier:0.stones", "tier:1.stones", "crystal", "seat", "drops"].every((k) => cuts.has(k)) && !cuts.has("arms") && cuts.size === 5,
+    `the cut parts a build has: a tier's stones (and so the crystal), a seat, the drops; never an arm (${[...cuts].join(", ")})`,
+  );
+  const rows = parityRows();
+  const sami = cutParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene).cuts;
+  assert(sami.has("crystal"), `Sami's arms chandelier has its crystal to string (${[...sami].join(", ")})`);
 }
 
 console.log("check:scene-pieces — ok");

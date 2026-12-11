@@ -1,0 +1,246 @@
+"use client";
+// THE STONE PICKER — board B4's "בחירת אבן — נפתח מ״+ אבן״ במחרוזת" (plan docs/superpowers/plans/
+// 2026-12-11-part-shapes-4-cut.md Task 6, DECIDE 17: built as designed). The BODY of the 336 px picker
+// popover the strand card hangs off each stone's chip (./strand-card.tsx; components/popover.tsx brings
+// the card, the gem and "אבן" in its header, the ✕ and Escape): the ten shapes as tiles in a radiogroup
+// "צורת האבן" — each B4's glyph over its word, "משלכם" last and dashed — then "שמורות", the row's own
+// drawn stones as chips; "גודל (מ״מ)" and "כמה ברצף"; and B4's line on where the colour comes from.
+//
+// A tile or a chip picked is ONE change (the card makes it one undo step); so is a committed number. The
+// arrow keys move between the tiles, flipped under RTL (→ = the previous, ↓ the row below); Space or
+// Enter picks. A drawn stone picked takes its drawn height as its size (ruling T2-a); its thickness stays
+// its own. "+ אבן משלכם" (drawing one) is Task 7's, with its dialog — not offered before it does
+// something (ruling P3). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
+import { useState, type KeyboardEvent } from "react";
+import { Trash2 } from "lucide-react";
+import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
+import { tabKeyTarget } from "@/components/tab-keys";
+import { fieldLabelClassName } from "@/components/control";
+import { NumberField } from "@/components/number-field";
+import { Button } from "@/components/button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ShapeTile } from "./shape-tile";
+
+/** B4's glyphs, in a 26-unit box, the stone's top (where it hangs) up. */
+export const STONE_GLYPH: Record<StoneShape, string> = {
+  octagon: "M9 3h8l6 6v8l-6 6H9l-6-6V9z",
+  pear: "M13 2C19 10 21 15 21 18a8 8 0 0 1-16 0c0-3 2-8 8-16z",
+  drop: "M13 2C18 9 19 14 19 17a6 6 0 0 1-12 0c0-3 1-8 6-15z",
+  prism: "M10 2h6l2 4v14l-2 4h-6l-2-4V6z",
+  ball: "M13 3a10 10 0 1 1 0 20a10 10 0 1 1 0-20z",
+  bead: "M13 7a6 6 0 1 1 0 12a6 6 0 1 1 0-12z",
+  square: "M5 5h16v16H5z",
+  star: "M13 2l3 7h7l-6 5 2 8-6-4-6 4 2-8-6-5h7z",
+  k9: "M8 3l9 1 5 7-2 9-8 3-7-5-1-8z",
+  custom: "M13 3C20 9 20 17 13 23C6 17 6 9 13 3Z",
+};
+/** Each glyph's extent from top to bottom in its box — what the strand line scales to the stone's size. */
+export const GLYPH_SPAN: Record<StoneShape, readonly [number, number]> = {
+  octagon: [3, 23],
+  pear: [2, 26],
+  drop: [2, 23],
+  prism: [2, 24],
+  ball: [3, 23],
+  bead: [7, 19],
+  square: [5, 21],
+  star: [2, 22],
+  k9: [3, 23],
+  custom: [3, 23],
+};
+
+/** A drawn stone's outline as a path in a `box`-px square, its top up — the chips' glyph. */
+export function drawnPath(c: CustomStone, box: number, pad = 2): string {
+  const pts = sampledOutline({ points: c.outline, curves: c.edgeCurves ?? c.outline.map(() => null) });
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const x0 = Math.min(...xs);
+  const y1 = Math.max(...ys);
+  const w = Math.max(...xs) - x0;
+  const h = y1 - Math.min(...ys);
+  const k = (box - 2 * pad) / Math.max(w, h, 1e-3);
+  const ox = (box - w * k) / 2;
+  const oy = (box - h * k) / 2;
+  // The outline's y is UP (mm about its hang point): the top of the box is its highest point.
+  return pts.map((p, i) => `${i ? "L" : "M"}${(ox + (p.x - x0) * k).toFixed(1)} ${(oy + (y1 - p.y) * k).toFixed(1)}`).join("") + "Z";
+}
+
+/** A drawn stone's height, whole mm held to a stone's bounds — the size it is picked at (ruling T2-a). */
+export function drawnHeightMm(c: CustomStone): number {
+  const ys = sampledOutline({ points: c.outline, curves: c.edgeCurves ?? c.outline.map(() => null) }).map((p) => p.y);
+  return Math.min(STONE_SIZE_MM[1], Math.max(STONE_SIZE_MM[0], Math.round(Math.max(...ys) - Math.min(...ys))));
+}
+
+/** One stone's glyph at `size` px: a drawn stone its own outline, any other B4's glyph. */
+export function StoneGlyph({ stone, custom, size = 16 }: { stone: Stone; custom: readonly CustomStone[]; size?: number }) {
+  const drawn = stone.shape === "custom" ? custom.find((c) => c.id === stone.customId) : undefined;
+  return (
+    <svg width={size} height={size} viewBox={drawn ? `0 0 ${size} ${size}` : "0 0 26 26"} aria-hidden className="shrink-0">
+      <path d={drawn ? drawnPath(drawn, size, 1) : STONE_GLYPH[stone.shape === "custom" ? "octagon" : stone.shape]} className="fill-accent-tint stroke-muted" strokeWidth={drawn ? 1 : 1.6} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const COLS = 4;
+
+/** The tile the arrow keys move to from tile `i` of `n` in a grid of COLS, right to left — ← and → as a
+ *  tab row reads them (components/tab-keys.ts: → the previous), ↑ and ↓ a row; null for any other key. */
+function gridKeyTarget(key: string, i: number, n: number): number | null {
+  if (key === "ArrowDown") return Math.min(n - 1, i + COLS);
+  if (key === "ArrowUp") return Math.max(0, i - COLS);
+  return tabKeyTarget(key, i, n);
+}
+
+export function StonePicker({
+  stone,
+  draftSize,
+  count,
+  custom,
+  onStone,
+  onSize,
+  onCount,
+  onNone,
+  onRemove,
+  removeName,
+}: {
+  /** The stone shown — null while nothing is picked yet ("+ אבן" before its first tile). */
+  stone: Stone | null;
+  /** The size shown while nothing is picked yet. */
+  draftSize?: number;
+  /** How many in a row; absent for the end stone (one). */
+  count?: number;
+  /** The row's drawn stones, cleaned — "שמורות". */
+  custom: readonly CustomStone[];
+  /** A tile or a saved stone picked, at the size it is to be. */
+  onStone: (stone: Stone) => void;
+  onSize: (sizeMm: number) => void;
+  onCount?: (count: number) => void;
+  /** The end stone taken away ("ללא"). */
+  onNone?: () => void;
+  /** This run taken out of the strand — asked first (ConfirmDialog). */
+  onRemove?: () => void;
+  /** The run in words, for the question. */
+  removeName?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  const size = stone?.sizeMm ?? draftSize ?? 14;
+  const shownShape = stone?.shape ?? null;
+  const onTile = (shape: StoneShape) => {
+    if (shape !== "custom") return onStone({ shape, sizeMm: size });
+    const first = custom[0];
+    if (first) onStone({ shape: "custom", sizeMm: drawnHeightMm(first), customId: first.id });
+  };
+  // The arrow keys move the focus between the tiles; the picked one (else the first) is the one Tab
+  // reaches.
+  const tabbed = Math.max(0, shownShape ? STONE_SHAPE_KEYS.indexOf(shownShape) : 0);
+  const onKeys = (e: KeyboardEvent<HTMLDivElement>) => {
+    const tiles = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    const to = gridKeyTarget(e.key, i, tiles.length);
+    if (to === null) return;
+    e.preventDefault();
+    tiles[to].focus();
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="צורת האבן" onKeyDown={onKeys}>
+        {STONE_SHAPE_KEYS.map((shape, i) => {
+          const own = shape === "custom";
+          return (
+            <ShapeTile
+              key={shape}
+              label={STONE_LABEL[shape]}
+              on={shownShape === shape}
+              dashed={own}
+              tabIndex={i === tabbed ? 0 : -1}
+              disabled={own && !custom.length}
+              title={own && !custom.length ? "אין עדיין אבנים משלכם בפריט" : undefined}
+              onPick={() => onTile(shape)}
+            >
+              <svg width={26} height={26} viewBox="0 0 26 26" aria-hidden>
+                <path d={STONE_GLYPH[shape]} strokeWidth={1.2} strokeLinejoin="round" />
+              </svg>
+            </ShapeTile>
+          );
+        })}
+      </div>
+      {custom.length > 0 && (
+        <div>
+          <span className={fieldLabelClassName}>שמורות</span>
+          <div className="flex flex-wrap gap-1.5">
+            {custom.map((c) => {
+              const on = stone?.shape === "custom" && stone.customId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    if (!on) onStone({ shape: "custom", sizeMm: drawnHeightMm(c), customId: c.id });
+                  }}
+                  className={
+                    "inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-pill border px-2.5 text-[13px] transition-colors " +
+                    (on ? "border-accent-line bg-accent-wash font-bold text-accent-deep" : "border-border bg-inset text-ink hover:border-accent-line")
+                  }
+                >
+                  <StoneGlyph stone={{ shape: "custom", sizeMm: 0, customId: c.id }} custom={custom} size={14} />
+                  <span className="truncate">{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <NumberField
+        layout="inline"
+        label="גודל (מ״מ)"
+        wrapperClassName="justify-between"
+        className="w-[72px]"
+        min={STONE_SIZE_MM[0]}
+        max={STONE_SIZE_MM[1]}
+        commitOnBlur
+        value={size}
+        onChange={(v) => onSize(Math.round(v))}
+      />
+      {count !== undefined && onCount && (
+        <NumberField
+          layout="inline"
+          label="כמה ברצף"
+          wrapperClassName="justify-between"
+          className="w-[72px]"
+          min={STONE_COUNT[0]}
+          max={STONE_COUNT[1]}
+          commitOnBlur
+          value={count}
+          onChange={(v) => onCount(Math.round(v))}
+        />
+      )}
+      <p className="text-[13px] leading-[18px] text-ink-soft">הצבע בא מגימור הקריסטל של הקומה, ומשתנה לפי סדר הצבעים.</p>
+      {onNone && stone && (
+        <Button type="button" variant="outline" size="sm" className="w-full" onClick={onNone}>
+          ללא אבן בסוף
+        </Button>
+      )}
+      {onRemove && (
+        <>
+          <Button type="button" variant="danger" size="sm" className="w-full" icon={<Trash2 className="h-4 w-4" />} onClick={() => setAsking(true)}>
+            הסרה מהמחרוזת
+          </Button>
+          <ConfirmDialog
+            open={asking}
+            title={`להסיר את ${removeName ?? "האבן"} מהמחרוזת?`}
+            body="אפשר להחזיר אותה בביטול (Ctrl+Z)."
+            confirmLabel="הסרה"
+            confirmIcon={Trash2}
+            onConfirm={() => {
+              setAsking(false);
+              onRemove();
+            }}
+            onClose={() => setAsking(false)}
+          />
+        </>
+      )}
+    </div>
+  );
+}

@@ -113,6 +113,7 @@
     "check:part-sizes": "tsx lib/catalog/part-sizes.check.ts",
     "check:stones": "tsx lib/catalog/stones.check.ts",
     "check:strand-layout": "tsx lib/catalog/strand-layout.check.ts",
+    "check:strand-edit": "tsx lib/catalog/strand-edit.check.ts",
     "check:part-fit": "tsx lib/catalog/part-fit.check.ts",
     "check:part-size-edit": "tsx lib/catalog/part-size-edit.check.ts",
     "check:part-inset": "tsx lib/build-sheet/inset.check.ts",
