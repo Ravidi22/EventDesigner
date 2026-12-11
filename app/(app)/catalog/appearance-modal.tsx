@@ -564,6 +564,7 @@ export function AppearanceModal({
         onForgetStone={forgetStone}
         stoneInUse={stoneInUse}
         stonesFull={custom.length >= CUSTOM_STONES_MAX ? `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט` : undefined}
+        trimmed={pieces?.stonesTrimmed ?? false}
       />
     );
   };

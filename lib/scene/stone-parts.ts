@@ -17,7 +17,7 @@
 import type { Point } from "@/lib/studio/hall";
 import { selfIntersects } from "@/lib/studio/geometry";
 import { STONE_SHAPES, insideOutline, sampledOutline, type CustomStone, type Facet, type Stone } from "@/lib/catalog/stones";
-import type { StonePlace } from "@/lib/catalog/strand-layout";
+import { budgeted, type StonePlace } from "@/lib/catalog/strand-layout";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { rod } from "./cage";
 import { lumpField } from "./organic";
@@ -382,10 +382,25 @@ export function strungParts(places: readonly StonePlace[], base: MaterialRef, cu
       if (Math.hypot(pl.hang.x - from.x, pl.hang.y - from.y, pl.hang.z - from.z) >= LINK_MIN_MM) out.push({ ...rod(from, pl.hang, STONE_LINK_MM, base, 4), piece, link: true, ...tied });
     }
     // The stone's tag takes its colour and its tier too: what the build sheet counts them by.
-    const more = { ...(pl.colour !== undefined ? { colour: pl.colour } : {}), ...(pl.tier !== undefined ? { tier: pl.tier } : {}) };
+    const more = { ...(pl.colour !== undefined ? { colour: pl.colour } : {}), ...(pl.tier !== undefined ? { tier: pl.tier } : {}), ...(pl.trimmed ? { trimmed: true as const } : {}) };
     const tagMore = Object.keys(more).length > 0;
     for (const p of stoneParts(pl.stone, pl.hang, pl.turnDeg, pl.rollDeg, material, custom, i)) out.push({ ...p, piece, ...(tagMore && p.stone ? { stone: { ...p.stone, ...more } } : {}), ...tied });
     prior.push(pl);
   });
   return out;
+}
+
+/** Some of an item's strands, laid with each strand held to at most `cap` stones (strand-layout.ts
+ *  `strandPlaces` / `dropPlaces`), and the tie its places take (`strungParts`' `tieOf`). */
+export interface StrandLay {
+  lay: (cap: number) => StonePlace[];
+  tieOf?: (p: StonePlace) => Part["tie"] | undefined;
+}
+
+/** EVERY strand of one item strung within STONES_MAX (ruling F-a, strand-layout.ts `budgeted`): its lays in
+ *  order, each strung as `strungParts` strings it — a stone the budget cut tagged `trimmed`. A recipe
+ *  gathers its lays as it builds and strings them once, at its end. */
+export function strungWithin(lays: readonly StrandLay[], base: MaterialRef, custom: readonly CustomStone[], pieceOf: (p: StonePlace) => PartKey): Part[] {
+  const placed = budgeted(lays.map((l) => l.lay));
+  return placed.flatMap((places, i) => strungParts(places, base, custom, pieceOf, lays[i].tieOf));
 }

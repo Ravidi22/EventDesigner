@@ -8,8 +8,8 @@ import type { PartSize } from "@/lib/catalog/part-sizes";
 import { finishesFor } from "@/lib/catalog/finish";
 import { CHANDELIER_STYLES, chandelierOf, chandelierTiers, rectStrands } from "@/lib/catalog/chandelier";
 import type { ChandelierCrystals } from "@/lib/catalog/types";
-import { type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
-import { STRAND_GAP_DEFAULT_MM, colourAt, dropPlaces, strandPlaces, type StonePlace } from "@/lib/catalog/strand-layout";
+import { STONE_COUNT, STONE_SIZE_MM, STRAND_RUNS_MAX, type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
+import { STONES_MAX, STRAND_GAP_DEFAULT_MM, colourAt, dropPlaces, strandPlaces, type StonePlace } from "@/lib/catalog/strand-layout";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
@@ -327,6 +327,37 @@ const SIX: Strand = { run: [{ stone: oct(14), count: 6 }] };
     worst = Math.max(worst, dist(got, want));
   });
   assert(s1.length === s0.length && moved > 0 && worst <= 1, `…the arms reached to 220: every strung drop moves as today's drop on its axis (${moved} moved, worst ${worst.toFixed(4)} mm)`);
+}
+
+// ── the item's stone budget (ruling F-a): the longest strand the card allows on the biggest pieces ──
+{
+  // The most stones a strand can name: eight runs of forty of the smallest stone, touching, and an end.
+  const most: Strand = { run: Array.from({ length: STRAND_RUNS_MAX }, (_, i) => ({ stone: { shape: i % 2 ? "octagon" : "ball", sizeMm: STONE_SIZE_MM[0] } as Stone, count: STONE_COUNT[1] })), end: pear(38), gapMm: 0 };
+  const big14: Strand = { run: Array.from({ length: STRAND_RUNS_MAX }, (_, i) => ({ stone: { shape: i % 2 ? "octagon" : "ball", sizeMm: 14 } as Stone, count: STONE_COUNT[1] })), end: pear(38) };
+  const LINEAR: Footprint = { kind: "rect", widthMm: 1600, depthMm: 300 };
+  const cases: [string, ItemBuild][] = [];
+  for (const [name, strand] of [["4 mm touching", most], ["14 mm", big14]] as const) {
+    cases.push([`linear 1600 mm strands, ${name}`, ch("linear", { tiers: 1, crystals: "strands" }, strand, {}, LINEAR)]);
+    cases.push([`linear 1600 mm bar drops, ${name}`, ch("linear", { tiers: 1, crystals: "drops" }, strand, {}, LINEAR)]);
+    cases.push([`arms, 1 tier of 12, ${name}`, ch("arms", { tiers: 1, crystals: "strands" }, strand)]);
+    cases.push([`arms, 3 tiers of 12, ${name}`, ch("arms", { tiers: 3, crystals: "strands" }, strand)]);
+    cases.push([`crystal, 3 tiers of garlands, ${name}`, ch("crystal", { tiers: 3, crystals: "garlands" }, strand)]);
+    cases.push([`empire, ${name}`, ch("empire", { tiers: 3, crystals: "strands" }, strand)]);
+  }
+  for (const [name, b] of cases) {
+    const st = stonesOf(b);
+    assert(st.length > 0 && st.length <= STONES_MAX, `${name}: ${st.length} stones ≤ ${STONES_MAX}${st.some((p) => p.stone?.trimmed) ? " (trimmed)" : ""}`);
+  }
+  const caseOf = (name: string) => cases.find(([n]) => n === name)![1];
+  const linear = caseOf("linear 1600 mm strands, 4 mm touching");
+  const linear14 = caseOf("linear 1600 mm strands, 14 mm");
+  assert(stonesOf(linear).every((p) => p.stone?.trimmed) && stonesOf(linear14).every((p) => p.stone?.trimmed) && linksOf(linear14).length > 0, "…the linear piece's strands were cut: every stone marked trimmed, a gapped strand still linked");
+  assert(json(ch("linear", { tiers: 1, crystals: "strands" }, most, {}, LINEAR)) === json(linear), "…deterministic: built twice, the same parts");
+  const typical = ch("linear", { tiers: 1, crystals: "strands" }, { run: [{ stone: oct(14), count: 3 }], end: pear(38) }, {}, LINEAR);
+  assert(stonesOf(typical).length > 0 && stonesOf(typical).length <= STONES_MAX && stonesOf(typical).every((p) => !p.stone?.trimmed), `a typical strand on the same piece: ${stonesOf(typical).length} stones, none trimmed`);
+  // A candlestick's drops count against the same budget.
+  const tall = itemBody("candlestick", rowCtx("candlestick", { kind: "circle", diameterMm: 1200 }, 3000, { shape: "circle", content: "none", candles: { drops: "full" }, forms: { drops: { strand: most } } }, { count: 24, drawStyle: "ring", candles: { drops: "full" } }));
+  assert(stonesOf(tall).length > 0 && stonesOf(tall).length <= STONES_MAX, `a 3 m candlestick of 24 arms, full drops of the longest strand: ${stonesOf(tall).length} stones ≤ ${STONES_MAX}`);
 }
 
 console.log("scene-strung: all checks passed");

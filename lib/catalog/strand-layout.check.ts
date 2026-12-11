@@ -3,7 +3,7 @@
 // ships in the browser bundle (EVE-54).
 import { BEAD, CHANDELIER_H_MM, chandelierOf, chandelierTiers, crystalBeads, rectStrandR, type ChandelierTier, type CrystalBead, type ResolvedChandelier } from "./chandelier";
 import { STONE_COUNT, STRAND_RUNS_MAX, type CustomStone, type Stone, type Strand } from "./stones";
-import { END_ENTRY, GARLAND_MAX, STRAND_CLEAR, STRAND_GAP_DEFAULT_MM, colourAt, defaultStrandOf, dropPlaces, strandPlaces, type StonePlace } from "./strand-layout";
+import { END_ENTRY, GARLAND_MAX, STONES_MAX, STRAND_CLEAR, STRAND_GAP_DEFAULT_MM, budgeted, colourAt, defaultStrandOf, dropPlaces, strandPlaces, type StonePlace } from "./strand-layout";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -320,6 +320,37 @@ for (const style of ["empire", "spiral"] as const) {
   assert(same(defaultStrandOf(lin, chandelierTiers(lin, 8), 200), defaultStrandOf(lin, chandelierTiers(lin, 8), 200, { widthMm: 400, depthMm: 400, heightMm: CHANDELIER_H_MM })), "…no size: a square 2R across, CHANDELIER_H_MM high");
   const bar = chandelierOf("linear", { crystals: "drops" });
   assert(same(defaultStrandOf(bar, chandelierTiers(bar, 8), 400), { run: [{ stone: oct(Math.round(2 * Math.max(6, 400 * 0.028))), count: 1 }], end: { shape: "ball", sizeMm: Math.round(2 * Math.max(6, 400 * 0.04)) } }), "linear / drops: the bar's drop — an octagon and an end ball, today's two beads");
+}
+
+// ── the item's stone budget (ruling F-a of the final review) ────────────────────────────────────────
+{
+  assert(STONES_MAX === 2000, "STONES_MAX is 2000 stones an item");
+  const most: Strand = { run: Array.from({ length: STRAND_RUNS_MAX }, () => ({ stone: oct(4), count: STONE_COUNT[1] })), end: pear(38), gapMm: 0 };
+  const seq = sequence(most);
+  // Within the budget nothing changes and nothing is marked.
+  const few = budgeted([(cap) => dropPlaces({ x: 0, y: 0, z: 5000 }, most, -Infinity, NONE, 0, cap)]);
+  assert(few.length === 1 && few[0].length === seq.length && few[0].every((p) => !p.trimmed) && same(few[0], dropPlaces({ x: 0, y: 0, z: 5000 }, most, -Infinity, NONE, 0)), `one drop of ${seq.length} stones: within the budget, laid whole, nothing marked`);
+  // Twelve drops of the longest strand: each cut evenly from its BOTTOM end, to floor(2000 / 12).
+  const lays = Array.from({ length: 12 }, (_, i) => (cap: number) => dropPlaces({ x: 100 * i, y: 0, z: 5000 }, most, -Infinity, NONE, i, cap));
+  const cut = budgeted(lays);
+  const share = Math.floor(STONES_MAX / 12);
+  const total = cut.reduce((n, ps) => n + ps.length, 0);
+  assert(total <= STONES_MAX && cut.every((ps) => ps.length === share && ps.every((p) => p.trimmed)), `twelve drops of ${seq.length}: each held to ${share} stones (${total} ≤ ${STONES_MAX}), every place marked trimmed`);
+  assert(cut.every((ps, i) => same(ps.map((p) => ({ ...p, trimmed: undefined })), lays[i](Infinity).slice(0, share).map((p) => ({ ...p, trimmed: undefined })))), "…cut from the bottom: each keeps the top of its own sequence, where it hung");
+  assert(same(budgeted(lays), cut), "…deterministic: the same lays, the same stones");
+  // Garlands: each swag keeps its span, repeating its run fewer times.
+  const c = chandelierOf("crystal", { tiers: 3, crystals: "garlands" });
+  const tiers = chandelierTiers(c, 12);
+  const g: Strand = { run: [{ stone: oct(4), count: 3 }, { stone: oct(5), count: 2 }], gapMm: 0 };
+  const whole = strandPlaces(c, tiers, g, 3000, 900, NONE);
+  const trimmed = budgeted([(cap) => strandPlaces(c, tiers, g, 3000, 900, NONE, cap)])[0];
+  const swags = (ps: readonly StonePlace[]) => byStrand(ps);
+  const span = (ps: readonly StonePlace[]) => Math.hypot(ps[ps.length - 1].hang.x - ps[0].hang.x, ps[ps.length - 1].hang.y - ps[0].hang.y);
+  const wholeSwags = swags(whole);
+  const cutSwags = swags(trimmed);
+  assert(whole.length > STONES_MAX && trimmed.length <= STONES_MAX && trimmed.every((p) => p.trimmed), `garlands on a 6 m piece: ${whole.length} stones laid whole, ${trimmed.length} within the budget`);
+  assert([...cutSwags].every(([sid, ps]) => ps.length % 5 === 0 && ps.length < wholeSwags.get(sid)!.length), "…each swag repeats its run of five fewer times, whole runs only");
+  assert([...cutSwags].every(([sid, ps]) => near(span(ps), span(wholeSwags.get(sid)!), 15)), "…and keeps its span: its first and last stones about where the full chain's were");
 }
 
 console.log("strand-layout: all checks passed");

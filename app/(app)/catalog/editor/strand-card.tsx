@@ -26,7 +26,7 @@ import { useEffect, useRef, useState } from "react";
 import { Gem, Plus } from "lucide-react";
 import { STONE_LABEL, STONE_SHAPES, STONE_THICK_MM, sampledOutline, strandWords, type ColourSequence, type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
 import { shapeOutline } from "@/lib/catalog/cut-outline";
-import { colourAt, END_ENTRY, STRAND_GAP_DEFAULT_MM } from "@/lib/catalog/strand-layout";
+import { colourAt, END_ENTRY, STONES_MAX, STRAND_GAP_DEFAULT_MM } from "@/lib/catalog/strand-layout";
 import { colourWords, CRYSTAL_TONES, strandLengthMm, withColours, withEnd, withGap, withoutRun, withRun } from "@/lib/catalog/strand-edit";
 import { STRAND_GAP_MM, STRAND_RUNS_MAX } from "@/lib/catalog/stones";
 import { FoldRow } from "@/components/fold-row";
@@ -176,6 +176,7 @@ export function StrandCard({
   onForgetStone,
   stoneInUse,
   stonesFull,
+  trimmed = false,
 }: {
   /** The strand stored on the part, at the row's level; undefined = the piece as built. */
   strand: Strand | undefined;
@@ -202,6 +203,8 @@ export function StrandCard({
   stoneInUse?: (id: string) => boolean;
   /** The row holds the most drawn stones it may: why a new one cannot be saved. */
   stonesFull?: string;
+  /** The settled build laid the item's strands shorter to keep within STONES_MAX (ruling F-a). */
+  trimmed?: boolean;
 }) {
   const shown = strand ?? built;
   const asBuilt = !strand;
@@ -286,6 +289,7 @@ export function StrandCard({
             </span>
             <span>{`אורך המחרוזת ${num(lengthCm)} ס״מ · ${colourWords(colours)}`}</span>
             {garland && <span>חוט בין שני קצוות קבועים (גרלנדה) — הרצף חוזר עד שהמרווח מתמלא</span>}
+            {trimmed && !asBuilt && <span role="status" className="font-semibold text-warn-ink">{`המחרוזת קוצרה ל-${num(STONES_MAX)} אבנים בפריט`}</span>}
           </div>
           {asBuilt && <span className="mt-2 inline-flex rounded-pill border border-border bg-inset px-2 py-0.5 text-xs font-semibold text-muted">כפי שנבנה</span>}
         </div>

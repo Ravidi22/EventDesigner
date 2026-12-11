@@ -31,6 +31,8 @@ export interface BuiltParts {
    *  tier's stones, a candlestick's drops, a chair's seat and back: the strand card shows only where the
    *  build has its part. */
   cuts: ReadonlySet<PartKey>;
+  /** The item's strands were laid shorter to keep within STONES_MAX (ruling F-a): the strand card notes it. */
+  stonesTrimmed: boolean;
   /** A chair's seat, back or back fill as its cut card and part mode measure and draw it — its frame as
    *  built and the item round it (lib/scene/pieces.ts cutViewsOf); null where the build has none to cut. */
   cutViewOf(piece: PartKey): CutView | null;

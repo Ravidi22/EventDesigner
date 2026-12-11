@@ -70,6 +70,9 @@ interface CandleOpts {
   /** The strand its drops hang (ItemContext.strand) and the drawn stones it names. */
   strand?: Strand;
   customStones?: CustomStone[];
+  /** Strung: every drop the recipe lays, gathered — strung once after it, within the item's STONES_MAX
+   *  (candlestickPicture, ./stone-parts.ts strungWithin). */
+  lays?: StrandLay[];
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
@@ -79,7 +82,7 @@ import { fractionAtReach } from "./rod-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
 import type { CustomStone, Strand } from "@/lib/catalog/stones";
 import { dropPlaces } from "@/lib/catalog/strand-layout";
-import { strungParts } from "./stone-parts";
+import { strungWithin, type StrandLay } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -315,8 +318,11 @@ export const DROP_FLOOR_MM = 20;
  *  floor — strand `id` (a colour mix's seed), tied as the chain is. */
 function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number, full: boolean, tie?: Part["tie"], o?: CandleOpts, id = 0) {
   if (o?.strand) {
+    const strand = o.strand;
     const custom = o.customStones ?? [];
-    b.parts.push(...strungParts(dropPlaces({ x, y, z }, o.strand, DROP_FLOOR_MM, custom, id), CRYSTAL, custom, () => "drops", tie ? () => tie : undefined));
+    const lay: StrandLay = { lay: (cap) => dropPlaces({ x, y, z }, strand, DROP_FLOOR_MM, custom, id, cap), ...(tie ? { tieOf: () => tie } : {}) };
+    if (o.lays) o.lays.push(lay);
+    else b.parts.push(...strungWithin([lay], CRYSTAL, custom, () => "drops"));
     return;
   }
   const bead = Math.max(4, size * 0.45);
@@ -1413,15 +1419,24 @@ function candleShadesOn(b: ItemBuild, look: CandlestickLook): ItemBuild {
  *  frame and arms are the look's (candlestickLookOf) wherever the recipe builds a frame; a cluster of
  *  glasses, a tray of pillars, a lantern and a fire trough build their own body as they always did. */
 function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuild {
-  const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
+  const { widthMm: w, depthMm: d } = ctx;
   const n = Math.max(1, Math.round(ctx.count));
   const round = isRound(ctx.footprint);
   const long = !round && Math.max(w, d) / Math.min(w, d) >= 1.8;
   const style = isCandleStyle(ctx.drawStyle) ? ctx.drawStyle : long ? "row" : "ring";
+  // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
+  const lays: StrandLay[] = [];
+  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, frame: finish.frame, arms: finish.arms, ...(ctx.strand ? { strand: ctx.strand, customStones: ctx.customStones ?? [], lays } : {}) };
+  const b = candleRecipe(ctx, style, n, long, round, o);
+  // The drops the recipe gathered, strung once within the item's budget (ruling F-a).
+  if (lays.length) b.parts.push(...strungWithin(lays, CRYSTAL, ctx.customStones ?? [], () => "drops"));
+  return b;
+}
+
+function candleRecipe(ctx: ItemContext, style: CandleStyle, n: number, long: boolean, round: boolean, o: CandleOpts): ItemBuild {
+  const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   // A turned body of its own (ItemContext.profile): the candlestick itself in its metal or crystal,
   // its candles standing on it — never a solid beside the recipe's stem and foot.
-  // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
-  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, frame: finish.frame, arms: finish.arms, ...(ctx.strand ? { strand: ctx.strand, customStones: ctx.customStones ?? [] } : {}) };
   if (ctx.profile && round && (style === "ring" || style === "sleeves" || style === "tiered")) return turnedCandlestick(ctx, n, style === "sleeves", o);
   switch (style) {
     case "row":

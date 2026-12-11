@@ -244,9 +244,10 @@ export type Part = PartShape & {
   /** One stone of a strand (./stone-parts.ts): its shape, its size along its hanging axis (mm), the
    *  colour its strand's sequence gave it, a drawn stone's name and hang hole, and the tier it hangs from
    *  (absent = the piece's own crystal, a candlestick's drops) — what the build sheet counts
-   *  (lib/build-sheet/derive.ts). Never geometry: the colour that is SEEN rides on the part's MaterialRef;
+   *  (lib/build-sheet/derive.ts). `trimmed`: the item's stones passed STONES_MAX and its strands were laid
+   *  shorter (lib/catalog/strand-layout.ts `budgeted`) — what the strand card notes. Never geometry: the colour that is SEEN rides on the part's MaterialRef;
    *  the parity guard strips it. */
-  stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string; hang?: "top" | "both"; tier?: number };
+  stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string; hang?: "top" | "both"; tier?: number; trimmed?: true };
   /** The LINK between two stones of a strand (./stone-parts.ts strungParts): a pin or a wire, which the
    *  build sheet names and stocks by this role whatever its primitive reads as (a 1 mm link is a disc).
    *  Never geometry; the parity guard strips it. */

@@ -146,14 +146,17 @@ const TIER_STONES = /^tier:[^.]+\.stones$/;
  *  any part tagged with, whose kind is cut — a chandelier's crystal, a candlestick's drops, a chair's
  *  seat and back — and every tier's stones, which are the crystal's: a build that hangs stones only on
  *  its tiers has its crystal too (the tier's stones show the crystal's card, plan C2). What the strand
- *  or the outline does with each is the editor's to ask (`takesStrand`, `takesOutline`). */
-export function cutParts(scene: Scene): { cuts: Set<PartKey> } {
+ *  or the outline does with each is the editor's to ask (`takesStrand`, `takesOutline`). `stonesTrimmed`:
+ *  a stone the item's budget cut (Part.stone.trimmed) was built. */
+export function cutParts(scene: Scene): { cuts: Set<PartKey>; stonesTrimmed: boolean } {
   const cuts = new Set<PartKey>();
   for (const piece of builtPieces(scene)) {
     if (TIER_STONES.test(piece)) cuts.add(piece).add("crystal");
     else if (cutAny(piece)) cuts.add(piece);
   }
-  return { cuts };
+  // Whether the item's strands were laid shorter to keep within STONES_MAX (ruling F-a): the strand card's note.
+  const stonesTrimmed = drawn(scene).some((b) => b.parts.some((p) => p.stone?.trimmed === true));
+  return { cuts, stonesTrimmed };
 }
 
 /** A chair's seat, back or back fill as its cut card and part mode see it (plan 2026-12-11-part-shapes-4-cut
