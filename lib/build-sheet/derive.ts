@@ -250,7 +250,7 @@ const num = (t: string) => LRI + t + PDI;
 
 /** What a rod's SECTION changes on the sheet, in ONE table (R16). `d` is the card's dTop / dBottom, which
  *  is 2r for every section (lib/scene/sweep.ts): a round rod's diameter, a square rod's SIDE, a flat
- *  rod's WIDTH (its thickness is FLAT_THICKNESS of that), a rope's or an ornate rod's envelope.
+ *  rod's WIDTH (its thickness FLAT_THICKNESS × r — 0.3 of that), a rope's or an ornate rod's envelope.
  *  `lead` is the Hebrew qualifier that stands before the figure, `fig` the figure itself, `stock` the
  *  workshop's word for the stock, `stockFig` its figure. */
 const ROD_WORDS: Record<RodSection, { lead: string; fig: (d: number) => string; stock: string; stockFig: (d: number) => string }> = {

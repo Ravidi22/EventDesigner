@@ -223,7 +223,7 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const stock = (c: PartCard) => strip(stockWords(c, "מתכת"));
   assert(words(rod(undefined)) === "⌀10 × 157.1" && stock(rod(undefined)) === "מוט עגול מתכת ⌀10", "round: as it was, ⌀10 × 157.1 and מוט עגול מתכת ⌀10");
   assert(words(rod("square")) === "מרובע צלע 10 × 157.1" && stock(rod("square")) === "מוט מרובע מתכת 10×10", `square: a SIDE and a square stock (${words(rod("square"))} / ${stock(rod("square"))})`);
-  assert(words(rod("flat")) === "שטוח 10×3 × 157.1" && stock(rod("flat")) === "פס שטוח מתכת 10×3", `flat: width × thickness, thickness = 0.6 of the width (${words(rod("flat"))} / ${stock(rod("flat"))})`);
+  assert(words(rod("flat")) === "שטוח 10×3 × 157.1" && stock(rod("flat")) === "פס שטוח מתכת 10×3", `flat: width × thickness, thickness = 0.6 of r = 0.3 of the width (${words(rod("flat"))} / ${stock(rod("flat"))})`);
   assert(words(rod("rope")) === "חבל ⌀10 × 157.1" && stock(rod("rope")) === "מוט חבל מתכת ⌀10", "rope: the envelope with the word");
   assert(words(rod("ornate")) === "מעוטר ⌀10 × 157.1" && stock(rod("ornate")) === "מוט מעוטר מתכת ⌀10", "ornate: the envelope with the word");
   assert(words(rod("square", 14, 8)) === "מרובע צלע 8→14 × 157.1" && words(rod("flat", 14, 8)) === "שטוח 8×2.4→14×4.2 × 157.1" && words(rod(undefined, 14, 8)) === "⌀8→⌀14 × 157.1", "a taper keeps the notation, applied to the section's own measure (start→end as the sheet always had it)");

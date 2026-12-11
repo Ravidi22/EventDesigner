@@ -9,7 +9,7 @@
 2. A new turned SIZE pass (lib/scene/part-sizes.ts) scales each stack of a sized part. If the part is the item's SPINE, it lifts everything above it; otherwise it lifts only what stands on its own axis.
 3. The ROD pass (rod-forms.ts) lays a sized arm's line through ONE similarity (a scale and a turn in the arm's plane) that takes the shown arm's end to the typed point. Riders and ties follow as they do today.
 
-Growth is a pure fixed-point fit (`fitDimensions`). The editor's 3D view gains `insetOf` (the build sheet's front line drawing of the settled build). Absent `sizes` = the same build object.
+Growth is a pure fixed-point fit (`fitDimensions`). *(Superseded by R12 — one round at the row's own dimensions — then by R19: growth by what THIS edit added over the draft before it. See "Built" below.)* The editor's 3D view gains `insetOf` (the build sheet's front line drawing of the settled build). Absent `sizes` = the same build object.
 
 **Tech Stack:** TypeScript, Next.js 16.5 (React 19, React Compiler), three.js via @react-three only in `components/scene/`, `tsx` self-checks.
 
@@ -50,6 +50,7 @@ Each is a call made for Ravid; he can overturn any.
     Without rules 1–3 a candle on a mid-body arm (`candleTiers`) would leave its arm.
 - **S4. Growth comes from SIZES only, and the item never shrinks.**
   - **The method:** `fitDimensions` builds the draft twice at its dimensions: with its forms and sizes, and with its forms and no sizes. Where the first is bigger on an axis, that axis grows by the excess. Repeat at most `FIT_ROUNDS` (5) times. Round up to whole centimetres.
+  - *Superseded by R12 (one round, no `FIT_ROUNDS`), then by R19: the two builds are the draft AFTER this edit and the draft BEFORE it, at the same dimensions; an axis grows only by `after − max(before, own)`. See "Built" below.*
   - **Forms never grow the item.** A drawn end is a FRACTION of the chord, so it re-lays with the size and can never converge. To make a drawn arm's reach count, type it.
   - **A smaller size never shrinks the item.**
   - **Cost if wrong:** A drawn arm past the box still leaves the plan symbol small until its reach is typed.
@@ -310,6 +311,8 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
 
 ### Task 4: The item grows — `fitDimensions`
 
+*As built, superseded by R12 (one round — `FIT_ROUNDS` removed), then by R19 (grow by what THIS edit added: `fitDimensions(product, shadeId, before)`). The interface below is the plan as written.*
+
 **Files:** create `lib/catalog/part-fit.ts`, `lib/catalog/part-fit.check.ts`. Modify `package.json` (`"check:part-fit": "tsx lib/catalog/part-fit.check.ts"`) and `lib/suppliers/cost-boundary.ts` (`CLIENT_FACING` += `lib/catalog/part-fit.ts`).
 
 **Interfaces:**
@@ -510,7 +513,7 @@ export function reachTextAt(lineFrom: number, lineTo: number, textW: number): { 
 
 ## Built — and what Plan 3 hands on
 
-Built as planned (Tasks 1–9), with rulings R1–R18 in the ledger
+Built as planned (Tasks 1–9), with rulings R1–R24 in the ledger (R19–R24: the final review's fix wave)
 (`.superpowers/sdd/2026-12-11-part-shapes-3-sizes/progress.md`). The long form, S1–S9 as built, is
 docs/decisions/catalog-shapes-and-editor.md under **SIZES — a part takes its typed height, ⌀, reach and
 rise**. `check:item-parity` stayed `773 scenes, 0 failed, 0 moved` through every task, the baseline
@@ -542,6 +545,43 @@ first, the originals only read and unchanged after, the studio deleted):
 - Process: Task 10 recorded the round and committed; the controller ships after the final review
   (R17); the copies in the throwaway were saved and reopened to read the sizes back (R18).
 
+**The final review's fix wave (R19–R24, 2026-12-11)**
+- **R19 — growth by what THIS edit added** (amends R12): `fitDimensions(product, shadeId, before)` builds
+  the draft after the edit and before it at the same dimensions; an axis grows only where
+  after − max(before, own) ≥ 1 mm, to own + that much, up to whole cm. R12 compared with the no-sizes
+  build, so after one height growth every later edit grew the item again: a ring candlestick ⌀40 × 50,
+  body typed 60 → 83 cm, then a cup's ⌀ typed 4 → 98 cm (4.1 → 105, 4.2 → 108, 4.3 → 109); body 65 in
+  one go → 88, nudged 60 → 65 → 117. Now the cup's ⌀ leaves 83, and both routes end at 88. Body 600 → 83
+  and reach 300 → ⌀63 are unchanged. Cost: an overhang that was there before the edit is never absorbed.
+- **R20 — the candle door in CandleSpec's terms** (completes R13): `candleBuiltOf` answers a stated spec
+  with `candleLook`'s whole candle, and the recipe's own candle with the WHOLE candle that builds its wax
+  (`wholeCandleMm`: wax + the cup `candleAs` gives it), never the wax stack; the placeholders read the
+  same; the door never writes a kind. Typing only a ⌀ had stored the wax as the whole candle (ring wax
+  175 → 154 mm, sleeves 132.6 → 117, taper 225 → 200, pillar 132 → 116.2, hadorit 36 → 14.4, floating
+  15 → 7.5); now every kind and the recipe's own candle keep their wax within 0.3 mm, and a height
+  alone keeps the ⌀.
+- **R21 — a part of several stacks is the SPINE only when they share one span.** The rods
+  candlestick's middle rod (on the axis) had been the spine: with 3 or 5 rods typed ×1.6 the side
+  plates floated 107–116 mm, at ×0.6 the rods poked 27–46 mm through them. A long row's and long
+  sleeves' two posts were no spine: ±10 cm pierced the bar by 100 mm or left it 88 mm over them. Now
+  rods of different heights each lift their own axis (every gap 0), and two posts of one span lift the
+  bar and every candle by Δ together.
+- **R22 — part mode draws the SIZED arm.** `sizedArmFrame` (editor/rod-form-layout.ts) turns the stored
+  line by s = T / E as the rod pass does, so the drawing, its שלוחה/עלייה words, the point card and the
+  copies read the size: a ring arm typed 25 / 8 drew 13.6 / 0, now 25 / 8; a chandelier's 50 / −6 drew
+  33 / 0.6. With a size typed, dragging or typing the END writes the reach and rise (`armEndSize`): live
+  frames write the size alone (`withSize`), the release grows the item once from the draft the drag
+  began on. Cost: Ravid may prefer the end locked while a size is typed (one branch).
+- **R23 — crystal on the arms.** On the ARMS style, strand and garland stones (and their links) are
+  tied to their tier's arm ends (`Part.tie`, f = 1, as the default garland): at reach ×1.4 all 112
+  strand and 104 garland stones had stayed at the old radius; now none does. In the spine lift an
+  untied STRAND (two or more beads of one stone part on one axis) moves as one body, by the point it
+  hangs by: a column ×1.5 had changed bead pitches by up to 18 mm (28 strands on the crystal style, 16
+  on arms + strands), now 0. On the CRYSTAL style (a tier ring hung at the arm ends) arm reach and rise
+  are neither offered nor built (`sizeFieldsOf` gives none; `cleanSizes` drops them on save and on read).
+- **R24 — a lantern's cup takes its ⌀ only** (`sizeFieldsOf`): a cup typed 10 cm tall had lifted the
+  roof and candle 75 mm through the glass.
+
 **What the rows showed (2026-12-11)**
 - **"פמוט קריסטל 5 קנים בהוריקן"** (no photo; row ⌀42 × 65, built ⌀37.6 × 67.3 — narrower and taller
   than its row): body 36 → 34 cm, arms' reach 14.3 → 16.5 cm (×4) → built ⌀42 × 65.5, nothing grew.
@@ -556,9 +596,21 @@ first, the originals only read and unchanged after, the studio deleted):
   `sizes` and the grown 1430.
 
 **For Ravid's eye**
-- **R12's cost:** after a HEIGHT growth the recipe re-lays its untyped parts at the new box, so the
-  build can stand taller than the new figure — the Maria Theresa 145.1 against 143, a ring candlestick
-  ≈97 against 83. A ⌀ growth from a reach is near exact.
+- **R12/R19's cost — the figure under the build:** after a HEIGHT growth the recipe re-lays its untyped
+  parts at the new box, so the build can stand taller than the new figure — the Maria Theresa 145.1
+  against 143, a ring candlestick ≈97 against 83 — and since R19 a later edit never absorbs that
+  overhang (only what an edit adds grows the item). A ⌀ growth from a reach is near exact.
+- **The scroll's dip deepens with a typed reach** (the Maria Theresa ×1.36): a reach scales the whole
+  arm by one s, its dip too. Remedy today: type the rise too.
+- **R23's choice on the crystal style:** its arms carry a ring at their ends that does not scale yet,
+  so reach and rise are off there. Build the ring's scaling, or keep them off?
+- **Arm shades under a sized candle** (M2): a candle ×1.5 rises 32 mm, its shade 14 mm — the lamp
+  climbs inside the shade and pokes out of it just past ×1.5.
+- **The "rods" figure** (M3): the height shown and typed is the FIRST (shortest) rod's; the others
+  scale by the same ratio (6 → 16 cm makes the tallest 17 → 45 cm).
+- **Small parts read 0** (M4): a 4 mm drip pan shows "גובה 0"; cups of 18–25 mm round coarsely (whole cm).
+- **R9 also catches the tiered NECK** (inside the body): typing it taller resizes it in place, so it may
+  poke past the body's top or swallow the centre cup.
 - The candlestick's typed sizes made it SMALLER than the recipe's (a body 2 cm shorter): a smaller size
   never shrinks the item, so the row stays ⌀42 × 65 and the build now matches it.
 - The Maria Theresa's photo has five tiers of wide, flat C-scrolls; the row builds four tiers of
@@ -576,18 +628,24 @@ first, the originals only read and unchanged after, the studio deleted):
   taller resizes it in place; import cycle part-forms.ts ↔ part-sizes.ts (functions only);
   candleTiers' inner arms and crowning candle, and a request at an arm's end, are unchecked.
 - **The rod pass:** an upright run with a DRAWN form lays its line along the borrowed bearing, so its
-  end need not sit over its start under |s|; R10 is exercised on four recipes only.
-- **The editor:** arrow-key nudges are a step and two builds each (a stutter on a 35-arm chandelier);
+  end need not sit over its start under |s|. (R10 was proven on every style by the final review: 10,788
+  rows, 2,739 with arms.) A garland tied by angle keeps its offset to its ends in polar terms, so at
+  reach ×1.4 its middle bead stands ≈10 mm outside the new chord between its ends; a crystal-style strand
+  hangs by its top bead while its ring moves by its middle (±3 mm against the ring at ×1.5 / ×0.6).
+- **The editor:** arrow-key nudges are a step and two builds each (a stutter on a 35-arm chandelier —
+  no longer a ratchet since R19);
   the field shows "30.0" where the summary says "30"; the ציור panel's candle fields still fold
-  default-equal values (its next edit can drop the size door's explicit 25), and typing any candle size
-  makes `candleLook` say "taper"; `grownTo` mirrors `setBase`'s branching; a front base grows only its
+  default-equal values (its next edit can drop the size door's explicit 25) — typing a candle size
+  writes no kind since R20, and a spec with none builds a cup-and-wax candle like the recipe's
+  own, but on the sleeves style it swaps the recipe's own hurricane for `GUARD_SIZE`'s glass; a sized-
+  arm end drag that comes back to where it began still leaves one (empty) undo step; `grownTo` mirrors `setBase`'s branching; a front base grows only its
   height; the thin-arm rule is inline and untested; the ×N caption is not bidi-isolated; the tile
   radiogroups have no arrow-key roving; the inset frame is 172 px wide (drawing 112 × 140) and its
   first `insetOf` costs ≈30 ms on the render path.
 - **The scene and the sheet:** the two exported `turnPart`s (items.ts, floor-kinds.ts) differ on a
   cylinder's `rotDeg`; a flat rod is drawn at full width with no thickness view (the label says 10×3);
-  the tapered arm's words are checked, not seen; whether a chandelier's height extent should count its
-  ceiling cord (`fitDimensions`).
+  the tapered arm's words are checked, not seen. (A chandelier's height extent does not count its
+  ceiling cord: an 80 cm chandelier with its column 10 cm taller grows to exactly 90 — the final review.)
 
 **To the next plans**
 - Plan 4 (cut parts): a stone's size in מ״מ (DECIDE 11) joins `PartSize` for `cut`.
