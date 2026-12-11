@@ -127,7 +127,9 @@ assert(plain.parts.every((p, i) => tall.parts[i].at.z >= p.at.z - 1e-9 && onPlan
   // copy of the part as every other is, so it grows too and lifts only ITS candle, by its own growth —
   // never by a ring cup's (the cups are no spine).
   const centre = cups0.findIndex((s) => onPlan(s, { x: 0, y: 0 }, 0.5));
-  assert(centre >= 0, "…the centre candle has a cup of its own");
+  const centreGrew = centre >= 0 ? height(cups1[centre]) - height(cups0[centre]) : NaN;
+  const centreCandle = (b: ItemBuild) => of(b, "candles").find((p) => onPlan(p.at, { x: 0, y: 0 }, 0.5))!;
+  assert(centre >= 0 && near(centreCandle(c7).at.z - centreCandle(p7).at.z, centreGrew) && near(centreCandle(c7).at.z, cups1[centre].z1), `…the centre candle rises by its OWN cup's growth (${centreGrew.toFixed(1)}), never by a ring cup's growth (ruling R2)`);
   for (const piece of ["body", "arms", "neck", "base"]) assert(json(of(c7, piece)) === json(of(p7, piece)), `…the ${piece} does not move`);
   const between = (b: ItemBuild) => json(b.parts.filter((p) => p.piece !== "cup" && p.piece !== "candles"));
   assert(between(c7) === between(p7), "…nor does anything but the cups and the candles on them");
@@ -153,8 +155,15 @@ assert(plain.parts.every((p, i) => tall.parts[i].at.z >= p.at.z - 1e-9 && onPlan
   assert(c0.emitters.every((e, i) => near(c1.emitters[i].at.z - e.at.z, armDz)), "…and so do their flames");
   const garland = (b: ItemBuild) => of(b, "crystal").filter((p) => p.tie);
   assert(garland(c0).length > 0 && garland(c0).every((p, i) => near(garland(c1)[i].at.z - p.at.z, armDz)), "…the garland tied to the arms moves with its first arm");
-  const under = c0.parts.map((p, i) => [p, i] as const).filter(([p]) => p.run === undefined && !p.tie && bottomOf(p) < col0.z0 && p.piece !== "bobeches" && p.piece !== "candles");
-  assert(under.length > 0 && under.every(([p, i]) => c1.parts[i] === p || json(c1.parts[i]) === json(p)), `…nothing under the column's bottom moves (${under.length} parts)`);
+  // The crystal strand hung under each arm's end rides that end (ruling R3): its gap to the end kept.
+  const atEnd = (p: Part, b: ItemBuild) => rodRuns(b.parts).find((r) => onPlan(p.at, r.end, RIDE_MM));
+  const strands0 = c0.parts.map((p, i) => [p, i] as const).filter(([p]) => p.run === undefined && p.piece !== undefined && p.piece.endsWith(".stones") && atEnd(p, c0));
+  assert(strands0.length >= 8, `…a strand of crystal hangs under every arm's end (${strands0.length} stones)`);
+  assert(strands0.every(([p, i]) => near(atEnd(p, c0)!.end.z - p.at.z, atEnd(c1.parts[i], c1)!.end.z - c1.parts[i].at.z) && onPlan(c1.parts[i].at, p.at)), "…every stone keeps its gap to its arm's end (0.01 mm), straight above where it hung");
+  assert(of(c1, "bobeches").every((p) => { const r = atEnd(p, c1); return !!r && near(p.at.z, r.end.z); }), "…the drip pans still stand on the ends");
+  assert(of(c1, "candles").filter((p) => p.shape === "cylinder").every((p, i) => near(p.at.z, of(c1, "bobeches")[i].at.z + (of(c0, "candles").filter((q) => q.shape === "cylinder")[i].at.z - of(c0, "bobeches")[i].at.z))), "…and the candles on them");
+  const under = c0.parts.map((p, i) => [p, i] as const).filter(([p]) => p.run === undefined && !p.tie && bottomOf(p) < col0.z0 && !atEnd(p, c0));
+  assert(under.length > 0 && under.every(([p, i]) => c1.parts[i] === p || json(c1.parts[i]) === json(p)), `…nothing else under the column's bottom moves (${under.length} parts — the finial)`);
   // A part standing at the column's mid-height, and instanced crystal requests below, inside and above
   // its span (the arms recipe builds none of its own — every request goes through liftAt).
   const gold: MaterialRef = { colour: "#c9a24a", kind: "metal" };
@@ -167,6 +176,21 @@ assert(plain.parts.every((p, i) => tall.parts[i].at.z >= p.at.z - 1e-9 && onPlan
   assert(near(box1.at.z, (col0.z0 + col1.z1) / 2), `…a part whose bottom is at the column's mid-height stays at its mid-height (${mid.toFixed(0)} → ${box1.at.z.toFixed(0)})`);
   assert(extra1.instanced.every((r, i) => near(r.at.at.z, lift(extra.instanced[i].at.at.z)) && r.key === "bead" && r.parts === extra.instanced[i].parts), "…every instanced crystal request's at.z goes through liftAt, its key and parts as they were");
   assert(extra1.instanced[0] === extra.instanced[0], "…a request under the column's bottom is the same object");
+}
+
+// ── a fan's middle arm stands upright: its end is on the item's own axis ──────────────────────────
+{
+  // A part that rides nothing rides an arm's end only when that end stands off the arm's start on the
+  // plan: the upright middle arm of a fan ends over the foot, and the foot must stay on the floor.
+  const fan = (appearance: Record<string, unknown>) => itemBody("candlestick", rowCtx("candlestick", { kind: "rect", widthMm: 600, depthMm: 200 } as Footprint, 600, { shape: "rect", content: "none", ...appearance }, { count: 5, drawStyle: "fan", widthMm: 600, depthMm: 200 }));
+  const f0 = fan({});
+  const runs = rodRuns(f0.parts);
+  const upright = runs.find((r) => onPlan(r.a, r.end, RIDE_MM));
+  assert(!!upright && onPlan(upright.end, { x: 0, y: 0 }, RIDE_MM), `a 5-arm fan: its middle arm (${upright?.run}) stands upright over the foot`);
+  const b0 = stacksOf(f0, "body")[0];
+  const f1 = fan({ sizes: { body: { heightMm: height(b0) + 100 } } });
+  assert(near(height(stacksOf(f1, "body")[0]), height(b0) + 100) && json(of(f1, "base")) === json(of(f0, "base")), "…its body typed 100 taller: the foot stays on the floor");
+  assert(rose("arms", 100, f0, f1) && rose("cup", 100, f0, f1) && rose("candles", 100, f0, f1), "…every arm, cup and candle (out of the body's top) rises by 100");
 }
 
 // ── a form and a size together ────────────────────────────────────────────────────────────────────
