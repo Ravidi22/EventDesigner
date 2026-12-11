@@ -2,7 +2,7 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, cutParts, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
+import { builtPieces, cutParts, cutViewsOf, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
@@ -219,6 +219,28 @@ const assert = (ok: boolean, what: string) => {
   const rows = parityRows();
   const sami = cutParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene).cuts;
   assert(sami.has("crystal"), `Sami's arms chandelier has its crystal to string (${[...sami].join(", ")})`);
+}
+
+// ── a chair's seat and back as the cut card and part mode see them (cutViewsOf, Plan 4 Task 8) ──
+{
+  const real = parityRows().find((r) => r.key === "kiss/saint-tropez")!.product;
+  const plain = cutViewsOf(itemScene(real).scene);
+  const seat = plain("seat");
+  const back = plain("back");
+  assert(!!seat && seat.view === "top" && seat.w > 0 && seat.h > 0 && seat.t > 0 && !seat.round, `the seat is seen from above, its frame as built (${seat && [seat.w, seat.h, seat.t].map(Math.round).join(" × ")})`);
+  assert(!!back && back.view === "front" && back.w > 0 && back.h > 0 && back.t > 0, `the back front-on (${back && [back.w, back.h, back.t].map(Math.round).join(" × ")})`);
+  assert(back!.others.length > 0 && back!.others.some((poly) => poly.some((p) => p.y < 0)), "…with the rest of the chair round it — the legs below its bottom");
+  assert(plain("arms") === null && plain("legs") === null, "no view of a part no cut reshapes");
+  // Cut SMALLER, a part keeps the frame it was cut in (Part.cutFrame), not its new outline's box.
+  const small = [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }];
+  const cutRow: Product = { ...real, appearance: { ...real.appearance!, forms: { seat: { outline: small, openings: [] }, back: { preset: "medallion", outline: small, openings: [], thicknessMm: 60 } } } };
+  const cut = cutViewsOf(itemScene(cutRow).scene);
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
+  const cs = cut("seat")!;
+  const cb = cut("back")!;
+  assert(!!cs && same(cs.w, seat!.w) && same(cs.h, seat!.h) && same(cs.t, seat!.t), "a seat cut to a smaller square keeps its frame as built");
+  assert(!!cb && same(cb.w, back!.w) && same(cb.h, back!.h) && same(cb.t, back!.t), "…and a back cut smaller and thicker keeps its as well (its thickness as built)");
+  assert(cut("backPanel") === null, "a reshaped back's fills are no back fill of their own");
 }
 
 console.log("check:scene-pieces — ok");

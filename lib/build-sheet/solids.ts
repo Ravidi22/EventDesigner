@@ -277,7 +277,7 @@ function partPoint(part: Part, p: V3): V3 {
   return add(turn(lean(p, tilt), rot), part.at);
 }
 /** A body's point where its instance stands. */
-function instancePoint(t: Transform, p: V3): V3 {
+export function instancePoint(t: Transform, p: V3): V3 {
   const s = t.scale ?? 1;
   const q = v((t.mirrored ? -1 : 1) * s * p.x, s * p.y, p.z);
   return add(turn(lean(q, t.tiltDeg), t.rotationDeg), t.at);

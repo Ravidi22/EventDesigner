@@ -6,7 +6,7 @@
 // mounts it on the first visit to the tab and then only HIDES it — shaders compile once per GL
 // context, so one context per editing session.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { builtPieces, cutParts, pieceLooks, pieceOwners, rodParts, turnableParts, type PartEnvelope, type PieceHit, type RodView } from "@/lib/scene/pieces";
+import { builtPieces, cutParts, cutViewsOf, pieceLooks, pieceOwners, rodParts, turnableParts, type CutView, type PartEnvelope, type PieceHit, type RodView } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { MaterialRef, Scene } from "@/lib/scene/types";
 import { partInset, type PartInset } from "@/lib/build-sheet/inset";
@@ -31,6 +31,9 @@ export interface BuiltParts {
    *  tier's stones, a candlestick's drops, a chair's seat and back: the strand card shows only where the
    *  build has its part. */
   cuts: ReadonlySet<PartKey>;
+  /** A chair's seat, back or back fill as its cut card and part mode measure and draw it — its frame as
+   *  built and the item round it (lib/scene/pieces.ts cutViewsOf); null where the build has none to cut. */
+  cutViewOf(piece: PartKey): CutView | null;
   /** Part mode's inset: the whole item from the front with `piece` marked (lib/build-sheet/inset.ts),
    *  drawn once per settled build and part, on first asking. */
   insetOf(piece: PartKey): PartInset | null;
@@ -75,7 +78,7 @@ export function ItemSceneView({
   const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
   // Read off the settled build itself (not the backdrop's copy, which only re-lays the floor).
   const pieces = useMemo<BuiltParts | null>(
-    () => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built), ...turnableParts(built), ...rodParts(built), ...cutParts(built), insetOf: insetsOf(built) } : null),
+    () => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built), ...turnableParts(built), ...rodParts(built), ...cutParts(built), cutViewOf: cutViewsOf(built), insetOf: insetsOf(built) } : null),
     [built],
   );
   const onPiecesRef = useRef(onPieces);

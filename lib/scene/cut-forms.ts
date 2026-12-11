@@ -57,13 +57,22 @@ const SAME = 1e-9;
 /** A cushion lies on the seat when its bottom is within this of the old seat's top, mm. */
 const ON_SEAT_MM = 1;
 /** The request key of a stool (lib/scene/items.ts chairRequest): left as built. */
-const STOOL_KEY = "chair:stool:";
+export const STOOL_KEY = "chair:stool:";
 
 /** The cut parts of a chair, in the order the pass reads them. */
 const CUT_PARTS: readonly PartKey[] = ["seat", "back", "backPanel"];
 
 type Box = { min: Vec3; max: Vec3 };
 type Outline = { points: Point[]; curves: (RodCurve | null)[] };
+/** The frame a cut part's fractions are of: its envelope as built, and whether it was round. */
+type Frame = NonNullable<Part["cutFrame"]>;
+
+/** Whether a back primitive is part of the back's BAND (ruling T5-a): one running front to back — deeper
+ *  than it is wide, an armchair's armrest — is not, and is left as built. */
+function inBand(p: Part): boolean {
+  const b = partBox(p);
+  return !!b && b.max.y - b.min.y <= b.max.x - b.min.x;
+}
 
 /** The union box of some primitives — null when none has points. */
 function envelopeOf(parts: readonly Part[]): Box | null {
@@ -227,7 +236,7 @@ const withMaterial = (m: MaterialRef | undefined) => (m ? { material: m } : {});
  *  about the envelope's middle (y), its openings as holes and each non-empty one's fill a 3 mm panel at
  *  its middle; a carved edge adds the moulding. `fillPiece` tags the fills, `fillBase` is their base
  *  material. */
-function panelCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, piece: PartKey, material: MaterialRef | undefined, fillPiece: PartKey, fillBase: MaterialRef): Part[] {
+function panelCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, piece: PartKey, material: MaterialRef | undefined, fillPiece: PartKey, fillBase: MaterialRef, frame: Frame): Part[] {
   const W = env.max.x - env.min.x;
   const H = env.max.z - env.min.z;
   const t = form.thicknessMm ?? env.max.y - env.min.y;
@@ -248,7 +257,7 @@ function panelCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, piece
     // Its face height is its own box's; its bottom where the face's y1 (lowest, y = −up) stands.
     return { shape: "panel", face: [shifted(o, mx, my)], widthMm: b.x1 - b.x0, faceHeightMm: b.y1 - b.y0, thicknessMm: depth, bendDeg: 0, at: vec3(cx + mx, y, z0 + H / 2 - b.y1), ...(hs?.length ? { holes: hs.map((h) => shifted(h, mx, my)) } : {}), ...extra };
   };
-  const main: Extract<Part, { shape: "panel" }> = { shape: "panel", face: [outline], widthMm: W, faceHeightMm: H, thicknessMm: t, bendDeg: 0, at: vec3(cx, cy, z0), ...(holes.length ? { holes } : {}), ...withMaterial(material), piece };
+  const main: Extract<Part, { shape: "panel" }> & Part = { shape: "panel", face: [outline], widthMm: W, faceHeightMm: H, thicknessMm: t, bendDeg: 0, at: vec3(cx, cy, z0), ...(holes.length ? { holes } : {}), ...withMaterial(material), piece, cutFrame: frame };
   const bevel = edgeBevel(form.edge, poly, t);
   if (bevel) main.bevel = bevel;
   const out: Part[] = [main];
@@ -272,7 +281,7 @@ function panelCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, piece
 /** A seat in envelope `env` as an extrude: the outline FROM ABOVE (y 0 its front, plan +y), a thickness
  *  about the envelope's middle (z), its openings holes with each non-empty fill a 3 mm slab at its middle,
  *  a carved edge's moulding on its top. Returns the parts and the new top. */
-function seatCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, material: MaterialRef | undefined, fillBase: MaterialRef): { parts: Part[]; top: number } {
+function seatCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, material: MaterialRef | undefined, fillBase: MaterialRef, frame: Frame): { parts: Part[]; top: number } {
   const W = env.max.x - env.min.x;
   const D = env.max.y - env.min.y;
   const t = form.thicknessMm ?? env.max.z - env.min.z;
@@ -285,7 +294,7 @@ function seatCut(env: Box, form: PartForm, cut: ReturnType<typeof cutOf>, materi
   const outline = laid(cut.outline, plan);
   const poly = polygonOf(outline);
   const holes = cut.openings.map((o) => laid(o.outline, plan));
-  const main: Extract<Part, { shape: "extrude" }> = { shape: "extrude", outline, h: t, at: vec3(cx, cy, base), ...(holes.length ? { holes } : {}), ...withMaterial(material), piece: "seat" };
+  const main: Extract<Part, { shape: "extrude" }> & Part = { shape: "extrude", outline, h: t, at: vec3(cx, cy, base), ...(holes.length ? { holes } : {}), ...withMaterial(material), piece: "seat", cutFrame: frame };
   const bevel = edgeBevel(form.edge, poly, t);
   if (bevel) main.bevel = bevel;
   const out: Part[] = [main];
@@ -335,22 +344,22 @@ function cutParts(parts: Part[], kind: SymbolKind, forms: Record<PartKey, PartFo
   // The back, or the back fill alone (C10). Only the back BAND (ruling T5-a): a back primitive running
   // front to back — deeper than it is wide, an armchair's armrest — is left as built and is no part of the
   // envelope.
-  const band = (i: number) => {
-    const b = partBox(parts[i]);
-    return !!b && b.max.y - b.min.y <= b.max.x - b.min.x;
-  };
-  const backs = idx("back").filter(band);
+  const backs = idx("back").filter((i) => inBand(parts[i]));
   const fills = idx("backPanel");
-  const backEnv = forms.back && backs.length ? envelopeOf(backs.map((i) => parts[i])) : null;
+  const backPrims = backs.map((i) => parts[i]);
+  const backEnv = forms.back && backs.length ? envelopeOf(backPrims) : null;
   if (forms.back && backEnv) {
     const fillBase = fills.length ? (parts[fills[0]].material ?? body) : (materialAt(backs[0]) ?? body);
-    put(backs, panelCut(backEnv, forms.back, cutOf(kind, "back", forms.back, backs.map((i) => parts[i])), "back", materialAt(backs[0]), "backPanel", fillBase));
+    const frame = { ...backEnv, round: builtOutline("back", backPrims) === ROUND };
+    put(backs, panelCut(backEnv, forms.back, cutOf(kind, "back", forms.back, backPrims), "back", materialAt(backs[0]), "backPanel", fillBase, frame));
     for (const i of fills) drop.add(i);
     used.add("back");
   } else if (forms.backPanel && fills.length) {
-    const env = envelopeOf(fills.map((i) => parts[i]));
+    const fillPrims = fills.map((i) => parts[i]);
+    const env = envelopeOf(fillPrims);
     if (env) {
-      put(fills, panelCut(env, forms.backPanel, cutOf(kind, "backPanel", forms.backPanel, fills.map((i) => parts[i])), "backPanel", materialAt(fills[0]), "backPanel", materialAt(fills[0]) ?? body));
+      const frame = { ...env, round: builtOutline("backPanel", fillPrims) === ROUND };
+      put(fills, panelCut(env, forms.backPanel, cutOf(kind, "backPanel", forms.backPanel, fillPrims), "backPanel", materialAt(fills[0]), "backPanel", materialAt(fills[0]) ?? body, frame));
       used.add("backPanel");
     }
   }
@@ -359,8 +368,9 @@ function cutParts(parts: Part[], kind: SymbolKind, forms: Record<PartKey, PartFo
   const seats = idx("seat");
   const seatEnv = forms.seat && seats.length ? envelopeOf(seats.map((i) => parts[i])) : null;
   if (forms.seat && seatEnv) {
-    const cut = cutOf(kind, "seat", forms.seat, seats.map((i) => parts[i]));
-    const made = seatCut(seatEnv, forms.seat, cut, materialAt(seats[0]), materialAt(seats[0]) ?? body);
+    const seatPrims = seats.map((i) => parts[i]);
+    const cut = cutOf(kind, "seat", forms.seat, seatPrims);
+    const made = seatCut(seatEnv, forms.seat, cut, materialAt(seats[0]), materialAt(seats[0]) ?? body, { ...seatEnv, round: builtOutline("seat", seatPrims) === ROUND });
     put(seats, made.parts);
     const pads = idx("cushion").filter((i) => {
       const b = partBox(parts[i]);
@@ -381,6 +391,31 @@ function cutParts(parts: Part[], kind: SymbolKind, forms: Record<PartKey, PartFo
     if (r) out.push(...r);
     else if (!drop.has(i)) out.push(p);
   });
+  return out;
+}
+
+/**
+ * The frame of each cut part a chair body built, in the body's mm (ruling P4) — what the editor's cut card
+ * and part mode measure and draw by: the part's envelope AS BUILT and whether it was round. A part the cut
+ * pass made reads it back off its primitive (`Part.cutFrame`), so a part drawn smaller keeps the frame its
+ * fractions are of; one not cut is measured as the pass would measure it (a back by its band). A back fill
+ * is reported only while it is the picture's own: once the back is reshaped, the fills are its openings'.
+ */
+export function cutFrames(parts: readonly Part[]): Map<PartKey, Frame> {
+  const out = new Map<PartKey, Frame>();
+  const tagged = (key: PartKey) => parts.find((p) => p.piece === key && p.cutFrame)?.cutFrame;
+  const backCut = tagged("back");
+  for (const key of CUT_PARTS) {
+    const own = tagged(key);
+    if (own) {
+      out.set(key, own);
+      continue;
+    }
+    if (key === "backPanel" && backCut) continue;
+    const prims = parts.filter((p) => p.piece === key && (key !== "back" || inBand(p)));
+    const env = prims.length ? envelopeOf(prims) : null;
+    if (env) out.set(key, { ...env, round: builtOutline(key, prims) === ROUND });
+  }
   return out;
 }
 

@@ -245,6 +245,11 @@ export type Part = PartShape & {
    *  colour its strand's sequence gave it and a drawn stone's name — what the build sheet counts. Never
    *  geometry: the colour that is SEEN rides on the part's MaterialRef; the parity guard strips it. */
   stone?: { shape: StoneShape; sizeMm: number; colour?: string; name?: string };
+  /** On the ONE primitive the cut pass made a chair's seat, back or back fill into (./cut-forms.ts): the
+   *  envelope its fractions are of — the part's box AS BUILT, in the body's frame — and whether it was
+   *  round as built, so the editor draws a part cut smaller in the frame it was cut in (ruling P4). Never
+   *  geometry; the parity guard strips it. */
+  cutFrame?: { min: Vec3; max: Vec3; round: boolean };
 };
 
 /** `p` as part `piece` of its item. */

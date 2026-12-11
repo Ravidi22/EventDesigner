@@ -56,11 +56,15 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { kept as keptCut } from "@/lib/catalog/cut-edit";
+import type { CutView } from "@/lib/scene/pieces";
 import { CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
 import { StrandCard } from "./editor/strand-card";
+import { CutFormCard } from "./editor/cut-form-card";
+import { CutFormView } from "./editor/cut-form-view";
 import { removedRodPoint } from "@/lib/catalog/rod-path";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
@@ -189,6 +193,9 @@ export function AppearanceModal({
   const [partEnvelope, setPartEnvelope] = useState<{ key: PartKey; r: number; h: number; x: number; y: number; z0: number; outline: RevolvePoint[] } | null>(null);
   // …and the last view of the arm shown (Plan 2 Task 7), for the same reason.
   const [partRun, setPartRun] = useState<{ key: PartKey; view: RodView } | null>(null);
+  // …and of the chair part cut (Plan 4 Task 8) — and which of its openings is picked (card and part mode).
+  const [partCut, setPartCut] = useState<{ key: PartKey; view: CutView } | null>(null);
+  const [cutHole, setCutHole] = useState<{ key: PartKey; i: number } | null>(null);
   // Opened on a row with no size yet, the editor drew it at a starting size (withSizeFor) — said over
   // the canvas until the first edit, so a stand-in size is never mistaken for a measured one.
   const [seeded] = useState(() => !stretch && withSizeFor(product) !== product);
@@ -464,7 +471,7 @@ export function AppearanceModal({
    *  kind is a rod, AND the settled room built it as a named run. */
   const rodable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, key, treeStyle) === "rod" && !!pieces?.rods.has(key);
   /** Whether part `key` takes a shape of its own — the card, the double-click and part mode. */
-  const shapeable = (key: PartKey) => turnable(key) || rodable(key);
+  const shapeable = (key: PartKey) => turnable(key) || rodable(key) || !!cutViewAt(key);
   /** A part's name as the tree shows it — "" for a part the tree does not list (a frame, a tier). */
   const partLabelOf = (key: PartKey) => allRows.find((r) => isPartRow(r, key))?.label ?? "";
   const rodView = (key: PartKey) => (rodable(key) ? pieces?.runs.get(key) : undefined);
@@ -560,8 +567,48 @@ export function AppearanceModal({
       />
     );
   };
+  // ── A chair's seat and back (Plan 4 Task 8, board S4) ──
+  /** A chair's seat, back or back fill that a cut OUTLINE reshapes here — its frame as the settled room
+   *  built it — else null: never offer what does nothing (a stool, a back fill once the back is cut). */
+  const cutViewAt = (key: PartKey): CutView | null => (cuttable(key) && takesOutline(kindU, key) ? (pieces?.cutViewOf(key) ?? null) : null);
+  /** The opening picked on part `key`, or null. */
+  const holeOf = (key: PartKey) => (cutHole?.key === key ? cutHole.i : null);
+  const pickHole = (key: PartKey) => (i: number | null) => setCutHole(i === null ? null : { key, i });
+  /** Part `key`'s cut form set as a save keeps it (lib/catalog/cut-edit.ts kept) — ONE undo step, a drag
+   *  ONE ("live" amends, "commit" closes it); refused (false) when cleaning would lose the outline or an
+   *  opening, and no step when it changes nothing. */
+  const setCut = (key: PartKey, next: PartForm, gesture?: PartFormGesture): boolean => {
+    if (gesture === "commit") {
+      hist.commit();
+      return true;
+    }
+    const k = keptCut(kindU, key, next);
+    if (k === undefined) return false;
+    if (JSON.stringify(k) === JSON.stringify(formAt(hist.present.look.appearance, key) ?? null)) return false;
+    step(gesture === "live" ? "live" : undefined, (d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, k) } }));
+    return true;
+  };
+  const cutCard = (key: PartKey) => {
+    const cv = cutViewAt(key);
+    if (!cv) return null;
+    return (
+      <CutFormCard
+        key={`cut|${key}`}
+        kind={kindU}
+        partKey={key}
+        form={formAt(draft.appearance, key)}
+        view={cv}
+        opening={holeOf(key)}
+        onOpening={pickHole(key)}
+        open={formOpen}
+        onToggle={() => setFormOpen((o) => !o)}
+        onChange={(next) => setCut(key, next)}
+        onEdit={() => enterPartMode(key)}
+      />
+    );
+  };
   const formCard = (key: PartKey) => {
-    const strung = strandCard(key);
+    const strung = strandCard(key) ?? cutCard(key);
     if (strung) return strung;
     const arm = rodView(key);
     if (arm)
@@ -658,12 +705,21 @@ export function AppearanceModal({
   // still an arm built as a run (a build in flight keeps it), and no outline is being drawn.
   const shapingForm = partMode !== null && reshapeable(kindU) ? formOf(kindU, partMode, treeStyle) : undefined;
   const shapingPart =
-    partMode !== null && partMode === shownPart && !drawingPart && ((shapingForm === "turned" && (!pieces || pieces.turnable.has(partMode))) || (shapingForm === "rod" && (!pieces || pieces.rods.has(partMode))))
+    partMode !== null &&
+    partMode === shownPart &&
+    !drawingPart &&
+    ((shapingForm === "turned" && (!pieces || pieces.turnable.has(partMode))) || (shapingForm === "rod" && (!pieces || pieces.rods.has(partMode))) || (shapingForm === "cut" && (!pieces || !!cutViewAt(partMode))))
       ? partMode
       : null;
-  // A turned part's outline editor, or an arm's line editor (Plan 2 Task 7) — by the part's kind.
+  // A turned part's outline editor, an arm's line editor (Plan 2 Task 7), or a chair part's cut outline
+  // (Plan 4 Task 8) — by the part's kind.
   const shapingTurned = shapingPart !== null && shapingForm === "turned" ? shapingPart : null;
   const shapingRod = shapingPart !== null && shapingForm === "rod" ? shapingPart : null;
+  const shapingCut = shapingPart !== null && shapingForm === "cut" ? shapingPart : null;
+  // The cut part's last view as the room built it — a rebuild in flight does not blank the drawing.
+  const liveCut = shapingCut ? cutViewAt(shapingCut) : null;
+  if (shapingCut && liveCut && (partCut?.key !== shapingCut || partCut.view !== liveCut)) setPartCut({ key: shapingCut, view: liveCut });
+  const shapingCutView = shapingCut && partCut?.key === shapingCut ? partCut.view : null;
   // The last envelope the room reported for it — a rebuild in flight does not blank the drawing.
   const liveEnvelope = shapingTurned ? pieces?.envelopes.get(shapingTurned) : undefined;
   if (shapingTurned && liveEnvelope) {
@@ -836,6 +892,8 @@ export function AppearanceModal({
     // Part mode: Delete takes the picked point out (never the first or last — an arm's start is fixed, the
     // part itself never goes); nothing else is a key here.
     if (shapingPart) {
+      // A cut outline's drawing answers its own keys, and only while it has the focus (./editor/cut-form-view.tsx).
+      if (shapingCut) return;
       const n = shapingTurned ? shapingPoints.length : (shapingPath?.points.length ?? 0);
       if (!isTypingTarget() && !(e.ctrlKey || e.metaKey) && (e.key === "Delete" || e.key === "Backspace") && partPoint !== null && partPoint > 0 && partPoint < n - 1) {
         e.preventDefault();
@@ -1313,7 +1371,30 @@ export function AppearanceModal({
               inset={pieces?.insetOf(shapingRod)}
             />
           )}
-          {shapingPart && <PartModeBanner title={shapingLabel} kind={shapingRod ? "rod" : "turned"} view={partView} onView={setPartView} onBack={leavePartMode} />}
+          {shapingCut && partView === "front" && shapingCutView && (
+            <CutFormView
+              title={shapingLabel}
+              kind={kindU}
+              partKey={shapingCut}
+              form={formAt(draft.appearance, shapingCut)}
+              view={shapingCutView}
+              opening={holeOf(shapingCut)}
+              onOpening={pickHole(shapingCut)}
+              onChange={(next, gesture) => setCut(shapingCut, next, gesture === "set" ? undefined : gesture)}
+              onRefused={showHint}
+              inset={pieces?.insetOf(shapingCut)}
+            />
+          )}
+          {shapingPart && (
+            <PartModeBanner
+              title={shapingLabel}
+              kind={shapingRod ? "rod" : shapingCut ? "cut" : "turned"}
+              drawn={shapingCutView?.view === "top" ? "מלמעלה" : undefined}
+              view={partView}
+              onView={setPartView}
+              onBack={leavePartMode}
+            />
+          )}
         </>
       )}
 
@@ -1325,6 +1406,8 @@ export function AppearanceModal({
         <div className="pointer-events-auto max-w-full">
           {shapingTurned && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · Delete מוחק</span>
+          ) : shapingCut && partView === "front" ? (
+            <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה כפולה בתוך הצורה פותחת פתח</span>
           ) : shapingRod && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · גרירת ידית מעקלת · Alt — פינה חדה · Delete מוחק</span>
           ) : drawingPart ? (

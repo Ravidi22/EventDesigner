@@ -140,7 +140,8 @@ export function editorTree(input: {
     // candlestick's frame is its base, neck, body and cups), the first of those.
     const ref = looks?.get(key) ?? (looks ? [...looks].find(([b]) => under(b))?.[1] : undefined);
     const form = formOf(kind, key, style);
-    const words = formWords(kind, key, appearance?.forms?.[key]);
+    // A chair's cushion has no shape of its own: it takes the seat's (C10).
+    const words = kind === "chair" && key === "cushion" ? (appearance?.forms?.seat ? "כצורת המושב" : null) : formWords(kind, key, appearance?.forms?.[key]);
     const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,

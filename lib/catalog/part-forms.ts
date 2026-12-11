@@ -608,7 +608,22 @@ export function formWords(kind: SymbolKind | undefined, key: PartKey, form: Part
     if (!shape && !rest.length) return null;
     return [shape ?? "לפי הציור", ...rest].join(" · ");
   }
+  if (takesOutline(kind, key)) return cutWords(kind, key, form);
   if (form?.profile?.length) return `משלכם · ${form.profile.length} נקודות`;
   if (form?.preset) return turnedGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null;
   return null;
+}
+
+/** A chair's seat or back in words (board S4): its shape — a tile's name, or "משלכם · N נקודות" — its
+ *  edge when not straight, and its openings ("פתח אחד", "3 פתחים"); "כפי שנבנה" stands for a shape not
+ *  yet stated. Null with no form. */
+function cutWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): string | null {
+  if (!form) return null;
+  const tile = form.preset ? cutGallery(kind, key).find((p) => p.key === form.preset) : undefined;
+  const drawn = (form.outline?.length ?? 0) >= 3;
+  const shape = drawn ? `משלכם · ${form.outline!.length} נקודות` : (tile?.label ?? null);
+  const n = (form.openings ?? (drawn ? undefined : tile?.openings) ?? []).length;
+  const rest = [form.edge && form.edge !== "straight" ? EDGE_LABEL[form.edge] : null, n === 1 ? "פתח אחד" : n > 1 ? `${n} פתחים` : null].filter((w): w is string => !!w);
+  if (!shape && !rest.length && form.thicknessMm === undefined) return null;
+  return [shape ?? "כפי שנבנה", ...rest].join(" · ");
 }

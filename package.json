@@ -115,6 +115,7 @@
     "check:strand-layout": "tsx lib/catalog/strand-layout.check.ts",
     "check:strand-edit": "tsx lib/catalog/strand-edit.check.ts",
     "check:cut-outline": "tsx lib/catalog/cut-outline.check.ts",
+    "check:cut-edit": "tsx lib/catalog/cut-edit.check.ts",
     "check:part-fit": "tsx lib/catalog/part-fit.check.ts",
     "check:part-size-edit": "tsx lib/catalog/part-size-edit.check.ts",
     "check:part-inset": "tsx lib/build-sheet/inset.check.ts",
