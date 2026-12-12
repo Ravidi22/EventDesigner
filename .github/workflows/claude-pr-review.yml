@@ -2,7 +2,13 @@ name: Claude PR Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, ready_for_review]
+    paths-ignore:
+      - '**.md'
+      - '**.png'
+      - '**.jpg'
+      - '**.svg'
+      - 'package-lock.json'
 
 concurrency:
   group: claude-pr-review-${{ github.event.pull_request.number }}
@@ -31,6 +37,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Alternatively, use an API key instead of OAuth:
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: "--model claude-sonnet-4-6 --max-turns 5"
           prompt: |
             Perform a thorough code review of this pull request.
             Follow the project conventions in `.claude/CLAUDE.md` and any relevant `.claude/rules/` files.
