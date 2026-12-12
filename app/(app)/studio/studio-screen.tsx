@@ -219,8 +219,8 @@ export type StudioMode = "full" | "hall" | "design";
 
 const RAIL: Record<StudioMode, { groups?: CategoryGroupId[]; hint?: string }> = {
   full: {},
-  hall: { groups: passGroups("hall"), hint: "לחצו על שולחן, כיסא, במה, בר או שטיח ואז על התוכנית — או גררו. העיצוב עצמו — בשלב הבא." },
-  design: { groups: DESIGN_PASS_GROUPS, hint: "לחצו על פריט עיצוב ואז על התוכנית — או גררו. פריטי שולחן — על שולחן; רצפה ותקרה — לכל נקודה." },
+  hall: { groups: passGroups("hall"), hint: "לחצו על שולחן, כיסא, במה, בר או שטיח ואז על התוכנית - או גררו. העיצוב עצמו - בשלב הבא." },
+  design: { groups: DESIGN_PASS_GROUPS, hint: "לחצו על פריט עיצוב ואז על התוכנית - או גררו. פריטי שולחן - על שולחן; רצפה ותקרה - לכל נקודה." },
 };
 
 /** The catalog categories a stage may be built from (see deckTypes in the screen below). */
@@ -635,7 +635,7 @@ export function StudioScreen({
     if (!event || !plan.layoutTables.length || !wantsLayout(doc)) return;
     const { base, content, unmatched } = withLayout(doc, plan.layoutTables, catalog, { newId: uid, shades: event.shades, footprintOf: featureFootprint });
     setHistory(dispatch(initHistory(base), { type: "loadDocument", content }));
-    showHint(`נטענו ${content.tables.length} השולחנות של המקום${unmatched ? ` · ${unmatched} בלי פריט תואם בקטלוג` : ""} — Ctrl+Z מבטל`);
+    showHint(`נטענו ${content.tables.length} השולחנות של המקום${unmatched ? ` · ${unmatched} בלי פריט תואם בקטלוג` : ""} - Ctrl+Z מבטל`);
     // Run when the drawing is restored or the catalog lands — not on every edit after.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, catalogReady, catalogError]);
@@ -816,7 +816,7 @@ export function StudioScreen({
     act({ type: "addPlacement", placement: { id, variantId: defaultVariantId(product), layer: product.layer, quantity: 1, rotation: 0, scale: 1, position, rail } });
     landNew([{ kind: "placement", id }]);
     setSelected([{ kind: "placement", id }]);
-    showHint("המוט הונח — גוררים עליו וילון, או ״תליית וילון על המוט״ בסרגל");
+    showHint("המוט הונח - גוררים עליו וילון, או ״תליית וילון על המוט״ בסרגל");
   };
   const finishClothDraw = (points: Point[], keep?: boolean) => {
     const draw = clothDraw;
@@ -897,7 +897,7 @@ export function StudioScreen({
     const t = tableUnder(doc.tables, { x, y });
     const s = t ? dressSurface(t.id) : null;
     if (!t || !s) {
-      showHint(`״${product.name}״ הוא סט לשולחן — מניחים אותו על שולחן`);
+      showHint(`״${product.name}״ הוא סט לשולחן - מניחים אותו על שולחן`);
       return false;
     }
     const at = toTableFrame(s.frame, { x, y });
@@ -945,7 +945,7 @@ export function StudioScreen({
   const dropDesign = (product: Product, x: number, y: number): boolean => {
     const t = tableUnder(doc.tables, { x, y });
     if (!t) {
-      showHint(`״${product.name}״ הוא עיצוב שולחן — מניחים אותו על שולחן`);
+      showHint(`״${product.name}״ הוא עיצוב שולחן - מניחים אותו על שולחן`);
       return false;
     }
     return wearSet(product, t.id, "replace");
@@ -973,7 +973,7 @@ export function StudioScreen({
               })()
             : false;
       if (!onDressed) {
-        showHint(product.layer === "table" || product.layer === "ceiling" ? "בעיצוב שולחן — מניחים על השולחן שבעיצוב (Esc ליציאה)" : "בעיצוב שולחן — לצאת (Esc) כדי להניח על התוכנית");
+        showHint(product.layer === "table" || product.layer === "ceiling" ? "בעיצוב שולחן - מניחים על השולחן שבעיצוב (Esc ליציאה)" : "בעיצוב שולחן - לצאת (Esc) כדי להניח על התוכנית");
         return false;
       }
     }
@@ -1073,7 +1073,7 @@ export function StudioScreen({
         act({ type: "addPlacement", placement: { ...base, position: { x, y }, rail } });
         landNew([{ kind: "placement", id }]);
         setSelected([{ kind: "placement", id }]);
-        showHint("המוט הונח — גוררים עמוד כדי להאריך, וגוררים עליו וילון כדי לתלות");
+        showHint("המוט הונח - גוררים עמוד כדי להאריך, וגוררים עליו וילון כדי לתלות");
         return true;
       }
       // A CURTAIN goes to what is in reach of the drop (lib/studio/rail.ts curtainDrop): a bare rod it
@@ -1088,7 +1088,7 @@ export function StudioScreen({
         rodHeightMm,
       });
       if (!landing) {
-        showHint("אין קיר לתלות עליו — שרטטו את המתחם ב״אולמות״");
+        showHint("אין קיר לתלות עליו - שרטטו את המתחם ב״אולמות״");
         return false;
       }
       if (landing.kind === "adopt") {
@@ -1097,7 +1097,7 @@ export function StudioScreen({
         // (never a remove + add: nothing to re-link, one undo entry).
         act({ type: "setPlacementVariant", id: landing.placementId, variantId });
         setSelected([{ kind: "placement", id: landing.placementId }]);
-        showHint(`${product.name} — על המוט`);
+        showHint(`${product.name} - על המוט`);
         return true;
       }
       act({
@@ -1165,7 +1165,7 @@ export function StudioScreen({
               ...((vase.scale || 1) !== 1 ? [{ type: "setPlacementScale" as const, id: vase.id, scale: 1 }] : []),
             ]);
             setSelected([{ kind: "placement", id: vase.id }]);
-            showHint(`${product.name} — בתוך ${resolve(vase.variantId)?.label ?? "הכלי"}`);
+            showHint(`${product.name} - בתוך ${resolve(vase.variantId)?.label ?? "הכלי"}`);
             return true;
           }
         }
@@ -1174,7 +1174,7 @@ export function StudioScreen({
           if (holder) {
             act({ type: "setPlacementVessel", ids: [holder.id], vessel: variantId });
             setSelected([{ kind: "placement", id: holder.id }]);
-            showHint(`${resolve(holder.variantId)?.label ?? "הסידור"} — בתוך ${product.name}`);
+            showHint(`${resolve(holder.variantId)?.label ?? "הסידור"} - בתוך ${product.name}`);
             return true;
           }
         }
@@ -1289,7 +1289,7 @@ export function StudioScreen({
     if (own.length === 0) return;
     const locked = !own.every(isLockedRef);
     act({ type: "setLocked", refs: own, locked });
-    showHint(locked ? (own.length === 1 ? "נעול במקום — בלי גרירה, ידיות או מחיקה" : `${own.length} פריטים נעולים במקום`) : own.length === 1 ? "הנעילה שוחררה" : "הנעילה שוחררה");
+    showHint(locked ? (own.length === 1 ? "נעול במקום - בלי גרירה, ידיות או מחיקה" : `${own.length} פריטים נעולים במקום`) : own.length === 1 ? "הנעילה שוחררה" : "הנעילה שוחררה");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, docRefs, isLockedRef, act]);
   const lockPanel: LockPanel | null = useMemo(() => {
@@ -1567,7 +1567,7 @@ export function StudioScreen({
     // A locked table or item is left standing (DesignTable.locked) — unlock it first.
     const refs = docRefs(unlocked);
     if (refs.length === 0 && docRefs(selected).length > 0 && featureRefs(selected).length === 0) {
-      showHint(docRefs(selected).length === 1 ? "הפריט נעול — שחרור הנעילה (Ctrl+Shift+L) לפני מחיקה" : "הפריטים נעולים — שחרור הנעילה (Ctrl+Shift+L) לפני מחיקה");
+      showHint(docRefs(selected).length === 1 ? "הפריט נעול - שחרור הנעילה (Ctrl+Shift+L) לפני מחיקה" : "הפריטים נעולים - שחרור הנעילה (Ctrl+Shift+L) לפני מחיקה");
       return;
     }
     // The venue's own features go out of THIS event's room only (FeaturePlacement.removed) — and
@@ -1622,7 +1622,7 @@ export function StudioScreen({
     // Nothing copyable means the selection was drapes and only drapes — say so rather than leaving
     // the old clip in place to be pasted later under the impression it was this one.
     if (n === 0) {
-      showHint("וילון נמדד על הקיר שלו — אין לו עותק");
+      showHint("וילון נמדד על הקיר שלו - אין לו עותק");
       return null;
     }
     holdClip(clip);
@@ -1803,7 +1803,7 @@ export function StudioScreen({
     const n = clipCount(kept) + (extra?.landed ?? 0);
     const missed = clipCount(fresh) - n;
     if (n === 0) {
-      showHint("אין שולחן להדביק עליו — בחרו שולחן ואז הדביקו");
+      showHint("אין שולחן להדביק עליו - בחרו שולחן ואז הדביקו");
       return;
     }
     addClip(kept, extra);
@@ -1894,7 +1894,7 @@ export function StudioScreen({
         parts.push({ p, local });
       }
       if (!Number.isFinite(box.minX)) {
-        showHint("אין כאן מה לשמור כפריט — בחרו שולחנות, או פריטים שעומדים בעצמם או על שולחן");
+        showHint("אין כאן מה לשמור כפריט - בחרו שולחנות, או פריטים שעומדים בעצמם או על שולחן");
         return;
       }
       const skipped = clip.placements.length - parts.length;
@@ -1906,7 +1906,7 @@ export function StudioScreen({
         const cloth = resolve(p.variantId)?.anchor === "table";
         return { ...rest, position: cloth ? { x: 0, y: 0 } : { x: Math.round(local.x - cx), y: Math.round(local.y - cy) } };
       });
-      if (skipped > 0) showHint("נשמרים רק הפריטים שעל השולחן ומעליו — השאר לא נכנסו לסט");
+      if (skipped > 0) showHint("נשמרים רק הפריטים שעל השולחן ומעליו - השאר לא נכנסו לסט");
       setDrawer({
         product: {
           id: "",
@@ -1933,7 +1933,7 @@ export function StudioScreen({
     for (const t of clip.tables) take({ kind: "table", id: t.id });
     for (const p of clip.placements) if (!p.tableId && !p.perch) take({ kind: "placement", id: p.id });
     if (!Number.isFinite(box.minX)) {
-      showHint("אין כאן מה לשמור כפריט — בחרו שולחנות, או פריטים שעומדים בעצמם או על שולחן");
+      showHint("אין כאן מה לשמור כפריט - בחרו שולחנות, או פריטים שעומדים בעצמם או על שולחן");
       return;
     }
     const composition = fromSelection(clip, box);
@@ -2000,7 +2000,7 @@ export function StudioScreen({
     const apart = tables.length > 1 && polys.some((a, i) => polys.every((b, j) => j === i || polysGap(a, b).distance > 50));
     showHint(
       apart
-        ? "השולחנות לא צמודים — קובצו בכל זאת לשולחן אחד (מספר אחד, כיסאות סביב כולם). Ctrl+Shift+G מפרק"
+        ? "השולחנות לא צמודים - קובצו בכל זאת לשולחן אחד (מספר אחד, כיסאות סביב כולם). Ctrl+Shift+G מפרק"
         : number === undefined ? "הפריטים קובצו" : number === 0 ? "קובצו לשולחן הראש" : `קובצו לשולחן ${number}`,
     );
   }, [selected, doc, act, docRefs]);
@@ -2014,7 +2014,7 @@ export function StudioScreen({
     const s = member ? dressSurface(member.id) : null;
     const freeze: Action[] = s?.isBlock && s.chips.length ? [s.write(s.chips.map((sp) => ({ id: sp.p.id, local: sp.local })))] : [];
     batch([...freeze, { type: "ungroup", groupId: soleGroup }]);
-    showHint("הקבוצה פורקה — הפריטים נשארו במקומם");
+    showHint("הקבוצה פורקה - הפריטים נשארו במקומם");
     // dressSurface reads the document and the units, both of which change with `doc`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soleGroup, batch, doc, units]);
@@ -2113,7 +2113,7 @@ export function StudioScreen({
         },
       ]);
       setSelected([{ kind: "placement", id }]);
-      showHint(`${product.name} במקום הווילון של המתחם — הווילון המקורי ב״פריטי מתחם שהוסרו״`);
+      showHint(`${product.name} במקום הווילון של המתחם - הווילון המקורי ב״פריטי מתחם שהוסרו״`);
     },
     [plan.structure, catalog, batch, setSelected, showHint],
   );
@@ -2288,7 +2288,7 @@ export function StudioScreen({
         units++;
       }
       batch(actions);
-      showHint(`${units} שולחנות — ${seats} כסאות`);
+      showHint(`${units} שולחנות - ${seats} כסאות`);
     },
     [selected, batch, docRefs, doc],
   );
@@ -2299,7 +2299,7 @@ export function StudioScreen({
       const ids = docRefs(selected).filter((r) => r.kind === "table").map((r) => r.id);
       if (ids.length === 0) return;
       act({ type: "setTableChair", ids, variantId });
-      showHint(`${ids.length} שולחנות — ${variantId ? "כיסא הוחלף" : "כיסא ברירת מחדל"}`);
+      showHint(`${ids.length} שולחנות - ${variantId ? "כיסא הוחלף" : "כיסא ברירת מחדל"}`);
     },
     [selected, act, docRefs],
   );
@@ -2446,7 +2446,7 @@ export function StudioScreen({
     (axis: MirrorAxis) => {
       const geos = unlocked.filter(mirrorable).map(geometryOf).filter((g): g is ItemGeometry => !!g);
       if (geos.length === 0) {
-        showHint(selected.some(isLockedRef) ? "נעול — שחרור הנעילה לפני היפוך" : "אין כאן מה להפוך");
+        showHint(selected.some(isLockedRef) ? "נעול - שחרור הנעילה לפני היפוך" : "אין כאן מה להפוך");
         return;
       }
       const subjects: MirrorSubject<SelectionKind>[] = geos.map(({ ref }) => {
@@ -2479,7 +2479,7 @@ export function StudioScreen({
         ),
       });
       const skipped = selected.length - geos.length;
-      showHint(skipped > 0 ? "הבחירה הופכה — מפות ווילונות נשארו כמו שהם" : axis === "horizontal" ? "הופך מצד לצד" : "הופך מלמעלה למטה");
+      showHint(skipped > 0 ? "הבחירה הופכה - מפות ווילונות נשארו כמו שהם" : axis === "horizontal" ? "הופך מצד לצד" : "הופך מלמעלה למטה");
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selected, unlocked, isLockedRef, mirrorable, geometryOf, doc, plan.structure, act, featureOffset, featureTurn],
@@ -2644,7 +2644,7 @@ export function StudioScreen({
         m.kind === "feature" ? { ...m, position: (({ dx, dy }) => ({ x: dx, y: dy }))(featureOffset(m.id, m.position)) } : m,
       ),
     });
-    showHint(`פוזרו ${distributeUnits.length} פריטים ${axis === "x" ? "לרוחב" : "לאורך"} — רווח שווה ביניהם`);
+    showHint(`פוזרו ${distributeUnits.length} פריטים ${axis === "x" ? "לרוחב" : "לאורך"} - רווח שווה ביניהם`);
   }, [distributeUnits, act, featureOffset]);
 
   // --- alignment (יישור) ----------------------------------------------------------------------------
@@ -2691,7 +2691,7 @@ export function StudioScreen({
           m.kind === "feature" ? { ...m, position: (({ dx, dy }) => ({ x: dx, y: dy }))(featureOffset(m.id, m.position)) } : m,
         ),
       });
-      showHint(needsThree(op) ? ALIGN_LABEL[op] : `${ALIGN_LABEL[op]} — לפי ${alignKeyLabel}`);
+      showHint(needsThree(op) ? ALIGN_LABEL[op] : `${ALIGN_LABEL[op]} - לפי ${alignKeyLabel}`);
     },
     [alignSet, alignKey, alignKeyLabel, act, featureOffset],
   );
@@ -2865,10 +2865,10 @@ export function StudioScreen({
     void installStageBasics().then((list) => {
       const has = list?.some((p) => STAGE_PIECE_CATEGORIES.includes(p.category) && !p.archived);
       if (!has) {
-        showHint("אין בקטלוג במות או פלטות מלבניות, והוספת פלטות הבסיס נכשלה — נסו שוב, או הוסיפו במה בקטלוג");
+        showHint("אין בקטלוג במות או פלטות מלבניות, והוספת פלטות הבסיס נכשלה - נסו שוב, או הוסיפו במה בקטלוג");
         return;
       }
-      showHint("נוספו לקטלוג פלטות במה 244×122, 244×80, 244×60 ו־244×40, מדרגות וחצאית — אפשר לשנות להן מחיר ושם בקטלוג");
+      showHint("נוספו לקטלוג פלטות במה 244×122, 244×80, 244×60 ו־244×40, מדרגות וחצאית - אפשר לשנות להן מחיר ושם בקטלוג");
       setStageFill({ phase: "draw" });
     });
   }, [stageFill, deckTypes.length, installStageBasics]);
@@ -3142,7 +3142,7 @@ export function StudioScreen({
       const anchors = [first, ...(["centre", "start", "end"] as const).filter((a) => a !== first)];
       const polygon = anchors.map((a) => resizeRect(p, cur.front, widthMm, depthMm, a)).find((q) => !stageWalls.length || !crossesWalls(q, stageWalls, p));
       if (!polygon) {
-        showHint("המידה לא נכנסת כאן — הבמה תעבור דרך קיר");
+        showHint("המידה לא נכנסת כאן - הבמה תעבור דרך קיר");
         return;
       }
       setStageFill((c) => (c === cur ? { ...c, polygon, front: 0 } : c));
@@ -3284,7 +3284,7 @@ export function StudioScreen({
         { type: "setPlacementStage", id: old.id, stage: { ...now.stage, stairs }, ...frame },
       ]);
       setSelected([{ kind: "placement", id: old.id }]);
-      showHint(`הבמה עודכנה — ${count} פלטות`);
+      showHint(`הבמה עודכנה - ${count} פלטות`);
     } else {
       const id = uid();
       // A new stage carries NO edge items (2026-10-30, the user: "put nothing") — flights, banquettes
@@ -3294,7 +3294,7 @@ export function StudioScreen({
       landNew([{ kind: "placement", id }]);
       setSelected([{ kind: "placement", id }]);
       ensureStageParts();
-      showHint(`נוספה במה — ${count} פלטות. לחיצה על צד מוסיפה מדרגות, בנקט או מחסום`);
+      showHint(`נוספה במה - ${count} פלטות. לחיצה על צד מוסיפה מדרגות, בנקט או מחסום`);
     }
     setStageFill(null);
   }, [stageFill, stageShape, layPreview, act, batch, doc.placements, stageParts, ensureStageParts, landNew]);
@@ -3429,7 +3429,7 @@ export function StudioScreen({
           act({ type: "setPlacementStage", id: soleStage.id, stage: { ...next.stage, stairs: separateEdgeItems(next.stage) }, position: next.position });
           return;
         }
-        showHint("המידה לא נכנסת כאן — הבמה תעבור דרך קיר");
+        showHint("המידה לא נכנסת כאן - הבמה תעבור דרך קיר");
       };
       const at = (dx: number, dy: number) => {
         const c = toRoom(soleStage, { x: dx, y: dy });
@@ -3676,10 +3676,10 @@ export function StudioScreen({
         if (!fits.ok) {
           showHint(
             fits.reason === "solid"
-              ? "הבמה היא חלק עגול אחד — אי אפשר לשקוע בה מדרגות"
+              ? "הבמה היא חלק עגול אחד - אי אפשר לשקוע בה מדרגות"
               : patch.inner
-                ? "הצד הזה צמוד לקיר — אין מאיפה לעלות"
-                : "אין מספיק מקום מחוץ לבמה בצד הזה — רק פנימי",
+                ? "הצד הזה צמוד לקיר - אין מאיפה לעלות"
+                : "אין מספיק מקום מחוץ לבמה בצד הזה - רק פנימי",
           );
           return;
         }
@@ -3808,7 +3808,7 @@ export function StudioScreen({
         return;
       }
       setTemplates(res);
-      showHint(`התבנית ״${name}״ נשמרה — היא מופיעה בכלי ״מילוי במות״`);
+      showHint(`התבנית ״${name}״ נשמרה - היא מופיעה בכלי ״מילוי במות״`);
     },
     [soleStage, doc.placements],
   );
@@ -3884,7 +3884,7 @@ export function StudioScreen({
         return;
       }
       setSketches(res);
-      showHint(`הסקיצה ״${name}״ נשמרה — אפשר לפתוח ממנה אירוע חדש, או לטעון אותה לכל סקיצה`);
+      showHint(`הסקיצה ״${name}״ נשמרה - אפשר לפתוח ממנה אירוע חדש, או לטעון אותה לכל סקיצה`);
     },
     [doc, eventVenueId],
   );
@@ -3895,14 +3895,14 @@ export function StudioScreen({
     async (id: string, mode: "replace" | "add") => {
       const content = await fetchSketchTemplateContent(id, eventVenueId);
       if (!content) {
-        showHint("הסקיצה לא נמצאה — אולי נמחקה");
+        showHint("הסקיצה לא נמצאה - אולי נמחקה");
         setSketches(await fetchSketchTemplates());
         return;
       }
       if (mode === "replace") {
         setSelected([]);
         act({ type: "loadDocument", content });
-        showHint("הסקיצה נטענה במקום הקיימת — Ctrl+Z מחזיר את הקודמת");
+        showHint("הסקיצה נטענה במקום הקיימת - Ctrl+Z מחזיר את הקודמת");
         return;
       }
       const fresh = pasteInto(
@@ -3910,7 +3910,7 @@ export function StudioScreen({
         { dx: 0, dy: 0, firstNumber: nextNumber(), newId: uid },
       );
       addClip(fresh);
-      showHint(`נוספו ${clipCount(fresh)} פריטים מהסקיצה — הם נבחרים, ואפשר לגרור אותם למקומם`);
+      showHint(`נוספו ${clipCount(fresh)} פריטים מהסקיצה - הם נבחרים, ואפשר לגרור אותם למקומם`);
     },
     [eventVenueId, act, addClip, nextNumber],
   );
@@ -3923,7 +3923,7 @@ export function StudioScreen({
     try {
       const url = file ? (await uploadFile(file, "sketch")).url : null;
       setSketches(await setSketchPhoto(id, url));
-      showHint(file ? "התמונה נשמרה — היא תוצג בכרטיס הסקיצה בפגישה" : "התמונה הוסרה");
+      showHint(file ? "התמונה נשמרה - היא תוצג בכרטיס הסקיצה בפגישה" : "התמונה הוסרה");
     } catch (err) {
       showHint(err instanceof Error ? err.message : "לא ניתן להעלות את התמונה");
     }
@@ -4062,7 +4062,7 @@ export function StudioScreen({
       ]);
       setSelected([{ kind: "placement", id: p.id }]);
       ensureStageParts();
-      showHint("הפריט הוא במה עכשיו — מדרגות, גובה ומפלסים בסרגל שלה");
+      showHint("הפריט הוא במה עכשיו - מדרגות, גובה ומפלסים בסרגל שלה");
     };
   }, [sole, doc.placements, asStage, batch, ensureStageParts]);
 
@@ -4153,7 +4153,7 @@ export function StudioScreen({
     const list = groupStagesOf();
     if (!list.length) return;
     batch(list.map((p) => ({ type: "setPlacementStage" as const, id: p.id, stage: { ...p.stage, heightMm: Math.round(heightMm) } })));
-    showHint(`${list.length} במות — ${Math.round(heightMm / 10)} ס״מ`);
+    showHint(`${list.length} במות - ${Math.round(heightMm / 10)} ס״מ`);
   };
   const fillGroupEdges = (kind: EdgeKindId) => {
     const acts = groupStagesOf().flatMap((p) => {
@@ -4215,7 +4215,7 @@ export function StudioScreen({
       latestList = res;
     }
     if (latestList) setTemplates(latestList);
-    showHint(list.length > 1 ? `נשמרו ${list.length} תבניות — ״${name} 1״ עד ״${name} ${list.length}״, במה לכל תבנית` : `התבנית ״${name}״ נשמרה`);
+    showHint(list.length > 1 ? `נשמרו ${list.length} תבניות - ״${name} 1״ עד ״${name} ${list.length}״, במה לכל תבנית` : `התבנית ״${name}״ נשמרה`);
   };
   /** Every stage of the group taken apart at once (explodeOne) — one entry; each stage's decks grouped
    *  as its own, as a single stage's are. */
@@ -4242,8 +4242,8 @@ export function StudioScreen({
       return [{ kind: "placement" as const, id: q.id, position }];
     });
     const left = [
-      angled.length ? (angled.length === 1 ? "במה אחת בזווית שונה מהשאר — לא הוזזה" : `${angled.length} במות בזווית שונה מהשאר — לא הוזזו`) : null,
-      far.length ? (far.length === 1 ? "במה אחת רחוקה יותר ממטר מכל במה אחרת — לא הוזזה" : `${far.length} במות רחוקות יותר ממטר מכל במה אחרת — לא הוזזו`) : null,
+      angled.length ? (angled.length === 1 ? "במה אחת בזווית שונה מהשאר - לא הוזזה" : `${angled.length} במות בזווית שונה מהשאר - לא הוזזו`) : null,
+      far.length ? (far.length === 1 ? "במה אחת רחוקה יותר ממטר מכל במה אחרת - לא הוזזה" : `${far.length} במות רחוקות יותר ממטר מכל במה אחרת - לא הוזזו`) : null,
     ].filter(Boolean);
     if (moves.length === 0) {
       showHint(left.length ? left.join(" · ") : "הבמות כבר צמודות");
@@ -4259,7 +4259,7 @@ export function StudioScreen({
           return { type: "setPlacementStage" as const, id, stage: { ...was.stage, stairs } };
         }),
     ]);
-    showHint([`הבמות הוצמדו — ${moves.length} הוזזו`, ...left, "״איחוד לבמה אחת״ יהפוך אותן לבמה אחת עם קצוות משותפים"].join(" · "));
+    showHint([`הבמות הוצמדו - ${moves.length} הוזזו`, ...left, "״איחוד לבמה אחת״ יהפוך אותן לבמה אחת עם קצוות משותפים"].join(" · "));
   }, [selectedStages, asStage, doc.placements, batch]);
 
   /** Several stages as ONE: pushed together first (so "איחוד" works on stages that merely stand
@@ -4276,13 +4276,13 @@ export function StudioScreen({
     // Each keeps its height: a higher part becomes a raised level of the one stage (mergeStages).
     const merged = parts.length >= 2 ? mergeStages(parts, deckOf) : null;
     if (!merged) {
-      showHint("אי אפשר לאחד — הבמות צריכות לגעת זו בזו לאורך צד, בלי חור באמצע");
+      showHint("אי אפשר לאחד - הבמות צריכות לגעת זו בזו לאורך צד, בלי חור באמצע");
       return;
     }
     batch(mergeActions(parts, merged));
     setSelected([{ kind: "placement", id: parts[0].id }]);
     ensureStageParts();
-    showHint(`${parts.length} במות אוחדו לבמה אחת${raisedBy(parts, merged.stage) ? " — כל חלק שומר על הגובה שלו, והמדרגות ממשיכות זו לזו" : ""}`);
+    showHint(`${parts.length} במות אוחדו לבמה אחת${raisedBy(parts, merged.stage) ? " - כל חלק שומר על הגובה שלו, והמדרגות ממשיכות זו לזו" : ""}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStages, asStage, batch, wallDistance, doc.placements, ensureStageParts]);
 
@@ -4339,7 +4339,7 @@ export function StudioScreen({
       [
         joined > 0 ? `${joined} במות אוחדו ל${merged.length === 1 ? "במה אחת" : `־${merged.length} במות`}` : null,
         merged.some((m) => raisedBy([m.anchor, ...m.others], m.stage) > 0) ? "כל חלק שומר על הגובה שלו" : null,
-        units.length > 1 ? (joined > 0 ? `${units.length} החלקים שנותרו קובצו — אינם צמודים זה לזה` : `${units.length} במות קובצו — אינן צמודות זו לזו`) : null,
+        units.length > 1 ? (joined > 0 ? `${units.length} החלקים שנותרו קובצו - אינם צמודים זה לזה` : `${units.length} במות קובצו - אינן צמודות זו לזו`) : null,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -4379,7 +4379,7 @@ export function StudioScreen({
         return { x: Math.round(q.x), y: Math.round(q.y) };
       });
       if (!polygonsOverlap(outline, p.stage.outline)) {
-        showHint("המפלס סומן מחוץ לבמה — מסמנים אותו על הבמה עצמה");
+        showHint("המפלס סומן מחוץ לבמה - מסמנים אותו על הבמה עצמה");
         setSelected([{ kind: "placement", id: p.id }]);
         return;
       }
@@ -4388,7 +4388,7 @@ export function StudioScreen({
       // Its faces onto the base are edges too, and like every other side they start bare (2026-10-30).
       patchStage(p.id, (s) => ({ ...s, levels: [...(s.levels ?? []), level] }));
       setSelected([{ kind: "placement", id: p.id }]);
-      showHint("נוסף מפלס מוגבה — את הגובה שלו קובעים בלוח שבצד, תחת ״גובה ומפלסים״");
+      showHint("נוסף מפלס מוגבה - את הגובה שלו קובעים בלוח שבצד, תחת ״גובה ומפלסים״");
     },
     [toolStage, patchStage],
   );
@@ -4420,18 +4420,18 @@ export function StudioScreen({
       if (!placed.ok) {
         showHint(
           placed.reason === "wall"
-            ? "הצד הזה צמוד לקיר — אין מקום למדרגות. בחרו צד אחר, או לחצו מול דלת שבקיר — שם המדרגות שוקעות לתוך הבמה"
+            ? "הצד הזה צמוד לקיר - אין מקום למדרגות. בחרו צד אחר, או לחצו מול דלת שבקיר - שם המדרגות שוקעות לתוך הבמה"
             : placed.reason === "flat"
-              ? "המפלס לא גבוה מהבמה — אין לאן לעלות"
+              ? "המפלס לא גבוה מהבמה - אין לאן לעלות"
               : placed.reason === "solid"
-                ? "הבמה היא חלק עגול אחד — אין מקום למדרגות בצד הזה"
+                ? "הבמה היא חלק עגול אחד - אין מקום למדרגות בצד הזה"
                 : "הצד קצר מדי לגרם מדרגות",
         );
         return;
       }
       const stair = placed.item;
       if (clip) showHint(`הודבק: ${edgeClipLabel({ ...clip, widthMm: stair.widthMm })}`);
-      if (stair.inner) showHint(edgeKind(stair) === "bench" ? "אין מקום לבנקט מחוץ לבמה בצד הזה — הוא עומד על הבמה" : "אין מספיק מקום מחוץ לבמה בצד הזה — המדרגות שוקעות לתוך הבמה");
+      if (stair.inner) showHint(edgeKind(stair) === "bench" ? "אין מקום לבנקט מחוץ לבמה בצד הזה - הוא עומד על הבמה" : "אין מספיק מקום מחוץ לבמה בצד הזה - המדרגות שוקעות לתוך הבמה");
       setStageTool(null);
       // Clicked onto a side another item already covers, it takes its stretch and the other gives
       // way — a banquette set onto a full flight splits the flight round it (shareSide).
@@ -4478,13 +4478,13 @@ export function StudioScreen({
     if (!it || !soleStage) return;
     const next = duplicateBeside(soleStage.stage, it.id, uid());
     if (!next) {
-      showHint("אין מקום פנוי בצד הזה — העתיקו (Ctrl+C) והדביקו על צד אחר");
+      showHint("אין מקום פנוי בצד הזה - העתיקו (Ctrl+C) והדביקו על צד אחר");
       return;
     }
     const wd = wallDistanceFor(soleStage.id);
     const placed = placeEdgeItem(soleStage, next, deckOf, wd, doors);
     if (!placed.ok) {
-      showHint("אין מקום לעותק בצד הזה — העתיקו (Ctrl+C) והדביקו על צד אחר");
+      showHint("אין מקום לעותק בצד הזה - העתיקו (Ctrl+C) והדביקו על צד אחר");
       return;
     }
     patchStage(soleStage.id, (s) => {
@@ -4501,7 +4501,7 @@ export function StudioScreen({
     const clip = edgeClip.current;
     if (lastCopied.current !== "edge" || !clip) return false;
     if (!soleStage) {
-      showHint(`בחרו במה ואז הדביקו — ${edgeClipLabel(clip)} יונח על הצד שתלחצו עליו`);
+      showHint(`בחרו במה ואז הדביקו - ${edgeClipLabel(clip)} יונח על הצד שתלחצו עליו`);
       return true;
     }
     setActiveEdge(null);
@@ -4967,7 +4967,7 @@ export function StudioScreen({
     }
     const same = (s?.hung ?? hungOn(t.id)).filter((p) => p.variantId === src.variantId && p.id !== src.id);
     const name = resolve(src.variantId)?.product.name ?? "הפריט";
-    layHung(src, [src, ...same], spots.map((sp) => ({ at: sp.at, over: sp.tableId })), wave, `${spots.length} × ${name} — אחד מעל כל פריט על ${tableLabel(doc, t)}`);
+    layHung(src, [src, ...same], spots.map((sp) => ({ at: sp.at, over: sp.tableId })), wave, `${spots.length} × ${name} - אחד מעל כל פריט על ${tableLabel(doc, t)}`);
   };
 
   /** N of this ceiling item in a run along the ROW (or column) of tables its table stands in — a
@@ -5290,8 +5290,8 @@ export function StudioScreen({
       layer: "table",
       composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}) },
     };
-    if (await saveProduct(product)) showHint(`״${name}״ נשמר בקטלוג — מלבישים בו כל שולחן מכאן, או גוררים אותו מהקטלוג`);
-    else showHint("השמירה בקטלוג נכשלה — נסו שוב");
+    if (await saveProduct(product)) showHint(`״${name}״ נשמר בקטלוג - מלבישים בו כל שולחן מכאן, או גוררים אותו מהקטלוג`);
+    else showHint("השמירה בקטלוג נכשלה - נסו שוב");
   };
 
   /** A table set onto a table — the whole block, for a grouped one. A set saved off a whole table
@@ -5338,8 +5338,8 @@ export function StudioScreen({
     batch(actions);
     showHint(
       mode === "replace"
-        ? `${isBlock(unit) ? "הבלוק הולבש" : "השולחן הולבש"} ב״${product.name}״ — להחלה על שולחנות נוספים: ״דפוס״`
-        : `״${product.name}״ נוסף ל${isBlock(unit) ? "בלוק" : "שולחן"} — להחלה על שולחנות נוספים: ״דפוס״`,
+        ? `${isBlock(unit) ? "הבלוק הולבש" : "השולחן הולבש"} ב״${product.name}״ - להחלה על שולחנות נוספים: ״דפוס״`
+        : `״${product.name}״ נוסף ל${isBlock(unit) ? "בלוק" : "שולחן"} - להחלה על שולחנות נוספים: ״דפוס״`,
     );
     return true;
   };
@@ -5359,7 +5359,7 @@ export function StudioScreen({
           const name = tableSets.find((x) => x.id === id)?.name ?? "העיצוב";
           void removeCatalogRow(id)
             .then(() => showHint(`״${name}״ נמחק מהקטלוג`))
-            .catch(() => showHint("המחיקה נכשלה — נסו שוב"));
+            .catch(() => showHint("המחיקה נכשלה - נסו שוב"));
         }}
       />
     );
@@ -6217,7 +6217,7 @@ export function StudioScreen({
               <SceneToggleButton
                 open={scenePane.open}
                 onToggle={toggleScene}
-                title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה — עוקב אחרי מה שנבחר"}
+                title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה - עוקב אחרי מה שנבחר"}
               />
             }
             onResizeTable={(id, sizeMm, position) => {
@@ -6373,7 +6373,7 @@ export function StudioScreen({
                 // and only then into this screen's history, as ONE entry (Ctrl+Z takes the approval
                 // back). The other way round, a refused answer left the drawing changed anyway.
                 const r = await resolveProposal(proposal.id, { accepted, rejected, reply, ...(accepted.length ? { content: merged } : {}) }).catch(
-                  () => ({ error: "השינויים לא נשמרו — ההצעה עדיין ממתינה, נסו שוב" }),
+                  () => ({ error: "השינויים לא נשמרו - ההצעה עדיין ממתינה, נסו שוב" }),
                 );
                 if ("error" in r) {
                   showHint(r.error);
@@ -6539,10 +6539,10 @@ export function StudioScreen({
             {stageFill?.phase === "pick" && (
               <HintPill>
                 {stageFill.smooth?.length
-                  ? "הקו הרציף הוא חזית הבמה · לשינוי הצורה — ״סימון מחדש״, ואחרי ההוספה — הרוחב והעומק בסרגל הבמה, או הידיות"
+                  ? "הקו הרציף הוא חזית הבמה · לשינוי הצורה (״סימון מחדש״, ואחרי ההוספה) הרוחב והעומק בסרגל הבמה, או הידיות"
                   : stageShape?.shapedOutline
-                    ? "הקו הרציף הוא חזית הבמה — לחיצה על צד אחר מעבירה אותה · הרדיוס והקימור נקבעים ב״פינות״ בלוח שבצד; רדיוס 0 וחזית 0 מחזירים את ידיות הפינות"
-                    : "הקו הרציף הוא חזית הבמה — לחיצה על צד אחר מעבירה אותה · גררו פינה או צד לשינוי הצורה · גררו פלטה למקומה, לחצו עליה להחלפה או סיבוב · Shift שומר על זוויות ישרות · לחיצה כפולה על צד מפצלת אותו, על פינה מוחקת אותה · Alt בלי הצמדה"}
+                    ? "הקו הרציף הוא חזית הבמה - לחיצה על צד אחר מעבירה אותה · הרדיוס והקימור נקבעים ב״פינות״ בלוח שבצד; רדיוס 0 וחזית 0 מחזירים את ידיות הפינות"
+                    : "הקו הרציף הוא חזית הבמה - לחיצה על צד אחר מעבירה אותה · גררו פינה או צד לשינוי הצורה · גררו פלטה למקומה, לחצו עליה להחלפה או סיבוב · Shift שומר על זוויות ישרות · לחיצה כפולה על צד מפצלת אותו, על פינה מוחקת אותה · Alt בלי הצמדה"}
               </HintPill>
             )}
             {stageTool && (
@@ -6551,7 +6551,7 @@ export function StudioScreen({
                   ? "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
                   : stageTool.clip
                     ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס · Esc ליציאה`
-                    : `לחצו על צד של הבמה או של מפלס — שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
+                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
               </HintPill>
             )}
             {placing && <HintPill>{`לחיצה על התוכנית מציבה את ״${placing.name}״ · Esc לביטול`}</HintPill>}
@@ -6559,7 +6559,7 @@ export function StudioScreen({
             {rodTool && !rodDraw && (
               <HintPill interactive>
                 <span role="status" className="flex items-center gap-2">
-                  <span className="min-w-0">ציור מוט: לחיצה לכל עמוד, או גרירה לקו ישר · Enter או לחיצה כפולה לסיום · Shift — ממשיכים למוט הבא · Esc לביטול</span>
+                  <span className="min-w-0">ציור מוט: לחיצה לכל עמוד, או גרירה לקו ישר · Enter או לחיצה כפולה לסיום · Shift - ממשיכים למוט הבא · Esc לביטול</span>
                   <button
                     type="button"
                     onClick={() => setRodTool(null)}
@@ -6577,9 +6577,9 @@ export function StudioScreen({
                 <span role="status" className="flex items-center gap-2">
                   <span className="min-w-0">
                     {clothDraw.kind === "sail"
-                      ? "לחיצה לכל קשירה — ליד קיר או פינה של מבנה היא נקשרת אליהם, אחרת עמוד · לחיצה על הראשונה, Enter או הרביעית לסיום · Alt — עמוד · Esc לביטול"
+                      ? "לחיצה לכל קשירה - ליד קיר או פינה של מבנה היא נקשרת אליהם, אחרת עמוד · לחיצה על הראשונה, Enter או הרביעית לסיום · Alt - עמוד · Esc לביטול"
                       : clothDraw.kind === "run"
-                        ? "גררו מנקודה לנקודה — הבד נמתח ביניהן · הקצה נתפס לקצה של בד אחר, לעמוד או לקיר (Alt — חופשי) · Shift — ממשיכים לבד הבא · Esc לביטול"
+                        ? "גררו מנקודה לנקודה - הבד נמתח ביניהן · הקצה נתפס לקצה של בד אחר, לעמוד או לקיר (Alt - חופשי) · Shift - ממשיכים לבד הבא · Esc לביטול"
                         : "לחיצה לכל פינה של השטח · לחיצה על הראשונה או Enter לסגירה · Esc לביטול"}
                   </span>
                   <button
@@ -6606,7 +6606,7 @@ export function StudioScreen({
                     <span className="font-semibold">{armedRows ? `שורות כיסאות · ${armed.name}` : armed.name}</span>
                     <span className="opacity-60">{" · "}</span>
                     {placesOnce(CATEGORY_BY_ID[armed.category])
-                      ? "לחיצה על התוכנית מניחה אחד (Shift — עוד)"
+                      ? "לחיצה על התוכנית מניחה אחד (Shift - עוד)"
                       : armed.layer === "table"
                         ? "לחיצה על שולחן מניחה עליו"
                         : "כל לחיצה על התוכנית מניחה עוד אחד"}
@@ -6790,7 +6790,7 @@ export function StudioScreen({
                     </div>
                   );
                 })}
-                {planTotal === 0 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">התוכנית עדיין ריקה — בוחרים פריט בקטלוג ולוחצים על התוכנית, או גוררים אותו.</p>}
+                {planTotal === 0 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">התוכנית עדיין ריקה - בוחרים פריט בקטלוג ולוחצים על התוכנית, או גוררים אותו.</p>}
               </PanelList>
             ) : (
               <PanelListFolded
@@ -6872,7 +6872,7 @@ export function StudioScreen({
     const answer = await saveCatalogRow(p);
     if (answer === true) {
       setAddedIds((ids) => [p.id, ...ids]);
-      showHint(`${p.name} נשמר בקטלוג כפריט מורכב — גוררים אותו מהרשימה כדי להניח אותו שוב`);
+      showHint(`${p.name} נשמר בקטלוג כפריט מורכב - גוררים אותו מהרשימה כדי להניח אותו שוב`);
     }
     return answer;
   }
@@ -6891,11 +6891,11 @@ export function StudioScreen({
     setAddedIds((ids) => [p.id, ...ids]);
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
-      showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} — המחיר נקבע בקטלוג`);
+      showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} - המחיר נקבע בקטלוג`);
     } else {
       // Armed straight away: the reason it was made, mid-meeting, is to put it on the plan.
       arm(p.id);
-      showHint(`${p.name} נוסף לקטלוג — לחצו על התוכנית כדי להניח`);
+      showHint(`${p.name} נוסף לקטלוג - לחצו על התוכנית כדי להניח`);
     }
     return answer;
   }
@@ -6917,7 +6917,7 @@ export function StudioScreen({
     else setStageFill((cur) => (cur?.phase === "pick" ? { ...cur, chosen: [...cur.chosen, ...ids] } : cur));
     const saved = await Promise.all(products.map((p) => saveProduct(p)));
     const failed = saved.filter((ok) => !ok).length;
-    if (failed) showHint(failed === products.length ? "ההוספה לקטלוג נכשלה — נסו שוב" : `${products.length - failed} מתוך ${products.length} נוספו לקטלוג — נסו שוב את השאר`);
-    else showHint(products.length === 1 ? `${products[0].name} נוספה לקטלוג ונבחרה לבמה — אפשר לשנות לה מחיר ושם בקטלוג` : `${products.length} פלטות נוספו לקטלוג ונבחרו לבמה — אפשר לשנות להן מחיר ושם בקטלוג`);
+    if (failed) showHint(failed === products.length ? "ההוספה לקטלוג נכשלה - נסו שוב" : `${products.length - failed} מתוך ${products.length} נוספו לקטלוג - נסו שוב את השאר`);
+    else showHint(products.length === 1 ? `${products[0].name} נוספה לקטלוג ונבחרה לבמה - אפשר לשנות לה מחיר ושם בקטלוג` : `${products.length} פלטות נוספו לקטלוג ונבחרו לבמה - אפשר לשנות להן מחיר ושם בקטלוג`);
   }
 }

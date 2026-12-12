@@ -94,7 +94,7 @@ export function packingList(
     groups.set(UNTYPED_CHAIRS, {
       categoryId: UNTYPED_CHAIRS,
       label: "כיסאות",
-      rows: [{ variantId: UNTYPED_CHAIRS, label: "כיסאות — אין כיסא בקטלוג", quantity: untyped, unit: "unit" }],
+      rows: [{ variantId: UNTYPED_CHAIRS, label: "כיסאות - אין כיסא בקטלוג", quantity: untyped, unit: "unit" }],
       order: -1,
     });
   }

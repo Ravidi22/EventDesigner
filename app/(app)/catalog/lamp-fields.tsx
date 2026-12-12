@@ -107,7 +107,7 @@ export function LampFields({
         checked={trimmed}
         onChange={(on) => onChange(trimPatch(appearance, on))}
         label="קנט בשולי האהיל"
-        hint="צבעו וחומרו — ב״קנט״ בעץ החלקים."
+        hint="צבעו וחומרו - ב״קנט״ בעץ החלקים."
       />
       <SwitchRow
         checked={!!spec?.fringe}
@@ -209,15 +209,15 @@ export function LampFields({
           <SwitchRow
             checked={!!spec?.bare}
             onChange={(bare) => set({ bare })}
-            label="נורה חשופה — בלי אהיל"
+            label="נורה חשופה - בלי אהיל"
           />
         </>
       )}
         </>
       )}
       <Note>
-        צבע, חומר ודוגמה לאהיל, לבסיס, לקנט ולפרנזים — בעץ החלקים. מסגרת
-        פתוחה (כלוב) — שם, באהיל.
+        צבע, חומר ודוגמה לאהיל, לבסיס, לקנט ולפרנזים - בעץ החלקים. מסגרת
+        פתוחה (כלוב) - שם, באהיל.
       </Note>
     </div>
   );

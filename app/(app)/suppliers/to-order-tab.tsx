@@ -198,7 +198,7 @@ function UnsourcedCard({ card, onPick, onPickMany, onCreated }: { card: SendCard
               <SupplierSelect aria-label={`ספק ל${l.label}`} value="" suppliers={suppliers} noneLabel={null} placeholder="בחירת ספק…" onChange={(v) => v && onPick(l.variantId, v)} onCreate={create} className="w-40" />
             </span>
           ) : (
-            <span className="ms-3 text-xs text-muted">נגזר — אין שורה בקטלוג</span>
+            <span className="ms-3 text-xs text-muted">נגזר - אין שורה בקטלוג</span>
           )
         }
       />
@@ -246,7 +246,7 @@ function OrderRowView({ row, today, phone, onMark, onExpense }: { row: OrderRow;
             onClick={() => setOpen((v) => !v)}
             // An unlinked supplier answers by phone; the studio marks it — said where the name is, so
             // the row stays one line.
-            title={o.linked ? "הספק עונה ב-Eve" : "ספק ללא חשבון ב-Eve — סימון התשובה ידני, מה״…״"}
+            title={o.linked ? "הספק עונה ב-Eve" : "ספק ללא חשבון ב-Eve - סימון התשובה ידני, מה״…״"}
             className="font-bold text-ink hover:text-accent-hover"
           >
             {o.supplierName}
@@ -378,7 +378,7 @@ function EventsAside({ progress, selected, onSelect, stock }: { progress: EventP
             <span className="text-muted">היום העמוס ביותר</span>
           </div>
           {short.length === 0 ? (
-            <p className="mt-2 text-[13px] text-muted">אין חוסר — יש מספיק לכל יום בטווח.</p>
+            <p className="mt-2 text-[13px] text-muted">אין חוסר - יש מספיק לכל יום בטווח.</p>
           ) : (
             short.map((s) => (
               <div key={s.variantId} className="mt-2">
@@ -410,8 +410,8 @@ function SetupLine({ setup, report }: { setup: ProcurementSetup | null; report: 
   const parts: { text: string; href?: string; action?: string; warn?: boolean }[] = [];
   const c = report.coverage;
   if (setup && setup.unsourced > 0) parts.push({ text: `${setup.unsourced} פריטים בלי ספק`, href: "/catalog?sourcing=unsourced", action: "שיוך", warn: true });
-  if (c.undrawn > 0) parts.push({ text: `${c.undrawn} אירועים בטווח עוד לא תוכננו — לא נספרו`, warn: true });
-  if (c.unmeasured > 0) parts.push({ text: `${c.unmeasured} נספרו לפי מידות הקטלוג, לא לפי המתחם — הערכת מינימום`, warn: true });
+  if (c.undrawn > 0) parts.push({ text: `${c.undrawn} אירועים בטווח עוד לא תוכננו - לא נספרו`, warn: true });
+  if (c.unmeasured > 0) parts.push({ text: `${c.unmeasured} נספרו לפי מידות הקטלוג, לא לפי המתחם - הערכת מינימום`, warn: true });
   if (report.potential.events > 0) {
     parts.push({
       text: `${report.potential.events} אירועים ממתינים לאישור לקוח, לא נכללים${report.potential.cost > 0 ? ` (כ־${formatPrice(report.potential.cost)})` : ""}`,
@@ -578,9 +578,9 @@ export function ToOrderTab({
         await sendOrder({ supplierId: c.supplierId!, windowFrom: c.windowFrom, windowTo: c.windowTo, note: "", lines: orderLinesOf(c) });
         done++;
       }
-      setNotice(`${done === 1 ? "הזמנה אחת נשלחה" : `${done} הזמנות נשלחו`} — הן עברו ל״ממתינים לתשובה״.`);
+      setNotice(`${done === 1 ? "הזמנה אחת נשלחה" : `${done} הזמנות נשלחו`} - הן עברו ל״ממתינים לתשובה״.`);
     } catch {
-      setError(done > 0 ? `${done} הזמנות נשלחו, השאר לא — נסו שוב` : "לא ניתן לשלוח את ההזמנות כרגע");
+      setError(done > 0 ? `${done} הזמנות נשלחו, השאר לא - נסו שוב` : "לא ניתן לשלוח את ההזמנות כרגע");
     } finally {
       setSending(false);
       await reloadOrders().catch(() => {});
@@ -681,14 +681,14 @@ export function ToOrderTab({
         <EmptyState
           icon={PackageSearch}
           title="אין מה להזמין בטווח הזה"
-          body="הרכש נגזר מהתוכניות עצמן: אירוע שהלקוח אישר (הכפתור 'הלקוח אישר' בהפקה) ושיש לו תוכנית מצוירת מזין את הרשימה אוטומטית. אין כאן מה למלא ביד — צריך אירוע מאושר בטווח, ופריטים שאומרים מאיפה הם מגיעים."
+          body="הרכש נגזר מהתוכניות עצמן: אירוע שהלקוח אישר (הכפתור 'הלקוח אישר' בהפקה) ושיש לו תוכנית מצוירת מזין את הרשימה אוטומטית. אין כאן מה למלא ביד - צריך אירוע מאושר בטווח, ופריטים שאומרים מאיפה הם מגיעים."
         />
       ) : (
         <div className="flex flex-col gap-4 lg:flex-row">
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             {empty || (filter !== "all" && !((filter === "send" && sendCount) || (filter === "waiting" && waiting.length) || (filter === "confirmed" && confirmed.length) || (filter === "unsourced" && unsourced))) ? (
               nothing ? (
-                <p className="rounded-md border border-border bg-surface px-4 py-6 text-center text-sm text-muted">אין מה להזמין בטווח — כל מה שהאירועים צריכים מגיע מהמחסן.</p>
+                <p className="rounded-md border border-border bg-surface px-4 py-6 text-center text-sm text-muted">אין מה להזמין בטווח - כל מה שהאירועים צריכים מגיע מהמחסן.</p>
               ) : (
                 <NoResults
                   title="אין כאן כלום בסינון הזה"
@@ -746,7 +746,7 @@ export function ToOrderTab({
         icon={Send}
         title={`לשלוח ${send.length === 1 ? "הזמנה אחת" : `${send.length} הזמנות`}?`}
         facts={`${send.map((c) => c.supplierName).join(" · ")} — ${formatPrice(send.reduce((s, c) => s + c.cost, 0))}`}
-        body="כל הזמנה יוצאת בכמויות שנגזרו מהתוכניות, בלי הערה. ספק עם חשבון ב-Eve מקבל אותה לתיבה שלו; לשאר — העבירו בוואטסאפ וסמנו כשהם עונים. כדי לתקן כמות או להוסיף הערה, שלחו כל ספק מהכרטיס שלו."
+        body="כל הזמנה יוצאת בכמויות שנגזרו מהתוכניות, בלי הערה. ספק עם חשבון ב-Eve מקבל אותה לתיבה שלו; לשאר - העבירו בוואטסאפ וסמנו כשהם עונים. כדי לתקן כמות או להוסיף הערה, שלחו כל ספק מהכרטיס שלו."
         confirmLabel="שליחה"
         confirmIcon={Send}
         wide

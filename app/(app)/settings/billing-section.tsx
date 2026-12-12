@@ -52,8 +52,8 @@ export function BillingSection({
             <Segmented<VatStatus> label="מעמד מול מע״מ" value={s.vatStatus} options={STATUSES} onChange={(vatStatus) => patch({ vatStatus })} />
             <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
               {s.vatStatus === "exempt"
-                ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס — על כל תשלום מופקת קבלה."
-                : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי — חשבונית מס ואחריה קבלה."}
+                ? "עוסק פטור אינו גובה מע״מ ואינו מפיק חשבונית מס - על כל תשלום מופקת קבלה."
+                : "על כל תשלום מופקת חשבונית מס / קבלה; ללקוח עסקי שמשלם בתנאי אשראי - חשבונית מס ואחריה קבלה."}
             </p>
           </div>
           {/* Moved here from פרטי העסק (the "Settings" board): the rate a document computes by sits
@@ -73,7 +73,7 @@ export function BillingSection({
         <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-soft">מודפס על דרישת תשלום, כדי שהלקוח יוכל להעביר. לא מופיע על חשבונית או קבלה.</p>
       </Panel>
 
-      <Panel title="מספור המסמכים" hint="לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך — סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.">
+      <Panel title="מספור המסמכים" hint="לכל סוג מסמך סדרה משלו, רצופה וללא דילוגים. אפשר לקבוע מאיפה היא מתחילה רק כל עוד לא הופק בה מסמך - סטודיו שעבר מתוכנה אחרת ממשיך את המספור שלו.">
         <div className="max-w-3xl">
           {counters
             .filter((c) => allowed.has(c.series))
@@ -103,13 +103,13 @@ export function BillingSection({
             <strong>מסמך שהופק אינו ניתן לעריכה.</strong> טעות מתקנים במסמך חדש: חשבונית זיכוי מול חשבונית, הזמנה מתוקנת מול הזמנה. ביטול במקום אפשרי רק למסמך שהמקור שלו עוד לא הופק ולא נשלח, בתוך החודש שבו הופק.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מקור והעתק.</strong> חשבונית, קבלה וזיכוי מודפסים פעם אחת כ״מקור״ — זה העותק שנמסר ללקוח. כל הדפסה נוספת היא ״העתק״. קובץ PDF שנשלח בלי חתימה אלקטרונית מאושרת הוא העתק, לא מקור.
+            <strong>מקור והעתק.</strong> חשבונית, קבלה וזיכוי מודפסים פעם אחת כ״מקור״ - זה העותק שנמסר ללקוח. כל הדפסה נוספת היא ״העתק״. קובץ PDF שנשלח בלי חתימה אלקטרונית מאושרת הוא העתק, לא מקור.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
             <strong>מספר הקצאה.</strong> חשבונית מס מעל 5,000 ₪ לפני מע״מ צריכה מספר הקצאה מרשות המסים (״חשבוניות ישראל״). עד שהחיבור האוטומטי יוקם, מקלידים אותו על המסמך מתוך האזור האישי ברשות.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
-            <strong>מזומן.</strong> עד 6,000 ₪ לעסקה, ומעל 6,000 ₪ — הנמוך מבין 6,000 ₪ ו-10% מסכום העסקה. קבלה על שיק מציינת את מספרו; על כרטיס — את ארבע הספרות האחרונות.
+            <strong>מזומן.</strong> עד 6,000 ₪ לעסקה, ומעל 6,000 ₪ - הנמוך מבין 6,000 ₪ ו-10% מסכום העסקה. קבלה על שיק מציינת את מספרו; על כרטיס - את ארבע הספרות האחרונות.
           </Note>
           <Note icon={<Info className="h-4 w-4" strokeWidth={1.75} />}>
             <strong>שמירה.</strong> המסמכים נשמרים שבע שנים ואינם נמחקים לעולם; אירוע שיש לו מסמכים עובר לארכיון ולא נמחק.
@@ -131,7 +131,7 @@ function CounterRow({ counter, onSave }: { counter: SeriesCounter; onSave: (next
         <span className="nums text-sm text-muted">המספר הבא: {counter.next}</span>
       ) : (
         <>
-          <NumberField aria-label={`המספר הראשון — ${KIND_LABEL[counter.series as DocumentKind]}`} min={1} decimals={0} value={next} onChange={setNext} className="w-28" />
+          <NumberField aria-label={`המספר הראשון - ${KIND_LABEL[counter.series as DocumentKind]}`} min={1} decimals={0} value={next} onChange={setNext} className="w-28" />
           <Button
             variant="outline"
             size="sm"

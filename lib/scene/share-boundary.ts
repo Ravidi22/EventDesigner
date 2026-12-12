@@ -56,7 +56,7 @@ export function scanShare(root: string): string[] {
     try {
       text = readFileSync(join(root, f), "utf8");
     } catch {
-      problems.push(`${f}: missing — the share read depends on it`);
+      problems.push(`${f}: missing - the share read depends on it`);
       continue;
     }
     if (/^["']use server["']/.test(firstLine(text))) problems.push(`${f}: must not be "use server" (its exports trust the organisation id they are handed)`);
@@ -94,7 +94,7 @@ export function scanShare(root: string): string[] {
     } catch {
       text = "";
     }
-    if (text && !/settings:\s*forClient\(/.test(text)) problems.push(`${f}: clientSceneFor must hand the client \`settings: forClient(…)\` — the export's setup is the designer's alone`);
+    if (text && !/settings:\s*forClient\(/.test(text)) problems.push(`${f}: clientSceneFor must hand the client \`settings: forClient(…)\` - the export's setup is the designer's alone`);
   }
   return problems;
 }

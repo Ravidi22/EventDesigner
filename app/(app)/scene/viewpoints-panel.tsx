@@ -236,7 +236,7 @@ export function ViewpointsList({ work, activeId, onActive, editable }: { work: C
             ? "כל נקודות המבט השמורות והסיור יימחקו, ונקודות ברירת המחדל יחזרו."
             : confirm?.kind === "delete"
               ? confirm.last
-                ? "זו נקודת המבט האחרונה — אחרי המחיקה יחזרו נקודות ברירת המחדל."
+                ? "זו נקודת המבט האחרונה - אחרי המחיקה יחזרו נקודות ברירת המחדל."
                 : "הנקודה תוסר גם מהסיור המודרך."
               : undefined
         }
@@ -322,7 +322,7 @@ export function TourEditor({ work, playing, activeId, editable }: { work: Camera
           })}
         </ol>
       ) : (
-        <p className="text-xs text-muted">אין עצירות — שמרו נקודת מבט כדי להתחיל.</p>
+        <p className="text-xs text-muted">אין עצירות - שמרו נקודת מבט כדי להתחיל.</p>
       )}
       {editable && viewpoints.length > 0 && (
         <div className="flex items-center gap-2">

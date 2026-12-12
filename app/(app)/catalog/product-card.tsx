@@ -97,7 +97,7 @@ export const ProductCard = memo(function ProductCard({
   ];
   // "מובנה" — the studio's one row of this thing, installed with the studio and shaped on the plan.
   const builtInTag = product.builtIn ? (
-    <span className="inline-flex shrink-0 items-center rounded-sm bg-accent-tint px-1.5 py-0.5 text-xs font-medium text-accent" title="פריט מובנה — לא נמחק ולא משוכפל; כל השדות שלו ניתנים לעריכה">
+    <span className="inline-flex shrink-0 items-center rounded-sm bg-accent-tint px-1.5 py-0.5 text-xs font-medium text-accent" title="פריט מובנה - לא נמחק ולא משוכפל; כל השדות שלו ניתנים לעריכה">
       מובנה
     </span>
   ) : null;

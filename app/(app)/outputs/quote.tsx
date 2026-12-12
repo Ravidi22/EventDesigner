@@ -380,7 +380,7 @@ export function Quote({
       console.error("quote PDF failed", e);
       // Said out loud rather than swallowed: a designer who believes a quote went out, and a
       // client who never received one, is the worst outcome this screen has.
-      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה — נסו שוב" });
+      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב" });
     } finally {
       setBusy(null);
     }
@@ -390,8 +390,8 @@ export function Quote({
     run(async (file) => {
       const outcome = await shareFile(file, [quoteTitle(event?.eventType), event?.clientName?.trim()].filter(Boolean).join(" — "));
       if (outcome === "shared") setNotice({ tone: "ok", text: "ההצעה שותפה" });
-      else if (outcome === "downloaded") setNotice({ tone: "ok", text: "הדפדפן לא תומך בשיתוף קבצים — ה-PDF הורד" });
-      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן — לחצו שוב על שיתוף" });
+      else if (outcome === "downloaded") setNotice({ tone: "ok", text: "הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד" });
+      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על שיתוף" });
     });
   const download = () =>
     run(async (file) => {
@@ -410,7 +410,7 @@ export function Quote({
       void recordExport(event.id, "quote").catch(() => {});
       window.print();
     } catch {
-      setNotice({ tone: "warn", text: "ההפקה נכשלה — נסו שוב" });
+      setNotice({ tone: "warn", text: "ההפקה נכשלה - נסו שוב" });
     } finally {
       setBusy(null);
     }
@@ -568,10 +568,10 @@ export function Quote({
           label="הצגת ההנחה ללקוח"
           hint={
             layout.priceMode !== "total"
-              ? "כשמוצגים מחירים, ההפרש מהמחירון מודפס תמיד — כדי שהסכומים יסתכמו."
+              ? "כשמוצגים מחירים, ההפרש מהמחירון מודפס תמיד - כדי שהסכומים יסתכמו."
               : figures.discount > 0
                 ? `הנחה של ${formatPrice(figures.discount)} מהמחירון.`
-                : "אין הנחה — המחיר הסופי שווה למחירון או גבוה ממנו."
+                : "אין הנחה - המחיר הסופי שווה למחירון או גבוה ממנו."
           }
         />
       </div>,
@@ -586,7 +586,7 @@ export function Quote({
         onChange={(sketch) => update({ sketch })}
         disabled={sketches.length === 0}
         label="סקיצה של האולם"
-        hint={sketches.length ? "תוכנית ההצבה מתוך העיצוב — שולחנות, במה ובר, בלי מידות ובלי מחירים." : "אין עדיין מה לשרטט."}
+        hint={sketches.length ? "תוכנית ההצבה מתוך העיצוב - שולחנות, במה ובר, בלי מידות ובלי מחירים." : "אין עדיין מה לשרטט."}
       />,
     ),
     G(
@@ -604,7 +604,7 @@ export function Quote({
           placeholder="למשל: ערב רך בגווני שמנת וורוד עתיק, עם ירוק מרווה שמחבר בין האולם לגן…"
         />
         <TextField
-          label="חומרים ופלטה — שורה אחת"
+          label="חומרים ופלטה - שורה אחת"
           multiline
           rows={2}
           value={layout.paletteNote}
@@ -613,7 +613,7 @@ export function Quote({
         />
         <TextField label="ברכת סיום" multiline rows={2} value={layout.closing} onChange={(closing) => update({ closing })} placeholder={DEFAULT_CLOSING} />
         <p className="text-xs leading-relaxed text-muted">
-          גווני האירוע וסוג האירוע נקבעים בפרטי האירוע{(event?.shades?.length ?? 0) === 0 && " — כרגע הפלטה נלקחת מהפריטים שבעיצוב"}.
+          גווני האירוע וסוג האירוע נקבעים בפרטי האירוע{(event?.shades?.length ?? 0) === 0 && " - כרגע הפלטה נלקחת מהפריטים שבעיצוב"}.
         </p>
       </div>,
     ),
@@ -692,7 +692,7 @@ export function Quote({
         {status.long}
       </p>
     ),
-    after: <p className="border-t border-border-soft px-4 py-3 text-xs leading-relaxed text-muted">כותרות, הערות, תמונות וסדר — בכלים שמעל כל אזור בעמוד. מתנה או הסתרה — ב״…״ שליד כל שורה.</p>,
+    after: <p className="border-t border-border-soft px-4 py-3 text-xs leading-relaxed text-muted">כותרות, הערות, תמונות וסדר - בכלים שמעל כל אזור בעמוד. מתנה או הסתרה - ב״…״ שליד כל שורה.</p>,
     groups,
     foot,
     defaultOpen: ["missing", "price"],
@@ -701,7 +701,7 @@ export function Quote({
 
 /** Where the quote stands, in three lengths: the panel's line, the foot's, the rail's. */
 export function statusOf(issued: boolean, drawingChanged: boolean, layoutChanged: boolean, on: string): { long: string; short: string; rail: string; warn: boolean } {
-  if (!issued) return { long: "טיוטה — טרם נשלחה ללקוח.", short: "טיוטה · טרם נשלחה", rail: "טיוטה · טרם נשלחה", warn: false };
+  if (!issued) return { long: "טיוטה - טרם נשלחה ללקוח.", short: "טיוטה · טרם נשלחה", rail: "טיוטה · טרם נשלחה", warn: false };
   if (drawingChanged) return { long: `העיצוב השתנה מאז ההצעה ששלחת (${on})`, short: "העיצוב השתנה מאז ההצעה", rail: "העיצוב השתנה מאז", warn: true };
   if (layoutChanged) return { long: `יש שינויים בהצעה שטרם נשלחו (נשלחה ${on})`, short: "טיוטה · שינויים שטרם נשלחו", rail: "שינויים שטרם נשלחו", warn: true };
   return { long: `נשלחה ${on} · תואמת לעיצוב הנוכחי`, short: `נשלחה ${on} · תואמת לעיצוב`, rail: `נשלחה ${on}`, warn: false };

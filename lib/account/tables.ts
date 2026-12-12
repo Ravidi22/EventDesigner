@@ -54,8 +54,8 @@ const viaEvent = (column = "event_id"): TableRule => ({ reach: { via: `events.${
 
 export const ACCOUNT_TABLES: Record<string, TableRule> = {
   // ── the business and its people ──
-  organizations: { reach: "self", export: "all", erase: { skip: "the tombstone — lib/account/erase.ts" } },
-  organization_closures: org({ skip: "the tombstone — lib/account/erase.ts" }),
+  organizations: { reach: "self", export: "all", erase: { skip: "the tombstone - lib/account/erase.ts" } },
+  organization_closures: org({ skip: "the tombstone - lib/account/erase.ts" }),
   studio_settings: org(),
   users: org("delete", { omit: ["password_hash", "invite_token_hash", "invite_expires_at"] }),
   legal_acceptances: { reach: { user: "user_id" }, export: "all", erase: "cascade" },

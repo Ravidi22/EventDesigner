@@ -133,7 +133,7 @@ async function assertPlacement(
       .limit(1);
     // A correction the designer can make — another venue — so it is ANSWERED, not thrown: a thrown
     // message is redacted in production (CLAUDE.md; PR #5 review).
-    if (!already) return "המתחם שייך לעסק שנסגר — אי אפשר להוסיף אליו אירועים חדשים";
+    if (!already) return "המתחם שייך לעסק שנסגר - אי אפשר להוסיף אליו אירועים חדשים";
   }
 
   if (!zoneIds.length) return null;
@@ -393,7 +393,7 @@ export async function deleteEvent(id: string): Promise<EventSummary[] | { error:
     .where(and(eq(billingDocuments.eventId, id), eq(billingDocuments.organizationId, organizationId)))
     .limit(1);
   if (booksRow) {
-    return { error: "לאירוע הופקו מסמכי חיוב (הזמנה, חשבונית או קבלה) והם נשמרים בספרים — העבירו אותו לארכיון במקום למחוק." };
+    return { error: "לאירוע הופקו מסמכי חיוב (הזמנה, חשבונית או קבלה) והם נשמרים בספרים - העבירו אותו לארכיון במקום למחוק." };
   }
 
   // Both reads BEFORE the delete — see above. The appointment ids are this studio's own by the

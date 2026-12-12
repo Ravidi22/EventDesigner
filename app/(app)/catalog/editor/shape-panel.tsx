@@ -175,9 +175,9 @@ function RingFields({
       {oval && <Segmented label="מיקום הפתח" value={spec.gapAt} options={GAP_AT} onChange={(gapAt) => onChange({ ...spec, gapAt })} />}
       <Note>
         {oval
-          ? `הפתח ברצועה הישרה התחתונה — לפחות ${mmToCm(RING_GAP.min)} ס״מ, או 0 לטבעת סגורה (כניסה דרך דלפק מתרומם; קו דק מסמן אותו). סובבו את הפריט על התוכנית כדי להפנות אותו.`
+          ? `הפתח ברצועה הישרה התחתונה - לפחות ${mmToCm(RING_GAP.min)} ס״מ, או 0 לטבעת סגורה (כניסה דרך דלפק מתרומם; קו דק מסמן אותו). סובבו את הפריט על התוכנית כדי להפנות אותו.`
           : shape === "horseshoe"
-            ? "הצד הפתוח הוא צד הקיר. הפתח הוא כמה הרגל התחתונה נעצרת לפני הקיר — 0 כשהיא מגיעה עד אליו. סובבו או שקפו את הפריט על התוכנית כדי להפנות אותו."
+            ? "הצד הפתוח הוא צד הקיר. הפתח הוא כמה הרגל התחתונה נעצרת לפני הקיר - 0 כשהיא מגיעה עד אליו. סובבו או שקפו את הפריט על התוכנית כדי להפנות אותו."
             : "החצי העליון של אליפסה חלולה: הצלע הישרה למעלה ורבע קשת יורד מכל צד עד הקיר, שהוא הצד הפתוח למטה. סובבו את הפריט על התוכנית כדי להפנות אותו."}
       </Note>
     </div>
@@ -202,7 +202,7 @@ function CounterFields({ idPrefix, widthMm, depthMm, ring, onChange }: { idPrefi
           className="w-20"
         />
       </PanelRow>
-      <Note>{ring?.bandMm ? "נשאר קבוע כשמשנים את הרוחב והעומק של הח׳." : "כרגע שליש מהצלע הקצרה — מספר שתקלידו יישאר קבוע גם כשמשנים את הגודל."}</Note>
+      <Note>{ring?.bandMm ? "נשאר קבוע כשמשנים את הרוחב והעומק של הח׳." : "כרגע שליש מהצלע הקצרה - מספר שתקלידו יישאר קבוע גם כשמשנים את הגודל."}</Note>
     </div>
   );
 }
@@ -276,7 +276,7 @@ function HollowFields({
               className="w-20"
             />
           </PanelRow>
-          {swallowed && <Note>{`הרצועה עמוקה כמו הצורה עצמה ולא נשאר בה חלל — הצורה מצוירת מלאה. רצועה חלולה בצורה הזו: עד ${maxBandCm} ס״מ.`}</Note>}
+          {swallowed && <Note>{`הרצועה עמוקה כמו הצורה עצמה ולא נשאר בה חלל - הצורה מצוירת מלאה. רצועה חלולה בצורה הזו: עד ${maxBandCm} ס״מ.`}</Note>}
           <div>
             <span className={fieldLabelClassName}>צדדים פתוחים</span>
             <div className="grid grid-cols-2 gap-1" role="group" aria-label="צדדים פתוחים">
@@ -332,10 +332,10 @@ function HollowFields({
               )}
             </div>
           )}
-          <Note>{open.length ? "צד פתוח — הרצועה מגיעה עד קו הצד ונעצרת בו, כמו ח׳." : "צד פתוח — הרצועה מגיעה עד קו הצד ונעצרת בו, כמו ח׳. כניסה — פתח ברצועה הסגורה; 0 — בלי פתח."}</Note>
+          <Note>{open.length ? "צד פתוח - הרצועה מגיעה עד קו הצד ונעצרת בו, כמו ח׳." : "צד פתוח - הרצועה מגיעה עד קו הצד ונעצרת בו, כמו ח׳. כניסה - פתח ברצועה הסגורה; 0 - בלי פתח."}</Note>
         </>
       ) : (
-        <Note>חלול — רצועה לאורך קו הצורה: בר ח׳, אליפסה חלולה, מזנון סביב.</Note>
+        <Note>חלול - רצועה לאורך קו הצורה: בר ח׳, אליפסה חלולה, מזנון סביב.</Note>
       )}
     </div>
   );
@@ -358,18 +358,18 @@ function bodyValue(part: ShapePart, tiles?: RevolveTiles): string {
 // plan and the room agree.
 
 const PIN_X: { value: PinMode; label: string }[] = [
-  { value: "scale", label: "יחסי — זז וגדל עם הפריט" },
+  { value: "scale", label: "יחסי - זז וגדל עם הפריט" },
   { value: "start", label: "צמוד לשמאל" },
   { value: "end", label: "צמוד לימין" },
-  { value: "center", label: "ממורכז — במרחק קבוע מהאמצע" },
-  { value: "stretch", label: "נמתח — צמוד לשני הצדדים" },
+  { value: "center", label: "ממורכז - במרחק קבוע מהאמצע" },
+  { value: "stretch", label: "נמתח - צמוד לשני הצדדים" },
 ];
 const PIN_Y: { value: PinMode; label: string }[] = [
-  { value: "scale", label: "יחסי — זז וגדל עם הפריט" },
+  { value: "scale", label: "יחסי - זז וגדל עם הפריט" },
   { value: "start", label: "צמוד למעלה" },
   { value: "end", label: "צמוד למטה" },
-  { value: "center", label: "ממורכז — במרחק קבוע מהאמצע" },
-  { value: "stretch", label: "נמתח — צמוד לשני הצדדים" },
+  { value: "center", label: "ממורכז - במרחק קבוע מהאמצע" },
+  { value: "stretch", label: "נמתח - צמוד לשני הצדדים" },
 ];
 const PIN_SHORT: Record<PinMode, string> = { scale: "יחסי", start: "התחלה", end: "סוף", center: "מרכז", stretch: "נמתח" };
 
@@ -390,17 +390,17 @@ function withPin(pin: Pin | undefined, axis: "x" | "y", mode: PinMode): Pin | un
 
 const REPEAT_LABEL: Record<RepeatAlong, string> = { corners: "בפינות", edges: "לאורך הצלעות", row: "בשורה", grid: "ברשת" };
 const REPEAT_OPTIONS: { value: RepeatAlong | ""; label: string }[] = [
-  { value: "", label: "ללא — הצורה הזו בלבד" },
+  { value: "", label: "ללא - הצורה הזו בלבד" },
   { value: "corners", label: "בפינות הצורה הראשונה" },
   { value: "edges", label: "לאורך כל צלע של הצורה הראשונה" },
-  { value: "row", label: "בשורה — לרוחב הצורה הראשונה, במרווח" },
-  { value: "grid", label: "ברשת — בתוך הצורה הראשונה" },
+  { value: "row", label: "בשורה - לרוחב הצורה הראשונה, במרווח" },
+  { value: "grid", label: "ברשת - בתוך הצורה הראשונה" },
 ];
 const REPEAT_HINT: Record<RepeatAlong, string> = {
-  corners: "עותק אחד בתוך כל פינה של הצורה הראשונה, פניו על שני הקווים — עמודי פרגולה.",
-  edges: "עותק לאורך כל צלע, באורך הצלע ובעומק הצורה הזו, פניו החיצוניים על הקו — קורה, מעקה, אבן שפה.",
-  row: "עותקים במרווח קבוע, מהאמצע החוצה, כל אחד חוצה את הצורה הראשונה מצד לצד — רפפות, קורות תקרה.",
-  grid: "עותקים בגודל הצורה הזו על רשת, רק אלה שמרכזם בתוך הצורה הראשונה — באלוסטרים, עמודים.",
+  corners: "עותק אחד בתוך כל פינה של הצורה הראשונה, פניו על שני הקווים - עמודי פרגולה.",
+  edges: "עותק לאורך כל צלע, באורך הצלע ובעומק הצורה הזו, פניו החיצוניים על הקו - קורה, מעקה, אבן שפה.",
+  row: "עותקים במרווח קבוע, מהאמצע החוצה, כל אחד חוצה את הצורה הראשונה מצד לצד - רפפות, קורות תקרה.",
+  grid: "עותקים בגודל הצורה הזו על רשת, רק אלה שמרכזם בתוך הצורה הראשונה - באלוסטרים, עמודים.",
 };
 const DEFAULT_SPACING_MM = 300;
 
@@ -513,7 +513,7 @@ export function ShapePanel({
           Said before it happens (SH-9) — afterwards a typed width stretches its corners. */}
       {base && bakesTurn(part) && (
         <div className="px-4 pb-3">
-          <Note>{`הצורה הראשונה מסובבת ב־${Math.round(part.rotation || 0)}° — בשמירה היא תישמר כצורה חופשית בזווית הזו, ושינוי רוחב או עומק אחר כך ימתח את הקווים. כדי שתישאר ${SHAPE_LABEL[part.shape]}: החזירו אותה ל־0° וסובבו את הפריט על הסקיצה.`}</Note>
+          <Note>{`הצורה הראשונה מסובבת ב־${Math.round(part.rotation || 0)}° - בשמירה היא תישמר כצורה חופשית בזווית הזו, ושינוי רוחב או עומק אחר כך ימתח את הקווים. כדי שתישאר ${SHAPE_LABEL[part.shape]}: החזירו אותה ל־0° וסובבו את הפריט על הסקיצה.`}</Note>
         </div>
       )}
       {front && (
@@ -541,14 +541,14 @@ export function ShapePanel({
           <PanelRow label="סיבוב בחזית (°)" htmlFor={`${id}-fturn`}>
             <NumberField id={`${id}-fturn`} decimals={0} commitOnBlur value={part.faceTurnDeg ?? 0} onChange={(v) => onChange({ faceTurnDeg: ((Math.round(v) % 360) + 360) % 360 || undefined })} className="w-20" />
           </PanelRow>
-          <Note>כיפוף חיובי — הקצוות באים קדימה, אל מה שעומד מול הקיר; שלילי — המרכז בולט קדימה. הצורה מתכופפת סביב האמצע שלה.</Note>
+          <Note>כיפוף חיובי - הקצוות באים קדימה, אל מה שעומד מול הקיר; שלילי - המרכז בולט קדימה. הצורה מתכופפת סביב האמצע שלה.</Note>
           {onOpenElevation && (
             <Button type="button" variant="outline" size="sm" className="w-full" onClick={onOpenElevation}>
               פתיחה בחזית
             </Button>
           )}
           <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onChange(toPlan(part))}>
-            החזרה לתוכנית — צורה על הרצפה
+            החזרה לתוכנית - צורה על הרצפה
           </Button>
         </FoldRow>
       )}
@@ -593,17 +593,17 @@ export function ShapePanel({
                   one already on is said to be plan only. */}
               {(outlineOnlyRead || part.body === "none") && (
                 <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onChange({ body: part.body === "none" ? undefined : "none" })}>
-                  {part.body === "none" ? "עם גוף — מלאה בגובה הפריט" : "מתאר בלבד — בלי גוף בתלת־ממד"}
+                  {part.body === "none" ? "עם גוף - מלאה בגובה הפריט" : "מתאר בלבד - בלי גוף בתלת־ממד"}
                 </Button>
               )}
               <Note>
                 {!outlineOnlyRead
                   ? part.body === "none"
                     ? "״מתאר בלבד״ חל על התוכנית בלבד: בתלת־ממד הפריט נבנה לפי הציור של הקטגוריה שלו, על הצורה הראשונה."
-                    : "הצורה הראשונה עומדת על הרצפה בגובה הפריט — אותו גובה שבטופס. בתלת־ממד הפריט נבנה עליה לפי הציור של הקטגוריה שלו."
+                    : "הצורה הראשונה עומדת על הרצפה בגובה הפריט - אותו גובה שבטופס. בתלת־ממד הפריט נבנה עליה לפי הציור של הקטגוריה שלו."
                   : part.body === "none"
-                    ? "הצורה הראשונה היא קו המתאר של הפריט בלבד; הגוף בחדר הוא שאר הצורות — בפרגולה: העמודים, הקורות והרפפות."
-                    : "הצורה הראשונה עומדת על הרצפה בגובה הפריט — אותו גובה שבטופס."}
+                    ? "הצורה הראשונה היא קו המתאר של הפריט בלבד; הגוף בחדר הוא שאר הצורות - בפרגולה: העמודים, הקורות והרפפות."
+                    : "הצורה הראשונה עומדת על הרצפה בגובה הפריט - אותו גובה שבטופס."}
               </Note>
             </>
           ) : front ? (
@@ -611,7 +611,7 @@ export function ShapePanel({
               <PanelRow label="גובה מהרצפה (ס״מ)" htmlFor={`${id}-z`}>
                 <NumberField id={`${id}-z`} decimals={0} min={0} commitOnBlur value={cm(part.zMm ?? 0)} onChange={(v) => onChange({ zMm: Math.max(0, Math.round(v * 10)) })} className="w-20" />
               </PanelRow>
-              <Note>גובה הצורה הוא גובה החזית שלה — בסרגל למטה, או במשיכה בחזית.</Note>
+              <Note>גובה הצורה הוא גובה החזית שלה - בסרגל למטה, או במשיכה בחזית.</Note>
             </>
           ) : (
             <>
@@ -631,7 +631,7 @@ export function ShapePanel({
               </PanelRow>
               {(part.zMm !== undefined || part.heightMm !== undefined) && (
                 <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onChange({ zMm: undefined, heightMm: undefined })}>
-                  כמו הפריט — על הרצפה, בגובה הפריט
+                  כמו הפריט - על הרצפה, בגובה הפריט
                 </Button>
               )}
               <Note>בתוכנית הצורה מצוירת כרגיל; בחדר התלת-ממדי היא עומדת בגובה הזה.</Note>
@@ -659,7 +659,7 @@ export function ShapePanel({
           <PanelRow label="אנכי" stack>
             <Select aria-label="עיגון אנכי" value={part.pin?.y ?? "scale"} onChange={(v) => onChange({ pin: withPin(part.pin, "y", v as PinMode) })} options={PIN_Y} className="w-full" />
           </PanelRow>
-          <Note>מה קורה לצורה הזו כשהפריט נמתח על הסקיצה: נמדד מול הצורה הראשונה. מדף צמוד לימין נשאר במרחקו מהקצה הימני ובגודלו; נמתח — גדל עם הפריט.</Note>
+          <Note>מה קורה לצורה הזו כשהפריט נמתח על הסקיצה: נמדד מול הצורה הראשונה. מדף צמוד לימין נשאר במרחקו מהקצה הימני ובגודלו; נמתח - גדל עם הפריט.</Note>
         </FoldRow>
       )}
       {/* REPEAT (Stage 3): this shape laid in copies against the first shape. The copies are drawn
@@ -714,8 +714,8 @@ export function ShapePanel({
                 onChange={(v) => onChange({ repeat: { ...part.repeat!, axis: v ? (v as "x" | "y") : undefined } })}
                 options={[
                   { value: "", label: "לאורך הצד הארוך" },
-                  { value: "x", label: "לרוחב — העותקים זה לצד זה" },
-                  { value: "y", label: "לעומק — העותקים זה מעל זה" },
+                  { value: "x", label: "לרוחב - העותקים זה לצד זה" },
+                  { value: "y", label: "לעומק - העותקים זה מעל זה" },
                 ]}
                 className="w-full"
               />
@@ -734,7 +734,7 @@ export function ShapePanel({
               />
             </PanelRow>
           )}
-          <Note>{part.repeat ? REPEAT_HINT[part.repeat.along] : "הצורה הזו תונח בעותקים מול הצורה הראשונה — והעותקים ייפרסו מחדש בכל גודל שהפריט יימתח אליו על הסקיצה."}</Note>
+          <Note>{part.repeat ? REPEAT_HINT[part.repeat.along] : "הצורה הזו תונח בעותקים מול הצורה הראשונה - והעותקים ייפרסו מחדש בכל גודל שהפריט יימתח אליו על הסקיצה."}</Note>
         </FoldRow>
       )}
       {spec && (
@@ -800,7 +800,7 @@ export function ShapePanel({
             lineOnly={!!part.open}
             emptyLabel="כמו הפריט"
           />
-          <Note>{part.open ? "צבע משלה לקווים של הצורה הזו. ריק — כמו הפריט." : "צבעים משלה לצורה הזו בלבד — נשארים כך בכל גוון של הפריט. ריק — כמו הפריט."}</Note>
+          <Note>{part.open ? "צבע משלה לקווים של הצורה הזו. ריק - כמו הפריט." : "צבעים משלה לצורה הזו בלבד - נשארים כך בכל גוון של הפריט. ריק - כמו הפריט."}</Note>
         </FoldRow>
       )}
       {/* This shape's own surface — a layer of its own, whatever the other shapes wear. */}

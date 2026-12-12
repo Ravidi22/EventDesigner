@@ -32,8 +32,8 @@ export const KIND_ENTRY: Record<AccountKind, string> = {
 };
 
 export const KIND_HINT: Record<AccountKind, string> = {
-  studio: "אני מעצב אירועים, ספק או בעל אולם — העסק שלי מנוהל כאן.",
-  client: "יש לי אירוע קרוב — אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
+  studio: "אני מעצב אירועים, ספק או בעל אולם - העסק שלי מנוהל כאן.",
+  client: "יש לי אירוע קרוב - אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
 };
 
 export function isAccountKind(value: unknown): value is AccountKind {
@@ -70,10 +70,10 @@ export const CHOICE_LABEL: Record<SignupChoice, string> = {
 };
 
 export const CHOICE_HINT: Record<SignupChoice, string> = {
-  designer: "אני מעצב אירועים — הקטלוג, המתחמים והאירועים שלי מנוהלים כאן.",
-  supplier: "אני מוכר או משכיר ציוד לאירועים — אני מפרסם קטלוג ומקבל הזמנות ממעצבים.",
-  venue: "יש לי אולם או גן אירועים — היומן, ההזמנות, התפריטים והחשבונות של המקום מנוהלים כאן.",
-  client: "יש לי אירוע קרוב — אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
+  designer: "אני מעצב אירועים - הקטלוג, המתחמים והאירועים שלי מנוהלים כאן.",
+  supplier: "אני מוכר או משכיר ציוד לאירועים - אני מפרסם קטלוג ומקבל הזמנות ממעצבים.",
+  venue: "יש לי אולם או גן אירועים - היומן, ההזמנות, התפריטים והחשבונות של המקום מנוהלים כאן.",
+  client: "יש לי אירוע קרוב - אני רוצה לראות את הסקיצה והתוכנית שהמעצב הכין.",
 };
 
 /** Where a studio account lands by its organisation's kind. A supplier has no dashboard: their

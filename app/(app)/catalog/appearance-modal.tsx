@@ -520,7 +520,7 @@ export function AppearanceModal({
       label={`צבע · ${colourShade.name || "ללא שם"}`}
       value={colourShade.swatch}
       opacity={undefined}
-      emptyLabel="ללא — לפי המילוי"
+      emptyLabel="ללא - לפי המילוי"
       onChange={(v) => hist.set(shadePatched(colourShade.id, v))}
       onLive={(v) => hist.amend(shadePatched(colourShade.id, v))}
       onCommit={hist.commit}
@@ -529,7 +529,7 @@ export function AppearanceModal({
   ) : liveShades.length ? (
     <div>
       <span className={fieldLabelClassName}>צבע</span>
-      <p className="text-xs leading-relaxed text-muted">לכל גוון צבע משלו — בחרו גוון למעלה</p>
+      <p className="text-xs leading-relaxed text-muted">לכל גוון צבע משלו - בחרו גוון למעלה</p>
     </div>
   ) : (
     <ColorField
@@ -727,13 +727,13 @@ export function AppearanceModal({
       : armedShape
         ? `לחצו על הקנבס כדי להניח ${armedLabel(armedShape)}${side === "front" ? " בחזית" : ""} · Esc לביטול`
         : missing
-          ? "הוסיפו חלק מ״+ חלק״ — צורה, או ״ציור חופשי״"
+          ? "הוסיפו חלק מ״+ חלק״ - צורה, או ״ציור חופשי״"
           : side && !selected.length
             ? preview.layer === "ceiling"
               ? "גררו צורה למעלה או למטה כדי לשנות את גובהה בפריט"
               : "גררו צורה למעלה או למטה כדי לשנות את גובהה מהרצפה"
             : seeded && !hist.canUndo && !selected.length
-            ? `גודל התחלתי ל${category?.label ?? "פריט"} — הקלידו את המידות האמיתיות בסרגל למטה`
+            ? `גודל התחלתי ל${category?.label ?? "פריט"} - הקלידו את המידות האמיתיות בסרגל למטה`
             : null);
 
   // ── The side panel: the item's shapes, then the selection's (or the item's) groups ─────────────
@@ -799,8 +799,8 @@ export function AppearanceModal({
           <SeatSidesPicker footprint={footprint} seats={seatCount} blocked={blocked} onToggle={toggleSide} className="h-44 w-full rounded-md bg-canvas" />
           <Note>
             {blocked.length
-              ? "הצדדים המקווקווים חסומים — הכסאות עוברים לצדדים הפתוחים. לחיצה על צד פותחת אותו שוב."
-              : "לחצו על צד כדי שלא יוצבו בו כסאות — שולחן ראש, שולחן צמוד לקיר."}
+              ? "הצדדים המקווקווים חסומים - הכסאות עוברים לצדדים הפתוחים. לחיצה על צד פותחת אותו שוב."
+              : "לחצו על צד כדי שלא יוצבו בו כסאות - שולחן ראש, שולחן צמוד לקיר."}
             {seatCount === 0 && " (כמות הכסאות התקנית נקבעת בטופס, תחת ״על התוכנית״.)"}
           </Note>
         </FoldRow>
@@ -839,12 +839,12 @@ export function AppearanceModal({
           onLiveChange={(style) => setAppearanceLive({ style })}
           onCommit={hist.commit}
           strokeWidthDefault={2}
-          fillLabel={liveShades.length ? "מילוי — לגוון בלי צבע" : "מילוי"}
+          fillLabel={liveShades.length ? "מילוי - לגוון בלי צבע" : "מילוי"}
         />
         <Note>
           {liveShades.length
-            ? "על התוכנית הפריט מצויר בצבע הגוון; המילוי — לגוון שאין לו צבע. צבע לצורה אחת בלבד — בחרו אותה בעץ החלקים."
-            : "המילוי צובע את הפריט על התוכנית. צבע לצורה אחת בלבד — בחרו אותה בעץ החלקים."}
+            ? "על התוכנית הפריט מצויר בצבע הגוון; המילוי - לגוון שאין לו צבע. צבע לצורה אחת בלבד - בחרו אותה בעץ החלקים."
+            : "המילוי צובע את הפריט על התוכנית. צבע לצורה אחת בלבד - בחרו אותה בעץ החלקים."}
         </Note>
       </FoldRow>
       {/* A chair's cushion, seat height, seat, skirt, legs and pattern (lib/catalog/chair.ts). */}
@@ -865,12 +865,12 @@ export function AppearanceModal({
   const tree = stretch ? (
     <>
       <PartsTree rows={treeRows} selection={selection} open={treeOpen} onToggle={toggleFold} onSelect={onTreeSelect} />
-      <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — אין להם צורות.`}</p>
+      <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית - אין להם צורות.`}</p>
     </>
   ) : (
     <>
       <PartsTree rows={treeRows} selection={selection} open={treeOpen} onToggle={toggleFold} onSelect={onTreeSelect} />
-      {shapes.length <= 1 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">הוסיפו חלקים כדי לבנות פריט מכמה צורות — עמודים, מדף, במה.</p>}
+      {shapes.length <= 1 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">הוסיפו חלקים כדי לבנות פריט מכמה צורות - עמודים, מדף, במה.</p>}
     </>
   );
 
@@ -879,7 +879,7 @@ export function AppearanceModal({
     <>
       {drawingPart ? <PanelGroupsHeader title="ציור צורה" /> : <PartHeader title={crumb.title} sub={crumb.sub} />}
       {drawingPart ? (
-        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">לחצו על הקנבס נקודה אחר נקודה. לחיצה על הנקודה הראשונה או Enter — סגירת הצורה; ״סיום כקווים״ — בלי לסגור.</p>
+        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">לחצו על הקנבס נקודה אחר נקודה. לחיצה על הנקודה הראשונה או Enter - סגירת הצורה; ״סיום כקווים״ - בלי לסגור.</p>
       ) : one ? (
         <ShapePanel
           part={one}
@@ -927,7 +927,7 @@ export function AppearanceModal({
           })()}
         />
       ) : selShapes.length > 1 ? (
-        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">בחרו צורה אחת כדי לערוך את המאפיינים שלה. יישור, היפוך, שכפול ומחיקה — בסרגל שבתחתית הקנבס.</p>
+        <p className="px-4 pb-4 text-xs leading-relaxed text-muted">בחרו צורה אחת כדי לערוך את המאפיינים שלה. יישור, היפוך, שכפול ומחיקה - בסרגל שבתחתית הקנבס.</p>
       ) : (
         <>
           {shadeCard(treeShade !== null && differsInShade(draft.appearance, shownPart, treeShade), withPartFinish(shownPart, level, null))}
@@ -956,7 +956,7 @@ export function AppearanceModal({
       {stretch ? (
         <div className="flex h-full flex-col items-center justify-center gap-4 p-8 pb-24">
           <AppearancePreview product={preview} className="max-h-[70%] w-full max-w-md" />
-          <p className="text-center text-xs text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית — הגודל נקבע כשמותחים אותם באירוע.`}</p>
+          <p className="text-center text-xs text-muted">{`${category?.label ?? "פריטים אלה"} נמדדים על התוכנית - הגודל נקבע כשמותחים אותם באירוע.`}</p>
           {/* A curtain's style (SYMBOL_STYLES.curtain, spec 2026-11-07 §6.5) — the plan and the 3D
               only; the quote bills its length whatever it is. */}
           {draft.category === "curtains" && (

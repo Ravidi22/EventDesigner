@@ -147,7 +147,7 @@ function stable(value: unknown): string {
 function fixture(): Product {
   return {
     id: crypto.randomUUID(),
-    name: "בדיקה — מפת קטיפה",
+    name: "בדיקה - מפת קטיפה",
     category: "tablecloths",
     layer: "table",
     dimensions: { widthMm: 3200, depthMm: 3200, heightMm: 5 },
@@ -211,11 +211,11 @@ async function main() {
   check("an external URL is refused as a product image", external?.imageUrl === undefined, external?.imageUrl);
 
   // ── update ───────────────────────────────────────────────────────────────────────────────────
-  const edited = { ...original, name: "בדיקה — שם מעודכן", variants: [] };
+  const edited = { ...original, name: "בדיקה - שם מעודכן", variants: [] };
   const afterEdit = saved(await saveProduct(edited));
   const updated = afterEdit.find((p) => p.id === original.id);
   check("update is in place, not a duplicate", afterEdit.filter((p) => p.id === original.id).length === 1);
-  check("rename landed", updated?.name === "בדיקה — שם מעודכן");
+  check("rename landed", updated?.name === "בדיקה - שם מעודכן");
   check("variants replaced wholesale (now empty)", updated?.variants.length === 0);
 
   // ── delete ───────────────────────────────────────────────────────────────────────────────────
@@ -241,14 +241,14 @@ async function main() {
 
 /** The venue half: a property, its wall graph and its zones — written together, read back apart. */
 async function verifyVenues() {
-  console.log("\n— venues —");
+  console.log("\n- venues -");
   const before = (await fetchVenues()).length;
 
   const { venues: created, id } = await createVenue();
   check("createVenue added one", created.length === before + 1);
 
-  const renamed = await renameVenue(id, "בדיקה — חוות");
-  check("renameVenue landed", renamed.find((v) => v.id === id)?.name === "בדיקה — חוות");
+  const renamed = await renameVenue(id, "בדיקה - חוות");
+  check("renameVenue landed", renamed.find((v) => v.id === id)?.name === "בדיקה - חוות");
 
   // A minimal wall graph: two nodes, one wall between them, and a zone anchored inside.
   const a = crypto.randomUUID();
@@ -324,7 +324,7 @@ async function verifyVenues() {
  * credential: a bad token resolves to nothing, and re-issuing a link kills the previous one.
  */
 async function verifyInvites() {
-  console.log("\n— invitations —");
+  console.log("\n- invitations -");
   const address = `shira+${Date.now()}@eve.studio`;
 
   const invited = await inviteMember("שירה לוי", address, "designer");
@@ -372,7 +372,7 @@ async function verifyInvites() {
  * lib/venues/access.ts (`npm run check:access`).
  */
 async function verifyGrants() {
-  console.log("\n— venue sharing —");
+  console.log("\n- venue sharing -");
   const { id: venueId } = await createVenue();
 
   check("a new property starts unshared", (await fetchVenueGrants(venueId)).length === 0);
@@ -405,16 +405,16 @@ async function verifyGrants() {
  *  built for), that the date and the clock survive the round trip without a Date ever touching them,
  *  and that a meeting cannot be hung off a record this studio does not own. */
 async function verifyAppointments() {
-  console.log("\n— appointments —");
+  console.log("\n- appointments -");
   const before = (await fetchAppointments()).length;
 
   const { id: venueId } = await createVenue();
-  const eventId = await makeEvent("בדיקה — יומן");
+  const eventId = await makeEvent("בדיקה - יומן");
 
   // A meeting with nobody's event: the first sit-down, before there is anything to attach it to.
   const prospect: Appointment = {
     id: crypto.randomUUID(),
-    clientName: "בדיקה — זוג מתעניין",
+    clientName: "בדיקה - זוג מתעניין",
     phone: "050-1111111",
     // The same trap as the wedding day above: this is a Sunday, the machine is at UTC+3, and
     // anything that parses it into a Date and formats it back lands on the 14th.
@@ -467,7 +467,7 @@ async function verifyAppointments() {
   await refuses("an event that is not this studio's", () =>
     saveAppointment({ ...prospect, id: crypto.randomUUID(), eventId: crypto.randomUUID() }),
   );
-  await refuses("a venue that does not exist (any business's existing venue may be named — everybody sees the same venue)", () =>
+  await refuses("a venue that does not exist (any business's existing venue may be named - everybody sees the same venue)", () =>
     saveAppointment({ ...prospect, id: crypto.randomUUID(), venueId: crypto.randomUUID() }),
   );
   await refuses("a date that passes the regex but does not exist", () =>
@@ -499,7 +499,7 @@ async function verifyAppointments() {
 /** The event half: a client record standing on zones of a property. Needs a venue and a zone to
  *  stand on, so it builds both and takes both down again. */
 async function verifyEvents() {
-  console.log("\n— events —");
+  console.log("\n- events -");
   const before = (await fetchEvents()).length;
 
   // The property this event is booked into.
@@ -518,7 +518,7 @@ async function verifyEvents() {
 
   const original: EventSummary = {
     id: crypto.randomUUID(),
-    clientName: "בדיקה — משפחת לוי",
+    clientName: "בדיקה - משפחת לוי",
     phone: "050-0000000",
     contactName: "נועה",
     contact2Name: "אבי",
@@ -676,7 +676,7 @@ async function verifyEvents() {
  *  per studio and the app depends on it existing. So it saves what it finds, exercises the row, and
  *  puts the original values back at the end. The last two checks prove it did. */
 async function verifySettings() {
-  console.log("\n— settings —");
+  console.log("\n- settings -");
   const original = await fetchSettings();
   const originalFlow = await fetchMeetingFlow();
 
@@ -687,7 +687,7 @@ async function verifySettings() {
   const ownLogo = `/api/files/${SINGLE_ORG_ID}/logo/${crypto.randomUUID()}.png`;
 
   const written = await saveSettings({
-    businessName: "בדיקה — סטודיו",
+    businessName: "בדיקה - סטודיו",
     ownerName: "בדיקה",
     phone: "03-0000000",
     address: "רחוב הבדיקה 1, תל אביב",
@@ -706,7 +706,7 @@ async function verifySettings() {
     docStyle: original.docStyle, // never written by saveSettings (saveDocStyle owns it)
   });
 
-  check("settings round-trip", written.businessName === "בדיקה — סטודיו" && written.ownerName === "בדיקה");
+  check("settings round-trip", written.businessName === "בדיקה - סטודיו" && written.ownerName === "בדיקה");
   check("an Instagram handle is stored bare", written.instagram === "studio.test", written.instagram);
   check("the VAT basis round-trips", written.pricesIncludeVat === false);
   check("the address survives", written.address === "רחוב הבדיקה 1, תל אביב", written.address);
@@ -764,7 +764,7 @@ async function verifySettings() {
 
   // Writing the letterhead must not wipe the meeting, and vice versa — one row, two screens.
   await saveMeetingFlow(["details", "hall", "quote"]);
-  await saveSettings({ ...written, businessName: "בדיקה — שם אחר" });
+  await saveSettings({ ...written, businessName: "בדיקה - שם אחר" });
   check(
     "saving the letterhead leaves the meeting flow alone",
     (await fetchMeetingFlow()).join() === "details,hall,quote",
@@ -792,8 +792,8 @@ async function verifySettings() {
  *  of rows), and a seal must make the drawing it froze unreachable by any later save (or a quote
  *  points at a document that changed under it). */
 async function verifyDocuments() {
-  console.log("\n— design documents —");
-  const eventId = await makeEvent("בדיקה — מסמך עיצוב");
+  console.log("\n- design documents -");
+  const eventId = await makeEvent("בדיקה - מסמך עיצוב");
 
   check("an event with no drawing answers null", (await fetchDocument(eventId)) === null);
 
@@ -860,7 +860,7 @@ async function verifyDocuments() {
     .where(and(eq(designDocuments.eventId, eventId), eq(designDocuments.version, 1)))
     .limit(1);
   check(
-    "the sealed drawing is UNCHANGED — this is what a quote points at",
+    "the sealed drawing is UNCHANGED - this is what a quote points at",
     frozen[0]?.content.tables[0]?.number === 7,
     String(frozen[0]?.content.tables[0]?.number),
   );
@@ -904,8 +904,8 @@ async function verifyDocuments() {
 
 /** The operational half: reserves, and the log of what was printed. */
 async function verifyOutputs() {
-  console.log("\n— outputs —");
-  const eventId = await makeEvent("בדיקה — פלטים");
+  console.log("\n- outputs -");
+  const eventId = await makeEvent("בדיקה - פלטים");
   // A "variantId" is a variant's id OR a product's own id. This one is a bare uuid belonging to
   // neither, which is exactly what the missing foreign key has to allow.
   const variantId = crypto.randomUUID();
@@ -943,7 +943,7 @@ async function verifyOutputs() {
 
 /** The gallery: photos, curated presentations, and the folder a client fills in a meeting. */
 async function verifyGallery() {
-  console.log("\n— gallery —");
+  console.log("\n- gallery -");
   const beforeImages = (await fetchImages()).length;
   const beforePresentations = (await fetchPresentations()).length;
 
@@ -952,10 +952,10 @@ async function verifyGallery() {
 
   const image: GalleryImage = {
     id: crypto.randomUUID(),
-    name: "בדיקה — שנדליר",
+    name: "בדיקה - שנדליר",
     description: "מעל החופה",
     productId: product.id,
-    productName: "ignored on the way in — the server joins the real one",
+    productName: "ignored on the way in - the server joins the real one",
     tone: "oklch(0.86 0.045 20)",
   };
   const images = await saveImage(image);
@@ -971,19 +971,19 @@ async function verifyGallery() {
 
   // Renaming the product re-captions every photo of it — the whole point of joining rather than
   // denormalising. This is the bug the mock had and nobody could see.
-  await saveProduct({ ...product, name: "בדיקה — שם חדש" });
+  await saveProduct({ ...product, name: "בדיקה - שם חדש" });
   check(
     "renaming the product re-captions its photos",
-    (await fetchImages()).find((i) => i.id === image.id)?.productName === "בדיקה — שם חדש",
+    (await fetchImages()).find((i) => i.id === image.id)?.productName === "בדיקה - שם חדש",
   );
 
   // ── presentations ────────────────────────────────────────────────────────────────────────────
-  const second: GalleryImage = { ...image, id: crypto.randomUUID(), name: "בדיקה — סידור" };
+  const second: GalleryImage = { ...image, id: crypto.randomUUID(), name: "בדיקה - סידור" };
   await saveImage(second);
 
   const presentation: Presentation = {
     id: crypto.randomUUID(),
-    name: "בדיקה — חופה קלאסית",
+    name: "בדיקה - חופה קלאסית",
     imageIds: [second.id, image.id], // second FIRST: the order is the designer's
     createdAt: Date.now(),
   };
@@ -1007,7 +1007,7 @@ async function verifyGallery() {
   await refuses("a nameless presentation", () => savePresentation({ ...presentation, name: "  " }));
 
   // ── the event folder (F-2.3) ─────────────────────────────────────────────────────────────────
-  const eventId = await makeEvent("בדיקה — תיק אירוע");
+  const eventId = await makeEvent("בדיקה - תיק אירוע");
   check("the folder starts empty", (await fetchFolder(eventId)).length === 0);
   const liked = await toggleLike(eventId, image.id);
   check("a like lands", liked.join() === image.id, liked.join());
@@ -1042,12 +1042,12 @@ async function verifyGallery() {
  *  `EventDemand` — including the two facts the pure test cannot see, that an event without an
  *  issued quote is excluded and that its exclusion is counted. */
 async function verifySuppliers() {
-  console.log("\n— suppliers —");
+  console.log("\n- suppliers -");
   const before = (await fetchSuppliers()).length;
 
   const supplier: Supplier = {
     id: crypto.randomUUID(),
-    name: "בדיקה — פרחי השרון",
+    name: "בדיקה - פרחי השרון",
     contactName: "יוסי",
     phone: "050-1234567",
     supplies: "פרחים וירק",
@@ -1059,7 +1059,7 @@ async function verifySuppliers() {
   check("a new supplier has no history", back?.spent === 0 && back?.productCount === 0);
 
   // ── the expense ────────────────────────────────────────────────────────────────────────────
-  const eventId = await makeEvent("בדיקה — ספקים");
+  const eventId = await makeEvent("בדיקה - ספקים");
   const expense: Expense = {
     id: crypto.randomUUID(),
     supplierId: supplier.id,
@@ -1102,7 +1102,7 @@ async function verifySuppliers() {
   // ── the forecast, assembled from real rows ─────────────────────────────────────────────────
   const flowers: Product = {
     id: crypto.randomUUID(),
-    name: "בדיקה — מרכז שולחן",
+    name: "בדיקה - מרכז שולחן",
     category: "centerpieces",
     layer: "table",
     dimensions: { diameterMm: 300, heightMm: 400 },

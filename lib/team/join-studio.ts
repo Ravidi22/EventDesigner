@@ -104,7 +104,7 @@ async function main() {
   const intoOrg = anchor.organizationId;
   const database = db();
 
-  console.log(`\n${apply ? "APPLYING" : "DRY RUN — nothing is written; add --apply to do it"}\n`);
+  console.log(`\n${apply ? "APPLYING" : "DRY RUN - nothing is written; add --apply to do it"}\n`);
   console.log(`  person   ${her.name ?? her.email} <${her.email}>  (${her.role} of "${await orgName(fromOrg)}")`);
   console.log(`  into     "${await orgName(intoOrg)}"  as designer\n`);
 
@@ -141,17 +141,17 @@ async function main() {
     const zoneCount = (await database.select({ id: zones.id }).from(zones).where(eq(zones.venueId, v.id))).length;
 
     if (inIt.length > 0 && !dropEvents) {
-      console.log(`    ✗ "${v.name}" — skipped: ${inIt.length} of her events are in it (add --drop-events to delete them)`);
+      console.log(`    ✗ "${v.name}" - skipped: ${inIt.length} of her events are in it (add --drop-events to delete them)`);
       continue;
     }
-    console.log(`    ✓ "${v.name}" — moves, with ${zoneCount} zones`);
+    console.log(`    ✓ "${v.name}" - moves, with ${zoneCount} zones`);
     for (const e of inIt) {
       doomed.set(e.id, `"${e.clientName}"${e.eventDate ? ` (${e.eventDate})` : ""} in "${v.name}"`);
     }
     movable.push(v);
   }
   if (venueRows.length === 0) console.log("    (her studio has no venues)");
-  for (const what of doomed.values()) console.log(`    🗑 event ${what} — DELETED, with its design, quote and exports`);
+  for (const what of doomed.values()) console.log(`    🗑 event ${what} - DELETED, with its design, quote and exports`);
 
   // ── Catalog ──────────────────────────────────────────────────────────────────────────────────
   console.log("\n  CATALOG");
@@ -171,7 +171,7 @@ async function main() {
   for (const p of theirs) {
     if (standardIds.has(p.id)) skippedStandard++;
     else if (p.archived) skippedArchived++;
-    else if (have.has(sameKey(p.category, p.name))) console.log(`    = "${p.name}" — already in the catalog, skipped`);
+    else if (have.has(sameKey(p.category, p.name))) console.log(`    = "${p.name}" - already in the catalog, skipped`);
     else {
       console.log(`    + "${p.name}"`);
       toCopy.push(p);
@@ -275,7 +275,7 @@ async function main() {
   });
 
   console.log(
-    `done — ${her.email} is now a designer in "${await orgName(intoOrg)}", with ${ids.length} venue(s); ` +
+    `done - ${her.email} is now a designer in "${await orgName(intoOrg)}", with ${ids.length} venue(s); ` +
       `${toCopy.length} catalog item(s) copied, ${doomed.size} event(s) deleted.`,
   );
   console.log("To give her more of the studio's venues: Settings → מתחמים ושיתוף → חבר צוות.\n");

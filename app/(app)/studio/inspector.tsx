@@ -871,7 +871,7 @@ export function Inspector({
             items.length === 1 ? "פריט אחד" : `${items.length} פריטים`,
             <>
               <TableItems items={items} />
-              <Note>הקבוצה זזה, מסתובבת ומשוכפלת כיחידה אחת. ״פירוק הקבוצה״ בסרגל משחרר אותם — כל פריט נשאר במקומו.</Note>
+              <Note>הקבוצה זזה, מסתובבת ומשוכפלת כיחידה אחת. ״פירוק הקבוצה״ בסרגל משחרר אותם - כל פריט נשאר במקומו.</Note>
             </>,
           ),
         ],
@@ -940,7 +940,7 @@ export function Inspector({
                 />
               ))}
             </div>
-            {onDressTable && <Note>לחיצה על שולחן פותחת את עיצוב הבלוק — הזזה וסידור של הפריטים על כל הבלוק, עם השולחן הזה פעיל.</Note>}
+            {onDressTable && <Note>לחיצה על שולחן פותחת את עיצוב הבלוק - הזזה וסידור של הפריטים על כל הבלוק, עם השולחן הזה פעיל.</Note>}
           </>,
         ),
         G(
@@ -998,7 +998,7 @@ export function Inspector({
               onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
               onAll={() => onApplyToAllTables(blockCloth.id)}
               onRemove={() => onBlockCloth(group.tableIds, "remove")}
-              note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
+              note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה - שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
             />,
           ),
         // The block's design, as a table's: its saved designs, and its whole dressing onto other
@@ -1041,7 +1041,7 @@ export function Inspector({
           {sg.whole && (
             <>
               <QuickLead icon={Ruler} label="מידות הקבוצה" />
-              <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title="הקבוצה כולה — מידה מדויקת בבחירת במה אחת">
+              <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title="הקבוצה כולה - מידה מדויקת בבחירת במה אחת">
                 {ltr(`${gm(sg.whole.size.widthMm)}×${gm(sg.whole.size.depthMm)}`)}
               </span>
               <QuickUnit>מ׳</QuickUnit>
@@ -1083,7 +1083,7 @@ export function Inspector({
             more={moreOf([
               mirrorItems(onMirror),
               [
-                ...(onStickStages ? [{ label: "הצמדה — סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
+                ...(onStickStages ? [{ label: "הצמדה - סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
                 ...(align ? alignItems(align) : []),
               ],
               [sg.grouped ? { label: "פירוק הקבוצה", icon: Ungroup, onSelect: onUngroup } : { label: "קיבוץ · Ctrl+G", icon: Group, onSelect: onGroup }],
@@ -1132,7 +1132,7 @@ export function Inspector({
               }
               corners={
                 w && onGroupStageCorners && (w.cornerCount > 0 || w.corners !== true)
-                  ? { label: `פינות בין שתי ריצות — בכל הבמות${w.corners === undefined ? " (כרגע שונות)" : ""}`, value: w.corners, onChange: onGroupStageCorners }
+                  ? { label: `פינות בין שתי ריצות - בכל הבמות${w.corners === undefined ? " (כרגע שונות)" : ""}`, value: w.corners, onChange: onGroupStageCorners }
                   : null
               }
               gapsMm={sg.gapsMm}
@@ -1140,7 +1140,7 @@ export function Inspector({
               closedLine="כל הצדדים הפתוחים סגורים."
               skirtMm={sg.skirtMm}
               onFill={onGroupFillEdges}
-              note="צדדים שצמודים לבמה אחרת אינם פתוחים — במות שעומדות זו לצד זו באותו גובה הן משטח אחד. מדרגות או בנקט בודדים מוסיפים בבחירת במה אחת."
+              note="צדדים שצמודים לבמה אחרת אינם פתוחים - במות שעומדות זו לצד זו באותו גובה הן משטח אחד. מדרגות או בנקט בודדים מוסיפים בבחירת במה אחת."
             />,
             sg.gapsMm > 0,
           ),
@@ -1166,8 +1166,8 @@ export function Inspector({
             "מידות",
             ltr(`${gm(w.size.widthMm)}×${gm(w.size.depthMm)} מ׳`),
             <Note>
-              {`הקבוצה כולה תופסת ${gm(w.size.widthMm)}×${gm(w.size.depthMm)} מ׳ — ${sg.count} חלקים. `}
-              מידה מדויקת לבמה אחת, מפלסים, מדרגות בצד ועריכת הצורה — בלחיצה על אותה במה בתוך הקבוצה, או ב״במה בודדת״ כאן.
+              {`הקבוצה כולה תופסת ${gm(w.size.widthMm)}×${gm(w.size.depthMm)} מ׳ - ${sg.count} חלקים. `}
+              מידה מדויקת לבמה אחת, מפלסים, מדרגות בצד ועריכת הצורה - בלחיצה על אותה במה בתוך הקבוצה, או ב״במה בודדת״ כאן.
             </Note>,
           ),
         !!w &&
@@ -1181,9 +1181,9 @@ export function Inspector({
               skirtMm={sg.skirtMm}
               skirtCounted={w.skirtCounted}
               exceed={w.exceed}
-              exceedLabel={`פלטה שעוברת את הקו — בכל הבמות${w.exceed === undefined ? " (כרגע שונות)" : ""}`}
+              exceedLabel={`פלטה שעוברת את הקו - בכל הבמות${w.exceed === undefined ? " (כרגע שונות)" : ""}`}
               onExceed={onGroupStageExceed}
-              empty="אף פלטה לא נכנסת — אולי הפלטות שנבחרו נמחקו מהקטלוג."
+              empty="אף פלטה לא נכנסת - אולי הפלטות שנבחרו נמחקו מהקטלוג."
               note={
                 <>
                   {w.coverage < 0.995 ? `הפלטות מכסות ${Math.floor(w.coverage * 100)}% מהרצפה המסומנת. ` : ""}
@@ -1237,7 +1237,7 @@ export function Inspector({
                   />
                 ))}
               </div>
-              <Note>בחירת במה אחת מתוך הקבוצה — לסרגל ולקבוצות שלה: מפלסים, מדרגות בצד, עריכת הפלטות ומידות. ״חזרה לקבוצת הבמות״ בסרגל שלה, או Esc.</Note>
+              <Note>בחירת במה אחת מתוך הקבוצה - לסרגל ולקבוצות שלה: מפלסים, מדרגות בצד, עריכת הפלטות ומידות. ״חזרה לקבוצת הבמות״ בסרגל שלה, או Esc.</Note>
             </>,
           ),
       ],
@@ -1274,7 +1274,7 @@ export function Inspector({
           {spacing && (
             <>
               <QuickSep />
-              <QuickLead icon={MoveHorizontal} label={`מרווח — ${SPACING_AXIS_LABEL[spaceAxis]}`} />
+              <QuickLead icon={MoveHorizontal} label={`מרווח - ${SPACING_AXIS_LABEL[spaceAxis]}`} />
               <QuickNumber
                 label="מרווח בין הפריטים (ס״מ)"
                 min={0}
@@ -1304,7 +1304,7 @@ export function Inspector({
               selectItems,
               [
                 ...distribute,
-                ...(onStickStages ? [{ label: "הצמדת הבמות — סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
+                ...(onStickStages ? [{ label: "הצמדת הבמות - סגירת הרווחים ויישור", icon: Magnet, onSelect: onStickStages }] : []),
                 ...(onMergeStages ? [{ label: "איחוד הבמות לבמה אחת", icon: Combine, onSelect: onMergeStages }] : []),
               ],
               onSaveComposite ? [{ label: "שמירה כפריט מורכב בקטלוג", icon: PackagePlus, onSelect: onSaveComposite }] : [],
@@ -1355,9 +1355,9 @@ export function Inspector({
               onRemove={() => onBlockCloth(selectedTableIds, "remove")}
               note={
                 [
-                  mixedCloths ? "המפות בבחירה שונות — מוצגת הראשונה, ושינוי כאן חל על כולן." : null,
+                  mixedCloths ? "המפות בבחירה שונות - מוצגת הראשונה, ושינוי כאן חל על כולן." : null,
                   covers.length < tables.length
-                    ? `${tables.length - covers.length} מהשולחנות שנבחרו בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על כל שולחן.`
+                    ? `${tables.length - covers.length} מהשולחנות שנבחרו בלי מפה - שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על כל שולחן.`
                     : null,
                 ]
                   .filter(Boolean)
@@ -1444,7 +1444,7 @@ export function Inspector({
           pinned ? "תלוי על הקיר" : feature.moved ? "הוזז לאירוע הזה" : "במקומו בתוכנית",
           <Note>
             {pinned
-              ? `תלוי על הקיר של המתחם — לא זז ולא מסתובב. אפשר להסיר אותו${feature.kind === "curtain" ? " או להחליף אותו בווילון מהקטלוג" : ""} לאירוע הזה בלבד; `
+              ? `תלוי על הקיר של המתחם - לא זז ולא מסתובב. אפשר להסיר אותו${feature.kind === "curtain" ? " או להחליף אותו בווילון מהקטלוג" : ""} לאירוע הזה בלבד; `
               : "אפשר להזיז, לסובב ולהסיר אותו לאירוע הזה בלבד; "}
             הגודל והמקום הקבוע נקבעים במסך האולמות, ואירועים אחרים באותו מתחם לא מושפעים. פריט שהוסר חוזר מ״פריטי מתחם שהוסרו״ בלוח, כשדבר אינו נבחר.
           </Note>,
@@ -1457,7 +1457,7 @@ export function Inspector({
             `${curtainSwap.options.length} בקטלוג`,
             <>
               <SwapPickRow swap={curtainSwap} onSwap={(productId) => onSwapCurtain(feature.id, productId)} label="החלפה בווילון מהקטלוג" current={{ name, meta: "הווילון של המתחם" }} />
-              <Note>הווילון של המתחם יורד לאירוע הזה, ווילון מהקטלוג נתלה באותו קטע — מתומחר ונארז כמו כל וילון שמזמינים. הווילון המקורי חוזר מ״פריטי מתחם שהוסרו״.</Note>
+              <Note>הווילון של המתחם יורד לאירוע הזה, ווילון מהקטלוג נתלה באותו קטע - מתומחר ונארז כמו כל וילון שמזמינים. הווילון המקורי חוזר מ״פריטי מתחם שהוסרו״.</Note>
             </>,
           ),
       ],
@@ -1556,12 +1556,12 @@ export function Inspector({
                   {it.kind === "stairs"
                     ? "עלייה לבמה. מספר המדרגות נקבע מהגובה."
                     : it.kind === "bench"
-                      ? "ספסל נמוך לאורך הבמה — מקום ישיבה, ומשטח שאפשר לעצב עליו."
+                      ? "ספסל נמוך לאורך הבמה - מקום ישיבה, ומשטח שאפשר לעצב עליו."
                       : it.kind === "barrier"
                         ? "מעקה על שפת הבמה, שלא ייפלו ממנה."
                         : it.kind === "backdrop"
-                          ? "קיר על שפת הבמה — קיר פרחים, מסגרת בד. אפשר גם בצד שצמוד לקיר האולם."
-                          : "עלייה בשיפוע 1:12 לכיסא גלגלים — האורך נקבע מגובה הבמה."}
+                          ? "קיר על שפת הבמה - קיר פרחים, מסגרת בד. אפשר גם בצד שצמוד לקיר האולם."
+                          : "עלייה בשיפוע 1:12 לכיסא גלגלים - האורך נקבע מגובה הבמה."}
                 </Note>
               </>,
             ),
@@ -1584,7 +1584,7 @@ export function Inspector({
                     />
                   ) : !it.outerFits && it.innerFits ? (
                     <>
-                      <p className="text-sm text-ink">{it.inner ? "פנימי — " : ""}הצד קרוב לקיר: אין מקום {it.kind === "stairs" ? "לגרם המדרגות" : "לבנקט"} מחוץ לבמה, רק בתוכה.</p>
+                      <p className="text-sm text-ink">{it.inner ? "פנימי - " : ""}הצד קרוב לקיר: אין מקום {it.kind === "stairs" ? "לגרם המדרגות" : "לבנקט"} מחוץ לבמה, רק בתוכה.</p>
                       {!it.inner && (
                         <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => onStairChange(it.id, { inner: true })}>
                           {it.kind === "stairs" ? "להעביר לתוך הבמה" : "להעמיד על הבמה"}
@@ -1598,7 +1598,7 @@ export function Inspector({
                   )}
                   <Note>
                     {it.kind === "stairs"
-                      ? "מדרגות פנימיות שקועות בתוך קו הבמה — עולים מהרצפה בשפה, והפלטות מונחות סביבן. זו הדרך היחידה למדרגות בצד שקרוב לקיר."
+                      ? "מדרגות פנימיות שקועות בתוך קו הבמה - עולים מהרצפה בשפה, והפלטות מונחות סביבן. זו הדרך היחידה למדרגות בצד שקרוב לקיר."
                       : "בנקט פנימי עומד על הבמה לאורך השפה, והכיסאות שלו מאחוריו, פונים החוצה."}
                   </Note>
                 </>,
@@ -1633,7 +1633,7 @@ export function Inspector({
                     {it.manual && it.risers !== it.autoRisers && <BarButton icon={Undo2} label={`חזרה לאוטומטי (${it.autoRisers})`} onClick={() => onStairChange(it.id, { risers: null })} />}
                     <NumberField id="edge-r" decimals={0} min={1} max={20} value={it.risers} onChange={(n) => onStairChange(it.id, { risers: n })} className="w-20" />
                   </PanelRow>
-                  {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה — כדאי להוסיף מדרגה.</p>}
+                  {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה - כדאי להוסיף מדרגה.</p>}
                 </>,
                 it.riserMm > 200,
               ),
@@ -1652,10 +1652,10 @@ export function Inspector({
                     front={it.front}
                     backLabel="צד הבמה"
                     frontLabel="צד האולם"
-                    frontNote={it.inner ? "בנקט פנימי — צד האולם שלו הוא שפת הבמה, ואין בו ישיבה." : undefined}
+                    frontNote={it.inner ? "בנקט פנימי - צד האולם שלו הוא שפת הבמה, ואין בו ישיבה." : undefined}
                     heightMm={it.heightMm}
                     sofaHeightMm={it.sofaHeightMm}
-                    heightNote="מעל הבמה — שולחן לכיסאות שעליה"
+                    heightNote="מעל הבמה - שולחן לכיסאות שעליה"
                     lengthMm={it.widthMm}
                     depthMm={it.depthMm}
                     onSide={(side, patch) => onStairChange(it.id, { [side]: patch })}
@@ -1667,7 +1667,7 @@ export function Inspector({
                   </PanelRow>
                   <Note>
                     {it.dressed > 0 ? `${it.dressed} פריטי עיצוב על הבנקט. ` : ""}
-                    גררו פרחים, נרות ופמוטים מהקטלוג אל הבנקט — הם מתפרסים לאורכו ונספרים ברשימת הציוד.
+                    גררו פרחים, נרות ופמוטים מהקטלוג אל הבנקט - הם מתפרסים לאורכו ונספרים ברשימת הציוד.
                   </Note>
                 </>,
               ),
@@ -1747,7 +1747,7 @@ export function Inspector({
               totals={totals}
               corners={sp.cornerCount > 0 || !sp.corners ? { label: "פינות בין שתי ריצות", value: sp.corners, onChange: onStageCorners } : null}
               gapsMm={sp.gapsMm}
-              gapLine={`${m(sp.gapsMm)} מ׳ של שפה פתוחה — מסומנים באדום בתוכנית.`}
+              gapLine={`${m(sp.gapsMm)} מ׳ של שפה פתוחה - מסומנים באדום בתוכנית.`}
               onFill={onFillEdges}
               onAdd={onAddEdge}
               note="לחיצה על מדרגות, בנקט או מחסום בתוכנית עורכת אותם; גרירה מזיזה לאורך הצד."
@@ -1779,10 +1779,10 @@ export function Inspector({
               exceed={sp.exceed}
               exceedLabel="פלטה שעוברת את הקו"
               onExceed={onStageExceed}
-              empty="אף פלטה לא נכנסת — אולי הפלטות שנבחרו נמחקו מהקטלוג. ״עריכת הפלטות״ תאפשר לבחור אחרות."
+              empty="אף פלטה לא נכנסת - אולי הפלטות שנבחרו נמחקו מהקטלוג. ״עריכת הפלטות״ תאפשר לבחור אחרות."
               note={
                 <>
-                  הבמה מחושבת מהפלטות בכל פעם — הגדלה או שינוי צורה מחשבים אותן מחדש, והצעת המחיר ורשימת הציוד סופרות
+                  הבמה מחושבת מהפלטות בכל פעם - הגדלה או שינוי צורה מחשבים אותן מחדש, והצעת המחיר ורשימת הציוד סופרות
                   אותן, את המדרגות ואת מטרי החצאית בצדדים הפתוחים.
                   {/* What the size typed in the bar does to the build, said where the build is. */}
                   {size && (
@@ -1792,7 +1792,7 @@ export function Inspector({
                       {sp.round
                         ? "מידה שמוקלדת מגדילה או מקטינה את הצורה כולה, והמדרגות סביבה עוקבות אחרי הקשת. הגב נשאר במקומו."
                         : sp.shaped
-                          ? "המידה היא של התיבה, כולל הקימור. הפינות המעוגלות והחזית הקמורה נבנות מחדש על המלבן החדש; הגב נשאר במקומו. לשינוי הרדיוס — ״עריכת הפלטות״."
+                          ? "המידה היא של התיבה, כולל הקימור. הפינות המעוגלות והחזית הקמורה נבנות מחדש על המלבן החדש; הגב נשאר במקומו. לשינוי הרדיוס - ״עריכת הפלטות״."
                           : "במידה שמוקלדת הגב נשאר במקומו והחזית זזה. בגרירה, ידית נמשכת למידות שהפלטות בונות בדיוק (Alt משחרר)."}
                     </>
                   )}
@@ -1833,7 +1833,7 @@ export function Inspector({
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 הוספת מפלס מוגבה
               </Button>
-              <Note>מפלס הוא חלק מוגבה של הבמה — פודסט לתופים, עמדת DJ. מסמנים אותו על הבמה, והוא נבנה מאותן פלטות על רגליים ארוכות יותר.</Note>
+              <Note>מפלס הוא חלק מוגבה של הבמה - פודסט לתופים, עמדת DJ. מסמנים אותו על הבמה, והוא נבנה מאותן פלטות על רגליים ארוכות יותר.</Note>
             </>,
           ),
           G(
@@ -1846,7 +1846,7 @@ export function Inspector({
               options={sp.surfaceOptions}
               onPick={onStageSurface}
               pickerLabel="מה מכסה את הבמה"
-              note={`שטיח, רחבת ריקודים — מחושב לפי שטח הבמה (${m(sp.areaMm2 / 1000)} מ״ר).${sp.surfaceOptions.length === 0 ? " אין בקטלוג ״משטחי במה״ — אפשר להוסיף." : ""}`}
+              note={`שטיח, רחבת ריקודים - מחושב לפי שטח הבמה (${m(sp.areaMm2 / 1000)} מ״ר).${sp.surfaceOptions.length === 0 ? " אין בקטלוג ״משטחי במה״ - אפשר להוסיף." : ""}`}
             />,
           ),
           sp.railingMm !== null &&
@@ -1963,7 +1963,7 @@ export function Inspector({
         // item makes a catalog item worth having (lib/catalog/composition.ts).
         ...(onSaveComposite && (table || overTable) ? [{ label: "שמירה כפריט מורכב בקטלוג", icon: PackagePlus, onSelect: onSaveComposite }] : []),
       ],
-      onMakeStage ? [{ label: "הפיכה לבמה — מדרגות, גובה ומפלסים", icon: Grid2x2, onSelect: onMakeStage }] : [],
+      onMakeStage ? [{ label: "הפיכה לבמה - מדרגות, גובה ומפלסים", icon: Grid2x2, onSelect: onMakeStage }] : [],
       lockItems(lock),
     ];
 
@@ -1992,7 +1992,7 @@ export function Inspector({
                 ? "על הצד"
                 : "באוויר"
             : bareRod
-              ? "בלי וילון — גוררים עליו וילון כדי לתלות"
+              ? "בלי וילון - גוררים עליו וילון כדי לתלות"
               : onWhat
           : drape.type === "side"
             ? led
@@ -2071,7 +2071,7 @@ export function Inspector({
           "length",
           <>
             <QuickLead icon={sail ? Sailboat : MoveHorizontal} label={sail ? "שטח המפרש" : "אורך לאורך המסילה"} />
-            <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title={sail ? "שטח המפרש — הקשירות נגררות על התוכנית" : "האורך לאורך המסילה — מקצרים בידיות שבקצוות, או ב״מסילה״"}>
+            <span className="nums whitespace-nowrap text-[13px] font-semibold text-ink" title={sail ? "שטח המפרש - הקשירות נגררות על התוכנית" : "האורך לאורך המסילה - מקצרים בידיות שבקצוות, או ב״מסילה״"}>
               {sail ? (clothSheet ? ltr((clothSheet.areaMm2 / 1e6).toFixed(1)) : "—") : lengthMm !== undefined ? ltr((lengthMm / 1000).toFixed(2)) : "—"}
             </span>
             <QuickUnit>{sail ? "מ״ר" : "מ׳"}</QuickUnit>
@@ -2091,7 +2091,7 @@ export function Inspector({
           seg(
             "drop",
             <>
-              <QuickLead icon={ArrowDownToLine} label="אורך הבד (ס״מ) — ריק: עד הרצפה" />
+              <QuickLead icon={ArrowDownToLine} label="אורך הבד (ס״מ) - ריק: עד הרצפה" />
               <QuickNumber label="אורך הבד (ס״מ)" min={0} max={1200} value={p.dropMm ? cm(p.dropMm) : 0} hideZero placeholder="רצפה" onChange={(v) => onRail(p.id, drape, v > 0 ? v * 10 : null)} />
               <QuickUnit>ס״מ</QuickUnit>
             </>,
@@ -2399,7 +2399,7 @@ export function Inspector({
                 frontLabel="צד קדמי"
                 heightMm={bench.heightMm}
                 sofaHeightMm={bench.sofaHeightMm}
-                heightNote="מהרצפה — שולחן לכיסאות שלצידו"
+                heightNote="מהרצפה - שולחן לכיסאות שלצידו"
                 heights={false}
                 lengthMm={bench.widthMm}
                 depthMm={bench.depthMm}
@@ -2447,7 +2447,7 @@ export function Inspector({
           G(
             "cover",
             Link2,
-            laid?.present ? `על ${laid.name}` : `${laid?.name ?? "המשטח"} — לא בתוכנית`,
+            laid?.present ? `על ${laid.name}` : `${laid?.name ?? "המשטח"} - לא בתוכנית`,
             coverInset ? ltr(`${coverInset} ס״מ`) : "צמוד לקצה",
             <CoverFields
               id={p.id}
@@ -2566,7 +2566,7 @@ export function Inspector({
                     label={label}
                   />
                 ))}
-                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו — {metres} מ׳.</Note>
+                <Note>הקאנט מחושב לפי המטרים של הצדדים שנבחרו - {metres} מ׳.</Note>
               </div>,
             );
           })(),
@@ -2753,7 +2753,7 @@ export function Inspector({
               className="h-40 w-full rounded-md bg-canvas"
             />
             <Note>
-              לחיצה על צד חוסמת אותו לישיבה — הכסאות עוברים לצדדים הפתוחים.
+              לחיצה על צד חוסמת אותו לישיבה - הכסאות עוברים לצדדים הפתוחים.
               {t.blockedSides && (
                 <>
                   {" "}
@@ -2778,7 +2778,7 @@ export function Inspector({
             <PanelRow label={round ? "קוטר (ס״מ)" : "רוחב × עומק (ס״מ)"}>
               <span className="nums text-sm font-semibold text-ink">{ltr(round ? cm(box.w).toString() : `${cm(box.w)}×${cm(box.h)}`)}</span>
             </PanelRow>
-            <Note>הגודל של סוג השולחן בקטלוג — שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
+            <Note>הגודל של סוג השולחן בקטלוג - שולחן מהסוג הזה לא נמתח על התוכנית. לגודל אחר: סוג שולחן אחר בקבוצה ״שולחן״.</Note>
           </>
         ),
       ),
@@ -2988,7 +2988,7 @@ function TableItems({ items, onSelect }: { items: Placement[]; onSelect?: (id: s
           );
         })}
       </div>
-      {onSelect && <Note>לחיצה על פריט בוחרת אותו. להזזה ולסידור על השולחן — הלבשה.</Note>}
+      {onSelect && <Note>לחיצה על פריט בוחרת אותו. להזזה ולסידור על השולחן - הלבשה.</Note>}
     </>
   );
 }
@@ -3238,7 +3238,7 @@ function BenchSidesFields({
             checked={!!row.notSeating}
             onChange={(off) => onSide(key, { notSeating: off })}
             label="לא נספר כישיבה"
-            hint="היושבים על הספה לא נכנסים לספירת מקומות הישיבה של הסקיצה. הם עדיין יושבים בה — והבנקט שומר על המספר שלו."
+            hint="היושבים על הספה לא נכנסים לספירת מקומות הישיבה של הסקיצה. הם עדיין יושבים בה - והבנקט שומר על המספר שלו."
           />
         </>
       )}
@@ -3529,7 +3529,7 @@ function lockItems(lock: LockPanel | null): MenuItem[] {
   if (!lock) return [];
   return lock.locked
     ? [{ label: "שחרור הנעילה · Ctrl+Shift+L", icon: LockOpen, onSelect: lock.onToggle }]
-    : [{ label: "נעילה במקום — בלי גרירה, ידיות או מחיקה · Ctrl+Shift+L", icon: Lock, onSelect: lock.onToggle }];
+    : [{ label: "נעילה במקום - בלי גרירה, ידיות או מחיקה · Ctrl+Shift+L", icon: Lock, onSelect: lock.onToggle }];
 }
 
 /** Turn the selection over, side to side or top to bottom. Empty where nothing selected can be. */
@@ -3678,7 +3678,7 @@ function EdgeFinishFields({
       {skirtMm !== undefined && skirtMm > 0 && <p className="mt-2 text-xs text-muted">{`חצאית: ${m(skirtMm)} מ׳`}</p>}
       {onAdd && (
         <div className="mt-3">
-          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה — ואז לחיצה על צד הבמה</span>
+          <span className="mb-1 block text-xs font-medium text-ink-soft">הוספה - ואז לחיצה על צד הבמה</span>
           <div className="grid grid-cols-2 gap-1">
             {EDGE_KINDS.map((k) => (
               <Button key={k} size="sm" variant="soft" aria-label={`הוספת ${EDGE_KIND_LABEL[k]}`} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.25} />} onClick={() => onAdd(k)}>
@@ -3784,7 +3784,7 @@ function SurfaceFields({
         <PickRow glyph={glyph} name={name} pickerLabel={pickerLabel} pickerIcon={Layers2}>
           {(close) => (
             <OptionList
-              options={[{ value: "", label: "ללא — פלטות חשופות" }, ...options]}
+              options={[{ value: "", label: "ללא - פלטות חשופות" }, ...options]}
               value={value === undefined ? "__mixed" : (value ?? "")}
               onPick={(v) => {
                 onPick(v || null);
@@ -3883,7 +3883,7 @@ function UnnumberedSwitch({ checked, onChange }: { checked: boolean; onChange: (
       checked={checked}
       onChange={onChange}
       label="ללא מספור"
-      hint="שולחן שלא נכנס לספירה — אין לו מספר על התוכנית ועל המפה, והמספור מדלג עליו. הוא עדיין נספר בהצעת המחיר ובליקוט."
+      hint="שולחן שלא נכנס לספירה - אין לו מספר על התוכנית ועל המפה, והמספור מדלג עליו. הוא עדיין נספר בהצעת המחיר ובליקוט."
     />
   );
 }
@@ -3990,7 +3990,7 @@ function SpacingFields({
       <Note>
         {spacing.first} נשאר במקומו
         {spacing.count === 2 ? " והשני זז." : " והשאר מסתדרים בשורה ממנו."}{" "}
-        {axis === "direct" ? "נמדד מקצה לקצה, לאורך הקו בין המרכזים." : "נמדד בין קצוות הפריטים, לאורך הציר."} שולחן נמדד מקצה השולחן עצמו — בלי הכיסאות.
+        {axis === "direct" ? "נמדד מקצה לקצה, לאורך הקו בין המרכזים." : "נמדד בין קצוות הפריטים, לאורך הציר."} שולחן נמדד מקצה השולחן עצמו - בלי הכיסאות.
         המרווח שבסרגל נמדד לאורך אותו ציר.
       </Note>
     </>
@@ -4026,7 +4026,7 @@ function SpinFields({ spin, onSpin }: { spin: SpinMode; onSpin: (mode: SpinMode)
 function BulkSeatsFields({ count, onSeats, onChair }: { count: number; onSeats: (seats: number) => void; onChair?: (variantId: string | null) => void }) {
   return (
     <>
-      <PanelRow label={`כסאות לכל שולחן — ${count} שולחנות`} htmlFor="bulk-seats">
+      <PanelRow label={`כסאות לכל שולחן - ${count} שולחנות`} htmlFor="bulk-seats">
         {/* Blank rather than 0: this field REPORTS nothing and only WRITES. A resting 0 would read as a
             claim that they all seat nobody. */}
         <NumberField id="bulk-seats" aria-label="כסאות לכל שולחן" decimals={0} min={0} value={0} hideZero placeholder="—" onChange={onSeats} className="w-20" />
@@ -4125,7 +4125,7 @@ function selectionItems({
 function defaultChairLabel(): string {
   const d = defaultChair();
   const name = d ? chairOptions().find((o) => o.value === d)?.label : undefined;
-  return name ? `ברירת מחדל — ${name}` : "ברירת מחדל";
+  return name ? `ברירת מחדל - ${name}` : "ברירת מחדל";
 }
 
 /** "4 שולחנות · 12 פריטים · 40 כסאות" — the parts that are actually there, in Hebrew that reads right
@@ -4190,7 +4190,7 @@ function RowSpreadFields({ doc, sourceId, name, heightMm, onSpread }: RowSpreadP
       </PanelRow>
       <Note>
         {line.length < 2
-          ? `השולחן עומד לבדו ב${axis === "row" ? "שורה" : "טור"} שלו — אין קו למתוח לאורכו.`
+          ? `השולחן עומד לבדו ב${axis === "row" ? "שורה" : "טור"} שלו - אין קו למתוח לאורכו.`
           : `${n} × ${name} מהשולחן הראשון ב${axis === "row" ? "שורה" : "טור"} עד האחרון (${line.length} שולחנות), דרך אמצע כל שולחן, במרווחים שווים; הקצוות מעל שולחנות הקצה. כל אחד נקשר לשולחן שמתחתיו.`}
       </Note>
       <WaveFields on={waveOn} a={aCm} b={bCm} onOn={setWaveOn} onA={setA} onB={setB} />
@@ -4230,7 +4230,7 @@ function DrapeRailFields({
   const whole = (rail.type === "wall" || rail.type === "side") && Math.min(rail.from, rail.to) === 0 && Math.max(rail.from, rail.to) === 1;
   return (
     <>
-      {!run && <Note>{rail.type === "side" ? "הפריט שהווילון היה תלוי עליו הוסר — מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״." : "הקיר שהווילון היה תלוי עליו נמחק — מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״."}</Note>}
+      {!run && <Note>{rail.type === "side" ? "הפריט שהווילון היה תלוי עליו הוסר - מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״." : "הקיר שהווילון היה תלוי עליו נמחק - מוחקים את הווילון ותולים אחד חדש, או ״ציור על מוט״."}</Note>}
       {(rail.type === "wall" || rail.type === "side") && (
         <div className="flex gap-2">
           <Button size="sm" variant="outline" className="flex-1" disabled={!run || whole} onClick={() => onRail({ ...rail, from: 0, to: 1 })}>
@@ -4259,7 +4259,7 @@ function DrapeRailFields({
             checked={rail.cantilever === "end"}
             onChange={(on) => onRail(on ? { ...rail, cantilever: "end" } : (({ cantilever: _c, ...rest }) => (void _c, rest))(rail))}
             label="ללא עמוד בקצה (ר)"
-            hint={`הזרוע יוצאת מהעמוד האחרון בלי עמוד מתחתיה — עד ${CANTILEVER_MAX_MM / 1000} מ׳`}
+            hint={`הזרוע יוצאת מהעמוד האחרון בלי עמוד מתחתיה - עד ${CANTILEVER_MAX_MM / 1000} מ׳`}
           />
         </>
       )}
@@ -4270,15 +4270,15 @@ function DrapeRailFields({
       )}
       {onBareRod && (
         <Button size="sm" variant="outline" className="w-full" onClick={onBareRod}>
-          הורדת הווילון — המוט נשאר
+          הורדת הווילון - המוט נשאר
         </Button>
       )}
       <Note>
         {bare
-          ? "גוררים וילון מהקטלוג אל המוט כדי לתלות אותו. גוררים עמוד כדי להזיז אותו, ואת המוט עצמו כדי להעביר אותו; ״ציור המוט מחדש״ בסרגל — לחיצה לכל עמוד. מתומחר לפי אורכו."
+          ? "גוררים וילון מהקטלוג אל המוט כדי לתלות אותו. גוררים עמוד כדי להזיז אותו, ואת המוט עצמו כדי להעביר אותו; ״ציור המוט מחדש״ בסרגל - לחיצה לכל עמוד. מתומחר לפי אורכו."
           : rail.type === "rod"
             ? "״ציור המוט מחדש״ בסרגל: לחיצה לכל עמוד, Enter או לחיצה כפולה לסיום. גוררים עמוד כדי להזיז אותו, ואת הווילון כדי להעביר אותו עם המוט. המוט מתומחר מהשורה הראשונה בקטגוריית ״מוטות וילון״."
-            : `לקיצור — הידיות ש${onWhat} עצמו. מוט משלו — ״ציור על מוט״ בסרגל.`}
+            : `לקיצור - הידיות ש${onWhat} עצמו. מוט משלו - ״ציור על מוט״ בסרגל.`}
       </Note>
     </>
   );
@@ -4322,7 +4322,7 @@ function HangFields({ own, fallback, underRoof, onHang }: { own?: number; fallba
           {fallback ? `חזרה לגובה מהקטלוג (${Math.round(fallback / 10)} ס״מ)` : "ניקוי הגובה"}
         </Button>
       )}
-      <Note>{own === undefined && fallback ? "הגובה מהקטלוג. " : ""}{roofed ? `בלי גובה — בתלת־ממד נתלה בגובה ${Math.round(roofed / 10)} ס״מ, מתחת למה שמעליו. ` : ""}מודפס ליד הפריט בתוכנית התקרה — לא משפיע על המחיר או על רשימת הציוד.</Note>
+      <Note>{own === undefined && fallback ? "הגובה מהקטלוג. " : ""}{roofed ? `בלי גובה - בתלת־ממד נתלה בגובה ${Math.round(roofed / 10)} ס״מ, מתחת למה שמעליו. ` : ""}מודפס ליד הפריט בתוכנית התקרה - לא משפיע על המחיר או על רשימת הציוד.</Note>
     </>
   );
 }
@@ -4374,7 +4374,7 @@ function ClimbFields({
       {steep ? (
         <>
           <p className="text-xs font-semibold text-alert-ink">
-            שיפוע <span dir="ltr">{formatRatio(rampRatio(host))}</span> — תלול מ־1:12 לרמפת נגישות.
+            שיפוע <span dir="ltr">{formatRatio(rampRatio(host))}</span> - תלול מ־1:12 לרמפת נגישות.
           </p>
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={onAccessible}>
             התאמה ל־1:12
@@ -4512,13 +4512,13 @@ function VesselFields({ own, rowVessel, onVessel }: { own: string | null | undef
         onChange={(v) => onVessel(v === VESSEL_ROW ? undefined : v === VESSEL_NONE ? null : v)}
         choices={choices}
         lead={[
-          { value: VESSEL_ROW, label: rowVessel ? `כמו בקטלוג — ${nameOf(rowVessel) ?? "כלי"}` : "כמו בקטלוג — ללא כלי" },
+          { value: VESSEL_ROW, label: rowVessel ? `כמו בקטלוג - ${nameOf(rowVessel) ?? "כלי"}` : "כמו בקטלוג - ללא כלי" },
           { value: VESSEL_NONE, label: "ללא כלי" },
         ]}
       />
       <Note>
         {choices.length === 0
-          ? "אין עדיין כלים בקטלוג — מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
+          ? "אין עדיין כלים בקטלוג - מוסיפים אותם בקטגוריה ״אגרטלים וכלים״."
           : "הכלי מצויר מתחת לסידור, נספר ונארז איתו. אפשר גם לגרור סידור אל כלי שכבר מונח על השולחן."}
       </Note>
     </>
@@ -4543,7 +4543,7 @@ function ScaleFields({ scale, onScale }: { scale: number; onScale: (scale: numbe
         <NumberField id="placement-scale" decimals={0} min={30} max={300} value={pct} onChange={(v) => onScale(v / 100)} className="w-20" />
         <span className="text-xs text-muted">%</span>
       </PanelRow>
-      <Note>גודל הציור בלבד — המחיר, הכמות ורשימת הציוד לא משתנים.</Note>
+      <Note>גודל הציור בלבד - המחיר, הכמות ורשימת הציוד לא משתנים.</Note>
     </>
   );
 }
@@ -4642,7 +4642,7 @@ function BenchNumberFields({
       {duplicate && <DuplicateNumber />}
       <Note>
         {seats > 0
-          ? "בנקט שיושבים בו ממוספר כמו שולחן — במפת ההצבה ובמספור מחדש. בלי מספר הוא נשאר במניין המקומות בלבד."
+          ? "בנקט שיושבים בו ממוספר כמו שולחן - במפת ההצבה ובמספור מחדש. בלי מספר הוא נשאר במניין המקומות בלבד."
           : "המספר יופיע כשיהיו מקומות ישיבה בבנקט."}
       </Note>
     </>
@@ -4661,9 +4661,9 @@ function SofaSeatingFields({ seats, quantity, notSeating, onCounted }: { seats: 
         checked={notSeating}
         onChange={(off) => onCounted(!off)}
         label="לא נספר כישיבה"
-        hint="ספה בפינת לאונג׳ שלא מושיבים בה אורחים — המקומות שלה לא נכנסים לספירת הישיבה של הסקיצה."
+        hint="ספה בפינת לאונג׳ שלא מושיבים בה אורחים - המקומות שלה לא נכנסים לספירת הישיבה של הסקיצה."
       />
-      <Note>מספר המקומות נקבע בקטלוג (״מקומות ישיבה״), ובלעדיו — לפי הכריות שבציור.</Note>
+      <Note>מספר המקומות נקבע בקטלוג (״מקומות ישיבה״), ובלעדיו - לפי הכריות שבציור.</Note>
     </>
   );
 }
@@ -4693,7 +4693,7 @@ function BenchHeightFields({
           <span className="text-xs text-muted">ס״מ מהרצפה</span>
         </PanelRow>
       )}
-      <Note>המשטח הוא השולחן של הכיסאות שלצידו — 75 ס״מ כברירת מחדל. ספה נמוכה ממנו, והיושבים עליה פונים החוצה.</Note>
+      <Note>המשטח הוא השולחן של הכיסאות שלצידו - 75 ס״מ כברירת מחדל. ספה נמוכה ממנו, והיושבים עליה פונים החוצה.</Note>
     </>
   );
 }
@@ -4721,7 +4721,7 @@ function CoverFields({
 }) {
   return (
     <>
-      {!present && <Note>{`${name} כבר לא בתוכנית — השטיח נשאר בצורה שבה הונח עליו.`}</Note>}
+      {!present && <Note>{`${name} כבר לא בתוכנית - השטיח נשאר בצורה שבה הונח עליו.`}</Note>}
       {onInset && (
         <PanelRow label="שוליים (ס״מ)" htmlFor={`cover-inset-${id}`}>
           <NumberField id={`cover-inset-${id}`} decimals={0} min={0} step={5} value={insetCm} onChange={onInset} className="w-20" />
@@ -4809,12 +4809,12 @@ function RugSizeFields({
           </PanelRow>
         </>
       )}
-      {p.outline && <Note>השטיח בצורה שבה הונח על המשטח — שינוי הגודל מותח את הצורה.</Note>}
+      {p.outline && <Note>השטיח בצורה שבה הונח על המשטח - שינוי הגודל מותח את הצורה.</Note>}
       {onBows && !p.outline && (
         <>
           <Note>
             גרירת הריבוע באמצע כל צד מעקמת אותו; לחיצה כפולה עליו מיישרת אותו.
-            {onCorners ? " הנקודה שבתוך כל פינה מעגלת את הפינה הזו (Alt — את כל הפינות יחד); לחיצה כפולה עליה מיישרת." : ""}
+            {onCorners ? " הנקודה שבתוך כל פינה מעגלת את הפינה הזו (Alt - את כל הפינות יחד); לחיצה כפולה עליה מיישרת." : ""}
           </Note>
           {(p.bows || (p.corners && onCorners)) && (
             <div className="mt-3 flex gap-2">

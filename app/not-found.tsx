@@ -15,7 +15,7 @@ import { Wordmark } from "@/components/wordmark";
 export default function NotFound() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center bg-bg px-6 py-16">
-      <Link href="/" aria-label="Eve — לדף הבית" className="mb-8">
+      <Link href="/" aria-label="Eve - לדף הבית" className="mb-8">
         <Wordmark tone="solid" className="text-[34px]" />
       </Link>
 
@@ -33,7 +33,7 @@ export default function NotFound() {
         <h1 className="mt-5 font-display text-h2 text-ink">הדף הזה לא קיים</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
           ייתכן שהכתובת הוקלדה חלקית, או שהיא מפנה לאירוע, למתחם או לתצוגה שנמחקו מאז. הכול השאר
-          במקומו — נחזיר אתכם לסטודיו.
+          במקומו - נחזיר אתכם לסטודיו.
         </p>
 
         <div className="mt-7 flex items-center justify-center gap-2.5">

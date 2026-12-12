@@ -59,7 +59,7 @@ export function SuppliersScreen({ initialTab }: { initialTab?: string }) {
 
   const deleteSupplier = async (id: string) => {
     const { archived } = await removeSupplier(id);
-    setNotice(archived ? "לספק הזה יש הוצאות או מוצרים משויכים, ולכן הוא הועבר לארכיון — ההיסטוריה נשמרה." : null);
+    setNotice(archived ? "לספק הזה יש הוצאות או מוצרים משויכים, ולכן הוא הועבר לארכיון - ההיסטוריה נשמרה." : null);
   };
 
   const firstLive = suppliers.find((s) => !s.archived)?.id ?? "";

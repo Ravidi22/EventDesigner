@@ -79,7 +79,7 @@ export function OutlineBar({
             onChange={(cm) => onCorner(corner, cm * 10)}
             className="w-20"
           />
-          {drawn !== null && drawn < typed && <span className="text-xs text-muted">מצויר {drawn} — הצלעות קצרות</span>}
+          {drawn !== null && drawn < typed && <span className="text-xs text-muted">מצויר {drawn} - הצלעות קצרות</span>}
         </>
       )}
       {(side !== null || corner !== null) && <InspectorDivider />}
@@ -100,7 +100,7 @@ export function OutlineBar({
         <Spline className="h-3.5 w-3.5" strokeWidth={2} />
         החלקה
       </Button>
-      {selected === null && <Note>עיקום: גררו את המעוין שבאמצע צלע · רדיוס: גררו את העיגול שבתוך פינה (Alt — כולן)</Note>}
+      {selected === null && <Note>עיקום: גררו את המעוין שבאמצע צלע · רדיוס: גררו את העיגול שבתוך פינה (Alt - כולן)</Note>}
       {/* The drawing bar's last word (the board: options · סיום) — what its ✕ does. */}
       <div className="ms-auto ps-2">
         <Button size="sm" onClick={onClose}>

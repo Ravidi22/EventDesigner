@@ -246,8 +246,8 @@ export const globeRise = (i: number, count: number, cloud = false): number =>
 export type ChandelierProfileForm = "cone" | "funnel" | "spindle" | "crown" | "bell" | "globe";
 export const CHANDELIER_PROFILE_FORMS: ChandelierProfileForm[] = ["cone", "funnel", "spindle", "crown", "bell", "globe"];
 export const CHANDELIER_PROFILE_LABEL: Record<ChandelierProfileForm, string> = {
-  cone: "חרוט — רחב למטה",
-  funnel: "משפך — רחב למעלה",
+  cone: "חרוט - רחב למטה",
+  funnel: "משפך - רחב למעלה",
   spindle: "יהלום",
   crown: "כתר ומפל",
   bell: "פעמון",
@@ -435,17 +435,17 @@ export function strandsLabel(style: ChandelierStyle): string {
 export function chandelierHint(c: ResolvedChandelier): string {
   switch (c.style) {
     case "drums":
-      return "אהילי בד זה מתחת לזה, הרחב למעלה והולכים וצרים — מוארים מבפנים, בגוון הפריט";
+      return "אהילי בד זה מתחת לזה, הרחב למעלה והולכים וצרים - מוארים מבפנים, בגוון הפריט";
     case "prisms":
       return "קומות של מוטות קריסטל תלויים, הרחבה למעלה ומצטמצמות לזנב דק" + (c.strands ? "" : " · 0 = שישה מוטות לכל נורה");
     case "empire":
-      return (c.tiers > 1 ? "סלים זה מעל זה — כל טבעת ומחרוזותיה, והתחתון יורד פנימה לטבעת קטנה" : "כתר, טבעת רחבה ומחרוזות חרוזים שיורדות פנימה לטבעת קטנה — צורת סל") + (c.strands ? "" : ` · 0 = ${EMPIRE.strands} מחרוזות`);
+      return (c.tiers > 1 ? "סלים זה מעל זה - כל טבעת ומחרוזותיה, והתחתון יורד פנימה לטבעת קטנה" : "כתר, טבעת רחבה ומחרוזות חרוזים שיורדות פנימה לטבעת קטנה - צורת סל") + (c.strands ? "" : ` · 0 = ${EMPIRE.strands} מחרוזות`);
     case "spiral":
       return "מחרוזות חרוזים תלויות מצלחת, וכדורי הקריסטל בקצותיהן יורדים בספירלה" + (c.strands ? "" : ` · 0 = ${SPIRAL.strands} מחרוזות`);
     case "rings":
       return "טבעות אור מוטות זו מעל זו, כדור זכוכית מואר בתוך כל טבעת, תלויות בכבלים מהתקרה";
     case "pendants":
-      return "גלובוס זכוכית אחד או קבוצה — המספר הוא ״כמות קנים״ בטופס הפריט; הזכוכית בגוון הפריט (ענבר, עשן, שקוף, כרום…), כל גלובוס בכבל משלו עד התקרה";
+      return "גלובוס זכוכית אחד או קבוצה - המספר הוא ״כמות קנים״ בטופס הפריט; הזכוכית בגוון הפריט (ענבר, עשן, שקוף, כרום…), כל גלובוס בכבל משלו עד התקרה";
     default:
       return CRYSTALS_HINT[c.crystals] + (asksStrands(c) && c.strands === 0 ? " · 0 = שתיים לכל נורה" : "");
   }

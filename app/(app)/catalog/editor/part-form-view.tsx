@@ -260,7 +260,7 @@ export function PartModeBanner({ title, view, onView, onBack }: { title: string;
       <span className="truncate text-[15px] font-bold text-ink">{`עריכת צורה · ${title}`}</span>
       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-badge-line bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-accent-deep">
         <FormGlyph form="turned" size={13} />
-        מסובב — מציירים חצי, הוא מסתובב סביב הציר
+        מסובב - מציירים חצי, הוא מסתובב סביב הציר
       </span>
       <div className="ms-auto w-[168px] shrink-0">
         <Segmented label="מבט על החלק" hideLabel value={view} options={PART_VIEWS} onChange={onView} />

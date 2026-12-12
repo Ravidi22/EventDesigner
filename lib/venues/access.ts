@@ -36,7 +36,7 @@ export const VENUE_ROLE_LABEL: Record<VenueRole, string> = {
 
 export const VENUE_ROLE_SUMMARY: Record<VenueRole, string> = {
   viewer: "פותח את התוכנית, קורא מידות ומדפיס מפת הצבה. לא עורך.",
-  editor: "מזיז קירות, מוסיף פתחים ומשנה אזורים — על התוכנית המשותפת.",
+  editor: "מזיז קירות, מוסיף פתחים ומשנה אזורים - על התוכנית המשותפת.",
   manager: "כולל עריכה, וגם הזמנת אנשים למתחם ושינוי שמו.",
 };
 
@@ -117,9 +117,9 @@ export function grantScope(kind: GrantKind): GrantScope {
 /** Labels for the scope panel in settings, so the designer inviting someone can read what they
  *  are about to hand over instead of inferring it from a role name. */
 export const SCOPE_LABEL: Record<keyof GrantScope, string> = {
-  plan: "תוכנית המתחם — קירות, אזורים ומידות",
-  availability: "תפוסת המתחם — תאריכים בלבד, בלי פרטי האירוע",
-  events: "האירועים במתחם — לקוחות והצבות",
+  plan: "תוכנית המתחם - קירות, אזורים ומידות",
+  availability: "תפוסת המתחם - תאריכים בלבד, בלי פרטי האירוע",
+  events: "האירועים במתחם - לקוחות והצבות",
   money: "מחירים והצעות מחיר",
 };
 

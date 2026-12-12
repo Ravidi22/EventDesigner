@@ -64,7 +64,7 @@ async function main() {
     console.log("dropped: public + drizzle");
 
     await migrate(drizzle(sql), { migrationsFolder: "./drizzle" });
-    console.log("migrations applied — run `npm run db:seed` for the organisation row");
+    console.log("migrations applied - run `npm run db:seed` for the organisation row");
   } finally {
     await sql.end();
   }

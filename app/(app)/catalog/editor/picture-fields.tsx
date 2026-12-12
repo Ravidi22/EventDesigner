@@ -55,7 +55,7 @@ function NoneTile({ on, footprint, onPick }: { on: boolean; footprint: Footprint
   const b = footprintBounds(footprint);
   const pad = Math.max(b.w, b.h) * 0.12;
   return (
-    <button type="button" role="radio" aria-checked={on} title="ללא ציור — הפריט מצויר כצורה, עם שם או אייקון" onClick={onPick} className={tileClass(on)}>
+    <button type="button" role="radio" aria-checked={on} title="ללא ציור - הפריט מצויר כצורה, עם שם או אייקון" onClick={onPick} className={tileClass(on)}>
       <svg viewBox={`${-b.w / 2 - pad} ${-b.h / 2 - pad} ${b.w + pad * 2} ${b.h + pad * 2}`} className="h-10 w-full" aria-hidden>
         <FootprintShape footprint={footprint} fill="var(--color-surface)" stroke="var(--color-faint)" strokeWidth={1.25} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
       </svg>
@@ -107,7 +107,7 @@ function StyleTiles({ kind, product, onPick, off, lead }: { kind: SymbolKind; pr
           );
         })}
       </div>
-      {planOnly && <Note>הסוג משנה את הציור בתוכנית בלבד — בתלת־ממד כל הסוגים נבנים עדיין באותה צורה.</Note>}
+      {planOnly && <Note>הסוג משנה את הציור בתוכנית בלבד - בתלת־ממד כל הסוגים נבנים עדיין באותה צורה.</Note>}
     </div>
   );
 }
@@ -118,10 +118,10 @@ function StyleTiles({ kind, product, onPick, off, lead }: { kind: SymbolKind; pr
 /** A chandelier's body is its SILHOUETTE (lib/catalog/chandelier.ts): its own outlines as the tiles,
  *  on the chandelier panel and on its first shape's "גוף". */
 export const CHANDELIER_SILHOUETTES: RevolveTiles = {
-  title: "צללית — צורת השנדליר מהצד",
+  title: "צללית - צורת השנדליר מהצד",
   none: "לפי הסוג",
   forms: CHANDELIER_PROFILE_FORMS.map((f) => ({ key: f, label: CHANDELIER_PROFILE_LABEL[f], points: CHANDELIER_PROFILES[f] })),
-  note: "הקומות, המוטות והמחרוזות נפרשים בתוך הצללית — כל קומה ברוחב הצללית בגובה שלה; לא גוף מלא. הרוחב הגדול ביותר הוא הקוטר על התוכנית.",
+  note: "הקומות, המוטות והמחרוזות נפרשים בתוך הצללית - כל קומה ברוחב הצללית בגובה שלה; לא גוף מלא. הרוחב הגדול ביותר הוא הקוטר על התוכנית.",
 };
 
 /** A glass pendant's body is its GLASS'S shape (lib/catalog/chandelier.ts PENDANT_GLASS). */
@@ -136,35 +136,35 @@ export const PENDANT_GLASS_TILES: RevolveTiles = {
 /** A round chuppah's body is its ROOF'S section (lib/catalog/chuppah.ts CHUPPAH_PROFILES): a flat
  *  cloth when none is picked. */
 export const CHUPPAH_ROOF_TILES: RevolveTiles = {
-  title: "צורת הגג — חופה עגולה",
+  title: "צורת הגג - חופה עגולה",
   none: "שטוח",
   forms: CHUPPAH_PROFILE_FORMS.map((f) => ({ key: f, label: CHUPPAH_PROFILE_LABEL[f], points: CHUPPAH_PROFILES[f] })),
-  note: "העמודים עולים עד המקום שבו הצללית מתחילה להתקמר, ומשם הגג — בד, שיפון, ענן פרחים או צלעות — בצורת הצללית. לא גוף מלא.",
+  note: "העמודים עולים עד המקום שבו הצללית מתחילה להתקמר, ומשם הגג (בד, שיפון, ענן פרחים או צלעות) בצורת הצללית. לא גוף מלא.",
 };
 
 /** A flower arrangement's body is its ENVELOPE (lib/catalog/flower-draw.ts FLOWER_PROFILES): the
  *  form's own dome when none is picked. */
 export const FLOWER_ENVELOPES: RevolveTiles = {
-  title: "צללית — צורת הסידור מהצד",
+  title: "צללית - צורת הסידור מהצד",
   none: "כיפה",
   forms: FLOWER_PROFILE_FORMS.map((f) => ({ key: f, label: FLOWER_PROFILE_LABEL[f], points: FLOWER_PROFILES[f] })),
-  note: "הפרחים נפרשים על הצללית — מלמעלה ומהצדדים — והירק ממלא אותה; לא גוף מלא. הרוחב הגדול ביותר הוא הקוטר על התוכנית; חלק צר מדי לפרחים (גזע) הוא צרור גבעולים.",
+  note: "הפרחים נפרשים על הצללית (מלמעלה ומהצדדים) והירק ממלא אותה; לא גוף מלא. הרוחב הגדול ביותר הוא הקוטר על התוכנית; חלק צר מדי לפרחים (גזע) הוא צרור גבעולים.",
 };
 
 /** A lamp's body is the WHOLE lamp from the side (lib/catalog/body-profiles.ts lampParts): its base
  *  below the neck, its shade above. Each tile is a shade on its stem. */
 const LAMP_TILES: RevolveTiles = {
-  title: "צורת האהיל — המנורה מהצד",
+  title: "צורת האהיל - המנורה מהצד",
   none: "לפי הסוג",
   nonePoints: LAMP_PROFILES.empire,
   forms: LAMP_SHADE_KEYS.map((k) => ({ key: k, label: LAMP_SHADE_LABEL[k], points: LAMP_PROFILES[k] })),
-  note: "הצללית היא המנורה כולה: מתחת לנקודה הצרה ביותר — הבסיס, ממתכת; מעליה — האהיל, מבד ומואר מבפנים. צללית בלי צוואר (חרוט, פנס) היא אהיל שעומד על השולחן.",
+  note: "הצללית היא המנורה כולה: מתחת לנקודה הצרה ביותר - הבסיס, ממתכת; מעליה - האהיל, מבד ומואר מבפנים. צללית בלי צוואר (חרוט, פנס) היא אהיל שעומד על השולחן.",
 };
 
 /** A tree's body is its CROWN's envelope (lib/catalog/body-profiles.ts TREE_CROWNS): leaves where it
  *  is wide, trunk where it is thin. */
 const TREE_TILES: RevolveTiles = {
-  title: "צורת הצמרת — העץ מהצד",
+  title: "צורת הצמרת - העץ מהצד",
   none: "צמרת רגילה",
   forms: TREE_CROWN_KEYS.map((k) => ({ key: k, label: TREE_CROWN_LABEL[k], points: TREE_CROWNS[k] })),
   note: "העלים ממלאים את הצללית; חלק צר שלה הוא גזע. הרוחב הגדול ביותר הוא קוטר הצמרת על התוכנית.",
@@ -172,8 +172,8 @@ const TREE_TILES: RevolveTiles = {
 
 /** What each other picture makes of its first shape's profile, in a line (lib/catalog/body-profiles.ts). */
 const BODY_NOTE: Partial<Record<SymbolKind, string>> = {
-  vase: "הכלי נבנה בצורת הצללית — חלול, בזכוכית, במתכת או בזיגוג של הגוון שלו.",
-  column: "העמוד נחרט בצורת הצללית — בסיס, גוף וכותרת כיחידה אחת, באבן המלוטשת שלו.",
+  vase: "הכלי נבנה בצורת הצללית - חלול, בזכוכית, במתכת או בזיגוג של הגוון שלו.",
+  column: "העמוד נחרט בצורת הצללית - בסיס, גוף וכותרת כיחידה אחת, באבן המלוטשת שלו.",
   fountain: "האבן נחרטת בצורת הצללית; מים עומדים בכל קערה שהיא יוצרת, והסילון עולה מראשה.",
   candlestick: "גוף הפמוט נחרט בצורת הצללית, במתכת או בקריסטל שלו; הנרות עומדים עליו.",
   chair: "מושב עגול נבנה כהדום בצורת הצללית, בבד שלו.",
@@ -230,7 +230,7 @@ export function PictureFields({
   // Any version picked turns the picture back on.
   const pick = (p: Partial<MapAppearance>) => onChange({ symbol: undefined, ...p });
   const none = <NoneTile on={off} footprint={footprint} onPick={() => onChange({ symbol: false })} />;
-  if (!kind) return <Note>הציור מצויר בתוך הצורה הראשונה של הפריט. הצורה הזו היא ברובה אוויר — טבעת, קשת, רצועה או קווים בלבד — ואין בה מקום לציור, ולכן מוצג תוכן במקומו.</Note>;
+  if (!kind) return <Note>הציור מצויר בתוך הצורה הראשונה של הפריט. הצורה הזו היא ברובה אוויר (טבעת, קשת, רצועה או קווים בלבד) ואין בה מקום לציור, ולכן מוצג תוכן במקומו.</Note>;
   return (
     <div className="space-y-3">
       {/* A picture with no versions of its own: itself, or ללא. */}
@@ -316,7 +316,7 @@ export function PictureFields({
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  title={st ? CANDLE_STYLE_HINT[st] : "לפי הצורה: פריט ארוך — נרות בשורה, אחרת קנים במעגל"}
+                  title={st ? CANDLE_STYLE_HINT[st] : "לפי הצורה: פריט ארוך - נרות בשורה, אחרת קנים במעגל"}
                   onClick={() => pick({ symbolStyle: st })}
                   className={tileClass(on)}
                 >
@@ -355,7 +355,7 @@ export function PictureFields({
               <PanelRow label="גובה הגוף (ס״מ)" htmlFor="fire-body">
                 <NumberField id="fire-body" decimals={0} min={3} max={100} value={Math.round((fs?.bodyHeightMm ?? FIRE_DEFAULTS.bodyHeightMm) / 10)} onChange={(v) => set({ bodyHeightMm: Math.round(v * 10) })} className="w-20" />
               </PanelRow>
-              <SwitchRow checked={!!fs?.guard} onChange={(on) => set({ guard: on })} label="מגן זכוכית סביב המבער" hint="לוחות זכוכית שקופים סביב האש — מגן רוח." />
+              <SwitchRow checked={!!fs?.guard} onChange={(on) => set({ guard: on })} label="מגן זכוכית סביב המבער" hint="לוחות זכוכית שקופים סביב האש - מגן רוח." />
             </div>
           );
         })()}
@@ -421,8 +421,8 @@ export function PictureFields({
               <Segmented label="טיפות קריסטל" value={spec?.drops ?? (drawStyleOf(preview) === "tiered" ? "some" : "none")} options={(["none", "some", "full"] as const).map((dv) => [dv, CANDLE_DROPS_LABEL[dv]] as const)} onChange={(dv) => set({ drops: dv })} />
               <Segmented label="צורת הזרוע" value={spec?.armShape ?? "straight"} options={(["straight", "s"] as const).map((a) => [a, ARM_SHAPE_LABEL[a]] as const)} onChange={(a) => set({ armShape: a })} />
               <SwitchRow checked={!!spec?.holderOnly} onChange={(on) => set({ holderOnly: on || null })} label="הגובה הוא של הפמוט, בלי הנר" hint="הפמוט נבנה בכל הגובה שהוזן, והנר עומד מעליו בגודל שלו." />
-              <SwitchRow checked={!!spec?.shades} onChange={(on) => set({ shades: on || null })} label="אהילונים על הנרות" hint="אהילון קטן מעל כל נר — בצבע ובחומר של חלק ״אהיל״, ואם אין: בד שמנת מואר." />
-              <SwitchRow checked={!!spec?.holderSet} onChange={(on) => set({ holderSet: on || null })} label="ערכת מחזיקים — נר על כל צורה מסובבת" hint="סט של כמה פמוטים בשורה אחת: על כל צורה עם גוף מסובב עומד נר משלו. כבוי — הצורות הנוספות נבנות לצד הפמוט, בלי נר." />
+              <SwitchRow checked={!!spec?.shades} onChange={(on) => set({ shades: on || null })} label="אהילונים על הנרות" hint="אהילון קטן מעל כל נר - בצבע ובחומר של חלק ״אהיל״, ואם אין: בד שמנת מואר." />
+              <SwitchRow checked={!!spec?.holderSet} onChange={(on) => set({ holderSet: on || null })} label="ערכת מחזיקים - נר על כל צורה מסובבת" hint="סט של כמה פמוטים בשורה אחת: על כל צורה עם גוף מסובב עומד נר משלו. כבוי - הצורות הנוספות נבנות לצד הפמוט, בלי נר." />
               <Note>הנרות נבנים בתלת־ממד בגודל האמיתי שלהם; על התוכנית הם מצוירים גדולים יותר כדי שייראו. מגן רוח מצויר על התוכנית כטבעת זכוכית סביב הנר.</Note>
             </div>
           );
@@ -458,7 +458,7 @@ export function PictureFields({
                   only the metal, whether every globe takes its own shade, and their sizes. */}
               {pendants && (
                 <>
-                  <PanelRow label="מתכת — כובע וכבל" stack>
+                  <PanelRow label="מתכת - כובע וכבל" stack>
                     <Select
                       aria-label="מתכת"
                       value={built.fitting}
@@ -471,12 +471,12 @@ export function PictureFields({
                     checked={built.glassMix}
                     onChange={(on) => set({ glassMix: on })}
                     label="כל גלובוס בגוון אחר"
-                    hint={(preview.variants.filter((v) => !v.archived && v.swatch).length || 0) > 1 ? "הגלובוסים מתחלפים לפי הגוונים של הפריט, לפי הסדר." : "הוסיפו לפריט כמה גוונים (ענבר, עשן, שקוף, כרום) — וכל גלובוס יקבל את הבא."}
+                    hint={(preview.variants.filter((v) => !v.archived && v.swatch).length || 0) > 1 ? "הגלובוסים מתחלפים לפי הגוונים של הפריט, לפי הסדר." : "הוסיפו לפריט כמה גוונים (ענבר, עשן, שקוף, כרום) - וכל גלובוס יקבל את הבא."}
                   />
                   <SwitchRow checked={built.equal} onChange={(on) => set({ equal: on })} label="כל הגלובוסים באותו גודל" hint={built.equal ? "גלובוסים זהים סביב המרכז." : "בגדלים שונים, צפופים זה ליד זה."} />
                   {/* The supplier gaps round 3: the glass IS the bulb (an Edison, a globe, a tube), and a
                       cloud of drops — every globe on a cord of its own length. */}
-                  <SwitchRow checked={built.bare} onChange={(on) => set({ bare: on })} label="נורה חשופה" hint="הזכוכית היא הנורה עצמה — חוט להט גבוה בפנים, בלי נורה נוספת. בחרו צורה ״נורת אדיסון״ או ״נורת צינור״." />
+                  <SwitchRow checked={built.bare} onChange={(on) => set({ bare: on })} label="נורה חשופה" hint="הזכוכית היא הנורה עצמה - חוט להט גבוה בפנים, בלי נורה נוספת. בחרו צורה ״נורת אדיסון״ או ״נורת צינור״." />
                   <Segmented<"steps" | "cloud" | "level">
                     label="הגלובוסים תלויים"
                     value={built.level ? "level" : built.cloud ? "cloud" : "steps"}
@@ -537,7 +537,7 @@ export function PictureFields({
       {(product.category === "flower-arrangements" || product.category === "centerpieces") && followsShape(resolveFootprint(preview)) && (
         <div className="space-y-2">
           <span className={fieldLabelClassName}>צורת הסידור</span>
-          <Note>הפרחים מכסים כל צורה כפי שצוירה — טבעת, קשת, ספירלה, קו או קיר בחזית — כל אחת בגובה שלה. צורה גבוהה היא עמוד או שרוול של פרחים.</Note>
+          <Note>הפרחים מכסים כל צורה כפי שצוירה (טבעת, קשת, ספירלה, קו או קיר בחזית) כל אחת בגובה שלה. צורה גבוהה היא עמוד או שרוול של פרחים.</Note>
         </div>
       )}
       {(product.category === "flower-arrangements" || product.category === "centerpieces") && !followsShape(resolveFootprint(preview)) && (
@@ -595,7 +595,7 @@ export function PictureFields({
               <PanelRow label="עמודים" htmlFor="chuppah-posts">
                 <NumberField id="chuppah-posts" decimals={0} min={0} max={12} commitOnBlur value={built.posts ?? ownPosts} onChange={(v) => set({ posts: Math.round(v) === ownPosts ? undefined : Math.round(v) })} className="w-20" />
               </PanelRow>
-              <Note>{built.posts === 0 ? "בלי עמודים — החופה תלויה מהתקרה בכבלים." : round ? "העמודים מסביב, והחזית פתוחה." : "בפינות הצורה; יותר מארבעה — גם לאורך הצלעות הארוכות. 0 = תלויה מהתקרה."}</Note>
+              <Note>{built.posts === 0 ? "בלי עמודים - החופה תלויה מהתקרה בכבלים." : round ? "העמודים מסביב, והחזית פתוחה." : "בפינות הצורה; יותר מארבעה - גם לאורך הצלעות הארוכות. 0 = תלויה מהתקרה."}</Note>
               {built.posts !== 0 && (
                 <PanelRow label="חומר העמודים" stack>
                   <Select aria-label="חומר העמודים" value={built.finish} onChange={(v) => set({ finish: v as ChuppahFinish })} options={CHUPPAH_FINISHES.map((f) => ({ value: f, label: CHUPPAH_FINISH_LABEL[f] }))} className="w-full" />
@@ -667,11 +667,11 @@ export function PictureFields({
                   <PanelRow label="ליפוף ספירלי (סיבובים)" htmlFor="arr-spiral">
                     <NumberField id="arr-spiral" decimals={1} min={0} max={12} commitOnBlur value={a?.spiral ?? 0} onChange={(v) => set({ spiral: v > 0 ? v : undefined })} className="w-20" />
                   </PanelRow>
-                  <Note>0 = כיסוי מלא מכל הצדדים. מספר — הפרחים מטפסים בספירלה סביב צורה גבוהה (עמוד).</Note>
+                  <Note>0 = כיסוי מלא מכל הצדדים. מספר - הפרחים מטפסים בספירלה סביב צורה גבוהה (עמוד).</Note>
                 </>
               )}
               {form !== "shape" && form !== "bud" && (
-                <SwitchRow checked={a?.fullness !== "spec"} onChange={(on) => set({ fullness: on ? undefined : "spec" })} label="סידור מלא" hint="הפרחים מכסים את כל הסידור, בתמהיל של המפרט. כבוי — מצוירים בדיוק הגבעולים שבמפרט." />
+                <SwitchRow checked={a?.fullness !== "spec"} onChange={(on) => set({ fullness: on ? undefined : "spec" })} label="סידור מלא" hint="הפרחים מכסים את כל הסידור, בתמהיל של המפרט. כבוי - מצוירים בדיוק הגבעולים שבמפרט." />
               )}
               {form === "runner" && (
                 <PanelRow label="נפילה מקצה השולחן" stack>
@@ -694,7 +694,7 @@ export function PictureFields({
                   <PanelRow label="גדילים נופלים (ס״מ)" htmlFor="arr-trail">
                     <NumberField id="arr-trail" decimals={0} min={0} max={400} commitOnBlur value={Math.round((a?.trailMm ?? 0) / 10)} onChange={(v) => set({ trailMm: v > 0 ? Math.round(v * 10) : undefined })} className="w-20" />
                   </PanelRow>
-                  <Note>גדילי פרחים תלויים מתחת לסידור (ויסטריה) — האורך של הארוך שבהם. 0 = בלי.</Note>
+                  <Note>גדילי פרחים תלויים מתחת לסידור (ויסטריה) - האורך של הארוך שבהם. 0 = בלי.</Note>
                 </>
               )}
             </div>

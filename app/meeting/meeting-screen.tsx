@@ -264,7 +264,7 @@ export function MeetingScreen() {
       <ConfirmDialog
         open={leaving !== null}
         title="הסקיצה לא נשמרה"
-        body="השינוי האחרון לא הגיע לשרת. אפשר להישאר ולנסות שוב מסרגל הכלים — או להמשיך, והשינוי עלול ללכת לאיבוד."
+        body="השינוי האחרון לא הגיע לשרת. אפשר להישאר ולנסות שוב מסרגל הכלים - או להמשיך, והשינוי עלול ללכת לאיבוד."
         confirmLabel="להמשיך בכל זאת"
         onConfirm={() => {
           const action = leaving;

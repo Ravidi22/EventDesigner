@@ -56,7 +56,7 @@ export const STUDIO_CASES: Cases = {
   "lib/events/client-actions.ts#regenerateClientInvite": { call: (a) => regenerateClientInvite(a.eventId, a.clientC) },
   "lib/events/client-actions.ts#emailClientInvite": {
     call: (a) => emailClientInvite(a.eventId, a.clientC, "x"),
-    control: "mail is off in this run, so even A's call stops there — but the event's ownership (ownEvent) is checked BEFORE the mail settings, so B's refusal is the tenancy check",
+    control: "mail is off in this run, so even A's call stops there - but the event's ownership (ownEvent) is checked BEFORE the mail settings, so B's refusal is the tenancy check",
   },
   "lib/events/client-actions.ts#setEventClientRole": { call: (a) => setEventClientRole(a.eventId, a.clientC, "viewer" as never) },
   "lib/events/client-actions.ts#unshareEventClient": { call: (a) => unshareEventClient(a.eventId, a.clientC) },
@@ -69,7 +69,7 @@ export const STUDIO_CASES: Cases = {
   "lib/studio/sketch-actions.ts#saveSketchTemplate": {
     call: (a) => saveSketchTemplate({ name: "B", venueId: a.venueId, content: SOMETHING }),
     allow: (a) => [a.venueId],
-    reason: "B may pin its OWN sketch to A's venue — every business opens every venue's plan",
+    reason: "B may pin its OWN sketch to A's venue - every business opens every venue's plan",
   },
   "lib/studio/sketch-actions.ts#deleteSketchTemplate": { call: (a) => deleteSketchTemplate(a.sketchTemplateId) },
   "lib/studio/sketch-actions.ts#setSketchPhoto": { call: (a) => setSketchPhoto(a.sketchTemplateId, "https://example.test/x.jpg") },
