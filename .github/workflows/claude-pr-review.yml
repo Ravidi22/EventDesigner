@@ -1,0 +1,44 @@
+name: Claude PR Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: claude-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  pr-code-review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Run PR Code Review Agent
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Generated via `claude setup-token` (or `/install-github-app`)
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Alternatively, use an API key instead of OAuth:
+          # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Perform a thorough code review of this pull request.
+            Follow the project conventions in `.claude/CLAUDE.md` and any relevant `.claude/rules/` files.
+
+            Focus on:
+            - Bugs, logic errors, and edge cases
+            - Security vulnerabilities and data-handling issues
+            - Performance regressions
+            - Maintainability and adherence to codebase patterns
+
+            Provide clear, actionable, and concise feedback directly on the PR.
