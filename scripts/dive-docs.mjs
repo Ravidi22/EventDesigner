@@ -9,8 +9,10 @@
 //
 // The page needs a signed-in session and the repo holds no credentials, so you bring yours: sign in at the
 // dev server in your own browser, open DevTools → Network, click any request to the app and copy the whole
-// `Cookie` request header into DIVE_COOKIE (PowerShell: $env:DIVE_COOKIE = '<paste>'). It is sent with every
-// request this script makes and never written anywhere.
+// `Cookie` request header into DIVE_COOKIE (PowerShell: $env:DIVE_COOKIE = '<paste>'). It is set as cookies
+// of <base>'s origin only (never as a header on every request, which would hand it to every font, CDN and
+// script host the page loads from) and never written anywhere. A base that is not this machine is refused
+// unless DIVE_ALLOW_REMOTE=1: the cookie is a signed-in session.
 //
 // Playwright is not a dependency of the app: run `npm i --no-save playwright@1.49.1` once (it uses the
 // installed Chrome when there is one, else `npx playwright install chromium`).
@@ -26,6 +28,22 @@ if (!cookie) {
   );
   process.exit(1);
 }
+const baseUrl = new URL(base);
+if (!["localhost", "127.0.0.1", "[::1]"].includes(baseUrl.hostname) && process.env.DIVE_ALLOW_REMOTE !== "1") {
+  console.error(
+    `dive:docs: refusing to send DIVE_COOKIE to ${baseUrl.host} (not this machine). Set DIVE_ALLOW_REMOTE=1 to allow it.`,
+  );
+  process.exit(1);
+}
+/** The pasted Cookie header as cookies of `origin` alone. */
+const cookiesOf = (header, origin) =>
+  header
+    .split(/;\s*/)
+    .filter((kv) => kv.includes("="))
+    .map((kv) => {
+      const i = kv.indexOf("=");
+      return { name: kv.slice(0, i).trim(), value: kv.slice(i + 1), url: origin };
+    });
 
 let playwright;
 try {
@@ -36,6 +54,7 @@ try {
 }
 const { chromium } = playwright.default ?? playwright;
 
+// The repo's .dive-out, like dive:encode's input and the frame sink's output (`next dev` runs in the repo).
 const out = resolve(dirname(fileURLToPath(import.meta.url)), "..", ".dive-out", "docs");
 mkdirSync(out, { recursive: true });
 
@@ -49,8 +68,8 @@ try {
   const ctx = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 2,
-    extraHTTPHeaders: { cookie },
   });
+  await ctx.addCookies(cookiesOf(cookie, baseUrl.origin));
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -88,7 +107,7 @@ try {
   console.log("wrote", join(out, "quote.png"), `(page ${total + 1} of ${n})`);
 
   const text = await page.locator("[data-ready]").innerText();
-  if (/undefined|NaN|null/.test(text)) errors.push("the sheets' text contains undefined / NaN / null");
+  if (/\b(undefined|NaN|null)\b/.test(text)) errors.push("the sheets' text contains undefined / NaN / null");
   if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;

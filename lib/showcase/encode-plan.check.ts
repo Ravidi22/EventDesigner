@@ -12,6 +12,8 @@ import {
   nextQuality,
   searchQuality,
   mustReencodeAll,
+  mustReencodeStills,
+  planSvgProblem,
   shouldWriteManifest,
   sourceSizeProblem,
   startQuality,
@@ -19,6 +21,7 @@ import {
   type SetSizes,
 } from "./encode-plan";
 import { FILM } from "./dive-path";
+import { pencilPlan } from "./pencil";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -280,6 +283,26 @@ void (async () => {
     ) !== null,
     "the wrong shape is named too",
   );
+  assert(mustReencodeStills(undefined, 70), "stills with no recorded quality are encoded again");
+  assert(mustReencodeStills(70, 80), "a changed still quality re-encodes");
+  assert(!mustReencodeStills(70, 70), "the same still quality keeps fresh stills");
+
+  for (const set of ["wide", "tall"] as const) {
+    assert(
+      planSvgProblem(`plan-${set}.svg`, pencilPlan(set)) === null,
+      `the real pencil plan (${set}) passes`,
+    );
+  }
+  for (const bad of [
+    '<svg><script>alert(1)</script></svg>',
+    '<svg onload="x()"></svg>',
+    '<svg><rect ONCLICK = "x()"/></svg>',
+    '<svg><a href="https://x">a</a></svg>',
+    '<svg><use xlink:href="#x"/></svg>',
+    '<svg><foreignObject><div/></foreignObject></svg>',
+  ]) {
+    assert(planSvgProblem("plan-wide.svg", bad) !== null, `refuses ${bad}`);
+  }
   console.log("encode-plan: all checks passed");
 })().catch((e) => {
   console.error(e);

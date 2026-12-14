@@ -111,6 +111,23 @@ export interface EncodeState {
   inProgress: boolean;
   placeholder: boolean;
   sets: Partial<Record<FilmSet, RecordedEncode>>;
+  /** The quality the welcome and docs stills were last encoded at (absent before it was recorded). */
+  stills?: Partial<Record<keyof typeof STILL_QUALITY, number>>;
+}
+
+/** The stills are encoded again, every one of them, when the quality they were made at is not the one asked
+ *  for now — mtimes alone never notice a change to STILL_QUALITY. */
+export const mustReencodeStills = (
+  recorded: number | undefined,
+  quality: number,
+): boolean => recorded !== quality;
+
+/** dive:encode copies the pencil plan into the landing page as it is, so it refuses one that could run
+ *  anything there. pencil.ts never writes script, an event handler, a link or foreign HTML; null when clean. */
+export function planSvgProblem(name: string, svg: string): string | null {
+  if (/<script|<foreignObject|\bon[a-z]+\s*=|\bhref\s*=|javascript:/i.test(svg))
+    return `${name} carries script, an event handler or a link — the pencil plan never does; render it again from /dev/dive`;
+  return null;
 }
 
 /** A set is encoded again from its first frame when nothing usable is recorded: no record, another size,

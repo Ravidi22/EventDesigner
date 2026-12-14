@@ -8,7 +8,8 @@
 //   welcome/*.avif|webp, docs/*.avif|webp
 //
 // The encoder's memory is .dive-out/encode-state.json (never in the target, which is the landing page's public
-// folder): { target, inProgress, placeholder, sets: { quality, w, h, ok } }.
+// folder): { target, inProgress, placeholder, sets: { quality, w, h, ok }, stills: { welcome, docs } }. A still
+// quality other than the recorded one re-encodes those stills; a plan SVG with script in it stops the run.
 //
 // Safe to interrupt: manifest.json is deleted and the state marked in progress BEFORE the first output is
 // written; every output is written to a .tmp name and renamed (a failed write removes its .tmp files, and a
@@ -42,6 +43,8 @@ import {
   frameName,
   isStale,
   mustReencodeAll,
+  mustReencodeStills,
+  planSvgProblem,
   searchQuality,
   shouldWriteManifest,
   sourceSizeProblem,
@@ -68,7 +71,9 @@ if (!targetArg) {
   process.exit(1);
 }
 const target = resolve(targetArg);
-const src = resolve(".dive-out");
+// The repo's .dive-out whatever the cwd: the frame sink writes there (`next dev` runs in the repo) and so does
+// dive:docs (anchored to its own file the same way).
+const src = resolve(__dirname, "..", ".dive-out");
 
 const mtime = (p: string): number | null =>
   existsSync(p) ? statSync(p).mtimeMs : null;
@@ -141,6 +146,17 @@ if (missing.length) {
   if (missing.length > 20) console.error(`  … and ${missing.length - 20} more`);
   process.exit(1);
 }
+// The plans are copied into the landing page as they are: nothing that could run there.
+const badPlans = SETS.map((set) =>
+  planSvgProblem(
+    `plan/plan-${set}.svg`,
+    readFileSync(join(src, "plan", `plan-${set}.svg`), "utf8"),
+  ),
+).filter((p): p is string => p !== null);
+if (badPlans.length) {
+  for (const p of badPlans) console.error("dive:encode: " + p);
+  process.exit(1);
+}
 
 // --- 2. the films ---------------------------------------------------------------------------------
 
@@ -169,6 +185,17 @@ async function main(): Promise<void> {
     writeFileSync(statePath, JSON.stringify(state) + "\n");
   saveState();
 
+  // Leftovers of a run that was killed mid-write, in every folder the encoder writes into.
+  for (const d of [
+    join(target, "dive"),
+    ...SETS.map((set) => join(target, "dive", set)),
+    join(target, "welcome"),
+    join(target, "docs"),
+  ])
+    if (existsSync(d))
+      for (const f of readdirSync(d))
+        if (f.endsWith(".tmp")) rmSync(join(d, f), { force: true });
+
   const t0 = Date.now();
   const results: { ok: boolean }[] = [];
   const setsOut = {} as Manifest["sets"];
@@ -180,10 +207,6 @@ async function main(): Promise<void> {
     const dir = join(target, "dive", set);
     const planOut = join(target, "dive", `plan-${set}.svg`);
     mkdirSync(dir, { recursive: true });
-    // Leftovers of a run that was killed mid-write.
-    for (const d of [dir, join(target, "dive")])
-      for (const f of readdirSync(d))
-        if (f.endsWith(".tmp")) rmSync(join(d, f), { force: true });
     const planSrc = join(src, "plan", `plan-${set}.svg`);
     if (isStale(mtime(planSrc)!, [mtime(planOut)])) {
       copyFileSync(planSrc, `${planOut}.tmp`);
@@ -289,13 +312,18 @@ async function main(): Promise<void> {
     names: string[],
   ): Promise<void> {
     const q = STILL_QUALITY[folder];
-    const todo = names.filter((n) =>
-      isStale(mtime(join(src, folder, `${n}.png`))!, [
-        mtime(join(target, folder, `${n}.avif`)),
-        mtime(join(target, folder, `${n}.webp`)),
-      ]),
+    const force = mustReencodeStills(previous.stills?.[folder], q);
+    const todo = names.filter(
+      (n) =>
+        force ||
+        isStale(mtime(join(src, folder, `${n}.png`))!, [
+          mtime(join(target, folder, `${n}.avif`)),
+          mtime(join(target, folder, `${n}.webp`)),
+        ]),
     );
-    console.log(`${folder}: encoding ${todo.length} of ${names.length}…`);
+    console.log(
+      `${folder}: quality ${q}, encoding ${todo.length} of ${names.length}${force && todo.length ? " (their recorded quality is not this one)" : ""}…`,
+    );
     await pool(todo, async (n) => {
       const png = join(src, folder, `${n}.png`);
       let w: number | null = null;
@@ -307,6 +335,7 @@ async function main(): Promise<void> {
       }
       await encodePair(png, join(target, folder, n), w, h, q, webpQuality(q));
     });
+    (state.stills ??= {})[folder] = q;
     const total = names.reduce(
       (s, n) => s + size(join(target, folder, `${n}.avif`)),
       0,
