@@ -1,3 +1,15 @@
+# Hands each new pull request to the "PR Code Review Agent" — a Claude Managed
+# Agent configured in the Claude Console (system prompt, Jira + GitHub MCP, tool
+# permissions all live there, not here). This job only opens a session and
+# returns; the review itself runs on Anthropic's side and posts back to the PR.
+#
+# Runs once per PR: when it is opened, or when a draft is marked ready.
+# Pushes to an open PR do NOT trigger another review.
+#
+# Needs (Settings → Secrets and variables → Actions):
+#   secret   ANTHROPIC_API_KEY       Console API key
+#   variable CLAUDE_ENVIRONMENT_ID   env_…  (Console → Environments)
+#   variable CLAUDE_VAULT_ID         vlt_…  (Console → Vaults; holds the GitHub + Atlassian MCP logins)
 name: Claude PR Code Review
 
 on:
@@ -14,38 +26,49 @@ concurrency:
   group: claude-pr-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
-  id-token: write
+# The job calls only api.anthropic.com; it needs no GitHub token rights.
+permissions: {}
 
 jobs:
   pr-code-review:
-    if: github.event.pull_request.draft == false
+    # Skip drafts, and PRs from forks: the repo is public, forks get no
+    # secrets, and a stranger's PR should not drive the agent.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
+      - name: Start a review session with the Console agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AGENT_ID: agent_01QMNEUX7xHnJDkZcyba357Q
+          ENVIRONMENT_ID: ${{ vars.CLAUDE_ENVIRONMENT_ID }}
+          VAULT_ID: ${{ vars.CLAUDE_VAULT_ID }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for v in ANTHROPIC_API_KEY ENVIRONMENT_ID VAULT_ID; do
+            if [ -z "${!v}" ]; then
+              echo "::error::$v is not set — see the header of claude-pr-review.yml"
+              exit 1
+            fi
+          done
 
-      - name: Run PR Code Review Agent
-        uses: anthropics/claude-code-action@v1
-        with:
-          # Generated via `claude setup-token` (or `/install-github-app`)
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # Alternatively, use an API key instead of OAuth:
-          # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          claude_args: "--model claude-sonnet-4-6 --max-turns 5"
-          prompt: |
-            Perform a thorough code review of this pull request.
-            Follow the project conventions in `.claude/CLAUDE.md` and any relevant `.claude/rules/` files.
+          body=$(jq -n \
+            --arg agent "$AGENT_ID" \
+            --arg env "$ENVIRONMENT_ID" \
+            --arg vault "$VAULT_ID" \
+            --arg text "Review pull request #$PR in $REPO." \
+            '{agent: $agent, environment_id: $env, vault_ids: [$vault],
+              initial_events: [{type: "user.message", content: [{type: "text", text: $text}]}]}')
 
-            Focus on:
-            - Bugs, logic errors, and edge cases
-            - Security vulnerabilities and data-handling issues
-            - Performance regressions
-            - Maintainability and adherence to codebase patterns
-
-            Provide clear, actionable, and concise feedback directly on the PR.
+          curl -sS --fail-with-body https://api.anthropic.com/v1/sessions \
+            -H "x-api-key: $ANTHROPIC_API_KEY" \
+            -H "anthropic-version: 2026-10-21" \
+            -H "anthropic-beta: managed-agents-2026-04-01" \
+            -H "content-type: application/json" \
+            -d "$body" \
+            | jq '{session: .id, status}'
+          echo "Open the session above in the Claude Console (Sessions) to follow the review."
