@@ -26,7 +26,7 @@ export interface UploadedFile {
  *  because a browser check is a courtesy and never a control. */
 export function fileProblem(file: File): string | null {
   if (!(file.type in ALLOWED_TYPES)) return "אפשר להעלות תמונות בלבד (JPG, PNG, WebP, AVIF)";
-  if (file.size > MAX_BYTES) return `הקובץ גדול מדי — עד ${Math.floor(MAX_BYTES / (1024 * 1024))}MB`;
+  if (file.size > MAX_BYTES) return `הקובץ גדול מדי - עד ${Math.floor(MAX_BYTES / (1024 * 1024))}MB`;
   if (file.size === 0) return "הקובץ ריק";
   return null;
 }
@@ -76,11 +76,11 @@ export async function uploadFile(file: File, kind: FileKind): Promise<UploadedFi
     // developer at the bucket.
     throw new Error(
       sameOrigin
-        ? "ההעלאה נכשלה — לא ניתן להגיע לשרת"
-        : "ההעלאה נכשלה — שירות האחסון (R2) לא זמין או חוסם את הבקשה. יש לבדוק את הרשאות ה־API ואת כללי ה־CORS של הדלי.",
+        ? "ההעלאה נכשלה - לא ניתן להגיע לשרת"
+        : "ההעלאה נכשלה - שירות האחסון (R2) לא זמין או חוסם את הבקשה. יש לבדוק את הרשאות ה־API ואת כללי ה־CORS של הדלי.",
     );
   }
-  if (!response.ok) throw new Error(`ההעלאה נכשלה (${response.status}) — נסו שוב`);
+  if (!response.ok) throw new Error(`ההעלאה נכשלה (${response.status}) - נסו שוב`);
 
   return { url: ticket.publicUrl, key: ticket.key };
 }

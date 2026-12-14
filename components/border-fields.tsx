@@ -115,7 +115,7 @@ export function BorderFields({ border, category, onChange, idPrefix }: { border:
             />
           </PanelRow>
         )}
-        {fringe.on && !border.fringeColour && <Note>בלי צבע משלהם — בצבע הקונטור.</Note>}
+        {fringe.on && !border.fringeColour && <Note>בלי צבע משלהם - בצבע הקונטור.</Note>}
       </div>
     </div>
   );

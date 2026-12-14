@@ -105,7 +105,7 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
         detail: p.eventLabel,
       };
     case "client.joined":
-      return { title: `${p.actorName || "הלקוח"} בפנים — אפשר להציע שינויים`, detail: p.eventLabel };
+      return { title: `${p.actorName || "הלקוח"} בפנים - אפשר להציע שינויים`, detail: p.eventLabel };
     case "event.shared":
       return { title: p.actorName ? `${p.actorName} שיתפו אתכם באירוע` : "אירוע חדש שותף איתכם", detail: p.eventLabel };
     case "link.invited":
@@ -120,7 +120,7 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
         detail: p.eventLabel,
       };
     case "link.venue_closed":
-      return { title: `${p.actorName ? `האולם ${p.actorName}` : "האולם"} סגר את החשבון — האירוע נשאר, בלי הקישור`, detail: p.eventLabel };
+      return { title: `${p.actorName ? `האולם ${p.actorName}` : "האולם"} סגר את החשבון - האירוע נשאר, בלי הקישור`, detail: p.eventLabel };
     case "member.left":
     case "client.left":
       return { title: `החשבון של ${p.actorName || "משתמש"} נמחק`, detail: p.eventLabel };

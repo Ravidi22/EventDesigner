@@ -104,7 +104,7 @@ export const MONEY_CASES: Cases = {
   "lib/marketplace/actions.ts#addToCatalog": {
     call: (a) => addToCatalog(a.privateProductS),
     verify: noCopyOf((a) => a.privateProductS),
-    control: "a private row is refused to EVERY caller — what this case holds is that one is never copied (the verify), not tenancy",
+    control: "a private row is refused to EVERY caller - what this case holds is that one is never copied (the verify), not tenancy",
   },
   // A's copy, whose supplier has since moved the price.
   "lib/marketplace/actions.ts#fetchSourceStatus": { call: (a) => fetchSourceStatus(a.copyProductId), expect: (r) => isError(r) || r === null },
@@ -132,6 +132,6 @@ export const MONEY_CASES: Cases = {
   "lib/catalog/actions.ts#installStageParts": { call: () => installStageParts() },
   "lib/catalog/actions.ts#importProducts": {
     call: (a) => importProducts([{ ...a.product, name: "B was here" }]),
-    control: "an import only INSERTS new rows — even A's own id collides — so what this case holds is that another tenant's id is never written over (the snapshot)",
+    control: "an import only INSERTS new rows (even A's own id collides) so what this case holds is that another tenant's id is never written over (the snapshot)",
   },
 };

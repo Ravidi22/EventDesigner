@@ -43,8 +43,8 @@ export const isRailShape = (id: string): id is RailShape => (RAIL_SHAPES as read
  *  view as hand-drawn faces the designer then reshapes point by point. */
 type FrontPreset = "wave" | "petal";
 const FRONT_PRESETS: readonly { id: FrontPreset; label: string; title: string }[] = [
-  { id: "wave", label: "גל", title: "גל — שכבה גלית, כמו ״הרים״ בקיר רקע" },
-  { id: "petal", label: "עלה", title: "עלה — פאנל בצורת עלה כותרת" },
+  { id: "wave", label: "גל", title: "גל - שכבה גלית, כמו ״הרים״ בקיר רקע" },
+  { id: "petal", label: "עלה", title: "עלה - פאנל בצורת עלה כותרת" },
 ];
 export const isFrontPreset = (id: string): id is FrontPreset => id === "wave" || id === "petal";
 /** A SPIRAL (lib/catalog/flower-cover.ts spiralOutline; the user, 2026-11-13: "more shapes — like
@@ -97,7 +97,7 @@ export function AddPartTiles({ armed, drawing, onArm, onDraw, view }: { armed: A
   const front = view === "front";
   // The 3D view offers the front tools beside the plan's: either takes the designer to its view.
   const frontTools = front || view === "3d";
-  const why = disabled ? "צורות חדשות — בתוכנית או בחזית" : undefined;
+  const why = disabled ? "צורות חדשות - בתוכנית או בחזית" : undefined;
   return (
     <div className={"flex flex-col gap-2.5" + (disabled ? " opacity-50" : "")} title={why}>
       <button
@@ -105,7 +105,7 @@ export function AddPartTiles({ armed, drawing, onArm, onDraw, view }: { armed: A
         onClick={onDraw}
         disabled={disabled}
         aria-pressed={drawing}
-        title={why ?? (front ? "ציור חופשי בחזית — נקודה אחר נקודה" : "ציור חופשי — נקודה אחר נקודה")}
+        title={why ?? (front ? "ציור חופשי בחזית - נקודה אחר נקודה" : "ציור חופשי - נקודה אחר נקודה")}
         className={
           "flex h-9 w-full items-center justify-center gap-2 rounded-sm border px-2.5 text-[13px] font-semibold transition-colors " +
           (drawing ? "border-accent bg-accent-tint text-accent" : "border-border bg-surface text-ink hover:border-accent-line hover:bg-inset")
@@ -120,7 +120,7 @@ export function AddPartTiles({ armed, drawing, onArm, onDraw, view }: { armed: A
             key={s}
             glyph={<ShapeIcon shape={s} />}
             label={SHAPE_SHORT[s] ?? SHAPE_LABEL[s]}
-            title={why ?? (front ? `${SHAPE_LABEL[s]} — בחזית` : SHAPE_LABEL[s])}
+            title={why ?? (front ? `${SHAPE_LABEL[s]} - בחזית` : SHAPE_LABEL[s])}
             armed={armed === s}
             disabled={disabled}
             onClick={() => onArm(armed === s ? null : s)}
@@ -134,7 +134,7 @@ export function AddPartTiles({ armed, drawing, onArm, onDraw, view }: { armed: A
             FRONT_PRESETS.map((t) => (
               <ToolTile key={t.id} glyph={<FrontPresetIcon id={t.id} />} label={t.label} title={t.title} armed={armed === t.id} onClick={() => onArm(armed === t.id ? null : t.id)} dragId={t.id} />
             ))}
-          <ToolTile glyph={<SpiralIcon />} label="ספירלה" title={front ? "ספירלה — רצועה מתפתלת, בחזית" : "ספירלה — רצועה מתפתלת מהמרכז החוצה"} armed={armed === SPIRAL} onClick={() => onArm(armed === SPIRAL ? null : SPIRAL)} dragId={SPIRAL} />
+          <ToolTile glyph={<SpiralIcon />} label="ספירלה" title={front ? "ספירלה - רצועה מתפתלת, בחזית" : "ספירלה - רצועה מתפתלת מהמרכז החוצה"} armed={armed === SPIRAL} onClick={() => onArm(armed === SPIRAL ? null : SPIRAL)} dragId={SPIRAL} />
         </ToolGrid>
       )}
     </div>

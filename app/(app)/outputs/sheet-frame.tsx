@@ -258,7 +258,7 @@ export function SheetFrame({
       height={`${paper.heightMm}mm`}
       viewBox={`0 0 ${paper.widthMm} ${paper.heightMm}`}
       role="img"
-      aria-label={`${sheet.label} — 1:${denominator}`}
+      aria-label={`${sheet.label} - 1:${denominator}`}
     >
       <defs>
         {/* The drawing stops at the frame. The whole property travels with every plan (the event's

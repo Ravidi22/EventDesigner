@@ -10,7 +10,7 @@ import Link from "next/link";
 // The same sentence in both frames, pointing at the right door in each; the three sheets that print
 // "nothing yet" share it so one of them cannot drift back to the link.
 export function BackToStudio({ meeting = false, className = "" }: { meeting?: boolean; className?: string }) {
-  if (meeting) return <span className={`text-ink-soft ${className}`}>חזרו לסקיצה — ״חזרה״ בתחתית המסך.</span>;
+  if (meeting) return <span className={`text-ink-soft ${className}`}>חזרו לסקיצה - ״חזרה״ בתחתית המסך.</span>;
   return (
     <Link href="/studio" className={`font-medium text-accent hover:text-accent-hover ${className}`}>
       חזרה לסטודיו →

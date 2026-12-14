@@ -510,7 +510,7 @@ export async function setCounterStart(series: DocumentKind, next: number): Promi
     .from(billingDocuments)
     .where(and(eq(billingDocuments.organizationId, organizationId), eq(billingDocuments.series, series)))
     .limit(1);
-  if (used) return { error: "כבר הופקו מסמכים בסדרה הזו — המספור ממשיך מעצמו" };
+  if (used) return { error: "כבר הופקו מסמכים בסדרה הזו - המספור ממשיך מעצמו" };
   await db()
     .insert(documentCounters)
     .values({ organizationId, series, next: n })
@@ -729,7 +729,7 @@ export async function issueInvoice(eventId: string, input: InvoiceInput): Promis
   await assertEventOwned(organizationId, eventId);
   const [basis, docs, event] = await Promise.all([basisOf(organizationId), documentsOf(organizationId, eventId), fetchEvent(eventId)]);
   if (!event) throw new Error("event not found");
-  if (!kindsFor(basis.vatStatus).includes("tax_invoice")) return { error: "עוסק פטור אינו מפיק חשבונית מס — הפיקו קבלה" };
+  if (!kindsFor(basis.vatStatus).includes("tax_invoice")) return { error: "עוסק פטור אינו מפיק חשבונית מס - הפיקו קבלה" };
   const amount = num(input.amount);
   if (!(amount > 0)) return { error: "סכום החשבונית חייב להיות חיובי" };
   const order = eventLedger(docs, today()).order;

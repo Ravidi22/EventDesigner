@@ -962,14 +962,14 @@ export function CanvasStage({
       });
       if (clean.length < 3) return;
       if (selfIntersects(clean)) {
-        onAreaRefused?.("הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב לבמה");
+        onAreaRefused?.("הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב לבמה");
         return;
       }
       // The closed area is judged against the walls as a whole (lib/studio/wall-clip.ts): the closing
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
       if (walls.length && crossesWalls(clean, walls)) {
-        onAreaRefused?.("הבמה עוברת דרך קיר — Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ לבמה");
+        onAreaRefused?.("הבמה עוברת דרך קיר - Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ לבמה");
         return;
       }
       areaCtx.current?.endSnap();
@@ -1117,7 +1117,7 @@ export function CanvasStage({
     if (finishing) {
       if (!r.shape) return;
       if (walls.length && crossesWalls(r.shape.outline, walls)) {
-        onAreaRefused?.("הבמה עוברת דרך קיר — הקיר צריך להישאר מחוץ לבמה");
+        onAreaRefused?.("הבמה עוברת דרך קיר - הקיר צריך להישאר מחוץ לבמה");
         return;
       }
       ctx.endSnap();
@@ -2131,7 +2131,7 @@ export function CanvasStage({
   return (
     <PlanCanvas
       mode="edit"
-      ariaLabel="סקיצת האירוע — שולחנות ופריטי עיצוב על תוכנית המתחם"
+      ariaLabel="סקיצת האירוע - שולחנות ופריטי עיצוב על תוכנית המתחם"
       outline={[]}
       edgeCurves={[]}
       selected={[]}
@@ -2326,10 +2326,10 @@ export function CanvasStage({
               // it is.
               label={
                 rotatable.count === 1
-                  ? "סיבוב הפריט — גרירה · Alt לזווית חופשית"
+                  ? "סיבוב הפריט - גרירה · Alt לזווית חופשית"
                   : spin === "each"
-                    ? `סיבוב ${rotatable.count} הפריטים, כל אחד סביב עצמו — גרירה · Alt לזווית חופשית`
-                    : `סיבוב ${rotatable.count} הפריטים יחד סביב מרכז משותף — גרירה · Alt לזווית חופשית`
+                    ? `סיבוב ${rotatable.count} הפריטים, כל אחד סביב עצמו - גרירה · Alt לזווית חופשית`
+                    : `סיבוב ${rotatable.count} הפריטים יחד סביב מרכז משותף - גרירה · Alt לזווית חופשית`
               }
             />
           )}
@@ -3243,7 +3243,7 @@ export function CanvasStage({
                         className={onDeckMove ? "cursor-move touch-none" : undefined}
                         style={onDeckMove ? { pointerEvents: "visiblePainted" } : undefined}
                         role={onDeckMove ? "button" : undefined}
-                        aria-label={onDeckMove ? `${hole ? "פתח ללא פלטה" : "פלטה"} ${size} — גרירה למקום, לחיצה לבחירה, לחיצה ימנית לפעולות` : undefined}
+                        aria-label={onDeckMove ? `${hole ? "פתח ללא פלטה" : "פלטה"} ${size} - גרירה למקום, לחיצה לבחירה, לחיצה ימנית לפעולות` : undefined}
                         onPointerDown={press}
                         onClick={onDeckMove ? (e) => e.stopPropagation() : undefined}
                         onContextMenu={menu}
@@ -3735,7 +3735,7 @@ const CarpetNode = memo(function CarpetNode({
               className="cursor-move touch-none focus:outline-none"
               tabIndex={0}
               role="button"
-              aria-label="צד השטיח — גרירה לעיקום, לחיצה כפולה ליישור"
+              aria-label="צד השטיח - גרירה לעיקום, לחיצה כפולה ליישור"
               onPointerDown={(e) => {
                 e.stopPropagation();
                 drag.onPress(false);
@@ -3799,7 +3799,7 @@ const CarpetNode = memo(function CarpetNode({
               className="cursor-move touch-none focus:outline-none"
               tabIndex={0}
               role="button"
-              aria-label="פינת השטיח — גרירה לעיגול הפינה (Alt — כל הפינות יחד), לחיצה כפולה ליישור"
+              aria-label="פינת השטיח (גרירה לעיגול הפינה (Alt) כל הפינות יחד), לחיצה כפולה ליישור"
               onPointerDown={(e) => {
                 e.stopPropagation();
                 drag.onPress(false);
@@ -3843,7 +3843,7 @@ const CarpetNode = memo(function CarpetNode({
               className={(sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") + " touch-none focus:outline-none"}
               tabIndex={0}
               role="button"
-              aria-label="פינה — גרירה לשינוי הגודל"
+              aria-label="פינה - גרירה לשינוי הגודל"
               onPointerDown={(e) => {
                 e.stopPropagation();
                 drag.onPress(false);
@@ -4218,7 +4218,7 @@ const TableNode = memo(function TableNode({
       transform={`translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`}
       tabIndex={0}
       role="button"
-      aria-label={`${table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` — ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} — גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
+      aria-label={`${table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` — ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} - גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
       className="cursor-move touch-none focus:outline-none"
       onDoubleClick={
         onOpen
@@ -4948,7 +4948,7 @@ function PlacementNodeView({
       transform={`translate(${x} ${y})${placement.rotation ? ` rotate(${placement.rotation})` : ""}${placement.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}${scale !== 1 ? ` scale(${scale})` : ""}`}
       tabIndex={0}
       role="button"
-      aria-label={`${r?.label ?? "פריט"}${block ? ` — ${block.spec.rows} שורות × ${block.spec.perRow}, ${placement.quantity} כיסאות` : ""}${aisle ? ` — ${aisleWords(aisle.layout)}` : ""}${bench ? `${benchNumber ? ` ${benchNumber}` : ""}${benchSeats > 0 ? ` — ${placement.bench?.seated ?? 0} מתוך ${benchSeats} מקומות` : ""}` : ""}${drag.onMove ? " — גרירה להזזה" : ""}`}
+      aria-label={`${r?.label ?? "פריט"}${block ? ` — ${block.spec.rows} שורות × ${block.spec.perRow}, ${placement.quantity} כיסאות` : ""}${aisle ? ` — ${aisleWords(aisle.layout)}` : ""}${bench ? `${benchNumber ? ` ${benchNumber}` : ""}${benchSeats > 0 ? ` — ${placement.bench?.seated ?? 0} מתוך ${benchSeats} מקומות` : ""}` : ""}${drag.onMove ? " - גרירה להזזה" : ""}`}
       className={(drag.onMove ? "cursor-move" : "cursor-pointer") + " touch-none focus:outline-none"}
       onDoubleClick={
         onOpen
@@ -5747,7 +5747,7 @@ function OutlineHandles({
    *  cannot take that, the other end moves (ST-2). */
   const typedLength = (i: number, text: string): Typed => {
     const typed = typedSideLength(text);
-    if (!typed) return { why: "הקלידו אורך — 600 (ס״מ) או 6 (מ׳)" };
+    if (!typed) return { why: "הקלידו אורך - 600 (ס״מ) או 6 (מ׳)" };
     if (Math.abs(typed.mm - sideLength(i)) < 1) return { outline };
     const first = wallGap((i + 1) % n) < wallGap((i - 1 + n) % n) ? "end" : "start";
     const ends = first === "end" ? (["end", "start"] as const) : (["start", "end"] as const);
@@ -5834,7 +5834,7 @@ function OutlineHandles({
             className="cursor-move touch-none focus:outline-none"
             role="button"
             tabIndex={0}
-            aria-label={onSplit ? "צד הבמה — גרירה פנימה או החוצה, לחיצה כפולה מפצלת אותו" : "צד הבמה — גרירה להזזת הצד פנימה או החוצה"}
+            aria-label={onSplit ? "צד הבמה - גרירה פנימה או החוצה, לחיצה כפולה מפצלת אותו" : "צד הבמה - גרירה להזזת הצד פנימה או החוצה"}
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
                 const base = was.outline;
@@ -5875,7 +5875,7 @@ function OutlineHandles({
               at={at}
               px={px}
               unit={typedSideLength(typing.text)?.metres ? "מ׳" : "ס״מ"}
-              label="אורך הצד — בסנטימטרים, או במטרים (6 או 5.5)"
+              label="אורך הצד - בסנטימטרים, או במטרים (6 או 5.5)"
               text={typing.text}
               refused={typing.refused}
               reason={typing.why}
@@ -5892,7 +5892,7 @@ function OutlineHandles({
             px={px}
             label={label}
             tone="accent"
-            aria={`אורך הצד ${label} — לחיצה להקלדת אורך`}
+            aria={`אורך הצד ${label} - לחיצה להקלדת אורך`}
             title="לחיצה להקלדת אורך הצד"
             onOpen={() => openLength(i)}
           />
@@ -5941,7 +5941,7 @@ function OutlineHandles({
             px={px}
             label={label}
             tone="quiet"
-            aria={`זווית הפינה ${label} — לחיצה להקלדת זווית`}
+            aria={`זווית הפינה ${label} - לחיצה להקלדת זווית`}
             title="לחיצה להקלדת הזווית בפינה"
             onOpen={() => openAngle(k)}
           />
@@ -5962,7 +5962,7 @@ function OutlineHandles({
             className="cursor-grab touch-none focus:outline-none"
             role="button"
             tabIndex={0}
-            aria-label={onRemove ? "פינת הבמה — גרירה מזיזה אותה (Shift שומר על זוויות ישרות), לחיצה כפולה מוחקת אותה" : "פינת הבמה — גרירה מזיזה אותה (Shift שומר על זוויות ישרות)"}
+            aria-label={onRemove ? "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות), לחיצה כפולה מוחקת אותה" : "פינת הבמה - גרירה מזיזה אותה (Shift שומר על זוויות ישרות)"}
             onPointerDown={(e) =>
               grab(e, (ev, was) => {
                 const q = was.fromRoom(ctx.clientToMm(ev.clientX, ev.clientY));
@@ -6075,7 +6075,7 @@ function ResizeHandles({
             className={(corner ? (sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize") : sx !== 0 ? "cursor-ew-resize" : "cursor-ns-resize") + " touch-none focus:outline-none"}
             role="button"
             tabIndex={0}
-            aria-label={`${sx !== 0 && sy === 0 ? "רוחב" : sx === 0 ? "עומק" : "פינה"} — גרירה לשינוי הגודל`}
+            aria-label={`${sx !== 0 && sy === 0 ? "רוחב" : sx === 0 ? "עומק" : "פינה"} - גרירה לשינוי הגודל`}
             onPointerDown={(e) => {
               e.stopPropagation();
               // The item's frame as the gesture began: the opposite edge is held where it WAS, so a
@@ -6174,7 +6174,7 @@ function BenchSofaHandles({
             strokeDasharray="5 3"
             vectorEffect="non-scaling-stroke"
             className="cursor-ew-resize touch-none"
-            aria-label="ספה — גרירה לאורך הבנקט"
+            aria-label="ספה - גרירה לאורך הבנקט"
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.stopPropagation();

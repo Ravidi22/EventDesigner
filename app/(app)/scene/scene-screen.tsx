@@ -278,7 +278,7 @@ export function SceneScreen({
         checked={settings.tableware !== false}
         onChange={(on) => setSettings((s) => ({ ...s, tableware: on ? undefined : false }))}
         label="כלי שולחן להמחשה"
-        hint="צלחות, כוסות וסכו״ם בכל מקום ישיבה — להמחשה בלבד, לא נספרים ולא נכנסים להצעה."
+        hint="צלחות, כוסות וסכו״ם בכל מקום ישיבה - להמחשה בלבד, לא נספרים ולא נכנסים להצעה."
       />,
     ),
     ...(event && !meeting
@@ -347,7 +347,7 @@ export function SceneScreen({
         )}
         <FloatStrip
           under={
-            scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע — זו דוגמה</span> : undefined
+            scene && empty ? <span className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">אין עדיין סקיצה לאירוע - זו דוגמה</span> : undefined
           }
         >
           <CameraLabel curated={curated} />

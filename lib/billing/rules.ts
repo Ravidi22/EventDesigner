@@ -304,10 +304,10 @@ export function paymentRefusal(p: DocumentPayment, transactionGross: number, cas
 export function cancelRefusal(d: Pick<BillingDocument, "kind" | "status" | "originalAt" | "sentAt" | "documentDate">, today: string): string | null {
   if (d.status === "cancelled") return "המסמך כבר מבוטל";
   if (d.status === "superseded") return "המסמך הוחלף במסמך חדש";
-  if (d.sentAt) return "המסמך נשלח ללקוח — תיקון רק בחשבונית זיכוי";
+  if (d.sentAt) return "המסמך נשלח ללקוח - תיקון רק בחשבונית זיכוי";
   if (isFiscal(d.kind)) {
-    if (d.originalAt) return "המקור הופק — תיקון רק בחשבונית זיכוי";
-    if (d.documentDate.slice(0, 7) !== today.slice(0, 7)) return "תקופת הדיווח של המסמך נסגרה — תיקון רק בחשבונית זיכוי";
+    if (d.originalAt) return "המקור הופק - תיקון רק בחשבונית זיכוי";
+    if (d.documentDate.slice(0, 7) !== today.slice(0, 7)) return "תקופת הדיווח של המסמך נסגרה - תיקון רק בחשבונית זיכוי";
   }
   return null;
 }

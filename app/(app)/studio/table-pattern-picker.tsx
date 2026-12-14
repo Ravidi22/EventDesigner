@@ -197,7 +197,7 @@ export function TablePatternPicker({
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         className="h-[220px] w-full rounded-md border border-border-soft bg-canvas"
         role="group"
-        aria-label={`מפת השולחנות — ${noun} יקבלו את העיצוב`}
+        aria-label={`מפת השולחנות - ${noun} יקבלו את העיצוב`}
       >
         {tables.map((t) => {
           const key = keyOf(t.id);

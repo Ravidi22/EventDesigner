@@ -182,7 +182,7 @@ export function closeRefusal(outline: readonly Point[]): string | null {
   if (outline.length < 3) return "צורה סגורה צריכה לפחות 3 נקודות";
   const clean = closedOutline(outline);
   if (clean.length < 3) return "צורה סגורה צריכה לפחות 3 נקודות שאינן באותו מקום";
-  if (selfIntersects(clean)) return "הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב לצורה";
+  if (selfIntersects(clean)) return "הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב לצורה";
   return null;
 }
 

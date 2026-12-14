@@ -60,7 +60,7 @@ export async function inviteDesigner(venueEventId: string, email: string): Promi
   const existing = await linkRowOf(venueEventId);
   // A link to a designer whose business closed reads as ended (reads.ts) — the hall may link another.
   const designerGone = !!existing?.studioOrgId && !!(await closureOf(existing.studioOrgId));
-  if (existing?.state === "active" && !designerGone) return { error: "האירוע כבר מקושר למעצב — יש לבטל את הקישור קודם" };
+  if (existing?.state === "active" && !designerGone) return { error: "האירוע כבר מקושר למעצב - יש לבטל את הקישור קודם" };
 
   const [designer] = await db()
     .select({ orgId: users.organizationId, orgKind: organizations.kind })

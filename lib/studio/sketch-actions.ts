@@ -82,7 +82,7 @@ export async function saveSketchTemplate(input: {
   if (!name) return { error: "לסקיצה צריך שם" };
   const content = cleanContent(input?.content);
   if (!content) return { error: "לא ניתן לשמור את הסקיצה" };
-  if (content.tables.length + content.placements.length === 0) return { error: "הסקיצה ריקה — אין מה לשמור" };
+  if (content.tables.length + content.placements.length === 0) return { error: "הסקיצה ריקה - אין מה לשמור" };
   const [{ n }] = await db()
     .select({ n: sql<number>`count(*)` })
     .from(sketchTemplates)

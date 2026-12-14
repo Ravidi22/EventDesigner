@@ -19,7 +19,7 @@ export function QuoteSection({ s, patch, saved }: { s: BusinessSettings; patch: 
               checked={s.pricesIncludeVat}
               onChange={(pricesIncludeVat) => patch({ pricesIncludeVat })}
               label="המחירים כוללים מע״מ"
-              hint="מחירי הקטלוג והמחיר הסופי שמוקלד בהצעה כבר כוללים מע״מ — ההצעה מציגה את המע״מ שבתוכם. כבוי: המע״מ מתווסף מעל הסכום."
+              hint="מחירי הקטלוג והמחיר הסופי שמוקלד בהצעה כבר כוללים מע״מ - ההצעה מציגה את המע״מ שבתוכם. כבוי: המע״מ מתווסף מעל הסכום."
             />
             <div className="w-48">
               <NumberField label="תוקף ההצעה (ימים)" min={0} max={365} decimals={0} value={s.quoteValidityDays} onChange={(v) => patch({ quoteValidityDays: v })} />
@@ -36,7 +36,7 @@ export function QuoteSection({ s, patch, saved }: { s: BusinessSettings; patch: 
               client clauses it never agreed to. Editing a sensible draft is the point. */}
           <TextField multiline rows={7} aria-label="תנאי ההצעה" value={s.quoteTerms} onChange={(v) => patch({ quoteTerms: v })} placeholder={SUGGESTED_QUOTE_TERMS} />
           <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-            שורה אחת לכל סעיף. הסעיפים מודפסים בתחתית כל הצעת מחיר, מעל שורת האישור והחתימה. השאירו ריק ולא יודפס דבר — הצעה בלי לוח תשלומים
+            שורה אחת לכל סעיף. הסעיפים מודפסים בתחתית כל הצעת מחיר, מעל שורת האישור והחתימה. השאירו ריק ולא יודפס דבר - הצעה בלי לוח תשלומים
             ובלי סעיף ביטול היא הצעה שאי אפשר להישען עליה.
           </p>
         </FieldGroup>

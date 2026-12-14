@@ -207,7 +207,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
       >
         <Link
           href={ORG_HOME[user.orgKind]}
-          aria-label={user.orgKind === "supplier" ? "Eve — הזמנות" : "Eve — לוח בקרה"}
+          aria-label={user.orgKind === "supplier" ? "Eve - הזמנות" : "Eve - לוח בקרה"}
           className={
             "mb-[26px] flex flex-col items-center overflow-hidden " + (collapsed ? "px-1 py-3" : "px-2 py-5")
           }

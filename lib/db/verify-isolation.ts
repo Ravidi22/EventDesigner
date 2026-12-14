@@ -28,7 +28,7 @@ function withTimeout<T>(p: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const hung = new Promise<never>(() => {
     timer = setTimeout(() => {
-      console.error(`\nTIMED OUT after ${TIMEOUT_MS / 1000}s: ${label}. The run stops — a call still running could act as the next case's user.`);
+      console.error(`\nTIMED OUT after ${TIMEOUT_MS / 1000}s: ${label}. The run stops - a call still running could act as the next case's user.`);
       process.exit(1);
     }, TIMEOUT_MS);
   });
@@ -136,7 +136,7 @@ async function controlPass(actions: string[], f: Fixture): Promise<number> {
     } else {
       vacuous++;
       const answer = result instanceof Error ? `threw: ${result.message.slice(0, 160)}` : JSON.stringify(result)?.slice(0, 200);
-      console.error(`  VACUOUS ${key}  — A's own call did nothing either, so B's refusal proves nothing. A got: ${answer}`);
+      console.error(`  VACUOUS ${key}  - A's own call did nothing either, so B's refusal proves nothing. A got: ${answer}`);
     }
   }
   return vacuous;

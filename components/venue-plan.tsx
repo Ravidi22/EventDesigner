@@ -500,7 +500,7 @@ export function RegionOutlineEditor({
         // Too short on screen to fit a third handle between its two corners: offer none.
         if (Math.hypot(b.x - a.x, b.y - a.y) < mm(36)) return null;
         return (
-          <g key={`m${i}`} {...drag(null, i)} role="button" aria-label="הוספת פינה — גרירה" className="group cursor-copy touch-none">
+          <g key={`m${i}`} {...drag(null, i)} role="button" aria-label="הוספת פינה - גרירה" className="group cursor-copy touch-none">
             <circle cx={mx} cy={my} r={mm(10)} fill="transparent" />
             <circle
               cx={mx}
@@ -523,7 +523,7 @@ export function RegionOutlineEditor({
           }}
           tabIndex={0}
           role="button"
-          aria-label={`פינה ${i + 1} — גרירה להזזה · לחיצה כפולה למחיקה`}
+          aria-label={`פינה ${i + 1} - גרירה להזזה · לחיצה כפולה למחיקה`}
           className="group cursor-move touch-none"
         >
           <title>גררו להזזה · לחיצה כפולה מוחקת את הפינה</title>
@@ -692,7 +692,7 @@ function ShapedOutlineHandles({
               onCommit();
             }}
             role="button"
-            aria-label={`צלע ${i + 1} — לחיצה לבחירה · גרירה או לחיצה כפולה מוסיפה בה פינה`}
+            aria-label={`צלע ${i + 1} - לחיצה לבחירה · גרירה או לחיצה כפולה מוסיפה בה פינה`}
             className="cursor-copy touch-none"
           >
             <title>לחיצה בוחרת את הצלע · גרירה או לחיצה כפולה מוסיפה בה פינה</title>
@@ -721,7 +721,7 @@ function ShapedOutlineHandles({
               }}
               tabIndex={0}
               role="button"
-              aria-label={`עיקום צלע ${i + 1} — גרירה · לחיצה כפולה מיישרת`}
+              aria-label={`עיקום צלע ${i + 1} - גרירה · לחיצה כפולה מיישרת`}
               className="cursor-move touch-none focus:outline-none"
             >
               <title>גררו לעיקום הצלע · Alt בלי הצמדה · לחיצה כפולה מיישרת</title>
@@ -758,7 +758,7 @@ function ShapedOutlineHandles({
               className="cursor-move touch-none focus:outline-none"
               tabIndex={0}
               role="button"
-              aria-label={`עיגול פינה ${i + 1} — גרירה (Alt — כל הפינות יחד), לחיצה כפולה מיישרת`}
+              aria-label={`עיגול פינה ${i + 1} (גרירה (Alt) כל הפינות יחד), לחיצה כפולה מיישרת`}
               onPointerDown={cornerDown(i)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
@@ -767,7 +767,7 @@ function ShapedOutlineHandles({
                 onCommit();
               }}
             >
-              <title>גררו לעיגול הפינה · Alt — כל הפינות · לחיצה כפולה מיישרת</title>
+              <title>גררו לעיגול הפינה · Alt - כל הפינות · לחיצה כפולה מיישרת</title>
             </circle>
           );
         })}
@@ -781,7 +781,7 @@ function ShapedOutlineHandles({
           }}
           tabIndex={0}
           role="button"
-          aria-label={`פינה ${i + 1} — גרירה להזזה · לחיצה כפולה למחיקה`}
+          aria-label={`פינה ${i + 1} - גרירה להזזה · לחיצה כפולה למחיקה`}
           className="group cursor-move touch-none"
         >
           <title>גררו להזזה · לחיצה כפולה מוחקת את הפינה</title>
@@ -1009,7 +1009,7 @@ export function FeatureRotateHandles({
             onCommit={onCommit}
             clientToMm={clientToMm}
             mm={mm}
-            label={`סיבוב ${f.label} — גרירה · Alt לזווית חופשית`}
+            label={`סיבוב ${f.label} - גרירה · Alt לזווית חופשית`}
           />
         ))}
     </>
@@ -1369,7 +1369,7 @@ const FeatureNode = memo(function FeatureNode({
                   {(["from", "to"] as const).map((end) => (
                     <ResizeHandle
                       key={end}
-                      label={end === "from" ? "קצה הווילון — גרירה לאורך הקיר" : "קצה הווילון השני — גרירה לאורך הקיר"}
+                      label={end === "from" ? "קצה הווילון - גרירה לאורך הקיר" : "קצה הווילון השני - גרירה לאורך הקיר"}
                       cursor="cursor-ew-resize"
                       cx={ends[end].p.x + ends[end].out.x * mm(6)}
                       cy={ends[end].p.y + ends[end].out.y * mm(6)}
@@ -1389,7 +1389,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`r${sx}${sy}`}
                         {...resizableRadius(f, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor={sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize"}
-                        label={`שינוי גודל של ${f.label} — גרירה`}
+                        label={`שינוי גודל של ${f.label} - גרירה`}
                         cx={f.x + (sx * f.widthMm * Math.SQRT1_2) / 2}
                         cy={f.y + (sy * f.widthMm * Math.SQRT1_2) / 2}
                         mm={mm}
@@ -1405,7 +1405,7 @@ const FeatureNode = memo(function FeatureNode({
                         <ResizeHandle
                           {...resizableAnchored(f, onResize, onCommit, clientToMm, minSizeMm)}
                           cursor="cursor-nesw-resize"
-                          label={`שינוי גודל של ${f.label} — גרירה`}
+                          label={`שינוי גודל של ${f.label} - גרירה`}
                           cx={f.x + g.anchor.x + g.r * Math.SQRT1_2}
                           cy={f.y + g.anchor.y - g.r * Math.SQRT1_2}
                           mm={mm}
@@ -1416,7 +1416,7 @@ const FeatureNode = memo(function FeatureNode({
                     <ResizeHandle
                       {...resizableRadius(f, onResize, onCommit, clientToMm, minSizeMm)}
                       cursor="cursor-nesw-resize"
-                      label={`שינוי קוטר של ${f.label} — גרירה`}
+                      label={`שינוי קוטר של ${f.label} - גרירה`}
                       cx={f.x + f.widthMm / 2}
                       cy={f.y}
                       mm={mm}
@@ -1430,7 +1430,7 @@ const FeatureNode = memo(function FeatureNode({
                       key={`w${sign}`}
                       {...resizable(f, "width", sign, onResize, onCommit, clientToMm, minSizeMm)}
                       cursor="cursor-ew-resize"
-                      label={`שינוי אורך של ${f.label} — גרירה`}
+                      label={`שינוי אורך של ${f.label} - גרירה`}
                       cx={f.x + sign * (f.widthMm / 2)}
                       cy={f.y}
                       mm={mm}
@@ -1456,7 +1456,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`c${sx}${sy}`}
                         {...resizableCorner(f, sx, sy, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor={sx === sy ? "cursor-nwse-resize" : "cursor-nesw-resize"}
-                        label={`שינוי גודל של ${f.label} — גרירה · Shift לשמירה על יחס הממדים`}
+                        label={`שינוי גודל של ${f.label} - גרירה · Shift לשמירה על יחס הממדים`}
                         cx={f.x + (sx * f.widthMm) / 2}
                         cy={f.y + (sy * f.depthMm) / 2}
                         mm={mm}
@@ -1467,7 +1467,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`w${sign}`}
                         {...resizable(f, "width", sign, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor="cursor-ew-resize"
-                        label={`שינוי רוחב של ${f.label} — גרירה · Shift לשמירה על יחס הממדים`}
+                        label={`שינוי רוחב של ${f.label} - גרירה · Shift לשמירה על יחס הממדים`}
                         cx={f.x + sign * (f.widthMm / 2)}
                         cy={f.y}
                         mm={mm}
@@ -1478,7 +1478,7 @@ const FeatureNode = memo(function FeatureNode({
                         key={`d${sign}`}
                         {...resizable(f, "depth", sign, onResize, onCommit, clientToMm, minSizeMm)}
                         cursor="cursor-ns-resize"
-                        label={`שינוי עומק של ${f.label} — גרירה · Shift לשמירה על יחס הממדים`}
+                        label={`שינוי עומק של ${f.label} - גרירה · Shift לשמירה על יחס הממדים`}
                         cx={f.x}
                         cy={f.y + sign * (f.depthMm / 2)}
                         mm={mm}
@@ -1503,7 +1503,7 @@ const FeatureNode = memo(function FeatureNode({
                 onCommit={onCommit}
                 clientToMm={clientToMm}
                 mm={mm}
-                label={`סיבוב ${f.label} — גרירה · Alt לזווית חופשית`}
+                label={`סיבוב ${f.label} - גרירה · Alt לזווית חופשית`}
               />
             )}
           </g>

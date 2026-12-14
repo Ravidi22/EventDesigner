@@ -22,7 +22,7 @@ export function ErrorPanel({
   error,
   retry,
   title = "משהו נשבר כאן",
-  body = "התקלה היא אצלנו, לא בנתונים שלכם — שום דבר שנשמר לא אבד. אפשר לנסות שוב; אם זה חוזר, שלחו לנו את הקוד שלמטה.",
+  body = "התקלה היא אצלנו, לא בנתונים שלכם - שום דבר שנשמר לא אבד. אפשר לנסות שוב; אם זה חוזר, שלחו לנו את הקוד שלמטה.",
 }: ErrorPanelProps & { title?: string; body?: string }) {
   // The browser console is the only place this reaches a developer in development, and in
   // production it is where a support call starts. Keyed on the error so a second, different

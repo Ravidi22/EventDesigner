@@ -50,7 +50,7 @@ export function alignItems(align: AlignPanel): MenuItem[] {
           { label: ALIGN_LABEL["distribute-y"], icon: AlignVerticalDistributeCenter, onSelect: () => align.onAlign("distribute-y") },
         ]
       : []),
-    { label: `לפי: ${align.keyLabel} — החלפה לבא בתור`, icon: KeyRound, onSelect: () => align.onPickKey("next") },
+    { label: `לפי: ${align.keyLabel} - החלפה לבא בתור`, icon: KeyRound, onSelect: () => align.onPickKey("next") },
     { label: "לפי האחרון שנבחר", icon: KeyRound, onSelect: () => align.onPickKey("last") },
   ];
 }
@@ -61,5 +61,5 @@ export function alignItems(align: AlignPanel): MenuItem[] {
  *  pill is the bar's mode verb (קיבוץ); the icon alone otherwise. */
 export function AlignMenu({ align, trigger = "icon" }: { align: AlignPanel | null; trigger?: "icon" | "chip" }) {
   if (!align) return null;
-  return <Menu label={`יישור — לפי ${align.keyLabel}`} icon={AlignCenterVertical} side="top" trigger={trigger} triggerText={trigger === "chip" ? "יישור" : undefined} items={alignItems(align)} />;
+  return <Menu label={`יישור - לפי ${align.keyLabel}`} icon={AlignCenterVertical} side="top" trigger={trigger} triggerText={trigger === "chip" ? "יישור" : undefined} items={alignItems(align)} />;
 }

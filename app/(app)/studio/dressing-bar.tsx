@@ -72,8 +72,8 @@ export function DressingBar({
       title={title}
       facts={
         any === 0
-          ? "גררו פריטי עיצוב מהקטלוג אל השולחן — או מעליו"
-          : `${count} על השולחן${hungCount ? ` · ${hungCount} מעליו` : ""} · ${arranged ? "מסודר ביד" : "סידור אוטומטי"} · גרירה או חיצים מזיזים (Shift — צעד גדול) · Esc ליציאה`
+          ? "גררו פריטי עיצוב מהקטלוג אל השולחן - או מעליו"
+          : `${count} על השולחן${hungCount ? ` · ${hungCount} מעליו` : ""} · ${arranged ? "מסודר ביד" : "סידור אוטומטי"} · גרירה או חיצים מזיזים (Shift - צעד גדול) · Esc ליציאה`
       }
       onClose={onClose}
     >
@@ -94,7 +94,7 @@ export function DressingBar({
         type="button"
         disabled={!arranged}
         onClick={onAuto}
-        title="חזרה לסידור האוטומטי — הפריטים מסתדרים לפי צורת השולחן"
+        title="חזרה לסידור האוטומטי - הפריטים מסתדרים לפי צורת השולחן"
         className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
       >
         <WandSparkles className="h-3.5 w-3.5" strokeWidth={2} />
@@ -128,7 +128,7 @@ export interface SpreadSubject {
 export function WaveFields({ on, a, b, onOn, onA, onB }: { on: boolean; a: number; b: number; onOn: (v: boolean) => void; onA: (cm: number) => void; onB: (cm: number) => void }) {
   return (
     <>
-      <SwitchRow checked={on} onChange={onOn} label="גבהים לסירוגין" hint="הראשון, השלישי, החמישי… בגובה א׳; השאר בגובה ב׳ — שורה שעולה ויורדת." />
+      <SwitchRow checked={on} onChange={onOn} label="גבהים לסירוגין" hint="הראשון, השלישי, החמישי… בגובה א׳; השאר בגובה ב׳ - שורה שעולה ויורדת." />
       {on && (
         <PanelRow label="גובה א׳ / ב׳ (ס״מ)">
           <NumberField aria-label="גובה א׳ בס״מ" decimals={0} min={30} max={3000} value={a} onChange={onA} className="w-20" />
@@ -164,7 +164,7 @@ function SpreadPopover({ spread, onSpread, onAbove }: { spread: SpreadSubject | 
             <NumberField id="spread-count" aria-label="כמה" decimals={0} min={1} max={24} value={n} onChange={(v) => setTyped(Math.max(1, Math.min(24, Math.round(v))))} className="w-20" />
           </PanelRow>
           <Note>
-            {`${n} × ${spread.name} ${spread.overhead ? "מעל השולחן" : "על השולחן"}, במרווחים שווים לאורך קו האמצע של השולחן — גם סביב קשת. עותקים נוספים או מוסרים לפי הכמות; שאר הפריטים נשארים במקומם.`}
+            {`${n} × ${spread.name} ${spread.overhead ? "מעל השולחן" : "על השולחן"}, במרווחים שווים לאורך קו האמצע של השולחן - גם סביב קשת. עותקים נוספים או מוסרים לפי הכמות; שאר הפריטים נשארים במקומם.`}
           </Note>
           {spread.overhead && <WaveFields on={waveOn} a={aCm} b={bCm} onOn={setWaveOn} onA={setA} onB={setB} />}
           <Button size="sm" className="mt-2 w-full" onClick={() => onSpread(n, wave)}>

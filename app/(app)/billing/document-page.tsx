@@ -198,7 +198,7 @@ export function DocumentPage({ document: d, settings, event, venueName, follows,
           <span className="font-bold text-ink">{totalLabel(d)}</span>
           <span className="nums text-[18px] font-bold text-ink">{formatPrice(Math.abs(total))}</span>
         </div>
-        {settings.vatStatus === "exempt" && fiscal && <p className="mt-0.5 text-end text-[10.5px] text-muted">עוסק פטור — אינו גובה מע״מ.</p>}
+        {settings.vatStatus === "exempt" && fiscal && <p className="mt-0.5 text-end text-[10.5px] text-muted">עוסק פטור - אינו גובה מע״מ.</p>}
       </div>
 
       {/* What the kind adds. */}
@@ -250,7 +250,7 @@ export function DocumentPage({ document: d, settings, event, venueName, follows,
             <div>
               <p className="mb-1 text-[11.5px] text-ink-soft">אני מאשר/ת את ההזמנה על פרטיה, סכומיה ולוח התשלומים.</p>
               <div className="h-[14mm] border-b border-ink" />
-              <p className="mt-1 text-[11px] text-muted">הלקוח/ה — {d.customer.name} · חתימה ותאריך</p>
+              <p className="mt-1 text-[11px] text-muted">הלקוח/ה - {d.customer.name} · חתימה ותאריך</p>
             </div>
             <StudioSignature settings={settings} />
           </div>

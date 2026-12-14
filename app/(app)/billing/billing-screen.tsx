@@ -108,7 +108,7 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
           <EmptyState
             icon={ReceiptText}
             title={ledger.rows.length === 0 ? "אין מסמכים בחודש הזה" : "אין מסמכים שתואמים לסינון"}
-            body={ledger.rows.length === 0 ? "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע — ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
+            body={ledger.rows.length === 0 ? "הזמנות, חשבוניות וקבלות מופקות מהמגירה של כל אירוע - ״הצעת מחיר, הזמנה ותשלומים״." : "נסו סוג אחר או חודש אחר."}
           />
         ) : (
           <LedgerTable>
