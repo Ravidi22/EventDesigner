@@ -77,4 +77,16 @@ assert(growthWords({ widthMm: 400, depthMm: 400, heightMm: 500 }, { widthMm: 640
 assert(growthWords({ widthMm: 400, depthMm: 300 }, { widthMm: 400, depthMm: 640 }, true) === "הפריט גדל: קוטר 64 ס״מ", "a round item with no diameter: the larger of width/depth");
 assert(growthWords({ heightMm: 500, diameterMm: 400 }, { heightMm: 500, diameterMm: 400 }, true) === null && growthWords({ widthMm: 1, depthMm: 2, heightMm: 3 }, { widthMm: 1, depthMm: 2, heightMm: 3 }, false) === null, "equal dims: null");
 assert(growthWords({ heightMm: 630 }, { heightMm: 500 }, true) === null, "an item that shrank: null (it never does)");
+
+// ── shells (Plan 5, W12) ──────────────────────────────────────────────────────────────────────────
+assert(same(sizeFieldsOf("lamp", "shade"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]) && same(sizeFieldsOf("chandelier", "armShades"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]) && same(sizeFieldsOf("candlestick", "shades"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]), "a shade: its height and its ⌀ top and bottom");
+assert(same(sizeFieldsOf("chandelier", "globes"), ["heightMm", "diameterMm"]), "a globe: its height and its widest ⌀");
+assert(same(sizeFieldsOf("chair", "skirt"), ["heightMm"]), "a skirt: its length alone");
+assert(sizeFieldsOf("candlestick", "guards").length === 0 && !sizedByCandleSpec("candlestick", "guards"), "a wind guard: none here — the candle panel's guard ⌀ and height (not the candle's door)");
+assert(same(cleanSizes("lamp", { shade: { heightMm: 296, topDiameterMm: 220.4, bottomDiameterMm: 400, diameterMm: 300 } }), { shade: { heightMm: 300, topDiameterMm: 220, bottomDiameterMm: 400 } }), "a shade keeps its three, rounded; a widest ⌀ is dropped");
+assert(same(cleanSizes("chandelier", { globes: { heightMm: 200, diameterMm: 180, topDiameterMm: 40 } }), { globes: { heightMm: 200, diameterMm: 180 } }), "a globe drops a top ⌀");
+assert(same(cleanSizes("chair", { skirt: { heightMm: 150, bottomDiameterMm: 500 } }), { skirt: { heightMm: 150 } }), "a skirt keeps its length alone");
+assert(cleanSizes("candlestick", { guards: { heightMm: 200 } }) === undefined, "a guard's size is dropped");
+assert(cleanSizes("lamp", { shade: { topDiameterMm: -4, bottomDiameterMm: NaN } }) === undefined && cleanSizes("lamp", { shade: { topDiameterMm: 1e9 } })?.shade.topDiameterMm === SIZE_DIAMETER_MM[1], "a hostile ⌀ is dropped or held");
+
 console.log("part-sizes: all ok");

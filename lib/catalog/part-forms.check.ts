@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
+import { CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import { cleanOutline, insideOutline, type CustomStone } from "./stones";
 import type { MapAppearance } from "./types";
@@ -32,7 +32,9 @@ for (const [kind, key, labels] of TURNED) {
   assert(g.every((p) => p.points[0].z === 0 && p.points[p.points.length - 1].z === 1 && Math.max(...p.points.map((q) => q.r)) === 1), "…each runs bottom to top and reaches r = 1 (the part's widest as built)");
   assert(new Set(g.map((p) => p.key)).size === g.length, "…its keys distinct");
 }
-assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("lamp") && !reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the lamp and the vase not yet (P1: Plan 6)");
+assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the vase not yet (Plan 7)");
+assert(reshapeable("lamp") && reshapeable("lamp", "shade") && !["base", "arm", "bulb", "finial", "trim", "fringe"].some((k) => reshapeable("lamp", k)), "the lamp opens for its SHADE alone (Plan 5, W1): its base, arm, bulb and finial wait for Plan 7");
+assert(reshapeable("candlestick", "body") && reshapeable("candlestick", "guards") && reshapeable("chair", "skirt") && reshapeable("chandelier", "globes"), "…every part of a reshaped product asks the same, a shell included");
 assert(reshapeable("chair"), "the chair is reshaped too: its seat, back and back fill are cut parts (Plan 4, Task 5)");
 assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "base").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part Plan 1 does not shape (a lamp's base: Plan 6), or the frame");
 // The body's baluster IS the element model's (REVOLVE_PRESETS), not a second copy.
@@ -245,5 +247,53 @@ assert(formWords("candlestick", "body", undefined) === null && formWords("candle
   assert(addedFormPoint(full, 1, 0.5).length === PROFILE_MAX_POINTS, "never past PROFILE_MAX_POINTS");
   assert(same(movedFormPoint(three, 1, Number.NaN, 0.5), three), "a NaN changes nothing");
 }
+
+
+// ── the shell galleries and fields (Plan 5, W8–W9) ─────────────────────────────────────────────────
+const SHELLS: [Parameters<typeof shellGallery>[0], string, string[]][] = [
+  ["lamp", "shade", ["תוף", "חרוט", "פעמון", "אימפריה", "מרובע"]],
+  ["chandelier", "armShades", ["תוף", "חרוט", "פעמון", "אימפריה", "מרובע"]],
+  ["chandelier", "drum", ["תוף", "חרוט", "פעמון", "אימפריה", "מרובע"]],
+  ["candlestick", "shades", ["תוף", "חרוט", "פעמון", "אימפריה", "מרובע"]],
+  ["candlestick", "guards", ["גליל", "צבעוני", "ארובה", "פעמון הפוך"]],
+  ["chandelier", "globes", ["כדור", "ביצה", "פטרייה", "פעמון"]],
+  ["chair", "skirt", ["ישרה", "מתרחבת", "פעמון"]],
+];
+for (const [kind, key, labels] of SHELLS) {
+  const g = shellGallery(kind, key);
+  assert(same(g.map((p) => p.label), labels), `${kind} ${key}: the shell gallery ${labels.join(" · ")}`);
+  assert(g.every((p) => p.points[0].z === 0 && p.points[p.points.length - 1].z === 1 && p.points.every((q, i) => i === 0 || q.z >= p.points[i - 1].z)), "…each tile runs bottom to top");
+  assert(g.every((p) => same(cleanForms(kind, { [key]: { profile: p.points } })?.[key]?.profile, p.points)), "…and its points survive cleanForms unchanged");
+  assert(new Set(g.map((p) => p.key)).size === g.length, "…its keys distinct");
+}
+assert(shellGallery("lamp", "base").length === 0 && shellGallery("chandelier", "arms").length === 0 && shellGallery("chair", "seat").length === 0, "no shell gallery on a turned, rod or cut part");
+assert(same(shellFieldsOf("lamp", "shade"), ["outline", "sides", "pleats", "ends", "wall"]) && same(shellFieldsOf("candlestick", "guards"), ["outline", "sides", "pleats", "ends", "wall"]), "a shade and a guard offer every shell field");
+assert(same(shellFieldsOf("chair", "skirt"), ["outline", "pleats"]), "a skirt offers its flare and its pleats alone (it follows its seat)");
+assert(shellFieldsOf("lamp", "base").length === 0, "a turned part offers no shell field");
+assert(shellSidesOf("lamp", "shade", { preset: "square" }) === 4 && shellSidesOf("lamp", "shade", { preset: "square", sides: 6 }) === 6 && shellSidesOf("lamp", "shade", { preset: "bell" }) === undefined, "מרובע brings four sides; a stated count wins; another tile brings none");
+assert(same(shellProfileOf("lamp", "shade", { preset: "cone" }), [{ r: 1, z: 0 }, { r: 0.6, z: 1 }]) && shellProfileOf("lamp", "shade", { preset: "nope" }) === null && shellProfileOf("lamp", "shade", undefined) === null, "shellProfileOf: a tile's points, none for an unknown tile or no form");
+
+// ── cleanForms on a shell (review focus 4) ────────────────────────────────────────────────────────
+{
+  const full = cleanForms("lamp", { shade: { preset: "bell", sides: 6, pleats: "fine", topOpen: true, bottomOpen: false, wallMm: 3.4 } });
+  assert(same(full, { shade: { preset: "bell", sides: 6, pleats: "fine", topOpen: true, bottomOpen: false, wallMm: 3 } }), "a shade keeps its tile, sides, pleats, ends and its wall to whole mm");
+  for (const sides of [5, 3, 12, "6", -4, NaN]) assert(cleanForms("lamp", { shade: { sides } }) === undefined, `sides ${String(sides)} are dropped`);
+  assert(same(cleanForms("lamp", { shade: { sides: 0 } }), { shade: { sides: 0 } }), "round (0) is a stated side count, kept");
+  for (const wallMm of [NaN, 0, -2, "3", Infinity]) assert(cleanForms("lamp", { shade: { wallMm } }) === undefined, `a wall of ${String(wallMm)} is dropped`);
+  assert(cleanForms("lamp", { shade: { wallMm: 1e9 } })?.shade.wallMm === SHELL_WALL_MM[1] && cleanForms("lamp", { shade: { wallMm: 0.2 } })?.shade.wallMm === SHELL_WALL_MM[0], "a wall is held to [1, 20] mm");
+  assert(cleanForms("lamp", { shade: { pleats: "box", topOpen: "yes", bottomOpen: 1 } }) === undefined, "an unknown pleat and a non-boolean end are dropped");
+  assert(same(cleanForms("chair", { skirt: { preset: "flared", sides: 6, wallMm: 3, topOpen: true, pleats: "wide" } }), { skirt: { preset: "flared", pleats: "wide" } }), "a skirt keeps its flare and pleats, never sides, ends or a wall");
+  assert(cleanForms("lamp", { base: { sides: 6, pleats: "fine", wallMm: 3 } }) === undefined, "shell fields on a turned part are dropped");
+  assert(cleanForms("chair", { seat: { sides: 6 } }) === undefined && cleanForms("chandelier", { arms: { pleats: "fine" } }) === undefined, "…and on a cut part and a rod");
+  assert(cleanForms("lamp", { shade: { profile: [{ r: 1, z: 0 }] } }) === undefined, "a one-point outline is dropped");
+  assert(cleanForms("lamp", { shade: { profile: Array.from({ length: 1e4 }, (_, i) => ({ r: 1, z: i / 1e4 })) } }) === undefined, "an outline past PROFILE_MAX_POINTS is dropped");
+}
+
+// ── formWords on a shell (W18) ────────────────────────────────────────────────────────────────────
+assert(formWords("lamp", "shade", { preset: "bell", sides: 6, pleats: "fine", wallMm: 3, bottomOpen: false }) === "פעמון · משושה · קפלים דקים · דופן 3 מ״מ · סגור למטה", "a shade in words: tile · sides · pleats · wall · an end");
+assert(formWords("lamp", "shade", { preset: "square" }) === "מרובע" && formWords("lamp", "shade", { preset: "square", sides: 8 }) === "מרובע · מתומן", "a tile's own sides go unsaid; other sides are said");
+assert(formWords("lamp", "shade", { pleats: "none" }) === "כפי שנבנה · ללא קפלים", "a field without an outline says the outline is as built");
+assert(formWords("chair", "skirt", { profile: [{ r: 1.2, z: 0 }, { r: 1, z: 1 }] }) === "משלכם · 2 נקודות", "a drawn skirt");
+assert(formWords("lamp", "shade", undefined) === null, "no form, no words");
 
 console.log("check:part-forms ok");

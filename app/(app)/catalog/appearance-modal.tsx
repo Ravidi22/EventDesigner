@@ -466,10 +466,10 @@ export function AppearanceModal({
   /** Whether part `key` takes a turned form here: the product is one Plan 1 reshapes (a candlestick, a
    *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
    *  room built it as a stack. */
-  const turnable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
+  const turnable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
   /** Whether part `key` is an ARM that takes a rod form here (Plan 2): the product reshapes, the part's
    *  kind is a rod, AND the settled room built it as a named run. */
-  const rodable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, key, treeStyle) === "rod" && !!pieces?.rods.has(key);
+  const rodable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "rod" && !!pieces?.rods.has(key);
   /** Whether part `key` takes a shape of its own — the card, the double-click and part mode. */
   const shapeable = (key: PartKey) => turnable(key) || rodable(key) || !!cutViewAt(key);
   /** A part's name as the tree shows it — "" for a part the tree does not list (a frame, a tier). */
@@ -480,7 +480,7 @@ export function AppearanceModal({
   const formKeyOf = (key: PartKey): PartKey => (/^tier:[^.]+\.stones$/.test(key) ? "crystal" : key);
   /** Whether part `key` is a CUT part that takes a shape here: the product reshapes, the part's kind is
    *  cut, AND the settled room built it — never offer what does nothing. */
-  const cuttable = (key: PartKey) => reshapeable(kindU) && formOf(kindU, formKeyOf(key), treeStyle) === "cut" && !!pieces?.cuts.has(key);
+  const cuttable = (key: PartKey) => reshapeable(kindU, formKeyOf(key)) && formOf(kindU, formKeyOf(key), treeStyle) === "cut" && !!pieces?.cuts.has(key);
   /** The strand the piece hangs today — the card's grey "כפי שנבנה" — or null where no strand applies
    *  (no crystal, a cascade of prisms: lib/catalog/strand-layout.ts defaultStrandOf). */
   const builtStrandOf = (key: PartKey): Strand | null => {
@@ -714,7 +714,7 @@ export function AppearanceModal({
   };
   // The part shown alone: only while it is the part selected, still turned and built as a stack or
   // still an arm built as a run (a build in flight keeps it), and no outline is being drawn.
-  const shapingForm = partMode !== null && reshapeable(kindU) ? formOf(kindU, partMode, treeStyle) : undefined;
+  const shapingForm = partMode !== null && reshapeable(kindU, partMode) ? formOf(kindU, partMode, treeStyle) : undefined;
   const shapingPart =
     partMode !== null &&
     partMode === shownPart &&

@@ -6,7 +6,9 @@
 // (an arm): a gallery pick or a drawn line in the run's CHORD frame, its section, thickness and
 // ornament. Plan 4 adds the CUT kind: a chair's seat, back and back fill take an outline (a gallery pick
 // or drawn, fractions of the part's envelope), a thickness, an edge and openings; a chandelier's crystal
-// and a candlestick's drops take a STRAND (./stones.ts). Shell fields join in a later plan.
+// and a candlestick's drops take a STRAND (./stones.ts). Plan 5 adds the SHELL kind (a lampshade, arm
+// shades, a drum, globes, wind guards, a chair's skirt): a side outline (a tile or drawn, fractions as a
+// turned part's), sides, pleats, an open or closed top and bottom, and a wall's thickness.
 //
 // An outline is FRACTIONS of the part's own envelope as built (lib/element/revolve.ts RevolvePoint:
 // r 1 = its widest, z 0..1 its bottom..top), so a part whose size changes keeps its shape. The room
@@ -78,13 +80,37 @@ export interface PartForm {
   openings?: CutOpening[];
   /** Cut, a stone part (a chandelier's crystal, a candlestick's drops): its stones (./stones.ts). */
   strand?: Strand;
+  /** Shell: round (0) or a polygon of 4, 6 or 8 sides. Absent = as built. */
+  sides?: ShellSides;
+  /** Shell: no pleats, fine (a fluted surface) or wide (deep folds). Absent = as built. */
+  pleats?: ShellPleats;
+  /** Shell: the top / the bottom left open (true) or closed by a disc (false). Absent = as built. */
+  topOpen?: boolean;
+  bottomOpen?: boolean;
+  /** Shell: the wall's thickness, whole mm (SHELL_WALL_MM). Absent = as built. */
+  wallMm?: number;
 }
+
+/** A shell's sides: round, or a polygon (plan 2026-12-15 part shapes 5, W10). */
+export type ShellSides = 0 | 4 | 6 | 8;
+/** A shell's pleats: none, fine (a fluted surface), wide (deep folds you see in the outline). */
+export type ShellPleats = "none" | "fine" | "wide";
+/** What a shell part offers (W8): its outline, its sides, its pleats, its two ends, its wall. */
+export type ShellField = "outline" | "sides" | "pleats" | "ends" | "wall";
 
 /** One tile of a turned part's gallery. */
 export interface TurnedPreset {
   key: string;
   label: string;
   points: RevolvePoint[];
+}
+
+/** One tile of a shell part's gallery: a unit side outline, and the sides it comes with (מרובע). */
+export interface ShellPreset {
+  key: string;
+  label: string;
+  points: RevolvePoint[];
+  sides?: ShellSides;
 }
 
 /** One tile of a rod part's gallery: a line in the chord frame, one curve per edge (null = straight). */
@@ -135,6 +161,16 @@ export const CUT_EDGES: readonly CutEdge[] = ["straight", "rounded", "carved"];
 export const EDGE_LABEL: Record<CutEdge, string> = { straight: "ישר", rounded: "מעוגל", carved: "גילוף" };
 export const OPENING_FILLS: readonly OpeningFill[] = ["empty", "cane", "lattice", "fabric"];
 export const FILL_LABEL: Record<OpeningFill, string> = { empty: "ריק", cane: "קש", lattice: "שבכה", fabric: "בד" };
+
+/** A shell's wall, whole mm: the thinnest and the thickest (W11). */
+export const SHELL_WALL_MM: readonly [number, number] = [1, 20];
+/** Every side count and every pleat, in the order the shell card offers them (board S4), and each one's
+ *  word on the card and in a sentence (the tree, the sheet). */
+export const SHELL_SIDES: readonly ShellSides[] = [0, 4, 6, 8];
+export const SIDES_LABEL: Record<ShellSides, string> = { 0: "עגול", 4: "4", 6: "6", 8: "8" };
+export const SIDES_WORDS: Record<ShellSides, string> = { 0: "עגול", 4: "מרובע", 6: "משושה", 8: "מתומן" };
+export const SHELL_PLEATS: readonly ShellPleats[] = ["none", "fine", "wide"];
+export const PLEATS_LABEL: Record<ShellPleats, string> = { none: "ללא", fine: "דקים", wide: "רחבים" };
 
 /** Every section, in the order the rod card offers them, and each one's word. */
 export const ROD_SECTIONS: readonly RodSection[] = ["round", "square", "flat", "rope", "ornate"];
@@ -203,6 +239,74 @@ const ARM: readonly RodPreset[] = [
   { key: "scroll", label: "מגילה", path: [xy(0, 0), xy(0.14, -0.2), xy(0.3, -0.06), xy(1, 0)], edgeCurves: [bow(0.04, -0.12, 0.14, -0.26), bow(0.14, -0.12, 0.24, -0.04), bow(0.55, -0.1, 0.85, 0.12)] },
   { key: "swan", label: "ברבור", path: [xy(0, 0), xy(0.35, 0.35), xy(1, 0)], edgeCurves: [bow(0, 0.3, 0.15, 0.45), bow(0.6, 0.3, 0.95, 0.2)] },
 ];
+
+// ── The shell galleries (board S4, W9): unit side outlines bottom to top, r 1 = the part's widest as
+// built. A tile may set the sides too (מרובע). ──
+const SHADE: readonly ShellPreset[] = [
+  { key: "drum", label: "תוף", points: pts([1, 0], [1, 1]) },
+  { key: "cone", label: "חרוט", points: pts([1, 0], [0.6, 1]) },
+  { key: "bell", label: "פעמון", points: pts([1, 0], [0.9, 0.1], [0.62, 0.5], [0.52, 1]) },
+  { key: "empire", label: "אימפריה", points: pts([1, 0], [0.74, 0.35], [0.55, 0.7], [0.45, 1]) },
+  { key: "square", label: "מרובע", points: pts([1, 0], [0.7, 1]), sides: 4 },
+];
+const GUARD: readonly ShellPreset[] = [
+  { key: "cylinder", label: "גליל", points: pts([1, 0], [1, 1]) },
+  // Today's tulip (lib/scene/items.ts tulipGlass), its outer line.
+  { key: "tulip", label: "צבעוני", points: pts([0.44, 0], [0.44, 0.04], [0.64, 0.12], [0.84, 0.24], [0.9, 0.36], [0.86, 0.5], [0.78, 0.66], [0.76, 0.78], [0.84, 0.9], [1, 1]) },
+  { key: "chimney", label: "ארובה", points: pts([0.7, 0], [1, 0.35], [0.75, 0.8], [0.8, 1]) },
+  { key: "flare", label: "פעמון הפוך", points: pts([0.55, 0], [0.8, 0.4], [1, 1]) },
+];
+const GLOBE: readonly ShellPreset[] = [
+  // A ball cut level at its fitter (bottom) and its neck (top).
+  { key: "ball", label: "כדור", points: pts([0.38, 0], [0.71, 0.08], [0.92, 0.27], [1, 0.5], [0.92, 0.73], [0.71, 0.92], [0.38, 1]) },
+  { key: "egg", label: "ביצה", points: pts([0.35, 0], [0.75, 0.08], [0.97, 0.26], [1, 0.42], [0.92, 0.62], [0.7, 0.82], [0.3, 1]) },
+  { key: "mushroom", label: "פטרייה", points: pts([1, 0], [1, 0.12], [0.95, 0.45], [0.75, 0.75], [0.4, 0.95], [0.2, 1]) },
+  { key: "bell", label: "פעמון", points: pts([1, 0], [0.9, 0.12], [0.6, 0.45], [0.42, 0.8], [0.22, 1]) },
+];
+/** A skirt's flare from the hem (z 0) up to the seat's edge (z 1, r 1). */
+const SKIRT: readonly ShellPreset[] = [
+  { key: "straight", label: "ישרה", points: pts([1, 0], [1, 1]) },
+  { key: "flared", label: "מתרחבת", points: pts([1.2, 0], [1, 1]) },
+  { key: "bell", label: "פעמון", points: pts([1.25, 0], [1.05, 0.4], [1, 1]) },
+];
+
+/** Which gallery each shell part of each product draws from — every shell part has one. */
+const SHELL_GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly ShellPreset[]>>> = {
+  lamp: { shade: SHADE },
+  chandelier: { armShades: SHADE, drum: SHADE, globes: GLOBE },
+  candlestick: { guards: GUARD, shades: SHADE },
+  chair: { skirt: SKIRT },
+};
+/** Every shell field, and a skirt's: its flare and its pleats — it follows its seat's edge, has no
+ *  ends and is one cloth (W8). */
+const SHELL_FIELDS: readonly ShellField[] = ["outline", "sides", "pleats", "ends", "wall"];
+const SKIRT_FIELDS: readonly ShellField[] = ["outline", "pleats"];
+
+/** The shell gallery of a part — S4's tiles; [] where the part is no shell. */
+export function shellGallery(kind: SymbolKind | undefined, key: PartKey): readonly ShellPreset[] {
+  return (kind && SHELL_GALLERY[kind]?.[key]) || [];
+}
+
+/** What shell part `key` of `kind` offers (W8) — the card, `cleanForms` and check:part-fields read this
+ *  one table; [] for a part that is no shell. A copy built of pieces offers less (its outline alone — the
+ *  editor reads that off the build, lib/scene/pieces.ts shellParts). */
+export function shellFieldsOf(kind: SymbolKind | undefined, key: PartKey): readonly ShellField[] {
+  if (!shellGallery(kind, key).length) return [];
+  return kind === "chair" ? SKIRT_FIELDS : SHELL_FIELDS;
+}
+
+/** The outline a shell part is reshaped to: its drawn profile, else its tile's, else none (as built). */
+export function shellProfileOf(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): RevolvePoint[] | null {
+  if (form?.profile?.length) return form.profile;
+  if (form?.preset) return shellGallery(kind, key).find((p) => p.key === form.preset)?.points ?? null;
+  return null;
+}
+
+/** The sides a shell is built with: stated, else its tile's, else undefined (as built). */
+export function shellSidesOf(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): ShellSides | undefined {
+  if (form?.sides !== undefined) return form.sides;
+  return form?.preset ? shellGallery(kind, key).find((p) => p.key === form.preset)?.sides : undefined;
+}
 
 /** Which gallery each rod part of each product draws from. A lamp's arm and the chair's frame (Plan 6)
  *  have none yet. */
@@ -319,13 +423,17 @@ export function takesStrand(kind: SymbolKind | undefined, key: PartKey): boolean
   return !!kind && !!STRAND_PARTS[kind]?.includes(key);
 }
 
-/** Whether a product of this kind offers its parts a shape — the "צורה" card and part mode. Plan 1
- *  shapes the candlestick and the chandelier; Plan 4 the chair's cut parts (its seat, back and back fill
- *  — `CUT_GALLERY`). The lamp and the vase have turned parts too but wait for Plan 6 (P1), so their parts
- *  keep the picture until then. A chair's frame and legs are rod parts, yet no chair recipe names a run
+/** Whether a product of this kind offers part `key` a shape — the "צורה" card and part mode (with no key:
+ *  whether it offers any part one). Plan 1 shapes the candlestick and the chandelier; Plan 4 the chair's
+ *  cut parts (its seat, back and back fill — `CUT_GALLERY`); Plan 5 every shell part (`SHELL_GALLERY`) —
+ *  which opens the LAMP for its shade alone (W1): its base, stem, arm and finial, and the vase, keep the
+ *  picture until Plan 7. A chair's frame and legs are rod parts, yet no chair recipe names a run
  *  (Part.run), so the editor's rod card never shows for them (it needs the build's runs). */
-export function reshapeable(kind: SymbolKind | undefined): boolean {
-  return !!kind && (!!GALLERY[kind] || !!CUT_GALLERY[kind]);
+export function reshapeable(kind: SymbolKind | undefined, key?: PartKey): boolean {
+  if (!kind) return false;
+  const whole = !!GALLERY[kind] || !!CUT_GALLERY[kind];
+  if (key === undefined) return whole || !!SHELL_GALLERY[kind];
+  return whole || shellGallery(kind, key).length > 0;
 }
 
 /** The turned gallery of a part — S2's tiles; [] where the part has none. */
@@ -519,7 +627,7 @@ function cleanCutThick(raw: unknown): number | undefined {
 }
 
 /**
- * What a stored map may hold: the TURNED, ROD and CUT parts the kind has (any style — a form on a part this
+ * What a stored map may hold: the TURNED, ROD, CUT and SHELL parts the kind has (any style — a form on a part this
  * style does not build is kept and ignored), each keeping only its own kind's fields — turned: a preset
  * of that part's gallery and/or a clean drawn outline (cleanProfile); rod: a preset of its line gallery,
  * a clean drawn line with its curves (cleanRodPath), a section, thicknesses and an ornament; cut, on a
@@ -528,6 +636,8 @@ function cleanCutThick(raw: unknown): number | undefined {
  * drawn outline, else the preset's, else the envelope; an explicit empty list kept as "none", distinct
  * from absent); cut, on a stone part (`takesStrand`): a strand
  * (cleanStrand, its `customId`s against `customStones` — the row's own, cleaned); the cushion nothing.
+ * Shell (Plan 5): a tile of its gallery, a clean drawn outline, and of the fields it offers (`shellFieldsOf`,
+ * W8) a side count of SHELL_SIDES, a pleat, booleans for its two ends and a wall held to SHELL_WALL_MM.
  * Every other key, field and value dropped. Undefined when nothing is left.
  */
 export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customStones: readonly CustomStone[] = []): Record<PartKey, PartForm> | undefined {
@@ -535,9 +645,28 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customS
   const out: Record<PartKey, PartForm> = {};
   for (const [key, raw] of Object.entries(forms)) {
     const part = formOf(kind, key);
-    if (!isRecord(raw) || (part !== "turned" && part !== "rod" && part !== "cut")) continue;
+    if (!isRecord(raw) || !part) continue;
     const form: PartForm = {};
-    if (part === "cut") {
+    if (part === "shell") {
+      const fields = shellFieldsOf(kind, key);
+      if (!fields.length) continue;
+      if (typeof raw.preset === "string" && shellGallery(kind, key).some((p) => p.key === raw.preset)) form.preset = raw.preset;
+      const profile = cleanProfile(raw.profile);
+      if (profile) form.profile = profile;
+      if (fields.includes("sides")) {
+        const sides = SHELL_SIDES.find((n) => n === raw.sides);
+        if (sides !== undefined) form.sides = sides;
+      }
+      if (fields.includes("pleats")) {
+        const pleats = SHELL_PLEATS.find((p) => p === raw.pleats);
+        if (pleats) form.pleats = pleats;
+      }
+      if (fields.includes("ends")) {
+        if (typeof raw.topOpen === "boolean") form.topOpen = raw.topOpen;
+        if (typeof raw.bottomOpen === "boolean") form.bottomOpen = raw.bottomOpen;
+      }
+      if (fields.includes("wall") && finite(raw.wallMm) && raw.wallMm > 0) form.wallMm = Math.round(clamp(raw.wallMm, SHELL_WALL_MM[0], SHELL_WALL_MM[1]));
+    } else if (part === "cut") {
       if (takesStrand(kind, key)) {
         const strand = cleanStrand(raw.strand, customStones);
         if (strand) form.strand = strand;
@@ -619,9 +748,30 @@ export function formWords(kind: SymbolKind | undefined, key: PartKey, form: Part
     return [shape ?? "לפי הציור", ...rest].join(" · ");
   }
   if (takesOutline(kind, key)) return cutWords(kind, key, form, !!options.sheet);
+  if (formOf(kind, key) === "shell") return shellWords(kind, key, form);
   if (form?.profile?.length) return `משלכם · ${form.profile.length} נקודות`;
   if (form?.preset) return turnedGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null;
   return null;
+}
+
+/** A shell in words (W18): its outline — a tile's name, or "משלכם · N נקודות" — then each field stated:
+ *  "פעמון · משושה · קפלים דקים · דופן 3 מ״מ · סגור למטה". "כפי שנבנה" stands for an outline not stated.
+ *  Null with no form. */
+function shellWords(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): string | null {
+  if (!form) return null;
+  const tile = form.preset ? shellGallery(kind, key).find((p) => p.key === form.preset) : undefined;
+  const shape = form.profile?.length ? `משלכם · ${form.profile.length} נקודות` : (tile?.label ?? null);
+  // A tile that brings its own sides (מרובע) already says them.
+  const sides = form.sides !== undefined && form.sides !== tile?.sides ? form.sides : undefined;
+  const rest = [
+    sides !== undefined ? SIDES_WORDS[sides] : null,
+    form.pleats ? (form.pleats === "none" ? "ללא קפלים" : `קפלים ${PLEATS_LABEL[form.pleats]}`) : null,
+    form.wallMm !== undefined ? `דופן ${form.wallMm} מ״מ` : null,
+    form.topOpen !== undefined ? (form.topOpen ? "פתוח למעלה" : "סגור למעלה") : null,
+    form.bottomOpen !== undefined ? (form.bottomOpen ? "פתוח למטה" : "סגור למטה") : null,
+  ].filter((w): w is string => !!w);
+  if (!shape && !rest.length) return null;
+  return [shape ?? "כפי שנבנה", ...rest].join(" · ");
 }
 
 /** A chair's seat or back in words (board S4): its shape — a tile's name, or "משלכם · N נקודות" — its
