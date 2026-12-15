@@ -7,6 +7,14 @@
 // sweep reads it the way לגבייה does (collectRow), and remembers what it already said through the
 // notifications themselves: one per (event, due day), keyed `payload.dueKey`. A second run on the
 // same day, or every day after, writes nothing new until another installment falls due.
+//
+// ⚠ THAT MEMORY IS GOOD ENOUGH FOR A SWEEP RUN BY HAND, NOT FOR A TIMER (PR #51 review). The rows
+// cascade with their recipients, so an installment whose every recipient has left is announced again,
+// and two runs at once could both write. Before EVE-53 runs this on a schedule, give it its own record
+// — `late_announcements(organization_id, due_key)` unique, written ON CONFLICT DO NOTHING before the
+// notify — rather than leaning on the bell's rows.
+//
+// A hall is swept too: it bills its bookings, and its people hold the late-payments switch.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notifications, organizationClosures, organizations } from "@/lib/db/schema";
@@ -35,15 +43,24 @@ export async function findLatePayments(today: string): Promise<LatePayment[]> {
 
   const found: LatePayment[] = [];
   for (const { id: organizationId } of orgs) {
-    const late = collectRows(await collectEventsOf(organizationId), today).filter((r) => r.due?.late);
+    const late = collectRows(await collectEventsOf(organizationId), today)
+      .filter((r) => r.due?.late)
+      .map((r) => ({ r, dueKey: `${r.event.id}:${r.due!.date}` }));
     if (late.length === 0) continue;
+    // Only the keys late NOW, once each — not every late row this business ever had, one per recipient.
+    const keyOf = sql<string>`${notifications.payload}->>'dueKey'`;
     const said = await db()
-      .select({ key: sql<string>`${notifications.payload}->>'dueKey'` })
+      .selectDistinct({ key: keyOf })
       .from(notifications)
-      .where(and(eq(notifications.organizationId, organizationId), eq(notifications.kind, "installment.late")));
+      .where(
+        and(
+          eq(notifications.organizationId, organizationId),
+          eq(notifications.kind, "installment.late"),
+          inArray(keyOf, late.map((l) => l.dueKey)),
+        ),
+      );
     const already = new Set(said.map((s) => s.key));
-    for (const r of late) {
-      const dueKey = `${r.event.id}:${r.due!.date}`;
+    for (const { r, dueKey } of late) {
       if (already.has(dueKey)) continue;
       found.push({ organizationId, eventId: r.event.id, clientName: r.event.clientName, amount: r.due!.amount, dueDate: r.due!.date, dueKey });
     }

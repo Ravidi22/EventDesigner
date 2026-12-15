@@ -60,6 +60,12 @@ const rendered: [string, RenderedEmail][] = [
   ]),
 ];
 
+// Every change declined: the client must not read that approved changes are in the sketch (PR #51 review).
+const noneAccepted = notificationEmail({ kind: "proposal.resolved", url: URL_, toClient: true, payload: { changes: 2, accepted: 0, reply: "נשאיר כך" } });
+assert(!noneAccepted.text.includes("שאושרו") && noneAccepted.text.includes("הסקיצה נשארה כפי שהייתה"), "a proposal with nothing accepted says the sketch stayed as it was");
+const someAccepted = notificationEmail({ kind: "proposal.resolved", url: URL_, toClient: true, payload: { changes: 2, accepted: 1 } });
+assert(someAccepted.text.includes("השינויים שאושרו כבר מופיעים"), "…and one with an accepted change says it is in the sketch");
+
 for (const [name, m] of rendered) {
   assert(m.subject.trim().length > 0, `${name}: has a subject`);
   assert(m.html.trim().length > 0 && m.text.trim().length > 0, `${name}: has both an html and a text body`);

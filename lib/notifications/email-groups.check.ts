@@ -1,5 +1,5 @@
 // npm run check:notification-email — the self-check of ./email-groups.ts and the new kinds' lines (EVE-36).
-import { EMAIL_GROUP, EMAIL_GROUPS, emailGroupsFor, isEmailGroup, type EmailGroup } from "./email-groups";
+import { EMAIL_GROUP, EMAIL_GROUPS, emailGroupsFor, emailGroupsOf, isEmailGroup, type EmailGroup } from "./email-groups";
 import { KIND_SIDE, notificationHref, notificationText, type NotificationKind } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -17,7 +17,10 @@ assert(mailed.every(([, g]) => listed.has(g)), "every mailed kind's group has a 
 assert([...listed].every((g) => mailed.some(([, x]) => x === g)), "no switch turns off nothing");
 assert(!("link.updated" in EMAIL_GROUP), "link.updated (every booking save) never mails");
 assert(emailGroupsFor("supplier").join() === "orders", "a supplier has only the orders switch");
-assert(emailGroupsFor("venue").length === 0, "a hall has no switches");
+assert(emailGroupsFor("venue").join() === "payments", "a hall has only the late-payments switch (it bills its bookings)");
+assert(emailGroupsOf({ kind: "client", orgKind: null }).join() === "proposals", "a client has only the proposals switch");
+assert(emailGroupsOf({ kind: "studio", orgKind: "venue" }).join() === "payments", "a hall member has the hall's switches");
+assert(emailGroupsOf({ kind: "studio", orgKind: null }).length === listed.size, "a business not yet named reads as a studio");
 assert(emailGroupsFor("studio").length === listed.size, "a studio has every switch");
 assert(isEmailGroup("orders") && !isEmailGroup("everything") && !isEmailGroup(undefined), "isEmailGroup takes only the list");
 

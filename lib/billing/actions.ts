@@ -42,6 +42,7 @@ import {
   customerFrom,
   eventLedger,
   frozenText,
+  israelToday,
   kindsFor,
   ledgerMonth,
   missingFields,
@@ -80,7 +81,7 @@ function assertId(value: unknown, field: string): asserts value is string {
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? money(v) : 0);
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => israelToday();
 const day = (v: unknown): string => (typeof v === "string" && ISO_DATE.test(v) ? v : today());
 
 /** Everything in the studio's settings a document needs, read once per write. */

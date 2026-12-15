@@ -30,11 +30,20 @@ export const EMAIL_GROUPS: readonly { id: EmailGroup; label: string; hint: strin
 ];
 
 /** The switches a business of this kind has any use for — a supplier hears only about orders, a
- *  hall about none of these (its bell news is the designer's answer, which it sees on the booking). */
+ *  hall only about its clients' late payments (it bills its bookings too; its other bell news is the
+ *  designer's answer, which it sees on the booking). */
 export function emailGroupsFor(orgKind: "studio" | "supplier" | "venue"): EmailGroup[] {
   if (orgKind === "supplier") return ["orders"];
-  if (orgKind === "venue") return [];
+  if (orgKind === "venue") return ["payments"];
   return ["proposals", "links", "orders", "payments"];
+}
+
+/** The switches ONE PERSON has: a client only the answer to their changes, a business's member their
+ *  business's. A group outside this list is never mailed to them (lib/notifications/write.ts) — no
+ *  person gets an email they have no switch to turn off (PR #51 review). */
+export function emailGroupsOf(person: { kind: "studio" | "client"; orgKind: "studio" | "supplier" | "venue" | null }): EmailGroup[] {
+  if (person.kind === "client") return ["proposals"];
+  return emailGroupsFor(person.orgKind ?? "studio");
 }
 
 export function isEmailGroup(value: unknown): value is EmailGroup {

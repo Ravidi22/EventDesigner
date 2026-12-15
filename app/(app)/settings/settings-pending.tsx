@@ -102,9 +102,8 @@ export function useSettingsSections(owner: boolean) {
   // A supplier issues no quote and prints no crew sheet — its documents have nothing to brand.
   const supplier = useIsSupplier();
   return SECTIONS.filter(
-    // No notification a hall receives goes by email (lib/notifications/email-groups.ts), so a hall has
-    // no switches to show.
-    (s) => (!venue || (!DESIGNER_ONLY.has(s.id) && s.id !== "notifications")) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner"),
+    // A hall's התראות במייל holds one switch, its clients' late payments (lib/notifications/email-groups.ts).
+    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner"),
   );
 }
 

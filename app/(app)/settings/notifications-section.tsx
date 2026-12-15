@@ -28,19 +28,23 @@ export function NotificationsSection() {
     };
   }, []);
 
+  // Only the answer to the LATEST press is shown: an earlier one arriving after it would put back
+  // a switch the person has since moved (PR #51 review). A failure puts back only its own switch.
+  const latest = useRef(0);
   const flip = (group: EmailGroup, on: boolean) => {
     if (!settings) return;
-    // Shown at once; the answer from the server replaces it, or puts it back on a failure.
-    const before = settings;
-    setSettings({ ...settings, off: on ? settings.off.filter((g) => g !== group) : [...settings.off, group] });
+    const press = ++latest.current;
+    const turn = (s: EmailSettings, to: boolean): EmailSettings => ({ ...s, off: to ? s.off.filter((g) => g !== group) : [...new Set([...s.off, group])] });
+    setSettings(turn(settings, on));
     setEmailGroup(group, on)
       .then((s) => {
+        if (press !== latest.current) return;
         setSettings(s);
         setSaved(true);
         clearTimeout(flashTimer.current);
         flashTimer.current = setTimeout(() => setSaved(false), 1600);
       })
-      .catch(() => setSettings(before));
+      .catch(() => setSettings((s) => (s ? turn(s, !on) : s)));
   };
 
   const shown = EMAIL_GROUPS.filter((g) => settings?.groups.includes(g.id));

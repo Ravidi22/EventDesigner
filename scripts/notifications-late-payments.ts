@@ -9,6 +9,7 @@
 // DATABASE_URL is exactly PROD_DIRECT_URL — the same door as accounts:erase-due. Develop's Neon
 // branch holds real studios and is never swept from here.
 import { config } from "dotenv";
+import { israelToday } from "@/lib/billing/rules";
 config({ path: ".env.local" });
 config();
 
@@ -29,7 +30,8 @@ async function main() {
     console.error(`DATABASE_URL points at ${host}. This sweep mails real people: local only, or --prod-ok with DATABASE_URL set to PROD_DIRECT_URL.`);
     process.exit(2);
   }
-  const today = arg("--today") ?? new Date().toISOString().slice(0, 10);
+  // The Israeli day, the one לגבייה reads (israelToday, lib/billing/rules.ts) — never UTC's.
+  const today = arg("--today") ?? israelToday();
   if (!ISO_DATE.test(today)) throw new Error("--today must be yyyy-mm-dd");
   const dryRun = !process.argv.includes("--yes");
 

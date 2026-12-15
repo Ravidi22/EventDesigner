@@ -24,7 +24,10 @@ function paragraphs(kind: NotificationKind, p: NotificationPayload): string[] {
     case "proposal.resolved":
       return [
         p.reply ? `ההערה מהסטודיו: "${p.reply}"` : "",
-        "השינויים שאושרו כבר מופיעים בסקיצה. אפשר להיכנס ולראות, ולהציע שינויים נוספים.",
+        // Nothing accepted: the sketch stayed as it was, and the line must not say otherwise (PR #51 review).
+        p.accepted
+          ? "השינויים שאושרו כבר מופיעים בסקיצה. אפשר להיכנס ולראות, ולהציע שינויים נוספים."
+          : "הסקיצה נשארה כפי שהייתה. אפשר להיכנס ולהציע שינויים נוספים.",
       ].filter(Boolean);
     case "link.invited":
       return [

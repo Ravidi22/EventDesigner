@@ -99,6 +99,9 @@ jobs:
       - run: npm run db:verify:signup
       # Two-step sign-in and a change of sign-in address through Better Auth's router (EVE-49/50).
       - run: npm run db:verify:two-step
+      # The venue ↔ designer link, a hall's invitation to an address with no studio, and who is mailed
+      # which notification (PR #51).
+      - run: npm run db:verify:venue
 
   build:
     runs-on: ubuntu-latest
