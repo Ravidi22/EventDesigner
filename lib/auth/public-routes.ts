@@ -29,7 +29,7 @@ const BROWSER_LINKS: readonly RegExp[] = [
  *  SENT to /oauth2/authorize (GET) by the AI app; the AI app's own server registers itself, swaps a
  *  code or a refresh token for tokens and gives a token back, each by POST. Each checks its own
  *  credentials (the client, PKCE, the code). NOT the consent and continue endpoints — the consent
- *  page reaches those in-process (app/connect/consent/actions.ts), behind its own checks — nor the
+ *  page reaches those in-process (lib/ai-connections/actions.ts), behind its own checks — nor the
  *  client and consent admin endpoints the plugin also serves. */
 const OAUTH_ENDPOINTS: readonly { method: "GET" | "POST"; path: RegExp }[] = [
   { method: "GET", path: /^\/oauth2\/authorize$/ },

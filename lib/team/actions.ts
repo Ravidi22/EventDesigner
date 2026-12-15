@@ -24,9 +24,11 @@ import { invitationEmail } from "@/lib/email/templates";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { personToken } from "@/lib/audit/render";
 import { eraseMember } from "@/lib/account/member";
+import { dropAiConnections } from "@/lib/ai-connections/revoke";
 import {
   canManagePeople,
   isStudioRole,
+  ROLE_CAPABILITIES,
   STUDIO_ROLE_LABEL,
   type InviteResult,
   type MemberLoad,
@@ -340,6 +342,8 @@ export async function setMemberRole(id: string, role: StudioRole): Promise<Studi
       .update(users)
       .set({ role })
       .where(and(eq(users.id, id), eq(users.organizationId, actor.organizationId), eq(users.kind, "studio")));
+    // A role without the catalog cannot hold an AI connection to it (lib/ai-connections/revoke.ts).
+    if (!ROLE_CAPABILITIES[role].catalog) await dropAiConnections(tx, id, actor.organizationId);
     await recordAudit(tx, {
       organizationId: actor.organizationId,
       actorUserId: actor.userId,
