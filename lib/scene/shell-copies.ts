@@ -19,8 +19,9 @@
 // Pure: no React, no three, no price. Run: npm run check:scene-shell-copies
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { RevolvePoint } from "@/lib/catalog/types";
-import { partBox, partSamples } from "@/lib/build-sheet/solids";
+import { partBox, partPoint, partSamples } from "@/lib/build-sheet/solids";
 import { radiusAt, simplified, stackOutline } from "./part-forms";
+import { asLathe } from "./shell-wall";
 import { vec3, type Part, type Vec3 } from "./types";
 
 /** One copy of a shell part, in its list's frame (mm): its axis, its FRAME — the wall's height and widest,
@@ -40,14 +41,14 @@ export interface ShellCopy {
 }
 
 /** How a copy's primitives are read: which keys are its own, which may be its wall, which is the wall's
- *  inside face, which ride it, and which of its own primitives are none of it (a candle's vessel, W13). */
+ *  inside face and which ride it. A primitive marked `notShell` (a candle's cup, a pendant's tassel, W13)
+ *  is none of it. */
 export interface CopyKeys {
   piece: PartKey;
   own: readonly PartKey[];
   wallKeys?: readonly PartKey[];
   innerKey?: PartKey;
   riders?: readonly PartKey[];
-  skip?: (p: Part) => boolean;
 }
 
 /** Two axes closer than this are one (as the turned pass's). */
@@ -90,13 +91,19 @@ function wallEnvelope(p: Part): { x: number; y: number; z0: number; z1: number; 
       return p.tiltDeg ? null : { x, y, z0: z, z1: z + p.h, r: Math.max(p.rTop, p.rBottom) };
     case "sphere":
       return { x, y, z0: z - p.r, z1: z + p.r, r: p.r };
+    case "box": {
+      const l = asLathe(p);
+      return l && l.shape === "lathe" ? { x, y, z0: z, z1: z + p.h, r: l.profile[1].r } : null;
+    }
     default:
       return null;
   }
 }
 
-/** Every copy of part `keys.piece` in `parts` (W4): its own primitives (`skip`ped ones left out — a lit
- *  shade, its cloth emissive, is still the shade) grouped by touching, then each rider joined to the copy it touches. Sorted as first met. */
+/** Every copy of part `keys.piece` in `parts` (W4): its own primitives (a lit shade, its cloth emissive,
+ *  is still the shade; one marked `notShell` is none of it) grouped by touching, and by the recipe's
+ *  `copy` number where touching cannot tell (a crystal drum's beads are one shade) — then each rider
+ *  joined to the copy it touches. Sorted as first met. */
 export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[] {
   const own: { i: number; box: Box }[] = [];
   const riders: { i: number; box: Box }[] = [];
@@ -104,7 +111,7 @@ export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[]
     if (p.piece === undefined) return;
     const mine = keys.own.includes(p.piece);
     if (!mine && !keys.riders?.includes(p.piece)) return;
-    if (mine && keys.skip?.(p)) return;
+    if (mine && p.notShell) return;
     const box = boxOf(p);
     if (!box) return;
     (mine ? own : riders).push({ i, box });
@@ -114,6 +121,16 @@ export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[]
   const up = own.map((_, k) => k);
   const find = (k: number): number => (up[k] === k ? k : (up[k] = find(up[k])));
   for (let a = 0; a < own.length; a++) for (let b = a + 1; b < own.length; b++) if (find(a) !== find(b) && touch(own[a].box, own[b].box)) up[find(a)] = find(b);
+  // The recipe's own word where touching cannot tell (Part.copy): a crystal shade's beads, rods or strips
+  // that never touch are ONE shade (sami/15649's 192 beads), not a copy per crystal.
+  const byCopy = new Map<number, number>();
+  own.forEach((m, k) => {
+    const n = parts[m.i].copy;
+    if (n === undefined) return;
+    const first = byCopy.get(n);
+    if (first === undefined) byCopy.set(n, k);
+    else if (find(first) !== find(k)) up[find(k)] = find(first);
+  });
   const groups = new Map<number, number[]>();
   own.forEach((_, k) => {
     const g = find(k);
@@ -125,14 +142,18 @@ export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[]
     const mine = ks.map((k) => own[k]);
     const z0 = Math.min(...mine.map((m) => m.box.minZ));
     const z1 = Math.max(...mine.map((m) => m.box.maxZ));
-    // The wall: the tallest-and-widest turned surface of a wall key standing WALL_SHARE of the copy.
+    // The wall: the tallest-and-widest turned surface of a wall key standing WALL_SHARE of the copy — and
+    // spanning at least half its width (a bead of a crystal shade stands its full height, but is no wall).
+    const spanX = Math.max(...mine.map((m) => m.box.maxX)) - Math.min(...mine.map((m) => m.box.minX));
+    const spanY = Math.max(...mine.map((m) => m.box.maxY)) - Math.min(...mine.map((m) => m.box.minY));
+    const halfWide = Math.max(spanX, spanY) / 2;
     let wall: number | null = null;
     let best = 0;
     for (const m of mine) {
       const p = parts[m.i];
       if (keys.wallKeys && !keys.wallKeys.includes(p.piece!)) continue;
       const e = wallEnvelope(p);
-      if (!e || e.z1 - e.z0 < WALL_SHARE * (z1 - z0) - EPS) continue;
+      if (!e || e.z1 - e.z0 < WALL_SHARE * (z1 - z0) - EPS || e.r < 0.5 * halfWide - EPS) continue;
       const score = (e.z1 - e.z0) * e.r;
       if (score > best) {
         best = score;
@@ -173,7 +194,7 @@ const BINS = 24;
 export function oldRadius(parts: readonly Part[], c: ShellCopy, ownKeys: readonly PartKey[]): (z: number) => number {
   const floor = Math.max(EPS, 0.05 * c.r);
   if (c.wall !== null) {
-    const w = parts[c.wall];
+    const w = asLathe(parts[c.wall]) ?? parts[c.wall];
     return (z: number) => Math.max(floor, radiusAt(w, Math.min(c.z1, Math.max(c.z0, z))));
   }
   const h = Math.max(EPS, c.z1 - c.z0);
@@ -235,12 +256,22 @@ export function endRadii(rAt: (t: number) => number): { bottom: number; top: num
 }
 
 /** A copy's bend: about the axis (x, y), each point at height z (the build's, before) moved out by k(z)
- *  and up to zMap(z). */
+ *  and up to zMap(z). With `r0` (the copy's old radius at z), a point standing OUT past it — a collar
+ *  over a globe's narrow neck, a trim round a rim — moves by the rim's own move instead, r0·(k − 1): k is
+ *  the ratio of two radii, and a narrow neck's ratio would throw what stands beyond it far out. */
 export interface Bend {
   x: number;
   y: number;
   k: (z: number) => number;
   zMap: (z: number) => number;
+  r0?: (z: number) => number;
+}
+
+/** How far out a point `d` off the axis at height z lands. */
+function outTo(d: number, z: number, b: Bend): number {
+  const k = b.k(z);
+  const r0 = b.r0?.(z);
+  return r0 !== undefined && d > r0 ? d + r0 * (k - 1) : d * k;
 }
 
 const rot = (q: Vec3, deg: number | undefined, sign = 1): Vec3 => {
@@ -255,7 +286,8 @@ const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** A point of the build (absolute) bent. */
 function bentPoint(q: Vec3, b: Bend): Vec3 {
-  const k = b.k(q.z);
+  const d = Math.hypot(q.x - b.x, q.y - b.y);
+  const k = d > EPS ? outTo(d, q.z, b) / d : b.k(q.z);
   return vec3(r4(b.x + (q.x - b.x) * k), r4(b.y + (q.y - b.y) * k), r4(b.zMap(q.z)));
 }
 
@@ -286,19 +318,27 @@ export function bentPart(p: Part, b: Bend): Part {
       if (!onAxis(p, b)) break;
       if (!p.profile.some((q) => moves(p.at.z + q.z))) return p;
       const z0 = b.zMap(p.at.z);
-      return { ...p, at: vec3(p.at.x, p.at.y, r4(z0)), profile: p.profile.map((q) => ({ r: r4(q.r * b.k(p.at.z + q.z)), z: r4(b.zMap(p.at.z + q.z) - z0) })) };
+      return { ...p, at: vec3(p.at.x, p.at.y, r4(z0)), profile: p.profile.map((q) => ({ r: r4(outTo(q.r, p.at.z + q.z, b)), z: r4(b.zMap(p.at.z + q.z) - z0) })) };
     }
     case "cylinder": {
       if (!onAxis(p, b) || p.tiltDeg) break;
       const top = p.at.z + p.h;
       if (!moves(p.at.z) && !moves(top)) return p;
       const z0 = b.zMap(p.at.z);
-      return { ...p, at: vec3(p.at.x, p.at.y, r4(z0)), h: r4(b.zMap(top) - z0), rBottom: r4(p.rBottom * b.k(p.at.z)), rTop: r4(p.rTop * b.k(top)) };
+      return { ...p, at: vec3(p.at.x, p.at.y, r4(z0)), h: r4(b.zMap(top) - z0), rBottom: r4(outTo(p.rBottom, p.at.z, b)), rTop: r4(outTo(p.rTop, top, b)) };
     }
     case "torus": {
-      if (!onAxis(p, b) || p.tiltDeg) break;
-      if (!moves(p.at.z)) return p;
-      return { ...p, at: vec3(p.at.x, p.at.y, r4(b.zMap(p.at.z))), r: r4(p.r * b.k(p.at.z)) };
+      if (onAxis(p, b) && !p.tiltDeg) {
+        if (!moves(p.at.z)) return p;
+        return { ...p, at: vec3(p.at.x, p.at.y, r4(b.zMap(p.at.z))), r: r4(outTo(p.r, p.at.z, b)) };
+      }
+      // A ring leaning or off the axis (a rattan ball's hoops, sami/38258) bends as the closed tube along
+      // its centre line it is — kept a torus where nothing moves it.
+      const n = Math.max(12, p.segments ?? 32);
+      const ring = Array.from({ length: n }, (_, k) => partPoint(p, vec3(p.r * Math.cos((2 * Math.PI * k) / n), p.r * Math.sin((2 * Math.PI * k) / n), 0)));
+      if (!ring.some((q) => moves(q.z))) return p;
+      const m = bentAbout(p.at, ring.map((q) => vec3(q.x - p.at.x, q.y - p.at.y, q.z - p.at.z)), b);
+      return { shape: "tube", points: m.pts, r: p.tube, closed: true, smooth: true, tubularSegments: n, radialSegments: 8, at: m.at, ...(p.material ? { material: p.material } : {}), ...(p.piece ? { piece: p.piece } : {}) };
     }
     case "tube": {
       if (!p.points.some((q) => moves(p.at.z + q.z))) return p;
@@ -319,9 +359,12 @@ export function bentPart(p: Part, b: Bend): Part {
       // A ribbon cannot lean: its path takes the bend at its middle height, its foot and top the zMap.
       const mid = p.at.z + p.h / 2;
       if (!moves(p.at.z) && !moves(p.at.z + p.h) && !moves(mid)) return p;
-      const k = b.k(mid);
       const z0 = b.zMap(p.at.z);
-      const path = p.path.map((q) => ({ x: r4(b.x - p.at.x + (p.at.x + q.x - b.x) * k), y: r4(b.y - p.at.y + (p.at.y + q.y - b.y) * k) }));
+      const path = p.path.map((q) => {
+        const d = Math.hypot(p.at.x + q.x - b.x, p.at.y + q.y - b.y);
+        const k = d > EPS ? outTo(d, mid, b) / d : b.k(mid);
+        return { x: r4(b.x - p.at.x + (p.at.x + q.x - b.x) * k), y: r4(b.y - p.at.y + (p.at.y + q.y - b.y) * k) };
+      });
       return { ...p, at: vec3(p.at.x, p.at.y, r4(z0)), h: r4(Math.max(EPS, b.zMap(p.at.z + p.h) - z0)), path };
     }
     default:

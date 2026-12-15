@@ -242,6 +242,13 @@ function addHolophaneGlobe(b: ItemBuild, cx: number, cy: number, cz: number, r: 
   }
 }
 
+/** Marks every shade primitive pushed since `from` as copy `n` of the shade (Part.copy): a shade of
+ *  crystals that never touch — beads, rods — is ONE shade to the shell pass (./shell-copies.ts), not a
+ *  copy per crystal. Never geometry. */
+function oneShade(b: ItemBuild, from: number, n = 0): void {
+  for (let i = from; i < b.parts.length; i++) if (b.parts[i].piece === "shade.outside") b.parts[i] = { ...b.parts[i], copy: n };
+}
+
 /** Miniature crystal Empire basket chandelier hanging from (cx, cy, topZ) with radius R and height H. */
 function addMiniEmpireChandelier(b: ItemBuild, cx: number, cy: number, topZ: number, R: number, H: number, metalM: MaterialRef) {
   const crownZ = topZ - H * 0.08;
@@ -692,7 +699,9 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const chH = Math.min(h * 0.46, chR * 2.5);
         for (const sx of [-1, 1]) {
           b.parts.push(tagged("arm", cyl(4, 45, vec3(sx * spanX, 0, barZ - 80), poleM, 4, 6)));
+          const from = b.parts.length;
           addMiniEmpireChandelier(b, sx * spanX, 0, barZ - 80, chR, chH, poleM);
+          oneShade(b, from, sx > 0 ? 1 : 0);
         }
         return b;
       }
@@ -1686,6 +1695,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         }
         b.parts.push(tagged("bulb", sphere(R * 0.2, vec3(0, 0, shZ + shH * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 1 });
+        oneShade(b, 0);
         return b;
       }
 
@@ -2089,6 +2099,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.emitters.push({ at: vec3(0, backY + 55, tz + th * 0.5), radiusMm: tr, colour: ENVELOPE.bulb, strength: 0.9 });
           }
         }
+        oneShade(b, 0);
         return b;
       }
 
@@ -2124,6 +2135,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         }
         b.parts.push(tagged("bulb", sphere(rx * 0.25, vec3(0, backY + ry * 0.45, mount + h * 0.5), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, backY + ry * 0.5, mount + h * 0.5), radiusMm: rx, colour: ENVELOPE.bulb, strength: 1 });
+        oneShade(b, 0);
         return b;
       }
 
@@ -2169,6 +2181,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         }
         b.parts.push(tagged("bulb", sphere(lanR * 0.35, vec3(0, headY, headZ), WARM_GLOW_M)));
         b.emitters.push({ at: vec3(0, headY, headZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1 });
+        oneShade(b, 0);
         return b;
       }
 
@@ -2271,6 +2284,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         }
         b.parts.push(tagged("bulb", cyl(18, h * 0.55, vec3(0, backY + ry * 0.42, mount + h * 0.22), WARM_GLOW_M, 18, 12)));
         b.emitters.push({ at: vec3(0, backY + ry * 0.45, mount + h * 0.5), radiusMm: rx, colour: ENVELOPE.bulb, strength: 1 });
+        oneShade(b, 0);
         return b;
       }
 

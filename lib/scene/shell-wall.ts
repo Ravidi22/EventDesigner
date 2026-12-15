@@ -69,6 +69,22 @@ export function asLathe(p: Part): Lathe | null {
       });
       return { ...rest, shape: "lathe", at: { ...p.at, z: p.at.z - r }, profile, segments: p.segments ?? 32 };
     }
+    case "box": {
+      // A box shade (a fabric cube, a street lamp's head) is a four-sided lathe: its corners w/√2 out, square
+      // to the plan (phiStartDeg 45), stretched to its depth (scaleY). Turned a quarter, its sides swap;
+      // turned otherwise, or tilted, it is no wall.
+      const turn = (((p.rotDeg ?? 0) % 180) + 180) % 180;
+      if (p.tiltDeg || (turn > EPS && Math.abs(turn - 90) > EPS)) return null;
+      const [w, d] = Math.abs(turn - 90) <= EPS ? [p.d, p.w] : [p.w, p.d];
+      const R = r3(w / Math.SQRT2);
+      const { rotDeg: _r, tiltDeg: _t, bevelMm: _b, w: _w, d: _d, h, ...rest } = p;
+      void _r;
+      void _t;
+      void _b;
+      void _w;
+      void _d;
+      return { ...rest, shape: "lathe", profile: [{ r: 0, z: 0 }, { r: R, z: 0 }, { r: R, z: h }, { r: 0, z: h }], segments: 4, phiStartDeg: 45, faceted: true, ...(Math.abs(d - w) > EPS ? { scaleY: r3(d / w) } : {}) };
+    }
     default:
       return null;
   }

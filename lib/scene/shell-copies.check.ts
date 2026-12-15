@@ -67,7 +67,25 @@ const cone = (x: number, y: number, z: number, piece = "armShades"): Part => ({ 
   const g = (x: number, z: number): Part => ({ shape: "sphere", r: 100, at: vec3(x, 0, z), material: linen, piece: "globes" });
   assert(shellCopies([g(0, 500), g(200, 500)], { piece: "globes", own: ["globes"] }).length === 2, "two packed globes touching are two copies");
   assert(shellCopies([g(0, 500), g(0, 800)], { piece: "globes", own: ["globes"] }).length === 2, "two globes on one axis, apart, are two copies");
-  assert(shellCopies([g(0, 500)], { piece: "globes", own: ["globes"], skip: () => true }).length === 0, "a skipped primitive (a candle's vessel, W13) makes no copy");
+  assert(shellCopies([{ ...g(0, 500), notShell: true }], { piece: "globes", own: ["globes"] }).length === 0, "a primitive that is no part of the shell (a candle's cup, a tassel, W13) makes no copy");
+}
+{
+  // A crystal shade: beads that never touch, the recipe's `copy` making them ONE shade of pieces — no bead
+  // its wall; two such shades (a double Empire, sami/34989) two copies.
+  const bead = (a: number, z: number, n: number): Part => ({ shape: "sphere", r: 10, at: vec3(250 * Math.cos(a), 250 * Math.sin(a), z), material: linen, piece: "shade.outside", copy: n });
+  const ring = (z: number, n: number) => Array.from({ length: 24 }, (_, k) => bead((k * Math.PI) / 12, z, n));
+  const keys = { piece: "shade", own: ["shade.outside"], wallKeys: ["shade.outside"] };
+  assert(shellCopies(ring(500, 0).map(({ copy: _c, ...p }) => (void _c, p) as Part), keys).length === 24, "24 beads that never touch, unmarked: 24 copies");
+  const one = shellCopies([...ring(500, 0), ...ring(560, 0)], keys);
+  assert(one.length === 1 && one[0].wall === null && one[0].indices.length === 48 && near(one[0].x, 0, 1) && near(one[0].y, 0, 1), "…marked one copy: ONE shade of pieces about its own axis, no bead its wall");
+  assert(shellCopies([...ring(500, 0), ...ring(500, 1).map((p) => ({ ...p, at: vec3(p.at.x + 900, p.at.y, p.at.z) }))], keys).length === 2, "…two marked shades: two copies");
+}
+{
+  // A box shade (a fabric cube, a street lamp's head) is its own wall.
+  const box: Part = { shape: "box", w: 400, d: 300, h: 500, at: vec3(0, 0, 100), material: linen, piece: "globes" };
+  const c = shellCopies([box], { piece: "globes", own: ["globes"] });
+  assert(c.length === 1 && c[0].wall === 0 && near(c[0].r, 400 / Math.SQRT2, 0.01) && near(c[0].z0, 100) && near(c[0].z1, 600), "a box shade is its own wall: corners w/√2 out, its full height");
+  assert(near(oldRadius([box], c[0], ["globes"])(300), 400 / Math.SQRT2, 0.01), "…and its radius is read off that four-sided wall");
 }
 
 // ── the bend ──
@@ -103,6 +121,18 @@ const cone = (x: number, y: number, z: number, piece = "armShades"): Part => ({ 
   assert(near(rb.path[0].x, 200) && near(rb.path[1].y, 200) && rb.h === 40, "a ribbon: its path bent at its middle height");
   assert(near((b[7] as Extract<Part, { shape: "sphere" }>).at.x, 200) && (b[7] as Extract<Part, { shape: "sphere" }>).r === 10, "a sphere off the axis: its centre moved, its size kept");
   assert(near((b[8] as Extract<Part, { shape: "blob" }>).at.y, 200) && near((b[9] as Extract<Part, { shape: "box" }>).at.x, 200), "a blob and a box: their centres moved");
+  // With the old radius said: a point past it moves by the rim's own move, not by the ratio — a collar
+  // over a globe's narrow neck (sami/46248) stays a collar.
+  const neck: Bend = { x: 0, y: 0, k: () => 10, zMap: (z) => z, r0: () => 10 };
+  const collar = bentPart({ shape: "cylinder", rTop: 50, rBottom: 50, h: 20, at: vec3(0, 0, 0), material: brass, piece: "trim" }, neck) as Extract<Part, { shape: "cylinder" }>;
+  assert(collar.rTop === 140 && collar.rBottom === 140, `a collar of 50 over a neck of 10 grown tenfold: 50 + 10·9 = 140, not 500 (${collar.rTop})`);
+  const inside = bentPart({ shape: "cylinder", rTop: 5, rBottom: 5, h: 20, at: vec3(0, 0, 0), material: brass, piece: "trim" }, neck) as Extract<Part, { shape: "cylinder" }>;
+  assert(inside.rTop === 50, "…a point inside the old radius still scales by the ratio");
+  // A ring leaning off the axis (a rattan ball's hoop) bends as the closed tube along its centre line.
+  const hoop = bentPart({ shape: "torus", r: 100, tube: 4, at: vec3(0, 0, 500), tiltDeg: 90, material: brass, piece: "globes" }, { x: 0, y: 0, k: () => 2, zMap: (z) => z }) as Extract<Part, { shape: "tube" }>;
+  assert(hoop.shape === "tube" && hoop.closed === true && hoop.r === 4 && near(Math.max(...hoop.points.map((q) => Math.hypot(q.x, q.y))), 200, 0.5) && near(Math.max(...hoop.points.map((q) => q.z + hoop.at.z)), 600, 0.5), "a leaning hoop: a closed tube twice as wide, its height kept");
+  const still = { shape: "torus", r: 100, tube: 4, at: vec3(0, 0, 500), tiltDeg: 90, material: brass, piece: "globes" } as Part;
+  assert(bentPart(still, { x: 0, y: 0, k: () => 1, zMap: (z) => z }) === still, "…and the SAME torus where nothing moves it");
   const up: Bend = { x: 0, y: 0, k: () => 1, zMap: (z) => (z <= 100 ? z : 100 + (z - 100) * 1.5) };
   const tall = bentPart(parts[0], up) as Extract<Part, { shape: "lathe" }>;
   assert(tall.at.z === 100 && tall.profile[1].z === 300, "a height map stretches a lathe from its foot: 200 → 300");

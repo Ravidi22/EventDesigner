@@ -302,7 +302,7 @@ function localOf(part: Part): Local {
 }
 
 /** A part's point in its body: leaned, turned, at its place. */
-function partPoint(part: Part, p: V3): V3 {
+export function partPoint(part: Part, p: V3): V3 {
   const tilt = "tiltDeg" in part ? part.tiltDeg : undefined;
   const rot = "rotDeg" in part ? part.rotDeg : undefined;
   return add(turn(lean(p, tilt), rot), part.at);

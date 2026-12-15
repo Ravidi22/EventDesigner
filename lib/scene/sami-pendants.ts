@@ -163,8 +163,9 @@ function addScrollArm(b: ItemBuild, a: Vec3, c: Vec3, r: number, dip: number, ma
 
 function addTassel(b: ItemBuild, x: number, y: number, topZ: number, r: number, len: number, mat: MaterialRef, piece: "globes" | "crystal" = "globes") {
   const headH = Math.min(len * 0.24, r * 2.2);
-  b.parts.push(tagged(piece, sphere(r * 0.85, vec3(x, y, topZ - headH * 0.5), mat, 8)));
-  b.parts.push(tagged(piece, cyl(r * 1.35, len - headH, vec3(x, y, topZ - len), mat, r * 0.7, 10)));
+  // Tagged the shade it hangs from (its finish), but no part of its shell: the shell pass leaves it as built.
+  b.parts.push({ ...tagged(piece, sphere(r * 0.85, vec3(x, y, topZ - headH * 0.5), mat, 8)), notShell: true });
+  b.parts.push({ ...tagged(piece, cyl(r * 1.35, len - headH, vec3(x, y, topZ - len), mat, r * 0.7, 10)), notShell: true });
 }
 
 function addVictorianHead(b: ItemBuild, cx: number, cy: number, z0: number, R: number, H: number, frameM: MaterialRef) {
@@ -2902,7 +2903,8 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           for (let i = 0; i < 40; i++) {
             const p0 = polar(r0, i * 9);
             const p1 = polar(r1, i * 9);
-            b.parts.push(tagged("globes", rod(vec3(p0.x, p0.y, z0), vec3(p1.x, p1.y, z1), 3, strawM, 5)));
+            // One lantern of 160 strips that never touch (Part.copy): one globe to the shell pass.
+            b.parts.push({ ...tagged("globes", rod(vec3(p0.x, p0.y, z0), vec3(p1.x, p1.y, z1), 3, strawM, 5)), copy: 0 });
           }
         }
         addEdisonBulb(b, 0, 0, H * 0.55, 48, BLACK_M, true);
@@ -3250,7 +3252,8 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           [0.18, 0.04], [0.46, 0.14], [0.78, 0.26], [1, 0.4], [0.96, 0.54], [0.76, 0.68], [0.48, 0.82], [0.22, 0.94],
         ];
         for (const [rf, zf] of rings8) {
-          b.parts.push(tagged("globes", lathe([{ r: R * rf * 0.72, z: 0 }, { r: R * rf, z: H * 0.05 }, { r: R * rf * 0.78, z: H * 0.11 }], vec3(0, 0, H * zf), CLEAR_GLASS, { segments: 28 })));
+          // Eight rings stacked into one pagoda (Part.copy): one globe to the shell pass.
+          b.parts.push({ ...tagged("globes", lathe([{ r: R * rf * 0.72, z: 0 }, { r: R * rf, z: H * 0.05 }, { r: R * rf * 0.78, z: H * 0.11 }], vec3(0, 0, H * zf), CLEAR_GLASS, { segments: 28 })), copy: 0 });
         }
         addEdisonBulb(b, 0, 0, H * 0.72, clamp(R * 0.28, 34, 48), BLACK_M, false);
         addChain(b, H, ctx.chainMm, BLACK_M, 3);

@@ -102,7 +102,7 @@ const lathe = (p: Part) => p as Lathe;
   assert(drum.copies.length === 3 && !wallAsBuilt(dw).bottomOpen && wallAsBuilt(dw).topOpen, "sami/15785's three lit drums: each a cone, closed below, open above");
 }
 
-// ── a candlestick's wind guards keep their glass wall; vessels are no guards ──
+// ── a candlestick's wind guards keep their glass wall; a candle's cup is no guard ──
 {
   const g0 = copiesOf(row("decor/CLT149L"), "candlestick", "guards");
   const g = copiesOf(withA(row("decor/CLT149L"), { forms: { guards: { preset: "chimney" } } }), "candlestick", "guards");
@@ -110,12 +110,12 @@ const lathe = (p: Part) => p as Lathe;
   const was = wallAsBuilt(lathe(g0.parts[g0.copies[0].wall!]));
   const now = wallAsBuilt(lathe(g.parts[g.copies[0].wall!]));
   assert(near(now.wallMm, was.wallMm, 0.05) && now.bottomOpen === was.bottomOpen && now.topOpen === was.topOpen, `…a chimney keeps the glass's own wall and ends (${was.wallMm} mm)`);
-  const vessels: Part[] = [
-    { shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 30, z: 0 }, { r: 30, z: 80 }, { r: 28, z: 80 }, { r: 28, z: 4 }, { r: 0, z: 4 }], at: vec3(0, 0, 100), piece: "guards", vessel: true },
-    { shape: "cylinder", rTop: 25, rBottom: 25, h: 6, at: vec3(0, 0, 140), piece: "guards", vessel: true },
+  const cups: Part[] = [
+    { shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 30, z: 0 }, { r: 30, z: 80 }, { r: 28, z: 80 }, { r: 28, z: 4 }, { r: 0, z: 4 }], at: vec3(0, 0, 100), piece: "guards", notShell: true },
+    { shape: "cylinder", rTop: 25, rBottom: 25, h: 6, at: vec3(0, 0, 140), piece: "guards", notShell: true },
   ];
-  const b: ItemBuild = { parts: vessels, instanced: [], emitters: [] } as unknown as ItemBuild;
-  assert(withForms(b, "candlestick", { guards: { preset: "chimney" } }) === b, "a הידורית's cup and a floating bowl's water are vessels: the SAME build");
+  const b: ItemBuild = { parts: cups, instanced: [], emitters: [] } as unknown as ItemBuild;
+  assert(withForms(b, "candlestick", { guards: { preset: "chimney" } }) === b, "a הידורית's cup and a floating bowl's water are no guards: the SAME build");
 }
 
 // ── an instanced request is keyed; no form is the same object ──

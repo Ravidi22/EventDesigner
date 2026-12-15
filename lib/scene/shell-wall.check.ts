@@ -64,4 +64,16 @@ const pleated: Lathe = { ...shade, relief: { kind: "fluted", count: 57, depthMm:
   assert(glass.profile.every((q) => q.r >= 0), "a wall thicker than the shade can hold is held (never a negative radius)");
 }
 
+{
+  // A box shade as a wall: four faceted sides, square to the plan, stretched to its depth; turned a
+  // quarter, its sides swap; turned otherwise or tilted, no wall.
+  const b = asLathe({ shape: "box", w: 400, d: 300, h: 500, at: vec3(10, 20, 100), material: LINEN, piece: "globes" })!;
+  assert(b.shape === "lathe" && b.segments === 4 && b.faceted === true && b.phiStartDeg === 45 && b.scaleY === 0.75 && b.profile[1].r === 282.843 && b.profile[2].z === 500 && b.at.z === 100, "a box: a four-sided lathe, its corners w/√2 out, scaleY d/w");
+  const was = wallAsBuilt(b);
+  assert(was.sides === 4 && !was.topOpen && !was.bottomOpen, "…read as four sides, closed at both ends");
+  const q = asLathe({ shape: "box", w: 400, d: 300, h: 500, at: vec3(0, 0, 0), rotDeg: 90 })!;
+  assert(q.profile[1].r === 212.132 && q.scaleY === 1.333, "…turned a quarter, its sides swap");
+  assert(asLathe({ shape: "box", w: 400, d: 300, h: 500, at: vec3(0, 0, 0), rotDeg: 30 }) === null && asLathe({ shape: "box", w: 400, d: 300, h: 500, at: vec3(0, 0, 0), tiltDeg: 10 }) === null, "…turned otherwise or tilted, no wall");
+}
+
 console.log("check:scene-shell-wall — ok");

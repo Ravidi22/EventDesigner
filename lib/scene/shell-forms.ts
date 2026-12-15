@@ -19,7 +19,8 @@
 // built as a ribbon (which cannot flare) is given an outline, it is rebuilt as ONE sheet from the seat's
 // edge — the cut seat's outline where the seat is cut — down to its hem, flared by the outline, waved by
 // its pleats. A skirt built as a sheet (San Tropez's scallops) given only an outline or a length bends.
-// A candle's VESSEL (`Part.vessel` — a הידורית's cup, a floating bowl, a lantern's panes) is no guard (W13).
+// What is tagged a shell but is none of it (`Part.notShell` — a הידורית's cup, a floating bowl, a lantern's
+// panes, a pendant's tassel) is left as built (W13).
 //
 // A request the pass changed takes `${key}:w:${hash}` (W15). No shell form, no shell size and no cut seat
 // under a skirt = the SAME build object (`check:item-parity`).
@@ -45,7 +46,6 @@ interface ShellRole {
   innerKey?: PartKey;
   riders?: readonly PartKey[];
   anchor: "bottom" | "top";
-  vessels?: true;
 }
 const ROLES: Partial<Record<SymbolKind, Record<PartKey, ShellRole>>> = {
   lamp: { shade: { own: ["shade.outside", "shade.inside", "shade"], wallKeys: ["shade.outside", "shade"], innerKey: "shade.inside", riders: ["trim", "fringe"], anchor: "bottom" } },
@@ -55,7 +55,7 @@ const ROLES: Partial<Record<SymbolKind, Record<PartKey, ShellRole>>> = {
     globes: { own: ["globes"], anchor: "top" },
   },
   candlestick: {
-    guards: { own: ["guards"], anchor: "bottom", vessels: true },
+    guards: { own: ["guards"], anchor: "bottom" },
     shades: { own: ["shades"], anchor: "bottom" },
   },
   chair: { skirt: { own: ["skirt"], anchor: "top" } },
@@ -72,7 +72,6 @@ export function shellKeysOf(kind: SymbolKind | null | undefined, key: PartKey): 
     ...(role.wallKeys ? { wallKeys: role.wallKeys } : {}),
     ...(role.innerKey ? { innerKey: role.innerKey } : {}),
     ...(role.riders ? { riders: role.riders } : {}),
-    ...(role.vessels ? { skip: (p: Part) => !!p.vessel } : {}),
   };
 }
 
@@ -288,6 +287,7 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
           return clamp(want / R0(zc), 0.01, 50);
         },
         zMap,
+        r0: (z) => R0(clamp(z, c.z0, c.z1)),
       };
       // ── the wall, rebuilt ──
       if (c.wall !== null) {
