@@ -8,16 +8,153 @@ import type { MapAppearance } from "./types";
 
 export type LampArms = "tree" | "side" | "arc";
 
+/** Bespoke 3D architectural forms for lamps, wall sconces, and chandeliers/pendants whose silhouette
+ *  cannot be expressed by a single revolved lathe. Absent = standard recipe. */
+export type LampForm =
+  // Floor & table lamps (lamps.ts)
+  | "double-empire"
+  | "gooseneck-globes"
+  | "fortuny-tripod"
+  | "palm-tree"
+  | "antler-sconce"
+  | "antler-floor"
+  | "mannequin-leg"
+  | "bulb-wall"
+  | "wire-pyramid"
+  | "industrial-tower"
+  | "laser-scrolls"
+  | "double-rod-bridge"
+  | "stacked-discs"
+  | "oval-cylinder"
+  | "double-drum"
+  | "hanging-arm"
+  | "ebony-block"
+  | "side-diamond"
+  | "shepherd-twin"
+  | "standing-chandelier"
+  | "street-post"
+  | "vianna-totem"
+  | "glass-rods-base"
+  | "open-cone-rings"
+  | "crystal-column"
+  | "table-birdcage"
+  | "moroccan-stand"
+  | "branching-tripod"
+  | "feather-drum"
+  | "crystal-drum-lamp"
+  | "garden-bollard"
+  | "rope-arc"
+  | "tiered-rings-lamp"
+  | "square-wood-lamp"
+  | "wire-cage-lamp"
+  | "pillar-column"
+  | "turkish-mosaic"
+  | "brasserie-table"
+  | "antique-mirror"
+  | "mirror-sphere-floor"
+  // Wall sconces (lamps.ts)
+  | "wall-frame"
+  | "wall-waterfall"
+  | "wall-swarovski-lattice"
+  | "wall-jewelled"
+  | "wall-coach"
+  | "wall-candelabra"
+  | "wall-half-rods"
+  | "wall-moroccan"
+  | "wall-globe-stem"
+  | "wall-linestra"
+  | "wall-coolie"
+  // Chandeliers & pendants (overhead.ts)
+  | "barrel-vault"
+  | "bamboo-canoe"
+  | "rect-fabric-box"
+  | "wood-birdcage"
+  | "lotus-petals"
+  | "thai-scoop"
+  | "cricket-whisk"
+  | "jungle-cages"
+  | "tube-forest"
+  | "fan-guard"
+  | "carpentry-frame"
+  | "sea-lamp"
+  | "chateau-lantern"
+  | "armillary-ball"
+  | "scroll-leaf-cage"
+  | "viking-tray"
+  | "opal-swags"
+  | "moroccan-cluster"
+  | "bamboo-crown"
+  | "bakara-cage"
+  | "antler-chandelier"
+  | "floating-candle"
+  | "victorian-lantern"
+  | "fairy-curtain"
+  | "crystal-mini-pendant"
+  | "flower-ceiling-chand"
+  | "festoon-string"
+  | "molecule-branch"
+  | "architect-spider"
+  | "lens-hoop"
+  | "orbit-bulbs"
+  | "tiffany-ring"
+  | "bamboo-crescent"
+  | "bamboo-field"
+  | "sleeper-beam"
+  | "edison-wheel"
+  | "clam-shell"
+  | "starburst-discs"
+  | "snail-veneer"
+  | "gem-cage"
+  | "moroccan-pierced"
+  | "opal-cascada"
+  | "brasserie-globe"
+  | "disco-ball"
+  | "crystal-studded-ball"
+  | "dior-strap-drum"
+  | "boho-shade"
+  | "velora-petals"
+  | "pearl-empire-bell"
+  | "prism-cascade"
+  | "bamboo-specialty"
+  | "tassel-hoop"
+  | "macrame-tiers"
+  | "wood-bead-isla"
+  | "melted-glass"
+  | "totem-rod"
+  | "glass-chimney"
+  | "glass-bell-tassel"
+  | "trio-cluster"
+  | "wisteria-hoop";
+
+export interface LampBand {
+  /** Fraction 0..1 of shade height where band starts. */
+  z: number;
+  /** Fraction 0..1 of shade height for band height. */
+  h: number;
+  colour: string;
+}
+
+export interface LampPlinth {
+  shape: "round" | "square" | "hex" | "claw";
+  colour?: string;
+  hMm?: number;
+  wFrac?: number;
+}
+
 export interface LampSpec {
   /** 4, 6 or 8: the shade (and a turned base) is that polygon, flat-faced; absent = round. */
   sides?: number;
   /** Strands round the shade's lower rim, `lengthMm` long, in their own colour (else the trim's,
    *  else the shade's). */
   fringe?: { lengthMm: number; colour?: string };
+  /** Second fringe layer (double/triple-tier boho shades). */
+  fringe2?: { lengthMm: number; colour?: string };
   /** A band of colour at the shade's top and bottom rims (#rrggbb). */
   trim?: string;
   /** The shade pleated (a plissé shade). */
   pleats?: boolean;
+  /** Custom pleat depth in mm (for deep accordion / knife pleats). */
+  pleatDepth?: number;
   /** 2–12 heads, each a smaller copy of the shade on its own arm. */
   heads?: number;
   /** How the heads are carried: round the stem (tree), one arm out to the side, or an arc over. */
@@ -32,6 +169,44 @@ export interface LampSpec {
   /** "tripod": three leaning legs from the shade's foot to the floor in place of the stem and foot
    *  (the hard pass of 2026-11-26 — Sami's tripod floor lamps). Absent = the stem on its foot. */
   base?: "tripod";
+  /** Bespoke 3D architectural form for specialty fixtures. */
+  form?: LampForm;
+  /** Sub-variant tag for parameterized forms. */
+  variant?: string;
+  /** Horizontal decorative bands around a shade. */
+  bands?: LampBand[];
+  /** Vertical piped ribs / panel seams along a shade. */
+  ribs?: { count: number; colour?: string; widthMm?: number };
+  /** Scalloped / pointed lower hem with optional piping & tassels. */
+  scallop?: { count: number; depthMm?: number; colour?: string; tassels?: string };
+  /** Top cylindrical fabric/fringed collar (Cabaret, Bella Vista). */
+  collar?: { hFrac?: number; colour?: string; fringe?: boolean };
+  /** Warm interior glow / lit bottom diffuser. */
+  glow?: boolean;
+  /** Base plinth / stepped foot / claw feet. */
+  plinth?: LampPlinth;
+  /** Visible neck rod / collar between base and shade. */
+  neck?: { colour?: string; hFrac?: number };
+  /** Amphora / urn side handles. */
+  handles?: "loop" | "scroll" | "lug";
+  /** Surface relief on a lamp base. */
+  baseRelief?: "fluted" | "ribbed" | "hammered" | "cut" | "faceted" | "spiral";
+  /** Specialized shade wall style. */
+  shadeKind?: "pleated" | "origami" | "feathers" | "smocked" | "mesh" | "cane" | "vertical-slats";
+  /** Upgraded smooth tube S-scroll arms / crystal crown / empire perimeter candle arms. */
+  armStyle?: "scroll" | "rococo" | "candle-ring" | "empire-arms";
+  /** Open wire/bamboo cage construction style. */
+  cageStyle?: "vertical" | "diamond" | "hex" | "flat-strap" | "mesh";
+  /** Shoulder-to-shoulder dense prism/crystal/bead packing. */
+  dense?: boolean;
+  /** Suppress extra bottom finial tail on prism cascades. */
+  noTail?: boolean;
+  /** Glowing inner cylinder inside a wire cage. */
+  innerShade?: { colour?: string; hFrac?: number; rFrac?: number };
+  /** Secondary accent colour (lining, hardware, beads, jewels). */
+  accentColour?: string;
+  /** Solid closed diffuser disc at bottom of drum/accordion shade. */
+  diffuser?: boolean;
 }
 
 export const LAMP_SIDES = [0, 4, 6, 8] as const;
@@ -43,6 +218,8 @@ export const FRINGE_MM = 60;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const int = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : undefined);
+const num = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : undefined);
+const hex = (v: unknown): string | undefined => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : undefined);
 
 /** The row's lamp spec, cleaned; undefined when it says nothing. */
 export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined): LampSpec | undefined {
@@ -53,11 +230,21 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   const f = raw.fringe as Record<string, unknown> | undefined;
   if (f && typeof f === "object") {
     const lengthMm = int(f.lengthMm, 10, 600) ?? FRINGE_MM;
-    out.fringe = { lengthMm, ...(typeof f.colour === "string" && HEX.test(f.colour) ? { colour: f.colour.toLowerCase() } : {}) };
+    const fc = hex(f.colour);
+    out.fringe = { lengthMm, ...(fc ? { colour: fc } : {}) };
   }
-  if (typeof raw.trim === "string" && HEX.test(raw.trim)) out.trim = raw.trim.toLowerCase();
+  const f2 = raw.fringe2 as Record<string, unknown> | undefined;
+  if (f2 && typeof f2 === "object") {
+    const lengthMm = int(f2.lengthMm, 10, 600) ?? FRINGE_MM;
+    const fc = hex(f2.colour);
+    out.fringe2 = { lengthMm, ...(fc ? { colour: fc } : {}) };
+  }
+  const tc = hex(raw.trim);
+  if (tc) out.trim = tc;
   if (raw.pleats === true) out.pleats = true;
-  const heads = int(raw.heads, 1, 12);
+  const pd = num(raw.pleatDepth, 1, 30);
+  if (pd !== undefined) out.pleatDepth = pd;
+  const heads = int(raw.heads, 1, 20);
   if (heads && heads > 1) out.heads = heads;
   if (raw.arms === "side" || raw.arms === "arc") out.arms = raw.arms;
   if (raw.mount === "wall") {
@@ -69,6 +256,76 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   if (stack && stack > 1) out.stack = stack;
   if (raw.bare === true) out.bare = true;
   if (raw.base === "tripod") out.base = "tripod";
+  if (typeof raw.form === "string" && raw.form.length > 0) out.form = raw.form as LampForm;
+  if (typeof raw.variant === "string" && raw.variant.length > 0) out.variant = raw.variant;
+  if (Array.isArray(raw.bands)) {
+    const bands: LampBand[] = [];
+    for (const b of raw.bands) {
+      if (!b || typeof b !== "object") continue;
+      const o = b as Record<string, unknown>;
+      const z = num(o.z, 0, 1);
+      const bh = num(o.h, 0.005, 1);
+      const col = hex(o.colour);
+      if (z !== undefined && bh !== undefined && col) bands.push({ z, h: bh, colour: col });
+    }
+    if (bands.length) out.bands = bands;
+  }
+  const ribs = raw.ribs as Record<string, unknown> | undefined;
+  if (ribs && typeof ribs === "object") {
+    const count = int(ribs.count, 3, 60);
+    if (count) {
+      const rc = hex(ribs.colour);
+      const w = num(ribs.widthMm, 1, 20);
+      out.ribs = { count, ...(rc ? { colour: rc } : {}), ...(w !== undefined ? { widthMm: w } : {}) };
+    }
+  }
+  const sc = raw.scallop as Record<string, unknown> | undefined;
+  if (sc && typeof sc === "object") {
+    const count = int(sc.count, 4, 32);
+    if (count) {
+      const dm = num(sc.depthMm, 4, 120);
+      const scc = hex(sc.colour);
+      const tas = hex(sc.tassels);
+      out.scallop = { count, ...(dm !== undefined ? { depthMm: dm } : {}), ...(scc ? { colour: scc } : {}), ...(tas ? { tassels: tas } : {}) };
+    }
+  }
+  const col = raw.collar as Record<string, unknown> | undefined;
+  if (col && typeof col === "object") {
+    const hf = num(col.hFrac, 0.04, 0.45);
+    const cc = hex(col.colour);
+    out.collar = { ...(hf !== undefined ? { hFrac: hf } : {}), ...(cc ? { colour: cc } : {}), ...(col.fringe === true ? { fringe: true } : {}) };
+  }
+  if (raw.glow === true) out.glow = true;
+  const pl = raw.plinth as Record<string, unknown> | undefined;
+  if (pl && typeof pl === "object" && (pl.shape === "round" || pl.shape === "square" || pl.shape === "hex" || pl.shape === "claw")) {
+    const pc = hex(pl.colour);
+    const hm = num(pl.hMm, 5, 200);
+    const wf = num(pl.wFrac, 0.15, 1.2);
+    out.plinth = { shape: pl.shape, ...(pc ? { colour: pc } : {}), ...(hm !== undefined ? { hMm: hm } : {}), ...(wf !== undefined ? { wFrac: wf } : {}) };
+  }
+  const nk = raw.neck as Record<string, unknown> | undefined;
+  if (nk && typeof nk === "object") {
+    const nc = hex(nk.colour);
+    const hf = num(nk.hFrac, 0.02, 0.35);
+    out.neck = { ...(nc ? { colour: nc } : {}), ...(hf !== undefined ? { hFrac: hf } : {}) };
+  }
+  if (raw.handles === "loop" || raw.handles === "scroll" || raw.handles === "lug") out.handles = raw.handles;
+  if (raw.baseRelief === "fluted" || raw.baseRelief === "ribbed" || raw.baseRelief === "hammered" || raw.baseRelief === "cut" || raw.baseRelief === "faceted" || raw.baseRelief === "spiral") out.baseRelief = raw.baseRelief;
+  if (raw.shadeKind === "pleated" || raw.shadeKind === "origami" || raw.shadeKind === "feathers" || raw.shadeKind === "smocked" || raw.shadeKind === "mesh" || raw.shadeKind === "cane" || raw.shadeKind === "vertical-slats") out.shadeKind = raw.shadeKind;
+  if (raw.armStyle === "scroll" || raw.armStyle === "rococo" || raw.armStyle === "candle-ring" || raw.armStyle === "empire-arms") out.armStyle = raw.armStyle;
+  if (raw.cageStyle === "vertical" || raw.cageStyle === "diamond" || raw.cageStyle === "hex" || raw.cageStyle === "flat-strap" || raw.cageStyle === "mesh") out.cageStyle = raw.cageStyle;
+  if (raw.dense === true) out.dense = true;
+  if (raw.noTail === true) out.noTail = true;
+  const inn = raw.innerShade as Record<string, unknown> | undefined;
+  if (inn && typeof inn === "object") {
+    const ic = hex(inn.colour);
+    const hf = num(inn.hFrac, 0.15, 0.95);
+    const rf = num(inn.rFrac, 0.2, 0.95);
+    out.innerShade = { ...(ic ? { colour: ic } : {}), ...(hf !== undefined ? { hFrac: hf } : {}), ...(rf !== undefined ? { rFrac: rf } : {}) };
+  }
+  const ac = hex(raw.accentColour);
+  if (ac) out.accentColour = ac;
+  if (raw.diffuser === true) out.diffuser = true;
   return Object.keys(out).length ? out : undefined;
 }
 

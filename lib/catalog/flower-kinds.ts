@@ -185,13 +185,18 @@ const MATCH: [string, FlowerKindId][] = [
   ["שרך", "fern"],
   ["אספרגוס", "fern"],
   ["פלומוזיס", "fern"],
+  ["פלימוזיס", "fern"],
   ["דקל", "fern"],
+  ["ציקאס", "fern"],
+  ["שמרופס", "fern"],
   ["מונסטרה", "monstera"],
   ["אספדיסטרה", "monstera"],
   ["אלוקסיה", "monstera"],
   ["גן עדן", "monstera"],
   ["סנסיווריה", "monstera"],
   ["ארליה", "monstera"],
+  ["ביפי", "monstera"],
+  ["קסנדו", "monstera"],
   ["פמפס", "grass"],
   ["גראס", "grass"],
   ["לגורוס", "grass"],
@@ -199,6 +204,8 @@ const MATCH: [string, FlowerKindId][] = [
   ["שיבול", "grass"],
   ["אוונה", "grass"],
   ["עשב", "grass"],
+  ["זיפן", "grass"],
+  ["משיין", "grass"],
   ["יבש", "dried"],
   ["חנוט", "dried"],
   ["מיובש", "dried"],
@@ -248,19 +255,32 @@ export const FLOWER_VOCABULARY: { name: string; kind: FlowerKindId }[] = [
 // A florist's list names colours in words ("ורוד בהיר", "לבן\ורוד\לילך"); the plan needs a hex.
 // Longest first, so "ורוד בהיר" is read before "ורוד" eats it.
 const COLOUR_WORDS: [string, string][] = [
+  ["חום-אפור-ורוד", "#B89695"],
   ["ורוד סגלגל", "#C98BB9"],
   ["ורוד בהיר", "#F2C4D0"],
+  ["ורוד כהה", "#C93B78"],
   ["ורוד עתיק", "#D9A5A9"],
   ["סגול בהיר", "#B9A3D6"],
   ["סגול כהה", "#5A3B82"],
+  ["סגול-ורוד", "#B684A8"],
+  ["סגול-לבן", "#7A4FA3"],
+  ["כתום-ורוד", "#F29A86"],
   ["ירוק כהה", "#4F6E43"],
   ["ירוק בהיר", "#9EC27E"],
+  ["ירוק-צהבהב", "#8EA84C"],
+  ["ירוק-זהב", "#7A8C46"],
+  ["ירוק-לבן", "#5E8E58"],
+  ["ירוק-אדום", "#6E8550"],
+  ["אדום-ירוק", "#9E3E38"],
   ["כתום בהיר", "#F5B08A"],
-  ["לבן-שמנת", "#F6EFE0"],
-  ["לבן שמנת", "#F6EFE0"],
-  ["אדום-כתום", "#D9532E"],
-  ["צהוב-אדום", "#E9A23B"],
-  ["ירוק-אפור", "#A9BDB0"],
+  ["לבן-שמנת", "#FAF6EC"],
+  ["לבן שמנת", "#FAF6EC"],
+  ["אדום-כתום", "#E35B2C"],
+  ["צהוב-אדום", "#E8632B"],
+  ["ירוק-אפור", "#8FA89C"],
+  ["כחול-ירוק", "#2B7478"],
+  ["טורקיז", "#2B8C94"],
+  ["מולבן", "#F2ECE0"],
   ["לבן", "#FFFFFF"],
   ["שמנת", "#F3E9D6"],
   ["שמפיין", "#EAD8B8"],
@@ -296,7 +316,10 @@ export interface NamedColour {
 export function coloursOfText(text: string): NamedColour[] {
   const out: NamedColour[] = [];
   const seen = new Set<string>();
-  for (const piece of normalizeFlowerName(text).split(/[\\/,|·]+/)) {
+  // Drop negated phrases ("אין לבן בכלל", "לא לבן", "אין בורדו", "ללא אדום") so an excluded
+  // shade in a supplier remark is never read as an available colour.
+  const cleaned = normalizeFlowerName(text).replace(/(?:^|[\s\-–—])(?:אין|לא|ללא)\s+[^\s\\/,|·]+(?:\s+[^\s\\/,|·]+)?/g, " ");
+  for (const piece of cleaned.split(/[\\/,|·]+/)) {
     let rest = piece;
     while (rest) {
       let hit: { at: number; word: string; hex: string } | null = null;

@@ -84,6 +84,8 @@ function endsOf(p: Part): [Vec3, Vec3] {
     }
     case "sweep":
       return p.path.length ? [plus(p.at, p.path[0]), plus(p.at, p.path[p.path.length - 1])] : [p.at, p.at];
+    case "tube":
+      return p.points.length ? [plus(p.at, p.points[0]), plus(p.at, p.points[p.points.length - 1])] : [p.at, p.at];
     default:
       return [p.at, p.at];
   }
@@ -100,6 +102,8 @@ function radiusOf(p: Part): number {
       return p.r;
     case "sweep":
       return p.r[0];
+    case "tube":
+      return p.r;
     default:
       return 0;
   }
@@ -213,7 +217,17 @@ export function rodRuns(parts: readonly Part[]): RodRun[] {
     }
     const path: Vec3[] = [];
     for (const i of indices) {
-      for (const q of endsOf(parts[i])) if (!path.length || dist(path[path.length - 1], q) > MERGE_MM) path.push(q);
+      const prim = parts[i];
+      const pts =
+        prim.shape === "tube" && prim.points.length
+          ? prim.points.map((q) => {
+              if (!prim.rotDeg) return plus(prim.at, q);
+              const c = Math.cos(rad(prim.rotDeg));
+              const s = Math.sin(rad(prim.rotDeg));
+              return plus(prim.at, vec3(q.x * c - q.y * s, q.x * s + q.y * c, q.z));
+            })
+          : endsOf(prim);
+      for (const q of pts) if (!path.length || dist(path[path.length - 1], q) > MERGE_MM) path.push(q);
     }
     const first = parts[indices[0]];
     out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" ? "square" : "round", bearingDeg: 0, indices });

@@ -14,7 +14,22 @@ export type CandleKind = "taper" | "pillar" | "hadorit" | "led" | "floating";
 export type CandleGuard = "none" | "cylinder" | "tulip";
 export type CandleHeights = "equal" | "centre" | "ends" | "stepped" | "typed";
 export type CandleDrops = "none" | "some" | "full";
-export type ArmShape = "straight" | "s";
+export type ArmShape = "straight" | "s" | "curve";
+
+export interface CandleTierSpec {
+  /** Number of arms in this ring. */
+  count: number;
+  /** Radial reach as a fraction of the piece's radius R (0..1). */
+  reachShare: number;
+  /** Height of the bobeche/cup as a fraction of bodyH (or piece height h). */
+  zShare: number;
+  /** Height where the arm leaves the central stem as a fraction of bodyH. */
+  hubShare?: number;
+  /** Rotation offset in degrees (e.g. half a step so upper arms stagger between lower arms). */
+  offsetDeg?: number;
+  /** How far the curved arm dips below the hub before sweeping up (fraction of reach). */
+  dipShare?: number;
+}
 
 export interface CandleSpec {
   kind?: CandleKind;
@@ -42,6 +57,22 @@ export interface CandleSpec {
    *  set of three glass holders, each with its candle); absent = added shapes are built beside the
    *  picture, as before (a turned finial, a ball, a drip pan grows no flame). */
   holderSet?: boolean;
+  /** Empty glass/crystal holder or candelabrum — no wax candles standing in the cups (guards & bobeches still drawn). */
+  bare?: boolean;
+  /** Hollow turned cup/votive holder (e.g. a ribbed glass votive cup). */
+  hollow?: boolean;
+  /** Flared crystal bobeche saucer cups under each candle / guard. */
+  bobeche?: boolean;
+  /** Multi-row layout for rods on a base (e.g. 2×3 staggered crystal rods). */
+  layout?: "row" | "grid2x3";
+  /** Optional multi-colour taper palette (e.g. MIAMI 13-arm fan candelabra). */
+  taperPalette?: string[];
+  /** Explicit ring tiers for multi-tier crystal candelabras on a turned baluster stem. */
+  tiers?: CandleTierSpec[];
+  /** Height fraction [0..1] of the turned stem when building a candelabrum with arms (absent = 0.78). */
+  stemShare?: number;
+  /** Whether to place a central crowning cup/guard on top of the stem (default: odd arm count). */
+  crown?: boolean;
 }
 
 export const CANDLE_KINDS: CandleKind[] = ["taper", "pillar", "hadorit", "led", "floating"];
@@ -62,7 +93,7 @@ export const GUARD_SIZE: Record<Exclude<CandleGuard, "none">, { d: number; h: nu
 export const CANDLE_HEIGHTS: CandleHeights[] = ["equal", "centre", "ends", "stepped", "typed"];
 export const CANDLE_HEIGHTS_LABEL: Record<CandleHeights, string> = { equal: "שווים", centre: "המרכז גבוה", ends: "הקצוות גבוהים", stepped: "מדורג", typed: "לכל קנה" };
 export const CANDLE_DROPS_LABEL: Record<CandleDrops, string> = { none: "בלי", some: "מעט", full: "מלא" };
-export const ARM_SHAPE_LABEL: Record<ArmShape, string> = { straight: "ישרה", s: "S" };
+export const ARM_SHAPE_LABEL: Record<ArmShape, string> = { straight: "ישרה", s: "S", curve: "מעוגלת" };
 
 const isKind = (v: unknown): v is CandleKind => typeof v === "string" && (CANDLE_KINDS as string[]).includes(v);
 const isGuard = (v: unknown): v is CandleGuard => typeof v === "string" && (CANDLE_GUARDS as string[]).includes(v);
@@ -140,6 +171,10 @@ export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof Ca
   if (!next.holderOnly) delete next.holderOnly;
   if (!next.shades) delete next.shades;
   if (!next.holderSet) delete next.holderSet;
+  if (!next.bare) delete next.bare;
+  if (!next.hollow) delete next.hollow;
+  if (!next.bobeche) delete next.bobeche;
+  if (next.layout === "row") delete next.layout;
   return Object.keys(next).length ? next : undefined;
 }
 
