@@ -110,6 +110,14 @@ const lamp = editorTree({ product: row("מנורת שולחן", "lamps", { shape
 const li = lamp.findIndex((r) => r.key === "trim");
 const si = lamp.findIndex((r) => r.key === "shade");
 assert(lamp[li].depth === 2 && si >= 0 && si < li && lamp.slice(si + 1, li).every((r) => r.depth === 2), "the lamp's trim sits at depth 2 under its shade");
+// …and its shade is a shell (Plan 5): its glyph, and its form worded on its row once one is stored.
+{
+  const shadeRow = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("מנורת שולחן", "lamps", { shape: "circle", content: "none", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "lamp", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "shade")!;
+  assert(shadeRow().form === "shell" && shadeRow().formWords === undefined, "the lamp's shade row is a shell and reads nothing until a form is set");
+  const hex = shadeRow({ shade: { preset: "bell", sides: 6, wallMm: 3, bottomOpen: false } }).formWords;
+  assert(hex === "פעמון · משושה · דופן 3 מ״מ · סגור למטה", `…then its tile, sides, wall and ends (${hex})`);
+}
 
 // A bar: no parts of its own — the root and its shapes.
 // Task 12 fix round: a part counts as built when one of its slots is — a lamp's shade built as its

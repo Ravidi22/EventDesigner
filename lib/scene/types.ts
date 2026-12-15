@@ -249,6 +249,10 @@ export type Part = PartShape & {
    *  replaced — r 1 of the part's form — so the editor draws the form at its own scale. Never geometry;
    *  the parity guard strips it. */
   stackR?: number;
+  /** On a primitive the shell pass redrew (./shell-forms.ts): the radius r 1 of its shell's form stands
+   *  for — its copy's widest as built, × its typed ⌀ — so the editor draws the form at its own scale while
+   *  the build follows the drawing. Never geometry; the parity guard strips it. */
+  shellR?: number;
   /** The arm (one copy of a repeated rod part) this primitive is, or a piece of — named by the recipe.
    *  Never geometry; the parity guard strips it. */
   run?: string;

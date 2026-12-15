@@ -251,6 +251,8 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
     const anchor = shellAnchorOf(kind, ask.key);
     const replace = new Map<number, Part>();
     const drop = new Set<number>();
+    // r 1 of each copy's form, in mm — stamped on what it redraws (Part.shellR) for the editor's drawing.
+    const unit = new Map<number, number>();
     const lifts: { x: number; y: number; r: number; z1: number; dz: number; mine: Set<number> }[] = [];
     for (const c of copies) {
       const H = Math.max(EPS, c.z1 - c.z0);
@@ -325,6 +327,7 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
         const next = bentPart(out[i], bend);
         if (next !== out[i]) replace.set(i, next);
       }
+      for (const i of c.indices) unit.set(i, Math.round(c.r * ((sc.kb + sc.kt) / 2) * 1e4) / 1e4);
       if (replace.size) used.add(ask.key);
       if (anchor === "bottom" && Math.abs(sc.kz - 1) > EPS) lifts.push({ x: c.x, y: c.y, r: c.r, z1: c.z1, dz: zMap(c.z1) - c.z1, mine: new Set(c.indices) });
     }
@@ -335,6 +338,7 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
     out.forEach((p, i) => {
       if (drop.has(i)) return;
       let q = replace.get(i) ?? p;
+      if (q !== p && unit.has(i)) q = { ...q, shellR: unit.get(i) };
       if (!inCopy.has(i) && lifts.length) {
         const box = partBox(p);
         if (box) {

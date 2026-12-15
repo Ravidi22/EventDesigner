@@ -56,9 +56,9 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
-import type { CutView } from "@/lib/scene/pieces";
+import type { CutView, ShellView } from "@/lib/scene/pieces";
 import { CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
@@ -69,6 +69,8 @@ import { removedRodPoint } from "@/lib/catalog/rod-path";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CYLINDER, PartFormCard } from "./editor/part-form-card";
 import { RodFormCard } from "./editor/rod-form-card";
+import { ShellFormCard } from "./editor/shell-form-card";
+import { ShellTopFigure, shellRibs } from "./editor/shell-form-view";
 import { SizeFields } from "./editor/size-fields";
 import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
 import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
@@ -196,6 +198,8 @@ export function AppearanceModal({
   // …and of the chair part cut (Plan 4 Task 8) — and which of its openings is picked (card and part mode).
   const [partCut, setPartCut] = useState<{ key: PartKey; view: CutView } | null>(null);
   const [cutHole, setCutHole] = useState<{ key: PartKey; i: number } | null>(null);
+  // …and of the shell shown (Plan 5 Task 7).
+  const [partShell, setPartShell] = useState<{ key: PartKey; view: ShellView } | null>(null);
   // Opened on a row with no size yet, the editor drew it at a starting size (withSizeFor) — said over
   // the canvas until the first edit, so a stand-in size is never mistaken for a measured one.
   const [seeded] = useState(() => !stretch && withSizeFor(product) !== product);
@@ -471,7 +475,18 @@ export function AppearanceModal({
    *  kind is a rod, AND the settled room built it as a named run. */
   const rodable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "rod" && !!pieces?.rods.has(key);
   /** Whether part `key` takes a shape of its own — the card, the double-click and part mode. */
-  const shapeable = (key: PartKey) => turnable(key) || rodable(key) || !!cutViewAt(key);
+  const shapeable = (key: PartKey) => turnable(key) || rodable(key) || !!cutViewAt(key) || !!shellViewAt(key);
+  /** A shell part (Plan 5: a lamp's shade, a chandelier's arm shades, drum and globes, a candlestick's
+   *  guards and shades, a chair's skirt) — its view as the settled room built it — else null: the product
+   *  reshapes, the part's kind is a shell, AND the room built it. */
+  const shellViewAt = (key: PartKey): ShellView | null => (reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "shell" ? (pieces?.shells.get(key) ?? null) : null);
+  /** A shell's form set (null = as built), cleaned as a save cleans it — ONE undo step; one that changes
+   *  nothing adds none. */
+  const setShell = (key: PartKey, next: PartForm | null) => {
+    const cur = formAt(draft.appearance, key) ?? null;
+    const kept = next ? (cleanForms(kindU, { [key]: next })?.[key] ?? null) : null;
+    if (JSON.stringify(kept) !== JSON.stringify(cur)) setForm(key, kept);
+  };
   /** A part's name as the tree shows it — "" for a part the tree does not list (a frame, a tier). */
   const partLabelOf = (key: PartKey) => allRows.find((r) => isPartRow(r, key))?.label ?? "";
   const rodView = (key: PartKey) => (rodable(key) ? pieces?.runs.get(key) : undefined);
@@ -621,6 +636,21 @@ export function AppearanceModal({
   const formCard = (key: PartKey) => {
     const strung = strandCard(key) ?? cutCard(key);
     if (strung) return strung;
+    const shell = shellViewAt(key);
+    if (shell)
+      return (
+        <ShellFormCard
+          key={`shell|${key}`}
+          kind={kindU}
+          partKey={key}
+          form={formAt(draft.appearance, key)}
+          view={shell}
+          open={formOpen}
+          onToggle={() => setFormOpen((o) => !o)}
+          onChange={(form) => setShell(key, form)}
+          onEdit={() => enterPartMode(key)}
+        />
+      );
     const arm = rodView(key);
     if (arm)
       return (
@@ -671,21 +701,26 @@ export function AppearanceModal({
    *  alone, ruling R24); a candlestick's candles take CandleSpec's two. */
   const sizeCard = (key: PartKey) => {
     const arm = rodView(key);
-    if (!arm && !turnable(key)) return null;
+    const shell = arm ? null : shellViewAt(key);
+    if (!arm && !turnable(key) && !shell) return null;
     const only = sizedByCandleSpec(kindU, key) ? undefined : sizeFieldsOf(kindU, key, treeStyle);
     if (only && !only.length) return null;
-    const env = arm ? undefined : pieces?.envelopes.get(key);
+    const env = arm || shell ? undefined : pieces?.envelopes.get(key);
     // A candlestick's candle the room has not reported yet reads its kind's own size.
     const candle = sizedByCandleSpec(kindU, key) ? candleBuiltOf(candleSpecOf(draft.appearance), env) : undefined;
-    const built = arm ? { a: arm.end.x, b: arm.end.z } : candle ? { a: candle.heightMm, b: candle.diameterMm } : env ? { a: env.h, b: 2 * env.r } : { a: 0, b: 0 };
+    // A shell: its height, its ⌀ at the top (a globe: its widest) and at the bottom, as built now.
+    const built = shell
+      ? { a: shell.z1 - shell.z0, b: 2 * (only?.includes("diameterMm") ? shell.r : shell.topR), c: 2 * shell.bottomR }
+      : arm ? { a: arm.end.x, b: arm.end.z } : candle ? { a: candle.heightMm, b: candle.diameterMm } : env ? { a: env.h, b: 2 * env.r } : { a: 0, b: 0 };
     return (
       <SizeFields
         key={`size|${key}`}
-        form={arm ? "rod" : "turned"}
+        form={arm ? "rod" : shell ? "shell" : "turned"}
+        skirt={!!shell && kindU === "chair"}
         only={only}
         size={partSizeOf(draft.appearance, kindU, key)}
         built={built}
-        copies={arm ? arm.copies.length : (env?.copies ?? 1)}
+        copies={arm ? arm.copies.length : shell ? shell.copies : (env?.copies ?? 1)}
         grew={grewNote?.key === key ? grewNote.words : null}
         open={groupsOpen.size}
         onToggle={() => setGroupsOpen((o) => ({ ...o, size: !o.size }))}
@@ -719,7 +754,10 @@ export function AppearanceModal({
     partMode !== null &&
     partMode === shownPart &&
     !drawingPart &&
-    ((shapingForm === "turned" && (!pieces || pieces.turnable.has(partMode))) || (shapingForm === "rod" && (!pieces || pieces.rods.has(partMode))) || (shapingForm === "cut" && (!pieces || !!cutViewAt(partMode))))
+    ((shapingForm === "turned" && (!pieces || pieces.turnable.has(partMode))) ||
+      (shapingForm === "rod" && (!pieces || pieces.rods.has(partMode))) ||
+      (shapingForm === "cut" && (!pieces || !!cutViewAt(partMode))) ||
+      (shapingForm === "shell" && (!pieces || !!shellViewAt(partMode))))
       ? partMode
       : null;
   // A turned part's outline editor, an arm's line editor (Plan 2 Task 7), or a chair part's cut outline
@@ -727,6 +765,27 @@ export function AppearanceModal({
   const shapingTurned = shapingPart !== null && shapingForm === "turned" ? shapingPart : null;
   const shapingRod = shapingPart !== null && shapingForm === "rod" ? shapingPart : null;
   const shapingCut = shapingPart !== null && shapingForm === "cut" ? shapingPart : null;
+  const shapingShell = shapingPart !== null && shapingForm === "shell" ? shapingPart : null;
+  // The shell's last view as the room built it — a rebuild in flight does not blank the drawing.
+  const liveShell = shapingShell ? shellViewAt(shapingShell) : null;
+  if (shapingShell && liveShell && (partShell?.key !== shapingShell || partShell.view !== liveShell)) setPartShell({ key: shapingShell, view: liveShell });
+  const shapingShellView = shapingShell && partShell?.key === shapingShell ? partShell.view : null;
+  const shellForm = shapingShell ? formAt(draft.appearance, shapingShell) : undefined;
+  // What is edited: the drawn outline, else its tile's, else the outline as the room built it.
+  const shellPoints: RevolvePoint[] = shapingShell && shapingShellView ? (shellProfileOf(kindU, shapingShell, shellForm) ?? shapingShellView.outline).map((q) => ({ ...q })) : [];
+  // How it goes round, as the drawing shows it: what is set, else as built — sides and pleats alternatives.
+  const shellSides = shapingShell && shapingShellView ? (shellSidesOf(kindU, shapingShell, shellForm) ?? (shellForm?.pleats && shellForm.pleats !== "none" ? 0 : shapingShellView.sides)) : 0;
+  const shellPleats = shellSides > 0 ? "none" : (shellForm?.pleats ?? shapingShellView?.pleats ?? "none");
+  /** Part mode's shell outline changed: drawn as the part's own (`profile`), every other field kept (its
+   *  tile's name too, for the way back). A drag is ONE step ("live" amends, "commit" closes it). */
+  const setShellOutline = (points: RevolvePoint[], gesture: PartFormGesture) => {
+    const key = shapingShell;
+    if (!key) return;
+    step(gesture === "set" ? undefined : gesture, (d) => {
+      const cur = formAt(d.look.appearance, key);
+      return { ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, { ...cur, profile: points }) } };
+    });
+  };
   // The cut part's last view as the room built it — a rebuild in flight does not blank the drawing.
   const liveCut = shapingCut ? cutViewAt(shapingCut) : null;
   if (shapingCut && liveCut && (partCut?.key !== shapingCut || partCut.view !== liveCut)) setPartCut({ key: shapingCut, view: liveCut });
@@ -798,6 +857,13 @@ export function AppearanceModal({
     ? [...pieces.envelopes]
         .filter(([k, e]) => k !== shapingTurned && Math.abs(e.x - shapingEnvelope.x) < 1 && Math.abs(e.y - shapingEnvelope.y) < 1 && formOf(kindU, k, treeStyle) === "turned")
         .map(([k, e]) => ({ label: allRows.find((r) => isPartRow(r, k))?.label ?? k, r: e.r, z0: e.z0 - shapingEnvelope.z0, z1: e.z0 + e.h - shapingEnvelope.z0 }))
+    : [];
+  // …and a shell's: the turned parts on its axis, from its bottom.
+  const shellNeighbours = shapingShell && shapingShellView && pieces
+    ? [...pieces.envelopes]
+        .filter(([, e]) => Math.abs(e.x - shapingShellView.x) < 1 && Math.abs(e.y - shapingShellView.y) < 1)
+        .filter(([k]) => formOf(kindU, k, treeStyle) === "turned")
+        .map(([k, e]) => ({ label: allRows.find((r) => isPartRow(r, k))?.label ?? k, r: e.r, z0: e.z0 - shapingShellView.z0, z1: e.z0 + e.h - shapingShellView.z0 }))
     : [];
   const shapingLabel = shapingPart ? (allRows.find((r) => isPartRow(r, shapingPart))?.label ?? shapingPart) : "";
   // THE ROOT'S COLOUR is the shade's swatch (written into `variants`) — the shade shown, or the one
@@ -905,10 +971,11 @@ export function AppearanceModal({
     if (shapingPart) {
       // A cut outline's drawing answers its own keys, and only while it has the focus (./editor/cut-form-view.tsx).
       if (shapingCut) return;
-      const n = shapingTurned ? shapingPoints.length : (shapingPath?.points.length ?? 0);
+      const n = shapingTurned ? shapingPoints.length : shapingShell ? shellPoints.length : (shapingPath?.points.length ?? 0);
       if (!isTypingTarget() && !(e.ctrlKey || e.metaKey) && (e.key === "Delete" || e.key === "Backspace") && partPoint !== null && partPoint > 0 && partPoint < n - 1) {
         e.preventDefault();
         if (shapingTurned) setPartOutline(removedFormPoint(shapingPoints, partPoint), "set");
+        else if (shapingShell) setShellOutline(removedFormPoint(shellPoints, partPoint), "set");
         else if (shapingPath) setRodPath(removedRodPoint(shapingPath, partPoint), "set");
         setPartPoint(null);
       }
@@ -1366,6 +1433,27 @@ export function AppearanceModal({
           {shapingTurned && partView === "front" && shapingEnvelope && (
             <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} inset={pieces?.insetOf(shapingTurned)} />
           )}
+          {shapingShell && partView === "front" && shapingShellView && (
+            <PartFormView
+              title={shapingLabel}
+              points={shellPoints}
+              envelope={{ r: shapingShellView.unitR, h: shapingShellView.z1 - shapingShellView.z0 }}
+              neighbours={shellNeighbours}
+              picked={partPoint}
+              onPicked={setPartPoint}
+              onChange={setShellOutline}
+              inset={pieces?.insetOf(shapingShell)}
+              ribs={shellRibs(shellSides, shellPleats)}
+              figure={
+                <ShellTopFigure
+                  sides={shellSides}
+                  pleats={shellPleats}
+                  wallShare={(shellForm?.wallMm ?? shapingShellView.wallMm) / Math.max(1, shapingShellView.r)}
+                  topOpen={shellForm?.topOpen ?? shapingShellView.topOpen}
+                />
+              }
+            />
+          )}
           {shapingRod && partView === "front" && shapingRun && shapingPath && (
             <RodFormView
               title={shapingLabel}
@@ -1399,7 +1487,7 @@ export function AppearanceModal({
           {shapingPart && (
             <PartModeBanner
               title={shapingLabel}
-              kind={shapingRod ? "rod" : shapingCut ? "cut" : "turned"}
+              kind={shapingRod ? "rod" : shapingCut ? "cut" : shapingShell ? "shell" : "turned"}
               drawn={shapingCutView?.view === "top" ? "מלמעלה" : undefined}
               view={partView}
               onView={setPartView}
@@ -1415,7 +1503,7 @@ export function AppearanceModal({
           Everything else about a selection is in the part panel. */}
       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
         <div className="pointer-events-auto max-w-full">
-          {shapingTurned && partView === "front" ? (
+          {(shapingTurned || shapingShell) && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · Delete מוחק</span>
           ) : shapingCut && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה כפולה בתוך הצורה פותחת פתח</span>

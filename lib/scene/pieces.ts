@@ -349,7 +349,10 @@ export interface ShellView {
   z0: number;
   z1: number;
   r: number;
-  /** Its radius at the bottom and the top, mm — the widest within the end tenth (W12, endRadii). */
+  /** The radius r 1 of its form stands for, mm (Part.shellR — its widest as built while a form reshapes
+   *  it), so part mode draws the form at a scale the drawing itself does not move. */
+  unitR: number;
+  /** Its radius at the bottom and the top, mm (W12, endRadii). */
   bottomR: number;
   topR: number;
   /** Its outline as built, in fractions: r of its widest, z of its height, bottom to top. */
@@ -404,6 +407,7 @@ export function shellParts(scene: Scene): Map<PartKey, ShellView> {
       z0: c.z0,
       z1: c.z1,
       r: c.r,
+      unitR: Math.max(0, ...c.indices.map((i) => parts[i].shellR ?? 0)) || c.r,
       bottomR: ends.bottom,
       topR: ends.top,
       outline: copyOutline(parts, c, ck.own),

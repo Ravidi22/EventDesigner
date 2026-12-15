@@ -51,6 +51,8 @@ export function PartFormView({
   onPicked,
   onChange,
   inset,
+  ribs,
+  figure,
 }: {
   /** The part's name ("גוף"). */
   title: string;
@@ -66,6 +68,11 @@ export function PartFormView({
   onChange: (points: RevolvePoint[], gesture: PartFormGesture) => void;
   /** The whole item from the front, this part marked (lib/build-sheet/inset.ts); null hides it. */
   inset?: PartInset | null;
+  /** Lines down the outline's face (a shell's pleats, its facets' edges — ./shell-form-view.tsx): each
+   *  the share of the radius it stands at seen from the front (sin of its angle), 0 the axis, 1 the rim. */
+  ribs?: readonly number[];
+  /** A figure of its own under the inset (a shell's top view). */
+  figure?: ReactNode;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const pts = points.map((p) => ({ ...p }));
@@ -170,6 +177,9 @@ export function PartFormView({
         </g>
         {/* The right half, edited: a click on the outline adds a point there. */}
         <path d={fill} className="fill-accent-wash" />
+        {ribs?.map((s, i) => (
+          <path key={i} d={`M${pts.map((p) => `${(cx + p.r * s * half).toFixed(1)},${yOf(p.z).toFixed(1)}`).join(" L")}`} fill="none" className="stroke-accent/40" strokeWidth={1} />
+        ))}
         <path d={outline} fill="none" className="stroke-accent" strokeWidth={2.5} strokeLinejoin="round" />
         <path d={outline} fill="none" stroke="transparent" strokeWidth={14} style={{ cursor: "copy" }} onClick={add} />
         <line x1={cx} x2={cx} y1={top - 16} y2={bottom + 16} className="stroke-indigo-500" strokeWidth={1} strokeDasharray="6 4" />
@@ -210,6 +220,7 @@ export function PartFormView({
 
       <EndColumn>
         <PartInsetFigure inset={inset} title={title} />
+        {figure}
         {/* The picked point, in ס״מ: its radius off the axis and its height off the part's foot. */}
         {selPt && sel !== null && (
           <div className="nums flex w-[172px] flex-col gap-2 rounded-md border border-border bg-surface p-3 text-[13px] text-ink-soft shadow-lifted">
@@ -307,10 +318,11 @@ export function PartInsetFigure({ inset, title }: { inset: PartInset | null | un
 export type PartModeView = "front" | "3d";
 
 /** The kind chip's words: how a part of each kind is drawn in part mode. */
-const KIND_CHIP: Record<"turned" | "rod" | "cut", string> = {
+const KIND_CHIP: Record<"turned" | "rod" | "cut" | "shell", string> = {
   turned: "מסובב — מציירים חצי, הוא מסתובב סביב הציר",
   rod: "מסלול — קו, חתך ועובי",
   cut: "חיתוך — קו מתאר, עובי ופתחים",
+  shell: "מעטפת — קו מתאר, צדדים, קפלים ודופן",
 };
 
 /** Part mode's strip across the view's top (boards S2, S3, S4): the way back, what is edited, its kind,
@@ -325,7 +337,7 @@ export function PartModeBanner({
   drawn = "חזית",
 }: {
   title: string;
-  kind: "turned" | "rod" | "cut";
+  kind: "turned" | "rod" | "cut" | "shell";
   view: PartModeView;
   onView: (v: PartModeView) => void;
   onBack: () => void;

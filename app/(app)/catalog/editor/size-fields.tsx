@@ -23,6 +23,7 @@ const signed = (t: string) => (t.startsWith("-") ? `⁦${t}⁩` : t);
 
 export function SizeFields({
   form,
+  skirt = false,
   only,
   size,
   built,
@@ -32,15 +33,18 @@ export function SizeFields({
   onToggle,
   onChange,
 }: {
-  form: "turned" | "rod";
+  form: "turned" | "rod" | "shell";
+  /** A chair's skirt: its one measure is its length (אורך) from the seat's edge down. */
+  skirt?: boolean;
   /** The fields this part takes (lib/catalog/part-sizes.ts sizeFieldsOf — a lantern's cup its ⌀ alone,
    *  ruling R24); absent = both of its form's. */
   only?: readonly Field[];
   /** What was typed (sizes, or a candlestick candle's CandleSpec read as { heightMm, diameterMm }). */
   size: PartSize | undefined;
   /** As built NOW, in mm (the placeholders, the summary's "מחושב"): turned — its first stack's height
-   *  and 2r; rod — its longest run's end, x and z. */
-  built: { a: number; b: number };
+   *  and 2r; rod — its longest run's end, x and z; shell — its height, its ⌀ at the top (or its widest:
+   *  a globe's) and at the bottom (`c`). */
+  built: { a: number; b: number; c?: number };
   /** ×N when the part repeats: "כל N העותקים משתנים יחד". */
   copies: number;
   /** "הפריט גדל: …" after the edit that grew it; null otherwise. */
@@ -51,8 +55,17 @@ export function SizeFields({
   onChange(size: PartSize | null): void;
 }) {
   const turned = form === "turned";
-  // The two fields, in the order the board reads them: turned גובה then קוטר; rod שלוחה then עלייה.
-  const both: FieldSpec[] = turned
+  // The fields, in the order the boards read them: turned גובה then קוטר; rod שלוחה then עלייה; a shell
+  // גובה, ⌀ למעלה, ⌀ למטה (a globe גובה and ⌀, a skirt its אורך — `only` picks).
+  const both: FieldSpec[] =
+    form === "shell"
+      ? [
+          { key: "heightMm", label: skirt ? "אורך (ס״מ)" : "גובה (ס״מ)", word: skirt ? "אורך" : "גובה", decimals: 0, min: 1, max: 500, built: built.a },
+          { key: "diameterMm", label: "קוטר (ס״מ)", word: "⌀", decimals: 1, min: 0.2, max: 500, built: built.b },
+          { key: "topDiameterMm", label: "⌀ למעלה (ס״מ)", word: "⌀ למעלה", decimals: 1, min: 0.2, max: 500, built: built.b },
+          { key: "bottomDiameterMm", label: "⌀ למטה (ס״מ)", word: "⌀ למטה", decimals: 1, min: 0.2, max: 500, built: built.c ?? built.b },
+        ]
+      : turned
     ? [
         { key: "heightMm", label: "גובה (ס״מ)", word: "גובה", decimals: 0, min: 1, max: 500, built: built.a },
         { key: "diameterMm", label: "קוטר (ס״מ)", word: "⌀", decimals: 1, min: 0.2, max: 500, built: built.b },
