@@ -52,7 +52,7 @@ export async function twoStepFacts(): Promise<{ since: string | null; codesLeft:
     .limit(1);
   if (!row) return { since: null, codesLeft: null };
   // The plugin stores them as one encrypted JSON list (its storeBackupCodes: "encrypted", the default;
-  // its own getBackupCodes is typed but not exported at runtime in 1.7.10).
+  // its own getBackupCodes is typed but not exported at runtime in 1.7.10–1.7.30).
   let codesLeft: number | null = null;
   try {
     const list: unknown = JSON.parse(await symmetricDecrypt({ key: (await auth().$context).secretConfig, data: row.backupCodes }));

@@ -10,7 +10,7 @@ export const TRUST_DEVICE_DAYS = 30;
 const TOO_MANY = "יותר מדי ניסיונות. נסו שוב בעוד דקה.";
 
 /** How recent a sign-in must be to weaken the account — turn two-step off, mint new backup codes,
- *  move the sign-in address. Better Auth 1.7.10's `sensitiveSessionMiddleware` checks only that a
+ *  move the sign-in address. Better Auth (1.7.10–1.7.30)'s `sensitiveSessionMiddleware` checks only that a
  *  session exists, so a month-old "remembered" cookie plus the password would do; we ask for a day. */
 export const FRESH_HOURS = 24;
 

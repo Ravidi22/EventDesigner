@@ -319,7 +319,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@tanstack/react-virtual": "3.14.26",
-    "better-auth": "1.7.10",
+    "better-auth": "1.7.30",
     "drizzle-orm": "^0.45.2",
     "fflate": "0.8.3",
     "html-to-image": "^1.11.13",

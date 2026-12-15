@@ -139,7 +139,7 @@ export const currentSession = cache(async (): Promise<Session | null> => {
 
 /** When the caller's session began. Actions that weaken the account — two-step off, new backup
  *  codes, a new sign-in address — ask that it began within FRESH_HOURS (lib/auth/two-factor.ts
- *  sessionIsFresh): Better Auth 1.7.10 does not, on those paths. A script acting as a person is
+ *  sessionIsFresh): Better Auth (1.7.10–1.7.30) does not, on those paths. A script acting as a person is
  *  treated as just signed in. Memoised per request, like currentSession. */
 export const sessionStartedAt = cache(async (): Promise<Date | null> => {
   if (scriptUser) return new Date();
