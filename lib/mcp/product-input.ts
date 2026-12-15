@@ -96,8 +96,12 @@ const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const mm = (cm: number | undefined) => (cm === undefined ? undefined : Math.round(cm * 10));
 
-/** A category by its id or its Hebrew label (or an old name of it) — or by part of one, when exactly
- *  one category has it ("אגרטלים" for "אגרטלים וכלים"); two that do is no answer. */
+/** The shortest part of a label that may name a category: a two-letter fragment is a guess. */
+const MIN_FRAGMENT = 3;
+
+/** A category by its id or its Hebrew label (or an old name of it) — or by part of one, at least
+ *  MIN_FRAGMENT letters, when exactly one category has it ("אגרטלים" for "אגרטלים וכלים"); two that
+ *  do is no answer. The tool's answer names the category it chose (summarize), so a guess shows. */
 export function categoryFor(text: string): CategoryDef | undefined {
   const byId = CATEGORY_BY_ID[text];
   if (byId) return byId;
@@ -105,6 +109,7 @@ export function categoryFor(text: string): CategoryDef | undefined {
   if (!want) return undefined;
   const exact = CATEGORIES.find((c) => fold(c.label) === want || c.aliases?.some((a) => fold(a) === want));
   if (exact) return exact;
+  if ([...want].length < MIN_FRAGMENT) return undefined;
   const partial = CATEGORIES.filter((c) => fold(c.label).includes(want) || c.aliases?.some((a) => fold(a).includes(want)));
   return partial.length === 1 ? partial[0] : undefined;
 }
@@ -284,7 +289,9 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
   let p: Product = { ...existing, dimensions: { ...existing.dimensions }, categoryFields: { ...existing.categoryFields } };
   if (changes.category !== undefined) {
     const c = categoryFor(changes.category);
-    if (c?.id !== existing.category) {
+    // An unknown category is "no such category", whatever the row is (PR #53 review).
+    if (!c) return { error: categoryProblem(undefined, changes.category, ctx.isSupplier) ?? "" };
+    if (c.id !== existing.category) {
       if (existing.builtIn) return { error: `"${existing.name}" הוא פריט מובנה — הקטגוריה שלו קבועה.` };
       const refused = categoryProblem(c, changes.category, ctx.isSupplier);
       if (refused || !c) return { error: refused ?? "" };
@@ -350,4 +357,13 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
 }
 
 /** What changed, in field names — for the audit row and the tool's answer. */
-export const changedKeys = (changes: ProductChanges): string[] => Object.entries(changes).filter(([, v]) => v !== undefined).map(([k]) => k);
+export const changedKeys = (changes: ProductChanges): string[] => Object.entries(changes).filter(([, v]) => !emptyChange(v)).map(([k]) => k);
+
+/** Not given, or given empty (`{}`, `[]`): an empty object or list changes nothing, and must not
+ *  rewrite the row or leave an audit line saying it did (PR #53 review). null is a change: it clears. */
+export const emptyChange = (v: unknown): boolean =>
+  v === undefined || (Array.isArray(v) ? v.length === 0 : v !== null && typeof v === "object" && Object.keys(v).length === 0);
+
+/** The changes without the empty ones — what changedProduct is handed. */
+export const meaningfulChanges = (changes: ProductChanges): ProductChanges =>
+  Object.fromEntries(Object.entries(changes).filter(([, v]) => !emptyChange(v))) as ProductChanges;

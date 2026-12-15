@@ -6,7 +6,7 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "@/lib/audit/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
-import { personToken } from "@/lib/audit/render";
+import { auditText, personToken } from "@/lib/audit/render";
 import { oauthClients } from "@/lib/db/schema";
 
 const UNNAMED = "אפליקציית AI";
@@ -15,7 +15,7 @@ const UNNAMED = "אפליקציית AI";
 export async function appNameOf(database: Database, clientId: string): Promise<string> {
   const [row] = await database.select({ name: oauthClients.name }).from(oauthClients).where(eq(oauthClients.clientId, clientId)).limit(1);
   const name = row?.name?.replace(/\s+/g, " ").trim();
-  return name ? name.slice(0, 60) : UNNAMED;
+  return name ? auditText(name.slice(0, 60)) : UNNAMED;
 }
 
 /** A person approved an app (lib/ai-connections/actions.ts decideConnection). */

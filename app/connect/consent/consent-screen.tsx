@@ -17,7 +17,7 @@ type Props =
       kind: "ask";
       oauthQuery: string;
       appName: string;
-      returnHost: string | null;
+      returnTo: { text: string; unusual: boolean } | null;
       business: string;
       email: string;
       lines: string[];
@@ -41,13 +41,17 @@ export function ConsentScreen(props: Props) {
     );
   }
 
-  const { oauthQuery, appName, returnHost, business, email, lines, refusal } = props;
+  const { oauthQuery, appName, returnTo, business, email, lines, refusal } = props;
 
   const decide = async (accept: boolean) => {
     setBusy(accept ? "accept" : "deny");
     setError(null);
     try {
       const result = await decideConnection({ oauthQuery, accept });
+      if ("login" in result) {
+        window.location.assign(result.login);
+        return;
+      }
       if ("error" in result) {
         setError(result.error);
         setBusy(null);
@@ -90,9 +94,10 @@ export function ConsentScreen(props: Props) {
         </ul>
       )}
 
-      {returnHost && !refusal && (
-        <p className="mt-3 text-xs text-ink-soft">
-          אחרי האישור חוזרים אל <bdi dir="ltr" className="font-semibold text-ink">{returnHost}</bdi>
+      {returnTo && !refusal && (
+        <p className={`mt-3 text-xs ${returnTo.unusual ? "text-warn-ink" : "text-ink-soft"}`}>
+          אחרי האישור חוזרים אל <bdi dir="ltr" className="break-all font-semibold text-ink">{returnTo.text}</bdi>
+          {returnTo.unusual && <span className="block">זו לא כתובת של אתר. כדאי לאשר רק אם החיבור התחיל מאפליקציה במחשב הזה.</span>}
         </p>
       )}
 

@@ -7,14 +7,15 @@
 // key is minted here under the person's business (`buildKey`), and only the ONE photo column is
 // written (`writePhoto` — a row read before a slow download is never written back whole). A write that
 // fails takes the new file back.
-import { fetchProducts } from "@/lib/catalog/actions";
 import { writePhoto } from "@/lib/catalog/product-write";
 import { appNameOf } from "@/lib/ai-connections/audit";
+import { auditText } from "@/lib/audit/render";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { buildKey } from "@/lib/files/keys";
 import { cleanImage } from "@/lib/files/clean-image";
 import { fetchRemoteImage, type RemoteImage } from "@/lib/files/remote-image";
 import { putFile, removeStored } from "@/lib/files/store";
+import { readProduct } from "./catalog-read";
 import { summarize, type ProductSummary } from "./catalog-view";
 
 export interface PhotoWriter {
@@ -52,7 +53,7 @@ export async function attachPhoto(
 ): Promise<{ updated: ProductSummary | null; photo: { width: number; height: number; shade?: string } } | { error: string }> {
   // A first look, so nothing is downloaded for a product that is not this business's to change. The
   // write below checks again, under a lock: this read is only to fail fast.
-  const before = (await fetchProducts()).find((p) => p.id === input.productId);
+  const before = await readProduct(input.productId);
   if (!before) return { error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." };
   if (before.archived) return { error: `"${before.name}" בארכיון — מחזירים אותו ב־Eve קודם.` };
   const shade = input.shadeId ? before.variants.find((v) => v.id === input.shadeId) : undefined;
@@ -80,7 +81,7 @@ export async function attachPhoto(
         actorUserId: w.userId,
         action: "ai.product_updated",
         target: { kind: "product", id: input.productId },
-        summary: row.shadeName !== undefined ? `דרך ${app}: תמונה לגוון ״${row.shadeName}״ של ״${row.productName}״` : `דרך ${app}: תמונה ל״${row.productName}״`,
+        summary: row.shadeName !== undefined ? `דרך ${app}: תמונה לגוון ״${auditText(row.shadeName)}״ של ״${auditText(row.productName)}״` : `דרך ${app}: תמונה ל״${auditText(row.productName)}״`,
         people: await peopleOf(tx, [w.userId]),
         details: { clientId: w.clientId, app, changed: ["photo"], ...(input.shadeId ? { shadeId: input.shadeId } : {}), source: sourceOf(input.imageUrl) },
       });
@@ -94,6 +95,6 @@ export async function attachPhoto(
     console.error("[mcp] attach_photo could not save:", (error as Error)?.name);
     return { error: FAILED };
   }
-  const after = (await fetchProducts()).find((p) => p.id === input.productId);
+  const after = await readProduct(input.productId);
   return { updated: after ? summarize(after, w.seesMoney) : null, photo: { width: clean.width, height: clean.height, ...(shade ? { shade: shade.name } : {}) } };
 }

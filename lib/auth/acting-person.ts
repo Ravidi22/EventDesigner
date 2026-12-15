@@ -10,8 +10,10 @@
 // one person's AI acting in another person's request. AsyncLocalStorage belongs to the async chain
 // that ran it, so it ends with the request and is never seen by any other.
 //
-// ⚠ SERVER ONLY. Only app/api/mcp/route.ts may call runAsAiConnection, and only with a person the
-// provider's token check (lib/auth/mcp-token.ts) just named — check:mcp-seam holds both.
+// ⚠ SERVER ONLY. Only app/api/mcp/route.ts may import or call runAsAiConnection — check:mcp-tools
+// (lib/mcp/tools.check.ts) holds that. That the route calls it only with the person the provider's
+// token check (lib/auth/mcp-token.ts) just named is the route's own code, read in review; no check
+// proves it.
 import { AsyncLocalStorage } from "node:async_hooks";
 
 export interface ActingPerson {

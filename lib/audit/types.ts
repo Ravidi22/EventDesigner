@@ -56,7 +56,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
 ];
 
 /** The screen's filter chips (spec §5.9). */
-export type AuditGroup = "people" | "places" | "documents" | "deletions" | "account";
+export type AuditGroup = "people" | "places" | "documents" | "deletions" | "account" | "ai";
 
 export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "member.invited": "people",
@@ -81,9 +81,10 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "security.2fa_off": "account",
   "security.email_changed": "account",
   // AI connections (EVE-117): one row per approval and per tool call that wrote, never per product.
-  "ai.connected": "account",
-  "ai.products_created": "account",
-  "ai.product_updated": "account",
+  // Their own chip (PR #53 review): what an AI did to the catalog is not a password change.
+  "ai.connected": "ai",
+  "ai.products_created": "ai",
+  "ai.product_updated": "ai",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
@@ -92,6 +93,7 @@ export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
   documents: "מסמכים",
   deletions: "מחיקות",
   account: "חשבון",
+  ai: "חיבורי AI",
 };
 
 /** The people a row's line names, as they were when it was written. A person is never written into

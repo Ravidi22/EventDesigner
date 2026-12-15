@@ -8,16 +8,18 @@
 import * as z from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { fetchProducts } from "@/lib/catalog/actions";
 import { writeNewProducts, writeProduct } from "@/lib/catalog/product-write";
 import { fetchSuppliers } from "@/lib/suppliers/actions";
 import { actingAiConnection } from "@/lib/auth/acting-person";
 import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
+import { auditText } from "@/lib/audit/render";
 import { currentActor } from "@/lib/db/org";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import type { Product } from "@/lib/catalog/types";
+import { readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, searchProducts, summarize } from "./catalog-view";
-import { changedKeys, changedProduct, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
+import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
 import { spendLimit } from "./rate-limit";
 import { attachPhoto } from "./photo";
 
@@ -31,6 +33,13 @@ export const SERVER_INSTRUCTIONS = [
   "Refusals come back in Hebrew: pass them on to the person as they are.",
   "A photo is added from a public https address of the image itself (attach_photo); never invent an address, and a picture pasted into the chat is added in Eve's own product drawer.",
 ].join(" ");
+
+/** The money fields before and after an edit, when any of them changed — for the audit row. */
+function moneyChange(before: Product, after: Product): { money?: { before: Record<string, unknown>; after: Record<string, unknown> } } {
+  const pick = (p: Product) => ({ unitPrice: p.unitPrice ?? null, priceUnit: p.priceUnit ?? "unit", costPrice: p.costPrice ?? null });
+  const [a, b] = [pick(before), pick(after)];
+  return JSON.stringify(a) === JSON.stringify(b) ? {} : { money: { before: a, after: b } };
+}
 
 const json = (value: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
 /** A refusal the person can act on — the AI reads it back to them (Hebrew, DECIDE-10). */
@@ -147,7 +156,7 @@ function register(server: McpServer, name: ToolName): void {
         },
         async ({ query, category, limit }) => {
           const actor = await currentActor();
-          const found = searchProducts(await fetchProducts(), query, category);
+          const found = searchProducts(await readLiveProducts({ category }), query, category);
           const seesMoney = ROLE_CAPABILITIES[actor.role].money;
           return json({ total: found.length, products: found.slice(0, limit ?? 25).map((p) => summarize(p, seesMoney)) });
         },
@@ -178,7 +187,7 @@ function register(server: McpServer, name: ToolName): void {
                 actorUserId: w.userId,
                 action: "ai.products_created",
                 ...(list.length === 1 ? { target: { kind: "product", id: list[0].id } } : {}),
-                summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג — ״${list[0].name}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
+                summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג — ״${auditText(list[0].name)}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
                 people: await peopleOf(tx, [w.userId]),
                 details: { clientId: w.clientId, app, productIds: list.map((p) => p.id) },
               });
@@ -230,14 +239,15 @@ function register(server: McpServer, name: ToolName): void {
           inputSchema: { productId: z.string().uuid().describe("The product's id from search_catalog."), changes: z.object(CHANGE_FIELDS) },
           annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         },
-        async ({ productId, changes }) => {
+        async ({ productId, changes: given }) => {
+          const changes = meaningfulChanges(given as ProductChanges);
           const w = await writeContext(changes.supplier !== undefined && changes.supplier !== null);
-          const keys = changedKeys(changes as ProductChanges);
+          const keys = changedKeys(changes);
           if (!keys.length) return refused({ error: "לא נאמר מה לשנות." });
-          // Read through the app's own read: only this business's rows are there to find.
-          const existing = (await fetchProducts()).find((p) => p.id === productId);
+          // One row, of the acting person's business only (readProduct scopes it by currentActor()).
+          const existing = await readProduct(productId);
           if (!existing) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." });
-          const built = changedProduct(existing, changes as ProductChanges, w.ctx);
+          const built = changedProduct(existing, changes, w.ctx);
           if ("error" in built) return refused({ error: built.error });
           try {
             const written = await writeProduct(built.product, async (tx) => {
@@ -247,11 +257,13 @@ function register(server: McpServer, name: ToolName): void {
                 actorUserId: w.userId,
                 action: "ai.product_updated",
                 target: { kind: "product", id: productId },
-                summary: `דרך ${app}: עריכת ״${built.product.name}״`,
+                summary: `דרך ${app}: עריכת ״${auditText(built.product.name)}״`,
                 people: await peopleOf(tx, [w.userId]),
-                details: { clientId: w.clientId, app, changed: keys },
+                // The money as it was and as it is: a page the AI read may have been written to steer it
+                // (prompt injection), so an owner can see exactly what a price change was, and undo it.
+                details: { clientId: w.clientId, app, changed: keys, ...moneyChange(existing, built.product) },
               });
-            });
+            }, { unchangedSince: existing.updatedAt });
             if ("error" in written) return refused({ error: written.error });
           } catch (error) {
             console.error("[mcp] update_product failed", error);

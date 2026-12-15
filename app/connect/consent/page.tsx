@@ -5,8 +5,10 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { db } from "@/lib/db";
 import { oauthClients, organizations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth/auth";
-import { currentSession } from "@/lib/auth/session";
-import { connectRefusal, returnHost, SCOPE_LINES } from "@/lib/ai-connections/rules";
+import { currentSession, sessionStartedAt } from "@/lib/auth/session";
+import { sessionIsFresh } from "@/lib/auth/two-factor";
+import { connectRefusal, returnTarget, SCOPE_LINES } from "@/lib/ai-connections/rules";
+import { reconnectLogin } from "@/lib/ai-connections/login";
 import { ConsentScreen } from "./consent-screen";
 
 export const metadata: Metadata = { title: "Connect an AI", robots: { index: false } };
@@ -28,8 +30,11 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   }
   const oauthQuery = params.toString();
 
+  // No session behind the cookie, or one older than a day: sign in afresh (two-step included) and
+  // come back here. Approving hands an app a 30-day connection that can change prices, so it is one
+  // of the acts that weaken the account (sessionIsFresh, as for two-step and a new address).
   const session = await currentSession();
-  if (!session) redirect(`/login?next=${encodeURIComponent(`/connect/consent?${oauthQuery}`)}`);
+  if (!session || !sessionIsFresh(await sessionStartedAt(), new Date())) redirect(reconnectLogin(oauthQuery));
 
   const clientId = first(search.client_id);
   const valid = !!clientId && (await verifyOAuthQueryParams(oauthQuery, (await auth().$context).secret));
@@ -43,13 +48,13 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   ]);
   if (!client) return <ConsentScreen kind="expired" />;
 
-  const scopes = (first(search.scope) ?? "").split(" ").filter((s) => s in SCOPE_LINES);
+  const scopes = (first(search.scope) ?? "").split(" ").filter((s) => Object.hasOwn(SCOPE_LINES, s));
   return (
     <ConsentScreen
       kind="ask"
       oauthQuery={oauthQuery}
       appName={client.name?.trim() || "אפליקציית AI"}
-      returnHost={returnHost(first(search.redirect_uri))}
+      returnTo={returnTarget(first(search.redirect_uri))}
       business={org?.name ?? ""}
       email={session.email}
       lines={scopes.map((s) => SCOPE_LINES[s])}
