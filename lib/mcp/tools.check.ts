@@ -21,7 +21,7 @@ const assert = (ok: boolean, what: string) => {
 // ── the registry ──
 assert(Object.values(TOOL_SCOPES).every((s) => (AI_SCOPES as readonly string[]).includes(s)), "every tool needs a scope a connection can hold");
 assert(TOOL_SCOPES.list_categories === "catalog:read" && TOOL_SCOPES.search_catalog === "catalog:read", "the read tools need catalog:read");
-assert(TOOL_SCOPES.create_products === "catalog:write" && TOOL_SCOPES.update_product === "catalog:write", "the write tools need catalog:write");
+assert(TOOL_SCOPES.create_products === "catalog:write" && TOOL_SCOPES.update_product === "catalog:write" && TOOL_SCOPES.attach_photo === "catalog:write", "the write tools need catalog:write");
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
 assert(!Object.keys(TOOL_SCOPES).some((n) => /delete|remove|archive/.test(n)), "no tool deletes or archives (DECIDE-4)");
 // What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look, a composite, a flower

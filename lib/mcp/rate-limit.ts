@@ -18,6 +18,12 @@ export const MCP_LIMITS = {
   calls: { windowSeconds: 60, max: 60 },
   /** create_products, up to 100 rows a call (lib/mcp/tools.ts). */
   create_products: { windowSeconds: 60, max: 10 },
+  /** attach_photo: a download and a redraw each (lib/mcp/photo.ts) — per connection… */
+  attach_photo: { windowSeconds: 60, max: 20 },
+  /** …per PERSON, whatever app (registration is open: one person could approve many apps)… */
+  attach_photo_person: { windowSeconds: 60, max: 30 },
+  /** …and per BUSINESS, whoever its people are. */
+  attach_photo_business: { windowSeconds: 60, max: 60 },
 } as const;
 export type LimitKind = keyof typeof MCP_LIMITS;
 

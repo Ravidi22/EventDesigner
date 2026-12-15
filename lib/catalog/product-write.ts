@@ -197,3 +197,55 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
 
   revalidateCatalog();
 }
+
+/** Set ONE photo — a product's, or one of its shades' — and nothing else (EVE-117 step 5, attach_photo).
+ *
+ *  Not a whole-row `writeProduct`: a photo arrives after a download and a redraw that take seconds,
+ *  and a row read before them and written back whole would undo whatever the designer saved in the
+ *  meantime — or the shade photo a second call set (security review, finding 2). So the row is
+ *  locked, its current photo read, the one column written and `afterWrite` run, in one transaction;
+ *  the photo it replaced is deleted after the commit (a shade's too — the whole-row write never did).
+ *
+ *  `url` must be one of this business's own files (`ownedFileUrl`): a URL the column would drop is a
+ *  refusal here, not a success with no photo (finding 9). `null` = the row is gone or archived. */
+export async function writePhoto(
+  target: { productId: string; shadeId?: string },
+  url: string,
+  afterWrite?: (tx: Database, row: { productName: string; shadeName?: string }) => Promise<void>,
+): Promise<{ productName: string; shadeName?: string } | null> {
+  assertId(target.productId, "productId");
+  if (target.shadeId !== undefined) assertId(target.shadeId, "shadeId");
+  const organizationId = await currentOrg();
+  if (ownedFileUrl(url, organizationId) !== url) throw new Error("the photo is not one of this business's files");
+
+  let previous: string | null = null;
+  const written = await db().transaction(async (tx) => {
+    const [product] = await tx
+      .select({ name: products.name, imageUrl: products.imageUrl, archived: products.archived })
+      .from(products)
+      .where(and(eq(products.id, target.productId), eq(products.organizationId, organizationId)))
+      .limit(1)
+      .for("update");
+    if (!product || product.archived) return null;
+    let shadeName: string | undefined;
+    if (target.shadeId) {
+      const where = and(eq(productVariants.id, target.shadeId), eq(productVariants.productId, target.productId), eq(productVariants.organizationId, organizationId));
+      const [shade] = await tx.select({ name: productVariants.name, imageUrl: productVariants.imageUrl, archived: productVariants.archived }).from(productVariants).where(where).limit(1).for("update");
+      if (!shade || shade.archived) return null;
+      previous = shade.imageUrl;
+      shadeName = shade.name;
+      await tx.update(productVariants).set({ imageUrl: url }).where(where);
+      await tx.update(products).set({ updatedAt: new Date() }).where(and(eq(products.id, target.productId), eq(products.organizationId, organizationId)));
+    } else {
+      previous = product.imageUrl;
+      await tx.update(products).set({ imageUrl: url, updatedAt: new Date() }).where(and(eq(products.id, target.productId), eq(products.organizationId, organizationId)));
+    }
+    const row = { productName: product.name, ...(shadeName !== undefined ? { shadeName } : {}) };
+    if (afterWrite) await afterWrite(tx, row);
+    return row;
+  });
+  if (!written) return null;
+  await removeReplacedFile(previous, url, organizationId);
+  revalidateCatalog();
+  return written;
+}

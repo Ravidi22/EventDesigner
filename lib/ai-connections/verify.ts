@@ -3,7 +3,8 @@
 // PKCE, the person's approval, the code for tokens, a refresh, a revoke — that a connection outlives
 // the browser session that approved it and goes with the person — and /api/mcp: the challenge, the
 // tools, the business's catalog and never another's, the person's role and business deciding, and
-// the writes (step 4): products created and edited as the person, all or nothing, audited, limited.
+// the writes (step 4): products created and edited as the person, all or nothing, audited, limited —
+// and a photo by its address (step 5): refused for any internal address, stored redrawn.
 //
 //   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npm run db:verify:ai-connections
 //
@@ -40,6 +41,14 @@ import { hashPassword } from "@/lib/auth/password";
 import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResource } from "@/lib/auth/oauth";
 import { authorizeQuery } from "./rules";
 import { recordConnected } from "./audit";
+import sharp from "sharp";
+import { rm } from "node:fs/promises";
+import { resolve as resolvePath } from "node:path";
+import { runAsAiConnection } from "@/lib/auth/acting-person";
+import { listLocalFiles, readLocalFile } from "@/lib/files/driver-local";
+import { keyFromUrl } from "@/lib/files/keys";
+import { REMOTE_IMAGE_ERRORS } from "@/lib/files/remote-image";
+import { attachPhoto } from "@/lib/mcp/photo";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 
 let failures = 0;
@@ -348,7 +357,7 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    check(names.join() === "create_products,list_categories,search_catalog,update_product", `10. tools/list: ${names.join(", ")}`);
+    check(names.join() === "attach_photo,create_products,list_categories,search_catalog,update_product", `10. tools/list: ${names.join(", ")}`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -423,6 +432,85 @@ async function main() {
     await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
     check((await mcp(live, "tools/list")).status === 200, "12. …served again in the next window");
 
+    // 13. A photo by its address (step 5). Refusals go through /api/mcp; nothing here reaches the
+    //     network — an address that would be fetched is handed bytes instead, in-process.
+    const photoTo = (imageUrl: string, productId = table?.id) => call("attach_photo", { productId, imageUrl });
+    for (const [url, why] of [
+      ["http://images.example.com/a.jpg", REMOTE_IMAGE_ERRORS.url],
+      ["https://127.0.0.1/a.jpg", REMOTE_IMAGE_ERRORS.local],
+      ["https://169.254.169.254/latest/meta-data/", REMOTE_IMAGE_ERRORS.local],
+      ["https://localhost:3000/api/files/x", REMOTE_IMAGE_ERRORS.url],
+      ["https://metadata.google.internal/computeMetadata/v1/", REMOTE_IMAGE_ERRORS.local],
+    ] as const) {
+      const r = await photoTo(url);
+      check(toolRefused(r) && toolJson(r)?.error === why, `13. attach_photo refuses ${url}`);
+    }
+    const theirsPhoto = await photoTo("https://images.example.com/a.jpg", theirs.id);
+    check(toolRefused(theirsPhoto) && /אין בקטלוג/.test(String(toolJson(theirsPhoto)?.error)), "13. …and another business's product, before any download");
+    const [tableNow] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
+    check(!tableNow?.imageUrl, "13. a refused photo changes nothing");
+
+    const secret = "EVE-GPS-SECRET";
+    const photoBytes = await sharp({ create: { width: 3000, height: 1500, channels: 3, background: "#b8860b" } })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .withExifMerge({ IFD0: { Copyright: secret }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "31/1 46/1 0/1" } })
+      .toBuffer();
+    const writer = { organizationId: org.id, userId: designerId, clientId, seesMoney: true };
+    const asConnection = <T,>(work: () => Promise<T>) => runAsAiConnection({ userId: designerId, organizationId: org.id, clientId, scopes: ["catalog:read", "catalog:write"] }, work);
+    const given = (bytes: Buffer) => async () => ({ bytes, contentType: "image/jpeg" });
+    const attached = await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/chairs/gold.jpg?token=abc" }, writer, given(photoBytes)));
+    const [withPhoto] = await database.select().from(products).where(eq(products.id, table!.id));
+    const key = keyFromUrl(withPhoto?.imageUrl) ?? "";
+    check(!("error" in attached) && key.startsWith(`${org.id}/product/`) && key.endsWith(".jpg"), `13. the photo is stored under the business's own prefix (${key})`);
+    const stored = key ? await readLocalFile(key) : null;
+    const storedMeta = stored ? await sharp(stored).metadata() : null;
+    check(!!stored && !stored.includes(secret) && !storedMeta?.exif && !storedMeta?.orientation, "13. …redrawn: no EXIF, no GPS, no orientation tag");
+    check(storedMeta?.width === 1200 && storedMeta?.height === 2400, `13. …upright, its long side capped (${storedMeta?.width}×${storedMeta?.height})`);
+    const [photoRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated"), eq(auditLog.targetId, table!.id))).orderBy(auditLog.at);
+    const photoAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")));
+    const photoAudit = photoAudits.find((r) => JSON.stringify(r.details).includes("photo"));
+    check(!!photoRow && !!photoAudit && JSON.stringify(photoAudit.details).includes("images.example.com/chairs/gold.jpg") && !JSON.stringify(photoAudit.details).includes("token=abc"), "13. audited with where it came from, its query left out");
+
+    const replacedPhoto = await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/b.jpg" }, writer, given(photoBytes)));
+    const [replaced] = await database.select().from(products).where(eq(products.id, table!.id));
+    check(!("error" in replacedPhoto) && replaced.imageUrl !== withPhoto.imageUrl && (await readLocalFile(key)) === null, "13. a new photo replaces the old, whose file is deleted");
+    const shade = (await database.select().from(productVariants).where(eq(productVariants.productId, table!.id)))[0];
+    await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/c.jpg", shadeId: shade.id }, writer, given(photoBytes)));
+    const [shadeAfter] = await database.select().from(productVariants).where(eq(productVariants.id, shade.id));
+    check(!!keyFromUrl(shadeAfter?.imageUrl)?.startsWith(`${org.id}/product/`), "13. a shade gets its own photo");
+    const shadeKey = keyFromUrl(shadeAfter?.imageUrl) ?? "";
+    await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/c2.jpg", shadeId: shade.id }, writer, given(photoBytes)));
+    const [shadeAgain] = await database.select().from(productVariants).where(eq(productVariants.id, shade.id));
+    check(shadeAgain.imageUrl !== shadeAfter.imageUrl && (await readLocalFile(shadeKey)) === null, "13. …and a shade's replaced photo is deleted too");
+
+    // The download is slow and the person keeps working: what they change meanwhile is not written
+    // back over (only the photo column is written, under a lock — writePhoto).
+    const [beforeRace] = await database.select().from(products).where(eq(products.id, table!.id));
+    const raced = await asConnection(() =>
+      attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/f.jpg" }, writer, async () => {
+        await database.update(products).set({ unitPrice: "333", name: "שולחן עגול — שונה בזמן ההורדה" }).where(eq(products.id, table!.id));
+        return { bytes: photoBytes, contentType: "image/jpeg" };
+      }),
+    );
+    const [afterRace] = await database.select().from(products).where(eq(products.id, table!.id));
+    check(!("error" in raced) && Number(afterRace.unitPrice) === 333 && afterRace.name === "שולחן עגול — שונה בזמן ההורדה" && afterRace.imageUrl !== beforeRace.imageUrl, "13. a price and a name changed DURING the download survive it; only the photo changes");
+    const filesBefore = (await listLocalFiles(`${org.id}/`)).length;
+    const archivedMeanwhile = await asConnection(() =>
+      attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/g.jpg" }, writer, async () => {
+        await database.update(products).set({ archived: true }).where(eq(products.id, table!.id));
+        return { bytes: photoBytes, contentType: "image/jpeg" };
+      }),
+    );
+    await database.update(products).set({ archived: false }).where(eq(products.id, table!.id));
+    const [afterArchive] = await database.select().from(products).where(eq(products.id, table!.id));
+    check("error" in archivedMeanwhile && afterArchive.imageUrl === afterRace.imageUrl && (await listLocalFiles(`${org.id}/`)).length === filesBefore, "13. a product archived during the download is refused, and the file stored for it is taken back");
+    const notImage = await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/d.jpg" }, writer, async () => ({ bytes: Buffer.from("<html>not a picture</html>"), contentType: "image/jpeg" })));
+    const [unchanged] = await database.select().from(products).where(eq(products.id, table!.id));
+    check("error" in notImage && unchanged.imageUrl === afterRace.imageUrl, "13. bytes that are no picture are refused, and the photo stays");
+    const strangerShade = await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/e.jpg", shadeId: randomUUID() }, writer, given(photoBytes)));
+    check("error" in strangerShade, "13. a shade id that is not the product's is refused");
+
     // The approval's audit row (decideConnection writes it through recordConnected once Better Auth
     // stored the consent; the action itself needs a request's headers, so it is called here).
     await recordConnected(database, { userId: designerId, organizationId: org.id, clientId });
@@ -459,6 +547,7 @@ async function main() {
     check(left.every((rows) => rows.length === 0), "11. deleting the person deletes their consents and tokens");
   } finally {
     for (const o of [org.id, otherOrg.id]) {
+      await rm(resolvePath(process.cwd(), ".uploads", o), { recursive: true, force: true });
       await database.delete(auditLog).where(eq(auditLog.organizationId, o));
       await database.delete(users).where(eq(users.organizationId, o));
       await database.delete(productVariants).where(eq(productVariants.organizationId, o));
