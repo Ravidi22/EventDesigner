@@ -16,7 +16,8 @@ import type { BuiltOutline, Footprint } from "@/lib/studio/footprint";
 import { flattenEdge, footprintBounds, footprintOutlines } from "@/lib/studio/footprint";
 import type { CoverShape } from "./flower-cover";
 import { stemsOf } from "./flowers";
-import { kindOfLine, kindOfName, type FlowerKindId } from "./flower-kinds";
+import { isFlowerKindId, kindOfName, type FlowerKindId } from "./flower-kinds";
+import { drawKindOf, isPlantId, PLANT_BY_ID } from "./flower-library";
 import { defaultFlowerForm, defaultMix, isFlowerForm, seedOf, type DrawLine, type FlowerDrawSpec, type FlowerForm } from "./flower-draw";
 
 /** The categories whose product IS one flower — a stem, a sprig, a dried plume — sold by the
@@ -30,6 +31,15 @@ export const STEM_CATEGORY_FALLBACK: Record<string, FlowerKindId> = {
 
 export const isStemCategory = (category: string): boolean => category in STEM_CATEGORY_FALLBACK;
 
+/** What a flower line is DRAWN as: the kind an old row carries, else its picked plant's (the flower
+ *  library — drawn as the kind its label reads as until its model lands), else its name's. A line
+ *  typed and never picked draws exactly what it drew before the library. */
+export function drawKindOfLine(line: { name: string; kind?: string; plant?: string }): FlowerKindId {
+  if (isFlowerKindId(line.kind)) return line.kind;
+  if (isPlantId(line.plant)) return drawKindOf(PLANT_BY_ID[line.plant]);
+  return kindOfName(line.name);
+}
+
 /** The lines the drawing reads: the row's spec resolved to kinds, else the default mix scaled to
  *  its typed stems; for a stem product, itself. */
 export function drawLinesOf(product: Product): DrawLine[] {
@@ -38,7 +48,7 @@ export function drawLinesOf(product: Product): DrawLine[] {
   }
   const lines = (product.flowers ?? [])
     .filter((l) => l.name.trim() !== "" && l.qty > 0)
-    .map((l): DrawLine => ({ kind: kindOfLine(l), qty: l.qty, colour: l.colour }));
+    .map((l): DrawLine => ({ kind: drawKindOfLine(l), qty: l.qty, colour: l.colour }));
   return lines.length ? lines : defaultMix(stemsOf(product));
 }
 

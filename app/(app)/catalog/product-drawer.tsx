@@ -44,6 +44,7 @@ import {
 } from "@/lib/catalog/types";
 import { cleanFlowers, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
+import { LENGTH_MAX_CM, LENGTH_MIN_CM, PLANT_BY_ID, STRUCTURE_BY_ID, lengthOfName, plantOfLine, typicalLengthCm, varietyById, varietyOfName } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
 import { FlowerHead } from "@/components/flower-symbol";
 import { ComboField, type ComboOption } from "@/components/combo-field";
@@ -333,6 +334,111 @@ function VesselField({ value, onChange, untitled }: { value: string; onChange: (
   );
 }
 
+/** One flower line of the spec: the flower, its stems, its colour — and under them what the flower
+ *  library makes of it (spec 2026-12-15-flower-library): the plant and its structure, the variety and
+ *  the stem length. Picking a name from the list records the plant, the variety and the length the
+ *  name says ("ורד אוולנש 60 ס״מ" → ורד · אוולנש · 60); typing lets the name decide again. The length
+ *  is the line's field only: it picks no supplier's product (DECIDE 11). */
+function FlowerLineRow({
+  line: l,
+  index: i,
+  columns,
+  options,
+  byName,
+  onPatch,
+  onRemove,
+}: {
+  line: FlowerLine;
+  index: number;
+  columns: string;
+  options: ComboOption[];
+  byName: Map<string, KnownFlower>;
+  onPatch: (p: Partial<FlowerLine>) => void;
+  onRemove: () => void;
+}) {
+  const who = l.name || `פרח ${i + 1}`;
+  const plant = plantOfLine(l);
+  const varieties = plant?.varieties ?? [];
+  return (
+    <div className="space-y-1.5">
+      <div className={columns}>
+        <ComboField
+          value={l.name}
+          // Typing drops the picked plant (and an old row's kind): the name decides again
+          // (plantOfName) until the designer picks a suggestion. The length stays — it is the stem's,
+          // whatever the flower is called.
+          onChange={(name) => onPatch({ name, kind: undefined, plant: undefined, variety: undefined })}
+          onPick={(opt) => {
+            const k = byName.get(opt.value);
+            if (!k) return;
+            const picked = k.plant ? PLANT_BY_ID[k.plant] : undefined;
+            if (!picked) {
+              onPatch({ name: k.name, kind: undefined, plant: undefined, variety: undefined, colour: k.colour ?? l.colour });
+              return;
+            }
+            const variety = varietyById(picked, k.variety) ?? varietyOfName(picked, k.name);
+            const lengthCm = STRUCTURE_BY_ID[picked.structure].bloom ? lengthOfName(k.name) : undefined;
+            onPatch({ name: picked.label, kind: undefined, plant: picked.id, variety: variety?.id, lengthCm: lengthCm ?? l.lengthCm, colour: k.colour ?? variety?.colour ?? l.colour });
+          }}
+          options={options}
+          placeholder="ורד, פיאוני, אקליפטוס…"
+          aria-label={`פרח ${i + 1}`}
+          // A row that mounts empty was just added — put the cursor where the designer is about to
+          // type. Saved rows never mount empty (cleanFlowers drops them).
+          autoFocus={l.name === ""}
+        />
+        <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים — ${who}`} />
+        <SwatchField value={l.colour} onChange={(colour) => onPatch({ colour })} label={`צבע — ${who} (ריק = לפי הגוון)`} />
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`הסר ${l.name || "פרח"}`}
+          className="rounded-md p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
+        >
+          <Trash2 className="h-4 w-4" strokeWidth={2} />
+        </button>
+      </div>
+      {l.name.trim() !== "" && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 ps-1">
+          <span className="text-xs text-muted">{plant ? `${plant.label} · ${STRUCTURE_BY_ID[plant.structure].label}` : "לא בספריית הפרחים"}</span>
+          {plant && varieties.length > 0 && (
+            <Select
+              className="w-40"
+              aria-label={`זן — ${who}`}
+              value={l.variety && varietyById(plant, l.variety) ? l.variety : ""}
+              options={[{ value: "", label: "ללא זן" }, ...varieties.map((v) => ({ value: v.id, label: v.label }))]}
+              onChange={(id) => {
+                const variety = varietyById(plant, id);
+                // A variety whose colour IS the variety (an אושן סונג is lavender) pins it (DECIDE 15).
+                onPatch({ plant: plant.id, variety: variety?.id, ...(variety?.colour ? { colour: variety.colour } : {}) });
+              }}
+            />
+          )}
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+            אורך גבעול
+            <NumberField
+              className="w-20"
+              hideZero
+              min={LENGTH_MIN_CM}
+              max={LENGTH_MAX_CM}
+              value={l.lengthCm ?? 0}
+              // Committed on blur, so "60" is never saved as the 5 its first digit clamps to; emptied =
+              // not stated (the placeholder's typical length stands), and the arrows step from it.
+              commitOnBlur
+              onChange={(lengthCm) => onPatch({ lengthCm: lengthCm > 0 ? lengthCm : undefined })}
+              onEmpty={() => onPatch({ lengthCm: undefined })}
+              emptyValue={plant ? typicalLengthCm(plant) || undefined : undefined}
+              placeholder={plant && typicalLengthCm(plant) ? String(typicalLengthCm(plant)) : "—"}
+              aria-label={`אורך גבעול בס״מ — ${who}`}
+            />
+            ס״מ
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** "מפרט פרחים" — what an arrangement is made of, as rows that multiply (Product.flowers): a flower
  *  and how many stems of it, per arrangement. The stem total every other surface reads is their sum,
  *  shown here and never typed while there are rows; an arrangement with no rows may still type a bare
@@ -364,7 +470,7 @@ function FlowerSpecFields({
     () =>
       known.map((k) => ({
         value: k.name,
-        hint: k.source ?? ROLE_LABEL[FLOWER_KIND_BY_ID[k.kind].role],
+        hint: k.source ?? k.structure ?? ROLE_LABEL[FLOWER_KIND_BY_ID[k.kind].role],
         icon: <FlowerIcon kind={k.kind} colour={k.colour} />,
       })),
     [known],
@@ -387,41 +493,16 @@ function FlowerSpecFields({
             <span />
           </div>
           {lines.map((l, i) => (
-            <div key={l.id} className={columns}>
-              <ComboField
-                value={l.name}
-                // Typing drops the picked kind: the name decides again (kindOfName) until the
-                // designer picks a suggestion, which records what it is drawn as.
-                onChange={(name) => setLine(l.id, { name, kind: undefined })}
-                onPick={(opt) => {
-                  const k = byName.get(opt.value);
-                  if (k) setLine(l.id, { name: k.name, kind: k.kind, colour: k.colour ?? l.colour });
-                }}
-                options={options}
-                placeholder="ורד, פיאוני, אקליפטוס…"
-                aria-label={`פרח ${i + 1}`}
-                // A row that mounts empty was just added — put the cursor where the designer is
-                // about to type. Saved rows never mount empty (cleanFlowers drops them).
-                autoFocus={l.name === ""}
-              />
-              <NumberField
-                hideZero
-                min={0}
-                value={l.qty}
-                onChange={(qty) => setLine(l.id, { qty })}
-                placeholder="כמות"
-                aria-label={`כמות גבעולים — ${l.name || `פרח ${i + 1}`}`}
-              />
-              <SwatchField value={l.colour} onChange={(colour) => setLine(l.id, { colour })} label={`צבע — ${l.name || `פרח ${i + 1}`} (ריק = לפי הגוון)`} />
-              <button
-                type="button"
-                onClick={() => remove(l.id)}
-                aria-label={`הסר ${l.name || "פרח"}`}
-                className="rounded-md p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
-              >
-                <Trash2 className="h-4 w-4" strokeWidth={2} />
-              </button>
-            </div>
+            <FlowerLineRow
+              key={l.id}
+              line={l}
+              index={i}
+              columns={columns}
+              options={options}
+              byName={byName}
+              onPatch={(p) => setLine(l.id, p)}
+              onRemove={() => remove(l.id)}
+            />
           ))}
           <p className="text-xs leading-relaxed text-muted">
             צבע ריק = הפרח נצבע לפי גוון הסידור שנבחר באירוע; ירק וגיבסנית בצבעם הטבעי. צבע שנקבע כאן

@@ -13,6 +13,7 @@
 // catalog registry: `npm run check:flowers`.
 import type { FlowerLine, Product } from "./types";
 import { FLOWER_VOCABULARY, colourOfName, isFlowerKindId, kindOfName, normalizeFlowerName, type FlowerKindId } from "./flower-kinds";
+import { cleanLinePlant, drawKindOf, flowerLineLabel, libraryNames, plantOfLine, plantOfName, STRUCTURE_BY_ID } from "./flower-library";
 
 /** A starting vocabulary for the name field, the way STYLE_TAGS is for tags: the flowers an Israeli
  *  event florist is asked for most, singular, as a spec would list them — the kinds the plan can
@@ -31,14 +32,21 @@ export const flowerNamesOf = (products: readonly { flowers?: FlowerLine[] }[]): 
  *  real product of one colour, and where it is from (a supplier's name, for the row's hint). */
 export interface KnownFlower {
   name: string;
+  /** What it draws as until its plant's model lands (lib/catalog/flower-library drawKindOf). */
   kind: FlowerKindId;
+  /** The library's plant (a PlantId) and variety it is, when the library knows it. */
+  plant?: string;
+  variety?: string;
+  /** The picker's quiet word for what it is: the plant's structure ("ענף מסתעף"). */
+  structure?: string;
   colour?: string;
   /** "בוקי פרחים" for a marketplace row, absent for the built-in vocabulary and the studio's own. */
   source?: string;
 }
 
 /**
- * Everything the drawer offers in a flower row: the built-in vocabulary, then the names this
+ * Everything the drawer offers in a flower row: the flower library (every plant, then every variety
+ * as "plant variety" — spec 2026-12-15-flower-library), the old vocabulary's spellings, then the names this
  * catalog's arrangements already use (so one studio spells "ורד" one way), then the stems the
  * marketplace sells (`market` — fetched by the catalog page from lib/marketplace/actions.ts).
  * One entry per name; the first wins, so a built-in keeps its kind and a marketplace flower keeps
@@ -53,8 +61,16 @@ export function knownFlowersOf(products: readonly { flowers?: FlowerLine[] }[], 
     seen.add(key);
     out.push(k);
   };
+  for (const l of libraryNames()) {
+    const colour = l.variety?.colour;
+    add({ name: l.name, kind: drawKindOf(l.plant), plant: l.plant.id, ...(l.variety ? { variety: l.variety.id } : {}), structure: STRUCTURE_BY_ID[l.plant.structure].label, ...(colour ? { colour } : {}) });
+  }
   for (const v of FLOWER_VOCABULARY) add({ name: v.name, kind: v.kind });
-  for (const p of products) for (const f of p.flowers ?? []) add({ name: f.name.trim(), kind: isFlowerKindId(f.kind) ? f.kind : kindOfName(f.name), colour: f.colour });
+  for (const p of products)
+    for (const f of p.flowers ?? []) {
+      const plant = plantOfLine(f);
+      add({ name: f.name.trim(), kind: isFlowerKindId(f.kind) ? f.kind : plant ? drawKindOf(plant) : kindOfName(f.name), colour: f.colour, ...(plant ? { plant: plant.id } : {}) });
+    }
   for (const m of market) add(m);
   return out;
 }
@@ -63,10 +79,13 @@ export function knownFlowersOf(products: readonly { flowers?: FlowerLine[] }[], 
  *  unrecognised green is still green), its colour from its one shade, else from its name. */
 export function knownFlowerOfProduct(p: Pick<Product, "name" | "category" | "variants">, source: string | undefined, fallback: FlowerKindId): KnownFlower {
   const swatches = p.variants.filter((v) => !v.archived && v.swatch);
+  // Its plant too — a dried stem read among the dried plants — by its name, never by a supplier's code.
+  const plant = plantOfName(p.name, p.category === "dried-flowers" ? { dried: true } : {});
   return {
     name: p.name.trim(),
     kind: kindOfName(p.name, fallback),
     colour: swatches.length === 1 ? swatches[0].swatch : colourOfName(p.name),
+    ...(plant ? { plant: plant.id, structure: STRUCTURE_BY_ID[plant.structure].label } : {}),
     source,
   };
 }
@@ -80,8 +99,10 @@ const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 export function cleanFlowers(lines: readonly FlowerLine[] | undefined): FlowerLine[] | undefined {
   const kept = (lines ?? [])
     .map((l): FlowerLine => {
-      const { kind, colour, ...rest } = l;
-      const out: FlowerLine = { ...rest, name: l.name.trim(), qty: Math.max(0, Math.round(l.qty)) };
+      // The library's fields are kept only as cleanLinePlant says: a known plant, one of its varieties,
+      // a length a stem can be.
+      const { kind, colour, plant: _plant, variety: _variety, lengthCm: _lengthCm, ...rest } = l;
+      const out: FlowerLine = { ...rest, name: l.name.trim(), qty: Math.max(0, Math.round(l.qty)), ...cleanLinePlant(l) };
       if (isFlowerKindId(kind)) out.kind = kind;
       if (typeof colour === "string" && HEX.test(colour.trim())) out.colour = colour.trim().toLowerCase();
       return out;
@@ -104,10 +125,11 @@ export function stemsOf(p: Pick<Product, "flowers" | "categoryFields">): number 
   return Number.isFinite(typed) && typed > 0 ? typed : 0;
 }
 
-/** "ורד ×12 · פיאוני ×5 · אקליפטוס ×8" — one line for a card or a sheet. Name × count rather than
- *  a Hebrew plural, which no list of flower names can supply for every entry. */
+/** "ורד אוולנש 60 ס״מ ×12 · פיאוני ×5" — one line for a card or a sheet, each line as a spec reads it
+ *  (flowerLineLabel: its variety and length). Name × count rather than a Hebrew plural, which no list
+ *  of flower names can supply for every entry. */
 export const flowerSummary = (lines: readonly FlowerLine[] | undefined): string =>
   (lines ?? [])
     .filter((l) => l.name.trim() !== "" && l.qty > 0)
-    .map((l) => `${l.name.trim()} ×${l.qty}`)
+    .map((l) => `${flowerLineLabel(l)} ×${l.qty}`)
     .join(" · ");

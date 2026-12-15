@@ -1,0 +1,173 @@
+// npm run check:flower-library — the self-check of ./index.ts and ./plants.ts (spec
+// 2026-12-15-flower-library), kept beside them so it never ships in the browser bundle.
+//
+// The בוקי price list (scripts/data/buki-flowers.json) is read HERE only, as the fixture the plant
+// list was taken from: every one of its rows must read as a plant. The app never reads it (DECIDE 11).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FLOWER_KINDS, FLOWER_VOCABULARY } from "../flower-kinds";
+import { cleanFlowers, flowerSummary } from "../flowers";
+import { drawKindOfLine } from "../flower-spec";
+import {
+  HEADED,
+  PLANTS,
+  PLANT_BY_ID,
+  PLANT_OF_KIND,
+  STRUCTURE_BY_ID,
+  cleanLengthCm,
+  cleanLinePlant,
+  drawKindOf,
+  flowerLineLabel,
+  lengthOfName,
+  libraryNames,
+  plantOfLine,
+  plantOfName,
+  resolveFlowerName,
+  varietyOfName,
+} from "./index";
+
+const assert = (c: boolean, m: string) => {
+  if (!c) throw new Error("FAIL: " + m);
+};
+
+// ── the list itself ──────────────────────────────────────────────────────────────────────────────
+assert(new Set(PLANTS.map((p) => p.id)).size === PLANTS.length, "every plant id is one plant");
+assert(new Set(PLANTS.map((p) => p.label)).size === PLANTS.length, "no two plants share a label");
+for (const p of PLANTS) {
+  assert(!!STRUCTURE_BY_ID[p.structure], `${p.id}: a structure the library knows`);
+  assert(HEADED.has(p.structure) === !!p.head, `${p.id}: a head form exactly when the stem carries a bloom (${p.structure})`);
+  assert(p.words.length > 0 && p.words.every((w) => w.trim() !== ""), `${p.id}: words to be found by`);
+  const ids = (p.varieties ?? []).map((v) => v.id);
+  assert(new Set(ids).size === ids.length, `${p.id}: its varieties are one each`);
+  for (const v of p.varieties ?? []) if (v.colour) assert(/^#[0-9a-f]{6}$/.test(v.colour), `${p.id}.${v.id}: a variety's colour is a lower-case hex`);
+  if (p.natural) assert(/^#[0-9a-f]{6}$/.test(p.natural), `${p.id}: a natural colour is a lower-case hex`);
+  // A plant's own label must read back as the plant — else the picker would offer a name that, typed,
+  // is somebody else.
+  assert(plantOfName(p.label, { dried: !!p.dried })?.id === p.id, `${p.id}: its own label "${p.label}" reads as itself (read ${plantOfName(p.label, { dried: !!p.dried })?.id})`);
+  for (const v of p.varieties ?? []) {
+    const r = resolveFlowerName(`${p.label} ${v.label}`, { dried: !!p.dried });
+    assert(r.plant?.id === p.id && r.variety?.id === v.id, `${p.id}: "${p.label} ${v.label}" reads as its plant and variety (read ${r.plant?.id}.${r.variety?.id})`);
+  }
+}
+for (const b of [1, 2, 3, 4] as const) assert(PLANTS.some((p) => p.batch === b), `batch ${b} has plants`);
+assert(PLANTS.filter((p) => p.batch === 1).length === 12, "batch 1 is the twelve plants of the first board (plants.md)");
+
+// ── every בוקי row reads as a plant ──────────────────────────────────────────────────────────────
+interface BukiRow {
+  code: string;
+  section: "flowers" | "roses" | "imported" | "greenery" | "dried";
+  name: string;
+}
+const buki = JSON.parse(readFileSync(join(process.cwd(), "scripts/data/buki-flowers.json"), "utf8")) as BukiRow[];
+assert(buki.length === 293, "the בוקי fixture is the 293 rows the list was read from");
+const missed = buki.filter((r) => !plantOfName(r.name, r.section === "dried" ? { dried: true } : {}));
+assert(missed.length === 0, `every בוקי row reads as a plant — not: ${missed.map((r) => r.name).join(" | ")}`);
+const read = (name: string, dried = false) => {
+  const r = resolveFlowerName(name, dried ? { dried: true } : {});
+  return `${r.plant?.id ?? "-"}${r.variety ? `.${r.variety.id}` : ""}${r.lengthCm ? `@${r.lengthCm}` : ""}`;
+};
+const cases: [string, string, boolean?][] = [
+  ['ורד אוולנש 60 ס"מ', "rose.avalanche@60"],
+  ['ורד סוויט אוולנש 70 ס"מ', "rose.sweet-avalanche@70"],
+  ['ורד פיץ אוולנש 50 ס"מ', "rose.peach-avalanche@50"],
+  ["ורד פיץ - שטח", "rose.peach-avalanche"],
+  ["ורד אוולנש - שטח", "rose.avalanche"],
+  ["ורד לוולי רד גובה מטר", "rose.lovely-red@100"],
+  ['ורד קולווטר 80 ס"מ', "rose.cool-water@80"],
+  ["ורד קורונוס - שטח", "rose.kronos"],
+  ["כותרות ורדים", "rose.heads"],
+  ['ורד ספרי 60 ס"מ', "spray-rose@60"],
+  ["ורד אנגלי פוקסיה", "english-rose.fuchsia"],
+  ['ליזיאנטוס 80 ס"מ ורוד בהיר', "lisianthus@80"],
+  ['ליזיאנטוס באלה 50 ס"מ', "lisianthus.bella@50"],
+  ["ליזיאנטוס קיטומים שמפיין", "lisianthus.cuts"],
+  ["גיפסנית פרח גדול", "gypsophila.large"],
+  ["כיסופית", "gypsophila.kisufit"],
+  ["סחלב פילנופסיס-ענף", "phalaenopsis"],
+  ["סחלב פינלופסיס-פעמון יבוא", "phalaenopsis.bell"],
+  ["סחלב וונדה ענף יבוא", "vanda"],
+  ["סחלב צימבידיום מיני יבוא", "cymbidium.mini"],
+  ["קאלות צבעוניות", "calla"],
+  ["קלות לבן יבוא", "calla"],
+  ["צבעוני יבוא", "tulip"],
+  ["אקליפטוס פרובלנטה גיינט", "eucalyptus.parvifolia-giant"],
+  ["אקליפטוס מטבעות חנוט יבוא", "eucalyptus-dried.coins", true],
+  ["אקליפוטוס גוני יבוא", "eucalyptus-dried.tinted", true],
+  ["שושן אוריינטלי רב פעמונים כפול", "lily.oriental-double"],
+  ["שושן אוריינטלי רב פעמונים", "lily.oriental"],
+  ["שושן יפני שני פעומונים", "lily.japanese-two"],
+  ["ליליות sweet sugar", "asiatic-lily.sweet-sugar"],
+  ["ציפורן ברבטוס", "sweet-william"],
+  ["ציפורן אמריקאית", "carnation.american"],
+  ["חרצית יבוא סנטיני בלבד", "chrysanthemum.santini"],
+  ["גרברה ספיידר", "gerbera.spider"],
+  ["אמרנטוס זקוף", "amaranthus-upright"],
+  ["אמרנטוס", "amaranthus"],
+  ["אנטורים מיני בורדו", "anthurium.mini-bordeaux"],
+  ["פרח פמפס טרי מקומי", "pampas"],
+  ["פמפס", "pampas"],
+  ["פמפס חנוט יבוא", "pampas-dried.preserved", true],
+  ["אספרגוס מאירי", "asparagus-meyeri"],
+  ["אספרגוס פלימוזיס", "plumosus"],
+  ["אספרגוס ורגטוס חנוט", "asparagus-dried.virgatus", true],
+  ["אספרגוס פלומוזיס מולבן", "asparagus-dried.bleached", true],
+  ['ארליה 20 ס"מ', "aralia.20"],
+  ['גזע ארליה 2 מטר', "aralia-trunk"],
+  ["דקל וושינגטונה צבוע", "washingtonia.dyed"],
+  ["ענפי דקל אריקה", "areca"],
+  ["דקל יבש טבעי מעוגל", "palm-dried.round", true],
+  ["קיסוסית קוצנית", "ivy.thorny"],
+  ["גומא מיני יבש כדורי", "cyperus-ball", true],
+  ["גומא פפירוס", "cyperus.papyrus"],
+  ["גרין בל עופרים", "bells-of-ireland"],
+  ["גרינבל מיובש טבעי", "bells-of-ireland-dried", true],
+  ["לבנדר יבש מקומי", "lavender-dried", true],
+  ["לגורוס-זנב ארנב יבוא 100 יח", "lagurus", true],
+  ['סילבר גראס 70 ס"מ(עטוף נייר חום)', "grass-dried.silver", true],
+  ["באלה חציר גדולה", "hay", true],
+  ["מוס חנוט 0.5 קילו", "moss-dried", true],
+  ["מוס טרי-BALL", "moss.ball"],
+  ["מוזהבת יבשה", "muzehevet", true],
+  ["גרבילאה מוזהבת", "grevillea.golden"],
+];
+for (const [name, want, dried] of cases) assert(read(name, dried) === want, `"${name}" reads as ${want} (read ${read(name, dried)})`);
+assert(lengthOfName('ארליה 60 ס"מ') === 60 && resolveFlowerName('ארליה 60 ס"מ').lengthCm === undefined, "a green's number is its leaf, not a stem length");
+assert(plantOfName("פרוטאה") === undefined && plantOfName("") === undefined, "a name no plant knows is no plant");
+
+// ── the old kinds and the old vocabulary: nothing is drawn differently in this step ─────────────────
+for (const k of FLOWER_KINDS) {
+  const id = PLANT_OF_KIND[k.id];
+  if (!id) {
+    assert(["filler", "green", "dried"].includes(k.id), `${k.id}: only the kinds that were never one plant have none`);
+    continue;
+  }
+  assert(!!PLANT_BY_ID[id], `${k.id} → ${id}: a plant the library has`);
+  assert(drawKindOf(PLANT_BY_ID[id]) === k.id, `${k.id} → ${id} draws as ${k.id} (draws ${drawKindOf(PLANT_BY_ID[id])})`);
+}
+for (const v of FLOWER_VOCABULARY) {
+  const p = plantOfName(v.name);
+  if (p) assert(drawKindOf(p) === v.kind, `the old vocabulary's ${v.name} → ${p.id} draws as ${v.kind} (draws ${drawKindOf(p)})`);
+}
+// A picked line draws what its name, typed, would have; an old row's kind still wins.
+assert(drawKindOfLine({ name: "ורד", plant: "rose" }) === "rose" && drawKindOfLine({ name: "ורד" }) === "rose", "a picked rose and a typed one draw alike");
+assert(drawKindOfLine({ name: "ורד", kind: "peony", plant: "rose" }) === "peony", "an old row's kind wins");
+assert(drawKindOfLine({ name: "שושן", plant: "lily" }) === "lily" && drawKindOfLine({ name: "הורטנזיה", plant: "hydrangea" }) === "hydrangea", "a plant draws as its old kind");
+
+// ── a line: label, cleaning, the library names offered ─────────────────────────────────────────────
+assert(flowerLineLabel({ name: "ורד", plant: "rose", variety: "avalanche", lengthCm: 60 }) === "ורד אוולנש 60 ס״מ", "name, variety, length");
+assert(flowerLineLabel({ name: "ורד אוולנש", plant: "rose", variety: "avalanche" }) === "ורד אוולנש", "a variety the name already says is not said twice");
+assert(flowerLineLabel({ name: "פיאוני" }) === "פיאוני", "a bare name is itself");
+assert(flowerLineLabel({ name: "ורד", variety: "avalanche" }) === "ורד", "a variety with no stored plant is not read");
+assert(flowerSummary([{ id: "a", name: "ורד", qty: 24, plant: "rose", variety: "ocean-song", lengthCm: 70 }, { id: "b", name: "פיאוני", qty: 5 }]) === "ורד אושן סונג 70 ס״מ ×24 · פיאוני ×5", "the summary reads each line as a spec does");
+assert(cleanLengthCm(59.6) === 60 && cleanLengthCm(4) === undefined && cleanLengthCm(251) === undefined && cleanLengthCm("x") === undefined, "a length is whole, 5–250");
+assert(JSON.stringify(cleanLinePlant({ id: "a", name: "ורד", qty: 1, plant: "rose", variety: "nope", lengthCm: 60 })) === JSON.stringify({ plant: "rose", lengthCm: 60 }), "a variety the plant does not have is dropped");
+assert(JSON.stringify(cleanLinePlant({ id: "a", name: "ורד", qty: 1, plant: "bogus", variety: "avalanche" })) === "{}", "an unknown plant and its variety are dropped");
+const cleaned = cleanFlowers([{ id: "a", name: " ורד ", qty: 3, plant: "rose", variety: "avalanche", lengthCm: 60.2 }, { id: "b", name: "פיאוני", qty: 2 }])!;
+assert(cleaned[0].plant === "rose" && cleaned[0].variety === "avalanche" && cleaned[0].lengthCm === 60, "cleanFlowers keeps the library's fields");
+assert(!("plant" in cleaned[1]) && !("lengthCm" in cleaned[1]), "and adds none to a line that had none");
+assert(plantOfLine({ name: "ורד אוולנש" })?.id === "rose" && plantOfLine({ name: "שם", plant: "peony" })?.id === "peony", "a line's plant: stored, else its name's");
+const names = libraryNames();
+assert(new Set(names.map((n) => n.name)).size === names.length, "the library offers each name once");
+assert(varietyOfName(PLANT_BY_ID.rose, "ורד בלי זן") === undefined, "no variety word, no variety");
+
+console.log(`catalog/flower-library self-check passed — ${PLANTS.length} plants, ${buki.length} בוקי rows`);
