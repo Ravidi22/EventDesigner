@@ -39,6 +39,9 @@ export interface PartDef {
   form?: FormKind;
   /** The picture builds it many times (arms, cups, candles): edited once, every copy follows. */
   repeats?: true;
+  /** It sits on the END of a part of this key (a candle on an arm): when that part's line is reshaped
+   *  and its end moves, this part moves with it (spec DECIDE 14). Derived, never stored. */
+  rides?: PartKey;
 }
 
 /** A tier's key. Until tiers get ids of their own (plan 3) the recipes use the tier's index in
@@ -83,12 +86,14 @@ const CANDLESTICK: PartDef[] = [
   { key: "base", label: "בסיס", parent: "frame", form: "turned" },
   { key: "neck", label: "צוואר", parent: "frame", form: "turned" },
   { key: "body", label: "גוף", parent: "frame", form: "turned" },
-  { key: "cup", label: "כוס נר", definite: "כוס הנר", parent: "frame", form: "turned", repeats: true },
+  { key: "cup", label: "כוס נר", definite: "כוס הנר", parent: "frame", form: "turned", repeats: true, rides: "arms" },
   { key: "arms", label: "זרועות", parent: "frame", form: "rod", repeats: true },
-  { key: "candles", label: "נרות", form: "turned", repeats: true },
-  { key: "guards", label: "מגן רוח", definite: "מגן הרוח", form: "shell", repeats: true },
-  { key: "drops", label: "טיפות", form: "cut", repeats: true },
-  { key: "shades", label: "אהילונים", form: "shell", repeats: true },
+  { key: "candles", label: "נרות", form: "turned", repeats: true, rides: "arms" },
+  { key: "guards", label: "מגן רוח", definite: "מגן הרוח", form: "shell", repeats: true, rides: "arms" },
+  // Drops ride the arms too (ruling R11, DECIDE 14): the rider rule is geometric, so only a chain that
+  // hangs AT an arm's end (a tiered piece's "full" drops) follows it; drops between the arms stay.
+  { key: "drops", label: "טיפות", form: "cut", repeats: true, rides: "arms" },
+  { key: "shades", label: "אהילונים", form: "shell", repeats: true, rides: "arms" },
 ];
 
 const VASE: PartDef[] = [
@@ -115,13 +120,13 @@ function chandelierParts(style: string | undefined): PartDef[] {
     { key: "chain", label: "שרשרת", parent: "frame" },
     { key: "arms", label: "זרועות", parent: "frame", form: "rod", repeats: true },
     // The drip pan at every arm's end was built as the arms' — and still inherits them.
-    { key: "bobeches", label: "צלחות טפטוף", definite: "צלחות הטפטוף", parent: "arms", form: "turned", repeats: true },
-    { key: "candles", label: "נרות", form: "turned", repeats: true },
+    { key: "bobeches", label: "צלחות טפטוף", definite: "צלחות הטפטוף", parent: "arms", form: "turned", repeats: true, rides: "arms" },
+    { key: "candles", label: "נרות", form: "turned", repeats: true, rides: "arms" },
     // The lights that are not candles: a sputnik's and a cascade's lamps, a pendant's Edison bulb,
     // the LED strip in a hoop.
-    { key: "bulb", label: "נורה" },
+    { key: "bulb", label: "נורה", rides: "arms" },
     { key: "shade", label: "אהיל" },
-    { key: "armShades", label: "אהילונים", parent: "shade", form: "shell", repeats: true },
+    { key: "armShades", label: "אהילונים", parent: "shade", form: "shell", repeats: true, rides: "arms" },
     ...(s === "drums" ? [{ key: "drum", label: "תוף", parent: "shade", form: "shell" as const }] : []),
     ...(s === "pendants" ? [{ key: "globes", label: "גלובוסים", parent: "shade", form: "shell" as const }] : []),
     // The floral hoop's greenery and blooms.
@@ -174,6 +179,13 @@ export function parentOf(kind: SymbolKind | undefined, key: PartKey, style?: str
 export function formOf(kind: SymbolKind | undefined, key: PartKey, style?: string): FormKind | undefined {
   const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
   return defs.find((p) => p.key === key)?.form;
+}
+
+/** The part whose END part `key` of a picture of `kind` sits on (PartDef.rides — a candle on an arm),
+ *  read as `formOf` reads a part's kind: undefined for a part that rides nothing. */
+export function ridesOf(kind: SymbolKind | undefined, key: PartKey, style?: string): PartKey | undefined {
+  const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
+  return defs.find((p) => p.key === key)?.rides;
 }
 
 /** Every part a chandelier of some style has. */

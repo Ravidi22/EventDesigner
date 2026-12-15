@@ -55,6 +55,13 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(near(u0, 0) && near(u1, Math.PI), `a sphere of r 0.5 m runs u 0..pi round (${u0}..${u1})`);
   const [v0, v1] = range(partGeometry({ shape: "sphere", r: 500, at: vec3(0, 0, 0) } as Part), "y");
   assert(near(v0, 0) && near(v1, Math.PI / 2), `and v 0..pi/2 pole to pole (${v0}..${v1})`);
+  // A sweep: a 0.3 m rod along plan +x lies along three's x, 5 mm round, v along it in metres.
+  const swept = partGeometry({ shape: "sweep", path: [vec3(0, 0, 0), vec3(300, 0, 0)], r: [5, 5], section: "round", at: vec3(0, 0, 0) });
+  swept.computeBoundingBox();
+  const sb = swept.boundingBox!;
+  assert(near(sb.min.x, 0) && near(sb.max.x, 0.3) && near(sb.max.y, 0.005) && near(sb.max.z, 0.005), "a sweep is a rod in metres, plan x along three x");
+  assert(near(range(swept, "y")[1], 0.3), "…its v runs along it in metres");
+  assert(swept.getAttribute("normal").count === swept.getAttribute("position").count, "…with normals");
   const lathe = partGeometry({ shape: "lathe", profile: [{ r: 300, z: 0 }, { r: 200, z: 400 }], at: vec3(0, 0, 0) } as Part);
   const [lv0, lv1] = range(lathe, "y");
   assert(near(lv0, 0) && near(lv1, Math.hypot(0.1, 0.4)), `a lathe's top ring is its slant length up (${lv1})`);

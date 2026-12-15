@@ -1159,4 +1159,26 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(foot.shape === "lathe" && !!foot.relief, "the item's relief still presses the candlestick's foot, now its base");
 }
 
+// Every arm a recipe builds is NAMED (Part.run, plan 2026-12-10 P6): one name per arm, unique in the
+// build, on each of its primitives — what the rod pass (./rod-forms.ts) sweeps as one.
+{
+  const armsOf = (b: ItemBuild) => b.parts.filter((p) => p.piece === "arms");
+  const runsOf = (b: ItemBuild) => new Set(armsOf(b).map((p) => p.run));
+  const stick = (extra: Partial<ItemContext>) => itemBody("candlestick", ctxOf({ kind: "circle", diameterMm: 400 }, 600, { count: 6, drawStyle: "ring", ...extra }));
+  const six = stick({});
+  assert(armsOf(six).length === 6 && runsOf(six).size === 6, "a 6-arm ring builds exactly 6 runs");
+  const s = stick({ candles: { armShape: "s" } });
+  const beads = armsOf(s).filter((p) => p.shape === "sphere");
+  assert(runsOf(s).size === 6 && beads.length > 60 && [...runsOf(s)].every((r) => beads.filter((p) => p.run === r).length > 10), "an S-arm's beads are one run each: 6 runs of many beads");
+  const tiers = stick({ drawStyle: "tiered", count: 9 });
+  assert(runsOf(tiers).size === armsOf(tiers).length && [...runsOf(tiers)].some((r) => r?.startsWith("o")) && [...runsOf(tiers)].some((r) => r?.startsWith("i")), "tiers: an outer and an inner ring of runs, every arm its own name");
+  const turnedStick = stick({ count: 5, profile: [{ r: 1, z: 0 }, { r: 0.5, z: 1 }] });
+  for (const [name, b] of [["ring", six], ["S", s], ["tiered", tiers], ["turned", turnedStick], ["fan", stick({ drawStyle: "fan", count: 5 })], ["fan of one", stick({ drawStyle: "fan", count: 1 })], ["sleeves", stick({ drawStyle: "sleeves" })]] as const)
+    assert(armsOf(b).length > 0 && armsOf(b).every((p) => typeof p.run === "string" && p.run.length > 0), `every primitive tagged arms has a run (${name})`);
+  for (const st of CANDLE_STYLES) {
+    const b = stick({ drawStyle: st });
+    assert(armsOf(b).every((p) => typeof p.run === "string"), `…on every candle style (${st})`);
+  }
+}
+
 console.log("scene items ok");

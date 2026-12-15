@@ -1,0 +1,427 @@
+// THE ROD PASS — an arm takes its own line (plan docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md
+// Task 4, beside the turned pass in ./part-forms.ts). The recipes only NAME each arm (`Part.run`, P6): a
+// candlestick's box or string of S-beads, a chandelier's three rods, a sputnik's leaned cylinder. A rod
+// part's form (lib/catalog/part-forms.ts) is a pass over the FINISHED build: every run of a reshaped key
+// becomes ONE `sweep` (./sweep.ts) — along the form's line, mapped from the run's CHORD frame into its
+// vertical plane (P3), else along the points as built — in the run's material, thickness and section
+// unless the form says its own. What sits on the END of a run (PartDef.rides — a cup, a candle, a guard,
+// a drip pan, a bulb — and the flames over them) is FOUND, never named: within RIDE_MM of the built end
+// on the plan, nearest end only, it moves by however far that end moved — so a drop chain hanging AT
+// an end goes with it (ruling R11). What hangs ALONG an arm is TIED to it by the recipe (Part.tie — a
+// chandelier's garland through every tier-0 arm's dip, a candlestick's "full" chain at 0.7 of its arm)
+// and moves by how far that point of the arm moved, even when the end stays (ruling R17: what hangs on
+// an arm follows it). Drops between the arms, the column and a centre candle stay. A gallery pick ends
+// at (1, 0), so its end stays exactly where the recipe put it and nothing rides it anywhere.
+//
+// The sweep keeps the run AS BUILT (`Part.asBuilt`, about its `at` as its path is): `rodRuns` on a build
+// this pass already reshaped reports the chord the recipe built and the end where it now is, so the
+// editor never draws from a moved end (review focus 4).
+//
+// Pure: no React, no three, no price. Run: npm run check:scene-rod-forms
+import { ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import { rodPathOf, type PartForm } from "@/lib/catalog/part-forms";
+import { chordFrame, sampledPath } from "@/lib/catalog/rod-path";
+import type { SymbolKind } from "@/lib/catalog/symbols";
+import type { EmitterRequest } from "./collect";
+import { vec3, type Part, type Vec3 } from "./types";
+
+/** One arm as built: its primitives' indices in build order, start a and end b (body frame mm), its
+ *  points, radius and section — read from `asBuilt` on a sweep this pass made. `end` is where its end
+ *  is now (b, unless this pass moved it); `bearingDeg` the plan direction of its vertical plane. */
+export interface RodRun {
+  piece: PartKey;
+  run: string;
+  a: Vec3;
+  b: Vec3;
+  end: Vec3;
+  path: Vec3[];
+  r: number;
+  section: "round" | "square";
+  bearingDeg: number;
+  indices: number[];
+}
+
+/** Within RIDE_MM of an end on the plan, a rider is that end's. */
+export const RIDE_MM = 1;
+
+/** Two points of a run closer than this are one (a rod's top on the next rod's foot, a bead twice). */
+const MERGE_MM = 0.01;
+/** A chord shorter than this on the plan takes its plane from its first segment (P3, review focus 1). */
+const PLANE_MM = 1;
+/** A delta smaller than this is no move — the part is left the very object it was. */
+const EPS = 1e-6;
+/** How finely a curved edge of a form's line is sampled (sweep.ts takes the path as given). */
+const SAMPLES = 12;
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
+const plus = (a: Vec3, b: Vec3): Vec3 => vec3(a.x + b.x, a.y + b.y, a.z + b.z);
+const minus = (a: Vec3, b: Vec3): Vec3 => vec3(a.x - b.x, a.y - b.y, a.z - b.z);
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const plan = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** A primitive's two ends, start then end (body frame): a cylinder's base and its top along its axis
+ *  (turned rotDeg, leaned tiltDeg toward its own +y — lib/scene/cage.ts `rod`), a box's two faces across
+ *  its length at half its height, a ball's centre twice. */
+function endsOf(p: Part): [Vec3, Vec3] {
+  switch (p.shape) {
+    case "cylinder": {
+      const t = rad(p.tiltDeg ?? 0);
+      const toward = rad((p.rotDeg ?? 0) + 90);
+      const across = p.h * Math.sin(t);
+      return [p.at, vec3(p.at.x + across * Math.cos(toward), p.at.y + across * Math.sin(toward), p.at.z + p.h * Math.cos(t))];
+    }
+    case "box": {
+      const c = vec3(p.at.x, p.at.y, p.at.z + p.h / 2);
+      const half = vec3((p.w / 2) * Math.cos(rad(p.rotDeg ?? 0)), (p.w / 2) * Math.sin(rad(p.rotDeg ?? 0)), 0);
+      return [minus(c, half), plus(c, half)];
+    }
+    case "sweep":
+      return p.path.length ? [plus(p.at, p.path[0]), plus(p.at, p.path[p.path.length - 1])] : [p.at, p.at];
+    default:
+      return [p.at, p.at];
+  }
+}
+
+/** The radius a primitive gives its run: a rod's, a box arm's half its thinner side, a bead's. */
+function radiusOf(p: Part): number {
+  switch (p.shape) {
+    case "cylinder":
+      return p.rBottom;
+    case "box":
+      return Math.min(p.d, p.h) / 2;
+    case "sphere":
+      return p.r;
+    case "sweep":
+      return p.r[0];
+    default:
+      return 0;
+  }
+}
+
+/** The plan direction of a run's chord (degrees) — null when it stands (near) upright. */
+function chordBearing(path: readonly Vec3[]): number | null {
+  const a = path[0];
+  const b = path[path.length - 1];
+  return plan(a, b) >= PLANE_MM ? (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI : null;
+}
+
+/** The plan direction of a run's first segment (degrees) — null when it too stands upright. */
+function firstBearing(path: readonly Vec3[]): number | null {
+  return path.length > 1 && plan(path[0], path[1]) > EPS ? (Math.atan2(path[1].y - path[0].y, path[1].x - path[0].x) * 180) / Math.PI : null;
+}
+
+/** The plan direction of a run's plane (degrees), never NaN: its chord's; else — a chord standing
+ *  (near) upright, a fan's middle arm — the chord's of its NEAREST sibling run of the same part that
+ *  has one (by their ends; ties to the first built), so the arm bends in the plane its fan was built in
+ *  (ruling R18); else its first segment's; else +x. */
+function bearingsOf(runs: readonly { piece: PartKey; b: Vec3; path: Vec3[] }[]): number[] {
+  const chords = runs.map((r) => chordBearing(r.path));
+  return runs.map((r, i) => {
+    const own = chords[i];
+    if (own !== null) return own;
+    let best = -1;
+    runs.forEach((s, j) => {
+      if (j === i || s.piece !== r.piece || chords[j] === null) return;
+      if (best < 0 || dist(s.b, r.b) < dist(runs[best].b, r.b) - EPS) best = j;
+    });
+    return best >= 0 ? chords[best]! : (firstBearing(r.path) ?? 0);
+  });
+}
+
+/** The length fraction (0..1) of point `i` of a polyline — its arc length from the start over the
+ *  whole. The ONE reading of "how far along" (`pointAlong` is its inverse): a recipe tags a part hung
+ *  along an arm with it (Part.tie), the pass finds the same place on the arm as built and as swept. */
+export function fractionAt(path: readonly Vec3[], i: number): number {
+  let upTo = 0;
+  let total = 0;
+  for (let k = 1; k < path.length; k++) {
+    const d = dist(path[k - 1], path[k]);
+    total += d;
+    if (k <= i) upTo += d;
+  }
+  return total > EPS ? Math.min(1, Math.max(0, upTo / total)) : 0;
+}
+
+/** The length fraction (0..1) where a polyline first reaches `share` of its start-to-end reach on the
+ *  plan — a recipe's "0.7 of the arm" read on its real points (an S-arm's beads are not evenly along). */
+export function fractionAtReach(path: readonly Vec3[], share: number): number {
+  if (path.length < 2) return 0;
+  const want = share * plan(path[0], path[path.length - 1]);
+  let upTo = 0;
+  let total = 0;
+  let found: number | null = null;
+  for (let k = 1; k < path.length; k++) {
+    const d = dist(path[k - 1], path[k]);
+    const r0 = plan(path[0], path[k - 1]);
+    const r1 = plan(path[0], path[k]);
+    if (found === null && r1 >= want - EPS) found = upTo + (r1 - r0 > EPS ? Math.min(1, Math.max(0, (want - r0) / (r1 - r0))) : 1) * d;
+    upTo += d;
+    total += d;
+  }
+  return total > EPS ? Math.min(1, Math.max(0, (found ?? total) / total)) : 0;
+}
+
+/** The point at length fraction `f` along a polyline (arc length — `fractionAt`'s reading). */
+export function pointAlong(path: readonly Vec3[], f: number): Vec3 {
+  if (path.length < 2) return path[0] ?? vec3(0, 0, 0);
+  const lengths = [0];
+  for (let k = 1; k < path.length; k++) lengths.push(lengths[k - 1] + dist(path[k - 1], path[k]));
+  const total = lengths[lengths.length - 1];
+  if (total <= EPS) return path[0];
+  const want = Math.min(1, Math.max(0, f)) * total;
+  let i = 1;
+  while (i < path.length - 1 && lengths[i] < want) i++;
+  const span = lengths[i] - lengths[i - 1];
+  const u = span > EPS ? Math.min(1, Math.max(0, (want - lengths[i - 1]) / span)) : 1;
+  const a = path[i - 1];
+  const b = path[i];
+  return vec3(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u);
+}
+
+/**
+ * Every named run of `parts`, in build order: primitives grouped by (`piece`, `run`), each's ends
+ * chained into the run's points (coincident ones merged), a the first and b the last; r and section the
+ * first primitive's (a box is square). A run this pass already swept reads from its sweep's `asBuilt` —
+ * its chord as the recipe built it — and `end` from the sweep's path; its ornament is in `indices` too,
+ * so reshaping it again replaces the lot. A primitive with no `run` is no run's.
+ */
+export function rodRuns(parts: readonly Part[]): RodRun[] {
+  const groups = new Map<string, { piece: PartKey; run: string; indices: number[] }>();
+  parts.forEach((p, i) => {
+    if (p.piece === undefined || p.run === undefined) return;
+    const id = `${p.piece}\u0000${p.run}`;
+    const g = groups.get(id);
+    if (g) g.indices.push(i);
+    else groups.set(id, { piece: p.piece, run: p.run, indices: [i] });
+  });
+  const out: RodRun[] = [];
+  for (const { piece, run, indices } of groups.values()) {
+    const swept = indices.map((i) => parts[i]).find((p): p is Extract<Part, { shape: "sweep" }> & Part => p.shape === "sweep" && !!p.asBuilt);
+    if (swept?.asBuilt) {
+      const ab = swept.asBuilt;
+      const path = ab.path.map((q) => plus(swept.at, q));
+      const end = swept.path.length ? plus(swept.at, swept.path[swept.path.length - 1]) : plus(swept.at, ab.b);
+      out.push({ piece, run, a: plus(swept.at, ab.a), b: plus(swept.at, ab.b), end, path, r: ab.r, section: ab.section, bearingDeg: 0, indices });
+      continue;
+    }
+    const path: Vec3[] = [];
+    for (const i of indices) {
+      for (const q of endsOf(parts[i])) if (!path.length || dist(path[path.length - 1], q) > MERGE_MM) path.push(q);
+    }
+    const first = parts[indices[0]];
+    out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" ? "square" : "round", bearingDeg: 0, indices });
+  }
+  const bearings = bearingsOf(out);
+  out.forEach((r, i) => (r.bearingDeg = bearings[i]));
+  return out;
+}
+
+/** Does a rod form change anything: a line (drawn or picked), a section, a thickness or an ornament. */
+const says = (kind: SymbolKind, key: PartKey, f: PartForm): boolean => !!rodPathOf(kind, key, f) || !!f.section || !!f.thickMm || !!f.ornament;
+
+/** A run's new line about its start (mm): the form's line sampled, each point (x, y) of its chord frame
+ *  laid into the run's vertical plane along its bearing (P3) — the chord's (1, 0) exactly on the built
+ *  end — else the points as built. */
+function lineOf(kind: SymbolKind, run: RodRun, form: PartForm): Vec3[] {
+  const line = rodPathOf(kind, run.piece, form);
+  const chordEnd = minus(run.b, run.a);
+  if (!line) return run.path.map((q) => minus(q, run.a));
+  const dx = Math.cos(rad(run.bearingDeg));
+  const dy = Math.sin(rad(run.bearingDeg));
+  const frame = chordFrame(chordEnd.x * dx + chordEnd.y * dy, chordEnd.z);
+  // sampledPath hands back some of the line's own points (and the gallery's) — read, never written.
+  return sampledPath(line, SAMPLES).map((q) => {
+    if (q.x === 1 && q.y === 0) return vec3(chordEnd.x, chordEnd.y, chordEnd.z);
+    const m = frame.toArm(q);
+    return vec3(m.x * dx, m.x * dy, m.z);
+  });
+}
+
+/** What a rod carries along it (PartForm.ornament), between its ends, never on them: a bead swelling it
+ *  every few thicknesses, or a pair of leaves out of both sides of its plane — each of the run. */
+function ornamentOf(s: Extract<Part, { shape: "sweep" }>, form: PartForm, run: RodRun, piece: PartKey): Part[] {
+  if (!form.ornament || s.path.length < 2) return [];
+  const lengths = [0];
+  for (let i = 1; i < s.path.length; i++) lengths.push(lengths[i - 1] + dist(s.path[i - 1], s.path[i]));
+  const total = lengths[lengths.length - 1];
+  const thick = Math.max(s.r[0], s.r[1]);
+  if (total < 4 * thick || total < EPS) return [];
+  const beads = form.ornament === "beads";
+  const n = Math.max(2, Math.floor(total / (beads ? Math.max(15, 6 * thick) : Math.max(30, 10 * thick))));
+  const out: Part[] = [];
+  for (let k = 1; k <= n; k++) {
+    const t = k / (n + 1);
+    const want = t * total;
+    let i = 1;
+    while (i < lengths.length - 1 && lengths[i] < want) i++;
+    const span = lengths[i] - lengths[i - 1] || 1;
+    const u = (want - lengths[i - 1]) / span;
+    const q = s.path[i - 1];
+    const at = plus(s.at, vec3(q.x + (s.path[i].x - q.x) * u, q.y + (s.path[i].y - q.y) * u, q.z + (s.path[i].z - q.z) * u));
+    const r = s.r[0] + (s.r[1] - s.r[0]) * t;
+    const material = s.material ? { material: s.material } : {};
+    if (beads) out.push({ shape: "sphere", r: r * 1.6, at, segments: 10, ...material, piece, run: run.run });
+    else
+      for (const side of [90, -90])
+        out.push({ shape: "frond", len: Math.max(15, 6 * thick), w: Math.max(6, 2.5 * thick), at, rotDeg: run.bearingDeg + side - 90, liftDeg: 30, droopDeg: 25, ...material, piece, run: run.run });
+  }
+  return out;
+}
+
+/** The run end a point rides, if any: of the runs `moved` of key `key` (any key when undefined), those
+ *  whose built end is within RIDE_MM of it on the plan — the nearest on the plan, then in height. The
+ *  editor's view (./pieces.ts rodParts) asks it of the ends as they stand now. */
+export function riddenBy(at: Vec3, moved: readonly { key: PartKey; b: Vec3; end: Vec3 }[], key?: PartKey) {
+  let best: (typeof moved)[number] | undefined;
+  for (const m of moved) {
+    if (key !== undefined && m.key !== key) continue;
+    const d = plan(at, m.b);
+    if (d > RIDE_MM) continue;
+    if (!best) {
+      best = m;
+      continue;
+    }
+    const bd = plan(at, best.b);
+    if (d < bd - EPS || (Math.abs(d - bd) <= EPS && Math.abs(at.z - m.b.z) < Math.abs(at.z - best.b.z))) best = m;
+  }
+  return best;
+}
+
+/** How far each point of a set of runs moved, read round their centre — what a part TIED along them
+ *  (Part.tie) moves by. Per run: its point at the tie's fraction as built (`at`), where the sweep put
+ *  that point (the move split into out from the centre, across, and up), and its angle about the
+ *  centre; sorted by angle. */
+interface TieField {
+  cx: number;
+  cy: number;
+  arms: { th: number; rad: number; tan: number; z: number; d: Vec3 }[];
+}
+
+/** The move of a tied part standing at `at`: one run's move as it is; between several, the two whose
+ *  angles about their centre bracket the part's own, weighed by angle — out, across and up apart, then
+ *  laid along the part's own bearing — so a necklace through the same place on every arm, moved the
+ *  same on every arm, stays a circle through that place (ruling R17). */
+function tieMove(field: TieField, at: Vec3): Vec3 {
+  const arms = field.arms;
+  if (arms.length === 1) return arms[0].d;
+  const phi = Math.atan2(at.y - field.cy, at.x - field.cx);
+  let k = arms.length - 1;
+  for (let i = 0; i < arms.length; i++) if (arms[i].th <= phi + EPS) k = i;
+  const A = arms[k];
+  const B = arms[(k + 1) % arms.length];
+  let span = B.th - A.th;
+  if (span <= EPS) span += 2 * Math.PI;
+  let off = phi - A.th;
+  if (off < 0) off += 2 * Math.PI;
+  const w = Math.min(1, Math.max(0, off / span));
+  const rad = A.rad + (B.rad - A.rad) * w;
+  const tan = A.tan + (B.tan - A.tan) * w;
+  const z = A.z + (B.z - A.z) * w;
+  return vec3(rad * Math.cos(phi) - tan * Math.sin(phi), rad * Math.sin(phi) + tan * Math.cos(phi), z);
+}
+
+/**
+ * One part list (loose, or one request's) with every run of a reshaped rod part swept: ONE `sweep` at
+ * the run's start, in its first primitive's material, tagged with the part and the run and carrying the
+ * run as built; its ornament after it; the run's other primitives gone. Then what hangs on the arms:
+ * a part TIED along runs (Part.tie — a garland through the arms' dips, a chain at 0.7 of an arm) moved
+ * by how far that point of its arms moved (`tieMove`, ruling R17), and by nothing else; every other
+ * part whose PartDef.rides is a swept key, within RIDE_MM of one of its runs' built ends on the plan,
+ * moved by (new end − built end) of its NEAREST end; `emitters` (the loose list's) likewise, by their
+ * `at`, into a new list. The same arrays when nothing changed; `used` gathers the keys swept.
+ */
+export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, emitters?: EmitterRequest[]): { parts: Part[]; emitters?: EmitterRequest[]; used: Set<PartKey> } {
+  const used = new Set<PartKey>();
+  const live = new Map([...forms].filter(([key, f]) => says(kind, key, f)));
+  // A run with no length (one ball) has no line to lay anything along: it stays as built.
+  const runs = live.size ? rodRuns(parts).filter((r) => live.has(r.piece) && dist(r.a, r.b) > EPS) : [];
+  if (!runs.length) return { parts, emitters, used };
+  const replace = new Map<number, Part[]>();
+  const drop = new Set<number>();
+  const moved: { key: PartKey; b: Vec3; end: Vec3 }[] = [];
+  const lines: { run: RodRun; now: Vec3[] }[] = [];
+  for (const run of runs) {
+    const form = live.get(run.piece)!;
+    const first = parts[run.indices[0]];
+    const path = lineOf(kind, run, form);
+    const sweep: Extract<Part, { shape: "sweep" }> & Part = {
+      shape: "sweep",
+      path,
+      r: form.thickMm ? [form.thickMm[0] / 2, form.thickMm[1] / 2] : [run.r, run.r],
+      section: form.section ?? run.section,
+      at: run.a,
+      ...(first.material ? { material: first.material } : {}),
+      piece: run.piece,
+      run: run.run,
+      asBuilt: { a: vec3(0, 0, 0), b: minus(run.b, run.a), r: run.r, section: run.section, path: run.path.map((q) => minus(q, run.a)) },
+    };
+    replace.set(run.indices[0], [sweep, ...ornamentOf(sweep, form, run, run.piece)]);
+    for (const i of run.indices.slice(1)) drop.add(i);
+    used.add(run.piece);
+    moved.push({ key: run.piece, b: run.b, end: plus(run.a, path[path.length - 1]) });
+    lines.push({ run, now: path.map((q) => plus(run.a, q)) });
+  }
+  const fields = new Map<string, TieField | null>();
+  const fieldOf = (t: NonNullable<Part["tie"]>): TieField | null => {
+    const id = `${t.piece}\u0000${t.runs}\u0000${t.f}`;
+    if (fields.has(id)) return fields.get(id)!;
+    const mine = lines.filter((l) => l.run.piece === t.piece && (l.run.run === t.runs || l.run.run.startsWith(`${t.runs}:`)));
+    let field: TieField | null = null;
+    if (mine.length) {
+      // The same reading on both lines: arc length along the points (pointAlong).
+      const pts = mine.map((l) => {
+        const at = pointAlong(l.run.path, t.f);
+        return { at, d: minus(pointAlong(l.now, t.f), at) };
+      });
+      const cx = pts.reduce((s, q) => s + q.at.x, 0) / pts.length;
+      const cy = pts.reduce((s, q) => s + q.at.y, 0) / pts.length;
+      const arms = pts
+        .map(({ at, d }) => {
+          const th = Math.atan2(at.y - cy, at.x - cx);
+          return { th, rad: d.x * Math.cos(th) + d.y * Math.sin(th), tan: -d.x * Math.sin(th) + d.y * Math.cos(th), z: d.z, d };
+        })
+        .sort((a, b) => a.th - b.th);
+      field = { cx, cy, arms };
+    }
+    fields.set(id, field);
+    return field;
+  };
+  const shift = (at: Vec3, key?: PartKey): Vec3 | null => {
+    const m = riddenBy(at, moved, key);
+    if (!m || dist(m.end, m.b) <= EPS) return null;
+    return plus(at, minus(m.end, m.b));
+  };
+  const out: Part[] = [];
+  parts.forEach((p, i) => {
+    if (drop.has(i)) return;
+    const swept = replace.get(i);
+    if (swept) {
+      out.push(...swept);
+      return;
+    }
+    if (p.tie) {
+      // Tied along its arms: moved by its tie only, never also as a rider of an end.
+      const from = p.tie.from ?? p.at;
+      const field = used.has(p.tie.piece) ? fieldOf(p.tie) : null;
+      const d = field ? tieMove(field, from) : vec3(0, 0, 0);
+      if (Math.hypot(d.x, d.y, d.z) <= EPS && !p.tie.from) out.push(p);
+      else out.push({ ...p, at: plus(from, d), tie: { ...p.tie, from } });
+      return;
+    }
+    const rides = p.piece !== undefined && p.run === undefined ? ridesOf(kind, p.piece) : undefined;
+    const to = rides !== undefined && used.has(rides) ? shift(p.at, rides) : null;
+    out.push(to ? { ...p, at: to } : p);
+  });
+  let lit = emitters;
+  if (emitters) {
+    let any = false;
+    const next = emitters.map((e) => {
+      const to = shift(e.at);
+      if (!to) return e;
+      any = true;
+      return { ...e, at: to };
+    });
+    if (any) lit = next;
+  }
+  return { parts: out, emitters: lit, used };
+}

@@ -66,16 +66,17 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - A free drawing finished WITHOUT closing is LINES ONLY (`ShapePart.open`/`MapAppearance.open`); everything that measures reads the closed outline. Nobody sits at a line (`compositeSides` in lib/studio/seating.ts).
 
 - **The manufacturing drawing — "מפרט ייצור (PDF)" (2026-12-05, Ravid: a sheet for a נגר / רתך / מפעל with angles, sizes, material "and everything they need to create it", "like an architect will produce"; branch `feat/2026-12-05-build-sheet`).**
-  - `BuildSheetDialog` (app/(app)/catalog/build-sheet/, lazy via `next/dynamic`) builds A3 sheets in the BROWSER on the quote's PDF pipeline (`buildQuotePdf(…, { trueSize: true })`). No server work.
-  - `lib/build-sheet/` is PURE (`check:build-sheet`). The geometry is the item's 3D BUILD (`itemScene` bodies → `solids.ts` → `project.ts`), never the editor's shapes. Parts are lettered A, B, C… so a balloon is never read as a size.
-  - What the look cannot say is typed in `MapAppearance.build` (`BuildSpec`) and read ONLY through `cleanBuildSpec`; no migration.
-  - A part with nothing typed is cut from its material's default stock (`STOCK_DEFAULTS`, stock.ts) and marked "לאישור", so a workshop never mistakes a guess for an instruction.
-  - Nothing the sheet prints or the dialog says uses the long dash — Ravid; `check:build-sheet` asserts it. No price, cost or supplier on the sheet (`check:costs`).
-  - The preview scales real-mm boxes inside an explicit-size `dir="ltr"` sizer (RTL pinned a scaled page to the wrong edge). The design picture (`design-shot.tsx`) uses the 3D export's renderer and is never stored.
-  - Not built: GLB/OBJ/STL, an entry from the item editor's header, angles of a hollow band, tiers and stones.
+  - `BuildSheetDialog` (app/(app)/catalog/build-sheet/) builds A3 sheets in the browser; `lib/build-sheet/` is PURE (`check:build-sheet`), its geometry the item's 3D BUILD. Typed specs: `MapAppearance.build`, read ONLY through `cleanBuildSpec`.
+  - An untyped part is default stock marked "לאישור". No long dash, price, cost or supplier on the sheet.
 
 - **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts; spec docs/superpowers/specs/2026-12-08-part-shapes-design.md, plan docs/superpowers/plans/2026-12-08-part-shapes-1-turned.md, boards S1–S2 of "עורך הפריט"; branch feat/2026-12-08-part-shapes).**
   - Kinds are DERIVED, never stored (`PartDef.form`, `formOf` in lib/catalog/part-registry.ts: `turned` · `rod` · `cut` · `shell`).
   - A part's shape is a PASS OVER THE BUILD, never a recipe rewrite (`withForms`, lib/scene/part-forms.ts, run in `itemBody` before `withGlass`); every copy of a repeated part takes it. `Part.stackR` keeps an envelope from being scaled twice.
-  - `MapAppearance.forms` is per ROW, not per shade, read and saved only through `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity`'s hashes must not move; `NON_VISUAL_PART_KEYS` (lib/scene/parity.ts) holds `piece` and `stackR`.
-  - The "צורה" card and part mode are on a candlestick or a chandelier only (`reshapeable`) until Plan 6. One drag = one Ctrl+Z. In part mode Escape leaves after a focused field, a popover and a drawing; every other shape key does nothing there.
+  - `MapAppearance.forms` is per ROW, not per shade, read and saved only through `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity`'s hashes must not move; `NON_VISUAL_PART_KEYS` (lib/scene/parity.ts).
+  - The "צורה" card and part mode are on a candlestick or a chandelier only (`reshapeable`) until Plan 7. One drag = one Ctrl+Z. In part mode Escape leaves after a focused field, a popover and a drawing; every other shape key does nothing there.
+
+- **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, plan docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md, board S3; branch feat/2026-12-10-part-shapes-2-rods, stacked on PR #29).**
+  - Recipes only NAME each arm (`Part.run`); a SECOND pass in `withForms` (lib/scene/rod-forms.ts, `check:scene-rod-forms`) turns every run of a reshaped key into ONE `sweep` part (lib/scene/sweep.ts, `check:sweep`). A form = `preset` · `path` · `section` · `thickMm` · `ornament`, cleaned by `cleanRodPath`. ABSENT = THE BUILD ITSELF.
+  - A path lives in the run's CHORD frame (P3; lib/catalog/rod-path.ts, `check:rod-path`). What rides an end is FOUND (`PartDef.rides`, `RIDE_MM`); what hangs ALONG an arm is TIED by its recipe (R17, `Part.tie`); only what is neither stays (P7).
+  - The sweep keeps the run AS BUILT (`Part.asBuilt`, R12); `run`, `asBuilt`, `tie` are `NON_VISUAL_PART_KEYS`; the editor reads `rodParts(scene)`, the LONGEST run (R13).
+  - Rod card (editor/rod-form-card.tsx) and part mode (editor/rod-form-view.tsx, `check:rod-form-layout`): thickness reads START ← END in an RTL isolate (`thickWords`). P1–P9: long form.

@@ -565,4 +565,33 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const notPans = (b: ItemBuild) => JSON.stringify(b.parts.filter((p) => p.piece !== "bobeches"));
   assert(notPans(ownPans) === notPans(plainArms), "…nothing else changed");
 }
+// Every arm a recipe builds is NAMED (Part.run, plan 2026-12-10 P6): the arms style's three rods per
+// arm are one run, the crystal style's rod one, a sputnik's cylinder one — unique by tier and arm.
+{
+  const armsOf = (b: ItemBuild) => b.parts.filter((p) => p.piece === "arms");
+  const twoTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 5, drawStyle: "arms", chandelier: { tiers: 2 } }));
+  const lights = chandelierTiers(chandelierOf("arms", { tiers: 2 }), 5).map((t) => t.count);
+  const runs = new Set(armsOf(twoTier).map((p) => p.run));
+  assert(lights.length === 2 && lights[0] === 5 && runs.size === lights[0] + lights[1], `a 2-tier classic arms chandelier: one run per light (${lights.join(" + ")} = ${runs.size})`);
+  assert([...runs].every((r) => armsOf(twoTier).filter((p) => p.run === r).length === 3), "…each run three rods");
+  const crystalStyle = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: "crystal" }));
+  assert(new Set(armsOf(crystalStyle).map((p) => p.run)).size === armsOf(crystalStyle).length && armsOf(crystalStyle).length > 0, "a crystal chandelier: one rod, one run, per arm");
+  const sputnik = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 12, drawStyle: "sputnik" }));
+  assert(new Set(armsOf(sputnik).map((p) => p.run)).size === 12 && armsOf(sputnik).length === 12, "a sputnik: twelve arms, twelve runs");
+  for (const style of CHANDELIER_STYLES)
+    for (const extra of [{}, { tiers: 2 }, { armShades: true }] as ItemContext["chandelier"][]) {
+      const b = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, drawStyle: style, chandelier: extra }));
+      assert(armsOf(b).every((p) => typeof p.run === "string" && p.run.length > 0), `every primitive tagged arms has a run (${style} ${JSON.stringify(extra)})`);
+    }
+}
+// A sweep hung upside down turns over its path AND the run it was built from (asBuilt, about the same
+// `at`), or the editor would read the arm upright (final review 4a).
+{
+  const path = [vec3(0, 0, 0), vec3(100, 0, -40), vec3(200, 0, 30)];
+  const swept: Part = { shape: "sweep", path, r: [5, 4], section: "round", at: vec3(10, 20, 300), asBuilt: { a: vec3(0, 0, 0), b: vec3(200, 0, 30), r: 5, section: "round", path } };
+  const down = flipPart(swept, 1000) as Extract<Part, { shape: "sweep" }> & Part;
+  assert(down.at.z === 700 && down.path.every((q, i) => q.z === -path[i].z && q.x === path[i].x), "a flipped sweep: its at at H − z, its path's heights turned over");
+  assert(!!down.asBuilt && down.asBuilt.b.z === -30 && down.asBuilt.path.every((q, i) => q.z === -path[i].z && q.x === path[i].x) && down.asBuilt.r === 5, "…and its asBuilt with it, ends and points");
+  assert(swept.asBuilt!.b.z === 30 && path[1].z === -40, "…the one it was given untouched");
+}
 console.log("scene overhead ok");

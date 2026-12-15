@@ -2,8 +2,11 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, ownerOf, pieceLooks, pieceOwners, turnableParts } from "./pieces";
+import { builtPieces, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
+import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
+import { chordFrame } from "@/lib/catalog/rod-path";
+import type { Product } from "@/lib/catalog/types";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -110,6 +113,88 @@ const assert = (ok: boolean, what: string) => {
     ["column", "crown", "bobeches", "candles"].every((k) => c.turnable.has(k)) && !c.turnable.has("arms") && !c.turnable.has("chain"),
     `a chandelier's column, crown, drip pans and candles can be reshaped; its arms cannot (${[...c.turnable].join(", ")})`,
   );
+}
+
+// ── which parts are arms, and how each was built (rodParts, Plan 2 Task 5) ──
+{
+  const near = (a: number, b: number, tol = 0.05) => Math.abs(a - b) <= tol;
+  const has = (v: RodView | undefined, ...keys: string[]) => !!v && keys.every((k) => v.ends.includes(k));
+  const storable = (v: RodView) => {
+    const clean = cleanRodPath(v.builtPath.points, v.builtPath.curves);
+    return !!clean && JSON.stringify(clean) === JSON.stringify(v.builtPath) && v.builtPath.points.length <= ROD_MAX_POINTS;
+  };
+  // A 6-arm ring candlestick as the catalog's pane builds it: a foot, a stem, a neck, six box arms.
+  const ringRow = (forms?: Record<string, PartForm>): Product =>
+    ({
+      id: "ring6",
+      name: "פמוט טבעת",
+      category: "candlesticks",
+      layer: "table",
+      dimensions: { widthMm: 400, depthMm: 400, heightMm: 600 },
+      categoryFields: { arms: 6 },
+      styleTags: [],
+      variants: [],
+      appearance: { shape: "circle", content: "none", symbolStyle: "ring", ...(forms ? { forms } : {}) },
+    }) as unknown as Product;
+  const ring = rodParts(itemScene(ringRow()).scene);
+  const arms = ring.runs.get("arms");
+  assert(ring.rods.has("arms") && ring.rods.size === 1 && ring.runs.size === 1, `a 6-arm ring's arms are its one rod part (${[...ring.rods].join(", ")})`);
+  assert(arms?.copies.length === 6, `…six copies of it (${arms?.copies.length})`);
+  assert(arms?.from === "neck", `…coming out of its neck, not its stem — both hold the arms' start, the neck's middle is nearer (${arms?.from})`);
+  assert(has(arms, "cup", "candles") && !arms!.ends.includes("arms"), `…with a cup and a candle on each end (${arms?.ends.join(" ← ")})`);
+  const neck = turnableParts(itemScene(ringRow()).scene).envelopes.get("neck");
+  assert(!!arms && !!neck && arms.startZ >= neck.z0 - 0.5 && arms.startZ <= neck.z0 + neck.h + 0.5, `…starting at ${arms?.startZ.toFixed(1)} mm, inside the neck it starts from (${neck?.z0.toFixed(1)}–${neck ? (neck.z0 + neck.h).toFixed(1) : "?"})`);
+  assert(!!arms && near(arms.len, 136) && near(arms.rise, 0) && near(arms.end.x, 136) && near(arms.end.z, 0), `…its first arm 136 mm out, level, its end where it was built (${arms?.len}, ${arms?.rise} → ${JSON.stringify(arms?.end)})`);
+  assert(arms?.section === "square" && arms.thickMm === 10, `…a box arm: square, 10 mm (${arms?.section}, ${arms?.thickMm})`);
+  assert(!!arms && JSON.stringify(arms.builtPath) === JSON.stringify({ points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], curves: [null] }) && storable(arms), `…its line as built: start to end, straight (${JSON.stringify(arms?.builtPath)})`);
+  const bearings = arms!.copies.map((c) => Math.round(c.bearingDeg)).sort((a, b) => a - b).join();
+  assert(bearings === "-150,-90,-30,30,90,150" && arms!.copies.every((c) => near(c.reach, 136)), `…every copy from above: 60° apart, 136 mm each (${bearings})`);
+
+  // Drawn: a line whose end lands at (1.2, 0.2) of the chord. The editor still reads the chord AS BUILT
+  // — never the moved end (review focus 4) — and the end where it now is, with its riders on it.
+  const drawn = rodParts(itemScene(ringRow({ arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.3 }, { x: 1.2, y: 0.2 }] } })).scene).runs.get("arms");
+  const want = chordFrame(136, 0).toArm({ x: 1.2, y: 0.2 });
+  assert(!!drawn && near(drawn.len, 136) && near(drawn.rise, 0), `drawn, the chord is still the one built (${drawn?.len}, ${drawn?.rise})`);
+  assert(!!drawn && near(drawn.end.x, want.x) && near(drawn.end.z, want.z), `…and the end is the moved one (${JSON.stringify(drawn?.end)} ≈ ${JSON.stringify(want)})`);
+  assert(!!drawn && JSON.stringify(drawn.builtPath) === JSON.stringify(arms!.builtPath) && drawn.thickMm === 10 && drawn.section === "square", "…its line, thickness and section as built unchanged");
+  assert(has(drawn, "cup", "candles") && drawn!.from === "neck" && drawn!.copies.length === 6 && drawn!.copies.every((c) => near(c.reach, want.x)), `…its riders still on its end, its copies reaching to it (${drawn?.ends.join(" ← ")})`);
+
+  // Sami's Maria Theresa: two tiers of three-rod arms out of the column.
+  const rows = parityRows();
+  const sami = rodParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene);
+  const ch = sami.runs.get("arms");
+  assert(sami.rods.has("arms") && ch?.from === "column", `a classic chandelier's arms come out of its column (${ch?.from})`);
+  const samiRow = rows.find((r) => r.key === "sami/15601")!.product;
+  assert(!!ch && ch.startZ > 0 && ch.startZ < (samiRow.dimensions.heightMm ?? 0), `…starting ${ch?.startZ.toFixed(1)} mm above the piece's own underside — inside its height, never the hang height`);
+  assert(has(ch, "bobeches", "candles") && !ch!.ends.includes("crystal") && !ch!.ends.includes("column"), `…drip pans and candles on their ends, no crystal (${ch?.ends.join(" ← ")})`);
+  assert(ch?.copies.length === 35 && ch.section === "round" && ch.thickMm === 10, `…35 copies over its two tiers, round, 10 mm (${ch?.copies.length}, ${ch?.section}, ${ch?.thickMm})`);
+  assert(!!ch && storable(ch) && ch.builtPath.points.length >= 2 && near(ch.builtPath.points.at(-1)!.x, 1, 0.002) && near(ch.builtPath.points.at(-1)!.y, 0, 0.002), `…its line as built a storable path from (0, 0) to (1, 0) (${JSON.stringify(ch?.builtPath.points)})`);
+
+  // A real ring of S-arms strung of beads: more points than a line may store, read back storable.
+  const east = rodParts(itemScene(rows.find((r) => r.key === "sami/16884")!.product).scene).runs.get("arms");
+  assert(!!east && east.copies.length === 6 && east.from === "body" && has(east, "cup", "candles"), `a ring with no neck: its arms come out of its stem (${east?.from}, ${east?.ends.join(" ← ")})`);
+  assert(!!east && storable(east) && east.builtPath.points.length > 2, `…its 35-bead S read back as a storable line of ${east?.builtPath.points.length} points`);
+
+  // A chandelier whose first tier is three stubs (sami/16684): the view reads its LONGEST arm (ruling R13).
+  const stubs = rodParts(itemScene(rows.find((r) => r.key === "sami/16684")!.product).scene).runs.get("arms");
+  const longestReach = Math.max(...(stubs?.copies.map((c) => c.reach) ?? [0]));
+  assert(!!stubs && stubs.len > 50 && near(stubs.len, longestReach, 0.5) && stubs.copies.length === 23, `…a stub tier never sets the card: the view is the longest arm's, ${stubs?.len.toFixed(1)} mm, not 10 (${stubs?.copies.length} copies)`);
+  assert(has(stubs, "bobeches", "candles") && stubs!.from === "column", `…which comes out of the column and carries a drip pan and a candle (${stubs?.from}, ${stubs?.ends.join(" ← ")})`);
+
+  // Copies from above through each placement: turned, mirrored.
+  const brass: MaterialRef = { colour: "#b08d57", kind: "metal" };
+  const arm: Part = { shape: "cylinder", rTop: 3, rBottom: 3, h: 200, at: vec3(0, 0, 100), rotDeg: -90, tiltDeg: 90, piece: "arms", run: "0" };
+  const cup: Part = { shape: "cylinder", rTop: 12, rBottom: 12, h: 25, at: vec3(200, 0, 100), piece: "cup" };
+  const placed: Scene = {
+    nodes: [body("i:a", { type: "item", id: "a" }, brass, [arm, cup], [{ at: vec3(0, 0, 0), rotationDeg: 0 }, { at: vec3(0, 0, 0), rotationDeg: 90 }, { at: vec3(0, 0, 0), rotationDeg: 30, mirrored: true }])],
+    bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1, widthMm: 1, heightMm: 1 },
+    roofedMm: null,
+    stats: { bodies: 1, instances: 3, emitters: 0 },
+  };
+  const one = rodParts(placed).runs.get("arms");
+  const turned = one?.copies.map((c) => Math.round(c.bearingDeg)).join();
+  assert(turned === "0,90,-150" && one!.copies.every((c) => near(c.reach, 200)) && one!.from === undefined, `each placement of a body is a copy, its bearing turned (and mirrored) with it; nothing turned to start from (${turned})`);
+  assert(rodParts(itemScene(rows.find((r) => r.key === "kiss/saint-tropez")!.product).scene).rods.size === 0, "a chair has no arms to reshape");
 }
 
 console.log("check:scene-pieces — ok");

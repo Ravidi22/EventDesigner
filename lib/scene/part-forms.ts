@@ -18,6 +18,7 @@ import { turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { InstanceRequest, ItemBuild } from "./collect";
+import { reshapedRods } from "./rod-forms";
 import { vec3, type Part } from "./types";
 
 /** One axis-standing stack of a part's primitives — a foot of two lathes, a stem cylinder, one cup:
@@ -243,31 +244,53 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
 }
 
 /**
- * The build with every turned part that has a form reshaped: each of its stacks replaced by ONE lathe
- * (`reshaped`) — loose parts and every instanced request alike; a request that changed takes the key
- * `${key}:f:${hash of the forms it used}`, so two rows that differ only by a form never share a
- * geometry and two placements of one row still do. A form on a part the build has no stack of (a neck
- * on a single candlestick) does nothing. No form, or nothing reshaped = the SAME build object.
+ * The build with every part that has a form reshaped — loose parts and every instanced request alike.
+ * First the TURNED pass: each stack of a turned part replaced by ONE lathe (`reshaped`); then the ROD
+ * pass (./rod-forms.ts `reshapedRods`): each named run of a rod part (an arm) ONE sweep along its line,
+ * and what rides its end — a cup, a candle, a drip pan, the lathe the turned pass just made, the flame
+ * over it — moved with it. A request that changed takes the key `${key}:f:${hash}` for the turned
+ * forms it used, then `:r:${hash}` for the rod forms, so two rows that differ only by a form never
+ * share a geometry and two placements of one row still do. A form on a part the build has no stack or
+ * run of (a neck on a single candlestick, arms on a pillar) does nothing. No form, or nothing reshaped
+ * = the SAME build object.
  */
 export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<PartKey, PartForm> | undefined): ItemBuild {
   if (!forms || !kind) return b;
   const outlines = new Map<PartKey, RevolvePoint[]>();
+  const rods = new Map<PartKey, PartForm>();
   for (const [key, form] of Object.entries(forms)) {
-    if (formOf(kind, key) !== "turned") continue;
+    const made = formOf(kind, key);
+    if (made === "rod") rods.set(key, form);
+    if (made !== "turned") continue;
     const points = turnedProfileOf(kind, key, form);
     if (points && points.length >= 2) outlines.set(key, points);
   }
-  if (!outlines.size) return b;
-  const used = new Set<PartKey>();
-  const parts = reshaped(b.parts, outlines, used);
-  let changed = parts !== b.parts;
+  if (!outlines.size && !rods.size) return b;
+  let parts = outlines.size ? reshaped(b.parts, outlines, new Set<PartKey>()) : b.parts;
+  let emitters = b.emitters;
+  if (rods.size) {
+    const swept = reshapedRods(parts, kind, rods, b.emitters);
+    parts = swept.parts;
+    emitters = swept.emitters ?? b.emitters;
+  }
+  let changed = parts !== b.parts || emitters !== b.emitters;
   const instanced = b.instanced.map((r): InstanceRequest => {
-    const mine = new Set<PartKey>();
-    const next = reshaped(r.parts, outlines, mine);
+    let key = r.key;
+    let next = r.parts;
+    if (outlines.size) {
+      const mine = new Set<PartKey>();
+      const turned = reshaped(next, outlines, mine);
+      if (turned !== next) key += `:f:${hashOf(JSON.stringify([...mine].sort().map((k) => [k, outlines.get(k)])))}`;
+      next = turned;
+    }
+    if (rods.size) {
+      const swept = reshapedRods(next, kind, rods);
+      if (swept.parts !== next) key += `:r:${hashOf(JSON.stringify([...swept.used].sort().map((k) => [k, rods.get(k)])))}`;
+      next = swept.parts;
+    }
     if (next === r.parts) return r;
     changed = true;
-    const said = [...mine].sort().map((k) => [k, outlines.get(k)]);
-    return { ...r, key: `${r.key}:f:${hashOf(JSON.stringify(said))}`, parts: next };
+    return { ...r, key, parts: next };
   });
-  return changed ? { ...b, parts, instanced } : b;
+  return changed ? { ...b, parts, instanced, emitters } : b;
 }
