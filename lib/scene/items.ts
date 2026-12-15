@@ -48,6 +48,7 @@ export { type ItemContext, fallbackBody } from "./item-context";
 import { FALL_DROP_MM, flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { applyTransform, compose, turn } from "./frame";
+import { turnSweep } from "./sweep";
 import { ENVELOPE, clothMaterial, emissiveMaterial, glassMaterial, glossMaterial, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
@@ -66,13 +67,23 @@ interface CandleOpts {
   spec?: CandleSpec;
   frame?: MaterialRef;
   arms?: MaterialRef;
+  /** The strand its drops hang (ItemContext.strand) and the drawn stones it names. */
+  strand?: Strand;
+  customStones?: CustomStone[];
+  /** Strung: every drop the recipe lays, gathered — strung once after it, within the item's STONES_MAX
+   *  (candlestickPicture, ./stone-parts.ts strungWithin). */
+  lays?: StrandLay[];
 }
 import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
-import { withForms } from "./part-forms";
-import { cleanForms } from "@/lib/catalog/part-forms";
+import { storedForms, strungKeys, withForms } from "./part-forms";
+import { fractionAtReach } from "./rod-forms";
+import { cleanSizes } from "@/lib/catalog/part-sizes";
+import type { CustomStone, Strand } from "@/lib/catalog/stones";
+import { dropPlaces } from "@/lib/catalog/strand-layout";
+import { strungWithin, type StrandLay } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { finishFieldsOf, isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
@@ -175,7 +186,14 @@ function raise(b: ItemBuild, dz: number): ItemBuild {
   };
 }
 
-function turnPart(p: Part, t: Transform, deg: number): Part {
+/** `p` turned by `t` (`deg` on the plan) about the item's origin. A part TIED along an arm (`Part.tie`)
+ *  carries `from`, where the recipe put its `at`, in the item frame: it turns exactly as `at` does. */
+export function turnPart(p: Part, t: Transform, deg: number): Part {
+  const q = turnShape(p, t, deg);
+  return p.tie?.from ? { ...q, tie: { ...p.tie, from: applyTransform(t, p.tie.from) } } : q;
+}
+
+function turnShape(p: Part, t: Transform, deg: number): Part {
   const at = applyTransform(t, p.at);
   switch (p.shape) {
     case "box":
@@ -186,6 +204,8 @@ function turnPart(p: Part, t: Transform, deg: number): Part {
       return { ...p, at, rotDeg: (p.rotDeg ?? 0) + deg };
     case "ribbon":
       return { ...p, at, path: p.path.map((q) => turn(q, deg)) };
+    case "sweep":
+      return { ...turnSweep(p, deg), at };
     default:
       return { ...p, at };
   }
@@ -340,26 +360,47 @@ function bobecheCup(b: ItemBuild, x: number, y: number, z: number, R: number, me
   return cupH * 0.35;
 }
 
+/** A candlestick's strung drop stops at the last whole stone this far above the floor (mm). */
+export const DROP_FLOOR_MM = 20;
+
 /** Crystal drops hanging from `at` (an arm's end or between arms): one pear, or — "full" — a short
- *  chain of three faceted beads ending in a faceted pear. */
-function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number, full: boolean) {
+ *  chain of three faceted beads ending in a faceted pear. `tie`, when the chain hangs ALONG an arm
+ *  (Part.tie). STRUNG (`o.strand`, plan 2026-12-11 part shapes 4): the strand's sequence from
+ *  (x, y, z) instead, its stones at their real size, linked (lib/catalog/strand-layout.ts dropPlaces),
+ *  clipped DROP_FLOOR_MM above the floor — strand `id` (a colour mix's seed), tied as the chain is. */
+function crystalDrop(b: ItemBuild, x: number, y: number, z: number, size: number, full: boolean, tie?: Part["tie"], o?: CandleOpts, id = 0) {
+  if (o?.strand) {
+    const strand = o.strand;
+    const custom = o.customStones ?? [];
+    const lay: StrandLay = { lay: (cap) => dropPlaces({ x, y, z }, strand, DROP_FLOOR_MM, custom, id, cap), ...(tie ? { tieOf: () => tie } : {}) };
+    if (o.lays) o.lays.push(lay);
+    else b.parts.push(...strungWithin([lay], CRYSTAL, custom, () => "drops"));
+    return;
+  }
   const bead = Math.max(4, size * 0.45);
+  const tied = tie ? { tie } : {};
   let at = z;
   if (full)
     for (let k = 0; k < 3; k++) {
       at -= bead * 1.8;
-      b.parts.push(tagged("drops", { shape: "sphere", r: bead, at: vec3(x, y, at), segments: 8, material: CRYSTAL }));
+      b.parts.push({ ...tagged("drops", { shape: "sphere", r: bead, at: vec3(x, y, at), segments: 8, material: CRYSTAL }), ...tied });
     }
-  b.parts.push(tagged("drops", { shape: "sphere", r: size, at: vec3(x, y, at - size * 1.4), segments: 8, material: CRYSTAL }));
+  b.parts.push({ ...tagged("drops", { shape: "sphere", r: size, at: vec3(x, y, at - size * 1.4), segments: 8, material: CRYSTAL }), ...tied });
 }
 
-/** Faceted crystal chandelier-style prism ring & teardrop chains hanging under a bobeche cup. */
-function bobecheDrops(b: ItemBuild, x: number, y: number, z: number, r: number, count = 6, dropLen = 58) {
+/** Faceted crystal chandelier-style prism ring & teardrop chains hanging under a bobeche cup.
+ *  When a custom strand (`o.strand`, plan 2026-12-11 part shapes 4) is set, each drop point around
+ *  the bobeche rim hangs that strand instead. */
+function bobecheDrops(b: ItemBuild, x: number, y: number, z: number, r: number, count = 6, dropLen = 58, o?: CandleOpts, idBase = 0) {
   const bead = 4.5;
   for (let i = 0; i < count; i++) {
     const a = (i * 2 * Math.PI) / count;
     const dx = x + Math.cos(a) * r;
     const dy = y + Math.sin(a) * r;
+    if (o?.strand) {
+      crystalDrop(b, dx, dy, z - 6, 8, true, undefined, o, idBase + i);
+      continue;
+    }
     const links = i % 2 === 0 ? 3 : 2;
     let cz = z - 6;
     for (let k = 0; k < links; k++) {
@@ -483,10 +524,13 @@ function foot(b: ItemBuild, R: number, metal: MaterialRef) {
 
 /** An arm from the hub out to `p` at height `z`: a thin bar lying along its bearing — an S-arm
  *  ("s", string of beads), or a smooth 3D swept crystal tube U/S-scroll ("curve") leaving the hub
- *  at `hubZ`, dipping gracefully and sweeping up vertically into the bobeche cup. */
-function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, shape?: CandleSpec["armShape"], opts?: { hubZ?: number; dipMm?: number; r?: number }) {
+ *  at `hubZ`, dipping gracefully and sweeping up vertically into the bobeche cup. Every primitive of
+ *  it carries `run` — the arm's name, unique in the build (Part.run; the rod pass, ./rod-forms.ts,
+ *  sweeps it as one). Answers its centre line, start to end (what the rod pass reads it as), for a
+ *  part hung along it to be tied by. */
+function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, run: string, shape?: CandleSpec["armShape"], opts?: { hubZ?: number; dipMm?: number; r?: number }): Vec3[] {
   const len = Math.hypot(p.x, p.y);
-  if (len < 1) return;
+  if (len < 1) return [];
   if (shape === "curve") {
     const hubZ = opts?.hubZ ?? z - len * 0.32;
     const dip = opts?.dipMm ?? len * 0.36;
@@ -502,8 +546,8 @@ function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, shape?: C
       vec3(p.x, p.y, z - 12),
       vec3(p.x, p.y, z),
     ];
-    b.parts.push(
-      tagged("arms", {
+    b.parts.push({
+      ...tagged("arms", {
         shape: "tube",
         points: pts,
         r,
@@ -514,21 +558,25 @@ function arm(b: ItemBuild, p: Point, z: number, material: MaterialRef, shape?: C
         at: vec3(0, 0, 0),
         material,
       }),
-    );
-    return;
+      run,
+    });
+    return pts;
   }
   if (shape === "s") {
     const N = Math.max(12, Math.min(48, Math.round(len / (ARM_MM * 0.5))));
     const z0 = z - len * 0.35;
+    const line: Vec3[] = [];
     for (let i = 0; i <= N; i++) {
       const s = i / N;
       const zs = z0 + (z - z0) * (s * s * (3 - 2 * s)) - len * 0.08 * Math.sin(2 * Math.PI * s);
-      b.parts.push(tagged("arms", sphere(ARM_MM * 0.75, vec3(p.x * s, p.y * s, zs), material)));
+      line.push(vec3(p.x * s, p.y * s, zs));
+      b.parts.push({ ...tagged("arms", sphere(ARM_MM * 0.75, line[i], material)), run });
     }
-    return;
+    return line;
   }
   const deg = (Math.atan2(p.y, p.x) * 180) / Math.PI;
-  b.parts.push(tagged("arms", box(len, ARM_MM, ARM_MM, vec3(p.x / 2, p.y / 2, z - ARM_MM / 2), material, deg)));
+  b.parts.push({ ...tagged("arms", box(len, ARM_MM, ARM_MM, vec3(p.x / 2, p.y / 2, z - ARM_MM / 2), material, deg)), run });
+  return [vec3(0, 0, z), vec3(p.x, p.y, z)];
 }
 
 // ── the fallback ────────────────────────────────────────────────────────────────────────────────
@@ -627,9 +675,19 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every
   // stack of a reshaped turned part becomes one lathe in its envelope, so each copy follows; no form
   // is the same build. Cleaned on read too (the unsaved draft reaches here through withResolved). It
-  // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did.
-  const stored = ctx.product?.appearance?.forms;
-  const b = withForms(itemBuild(kind, ctx, finishes), kind, stored ? cleanForms(kind ?? undefined, stored) : undefined);
+  // runs before the glass, so a reshaped body takes the item's relief as the one it replaced did. A
+  // part's typed SIZE (./part-sizes.ts) scales its stacks in the same pass, cleaned on read as well —
+  // by the style built (a lantern's cup keeps its ⌀ alone, ruling R24).
+  // A strand's drawn stones are the row's own (lib/catalog/stones.ts), cleaned before the forms. A STRAND
+  // (a chandelier's crystal, a candlestick's drops — plan 2026-12-11 part shapes 4) is the recipe's to
+  // hang (ItemContext.strand): the build's requests keyed `:t:` by it; no strand = the same context.
+  // Cleaned once per row's appearance (./part-forms.ts storedForms), not once per placement.
+  const storedSizes = ctx.product?.appearance?.sizes;
+  const { stones, forms } = storedForms(kind, ctx.product?.appearance);
+  const strand = kind === "chandelier" ? forms?.crystal?.strand : kind === "candlestick" ? forms?.drops?.strand : undefined;
+  const used = strand ? stones.filter((c) => [...strand.run.map((r) => r.stone), ...(strand.end ? [strand.end] : [])].some((s) => s.shape === "custom" && s.customId === c.id)) : [];
+  const built = strand ? strungKeys(itemBuild(kind, { ...ctx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, ctx, finishes);
+  const b = withForms(built, kind, forms, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new
@@ -947,9 +1005,18 @@ function candleDress(look: CandlestickLook): (p: Part) => Part {
     // A part of the frame (its base, neck, body or cup) BUILT IN THE FRAME that states something of its
     // own is built in that — what the frame never reached (a cluster's cups in their own metal), its
     // parts do not either.
-    const next = p.piece === "candles" ? look.candles(m) : p.piece === "guards" ? look.guards(m) : p.piece === "drops" ? look.drops(m) : isFramePart(p.piece) && m === look.frame ? look.part(p.piece) : m;
+    const next = p.piece === "candles" ? look.candles(m) : p.piece === "guards" ? look.guards(m) : p.piece === "drops" ? strungDrop(look, p, m) : isFramePart(p.piece) && m === look.frame ? look.part(p.piece) : m;
     return next === m ? p : { ...p, material: next };
   };
+}
+
+/** A drop in the drops' finish — a strung stone (built in CRYSTAL, in its strand's colour when its sequence
+ *  gives one: ./stone-parts.ts strungParts) the finish over cut crystal in that colour, its kind the
+ *  finish's. */
+function strungDrop(look: CandlestickLook, p: Part, m: MaterialRef): MaterialRef {
+  if (!p.stone || m === CRYSTAL) return look.drops(m);
+  const dressed = look.drops(CRYSTAL);
+  return dressed.colour === m.colour ? dressed : { ...dressed, colour: m.colour };
 }
 
 /** The parts of a candlestick's frame (spec 2026-12-08 §2): its foot, its collar, its stem or turned
@@ -1054,15 +1121,24 @@ function candleShadesOn(b: ItemBuild, look: CandlestickLook): ItemBuild {
  *  frame and arms are the look's (candlestickLookOf) wherever the recipe builds a frame; a cluster of
  *  glasses, a tray of pillars, a lantern and a fire trough build their own body as they always did. */
 function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuild {
-  const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
+  const { widthMm: w, depthMm: d } = ctx;
   const n = Math.max(1, Math.round(ctx.count));
   const round = isRound(ctx.footprint);
   const long = !round && Math.max(w, d) / Math.min(w, d) >= 1.8;
   const style = isCandleStyle(ctx.drawStyle) ? ctx.drawStyle : long ? "row" : "ring";
+  // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
+  const lays: StrandLay[] = [];
+  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, frame: finish.frame, arms: finish.arms, ...(ctx.strand ? { strand: ctx.strand, customStones: ctx.customStones ?? [], lays } : {}) };
+  const b = candleRecipe(ctx, style, n, long, round, o);
+  // The drops the recipe gathered, strung once within the item's budget (ruling F-a).
+  if (lays.length) b.parts.push(...strungWithin(lays, CRYSTAL, ctx.customStones ?? [], () => "drops"));
+  return b;
+}
+
+function candleRecipe(ctx: ItemContext, style: CandleStyle, n: number, long: boolean, round: boolean, o: CandleOpts): ItemBuild {
+  const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   // A turned body of its own (ItemContext.profile): the candlestick itself in its metal or crystal,
   // its candles standing on it — never a solid beside the recipe's stem and foot.
-  // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
-  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, frame: finish.frame, arms: finish.arms };
   if (ctx.profile && round && (style === "ring" || style === "sleeves" || style === "tiered")) return turnedCandlestick(ctx, n, style === "sleeves", o);
   switch (style) {
     case "row":
@@ -1113,7 +1189,8 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
     const guardR = (look?.guardDMm ?? (guardKind === "tulip" ? 110 : 80)) / 2;
     const guardH = look?.guardHMm ?? (guardKind === "tulip" ? 230 : 250);
     const bobR = guardKind === "none" ? Math.min(36, Math.max(24, R * 0.14)) : Math.max(guardR * 0.85, 34);
-    for (const tier of spec.tiers) {
+    let dropId = 0;
+    spec.tiers.forEach((tier, ti) => {
       const reach = R * tier.reachShare;
       const cupZ = h * tier.zShare;
       const hubZ = tier.hubShare !== undefined ? h * tier.hubShare : Math.min(stemH * 0.9, cupZ - 20);
@@ -1121,7 +1198,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
       for (let i = 0; i < tier.count; i++) {
         const deg = -90 + (tier.offsetDeg ?? 0) + (i * 360) / tier.count;
         const p = polar(reach, deg);
-        arm(b, p, cupZ, arms, armShape, { hubZ, dipMm, r: Math.max(5.5, Math.min(8, R * 0.032)) });
+        arm(b, p, cupZ, arms, `${ti}:${i}`, armShape, { hubZ, dipMm, r: Math.max(5.5, Math.min(8, R * 0.032)) });
         const lift = spec.bobeche !== false ? bobecheCup(b, p.x, p.y, cupZ, bobR, metal) : 0;
         const baseZ = cupZ + lift;
         if (guardKind === "tulip") b.parts.push(tulipGlass(guardR, guardH, vec3(p.x, p.y, baseZ)));
@@ -1130,10 +1207,14 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
           const rCandle = look ? look.dMm / 2 : real(R * 0.11, sleeves);
           candle(b, p.x, p.y, rCandle, baseZ, baseZ + (look?.hMm ?? 150), metal, false, FLAME, look ? { ...look, guard: "none" } : null);
         }
-        if (spec.drops === "full") bobecheDrops(b, p.x, p.y, cupZ, bobR * 0.78, 6, Math.min(68, h * 0.08));
-        else if (spec.drops === "some") crystalDrop(b, p.x, p.y, cupZ - 8, 8, false);
+        if (spec.drops === "full") {
+          bobecheDrops(b, p.x, p.y, cupZ, bobR * 0.78, 6, Math.min(68, h * 0.08), o, dropId);
+          dropId += 6;
+        } else if (spec.drops === "some") {
+          crystalDrop(b, p.x, p.y, cupZ - 8, 8, false, undefined, o, dropId++);
+        }
       }
-    }
+    });
     if (spec.crown !== false) {
       const lift = spec.bobeche !== false ? bobecheCup(b, 0, 0, stemH, bobR, metal) : 0;
       const baseZ = stemH + lift;
@@ -1143,7 +1224,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
         const rCandle = look ? look.dMm / 2 : real(R * 0.11, sleeves);
         candle(b, 0, 0, rCandle, baseZ, baseZ + (look?.hMm ?? 150), metal, false, FLAME, look ? { ...look, guard: "none" } : null);
       }
-      if (spec.drops === "full") bobecheDrops(b, 0, 0, stemH, bobR * 0.78, 6, Math.min(54, h * 0.065));
+      if (spec.drops === "full") bobecheDrops(b, 0, 0, stemH, bobR * 0.78, 6, Math.min(54, h * 0.065), o, dropId);
     }
     return b;
   }
@@ -1180,7 +1261,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
   const arms = o?.arms ?? armMaterial(tone, ctx.material);
   for (let i = 0; i < ring; i++) {
     const p = polar(reach, -90 + (i * 360) / ring);
-    arm(b, p, armZ, arms, spec?.armShape);
+    arm(b, p, armZ, arms, String(i), spec?.armShape);
     candle(b, p.x, p.y, real(r, sleeves), armZ, holderOnly ? armZ + candleH : h * 0.95, metal, sleeves, FLAME, o?.look);
   }
   if (n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), bodyH, top, metal, sleeves, FLAME, o?.look);
@@ -1233,7 +1314,7 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
       const x = alongX ? s : 0;
       const y = alongX ? 0 : s;
       if (Math.abs(s) < 2) {
-        b.parts.push(tagged("arms", cyl(7, z - hubZ, vec3(0, 0, hubZ), arms, 7, 16)));
+        b.parts.push({ ...tagged("arms", cyl(7, z - hubZ, vec3(0, 0, hubZ), arms, 7, 16)), run: String(i) });
       } else {
         const sign = Math.sign(s);
         const absS = Math.abs(s);
@@ -1247,8 +1328,8 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
           mk(absS, z - 12),
           mk(absS, z),
         ];
-        b.parts.push(
-          tagged("arms", {
+        b.parts.push({
+          ...tagged("arms", {
             shape: "tube",
             points: pts,
             r: 5.5,
@@ -1258,7 +1339,8 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
             at: vec3(0, 0, 0),
             material: arms,
           }),
-        );
+          run: String(i),
+        });
       }
       const lift = bobecheCup(b, x, y, z, 22, metal);
       const waxMat = palette?.length ? matte(palette[i % palette.length]) : WAX_M;
@@ -1279,7 +1361,7 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
     const s = Math.sin(a) * reach;
     const z = hubZ + Math.cos(a) * reach * 0.85;
     const tip = alongX ? vec3(s, 0, z) : vec3(0, s, z);
-    b.parts.push(tagged("arms", rod(vec3(0, 0, hubZ), tip, Math.max(4, ARM_MM * 0.45), arms)));
+    b.parts.push({ ...tagged("arms", rod(vec3(0, 0, hubZ), tip, Math.max(4, ARM_MM * 0.45), arms)), run: String(i) });
     candle(b, tip.x, tip.y, r, z, z + candleH, metal, false, FLAME, o?.look);
   }
   return b;
@@ -1310,13 +1392,14 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
   const arms = o?.arms ?? armMaterial(tone, material);
   for (let i = 0; i < ring; i++) {
     const p = polar(reach, -90 + (i * 360) / ring);
-    arm(b, p, armZ, arms, o?.spec?.armShape);
+    const line = arm(b, p, armZ, arms, String(i), o?.spec?.armShape);
     candle(b, p.x, p.y, real(r, sleeves), armZ, h * 0.95, metal, sleeves, FLAME, o?.look);
-    // Crystal drops (CandleSpec.drops): between the arms, and — full — on a chain under each arm too.
+    // Crystal drops (CandleSpec.drops): between the arms, and — full — on a chain under each arm too,
+    // at 0.7 of its reach: TIED there (Part.tie, ruling R17), so an arm drawn another way carries it.
     if (o?.spec?.drops && o.spec.drops !== "none") {
       const q = polar(reach * 0.85, -90 + ((i + 0.5) * 360) / ring);
-      crystalDrop(b, q.x, q.y, armZ - 10, Math.max(8, R * 0.04), o.spec.drops === "full");
-      if (o.spec.drops === "full") crystalDrop(b, p.x * 0.7, p.y * 0.7, armZ - 10, Math.max(8, R * 0.04), true);
+      crystalDrop(b, q.x, q.y, armZ - 10, Math.max(8, R * 0.04), o.spec.drops === "full", undefined, o, 2 * i);
+      if (o.spec.drops === "full") crystalDrop(b, p.x * 0.7, p.y * 0.7, armZ - 10, Math.max(8, R * 0.04), true, line.length ? { piece: "arms", runs: String(i), f: fractionAtReach(line, 0.7) } : undefined, o, 2 * i + 1);
     }
   }
   if (n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), armZ + 15, h, metal, sleeves, FLAME, o?.look);
@@ -1345,20 +1428,22 @@ function candleTiers(w: number, d: number, h: number, n: number, tone: string, m
   b.parts.push(tagged("neck", cyl(R * 0.16, 30, vec3(0, 0, zInner - 15), metal)));
   for (let i = 0; i < outer; i++) {
     const p = polar(R * 0.76, -90 + (i * 360) / outer);
-    arm(b, p, zOuter, arms, o?.spec?.armShape);
+    arm(b, p, zOuter, arms, `o${i}`, o?.spec?.armShape);
     candle(b, p.x, p.y, real(ro), zOuter, h * 0.74, metal, false, FLAME, o?.look);
     // A crystal drop hanging between the arms — none, or full chains, when the spec says so.
     const q = polar(R * 0.9, -90 + ((i + 0.5) * 360) / outer);
     const drops = o?.spec?.drops ?? "some";
-    if (drops === "some") b.parts.push(tagged("drops", sphere(R * 0.035, vec3(q.x, q.y, zOuter - h * 0.08), GLASS)));
+    // Strung, "some" hangs the strand from the drop point between the arms, as "full" does.
+    if (drops === "some" && o?.strand) crystalDrop(b, q.x, q.y, zOuter - 10, 0, true, undefined, o, 2 * i);
+    else if (drops === "some") b.parts.push(tagged("drops", sphere(R * 0.035, vec3(q.x, q.y, zOuter - h * 0.08), GLASS)));
     else if (drops === "full") {
-      crystalDrop(b, q.x, q.y, zOuter - 10, Math.max(8, R * 0.035), true);
-      crystalDrop(b, p.x, p.y, zOuter - 10, Math.max(8, R * 0.03), true);
+      crystalDrop(b, q.x, q.y, zOuter - 10, Math.max(8, R * 0.035), true, undefined, o, 2 * i);
+      crystalDrop(b, p.x, p.y, zOuter - 10, Math.max(8, R * 0.03), true, undefined, o, 2 * i + 1);
     }
   }
   for (let i = 0; i < inner; i++) {
     const p = polar(R * 0.4, -90 + ((i + 0.5) * 360) / inner);
-    arm(b, p, zInner, arms, o?.spec?.armShape);
+    arm(b, p, zInner, arms, `i${i}`, o?.spec?.armShape);
     candle(b, p.x, p.y, real(ri), zInner, h * 0.9, metal, false, FLAME, o?.look);
   }
   candle(b, 0, 0, real(ro), zInner + 20, h, metal, false, FLAME, o?.look);

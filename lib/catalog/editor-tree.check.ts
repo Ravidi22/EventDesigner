@@ -92,6 +92,13 @@ assert(!!arms, "a candlestick lists its arms");
   });
   const words = (k: string) => shaped.find((r) => r.key === k)?.formWords;
   assert(words("body") === "בלוסטר" && words("cup") === "משלכם · 3 נקודות" && words("neck") === undefined, `a stored form is worded on its row — a preset by its name, a drawn one by its points (${words("body")}, ${words("cup")})`);
+  // The arms (a rod) likewise: nothing until a form is stored, then the line it was given.
+  const armsRow = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "arms")!;
+  assert(armsRow().form === "rod" && armsRow().formWords === undefined, "the arms row is a rod and reads nothing until a form is set");
+  assert(armsRow({ arms: { preset: "s" } }).formWords === "S", `…then "S" (${armsRow({ arms: { preset: "s" } }).formWords})`);
+  const drawnArms = armsRow({ arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 1, y: 0 }], section: "rope", thickMm: [14, 8] } }).formWords;
+  assert(drawnArms === "משלכם · 3 נקודות · חבל · \u206714 ← 8 מ״מ\u2069", `…and a drawn line its points, section and thickness (${drawnArms})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");
@@ -128,4 +135,15 @@ assert(realTree.map((r) => r.label).slice(0, 5).join(",") === "כיסא סן ט�
 const realSeat = realTree.find((r) => r.key === "seat")!;
 assert(realSeat.differs === true && realSeat.look?.pattern?.kind === "stripes", "…its seat differs in the striped shade and is drawn striped, as the room built it");
 assert(realTree.find((r) => r.key === "cushion")?.absent === true, "…and it builds no cushion");
+// A chair's seat and back in words (Plan 4 Task 8), and the cushion, which takes the seat's shape (C10).
+{
+  const rowsWith = (forms?: MapAppearance["forms"]) =>
+    editorTree({ product: row("כיסא", "chairs", { shape: "rect", content: "none", symbolStyle: "dining", ...(forms ? { forms } : {}) } as MapAppearance), symbol: "chair", style: "dining", shapes: [base], shade: null, built: null, looks: null, open });
+  const words = (forms: MapAppearance["forms"] | undefined, k: string) => rowsWith(forms).find((r) => r.key === k)?.formWords;
+  assert(words(undefined, "cushion") === undefined && words(undefined, "seat") === undefined, "no form: neither the seat nor the cushion reads anything");
+  const forms = { seat: { preset: "round", openings: [], edge: "rounded" as const }, back: { preset: "medallion", openings: [{ outline: [{ x: 0.4, y: 0.3 }, { x: 0.6, y: 0.3 }, { x: 0.6, y: 0.6 }, { x: 0.4, y: 0.6 }], fill: "cane" as const }] } };
+  assert(words(forms, "seat") === "עגול · מעוגל", `a round seat, edge rounded: "עגול · מעוגל" (${words(forms, "seat")})`);
+  assert(words(forms, "back") === "מדליון · פתח אחד", `a medallion back with an opening: "מדליון · פתח אחד" (${words(forms, "back")})`);
+  assert(words(forms, "cushion") === "כצורת המושב", "the cushion, once the seat has a shape: \"כצורת המושב\"");
+}
 console.log("editor-tree: all ok");

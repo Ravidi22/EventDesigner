@@ -28,6 +28,8 @@ import { markBuiltIns, builtInKeyOf } from "./standard/built-ins";
 import { BUILT_IN_CATEGORY_REFUSAL, BUILT_IN_DELETE_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
 import { productProblem } from "./product-values";
 import { cleanForms } from "./part-forms";
+import { cleanSizes } from "./part-sizes";
+import { cleanCustomStones } from "./stones";
 import { SYMBOL_BY_CATEGORY } from "./symbols";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
@@ -151,15 +153,25 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
 }
 
 /** The appearance with every file it names kept only if THIS studio uploaded it — and its parts' own
- *  shapes (`forms`, lib/catalog/part-forms.ts) cleaned: a browser chose that payload. Cleaned by the
- *  CATEGORY's picture, since a row saved with `symbol: false` may turn its picture back on. */
+ *  shapes (`forms`, lib/catalog/part-forms.ts), sizes (`sizes`, lib/catalog/part-sizes.ts) and drawn
+ *  stones (`stones`, lib/catalog/stones.ts) cleaned: a browser chose that payload. Cleaned by the
+ *  CATEGORY's picture, since a row saved with `symbol: false` may turn its picture back on. The stones
+ *  first: a strand's `customId` is kept only if it names one of them. */
 function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
   const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
-  if (!owned || !("forms" in owned)) return owned;
-  const forms = cleanForms(SYMBOL_BY_CATEGORY[category], owned.forms);
+  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned)) return owned;
+  const kind = SYMBOL_BY_CATEGORY[category];
   const next = { ...owned };
+  const stones = cleanCustomStones(owned.stones);
+  if (stones) next.stones = stones;
+  else delete next.stones;
+  const forms = cleanForms(kind, owned.forms, stones ?? []);
   if (forms) next.forms = forms;
   else delete next.forms;
+  // By the row's style too: a lantern's cup keeps its ⌀ alone (ruling R24).
+  const sizes = cleanSizes(kind, owned.sizes, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined);
+  if (sizes) next.sizes = sizes;
+  else delete next.sizes;
   return next;
 }
 

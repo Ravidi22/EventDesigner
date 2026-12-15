@@ -52,6 +52,7 @@ import { chairParts, chairRequest, darkened, pale } from "./items";
 import { flowerBuild } from "./flowers";
 import { treeEnvelopeParts, treeParts } from "./plants";
 import { applyTransform, compose, turn } from "./frame";
+import { turnSweep } from "./sweep";
 import { BILLIARD_CLOTH, BILLIARD_POCKET, BILLIARD_WOOD, billiardLayout } from "@/lib/catalog/game-tables";
 import { clothMaterial, foliageMaterial, glossMaterial, materialRefOf, metalMaterial, swatchMaterial, waterMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
@@ -185,7 +186,14 @@ function shifted(b: ItemBuild, dx: number, dy: number, dz: number): ItemBuild {
   };
 }
 
-function turnPart(p: Part, t: Transform, deg: number): Part {
+/** `p` turned by `t` (`deg` on the plan) about the item's origin. A part TIED along an arm (`Part.tie`)
+ *  carries `from`, where the recipe put its `at`, in the item frame: it turns exactly as `at` does. */
+export function turnPart(p: Part, t: Transform, deg: number): Part {
+  const q = turnShape(p, t, deg);
+  return p.tie?.from ? { ...q, tie: { ...p.tie, from: applyTransform(t, p.tie.from) } } : q;
+}
+
+function turnShape(p: Part, t: Transform, deg: number): Part {
   const at = applyTransform(t, p.at);
   switch (p.shape) {
     case "box":
@@ -197,6 +205,8 @@ function turnPart(p: Part, t: Transform, deg: number): Part {
       return { ...p, at, rotDeg: (p.rotDeg ?? 0) + deg };
     case "ribbon":
       return { ...p, at, path: p.path.map((q) => turn(q, deg)) };
+    case "sweep":
+      return { ...turnSweep(p, deg), at };
     default:
       return { ...p, at };
   }

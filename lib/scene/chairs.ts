@@ -2140,10 +2140,11 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         parts.push(sphere(6.5, vec3(19 * Math.cos(a), rosY + 5, rosZ + 19 * Math.sin(a)), frame));
       }
 
-      // Plump domed velvet seat cushion overhanging the slim metal frame
+      // Slim seat deck under the velvet cushion (tagged "seat" so Plan 4 seat cuts reshape both deck + cushion)
       const seatMat = L.cushion?.material ?? body;
       const seatFront = d * 0.48;
       const seatMid = (seatFront + ry - 12) / 2;
+      add("seat", box(w * 0.86, seatFront - ry - 6, 8, vec3(0, seatMid, frameZ - 2), frame));
       const { cushionParts } = domedRectCushion(w * 0.96, seatFront - ry + 12, seatThick, seatMid, frameZ + 6, seatMat, 0.08);
       add(L.cushion ? "cushion" : "seat", ...cushionParts);
 
@@ -2151,7 +2152,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const padW = w * 0.94;
       const padThick = 62;
       const padAt = vec3(0, backYAt(padBotZ + padH * 0.5) + 8, padBotZ);
-      add(L.cushion ? "cushion" : "back", ...curvedBackPad(padW, padH, padThick, 28, padAt, seatMat));
+      add("back", ...curvedBackPad(padW, padH, padThick, 28, padAt, seatMat));
       break;
     }
 
@@ -2271,13 +2272,14 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const ringZ = seatZ - cushionH;
       const apronRingZ = ringZ - 44;
 
-      // Upper iron seat ring + lower iron apron ring connected by short struts
+      // Upper iron seat ring + lower iron apron ring + round seat pan directly under cushion
       parts.push(
         { shape: "torus", r: seatR, tube: 8.5, at: vec3(0, seatY, ringZ - 8), segments: 44, material: frame },
         { shape: "torus", r: seatR - 6, tube: 6, at: vec3(0, seatY, apronRingZ - 6), segments: 44, material: frame },
       );
+      add("seat", cyl(seatR - 3, 8, vec3(0, seatY, ringZ - 8), frame, seatR - 3, 36));
 
-      // Soft flat round black fabric cushion resting cleanly on top of the iron seat ring
+      // Soft flat round black fabric cushion resting cleanly on top of the iron seat pan
       const cushMat = L.cushion?.material ?? body;
       const { seatParts } = domedRoundDrum(seatR - 2, cushionH, seatY, ringZ, cushMat);
       add(L.cushion ? "cushion" : "seat", ...seatParts);

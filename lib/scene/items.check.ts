@@ -15,8 +15,9 @@ import type { PieceLooks } from "@/lib/catalog/pieces";
 import type { CandleSpec } from "@/lib/catalog/candles";
 import { RELIEF_MM, type GlassSpec } from "@/lib/catalog/glass";
 import { WALL_MOUNT_MM, type LampSpec } from "@/lib/catalog/lamp";
-import { candlesIn, candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, vesselFinishesOf, vesselForm, vesselFormOf, vesselInside, vesselLookOf, vesselRimShare, WAX, withGlass } from "./items";
+import { candlesIn, candlestickFinishesOf, candlestickLookOf, chairFinishesOf, chairLookOf, chairLookOfRow, chairParts, chairRequest, darkened, FIRE, itemBody, PLAN_ONLY_STYLES, PLATE_MM, ROD_MM, turnPart, vesselFinishesOf, vesselForm, vesselFormOf, vesselInside, vesselLookOf, vesselRimShare, WAX, withGlass } from "./items";
 import { itemScene } from "./item-scene";
+import { applyTransform } from "./frame";
 import { normalizeScene } from "./parity";
 import { SceneCollector } from "./collect";
 import { chairRing } from "./tables";
@@ -1159,4 +1160,46 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(foot.shape === "lathe" && !!foot.relief, "the item's relief still presses the candlestick's foot, now its base");
 }
 
+// Every arm a recipe builds is NAMED (Part.run, plan 2026-12-10 P6): one name per arm, unique in the
+// build, on each of its primitives — what the rod pass (./rod-forms.ts) sweeps as one.
+{
+  const armsOf = (b: ItemBuild) => b.parts.filter((p) => p.piece === "arms");
+  const runsOf = (b: ItemBuild) => new Set(armsOf(b).map((p) => p.run));
+  const stick = (extra: Partial<ItemContext>) => itemBody("candlestick", ctxOf({ kind: "circle", diameterMm: 400 }, 600, { count: 6, drawStyle: "ring", ...extra }));
+  const six = stick({});
+  assert(armsOf(six).length === 6 && runsOf(six).size === 6, "a 6-arm ring builds exactly 6 runs");
+  const s = stick({ candles: { armShape: "s" } });
+  const beads = armsOf(s).filter((p) => p.shape === "sphere");
+  assert(runsOf(s).size === 6 && beads.length > 60 && [...runsOf(s)].every((r) => beads.filter((p) => p.run === r).length > 10), "an S-arm's beads are one run each: 6 runs of many beads");
+  const tiers = stick({ drawStyle: "tiered", count: 9 });
+  assert(runsOf(tiers).size === armsOf(tiers).length && [...runsOf(tiers)].some((r) => r?.startsWith("o")) && [...runsOf(tiers)].some((r) => r?.startsWith("i")), "tiers: an outer and an inner ring of runs, every arm its own name");
+  const turnedStick = stick({ count: 5, profile: [{ r: 1, z: 0 }, { r: 0.5, z: 1 }] });
+  for (const [name, b] of [["ring", six], ["S", s], ["tiered", tiers], ["turned", turnedStick], ["fan", stick({ drawStyle: "fan", count: 5 })], ["fan of one", stick({ drawStyle: "fan", count: 1 })], ["sleeves", stick({ drawStyle: "sleeves" })]] as const)
+    assert(armsOf(b).length > 0 && armsOf(b).every((p) => typeof p.run === "string" && p.run.length > 0), `every primitive tagged arms has a run (${name})`);
+  for (const st of CANDLE_STYLES) {
+    const b = stick({ drawStyle: st });
+    assert(armsOf(b).every((p) => typeof p.run === "string"), `…on every candle style (${st})`);
+  }
+}
+
+// A part TIED along an arm (Part.tie) carries `from`, where the recipe put its `at`, in the item frame:
+// a turned build (`turnPart`) turns `from` exactly as it turns `at` — else a second rod pass moves it
+// from a stale place (plan 2026-12-11-part-shapes-3-sizes Task 8).
+{
+  const t = transform(vec3(0, 0, 0), 90);
+  const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-9;
+  const from = vec3(100, 20, 300);
+  const tied: Part[] = [
+    { shape: "sphere", r: 4, at: vec3(110, 25, 310), piece: "crystal", tie: { piece: "arms", runs: "0", f: 0.4, from } },
+    { shape: "box", w: 6, d: 6, h: 20, at: vec3(110, 25, 290), piece: "drops", tie: { piece: "arms", runs: "1", f: 0.7, from } },
+    { shape: "sweep", path: [vec3(0, 0, 0), vec3(40, 0, -10)], r: [3, 3], section: "round", at: vec3(110, 25, 310), piece: "drops", tie: { piece: "arms", runs: "2", f: 0.5, from } },
+  ];
+  for (const p of tied) {
+    const q = turnPart(p, t, 90);
+    assert(near(q.at, applyTransform(t, p.at)) && !!q.tie?.from && near(q.tie.from, applyTransform(t, from)), `items turnPart, a tied ${p.shape}: its tie's from turns as its at does`);
+    assert(q.tie!.piece === p.tie!.piece && q.tie!.runs === p.tie!.runs && q.tie!.f === p.tie!.f && p.tie!.from === from && from.x === 100, "…the rest of the tie kept, the one it was given untouched");
+  }
+  const fresh: Part = { shape: "sphere", r: 4, at: vec3(110, 25, 310), piece: "crystal", tie: { piece: "arms", runs: "0", f: 0.4 } };
+  assert(turnPart(fresh, t, 90).tie === fresh.tie, "items turnPart, a tie the rod pass has not set: no from invented");
+}
 console.log("scene items ok");

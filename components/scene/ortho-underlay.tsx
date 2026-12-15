@@ -23,7 +23,7 @@ import type { EmitterNode, Scene } from "@/lib/scene/types";
 import { resolveDevice } from "./device";
 import { EmitterLights, SceneLights } from "./scene-lights";
 import { SceneNodes } from "./scene-nodes";
-import { FrameGate, hasWebGL } from "./scene-viewer";
+import { CanvasBoundary, FrameGate, hasWebGL } from "./scene-viewer";
 
 export interface OrthoUnderlayProps {
   scene: Scene;
@@ -68,25 +68,27 @@ export default function OrthoUnderlay({ scene, frame, hidden = false, className 
   const emitters = scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter");
   return (
     <div className={"relative overflow-hidden " + className}>
-      <Canvas
-        orthographic
-        frameloop="demand"
-        dpr={[1, 2]}
-        gl={{ alpha: true, antialias: true, toneMapping: NeutralToneMapping, outputColorSpace: SRGBColorSpace }}
-        camera={{ manual: true, near: frame.near, far: frame.far, position: frame.position }}
-        onCreated={({ gl }) => {
-          gl.toneMapping = NeutralToneMapping;
-          gl.outputColorSpace = SRGBColorSpace;
-          gl.setClearColor(0x000000, 0);
-          gl.debug.checkShaderErrors = false;
-        }}
-      >
-        <OrthoCamera frame={frame} />
-        <SceneLights mood="day" bounds={scene.bounds} roofedMm={scene.roofedMm} shadows={false} sky={false} fog={false} />
-        <EmitterLights emitters={emitters} mood="day" count={profile.pointLights} />
-        <SceneNodes scene={scene} mood="day" author={false} lodScale={1} />
-        <FrameGate scene={scene} hidden={hidden} onWarm={noop} />
-      </Canvas>
+      <CanvasBoundary fallback={null}>
+        <Canvas
+          orthographic
+          frameloop="demand"
+          dpr={[1, 2]}
+          gl={{ alpha: true, antialias: true, toneMapping: NeutralToneMapping, outputColorSpace: SRGBColorSpace }}
+          camera={{ manual: true, near: frame.near, far: frame.far, position: frame.position }}
+          onCreated={({ gl }) => {
+            gl.toneMapping = NeutralToneMapping;
+            gl.outputColorSpace = SRGBColorSpace;
+            gl.setClearColor(0x000000, 0);
+            gl.debug.checkShaderErrors = false;
+          }}
+        >
+          <OrthoCamera frame={frame} />
+          <SceneLights mood="day" bounds={scene.bounds} roofedMm={scene.roofedMm} shadows={false} sky={false} fog={false} />
+          <EmitterLights emitters={emitters} mood="day" count={profile.pointLights} />
+          <SceneNodes scene={scene} mood="day" author={false} lodScale={1} />
+          <FrameGate scene={scene} hidden={hidden} onWarm={noop} />
+        </Canvas>
+      </CanvasBoundary>
     </div>
   );
 }

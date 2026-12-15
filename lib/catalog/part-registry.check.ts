@@ -1,5 +1,5 @@
 // npm run check:part-registry — the self-check of ./part-registry.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { ROOT, formOf, parentOf, partsOf, tierKey, type FormKind } from "./part-registry";
+import { ROOT, formOf, parentOf, partsOf, ridesOf, tierKey, type FormKind } from "./part-registry";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -55,4 +55,12 @@ assert(parentOf("chandelier", "bobeches") === "arms" && parentOf("candlestick", 
 assert(formOf("chandelier", "bobeches", "spiral") === "turned", "a chandelier's part keeps its kind whatever the style lists");
 assert(formOf("chandelier", tierKey("0")) === undefined && formOf("chandelier", "tier:0.stones") === undefined, "a tier and its stones have no kind");
 assert(formOf("candlestick", "nope") === undefined && formOf("sofa", "body") === undefined && formOf("lamp", "shade.inside") === undefined, "an unknown key, a kind not converted, a slot: no kind");
+
+// ── what rides an arm (spec DECIDE 14): the parts that sit on the END of a rod ──
+const rider = (kind: Parameters<typeof partsOf>[0], key: string) => partsOf(kind, "arms").find((p) => p.key === key)?.rides;
+for (const k of ["cup", "candles", "guards", "shades", "drops"]) assert(rider("candlestick", k) === "arms", `candlestick ${k} rides the arms (drops: only those AT an end move — ruling R11)`);
+for (const k of ["bobeches", "candles", "armShades", "bulb"]) assert(rider("chandelier", k) === "arms", `chandelier ${k} rides the arms`);
+for (const k of ["body", "base", "neck", "frame", "arms"]) assert(rider("candlestick", k) === undefined, `candlestick ${k} rides nothing`);
+for (const k of ["drops", "crystal", "column", "crown", "chain", "frame", "arms", "shade"]) assert(rider("chandelier", k) === undefined && rider("chandelier", k) !== "arms", `chandelier ${k} rides nothing`);
+assert(ridesOf("candlestick", "cup") === "arms" && ridesOf("chandelier", "bulb", "pendants") === "arms" && ridesOf("chandelier", "armShades") === "arms" && ridesOf("candlestick", "drops") === "arms" && ridesOf("chandelier", "crystal") === undefined && ridesOf("candlestick", "body") === undefined && ridesOf("lamp", "arm") === undefined, "ridesOf reads PartDef.rides, a chandelier's whatever the style lists");
 console.log("check:part-registry ok");
