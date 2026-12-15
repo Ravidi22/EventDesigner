@@ -48,9 +48,11 @@ export interface SceneSubject {
 /** The viewer takes no zones here — one array for every render, so the memo below holds. */
 export const NO_ZONES: never[] = [];
 
-/** The viewer behind a memo, so a host's own re-renders reconcile nothing in the Canvas. */
+/** The viewer behind a memo, so a host's own re-renders reconcile nothing in the Canvas. A product's
+ *  room reflects the studio box, never the mood's sky (EVE-110): its looks were tuned against the
+ *  suppliers' studio photographs. */
 export const PaneViewer = memo(function PaneViewer(props: SceneViewerProps) {
-  return <LazySceneViewer {...props} />;
+  return <LazySceneViewer skyEnvironment={false} {...props} />;
 });
 
 export interface ScenePaneProps {

@@ -59,29 +59,87 @@ export function zoomedFov(baseFov: number, deltaDeg: number): number {
 
 /** The aspect a viewpoint is composed for — a laptop's canvas. */
 export const COMPOSED_ASPECT = 16 / 10;
-const FIT_FOV_MAX_DEG = 100;
+/** The widest `fitFov` goes. 100° until 2026-12-10 (EVE-108): a 9:16 story and an upright phone were
+ *  drawn at ~99°, a fish-eye stretch at the frame's edges. Past this the eye steps BACK instead
+ *  (`uprightReach`/`uprightEye`), and where the room stops it the picture holds less breadth. */
+export const FIT_FOV_MAX_DEG = 75;
+/** The farthest an upright canvas moves the eye: this × its distance to the look point. */
+export const UPRIGHT_REACH_MAX = 2;
+/** An eye stepped back inside the room stays this far inside the room's frame. */
+export const UPRIGHT_WALL_CLEAR_MM = 300;
+/** …and never under this (a viewpoint looking up steps back toward the floor). */
+const UPRIGHT_MIN_EYE_MM = 300;
 
 /** A viewpoint's vertical field of view on a canvas of `aspect`: unchanged on one as wide as the
- *  view was composed for, widened on a narrower one so the same breadth of room is in frame. On a
- *  phone held upright the composed 55° showed a slice of the hall (seen headless, 2026-10-23). */
+ *  view was composed for, widened on a narrower one so the same breadth of room is in frame, never
+ *  past FIT_FOV_MAX_DEG. On a phone held upright the composed 55° showed a slice of the hall (seen
+ *  headless, 2026-10-23). */
 export function fitFov(verticalDeg: number, aspect: number): number {
   if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return verticalDeg;
   const rad = (d: number) => (d * Math.PI) / 180;
   const horizontal = 2 * Math.atan(Math.tan(rad(verticalDeg) / 2) * COMPOSED_ASPECT);
   const fitted = (2 * Math.atan(Math.tan(horizontal / 2) / aspect) * 180) / Math.PI;
-  return Math.min(FIT_FOV_MAX_DEG, Math.max(verticalDeg, fitted));
+  // Never narrower than the viewpoint's own (one saved wider than the ceiling keeps its fov).
+  return Math.max(verticalDeg, Math.min(FIT_FOV_MAX_DEG, fitted));
 }
 
 /** The composed field of view a camera on a canvas of `aspect` was fitted FROM — `fitFov`'s widening
  *  undone, so a pose read off the live camera (its `fov` is already fitted) can be fitted again for
  *  another canvas (the 3D export) without being widened twice. Never wider than what it was handed:
  *  on a canvas as wide as the composition (or wider) fitFov changed nothing, and neither does this.
- *  A fov fitFov held at its 100° ceiling comes back as the composed fov that reaches 100°. */
+ *  A fov fitFov held at its FIT_FOV_MAX_DEG ceiling comes back as the composed fov that reaches it. */
 export function unfitFov(fittedDeg: number, aspect: number): number {
   if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return fittedDeg;
   const rad = (d: number) => (d * Math.PI) / 180;
   const composed = (2 * Math.atan((Math.tan(rad(fittedDeg) / 2) * aspect) / COMPOSED_ASPECT) * 180) / Math.PI;
   return Math.min(fittedDeg, composed);
+}
+
+/** How many times its distance to the look point an eye must stand for the composed breadth to fit a
+ *  canvas of `aspect` at `fitFov`'s capped field of view: 1 where fitFov reached the breadth on its
+ *  own (a canvas as wide as the composition, or a fit under the ceiling), more on an upright canvas,
+ *  never past UPRIGHT_REACH_MAX. The breadth is judged AT the look point — the subject keeps its
+ *  width in frame, and things behind it, seen from farther, are smaller rather than stretched. */
+export function uprightReach(verticalDeg: number, aspect: number): number {
+  if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return 1;
+  const half = (d: number) => Math.tan(rad(d) / 2);
+  const want = half(verticalDeg) * COMPOSED_ASPECT; // the composed horizontal half-width at distance 1
+  const have = half(fitFov(verticalDeg, aspect)) * aspect;
+  if (!(have > 0)) return 1;
+  return clamp(want / have, 1, UPRIGHT_REACH_MAX);
+}
+
+/** The eye moved back along its own line of sight (away from `look`) to `reach` × its distance, as far
+ *  as the room allows: an eye standing inside `room` stops UPRIGHT_WALL_CLEAR_MM inside its frame
+ *  (the look direction is kept — the step is shortened, never bent); an eye already outside it (the
+ *  overview, high over the plan) steps the whole way. Never under the floor's sane height. `room`
+ *  null = no frame to keep to. */
+export function uprightEye(eye: Vec3, look: Vec3, reach: number, room: RoomFrame | null): Vec3 {
+  if (!(reach > 1)) return eye;
+  const d = { x: eye.x - look.x, y: eye.y - look.y, z: eye.z - look.z };
+  let t = reach - 1;
+  const inside = room !== null && eye.x >= room.minX && eye.x <= room.maxX && eye.y >= room.minY && eye.y <= room.maxY;
+  // TODO(L-shaped halls): `room` is the plan's bounding rectangle, so in an L- or U-shaped hall an
+  // eye in one wing may step back into the bounding box's empty corner — outside the walls. Clamp
+  // against the zone the eye stands in (or a wall-sight test, viewpoints.ts `sightOf`) when a real
+  // venue shows it.
+  if (inside) {
+    const c = UPRIGHT_WALL_CLEAR_MM;
+    const stop = (at: number, dir: number, lo: number, hi: number) =>
+      dir > 0 ? Math.max(0, (hi - c - at) / dir) : dir < 0 ? Math.max(0, (lo + c - at) / dir) : Infinity;
+    t = Math.min(t, stop(eye.x, d.x, room.minX, room.maxX), stop(eye.y, d.y, room.minY, room.maxY));
+  }
+  if (d.z < 0) t = Math.min(t, Math.max(0, (eye.z - UPRIGHT_MIN_EYE_MM) / -d.z));
+  if (!(t > 0)) return eye;
+  return vec3(eye.x + d.x * t, eye.y + d.y * t, eye.z + d.z * t);
+}
+
+/** What `uprightEye` keeps an eye inside: the plan's frame (lib/studio/geometry Bounds has these). */
+export interface RoomFrame {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 }
 
 /** The head held to its limits: yaw ±35°, pitch ±20°, and a zoom inside its range. */

@@ -29,9 +29,11 @@ import { Box } from "lucide-react";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type Tour, type Viewpoint } from "@/lib/scene/types";
 import type { PieceHit } from "@/lib/scene/pieces";
+import type { RoomFrame } from "./camera-rules";
 import { type DeviceProfile, resolveDevice } from "./device";
 import { type CameraPose, SceneCamera } from "./scene-camera";
-import { type AssignOpts, EmitterLights, SceneLights } from "./scene-lights";
+import { type AssignOpts, EmitterLights, type RigLock, SceneLights } from "./scene-lights";
+import { roofsOf } from "./light-rig";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick, nextClick, type PendingClick } from "./scene-rules";
@@ -91,6 +93,10 @@ export interface SceneViewerProps {
    *  goes), so a host can draw the room from another camera — the 3D export. Absent = nothing is
    *  mounted for it. */
   onHandle?: (handle: ViewerHandle | null) => void;
+  /** False: the studio box is reflected outdoors too, instead of the mood's sky — a product's own room
+   *  (the catalog's 3D dialog, the item editor, the build sheet's picture), tuned against the
+   *  suppliers' studio photographs. Fixed per viewer. Default true. */
+  skyEnvironment?: boolean;
 }
 
 let webglSupport: boolean | null = null;
@@ -272,22 +278,33 @@ function Grab({
   onHandle,
   lodRef,
   relightRef,
+  rigRef,
   lodScale,
+  room,
 }: {
   onHandle: (handle: ViewerHandle | null) => void;
   lodRef: MutableRefObject<((camera: Camera, lodScale: number) => void) | null>;
   relightRef: MutableRefObject<((camera: Camera, opts?: AssignOpts) => void) | null>;
+  rigRef: MutableRefObject<RigLock | null>;
   lodScale: number;
+  room: RoomFrame;
 }) {
   const get = useThree((s) => s.get);
   const latest = useRef(onHandle);
+  // Read through a ref: a rebuilt scene's new bounds object must not mint a new handle (the export
+  // renderer is keyed by it).
+  const roomRef = useRef(room);
   useLayoutEffect(() => {
     latest.current = onHandle;
-  }, [onHandle]);
+    roomRef.current = room;
+  }, [onHandle, room]);
   useEffect(() => {
     const handle: ViewerHandle = {
       get gl() {
         return get().gl;
+      },
+      get room() {
+        return roomRef.current;
       },
       get scene() {
         return get().scene;
@@ -310,13 +327,17 @@ function Grab({
           get().invalidate();
         }
       },
+      rig(camera, fadeS) {
+        // No rig mounted (cannot happen inside the viewer): the studio box, as it always was.
+        return rigRef.current?.(camera, fadeS) ?? { indoor: true, sky: null, moodSky: null, lights: null };
+      },
       invalidate() {
         get().invalidate();
       },
     };
     latest.current(handle);
     return () => latest.current(null);
-  }, [get, lodRef, relightRef, lodScale]);
+  }, [get, lodRef, relightRef, rigRef, lodScale]);
   return null;
 }
 
@@ -382,6 +403,7 @@ export default function SceneViewer({
   onOpen,
   highlight = null,
   onHandle,
+  skyEnvironment = true,
 }: SceneViewerProps) {
   const webgl = useMemo(() => hasWebGL(), []);
   const profile = useMemo(() => resolveDevice(device), [device]);
@@ -393,6 +415,8 @@ export default function SceneViewer({
   // The handle's windows into the nodes and the lights; only handed to them when the host asks.
   const lodRef = useRef<((camera: Camera, lodScale: number) => void) | null>(null);
   const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
+  const rigRef = useRef<RigLock | null>(null);
+  const roofs = useMemo(() => roofsOf(scene), [scene]);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} />;
   return (
@@ -421,7 +445,16 @@ export default function SceneViewer({
           gl.debug.checkShaderErrors = false;
         }}
       >
-        <SceneLights mood={settings.mood} bounds={scene.bounds} roofedMm={scene.roofedMm} shadows={profile.shadows} fogScale={profile.fogScale} />
+        <SceneLights
+          mood={settings.mood}
+          bounds={scene.bounds}
+          roofedMm={scene.roofedMm}
+          roofs={roofs}
+          shadows={profile.shadows}
+          fogScale={profile.fogScale}
+          skyEnvironment={skyEnvironment}
+          lockRef={onHandle ? rigRef : undefined}
+        />
         <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
         <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} />
         <SceneCamera
@@ -446,7 +479,7 @@ export default function SceneViewer({
         {perf && <PerfProbe target={readout} stats={scene.stats} />}
         {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
         {onPick && <OutlineWarmup colour={accent} />}
-        {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} lodScale={profile.lodScale} />}
+        {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} room={scene.bounds} />}
         <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
       </Canvas>
       {mode === "author" && !compact && (

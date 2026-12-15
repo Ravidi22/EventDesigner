@@ -39,7 +39,7 @@ const row = (category: string, name: string, dimensions: Dims, appearance: Parti
 /** Every part of the item's bodies (the room's ground is not the item's). */
 const itemParts = (p: Product): Part[] =>
   itemScene(p)
-    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
     .flatMap((n) => n.parts);
 
 /** The keys a part of `kind` in `style` may carry. */
