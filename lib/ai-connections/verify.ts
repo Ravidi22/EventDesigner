@@ -1,7 +1,8 @@
 // npm run db:verify:ai-connections — an AI app connecting to Eve, walked against a real database the
 // way claude.ai or ChatGPT does it (EVE-117): discovery, dynamic registration, the authorization with
-// PKCE, the person's approval, the code for tokens, a refresh, a revoke — and that a connection
-// outlives the browser session that approved it, and goes with the person.
+// PKCE, the person's approval, the code for tokens, a refresh, a revoke — that a connection outlives
+// the browser session that approved it and goes with the person — and /api/mcp: the challenge, the
+// tools, the business's catalog and never another's, the person's role and business deciding.
 //
 //   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npm run db:verify:ai-connections
 //
@@ -21,8 +22,14 @@ import {
   oauthConsents,
   oauthRefreshTokens,
   organizations,
+  productVariants,
+  products,
   users,
 } from "@/lib/db/schema";
+import { actAsOrgForScript } from "@/lib/db/org";
+import { importProducts } from "@/lib/catalog/actions";
+import type { Product } from "@/lib/catalog/types";
+import { GET as mcpGet, POST as mcpPost } from "@/app/api/mcp/route";
 import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
 import { GET as serverMetadata } from "@/app/.well-known/oauth-authorization-server/[[...issuer]]/route";
 import { GET as resourceMetadata } from "@/app/.well-known/oauth-protected-resource/[[...resource]]/route";
@@ -69,6 +76,52 @@ async function form(path: string, fields: Record<string, string>) {
 }
 
 
+let rpc = 0;
+/** One JSON-RPC call to /api/mcp, as an AI app makes it. */
+async function mcp(token: string | null, method: string, params: unknown = {}) {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    "mcp-protocol-version": "2025-06-18",
+  };
+  if (token) headers.authorization = `Bearer ${token}`;
+  const res = await mcpPost(
+    new Request(`${authOrigin()}/api/mcp`, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpc, method, params }) }),
+  );
+  const text = await res.text();
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+  return { status: res.status, body, challenge: res.headers.get("www-authenticate") ?? "" };
+}
+
+/** A tool call's JSON answer (the one text block every tool returns). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever the tool answered
+function toolJson(r: Awaited<ReturnType<typeof mcp>>): any {
+  const text = (r.body?.result as { content?: { text?: string }[] } | undefined)?.content?.[0]?.text;
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+const testProduct = (name: string, category: string): Product => ({
+  id: randomUUID(),
+  name,
+  category,
+  layer: "floor",
+  dimensions: { widthMm: 400, depthMm: 450, heightMm: 920 },
+  categoryFields: {},
+  styleTags: [],
+  variants: [],
+  unitPrice: 25,
+  costPrice: 9,
+});
+
 async function main() {
   const why = refusal(process.env.DATABASE_URL, process.env.CI === "true");
   if (why) {
@@ -81,6 +134,7 @@ async function main() {
   const redirectUri = "https://claude.ai/api/mcp/auth_callback";
 
   const [org] = await database.insert(organizations).values({ name: "בדיקת חיבור AI", kind: "studio" }).returning({ id: organizations.id });
+  const [otherOrg] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — עסק אחר", kind: "studio" }).returning({ id: organizations.id });
   const designerId = randomUUID();
   const crewId = randomUUID();
   const password = `pw-${randomUUID()}`;
@@ -137,6 +191,26 @@ async function main() {
     clientId = String(client.client_id ?? "");
     check((reg.status === 200 || reg.status === 201) && !!clientId, `2. dynamic registration answers a client id (${reg.status})`);
     check(!client.client_secret, "2. …a public client, no secret (PKCE instead)");
+    // A developer tool (Claude Code, Cursor) returns to a localhost port and often does not say it is
+    // a native app; "web" refused it, so lib/auth/oauth.ts infers native from the loopback address.
+    const local = await authPost(
+      new Request(`${base()}/oauth2/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...fwd() },
+        body: JSON.stringify({ client_name: "a dev tool", redirect_uris: ["http://127.0.0.1:8976/callback"], token_endpoint_auth_method: "none" }),
+      }),
+    );
+    const localClient = (await local.json().catch(() => ({}))) as { client_id?: string };
+    check(local.status === 201 && !!localClient.client_id, `2. a localhost return address registers too (${local.status})`);
+    if (localClient.client_id) await database.delete(oauthClients).where(eq(oauthClients.clientId, localClient.client_id));
+    const plainHttp = await authPost(
+      new Request(`${base()}/oauth2/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...fwd() },
+        body: JSON.stringify({ client_name: "x", redirect_uris: ["http://evil.example/callback"], token_endpoint_auth_method: "none" }),
+      }),
+    );
+    check(plainHttp.status === 400, `2. …but a plain-http address elsewhere does not (${plainHttp.status})`);
 
     // 3. The authorization: signed out → /connect; signed in → the approval page.
     const verifier = randomBytes(32).toString("base64url");
@@ -231,18 +305,82 @@ async function main() {
     const crewAsk = await authGet(new Request(`${base()}/oauth2/authorize?${again}`, { headers: { accept: "text/html", cookie: crew, ...fwd() } }));
     check(new URL(crewAsk.headers.get("location") ?? "/", origin).pathname === CONNECT_CONSENT_PAGE, "8. crew is shown the approval page, which refuses them");
 
-    // 9. A person deleted takes their connection with them.
+    // 10. /api/mcp (step 3). A fresh connection — the replays above revoked the first one. The
+    //     consent exists now, so the authorization goes straight back to the app with a code.
+    const designerAgain = await signIn(emailOf(designerId), password);
+    const verifier2 = randomBytes(32).toString("base64url");
+    const query2 = new URLSearchParams(again);
+    query2.set("code_challenge", createHash("sha256").update(verifier2).digest("base64url"));
+    query2.set("state", "state-2");
+    const second = await authGet(new Request(`${base()}/oauth2/authorize?${query2}`, { headers: { accept: "text/html", cookie: designerAgain, ...fwd() } }));
+    const secondTo = new URL(second.headers.get("location") ?? "/", origin);
+    check(secondTo.origin + secondTo.pathname === redirectUri && !!secondTo.searchParams.get("code"), "10. with the consent on file, reconnecting skips the approval page");
+    const fresh = await form("/oauth2/token", {
+      grant_type: "authorization_code",
+      code: secondTo.searchParams.get("code") ?? "",
+      redirect_uri: redirectUri,
+      client_id: clientId,
+      code_verifier: verifier2,
+      resource,
+    });
+    const live = String(fresh.body.access_token ?? "");
+
+    // The business's catalog, and another business's row of the same name that must never show.
+    actAsOrgForScript(org.id);
+    await importProducts([testProduct("כיסא נפוליאון זהב", "chairs")]);
+    actAsOrgForScript(otherOrg.id);
+    await importProducts([testProduct("כיסא נפוליאון זהב של עסק אחר", "chairs")]);
+
+    const noToken = await mcp(null, "tools/list");
+    check(noToken.status === 401 && /scope="[^"]*offline_access/.test(noToken.challenge) && /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/api\/mcp"/.test(noToken.challenge), "10. no token → 401 pointing at the resource metadata, asking for offline_access");
+    const badToken = await mcp("not-a-token", "tools/list");
+    check(badToken.status === 401 && badToken.challenge.includes('error="invalid_token"'), "10. an unknown token → 401 invalid_token");
+
+    const init = await mcp(live, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "verify", version: "1" } });
+    const serverInfo = (init.body?.result as { serverInfo?: { name?: string }; instructions?: string } | undefined) ?? {};
+    check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
+    const listed = await mcp(live, "tools/list");
+    const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
+    check(names.join() === "list_categories,search_catalog", `10. tools/list: ${names.join(", ")}`);
+
+    const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
+    check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
+    const search = toolJson(await mcp(live, "tools/call", { name: "search_catalog", arguments: { query: "נפוליאון" } }));
+    const foundNames: string[] = (search?.products ?? []).map((p: { name: string }) => p.name);
+    check(foundNames.includes("כיסא נפוליאון זהב"), "10. search_catalog finds the business's product");
+    check(!foundNames.some((n) => n.includes("של עסק אחר")), "10. …and never another business's (the actor is the token's person, not the script's business)");
+    const chair = (search?.products ?? []).find((p: { name: string }) => p.name === "כיסא נפוליאון זהב");
+    check(chair?.sizeCm?.height === 92 && chair?.price === 25 && chair?.costPrice === 9, "10. sizes in cm, price and cost for a designer");
+
+    // The person, not the token, decides: crew now, or gone from the business → refused.
+    await database.update(users).set({ role: "crew" }).where(eq(users.id, designerId));
+    check((await mcp(live, "tools/list")).status === 403, "10. the same token is refused once its person is crew");
+    await database.update(users).set({ role: "designer", organizationId: otherOrg.id }).where(eq(users.id, designerId));
+    check((await mcp(live, "tools/list")).status === 403, "10. …and once they belong to another business");
+    await database.update(users).set({ organizationId: org.id }).where(eq(users.id, designerId));
+    check((await mcp(live, "tools/list")).status === 200, "10. …and served again when they are back");
+
+    await form("/oauth2/revoke", { token: live, token_type_hint: "access_token", client_id: clientId });
+    check((await mcp(live, "tools/list")).status === 401, "10. a revoked token is refused at once");
+    const getStream = await mcpGet();
+    check(getStream.status === 405, "10. GET is not served (stateless — no stream)");
+
+    // 11. A person deleted takes their connection with them.
     await database.delete(users).where(eq(users.id, designerId));
     const left = await Promise.all([
       database.select().from(oauthConsents).where(eq(oauthConsents.userId, designerId)),
       database.select().from(oauthAccessTokens).where(eq(oauthAccessTokens.userId, designerId)),
       database.select().from(oauthRefreshTokens).where(eq(oauthRefreshTokens.userId, designerId)),
     ]);
-    check(left.every((rows) => rows.length === 0), "9. deleting the person deletes their consents and tokens");
+    check(left.every((rows) => rows.length === 0), "11. deleting the person deletes their consents and tokens");
   } finally {
-    await database.delete(users).where(eq(users.organizationId, org.id));
+    for (const o of [org.id, otherOrg.id]) {
+      await database.delete(users).where(eq(users.organizationId, o));
+      await database.delete(productVariants).where(eq(productVariants.organizationId, o));
+      await database.delete(products).where(eq(products.organizationId, o));
+    }
     if (clientId) await database.delete(oauthClients).where(eq(oauthClients.clientId, clientId));
-    await database.delete(organizations).where(eq(organizations.id, org.id));
+    for (const o of [org.id, otherOrg.id]) await database.delete(organizations).where(eq(organizations.id, o));
   }
 
   if (failures) {

@@ -1,0 +1,79 @@
+// POST /api/mcp — Eve's MCP endpoint (EVE-117 step 3): the ONE place an AI app's token is honoured
+// (DECIDE-9). Streamable HTTP, stateless, JSON answers: each POST is one self-contained exchange, so
+// any server instance can take any call and nothing is kept between them.
+//
+// Every call:
+//   1. A bearer token, checked by the OAuth provider itself (lib/auth/mcp-token.ts): active, not
+//      revoked, its app not disabled. None or a dead one → 401 with the RFC 9728 pointer to
+//      /.well-known/oauth-protected-resource/api/mcp, which is how the app learns to sign in.
+//   2. Run AS the person the token belongs to (lib/auth/acting-person.ts): currentSession() reads
+//      them from their row, so their role, their business and its closed state apply — and someone
+//      who left that business, crew, or a closed business is refused (403), as on the approval page.
+//   3. A server with only the tools the token's scopes allow (lib/mcp/tools.ts).
+//
+// Public in proxy.ts: an AI app has no cookie. Server actions never read this token — a cookie is
+// still the only way into them — so a leaked AI token cannot close a business or reach events.
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { auth, authOrigin } from "@/lib/auth/auth";
+import { runAsAiConnection } from "@/lib/auth/acting-person";
+import { currentSession } from "@/lib/auth/session";
+import { mcpResource, OAUTH_SCOPES } from "@/lib/auth/oauth";
+import { connectRefusal } from "@/lib/ai-connections/rules";
+import { buildMcpServer } from "@/lib/mcp/tools";
+
+const NO_STORE = { "Cache-Control": "no-store" };
+
+function challenge(error?: "invalid_token"): Response {
+  const origin = authOrigin();
+  const parts = [
+    `resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp"`,
+    // The scopes an app should ask for, offline_access INCLUDED: MCP clients take this hint first
+    // (the SDK client asked for exactly it), and without offline_access the connection would end
+    // with the browser session that approved it (lib/auth/oauth.ts).
+    `scope="${OAUTH_SCOPES.join(" ")}"`,
+    ...(error ? [`error="${error}"`] : []),
+  ];
+  return Response.json(
+    { error: error ?? "unauthorized" },
+    { status: 401, headers: { ...NO_STORE, "WWW-Authenticate": `Bearer ${parts.join(", ")}` } },
+  );
+}
+
+function bearerOf(request: Request): string | null {
+  const match = /^Bearer\s+([^\s]+)\s*$/i.exec(request.headers.get("authorization") ?? "");
+  return match ? match[1] : null;
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const bearer = bearerOf(request);
+  if (!bearer) return challenge();
+  const check = await auth().api.checkMcpToken({ body: { token: bearer } });
+  if (!check.active) return challenge("invalid_token");
+  const { token } = check;
+  // A token issued for some other resource is not for this one (RFC 8707). One that names none is
+  // accepted: this is the only resource there is.
+  if (token.audience.length && !token.audience.includes(mcpResource(authOrigin()))) return challenge("invalid_token");
+
+  return runAsAiConnection(
+    { userId: token.userId, organizationId: token.organizationId, clientId: token.clientId, scopes: token.scopes },
+    async () => {
+      const session = await currentSession();
+      const refusal = session ? connectRefusal(session) : "החיבור כבר לא פעיל — החשבון לא שייך עוד לעסק.";
+      if (refusal) return Response.json({ error: "access_denied", error_description: refusal }, { status: 403, headers: NO_STORE });
+
+      const server = buildMcpServer(token.scopes);
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      await server.connect(transport);
+      try {
+        return await transport.handleRequest(request);
+      } finally {
+        await server.close();
+      }
+    },
+  );
+}
+
+/** Stateless: no stream to open (GET) and no session to end (DELETE). */
+const notHere = () => new Response(null, { status: 405, headers: { ...NO_STORE, Allow: "POST" } });
+export const GET = notHere;
+export const DELETE = notHere;

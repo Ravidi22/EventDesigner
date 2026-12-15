@@ -54,6 +54,8 @@ const PUBLIC = [
   "/api/health",
   // OAuth discovery for AI connections (EVE-117): an AI app reads it before anybody signs in.
   "/.well-known",
+  // …and the MCP endpoint itself, which an AI app calls with a bearer token, never a cookie.
+  "/api/mcp",
   // The legal documents (EVE-8/9/10) — readable by anyone, signed in or not.
   "/privacy",
   "/terms",

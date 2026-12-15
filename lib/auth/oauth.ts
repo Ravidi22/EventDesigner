@@ -33,6 +33,10 @@ export const OAUTH_SCOPES = [...AI_SCOPES, "offline_access"] as const;
 export const MCP_PATH = "/api/mcp";
 export const mcpResource = (origin: string) => `${origin}${MCP_PATH}`;
 
+/** The claim the business rides on in a validated token (customAccessTokenClaims below). Namespaced,
+ *  as the plugin asks of a custom claim, and read only by lib/auth/mcp-token.ts. */
+export const BUSINESS_CLAIM = "https://eve.app/organization";
+
 /** The pages the plugin sends a browser to. */
 export const CONNECT_LOGIN_PAGE = "/connect";
 export const CONNECT_CONSENT_PAGE = "/connect/consent";
@@ -61,6 +65,10 @@ export function oauthProviderOptions(origin: string): OAuthProviderOptions {
     clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
     clientRegistrationAllowedScopes: [...OAUTH_SCOPES],
     clientRegistrationRequirePKCE: true,
+    // A client that does not say what it is and returns to http://localhost or 127.0.0.1 is a NATIVE
+    // app (Claude Code, Cursor) — the default ("web") refused it (seen with the MCP SDK's own client).
+    // Web clients keep https-only return addresses.
+    clientRegistrationDefaultApplicationType: "infer",
 
     resources: [{ identifier: resource, name: "Eve", allowedScopes: [...OAUTH_SCOPES] }],
     clientRegistrationDefaultResources: [resource],
@@ -68,6 +76,9 @@ export function oauthProviderOptions(origin: string): OAuthProviderOptions {
 
     // No page to show: a person belongs to exactly one business, so nothing is chosen after login.
     // The hook exists for consentReferenceId — the business every consent and token is tied to.
+    // The business on every validated token: the consent's reference, which postLogin below sets.
+    customAccessTokenClaims: ({ referenceId }) => (referenceId ? { [BUSINESS_CLAIM]: referenceId } : {}),
+
     postLogin: {
       page: CONNECT_CONSENT_PAGE,
       shouldRedirect: () => false,

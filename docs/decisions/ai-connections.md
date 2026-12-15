@@ -37,3 +37,25 @@ Refusals (client accounts, crew whose role has no `catalog`, a closed business) 
 ## **Replays revoke the family:**
 
 Found while writing `db:verify:ai-connections`: reusing a spent authorization code revokes the tokens it bought, and reusing a rotated refresh token revokes its whole family. This is RFC 6749 §4.1.2 and the OAuth 2.1 refresh-rotation advice, and the plugin's default. The script therefore tests replays LAST. A consequence for the apps: an app that retries a refresh after a network error, with the old token, loses the connection and must reconnect. If the beta shows that happening, `refreshTokenReuseInterval` (a few seconds) is the knob.
+
+## **`/api/mcp` is the ONLY place an AI token is honoured, and it runs each call AS the token's person (2026-12-15, EVE-117 step 3).**
+
+**Why the seam sits under `currentSession()`, not `currentActor()`.** The plan said `currentActor()`. But many actions and guards call `currentSession()` directly, and a tool that reached one of them would have found no session (an AI has no cookie). The script seam (`actAsUserForScript`) already reads a person from their row in `currentSession()`, so the connection uses the same path. Everything built on top (currentActor, currentOrg, closedMember, the closed-business lock, the role checks) is then the person's own, with no line changed. Two extra rules apply to a connection:
+- a person whose `organization_id` is no longer the token's business gets no session, so the business is the one they approved for, never one they moved to;
+- `sessionStartedAt()` is null, so nothing that asks for a fresh sign-in ever runs for an AI.
+
+**Why AsyncLocalStorage.** A module variable (the scripts' way) is shared by every request a server instance handles at once. AsyncLocalStorage belongs to the async chain that `run()` started, so it ends with the request. `check:mcp-tools` fails if anything but the route imports or calls `runAsAiConnection`.
+
+**Why the token check is a server-only Better Auth endpoint.** `getOAuthProviderApi(ctx, opts).requireActiveAccessToken` is the provider's own check: hashed lookup, expiry, a revoked token, a disabled client, the resource. It needs an endpoint context. A plugin endpoint marked `SERVER_ONLY` gets one, and better-call's router never mounts it, so it is callable only as `auth().api.checkMcpToken`. The plugin is handed the same options object as the provider. The business is not in the provider's payload, so `customAccessTokenClaims` stamps it from the consent's `referenceId` under a namespaced claim.
+
+**Found with the official MCP SDK client** (discovery → registration → sign-in in Chrome → tools):
+- **It asked for exactly the scopes in the 401's `scope` hint.** That hint lacked `offline_access`, so no refresh token was issued: the connection would have died with the browser session. The hint now lists all three scopes, and `db:verify:ai-connections` asserts it.
+- **A `http://localhost` callback was refused as a "web" client.** `clientRegistrationDefaultApplicationType: "infer"` treats a loopback-only client as native (the plugin's docs name Cursor and Claude Code). An `http://` address anywhere else is still refused.
+
+## **The tools are a fixed registry over the app's own lib/ functions (lib/mcp/tools.ts, `TOOL_SCOPES`).**
+
+A tool never writes SQL. It calls what the app's screens call (`fetchProducts`), inside the person's session, so every tenant and role rule holds. The registry is code, not data: a request cannot add or rename a tool, and a token sees only the tools its scopes allow. Sizes go out in centimetres because that is what a designer types and reads everywhere in Eve. An AI that said "92" while the drawer said "92 ס״מ" stays in one unit with the person. The cost price is gated by `ROLE_CAPABILITIES.money`, not by "only owners and designers can connect": the two happen to agree today, but the rule should not depend on that.
+
+## **Dynamic registration infers native apps (`clientRegistrationDefaultApplicationType: "infer"`).**
+
+The plugin's default `application_type` for a client that names none is "web", and a web client may return only to `https://`. Claude Code, Cursor and other desktop tools listen on `http://localhost:<port>` or `http://127.0.0.1:<port>`, and the official MCP SDK client registers without naming a type. With the default, every one of them was refused with "web clients require https". With "infer", a client whose every return address is a loopback one counts as native, which is what RFC 8252 §7.3 says a native app uses. A plain-`http://` address anywhere else is still refused. `db:verify:ai-connections` registers both kinds and expects 201 and 400. The everyday chat apps (claude.ai, ChatGPT, Gemini) return to their own https addresses and are not affected.

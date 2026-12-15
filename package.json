@@ -310,6 +310,7 @@
     "check:list-objects": "tsx lib/files/list-objects.check.ts",
     "check:auth-routes": "tsx lib/auth/public-routes.check.ts",
     "check:ai-connections": "tsx lib/ai-connections/rules.check.ts",
+    "check:mcp-tools": "tsx lib/mcp/tools.check.ts",
     "check:two-factor": "tsx lib/auth/two-factor.check.ts",
     "check:email-change": "tsx lib/auth/email-change.check.ts",
     "legal:export": "tsx scripts/legal-export.ts",
@@ -319,6 +320,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.30",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@tanstack/react-virtual": "3.14.26",
@@ -334,7 +336,8 @@
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@hebcal/core": "^6.9.2",

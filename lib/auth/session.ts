@@ -15,6 +15,7 @@ import { organizationClosures, organizations, users } from "@/lib/db/schema";
 import { closureState } from "@/lib/account/rules";
 import type { OrgKind } from "./kinds";
 import { auth } from "./auth";
+import { actingAiConnection } from "./acting-person";
 
 /** Who the request is. Deliberately small: the fields every server action needs to answer "may you"
  *  and "which studio", and nothing that would go stale between sign-in and now. */
@@ -98,8 +99,11 @@ async function organizationOf(organizationId: string): Promise<{ kind: OrgKind; 
  * so it can never serve one user's session to another.
  */
 export const currentSession = cache(async (): Promise<Session | null> => {
+  // An AI connection (EVE-117, ./acting-person.ts): /api/mcp named the person its token belongs to,
+  // and there is no cookie to read. Checked first; the person is read from their row, like a script's.
+  const ai = actingAiConnection();
   // Checked BEFORE headers(): outside a request there is nothing to ask.
-  const asUser = scriptUser;
+  const asUser = ai?.userId ?? scriptUser;
   let user: {
     id: string;
     email: string;
@@ -120,6 +124,9 @@ export const currentSession = cache(async (): Promise<Session | null> => {
   // A member who was invited but never accepted has a row and no usable account. Belt and braces:
   // lib/auth/auth.ts already refuses to create a session for one.
   if (user.state !== "active") return null;
+  // A connection is for the business it was approved for: a person who has since left it (or moved to
+  // another) is no longer that business's, whatever their token says.
+  if (ai && user.organizationId !== ai.organizationId) return null;
 
   const organizationId = user.organizationId ?? null;
   const org = organizationId ? await organizationOf(organizationId) : null;
@@ -142,6 +149,8 @@ export const currentSession = cache(async (): Promise<Session | null> => {
  *  sessionIsFresh): Better Auth (1.7.10–1.7.30) does not, on those paths. A script acting as a person is
  *  treated as just signed in. Memoised per request, like currentSession. */
 export const sessionStartedAt = cache(async (): Promise<Date | null> => {
+  // An AI connection never counts as a fresh sign-in: nothing that weakens the account runs for one.
+  if (actingAiConnection()) return null;
   if (scriptUser) return new Date();
   const found = await auth().api.getSession({ headers: await headers() });
   return found ? new Date(found.session.createdAt) : null;
