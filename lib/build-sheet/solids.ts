@@ -332,6 +332,14 @@ function boxAround(all: readonly V3[]): { min: V3; max: V3 } | null {
   return { min, max };
 }
 
+/** One primitive's points (its hulls and faces as the sheet samples them) in its body's own frame —
+ *  leaned, turned, at its place. What the shell pass (lib/scene/shell-copies.ts) reads a shell built of
+ *  pieces off: its outer edge at each height. */
+export function partSamples(part: Part): V3[] {
+  const local = localOf(part);
+  return [...local.hulls.flat(), ...local.faces.flat()].map((p) => partPoint(part, p));
+}
+
 /** One primitive's box in its body's own frame — leaned, turned, at its place: a solid's `box` before
  *  any instance moves it (the cut pass, lib/scene/cut-forms.ts, reads a part's envelope off it). Null for
  *  a primitive with no points. */

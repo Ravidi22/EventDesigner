@@ -100,7 +100,7 @@ export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
 }
 
 /** A primitive's radius at height `z` (mm, the build's frame) — 0 where it does not reach. */
-function radiusAt(p: Part, z: number): number {
+export function radiusAt(p: Part, z: number): number {
   switch (p.shape) {
     case "cylinder": {
       const t = (z - p.at.z) / (p.h || 1);
@@ -152,7 +152,7 @@ const OUTLINE_MAX = 48;
 const OUTLINE_TOLERANCE = 0.004;
 
 /** `pts` with every point that stands within OUTLINE_TOLERANCE of its run's chord dropped. */
-function simplified(pts: RevolvePoint[]): RevolvePoint[] {
+export function simplified(pts: RevolvePoint[]): RevolvePoint[] {
   if (pts.length <= 2) return pts;
   const a = pts[0];
   const b = pts[pts.length - 1];
