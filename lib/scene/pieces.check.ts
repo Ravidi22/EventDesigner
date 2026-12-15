@@ -113,6 +113,10 @@ const assert = (ok: boolean, what: string) => {
     ["column", "crown", "bobeches", "candles"].every((k) => c.turnable.has(k)) && !c.turnable.has("arms") && !c.turnable.has("chain"),
     `a chandelier's column, crown, drip pans and candles can be reshaped; its arms cannot (${[...c.turnable].join(", ")})`,
   );
+  // Each envelope counts its part's stacks — what the מידות group says every copy of it follows.
+  const n = (k: string) => c.envelopes.get(k)?.copies;
+  assert(n("column") === 1 && n("bobeches") === 35 && n("candles") === 35, `…one column, a drip pan and a candle on each of its 35 arms (${n("column")}, ${n("bobeches")}, ${n("candles")})`);
+  assert(t.envelopes.get("body")?.copies === 1 && t.envelopes.get("cup")?.copies === 3, `…the ring's one stem and its three cups (${t.envelopes.get("body")?.copies}, ${t.envelopes.get("cup")?.copies})`);
 }
 
 // ── which parts are arms, and how each was built (rodParts, Plan 2 Task 5) ──

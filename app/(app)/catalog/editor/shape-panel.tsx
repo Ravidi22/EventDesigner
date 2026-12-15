@@ -413,12 +413,14 @@ function repeatValue(r: Repeat | undefined): string {
 /** The editor's side-panel groups (2026-11-09, the user's redesign): one folding section per subject,
  *  each reading back its value on its end. Which are open is kept across selections — a designer
  *  working down a row of posts keeps "חזרה" open from one to the next. */
-export type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "lamp" | "chair" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "finish";
+export type GroupKey = "picture" | "content" | "seats" | "border" | "look" | "lamp" | "chair" | "pos" | "height" | "body" | "pin" | "rep" | "arc" | "sweep" | "ring" | "fill" | "texture" | "front" | "finish" | "size";
 export const GROUPS_OPEN: Record<GroupKey, boolean> = {
   front: true,
   lamp: false,
   chair: false,
   finish: true,
+  // A reshapeable part's מידות (editor/size-fields.tsx) — open, as board S1 draws it.
+  size: true,
   picture: true,
   content: false,
   seats: false,

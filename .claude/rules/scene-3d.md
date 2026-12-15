@@ -82,6 +82,3 @@ paths:
   - A still's shadow map is fitted to what it sees; a video keeps the plan-wide fit (no shimmer). `ExportSetup.quality` "final" = `MOTION_SAMPLES` 6 draws across the shutter; default "standard".
 - **Live shadows fitted on settle, round 4 (2026-12-11, EVE-113; 7a: no live AO yet).** `shadow-fit.ts`: fitted on settle if `fitGains`; plan-wide while moving and for a locked camera.
 - **A large hall's rebuild, round 5 (2026-12-11, EVE-116; no worker yet).** `laySettings` asks only seats within 2×`REACH_MM`; `floorUnder`/`floorZ` ask a box first. Output must stay bit-identical (`check:tableware`, `check:elevation`).
-- **Part `sweep` — a rod along a line (2026-12-11, part shapes Plan 2).** `sweepTriangles` (lib/scene/sweep.ts, `check:sweep`); the viewer only stitches them.
-  - `path` (Vec3[] about `at`, sampled) · `r` [start, end] · `section` round/square/flat/rope/ornate. PLANAR: `across` is the plane's normal, no transport; bends mitred, ends closed.
-  - Made only by the rod pass (rod-forms.ts); in the geometry signature, `flipPart`, `turnPart` (`turnSweep`) and the build sheet's `localOf`/`cardOf` (`check:build-sheet`). Known: a sharp ~90° rope/ornate corner folds inside faces (R10); a hairpin flips `up`.

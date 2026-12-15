@@ -64,6 +64,9 @@ export type PartEnvelope = {
   /** Its side outline as built, as a form's fractions (./part-forms.ts stackOutline) — what part mode
    *  and "משלכם" start from when the part has no form of its own. */
   outline: RevolvePoint[];
+  /** How many stacks of the part the room built, every placement of its body counted — every one takes
+   *  the part's form and size ("כל N העותקים משתנים יחד" under its מידות). */
+  copies: number;
 };
 
 /** Which built parts can take a turned form (spec 2026-12-08 §3, Plan 1 Task 4): those with at least
@@ -75,7 +78,9 @@ export function turnableParts(scene: Scene): { turnable: Set<PartKey>; envelopes
   for (const b of drawn(scene))
     for (const s of turnedStacks(b.parts)) {
       turnable.add(s.piece);
-      if (!envelopes.has(s.piece)) envelopes.set(s.piece, { r: s.r, h: s.z1 - s.z0, z0: s.z0, unitR: s.unitR, x: s.x, y: s.y, outline: stackOutline(b.parts, s) });
+      const e = envelopes.get(s.piece);
+      if (e) e.copies += b.instances.length;
+      else envelopes.set(s.piece, { r: s.r, h: s.z1 - s.z0, z0: s.z0, unitR: s.unitR, x: s.x, y: s.y, outline: stackOutline(b.parts, s), copies: b.instances.length });
     }
   return { turnable, envelopes };
 }

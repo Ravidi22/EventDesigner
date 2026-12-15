@@ -17,8 +17,10 @@ import { formOf, type PartKey } from "@/lib/catalog/part-registry";
 import { turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { RevolvePoint } from "@/lib/catalog/types";
+import type { PartSize } from "@/lib/catalog/part-sizes";
 import type { InstanceRequest, ItemBuild } from "./collect";
-import { reshapedRods } from "./rod-forms";
+import { sizedTurned, turnedScales } from "./part-sizes";
+import { reshapedRods, rodTurns } from "./rod-forms";
 import { vec3, type Part } from "./types";
 
 /** One axis-standing stack of a part's primitives — a foot of two lathes, a stem cylinder, one cup:
@@ -199,8 +201,9 @@ export function stackOutline(parts: readonly Part[], s: TurnedStack): RevolvePoi
   return pts;
 }
 
-/** A short, stable text hash (FNV-1a) — a reshaped request's key names the forms it used. */
-function hashOf(s: string): string {
+/** A short, stable text hash (FNV-1a) — a reshaped request's key names the forms it used (and a sized
+ *  one the scales, ./part-sizes.ts). */
+export function hashOf(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -244,53 +247,70 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
 }
 
 /**
- * The build with every part that has a form reshaped — loose parts and every instanced request alike.
- * First the TURNED pass: each stack of a turned part replaced by ONE lathe (`reshaped`); then the ROD
- * pass (./rod-forms.ts `reshapedRods`): each named run of a rod part (an arm) ONE sweep along its line,
- * and what rides its end — a cup, a candle, a drip pan, the lathe the turned pass just made, the flame
- * over it — moved with it. A request that changed takes the key `${key}:f:${hash}` for the turned
- * forms it used, then `:r:${hash}` for the rod forms, so two rows that differ only by a form never
- * share a geometry and two placements of one row still do. A form on a part the build has no stack or
- * run of (a neck on a single candlestick, arms on a pillar) does nothing. No form, or nothing reshaped
- * = the SAME build object.
+ * The build with every part that has a form or a size reshaped — loose parts and every instanced
+ * request alike. First the TURNED pass: each stack of a turned part replaced by ONE lathe (`reshaped`);
+ * then the SIZE pass (./part-sizes.ts `sizedTurned`): each stack of a sized turned part scaled to its
+ * typed height and ⌀, read off the part's first stack as it now stands, and what stands on it lifted;
+ * then the ROD pass (./rod-forms.ts `reshapedRods`): each named run of a rod part (an arm) ONE sweep
+ * along its line — turned, for a sized arm, by `rodTurns`' s = T / E, so its longest run ends where its
+ * reach and rise were typed — and what rides its end (a cup, a candle, a drip pan, the lathe the turned
+ * pass just made, the flame over it, a crystal strand under it) moved with it. A request that changed
+ * takes the key `${key}:f:${hash}` for the turned forms it used, then `:s:${hash}` for the scales, then
+ * `:r:${hash}` for the rod forms and turns, so two rows that differ only by a form or a size never share
+ * a geometry and two placements of one row still do. A form or a size on a part the build has no stack
+ * or run of (a neck on a single candlestick, arms on a pillar) does nothing. No form and no size, or
+ * nothing reshaped = the SAME build object.
  */
-export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<PartKey, PartForm> | undefined): ItemBuild {
-  if (!forms || !kind) return b;
+export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<PartKey, PartForm> | undefined, sizes?: Record<PartKey, PartSize>): ItemBuild {
+  if (!kind) return b;
   const outlines = new Map<PartKey, RevolvePoint[]>();
   const rods = new Map<PartKey, PartForm>();
-  for (const [key, form] of Object.entries(forms)) {
+  for (const [key, form] of Object.entries(forms ?? {})) {
     const made = formOf(kind, key);
     if (made === "rod") rods.set(key, form);
     if (made !== "turned") continue;
     const points = turnedProfileOf(kind, key, form);
     if (points && points.length >= 2) outlines.set(key, points);
   }
-  if (!outlines.size && !rods.size) return b;
-  let parts = outlines.size ? reshaped(b.parts, outlines, new Set<PartKey>()) : b.parts;
-  let emitters = b.emitters;
-  if (rods.size) {
-    const swept = reshapedRods(parts, kind, rods, b.emitters);
-    parts = swept.parts;
-    emitters = swept.emitters ?? b.emitters;
-  }
-  let changed = parts !== b.parts || emitters !== b.emitters;
+  const sized = sizes ? new Map(Object.entries(sizes)) : undefined;
+  if (!outlines.size && !rods.size && !sized?.size) return b;
+  let out = outlines.size ? turnedPass(b, outlines) : b;
+  if (sized?.size) out = sizedTurned(out, kind, turnedScales(out, sized));
+  // Each sized arm's turn, read once over every list as the turned passes left it.
+  const turns = sized?.size ? rodTurns([out.parts, ...out.instanced.map((r) => r.parts)], kind, rods, sized) : new Map<PartKey, [number, number]>();
+  return rods.size || turns.size ? rodPass(out, kind, rods, turns) : out;
+}
+
+/** The turned forms over a build: every stack of a reshaped part one lathe, loose and in every request
+ *  (a request that changed keyed `:f:`). The same object when nothing changed. */
+function turnedPass(b: ItemBuild, outlines: ReadonlyMap<PartKey, RevolvePoint[]>): ItemBuild {
+  const parts = reshaped(b.parts, outlines, new Set<PartKey>());
+  let changed = parts !== b.parts;
   const instanced = b.instanced.map((r): InstanceRequest => {
-    let key = r.key;
-    let next = r.parts;
-    if (outlines.size) {
-      const mine = new Set<PartKey>();
-      const turned = reshaped(next, outlines, mine);
-      if (turned !== next) key += `:f:${hashOf(JSON.stringify([...mine].sort().map((k) => [k, outlines.get(k)])))}`;
-      next = turned;
-    }
-    if (rods.size) {
-      const swept = reshapedRods(next, kind, rods);
-      if (swept.parts !== next) key += `:r:${hashOf(JSON.stringify([...swept.used].sort().map((k) => [k, rods.get(k)])))}`;
-      next = swept.parts;
-    }
+    const mine = new Set<PartKey>();
+    const next = reshaped(r.parts, outlines, mine);
     if (next === r.parts) return r;
     changed = true;
-    return { ...r, key, parts: next };
+    return { ...r, key: `${r.key}:f:${hashOf(JSON.stringify([...mine].sort().map((k) => [k, outlines.get(k)])))}`, parts: next };
+  });
+  return changed ? { ...b, parts, instanced, emitters: b.emitters } : b;
+}
+
+/** The rod forms and turns over a build: every run of a reshaped or sized rod part one sweep and what
+ *  rides its end moved, loose (with the item's emitters) and in every request (a request that changed
+ *  keyed `:r:`, its hash the forms and the turns it used — a key with no turn hashed exactly as a form
+ *  alone always was). The same object when nothing changed. */
+function rodPass(b: ItemBuild, kind: SymbolKind, rods: ReadonlyMap<PartKey, PartForm>, turns: ReadonlyMap<PartKey, [number, number]>): ItemBuild {
+  const swept = reshapedRods(b.parts, kind, rods, b.emitters, turns);
+  const parts = swept.parts;
+  const emitters = swept.emitters ?? b.emitters;
+  let changed = parts !== b.parts || emitters !== b.emitters;
+  const instanced = b.instanced.map((r): InstanceRequest => {
+    const own = reshapedRods(r.parts, kind, rods, undefined, turns);
+    if (own.parts === r.parts) return r;
+    changed = true;
+    const said = [...own.used].sort().map((k) => (turns.has(k) ? [k, rods.get(k) ?? null, turns.get(k)] : [k, rods.get(k)]));
+    return { ...r, key: `${r.key}:r:${hashOf(JSON.stringify(said))}`, parts: own.parts };
   });
   return changed ? { ...b, parts, instanced, emitters } : b;
 }

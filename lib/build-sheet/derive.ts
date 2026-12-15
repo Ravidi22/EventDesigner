@@ -19,9 +19,11 @@ import { isMaterial, MATERIAL_LABEL, type Material } from "@/lib/catalog/materia
 import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
 import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { cleanForms, formWords, SECTION_LABEL, type RodSection } from "@/lib/catalog/part-forms";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
+import { FLAT_THICKNESS } from "@/lib/scene/sweep";
 import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity";
 import type { MaterialRef, Part } from "@/lib/scene/types";
 import { resolveFootprint, sampledBounds } from "@/lib/studio/footprint";
@@ -49,7 +51,8 @@ export type PartCard =
   | { kind: "block"; l: number; w: number; t: number }
   /** A long thin box: a beam, a rail, a square tube. `w × t` is its section, `l` its cut length. */
   | { kind: "bar"; l: number; w: number; t: number }
-  | { kind: "rod"; dTop: number; dBottom: number; length: number }
+  /** `section`: a bent arm's own (the sweep's); absent = round. */
+  | { kind: "rod"; dTop: number; dBottom: number; length: number; section?: RodSection }
   | { kind: "disc"; d: number; t: number }
   | { kind: "ring"; centreD: number; tubeD: number }
   | { kind: "turned"; profile: { r: number; z: number }[]; widthD: number; height: number }
@@ -84,6 +87,8 @@ export interface BuildPart {
   name: string;
   kind: PartKind;
   card: PartCard;
+  /** The part's form in words (`formWords`: "S · מרובע · 14 ← 8 מ״מ", "בלוסטר"); absent when it has none. */
+  form?: string;
   qty: number;
   /** Its solids (indices into the sheet's `solids`), one per copy. */
   solids: number[];
@@ -230,7 +235,7 @@ function cardOf(part: Part): PartCard {
       // A bent arm is a rod cut to its developed length: the line's own, start thickness to end.
       let length = 0;
       for (let i = 1; i < part.path.length; i++) length += Math.hypot(part.path[i].x - part.path[i - 1].x, part.path[i].y - part.path[i - 1].y, part.path[i].z - part.path[i - 1].z);
-      return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length) };
+      return { kind: "rod", dTop: r1(2 * part.r[1]), dBottom: r1(2 * part.r[0]), length: r1(length), ...(part.section !== "round" ? { section: part.section } : {}) };
     }
     default:
       return { kind: "mass" };
@@ -242,6 +247,26 @@ function cardOf(part: Part): PartCard {
 const LRI = "⁦";
 const PDI = "⁩";
 const num = (t: string) => LRI + t + PDI;
+
+/** What a rod's SECTION changes on the sheet, in ONE table (R16). `d` is the card's dTop / dBottom, which
+ *  is 2r for every section (lib/scene/sweep.ts): a round rod's diameter, a square rod's SIDE, a flat
+ *  rod's WIDTH (its thickness FLAT_THICKNESS × r — 0.3 of that), a rope's or an ornate rod's envelope.
+ *  `lead` is the Hebrew qualifier that stands before the figure, `fig` the figure itself, `stock` the
+ *  workshop's word for the stock, `stockFig` its figure. */
+const ROD_WORDS: Record<RodSection, { lead: string; fig: (d: number) => string; stock: string; stockFig: (d: number) => string }> = {
+  round: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט עגול", stockFig: (d) => `⌀${d}` },
+  square: { lead: "צלע", fig: (d) => `${d}`, stock: "מוט מרובע", stockFig: (d) => num(`${d}×${d}`) },
+  flat: { lead: "", fig: (d) => `${d}×${r1(FLAT_THICKNESS * d / 2)}`, stock: "פס שטוח", stockFig: (d) => num(`${d}×${r1(FLAT_THICKNESS * d / 2)}`) },
+  rope: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט חבל", stockFig: (d) => `⌀${d}` },
+  ornate: { lead: "", fig: (d) => `⌀${d}`, stock: "מוט מעוטר", stockFig: (d) => `⌀${d}` },
+};
+
+/** A rod's figure at one end, as the drawing labels it: "⌀10", "צלע 14", "10×3". */
+export function rodLabel(section: RodSection | undefined, d: number): string {
+  const w = ROD_WORDS[section ?? "round"];
+  return w.lead ? `${w.lead} ${w.fig(d)}` : w.fig(d);
+}
+
 export function cardWords(c: PartCard): string {
   switch (c.kind) {
     case "board":
@@ -249,8 +274,14 @@ export function cardWords(c: PartCard): string {
       return num(`${c.l} × ${c.w} × ${c.t}`);
     case "bar":
       return `${num(`${c.w}×${c.t}`)}, אורך ${num(String(c.l))}`;
-    case "rod":
-      return c.dTop === c.dBottom ? num(`⌀${c.dTop} × ${c.length}`) : num(`⌀${c.dBottom}→⌀${c.dTop} × ${c.length}`);
+    case "rod": {
+      // The section's word and qualifier stand outside the isolate; the figures (a taper: start→end) inside.
+      const w = ROD_WORDS[c.section ?? "round"];
+      const fig = c.dTop === c.dBottom ? w.fig(c.dTop) : `${w.fig(c.dBottom)}→${w.fig(c.dTop)}`;
+      const size = num(`${fig} × ${c.length}`);
+      const words = [c.section ? SECTION_LABEL[c.section] : "", w.lead].filter(Boolean);
+      return words.length ? `${words.join(" ")} ${size}` : size;
+    }
     case "disc":
       return num(`⌀${c.d} × ${c.t}`);
     case "ring":
@@ -348,7 +379,7 @@ function derivedStock(card: PartCard, material: string): string {
   const tidy = (t: string) => t.replace(/\s+/g, " ").replace(" ,", ",").trim();
   return tidy(stockWords(card, materialWord));
 }
-function stockWords(card: PartCard, materialWord: string): string {
+export function stockWords(card: PartCard, materialWord: string): string {
   switch (card.kind) {
     case "board":
       return `לוח ${materialWord} ${card.t} מ״מ`;
@@ -356,8 +387,10 @@ function stockWords(card: PartCard, materialWord: string): string {
       return `בלוק ${materialWord}`;
     case "bar":
       return `פרופיל ${materialWord} ${card.w}×${card.t}`;
-    case "rod":
-      return `מוט עגול ${materialWord} ⌀${Math.max(card.dTop, card.dBottom)}`;
+    case "rod": {
+      const w = ROD_WORDS[card.section ?? "round"];
+      return `${w.stock} ${materialWord} ${w.stockFig(Math.max(card.dTop, card.dBottom))}`;
+    }
     case "disc":
       return `לוח ${materialWord} ${card.t} מ״מ, חיתוך עגול`;
     case "ring":
@@ -395,6 +428,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const kind: SymbolKind | undefined = symbolOf(product, resolveFootprint(product)) ?? undefined;
   const style = a?.symbolStyle;
   const labels = new Map(partsOf(kind, style).map((p) => [p.key, p.label]));
+  const forms = cleanForms(kind, a?.forms);
 
   const solids = grounded(solidsOf(itemScene(product, shade?.id).scene));
 
@@ -439,6 +473,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
     const name = label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
     const typed: PartBuild = spec.parts?.[key] ?? {};
+    const formText = first.piece ? formWords(kind, first.piece as PartKey, forms?.[first.piece]) : null;
 
     const finish = first.piece ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     const material: Material | undefined = (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
@@ -456,6 +491,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
       name,
       kind: card.kind,
       card,
+      ...(formText ? { form: formText } : {}),
       qty: g.solids.length,
       solids: g.solids,
       leanDeg: r1(leanOf(first.part)),

@@ -255,6 +255,11 @@ function ExplodedSheet({ sheet, rows, first }: { sheet: BuildSheet; rows: BuildP
                 </td>
                 <td style={TD}>
                   <div>{p.name}</div>
+                  {p.form && (
+                    <div style={{ fontSize: "2.6mm", color: "#555" }}>
+                      <bdi>{p.form}</bdi>
+                    </div>
+                  )}
                   <div style={{ fontSize: "2.6mm", color: "#555" }}>
                     {PART_KIND_LABEL[p.kind]} · {p.materialWord}
                   </div>
@@ -305,7 +310,14 @@ function PartCardBox({ sheet, part, w, h }: { sheet: BuildSheet; part: BuildPart
         <svg viewBox="0 0 8 8" width="7mm" height="7mm" style={{ direction: "ltr", flexShrink: 0 }}>
           <Balloon at={{ x: 4, y: 4 }} letter={part.letter} r={3.6} />
         </svg>
-        <b style={{ fontSize: "3.8mm" }}>{part.name}</b>
+        <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <b style={{ fontSize: "3.8mm" }}>{part.name}</b>
+          {part.form && (
+            <span style={{ fontSize: "2.6mm", color: "#555", overflowWrap: "anywhere", lineHeight: 1.25 }}>
+              <bdi>{part.form}</bdi>
+            </span>
+          )}
+        </div>
         <span style={{ fontSize: "3mm", color: "#444" }}>{PART_KIND_LABEL[part.kind]}</span>
         <span style={{ marginInlineStart: "auto", fontSize: "3.8mm", fontWeight: 700 }}>
           <bdi>×{part.qty}</bdi>
