@@ -25,6 +25,9 @@ export interface History<T> {
    *  pointermoves collapse into one undo step. `commit` closes it. */
   amend: (next: T | ((prev: T) => T)) => void;
   commit: () => void;
+  /** Takes an open gesture back as if it never began — a drag that ended where it started, or that every
+   *  move was refused: its step is dropped and the redo list it cleared comes back. Nothing when none is open. */
+  cancel: () => void;
   /** Swaps the timeline out wholesale — a venue switch, not an edit. History does not survive it,
    *  by design: undoing across two different properties would be nonsense. */
   reset: (next: T) => void;
@@ -47,6 +50,8 @@ export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean
   // Whether a gesture is open. A ref rather than state: it is read and written within a single
   // pointermove and must not wait for a render to take effect.
   const open = useRef(false);
+  // The stack as it stood when the open gesture began — what `cancel` puts back.
+  const before = useRef<Stack<T> | null>(null);
 
   const set = useCallback((next: T | ((prev: T) => T)) => {
     open.current = false;
@@ -58,15 +63,22 @@ export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean
     // must not see a gesture the first one opened and conclude it has already pushed.
     const wasOpen = open.current;
     open.current = true;
-    setStack((s) =>
-      wasOpen
-        ? { ...s, present: apply(next, s.present) }
-        : { past: push(s.past, s.present), present: apply(next, s.present), future: [] },
-    );
+    setStack((s) => {
+      if (wasOpen) return { ...s, present: apply(next, s.present) };
+      before.current = s;
+      return { past: push(s.past, s.present), present: apply(next, s.present), future: [] };
+    });
   }, []);
 
   const commit = useCallback(() => {
     open.current = false;
+  }, []);
+
+  const cancel = useCallback(() => {
+    if (!open.current) return;
+    open.current = false;
+    // Read in the updater: queued after the gesture's own, it sees the stack that one saved.
+    setStack((s) => before.current ?? s);
   }, []);
 
   const reset = useCallback((next: T) => {
@@ -116,6 +128,7 @@ export function useHistory<T>(initial: T | (() => T), opts: { keyboard?: boolean
     set,
     amend,
     commit,
+    cancel,
     reset,
     undo,
     redo,

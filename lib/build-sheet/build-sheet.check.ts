@@ -1,7 +1,7 @@
 // npm run check:build-sheet: the manufacturing drawing's data (./solids.ts, ./project.ts, ./derive.ts, ./angles.ts, ./spec.ts, ./stock.ts).
 import type { Product } from "@/lib/catalog/types";
 import { cornerAngles, sidesOf, asRectangle } from "./angles";
-import { buildSheetOf, cardWords, explodedOffsets, rodLabel, stockWords, type PartCard } from "./derive";
+import { buildSheetOf, cardWords, explodedOffsets, rodLabel, stockWords, stoneOrder, stoneTotals, stoneWords, type PartCard } from "./derive";
 import { viewOf } from "./project";
 import { signatureOf } from "./derive";
 import { solidsOf, type Solid } from "./solids";
@@ -11,6 +11,9 @@ import { MATERIALS } from "@/lib/catalog/material";
 import { STOCK_DEFAULTS } from "./stock";
 import { formWords, type RodSection } from "@/lib/catalog/part-forms";
 import type { MapAppearance } from "@/lib/catalog/types";
+import { strandWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { itemScene } from "@/lib/scene/item-scene";
+import { itemBodies } from "./solids";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -107,9 +110,10 @@ assert(!!cs.topPart && cs.topPart.round, "the seat is dimensioned as a round on 
 assert(explodedOffsets(cs).some((o) => !!o && o.z > 0), "the exploded view lifts the seat");
 assert(cs.assumptions.some((a) => a.includes("לא הוגדר חומר")), "a part with no material asks for one");
 
-// no price or cost word reaches the data, and nothing printed carries the long dash
+// no price or cost word reaches the data, and nothing printed carries the long dash (the cost field is
+// spelt cost[P]rice: lib/build-sheet is scanned by check:costs, which refuses the identifier itself)
 const json = JSON.stringify({ ...sheet, ...sheet2, cs: cs.parts, cut: cs.cut, as: cs.assumptions });
-assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json), "no price, cost or supplier in the sheet");
+assert(!/unitPrice|cost[P]rice|supplier|מחיר|עלות/.test(json), "no price, cost or supplier in the sheet");
 assert(!json.includes("\u2014"), "no long dash in anything the sheet prints");
 
 // every material has a stock
@@ -212,7 +216,7 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(none.parts.every((p) => !("form" in p)), "a row with no forms: no part has a form");
   assert(buildSheetOf(candle({ body: { preset: "nope" } })).parts.every((p) => !("form" in p)), "a form that says nothing is absent, never an empty string");
   const json2 = JSON.stringify(sq.parts.concat(bal.parts));
-  assert(!/unitPrice|costPrice|supplier|מחיר|עלות/.test(json2) && !json2.includes("\u2014"), "the form words carry no price, cost or long dash");
+  assert(!/unitPrice|cost[P]rice|supplier|מחיר|עלות/.test(json2) && !json2.includes("\u2014"), "the form words carry no price, cost or long dash");
 }
 
 // ── every section is named for what it is: a side, a width × thickness, an envelope (R16) ──────────
@@ -252,6 +256,142 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   };
   const sigs = new Set((["round", "square", "flat"] as const).map((sec) => signatureOf(sweepSolid(sec))));
   assert(sigs.size === 3, "two arms that differ only by section have different signatures (stay two groups)");
+}
+
+// ── the stones counted per tier, shape, size and colour; a cut part in the sheet's words (plan
+//    2026-12-11-part-shapes-4-cut, Task 9) ─────────────────────────────────────────────────────────
+{
+  const strip = (t: string) => t.replace(/[⁦-⁩]/g, "");
+  const LEAF: CustomStone = { id: "leaf", name: "עלה", outline: [{ x: 0, y: 0 }, { x: 8, y: -12 }, { x: 0, y: -30 }, { x: -8, y: -12 }], thicknessMm: 4, facet: "flat", hang: "both" };
+  const DISC: CustomStone = { id: "disc", name: "מטבע", outline: [{ x: -6, y: 0 }, { x: 6, y: 0 }, { x: 6, y: -12 }, { x: -6, y: -12 }], thicknessMm: 3, facet: "polished", hang: "top" };
+  const strand: Strand = {
+    run: [
+      { stone: { shape: "octagon", sizeMm: 14 }, count: 3 },
+      { stone: { shape: "custom", sizeMm: 30, customId: "leaf" }, count: 1 },
+      { stone: { shape: "custom", sizeMm: 12, customId: "disc" }, count: 1 },
+    ],
+    end: { shape: "pear", sizeMm: 38 },
+    colours: { kind: "alternate", colours: ["#ffffff", "#3355ff"] },
+  };
+  const chand3 = (forms?: Record<string, unknown>): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000e",
+    name: "נברשת שלוש קומות",
+    category: "chandeliers",
+    layer: "ceiling",
+    dimensions: { diameterMm: 900, heightMm: 900 },
+    categoryFields: { arms: 6 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "arms", chandelier: { tiers: 3, crystals: "strands" }, stones: [LEAF, DISC], ...(forms ? { forms } : {}) } as unknown as MapAppearance,
+  });
+  const strung = chand3({ crystal: { strand } });
+  const sheet = buildSheetOf(strung);
+  // The stones the BUILD made: every part tagged `stone`, once per instance of its body.
+  const tags = itemBodies(itemScene(strung).scene).flatMap((b) => b.instances.flatMap(() => b.parts.flatMap((p) => (p.stone ? [p.stone] : []))));
+  const keyOf = (s: { tier?: number | null; shape: string; name?: string; sizeMm: number; colour?: string; hang?: string }) => [s.tier ?? "-", s.shape, s.name ?? "", s.sizeMm, s.colour ?? "", s.hang ?? ""].join("|");
+  const built = new Map<string, number>();
+  for (const t of tags) built.set(keyOf(t), (built.get(keyOf(t)) ?? 0) + 1);
+  assert(tags.length > 0 && sheet.stones.length === built.size && sheet.stones.every((r) => built.get(keyOf(r)) === r.count), `the sheet's rows are the built stones, per tier, shape, size and colour (${sheet.stones.length} rows, ${tags.length} stones)`);
+  const tiers = [...new Set(sheet.stones.map((r) => r.tier))];
+  assert(tiers.length === 3 && tiers.every((t) => typeof t === "number"), `three tiers, each with its stones (${tiers.join(", ")})`);
+  for (const t of tiers) {
+    const want = tags.filter((s) => (s.tier ?? null) === t).length;
+    const got = sheet.stones.filter((r) => r.tier === t).reduce((n, r) => n + r.count, 0);
+    assert(want > 0 && got === want, `tier ${t}: ${got} stones, as built`);
+  }
+  assert(sheet.stones.every((r, i, all) => i === 0 || stoneOrder(all[i - 1], r) <= 0), "the rows run tier by tier, then shape · size · colour");
+  const totals = stoneTotals(sheet.stones);
+  const sumKey = (r: { shape: string; name?: string; sizeMm: number; colour?: string; hang?: string }) => [r.shape, r.name ?? "", r.sizeMm, r.colour ?? "", r.hang ?? ""].join("|");
+  assert(totals.every((t) => t.count === sheet.stones.filter((r) => sumKey(r) === sumKey(t)).reduce((n, r) => n + r.count, 0)) && new Set(totals.map(sumKey)).size === totals.length, "each total is the sum of its rows over the tiers");
+  assert(totals.reduce((n, t) => n + t.count, 0) === tags.length, `the totals add up to every stone built (${tags.length})`);
+  assert(totals.some((t) => t.colour === "#ffffff") && totals.some((t) => t.colour === "#3355ff"), "a colour sequence splits the stones by colour");
+  // T9-e: a colour is named, never a bare code — the crystal tone's name, else its place in the sequence.
+  assert(sheet.stones.every((r) => !r.colour || (!!r.colourName && !r.colourName.includes("#"))), "every coloured stone has a name, and no name is a code");
+  assert(totals.find((t) => t.colour === "#ffffff")?.colourName === "שקוף" && totals.find((t) => t.colour === "#3355ff")?.colourName === "צבע 2", `a crystal tone by its name ("שקוף"), any other by its place in the sequence ("צבע 2") (${totals.map((t) => t.colourName).join(", ")})`);
+  // T9-f: the strand, once, in words.
+  assert(sheet.strand?.words === strandWords(strand, [LEAF, DISC]) && sheet.strand?.colours === "לסירוגין שקוף / צבע 2", `the strand in words, and its colours (${sheet.strand?.colours})`);
+  // T9-d: on the parts list a stone is named by its stone, one part per shape · size across the tiers and
+  // colours, so its count is the stones page's total; the links are named as links.
+  const stoneParts = sheet.parts.filter((p) => p.role === "stone");
+  assert(stoneParts.length > 0 && stoneParts.every((p) => strip(p.name).startsWith("אבן · ") && !p.name.includes("חזית")), `the stone parts are named by their stone (${stoneParts.map((p) => strip(p.name)).join(" / ")})`);
+  assert(stoneParts.some((p) => strip(p.name) === "אבן · מתומן 14 מ״מ"), "…\"אבן · מתומן 14 מ״מ\"");
+  const totalOf = (shape: string, name: string | undefined, size: number) => totals.filter((t) => t.shape === shape && t.name === name && t.sizeMm === size).reduce((n, t) => n + t.count, 0);
+  assert(
+    stoneParts.every((p) => {
+      const t = sheet.solids[p.solids[0]].part.stone!;
+      return p.qty === totalOf(t.shape, t.name, t.sizeMm);
+    }) && stoneParts.reduce((n, p) => n + p.qty, 0) === tags.length,
+    `each stone part's count is the stones page's total for it, and together they are every stone (${stoneParts.map((p) => p.qty).join(" + ")} = ${tags.length})`,
+  );
+  assert(stoneParts.every((p) => !p.stockIsDefault && p.stock.startsWith("אבן מוכנה") && !sheet.assumptions.some((a) => a.includes(`חלק ${p.letter}:`) || a.includes(`חלק ${p.letter} (`))), "a stone is bought as it is: its stock says so and asks nothing");
+  assert(sheet.cut.every((l) => !l.letters.some((x) => stoneParts.some((p) => p.letter === x)) || (l.group === "piece" && l.amount === undefined)), "on the cut list a stone is a finished piece, never m² of sheet");
+  const links = sheet.parts.filter((p) => p.role === "link");
+  assert(links.length > 0 && links.every((p) => p.name === "חוליית חיבור בין אבנים" && p.stock.startsWith("פין או חוט חיבור")), `the links between the stones are named as links (${links.map((p) => `${p.name} ×${p.qty}`).join(", ")})`);
+  assert(new Set(links.map((p) => cardWords(p.card))).size === links.length, "one link part per length, across the tiers");
+  // I-3 (final review): a link is found by its TAG, named and stocked by its role whatever its primitive
+  // reads as, a metal pin or wire to confirm, never the crystal its piece is finished in; none at a gap of 0.
+  const gapped = (gapMm: number) => buildSheetOf(chand3({ crystal: { strand: { run: [{ stone: { shape: "octagon", sizeMm: 14 }, count: 3 }], end: { shape: "pear", sizeMm: 38 }, gapMm } } }));
+  const touching = gapped(0);
+  assert(touching.parts.every((p) => p.role !== "link") && touching.cut.every((l) => !l.stock.includes("חיבור")), "a gap of 0: the stones touch, no link part and no link stock");
+  const oneMm = gapped(1);
+  const pin = oneMm.parts.filter((p) => p.role === "link");
+  assert(pin.length === 1 && pin[0].kind === "rod" && pin[0].card.kind === "rod" && pin[0].card.length === 1 && strip(pin[0].stock) === "פין או חוט חיבור ⌀3" && pin[0].stockIsDefault, `a gap of 1 mm: the 1 mm link is a pin ⌀3 × 1 to confirm, never a "disc" (${pin.map((p) => `${strip(cardWords(p.card))} · ${strip(p.stock)}`).join(", ")})`);
+  assert([...links, ...pin].every((p) => p.material === "metal" && p.materialWord === "מתכת" && p.tradeWord !== "זגגות" && !p.finish.includes("קריסטל")), `a link's material is metal, never the crystal (${pin.map((p) => `${p.materialWord} · ${p.tradeWord}`).join(", ")})`);
+  assert(oneMm.cut.every((l) => !/לוח קריסטל 1 מ״מ/.test(strip(l.stock))) && oneMm.cut.some((l) => l.group === "linear" && strip(l.stock) === "פין או חוט חיבור ⌀3"), "…on the cut list a linear pin, never a 1 mm crystal sheet");
+  const leaf = sheet.stones.find((r) => r.shape === "custom" && r.name === "עלה");
+  const disc = sheet.stones.find((r) => r.shape === "custom" && r.name === "מטבע");
+  assert(!!leaf && leaf.hang === "both" && !!disc && disc.hang === "top", "a drawn stone carries its name and its hang hole");
+  assert(strip(stoneWords(leaf!)).includes("עלה") && strip(stoneWords(leaf!)).includes("נקב: שני קצוות") && strip(stoneWords(disc!)).includes("נקב: למעלה"), `…and says them: "${strip(stoneWords(leaf!))}", "${strip(stoneWords(disc!))}"`);
+  const oct = sheet.stones.find((r) => r.shape === "octagon")!;
+  assert(strip(stoneWords(oct)) === "מתומן 14 מ״מ" && !stoneWords(oct).includes("נקב"), `a stone of the gallery: its word and size, no hang hole (${strip(stoneWords(oct))})`);
+  assert(stoneWords(oct).includes("⁦"), "its size is in an isolate");
+  const stoneJson = JSON.stringify({ stones: sheet.stones, totals, words: sheet.stones.map(stoneWords) });
+  assert(!/unitPrice|cost[P]rice|supplier|price|cost|מחיר|עלות/i.test(stoneJson) && !stoneJson.includes("—"), "no price, cost or long dash among the stones");
+  // A candlestick's drops: stones of no tier, the piece's own.
+  const drops = buildSheetOf({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-00000000000f",
+    name: "פמוט",
+    category: "candlesticks",
+    layer: "table",
+    dimensions: { diameterMm: 400, heightMm: 500 },
+    categoryFields: { arms: 5 },
+    appearance: { shape: "circle", content: "none", symbolStyle: "ring", candles: { drops: "full" }, forms: { drops: { strand: { run: [{ stone: { shape: "drop", sizeMm: 20 }, count: 2 }] } } } } as unknown as MapAppearance,
+  });
+  assert(drops.stones.length > 0 && drops.stones.every((r) => r.tier === null), `a candlestick's drops are the piece's own (tier null) (${drops.stones.length} rows)`);
+  // An unstrung piece: no stones section, as today.
+  const unstrung = buildSheetOf(chand3());
+  assert(unstrung.stones.length === 0 && unstrung.strand === undefined && unstrung.parts.every((p) => !p.role), "an unstrung chandelier: no stones, no strand line, no stone or link parts");
+  assert(buildSheetOf(table).stones.length === 0 && buildSheetOf(chair).stones.length === 0, "a table and a chair: no stones");
+
+  // formWords: the sheet reads a cut part in full, the tree and the card keep the short words.
+  const back = { preset: "medallion", edge: "rounded" as const, thicknessMm: 40, openings: [{ outline: [{ x: 0.4, y: 0.3 }, { x: 0.6, y: 0.3 }, { x: 0.6, y: 0.6 }, { x: 0.4, y: 0.6 }], fill: "cane" as const }] };
+  assert(formWords("chair", "back", back, { sheet: true }) === "מדליון · מעוגל · עובי 4 ס״מ · פתח: קש", `a chair back on the sheet: "מדליון · מעוגל · עובי 4 ס״מ · פתח: קש" (${formWords("chair", "back", back, { sheet: true })})`);
+  assert(formWords("chair", "back", back) === "מדליון · מעוגל · פתח אחד", `…and in the tree, as before (${formWords("chair", "back", back)})`);
+  assert(formWords("chair", "back", { ...back, thicknessMm: 45 }, { sheet: true }) === "מדליון · מעוגל · עובי 4.5 ס״מ · פתח: קש", "a thickness not whole in cm: one decimal");
+  const hole = (x: number, fill: "empty" | "cane") => ({ outline: [{ x, y: 0.3 }, { x: x + 0.1, y: 0.3 }, { x: x + 0.1, y: 0.6 }, { x, y: 0.6 }], fill });
+  const three = { preset: "medallion", openings: [hole(0.2, "cane"), hole(0.45, "empty"), hole(0.7, "cane")] };
+  assert(formWords("chair", "back", three, { sheet: true }) === "מדליון · 3 פתחים: קש ⁦×2⁩, ריק", `several openings: "3 פתחים: קש ×2, ריק" (${formWords("chair", "back", three, { sheet: true })})`);
+  const twoCane = { preset: "medallion", openings: [hole(0.2, "cane"), hole(0.6, "cane")] };
+  assert(formWords("chair", "back", twoCane, { sheet: true }) === "מדליון · 2 פתחים: קש", `two of one fill: "2 פתחים: קש" (${formWords("chair", "back", twoCane, { sheet: true })})`);
+  assert(formWords("chandelier", "crystal", { strand }, { sheet: true, custom: [LEAF, DISC] }) === strandWords(strand, [LEAF, DISC]), "a strand on the sheet reads strandWords");
+  assert(formWords("chandelier", "crystal", { strand }) === null, "…and the tree's crystal row stays as it was");
+  // A chair whose back is cut: the sheet's part says it in full.
+  const cutChair = buildSheetOf({ ...chair, id: "11111111-aaaa-bbbb-cccc-000000000010", appearance: { shape: "rect", content: "none", symbolStyle: "dining", forms: { back } } as unknown as MapAppearance });
+  const backPart = cutChair.parts.find((p) => p.key.startsWith("back"));
+  assert(backPart?.form === "מדליון · מעוגל · עובי 4 ס״מ · פתח: קש", `the chair's back part reads the sheet's words (${backPart?.form})`);
+  assert(cutChair.stones.length === 0, "…and the chair has no stones");
+  // I-6 (final review): a holed back is drawn with its openings — each one's front and back rim, as an
+  // extruded seat's holes are; the front view shows them over the slab.
+  const ladder = buildSheetOf({ ...chair, id: "11111111-aaaa-bbbb-cccc-000000000011", appearance: { shape: "rect", content: "none", symbolStyle: "dining", forms: { back: { preset: "ladder" } } } as unknown as MapAppearance });
+  const ladderBack = ladder.parts.find((p) => p.key.startsWith("back"))!;
+  const slab = ladder.solids[ladderBack.solids[0]];
+  const holes = slab.part.shape === "panel" ? (slab.part.holes?.length ?? 0) : 0;
+  assert(holes === 4 && slab.rims.length === 2 + 2 * holes, `a ladder back's four slots are drawn: ${slab.rims.length} rims (the slab's 2 and each slot's front and back)`);
+  const seen = viewOf("front", ladder.solids, { only: [ladderBack.solids[0]] })[0];
+  assert(seen.rims.length === 1 + holes, `…and seen from the front, its outline and its ${holes} slots (${seen.rims.length} loops)`);
+  const box = (pts: { x: number; y: number }[]) => ({ minX: Math.min(...pts.map((p) => p.x)), maxX: Math.max(...pts.map((p) => p.x)), minY: Math.min(...pts.map((p) => p.y)), maxY: Math.max(...pts.map((p) => p.y)) });
+  const outer = box(seen.rims[0].pts);
+  assert(seen.rims.slice(1).every((r) => { const b = box(r.pts); return b.minX > outer.minX && b.maxX < outer.maxX && b.minY > outer.minY && b.maxY < outer.maxY; }), "…every slot inside the back's outline");
 }
 
 console.log("build-sheet: all ok");
