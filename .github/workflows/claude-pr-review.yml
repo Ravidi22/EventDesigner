@@ -4,7 +4,14 @@
 # returns; the review itself runs on Anthropic's side and posts back to the PR.
 #
 # Runs once per PR: when it is opened, or when a draft is marked ready.
-# Pushes to an open PR do NOT trigger another review.
+# Pushes to an open PR do NOT trigger another review. To ask for one (after
+# fixes, or for a PR that was docs/images only when opened and so skipped by
+# paths-ignore), convert the PR to draft and mark it ready again.
+#
+# A review that reaches the budget cap pauses quietly: this check stays green
+# and the PR may have inline comments but no summary. Spot it in Console →
+# Agents → Sessions (status idle, stop reason budget_reached); raising that
+# session's budget there resumes it.
 #
 # Needs (Settings → Secrets and variables → Actions):
 #   secret   ANTHROPIC_API_KEY       Console API key
@@ -28,9 +35,12 @@ on:
       - '**.svg'
       - 'package-lock.json'
 
+# Queues a second trigger for the same PR rather than cancelling the first:
+# cancelling the job would not stop a session already started on Anthropic's
+# side. Two triggers seconds apart still start two reviews.
 concurrency:
   group: claude-pr-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # The job calls only api.anthropic.com; it needs no GitHub token rights.
 permissions: {}
@@ -83,7 +93,11 @@ jobs:
 
           # Keep the response whole, so a failure shows the API's own message
           # (wrong id, archived agent, bad header…) and not just an HTTP code.
-          http=$(curl -sS -o response.json -w '%{http_code}' https://api.anthropic.com/v1/sessions \
+          # --retry covers timeouts and 408/429/500/502/503/504 only, so a 400
+          # (bad id) still fails at once. It runs once per PR, so one blip would
+          # otherwise mean no review.
+          http=$(curl -sS --retry 3 --retry-delay 5 --max-time 30 \
+            -o response.json -w '%{http_code}' https://api.anthropic.com/v1/sessions \
             -H "x-api-key: $ANTHROPIC_API_KEY" \
             -H "anthropic-version: 2026-10-21" \
             -H "anthropic-beta: managed-agents-2026-04-01" \
