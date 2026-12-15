@@ -283,7 +283,7 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
       // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
       // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
-      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth (1.7.10–1.7.30) makes none there.
+      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth makes none there (checked on 1.7.10 and 1.7.30).
       twoFactor({
         issuer: "Eve",
         trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,
