@@ -294,6 +294,14 @@ export function shellKindOf(key: PartKey): SymbolKind | undefined {
   return (Object.keys(SHELL_GALLERY) as SymbolKind[]).find((k) => !!SHELL_GALLERY[k]?.[key]);
 }
 
+/** The shell key a built piece is part of: the piece itself, or — a lamp's shade built as two faces —
+ *  `shade.outside` / `shade.inside` its `shade`. Undefined for a piece of no shell. The editor
+ *  (lib/scene/pieces.ts shellParts) and the build sheet read a shade's faces by this one rule. */
+export function shellKeyOfPiece(piece: string): PartKey | undefined {
+  const key = (piece.startsWith("shade.") ? "shade" : piece) as PartKey;
+  return shellKindOf(key) ? key : undefined;
+}
+
 /** What shell part `key` of `kind` offers (W8) — the card, `cleanForms` and check:part-fields read this
  *  one table; [] for a part that is no shell. A copy built of pieces offers less (its outline alone — the
  *  editor reads that off the build, lib/scene/pieces.ts shellParts). */

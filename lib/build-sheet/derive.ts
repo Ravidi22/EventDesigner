@@ -18,8 +18,8 @@
 import { isMaterial, MATERIAL_LABEL, type Material } from "@/lib/catalog/material";
 import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
-import { partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanForms, formWords, SECTION_LABEL, type RodSection } from "@/lib/catalog/part-forms";
+import { formOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { cleanForms, formWords, SECTION_LABEL, shellKeyOfPiece, type RodSection } from "@/lib/catalog/part-forms";
 import { cleanCustomStones, STONE_LABEL, strandWords, type ColourSequence, type StoneShape, type Strand } from "@/lib/catalog/stones";
 import { colourName } from "@/lib/catalog/strand-edit";
 import type { Product } from "@/lib/catalog/types";
@@ -27,6 +27,8 @@ import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
 import { FLAT_THICKNESS } from "@/lib/scene/sweep";
 import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity";
+import { radiusAt } from "@/lib/scene/part-forms";
+import { endRadii } from "@/lib/scene/shell-copies";
 import { STONE_LINK_MM } from "@/lib/scene/stone-parts";
 import type { MaterialRef, Part } from "@/lib/scene/types";
 import { resolveFootprint, sampledBounds } from "@/lib/studio/footprint";
@@ -58,7 +60,9 @@ export type PartCard =
   | { kind: "rod"; dTop: number; dBottom: number; length: number; section?: RodSection }
   | { kind: "disc"; d: number; t: number }
   | { kind: "ring"; centreD: number; tubeD: number }
-  | { kind: "turned"; profile: { r: number; z: number }[]; widthD: number; height: number }
+  /** `ends`: a SHELL's ⌀ at its bottom and its top (W18, read as the editor reads them — endRadii), so
+   *  a bell reads "⌀400→⌀220"; absent on a turned part of no shell, and on a globe (its widest is its ⌀). */
+  | { kind: "turned"; profile: { r: number; z: number }[]; widthD: number; height: number; ends?: { dBottom: number; dTop: number } }
   | { kind: "ball"; d: number }
   | { kind: "cut"; piece: PartPiece; t: number }
   | { kind: "panel"; piece: PartPiece; t: number; bendDeg: number }
@@ -289,6 +293,16 @@ function linkCard(part: Part): PartCard {
   return { kind: "rod", dTop: r1(2 * STONE_LINK_MM), dBottom: r1(2 * STONE_LINK_MM), length: r1(length) };
 }
 
+/** A shell lathe's ⌀ at its bottom and its top, mm — by the editor's own rule (endRadii: an end that
+ *  turns in, a lip or a neck, reads the widest just inside it). */
+function lathEnds(part: Extract<Part, { shape: "lathe" }>): { dBottom: number; dTop: number } {
+  const zs = part.profile.map((p) => p.z + part.at.z);
+  const z0 = Math.min(...zs);
+  const h = Math.max(1e-6, Math.max(...zs) - z0);
+  const ends = endRadii((t) => radiusAt(part, z0 + t * h));
+  return { dBottom: r1(2 * ends.bottom), dTop: r1(2 * ends.top) };
+}
+
 /** What a primitive is to the workshop. */
 function cardOf(part: Part): PartCard {
   switch (part.shape) {
@@ -378,7 +392,8 @@ export function cardWords(c: PartCard): string {
     case "ring":
       return `${num(`⌀${c.centreD}`)} בציר, צינור ${num(`⌀${c.tubeD}`)}`;
     case "turned":
-      return num(`⌀${c.widthD} × ${c.height}`);
+      // A shell that is not one ⌀ top to bottom: its foot's → its top's, as a tapered rod reads.
+      return c.ends && c.ends.dBottom !== c.ends.dTop ? num(`⌀${c.ends.dBottom}→⌀${c.ends.dTop} × ${c.height}`) : num(`⌀${c.widthD} × ${c.height}`);
     case "ball":
       return num(`⌀${c.d}`);
     case "cut":
@@ -518,7 +533,17 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const shade = live.find((v) => v.id === options.shadeId) ?? live[0];
   const kind: SymbolKind | undefined = symbolOf(product, resolveFootprint(product)) ?? undefined;
   const style = a?.symbolStyle;
-  const labels = new Map(partsOf(kind, style).map((p) => [p.key, p.label]));
+  // A part's name; a face of it (a shade's `shade.outside`, a body's `body.inside` — a slot) its part's,
+  // and "אהיל · פנים" where both its faces are on the sheet.
+  const labels = new Map<string, string>();
+  const faceLabels = new Map<string, string>();
+  for (const p of partsOf(kind, style)) {
+    labels.set(p.key, p.label);
+    for (const s of p.slots ?? []) {
+      labels.set(s.key, p.label);
+      faceLabels.set(s.key, `${p.label} · ${s.label}`);
+    }
+  }
   const custom = cleanCustomStones(a?.stones) ?? [];
   const forms = cleanForms(kind, a?.forms, custom);
 
@@ -563,6 +588,9 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const k = solids[g.solids[0]].piece ?? "shape";
     pieceGroups.set(k, (pieceGroups.get(k) ?? 0) + 1);
   }
+  const facesOf = new Map<string, number>();
+  for (const k of pieceGroups.keys()) if (faceLabels.has(k)) facesOf.set(k.split(".")[0], (facesOf.get(k.split(".")[0]) ?? 0) + 1);
+  const labelOf = (piece: string) => ((facesOf.get(piece.split(".")[0]) ?? 0) > 1 ? faceLabels.get(piece) : undefined) ?? labels.get(piece);
   const letterOf: string[] = [];
   const parts: BuildPart[] = groups.map((g, gi) => {
     const first = solids[g.solids[0]];
@@ -574,16 +602,22 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     for (const i of g.solids) letterOf[i] = letter;
     const tag = first.part.stone;
     const role: BuildPart["role"] = tag ? "stone" : isLink(first) ? "link" : undefined;
-    const built = cardOf(first.part);
+    // A shell's piece is read by its shell key (a lamp's `shade.outside` / `shade.inside` are its `shade`):
+    // its form in words (W18), and a turned card its ⌀ at each end — a globe's widest is its ⌀ alone.
+    const shellKey = first.piece ? shellKeyOfPiece(first.piece) : undefined;
+    const shell = shellKey && formOf(kind, shellKey) === "shell" ? shellKey : undefined;
+    const formKey = shell ?? first.piece;
+    const plain = cardOf(first.part);
+    const built: PartCard = shell && shell !== "globes" && plain.kind === "turned" && first.part.shape === "lathe" ? { ...plain, ends: lathEnds(first.part) } : plain;
     // A k9 is a lumped ball: the workshop reads it as a ball of its size. A link is a pin or a wire
     // whatever its primitive reads as (a 1 mm link is a "disc"): a rod of its thickness and length.
     const card: PartCard = tag && built.kind === "mass" ? { kind: "ball", d: tag.sizeMm } : role === "link" ? linkCard(first.part) : built;
     const kindWord = PART_KIND_LABEL[card.kind];
-    const label = first.piece ? labels.get(first.piece as PartKey) : undefined;
+    const label = first.piece ? labelOf(first.piece) : undefined;
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
     const name = tag ? `${ROLE_LABEL.stone} · ${stoneWords(tag)}` : role === "link" ? "חוליית חיבור בין אבנים" : label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
     const typed: PartBuild = spec.parts?.[key] ?? {};
-    const formText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : first.piece ? formWords(kind, first.piece as PartKey, forms?.[first.piece], { sheet: true, custom }) : null;
+    const formText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : formKey ? formWords(kind, formKey as PartKey, forms?.[formKey], { sheet: true, custom }) : null;
 
     const finish = first.piece && role !== "link" ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     // A link is a metal pin or wire (its stock "לאישור"), never the crystal its piece is finished in.

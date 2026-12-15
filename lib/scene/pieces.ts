@@ -7,7 +7,7 @@
 //
 // Pure. Run: npm run check:scene-pieces
 import { formOf, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanRodPath, ROD_MAX_POINTS, shellFieldsOf, shellKindOf, type RodPath, type ShellField, type ShellPleats, type ShellSides } from "@/lib/catalog/part-forms";
+import { cleanRodPath, ROD_MAX_POINTS, shellFieldsOf, shellKeyOfPiece, shellKindOf, type RodPath, type ShellField, type ShellPleats, type ShellSides } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
 import { SYMBOL_BY_CATEGORY } from "@/lib/catalog/symbols";
 import type { Point } from "@/lib/design-document/types";
@@ -375,8 +375,8 @@ export function shellParts(scene: Scene): Map<PartKey, ShellView> {
   const pieces = builtPieces(scene);
   const keys = new Set<PartKey>();
   for (const piece of pieces) {
-    const k = shellKindOf(piece) ? piece : piece.startsWith("shade.") ? "shade" : null;
-    if (k && shellKindOf(k)) keys.add(k);
+    const k = shellKeyOfPiece(piece);
+    if (k) keys.add(k);
   }
   for (const key of keys) {
     const kind = shellKindOf(key)!;
