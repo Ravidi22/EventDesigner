@@ -277,6 +277,40 @@ export function shellParts(scene: Scene): Map<PartKey, ShellView>; // the as-bui
 - [ ] **Step 2:** Spec 2026-12-08 §5 step 5 reads "**Built in Plan 5 (PR #N)**"; this plan gains "Built — and what Plan 5 hands on".
 - [ ] **Step 3: Ship.** `npm run typecheck && npm run lint && npm run checks && npm run check:item-parity` — PASS. Push; open the PR against master (the `shipping-a-round` skill), "Ravid merges".
 
+## Built — and what Plan 5 hands on
+
+Built as planned (Tasks 0–9), on one branch off master after PR #48. The long form is
+docs/decisions/catalog-shapes-and-editor.md under **SHELLS — a shell part takes an outline, sides, pleats,
+ends and a wall** and docs/decisions/scene-part-shapes.md under **The shell pass — a thin wall turned about
+an axis**. `check:item-parity` stayed 0 moved through every task, the baseline never rewritten;
+`check:scene-shell-rows` builds every parity row's every shell part with every tile, a drawn outline and a
+size (353 parts, 4050 builds). Headless shots of each editor flow and of the build sheet, all on unsaved
+drafts: `docs/qa/2026-12-15-part-shapes-5/`.
+
+**Where the build differs from the plan as written**
+- **Sides and pleats are alternatives** (against board S4's pleated hexagon and W18's example words): a
+  pleat is a relief on a round lathe and the viewer cannot facet one; the lamp builder already let sides win.
+  Choosing one clears the other.
+- **Copies by the recipe's word** (Task 5): touch alone split a beaded shade into 161 copies, so builders set
+  `Part.copy`, and a wall must be ≥ half the copy's plan half-width. W13's `Part.vessel` is `Part.notShell`
+  (it covers a pendant's tassels too).
+- **A box is a wall** (`asLathe`: a 4-sided faceted lathe) — box globes, a street-lamp head and a cube shade
+  ignored an outline. A faceted ⌀ is across its corners.
+- **The bend keeps what stands out past the rim** (`r0`: it moves by r0·(k − 1)), and a leaning torus becomes
+  a tube — a collar over a narrow neck was flung out.
+- **The ends rule** (`endRadii`): the radius at the end unless it turns in under half the widest within 10 %.
+  The census's "16924 reads 6 sides" was wrong: it is a 4-sided trapezoid.
+- **`Part.shellR`** — the unit a redrawn shell is measured against in part mode — and **`ShellView.offered`**
+  (a copy of pieces offers its outline alone) were added to make the editor honest.
+- **The build sheet** names a slotted face by its part ("אהיל", not "חלק מחרטה" — pre-existing) and keeps its
+  millimetre figures where W18 wrote ס״מ.
+
+**Hands on**
+- Two looks to judge with Ravid: the drums style's tier hoops (the `קומות` part) stay at the old radius when
+  the drum is reshaped; a SELECTED two-sided skirt ribbon shows a speckled pick highlight (as built too).
+- Nothing was saved in a browser test: the build sheet dialog needs a saved row, so it was seen rendered from
+  `BuildSheetPages`. A saved-row pass on Ravid's Kiss-Ot / Decor Line / Sami copies is the next QA step.
+
 ## Not in this plan
 
 - A lamp's base, stem and arm; the vase (Plan 7). A tier's own shell (Plan 6). Lantern panes and roofs (spec §7: a fifth kind if the four cannot make them). A shell from the library (Plan 7).
