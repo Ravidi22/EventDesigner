@@ -216,3 +216,12 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return n.eventId ? `/bookings?event=${n.eventId}` : "/bookings";
   }
 }
+
+/** `?bell=open` on a page opens its bell's sheet once, on arrival — how a studio that just opened
+ *  for a hall's invitation lands on it (EVE-45; lib/auth/open-business.ts). The bell takes the
+ *  parameter out of the URL as it opens, so a reload or Back does not open it again. */
+export const BELL_OPEN = { param: "bell", value: "open" } as const;
+
+export function withBellOpen(path: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}${BELL_OPEN.param}=${BELL_OPEN.value}`;
+}
