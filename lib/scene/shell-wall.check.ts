@@ -41,7 +41,7 @@ const pleated: Lathe = { ...shade, relief: { kind: "fluted", count: 57, depthMm:
   const same0 = wallLathe({ outer: wallAsBuilt(shade).outer }, shade);
   assert(same(same0.profile, shade.profile) && same0.scaleY === 0.8 && same0.material === LINEN && same0.at === shade.at, "a shade rebuilt from its own outline is its own profile, its oval and material kept");
   const bell = wallLathe({ outer: [{ r: 200, z: 0 }, { r: 180, z: 30 }, { r: 124, z: 150 }, { r: 104, z: 300 }], sides: 6 }, shade);
-  assert(bell.segments === 6 && bell.faceted && bell.phiStartDeg === 30 && !bell.relief, "a bell with six sides: six facets, no relief");
+  assert(bell.segments === 6 && bell.faceted === true && bell.phiStartDeg === 30 && !bell.relief, "a bell with six sides: six facets, no relief");
   const fine = wallLathe({ outer: wallAsBuilt(shade).outer, pleats: "fine" }, hex);
   assert(!fine.faceted && fine.relief?.kind === "fluted" && fine.relief.count === 57 && fine.segments === 48, `pleats make a hexagonal shade round and pleated (${JSON.stringify(fine.relief)})`);
   const wide = pleatRelief("wide", 200, undefined)!;

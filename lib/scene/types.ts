@@ -281,6 +281,11 @@ export type Part = PartShape & {
    *  round as built, so the editor draws a part cut smaller in the frame it was cut in (ruling P4). Never
    *  geometry; the parity guard strips it. */
   cutFrame?: { min: Vec3; max: Vec3; round: boolean };
+  /** On glass tagged a candlestick's `guards` that is NO wind guard — a הידורית's cup, a floating
+   *  candle's bowl and its water, a lantern's or a burner's panes (plan 2026-12-15 part shapes 5, W13):
+   *  it keeps the guards' finish, but the shell pass (./shell-forms.ts) leaves it as built. Never geometry;
+   *  the parity guard strips it. */
+  vessel?: true;
 };
 
 /** `p` as part `piece` of its item. */

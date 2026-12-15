@@ -21,6 +21,7 @@ import type { PartSize } from "@/lib/catalog/part-sizes";
 import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { cutPass } from "./cut-forms";
+import { shellPass } from "./shell-forms";
 import { sizedTurned, turnedScales } from "./part-sizes";
 import { reshapedRods, rodTurns } from "./rod-forms";
 import { vec3, type Part } from "./types";
@@ -291,7 +292,10 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
  * reach and rise were typed — and what rides its end (a cup, a candle, a drip pan, the lathe the turned
  * pass just made, the flame over it, a crystal strand under it) moved with it; last the CUT pass
  * (./cut-forms.ts `cutPass`): a chair's seat one extrude, its back one panel, with an edge and filled
- * openings, the cushion on the seat following its outline (key `:c:${hash}`). A request that changed
+ * openings, the cushion on the seat following its outline (key `:c:${hash}`); and LAST the SHELL pass
+ * (./shell-forms.ts `shellPass`, Plan 5): every copy of a reshaped or sized shell part — a lampshade, arm
+ * shades, a drum, globes, wind guards — its wall rebuilt and what is drawn on it bent, and a chair's skirt
+ * following its seat (key `:w:${hash}`). A request that changed
  * takes the key `${key}:f:${hash}` for the turned forms it used, then `:s:${hash}` for the scales, then
  * `:r:${hash}` for the rod forms and turns, so two rows that differ only by a form or a size never share
  * a geometry and two placements of one row still do. A form or a size on a part the build has no stack
@@ -309,16 +313,22 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
     const points = turnedProfileOf(kind, key, form);
     if (points && points.length >= 2) outlines.set(key, points);
   }
-  const sized = sizes ? new Map(Object.entries(sizes)) : undefined;
+  // A turned or rod part's size goes to the size and rod passes; a shell's to the shell pass (Plan 5).
+  const sizedAll = sizes ? Object.entries(sizes) : [];
+  const sized = sizedAll.length ? new Map(sizedAll.filter(([key]) => formOf(kind, key) !== "shell")) : undefined;
+  const shellSized = new Map(sizedAll.filter(([key]) => formOf(kind, key) === "shell"));
   // A chair's seat, back or back fill with a form of its own (./cut-forms.ts, C10).
   const cuts = !!forms && Object.keys(forms).some((key) => takesOutline(kind, key));
-  if (!outlines.size && !rods.size && !sized?.size && !cuts) return b;
+  // A shell part with a form of its own (./shell-forms.ts) — or a size.
+  const shells = shellSized.size > 0 || (!!forms && Object.keys(forms).some((key) => formOf(kind, key) === "shell"));
+  if (!outlines.size && !rods.size && !sized?.size && !cuts && !shells) return b;
   let out = outlines.size ? turnedPass(b, outlines) : b;
   if (sized?.size) out = sizedTurned(out, kind, turnedScales(out, sized));
   // Each sized arm's turn, read once over every list as the turned passes left it.
   const turns = sized?.size ? rodTurns([out.parts, ...out.instanced.map((r) => r.parts)], kind, rods, sized) : new Map<PartKey, [number, number]>();
   if (rods.size || turns.size) out = rodPass(out, kind, rods, turns);
-  return cuts && forms ? cutPass(out, kind, forms) : out;
+  if (cuts && forms) out = cutPass(out, kind, forms);
+  return shells || cuts ? shellPass(out, kind, forms, shellSized) : out;
 }
 
 /** The turned forms over a build: every stack of a reshaped part one lathe, loose and in every request

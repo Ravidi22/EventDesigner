@@ -39,6 +39,8 @@ const cone = (x: number, y: number, z: number, piece = "armShades"): Part => ({ 
   const c = copies[0];
   assert(c.wall === 1 && c.inner === 2, "…its wall the outside, its inner face the inside");
   assert(c.indices.join() === "1,2,3,4,5", `…with both trim rings and the fringe riding it, never the base or the bulb (${c.indices.join()})`);
+  const lit = shellCopies([{ ...shade, material: { colour: "#858481", kind: "emissive" } }], { piece: "shade", own: ["shade.outside"] });
+  assert(lit.length === 1 && lit[0].wall === 0, "a lit shade (its cloth emissive — a drums chandelier's glow) is still a shade");
   assert(near(c.z0, 1000) && near(c.z1, 1300) && near(c.r, 200), "…framed by the wall alone (the fringe hangs below the frame)");
   const o = copyOutline(parts, c, ["shade.outside", "shade.inside"]);
   assert(o.length === 2 && near(o[0].r, 1) && near(o[1].r, 0.55) && o[0].z === 0 && o[1].z === 1, `…its outline as built: the cone, as fractions (${JSON.stringify(o)})`);

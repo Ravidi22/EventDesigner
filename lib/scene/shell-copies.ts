@@ -58,8 +58,6 @@ const WALL_SHARE = 0.8;
 const TOUCH_MM = 1;
 const EPS = 1e-6;
 
-const isLight = (p: Part) => p.material?.kind === "emissive" || p.material?.kind === "glow";
-
 type Box = { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number };
 function boxOf(p: Part): Box | null {
   const b = partBox(p);
@@ -97,13 +95,13 @@ function wallEnvelope(p: Part): { x: number; y: number; z0: number; z1: number; 
   }
 }
 
-/** Every copy of part `keys.piece` in `parts` (W4): its own primitives (lights and `skip`ped ones left
- *  out) grouped by touching, then each rider joined to the copy it touches. Sorted as first met. */
+/** Every copy of part `keys.piece` in `parts` (W4): its own primitives (`skip`ped ones left out — a lit
+ *  shade, its cloth emissive, is still the shade) grouped by touching, then each rider joined to the copy it touches. Sorted as first met. */
 export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[] {
   const own: { i: number; box: Box }[] = [];
   const riders: { i: number; box: Box }[] = [];
   parts.forEach((p, i) => {
-    if (p.piece === undefined || isLight(p)) return;
+    if (p.piece === undefined) return;
     const mine = keys.own.includes(p.piece);
     if (!mine && !keys.riders?.includes(p.piece)) return;
     if (mine && keys.skip?.(p)) return;
@@ -217,6 +215,23 @@ export function copyOutline(parts: readonly Part[], c: ShellCopy, ownKeys: reado
   const h = c.z1 - c.z0;
   const raw: RevolvePoint[] = Array.from({ length: BINS + 1 }, (_, k) => ({ r: Math.round((R(c.z0 + (k / BINS) * h) / c.r) * 1000) / 1000, z: Math.round((k / BINS) * 1000) / 1000 }));
   return simplified(raw).map((q) => ({ r: Math.max(0.02, Math.min(1.5, q.r)), z: q.z }));
+}
+
+/** The share of a shell's height its END is read over: its ⌀ at the bottom (or top) is the widest its
+ *  outline gets within this share of its height from that end — a shade's lip at its very foot is no ⌀. */
+export const END_SHARE = 0.1;
+
+/** A shell's radius at its bottom and at its top (W12), from its radius at fraction t of its height: each
+ *  the widest within END_SHARE of that end. What a typed ⌀ top / ⌀ bottom is measured against, and what the
+ *  editor shows (./pieces.ts shellParts). */
+export function endRadii(rAt: (t: number) => number): { bottom: number; top: number } {
+  let bottom = 0;
+  let top = 0;
+  for (let k = 0; k <= 10; k++) {
+    bottom = Math.max(bottom, rAt((k / 10) * END_SHARE));
+    top = Math.max(top, rAt(1 - (k / 10) * END_SHARE));
+  }
+  return { bottom, top };
 }
 
 /** A copy's bend: about the axis (x, y), each point at height z (the build's, before) moved out by k(z)
