@@ -7,7 +7,7 @@ import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, searchProducts, summarize } from "./catalog-view";
 import { CHANGE_FIELDS, PRODUCT_FIELDS, TOOL_SCOPES } from "./tools";
-import { EDITOR_ONLY_CATEGORIES, categoryFor, changedProduct, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
+import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey } from "./rate-limit";
 
 const assert = (ok: boolean, what: string) => {
@@ -94,6 +94,7 @@ const box = made(newProductFrom({ name: "שולחן אבירים", category: "ש
 assert(box.category === "tables" && box.appearance?.shape === "rect" && box.dimensions.widthMm === 2400, "a Hebrew label finds the category; width × depth draws a rect");
 assert(categoryFor("אגרטלים")?.id === "vases" && categoryFor("vases")?.id === "vases", "part of a label finds the one category that has it");
 assert(categoryFor("ש") === undefined && categoryFor(" ") === undefined, "…but not a part many have, nor nothing");
+assert(categoryFor("אג") === undefined, "…nor a fragment under three letters, even one only one label has (PR #53 review)");
 const cloth = made(newProductFrom({ name: "מפה", category: "tablecloths", sizeCm: { width: 300, depth: 300 } }, ctx()));
 assert(cloth.dimensions.heightMm === 0, "a category that asks no height takes none");
 const drape = made(newProductFrom({ name: "וילון שיפון", category: "curtains", sizeCm: { height: 320 }, priceUnit: "m" }, ctx()));
@@ -139,6 +140,9 @@ assert(!simpleLook({ ...chair, appearance: { shape: "rect", content: "none", pla
 assert(/ארכיון/.test(why(changedProduct({ ...chair, archived: true }, { price: 1 }, ctx()))), "an archived row is not edited");
 assert(/Eve/.test(why(changedProduct({ ...chair, category: "composites" }, { price: 1 }, ctx()))), "a composite is edited in Eve");
 assert(/קבועה/.test(why(changedProduct({ ...chair, builtIn: "stairs" }, { category: "tables" }, ctx()))), "a built-in keeps its category");
+assert(/אין בקטלוג קטגוריה/.test(why(changedProduct({ ...chair, builtIn: "stairs" }, { category: "no-such" }, ctx()))), "…and an unknown category is “no such category”, built-in or not (PR #53 review)");
+assert(changedKeys(meaningfulChanges({ sizeCm: {}, fields: {}, shades: [] })).length === 0, "empty sizes, fields or shades are no change");
+assert(changedKeys(meaningfulChanges({ price: null, sizeCm: { height: 90 } })).join() === "price,sizeCm", "…but null (clear) and a real size are");
 assert(/מובנית/.test(why(changedProduct(chair, { category: "stage-stairs" }, ctx()))), "a row is not moved into a built-in category");
 const moved = made(changedProduct(chair, { category: "sofas", fields: { seats: 3 } }, ctx()));
 assert(moved.category === "sofas" && moved.categoryFields.seats === 3, "a row moves category and takes the new one's fields");

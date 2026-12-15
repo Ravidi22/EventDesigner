@@ -11,7 +11,7 @@
 // The public steps go through the PUBLIC routes (the allow-list in lib/auth/public-routes.ts); the
 // approval goes in-process, as app/connect/consent does it.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
 import {
@@ -44,6 +44,8 @@ import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection } from "./actions";
 import { authorizeQuery } from "./rules";
 import { recordConnected } from "./audit";
+import { readProduct } from "@/lib/mcp/catalog-read";
+import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 
 let failures = 0;
@@ -460,6 +462,56 @@ async function main() {
     check(shadesAfter.length === 2 && shadesAfter.some((v) => v.id === shades[0]?.id), "12. …adds a shade and keeps the one it did not name (same id)");
     const [updatedRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")));
     check(!!updatedRow && updatedRow.targetId === table?.id && JSON.stringify(updatedRow.details).includes("price"), "12. …audited, with what changed");
+    const money = (updatedRow?.details as { money?: { before: { unitPrice: number }; after: { unitPrice: number } } } | null)?.money;
+    check(money?.before.unitPrice === 150 && money?.after.unitPrice === 175, "12. …and the money as it was and as it is (an owner can undo a steered price)");
+
+    // 12b. An empty change changes nothing and leaves no line (PR #53 review).
+    const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
+    const editsBefore = await auditedEdits();
+    const empty = await call("update_product", { productId: table?.id, changes: { sizeCm: {}, shades: [] } });
+    check(toolRefused(empty) && (await auditedEdits()) === editsBefore, "12b. update_product with only empty changes is refused, with no audit row");
+
+    // 12c. A save made between the tool's read and its write is not undone (an optimistic write).
+    if (table) {
+      actAsOrgForScript(org.id);
+      const read = await readProduct(table.id);
+      await database.update(products).set({ spec: "נשמר במגירה", updatedAt: new Date(Date.now() + 5000) }).where(eq(products.id, table.id));
+      const stale = read ? await writeProduct({ ...read, unitPrice: 999 }, undefined, { unchangedSince: read.updatedAt }) : { ok: true as const };
+      const [kept] = await database.select().from(products).where(eq(products.id, table.id));
+      check("error" in stale && stale.error === PRODUCT_CHANGED_REFUSAL && Number(kept.unitPrice) === 175 && kept.spec === "נשמר במגירה", "12c. a write on a stale read is refused and the person's save stands");
+      const fresh = await readProduct(table.id);
+      const ok = fresh ? await writeProduct({ ...fresh, unitPrice: 180 }, undefined, { unchangedSince: fresh.updatedAt }) : { error: "no row" };
+      check("ok" in ok, "12c. …and the same write on a fresh read goes through");
+    }
+
+    // 12d. The audit row and the write are ONE transaction: refused at the database, nothing lands.
+    await database.execute(sql.raw(`create or replace function verify_refuse_ai_audit() returns trigger language plpgsql as $$ begin raise exception 'audit refused (db:verify:ai-connections)'; end $$`));
+    await database.execute(sql.raw(`create trigger verify_refuse_ai_audit before insert on audit_log for each row execute function verify_refuse_ai_audit()`));
+    try {
+      const countBefore = (await catalogOf(org.id)).length;
+      const noCreate = await call("create_products", { products: [{ name: "כיסא שלא נשמר", category: "chairs", sizeCm: { width: 45, depth: 50, height: 90 } }] });
+      check(toolRefused(noCreate) && (await catalogOf(org.id)).length === countBefore, "12d. create_products whose audit row fails creates nothing");
+      const [priceBefore] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
+      const noEdit = await call("update_product", { productId: table?.id, changes: { price: 1, shades: [{ name: "כסף" }] } });
+      const [priceAfter] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
+      const silver = table ? await database.select().from(productVariants).where(and(eq(productVariants.productId, table.id), eq(productVariants.name, "כסף"))) : [];
+      check(toolRefused(noEdit) && Number(priceAfter?.unitPrice) === Number(priceBefore?.unitPrice) && silver.length === 0, "12d. update_product whose audit row fails changes nothing, shades included");
+      // …and an approval whose ai.connected row fails stores NO consent (the row is written first).
+      actAsUserForScript(ownerId);
+      // The audit row's OWN refusal must be what stops it: had the consent been asked first, callAuth
+      // would fail on a script's missing request headers instead, and this would prove nothing.
+      const why = await decideConnection({ oauthQuery, accept: true }).then(
+        () => "",
+        (e: unknown) => `${e instanceof Error ? e.message : e} ${e instanceof Error && e.cause instanceof Error ? e.cause.message : ""}`,
+      );
+      const threw = why.includes("audit refused");
+      actAsUserForScript(null);
+      const ownerConsents = await database.select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.userId, ownerId));
+      check(threw && ownerConsents.length === 0, "12d. an approval whose audit row fails stores no consent — no row, no connection");
+    } finally {
+      await database.execute(sql.raw(`drop trigger if exists verify_refuse_ai_audit on audit_log`));
+      await database.execute(sql.raw(`drop function if exists verify_refuse_ai_audit()`));
+    }
 
     const [theirs] = await catalogOf(otherOrg.id);
     const stranger = await call("update_product", { productId: theirs.id, changes: { price: 1 } });
@@ -468,7 +520,7 @@ async function main() {
     check((await catalogOf(otherOrg.id)).length === 1, "12. …and nothing was made in that business");
 
     // The limits: create_products ten a minute (a refused call counts), every call sixty.
-    const spent = 2; // the two create_products calls above
+    const spent = 3; // the create_products calls above (two in 12, one in 12d)
     for (let i = spent; i < MCP_LIMITS.create_products.max; i++) await call("create_products", { products: [{ name: "x", category: "no-such" }] });
     const over = await call("create_products", { products: [{ name: "x", category: "chairs" }] });
     check(toolRefused(over) && /יותר מדי/.test(String(toolJson(over)?.error)), `12. the ${MCP_LIMITS.create_products.max + 1}th create_products in a minute is refused`);
@@ -478,8 +530,9 @@ async function main() {
     await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
     check((await mcp(live, "tools/list")).status === 200, "12. …served again in the next window");
 
-    // The approval's audit row (decideConnection writes it through recordConnected once Better Auth
-    // stored the consent; the action itself needs a request's headers, so it is called here).
+    // The approval's audit row (decideConnection writes it through recordConnected BEFORE Better Auth
+    // stores the consent — 12d proves the order; the success path needs a request's headers for
+    // callAuth, so the writer is called here).
     await recordConnected(database, { userId: designerId, organizationId: org.id, clientId });
     const [connectedRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.connected")));
     check(!!connectedRow && connectedRow.summary.startsWith("חיבור AI: Claude") && connectedRow.summary.includes(`{{p:${designerId}}}`), "12. a connection is audited with the app's name and a person token");

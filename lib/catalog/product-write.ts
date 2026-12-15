@@ -6,7 +6,7 @@
 // as something a browser could try to hand in. They take no organisation id — each asks
 // currentOrg()/currentActor() itself, like every action — so a caller cannot point them at another
 // business; ./actions.ts wraps them as the public endpoints.
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { revalidateCatalog } from "@/lib/db/revalidate";
@@ -82,10 +82,17 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   return next;
 }
 
+/** The answer when `unchangedSince` no longer holds: someone saved the row after the caller read it. */
+export const PRODUCT_CHANGED_REFUSAL = "המוצר השתנה מאז שנקרא (אולי נשמר בינתיים ב־Eve). קראו אותו שוב ונסו שוב.";
+
+class ProductChangedMeanwhile extends Error {}
+
 /** Create or update one product and its variants, atomically — `saveProduct`'s write (./actions.ts
  *  documents it). `{ error }` for a refusal the person can act on; a request no form could have sent
- *  throws. */
-export async function writeProduct(product: Product, afterWrite?: AfterWrite): Promise<{ ok: true } | { error: string }> {
+ *  throws. `unchangedSince` (the row's updatedAt as the caller read it) makes it an OPTIMISTIC write:
+ *  if the row was saved since, nothing is written and the answer is PRODUCT_CHANGED_REFUSAL — an AI's
+ *  read-modify-write must not silently undo a person's save in the drawer (PR #53 review). */
+export async function writeProduct(product: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string } = {}): Promise<{ ok: true } | { error: string }> {
   assertProduct(product);
   const organizationId = await currentOrg();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
@@ -133,33 +140,47 @@ export async function writeProduct(product: Product, afterWrite?: AfterWrite): P
     return { error: isSupplierCategory(row.category) ? SUPPLIER_CATEGORY_REFUSAL : BUILT_IN_CATEGORY_REFUSAL };
   }
 
-  await db().transaction(async (tx) => {
-    const written = await tx
-      .insert(products)
-      .values(row)
-      .onConflictDoUpdate({
-        target: products.id,
-        // Scoped: an UPDATE that omitted this would let a crafted id edit another studio's row.
-        setWhere: eq(products.organizationId, organizationId),
-        set: { ...row, updatedAt: new Date() },
-      })
-      .returning({ id: products.id });
-    // An id that is ANOTHER organisation's row: the scoped upsert updated nothing — and the shades
-    // below used to be written under that id anyway, attached to a row this studio does not own, with
-    // a success reported (QA PR-13). Refused before a shade is touched; the transaction rolls back.
-    if (written.length === 0) throw new Error("product id belongs to another organisation");
+  // Compared to the millisecond: a JS date carries no more, and the column's own default (now()) does.
+  const since = opts.unchangedSince ? new Date(opts.unchangedSince) : null;
+  if (since && Number.isNaN(since.getTime())) throw new Error("unchangedSince must be a date");
+  try {
+    await db().transaction(async (tx) => {
+      const written = await tx
+        .insert(products)
+        .values(row)
+        .onConflictDoUpdate({
+          target: products.id,
+          // Scoped: an UPDATE that omitted this would let a crafted id edit another studio's row.
+          setWhere: since
+            ? and(eq(products.organizationId, organizationId), sql`date_trunc('milliseconds', ${products.updatedAt}) = ${since.toISOString()}::timestamptz`)
+            : eq(products.organizationId, organizationId),
+          set: { ...row, updatedAt: new Date() },
+        })
+        .returning({ id: products.id });
+      // An id that is ANOTHER organisation's row: the scoped upsert updated nothing — and the shades
+      // below used to be written under that id anyway, attached to a row this studio does not own, with
+      // a success reported (QA PR-13). Refused before a shade is touched; the transaction rolls back.
+      // With `unchangedSince`, the row being saved meanwhile also updates nothing.
+      if (written.length === 0) {
+        if (since && existing) throw new ProductChangedMeanwhile();
+        throw new Error("product id belongs to another organisation");
+      }
 
-    await tx
-      .delete(productVariants)
-      .where(
-        and(
-          eq(productVariants.productId, product.id),
-          eq(productVariants.organizationId, organizationId),
-        ),
-      );
-    if (variantRows.length) await tx.insert(productVariants).values(variantRows);
-    if (afterWrite) await afterWrite(tx);
-  });
+      await tx
+        .delete(productVariants)
+        .where(
+          and(
+            eq(productVariants.productId, product.id),
+            eq(productVariants.organizationId, organizationId),
+          ),
+        );
+      if (variantRows.length) await tx.insert(productVariants).values(variantRows);
+      if (afterWrite) await afterWrite(tx);
+    });
+  } catch (error) {
+    if (error instanceof ProductChangedMeanwhile) return { error: PRODUCT_CHANGED_REFUSAL };
+    throw error;
+  }
 
   // Outside the transaction on purpose: deleting an object in a bucket cannot be rolled back, so
   // doing it inside would risk destroying a file for a save that then failed.

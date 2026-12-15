@@ -12,7 +12,7 @@ import { Panel } from "./ui";
 // first, a day at a time, fifty rows a page. A person who has since been erased reads as a former one
 // (lib/audit/render.ts), in the muted ink.
 
-const GROUPS: readonly (AuditGroup | "all")[] = ["all", "people", "places", "documents", "deletions", "account"];
+const GROUPS: readonly (AuditGroup | "all")[] = ["all", "people", "places", "documents", "deletions", "account", "ai"];
 const TZ = "Asia/Jerusalem";
 
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
