@@ -1,0 +1,37 @@
+"use server";
+
+// AI connections (EVE-117): the approval page's one action. The page is reached from the plugin's
+// /oauth2/authorize with a SIGNED query (lib/auth/oauth.ts consentPage); approving hands that query
+// back to Better Auth's /oauth2/consent IN-PROCESS (callAuth — the endpoint is refused from outside,
+// lib/auth/public-routes.ts), which stores the consent for the person's business and answers with
+// the AI app's address, carrying the code. Cancelling answers the app "access_denied".
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
+import { auth } from "@/lib/auth/auth";
+import { callAuth } from "@/lib/auth/auth-call";
+import { currentSession } from "@/lib/auth/session";
+import { connectRefusal } from "./rules";
+
+/** The longest signed query the page passes back; the plugin's own are well under it. */
+const MAX_QUERY = 8192;
+const EXPIRED = "הבקשה פגה. חזרו לאפליקציית ה־AI והתחילו את החיבור מחדש.";
+
+export type ConnectDecision = { url: string } | { error: string };
+
+export async function decideConnection(input: unknown): Promise<ConnectDecision> {
+  const { oauthQuery, accept } = (input ?? {}) as { oauthQuery?: unknown; accept?: unknown };
+  if (typeof oauthQuery !== "string" || !oauthQuery || oauthQuery.length > MAX_QUERY || typeof accept !== "boolean") {
+    throw new Error("bad request");
+  }
+  const session = await currentSession();
+  if (!session) throw new Error("not signed in");
+  // A refusal still lets the person say no — the app is then told "access_denied" — but never yes.
+  if (accept) {
+    const refusal = connectRefusal(session);
+    if (refusal) return { error: refusal };
+  }
+  if (!(await verifyOAuthQueryParams(oauthQuery, (await auth().$context).secret))) return { error: EXPIRED };
+
+  const result = await callAuth<{ url?: unknown }>("/oauth2/consent", { accept, oauth_query: oauthQuery });
+  if (!result.ok || typeof result.data.url !== "string") return { error: EXPIRED };
+  return { url: result.data.url };
+}

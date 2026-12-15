@@ -253,6 +253,13 @@
       "when": 1796411915930,
       "tag": "0035_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797358224220,
+      "tag": "0036_ai_connections",
+      "breakpoints": true
     }
   ]
 }

@@ -99,6 +99,8 @@ jobs:
       - run: npm run db:verify:signup
       # Two-step sign-in and a change of sign-in address through Better Auth's router (EVE-49/50).
       - run: npm run db:verify:two-step
+      # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
+      - run: npm run db:verify:ai-connections
 
   build:
     runs-on: ubuntu-latest

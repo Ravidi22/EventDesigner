@@ -1,0 +1,80 @@
+// AI connections (EVE-117): how an AI app (claude.ai, ChatGPT, Gemini…) gets a token to act as one
+// person of one business at /api/mcp. Better Auth's oauth-provider plugin does the OAuth; this file is
+// the choices we make in it. Spec: docs/superpowers/specs/2026-12-15-ai-connections-mcp-design.md.
+//
+// THE CHOICES THAT ARE NOT DEFAULTS, and why:
+//   - Registration is OPEN (RFC 7591 dynamic client registration, no session): the everyday chat apps
+//     register themselves when a person pastes the URL — Gemini asks for hand-typed client
+//     credentials without it (DECIDE-1). A registered client can do nothing until a PERSON signs in
+//     and approves it on /connect/consent; the rate limit on /oauth2/register stays.
+//   - Opaque access tokens (no JWT plugin): /api/mcp looks every token up, so "נתק" takes effect at
+//     once instead of when a signed token runs out, and there is no signing-key table to keep.
+//   - Only the authorization-code + refresh grants. No client_credentials: a token always names a
+//     person, because the actor IS that person (DECIDE-9).
+//   - `offline_access` is offered and asked for by default: without it the grant ends with the
+//     browser session that approved it (the plugin binds such tokens to it), and the connection
+//     would die when the person signs out of Eve in the browser.
+//   - The consent's reference is the BUSINESS: consentReferenceId returns the person's own
+//     organisation, so every token carries it (`referenceId`) and /api/mcp rebuilds the actor from
+//     user + business — refusing when the person has since left it.
+//   - Login is OUR /login (two-step included), reached through /connect: the plugin sends a signed-out
+//     person to `loginPage` with its signed query; the proxy sends /connect on to /login?next=…, and
+//     once signed in /connect re-runs the authorization (app/connect/page.tsx).
+import type { oauthProvider } from "@better-auth/oauth-provider";
+
+/** The scopes an AI connection may hold. Round 1 is the catalog only (spec §2). */
+export const AI_SCOPES = ["catalog:read", "catalog:write"] as const;
+export type AiScope = (typeof AI_SCOPES)[number];
+
+/** Every scope the server knows: the catalog's, plus offline_access for the refresh token. */
+export const OAUTH_SCOPES = [...AI_SCOPES, "offline_access"] as const;
+
+/** Where the MCP endpoint answers (step 3); the one protected resource tokens are issued for. */
+export const MCP_PATH = "/api/mcp";
+export const mcpResource = (origin: string) => `${origin}${MCP_PATH}`;
+
+/** The pages the plugin sends a browser to. */
+export const CONNECT_LOGIN_PAGE = "/connect";
+export const CONNECT_CONSENT_PAGE = "/connect/consent";
+
+/** Token lifetimes: an hour, and a refresh token of 30 days rotated on every use. */
+const ACCESS_TOKEN_SECONDS = 60 * 60;
+const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60;
+
+type OAuthProviderOptions = Parameters<typeof oauthProvider>[0];
+
+/** The plugin's options, for the origin the app answers on. */
+export function oauthProviderOptions(origin: string): OAuthProviderOptions {
+  const resource = mcpResource(origin);
+  return {
+    scopes: [...OAUTH_SCOPES],
+    loginPage: CONNECT_LOGIN_PAGE,
+    consentPage: CONNECT_CONSENT_PAGE,
+    grantTypes: ["authorization_code", "refresh_token"],
+    disableJwtPlugin: true,
+    storeTokens: "hashed",
+    accessTokenExpiresIn: ACCESS_TOKEN_SECONDS,
+    refreshTokenExpiresIn: REFRESH_TOKEN_SECONDS,
+
+    allowDynamicClientRegistration: true,
+    allowUnauthenticatedClientRegistration: true,
+    clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
+    clientRegistrationAllowedScopes: [...OAUTH_SCOPES],
+    clientRegistrationRequirePKCE: true,
+
+    resources: [{ identifier: resource, name: "Eve", allowedScopes: [...OAUTH_SCOPES] }],
+    clientRegistrationDefaultResources: [resource],
+    clientRegistrationAllowedResources: [resource],
+
+    // No page to show: a person belongs to exactly one business, so nothing is chosen after login.
+    // The hook exists for consentReferenceId — the business every consent and token is tied to.
+    postLogin: {
+      page: CONNECT_CONSENT_PAGE,
+      shouldRedirect: () => false,
+      consentReferenceId: ({ user }) => {
+        const org = (user as { organizationId?: unknown }).organizationId;
+        return typeof org === "string" && org ? org : undefined;
+      },
+    },
+  };
+}

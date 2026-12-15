@@ -66,6 +66,15 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   auth_two_factors: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
   auth_verifications: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
   auth_rate_limits: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  // AI connections (EVE-117, lib/auth/oauth.ts). The apps themselves are nobody's; a person's
+  // approvals and tokens go with them. The export says which apps were let in — never a token.
+  oauth_clients: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_resources: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_client_resources: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_client_assertions: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
+  oauth_consents: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
+  oauth_access_tokens: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
+  oauth_refresh_tokens: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },
   audit_log: org(),
   notifications: org(),
   google_connections: org("delete", { omit: ["refresh_token", "access_token", "access_token_expires_at"] }),
