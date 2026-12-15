@@ -10,7 +10,7 @@
 // The public steps go through the PUBLIC routes (the allow-list in lib/auth/public-routes.ts); the
 // approval goes in-process, as app/connect/consent does it.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
 import {
@@ -36,6 +36,9 @@ import { GET as resourceMetadata } from "@/app/.well-known/oauth-protected-resou
 import { AUTH_BASE_PATH, auth, authOrigin } from "@/lib/auth/auth";
 import { hashPassword } from "@/lib/auth/password";
 import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResource } from "@/lib/auth/oauth";
+import { actAsUserForScript } from "@/lib/auth/session";
+import { setMemberRole } from "@/lib/team/actions";
+import { decideConnection } from "./actions";
 import { authorizeQuery } from "./rules";
 
 let failures = 0;
@@ -135,19 +138,30 @@ async function main() {
 
   const [org] = await database.insert(organizations).values({ name: "בדיקת חיבור AI", kind: "studio" }).returning({ id: organizations.id });
   const [otherOrg] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — עסק אחר", kind: "studio" }).returning({ id: organizations.id });
+  const [hall] = await database.insert(organizations).values({ name: "בדיקת חיבור AI — אולם", kind: "venue" }).returning({ id: organizations.id });
   const designerId = randomUUID();
   const crewId = randomUUID();
+  const ownerId = randomUUID();
+  const secondId = randomUUID();
+  const hallOwnerId = randomUUID();
   const password = `pw-${randomUUID()}`;
   const emailOf = (id: string) => `ai-connect-${id}@example.test`;
   let clientId = "";
   try {
-    for (const [id, role] of [[designerId, "designer"], [crewId, "crew"]] as const) {
+    const people = [
+      [designerId, "designer", org.id],
+      [crewId, "crew", org.id],
+      [ownerId, "owner", org.id],
+      [secondId, "designer", org.id],
+      [hallOwnerId, "owner", hall.id],
+    ] as const;
+    for (const [id, role, organizationId] of people) {
       await database.insert(users).values({
         id,
         email: emailOf(id),
         name: "בדיקת חיבור",
         kind: "studio",
-        organizationId: org.id,
+        organizationId,
         role,
         state: "active",
         emailVerified: true,
@@ -305,6 +319,38 @@ async function main() {
     const crewAsk = await authGet(new Request(`${base()}/oauth2/authorize?${again}`, { headers: { accept: "text/html", cookie: crew, ...fwd() } }));
     check(new URL(crewAsk.headers.get("location") ?? "/", origin).pathname === CONNECT_CONSENT_PAGE, "8. crew is shown the approval page, which refuses them");
 
+    // 8b. …and the page's ACTION refuses them end to end: an { error }, and no consent stored
+    //     (PR #50 review). The same for a venue's owner — a venue has no catalog.
+    for (const [who, id] of [["crew", crewId], ["a venue owner", hallOwnerId]] as const) {
+      actAsUserForScript(id);
+      const said = await decideConnection({ oauthQuery, accept: true });
+      const stored = await database.select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.userId, id));
+      check("error" in said && stored.length === 0, `8b. approving as ${who} is refused by decideConnection, nothing stored`);
+    }
+    actAsUserForScript(null);
+
+    // 8c. Demoted to crew, a person's connections in that business go in the same transaction
+    //     (lib/ai-connections/revoke.ts) — and nobody else's.
+    await database.insert(oauthConsents).values({ clientId, userId: secondId, referenceId: org.id, scopes: ["catalog:read"] });
+    await database.insert(oauthAccessTokens).values({
+      token: `hash-${randomUUID()}`,
+      clientId,
+      userId: secondId,
+      referenceId: org.id,
+      scopes: ["catalog:read"],
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+    actAsUserForScript(ownerId);
+    await setMemberRole(secondId, "crew");
+    actAsUserForScript(null);
+    const [secondConsents, secondTokens, designerConsents] = await Promise.all([
+      database.select().from(oauthConsents).where(eq(oauthConsents.userId, secondId)),
+      database.select().from(oauthAccessTokens).where(eq(oauthAccessTokens.userId, secondId)),
+      database.select().from(oauthConsents).where(and(eq(oauthConsents.userId, designerId), eq(oauthConsents.referenceId, org.id))),
+    ]);
+    check(secondConsents.length === 0 && secondTokens.length === 0, "8c. demoting a designer to crew ends their AI connections");
+    check(designerConsents.length === 1, "8c. …and leaves another person's connection alone");
+
     // 10. /api/mcp (step 3). A fresh connection — the replays above revoked the first one. The
     //     consent exists now, so the authorization goes straight back to the app with a code.
     const designerAgain = await signIn(emailOf(designerId), password);
@@ -374,13 +420,14 @@ async function main() {
     ]);
     check(left.every((rows) => rows.length === 0), "11. deleting the person deletes their consents and tokens");
   } finally {
-    for (const o of [org.id, otherOrg.id]) {
+    actAsUserForScript(null);
+    for (const o of [org.id, otherOrg.id, hall.id]) {
       await database.delete(users).where(eq(users.organizationId, o));
       await database.delete(productVariants).where(eq(productVariants.organizationId, o));
       await database.delete(products).where(eq(products.organizationId, o));
     }
     if (clientId) await database.delete(oauthClients).where(eq(oauthClients.clientId, clientId));
-    for (const o of [org.id, otherOrg.id]) await database.delete(organizations).where(eq(organizations.id, o));
+    for (const o of [org.id, otherOrg.id, hall.id]) await database.delete(organizations).where(eq(organizations.id, o));
   }
 
   if (failures) {
