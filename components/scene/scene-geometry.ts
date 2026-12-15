@@ -243,14 +243,55 @@ function bevelledExtrude(shape: Shape, t: number, b: Bevel): ExtrudeGeometry {
   return g;
 }
 
-function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[], bevelAsked?: Bevel): BufferGeometry {
+/** How many facets a bevel's quarter-round is cut into (EVE-106): enough for a lit edge, few
+ *  enough that a bevelled top costs little more than a sharp one. */
+export const BEVEL_SEGMENTS = 3;
+
+/** The bevel a part of height `h` and smaller plan side `minSide` really gets (mm): never more than
+ *  a third of its height or a quarter of its smaller side, so a thin slab or a narrow strip is not
+ *  rounded through. 0 = sharp. */
+export function bevelFor(bevelMm: number | undefined, h: number, minSide: number): number {
+  if (!bevelMm || !(bevelMm > 0) || !(h > 0) || !(minSide > 0)) return 0;
+  const b = Math.min(bevelMm, h / 3, minSide / 4);
+  return b >= 1 ? b : 0;
+}
+
+function outlineMinSide(o: BuiltOutline): number {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of o.outline) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  }
+  return Math.min(maxX - minX, maxY - minY);
+}
+
+function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[], bevelAsked?: Bevel, bevelMm?: number): BufferGeometry {
   if (h <= 0) return planeGeometry(outline, "up", holes);
   const shape = shapeOf(outline, -1, holes);
   if (!shape) return new BufferGeometry();
+  // An exact `bevel` (a cut form's edge, a stone's facets — fitted to its holes by its builder) is
+  // taken as asked; otherwise a `bevelMm` rounds the edges (EVE-106), never with holes: a stage's
+  // recess is cut 3 mm inside its rim (lib/scene/stage.ts recessHole), and a bevel's offset there
+  // would cross the outline.
   const bevel = bevelOn(bevelAsked, h);
+  const b = bevel || holes?.length ? 0 : m(bevelFor(bevelMm, h, bevelMm ? outlineMinSide(outline) : 0));
+  const sharp = () => new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
   try {
-    // No bevel: today's extrude, to the option.
-    const g = bevel ? bevelledExtrude(shape, h, bevel) : new ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: CURVE_SEGMENTS });
+    let g: ExtrudeGeometry;
+    if (bevel) g = bevelledExtrude(shape, h, bevel);
+    else if (b > 0) {
+      // three's bevel grows OUT of the depth on both caps and out of the outline by bevelSize; the
+      // offset pulls it back in and the depth gives up both caps, so the part keeps its outline and
+      // its height exactly — only its edges are rounded.
+      try {
+        g = new ExtrudeGeometry(shape, { depth: m(h) - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: BEVEL_SEGMENTS, curveSegments: CURVE_SEGMENTS });
+        g.translate(0, 0, b);
+      } catch {
+        g = sharp();
+      }
+    } else g = sharp();
     g.clearGroups();
     g.rotateX(-Math.PI / 2);
     return g;
@@ -269,6 +310,13 @@ function insidePoints(p: { x: number; y: number }, pts: readonly { x: number; y:
     if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
+}
+
+/** A box with rounded edges: the extrude of its rectangle, bevelled (base centre at 0, as boxGeometry). */
+function bevelledBox(w: number, d: number, h: number, bevelMm: number): BufferGeometry {
+  const x = w / 2;
+  const y = d / 2;
+  return extrudeGeometry({ outline: [{ x: -x, y: -y }, { x, y: -y }, { x, y }, { x: -x, y }] }, h, undefined, undefined, bevelMm);
 }
 
 /** A FRONT shape's panel (lib/scene/types.ts Part "panel"), about its plan band's box centre with
@@ -852,7 +900,7 @@ function tilted(g: BufferGeometry, tiltDeg: number | undefined): BufferGeometry 
 export function partGeometry(part: Part): BufferGeometry {
   switch (part.shape) {
     case "box":
-      return tilted(boxGeometry(part.w, part.d, part.h), part.tiltDeg);
+      return tilted(bevelFor(part.bevelMm, part.h, Math.min(part.w, part.d)) > 0 ? bevelledBox(part.w, part.d, part.h, part.bevelMm!) : boxGeometry(part.w, part.d, part.h), part.tiltDeg);
     case "cylinder":
       return tilted(cylinderGeometry(part.rTop, part.rBottom, part.h, part.segments ?? DEFAULT_RADIAL), part.tiltDeg);
     case "sphere":
@@ -868,7 +916,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "bloom":
       return bloomGeometry(part);
     case "extrude":
-      return extrudeGeometry(part.outline, part.h, part.holes, part.bevel);
+      return extrudeGeometry(part.outline, part.h, part.holes, part.bevel, part.bevelMm);
     case "lathe": {
       let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
       if (part.faceted && !part.relief) {
@@ -1061,7 +1109,8 @@ export function bodyGeometry(body: BodyNode): Built[] {
     if (material.kind === "foliage" || material.kind === "petal") for (const p of pieces) withColour(p);
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
-    if (isStretched(material)) normaliseUv(geometry);
+    // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
+    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }
@@ -1121,6 +1170,7 @@ export function geometrySignature(body: BodyNode): string {
         num(p.h);
         num(p.rotDeg ?? 0);
         num(p.tiltDeg ?? 0);
+        num(p.bevelMm ?? 0);
         break;
       case "cylinder":
         num(p.rTop);
@@ -1190,6 +1240,7 @@ export function geometrySignature(body: BodyNode): string {
       case "extrude":
         num(p.h);
         num(p.rotDeg ?? 0);
+        num(p.bevelMm ?? 0);
         outline(p.outline);
         num(p.holes?.length ?? 0);
         for (const h of p.holes ?? []) outline(h);

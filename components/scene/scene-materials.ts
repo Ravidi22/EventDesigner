@@ -14,6 +14,7 @@ import {
   Color,
   DataTexture,
   DoubleSide,
+  MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -27,7 +28,10 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { polygonOffsetOf, SHINE_ROUGHNESS, shineApplies } from "./scene-rules";
+import { MAX_SURFACE_RANK, polygonOffsetOf, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+
+/** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
+const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
@@ -194,7 +198,7 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
   }
 }
 
-function patternTexture(texture: Texture, base: string): CanvasTexture | null {
+function patternTexture(texture: Texture, base: string, anisotropy: number): CanvasTexture | null {
   if (texture === "plain" || typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
@@ -208,7 +212,86 @@ function patternTexture(texture: Texture, base: string): CanvasTexture | null {
   t.wrapT = RepeatWrapping;
   const { w, h } = periodOf(texture);
   t.repeat.set(MM_PER_M / w, MM_PER_M / h);
-  t.anisotropy = 4;
+  // A floor is seen at grazing angles across a whole hall: the GPU's full anisotropy keeps its joints
+  // sharp to the far wall (EVE-111; it was 4, and the tiles blurred into a smear halfway down).
+  t.anisotropy = anisotropy;
+  return t;
+}
+
+/** One repeat of a surface detail (scene-rules.ts SurfaceDetail), in mm, and how hard it bumps. */
+export const DETAIL: Record<SurfaceDetail, { tileMm: number; bump: number }> = {
+  plaster: { tileMm: 700, bump: 0.6 },
+  weave: { tileMm: 120, bump: 0.5 },
+};
+
+/** A surface detail's map: grey values (not a colour — read linear), tileable, drawn once. PLASTER is
+ *  a soft mottle of large faint blots under a fine stipple, light (0.75–1) so as a roughness map it
+ *  only takes the edge off the material's own roughness; WEAVE is threads across and along, each a
+ *  little uneven in weight and wander, light where a thread rides over. */
+function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const rnd = seeded(`detail:${kind}`);
+  // Every mark drawn a canvas-width either side too, so the tile repeats without a seam.
+  const wrapped = (draw: (dx: number, dy: number) => void) => {
+    for (const dx of [-SIZE, 0, SIZE]) for (const dy of [-SIZE, 0, SIZE]) draw(dx, dy);
+  };
+  const grey = (v: number, a = 1) => {
+    const c = Math.round(Math.max(0, Math.min(1, v)) * 255);
+    return `rgba(${c},${c},${c},${a})`;
+  };
+  if (kind === "plaster") {
+    ctx.fillStyle = grey(0.88);
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * SIZE;
+      const y = rnd() * SIZE;
+      const r = 18 + rnd() * 46;
+      const v = 0.78 + rnd() * 0.2;
+      wrapped((dx, dy) => {
+        const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        g.addColorStop(0, grey(v, 0.35));
+        g.addColorStop(1, grey(v, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      });
+    }
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = grey(0.74 + rnd() * 0.26, 0.55);
+      const x = rnd() * SIZE;
+      const y = rnd() * SIZE;
+      const r = 0.6 + rnd() * 1.1;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // 16 threads each way over the tile (7.5 mm a thread at 120 mm): the warp light where it rides
+    // over, the weft where it does, a dark gap between.
+    const n = 16;
+    const step = SIZE / n;
+    ctx.fillStyle = grey(0.35);
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const over = (i + j) % 2 === 0;
+        const v = 0.7 + rnd() * 0.25;
+        ctx.fillStyle = grey(v);
+        const wobble = (rnd() - 0.5) * step * 0.12;
+        if (over) ctx.fillRect(i * step + step * 0.12 + wobble, j * step, step * 0.76, step);
+        else ctx.fillRect(i * step, j * step + step * 0.12 + wobble, step, step * 0.76);
+      }
+  }
+  const t = new CanvasTexture(canvas);
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  const per = MM_PER_M / DETAIL[kind].tileMm;
+  t.repeat.set(per, per);
+  t.anisotropy = anisotropy;
   return t;
 }
 
@@ -514,6 +597,45 @@ function haloTexture(): CanvasTexture | null {
   return t;
 }
 
+/** A contact shadow's falloff (lib/scene/contact.ts), stretched once over its plane (the plane's UVs
+ *  are its own 0–1 — scene-geometry.ts bodyGeometry): black, its ALPHA full in the middle and falling
+ *  to nothing at the edge along a superellipse (p = CONTACT_SHAPE_P), round enough under a round
+ *  table, square enough to reach a long table's corners. */
+export const CONTACT_SHAPE_P = 2.6;
+const CONTACT_CORE = 0.3;
+const CONTACT_TEX = 128;
+
+/** The falloff at a point `u, v` ∈ −1…1 of the plane: 1 in the core, 0 at and past the edge. */
+export function contactAlpha(u: number, v: number): number {
+  const r = Math.pow(Math.pow(Math.abs(u), CONTACT_SHAPE_P) + Math.pow(Math.abs(v), CONTACT_SHAPE_P), 1 / CONTACT_SHAPE_P);
+  if (r >= 1) return 0;
+  const t = Math.max(0, (r - CONTACT_CORE) / (1 - CONTACT_CORE));
+  const s = t * t * (3 - 2 * t);
+  return Math.pow(1 - s, 1.6);
+}
+
+function contactTexture(): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = CONTACT_TEX;
+  canvas.height = CONTACT_TEX;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.createImageData(CONTACT_TEX, CONTACT_TEX);
+  for (let y = 0; y < CONTACT_TEX; y++) {
+    for (let x = 0; x < CONTACT_TEX; x++) {
+      const a = contactAlpha(((x + 0.5) / CONTACT_TEX) * 2 - 1, ((y + 0.5) / CONTACT_TEX) * 2 - 1);
+      img.data[(y * CONTACT_TEX + x) * 4 + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = ClampToEdgeWrapping;
+  t.wrapT = ClampToEdgeWrapping;
+  return t;
+}
+
 // --- the materials --------------------------------------------------------------------------------
 
 /** How rough each floor and furniture material is: the plan's materials, given a finish. A hall's
@@ -687,7 +809,12 @@ export class MaterialCache {
   private halo: CanvasTexture | null | undefined;
   private loader: TextureLoader | null = null;
 
-  constructor(private readonly onLoad?: () => void) {}
+  /** `anisotropy`: the GPU's most (WebGLRenderer.capabilities.getMaxAnisotropy) — a floor's and a
+   *  surface detail's filtering. 4 where no renderer is at hand (the smoke check). */
+  constructor(
+    private readonly onLoad?: () => void,
+    private readonly anisotropy = 4,
+  ) {}
 
   /** A picture through /api/files, repeated every `tileMm` (absent = stretched once over its body's
    *  normalised UVs) and turned `rotationDeg` — one load per (url, tile, turn), shared. */
@@ -799,7 +926,7 @@ export class MaterialCache {
     const key = `tex:${ref.texture}:${ref.colour}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = patternTexture(ref.texture, ref.colour);
+    const t = patternTexture(ref.texture, ref.colour, this.anisotropy);
     if (t) this.textures.set(key, t);
     return t;
   }
@@ -812,8 +939,15 @@ export class MaterialCache {
    *  not a ranked floor) gives a coplanar floor its polygon offset — the ground pushed back, a
    *  surface laid on the floor pulled in — and is part of the key, because the same paving in the
    *  same tint may be the ground under one venue and a zone's floor in the next. */
-  get(ref: MaterialRef, mirrored: boolean, floorRank = 0): MeshStandardMaterial {
-    const key = JSON.stringify(ref) + (mirrored ? "|m" : "") + (floorRank ? `|f${floorRank}` : "");
+  /** What a body's mesh wears: `get`'s material, or for a contact shadow the one unlit contact sheet. */
+  forBody(ref: MaterialRef, mirrored: boolean, floorRank = 0, detail: SurfaceDetail | null = null): MeshStandardMaterial | MeshBasicMaterial {
+    return ref.kind === "contact" ? this.contactMaterial() : this.get(ref, mirrored, floorRank, detail);
+  }
+
+  /** `detail`: a surface detail's relief (scene-rules.ts surfaceDetailOf) — its own material, so the
+   *  same plain colour on a chair and on a wall are two (the wall's program has a bump map). */
+  get(ref: MaterialRef, mirrored: boolean, floorRank = 0, detail: SurfaceDetail | null = null): MeshStandardMaterial {
+    const key = JSON.stringify(ref) + (mirrored ? "|m" : "") + (floorRank ? `|f${floorRank}` : "") + (detail ? `|d${detail}` : "");
     const hit = this.materials.get(key);
     if (hit) return hit;
     const mat = baseMaterial(ref);
@@ -832,6 +966,15 @@ export class MaterialCache {
         mat.bumpScale = 1.6;
       }
     } else if (!ref.image) this.photoPattern(ref, mat);
+    if (detail) {
+      const relief = this.detailMap(detail);
+      if (relief) {
+        mat.bumpMap = relief;
+        mat.bumpScale = DETAIL[detail].bump;
+        // Plaster's light values take the edge off the roughness in patches; a weave keeps its own.
+        if (detail === "plaster") mat.roughnessMap = relief;
+      }
+    }
     // Never on a surface that says its side: an inside and an outside on one lathe would fight over
     // the same faces (a single mirrored copy is turned the right way round by three itself).
     if (mirrored && !ref.side) mat.side = DoubleSide;
@@ -843,6 +986,16 @@ export class MaterialCache {
     }
     this.materials.set(key, mat);
     return mat;
+  }
+
+  /** One map per surface detail, shared by every material that wears it. */
+  private detailMap(kind: SurfaceDetail): ThreeTexture | null {
+    const key = `detail:${kind}`;
+    const hit = this.textures.get(key);
+    if (hit) return hit;
+    const t = detailTexture(kind, this.anisotropy);
+    if (t) this.textures.set(key, t);
+    return t;
   }
 
   /** How strongly every `glow` face shines (scene-rules.ts GLOW_BY_MOOD), and the faces that do. */
@@ -858,6 +1011,41 @@ export class MaterialCache {
     return this.glows.size > 0;
   }
 
+  /** Every contact shadow in the room is ONE material (lib/scene/contact.ts): unlit — a black sheet
+   *  needs no light, and a basic program compiles in a fraction of a standard one's time — its falloff
+   *  in the map's alpha, how dark it is the mood's (`setContact`, a uniform). Pulled toward the camera
+   *  past every ranked floor (scene-rules.ts MAX_SURFACE_RANK) so it lies over a rug or a lawn it
+   *  is a hair above; it writes no depth and casts nothing. */
+  private contact: MeshBasicMaterial | null = null;
+  private contactLevel = 0.6;
+
+  private contactMaterial(): MeshBasicMaterial {
+    if (this.contact) return this.contact;
+    const map = this.textures.get("contact") ?? contactTexture();
+    if (map) this.textures.set("contact", map);
+    const mat = new MeshBasicMaterial({ color: "#000000", transparent: true, depthWrite: false, opacity: this.contactLevel });
+    // In Node (the smoke check) there is no canvas: an empty sheet rather than a black square.
+    if (map) mat.map = map;
+    else mat.opacity = 0;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = CONTACT_OFFSET;
+    mat.polygonOffsetUnits = CONTACT_OFFSET;
+    // A shadow is never a thing: picking (scene-camera.tsx, drawn-bodies.ts) looks through it.
+    mat.userData.noPick = true;
+    this.contact = mat;
+    return mat;
+  }
+
+  /** How dark every contact shadow is (scene-rules.ts CONTACT_BY_MOOD) — written in place, no
+   *  recompile. True when it changed and there is a contact to show it. */
+  setContact(level: number): boolean {
+    if (level === this.contactLevel) return false;
+    this.contactLevel = level;
+    // No map = Node (the smoke check): the sheet stays pinned at opacity 0, so the level is only kept.
+    if (this.contact && this.contact.map) this.contact.opacity = level;
+    return this.contact !== null;
+  }
+
   /** The emitters' halo, drawn once. */
   haloMap(): CanvasTexture | null {
     if (this.halo === undefined) this.halo = haloTexture();
@@ -867,6 +1055,8 @@ export class MaterialCache {
   dispose(): void {
     for (const m of this.materials.values()) m.dispose();
     this.materials.clear();
+    this.contact?.dispose();
+    this.contact = null;
     // A picture still on its way dresses nothing after this.
     for (const p of this.pictures.values()) p.waiting.clear();
     this.pictures.clear();

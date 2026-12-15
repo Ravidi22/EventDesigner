@@ -580,7 +580,7 @@ The rows are per tier (null = the piece's own crystal), then per shape · size �
 Built as planned (Tasks 1–9), with rulings P1–P5 and T1-a … T10-a in the ledger
 (`.superpowers/sdd/2026-12-11-part-shapes-4-cut/progress.md`). The long form, C1–C13 as built and every
 ruling, is docs/decisions/catalog-shapes-and-editor.md under **CUT PARTS — stones on a strand, a stone of
-your own, a chair's seat and back**, and the room's half docs/decisions/scene-3d.md under **Cut parts in
+your own, a chair's seat and back**, and the room's half docs/decisions/scene-part-shapes.md (moved there from scene-3d.md on 2026-12-15) under **Cut parts in
 the room — stones, holes and bevels, the cut pass**. `check:item-parity` stayed `773 scenes, 0 failed, 0
 moved` through every task, the baseline never rewritten. Task 10 strung, drew and cut Ravid's rows on
 copies in a throwaway studio on develop (backup first, the originals only read and unchanged after, the
