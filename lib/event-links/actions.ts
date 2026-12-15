@@ -12,6 +12,10 @@ import { currentActor } from "@/lib/db/org";
 import { eventLinks, events, organizations, users } from "@/lib/db/schema";
 import { revalidateBookings, revalidateEvents } from "@/lib/db/revalidate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
+import { emailConfig } from "@/lib/email/config";
+import { sendEmail } from "@/lib/email/send";
+import { sendLater } from "@/lib/email/send-later";
+import { venueInvitationEmail } from "@/lib/email/templates/venue-invitation";
 import { requireVenueActor } from "@/lib/hosting/guard";
 import { businessName, designerHallSketch, hostingForDesigner, linkRowOf, studioSideLinks, venueSideLinks } from "./reads";
 import { adoptBookingFacts } from "./sync";
@@ -91,13 +95,27 @@ export async function inviteDesigner(venueEventId: string, email: string): Promi
     .values(values)
     .onConflictDoUpdate({ target: eventLinks.venueEventId, set: values });
 
+  const venueName = (await businessName(actor.organizationId)).name;
   if (studioOrgId) {
+    // The bell, and the email with it (notify → EMAIL_GROUP "links").
     await notify(await studioRecipients(studioOrgId), {
       kind: "link.invited",
       organizationId: studioOrgId,
       eventId: null,
-      payload: { actorName: (await businessName(actor.organizationId)).name, eventLabel: booking.clientName },
+      payload: { actorName: venueName, eventLabel: booking.clientName },
     });
+  } else {
+    // No studio at this address yet: nobody's bell to ring, so the invitation goes by email (EVE-45)
+    // — to sign up with this address, or to sign in and open the studio, where adoptLinkInvites
+    // picks the invitation up. Mail off: it waits, as it always did.
+    const config = emailConfig();
+    if (config) {
+      const [me] = actor.userId ? await db().select({ email: users.email }).from(users).where(eq(users.id, actor.userId)).limit(1) : [];
+      const hasAccount = !!designer;
+      const url = hasAccount ? `${config.appUrl}/login` : `${config.appUrl}/signup?email=${encodeURIComponent(address)}`;
+      const message = venueInvitationEmail({ venueName, clientName: booking.clientName, url, hasAccount });
+      sendLater(() => sendEmail({ to: address, ...message, fromName: venueName || "Eve", replyTo: me?.email }));
+    }
   }
   revalidateBookings();
   revalidateEvents();

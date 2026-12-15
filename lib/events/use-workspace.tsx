@@ -73,7 +73,7 @@ function useResolvedWorkspace(skip = false): WorkspaceHandle {
     // could be queued before that write, open the drawing as it was, and the next edit here would
     // write that over the designer's last one.
     // loadActiveEventId reads localStorage, so it can only run after mount — on the server there is
-    // no such thing as "the event this device has open".
+    // no such thing as "the event this device has open". (A link's `?event=` is adopted inside it.)
     void whenSaved()
       .then(() => fetchEventWorkspace(loadActiveEventId()))
       .then((w) => {

@@ -253,6 +253,13 @@
       "when": 1796411915930,
       "tag": "0035_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797357352398,
+      "tag": "0036_notification_settings",
+      "breakpoints": true
     }
   ]
 }

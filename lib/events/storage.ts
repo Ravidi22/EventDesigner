@@ -20,6 +20,7 @@ const ACTIVE_KEY = storageKey("events.active");
 
 export function loadActiveEventId(): string | null {
   if (typeof window === "undefined") return null;
+  adoptEventFromUrl();
   try {
     return window.localStorage.getItem(ACTIVE_KEY);
   } catch {
@@ -34,6 +35,18 @@ export function setActiveEventId(id: string): void {
     // Private mode or a full store — non-fatal. The screen you just navigated to still resolves an
     // event (the newest), it just isn't the one you clicked.
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A link that names its event (`?event=<id>` — a notification email, EVE-36) makes it the event
+ *  this device has open, the way a click in the bell does. The bell sets the pointer before it
+ *  navigates; a link opened from a mail app on another device has no bell to do that. The server
+ *  still decides whether the id is the caller's: fetchEventWorkspace falls back to the newest. */
+export function adoptEventFromUrl(): void {
+  if (typeof window === "undefined") return;
+  const asked = new URLSearchParams(window.location.search).get("event");
+  if (asked && UUID.test(asked)) setActiveEventId(asked);
 }
 
 /** Forget which event this device had open.

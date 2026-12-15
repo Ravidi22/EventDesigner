@@ -154,7 +154,15 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
     kind: "proposal.resolved",
     organizationId: actor.organizationId,
     eventId: row.eventId,
-    payload: { proposalId: id, actorName: label?.studio ?? "", eventLabel: label?.venue ?? "", changes: accepted.length + rejected.length, accepted: accepted.length },
+    payload: {
+      proposalId: id,
+      actorName: label?.studio ?? "",
+      eventLabel: label?.venue ?? "",
+      changes: accepted.length + rejected.length,
+      accepted: accepted.length,
+      // For the client's email (EVE-75): the designer's note, as it was stored above.
+      reply: String(resolution?.reply ?? "").trim().slice(0, 2000) || undefined,
+    },
   });
   return { ok: true };
 }

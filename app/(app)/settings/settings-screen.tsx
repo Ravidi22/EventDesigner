@@ -14,6 +14,7 @@ import type { SeriesCounter } from "@/lib/billing/actions";
 import { AccountSection, TwoStepPanel } from "./account-section";
 import type { TwoStepFacts } from "./two-step-section";
 import { MeetingSection } from "./meeting-section";
+import { NotificationsSection } from "./notifications-section";
 import { CheckpointsSection } from "./checkpoints-section";
 import { SetupSection } from "./setup-section";
 import { QuoteSection } from "./quote-section";
@@ -222,6 +223,7 @@ function SettingsSection({
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
       )}
       {section === "twostep" && <TwoStepPanel me={me} twoFactor={twoFactor} twoStepFacts={twoStep} needsPassword={needsPassword} googleSignIn={googleSignIn} />}
+      {section === "notifications" && <NotificationsSection />}
       {section === "meeting" && <MeetingSection />}
       {section === "checkpoints" && (
         <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} />
