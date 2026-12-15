@@ -15,6 +15,32 @@ export type ChairLegs = "straight" | "cross";
 /** A fabric's or a weave's pattern on the seat (and an upholstered back): stripes, cane mesh, a
  *  chevron weave, bouclé's loops — built in the room as the surface's own pattern. */
 export type ChairPattern = "plain" | "stripes" | "cane" | "chevron" | "boucle";
+/** Specific chair silhouette / structural recipe beyond the generic ChairStyle (2026-12 QA pass).
+ *  Absent = the generic ChairStyle builder, keeping existing scenes & checks 100% untouched. */
+export type ChairModel =
+  | "chiavari"
+  | "chiavari-cane"
+  | "wash"
+  | "ixim"
+  | "napoleon"
+  | "venezia"
+  | "chanel"
+  | "vienna"
+  | "diamond"
+  | "art-deco"
+  | "australian"
+  | "bistro-paris"
+  | "nairobi"
+  | "safari"
+  | "cross-light"
+  | "viking"
+  | "vegas"
+  | "belmond"
+  | "madonna"
+  | "romeo"
+  | "saint-tropez"
+  | "bamboo-folding"
+  | "versailles";
 
 export interface ChairDesign {
   cushion?: ChairCushion;
@@ -31,7 +57,35 @@ export interface ChairDesign {
    *  2026-11-26 — כיס-אות's cane-backed chiavaris, the oval cane ovals of וינה and ניירובי): a disc
    *  inside a ring or a bentwood loop, a board between posts. Absent = the open frame. */
   backPanel?: boolean;
+  /** Bespoke structural model recipe (optional; absent = generic ChairStyle geometry). */
+  model?: ChairModel;
 }
+
+export const CHAIR_MODELS: readonly ChairModel[] = [
+  "chiavari",
+  "chiavari-cane",
+  "wash",
+  "ixim",
+  "napoleon",
+  "venezia",
+  "chanel",
+  "vienna",
+  "diamond",
+  "art-deco",
+  "australian",
+  "bistro-paris",
+  "nairobi",
+  "safari",
+  "cross-light",
+  "viking",
+  "vegas",
+  "belmond",
+  "madonna",
+  "romeo",
+  "saint-tropez",
+  "bamboo-folding",
+  "versailles",
+];
 
 export const CHAIR_CUSHIONS: ChairCushion[] = ["none", "seat", "seat-back"];
 export const CHAIR_CUSHION_LABEL: Record<ChairCushion, string> = { none: "בלי כרית", seat: "כרית מושב", "seat-back": "מושב וגב" };
@@ -63,6 +117,7 @@ export function chairDesignOf(appearance: Pick<MapAppearance, "chair"> | undefin
   if (oneOf(CHAIR_PATTERNS, raw.pattern) && raw.pattern !== "plain") out.pattern = raw.pattern;
   if (out.pattern && typeof raw.patternColour === "string" && HEX.test(raw.patternColour)) out.patternColour = raw.patternColour.toLowerCase();
   if (raw.backPanel === true) out.backPanel = true;
+  if (oneOf(CHAIR_MODELS, raw.model)) out.model = raw.model;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -76,4 +131,4 @@ export function chairDesignPatch(current: ChairDesign | undefined, patch: Partia
 
 /** A key of everything in the design that changes the chair's geometry or surface (instancing). */
 export const chairDesignKey = (d: ChairDesign | undefined): string =>
-  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : ""].join("/") : "";
+  d ? [d.cushion ?? "", d.seatMm ?? "", d.seat ?? "", d.skirt ?? "", d.legs ?? "", d.pattern ?? "", d.patternColour ?? "", d.backPanel ? "p" : "", ...(d.model ? [d.model] : [])].join("/") : "";

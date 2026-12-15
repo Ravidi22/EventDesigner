@@ -61,6 +61,9 @@ export interface LatheRelief {
   rim?: "scalloped" | "wavy";
   rimCount?: number;
   rimDepthMm?: number;
+  /** Optional vertical zone [0..1] where relief applies (defaults to 0.1..0.985). */
+  zMin?: number;
+  zMax?: number;
 }
 
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal";
@@ -189,6 +192,22 @@ export type PartShape =
       faceHeightMm: number;
       thicknessMm: number;
       bendDeg: number;
+      at: Vec3;
+      rotDeg?: number;
+      material?: MaterialRef;
+    }
+  /** A smooth 3D swept rod/tube along `points` in the part's frame (plan mm, z up) about `at`:
+   *  for bentwood chair hoops, S-scroll chandelier/candelabra arms, arched floor-lamp necks,
+   *  and curving botanical stems. `radii` (optional, same length as `points`) tapers the radius. */
+  | {
+      shape: "tube";
+      points: Vec3[];
+      r: number;
+      radii?: number[];
+      radialSegments?: number;
+      tubularSegments?: number;
+      closed?: boolean;
+      smooth?: boolean;
       at: Vec3;
       rotDeg?: number;
       material?: MaterialRef;

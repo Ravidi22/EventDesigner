@@ -96,14 +96,17 @@ const assert = (ok: boolean, what: string) => {
 // ── real rows: a ring candlestick, and Sami's arms chandelier ──
 {
   const rows = parityRows();
-  const ring = rows.find((r) => r.key === "decor/J25021-SET")!;
+  const bareSet = rows.find((r) => r.key === "decor/J25021-SET")!;
+  const bt = turnableParts(itemScene(bareSet.product).scene);
+  assert(bt.turnable.has("body") && !bt.turnable.has("arms"), `a bare candlestick set's body can be reshaped (${[...bt.turnable].join(", ")})`);
+  const stem = bt.envelopes.get("body")!;
+  assert(stem.z0 === 0 && Math.round(stem.h) === 260, `…its stem stands on the table, 260 mm tall (${JSON.stringify(stem)})`);
+  const ring = rows.find((r) => r.key === "sami/15757")!;
   const t = turnableParts(itemScene(ring.product).scene);
   assert(
     ["body", "cup", "candles"].every((k) => t.turnable.has(k)) && !t.turnable.has("arms"),
     `a ring candlestick's stem, cups and candles can be reshaped, its arms cannot (${[...t.turnable].join(", ")})`,
   );
-  const stem = t.envelopes.get("body")!;
-  assert(stem.z0 === 0 && Math.round(stem.h) === 260, `…its stem stands on the table, 260 mm tall (${JSON.stringify(stem)})`);
   const sami = rows.find((r) => r.key === "sami/15601")!;
   const c = turnableParts(itemScene(sami.product).scene);
   assert(

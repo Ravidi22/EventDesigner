@@ -216,7 +216,8 @@ const BALUSTER_DRUM = { profile: [[0.45, 0], [0.45, 0.03], [0.2, 0.08], [0.28, 0
  *  longer ask for a candle of their own; the recipe's height-filling candles are the default now). */
 const BAROQUE = { candles: { kind: "taper", armShape: "s", drops: "full" }, profile: BALUSTER };
 
-const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> }> = {
+type AuditEntry = Partial<Classified> & { fields?: Record<string, number>; pieces?: PieceLooksDef; lamp?: Record<string, unknown>; candles?: Record<string, unknown>; glass?: Record<string, unknown>; arrangement?: Record<string, unknown> };
+const AUDIT: Record<number, AuditEntry> = {
   // A cube pergola (four posts and beams, dressed on site) — a pergola, open on top; as "אחר" it
   // was a solid block 3 × 3 × 2.6 m the camera stood inside.
   41807: { category: "pergolas", style: "none", layer: "floor", fields: { postMm: 100 } },
@@ -460,6 +461,475 @@ const AUDIT: Record<number, Partial<Classified> & { fields?: Record<string, numb
   34920: { chandelier: { armShades: true }, pieces: { shade: { material: "metal", colour: "#1F1F1F" } } },
 };
 
+// Reusable turned-lamp profiles (tall slender base ~58% H, wide shallow shade ~36% H)
+const TALL_BALUSTER_EMPIRE: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.22, 0.09], [0.28, 0.2], [0.14, 0.34], [0.22, 0.46], [0.12, 0.56], [0.1, 0.62], [1, 0.63], [0.64, 1]];
+const TALL_BALUSTER_DRUM: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.22, 0.09], [0.28, 0.2], [0.14, 0.34], [0.22, 0.46], [0.12, 0.56], [0.1, 0.62], [1, 0.63], [1, 1]];
+const TALL_BALUSTER_BELL: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.2, 0.1], [0.24, 0.26], [0.14, 0.42], [0.2, 0.52], [0.1, 0.58], [1, 0.59], [0.76, 0.72], [0.54, 0.88], [0.4, 1]];
+const WIDE_JAR_COOLIE: [number, number][] = [[0.42, 0], [0.68, 0.12], [0.78, 0.32], [0.66, 0.5], [0.34, 0.58], [0.32, 0.64], [1, 0.66], [0.58, 1]];
+const WIDE_BALL_EMPIRE: [number, number][] = [[0.38, 0], [0.68, 0.1], [0.76, 0.28], [0.68, 0.44], [0.3, 0.54], [0.16, 0.62], [1, 0.64], [0.66, 1]];
+const AMPHORA_COOLIE: [number, number][] = [[0.42, 0], [0.58, 0.18], [0.74, 0.4], [0.62, 0.52], [0.32, 0.6], [0.36, 0.64], [1, 0.66], [0.58, 1]];
+const GINGER_JAR_EMPIRE: [number, number][] = [[0.46, 0], [0.76, 0.14], [0.84, 0.36], [0.72, 0.48], [0.44, 0.54], [0.44, 0.6], [0.24, 0.64], [1, 0.66], [0.64, 1]];
+const SLIM_COLUMN_DRUM: [number, number][] = [[0.42, 0], [0.42, 0.04], [0.14, 0.1], [0.12, 0.62], [1, 0.64], [1, 1]];
+const SLIM_COLUMN_EMPIRE: [number, number][] = [[0.44, 0], [0.44, 0.04], [0.14, 0.1], [0.12, 0.62], [1, 0.64], [0.62, 1]];
+const CONE_COLUMN_EMPIRE: [number, number][] = [[0.48, 0], [0.48, 0.04], [0.38, 0.08], [0.2, 0.58], [0.16, 0.62], [1, 0.64], [0.68, 1]];
+const PILLAR_GLOBE_COL: [number, number][] = [[0.62, 0], [0.62, 0.04], [0.46, 0.08], [0.7, 0.16], [0.5, 0.24], [0.28, 0.44], [0.54, 0.56], [0.22, 0.72], [0.36, 0.76], [0.78, 0.82], [1, 0.9], [0.78, 0.97], [0.06, 1]];
+const BORGON_3: [number, number][] = [[0.92, 0], [0.92, 0.07], [0.22, 0.08], [0.92, 0.16], [1, 0.25], [0.88, 0.35], [0.24, 0.38], [0.92, 0.47], [1, 0.56], [0.88, 0.66], [0.24, 0.69], [0.92, 0.78], [1, 0.87], [0.82, 0.96], [0.15, 1]];
+const BORGON_5: [number, number][] = [[0.96, 0], [0.96, 0.05], [0.2, 0.06], [0.95, 0.12], [1, 0.16], [0.88, 0.22], [0.22, 0.24], [0.95, 0.3], [1, 0.34], [0.88, 0.4], [0.22, 0.42], [0.95, 0.48], [1, 0.52], [0.88, 0.58], [0.22, 0.6], [0.95, 0.66], [1, 0.7], [0.88, 0.76], [0.22, 0.78], [0.95, 0.84], [1, 0.89], [0.82, 0.96], [0.15, 1]];
+
+/** Full 2026-12 QA visual parity overrides across all 457 Sami products (lamps, wall sconces, chandeliers, pendants, candlesticks & specialty). */
+const QA_OVERRIDES: Record<number, AuditEntry> = {
+  // ── LAMPS & WALL SCONCES: BESPOKE FORMS (49 forms + antique-mirror + mirror-sphere-floor) ─────
+  34989: { lamp: { form: "double-empire" } },
+  16703: { lamp: { form: "gooseneck-globes" } },
+  15642: { lamp: { form: "fortuny-tripod" }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" } } },
+  34987: { lamp: { form: "palm-tree" } },
+  15769: { lamp: { form: "antler-sconce", mount: "wall" } },
+  15744: { lamp: { form: "antler-floor" } },
+  40247: { lamp: { form: "mannequin-leg" } },
+  16698: { category: "lamps", layer: "floor", style: null, lamp: { form: "bulb-wall", heads: 11 } },
+  15693: { category: "lamps", layer: "floor", style: null, lamp: { form: "antique-mirror" } },
+  38082: { category: "lamps", layer: "floor", style: "globe", lamp: { form: "mirror-sphere-floor" } },
+  16695: { lamp: { form: "wire-pyramid" } },
+  16696: { lamp: { form: "wire-pyramid", variant: "diamond" } },
+  16697: { lamp: { form: "industrial-tower" } },
+  16711: { lamp: { form: "industrial-tower" } },
+  15563: { lamp: { form: "laser-scrolls", variant: "zebra" } },
+  15638: { lamp: { form: "laser-scrolls" } },
+  15725: { lamp: { form: "laser-scrolls", variant: "gold" } },
+  46245: { lamp: { form: "double-rod-bridge" } },
+  45495: { lamp: { form: "stacked-discs" } },
+  46380: { lamp: { form: "oval-cylinder" } },
+  46376: { lamp: { form: "double-drum" } },
+  46377: { lamp: { form: "hanging-arm" } },
+  45470: { lamp: { form: "ebony-block" } },
+  16716: { lamp: { form: "side-diamond" } },
+  46248: { lamp: { form: "shepherd-twin" } },
+  15652: { lamp: { form: "shepherd-twin", variant: "tiffany" } },
+  46246: { lamp: { form: "standing-chandelier", heads: 13 } },
+  16701: { lamp: { form: "street-post", variant: "five" } },
+  15742: { lamp: { form: "street-post" } },
+  15641: { lamp: { form: "street-post", variant: "parisian" } },
+  46247: { lamp: { form: "street-post", variant: "single" } },
+  16700: { lamp: { form: "street-post", variant: "cobra" } },
+  46388: { lamp: { form: "vianna-totem" } },
+  45497: { lamp: { form: "glass-rods-base" } },
+  15732: { lamp: { form: "open-cone-rings" } },
+  46244: { lamp: { form: "open-cone-rings", variant: "eiffel" } },
+  15640: { lamp: { form: "crystal-column" } },
+  16715: { lamp: { form: "table-birdcage" } },
+  34988: { lamp: { form: "moroccan-stand" } },
+  34986: { lamp: { form: "branching-tripod" } },
+  15766: { lamp: { form: "feather-drum" } },
+  15649: { lamp: { form: "crystal-drum-lamp" } },
+  16704: { lamp: { form: "garden-bollard" } },
+  34985: { lamp: { form: "rope-arc" } },
+  35432: { lamp: { form: "rope-arc", variant: "gold-candy" } },
+  15644: { lamp: { form: "rope-arc", variant: "arco" } },
+  16921: { size: { diameterCm: 75, heightCm: 130 }, lamp: { form: "tiered-rings-lamp" } },
+  34991: { lamp: { form: "tiered-rings-lamp", variant: "dark" } },
+  16699: { lamp: { form: "square-wood-lamp" } },
+  16864: { lamp: { form: "wire-cage-lamp", variant: "samantha" } },
+  16865: { lamp: { form: "wire-cage-lamp", variant: "fox" } },
+  16868: { lamp: { form: "wire-cage-lamp", variant: "rafael" } },
+  16869: { lamp: { form: "wire-cage-lamp", variant: "lopez" } },
+  16881: { lamp: { form: "wire-cage-lamp", variant: "spiral" } },
+  16906: { lamp: { form: "pillar-column" } },
+  16913: { size: { widthCm: 35, depthCm: 35, heightCm: 125 }, lamp: { form: "pillar-column", variant: "square" } },
+  46235: { lamp: { form: "turkish-mosaic" } },
+  16870: { lamp: { form: "brasserie-table" } },
+  // Wall sconces
+  46164: { lamp: { form: "wall-frame", mount: "wall" } },
+  46160: { lamp: { form: "wall-waterfall", mount: "wall" } },
+  15689: { lamp: { form: "wall-swarovski-lattice", mount: "wall" } },
+  15690: { lamp: { form: "wall-swarovski-lattice", variant: "silver", mount: "wall" } },
+  15767: { lamp: { form: "wall-jewelled", mount: "wall" } },
+  15695: { lamp: { form: "wall-jewelled", variant: "swarovski-ball", mount: "wall" } },
+  16930: { lamp: { form: "wall-coach", mount: "wall" } },
+  16931: { lamp: { form: "wall-coach", variant: "black", mount: "wall" } },
+  16932: { lamp: { form: "wall-candelabra", variant: "white-c", mount: "wall" } },
+  15692: { lamp: { form: "wall-candelabra", variant: "black-c", mount: "wall" } },
+  15691: { lamp: { form: "wall-candelabra", mount: "wall" } },
+  46158: { lamp: { form: "wall-half-rods", mount: "wall" } },
+  46165: { lamp: { form: "wall-half-rods", variant: "riva-wall", mount: "wall" } },
+  46162: { lamp: { form: "wall-moroccan", mount: "wall" } },
+  46163: { lamp: { form: "wall-globe-stem", variant: "opal", mount: "wall" } },
+  43208: { lamp: { form: "wall-globe-stem", mount: "wall" } },
+  16933: { lamp: { form: "wall-linestra", mount: "wall" } },
+  16935: { lamp: { form: "wall-coolie", mount: "wall" } },
+  16934: { lamp: { form: "wall-coolie", variant: "sample", mount: "wall" } },
+  16928: { lamp: { form: "wall-coolie", variant: "shelter", mount: "wall" } },
+  16929: { lamp: { form: "wall-coolie", variant: "binchi", mount: "wall" } },
+  35400: { lamp: { form: "wall-coolie", variant: "brasserie", mount: "wall" } },
+  16927: { size: { diameterCm: 30, heightCm: 60 }, lamp: { form: "wall-coolie", variant: "conch", mount: "wall" } },
+
+  // ── STANDARD FLOOR, TABLE & CORDLESS LAMPS (PROFILES, PLINTHS, HANDLES, RELIEFS, STRIPES) ────
+  15750: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, plinth: { shape: "square", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  15747: { profile: [[0.14, 0], [0.14, 0.58], [1, 0.6], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "metal", colour: "#1F1F1F" } } },
+  46239: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#38302C" }, base: { material: "metal", colour: "#C9A24A" } } },
+  15740: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "metal", colour: "#F4F2EE" } } },
+  15733: { profile: [[0.14, 0], [0.14, 0.72], [1, 0.74], [1, 1]], lamp: { base: "tripod", glow: true }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" }, base: { material: "metal", colour: "#303236" } } },
+  45499: { profile: CONE_COLUMN_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C8A474" }, glow: true }, pieces: { base: { material: "wood", colour: "#C8A474" } } },
+  15646: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, baseRelief: "fluted", plinth: { shape: "round", colour: "#1F1F1F", wFrac: 1.18 }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
+  15724: { profile: SLIM_COLUMN_EMPIRE, lamp: { glow: true } },
+  15634: { profile: SLIM_COLUMN_EMPIRE, lamp: { pleats: true, plinth: { shape: "claw", colour: "#1F1F1F" }, glow: true } },
+  46390: { profile: PILLAR_GLOBE_COL, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "metal", colour: "#1F1F1F" } } },
+  46389: { profile: PILLAR_GLOBE_COL, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16916: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16917: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { shade: { material: "velvet", colour: "#EFE2D4" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16914: { profile: TALL_BALUSTER_DRUM, lamp: { trim: "#F4F2EE", glow: true }, pieces: { shade: { material: "velvet", colour: "#B8B6B2" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16918: { profile: TALL_BALUSTER_EMPIRE, lamp: { ribs: { count: 26, colour: "#1F1F1F", widthMm: 8 }, trim: "#D0D5DC", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE6" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16924: { profile: TALL_BALUSTER_EMPIRE, lamp: { sides: 4, pleats: true, plinth: { shape: "claw", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16926: { profile: TALL_BALUSTER_BELL, lamp: { ribs: { count: 8, colour: "#A67C46" }, plinth: { shape: "claw", colour: "#E8E2D6" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#D8B682" }, base: { material: "ceramic", colour: "#EAE4D8" } } },
+  16925: { profile: TALL_BALUSTER_BELL, lamp: { ribs: { count: 8, colour: "#DDD6C8" }, plinth: { shape: "claw", colour: "#E8E2D6" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F0E8" }, base: { material: "ceramic", colour: "#EAE4D8" } } },
+  15741: { profile: [[0.46, 0], [0.46, 0.04], [0.34, 0.08], [0.3, 0.62], [1, 0.64], [0.72, 1]], lamp: { baseRelief: "ribbed", glow: true }, pieces: { base: { material: "rattan", colour: "#F0ECE4" } } },
+  15643: { profile: SLIM_COLUMN_DRUM, lamp: { pleats: true, pleatDepth: 7, glow: true } },
+  15749: { profile: SLIM_COLUMN_DRUM, lamp: { pleats: true, pleatDepth: 6, glow: true }, pieces: { shade: { material: "velvet", colour: "#F6F3EC" }, base: { material: "metal", colour: "#C9A24A" } } },
+  15737: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "vertical-slats", baseRelief: "fluted", glow: true }, pieces: { shade: { material: "rattan", colour: "#567F38" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
+  15727: { profile: TALL_BALUSTER_EMPIRE, lamp: { ribs: { count: 8, colour: "#DDD8CE" }, baseRelief: "fluted", glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  15633: { profile: CONE_COLUMN_EMPIRE, lamp: { plinth: { shape: "square", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  38257: { profile: [[0.56, 0], [0.44, 0.08], [1, 0.24], [0.92, 0.4], [0.68, 0.44], [0.7, 0.92], [0.22, 1]], lamp: { cageStyle: "vertical", glow: true }, pieces: { shade: { material: "rattan", colour: "#C9A66B", open: true }, base: { material: "rattan", colour: "#B89054" } } },
+  45490: { profile: WIDE_JAR_COOLIE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "ceramic", colour: "#2A7278" } } },
+  45477: { profile: WIDE_JAR_COOLIE, lamp: { plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#6A6848" } } },
+  45478: { profile: [[0.46, 0], [0.8, 0.22], [0.64, 0.4], [0.42, 0.46], [0.56, 0.54], [0.34, 0.6], [1, 0.64], [0.64, 1]], lamp: { plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#5C4B38" } } },
+  46744: { profile: [[0.42, 0], [0.42, 0.04], [0.16, 0.1], [0.22, 0.26], [0.14, 0.42], [0.2, 0.52], [1, 0.54], [0.94, 0.72], [0.68, 0.9], [0.18, 1]], lamp: { ribs: { count: 8, colour: "#C9A24A", widthMm: 5 }, scallop: { count: 8, depthMm: 16, colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "glass-frosted", colour: "#F4EFE4" }, base: { material: "metal", colour: "#C9A24A" } } },
+  46382: { profile: [[0.44, 0], [0.44, 0.05], [0.1, 0.12], [0.1, 0.54], [1, 0.56], [0.92, 0.74], [0.64, 0.92], [0.18, 1]], lamp: { ribs: { count: 12, colour: "#DDD2C0" }, fringe: { lengthMm: 34, colour: "#F4EEE2" }, glow: true }, pieces: { base: { material: "metal", colour: "#CFC4B0" } } },
+  45475: { profile: AMPHORA_COOLIE, lamp: { handles: "loop", neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "stone", colour: "#EAE6DE" } } },
+  45472: { profile: [[0.34, 0], [0.9, 0.22], [0.96, 0.34], [0.76, 0.48], [0.36, 0.56], [1, 0.6], [0.78, 1]], lamp: { baseRelief: "hammered", trim: "#C9A24A", glow: true }, pieces: { base: { material: "metal", colour: "#2A2624" } } },
+  46369: { profile: TALL_BALUSTER_DRUM, lamp: { baseRelief: "fluted", plinth: { shape: "claw", colour: "#DDD6C8" }, neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "wood", colour: "#DDD6C8" } } },
+  46383: { profile: [[0.46, 0], [0.46, 0.05], [0.1, 0.1], [0.1, 0.54], [1, 0.56], [0.92, 0.76], [0.62, 0.92], [0.18, 1]], lamp: { ribs: { count: 8, colour: "#E2DCD0" }, scallop: { count: 8, depthMm: 18, colour: "#F4F0E8" }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
+  46254: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "hammered", neck: { colour: "#1F1F1F" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#E2D6C2" }, base: { material: "ceramic", colour: "#F2EFE8" } } },
+  46202: { profile: [[0.46, 0], [0.72, 0.08], [0.76, 0.48], [0.5, 0.52], [0.14, 0.64], [1, 0.66], [1, 1]], lamp: { baseRelief: "faceted", plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#38383C" } } },
+  45498: { profile: TALL_BALUSTER_EMPIRE, lamp: { baseRelief: "faceted", plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "crystal" } } },
+  46367: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "hammered", neck: { colour: "#4A3A2C" }, glow: true }, pieces: { base: { material: "stone", colour: "#8A4628" }, shade: { material: "velvet", colour: "#E6DAC6" } } },
+  45513: { profile: GINGER_JAR_EMPIRE, lamp: { trim: "#C9A24A", glow: true }, pieces: { shade: { material: "velvet", colour: "#9E9488" }, base: { material: "metal", colour: "#C9A24A" } } },
+  46413: { profile: CONE_COLUMN_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "rattan", colour: "#D8BE88" } } },
+  45479: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "hammered", plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#DCD0BC" }, base: { material: "stone", colour: "#624E3C" } } },
+  46387: { profile: BORGON_5, lamp: { plinth: { shape: "round", colour: "#1F1F1F", wFrac: 1.4 }, glow: true }, pieces: { shade: { material: "glass-frosted", colour: "#F0EEEA" }, base: { material: "marble", colour: "#1F1F1F" } } },
+  46385: { profile: BORGON_3, lamp: { plinth: { shape: "round", colour: "#1F1F1F", wFrac: 1.35 }, glow: true }, pieces: { shade: { material: "glass-frosted", colour: "#F0EEEA" }, base: { material: "marble", colour: "#1F1F1F" } } },
+  45485: { profile: WIDE_BALL_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "ceramic", colour: "#68707A" } } },
+  45483: { profile: WIDE_BALL_EMPIRE, lamp: { plinth: { shape: "square", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE4" }, base: { material: "glass-tinted", colour: "#E8681A" } } },
+  45482: { profile: WIDE_BALL_EMPIRE, lamp: { plinth: { shape: "square", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "ceramic", colour: "#1A1A1C" } } },
+  45484: { profile: WIDE_BALL_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "ceramic", colour: "#EDE3CF" } } },
+  46368: { profile: TALL_BALUSTER_DRUM, lamp: { neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "marble", colour: "#E8DFD2" } } },
+  45515: { profile: SLIM_COLUMN_DRUM, lamp: { shadeKind: "origami", neck: { colour: "#C9A24A" }, plinth: { shape: "round", colour: "#1F1F1F" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" }, base: { material: "metal", colour: "#1F1F1F" } } },
+  45506: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "fluted", neck: { colour: "#383430" }, glow: true }, pieces: { base: { material: "stone", colour: "#D2CCC2" }, shade: { material: "velvet", colour: "#DCD4C4" } } },
+  45469: { profile: WIDE_JAR_COOLIE, lamp: { neck: { colour: "#5C442C" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#2A2420" }, shade: { material: "velvet", colour: "#DCD0BC" } } },
+  45476: { profile: WIDE_JAR_COOLIE, lamp: { neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "stone", colour: "#DDD9D0" } } },
+  46370: { profile: [[0.36, 0], [0.36, 0.52], [0.1, 0.64], [1, 0.66], [1, 1]], lamp: { neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "wood", colour: "#9E8B76" } } },
+  45474: { profile: WIDE_JAR_COOLIE, lamp: { neck: { colour: "#4A3A2C" }, glow: true }, pieces: { base: { material: "stone", colour: "#DCD7CE" } } },
+  45501: { profile: TALL_BALUSTER_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, bands: [{ z: 0.18, h: 0.24, colour: "#22468A" }, { z: 0.62, h: 0.18, colour: "#22468A" }], glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#E8EEF8" } } },
+  45502: { profile: GINGER_JAR_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, bands: [{ z: 0.22, h: 0.24, colour: "#22468A" }, { z: 0.64, h: 0.16, colour: "#22468A" }], glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#E8EEF8" } } },
+  45471: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "fluted", pleats: true, pleatDepth: 5, glow: true }, pieces: { base: { material: "stone", colour: "#2E2E30" }, shade: { material: "velvet", colour: "#1E1E20" } } },
+  46375: { profile: [[0.45, 0], [0.45, 0.44], [0.22, 0.6], [1, 0.62], [0.94, 0.78], [0.68, 0.94], [0.16, 1]], lamp: { glow: true }, pieces: { shade: { material: "velvet", colour: "#C8C6C2" }, base: { material: "marble", colour: "#F0EEEA" } } },
+  46019: { profile: WIDE_JAR_COOLIE, lamp: { shadeKind: "origami", baseRelief: "hammered", plinth: { shape: "round", colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
+  45507: { profile: [[0.46, 0], [0.58, 0.08], [0.58, 0.34], [0.24, 0.54], [0.12, 0.62], [1, 0.64], [0.84, 1]], lamp: { baseRelief: "hammered", neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true } },
+  46373: { profile: TALL_BALUSTER_DRUM, lamp: { plinth: { shape: "square", colour: "#EAE4D8" }, bands: [{ z: 0.34, h: 0.24, colour: "#7C5A3E" }], glow: true }, pieces: { base: { material: "wood", colour: "#EAE4D8" } } },
+  46372: { profile: TALL_BALUSTER_DRUM, lamp: { neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "stone", colour: "#8C7B66" } } },
+  45489: { profile: TALL_BALUSTER_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "ceramic", colour: "#1D5646" } } },
+  45486: { profile: GINGER_JAR_EMPIRE, lamp: { plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true }, pieces: { base: { material: "ceramic", colour: "#245C68" } } },
+  45514: { profile: [[0.44, 0], [0.68, 0.1], [0.76, 0.16], [0.26, 0.26], [0.16, 0.56], [0.12, 0.62], [1, 0.64], [0.64, 1]], lamp: { neck: { colour: "#C9A24A" }, trim: "#C9A24A", glow: true } },
+  45491: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "hammered", plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#D8C6A8" }, base: { material: "glass-clear" } } },
+  45500: { profile: GINGER_JAR_EMPIRE, lamp: { plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#E8DFCF" } } },
+  46374: { profile: [[0.44, 0], [0.22, 0.12], [0.58, 0.44], [0.54, 0.54], [0.26, 0.58], [0.14, 0.64], [1, 0.66], [0.84, 1]], lamp: { plinth: { shape: "square", colour: "#DCD4C4" }, neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "wood", colour: "#DCD4C4" } } },
+  46371: { profile: [[0.42, 0], [0.42, 0.06], [0.22, 0.14], [0.52, 0.34], [0.22, 0.52], [0.16, 0.6], [1, 0.62], [0.84, 1]], lamp: { plinth: { shape: "square", colour: "#D8C6A8" }, glow: true }, pieces: { base: { material: "wood", colour: "#D8C6A8" } } },
+  45480: { profile: AMPHORA_COOLIE, lamp: { handles: "loop", neck: { colour: "#383430" }, glow: true }, pieces: { base: { material: "stone", colour: "#E4E0D8" } } },
+  45504: { profile: WIDE_JAR_COOLIE, lamp: { plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "stone", colour: "#C8A886" } } },
+  46378: { profile: [[0.44, 0], [0.36, 0.54], [1, 0.56], [1, 1]], lamp: { ribs: { count: 24, colour: "#1F1F1F", widthMm: 7 }, plinth: { shape: "round", colour: "#1F1F1F" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE6" }, base: { material: "ceramic", colour: "#1F1F1F" } } },
+  45503: { profile: WIDE_JAR_COOLIE, lamp: { plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "stone", colour: "#CCA888" } } },
+  45505: { profile: WIDE_JAR_COOLIE, lamp: { handles: "lug", plinth: { shape: "round", colour: "#1F1F1F" }, neck: { colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "stone", colour: "#CCA888" } } },
+  15570: { profile: TALL_BALUSTER_BELL, lamp: { plinth: { shape: "square", colour: "#1F1F1F" }, neck: { colour: "#C9A24A" }, fringe: { lengthMm: 55, colour: "#EEF3F6" }, glow: true }, pieces: { base: { material: "metal", colour: "#1F1F1F" } } },
+  16714: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, neck: { colour: "#C0C4C8" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#1F1F1F" }, base: { material: "ceramic", colour: "#1A1A1C" } } },
+  34992: { profile: TALL_BALUSTER_EMPIRE, lamp: { trim: "#2A2420", plinth: { shape: "round", colour: "#5C442C" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4ECE4" }, base: { material: "metal", colour: "#C6835C" } } },
+  15571: { profile: [[0.44, 0], [0.58, 0.16], [0.54, 0.28], [0.22, 0.56], [0.16, 0.62], [1, 0.64], [0.64, 1]], lamp: { baseRelief: "hammered", pleats: true, glow: true } },
+  15575: { profile: WIDE_JAR_COOLIE, lamp: { neck: { colour: "#C9A24A" }, ribs: { count: 8, colour: "#E2DAC8" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#242426" }, shade: { material: "velvet", colour: "#F4EFE4" } } },
+  15568: { profile: SLIM_COLUMN_EMPIRE, lamp: { baseRelief: "spiral", pleats: true, plinth: { shape: "hex", colour: "#C9A24A" }, glow: true }, pieces: { shade: { colour: "#3A223E" }, base: { material: "metal", colour: "#C9A24A" } } },
+  34993: { profile: TALL_BALUSTER_DRUM, lamp: { sides: 4, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EEE0" }, base: { material: "wood", colour: "#382C24" } } },
+  15729: { profile: TALL_BALUSTER_BELL, lamp: { scallop: { count: 8, depthMm: 24, colour: "#C9A24A" }, fringe: { lengthMm: 52, colour: "#EEF3F6" }, glow: true }, pieces: { base: { material: "metal", colour: "#C9A24A" } } },
+  15648: { profile: TALL_BALUSTER_EMPIRE, lamp: { plinth: { shape: "claw", colour: "#C9A24A" }, trim: "#F4F2EE", glow: true }, pieces: { shade: { material: "metal", colour: "#C9A24A" }, base: { material: "metal", colour: "#C9A24A" } } },
+  16872: { profile: TALL_BALUSTER_DRUM, lamp: { neck: { colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE2" }, base: { material: "ceramic", colour: "#EDE4D4" } } },
+  15569: { profile: TALL_BALUSTER_EMPIRE, lamp: { pleats: true, plinth: { shape: "square", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F6F4EE" } } },
+  15572: { profile: AMPHORA_COOLIE, lamp: { handles: "scroll", plinth: { shape: "square", colour: "#A8B838" }, ribs: { count: 6, colour: "#1F1F1F" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#A8B838" }, shade: { material: "velvet", colour: "#1F1F1F" } } },
+  34994: { profile: WIDE_JAR_COOLIE, lamp: { baseRelief: "fluted", plinth: { shape: "round", colour: "#C9A24A" }, neck: { colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#C8B08A" }, base: { material: "glass-clear" } } },
+  15567: { profile: SLIM_COLUMN_DRUM, lamp: { sides: 4, pleats: true, baseRelief: "spiral", plinth: { shape: "hex", colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F0E8" }, base: { material: "metal", colour: "#C9A24A" } } },
+  34976: { profile: [[0.3, 0], [0.1, 0.06], [0.08, 0.78], [1, 0.8], [0.92, 0.9], [0.62, 0.98], [0.22, 1]], lamp: { cageStyle: "vertical", glow: true }, pieces: { shade: { material: "rattan", colour: "#C9A86A", open: true }, base: { material: "metal", colour: "#1F1F1F" } } },
+  // ── CHANDELIERS & PENDANTS: ALL 60 BESPOKE FORMS ──────────────────────────────────────────────
+  45785: { lamp: { form: "barrel-vault", fringe: { lengthMm: 270, colour: "#7B4024" } } },
+  34968: { lamp: { form: "bamboo-canoe" } },
+  15763: { lamp: { form: "rect-fabric-box" } },
+  15678: { lamp: { form: "rect-fabric-box" } },
+  16905: { lamp: { form: "rect-fabric-box", variant: "duet" } },
+  34979: { lamp: { form: "rect-fabric-box", variant: "cube-2tier" } },
+  46341: { lamp: { form: "rect-fabric-box", variant: "becelino" } },
+  34969: { lamp: { form: "wood-birdcage" } },
+  46347: { lamp: { form: "lotus-petals" } },
+  38267: { lamp: { form: "thai-scoop" } },
+  38251: { lamp: { form: "cricket-whisk" } },
+  34930: { lamp: { form: "jungle-cages" } },
+  34905: { lamp: { form: "tube-forest" } },
+  34904: { lamp: { form: "tube-forest", variant: "gold-2tier" } },
+  34903: { lamp: { form: "tube-forest", variant: "single-bulb" } },
+  34928: { lamp: { form: "tube-forest", variant: "ola-ring" } },
+  35161: { lamp: { form: "tube-forest", variant: "mega-3tier" } },
+  16682: { lamp: { form: "fan-guard" } },
+  34931: { lamp: { form: "carpentry-frame" } },
+  16683: { lamp: { form: "sea-lamp" } },
+  46516: { lamp: { form: "chateau-lantern" } },
+  46232: { lamp: { form: "armillary-ball" } },
+  16684: { size: { diameterCm: 58, heightCm: 130 }, lamp: { form: "scroll-leaf-cage" } },
+  16686: { lamp: { form: "viking-tray" } },
+  46366: { style: "pendants", lamp: { form: "opal-swags" } },
+  15630: { lamp: { form: "moroccan-cluster" } },
+  34957: { lamp: { form: "moroccan-cluster", variant: "mounir" } },
+  46184: { lamp: { form: "bamboo-crown" } },
+  35091: { lamp: { form: "bakara-cage" } },
+  15774: { lamp: { form: "antler-chandelier" } },
+  16895: { lamp: { form: "floating-candle" } },
+  16691: { lamp: { form: "victorian-lantern" } },
+  16693: { lamp: { form: "victorian-lantern", variant: "trio" } },
+  34906: { lamp: { form: "fairy-curtain" } },
+  34953: { lamp: { form: "crystal-mini-pendant" } },
+  34926: { lamp: { form: "flower-ceiling-chand" } },
+  16674: { lamp: { form: "festoon-string" } },
+  15805: { lamp: { form: "festoon-string", variant: "bar-drops" } },
+  34921: { lamp: { form: "molecule-branch" } },
+  34920: { lamp: { form: "architect-spider" } },
+  42313: { lamp: { form: "architect-spider", variant: "aquarium" } },
+  34923: { lamp: { form: "lens-hoop" } },
+  46356: { lamp: { form: "orbit-bulbs" } },
+  15632: { lamp: { form: "tiffany-ring" } },
+  15635: { lamp: { form: "tiffany-ring", variant: "7light" } },
+  15631: { lamp: { form: "tiffany-ring", variant: "single" } },
+  34974: { lamp: { form: "bamboo-crescent" } },
+  34972: { lamp: { form: "bamboo-field" } },
+  34973: { lamp: { form: "bamboo-field", variant: "round-2ring" } },
+  15806: { lamp: { form: "sleeper-beam" } },
+  15802: { lamp: { form: "edison-wheel" } },
+  34925: { lamp: { form: "edison-wheel", variant: "boat-cloud" } },
+  16675: { lamp: { form: "clam-shell" } },
+  15783: { lamp: { form: "clam-shell", variant: "copper" } },
+  42693: { lamp: { form: "starburst-discs" } },
+  34924: { lamp: { form: "snail-veneer" } },
+  // Faceted gem & vertical-bar metal cages
+  34922: { lamp: { form: "gem-cage", variant: "terrarium" } },
+  34929: { lamp: { form: "gem-cage", variant: "flower-gem" } },
+  16677: { lamp: { form: "gem-cage", variant: "black-diamond" } },
+  34916: { size: { diameterCm: 50, heightCm: 62 }, lamp: { form: "gem-cage", variant: "queen" } },
+  34917: { lamp: { form: "gem-cage", variant: "king-hex" } },
+  34912: { lamp: { form: "gem-cage", variant: "star-rings" } },
+  34914: { lamp: { form: "gem-cage", variant: "spike-skirt" } },
+  38385: { lamp: { form: "gem-cage", variant: "mesh-sphere" } },
+  34911: { lamp: { form: "gem-cage", variant: "pear-tier" } },
+  34909: { lamp: { form: "gem-cage", variant: "pagoda-badi" } },
+  16681: { lamp: { form: "gem-cage", variant: "lopez" } },
+  16678: { lamp: { form: "gem-cage", variant: "samantha" } },
+  16679: { lamp: { form: "gem-cage", variant: "fox" } },
+  16680: { lamp: { form: "gem-cage", variant: "raphael" } },
+  16676: { lamp: { form: "gem-cage", variant: "birdcage-gold" } },
+  16694: { lamp: { form: "gem-cage", variant: "shelter-work" } },
+  34901: { lamp: { cageStyle: "vertical" }, pieces: { shade: { material: "metal", colour: "#7C5230", open: true } } },
+  // Moroccan pierced lanterns
+  34956: { lamp: { form: "moroccan-pierced", variant: "elias" } },
+  34959: { lamp: { form: "moroccan-pierced", variant: "sana" } },
+  15628: { lamp: { form: "moroccan-pierced", variant: "egg-gold-crystals" } },
+  34955: { lamp: { form: "moroccan-pierced", variant: "bilal-totem" } },
+  34961: { lamp: { form: "moroccan-pierced", variant: "sofia-jug" } },
+  34960: { lamp: { form: "moroccan-pierced", variant: "maryan" } },
+  45784: { lamp: { form: "moroccan-pierced", variant: "sahara-oct" } },
+  34954: { lamp: { form: "moroccan-pierced", variant: "arabesque-bowl" } },
+  34958: { lamp: { form: "moroccan-pierced", variant: "lafita-bell" } },
+  // Opal cascada, Holophane brasserie globes, Disco & Giant Mirror spheres, Crystal-studded ball
+  46365: { lamp: { form: "opal-cascada" } },
+  15787: { lamp: { form: "brasserie-globe" } },
+  15790: { lamp: { form: "brasserie-globe", variant: "silver" } },
+  15788: { lamp: { form: "brasserie-globe", variant: "antique" } },
+  16901: { lamp: { form: "disco-ball" } },
+  39679: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#C61C24" } },
+  38083: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#D49E42" } },
+  39678: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#1E469C" } },
+  39680: { lamp: { form: "disco-ball", variant: "mirror-sphere", accentColour: "#B4A4E2" } },
+  15618: { lamp: { form: "crystal-studded-ball" } },
+  15789: { lamp: { form: "crystal-studded-ball" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
+  15786: { lamp: { form: "crystal-studded-ball" }, pieces: { frame: { material: "metal", colour: "#C6CBD1" } } },
+  // Dior strap drum, Boho / Cabaret / Striped / Fringed fabric shades
+  41804: { lamp: { form: "dior-strap-drum" } },
+  46196: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#EDE3CF", ribs: { count: 8, colour: "#D8CEB8" }, fringe: { lengthMm: 170, colour: "#EDE3CF" } } },
+  46193: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#9E1B24", ribs: { count: 8, colour: "#7A121A" }, fringe: { lengthMm: 170, colour: "#9E1B24" } } },
+  46195: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#56683C", ribs: { count: 8, colour: "#D8C89C" }, fringe: { lengthMm: 170, colour: "#56683C" } } },
+  46194: { lamp: { form: "boho-shade", variant: "cabaret", accentColour: "#24428A", ribs: { count: 8, colour: "#C8BCE0" }, fringe: { lengthMm: 170, colour: "#24428A" } } },
+  46010: { size: { diameterCm: 110, heightCm: 100 }, lamp: { form: "boho-shade", variant: "bella-vista" } },
+  46339: { lamp: { form: "boho-shade", variant: "marina", accentColour: "#1C305C", ribs: { count: 12, colour: "#C9A24A" }, fringe: { lengthMm: 180, colour: "#F4EFE2" } } },
+  46338: { lamp: { form: "boho-shade", variant: "soul", accentColour: "#D85E24", ribs: { count: 10, colour: "#C9A24A" }, fringe: { lengthMm: 210, colour: "#F4EFE2" } } },
+  46327: { lamp: { form: "boho-shade", variant: "solis", accentColour: "#B43624", ribs: { count: 8, colour: "#8C2618" }, fringe: { lengthMm: 270, colour: "#D8A642" } } },
+  46177: { size: { diameterCm: 50, heightCm: 80 }, lamp: { form: "boho-shade", variant: "safira" } },
+  46328: { lamp: { form: "boho-shade", variant: "noma", accentColour: "#E4DAC8", ribs: { count: 8, colour: "#1F1F1F" }, fringe: { lengthMm: 160, colour: "#1F1F1F" }, fringe2: { lengthMm: 220, colour: "#F4EFE2" } } },
+  46329: { lamp: { form: "boho-shade", variant: "norma", accentColour: "#E4DAC8", ribs: { count: 10, colour: "#1F1F1F" }, fringe: { lengthMm: 240, colour: "#1F1F1F" }, fringe2: { lengthMm: 280, colour: "#F4EFE2" } } },
+  46336: { lamp: { form: "boho-shade", variant: "riva", accentColour: "#5C6C44", ribs: { count: 8, colour: "#F4F2EE" }, scallop: { count: 8, tassels: "#3B4A28" }, fringe: { lengthMm: 180, colour: "#F4EFE2" } } },
+  46337: { size: { diameterCm: 70, heightCm: 100 }, lamp: { form: "boho-shade", variant: "rival", accentColour: "#5C6C44", ribs: { count: 8, colour: "#F4F2EE" }, scallop: { count: 8, tassels: "#3B4A28" }, fringe: { lengthMm: 520, colour: "#F4EFE2" } } },
+  46330: { lamp: { form: "boho-shade", variant: "terra", accentColour: "#EDE6D8", ribs: { count: 8, colour: "#1F1F1F" }, bands: [{ z: 0.48, h: 0.06, colour: "#1F1F1F" }, { z: 0.58, h: 0.06, colour: "#1F1F1F" }], fringe: { lengthMm: 260, colour: "#1F1F1F" } } },
+  45786: { lamp: { form: "boho-shade", variant: "ombrella", accentColour: "#E6DAC6", ribs: { count: 10, colour: "#B8A890" }, fringe: { lengthMm: 180, colour: "#3B7A44" }, fringe2: { lengthMm: 320, colour: "#D86A28" } } },
+  41803: { lamp: { form: "boho-shade", variant: "pink-fringe" } },
+  34981: { lamp: { form: "boho-shade", variant: "japanika" } },
+  16685: { lamp: { form: "boho-shade", variant: "sunny-coolie" } },
+  // Velora petals, Pearl empire bells, Prism cascades, Bamboo specialty, Tassels, Macrame, Wood beads, Melted glass, Totems, Glass chimneys, Trio clusters, Wisteria hoop
+  46526: { lamp: { form: "velora-petals" } },
+  46355: { lamp: { form: "velora-petals", variant: "tiffany-leaf" } },
+  46205: { lamp: { form: "pearl-empire-bell", variant: "chrome-chain" } },
+  46183: { lamp: { form: "pearl-empire-bell", variant: "coffee-chain" } },
+  46206: { lamp: { form: "pearl-empire-bell", variant: "black-chain" } },
+  46190: { lamp: { form: "pearl-empire-bell", variant: "gala-lattice" } },
+  46187: { lamp: { form: "pearl-empire-bell", variant: "oblong-champagne" } },
+  42962: { lamp: { form: "pearl-empire-bell", variant: "flat-crystal-bell" } },
+  41805: { lamp: { form: "pearl-empire-bell", variant: "wood-bead" } },
+  42689: { lamp: { form: "pearl-empire-bell", variant: "wood-bead" } },
+  46168: { lamp: { form: "prism-cascade", variant: "dubai-diamond" } },
+  46173: { lamp: { form: "prism-cascade", variant: "prestige" } },
+  46189: { lamp: { form: "prism-cascade", variant: "organic-serpentine" } },
+  45978: { lamp: { form: "prism-cascade", variant: "k9-icicle" } },
+  45977: { lamp: { form: "prism-cascade", variant: "k9-tall" } },
+  34948: { lamp: { form: "prism-cascade", variant: "gold-crystal-bands" } },
+  46192: { lamp: { form: "prism-cascade", variant: "gold-crystal-bands" } },
+  34950: { lamp: { form: "prism-cascade", variant: "rect-gold-crystal" } },
+  46186: { lamp: { form: "prism-cascade", variant: "rect-chrome-chains" } },
+  46354: { lamp: { form: "prism-cascade", variant: "halo-graduated" } },
+  46325: { lamp: { form: "prism-cascade", variant: "varcheli" } },
+  // Bamboo & rattan specialty shades
+  38247: { lamp: { form: "bamboo-specialty", variant: "bee-trap" } },
+  38146: { lamp: { form: "bamboo-specialty", variant: "ring-strip" } },
+  38261: { lamp: { form: "bamboo-specialty", variant: "strip-bell" } },
+  38262: { lamp: { form: "bamboo-specialty", variant: "strip-level" } },
+  38266: { lamp: { form: "bamboo-specialty", variant: "tippy" } },
+  38246: { lamp: { form: "bamboo-specialty", variant: "tippy-leather" } },
+  38256: { lamp: { form: "bamboo-specialty", variant: "pinki" } },
+  38259: { lamp: { form: "bamboo-specialty", variant: "sombrero" } },
+  38264: { lamp: { form: "bamboo-specialty", variant: "target" } },
+  38258: { lamp: { form: "bamboo-specialty", variant: "ratten-ball" } },
+  38254: { lamp: { form: "bamboo-specialty", variant: "indian-cage" } },
+  38248: { lamp: { form: "bamboo-specialty", variant: "birdcage" } },
+  38265: { lamp: { form: "bamboo-specialty", variant: "birdcage" } },
+  34962: { lamp: { form: "bamboo-specialty", variant: "birdcage" } },
+  38255: { lamp: { form: "bamboo-specialty", variant: "liroy" } },
+  38390: { lamp: { form: "bamboo-specialty", variant: "witch" } },
+  46348: { size: { diameterCm: 100, heightCm: 100 }, lamp: { form: "bamboo-specialty", variant: "tulum-raffia" } },
+  34970: { lamp: { form: "bamboo-specialty", variant: "wood-slat-onion" } },
+  34971: { lamp: { form: "bamboo-specialty", variant: "brick-egg" } },
+  38263: { lamp: { form: "bamboo-specialty", variant: "birdcage" } },
+  38253: { lamp: { cageStyle: "vertical" } },
+  38249: { lamp: { cageStyle: "vertical" } },
+  38147: { lamp: { cageStyle: "vertical" } },
+  38151: { lamp: { cageStyle: "vertical" } },
+  38260: { lamp: { cageStyle: "vertical" }, pieces: { shade: { material: "rattan", colour: "#C9A060", open: true } } },
+  38152: { lamp: { cageStyle: "vertical" }, pieces: { shade: { material: "rattan", colour: "#C9A060", open: true } } },
+  34965: { lamp: { cageStyle: "vertical" } },
+  34964: { lamp: { cageStyle: "vertical" } },
+  34967: { lamp: { glow: true }, pieces: { shade: { material: "rattan", colour: "#CFA868", open: false } } },
+  34975: { lamp: { cageStyle: "vertical", glow: true }, pieces: { shade: { material: "rattan", colour: "#B88A4C", open: true } } },
+  // Tassel hoop, Macrame & Fringe tiers, Wood bead Isla/3-tier, Melted glass, Totem rods, Glass chimneys, Trio clusters, Wisteria hoop
+  15773: { lamp: { form: "tassel-hoop" } },
+  39892: { lamp: { form: "macrame-tiers", variant: "macrame" } },
+  42699: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#EDE3CF" } } },
+  46342: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#D8C6A2" } } },
+  46345: { lamp: { form: "macrame-tiers", fringe: { lengthMm: 450, colour: "#F2ECE0" } } },
+  46344: { lamp: { form: "wood-bead-isla" } },
+  42690: { lamp: { form: "wood-bead-isla", variant: "3tier-dome" } },
+  46191: { lamp: { form: "melted-glass" } },
+  42701: { lamp: { form: "melted-glass", variant: "gold" } },
+  46364: { lamp: { form: "totem-rod", variant: "algero" } },
+  46363: { lamp: { form: "totem-rod" } },
+  15791: { lamp: { form: "glass-chimney" } },
+  15794: { lamp: { form: "glass-chimney", variant: "neo-2bulb" } },
+  34946: { lamp: { form: "glass-chimney", variant: "hilton-rings" } },
+  17236: { lamp: { form: "glass-chimney", variant: "whisky-decanter" } },
+  34919: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
+  34918: { lamp: { form: "glass-chimney", variant: "giant-bulb" } },
+  15796: { lamp: { form: "glass-bell-tassel" } },
+  15795: { lamp: { form: "glass-bell-tassel", variant: "plain-bell" } },
+  16909: { lamp: { form: "trio-cluster" } },
+  16910: { lamp: { form: "trio-cluster", variant: "quattro" } },
+  34899: { lamp: { form: "trio-cluster", variant: "sequin-egg" } },
+  34902: { lamp: { form: "trio-cluster", variant: "beat-fat" } },
+  46340: { lamp: { form: "trio-cluster", variant: "leather-clips" } },
+  46009: { lamp: { form: "trio-cluster", variant: "urban-plaster" } },
+  16687: { category: "chandeliers", style: "floral", layer: "ceiling", lamp: { form: "wisteria-hoop" } },
+
+  // ── STANDARD FABRIC SHADES: BANDS, STRIPES, RIBS, PLEATS, DIFFUSERS & WARM GLOW ──────────────
+  15726: { profile: [[1, 0], [1, 1]], lamp: { pleats: true, pleatDepth: 11, diffuser: true, glow: true, accentColour: "#FAF6EE" } },
+  15683: { lamp: { pleats: true, pleatDepth: 5, bands: [{ z: 0, h: 0.13, colour: "#1F1F1F" }], glow: true, accentColour: "#F4E4CE" } },
+  16907: { lamp: { bands: [{ z: 0.22, h: 0.025, colour: "#FFFFFF" }, { z: 0.27, h: 0.025, colour: "#FFFFFF" }, { z: 0.32, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#F2E2C8" } },
+  16908: { lamp: { bands: [{ z: 0.16, h: 0.025, colour: "#FFFFFF" }, { z: 0.22, h: 0.025, colour: "#FFFFFF" }], glow: true, accentColour: "#E8A662" } },
+  15765: { lamp: { ribs: { count: 10, colour: "#DFD4C0" }, glow: true, accentColour: "#FAF0DC" } },
+  15596: { lamp: { ribs: { count: 8, colour: "#DCD4C4" }, bands: [{ z: 0.08, h: 0.03, colour: "#E8DEC8" }], glow: true, accentColour: "#FAF2E2" } },
+  15593: { lamp: { glow: true, accentColour: "#F4CFC2" } },
+  34983: { lamp: { bands: [{ z: 0.12, h: 0.045, colour: "#1F1F1F" }, { z: 0.97, h: 0.03, colour: "#1F1F1F" }], ribs: { count: 8, colour: "#DCD4C4" }, glow: true, accentColour: "#FAF2E2" } },
+  15595: { profile: [[1, 0], [0.76, 0.28], [0.56, 0.62], [0.46, 1]], lamp: { ribs: { count: 8, colour: "#303034" }, glow: true } },
+  34982: { lamp: { bands: [{ z: 0, h: 0.03, colour: "#2A2420" }], ribs: { count: 8, colour: "#DCD4C4" }, glow: true, accentColour: "#FAF3E4" } },
+  15764: { lamp: { bands: [{ z: 0.07, h: 0.025, colour: "#B62028" }, { z: 0.12, h: 0.025, colour: "#B62028" }, { z: 0.88, h: 0.025, colour: "#B62028" }, { z: 0.93, h: 0.025, colour: "#B62028" }], glow: true, accentColour: "#FAF2E2" } },
+  34980: { lamp: { bands: [{ z: 0, h: 0.04, colour: "#1F1F1F" }], glow: true, accentColour: "#F6E8D0" } },
+  15762: { size: { diameterCm: 60, heightCm: 160 }, lamp: { bands: [{ z: 0, h: 0.2, colour: "#1E2B48" }, { z: 0.2, h: 0.2, colour: "#F8F6F0" }, { z: 0.4, h: 0.25, colour: "#B8986E" }, { z: 0.65, h: 0.35, colour: "#DCC8A8" }], glow: true } },
+  16903: { lamp: { bands: [{ z: 0, h: 0.025, colour: "#1F1F1F" }, { z: 0.08, h: 0.025, colour: "#1F1F1F" }], glow: true, accentColour: "#FAF3E4" } },
+  15761: { lamp: { bands: [{ z: 0.02, h: 0.045, colour: "#1C2434" }], glow: true, accentColour: "#E8C49A" } },
+  16915: { lamp: { pleats: true, pleatDepth: 7, glow: true, accentColour: "#D6A848" } },
+  15685: { profile: [[1, 0], [0.96, 0.55], [0.78, 0.84], [0.38, 1]], lamp: { pleats: true, pleatDepth: 6, trim: "#C9A24A", fringe: { lengthMm: 35, colour: "#C9A24A" }, diffuser: true, glow: true, accentColour: "#F6E8CE" } },
+  17636: { lamp: { bands: [{ z: 0.08, h: 0.07, colour: "#8C7A46" }, { z: 0.18, h: 0.03, colour: "#8C7A46" }, { z: 0.78, h: 0.03, colour: "#8C7A46" }, { z: 0.84, h: 0.07, colour: "#8C7A46" }], diffuser: true, glow: true, accentColour: "#FAF3E4" } },
+  16923: { lamp: { bands: [{ z: 0.02, h: 0.04, colour: "#6A4E32" }], glow: true, accentColour: "#F6EBD8" } },
+  16911: { lamp: { bands: [{ z: 0, h: 0.12, colour: "#8C6238" }], glow: true } },
+  16912: { lamp: { trim: "#2A2420", glow: true } },
+  15785: { lamp: { trim: "#2A2420", glow: true } },
+
+  // ── CRYSTAL, EMPIRE, PRISM & ROCOCO CHANDELIERS ───────────────────────────────────────────────
+  15798: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "rococo", dense: true } },
+  34908: { chandelier: { tiers: 2, crystals: "drops" }, lamp: { armStyle: "rococo", dense: true } },
+  42695: { chandelier: { tiers: 2, crystals: "drops" }, lamp: { armStyle: "rococo", dense: true } },
+  46357: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "rococo", dense: true }, pieces: { frame: { material: "metal", colour: "#1F1F1F" }, arms: { material: "metal", colour: "#1F1F1F" }, candles: { colour: "#1F1F1F" }, crystal: { colour: "#1F1F1F" } } },
+  15629: { chandelier: { tiers: 2, armShades: true, crystals: "strands" }, lamp: { armStyle: "rococo" }, pieces: { shade: { material: "velvet", colour: "#F4E8D0" }, crystal: { colour: "#C84828" } } },
+  16688: { chandelier: { tiers: 1, crystals: "none" }, lamp: { armStyle: "rococo" }, pieces: { frame: { material: "ceramic", colour: "#A8C28C" }, arms: { material: "metal", colour: "#D4B052" } } },
+  42722: { style: "arms", chandelier: { tiers: 2, crystals: "strands", fitting: "brass" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
+  34944: { style: "arms", chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true } },
+  46220: { chandelier: { tiers: 2, armShades: true, crystals: "garlands" }, lamp: { armStyle: "scroll", dense: true } },
+  15605: { chandelier: { tiers: 1, armShades: true, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#8C121C" }, arms: { material: "glass-tinted", colour: "#8C121C" }, crystal: { colour: "#9E1622" }, shade: { material: "velvet", colour: "#9E1622" } } },
+  15607: { chandelier: { tiers: 2, armShades: false, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#8C121C" }, arms: { material: "glass-tinted", colour: "#8C121C" }, crystal: { colour: "#9E1622" } } },
+  15614: { chandelier: { tiers: 3, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#8C121C" }, arms: { material: "glass-tinted", colour: "#8C121C" }, crystal: { colour: "#9E1622" } } },
+  15602: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, crystal: { colour: "#1C1C20" } } },
+  15722: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, crystal: { colour: "#1C1C20" } } },
+  15612: { chandelier: { tiers: 2, crystals: "garlands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, crystal: { colour: "#1C1C20" } } },
+  38287: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, candles: { colour: "#1A1A1C" }, crystal: { colour: "#1C1C20" } } },
+  15606: { chandelier: { tiers: 2, armShades: true, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE4" } } },
+  15598: { chandelier: { tiers: 2, armShades: true, crystals: "drops" }, lamp: { armStyle: "scroll", dense: true }, pieces: { shade: { material: "velvet", colour: "#E85498" } } },
+  34952: { chandelier: { tiers: 3, armShades: "tube", crystals: "strands" }, lamp: { armStyle: "scroll", dense: true } },
+  15730: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
+  15731: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
+  15735: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
+  46016: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
+  15617: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true } },
+  17681: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { dense: true } },
+  15620: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true, armStyle: "empire-arms" } },
+  45824: { lamp: { dense: true, noTail: true } },
+  46219: { chandelier: { tiers: 6, fitting: "brass" }, lamp: { dense: true, noTail: true, trim: "#C9A24A" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
+  46166: { lamp: { dense: true, noTail: true } },
+  46185: { lamp: { dense: true, noTail: true, trim: "#1F1F1F" }, pieces: { frame: { material: "metal", colour: "#1F1F1F" } } },
+  46323: { lamp: { dense: true, noTail: true } },
+  46322: { lamp: { dense: true, noTail: true } },
+  42694: { lamp: { dense: true, noTail: true } },
+  34945: { chandelier: { tiers: 2, crystals: "strands", fitting: "black" }, pieces: { frame: { material: "metal", colour: "#1F1F1F" } } },
+
+  // ── CANDLESTICKS, COLUMNS, TREES & PERGOLAS (25 ITEMS) ───────────────────────────────────────
+  // Egg LED candle, chimney with belly & waist, gold/silver crystal table balls, Spanish baluster, Foxy Art-Deco, East white/violet/black, Crystal candelabras with yellow/cream shades, Roman column, Pergola wood
+  16898: { profile: [[0.5, 0], [0.5, 0.08], [0.88, 0.25], [1, 0.45], [0.85, 0.72], [0.42, 0.92], [0.06, 1]], candles: { kind: "pillar", bare: false } },
+  15712: { profile: [[0.58, 0], [0.95, 0.16], [1, 0.3], [0.68, 0.48], [0.46, 0.62], [0.56, 0.85], [0.74, 1]], candles: { guard: "tulip", kind: "taper" } },
+  15715: { pieces: { frame: { material: "crystal", colour: "#E8C872" } }, candles: { kind: "votive" } },
+  15713: { pieces: { frame: { material: "crystal", colour: "#E2E6EC" } }, candles: { kind: "votive" } },
+  15756: { profile: [[0.92, 0], [0.92, 0.08], [0.48, 0.18], [0.3, 0.38], [0.42, 0.56], [0.24, 0.72], [0.58, 0.84], [0.96, 0.95], [0.96, 1]], candles: { bare: true } },
+  16878: { candles: { kind: "taper", armShape: "s", heights: "stepped" }, pieces: { frame: { material: "metal", colour: "#1A1A1C" }, arms: { material: "metal", colour: "#1A1A1C" } } },
+  16884: { pieces: { frame: { material: "ceramic", colour: "#F2EFE8" }, arms: { material: "ceramic", colour: "#F2EFE8" } } },
+  16886: { pieces: { frame: { material: "glass-tinted", colour: "#A84278" }, arms: { material: "glass-tinted", colour: "#A84278" }, crystal: { colour: "#D878A8" } } },
+  16885: { pieces: { frame: { material: "metal", colour: "#1A1A1C" }, arms: { material: "metal", colour: "#1A1A1C" }, crystal: { colour: "#2A2A2E" } } },
+  16712: { candles: { kind: "taper", armShape: "s", shades: true, drops: "full", heights: "stepped" }, pieces: { shade: { material: "velvet", colour: "#E8C446" } } },
+  16713: { candles: { kind: "taper", armShape: "s", shades: true, drops: "full", heights: "stepped" }, pieces: { shade: { material: "velvet", colour: "#F4EAD4" } } },
+  15757: { candles: { kind: "taper", armShape: "s", drops: "full", heights: "stepped" } },
+  16883: { candles: { kind: "taper", armShape: "s", drops: "full", heights: "stepped" } },
+  35079: { profile: [[0.85, 0], [0.85, 0.06], [0.56, 0.16], [0.34, 0.28], [0.62, 0.44], [0.26, 0.58], [0.56, 0.74], [0.3, 0.88], [1, 0.96], [1, 1]] },
+  41807: { shades: [{ name: "עץ טבעי", swatch: "#A0764A", material: "wood" }, { name: "זהב", swatch: "#C9A24A" }, { name: "שחור", swatch: "#222222" }, { name: "לבן", swatch: "#F2F0EA" }] },
+};
+
 /** Rows whose "wire frame" is the BASE (a tripod, a lattice stem) or whose shade is solid cloth or
  *  wicker under straps — a shade, never an open cage (the audit of 2026-11-25). */
 const NOT_CAGED = new Set([15761, 41804, 38264, 15747, 15733, 15740, 46239, 46244, 15732, 16881, 34986, 45515, 15642, 15618]);
@@ -473,7 +943,20 @@ function shadeTaper(src: Source | undefined, look: string): number | undefined {
 }
 
 function productOf(c0: Classified): ProductDef {
-  const c: Classified = { ...c0, ...AUDIT[c0.id], chandelier: AUDIT[c0.id]?.chandelier ?? c0.chandelier };
+  const ov0 = AUDIT[c0.id];
+  const ov1 = QA_OVERRIDES[c0.id];
+  const ov: AuditEntry | undefined = ov0 || ov1
+    ? {
+        ...ov0,
+        ...ov1,
+        ...(ov0?.chandelier || ov1?.chandelier ? { chandelier: { ...(ov0?.chandelier ?? {}), ...(ov1?.chandelier ?? {}) } } : {}),
+        ...(ov0?.lamp || ov1?.lamp ? { lamp: { ...(ov0?.lamp ?? {}), ...(ov1?.lamp ?? {}) } } : {}),
+        ...(ov0?.pieces || ov1?.pieces ? { pieces: { ...(ov0?.pieces ?? {}), ...(ov1?.pieces ?? {}) } } : {}),
+        ...(ov0?.candles || ov1?.candles ? { candles: { ...(ov0?.candles ?? {}), ...(ov1?.candles ?? {}) } } : {}),
+        ...(ov0?.glass || ov1?.glass ? { glass: { ...(ov0?.glass ?? {}), ...(ov1?.glass ?? {}) } } : {}),
+      }
+    : undefined;
+  const c: Classified = { ...c0, ...ov, chandelier: ov?.chandelier ?? c0.chandelier };
   const src = SOURCE.get(c.id);
   if (!src) throw new Error(`sami: classified ${c.id} has no source row`);
   const round = c.size.diameterCm !== undefined;
@@ -521,7 +1004,7 @@ function productOf(c0: Classified): ProductDef {
       : undefined;
   // The audit's candle fields over the rules' (a `null` takes a field away — the hurricane a photo
   // does not show).
-  const candles1 = AUDIT[c.id]?.candles ? Object.fromEntries(Object.entries({ ...(candles0 ?? {}), ...AUDIT[c.id].candles }).filter(([, v]) => v !== null)) : candles0;
+  const candles1 = ov?.candles ? Object.fromEntries(Object.entries({ ...(candles0 ?? {}), ...ov.candles }).filter(([, v]) => v !== null)) : candles0;
   const candles = candles1 && Object.keys(candles1).length ? candles1 : undefined;
   // A chandelier's material is its FRAME (lib/scene/overhead.ts frameMaterial, bug round D): a gold
   // empire hung with crystal is a metal frame — its crystal is the spec's. A Maria Theresa's arms
@@ -551,11 +1034,27 @@ function productOf(c0: Classified): ProductDef {
   // A TRACED outline already draws the totem's balls one above the other — a stack on top of it
   // repeated the whole outline (the audit of 2026-11-25: three balls became nine thin discs).
   const lampSpec2 = Array.isArray(c.profile) && lampSpec1?.stack ? (({ stack: _stack, ...rest }) => (Object.keys(rest).length ? rest : undefined))(lampSpec1) : lampSpec1;
-  const lampSpec = AUDIT[c.id]?.lamp ? { ...(lampSpec2 ?? {}), ...AUDIT[c.id].lamp } : lampSpec2;
+  // Global visual-parity defaults for Sami's standard chandeliers & lamps when not overridden by a bespoke form
+  const autoLamp: Record<string, unknown> = {};
+  if (!ov?.lamp?.form) {
+    if (c.category === "chandeliers" && c.style === "arms") {
+      autoLamp.armStyle = "scroll";
+      if (c.material === "crystal" || c.material === "glass-tinted" || c.material === "glass-frosted") autoLamp.dense = true;
+    } else if (c.category === "chandeliers" && c.style === "prisms") {
+      autoLamp.dense = true;
+    } else if (c.category === "chandeliers" && c.style === "empire") {
+      autoLamp.dense = true;
+    } else if (c.category === "chandeliers" && c.style === "pendants" && c.material === "velvet") {
+      autoLamp.glow = true;
+    } else if (c.category === "lamps" && c.material === "velvet") {
+      autoLamp.glow = true;
+    }
+  }
+  const lampSpec = Object.keys(autoLamp).length || ov?.lamp ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}) } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
   const glassSpec =
-    AUDIT[c.id]?.glass ??
+    ov?.glass ??
     (all.includes("light-glass-kinds")
       ? /מחורצ|פריזמטית|הולופן/.test(c.look)
         ? { relief: "ribbed", count: 40 }
@@ -592,7 +1091,7 @@ function productOf(c0: Classified): ProductDef {
     ...(base ? { base } : {}),
     ...(glassArms ? { arms: { material: c.material === "glass-tinted" ? "glass-tinted" : "glass-clear" } } : {}),
     // What the eye said about a row's pieces wins over every rule above (the hard pass of 2026-11-26).
-    ...(AUDIT[c.id]?.pieces ?? {}),
+    ...(ov?.pieces ?? {}),
   };
   /** Gaps the supplier gaps round 1 closed (2026-11-25): a pendant's shade in its own material, a
    *  lamp's glass shade, a Maria Theresa's glass arms (still missing: the little shades on them). */
@@ -625,7 +1124,7 @@ function productOf(c0: Classified): ProductDef {
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...(lampSpec ? { lamp: lampSpec } : {}),
     ...(glassSpec ? { glass: glassSpec as AppearanceDef["glass"] } : {}),
-    ...(AUDIT[c.id]?.arrangement ? { arrangement: AUDIT[c.id].arrangement as AppearanceDef["arrangement"] } : {}),
+    ...(ov?.arrangement ? { arrangement: ov.arrangement as AppearanceDef["arrangement"] } : {}),
   };
   const text = [src.short, src.full].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   return {
@@ -634,7 +1133,7 @@ function productOf(c0: Classified): ProductDef {
     category: c.category,
     layer: c.layer,
     dimensions: round ? { diameterMm: mm(c.size.diameterCm), heightMm: mm(c.size.heightCm) } : { widthMm: mm(c.size.widthCm), depthMm: mm(c.size.depthCm), heightMm: mm(c.size.heightCm) },
-    ...(c.arms && (c.category === "chandeliers" || c.category === "candlesticks") ? { categoryFields: { arms: c.arms } } : AUDIT[c.id]?.fields ? { categoryFields: AUDIT[c.id].fields } : {}),
+    ...(c.arms && (c.category === "chandeliers" || c.category === "candlesticks") ? { categoryFields: { arms: c.arms } } : ov?.fields ? { categoryFields: ov.fields } : {}),
     appearance,
     spec: [c.look, text, c.estimated ? "מידות משוערות (הספק לא פרסם מידות)" : "", src.code ? `קוד ${src.code}` : "", `${src.cats.join(" / ")}`, pageUrl(c.id)].filter(Boolean).join(" · "),
     tags: tagsOf(c),

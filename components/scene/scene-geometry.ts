@@ -32,6 +32,7 @@
 import {
   BoxGeometry,
   BufferGeometry,
+  CatmullRomCurve3,
   CylinderGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
@@ -364,10 +365,14 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   // A scalloped lip is a gentle sawtooth, not a crown of spikes (the hard pass of 2026-11-26).
   const rimD = Math.min(relief.rimDepthMm ?? Math.min(height * 0.03, rMax * 0.09), (top - below) * 0.8);
   // The relief is pressed into the BODY: it fades out over the foot (the lowest 12 %) and under the
-  // lip, so a goblet's flat foot and a holder's top plate stay smooth.
+  // lip, so a goblet's flat foot and a holder's top plate stay smooth — or over an explicit [zMin, zMax].
+  const zLo = relief.zMin ?? 0.1;
+  const zHi = relief.zMax ?? 0.985;
   const bodyFade = (zz: number) => {
     const t = height > 0 ? (zz - z0) / height : 1;
-    return Math.min(1, Math.max(0, (t - 0.1) / 0.08)) * Math.min(1, Math.max(0, (0.985 - t) / 0.03));
+    const loFade = zLo <= 0 ? 1 : Math.min(1, Math.max(0, (t - zLo) / 0.08));
+    const hiFade = zHi >= 1 ? 1 : Math.min(1, Math.max(0, (zHi - t) / 0.03));
+    return loFade * hiFade;
   };
   for (let i = 0; i <= segs; i++) {
     const phi = (i / segs) * Math.PI * 2;
@@ -776,6 +781,166 @@ function tilted(g: BufferGeometry, tiltDeg: number | undefined): BufferGeometry 
   return g;
 }
 
+/** A 3D swept tube along `part.points` (plan mm, z up) using Rotation-Minimizing Frames so planar
+ *  S-curves and hoops never kink or twist. Supports per-point radius tapering and optional end caps. */
+function tubeGeometry(part: Extract<Part, { shape: "tube" }>): BufferGeometry {
+  if (part.points.length < 2) return new BufferGeometry();
+  const closed = !!part.closed;
+  const smooth = part.smooth !== false;
+  const radialSegs = Math.max(4, Math.round(part.radialSegments ?? 10));
+  const rawPts = part.points.map((p) => new Vector3(m(p.x), m(p.z), m(p.y)));
+  const nRaw = rawPts.length;
+  const rawRadii = part.radii && part.radii.length === nRaw ? part.radii.map(m) : null;
+  const defaultR = Math.max(0.0005, m(part.r));
+
+  // Sample curve points and radii.
+  let pts: Vector3[];
+  let radii: number[];
+  if (smooth && nRaw >= 3) {
+    const curve = new CatmullRomCurve3(rawPts, closed, "centripetal", 0.5);
+    const segs = Math.max(nRaw * 3, Math.round(part.tubularSegments ?? nRaw * 6));
+    pts = [];
+    radii = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      pts.push(curve.getPoint(closed && i === segs ? 0 : t));
+      if (rawRadii) {
+        const f = t * (closed ? nRaw : nRaw - 1);
+        const i0 = Math.floor(f) % nRaw;
+        const i1 = (i0 + 1) % nRaw;
+        const fracT = f - Math.floor(f);
+        radii.push(Math.max(0.0003, rawRadii[i0] + (rawRadii[i1] - rawRadii[i0]) * fracT));
+      } else {
+        radii.push(defaultR);
+      }
+    }
+  } else {
+    pts = closed ? [...rawPts, rawPts[0].clone()] : rawPts;
+    radii = rawRadii ? (closed ? [...rawRadii, rawRadii[0]] : rawRadii) : pts.map(() => defaultR);
+  }
+
+  const count = pts.length;
+  if (count < 2) return new BufferGeometry();
+
+  // Compute tangents.
+  const tangents: Vector3[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = new Vector3();
+    if (i === 0) t.subVectors(pts[1], pts[0]);
+    else if (i === count - 1) t.subVectors(pts[count - 1], pts[count - 2]);
+    else t.subVectors(pts[i + 1], pts[i - 1]);
+    if (t.lengthSq() < 1e-12) t.set(0, 1, 0);
+    else t.normalize();
+    tangents.push(t);
+  }
+  if (closed && count > 2) {
+    const avg = new Vector3().addVectors(tangents[0], tangents[count - 1]);
+    if (avg.lengthSq() > 1e-12) {
+      avg.normalize();
+      tangents[0].copy(avg);
+      tangents[count - 1].copy(avg);
+    }
+  }
+
+  // Rotation-Minimizing Frames (parallel transport).
+  const normals: Vector3[] = [];
+  const binormals: Vector3[] = [];
+  const t0 = tangents[0];
+  const ref = Math.abs(t0.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+  const n0 = new Vector3().crossVectors(t0, ref).normalize();
+  const b0 = new Vector3().crossVectors(t0, n0).normalize();
+  normals.push(n0);
+  binormals.push(b0);
+  for (let i = 1; i < count; i++) {
+    const prevT = tangents[i - 1];
+    const currT = tangents[i];
+    const axis = new Vector3().crossVectors(prevT, currT);
+    const n = normals[i - 1].clone();
+    if (axis.lengthSq() > 1e-12) {
+      axis.normalize();
+      const angle = Math.acos(Math.max(-1, Math.min(1, prevT.dot(currT))));
+      n.applyAxisAngle(axis, angle);
+    }
+    // Re-orthogonalize against currT.
+    n.addScaledVector(currT, -n.dot(currT));
+    if (n.lengthSq() < 1e-12) n.copy(normals[i - 1]);
+    else n.normalize();
+    normals.push(n);
+    binormals.push(new Vector3().crossVectors(currT, n).normalize());
+  }
+
+  // For closed loops, distribute any closure twist smoothly around the loop.
+  if (closed && count > 2) {
+    const nStart = normals[0];
+    const nEnd = normals[count - 1];
+    const cosA = Math.max(-1, Math.min(1, nStart.dot(nEnd)));
+    let twist = Math.acos(cosA);
+    if (binormals[0].dot(nEnd) < 0) twist = -twist;
+    if (Math.abs(twist) > 1e-4) {
+      for (let i = 1; i < count; i++) {
+        const a = -twist * (i / (count - 1));
+        normals[i].applyAxisAngle(tangents[i], a).normalize();
+        binormals[i].crossVectors(tangents[i], normals[i]).normalize();
+      }
+    }
+  }
+
+  // Cumulative arc length for metre UVs.
+  const arcLen = [0];
+  for (let i = 1; i < count; i++) arcLen.push(arcLen[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const rMax = Math.max(...radii);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const ringStride = radialSegs + 1;
+
+  for (let i = 0; i < count; i++) {
+    const p = pts[i];
+    const r = radii[i];
+    const n = normals[i];
+    const b = binormals[i];
+    for (let j = 0; j <= radialSegs; j++) {
+      const phi = (j / radialSegs) * Math.PI * 2;
+      const c = Math.cos(phi);
+      const s = Math.sin(phi);
+      positions.push(p.x + r * (c * n.x + s * b.x), p.y + r * (c * n.y + s * b.y), p.z + r * (c * n.z + s * b.z));
+      uvs.push((j / radialSegs) * 2 * Math.PI * rMax, arcLen[i]);
+    }
+  }
+  for (let i = 0; i < count - 1; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * ringStride + j;
+      const b = (i + 1) * ringStride + j;
+      const c = (i + 1) * ringStride + j + 1;
+      const d = i * ringStride + j + 1;
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  // Flat end caps on open tubes.
+  if (!closed) {
+    // Start cap
+    const sCenter = positions.length / 3;
+    positions.push(pts[0].x, pts[0].y, pts[0].z);
+    uvs.push(0, 0);
+    for (let j = 0; j < radialSegs; j++) indices.push(sCenter, j, j + 1);
+    // End cap
+    const eRing = (count - 1) * ringStride;
+    const eCenter = positions.length / 3;
+    positions.push(pts[count - 1].x, pts[count - 1].y, pts[count - 1].z);
+    uvs.push(0, arcLen[count - 1]);
+    for (let j = 0; j < radialSegs; j++) indices.push(eCenter, eRing + j + 1, eRing + j);
+  }
+
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** One part, in metres, about its own base — before its `at`/`rotDeg` is applied. */
 export function partGeometry(part: Part): BufferGeometry {
   switch (part.shape) {
@@ -820,6 +985,8 @@ export function partGeometry(part: Part): BufferGeometry {
       return sheetGeometry(part.rows);
     case "panel":
       return panelGeometry(part);
+    case "tube":
+      return tubeGeometry(part);
   }
 }
 
@@ -1115,7 +1282,7 @@ export function geometrySignature(body: BodyNode): string {
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
-        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}` : "");
+        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}` : "");
         num(p.phiStartDeg ?? 0);
         str(p.faceted ? "f" : "");
         for (const q of p.profile) {
@@ -1161,6 +1328,17 @@ export function geometrySignature(body: BodyNode): string {
         num(p.rotDeg ?? 0);
         num(p.face.length);
         for (const o of p.face) outline(o);
+        break;
+      case "tube":
+        num(p.r);
+        num(p.radialSegments ?? 0);
+        num(p.tubularSegments ?? 0);
+        num(p.closed ? 1 : 0);
+        num(p.smooth === false ? 0 : 1);
+        num(p.rotDeg ?? 0);
+        num(p.points.length);
+        for (const q of p.points) v3(q);
+        if (p.radii) for (const rr of p.radii) num(rr);
         break;
     }
   }
