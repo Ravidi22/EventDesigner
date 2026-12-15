@@ -13,6 +13,10 @@ const MAX_COORD_MM = 100_000_000;
 export const DWELL_RANGE = { min: 0, max: 60_000 } as const;
 export const TRAVEL_RANGE = { min: 200, max: 20_000 } as const;
 export const FOV_RANGE = { min: 20, max: 100 } as const;
+/** The field of view every viewpoint had before EVE-107 moved DEFAULT_FOV_DEG to 45. A stored
+ *  viewpoint without `fovDeg` was framed at this, so it is read back at this — a saved viewpoint
+ *  opens unchanged. */
+export const LEGACY_FOV_DEG = 55;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -34,7 +38,7 @@ function cleanViewpoint(v: unknown): Viewpoint | null {
   const look = cleanVec(v.look);
   if (!eye || !look) return null;
   const out: Viewpoint = { id: v.id, name, eye, look };
-  if (finite(v.fovDeg)) out.fovDeg = clamp(v.fovDeg, FOV_RANGE.min, FOV_RANGE.max);
+  out.fovDeg = finite(v.fovDeg) ? clamp(v.fovDeg, FOV_RANGE.min, FOV_RANGE.max) : LEGACY_FOV_DEG;
   return out;
 }
 

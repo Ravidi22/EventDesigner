@@ -514,7 +514,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   /** Every part of the lamp's bodies, each with the material it is drawn in. */
   const partsOfRow = (p: Product): Part[] =>
     itemScene(p)
-      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
       .flatMap((n) => n.parts.map((q) => ({ ...q, material: q.material ?? n.material })));
   const tagged = (p: Product, piece: string) => partsOfRow(p).filter((q) => q.piece === piece);
   const outside = (p: Product) => tagged(p, "shade.outside").find((q): q is Extract<Part, { shape: "lathe" }> => q.shape === "lathe")!;
@@ -742,7 +742,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
       ...(finishes ? { finishes } : {}),
     } as unknown as MapAppearance,
   });
-  const setParts = (p: Product) => itemScene(p).scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground").flatMap((n) => n.parts);
+  const setParts = (p: Product) => itemScene(p).scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact").flatMap((n) => n.parts);
   const setWax = setParts(setRow({ candles: { colour: "#111111" } })).filter((p) => p.piece === "candles");
   assert(setWax.length === setParts(setRow()).filter((p) => p.piece === "candles").length && setWax.length >= 2 && setWax.every((p) => is(p, "#111111", "matte")), `a set of holders: every holder's candle in the candles' colour (${setWax.length})`);
 }
@@ -766,7 +766,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   /** Every part of the vessel's bodies, each with the material it is drawn in. */
   const partsOfRow = (p: Product): Part[] =>
     itemScene(p)
-      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
       .flatMap((n) => n.parts.map((q) => ({ ...q, material: q.material ?? n.material })));
   const scene = (p: Product) => normalizeScene(itemScene(p).scene);
   const tagged = (parts: Part[], piece: string) => parts.filter((q) => q.piece === piece);
@@ -927,7 +927,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   });
   const lathesOf = (p: Product) =>
     itemScene(p)
-      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+      .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
       .flatMap((n) => n.parts.map((q): Part => ({ ...q, material: q.material ?? n.material })))
       .filter((q): q is Extract<Part, { shape: "lathe" }> => q.shape === "lathe");
   const foot = (p: Product) => lathesOf(p).find((q) => !q.piece?.startsWith("body"));
@@ -971,7 +971,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
     } as unknown as MapAppearance,
   };
   const bodies = itemScene(setRow)
-    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
     .flatMap((n) => n.parts.map((q): Part => ({ ...q, material: q.material ?? n.material })))
     .filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece !== "candles" && !!p.material?.pattern);
   const turnsOf = (q: Extract<Part, { shape: "lathe" }>) => {
@@ -1025,7 +1025,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
     } as unknown as MapAppearance,
   };
   const guards = itemScene(setRow)
-    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground")
+    .scene.nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact")
     .flatMap((n) => n.parts)
     .filter((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "guards");
   const whole = (q: Extract<Part, { shape: "lathe" }>) => {
@@ -1063,7 +1063,7 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
     const nodes = itemScene(row(candles)).scene.nodes;
     return {
       emitters: nodes.filter((n) => n.kind === "emitter").length,
-      candles: nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground").flatMap((n) => n.parts).filter((p) => p.piece === "candles").length,
+      candles: nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact").flatMap((n) => n.parts).filter((p) => p.piece === "candles").length,
     };
   };
   const plain = built({ kind: "pillar", holderOnly: true });

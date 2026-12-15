@@ -40,6 +40,7 @@ import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } fro
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
 import { SceneCollector } from "./collect";
+import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import { finishesFor } from "@/lib/catalog/finish";
@@ -70,6 +71,8 @@ export const CLOTH_FLARE_MM = 45;
 /** The fabric's own thickness — what a covered top is shortened by, so its face and the cloth's
  *  never coincide (two faces at one height flicker in any renderer). */
 export const CLOTH_THICK_MM = 2;
+/** A bare table top's rounded edge (EVE-106; the viewer holds it to a third of the top). */
+export const TOP_BEVEL_MM = 8;
 /** A long table's leg: square, this wide, its outer faces this far in from the box's corner. */
 export const LEG_MM = 60;
 export const LEG_INSET_MM = 80;
@@ -249,7 +252,8 @@ export function tableLegs(footprint: Footprint, pieces: readonly BuiltOutline[],
 export function tableTop(footprint: Footprint, heightMm: number, covered = false): Part[] {
   const pieces = footprintOutlines(footprint);
   const underside = heightMm - TABLE_TOP_MM;
-  const parts: Part[] = pieces.map((outline) => ({ shape: "extrude", outline, h: TABLE_TOP_MM - (covered ? CLOTH_THICK_MM : 0), at: vec3(0, 0, underside) }));
+  // A bare top's edge is rounded (TOP_BEVEL_MM) so it catches a highlight; under a cloth no one sees it.
+  const parts: Part[] = pieces.map((outline) => ({ shape: "extrude", outline, h: TABLE_TOP_MM - (covered ? CLOTH_THICK_MM : 0), at: vec3(0, 0, underside), ...(covered ? {} : { bevelMm: TOP_BEVEL_MM }) }));
   parts.push(...tableLegs(footprint, pieces, underside));
   return parts;
 }
@@ -359,7 +363,10 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
   }
   // The parts are built once; every instance is the same request at its own transform.
   const base = chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag);
-  for (const t of at) out.instance({ ...base, at: t });
+  for (const t of at) {
+    out.instance({ ...base, at: t });
+    out.contact(spec.widthMm, spec.depthMm, t);
+  }
 }
 
 /** The ring round one table that is in no block: `seatsAround` its footprint, through the table's
@@ -559,6 +566,17 @@ export function dressingOf(
     const ctx = itemContextOf(p, product, resolved, footprint, author);
     const standAt = (z: number) => transform(vec3(spot.at.x, spot.at.y, z), spot.rotation, !!p.mirrored, p.scale || 1);
     let z = topZ;
+    // Its contact on the top (./contact.ts), once — under the vase when it stands in one — the size
+    // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
+    // cover, not a mass.
+    if (!spot.runner && casts(kind)) {
+      const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
+      // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
+      const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);
+      const w = kind === "candlestick" ? foot(box.w) : box.w;
+      const d = kind === "candlestick" ? foot(box.d) : box.d;
+      out.contact(w, d, standAt(topZ), box.centre);
+    }
     const vaseId = vesselOf(p, (id) => resolve(id)?.product);
     const vase = vaseId ? resolve(vaseId) : undefined;
     if (vase) {
@@ -640,6 +658,8 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     const top = own && !own.whole ? own.rest : footprint;
     const topParts = tableTop(top, heightMm, !!cover).map((q, i) => (own?.materials[i] && q.shape === "extrude" ? { ...q, material: own.materials[i] } : q));
     out.body(`table:${t.id}`, { type: "table", id: t.id, label: product?.name }, material, [...topParts, ...(own?.parts ?? [])], [frame]);
+    // Its contact shadow on the floor it stands on (./contact.ts) — under the cloth's fall too.
+    out.contactUnder(footprint, frame);
     if (cover) {
       const c = resolve(cover.variantId);
       const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;

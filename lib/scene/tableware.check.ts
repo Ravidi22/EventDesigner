@@ -1,6 +1,7 @@
 // npm run check:tableware — the self-check of ./tableware.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "@/lib/studio/hall";
-import { CHARGER_R_MM, CORE, EDGE_GAP_MM, hitsKeepout, laySettings, placed, type Keepout, type SettingPlace, type SettingSeat } from "./tableware";
+import { CHARGER_R_MM, CORE, EDGE_GAP_MM, hitsKeepout, laySettings, placed, REACH_MM, type Keepout, type SettingPlace, type SettingSeat } from "./tableware";
+import { turn } from "./frame";
 
 // ponytail: self-check. Run: npm run check:tableware
 const assert = (ok: boolean, msg: string) => {
@@ -94,4 +95,29 @@ assert(Math.abs(corner[4]!.x) < 600, `…the corner settings stepped back from t
 
 // A chair facing away from the top gets nothing.
 assert(laySettings([{ at: { x: 0, y: -760 }, facing: { x: 0, y: -1 } }], [long], [])[0] === null, "a seat that faces no table gets no setting");
+// The speed-ups (2026-12-11, EVE-116) change no answer. `placed` turns each point with the turn's
+// cosine and sine taken once — the very numbers `turn` gives, to the last bit…
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+for (let k = 0; k < 400; k++) {
+  const f = { x: rnd(), y: rnd() };
+  const L = Math.hypot(f.x, f.y) || 1;
+  const q = { edge: { x: rnd() * 30000, y: rnd() * 30000 }, facing: { x: f.x / L, y: f.y / L }, rotationDeg: rnd() * 400, shift: rnd() * 120 };
+  const s = 0.6 + 0.4 * Math.abs(rnd());
+  const pt = { x: rnd() * 300, y: rnd() * 300 };
+  const got = placed(q, s).room(pt);
+  const t = turn({ x: pt.x * s, y: pt.y * s }, q.rotationDeg);
+  const c = placed(q, s).centre;
+  assert(got.x === c.x + t.x && got.y === c.y + t.y, `placed() turns a point exactly as turn() does (${k})`);
+  // …and no disc of a setting ever reaches past REACH_MM from its seat's edge point — slid all the
+  // way, at full size — which is why seats further apart than twice that are never asked about.
+  for (const shift of [-120, 120])
+    for (const d of placed({ ...q, shift }, 1).discs) assert(Math.hypot(d.c.x - q.edge.x, d.c.y - q.edge.y) + d.r < REACH_MM, `a setting stays within REACH_MM of its edge point (${k})`);
+}
+// A long block's forty seats a side: every setting stays and none meet, the pairs asked only near.
+const block = rect(24000, 1000);
+const forty: SettingSeat[] = [];
+for (let k = 0; k < 40; k++) forty.push({ at: { x: -11700 + k * 600, y: -760 }, facing: { x: 0, y: 1 } }, { at: { x: -11700 + k * 600, y: 760 }, facing: { x: 0, y: -1 } });
+const blockLay = laySettings(forty, [block], []);
+assert(blockLay.every((p) => !!p && p.scale === 1) && overlaps(blockLay) >= 0, "a long block's eighty settings: all at full size, none meet");
 console.log("tableware ok");
