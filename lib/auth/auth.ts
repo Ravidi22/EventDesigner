@@ -31,6 +31,7 @@ import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
   authRateLimits,
@@ -176,6 +177,11 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       requireEmailVerification: emailEnabled(),
       resetPasswordTokenExpiresIn: RESET_TTL_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      // …and every AI connection: a refresh token outlives sessions (offline_access), so a reset that
+      // takes the account back must end those too (lib/ai-connections/revoke.ts).
+      onPasswordReset: async ({ user }) => {
+        await dropEveryAiConnection(db(), user.id);
+      },
       sendResetPassword: async ({ user, url }) => {
         sendLater(() => sendEmail({ to: user.email, ...resetPasswordEmail({ url, expiresInMinutes: RESET_TTL_MINUTES }) }));
       },
@@ -285,7 +291,7 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       // A sign-in with two-step on answers { twoFactorRedirect: true } and sets a short-lived
       // "two_factor" cookie instead of a session; /login/code finishes it. Google sign-in is not
       // asked (DECIDE-9). Turning it off, new backup codes and a new address need a sign-in under a
-      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth (1.7.10–1.7.30) makes none there.
+      // day old — OUR check (two-factor.ts sessionIsFresh): Better Auth makes none there (checked on 1.7.10 and 1.7.30).
       twoFactor({
         issuer: "Eve",
         trustDeviceMaxAge: TRUST_DEVICE_DAYS * 24 * 60 * 60,

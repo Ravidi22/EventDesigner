@@ -16,6 +16,7 @@ import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { currentActor } from "@/lib/db/org";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import { readLiveProducts } from "./catalog-read";
 import { categoriesFor, searchProducts, summarize } from "./catalog-view";
 import { changedKeys, changedProduct, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
 import { spendLimit } from "./rate-limit";
@@ -144,7 +145,7 @@ function register(server: McpServer, name: ToolName): void {
         },
         async ({ query, category, limit }) => {
           const actor = await currentActor();
-          const found = searchProducts(await fetchProducts(), query, category);
+          const found = searchProducts(await readLiveProducts({ category }), query, category);
           const seesMoney = ROLE_CAPABILITIES[actor.role].money;
           return json({ total: found.length, products: found.slice(0, limit ?? 25).map((p) => summarize(p, seesMoney)) });
         },

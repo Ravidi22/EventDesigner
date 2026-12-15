@@ -54,7 +54,7 @@ check("the code step keeps next", codePath("/billing") === "/login/code?next=%2F
 check("an off-site next is dropped", codePath("//evil.com") === "/login/code");
 check("a backslash next is dropped", codePath("/\\evil.com") === "/login/code");
 
-// ── a session young enough to weaken the account (Review Focus 4; Better Auth (1.7.10–1.7.30) checks no
+// ── a session young enough to weaken the account (Review Focus 4; Better Auth (checked on 1.7.10 and 1.7.30) checks no
 //    freshness on these paths, so we do) ──
 const now = new Date("2026-11-29T12:00:00Z");
 check("a session from this morning is fresh", sessionIsFresh(new Date("2026-11-29T08:00:00Z"), now));

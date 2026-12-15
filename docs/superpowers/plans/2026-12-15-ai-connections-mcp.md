@@ -25,7 +25,7 @@ Tasks:
 2. `npm run typecheck`, `npm run lint`, `npm run checks`.
 3. Local Postgres (`local-postgres` skill): `npm run db:verify:two-step`, `npm run db:verify:account`, `npm run db:verify:isolation`.
 4. `npm run dev` + headless: sign up, sign in, two-step on → sign in with code, sign out, forgot password page.
-5. Update `.claude/rules/auth-accounts.md` where it names 1.7.10 (the `sensitiveSessionMiddleware` and `getBackupCodes` remarks), long form in `docs/decisions/auth-accounts.md`.
+5. Update `.claude/rules/auth-accounts.md` where it names 1.7.10 (the `sensitiveSessionMiddleware` and `getBackupCodes` remarks). The area has no `docs/decisions/auth-accounts.md`; the rule line is the record.
 6. Commit with the spec and this plan. PR → Ravid. No migration (confirm: the upgrade adds no column to the core tables — `npx auth@1.7.30 generate --diff` or read the schema check).
 
 ## Step 2 — OAuth provider (sign-in for AI apps)
