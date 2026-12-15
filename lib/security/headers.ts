@@ -32,7 +32,13 @@ export interface HeaderEnv {
   r2AccountId?: string;
   /** R2_JURISDICTION — "eu", "fedramp" or unset. */
   r2Jurisdiction?: string;
+  /** Both Turnstile keys are set (EVE-21, lib/bot-check/config.ts): /signup and /forgot load
+   *  Cloudflare's widget, a script and an iframe from TURNSTILE_ORIGIN. */
+  botCheck?: boolean;
 }
+
+/** Cloudflare Turnstile's script and frame (lib/bot-check/rules.ts says the same; this file may import nothing). */
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 export function headerEnvFromProcess(): HeaderEnv {
   return {
@@ -41,6 +47,7 @@ export function headerEnvFromProcess(): HeaderEnv {
     retiredFileUrls: process.env.NEXT_PUBLIC_R2_RETIRED_URLS,
     r2AccountId: process.env.R2_ACCOUNT_ID,
     r2Jurisdiction: process.env.R2_JURISDICTION,
+    botCheck: !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() && !!process.env.TURNSTILE_SECRET_KEY?.trim(),
   };
 }
 
@@ -71,10 +78,11 @@ export function reportOnlyPolicy(env: HeaderEnv): string {
   const files = [originOf(env.filePublicUrl), ...retired].filter(Boolean).join(" ") || undefined;
   const upload = uploadOrigin(env.r2AccountId, env.r2Jurisdiction);
   const list = (...sources: (string | false | undefined)[]) => sources.filter(Boolean).join(" ");
+  const turnstile = env.botCheck && TURNSTILE_ORIGIN;
 
   const directives = [
     "default-src 'self'",
-    `script-src ${list("'self'", "'unsafe-inline'", env.dev && "'unsafe-eval'")}`,
+    `script-src ${list("'self'", "'unsafe-inline'", env.dev && "'unsafe-eval'", turnstile)}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${list("'self'", "data:", "blob:", files)}`,
     "font-src 'self' data:",
@@ -83,7 +91,8 @@ export function reportOnlyPolicy(env: HeaderEnv): string {
     `connect-src ${list("'self'", "data:", "blob:", files, upload, env.dev && "ws:")}`,
     `media-src ${list("'self'", "blob:", files)}`,
     "worker-src 'self' blob:",
-    "frame-src 'none'",
+    // Nothing is framed in — except Turnstile's challenge, while the bot check is on.
+    `frame-src ${turnstile || "'none'"}`,
     "form-action 'self'",
     "manifest-src 'self'",
     "frame-ancestors 'none'",

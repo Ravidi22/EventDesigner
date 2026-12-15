@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
 import { waitlistArmed } from "@/lib/access/rules";
+import { botCheckSiteKey } from "@/lib/bot-check/config";
 import { publicPage } from "@/lib/seo/site";
 import { SignupScreen } from "./signup-screen";
 
@@ -22,7 +23,7 @@ export default async function SignupPage() {
   return (
     <Suspense>
       {/* The waitlist (lib/access/) words the lede — read from the environment, like the landing page. */}
-      <SignupScreen early={waitlistArmed(process.env.ACCESS_WAITLIST)} google={google} />
+      <SignupScreen early={waitlistArmed(process.env.ACCESS_WAITLIST)} google={google} botCheckKey={botCheckSiteKey()} />
     </Suspense>
   );
 }

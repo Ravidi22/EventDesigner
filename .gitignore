@@ -43,8 +43,8 @@ yarn-error.log*
 # vercel
 .vercel
 
-# impeccable hook cache
-.impeccable/hook.cache.json
+# the impeccable skill was removed (2026-12-11); keep a stale local hook cache out of commits
+.impeccable/
 
 # graphify knowledge-graph output (regenerable, ~1.3MB)
 /graphify-out/

@@ -1,8 +1,8 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { MousePointerClick, PenLine, SquareDashed } from "lucide-react";
-import { ToolGrid, ToolTile } from "@/components/tool-tile";
+import { ToolTile } from "@/components/tool-tile";
 import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
 import { SearchInput } from "@/components/search-input";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
@@ -12,6 +12,7 @@ import { ProductImage } from "../catalog/product-image";
 import { ADD_TOOL_ICON, addToolIconKey } from "@/components/venue-inspector";
 import { SURFACE_BASE } from "@/components/surface-fill";
 import { formatDimensions } from "@/lib/catalog/format";
+import { chunkRows } from "@/lib/ui/grid-columns";
 import { DRAW_SURFACE_ID, catalogTools, railSections, type AddTool } from "@/lib/venues/add-tools";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { ToolGlyph, hasToolGlyph } from "./tool-glyph";
@@ -141,8 +142,77 @@ export function HallsRail({
       {tab === "catalog" ? (
         <CatalogTab tools={fromCatalog} ready={catalogReady} armedId={armedId} onPick={onPick} />
       ) : (
-        <div className={BUILD_BODY} {...tabPanelProps("halls-rail", "build")}>
-          <div className="flex flex-col gap-1.5">
+        <BuildTab
+          tools={tools}
+          structure={structure}
+          armedId={armedId}
+          drawingWalls={drawingWalls}
+          drawingSurface={!!drawingSurface}
+          onDrawWalls={onDrawWalls}
+          onNewZone={onNewZone}
+          onPick={onPick}
+        />
+      )}
+    </aside>
+  );
+}
+
+/** One cell of the build tab's grid: a tool, or the ground section's "ציור חופשי". */
+type BuildCell = AddTool | typeof DRAW_SURFACE_ID;
+const BUILD_COLUMNS = 3;
+/** A line of tiles before it is measured: the 58px tile (a two-line name grows it — the list measures). */
+const BUILD_LINE_PX = 58;
+
+/** The build tab (2026-12-10, the user: "the lists are getting slow to scroll… focus on the venue
+ *  first"): its sections take their bars and stages from the catalog, so a seeded catalog put
+ *  hundreds of tiles — each an SVG of its shape — on the page at once. Now it is a VirtualSectionList
+ *  like the catalog tab, a list row being a LINE of three tiles (measured: a two-line name makes a
+ *  taller line), and the two drawing buttons the list's `before`. Same look as ToolGrid: the heading
+ *  6px over its grid, 4px between lines, 12px between sections. */
+function BuildTab({
+  tools,
+  structure,
+  armedId,
+  drawingWalls,
+  drawingSurface,
+  onDrawWalls,
+  onNewZone,
+  onPick,
+}: {
+  tools: AddTool[];
+  structure: VenueStructure;
+  armedId: string | null;
+  drawingWalls: boolean;
+  drawingSurface: boolean;
+  onDrawWalls: () => void;
+  onNewZone: () => void;
+  onPick: (id: string) => void;
+}) {
+  const sections = useMemo(
+    () =>
+      railSections(tools).map((r) => {
+        const cells: BuildCell[] = r.section === "ground" ? [DRAW_SURFACE_ID, ...r.tools] : r.tools;
+        return { id: r.section as string, label: r.label, items: chunkRows(cells, BUILD_COLUMNS) };
+      }),
+    [tools],
+  );
+  const renderRow = useCallback(
+    (line: BuildCell[]) => <BuildLine line={line} structure={structure} armedId={armedId} drawingSurface={drawingSurface} onPick={onPick} />,
+    [structure, armedId, drawingSurface, onPick],
+  );
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" {...tabPanelProps("halls-rail", "build")}>
+      <VirtualSectionList
+        className="scroll-slim min-h-0 flex-1 p-2.5"
+        sections={sections}
+        estimateRowPx={BUILD_LINE_PX}
+        estimateHeadingPx={22}
+        rowGapPx={4}
+        sectionGapPx={12}
+        renderHeading={renderBuildHeading}
+        renderRow={renderRow}
+        before={
+          <div className="flex flex-col gap-1.5 pb-3">
             <button
               type="button"
               onClick={onDrawWalls}
@@ -167,41 +237,66 @@ export function HallsRail({
               אזור חדש
             </button>
           </div>
-          {railSections(tools).map((r) => (
-            <ToolGrid key={r.section} label={r.label}>
-              {r.section === "ground" && (
-                <ToolTile
-                  icon={PenLine}
-                  label="ציור חופשי"
-                  title="ציור משטח בכל צורה — לחיצה לכל פינה, Enter לסגירה, ואז בחירת החומר"
-                  armed={!!drawingSurface}
-                  onClick={() => onPick(DRAW_SURFACE_ID)}
-                />
-              )}
-              {r.tools.map((tool) => {
-                const { title, disabled } = toolTileState(tool, structure);
-                return (
-                  <ToolTile
-                    key={tool.id}
-                    glyph={hasToolGlyph(tool) ? <ToolGlyph tool={tool} /> : undefined}
-                    icon={ADD_TOOL_ICON[addToolIconKey(tool)]}
-                    swatch={tool.surface ? SURFACE_BASE[tool.surface] : undefined}
-                    label={tool.label}
-                    title={title}
-                    armed={armedId === tool.id}
-                    disabled={disabled}
-                    onClick={() => onPick(tool.id)}
-                    dragId={tool.id}
-                  />
-                );
-              })}
-            </ToolGrid>
-          ))}
-        </div>
-      )}
-    </aside>
+        }
+      />
+    </div>
   );
 }
+
+function renderBuildHeading(h: { label: ReactNode }) {
+  return <span className="block pb-1.5 ps-0.5 text-xs font-semibold text-muted">{h.label}</span>;
+}
+
+// MEMO: the build tab's virtual list re-renders as it scrolls, and a tile may draw an SVG of its shape.
+const BuildLine = memo(function BuildLine({
+  line,
+  structure,
+  armedId,
+  drawingSurface,
+  onPick,
+}: {
+  line: BuildCell[];
+  structure: VenueStructure;
+  armedId: string | null;
+  drawingSurface: boolean;
+  onPick: (id: string) => void;
+}) {
+  // ToolGrid's grid, one line of it: a line stretches to its tallest tile, as the grid's rows did.
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {line.map((cell) => {
+        if (cell === DRAW_SURFACE_ID) {
+          return (
+            <ToolTile
+              key={cell}
+              icon={PenLine}
+              label="ציור חופשי"
+              title="ציור משטח בכל צורה — לחיצה לכל פינה, Enter לסגירה, ואז בחירת החומר"
+              armed={drawingSurface}
+              onClick={() => onPick(DRAW_SURFACE_ID)}
+            />
+          );
+        }
+        const tool = cell;
+        const { title, disabled } = toolTileState(tool, structure);
+        return (
+          <ToolTile
+            key={tool.id}
+            glyph={hasToolGlyph(tool) ? <ToolGlyph tool={tool} /> : undefined}
+            icon={ADD_TOOL_ICON[addToolIconKey(tool)]}
+            swatch={tool.surface ? SURFACE_BASE[tool.surface] : undefined}
+            label={tool.label}
+            title={title}
+            armed={armedId === tool.id}
+            disabled={disabled}
+            onClick={() => onPick(tool.id)}
+            dragId={tool.id}
+          />
+        );
+      })}
+    </div>
+  );
+});
 
 /** The catalog tab: a search, then the rows by department, each a picture, a name and a size. A
  *  click arms the row (then a click on the plan places it), a drag lays it — the build tab's own

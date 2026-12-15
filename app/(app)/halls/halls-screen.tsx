@@ -2022,6 +2022,11 @@ export function HallsScreen() {
     }
     setArmedToolId((id) => (id === toolId ? null : toolId));
   };
+  // Stable for the rail: its build tab memoises each line of tiles (halls-rail.tsx BuildLine), and a
+  // new onPick on every render of this screen would draw every visible line again.
+  const pickRailToolRef = useRef(pickRailTool);
+  pickRailToolRef.current = pickRailTool;
+  const onPickRailTool = useCallback((toolId: string) => pickRailToolRef.current(toolId), []);
   // What the armed tool is waiting for — one pill under the canvas's corners (it used to follow the
   // cursor, a re-render on every pointer move).
   const canvasHint = armedTool
@@ -2056,7 +2061,7 @@ export function HallsScreen() {
             drawingSurface={region !== null && regionFor === "surface"}
             onDrawWalls={startWalls}
             onNewZone={startNewZone}
-            onPick={pickRailTool}
+            onPick={onPickRailTool}
           />
         )}
           <div

@@ -31,13 +31,15 @@ import { featurePlacement, type StructureFeature, type VenueStructure } from "@/
 import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { BenchBlock } from "@/lib/design-document/bench";
 import { SceneCollector } from "./collect";
-import { headingDeg, roomTransform, turn } from "./frame";
+import { compose, headingDeg, roomTransform, turn } from "./frame";
 import { ENVELOPE, hexOf, metalMaterial, surfaceMaterial, swatchMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
 import { chairRequest, type ChairLook } from "./items";
 
 /** The top slab of a stage — what the surface material is laid on; the dark body is under it. */
 export const DECK_TOP_MM = 40;
+/** The deck top's rounded rim (EVE-106). */
+export const DECK_BEVEL_MM = 12;
 /** A bare deck: timber boards, muted — the plan draws stages empty, 3D wants a floor to stand on. */
 export const DECK_TONE = "#cfc7bb";
 /** A banquette's strip is a solid block; a sofa cushion is this thick; its backrest this high. */
@@ -167,7 +169,9 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
         .map((h) => ({ outline: recessHole(h.outline) })),
     ];
     const hollow = holes.length ? { holes } : {};
-    tops.push({ shape: "extrude", outline: { outline: s.outline }, h: DECK_TOP_MM, at: vec3(0, 0, s.top - DECK_TOP_MM), ...hollow });
+    // The deck's rim rounded (DECK_BEVEL_MM) so the stage's edge catches the light; a deck with a
+    // recess is built sharp by the viewer.
+    tops.push({ shape: "extrude", outline: { outline: s.outline }, h: DECK_TOP_MM, at: vec3(0, 0, s.top - DECK_TOP_MM), bevelMm: DECK_BEVEL_MM, ...hollow });
     if (s.top - DECK_TOP_MM > 0) bodies.push({ shape: "extrude", outline: { outline: s.outline }, h: s.top - DECK_TOP_MM, at: vec3(0, 0, 0), ...hollow });
   }
   const deckTag: NodeTag = { type: "deck", id, label: "במה" };
@@ -200,6 +204,8 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
         out.body(bid, tag, benchMaterial, b.parts, [at]);
         for (const c of b.chairs) {
           out.instance(chairRequest(opts.chair.style, opts.chair.widthMm, opts.chair.depthMm, opts.chair.heightMm, opts.chair.look ?? opts.chair.tone, c, { type: "chair", id }), at);
+          // Its contact on the deck it stands on (./contact.ts), in the chair's own frame.
+          out.contact(opts.chair.widthMm, opts.chair.depthMm, compose(at, c));
         }
         break;
       }

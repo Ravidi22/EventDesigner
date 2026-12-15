@@ -2,11 +2,13 @@
 // A sibling *.check.ts rather than an isMain block, so none of it can reach a browser bundle (EVE-54).
 import {
   ENFORCED_POLICY,
+  TURNSTILE_ORIGIN,
   reportOnlyPolicy,
   securityHeaders,
   uploadOrigin,
   type HeaderEnv,
 } from "./headers";
+import { TURNSTILE_ORIGIN as BOT_CHECK_ORIGIN } from "@/lib/bot-check/rules";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -93,7 +95,15 @@ assert(directive(moved, "connect-src").split(" ").includes("https://pub-abc.r2.d
 assert(!moved.includes("not a url"), "a retired entry that is not a URL adds nothing");
 assert(reportOnlyPolicy({ dev: false, retiredFileUrls: "https://pub-abc.r2.dev" }).includes("https://pub-abc.r2.dev"), "retired hosts count even with no current one");
 
-assert(uploadOrigin("acct") === "https://acct.r2.cloudflarestorage.com", "the upload host with no jurisdiction");
+// The bot check (EVE-21): Turnstile's script and iframe, only while both keys are set.
+assert(TURNSTILE_ORIGIN === BOT_CHECK_ORIGIN, "headers.ts and lib/bot-check/rules.ts name the same Turnstile origin");
+const guarded = reportOnlyPolicy({ dev: false, botCheck: true });
+assert(directive(guarded, "script-src") === `script-src 'self' 'unsafe-inline' ${TURNSTILE_ORIGIN}`, "bot check on: Turnstile's script may load");
+assert(directive(guarded, "frame-src") === `frame-src ${TURNSTILE_ORIGIN}`, "…and its challenge is the one thing framed in");
+assert(directive(reportOnlyPolicy({ dev: false, botCheck: false }), "frame-src") === "frame-src 'none'", "bot check off: still nothing framed in");
+assert(valueOf({ dev: false, botCheck: true }, "Content-Security-Policy") === ENFORCED_POLICY, "the enforced policy does not move — it governs who frames US");
+
+assert(uploadOrigin("acct") ==="https://acct.r2.cloudflarestorage.com", "the upload host with no jurisdiction");
 assert(uploadOrigin("acct", "eu") === "https://acct.eu.r2.cloudflarestorage.com", "the upload host in a jurisdiction");
 assert(uploadOrigin() === undefined, "no account, no upload host");
 assert(uploadOrigin("  ") === undefined, "a blank account is no account");

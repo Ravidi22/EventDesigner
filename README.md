@@ -23,7 +23,7 @@ lib/<domain>/         every read and write ("use server" actions.ts) and the pur
 lib/db/schema.ts      the data model — every table carries organizationId
 drizzle/              generated migrations
 docs/                 requirements, architecture, specs and plans, QA, runbooks
-.claude/              rules and skills for Claude Code (CLAUDE.md is the entry point)
+.claude/              Claude Code: CLAUDE.md (the entry point), PRODUCT.md, DESIGN.md, rules, skills
 ```
 
 ## Develop

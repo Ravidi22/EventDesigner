@@ -29,16 +29,19 @@ const good: EnvMap = {
   GOOGLE_CLIENT_SECRET: "gsecret",
   GOOGLE_REDIRECT_URI: "https://eve.example.com/api/google/callback",
   GOOGLE_TOKEN_KEY: KEY32,
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAAAAAsitekey",
+  TURNSTILE_SECRET_KEY: "0x4AAAAAAAturnstile-secret",
   ACCESS_WAITLIST: "on",
   OPERATOR_EMAILS: "ops@example.com",
 };
+const TURNSTILE_SECRET = "0x4AAAAAAAturnstile-secret";
 const prod = (patch: EnvMap) => judgeEnv({ ...good, ...patch }, { production: true });
 const level = (findings: ReturnType<typeof judgeEnv>, group: string): Level | undefined => findings.find((f) => f.group === group && f.level !== "ok")?.level ?? findings.find((f) => f.group === group)?.level;
 const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.text).join("\n");
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 7, "…and every one of the seven groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 8, "…and every one of the eight groups is judged");
 
 // The waitlist (lib/access/): off in production is said, armed with nobody to approve is an error.
 assert(level(prod({ ACCESS_WAITLIST: undefined }), "access") === "warn", "production with the waitlist off warns that anyone opens a business");
@@ -92,6 +95,19 @@ assert(level(noGoogle, "google") === "off" && envPasses(noGoogle), "Google off i
 assert(/half-set: missing GOOGLE_CLIENT_SECRET/.test(text(prod({ GOOGLE_CLIENT_SECRET: undefined }))), "half of Google names the missing variable");
 assert(level(prod({ GOOGLE_REDIRECT_URI: "http://localhost:3000/api/google/callback" }), "google") === "error", "the localhost redirect on a hosted deployment is an error");
 assert(level(prod({ GOOGLE_TOKEN_KEY: "tooshort" }), "google") === "error", "a token key that is not 32 bytes is an error");
+
+// The bot check (EVE-21): both or neither; neither in production is said, not failed.
+const noBots = prod({ NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined, TURNSTILE_SECRET_KEY: undefined });
+assert(level(noBots, "bot-check") === "warn" && envPasses(noBots), "production without the bot check is said, and passes");
+assert(level(judgeEnv({ DATABASE_URL: good.DATABASE_URL }, { production: false }), "bot-check") === "off", "…locally it is just off");
+assert(/half-set: missing TURNSTILE_SECRET_KEY/.test(text(prod({ TURNSTILE_SECRET_KEY: "" }))), "half of the bot check names the missing key");
+assert(level(prod({ TURNSTILE_SECRET_KEY: undefined }), "bot-check") === "error", "…and is an error");
+assert(level(prod({ TURNSTILE_SECRET_KEY: good.NEXT_PUBLIC_TURNSTILE_SITE_KEY }), "bot-check") === "error", "the site key pasted into the secret's place is an error");
+const testKeys = { NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" };
+assert(level(prod(testKeys), "bot-check") === "error", "Cloudflare's test secret in production is an error — it lets everyone through");
+assert(level(judgeEnv({ ...good, ...testKeys }, { production: false }), "bot-check") === "ok", "…and fine on a laptop");
+assert(!text(prod({ NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined })).includes(TURNSTILE_SECRET), "…and a line about a set secret never prints it");
+assert(/TURNSTILE_SECRET_KEY/.test(text(prod({ TURNSTILE_SECRET_KEY: TURNSTILE_SECRET + "\n" }))), "a line break after the secret is said by name");
 
 // What a paste left round a value (2026-12-04: a redirect URI with a character after it — Google's 400).
 const pasted = prod({ GOOGLE_REDIRECT_URI: good.GOOGLE_REDIRECT_URI + "\n", BETTER_AUTH_SECRET: SECRET + " ", APP_URL: "‏" + good.APP_URL });

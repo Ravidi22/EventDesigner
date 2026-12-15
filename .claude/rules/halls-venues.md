@@ -67,6 +67,7 @@ The venue's own plan: walls, doors and windows, features, zones, curtains, LED, 
 - **The /halls rail round of 2026-11-19 (the user: "give them their shape icon", then "פרגולה with custom legs (none or custom)" and "add all the things from my catalog, but make it separate"; same branch).**
   - `Pergola.posts` are `PergolaPostSpot { side, t }` — an edge index and a FRACTION; `Pergola.legs` absent = auto. Venue feature only.
   - A catalog row in a venue is kind `item` (lib/venues/item.ts, `check:venue-item`): a COPY, never a link, and never price, cost, supplier, stock, photo or another catalog's ids. Never quoted, counted or packed.
+  - Both rail tabs are `VirtualSectionList`s (2026-12-10): the build tab lists LINES of three tiles (`chunkRows`, measured). Never put the tiles back in a plain `ToolGrid`.
 
 - **The pool / billiard / default-tables round of 2026-11-20 (the user: "why can't I put a table on /halls… height on a pool doesn't really work in the 3D… I want to be able to add a pool table"; answers: a pool table = a BILLIARD table, a table on /halls = the venue's DEFAULT LAYOUT).**
   - A pool's own `heightMm` raises its wall (`poolWallMm`, `check:envelope`), cutting nothing from the floor; 0/empty = sunk.

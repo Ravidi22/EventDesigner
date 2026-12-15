@@ -1,7 +1,7 @@
 // The viewer's geometry grouping: the room merges every part of one material into one geometry; the
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
-import { bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
+import { bevelFor, bodyGeometry, geometrySignature, partGeometry } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
@@ -219,6 +219,33 @@ if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);
 }
+// --- bevels (EVE-106): an edge rounded, the outline and the height kept exactly ---
+{
+  const sizeOf = (p: Part) => {
+    const g = partGeometry(p);
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    const tris = (g.index ? g.index.count : g.getAttribute("position").count) / 3;
+    return { x: b.max.x - b.min.x, y: b.max.y - b.min.y, z: b.max.z - b.min.z, y0: b.min.y, tris };
+  };
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-5;
+  const rect = { outline: [{ x: -900, y: -400 }, { x: 900, y: -400 }, { x: 900, y: 400 }, { x: -900, y: 400 }] };
+  const sharpTop = sizeOf({ shape: "extrude", outline: rect, h: 30, at: vec3(0, 0, 0) });
+  const roundTop = sizeOf({ shape: "extrude", outline: rect, h: 30, at: vec3(0, 0, 0), bevelMm: 8 });
+  assert(close(roundTop.x, 1.8) && close(roundTop.z, 0.8) && close(roundTop.y, 0.03) && close(roundTop.y0, 0), `bevel: a table top keeps its 1800 × 800 × 30 and its base at 0 (${roundTop.x} × ${roundTop.z} × ${roundTop.y} from ${roundTop.y0})`);
+  assert(roundTop.tris > sharpTop.tris && roundTop.tris < sharpTop.tris * 8, `bevel: a rounded top costs a few more triangles (${sharpTop.tris} → ${roundTop.tris})`);
+  const box = sizeOf({ shape: "box", w: 2000, d: 500, h: 40, at: vec3(0, 0, 0), bevelMm: 12 });
+  assert(close(box.x, 2) && close(box.z, 0.5) && close(box.y, 0.04) && close(box.y0, 0), `bevel: a bar counter box keeps its size (${box.x} × ${box.z} × ${box.y})`);
+  const holed = sizeOf({ shape: "extrude", outline: rect, holes: [{ outline: [{ x: -100, y: -100 }, { x: 100, y: -100 }, { x: 100, y: 100 }, { x: -100, y: 100 }] }], h: 40, at: vec3(0, 0, 0), bevelMm: 12 });
+  const holedSharp = sizeOf({ shape: "extrude", outline: rect, holes: [{ outline: [{ x: -100, y: -100 }, { x: 100, y: -100 }, { x: 100, y: 100 }, { x: -100, y: 100 }] }], h: 40, at: vec3(0, 0, 0) });
+  assert(holed.tris === holedSharp.tris, "bevel: a part with a hole is built sharp");
+  assert(bevelFor(12, 40, 2000) === 12 && near(bevelFor(12, 30, 2000), 10) && bevelFor(12, 40, 20) === 5 && bevelFor(undefined, 40, 2000) === 0 && bevelFor(12, 2, 2000) === 0, "bevel: held to a third of the height, a quarter of the narrower side, none under 1 mm");
+  const top: Part = { shape: "extrude", outline: rect, h: 30, at: vec3(0, 0, 0) };
+  const sharpBody = { ...body, parts: [top] } as BodyNode;
+  const roundBody = { ...body, parts: [{ ...top, bevelMm: 8 }] } as BodyNode;
+  assert(geometrySignature(sharpBody) !== geometrySignature(roundBody), "bevel: the cache tells a rounded top from a sharp one");
+}
+
 console.log("check:scene-geometry — ok");
 // Done: leave now. tsx runs this file as CommonJS, so three is loaded through its CJS entry, which
 // queues a deprecation notice for the next tick — exiting first keeps the output the check's own

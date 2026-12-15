@@ -50,8 +50,9 @@ export interface Solid {
   box: { min: V3; max: V3 };
 }
 
-/** Bodies that are the room, not the item. */
-const ROOM = new Set(["ground", "floor", "wall", "door", "window", "ceiling"]);
+/** Bodies that are the room, not the item — and the contact shadow under it (lib/scene/contact.ts),
+ *  which is light, not a part to make. */
+const ROOM = new Set(["ground", "floor", "wall", "door", "window", "ceiling", "contact"]);
 const ORGANIC = new Set(["blob", "bloom", "frond", "leaves", "drape", "ribbon", "sheet"]);
 const RING = 28;
 

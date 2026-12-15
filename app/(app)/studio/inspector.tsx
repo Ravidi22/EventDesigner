@@ -1,7 +1,7 @@
 "use client";
 
 import { KANT_CATEGORY, kantRunMm, sideCount } from "@/lib/catalog/kant";
-import { Fragment, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Minus,
   Plus,
@@ -68,6 +68,7 @@ import {
 } from "lucide-react";
 import type { MirrorAxis } from "@/lib/design-document/mirror";
 import type { Product, ResizeSpec } from "@/lib/catalog/types";
+import { VirtualSectionList } from "@/components/virtual-section-list";
 import { CATEGORY_BY_ID, isRunner } from "@/lib/catalog/categories";
 import { tableLine } from "@/lib/studio/table-patterns";
 import { patternUnits, unitOf, unitsOf } from "./dressing-units";
@@ -3375,12 +3376,32 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
   const all = canAll && scope === "all";
   const current = swap.options.find((p) => p.id === swap.current);
   const q = query.trim();
-  const shown = q ? swap.options.filter((p) => p.name.includes(q)) : swap.options;
-  // The current row's category first; the rest in the order the catalog has them.
-  const categories = [...new Set(shown.map((p) => p.category))].sort((a, b) =>
-    a === current?.category ? -1 : b === current?.category ? 1 : 0,
-  );
+  const currentCategory = current?.category;
+  // Memoised: the virtual list re-measures every row when it is handed a new `sections`.
+  const { shown, sections } = useMemo(() => {
+    const shown = q ? swap.options.filter((p) => p.name.includes(q)) : swap.options;
+    // One pass by category, in the order the catalog has them; then the current row's category first.
+    const byCategory = new Map<string, Product[]>();
+    for (const p of shown) {
+      const list = byCategory.get(p.category);
+      if (list) list.push(p);
+      else byCategory.set(p.category, [p]);
+    }
+    const categories = [...byCategory.keys()].sort((a, b) => (a === currentCategory ? -1 : b === currentCategory ? 1 : 0));
+    // Headings only when there is more than one category, as before.
+    const headless = categories.length <= 1;
+    const sections = categories.map((c) => ({ id: c, label: CATEGORY_BY_ID[c]?.label ?? c, headless, items: byCategory.get(c)! }));
+    return { shown, sections };
+  }, [swap.options, q, currentCategory]);
   const [one, many] = swap.kind === "tables" ? ["שולחן", "שולחנות"] : ["פריט", "פריטים"];
+  const renderRow = useCallback(
+    (p: Product) => (
+      <div role="listitem">
+        <SwapRow product={p} on={p.id === swap.current} facts={swapFacts(swap, p)} all={all} onSwap={onSwap} />
+      </div>
+    ),
+    [swap, all, onSwap],
+  );
 
   return (
     <>
@@ -3400,46 +3421,21 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
       {swap.options.length > 8 && (
         <SearchInput value={query} onChange={setQuery} placeholder="חיפוש…" aria-label={`חיפוש ${many}`} className="mb-2" />
       )}
-      <div className="scroll-slim -mx-1 max-h-72 overflow-y-auto px-1">
-        {categories.map((c) => (
-          <div key={c}>
-            {categories.length > 1 && (
-              <p className="px-1 pb-1 pt-2 text-xs font-medium text-ink-soft">{CATEGORY_BY_ID[c]?.label ?? c}</p>
-            )}
-            <ul className="flex flex-col gap-0.5">
-              {shown
-                .filter((p) => p.category === c)
-                .map((p) => {
-                  const on = p.id === swap.current;
-                  return (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        disabled={on}
-                        aria-current={on || undefined}
-                        onClick={() => onSwap(p.id, all)}
-                        className={
-                          "flex w-full items-center gap-2.5 rounded-sm p-1.5 text-start transition-colors " +
-                          (on ? "cursor-default bg-accent-tint" : "hover:bg-bg")
-                        }
-                      >
-                        <span className="h-9 w-9 shrink-0 overflow-hidden rounded-sm border border-border">
-                          <ProductImage product={p} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className={"block truncate text-sm font-medium " + (on ? "text-accent" : "text-ink")}>{p.name}</span>
-                          <span className="nums block truncate text-xs text-muted">{swapFacts(swap, p)}</span>
-                        </span>
-                        {on && <Check className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />}
-                      </button>
-                    </li>
-                  );
-                })}
-            </ul>
-          </div>
-        ))}
-        {shown.length === 0 && <p className="p-3 text-center text-sm text-muted">אין תוצאות</p>}
-      </div>
+      {/* Only the rows in view are drawn (2026-12-10, the user: "the lists are getting slow to
+          scroll"): a class like "on the table" offers hundreds of rows, each a photo or the item as
+          the plan draws it. A list to assistive tech, as the <ul> it replaced was. */}
+      <VirtualSectionList
+        className="scroll-slim -mx-1 max-h-72 px-1"
+        sections={sections}
+        estimateRowPx={SWAP_ROW_PX}
+        estimateHeadingPx={30}
+        rowGapPx={2}
+        sectionGapPx={0}
+        listLabel={swap.label ?? (swap.kind === "tables" ? "שולחנות להחלפה" : "פריטים להחלפה")}
+        renderHeading={renderSwapHeading}
+        renderRow={renderRow}
+        after={shown.length === 0 && <p className="p-3 text-center text-sm text-muted">אין תוצאות</p>}
+      />
       <Note>
         {swap.kind === "tables"
           ? "המספר, הקבוצה, התפוסה והעיצוב שעל השולחן נשארים; הגודל והכסאות באים מהשולחן החדש. שולחנות צמודים בקבוצה נשארים צמודים."
@@ -3448,6 +3444,47 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
     </>
   );
 }
+
+function renderSwapHeading(h: { label: ReactNode }) {
+  return <p className="px-1 pb-1 pt-2 text-xs font-medium text-ink-soft">{h.label}</p>;
+}
+
+/** A swap row's height: the 36px picture, its padding. */
+const SWAP_ROW_PX = 48;
+
+// MEMO: the swap list is virtual and re-renders as it scrolls, and a row draws the item's picture.
+const SwapRow = memo(function SwapRow({
+  product: p,
+  on,
+  facts,
+  all,
+  onSwap,
+}: {
+  product: Product;
+  on: boolean;
+  facts: string;
+  all: boolean;
+  onSwap: (productId: string, all: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={on}
+      aria-current={on || undefined}
+      onClick={() => onSwap(p.id, all)}
+      className={"flex w-full items-center gap-2.5 rounded-sm p-1.5 text-start transition-colors " + (on ? "cursor-default bg-accent-tint" : "hover:bg-bg")}
+    >
+      <span className="h-9 w-9 shrink-0 overflow-hidden rounded-sm border border-border">
+        <ProductImage product={p} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={"block truncate text-sm font-medium " + (on ? "text-accent" : "text-ink")}>{p.name}</span>
+        <span className="nums block truncate text-xs text-muted">{facts}</span>
+      </span>
+      {on && <Check className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />}
+    </button>
+  );
+});
 
 const cm = (mm: number) => Math.round(mm / 10);
 const metres = (mm: number) => `${(mm / 1000).toFixed(2)} מ׳`;

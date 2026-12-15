@@ -21,4 +21,8 @@ const twice = flattenSections([
 const keys = twice.filter((i) => i.kind === "row").map((i) => (i.kind === "row" ? i.key : ""));
 assert(new Set(keys).size === keys.length, "row keys are unique across sections holding the same item");
 
+// A headless section emits its rows only — no zero-height heading for the list to measure.
+const headless = flattenSections([{ id: "only", label: "", headless: true, items: ["r1", "r2"] }]);
+assert(headless.length === 2 && headless.every((i) => i.kind === "row"), "a headless section emits only its rows");
+
 console.log("check:section-items ok");

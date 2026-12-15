@@ -39,7 +39,7 @@ When asked to "pull the comments and fix them":
 
 ## Gotchas
 
-- `next dev` rewrites the Next.js block in CLAUDE.md if it differs from its own. Commit whatever it writes; never fight it in a diff.
+- The agent docs are `.claude/CLAUDE.md` (plus `.claude/PRODUCT.md`, `.claude/DESIGN.md`); there is no AGENTS.md. `next.config.ts` turns off `next dev`'s AGENTS.md writer — a root AGENTS.md is stray, delete it (`check:context-budget` fails on it).
 - Local `npm run build` can fail on `next/font/google` downloads. CI is the gate for the build.
 - Git Bash grep miscounts CRLF; the repo is LF (`.gitattributes eol=lf`).
 - If `git fetch` fails with "bad object" on `refs/remotes/origin/HEAD`, delete that file and run `git remote set-head origin master`.

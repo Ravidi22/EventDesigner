@@ -26,6 +26,7 @@ import { notify, studioRecipients } from "@/lib/notifications/write";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { termsAcceptance } from "@/lib/legal/acceptance";
 import { LEGAL_STATUS, LEGAL_VERSION } from "@/lib/legal/status";
+import { refuseBots } from "@/lib/bot-check/refuse";
 import { callAuth } from "./auth-call";
 import { VERIFY_TTL_HOURS } from "./auth";
 import { hasPasswordLogin } from "./logins";
@@ -97,6 +98,8 @@ export async function signUp(input: {
   /** The terms line, ticked (EVE-9). Read only once the legal texts are published — see
    *  lib/legal/acceptance.ts; while they are drafts the line is not shown and nothing is stored. */
   acceptTerms?: boolean;
+  /** The Turnstile token (EVE-21, lib/bot-check/). Required only while the check is on. */
+  botToken?: string;
 }): Promise<AuthResult> {
   const name = String(input?.name ?? "").trim();
   const email = normalizeEmail(String(input?.email ?? ""));
@@ -108,6 +111,10 @@ export async function signUp(input: {
   if (problem) return { error: problem, field: "password" };
   const accepted = termsAcceptance({ status: LEGAL_STATUS, accepted: input?.acceptTerms, version: LEGAL_VERSION, now: new Date() });
   if (accepted && "error" in accepted) return { error: accepted.error, field: "terms" };
+  // The bot check comes BEFORE the database is asked anything: "this email is taken" below is an
+  // answer a script could otherwise harvest address by address.
+  const bot = await refuseBots(input?.botToken, "signup");
+  if (bot) return { error: bot };
 
   const database = db();
   const [existing] = await database
@@ -565,10 +572,18 @@ export async function deleteMyAccount(input: { password?: string }): Promise<{ o
  * "שכחתי סיסמה". ALWAYS the same answer, whether or not the address has an account — the mail
  * itself is the only place the difference shows (lib/auth/auth.ts sends it, after the response).
  */
-export async function requestPasswordReset(input: { email: string }): Promise<{ ok: true } | { error: string }> {
+export async function requestPasswordReset(input: {
+  email: string;
+  /** The Turnstile token (EVE-21, lib/bot-check/). Required only while the check is on. */
+  botToken?: string;
+}): Promise<{ ok: true } | { error: string }> {
   if (!emailEnabled()) return { error: "איפוס סיסמה במייל אינו זמין כרגע. פנו לבעלי הסטודיו." };
   const email = normalizeEmail(String(input?.email ?? ""));
   if (!EMAIL_RE.test(email)) return { error: "כתובת אימייל לא תקינה" };
+  // Each pass mails an address the caller chose: a script without this could spend the month's
+  // quota, and the sending domain's name, on strangers' inboxes.
+  const bot = await refuseBots(input?.botToken, "forgot");
+  if (bot) return { error: bot };
   const result = await callAuth("/request-password-reset", { email, redirectTo: "/reset" });
   if (!result.ok && result.status === 429) return { error: TOO_MANY };
   return { ok: true };

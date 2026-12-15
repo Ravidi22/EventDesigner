@@ -3,7 +3,7 @@
 // emitters get a real light, when a body's level of detail flips, and which flat bodies are
 // coplanar floors that must not z-fight, how rough a finish's shine makes a surface and on which, and
 // which instances of a body are drawn as a mirrored set. No three here, no DOM.
-import type { BodyNode, MaterialKind, Mood, Transform } from "@/lib/scene/types";
+import type { BodyNode, MaterialKind, MaterialRef, Mood, Transform } from "@/lib/scene/types";
 import type { Shine } from "@/lib/catalog/finish";
 
 // --- emitters -------------------------------------------------------------------------------------
@@ -15,6 +15,10 @@ export const HALO_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.6, night:
  *  LED barely reads against the sun; most of it in the evening; full at night. Written as a uniform,
  *  never a light — the pool's size never changes (spec 2026-11-07 §7). */
 export const GLOW_BY_MOOD: Record<Mood, number> = { day: 0.35, evening: 1.3, night: 2, studio: 1 };
+/** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
+ *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
+ *  night, when nothing else grounds a thing (the point lights cast none). */
+export const CONTACT_BY_MOOD: Record<Mood, number> = { day: 0.5, evening: 0.62, night: 0.7, studio: 0.45 };
 
 /** How much of an emitter's real light shows (spec §4: evening at half). */
 export const LIGHT_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.5, night: 1, studio: 0.4 };
@@ -215,4 +219,22 @@ export function splitMirrored(transforms: readonly Transform[]): { plain: Transf
   const mirrored: Transform[] = [];
   for (const t of transforms) (instanceDeterminant(t) < 0 ? mirrored : plain).push(t);
   return { plain, mirrored };
+}
+
+// --- surface detail (EVE-111) ---------------------------------------------------------------------
+
+/** A large plain surface's fine relief, one shared tileable map per kind (scene-materials.ts): a
+ *  wall's and a ceiling's PLASTER (a stipple and a soft mottle, in the bump and the roughness — what
+ *  stops a big plain wall reading as plastic under a raking light), a tablecloth's WEAVE (fine
+ *  crossed threads in the bump alone). */
+export type SurfaceDetail = "plaster" | "weave";
+
+/** Which detail a body's material gets — only where nothing of the designer's already covers it: a
+ *  plain matte wall or ceiling (never a texture, a photo or a pattern — a tiled wall is its tiles),
+ *  and any tablecloth (a pattern or a photo keeps its weave under it). Everything else: none, and
+ *  its program is the one it always had. */
+export function surfaceDetailOf(type: BodyNode["tag"]["type"], ref: MaterialRef): SurfaceDetail | null {
+  if ((type === "wall" || type === "ceiling") && ref.kind === "matte" && !ref.texture && !ref.image && !ref.pattern) return "plaster";
+  if (type === "cloth" && ref.kind === "fabric") return "weave";
+  return null;
 }
