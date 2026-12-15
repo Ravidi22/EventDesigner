@@ -9,6 +9,8 @@ import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { auth } from "@/lib/auth/auth";
 import { callAuth } from "@/lib/auth/auth-call";
 import { currentSession } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { recordConnected } from "./audit";
 import { connectRefusal } from "./rules";
 
 /** The longest signed query the page passes back; the plugin's own are well under it. */
@@ -33,5 +35,11 @@ export async function decideConnection(input: unknown): Promise<ConnectDecision>
 
   const result = await callAuth<{ url?: unknown }>("/oauth2/consent", { accept, oauth_query: oauthQuery });
   if (!result.ok || typeof result.data.url !== "string") return { error: EXPIRED };
+  // Written once Better Auth has stored the consent (its transaction, which ours cannot join): a row
+  // that cannot be written throws, and the app is never handed the code — no row, no connection.
+  const clientId = new URLSearchParams(oauthQuery).get("client_id");
+  if (accept && clientId && session.organizationId) {
+    await recordConnected(db(), { userId: session.userId, organizationId: session.organizationId, clientId });
+  }
   return { url: result.data.url };
 }

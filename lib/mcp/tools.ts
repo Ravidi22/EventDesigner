@@ -9,9 +9,16 @@ import * as z from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { fetchProducts } from "@/lib/catalog/actions";
+import { writeNewProducts, writeProduct } from "@/lib/catalog/product-write";
+import { fetchSuppliers } from "@/lib/suppliers/actions";
+import { actingAiConnection } from "@/lib/auth/acting-person";
+import { appNameOf } from "@/lib/ai-connections/audit";
+import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { currentActor } from "@/lib/db/org";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { categoriesFor, searchProducts, summarize } from "./catalog-view";
+import { changedKeys, changedProduct, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
+import { spendLimit } from "./rate-limit";
 
 export const SERVER_INSTRUCTIONS = [
   "Eve is a Hebrew, right-to-left studio app for event designers and their suppliers.",
@@ -19,14 +26,86 @@ export const SERVER_INSTRUCTIONS = [
   "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
   "Every size is in centimetres. Prices are in Israeli shekels (₪); `price` is what the client pays, `costPrice` what the business pays.",
   "Call list_categories before creating products, and search_catalog first to avoid duplicates.",
+  "New products are private to the business. You can create and edit products, never delete or archive them.",
+  "Refusals come back in Hebrew: pass them on to the person as they are.",
 ].join(" ");
 
 const json = (value: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+/** A refusal the person can act on — the AI reads it back to them (Hebrew, DECIDE-10). */
+const refused = (value: unknown): CallToolResult => ({ isError: true, content: [{ type: "text", text: JSON.stringify(value) }] });
+const FAILED = "השמירה נכשלה. נסו שוב בעוד רגע.";
 
-/** Every tool, the scope it needs, and how it registers. Read tools need catalog:read. */
+// ── What an AI may write (lib/mcp/product-input.ts turns it into a row) ──
+// Never an id, who may see the row, its look, a composite's parts or a flower spec: those keys are
+// not here, and zod drops a key it does not know (check:mcp-tools holds the list).
+const money = z.number().min(0).max(1_000_000_000);
+const SIZE = z
+  .object({
+    diameter: z.number().min(0).max(100_000).optional(),
+    width: z.number().min(0).max(100_000).optional(),
+    depth: z.number().min(0).max(100_000).optional(),
+    height: z.number().min(0).max(100_000).optional(),
+  })
+  .describe("Centimetres. Which ones a category needs is its measuredBy (list_categories); a height in whole cm.");
+const SHADE = z.object({
+  name: z.string().min(1).max(60).describe("The shade or version, in Hebrew (\"זהב\", \"לבן\")."),
+  colour: z.string().max(7).optional().describe("Hex colour of the shade, e.g. #c8a24a."),
+  price: money.optional().describe("This shade's own client price in ₪, only when it differs from the product's."),
+});
+export const PRODUCT_FIELDS = {
+  name: z.string().min(1).max(200).describe("The product's name, in Hebrew as the person writes it."),
+  category: z.string().min(1).max(60).describe("A category id (or its Hebrew label) from list_categories with creatable: true."),
+  sizeCm: SIZE.optional(),
+  fields: z.record(z.string().max(40), z.number().int().min(0).max(10_000)).optional().describe("The category's count fields by key (list_categories), e.g. {\"seats\": 10}."),
+  spec: z.string().max(2000).optional().describe("Free specification text (materials, what is included)."),
+  price: money.optional().describe("What the CLIENT pays, in ₪, per priceUnit."),
+  priceUnit: z.enum(["unit", "m", "m2"]).optional().describe("What the price is per; default: the category's."),
+  costPrice: money.optional().describe("What the BUSINESS pays, in ₪, per priceUnit."),
+  supplier: z.string().max(120).optional().describe("The NAME of one of the business's suppliers, as it appears in Eve."),
+  stockKind: z.enum(["owned", "rented", "consumable"]).optional().describe("owned = from the business's store; rented = hired per event; consumable = bought per event."),
+  stockQty: z.number().int().min(0).max(1_000_000_000).optional().describe("How many the business owns (owned stock only)."),
+  styleTags: z.array(z.string().min(1).max(40)).max(20).optional().describe("Style words in Hebrew, e.g. קלאסי, מודרני."),
+  shades: z.array(SHADE).max(50).optional().describe("Shades / versions of the product."),
+};
+export const CHANGE_FIELDS = {
+  name: PRODUCT_FIELDS.name.optional(),
+  category: PRODUCT_FIELDS.category.optional(),
+  sizeCm: SIZE.optional(),
+  fields: PRODUCT_FIELDS.fields,
+  spec: z.string().max(2000).nullable().optional().describe("New specification text; null clears it."),
+  price: money.nullable().optional().describe("New client price in ₪; null clears it."),
+  priceUnit: PRODUCT_FIELDS.priceUnit,
+  costPrice: money.nullable().optional().describe("New cost in ₪; null clears it."),
+  supplier: z.string().max(120).nullable().optional().describe("A supplier's name; null clears it."),
+  stockKind: PRODUCT_FIELDS.stockKind,
+  stockQty: z.number().int().min(0).max(1_000_000_000).nullable().optional().describe("New owned count; null clears it."),
+  styleTags: PRODUCT_FIELDS.styleTags.describe("Replaces the product's style tags."),
+  shades: z.array(SHADE).max(50).optional().describe("Shades to add or change, matched by name. A shade not listed stays as it is."),
+};
+export const CREATE_MAX = 100;
+
+/** The person, the app and what they may write — for one write tool call. */
+async function writeContext(needsSuppliers: boolean): Promise<{ ctx: InputContext; organizationId: string; userId: string; clientId: string; seesMoney: boolean }> {
+  const actor = await currentActor();
+  const person = actingAiConnection();
+  if (!person) throw new Error("a write tool ran outside an AI connection");
+  const seesMoney = ROLE_CAPABILITIES[actor.role].money;
+  const suppliers = needsSuppliers && seesMoney ? (await fetchSuppliers()).filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name })) : [];
+  return {
+    ctx: { isSupplier: actor.organizationKind === "supplier", seesMoney, suppliers, newId: () => crypto.randomUUID() },
+    organizationId: actor.organizationId,
+    userId: person.userId,
+    clientId: person.clientId,
+    seesMoney,
+  };
+}
+
+/** Every tool, the scope it needs, and how it registers. Read tools need catalog:read, writes catalog:write. */
 export const TOOL_SCOPES = {
   list_categories: "catalog:read",
   search_catalog: "catalog:read",
+  create_products: "catalog:write",
+  update_product: "catalog:write",
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
@@ -68,6 +147,85 @@ function register(server: McpServer, name: ToolName): void {
           const found = searchProducts(await fetchProducts(), query, category);
           const seesMoney = ROLE_CAPABILITIES[actor.role].money;
           return json({ total: found.length, products: found.slice(0, limit ?? 25).map((p) => summarize(p, seesMoney)) });
+        },
+      );
+      return;
+    case "create_products":
+      server.registerTool(
+        name,
+        {
+          title: "Create catalog products",
+          description: `Add 1–${CREATE_MAX} new products to the business's catalog in one call — all of them or none. Sizes in centimetres, prices in ₪. Each product needs a name and a creatable category, plus the sizes its category's measuredBy asks for (and a height unless the category has a default). If any product is refused, nothing is created and the answer lists each refused product by its index with the reason, in Hebrew. Photos cannot be added here.`,
+          inputSchema: { products: z.array(z.object(PRODUCT_FIELDS)).min(1).max(CREATE_MAX) },
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        },
+        async ({ products: input }) => {
+          const w = await writeContext(input.some((p) => p.supplier !== undefined));
+          const limit = await spendLimit("create_products", w);
+          if ("retryAfter" in limit) return refused({ error: `יותר מדי בקשות יצירה בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
+          const built = input.map((p) => newProductFrom(p as ProductInput, w.ctx));
+          const refusals = built.flatMap((b, index) => ("error" in b ? [{ index, name: input[index].name, reason: b.error }] : []));
+          if (refusals.length) return refused({ created: 0, refused: refusals });
+          const list = built.flatMap((b) => ("product" in b ? [b.product] : []));
+          try {
+            await writeNewProducts(list, async (tx) => {
+              const app = await appNameOf(tx, w.clientId);
+              await recordAudit(tx, {
+                organizationId: w.organizationId,
+                actorUserId: w.userId,
+                action: "ai.products_created",
+                ...(list.length === 1 ? { target: { kind: "product", id: list[0].id } } : {}),
+                summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג — ״${list[0].name}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
+                people: await peopleOf(tx, [w.userId]),
+                details: { clientId: w.clientId, app, productIds: list.map((p) => p.id) },
+              });
+            });
+          } catch (error) {
+            console.error("[mcp] create_products failed", error);
+            return refused({ error: FAILED });
+          }
+          return json({ created: list.map((p) => summarize(p, w.seesMoney)) });
+        },
+      );
+      return;
+    case "update_product":
+      server.registerTool(
+        name,
+        {
+          title: "Edit a catalog product",
+          description:
+            "Change one existing product (find its id with search_catalog). Only the fields given change; null clears a value. Shades are matched by name — a listed one is added or changed, an unlisted one stays. A built-in product keeps its category; a product drawn in Eve's shape editor keeps its sizes; composite and archived products are edited in Eve. A refusal comes back in Hebrew.",
+          inputSchema: { productId: z.string().uuid().describe("The product's id from search_catalog."), changes: z.object(CHANGE_FIELDS) },
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        },
+        async ({ productId, changes }) => {
+          const w = await writeContext(changes.supplier !== undefined && changes.supplier !== null);
+          const keys = changedKeys(changes as ProductChanges);
+          if (!keys.length) return refused({ error: "לא נאמר מה לשנות." });
+          // Read through the app's own read: only this business's rows are there to find.
+          const existing = (await fetchProducts()).find((p) => p.id === productId);
+          if (!existing) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." });
+          const built = changedProduct(existing, changes as ProductChanges, w.ctx);
+          if ("error" in built) return refused({ error: built.error });
+          try {
+            const written = await writeProduct(built.product, async (tx) => {
+              const app = await appNameOf(tx, w.clientId);
+              await recordAudit(tx, {
+                organizationId: w.organizationId,
+                actorUserId: w.userId,
+                action: "ai.product_updated",
+                target: { kind: "product", id: productId },
+                summary: `דרך ${app}: עריכת ״${built.product.name}״`,
+                people: await peopleOf(tx, [w.userId]),
+                details: { clientId: w.clientId, app, changed: keys },
+              });
+            });
+            if ("error" in written) return refused({ error: written.error });
+          } catch (error) {
+            console.error("[mcp] update_product failed", error);
+            return refused({ error: FAILED });
+          }
+          return json({ updated: summarize(built.product, w.seesMoney), changed: keys });
         },
       );
       return;

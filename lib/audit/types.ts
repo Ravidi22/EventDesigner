@@ -22,7 +22,10 @@ export type AuditAction =
   | "security.password_changed"
   | "security.2fa_on"
   | "security.2fa_off"
-  | "security.email_changed";
+  | "security.email_changed"
+  | "ai.connected"
+  | "ai.products_created"
+  | "ai.product_updated";
 
 /** Every action, in the order the screen's groups list them. */
 export const AUDIT_ACTIONS: readonly AuditAction[] = [
@@ -47,6 +50,9 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "security.2fa_on",
   "security.2fa_off",
   "security.email_changed",
+  "ai.connected",
+  "ai.products_created",
+  "ai.product_updated",
 ];
 
 /** The screen's filter chips (spec §5.9). */
@@ -74,6 +80,10 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "security.2fa_on": "account",
   "security.2fa_off": "account",
   "security.email_changed": "account",
+  // AI connections (EVE-117): one row per approval and per tool call that wrote, never per product.
+  "ai.connected": "account",
+  "ai.products_created": "account",
+  "ai.product_updated": "account",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {

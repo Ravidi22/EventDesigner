@@ -1,0 +1,199 @@
+// Writing catalog rows: the bodies of `saveProduct` and `importProducts` (./actions.ts), moved here so
+// a second caller can make the same write AND add its own rows in the same transaction (EVE-117: the
+// AI tools write an audit row beside the products — lib/mcp/tools.ts).
+//
+// ⚠ SERVER ONLY, and NOT a "use server" module: exporting these from one would publish `afterWrite`
+// as something a browser could try to hand in. They take no organisation id — each asks
+// currentOrg()/currentActor() itself, like every action — so a caller cannot point them at another
+// business; ./actions.ts wraps them as the public endpoints.
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { currentActor, currentOrg } from "@/lib/db/org";
+import { revalidateCatalog } from "@/lib/db/revalidate";
+import { products, productVariants } from "@/lib/db/schema";
+import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
+import type { Database } from "@/lib/audit/write";
+import { mapAppearanceFiles } from "./appearance-files";
+import type { Product } from "./types";
+import { toProductRow, toVariantRows } from "./db-mapping";
+import { builtInKeyOf } from "./standard/built-ins";
+import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
+import { productProblem } from "./product-values";
+import { cleanForms } from "./part-forms";
+import { cleanSizes } from "./part-sizes";
+import { cleanCustomStones } from "./stones";
+import { SYMBOL_BY_CATEGORY } from "./symbols";
+
+/** Called inside the write's own transaction, after the rows are written: what it adds commits or
+ *  rolls back with them. */
+export type AfterWrite = (tx: Database) => Promise<void>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertId(value: unknown, field: string): asserts value is string {
+  if (typeof value !== "string" || !UUID.test(value)) {
+    throw new Error(`${field} must be a uuid`);
+  }
+}
+
+/** The fields a row cannot be built without. Everything else has a default or is nullable.
+ *
+ *  Every caller of these writes is reachable by a direct POST from anyone, with any body — the
+ *  arguments are NOT guaranteed to be what the type signature claims. Deliberately hand-written and
+ *  shallow: enough to keep malformed input out of SQL and out of a stack trace. */
+export function assertProduct(value: unknown): asserts value is Product {
+  if (!value || typeof value !== "object") throw new Error("product must be an object");
+  const p = value as Partial<Product>;
+  assertId(p.id, "product.id");
+  if (typeof p.name !== "string" || p.name.trim() === "") throw new Error("product.name is required");
+  if (typeof p.category !== "string" || p.category === "") throw new Error("product.category is required");
+  if (p.layer !== "table" && p.layer !== "floor" && p.layer !== "ceiling") {
+    throw new Error("product.layer must be table | floor | ceiling");
+  }
+  if (!p.dimensions || typeof p.dimensions.heightMm !== "number") {
+    throw new Error("product.dimensions.heightMm is required");
+  }
+  if (!Array.isArray(p.styleTags)) throw new Error("product.styleTags must be an array");
+  if (!Array.isArray(p.variants)) throw new Error("product.variants must be an array");
+  for (const v of p.variants) assertId(v?.id, "variant.id");
+  if (p.composition !== undefined && p.composition !== null) {
+    const c = p.composition;
+    if (typeof c !== "object" || !Array.isArray(c.tables) || !Array.isArray(c.placements) || !Array.isArray(c.groups)) {
+      throw new Error("product.composition must hold tables, placements and groups");
+    }
+  }
+}
+
+function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
+  const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
+  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned)) return owned;
+  const kind = SYMBOL_BY_CATEGORY[category];
+  const next = { ...owned };
+  const stones = cleanCustomStones(owned.stones);
+  if (stones) next.stones = stones;
+  else delete next.stones;
+  const forms = cleanForms(kind, owned.forms, stones ?? []);
+  if (forms) next.forms = forms;
+  else delete next.forms;
+  // By the row's style too: a lantern's cup keeps its ⌀ alone (ruling R24).
+  const sizes = cleanSizes(kind, owned.sizes, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined);
+  if (sizes) next.sizes = sizes;
+  else delete next.sizes;
+  return next;
+}
+
+/** Create or update one product and its variants, atomically — `saveProduct`'s write (./actions.ts
+ *  documents it). `{ error }` for a refusal the person can act on; a request no form could have sent
+ *  throws. */
+export async function writeProduct(product: Product, afterWrite?: AfterWrite): Promise<{ ok: true } | { error: string }> {
+  assertProduct(product);
+  const organizationId = await currentOrg();
+  // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
+  // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
+  // refuse them with an error nobody is shown (QA PR-2, PR-9).
+  const problem = productProblem(product);
+  if (problem) return { error: problem };
+  const row = toProductRow(product, organizationId);
+  // Every image the row names — each shade's as well as the product's (QA PR-12: a shade's image went
+  // to the outputs and the client portal unchecked) — must be one this studio uploaded.
+  const variantRows = toVariantRows(product, organizationId).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
+  // A composite names this studio's own rows (lib/catalog/composition.ts): another studio could
+  // place nothing it is made of, so it is never published, whatever the request says.
+  if (row.composition) row.visibility = "private";
+
+  // The product photograph is an uploaded object now, not a URL somebody typed, so it gets the two
+  // guarantees every such column needs (lib/files/owned.ts): only a URL this studio uploaded may be
+  // stored, and replacing one deletes the object it replaced. Without the second, every re-upload
+  // would leave an orphan on a bill nobody is watching.
+  row.imageUrl = ownedFileUrl(product.imageUrl, organizationId);
+  // …and the pictures inside the look (a fabric photo, a texture) are files too, held in the jsonb
+  // where no column says so: one this studio did not upload is dropped, the part keeps its colour
+  // (./appearance-files.ts).
+  row.appearance = ownedAppearance(product.appearance, organizationId, product.category) ?? null;
+
+  // Read BEFORE the write: an upsert answers with the new row, so the old URL has to be fetched
+  // while it is still the current one.
+  const [existing] = await db()
+    .select({ imageUrl: products.imageUrl, category: products.category })
+    .from(products)
+    .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
+    .limit(1);
+
+  // The built-in kit (./built-in.ts): a studio never makes a NEW row in a built-in-only category —
+  // its one built-in is the category (the forms never offer it; this is a request that skipped
+  // them). A built-in itself stays in its own category and is never archived: hidden, it would be
+  // gone from the rail and the catalog with no way to make another.
+  if (builtInKeyOf(organizationId, product.id)) {
+    if (existing) row.category = existing.category;
+    row.archived = false;
+  } else if (!existing && (isBuiltInCategory(row.category) || isSupplierCategory(row.category)) && (await currentActor()).organizationKind !== "supplier") {
+    // …and a supplier's category (a cut stem) takes no studio row at all — a studio's flowers are
+    // its arrangements, and a stem reaches it as a spec line. Answered, not thrown (QA PR-8): a copy
+    // of an old stem row reached here, and the screen could say only "השמירה נכשלה".
+    return { error: isSupplierCategory(row.category) ? SUPPLIER_CATEGORY_REFUSAL : BUILT_IN_CATEGORY_REFUSAL };
+  }
+
+  await db().transaction(async (tx) => {
+    const written = await tx
+      .insert(products)
+      .values(row)
+      .onConflictDoUpdate({
+        target: products.id,
+        // Scoped: an UPDATE that omitted this would let a crafted id edit another studio's row.
+        setWhere: eq(products.organizationId, organizationId),
+        set: { ...row, updatedAt: new Date() },
+      })
+      .returning({ id: products.id });
+    // An id that is ANOTHER organisation's row: the scoped upsert updated nothing — and the shades
+    // below used to be written under that id anyway, attached to a row this studio does not own, with
+    // a success reported (QA PR-13). Refused before a shade is touched; the transaction rolls back.
+    if (written.length === 0) throw new Error("product id belongs to another organisation");
+
+    await tx
+      .delete(productVariants)
+      .where(
+        and(
+          eq(productVariants.productId, product.id),
+          eq(productVariants.organizationId, organizationId),
+        ),
+      );
+    if (variantRows.length) await tx.insert(productVariants).values(variantRows);
+    if (afterWrite) await afterWrite(tx);
+  });
+
+  // Outside the transaction on purpose: deleting an object in a bucket cannot be rolled back, so
+  // doing it inside would risk destroying a file for a save that then failed.
+  await removeReplacedFile(existing?.imageUrl, row.imageUrl, organizationId);
+
+  revalidateCatalog();
+  return { ok: true };
+}
+
+/** Bulk create — `importProducts`'s write (F-4.4). One transaction: a half-imported file is worse
+ *  than a rejected one, because the designer cannot tell which half landed. */
+export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite): Promise<void> {
+  if (!Array.isArray(list)) throw new Error("list must be an array");
+  list.forEach(assertProduct);
+  if (list.length === 0) return;
+  const { organizationId, organizationKind } = await currentActor();
+  // The import screen refuses these rows by name (lib/catalog/csv.ts parseCsvImport); this is a
+  // request that skipped it.
+  if (organizationKind !== "supplier" && list.some((p) => isBuiltInCategory(p.category) || isSupplierCategory(p.category))) {
+    throw new Error("a built-in or supplier category takes no imported studio row");
+  }
+  // …and so are the numbers no row may be stored with — a negative size, a fractional count
+  // (./product-values.ts; QA PR-9): the import screen refuses such a LINE by name.
+  const problem = list.map(productProblem).find((p) => p !== null);
+  if (problem) throw new Error(`an imported row cannot be stored: ${problem}`);
+
+  // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
+  // sheet names none, a request may name anybody's.
+  await db().transaction(async (tx) => {
+    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));
+    const variantRows = list.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
+    if (variantRows.length) await tx.insert(productVariants).values(variantRows);
+    if (afterWrite) await afterWrite(tx);
+  });
+
+  revalidateCatalog();
+}
