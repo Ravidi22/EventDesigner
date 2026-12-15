@@ -1,6 +1,6 @@
 // npm run check:scene-shell-copies — ./shell-copies.ts: a shell part's copies, its outline as built and the
 // bend (plan docs/superpowers/plans/2026-12-15-part-shapes-5-shells.md Task 2).
-import { bentPart, copyOutline, oldRadius, shellCopies, type Bend } from "./shell-copies";
+import { bentPart, copyOutline, endRadii, oldRadius, shellCopies, type Bend } from "./shell-copies";
 import { vec3, type MaterialRef, type Part } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -86,6 +86,16 @@ const cone = (x: number, y: number, z: number, piece = "armShades"): Part => ({ 
   const c = shellCopies([box], { piece: "globes", own: ["globes"] });
   assert(c.length === 1 && c[0].wall === 0 && near(c[0].r, 400 / Math.SQRT2, 0.01) && near(c[0].z0, 100) && near(c[0].z1, 600), "a box shade is its own wall: corners w/√2 out, its full height");
   assert(near(oldRadius([box], c[0], ["globes"])(300), 400 / Math.SQRT2, 0.01), "…and its radius is read off that four-sided wall");
+}
+{
+  // A shell's ends (W12): a cone's are its rims — the narrow top is its rim, not the taper below it; an end
+  // that turns in (a lip at a shade's foot, a globe closing on its neck) reads the widest near it.
+  const cone = endRadii((t) => 200 - 100 * t);
+  assert(cone.bottom === 200 && cone.top === 100, `a cone's ends are its rims (${cone.bottom}, ${cone.top})`);
+  const lipped = endRadii((t) => (t < 0.02 ? 30 : 300));
+  assert(lipped.bottom === 300, "a lip turned in at the foot is no ⌀: the widest near it");
+  const globe = endRadii((t) => 200 * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) + 5);
+  assert(globe.top > 60 && globe.top < 70, `a globe closing on its neck reads the widest near its top (${globe.top.toFixed(0)})`);
 }
 
 // ── the bend ──

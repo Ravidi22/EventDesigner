@@ -287,6 +287,13 @@ export function shellGallery(kind: SymbolKind | undefined, key: PartKey): readon
   return (kind && SHELL_GALLERY[kind]?.[key]) || [];
 }
 
+/** The picture shell part `key` is a shell of — each key is one picture's (a lamp's shade, a chandelier's
+ *  drum, a candlestick's guards, a chair's skirt): what a scene, which does not say what it is a picture
+ *  of, is read by (lib/scene/pieces.ts shellParts). */
+export function shellKindOf(key: PartKey): SymbolKind | undefined {
+  return (Object.keys(SHELL_GALLERY) as SymbolKind[]).find((k) => !!SHELL_GALLERY[k]?.[key]);
+}
+
 /** What shell part `key` of `kind` offers (W8) — the card, `cleanForms` and check:part-fields read this
  *  one table; [] for a part that is no shell. A copy built of pieces offers less (its outline alone — the
  *  editor reads that off the build, lib/scene/pieces.ts shellParts). */

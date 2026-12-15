@@ -3,10 +3,10 @@
 // chairs, Decor Line's candlesticks, Sami's lamps and chandeliers, PR #48's bespoke models among them — takes
 // every tile, a drawn outline and a size on each of its shell parts: the build changes, stays finite, and
 // stays within 4× the part's old widest of its axis. On a copy with a wall, every field the card offers
-// changes the build (never offer what does nothing); on a part whose every copy is of pieces, sides do nothing — the card
-// hides them (lib/scene/pieces.ts shellParts).
+// changes the build (never offer what does nothing); on a copy of pieces, what the card hides does nothing
+// (lib/scene/pieces.ts shellParts).
 import { parityRows } from "@/scripts/scene-parity-core";
-import { shellFieldsOf, shellGallery, type PartForm } from "@/lib/catalog/part-forms";
+import { shellFieldsOf, shellGallery, type PartForm, type ShellField } from "@/lib/catalog/part-forms";
 import { sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
 import { symbolOf } from "@/lib/catalog/symbols";
 import { resolveFootprint } from "@/lib/studio/footprint";
@@ -15,7 +15,7 @@ import { partSamples } from "@/lib/build-sheet/solids";
 import { itemScene } from "./item-scene";
 import { shellCopies } from "./shell-copies";
 import { shellKeysOf } from "./shell-forms";
-import { asLathe, wallAsBuilt } from "./shell-wall";
+import { shellParts } from "./pieces";
 import type { Part } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -82,31 +82,35 @@ for (const r of parityRows()) {
     };
     for (const tile of shellGallery(kind, key)) trial(`the tile ${tile.label}`, { preset: tile.key }, undefined, false);
     trial("a drawn outline", { profile: [{ r: 0.8, z: 0 }, { r: 1.1, z: 0.45 }, { r: 0.5, z: 1 }] });
+    const view = shellParts(itemScene(r.product).scene).get(key);
     const fields = sizeFieldsOf(kind, key);
     if (fields.length) {
       const size: PartSize = {};
       const c0 = copies[0].c;
       if (fields.includes("heightMm")) size.heightMm = Math.max(10, Math.round(((c0.z1 - c0.z0) * 1.2) / 10) * 10);
       if (fields.includes("diameterMm")) size.diameterMm = Math.round(c0.r * 2 * 1.2);
-      if (fields.includes("bottomDiameterMm")) size.bottomDiameterMm = Math.round(c0.r * 2 * 1.15);
+      // As the card would show them grey (its bottom ⌀ as built), each grown a little.
+      if (fields.includes("bottomDiameterMm")) size.bottomDiameterMm = Math.round((view?.bottomR ?? c0.r) * 2 * 1.15);
       trial("a size", undefined, size);
     }
-    const offered = shellFieldsOf(kind, key);
-    if (hasWall) {
-      const w = copies.find(({ c }) => c.wall !== null)!;
-      const asL = asLathe(w.l[w.c.wall!])!;
-      const was = wallAsBuilt(asL);
-      if (offered.includes("sides")) trial("six sides", { sides: was.sides === 6 ? 8 : 6 });
-      if (offered.includes("pleats")) trial("wide pleats", { pleats: was.pleats === "wide" ? "fine" : "wide" });
-      if (offered.includes("ends")) {
-        trial("the top opened or closed", { topOpen: !was.topOpen });
-        trial("the bottom opened or closed", { bottomOpen: !was.bottomOpen });
+    // The card's own reading of the build (./pieces.ts shellParts): every field it offers changes the
+    // build, every field of the kind it hides does nothing — so it never offers what does nothing, and
+    // never hides what would work.
+    assert(!!view && view.wall === hasWall, `${r.key} ${key}: the card reads the build's copies (wall ${view?.wall}, ${hasWall})`);
+    const was = { sides: view!.sides, pleats: view!.pleats, topOpen: view!.topOpen, bottomOpen: view!.bottomOpen, wallMm: view!.wallMm };
+    const asks: Record<ShellField, [string, PartForm][]> = {
+      outline: [],
+      sides: [["six sides", { sides: was.sides === 6 ? 8 : 6 }]],
+      pleats: [["wide pleats", { pleats: was.pleats === "wide" ? "fine" : "wide" }]],
+      ends: [["the top opened or closed", { topOpen: !was.topOpen }], ["the bottom opened or closed", { bottomOpen: !was.bottomOpen }]],
+      wall: [["a 3 mm wall", { wallMm: Math.round(was.wallMm) === 3 ? 5 : 3 }]],
+    };
+    for (const f of shellFieldsOf(kind, key)) {
+      const shown = view!.offered.includes(f);
+      for (const [what, form] of asks[f]) {
+        const s = trial(what, form, undefined, shown);
+        if (!shown) assert(s === base, `${r.key} ${key}: ${what} does nothing on a copy of pieces — so the card hides it`);
       }
-      if (offered.includes("wall")) trial("a 3 mm wall", { wallMm: Math.round(was.wallMm) === 3 ? 5 : 3 });
-    } else if (offered.includes("sides")) {
-      // A copy of pieces: sides do nothing — the card does not offer them there.
-      const s = trial("six sides on pieces", { sides: 6 }, undefined, false);
-      assert(s === base, `${r.key} ${key}: sides on a copy of pieces do nothing (so the card must hide them)`);
     }
   }
 }

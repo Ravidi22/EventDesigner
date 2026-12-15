@@ -238,13 +238,14 @@ export function copyOutline(parts: readonly Part[], c: ShellCopy, ownKeys: reado
   return simplified(raw).map((q) => ({ r: Math.max(0.02, Math.min(1.5, q.r)), z: q.z }));
 }
 
-/** The share of a shell's height its END is read over: its ⌀ at the bottom (or top) is the widest its
- *  outline gets within this share of its height from that end — a shade's lip at its very foot is no ⌀. */
+/** The share of a shell's height its END is read over: where its very end turns in (a shade's lip at its
+ *  foot, a globe closing on its neck), its ⌀ there is the widest it gets within this share from that end. */
 export const END_SHARE = 0.1;
 
 /** A shell's radius at its bottom and at its top (W12), from its radius at fraction t of its height: each
- *  the widest within END_SHARE of that end. What a typed ⌀ top / ⌀ bottom is measured against, and what the
- *  editor shows (./pieces.ts shellParts). */
+ *  its radius AT that end — a cone's narrow top is its rim, not the taper below it — unless the end turns
+ *  in to under half the widest within END_SHARE of it (a lip, a closing neck), when it is that widest.
+ *  What a typed ⌀ top / ⌀ bottom is measured against, and what the editor shows (./pieces.ts shellParts). */
 export function endRadii(rAt: (t: number) => number): { bottom: number; top: number } {
   let bottom = 0;
   let top = 0;
@@ -252,7 +253,9 @@ export function endRadii(rAt: (t: number) => number): { bottom: number; top: num
     bottom = Math.max(bottom, rAt((k / 10) * END_SHARE));
     top = Math.max(top, rAt(1 - (k / 10) * END_SHARE));
   }
-  return { bottom, top };
+  const atBottom = rAt(0);
+  const atTop = rAt(1);
+  return { bottom: atBottom >= 0.5 * bottom ? atBottom : bottom, top: atTop >= 0.5 * top ? atTop : top };
 }
 
 /** A copy's bend: about the axis (x, y), each point at height z (the build's, before) moved out by k(z)

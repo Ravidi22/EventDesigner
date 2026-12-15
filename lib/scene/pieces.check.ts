@@ -2,7 +2,7 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, cutParts, cutViewsOf, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
+import { builtPieces, cutParts, cutViewsOf, ownerOf, pieceLooks, pieceOwners, rodParts, shellParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
@@ -277,6 +277,35 @@ const assert = (ok: boolean, what: string) => {
   const strungScene = itemScene(strung).scene;
   const hasStones = strungScene.nodes.some((n) => n.kind === "body" && n.parts.some((p) => !!p.stone));
   assert(hasStones, "bespoke LampSpec.form chandelier yields to user Plan 4 crystal strand edits");
+}
+
+// ── the shells as the card reads them (plan 2026-12-15-part-shapes-5-shells Task 6), the Bridge Rule's rows ──
+{
+  const viewOf = (key: string, piece: string, a?: object) => {
+    const p = parityRows().find((r) => r.key === key)!.product;
+    return shellParts(itemScene(a ? { ...p, appearance: { ...p.appearance!, ...a } } : p).scene).get(piece);
+  };
+  const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
+  const trapeze = viewOf("sami/16924", "shade")!;
+  assert(trapeze.wall && trapeze.copies === 1 && trapeze.sides === 4 && trapeze.pleats === "none" && trapeze.topOpen && trapeze.bottomOpen, "sami/16924's trapeze shade: one wall, four sides (its sides take over its pleats, as the recipe builds it), open both ends");
+  assert(near(trapeze.bottomR, 283, 1) && near(trapeze.topR, 181, 1) && trapeze.offered.join() === "outline,sides,pleats,ends,wall", `…its corners' radii at the bottom and the top, and every field offered (${trapeze.bottomR.toFixed(0)}, ${trapeze.topR.toFixed(0)})`);
+  const cage = viewOf("sami/34976", "shade")!;
+  assert(!cage.wall && cage.offered.join() === "outline" && cage.outline.length >= 3, "sami/34976's wire cage: no wall — its outline alone is offered, read off its wires");
+  const drum = viewOf("sami/15649", "shade")!;
+  assert(!drum.wall && drum.copies === 1, "sami/15649's crystal drum: ONE shade of 192 beads (Part.copy), no wall");
+  const guards = viewOf("decor/CLT149L", "guards")!;
+  assert(guards.wall && guards.copies === 9 && near(guards.wallMm, 2.5, 0.01) && guards.topOpen && guards.bottomOpen, "decor/CLT149L: nine glass guards, each a 2.5 mm wall open at both ends");
+  const skirt = viewOf("kiss/saint-tropez", "skirt")!;
+  assert(!skirt.wall && skirt.offered.join() === "outline,pleats", "Kiss-Ot's San Tropez: its bespoke skirt offers its flare and its pleats");
+  const box = viewOf("sami/16905", "globes")!;
+  assert(box.wall && box.copies === 2 && box.sides === 4, "sami/16905's two fabric boxes: walls of four sides");
+  // A form set: the card reads the build it made (what is set shows set; the rest stays as built).
+  const hex = viewOf("sami/16924", "shade", { forms: { shade: { sides: 6 } } })!;
+  assert(hex.sides === 6 && hex.pleats === "none" && hex.topOpen === trapeze.topOpen, "sami/16924 with six sides: the card reads six, the rest as built");
+  const pleated = viewOf("sami/16924", "shade", { forms: { shade: { pleats: "fine" } } })!;
+  assert(pleated.sides === 0 && pleated.pleats === "fine", "…with fine pleats: round and pleated (pleats and sides are alternatives)");
+  const none = itemScene(parityRows().find((r) => r.key === "sami/16924")!.product).scene;
+  assert(!shellParts(none).has("guards") && !shellParts(none).has("armShades"), "a lamp has no guards nor arm shades");
 }
 
 console.log("check:scene-pieces — ok");
