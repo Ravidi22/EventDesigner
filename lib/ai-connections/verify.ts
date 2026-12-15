@@ -17,6 +17,7 @@ import {
   authAccounts,
   authRateLimits,
   authSessions,
+  authVerifications,
   oauthAccessTokens,
   oauthClients,
   oauthConsents,
@@ -381,6 +382,14 @@ async function main() {
     check(noToken.status === 401 && /scope="[^"]*offline_access/.test(noToken.challenge) && /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/api\/mcp"/.test(noToken.challenge), "10. no token → 401 pointing at the resource metadata, asking for offline_access");
     const badToken = await mcp("not-a-token", "tools/list");
     check(badToken.status === 401 && badToken.challenge.includes('error="invalid_token"'), "10. an unknown token → 401 invalid_token");
+    const hugeToken = await mcp("x".repeat(5000), "tools/list");
+    check(hugeToken.status === 401 && hugeToken.challenge.includes('error="invalid_token"'), `10. an oversized token → 401, not a 500 (${hugeToken.status})`);
+    // A live token that names NO audience is not for this resource (RFC 8707) — PR #52 review.
+    const liveRow = eq(oauthAccessTokens.userId, designerId);
+    await database.update(oauthAccessTokens).set({ resources: null }).where(liveRow);
+    check((await mcp(live, "tools/list")).status === 401, "10. a token issued for no resource → 401");
+    await database.update(oauthAccessTokens).set({ resources: [resource] }).where(liveRow);
+    check((await mcp(live, "tools/list")).status === 200, "10. …and the same token, for /api/mcp, is served");
 
     const init = await mcp(live, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "verify", version: "1" } });
     const serverInfo = (init.body?.result as { serverInfo?: { name?: string }; instructions?: string } | undefined) ?? {};
@@ -410,6 +419,26 @@ async function main() {
     check((await mcp(live, "tools/list")).status === 401, "10. a revoked token is refused at once");
     const getStream = await mcpGet();
     check(getStream.status === 405, "10. GET is not served (stateless — no stream)");
+
+    // 10b. A password reset takes the account back: the browser sessions end (Better Auth) AND every AI
+    //      connection with them (onPasswordReset → dropEveryAiConnection) — PR #52 review.
+    const beforeReset = await database.select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.userId, designerId));
+    check(beforeReset.length > 0, "10b. (the designer has a connection to lose)");
+    const resetToken = randomUUID();
+    await database.insert(authVerifications).values({ identifier: `reset-password:${resetToken}`, value: designerId, expiresAt: new Date(Date.now() + 600_000) });
+    const reset = await auth().handler(
+      new Request(`${base()}/reset-password`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin, ...fwd() },
+        body: JSON.stringify({ token: resetToken, newPassword: `pw-${randomUUID()}` }),
+      }),
+    );
+    const afterReset = await Promise.all([
+      database.select().from(oauthConsents).where(eq(oauthConsents.userId, designerId)),
+      database.select().from(oauthAccessTokens).where(eq(oauthAccessTokens.userId, designerId)),
+      database.select().from(oauthRefreshTokens).where(eq(oauthRefreshTokens.userId, designerId)),
+    ]);
+    check(reset.status === 200 && afterReset.every((rows) => rows.length === 0), `10b. a password reset ends every AI connection of the person (${reset.status})`);
 
     // 11. A person deleted takes their connection with them.
     await database.delete(users).where(eq(users.id, designerId));

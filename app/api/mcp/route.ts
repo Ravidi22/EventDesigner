@@ -39,20 +39,31 @@ function challenge(error?: "invalid_token"): Response {
   );
 }
 
+/** The longest token checkMcpToken takes (its body schema): anything longer is not one of ours. */
+const MAX_BEARER = 4096;
+
+/** The bearer token; "" for one that cannot be ours (too long); null for none. */
 function bearerOf(request: Request): string | null {
   const match = /^Bearer\s+([^\s]+)\s*$/i.exec(request.headers.get("authorization") ?? "");
-  return match ? match[1] : null;
+  if (!match) return null;
+  return match[1].length > MAX_BEARER ? "" : match[1];
 }
 
 export async function POST(request: Request): Promise<Response> {
   const bearer = bearerOf(request);
-  if (!bearer) return challenge();
-  const check = await auth().api.checkMcpToken({ body: { token: bearer } });
+  if (bearer === null) return challenge();
+  if (!bearer) return challenge("invalid_token");
+  // The check throws on a body it refuses or a database error: either way the token is not good, and
+  // the app hears 401 rather than a bare 500 (PR #52 review).
+  const check = await auth()
+    .api.checkMcpToken({ body: { token: bearer } })
+    .catch((): { active: false } => ({ active: false }));
   if (!check.active) return challenge("invalid_token");
   const { token } = check;
-  // A token issued for some other resource is not for this one (RFC 8707). One that names none is
-  // accepted: this is the only resource there is.
-  if (token.audience.length && !token.audience.includes(mcpResource(authOrigin()))) return challenge("invalid_token");
+  // The token must have been issued FOR this resource (RFC 8707, the MCP authorization spec): one that
+  // names no audience is refused too. Every client is registered with /api/mcp as its default resource,
+  // so a real connection always names it (PR #52 review).
+  if (!token.audience.includes(mcpResource(authOrigin()))) return challenge("invalid_token");
 
   return runAsAiConnection(
     { userId: token.userId, organizationId: token.organizationId, clientId: token.clientId, scopes: token.scopes },

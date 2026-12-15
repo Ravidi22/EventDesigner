@@ -16,3 +16,14 @@ export async function dropAiConnections(tx: Database, userId: string, organizati
   await tx.delete(oauthRefreshTokens).where(and(eq(oauthRefreshTokens.userId, userId), eq(oauthRefreshTokens.referenceId, organizationId)));
   await tx.delete(oauthConsents).where(and(eq(oauthConsents.userId, userId), eq(oauthConsents.referenceId, organizationId)));
 }
+
+/** Every AI connection of the person, in every business: a PASSWORD RESET is how someone takes their
+ *  account back, and Better Auth then ends every browser session (revokeSessionsOnPasswordReset) —
+ *  but a connection's refresh token outlives sessions by design (offline_access). Without this, an AI
+ *  app an intruder connected would keep its 30-day token after the owner reset the password (PR #52
+ *  review). Called from lib/auth/auth.ts emailAndPassword.onPasswordReset. */
+export async function dropEveryAiConnection(database: Database, userId: string): Promise<void> {
+  await database.delete(oauthAccessTokens).where(eq(oauthAccessTokens.userId, userId));
+  await database.delete(oauthRefreshTokens).where(eq(oauthRefreshTokens.userId, userId));
+  await database.delete(oauthConsents).where(eq(oauthConsents.userId, userId));
+}

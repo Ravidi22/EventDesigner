@@ -8,9 +8,9 @@
 import * as z from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { fetchProducts } from "@/lib/catalog/actions";
 import { currentActor } from "@/lib/db/org";
 import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import { readLiveProducts } from "./catalog-read";
 import { categoriesFor, searchProducts, summarize } from "./catalog-view";
 
 export const SERVER_INSTRUCTIONS = [
@@ -18,7 +18,8 @@ export const SERVER_INSTRUCTIONS = [
   "You act as the person who connected you, in their business's catalog only: products and categories.",
   "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
   "Every size is in centimetres. Prices are in Israeli shekels (₪); `price` is what the client pays, `costPrice` what the business pays.",
-  "Call list_categories before creating products, and search_catalog first to avoid duplicates.",
+  // Nothing about creating products until a tool can (step 4): clients show instructions verbatim and
+  // let them steer the plan (PR #52 review).
 ].join(" ");
 
 const json = (value: unknown): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
@@ -65,7 +66,7 @@ function register(server: McpServer, name: ToolName): void {
         },
         async ({ query, category, limit }) => {
           const actor = await currentActor();
-          const found = searchProducts(await fetchProducts(), query, category);
+          const found = searchProducts(await readLiveProducts({ category }), query, category);
           const seesMoney = ROLE_CAPABILITIES[actor.role].money;
           return json({ total: found.length, products: found.slice(0, limit ?? 25).map((p) => summarize(p, seesMoney)) });
         },

@@ -31,6 +31,7 @@ import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
   authRateLimits,
@@ -176,6 +177,11 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       requireEmailVerification: emailEnabled(),
       resetPasswordTokenExpiresIn: RESET_TTL_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      // …and every AI connection: a refresh token outlives sessions (offline_access), so a reset that
+      // takes the account back must end those too (lib/ai-connections/revoke.ts).
+      onPasswordReset: async ({ user }) => {
+        await dropEveryAiConnection(db(), user.id);
+      },
       sendResetPassword: async ({ user, url }) => {
         sendLater(() => sendEmail({ to: user.email, ...resetPasswordEmail({ url, expiresInMinutes: RESET_TTL_MINUTES }) }));
       },
