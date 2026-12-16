@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ArrowUpFromLine, Frame, Layers, Paintbrush, Ruler, Shapes, Sparkles, Type } from "lucide-react";
+import { Armchair, ArrowUpFromLine, Frame, Layers, Paintbrush, Ruler, Shapes, Sparkles, Trash2, Type } from "lucide-react";
 import { FRONT_THICK_MM, type MapAppearance, type MapShape, type Product, ROUND_FIELD, usesDiameter } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
@@ -37,7 +37,7 @@ import { AlignMenu } from "../studio/align-menu";
 import { contentOf, type Draft, NUDGE_BIG_MM, NUDGE_MM, shapeOf, useShapeEditor } from "./editor/use-shape-editor";
 import { group, type GroupKey, type Groups, GROUPS_OPEN, ShapePanel } from "./editor/shape-panel";
 import { DrawingBar, MIN_SIZE_CM, mmToCm, moreItems, PaintSummary, ShapeQuickBar } from "./editor/shape-bars";
-import { AddPartTiles, type Armed, armedLabel, isFrontPreset, isRailShape, SPIRAL } from "./editor/add-part";
+import { AddPartMenu, AddPartTiles, type Armed, armedLabel, isFrontPreset, isRailShape, SPIRAL } from "./editor/add-part";
 import { bodyTilesOf, CHANDELIER_SILHOUETTES, CHUPPAH_ROOF_TILES, FLOWER_ENVELOPES, PENDANT_GLASS_TILES, PictureFields, pictureLabel } from "./editor/picture-fields";
 import { IconPicker } from "./icon-picker";
 import { ChairFields, chairSummary } from "./chair-fields";
@@ -56,7 +56,8 @@ import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFini
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
-import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { addPart, KIND_NOUN, removable, removePart, type AddablePart } from "@/lib/catalog/added-parts";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
@@ -84,7 +85,7 @@ import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit, RodView } from "@/lib/scene/pieces";
-import { arrangeableParts, cleanArrange, levelFormAt, levelStrands, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
+import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
 
@@ -846,6 +847,42 @@ export function AppearanceModal({
       />
     );
   };
+  // ── "+ חלק" (plan 2026-12-16 part shapes 6b, L12, board S5b) ──
+  /** The appearance of draft `d` as an edit reads it. */
+  const appearanceIn = (d: Draft): MapAppearance => ({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance });
+  /** Part `key` added — its switch written, or it joins `addedParts` (lib/catalog/added-parts.ts) — ONE
+   *  step, and selected in the tree at once. */
+  const addPartFromMenu = (key: PartKey) => {
+    hist.set((d) => ({ ...d, look: { ...d.look, appearance: addPart(appearanceIn(d), kindU, key, treeStyle) } }));
+    selectPart(key);
+  };
+  /** "הסרת החלק": its switch turned off, or its `addedParts` entry gone — ONE step. */
+  const removeShownPart = () => hist.set((d) => ({ ...d, look: { ...d.look, appearance: removePart(appearanceIn(d), kindU, shownPart, treeStyle) } }));
+  const canRemove = shownPart !== ROOT && !!pieces?.built.has(shownPart) && removable(draft.appearance, kindU, shownPart);
+  /** "קומת <part>" — for every part arranged in levels (not a mirror) whose card shows and may take one
+   *  more level. Read when the popover opens. */
+  const levelChoices = (): AddablePart[] => {
+    if (!pieces) return [];
+    return arrangeableParts(kindU, treeStyle, draft.appearance).flatMap((p) => {
+      if (p.mirrors) return [];
+      const list = workingLevels(draft.appearance?.arrange?.[p.key], levelsAsBuilt(p.key, p.key));
+      if (!list.length || list.length >= ARRANGE_LEVELS_MAX) return [];
+      const label = partsOf(kindU, treeStyle).find((d) => d.key === p.key)?.label ?? p.key;
+      const form = formOf(kindU, p.key, treeStyle);
+      return [{ key: p.key, label: `קומת ${label}`, hint: "קומה נוספת מעל האחרונה", ...(form ? { form } : {}), repeats: true, has: false }];
+    });
+  };
+  /** A level added over the top one of part `key` (as the card's "+ קומה"), the part selected and the
+   *  new level open in its סידור card. */
+  const addLevelFromMenu = (key: PartKey) => {
+    const stored = draft.appearance?.arrange?.[key];
+    const list = workingLevels(stored, levelsAsBuilt(key, key));
+    const id = String(Math.max(-1, ...list.map((l) => Number(l.id))) + 1);
+    setArrange(key, { ...stored, levels: [...list, { id }] });
+    selectPart(key);
+    setOpenLevel({ key, id });
+    setGroupsOpen((o) => ({ ...o, arrange: true }));
+  };
   // ── Part mode ──
   /** Opens part `key` alone, in חזית — from the card's "עריכת הצורה" or a double-click on it in 3D. */
   const enterPartMode = (key: PartKey) => {
@@ -1426,6 +1463,14 @@ export function AppearanceModal({
               {sizeCard(shownPart)}
               {arrangeCard(shownPart)}
               {partCard(shownPart)}
+              {canRemove && (
+                <div className="px-4 py-3">
+                  <Button type="button" variant="danger" size="sm" onClick={removeShownPart}>
+                    <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                    הסרת החלק
+                  </Button>
+                </div>
+              )}
             </>
           ) : (
             itemGroups
@@ -1762,18 +1807,35 @@ export function AppearanceModal({
           stretch
             ? undefined
             : (close) => (
-                <AddPartTiles
-                  armed={armedShape}
-                  drawing={!!drawingPart?.isNew}
-                  onArm={(s) => {
-                    armFromTiles(s);
-                    if (s) close();
-                  }}
-                  onDraw={() => {
-                    drawFromTiles();
+                <AddPartMenu
+                  draft={hist.present}
+                  kind={kindU}
+                  style={treeStyle}
+                  noun={kindU && KIND_NOUN[kindU]}
+                  levels={levelChoices()}
+                  onAdd={(key) => {
+                    addPartFromMenu(key);
                     close();
                   }}
-                  view={view}
+                  onAddLevel={(key) => {
+                    addLevelFromMenu(key);
+                    close();
+                  }}
+                  tiles={
+                    <AddPartTiles
+                      armed={armedShape}
+                      drawing={!!drawingPart?.isNew}
+                      onArm={(s) => {
+                        armFromTiles(s);
+                        if (s) close();
+                      }}
+                      onDraw={() => {
+                        drawFromTiles();
+                        close();
+                      }}
+                      view={view}
+                    />
+                  }
                 />
               )
         }

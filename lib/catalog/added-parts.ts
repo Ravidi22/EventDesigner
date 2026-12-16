@@ -85,6 +85,14 @@ const HINT: Partial<Record<SymbolKind, Record<PartKey, string>>> = {
   lamp: { fringe: "פרנזים בשולי האהיל", trim: "פס מתכת בשפת האהיל" },
 };
 
+/** Each kind's name, as "+ חלק" says it: "חלקים לפמוט", "כבר בפמוט". */
+export const KIND_NOUN: Partial<Record<SymbolKind, string>> = { candlestick: "פמוט", chandelier: "נברשת", chair: "כיסא", lamp: "מנורה", vase: "כלי" };
+
+/** Whether part `key` can be taken away by "הסרת החלק": a part its switch builds, or one the row added. */
+export function removable(look: MapAppearance | undefined, kind: SymbolKind | undefined, key: PartKey): boolean {
+  return !!kind && (!!SWITCHED[kind]?.[key] || !!look?.addedParts?.includes(key));
+}
+
 /** Whether `key` is a part "+ חלק" can add to `kind` at all — by its switch or as an added part. */
 export function addsPart(kind: SymbolKind | undefined, key: PartKey): boolean {
   return !!kind && (!!SWITCHED[kind]?.[key] || addedOnlyOf(kind).includes(key));
