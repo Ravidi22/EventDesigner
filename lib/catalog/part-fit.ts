@@ -13,7 +13,8 @@
 // a ratchet to the fixed point R12 removed. Measured against the build BEFORE the edit, an axis grows only
 // by `after − max(before, own)`; an overhang that was there before the edit is never absorbed.
 //
-// Growth comes from SIZES only: the build before the edit has the same forms, so a drawn form past the
+// Growth comes from SIZES — and a level's typed ⌀ or height (סידור, ./arrange-edit.ts) — only: the build
+// before the edit has the same forms, so a drawn form past the
 // box, or a holder-only candle above the height, grows nothing (type the reach to make a drawn arm
 // count). With no `before` given, the edit is taken to have added every size (the row with its forms and
 // no sizes is the before). A smaller size never shrinks the item. A candlestick's candle is CandleSpec's (S6, ruling R1), not
@@ -50,10 +51,12 @@ function extentOf(product: Product, shadeId: string | undefined): Extent | null 
   return Number.isFinite(e.x) && Number.isFinite(e.y) && Number.isFinite(e.z) ? e : null;
 }
 
-/** The row with its forms and without its sizes — the default "before": every size is this edit's. */
+/** The row with its forms and without its sizes or levels — the default "before": every size and every
+ *  level is this edit's. */
 function withoutSizes(product: Product): Product {
   const appearance = { ...product.appearance } as MapAppearance;
   delete appearance.sizes;
+  delete appearance.arrange;
   return { ...product, appearance };
 }
 
@@ -70,7 +73,10 @@ const upToCm = (mm: number) => Math.ceil(mm / 10 - 1e-6) * 10;
  *  when the row cannot be built (never a throw). */
 export function fitDimensions(product: Product, shadeId?: string, before?: Product): Product["dimensions"] | null {
   const sizes = product.appearance?.sizes;
-  if (!sizes || !Object.keys(sizes).length) return null;
+  // A level's ⌀ or height (סידור, plan 2026-12-16 part shapes 6 L9) grows the item as a size does — the
+  // editor asks only when one of those was typed (./arrange-edit.ts).
+  const arrange = product.appearance?.arrange;
+  if ((!sizes || !Object.keys(sizes).length) && (!arrange || !Object.keys(arrange).length)) return null;
   const own = product.dimensions;
   if (!(own.heightMm > 0)) return null;
   try {
