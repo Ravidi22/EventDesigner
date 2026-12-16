@@ -465,7 +465,7 @@ export function levelViews(scene: Scene, key: PartKey): LevelView[]; // as built
 
 ## Built — and what Plan 6a hands on
 
-Built as planned (Tasks 0–9), on one branch off PR #55's. The long form is
+Built as planned (Tasks 0–9) in PR #60, on one branch off PR #55's. The long form is
 docs/decisions/catalog-shapes-and-editor.md under **סידור — a part laid in LEVELS** and
 docs/decisions/scene-part-shapes.md under **סידור — levels laid by the RECIPE, never a pass**.
 `check:item-parity` stayed 773 / 0 moved through every task; `check:scene-arrange-rows` builds every
