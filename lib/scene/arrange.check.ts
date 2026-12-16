@@ -31,6 +31,9 @@ const prefixCount = (runs: string[], id: string) => runs.filter((r) => r.startsW
 const geometryOf = (s: Scene) => JSON.stringify(s.nodes.filter((n) => n.kind === "body").map((n) => (n.kind === "body" ? [n.parts, n.instances] : null)));
 /** A part's points in the item's frame: a tube's or a sweep's own, else where it stands. */
 const pointsOf = (p: Part): { x: number; y: number; z: number }[] => ("points" in p && Array.isArray(p.points) ? p.points.map((q) => ({ x: q.x + p.at.x, y: q.y + p.at.y, z: q.z + p.at.z })) : [p.at]);
+/** The geometry with the arms' run names left out — a candlestick's legacy runs (`i`, `o<i>`) become `<id>:<i>` once
+ *  arranged, by design (the rod pass reads a level's own form by that prefix). */
+const shapeOf = (s: Scene) => geometryOf(s).replace(/"runs?":"[^"]*"/g, "");
 const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
 
 // ── a classic arms piece: tiers of arms ────────────────────────────────────────────────────────────
@@ -105,6 +108,74 @@ const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
   assert(geometryOf(laid) !== geometryOf(before) && prefixCount(runsOf(laid), "2") > 0, "a bespoke chandelier with levels is built by its style's recipe — three tiers of arms");
   const pendant = row("sami/34948"); // prisms, bespoke prism-cascade
   assert(geometryOf(sceneOf(pendant)) === geometryOf(sceneOf({ ...pendant, appearance: { ...pendant.appearance!, arrange: { arms: levels({ id: "0" }) } } })), "…and an arrangement its style does not lay (arms on a cascade) changes nothing: the bespoke model stays");
+}
+
+// ── a candlestick's ring: levels of arms, every rider on its own arm (L5, L6) ─────────────────────────
+{
+  const p = row("sami/16713"); // ring of 6, S arms, shades, drops "full"
+  const before = sceneOf(p);
+  assert(shapeOf(sceneOf(arranged(p, { arms: levels({ id: "0" }) }))) === shapeOf(before), "a ring's id minted with nothing typed: the same geometry");
+  const two = sceneOf(arranged(p, { arms: levels({ id: "0", count: 4 }, { id: "1", count: 4, turn: "half" }) }));
+  const runs = runsOf(two);
+  assert(prefixCount(runs, "0") === 4 && prefixCount(runs, "1") === 4, `a ring of 6 laid as two levels of 4 (${runs.join(" ")})`);
+  assert(flames(two) === 8 && flames(before) === 6, `…a candle on every arm, no centre candle — 8 lights (was ${flames(before)})`);
+  const drops = (s: Scene) => partsOf(s).filter((pp) => pp.piece === "drops").length;
+  assert(drops(two) > drops(before), `…and drops under every arm (${drops(before)} → ${drops(two)})`);
+  const shades = (s: Scene) => partsOf(s).filter((pp) => pp.piece === "shades").length;
+  assert(shades(two) === 8, `…and a shade on every candle (${shades(two)})`);
+  const ends = (s: Scene, id: string) => partsOf(s).filter((pp) => pp.piece === "arms" && pp.run?.startsWith(`${id}:`)).flatMap(pointsOf);
+  const z0 = Math.max(...ends(two, "0").map((q) => q.z));
+  const z1 = Math.max(...ends(two, "1").map((q) => q.z));
+  assert(z1 > z0, `level 2 stands above level 1 (${Math.round(z0)} → ${Math.round(z1)} mm)`);
+  const bearing = (s: Scene, id: string) => {
+    const tip = ends(s, id).reduce((a, q) => (Math.hypot(q.x, q.y) > Math.hypot(a.x, a.y) && q.y < 0 && Math.abs(q.x) < Math.hypot(q.x, q.y) * 0.75 ? q : a), { x: 0, y: 0, z: 0 });
+    return (Math.atan2(tip.y, tip.x) * 180) / Math.PI;
+  };
+  assert(Math.abs(bearing(two, "1") - bearing(two, "0")) > 20, "…turned half a step from level 1");
+  const higher = sceneOf(arranged(p, { arms: levels({ id: "0" }, { id: "1", heightMm: 1000 }) }));
+  const tipZ = ends(higher, "1").reduce((a, q) => (Math.hypot(q.x, q.y) > Math.hypot(a.x, a.y) ? q : a)).z;
+  assert(Math.abs(tipZ - 1000) < 1, `a height typed puts that level's cups there (${Math.round(tipZ)} mm)`);
+
+  const odd = row("sami/16883"); // ring of 9: 8 arms and a centre candle
+  assert(flames(sceneOf(arranged(odd, { arms: levels({ id: "0" }) }))) === flames(sceneOf(odd)), "an odd ring arranged keeps its centre candle (the row counts more than its levels)");
+  assert(flames(sceneOf(arranged(odd, { arms: levels({ id: "0" }, { id: "1", count: 1 }) }))) === 9, "…and drops it once the levels hold every candle (8 + 1 = 9)");
+
+  const pear = { run: [{ stone: { shape: "pear" as const, sizeMm: 38 }, count: 1 }], gapMm: 2 };
+  const own = sceneOf(arranged(p, { arms: levels({ id: "0" }, { id: "1" }), drops: levels({ id: "1", form: { strand: pear } }) }));
+  const pears = partsOf(own).filter((pp) => pp.stone?.shape === "pear").length;
+  const beads = partsOf(own).filter((pp) => pp.piece === "drops" && !pp.stone).length;
+  assert(pears > 0 && beads > 0, `level 2's drops hang its own strand (${pears} pears), level 1's its beads (${beads})`);
+
+  const fan = sceneOf(arranged(p, { arms: { layout: "fan" } }));
+  const off = Math.min(
+    Math.max(...partsOf(fan).filter((pp) => pp.piece === "arms").flatMap(pointsOf).map((q) => Math.abs(q.y))),
+    Math.max(...partsOf(fan).filter((pp) => pp.piece === "arms").flatMap(pointsOf).map((q) => Math.abs(q.x))),
+  );
+  assert(off < 30, `a ring laid as a fan: its arms in one plane (${Math.round(off)} mm off it)`);
+}
+
+// ── Decor's tiered candelabra: CandleSpec.tiers ARE the levels (L7) ──────────────────────────────────
+{
+  const p = row("decor/CLT149L"); // 4 + 4, curved crystal arms, a crown
+  const before = sceneOf(p);
+  const runs0 = runsOf(before);
+  assert(prefixCount(runs0, "0") === 4 && prefixCount(runs0, "1") === 4, `CLT149L builds two levels of 4 (${runs0.length} arms)`);
+  assert(shapeOf(sceneOf(arranged(p, { arms: levels({ id: "0" }, { id: "1" }) }))) === shapeOf(before), "…and opens as them: ids minted, the same geometry");
+  const three = sceneOf(arranged(p, { arms: levels({ id: "0" }, { id: "1" }, { id: "2", count: 3 }) }));
+  const guards = (s: Scene) => partsOf(s).filter((pp) => pp.piece === "guards").length;
+  assert(prefixCount(runsOf(three), "2") === 3 && guards(three) === guards(before) + 3, `a third level of 3 adds three arms, a tulip on each, the crown kept (${guards(before)} → ${guards(three)} guards)`);
+}
+
+// ── a fan: its levels are fans ───────────────────────────────────────────────────────────────────────
+{
+  const p = row("decor/clt327c"); // fan of 13, curved
+  const before = sceneOf(p);
+  assert(shapeOf(sceneOf(arranged(p, { arms: levels({ id: "0" }) }))) === shapeOf(before), "a fan's id minted: the same geometry");
+  const two = sceneOf(arranged(p, { arms: levels({ id: "0", count: 7 }, { id: "1", count: 5 }) }));
+  assert(prefixCount(runsOf(two), "0") === 7 && prefixCount(runsOf(two), "1") === 5 && flames(two) === 12, "a fan of 13 laid as fans of 7 and 5");
+  const ring = sceneOf(arranged(p, { arms: { layout: "ring", levels: [{ id: "0", count: 6 }] } }));
+  const ys = partsOf(ring).filter((pp) => pp.piece === "arms").flatMap(pointsOf);
+  assert(Math.max(...ys.map((q) => q.y)) > 20 && Math.max(...ys.map((q) => q.x)) > 20 && flames(ring) >= 6, "a fan laid as a ring: arms all round");
 }
 
 console.log("scene-arrange: all ok");
