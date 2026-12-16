@@ -2,11 +2,12 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, cutParts, cutViewsOf, ownerOf, pieceLooks, pieceOwners, rodParts, shellParts, turnableParts, type RodView } from "./pieces";
+import { builtPieces, cutParts, cutViewsOf, levelViews, ownerOf, pieceLooks, pieceOwners, rodParts, shellParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
 import type { Product } from "@/lib/catalog/types";
+import type { Arrangement } from "@/lib/catalog/arrange";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -306,6 +307,27 @@ const assert = (ok: boolean, what: string) => {
   assert(pleated.sides === 0 && pleated.pleats === "fine", "…with fine pleats: round and pleated (pleats and sides are alternatives)");
   const none = itemScene(parityRows().find((r) => r.key === "sami/16924")!.product).scene;
   assert(!shellParts(none).has("guards") && !shellParts(none).has("armShades"), "a lamp has no guards nor arm shades");
+}
+
+
+// ── the levels as the סידור card reads them (plan 2026-12-16-part-shapes-6-arrange Task 7) ────────────
+{
+  const sceneOf = (key: string, arrange?: Record<string, Arrangement>) => {
+    const p = parityRows().find((r) => r.key === key)!.product;
+    return itemScene(arrange ? { ...p, appearance: { ...p.appearance!, arrange } } : p).scene;
+  };
+  const tiers = levelViews(sceneOf("sami/15598"), "arms");
+  assert(tiers.length === 2 && tiers[0].z < tiers[1].z && tiers.every((t) => t.count === t.runs.length && t.count > 0), `sami/15598 reads its two derived tiers, bottom first (${tiers.map((t) => `${t.id}: ${t.count} @ ${Math.round(t.z)}`).join(" · ")})`);
+  const typed = levelViews(sceneOf("sami/15598", { arms: { levels: [{ id: "0" }, { id: "1", count: 5, heightMm: 900 }] } }), "arms");
+  const two = typed.find((t) => t.id === "1")!;
+  assert(two.count === 5 && Math.abs(two.z - 900) < 60, `…arranged, the typed values: tier '1' 5 arms ending near 900 mm (${Math.round(two.z)})`);
+  const ring = levelViews(sceneOf("sami/16713"), "arms");
+  assert(ring.length === 1 && ring[0].id === "0" && ring[0].count === 6, "a ring candlestick's legacy runs read as one level of 6");
+  const decor = levelViews(sceneOf("decor/CLT149L"), "arms");
+  assert(decor.length === 2 && decor.every((t) => t.count === 4), "CLT149L reads as its two levels of 4");
+  const empire = levelViews(sceneOf("sami/15617"), "crystal");
+  assert(empire.length === 3 && empire.every((t) => t.count === undefined) && empire[0].z < empire[2].z, "an empire's bag reads its three rings, bottom first — their strands the style's");
+  assert(levelViews(sceneOf("sami/16924"), "arms").length === 0, "a lamp lays no levels");
 }
 
 console.log("check:scene-pieces — ok");
