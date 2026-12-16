@@ -40,6 +40,7 @@ import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
+import type { VesselInside } from "./flowers";
 import type { LampSpec } from "@/lib/catalog/lamp";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
@@ -103,6 +104,9 @@ export interface ItemContext {
   /** How high above the floor the item's own foot stands — a table's top under what is on it: how
    *  far a flower runner's fall hangs (lib/scene/flowers.ts). Absent = unknown (a table's height). */
   standMm?: number;
+  /** The vessel an arrangement stands in, from its mouth down (lib/scene/items.ts vesselInsideOf): where
+   *  a structured arrangement's stems go, seen through it when it is glass. Absent = none. */
+  vessel?: VesselInside;
   climb?: PlacementClimb & { heightMm: number };
   bench?: BenchLayout;
   author: boolean;

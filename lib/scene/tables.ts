@@ -42,7 +42,7 @@ import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import { cutRequest } from "./cut-forms";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
@@ -591,6 +591,8 @@ export function dressingOf(
       const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
       z += vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      const inside = vesselInsideOf(vaseCtx);
+      if (inside) ctx.vessel = inside;
     } else if (kind === "flowers" || kind === "centerpiece") {
       const under = vaseUnder(spot, spots);
       if (under) z += VASE_RIM_SHARE * (resolve(under.p.variantId)?.product.dimensions.heightMm || 0);

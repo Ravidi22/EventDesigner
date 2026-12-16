@@ -160,6 +160,7 @@
     "check:chairs": "tsx lib/catalog/chairs.check.ts",
     "check:flower-kinds": "tsx lib/catalog/flower-kinds.check.ts",
     "check:flower-library": "tsx lib/catalog/flower-library/library.check.ts",
+    "check:flower-structure": "tsx lib/catalog/flower-structure.check.ts",
     "check:flower-draw": "tsx lib/catalog/flower-draw.check.ts",
     "check:flower-cover": "tsx lib/catalog/flower-cover.check.ts",
     "check:bar-draw": "tsx lib/catalog/bar-draw.check.ts",

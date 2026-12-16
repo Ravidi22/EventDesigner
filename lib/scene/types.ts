@@ -206,7 +206,7 @@ export type PartShape =
   /** A flower head of real petals (./flowers.ts bloomMesh), opening up +z, `r` across its widest
    *  ring as the plan draws it. `at` is its CENTRE, as a sphere's; `seed` varies its petals; a face
    *  has `petals` round a `disc` (#rrggbb) of its own colour — a sunflower's brown. */
-  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; material?: MaterialRef }
+  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; /** A plant's whole stem arched this many degrees toward its +y over its length (a structured stem's `bend`). */ bendDeg?: number; material?: MaterialRef }
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into

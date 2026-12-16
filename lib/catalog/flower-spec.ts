@@ -52,7 +52,7 @@ export function drawLinesOf(product: Product): DrawLine[] {
     .map((l): DrawLine => {
       // The room draws the line's PLANT (its model, lib/scene/plant-mesh.ts); the plan its kind.
       const plant = plantOfLine(l);
-      return { kind: drawKindOfLine(l), qty: l.qty, colour: l.colour, ...(plant ? { plant: plant.id } : {}) };
+      return { kind: drawKindOfLine(l), qty: l.qty, colour: l.colour, ...(plant ? { plant: plant.id } : {}), ...(l.id ? { id: l.id } : {}) };
     });
   return lines.length ? lines : defaultMix(stemsOf(product));
 }
@@ -80,6 +80,7 @@ export function arrangementPatch(prev: ArrangementSpec | undefined, patch: { [K 
   if (!(next.trailMm && next.trailMm > 0)) delete next.trailMm;
   if (!(next.spiral && next.spiral > 0)) delete next.spiral;
   if (!next.bed) delete next.bed;
+  if (!next.structure) delete next.structure;
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -139,9 +140,11 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
   if (hit) return hit;
   const lines = drawLinesOf(product);
   const stem = isStemCategory(product.category);
+  // A STRUCTURED row (lib/catalog/flower-structure.ts) is its stems, whatever its footprint or form.
+  const structure = stem ? undefined : product.appearance?.arrangement?.structure;
   // Anything but a plain circle, ellipse or rectangle: the flowers follow the shape as drawn — and a
   // plain one too when its form says so (picked, or a box too long for a round form).
-  const shaped = !stem && (followsShape(footprint) || flowerFormOf(product, w, h) === "shape");
+  const shaped = !stem && !structure && (followsShape(footprint) || flowerFormOf(product, w, h) === "shape");
   const spec: FlowerDrawSpec = {
     form: shaped ? "shape" : flowerFormOf(product, w, h),
     w,
@@ -152,6 +155,13 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
     shade,
     seed: seedOf(product.id || product.name),
   };
+  if (structure) {
+    // Never routed to the shape-following builders: the stems are the whole picture.
+    if (spec.form === "shape") spec.form = "dome";
+    spec.structure = structure;
+    byKey.set(key, spec);
+    return spec;
+  }
   // The base's body is the arrangement's envelope (flower-draw.ts FlowerDrawSpec.profile); a stem
   // has none.
   const profile = product.appearance?.revolve;

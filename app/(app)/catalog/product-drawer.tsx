@@ -43,6 +43,7 @@ import {
   type StockKind,
 } from "@/lib/catalog/types";
 import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
+import { structureCounts, withStructure } from "@/lib/catalog/flower-structure";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
 import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
@@ -347,6 +348,7 @@ function FlowerLineRow({
   columns,
   options,
   byName,
+  placed,
   onPatch,
   onRemove,
 }: {
@@ -355,11 +357,16 @@ function FlowerLineRow({
   columns: string;
   options: ComboOption[];
   byName: Map<string, KnownFlower>;
+  /** A STRUCTURED row (lib/catalog/flower-structure.ts): how many of this line's stems are in it — its
+   *  count, read-only (DECIDE 6). 0 = a line added since, laid with the next template. Absent = an
+   *  automatic row: the count is typed. */
+  placed?: number;
   onPatch: (p: Partial<FlowerLine>) => void;
   onRemove: () => void;
 }) {
   const who = l.name || `פרח ${i + 1}`;
   const plant = plantOfLine(l);
+  const unplaced = placed === 0 && l.name.trim() !== "";
   const varieties = plant?.varieties ?? [];
   return (
     <div className="space-y-1.5">
@@ -381,7 +388,14 @@ function FlowerLineRow({
           // type. Saved rows never mount empty (cleanFlowers drops them).
           autoFocus={l.name === ""}
         />
-        <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים — ${who}`} />
+        {placed ? (
+          <span className="nums flex h-9 items-baseline gap-1 px-1 text-sm text-ink" title="נספר מהגבעולים שבסידור החופשי" aria-label={`${placed} גבעולים — ${who}, מהסידור`}>
+            {placed}
+            <span className="text-[11px] text-quiet">מהסידור</span>
+          </span>
+        ) : (
+          <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים — ${who}`} />
+        )}
         <SwatchField value={l.colour} onChange={(colour) => onPatch({ colour })} label={`צבע — ${who} (ריק = לפי הגוון)`} />
         <button
           type="button"
@@ -395,6 +409,7 @@ function FlowerLineRow({
       {l.name.trim() !== "" && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 ps-1">
           <span className="text-xs text-muted">{plant ? `${plant.label} · ${STRUCTURE_BY_ID[plant.structure].label}` : "לא בספריית הפרחים"}</span>
+          {unplaced && <span className="text-xs text-warn-ink">לא בסידור עדיין — ייכנס כשתונח תבנית מחדש</span>}
           {plant && varieties.length > 0 && (
             <Select
               className="w-40"
@@ -443,11 +458,15 @@ function FlowerSpecFields({
   lines,
   known,
   typedStems,
+  placed,
   onChange,
   onTypedStems,
 }: {
   lines: FlowerLine[];
   known: KnownFlower[];
+  /** A STRUCTURED row's stems per line (lib/catalog/flower-structure.ts structureCounts); absent = an
+   *  automatic row. */
+  placed?: Map<string, number>;
   /** The bare total, used only while there are no rows. */
   typedStems: number;
   onChange: (lines: FlowerLine[]) => void;
@@ -456,7 +475,8 @@ function FlowerSpecFields({
   const setLine = (id: string, p: Partial<FlowerLine>) => onChange(lines.map((l) => (l.id === id ? { ...l, ...p } : l)));
   const add = () => onChange([...lines, { id: uid(), name: "", qty: 0 }]);
   const remove = (id: string) => onChange(lines.filter((l) => l.id !== id));
-  const total = stemCount(lines);
+  // A structured row counts each line from its stems; a line it has none of yet, as typed.
+  const total = stemCount(placed ? lines.map((l) => (placed.get(l.id) ? { ...l, qty: placed.get(l.id)! } : l)) : lines);
   const columns = "grid grid-cols-[1fr_5.5rem_auto_2rem] items-center gap-2";
   const options = useMemo<ComboOption[]>(
     () =>
@@ -492,6 +512,7 @@ function FlowerSpecFields({
               columns={columns}
               options={options}
               byName={byName}
+              placed={placed ? (placed.get(l.id) ?? 0) : undefined}
               onPatch={(p) => setLine(l.id, p)}
               onRemove={() => remove(l.id)}
             />
@@ -974,7 +995,9 @@ export function ProductDrawer({
     // The flower spec is saved clean, and when it has rows their sum is written INTO the stems
     // field — so the one number every other surface multiplies by can never disagree with the rows
     // beside it (lib/catalog/flowers.ts).
-    const flowers = category.flowers ? cleanFlowers(draft.flowers) : undefined;
+    // A STRUCTURED arrangement counts each line from its stems first, so a line the designer never
+    // typed a count for is not dropped as empty (lib/catalog/flower-structure.ts).
+    const flowers = category.flowers ? cleanFlowers(withStructure(draft).flowers) : undefined;
     const counted = flowers ? { ...draft.categoryFields, stems: stemCount(flowers) } : draft.categoryFields;
     // A row that HANGS stands in no vase (QA PR-7): the field is not offered on the ceiling, so a vase
     // chosen while the row stood on a table would otherwise ride along unseen — counted, packed and
@@ -982,7 +1005,8 @@ export function ProductDrawer({
     const { vessel: _hidden, ...unvased } = counted;
     void _hidden;
     const categoryFields = draft.layer === "ceiling" ? unvased : counted;
-    const p: Product = { ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields };
+    // …and its size and counts from what its stems say, once the lines are clean (saveProduct does the same).
+    const p: Product = withStructure({ ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields });
     // The numbers no row may be stored with (a size, a price) — the server asks the same, this only
     // says it without the round trip.
     const problem = productProblem(p);
@@ -997,6 +1021,7 @@ export function ProductDrawer({
   // category's `stems` is filled by the spec's rows (FlowerSpecFields owns it), so it is not asked.
   const countFields = category.fields.filter((f) => !(category.flowers && f.key === "stems"));
   const vesselHolder = VESSEL_HOLDERS.has(draft.category);
+  const draftStructure = category.flowers ? draft.appearance?.arrangement?.structure : undefined;
   const vesselValue = typeof draft.categoryFields.vessel === "string" ? draft.categoryFields.vessel : "";
   const setVessel = (v: string) =>
     setDraft((d) => {
@@ -1568,6 +1593,7 @@ export function ProductDrawer({
                       lines={draft.flowers ?? []}
                       known={knownFlowers}
                       typedStems={Number(draft.categoryFields.stems ?? 0)}
+                      placed={draftStructure ? structureCounts(draftStructure) : undefined}
                       onChange={(flowers) => patch({ flowers })}
                       onTypedStems={(v) => setField("stems", v)}
                     />

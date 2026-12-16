@@ -17,7 +17,7 @@
 // sixty arrangements lays each product out once. `npm run check:flower-draw`.
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "./flower-kinds";
 import { COVER_MAX_SPOTS, coverSpots, type CoverShape } from "./flower-cover";
-import type { RevolvePoint } from "./types";
+import type { FlowerStructure, PlacedStem, RevolvePoint } from "./types";
 
 export type FlowerForm = "dome" | "cushion" | "garden" | "cascade" | "runner" | "bud" | "single" | "shape";
 
@@ -78,10 +78,19 @@ export interface DrawLine {
   /** The flower library's plant this line is (lib/catalog/flower-library), when it is known: the
    *  room draws its model (lib/scene/plant-mesh.ts); the plan draws its kind, as before. */
   plant?: string;
+  /** The FlowerLine this is (its id), when it is one of the row's lines — what a structured
+   *  arrangement's stems name (lib/catalog/flower-structure.ts). Absent for the default mix. */
+  id?: string;
 }
 
-/** An item's kind, and its line's plant when it has one — the plan reads the kind, the room the plant. */
-const ids = (r: { kind: FlowerKindId; plant?: string }): { kind: FlowerKindId; pl?: string } => (r.plant ? { kind: r.kind, pl: r.plant } : { kind: r.kind });
+/** An item's kind, its line's plant and its line, when it has them — the plan reads the kind, the room
+ *  the plant, a template the line. */
+const ids = (r: { kind: FlowerKindId; plant?: string; id?: string }): { kind: FlowerKindId; pl?: string; ln?: string } => {
+  const o: { kind: FlowerKindId; pl?: string; ln?: string } = { kind: r.kind };
+  if (r.plant) o.pl = r.plant;
+  if (r.id) o.ln = r.id;
+  return o;
+};
 
 export interface FlowerDrawSpec {
   form: FlowerForm;
@@ -114,6 +123,10 @@ export interface FlowerDrawSpec {
   fall?: "start" | "end" | "both";
   /** A tall covered piece wound as a spiral rather than covered all round: this many turns. */
   spiral?: number;
+  /** A STRUCTURED arrangement (MapAppearance.arrangement.structure): its stems, which ARE the drawing —
+   *  the plan sees them from above (composeStructure), the room builds each (lib/scene/flowers.ts). Every
+   *  field above that lays an automatic layout is then not read. */
+  structure?: FlowerStructure;
 }
 
 /** The envelopes the editor offers as tiles (the none tile is the form's own dome), bottom to top,
@@ -196,6 +209,8 @@ export type FlowerItem =
       kind: FlowerKindId;
       /** Its line's library plant (DrawLine.plant); absent = read off its kind. */
       pl?: string;
+      /** Its line (DrawLine.id), when it is one of the row's. */
+      ln?: string;
       x: number;
       y: number;
       r: number;
@@ -213,9 +228,9 @@ export type FlowerItem =
       fall?: number;
     }
   /** A sprig of greenery from (x,y) along `ang`, `len` long, bowed by `bend`. */
-  | { t: "green"; kind: FlowerKindId; pl?: string; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Form `shape`: which outline it grows from. */ sh?: number }
+  | { t: "green"; kind: FlowerKindId; pl?: string; ln?: string; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Form `shape`: which outline it grows from. */ sh?: number }
   /** An orchid spray arching out. */
-  | { t: "trail"; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Its line's library plant. */ pl?: string }
+  | { t: "trail"; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Its line's library plant. */ pl?: string; ln?: string }
   /** A stem out to a flower standing proud of the mass (the garden form). */
   | { t: "stem"; x1: number; y1: number; x2: number; y2: number }
   /** A bud vase, seen from above. */
@@ -580,7 +595,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
       const x = cx + from * Math.cos(a);
       const y = cy + from * Math.sin(a);
       const len = reachLen(x, y, a, R * 0.98);
-      items.push({ t: "trail", x, y, ang: a, len, bend: len * 0.18 * (rng() < 0.5 ? 1 : -1), col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}) });
+      items.push({ t: "trail", x, y, ang: a, len, bend: len * 0.18 * (rng() < 0.5 ? 1 : -1), col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}), ...(r.id ? { ln: r.id } : {}) });
     }
   }
   return items;
@@ -655,7 +670,7 @@ function composeRunner(rows: readonly Coloured[], L: number, D: number, rng: () 
   for (const r of trails) {
     centres.forEach((xc, i) => {
       const a = (i % 2 ? 1 : -1) * (0.9 + rng() * 0.5);
-      items.push({ t: "trail", x: xc, y: 0, ang: a, len: ((D * 0.5) / Math.abs(Math.sin(a))) * 0.9, bend: D * 0.08, col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}) });
+      items.push({ t: "trail", x: xc, y: 0, ang: a, len: ((D * 0.5) / Math.abs(Math.sin(a))) * 0.9, bend: D * 0.08, col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}), ...(r.id ? { ln: r.id } : {}) });
     });
   }
   // THE FALL: the runner goes over its table's end and down to the floor. From above that is a short
@@ -852,7 +867,8 @@ export function composeFlowers(spec: FlowerDrawSpec): FlowerItem[] {
   const rows: Coloured[] = lines.map((l, i) => ({ ...l, ...colours[i] }));
   const { w, h } = spec;
   let items: FlowerItem[];
-  if (w <= 0 || h <= 0) items = [];
+  if (spec.structure) items = composeStructure(spec.structure, rows);
+  else if (w <= 0 || h <= 0) items = [];
   else if (spec.form === "single") items = composeSingle(rows, w, h, rng);
   else if (spec.form === "shape") items = composeShape(rows, spec.cover?.length ? spec.cover : [boxShape(w, h)], spec.seed, rng, spec.coverMax ?? COVER_PLAN_MAX);
   else if (spec.form === "runner") items = w >= h ? composeRunner(rows, w, h, rng, !spec.sparse, spec.fall) : composeRunner(rows, h, w, rng, !spec.sparse, spec.fall).map(turnQuarter);
@@ -885,4 +901,63 @@ function turnQuarter(it: FlowerItem): FlowerItem {
     default:
       return { ...it, ...turn(it.x, it.y), ang: it.ang + q };
   }
+}
+
+// ── a STRUCTURED arrangement: its stems seen from above (DECIDE 13) ─────────────────────────────
+
+const RAD = Math.PI / 180;
+
+/** Where a stem is `d` mm along itself from where it goes in (`at`): straight along `az`/`tilt`, or —
+ *  `bend` set — along a circular arc that leans `bend` degrees further over its whole cut length, in
+ *  the same upright plane (the room's stem mesh is bent the same way, lib/scene/flowers.ts). */
+export function stemPoint(s: Pick<PlacedStem, "at" | "az" | "tilt" | "cutMm" | "bend">, d: number): [number, number, number] {
+  const t0 = s.tilt * RAD;
+  const k = s.bend ? (s.bend * RAD) / Math.max(1, s.cutMm) : 0;
+  const h = Math.abs(k) < 1e-9 ? d * Math.sin(t0) : (Math.cos(t0) - Math.cos(t0 + k * d)) / k;
+  const z = Math.abs(k) < 1e-9 ? d * Math.cos(t0) : (Math.sin(t0 + k * d) - Math.sin(t0)) / k;
+  const a = s.az * RAD;
+  return [s.at[0] + h * Math.cos(a), s.at[1] + h * Math.sin(a), s.at[2] + z];
+}
+
+/** A line's head radius on the plan (its kind's, or a product's own), mm. */
+export const lineHeadRadius = (l: Pick<DrawLine, "kind" | "headMm">): number => headRadius(l as DrawLine);
+
+/** A base's outline from above, about its centre. */
+export function baseOutline(b: FlowerStructure["base"]): Point[] {
+  const a = b.wMm / 2;
+  const c = b.dMm / 2;
+  if (b.shape === "brick") return [{ x: -a, y: -c }, { x: a, y: -c }, { x: a, y: c }, { x: -a, y: c }];
+  return Array.from({ length: 48 }, (_, i) => ({ x: a * Math.cos((i / 48) * TAU), y: c * Math.sin((i / 48) * TAU) }));
+}
+
+/**
+ * A structured arrangement as the plan draws it: one item per stem, each where the stem puts it — a
+ * head at its centre (the stem's end less its radius), foreshortened by how far it leans; a green or
+ * an orchid along its way out, as far as it reaches seen from above. The base's outline under them
+ * (a vessel draws its own). A stem whose line is gone is not drawn (cleanStructure drops it on save).
+ */
+function composeStructure(st: FlowerStructure, rows: readonly Coloured[]): FlowerItem[] {
+  const items: FlowerItem[] = [];
+  if (st.base.kind !== "vessel") items.push({ t: "base", d: baseOutline(st.base) });
+  const byId = new Map(rows.filter((r) => r.id).map((r) => [r.id!, r]));
+  for (const s of st.stems) {
+    const r = byId.get(s.line);
+    if (!r) continue;
+    const role = FLOWER_KIND_BY_ID[r.kind].role;
+    const h = seedOf(s.id);
+    const col = r.alt && h % 100 < 28 ? r.alt : r.col;
+    const ang = s.az * RAD;
+    if (role === "green" || role === "trail") {
+      const tip = stemPoint(s, s.cutMm);
+      const reach = Math.max(Math.hypot(tip[0] - s.at[0], tip[1] - s.at[1]), s.cutMm * 0.2);
+      if (role === "green") items.push({ t: "green", ...ids(r), x: s.at[0], y: s.at[1], ang, len: reach, bend: reach * 0.15 * (h % 2 ? 1 : -1), col });
+      else items.push({ t: "trail", x: s.at[0], y: s.at[1], ang, len: reach, bend: reach * 0.15 * (h % 2 ? 1 : -1), col, ...(r.plant ? { pl: r.plant } : {}), ...(r.id ? { ln: r.id } : {}) });
+      continue;
+    }
+    const rad = headRadius(r);
+    const c = stemPoint(s, Math.max(0, s.cutMm - rad));
+    const lean = s.tilt + (s.bend ?? 0);
+    items.push({ t: role === "fill" ? "fill" : "head", ...ids(r), x: c[0], y: c[1], r: rad, col, rot: s.spin * RAD, sc: Math.max(0.3, Math.abs(Math.cos(lean * RAD))), ang, z: c[2] });
+  }
+  return items;
 }
