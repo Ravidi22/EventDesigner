@@ -20,7 +20,7 @@ import type { Product } from "@/lib/catalog/types";
 import { readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, searchProducts, summarize } from "./catalog-view";
 import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
-import { spendLimit } from "./rate-limit";
+import { spendInOrder, spendLimit } from "./rate-limit";
 import { attachPhoto } from "./photo";
 
 export const SERVER_INSTRUCTIONS = [
@@ -216,14 +216,15 @@ function register(server: McpServer, name: ToolName): void {
         },
         async ({ productId, imageUrl, shadeId }) => {
           const w = await writeContext(false);
-          // Three counts: this connection, this person across every app they approved, this business.
-          const limits = await Promise.all([
-            spendLimit("attach_photo", w),
-            spendLimit("attach_photo_person", { userId: w.userId, clientId: "*" }),
-            spendLimit("attach_photo_business", { userId: w.organizationId, clientId: "#business" }),
+          // Three counts: this connection, this person across every app they approved, this business —
+          // in that order, stopping at the first refusal, so a connection over its own count does not
+          // spend the person's or the business's on every retry.
+          const limit = await spendInOrder([
+            () => spendLimit("attach_photo", w),
+            () => spendLimit("attach_photo_person", { userId: w.userId, clientId: "*" }),
+            () => spendLimit("attach_photo_business", { userId: w.organizationId, clientId: "#business" }),
           ]);
-          const wait = Math.max(0, ...limits.map((l) => ("retryAfter" in l ? l.retryAfter : 0)));
-          if (wait) return refused({ error: `יותר מדי תמונות בדקה. נסו שוב בעוד ${wait} שניות.` });
+          if ("retryAfter" in limit) return refused({ error: `יותר מדי תמונות בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
           const done = await attachPhoto({ productId, imageUrl, shadeId }, w);
           return "error" in done ? refused(done) : json(done);
         },

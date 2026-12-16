@@ -175,6 +175,15 @@ Each rule below closes one of those doors, and `check:remote-image` asserts each
 
 The redirect once answered "unreachable" on a freshly started server. Six repeated runs then all succeeded in under a second each, so it was treated as transient, and the warning now logs the error code so the next one can be read.
 
+**PR #54's review round (2026-12-16).**
+- **Composites and aisles.** `attach_photo` refused only an archived row, so an AI could change a composite's or an aisle's photo while `update_product` refused them. Both tools now ask one question, `editRefusal` (lib/mcp/product-input.ts), before anything is downloaded. `check:mcp-tools` holds the rows it refuses and that photo.ts asks it before the download; `db:verify:ai-connections` step 13 proves a composite's photo is refused with nothing fetched.
+- **Limits in order.** The three counts were spent together, so a connection over its own 20/min still spent the person's 30 and the business's 60 on every retry: one app looping on a refusal locked everyone else in its business out of photos. `spendInOrder` (lib/mcp/rate-limit.ts) spends connection → person → business and stops at the first refusal.
+- **Wall time.** One call's worst case was a queue of 4 × 15 s, then 10 s download, 15 s redraw and a 30 s PUT, past what the platform might allow; a killed function could leave a stored file unwritten and the app with a dropped connection. The wait for a redraw is now capped (`REDRAW_WAIT_MS`, 20 s, then "busy", and the caller leaves the line), and `/api/mcp` sets `maxDuration = 120`. `check:remote-image` holds the sum (wait + download + redraw + PUT) under it with 15 s to spare.
+- **Per instance.** `oneAtATime` is one line per server instance; on serverless, many instances each run their own. What bounds the memory of them all together is the per-business photo limit, not this queue.
+- **Unread bodies are dropped.** A redirect's or a non-200's body was drained with `resume()`. The agent has one socket and never reuses it, so a large or trickled body held the next hop until the deadline. Now `destroy()`.
+- **A refused redirect says so.** A redirect to `http://`, another port, a literal or a local name answered "your link is not a valid https address", though the person's link was. It now says the link redirects somewhere that cannot be downloaded (`redirectTarget`). A name that resolves privately is still only "unreachable", at connect.
+- **Not changed: the audit keeps the path.** Some CDNs put a signed token in the path, not the query. The audit log is read by the business's owner only (lib/audit/actions.ts), and the path is what makes "where did this photo come from" answerable, so it stays; the query, where most tokens live, is still dropped.
+
 ## **Settings › חיבורי AI lists a business's connections and ends them; the beta is a list in the environment (lib/ai-connections/list.ts, ./actions.ts, app/(app)/settings/ai-section.tsx, 2026-12-16, EVE-117 step 6).**
 
 **What a connection is.** Nothing new is stored for this screen. A connection is the consent row Better Auth wrote at approval: one app, one person, one business (`reference_id`).

@@ -10,7 +10,7 @@
 //     pixels × channels × bytes per sample (a 16-bit RGBA picture is eight times an 8-bit grey one),
 //     and must fit DECODE_BUDGET_BYTES. A picture the decoder holds WHOLE rather than streaming — AVIF,
 //     an interlaced PNG, a progressive JPEG — may have at most HELD_WHOLE_MAX_PIXELS.
-//   · One redraw at a time in the process (`oneAtATime`, a short queue, then "busy"), and sharp's
+//   · One redraw at a time in the process (`oneAtATime`, a short queue with a capped wait, then "busy"), and sharp's
 //     own timeout: a slow decode holds nothing past REDRAW_TIMEOUT_SECONDS, and twenty of them at
 //     once cannot take the server's memory together.
 //   · Turned upright by its EXIF orientation, then EVERY piece of metadata dropped — EXIF, GPS, XMP,
@@ -31,6 +31,9 @@ export const HELD_WHOLE_MAX_PIXELS = 24_000_000;
 export const REDRAW_TIMEOUT_SECONDS = 15;
 /** Redraws that may wait while one runs; past them the caller is told "busy". */
 export const REDRAW_QUEUE = 4;
+/** How long one may wait for its turn before it is told "busy" (PR #54 review): the queue's worst
+ *  case was 4 × REDRAW_TIMEOUT_SECONDS, and the whole call must fit /api/mcp's maxDuration. */
+export const REDRAW_WAIT_MS = 20_000;
 
 export const CLEAN_IMAGE_ERRORS = {
   broken: "לא הצלחנו לקרוא את התמונה — ייתכן שהקובץ פגום.",
@@ -63,11 +66,26 @@ export function tooHeavy(meta: Pick<Metadata, "width" | "height" | "channels" | 
 let running = false;
 const waiting: (() => void)[] = [];
 
-/** Run `work` when no other redraw is running; "busy" when too many already wait. */
-async function oneAtATime<T>(work: () => Promise<T>): Promise<T | "busy"> {
+/** Run `work` when no other redraw is running; "busy" when too many already wait, or when the turn
+ *  does not come within `waitMs`. Per INSTANCE: on serverless, many instances each run their own —
+ *  what bounds the memory of them all together is attach_photo's per-business rate limit. */
+async function oneAtATime<T>(work: () => Promise<T>, waitMs = REDRAW_WAIT_MS): Promise<T | "busy"> {
   if (running) {
     if (waiting.length >= REDRAW_QUEUE) return "busy";
-    await new Promise<void>((wake) => waiting.push(wake));
+    const turn = await new Promise<boolean>((answer) => {
+      const wake = () => {
+        clearTimeout(timer);
+        answer(true);
+      };
+      // Gave up: leave the line, so the turn is never handed to someone who has gone.
+      const timer = setTimeout(() => {
+        const at = waiting.indexOf(wake);
+        if (at >= 0) waiting.splice(at, 1);
+        answer(false);
+      }, waitMs);
+      waiting.push(wake);
+    });
+    if (!turn) return "busy";
   }
   running = true;
   try {
@@ -85,8 +103,8 @@ const tooManyPixels = (error: unknown) => /pixel limit/i.test(String((error as E
 
 export type CleanImage = { bytes: Buffer; contentType: OutputType; width: number; height: number } | { error: string };
 
-export async function cleanImage(bytes: Buffer, sniffedType: string, kind: FileKind, opts: { maxPixels?: number } = {}): Promise<CleanImage> {
-  const answer = await oneAtATime(() => redraw(bytes, sniffedType, kind, opts));
+export async function cleanImage(bytes: Buffer, sniffedType: string, kind: FileKind, opts: { maxPixels?: number; waitMs?: number } = {}): Promise<CleanImage> {
+  const answer = await oneAtATime(() => redraw(bytes, sniffedType, kind, opts), opts.waitMs);
   return answer === "busy" ? { error: CLEAN_IMAGE_ERRORS.busy } : answer;
 }
 

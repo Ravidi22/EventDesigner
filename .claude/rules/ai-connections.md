@@ -44,8 +44,8 @@ Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person w
 
 - **A photo by its address is the ONE server-side fetch of a URL a caller chose, and it never reaches inside our network (lib/files/remote-image.ts, 2026-12-15, EVE-117 step 5).**
   - **The address:** https, 443, no credentials, a NAME (no IP literal, no local-only name). Checked inside the socket's own `lookup` (`guardedLookup`, c-ares `dnsResolver`), so DNS rebinding gets one question; ANY non-public answer refuses the name, told as "unreachable" (no probe). Redirects by hand, ≤ 3, each re-checked; our own `https.Agent`.
-  - **Limits:** one 10 s deadline, 25 MB as the bytes arrive, `identity` encoding; 20/min per connection, 30 per person, 60 per business.
-  - **Bytes:** `sniffImageType`, never the header; `cleanImage` redraws — format re-checked, 60 MP plus a header decode budget (`tooHeavy`), one at a time, 15 s timeout, metadata gone.
+  - **Limits:** one 10 s deadline, 25 MB as the bytes arrive, `identity` encoding; 20/min per connection, 30 per person, 60 per business, spent IN ORDER (`spendInOrder`: a refused count spends no further one). The same rows as `update_product` are refused (`editRefusal`: archived, composite, aisle), before the download.
+  - **Bytes:** `sniffImageType`, never the header; `cleanImage` redraws — format re-checked, 60 MP plus a header decode budget (`tooHeavy`), one at a time per instance (≤ 4 waiting, ≤ 20 s wait, then "busy"), 15 s timeout; `/api/mcp`'s `maxDuration` covers the whole call (check:remote-image), metadata gone.
   - **Storage:** `putFile` under `buildKey(org…)`, then `writePhoto` — ONE column under a row lock, never a whole row read before the download; a failed write takes the file back. The address never reaches a log.
   - **Holding it:** `check:remote-image`, no network. Never fetch a caller's URL anywhere else.
 
