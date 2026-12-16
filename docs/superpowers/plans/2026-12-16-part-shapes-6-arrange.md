@@ -493,12 +493,30 @@ Branch `feat/2026-12-16-part-shapes-6b-add-and-start`, off 6a; PR against 6a's b
 
 ### Task 11: The census of addable parts
 
-- [ ] A throwaway script over every parity row × style of the five kinds produces the table `addablePartsOf` encodes. For every registry part the build lacks, it records:
+- [x] A throwaway script over every parity row × style of the five kinds produces the table `addablePartsOf` encodes. For every registry part the build lacks, it records:
   - which switch (if any) makes the recipe build it;
   - whether it then builds on that style;
   - whether it builds on that row's bespoke model (`ChairDesign.model`, `LampSpec.form`).
 
   It goes in this plan's "Built" section. Rows where a switch builds nothing (a bespoke chair that ignores `skirt`) do NOT offer the part.
+
+**The census (2026-12-16).** Every parity row, natively of each style and up to four others switched to it: of the rows that LACK a part, on how many does its switch build it — parametric / bespoke.
+
+| Kind | Part | Switch | Builds it |
+| --- | --- | --- | --- |
+| candlestick | guards | `candles.guard` | ring 12/27, fan 4/5, row 4/4, tiered 1/5, sleeves 0/4; never on the glass, tray, lantern and fire styles |
+| candlestick | shades | `candles.shades` | most styles; ring 11/29, sleeves 1/7, tiered 0/6, fire 0/4 |
+| candlestick | drops | `candles.drops` | rarely: ring 3/27, sleeves 1/6, tiered 1/5; never elsewhere |
+| candlestick | candles | `candles.bare = false` | wherever the row is a bare holder (ring 18/18, sleeves 6/6, tiered 6/6, fire 2/4) |
+| candlestick | cup | `candles.bobeche` | **never** (0 on every style) — not offered |
+| chandelier | armShades | `chandelier.armShades` | arms 24/24 parametric, 3/5 bespoke; empire 5/12; crystal 3/3; a few bespoke pendants, linear, floral, hoop rows; 0 on drums, prisms, rings, spiral, sputnik |
+| chandelier | crystal | `chandelier.crystals` | **never** on a style that lacks it — not offered |
+| chair | cushion | `chair.cushion` | 5/19 bespoke |
+| chair | skirt | `chair.skirt` | 0/24 bespoke (every row lacking one is bespoke) — offered only where a probe shows it |
+| lamp | fringe, trim | `lamp.fringe`, the trim finish | every parametric row; **0** on a bespoke form (30 + 20 + 10 rows) |
+| every kind | every other part (a base, a neck, an arm, a vase's handles, a lamp's finial) | none | — Plan 7 (spec step 9) |
+
+So: "+ חלק" offers a part only where a PROBE build of the row shows it (switches are per row, not per style), adds it by writing its switch through the panel's own patch, and `addedParts` holds the one part no switch builds — the candlestick's finial (L13). Run by `check:added-parts` over every row: 244 parts offered on 578 rows.
 
 ### Task 12: `addedParts`, the switch writes, the finial
 
