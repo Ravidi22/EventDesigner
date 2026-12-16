@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Shapes, Sprout } from "lucide-react";
+import { PencilRuler, Shapes, Sprout } from "lucide-react";
 import type { ArrangementSpec, Product } from "@/lib/catalog/types";
 import { defaultFlowerForm, FLOWER_FORM_LABEL, isFlowerForm } from "@/lib/catalog/flower-draw";
 import { arrangementPatch, flowerDrawSpecOf, followsShape } from "@/lib/catalog/flower-spec";
@@ -17,7 +17,7 @@ import { Select } from "@/components/select";
 // A STRUCTURED arrangement in the appearance editor (spec 2026-12-15-flower-library, step 3): turning
 // the automatic drawing into stems set in a base ("הפיכה לסידור חופשי"), laying them again from a
 // template, or going back. Moving single stems is step 4's part mode; this is the switch and the
-// templates. The stems live in the row's appearance (lib/catalog/flower-structure.ts); the counts and
+// templates; moving single stems is part mode (./stem-view.tsx). The stems live in the row's appearance (lib/catalog/flower-structure.ts); the counts and
 // the size are derived from them on save.
 
 const BASE_LABEL = { foam: "ספוג", vessel: "פי הכלי", ball: "כדור" } as const;
@@ -32,7 +32,7 @@ function vesselSize(p: Product): { wMm: number; dMm: number; hMm: number } | und
   return w > 0 && d.heightMm > 0 ? { wMm: w, dMm: d.diameterMm ?? d.depthMm ?? w, hMm: d.heightMm } : undefined;
 }
 
-export function StructureFields({ preview, tone, onArrangement }: { preview: Product; tone?: string; onArrangement: (a: ArrangementSpec | undefined) => void }) {
+export function StructureFields({ preview, tone, onArrangement, onEdit }: { preview: Product; tone?: string; onArrangement: (a: ArrangementSpec | undefined) => void; onEdit?: () => void }) {
   const a = preview.appearance?.arrangement;
   const st = a?.structure;
   const fp = resolveFootprint(preview);
@@ -111,7 +111,13 @@ export function StructureFields({ preview, tone, onArrangement }: { preview: Pro
           </Button>
         </div>
       </PanelRow>
-      <Note>הכמויות והמידות נספרות מהגבעולים. הזזה, הטיה וקיצור של גבעול בודד — בעורך הסידור (בקרוב).</Note>
+      {onEdit && (
+        <Button type="button" variant="outline" size="sm" className="w-full" onClick={onEdit}>
+          <PencilRuler className="h-4 w-4" strokeWidth={2} />
+          עריכת הסידור
+        </Button>
+      )}
+      <Note>הכמויות והמידות נספרות מהגבעולים. הוספה, הזזה, הטיה וקיצור של גבעולים — בעריכת הסידור.</Note>
       <Button type="button" variant="ghost" size="sm" onClick={() => setAsking("auto")}>
         חזרה לסידור אוטומטי
       </Button>

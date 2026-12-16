@@ -207,6 +207,7 @@ export function PictureFields({
   onChange,
   onProfile,
   onEditInView,
+  onEditStems,
 }: {
   product: Product;
   preview: Product;
@@ -220,6 +221,8 @@ export function PictureFields({
   onArms?: (n: number) => void;
   /** Goes to the חזית view with the first shape selected, where its body is dragged at full size. */
   onEditInView?: () => void;
+  /** Opens part mode on a structured arrangement's stems (flower library step 4). */
+  onEditStems?: () => void;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const tone = preview.variants.find((v) => !v.archived && v.swatch)?.swatch ?? preview.appearance?.style?.fill;
@@ -646,7 +649,7 @@ export function PictureFields({
           const chosen = preview.appearance?.symbolStyle;
           const form = followsShape(fp) ? "shape" : isFlowerForm(chosen) ? chosen : defaultFlowerForm(preview.dimensions.heightMm, b.w, b.h);
           // A STRUCTURED row (./structure-fields.tsx) is its stems: what lays an automatic one is not asked.
-          if (a?.structure) return <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} />;
+          if (a?.structure) return <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} onEdit={onEditStems} />;
           return (
             <div className="space-y-2">
               <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} />

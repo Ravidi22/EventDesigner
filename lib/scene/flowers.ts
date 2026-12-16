@@ -31,6 +31,7 @@ import { seedOf } from "./organic";
 import { type BloomMesh, discInto, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
 import { callaSpadix, HEADED_PLANTS, plantHeadMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
 import { PLANT_OF_KIND } from "@/lib/catalog/flower-library";
+import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
 import { leafCards } from "./plants";
 import { buildSingleSpecimen } from "./stem-models";
 import { type BloomForm, isPlantForm, type NodeTag, type Part, type PlantForm, type Transform, transform, vec3 } from "./types";
@@ -888,5 +889,10 @@ function structureBuild(spec: FlowerDrawSpec, tag: NodeTag, vessel?: VesselInsid
     }
   }
   if (inGlass && inGlass.waterR > 4) build.parts.push({ shape: "cylinder", rTop: inGlass.waterR, rBottom: inGlass.waterR, h: 1.5, at: vec3(0, 0, inGlass.waterZ), segments: 40, material: WATER });
+  // The whole arrangement is ONE part of the item ("סידור הפרחים", lib/catalog/stem-tools.ts STEMS_PIECE):
+  // a click on any stem in the item editor picks it, a double-click opens its part mode. The tag is not
+  // visual (lib/scene/parity.ts NON_VISUAL_PART_KEYS) and keys no instance, so the room shares as before.
+  for (let i = 0; i < build.parts.length; i++) build.parts[i] = { ...build.parts[i], piece: STEMS_PIECE };
+  build.instanced = build.instanced.map((r) => ({ ...r, parts: r.parts.map((q) => ({ ...q, piece: STEMS_PIECE })) }));
   return build;
 }

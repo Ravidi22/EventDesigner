@@ -153,3 +153,4 @@ No new server action: a row is saved through `saveProduct` as today, so `db:veri
 18. **A vessel's mouth is the base of a structured arrangement in it**, read off the vessel's build; in
     glass the stems show to the floor under a water line at 0.6 of the height.
 19. **Bulk (moss, hay, cones) is laid over the base, not inserted**, and counted by its pack, as today.
+20. **Part mode draws the stems from above and from the front, the room one tab away** (step 4) — as a chandelier's arm is (8a): exact, pickable with 600 stems, and needing no ray onto the base. A laying press marks where the HEAD lands.
