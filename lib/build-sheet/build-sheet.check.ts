@@ -14,6 +14,7 @@ import type { MapAppearance } from "@/lib/catalog/types";
 import { strandWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { itemScene } from "@/lib/scene/item-scene";
 import { itemBodies } from "./solids";
+import { parityRows } from "@/scripts/scene-parity-core";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -430,4 +431,20 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(!/₪|מחיר|עלות/.test(JSON.stringify(buildSheetOf(lamp({ shade: bell })).parts)), "the shell's parts say no price");
 }
 
+
+// ── סידור on the sheet (plan 2026-12-16 part shapes 6, Task 9) ─────────────────────────────────────
+{
+  const row = parityRows().find((r) => r.key === "sami/15598")!.product; // an arms chandelier, two tiers
+  const arranged = (arrange: MapAppearance["arrange"]): Product => ({ ...row, appearance: { ...row.appearance!, arrange } });
+  const plain = buildSheetOf(row).parts.filter((p) => p.key.startsWith("arms:"));
+  assert(plain.length > 0 && plain.every((p) => !p.name.includes("קומה")), `an unarranged piece's arms carry no level (${plain.map((p) => p.name).join(" / ")})`);
+  const sheet = buildSheetOf(arranged({ arms: { levels: [{ id: "0" }, { id: "1", count: 4, form: { preset: "s" } }] } }));
+  const arms = sheet.parts.filter((p) => p.key.startsWith("arms:"));
+  const top = arms.find((p) => p.name.endsWith("קומה 2"));
+  assert(!!top && top.qty === 4 && !!top.form?.startsWith("S"), `level 2's own S arms are a part of their own: "${top?.name}" · ${top?.form} · ×${top?.qty}`);
+  assert(arms.some((p) => p.name.endsWith("קומה 1") && !p.form?.startsWith("S")), `…level 1's keep the part's form (${arms.map((p) => `${p.name}: ${p.form ?? "—"}`).join(" / ")})`);
+  const one = buildSheetOf(arranged({ arms: { levels: [{ id: "0", form: { preset: "s" } }] } })).parts.filter((p) => p.key.startsWith("arms:"));
+  assert(one.length > 0 && one.every((p) => !p.name.includes("קומה")) && one.some((p) => p.form?.startsWith("S")), `one level is no level to number — its own form still read (${one.map((p) => `${p.name}: ${p.form}`).join(" / ")})`);
+  assert(!/₪|מחיר|עלות/.test(JSON.stringify(sheet.parts)), "the levels' parts say no price");
+}
 console.log("build-sheet: all ok");
