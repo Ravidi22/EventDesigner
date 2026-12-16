@@ -33,6 +33,7 @@ import {
 import { actAsOrgForScript } from "@/lib/db/org";
 import { importProducts } from "@/lib/catalog/actions";
 import type { Product } from "@/lib/catalog/types";
+import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { GET as mcpGet, POST as mcpPost } from "@/app/api/mcp/route";
 import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
 import { GET as serverMetadata } from "@/app/.well-known/oauth-authorization-server/[[...issuer]]/route";
@@ -627,6 +628,18 @@ async function main() {
     check("error" in notImage && unchanged.imageUrl === afterRace.imageUrl, "13. bytes that are no picture are refused, and the photo stays");
     const strangerShade = await asConnection(() => attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/e.jpg", shadeId: randomUUID() }, writer, given(photoBytes)));
     check("error" in strangerShade, "13. a shade id that is not the product's is refused");
+    // A composite is Eve's alone, its photo included (PR #54 review) — refused before any download.
+    let downloaded = false;
+    await database.update(products).set({ category: COMPOSITE_CATEGORY }).where(eq(products.id, table!.id));
+    const compositePhoto = await asConnection(() =>
+      attachPhoto({ productId: table!.id, imageUrl: "https://images.example.com/k.jpg" }, writer, async () => {
+        downloaded = true;
+        return { bytes: photoBytes, contentType: "image/jpeg" };
+      }),
+    );
+    await database.update(products).set({ category: tableNow?.category ?? "tables" }).where(eq(products.id, table!.id));
+    const [afterComposite] = await database.select().from(products).where(eq(products.id, table!.id));
+    check("error" in compositePhoto && /ב־Eve/.test(compositePhoto.error) && !downloaded && afterComposite.imageUrl === afterRace.imageUrl, "13. a composite's photo is refused, and nothing is downloaded for it");
 
     // The approval's audit row (decideConnection writes it through recordConnected BEFORE Better Auth
     // stores the consent — 12d proves the order; the success path needs a request's headers for

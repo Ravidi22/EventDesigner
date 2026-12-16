@@ -280,10 +280,18 @@ function checked(product: Product, c: CategoryDef): Built {
 const SIMPLE_SHAPES: ReadonlySet<MapShape> = new Set(["rect", "circle", "square", "ellipse"]);
 export const simpleLook = (p: Product): boolean => !p.appearance || (!p.appearance.plane && SIMPLE_SHAPES.has(p.appearance.shape) && !p.appearance.outline);
 
+/** Why no AI tool may change this row at all, or null. Archived, composite and aisle rows are Eve's
+ *  alone — every write tool asks this one question (update_product, attach_photo; PR #54 review). */
+export function editRefusal(p: Pick<Product, "name" | "archived" | "composition" | "category">): string | null {
+  if (p.archived) return `"${p.name}" בארכיון — מחזירים אותו ב־Eve קודם.`;
+  if (p.composition || EDITOR_ONLY_CATEGORIES.has(p.category)) return `"${p.name}" נבנה מפריטים אחרים — עורכים אותו ב־Eve.`;
+  return null;
+}
+
 /** `existing` with the AI's changes — read, modify, and the caller writes it whole. */
 export function changedProduct(existing: Product, changes: ProductChanges, ctx: InputContext): Built {
-  if (existing.archived) return { error: `"${existing.name}" בארכיון — מחזירים אותו ב־Eve קודם.` };
-  if (existing.composition || EDITOR_ONLY_CATEGORIES.has(existing.category)) return { error: `"${existing.name}" נבנה מפריטים אחרים — עורכים אותו ב־Eve.` };
+  const refusal = editRefusal(existing);
+  if (refusal) return { error: refusal };
   if (!ctx.seesMoney && (changes.costPrice !== undefined || changes.supplier !== undefined)) return { error: "העלות והספק נראים רק למי שרואה מחירים בעסק." };
 
   let p: Product = { ...existing, dimensions: { ...existing.dimensions }, categoryFields: { ...existing.categoryFields } };

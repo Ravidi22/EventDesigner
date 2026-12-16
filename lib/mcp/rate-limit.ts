@@ -50,3 +50,14 @@ export async function spendLimit(kind: LimitKind, connection: { userId: string; 
   if (!row || row.count <= max) return { ok: true };
   return { retryAfter: Math.max(1, Math.ceil((row.startedAt + windowMs - now) / 1000)) };
 }
+
+/** Spend several counts IN ORDER, stopping at the first that refuses (PR #54 review). Spent all at
+ *  once, a connection over its own count would still use up the person's and the business's on every
+ *  retry, so one app looping on a refusal could lock everyone else in its business out. */
+export async function spendInOrder(steps: readonly (() => Promise<{ ok: true } | { retryAfter: number }>)[]): Promise<{ ok: true } | { retryAfter: number }> {
+  for (const step of steps) {
+    const spent = await step();
+    if ("retryAfter" in spent) return spent;
+  }
+  return { ok: true };
+}

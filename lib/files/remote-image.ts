@@ -46,6 +46,8 @@ export const REMOTE_IMAGE_ERRORS = {
   unreachable: "לא הצלחנו להגיע לתמונה בקישור. בדקו שהוא פתוח לכולם ונסו שוב.",
   status: "השרת לא החזיר את התמונה. בדקו שהקישור מוביל ישר לתמונה (ולא לדף שמציג אותה).",
   redirects: "הקישור מפנה הלאה יותר מדי פעמים.",
+  /** The person's link was fine; where it REDIRECTS is not (http, another port, a literal, a local name). */
+  redirectTarget: "הקישור מפנה לכתובת שאי אפשר להוריד ממנה — נסו קישור ישיר לתמונה עצמה.",
   tooBig: "התמונה גדולה מדי (יותר מ־25MB).",
   timeout: "הורדת התמונה לקחה יותר מדי זמן.",
   notImage: "בקישור אין תמונה מסוג JPEG, PNG, WebP או AVIF — אולי זה דף אינטרנט ולא התמונה עצמה.",
@@ -201,16 +203,19 @@ export interface FetchOptions {
 
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
 
-/** Where a redirect leads, under the same rules as the first address — or why not. */
+/** Where a redirect leads, under the same rules as the first address — or why not. A refused target
+ *  is told as a refused REDIRECT: the address the person gave was a valid one (PR #54 review). A name
+ *  that resolves inside a network is still refused only at connect, as "unreachable". */
 export function nextHop(location: string | undefined, from: URL): { url: URL } | { error: string } {
   if (!location) return { error: REMOTE_IMAGE_ERRORS.status };
   let next: URL;
   try {
     next = new URL(location, from);
   } catch {
-    return { error: REMOTE_IMAGE_ERRORS.status };
+    return { error: REMOTE_IMAGE_ERRORS.redirectTarget };
   }
-  return checkImageUrl(next.href);
+  const checked = checkImageUrl(next.href);
+  return "error" in checked ? { error: REMOTE_IMAGE_ERRORS.redirectTarget } : checked;
 }
 
 /** One GET of `url`, through the guarded lookup on a private agent. */
@@ -285,8 +290,10 @@ export async function fetchRemoteImage(raw: unknown, opts: FetchOptions = {}): P
     for (let hop = 0; ; hop++) {
       const res = await getOnce(url, agent, deadline, lookup);
       const status = res.statusCode ?? 0;
+      // A body we will not read is DROPPED, not drained: the agent has one socket and never reuses it,
+      // so draining a large or trickled body would hold the next hop until the deadline (PR #54 review).
       if (REDIRECT.has(status)) {
-        res.resume();
+        res.destroy();
         if (hop >= MAX_REDIRECTS) return { error: REMOTE_IMAGE_ERRORS.redirects };
         const checked = nextHop(res.headers.location, url);
         if ("error" in checked) return checked;
@@ -294,7 +301,7 @@ export async function fetchRemoteImage(raw: unknown, opts: FetchOptions = {}): P
         continue;
       }
       if (status !== 200) {
-        res.resume();
+        res.destroy();
         return { error: REMOTE_IMAGE_ERRORS.status };
       }
       const body = await readCapped(res, max);

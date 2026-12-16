@@ -5,8 +5,14 @@ import sharp from "sharp";
 import type { LookupAddress } from "node:dns";
 import { createServer, get, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import { checkImageUrl, dnsResolver, fetchRemoteImage, guardedLookup, isPublicAddress, nextHop, readCapped, REMOTE_IMAGE_ERRORS, sniffImageType } from "./remote-image";
-import { CLEAN_IMAGE_ERRORS, cleanImage, DECODE_BUDGET_BYTES, HELD_WHOLE_MAX_PIXELS, MAX_INPUT_PIXELS, REDRAW_QUEUE, tooHeavy } from "./clean-image";
+import { checkImageUrl, dnsResolver, FETCH_DEADLINE_MS, fetchRemoteImage, guardedLookup, isPublicAddress, nextHop, readCapped, REMOTE_IMAGE_ERRORS, sniffImageType } from "./remote-image";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CLEAN_IMAGE_ERRORS, cleanImage, DECODE_BUDGET_BYTES, HELD_WHOLE_MAX_PIXELS, MAX_INPUT_PIXELS, REDRAW_QUEUE, REDRAW_TIMEOUT_SECONDS, REDRAW_WAIT_MS, tooHeavy } from "./clean-image";
+import { STORE_DEADLINE_MS } from "./store";
+
+/** The route's maxDuration, read from its source (a segment config is a literal Next reads at build). */
+const MCP_MAX_DURATION = Number(/export const maxDuration = (\d+)/.exec(readFileSync(join(process.cwd(), "app/api/mcp/route.ts"), "utf8"))?.[1] ?? 0);
 
 let failed = 0;
 const assert = (ok: boolean, what: string) => {
@@ -57,6 +63,12 @@ async function main() {
   assert("url" in hop && hop.url.href === "https://cdn.example.com/c.jpg", "a relative redirect stays on the host");
   for (const where of ["http://cdn.example.com/c.jpg", "https://127.0.0.1/c.jpg", "https://localhost/c.jpg", "https://[fd00:ec2::254]/", "//169.254.169.254/latest", "https://cdn.example.com:22/c.jpg", undefined]) {
     assert("error" in nextHop(where, from), `a redirect to ${where ?? "(nowhere)"} is refused`);
+  }
+  // The person's link WAS a valid https one: a refused redirect target says so, not "your link is
+  // not https" (PR #54 review). A name that resolves privately is still only "unreachable", at connect.
+  for (const where of ["http://cdn.example.com/c.jpg", "https://127.0.0.1/c.jpg", "https://localhost/c.jpg", "https://cdn.example.com:22/c.jpg"]) {
+    const r = nextHop(where, from);
+    assert("error" in r && r.error === REMOTE_IMAGE_ERRORS.redirectTarget, `a redirect to ${where} is told as a refused redirect`);
   }
 
   // ── The resolved address ──
@@ -214,6 +226,13 @@ async function main() {
   assert(busy === 2 && many.filter((r) => "width" in r).length === REDRAW_QUEUE + 1, `${REDRAW_QUEUE + 3} at once: one runs, ${REDRAW_QUEUE} wait, the rest are told busy`);
   const after = await cleanImage(big, "image/jpeg", "product");
   assert("width" in after, "…and the turn is free again once they are done");
+  // The wait in line is capped too (PR #54 review): one call's worst case must fit /api/mcp's
+  // maxDuration, so a caller that waited too long is told "busy" and leaves the line.
+  const [first, impatient] = await Promise.all([cleanImage(big, "image/jpeg", "product"), cleanImage(big, "image/jpeg", "product", { waitMs: 1 })]);
+  assert("width" in first && "error" in impatient && impatient.error === CLEAN_IMAGE_ERRORS.busy, "a redraw that waits longer than its turn allows is told busy");
+  const afterImpatient = await Promise.all([cleanImage(big, "image/jpeg", "product"), cleanImage(big, "image/jpeg", "product")]);
+  assert(afterImpatient.every((r) => "width" in r), "…and leaves the line: the next two run, one after the other");
+  assert(REDRAW_WAIT_MS + FETCH_DEADLINE_MS + REDRAW_TIMEOUT_SECONDS * 1000 + STORE_DEADLINE_MS <= (MCP_MAX_DURATION - 15) * 1000, "a whole attach_photo fits /api/mcp's maxDuration, with time to spare");
 
   const svgIn = await cleanImage(svg, "image/svg+xml", "product");
   const gifIn = await cleanImage(gif, "image/gif", "product");

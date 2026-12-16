@@ -6,6 +6,9 @@
 import { fileDriver } from "./driver";
 import { isSafeKey } from "./keys";
 
+/** How long a PUT to the store may take (a whole attach_photo must fit /api/mcp's maxDuration). */
+export const STORE_DEADLINE_MS = 30_000;
+
 /** Store `bytes` at `key`; answers the public URL. Throws when the store refuses them. */
 export async function putFile(key: string, contentType: string, bytes: Buffer | ArrayBuffer): Promise<string> {
   if (!isSafeKey(key)) throw new Error("not a key this app could have built");
@@ -17,7 +20,7 @@ export async function putFile(key: string, contentType: string, bytes: Buffer | 
   }
   const ticket = await driver.upload(key, contentType);
   // A deadline of its own: a store that never answers must not hold the request (and its bytes) open.
-  const put = await fetch(ticket.url, { method: "PUT", headers: ticket.headers, body: Buffer.isBuffer(bytes) ? new Uint8Array(bytes) : bytes, signal: AbortSignal.timeout(30_000) });
+  const put = await fetch(ticket.url, { method: "PUT", headers: ticket.headers, body: Buffer.isBuffer(bytes) ? new Uint8Array(bytes) : bytes, signal: AbortSignal.timeout(STORE_DEADLINE_MS) });
   if (!put.ok) throw new Error(`could not write ${key} (${put.status})`);
   return ticket.publicUrl;
 }

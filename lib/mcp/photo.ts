@@ -16,6 +16,7 @@ import { cleanImage } from "@/lib/files/clean-image";
 import { fetchRemoteImage, type RemoteImage } from "@/lib/files/remote-image";
 import { putFile, removeStored } from "@/lib/files/store";
 import { readProduct } from "./catalog-read";
+import { editRefusal } from "./product-input";
 import { summarize, type ProductSummary } from "./catalog-view";
 
 export interface PhotoWriter {
@@ -55,7 +56,9 @@ export async function attachPhoto(
   // write below checks again, under a lock: this read is only to fail fast.
   const before = await readProduct(input.productId);
   if (!before) return { error: "אין בקטלוג מוצר עם המזהה הזה — חפשו אותו ב־search_catalog." };
-  if (before.archived) return { error: `"${before.name}" בארכיון — מחזירים אותו ב־Eve קודם.` };
+  // The same rows update_product refuses: archived, composite and aisle rows are Eve's alone.
+  const refusal = editRefusal(before);
+  if (refusal) return { error: refusal };
   const shade = input.shadeId ? before.variants.find((v) => v.id === input.shadeId) : undefined;
   if (input.shadeId && (!shade || shade.archived)) return { error: `ל"${before.name}" אין גוון עם המזהה הזה — הגוונים מופיעים ב־search_catalog.` };
 
