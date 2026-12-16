@@ -78,10 +78,11 @@ import { hexOf } from "./materials";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
-import { storedForms, strungKeys, withForms } from "./part-forms";
+import { arrangedKeys, storedArrange, storedForms, strungKeys, withForms } from "./part-forms";
+import { levelStrands } from "@/lib/catalog/arrange";
 import { fractionAtReach } from "./rod-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
-import type { CustomStone, Strand } from "@/lib/catalog/stones";
+import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { dropPlaces } from "@/lib/catalog/strand-layout";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
@@ -685,8 +686,15 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   const storedSizes = ctx.product?.appearance?.sizes;
   const { stones, forms } = storedForms(kind, ctx.product?.appearance);
   const strand = kind === "chandelier" ? forms?.crystal?.strand : kind === "candlestick" ? forms?.drops?.strand : undefined;
-  const used = strand ? stones.filter((c) => [...strand.run.map((r) => r.stone), ...(strand.end ? [strand.end] : [])].some((s) => s.shape === "custom" && s.customId === c.id)) : [];
-  const built = strand ? strungKeys(itemBuild(kind, { ...ctx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, ctx, finishes);
+  // סידור (plan 2026-12-16 part shapes 6, lib/catalog/arrange.ts): the row's levels, cleaned by the style
+  // built — the recipe's to lay (ItemContext.arrange); a level's own strand may name a drawn stone too. No
+  // levels = the same context and the same build.
+  const appearance = ctx.product?.appearance;
+  const arrange = appearance?.arrange ? storedArrange(kind, ctx.drawStyle, appearance, forms ? stones : (cleanCustomStones(appearance.stones) ?? [])) : undefined;
+  const named = [...(strand ? [strand] : []), ...levelStrands(arrange).map((l) => l.strand)];
+  const used = named.length ? (forms ? stones : (cleanCustomStones(appearance?.stones) ?? [])).filter((c) => named.some((s) => [...s.run.map((r) => r.stone), ...(s.end ? [s.end] : [])].some((st) => st.shape === "custom" && st.customId === c.id))) : [];
+  const actx = arrange ? { ...ctx, arrange, ...(used.length ? { customStones: used } : {}) } : ctx;
+  const built = arrangedKeys(strand ? strungKeys(itemBuild(kind, { ...actx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, actx, finishes), arrange);
   const b = withForms(built, kind, forms, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined);
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
