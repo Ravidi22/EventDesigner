@@ -160,7 +160,7 @@ export function cleanArrange(kind: SymbolKind | undefined, style: string | undef
         levels.push(level);
       }
       // The item's copies held to ITEM_COPIES_MAX, taken off the top levels first. An untyped count
-      // follows the formula and is not counted here — the recipe holds that one (./arrange.ts resolvedLevels).
+      // follows the formula and is not counted here — the recipe holds that one (resolvedLevels, below).
       let total = levels.reduce((s, l) => s + (l.count ?? 0), 0);
       for (let i = levels.length - 1; i >= 0 && total > ITEM_COPIES_MAX; i--) {
         const c = levels[i].count;
@@ -178,3 +178,34 @@ export function cleanArrange(kind: SymbolKind | undefined, style: string | undef
 
 /** The arrangement of part `key`, as a reader should take it: undefined when the row says none. */
 export const arrangeAt = (arrange: Record<PartKey, Arrangement> | undefined, key: PartKey): Arrangement | undefined => arrange?.[key];
+
+/**
+ * The levels a recipe lays (plan L3): with no stored levels, the style's own (`own`, the SAME array —
+ * the recipe's code path is today's); with them, the style's formula over a list of THAT many levels
+ * (`derivedFor(m)` — "from then on the list's length IS the level count", spec 2026-11-29 §2.5), level
+ * j taking what level j of the list typed (`overlay`; `first` is level 0 as resolved, for a "same" turn).
+ * A level's untyped field follows its position, so a level added re-spaces the untyped ones.
+ */
+export function resolvedLevels<L>(a: Arrangement | undefined, own: L[], derivedFor: (m: number) => L[], overlay: (base: L, spec: LevelSpec, j: number, first: L | undefined) => L): L[] {
+  const specs = a?.levels;
+  if (!specs?.length) return own;
+  const base = derivedFor(specs.length);
+  const out: L[] = [];
+  specs.forEach((spec, j) => out.push(overlay(base[Math.min(j, base.length - 1)], spec, j, out[0])));
+  return out;
+}
+
+/** The first turn a level's copies start at, in degrees, by its `turn` (plan L4): "same" — where level 1's
+ *  first copy is (`firstDeg`); "half" — half its own step past that; untyped — `ownDeg`, the style's. */
+export function levelTurnDeg(spec: LevelSpec, count: number, firstDeg: number, ownDeg: number): number {
+  if (spec.turn === "same") return firstDeg;
+  if (spec.turn === "half") return firstDeg + 180 / Math.max(1, count);
+  return ownDeg;
+}
+
+/** The stones a row's levels name, besides its forms' (a level's own strand may name a drawn stone). */
+export function levelStrands(arrange: Record<PartKey, Arrangement> | undefined): { key: PartKey; id: string; strand: NonNullable<PartForm["strand"]> }[] {
+  const out: { key: PartKey; id: string; strand: NonNullable<PartForm["strand"]> }[] = [];
+  for (const [key, a] of Object.entries(arrange ?? {})) for (const l of a.levels ?? []) if (l.form?.strand) out.push({ key, id: l.id, strand: l.form.strand });
+  return out;
+}

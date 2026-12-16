@@ -111,6 +111,7 @@
     "check:pieces": "tsx lib/catalog/pieces.check.ts",
     "check:part-registry": "tsx lib/catalog/part-registry.check.ts",
     "check:arrange": "tsx lib/catalog/arrange.check.ts",
+    "check:scene-arrange": "tsx lib/scene/arrange.check.ts",
     "check:part-forms": "tsx lib/catalog/part-forms.check.ts",
     "check:part-sizes": "tsx lib/catalog/part-sizes.check.ts",
     "check:stones": "tsx lib/catalog/stones.check.ts",

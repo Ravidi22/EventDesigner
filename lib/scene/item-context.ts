@@ -48,6 +48,7 @@ import type { MapAppearance, Product, RevolvePoint } from "@/lib/catalog/types";
 import type { ChandelierDraw } from "@/lib/catalog/chandelier";
 import type { ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { CustomStone, Strand } from "@/lib/catalog/stones";
+import type { Arrangement } from "@/lib/catalog/arrange";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
 import type { ChairStyle, DrawStyle } from "@/lib/catalog/symbols";
 import type { FlowerDrawSpec } from "@/lib/catalog/flower-draw";
@@ -143,6 +144,11 @@ export interface ItemContext {
   strand?: Strand;
   /** The row's drawn stones the strand names (cleaned, lib/catalog/stones.ts cleanCustomStones). */
   customStones?: CustomStone[];
+  /** סידור (plan 2026-12-16 part shapes 6): the row's levels, cleaned by the style built
+   *  (lib/catalog/arrange.ts cleanArrange) — set by ./items.ts itemBody. The recipe lays its arm tiers,
+   *  an empire's rings, a cascade's bands and a candlestick's arms from them. Absent = the style's own,
+   *  and a bespoke model is built (./overhead.ts chandelierPicture). */
+  arrange?: Record<string, Arrangement>;
 }
 
 /**

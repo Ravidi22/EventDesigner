@@ -19,6 +19,7 @@ import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { MapAppearance, RevolvePoint } from "@/lib/catalog/types";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { cleanArrange, type Arrangement } from "@/lib/catalog/arrange";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { cutPass } from "./cut-forms";
 import { shellPass } from "./shell-forms";
@@ -246,6 +247,29 @@ export function strungKeys(b: ItemBuild, strand: Strand | undefined, used: reado
   if (!strand || !b.instanced.length) return b;
   const t = `:t:${hashOf(JSON.stringify([strand, used]))}`;
   return { ...b, instanced: b.instanced.map((r) => ({ ...r, key: `${r.key}${t}` })) };
+}
+
+/** A row's stored levels (lib/catalog/arrange.ts), cleaned ONCE per appearance object, kind and style —
+ *  as `storedForms` — against the drawn stones its forms are cleaned against. None = undefined. */
+const ARRANGED = new WeakMap<MapAppearance, Map<string, Record<PartKey, Arrangement> | undefined>>();
+export function storedArrange(kind: SymbolKind | null, style: string | undefined, appearance: MapAppearance | undefined, stones: readonly CustomStone[]): Record<PartKey, Arrangement> | undefined {
+  if (!appearance?.arrange) return undefined;
+  let byKind = ARRANGED.get(appearance);
+  if (!byKind) ARRANGED.set(appearance, (byKind = new Map()));
+  const k = `${kind ?? ""}|${style ?? ""}`;
+  if (byKind.has(k)) return byKind.get(k);
+  const made = cleanArrange(kind ?? undefined, style, appearance.arrange, stones);
+  byKind.set(k, made);
+  return made;
+}
+
+/** A build laid from levels, its requests keyed by them (plan 6, L6): every request key gains
+ *  `:a:${hash}` of the arrangement the recipe read, so two rows that differ only by a level never share a
+ *  geometry. No arrangement, or no request = the SAME build. */
+export function arrangedKeys(b: ItemBuild, arrange: Record<PartKey, Arrangement> | undefined): ItemBuild {
+  if (!arrange || !b.instanced.length) return b;
+  const a = `:a:${hashOf(JSON.stringify(arrange))}`;
+  return { ...b, instanced: b.instanced.map((r) => ({ ...r, key: `${r.key}${a}` })) };
 }
 
 /** `parts` with every stack of a reshaped part replaced by one lathe — the outline scaled to the stack
