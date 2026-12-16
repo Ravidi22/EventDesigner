@@ -108,6 +108,8 @@ function bottomOf(p: Part): number {
       return p.at.z - p.tube;
     case "lathe":
       return p.profile.length ? p.at.z + Math.min(...p.profile.map((q) => q.z)) : p.at.z;
+    case "tube":
+      return p.points.length ? p.at.z + Math.min(...p.points.map((q) => q.z)) - p.r : p.at.z;
     default:
       return p.at.z;
   }
@@ -136,6 +138,8 @@ function topOf(p: Part): number {
       return p.at.z + p.faceHeightMm;
     case "sweep":
       return p.path.length ? p.at.z + Math.max(...p.path.map((q) => q.z)) : p.at.z;
+    case "tube":
+      return p.points.length ? p.at.z + Math.max(...p.points.map((q) => q.z)) + p.r : p.at.z;
     default:
       return bottomOf(p);
   }

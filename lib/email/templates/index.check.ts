@@ -8,6 +8,10 @@ import { changeEmailEmail } from "./change-email";
 import { emailChangedEmail } from "./email-changed";
 import { accessRequestedEmail } from "./access-requested";
 import { accessApprovedEmail } from "./access-approved";
+import { notificationEmail } from "./notification";
+import { venueInvitationEmail } from "./venue-invitation";
+import { EMAIL_GROUP } from "@/lib/notifications/email-groups";
+import type { NotificationKind } from "@/lib/notifications/types";
 import type { RenderedEmail } from "./layout";
 
 const assert = (c: boolean, m: string) => {
@@ -27,7 +31,40 @@ const rendered: [string, RenderedEmail][] = [
   ["access requested", accessRequestedEmail({ personName: "רונית לוי", personEmail: "ronit.levi@gmail.com", studioName: "רונית עיצובים", orgKind: "studio", phone: "050-1234567", url: URL_ })],
   ["access requested, no name or phone", accessRequestedEmail({ personName: "", personEmail: "ronit.levi@gmail.com", studioName: "אולם הגן", orgKind: "venue", phone: "", url: URL_ })],
   ["access approved", accessApprovedEmail({ studioName: "רונית עיצובים", url: URL_ })],
+  ["venue invitation", venueInvitationEmail({ venueName: "אולמי הגן", clientName: "מיכל ודניאל", url: URL_, hasAccount: false })],
+  ["venue invitation, has an account", venueInvitationEmail({ venueName: "", clientName: null, url: URL_, hasAccount: true })],
+  // Every kind that is mailed (EMAIL_GROUP), with a full payload and with an empty one.
+  ...(Object.keys(EMAIL_GROUP) as NotificationKind[]).flatMap((kind): [string, RenderedEmail][] => [
+    [
+      `notification ${kind}`,
+      notificationEmail({
+        kind,
+        url: URL_,
+        toClient: kind === "proposal.resolved",
+        payload: {
+          proposalId: "p1",
+          actorName: "אירית עיצובים",
+          eventLabel: "מיכל ודניאל",
+          changes: 3,
+          accepted: 2,
+          dates: "12.1 עד 14.1",
+          status: "אושרה",
+          declined: kind === "order.answered",
+          reply: "נדבר מחר",
+          amount: 12500,
+          dueDate: "2026-12-01",
+        },
+      }),
+    ],
+    [`notification ${kind}, empty payload`, notificationEmail({ kind, url: URL_, payload: {} })],
+  ]),
 ];
+
+// Every change declined: the client must not read that approved changes are in the sketch (PR #51 review).
+const noneAccepted = notificationEmail({ kind: "proposal.resolved", url: URL_, toClient: true, payload: { changes: 2, accepted: 0, reply: "נשאיר כך" } });
+assert(!noneAccepted.text.includes("שאושרו") && noneAccepted.text.includes("הסקיצה נשארה כפי שהייתה"), "a proposal with nothing accepted says the sketch stayed as it was");
+const someAccepted = notificationEmail({ kind: "proposal.resolved", url: URL_, toClient: true, payload: { changes: 2, accepted: 1 } });
+assert(someAccepted.text.includes("השינויים שאושרו כבר מופיעים"), "…and one with an accepted change says it is in the sketch");
 
 for (const [name, m] of rendered) {
   assert(m.subject.trim().length > 0, `${name}: has a subject`);

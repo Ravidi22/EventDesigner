@@ -113,6 +113,7 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
   const keys = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string").slice(0, 2000) : []);
   const accepted = keys(resolution?.accepted);
   const rejected = keys(resolution?.rejected);
+  const reply = String(resolution?.reply ?? "").trim().slice(0, 2000);
 
   // MARKED FIRST, conditionally, so a client withdrawing at the same moment (or a colleague answering)
   // wins cleanly — and only then is the drawing written. A save that fails puts the proposal back to
@@ -123,7 +124,7 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
       status: "resolved",
       resolvedBy: actor.userId,
       resolvedAt: new Date(),
-      reply: String(resolution?.reply ?? "").trim().slice(0, 2000),
+      reply,
       accepted,
       rejected,
       updatedAt: new Date(),
@@ -154,7 +155,15 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
     kind: "proposal.resolved",
     organizationId: actor.organizationId,
     eventId: row.eventId,
-    payload: { proposalId: id, actorName: label?.studio ?? "", eventLabel: label?.venue ?? "", changes: accepted.length + rejected.length, accepted: accepted.length },
+    payload: {
+      proposalId: id,
+      actorName: label?.studio ?? "",
+      eventLabel: label?.venue ?? "",
+      changes: accepted.length + rejected.length,
+      accepted: accepted.length,
+      // For the client's email (EVE-75): the designer's note, the same string as stored above.
+      reply: reply || undefined,
+    },
   });
   return { ok: true };
 }
