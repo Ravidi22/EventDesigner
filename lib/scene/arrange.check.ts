@@ -178,4 +178,21 @@ const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
   assert(Math.max(...ys.map((q) => q.y)) > 20 && Math.max(...ys.map((q) => q.x)) > 20 && flames(ring) >= 6, "a fan laid as a ring: arms all round");
 }
 
+// ── a level's own arm form: its runs swept by it, the other levels' by the part's (L6) ─────────────────
+{
+  const swept = (s: Scene, id: string) => partsOf(s).filter((pp) => pp.piece === "arms" && pp.shape === "sweep" && pp.run?.startsWith(`${id}:`));
+  const lit = (s: Scene) => s.nodes.flatMap((n) => (n.kind === "emitter" ? [n.at] : []));
+  for (const [key, two] of [
+    ["sami/15598", { arms: levels({ id: "0" }, { id: "1", form: { preset: "s" } }) }],
+    ["sami/16713", { arms: levels({ id: "0", count: 4 }, { id: "1", count: 4, form: { preset: "s", thickMm: [14, 8] } }) }],
+  ] as const) {
+    const s = sceneOf(arranged(row(key), two as Record<string, Arrangement>));
+    const mine = swept(s, "1");
+    assert(mine.length > 0 && swept(s, "0").length === 0, `${key}: level 2's arms swept by its own form (${mine.length}), level 1's as built`);
+    const ends = mine.map((pp) => (pp.shape === "sweep" ? { x: pp.at.x + pp.path[pp.path.length - 1].x, y: pp.at.y + pp.path[pp.path.length - 1].y } : pp.at));
+    const flamesOn = ends.filter((e) => lit(s).some((f) => Math.hypot(f.x - e.x, f.y - e.y) < 1)).length;
+    assert(flamesOn === ends.length, `${key}: …a flame over every one of their ends (${flamesOn}/${ends.length})`);
+  }
+}
+
 console.log("scene-arrange: all ok");
