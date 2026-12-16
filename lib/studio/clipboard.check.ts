@@ -265,4 +265,69 @@ assert(nextPasteStep() === 1, "a fresh copy starts the count again");
   assert(!heldClipWasCut(), "…and a plain copy after it does not");
 }
 
+// A COPY KEEPS EVERYTHING BUT WHAT A PASTE MUST CHANGE (EVE-119, the 2026-12 evaluation: "copying a
+// rotated table gives a copy that is no longer rotated"). Every field of the original, compared with
+// the copy's, except the few a paste rewrites on purpose — so a field added to DesignTable or
+// Placement later is held too, and a copy that quietly drops one (the turn, the flip, the stretched
+// size, the chair) fails here rather than on a designer's plan.
+{
+  const PASTE_REWRITES_TABLE = new Set(["id", "number", "position", "seated", "locked", "groupId"]);
+  const PASTE_REWRITES_PLACEMENT = new Set(["id", "position", "locked", "groupId", "tableId", "over", "perch", "bench", "rail", "cover"]);
+  const keptAll = (was: object, now: object, rewrites: Set<string>, what: string) => {
+    for (const [k, v] of Object.entries(was)) {
+      if (rewrites.has(k)) continue;
+      assert(JSON.stringify((now as Record<string, unknown>)[k]) === JSON.stringify(v), `${what}: a copy keeps its ${k}`);
+    }
+  };
+  const turned: DesignTable = {
+    ...table("tt", 1, 1000, 1000),
+    type: "מלבן 240×120",
+    diameterMm: undefined,
+    widthMm: 2400,
+    depthMm: 1200,
+    rotation: 37,
+    mirrored: true,
+    sizeMm: { widthMm: 3000, depthMm: 1200 },
+    seats: 10,
+    seated: 6,
+    blockedSides: [1],
+    chairVariantId: "chair-gold",
+    style: { fill: "#ffeedd" },
+    variantId: "rect-240",
+    arranged: true,
+    order: 3,
+    locked: true,
+  };
+  const turnedItem: Placement = { ...free("pi", "arch", 6000, 1000), rotation: 115, mirrored: true, scale: 1.4, sizeMm: { widthMm: 900, depthMm: 400 }, order: 2 };
+  const blockA: DesignTable = { ...table("ba", 2, 0, 5000), rotation: 30, groupId: "gb" };
+  const blockB: DesignTable = { ...table("bb", 3, 1600, 5900), rotation: 30, groupId: "gb" };
+  const turnDoc: DesignDocumentContent = {
+    calibration: { mmPerUnit: 1 },
+    tables: [turned, blockA, blockB],
+    placements: [turnedItem, { ...on("tt-vase", "tt", "vase"), rotation: 45 }],
+    groups: [{ id: "gb", number: 2 }],
+  };
+  // One table alone, one item alone, and the whole multi-selection (with a block in it).
+  const selections: { kind: "table" | "placement"; id: string }[][] = [
+    [{ kind: "table", id: "tt" }],
+    [{ kind: "placement", id: "pi" }],
+    [
+      { kind: "table", id: "tt" },
+      { kind: "placement", id: "pi" },
+      { kind: "table", id: "ba" },
+      { kind: "table", id: "bb" },
+    ],
+  ];
+  for (const refs of selections) {
+    // pasteInto keeps the clip's order, so each copy is paired with its original by place — never by
+    // a field the copy might have lost.
+    const clip = copySelection(turnDoc, refs, isDrape);
+    const out = pasteInto(clip, { dx: 3000, dy: 0, firstNumber: 9, newId });
+    assert(out.tables.length === clip.tables.length && out.placements.length === clip.placements.length, "everything copied is pasted");
+    clip.tables.forEach((was, i) => keptAll(was, out.tables[i], PASTE_REWRITES_TABLE, `table ${was.id}`));
+    clip.placements.forEach((was, i) => keptAll(was, out.placements[i], PASTE_REWRITES_PLACEMENT, `item ${was.id}`));
+    assert(out.tables.every((t, i) => t.rotation === clip.tables[i].rotation) && out.placements.every((p, i) => p.rotation === clip.placements[i].rotation), "every copy faces the way its original does");
+  }
+}
+
 console.log("clipboard self-check passed");
