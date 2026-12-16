@@ -7,6 +7,8 @@ paths:
   - "lib/catalog/shape-list.ts"
   - "lib/catalog/finish*"
   - "lib/catalog/part*"
+  - "lib/catalog/added-parts*"
+  - "lib/catalog/start-point*"
   - "lib/catalog/editor-tree.ts"
   - "lib/catalog/stones.ts"
   - "lib/catalog/strand-*"
@@ -18,9 +20,9 @@ paths:
 
 # Shapes, the element model and the item editor
 
-How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the catalog's item editor). Short form: each rule's reasoning and history is in `docs/decisions/catalog-shapes-and-editor.md` under the same bold title — read it before changing the code it covers.
+How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
-- **The element model — one definition under every drawing (2026-11-07, spec docs/superpowers/specs/2026-11-07-element-model-design.md; the user: "my goal is to create any structure that can be in real life… more generic and customisable… complex products", then "do your recommendations — create a branch": `feat/2026-11-07-element-model`).**
+- **The element model — one definition under every drawing (2026-11-07, spec docs/superpowers/specs/2026-11-07-element-model-design.md).**
   - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` exported from footprint.ts; `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
@@ -31,7 +33,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
-- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md; Ravid: "some of the top view look nice but sideways it look bad, and then in the 3D it looks bad also").**
+- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md).**
   - חזית looks across the box from the front; צד is plan y seen from the item's −x end.
   - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base never leaves the floor and its top edge IS the item's height.
   - `elevation-canvas.tsx` is a `PlanCanvas` whose world is (across, −z).
@@ -49,7 +51,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - A circle inside a bigger circle cuts no hole. The hollow shapes are their own `MapShape` members: `arc` (≤330°, never closes), `oval-ring`, `horseshoe`, `rounded-u`.
   - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`), the user asked.
 
-- **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17, the user: "instead of קשת חלולה & צורת ח, define a shape as מלא or חלול and its עומק — more shapes").**
+- **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17).**
   - The band (`bandMm`) is cut INSIDE the shape's own outline: the box stays width × depth and a stretched row keeps its band depth.
   - `openSides` are edge indices of the solid outline (`hollowOuter`); a band open in two places is a `multi`, read through `pieceOf`.
   - Curves stay curves: seating joins edges smoother than 3° into one side.
@@ -99,3 +101,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **סידור — a part laid in LEVELS (2026-12-16, Plan 6a, board S5a).**
   - `arrange[key].levels` (ids, only what was typed, `cleanArrange`), laid by the RECIPE; absent = the SAME object. Candlestick levels store their counts (L8). Card heights are in the TYPED frame (`typedLevelHeights`); growing to fit stamps the other levels.
+
+- **+ חלק and the starting point (2026-12-16, Plan 6b, boards S5b · S5c).**
+  - "+ חלק" (added-parts.ts) writes the part's PANEL switch, offered only where a probe build shows it; `addedParts` = what no switch builds (a candlestick's finial).
+  - A style switch over shaped parts asks (`StartPointDialog`): keep what the new style builds, or replace all. Finishes kept; one `hist.set`.
