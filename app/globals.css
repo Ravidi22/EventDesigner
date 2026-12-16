@@ -5,116 +5,244 @@
    viewport (the account screens) gives up air before it gives up content. */
 @custom-variant short (@media (max-height: 760px));
 
-/* Design tokens — DESIGN.md "EvE": indigo-violet primary, a warm mesh gradient for brand
-   moments, grain over every gradient, pill geometry. Light-only by design. */
+/* Design tokens — DESIGN.md "Paper & Ink" (2026-12-09): a drafting table, ivory paper and black ink.
+   The interface is as quiet as a blank sheet; the one colour allowed to stand out is the plum — the
+   event's moment — and it marks a word, a link or a dot, never a surface. Depth comes from rules and
+   layers of paper, not shadows.
+
+   The names are the old system's (accent, indigo-*, tint, wash) so every screen took the new values
+   without an edit. LIGHT lives here, in @theme; DARK is the same names with inverted values, under
+   [data-theme="dark"] below — "dark is the light one turned over, not another world". */
 @theme {
-  /* --- Surfaces --- */
-  --color-canvas: #ffffff; /* plan surface + inputs — the whitest thing on screen */
-  --color-bg: #eeedf3; /* the app plane behind cards */
-  --color-surface: #ffffff; /* cards and panels */
-  --color-inset: #faf9fd; /* a well recessed inside a card */
-  --color-tray: #f7f6fc; /* a grouping lane (e.g. Kanban columns) one step darker than --color-bg — reads as its own zone instead of blending into the page plane */
-  --color-border: #e9e7f0; /* Line */
-  --color-border-soft: #f0eef5; /* hairline between rows inside a card */
-  --color-inset-border: #eae8f0; /* the stroke around an inset well */
+  /* --- Paper. --- */
+  --color-canvas: #fbf9f5; /* sheet: the plan surface, a raised panel, text on an ink button */
+  --color-bg: #f4f1eb; /* paper: the page */
+  --color-surface: #fbf9f5; /* sheet: cards and panels laid on the paper */
+  --color-inset: #f4f1eb; /* a well inside a card shows the paper under it */
+  --color-tray: #ebe6dc; /* paper-2: frames, illustrations, hover */
+  --color-border: #cfc7ba; /* rule: field lines and dividers */
+  --color-border-soft: #e2dcd1; /* a row divider inside a card */
+  --color-inset-border: #ddd6ca; /* the stroke around an inset well */
+  --color-control-line: #cfc7ba; /* a field at rest — 1.5px rule */
+  --color-control-line-hover: #8a8378; /* pencil */
 
-  /* --- Ink --- */
-  --color-ink: #1b1725;
-  --color-ink-soft: #4a4658; /* body copy and strong labels */
-  /* WCAG AA for text (EVE-10, approved by Ravid in Claude Design 2026-11-27). Was #7c7889 — 4.3:1 on
-     white, 3.7:1 on the plane. Now 5.4:1 on white, 4.65:1 on the plane, 4.6:1 on accent-tint. Its
-     one miss: accent-wash (3.9:1) — text on a chosen chip is accent-deep, never muted. */
-  --color-muted: #6c6877; /* section subtitles, meta — text on ANY ground */
-  /* Was #9c98ac, 2.8:1. Now 4.6:1 on white — and ONLY on white/surface/canvas: on inset it is 4.4:1,
-     on the plane 4.0:1, so a caption on a tinted ground is muted instead (Ravid's choice, "4a"). */
-  --color-quiet: #77718c; /* captions, counts, placeholders — text on white only */
-  /* 2.6:1 — never text that has to be read. Rules, dividers, bullets, decorative and disabled glyphs. */
-  --color-faint: #a29eb2;
+  /* --- Ink. Contrast on paper (#f4f1eb). --- */
+  --color-ink: #1d1a16; /* headlines, the primary action — 15:1 */
+  --color-ink-hover: #2d2822;
+  --color-ink-soft: #5c564d; /* ink-2: body copy, labels — 6.6:1 */
+  --color-muted: #6b655b; /* ink-3: captions, meta — 5.3:1 */
+  --color-quiet: #6b655b; /* placeholders and counts — same ink-3 */
+  /* pencil — drawing only, never text that has to be read. */
+  --color-faint: #8a8378;
 
-  /* --- Indigo (primary) --- */
-  --color-indigo-900: #4b3a8c;
-  --color-indigo-700: #6d55bd;
-  --color-indigo-500: #8f78d8;
-  --color-indigo-300: #b7a4ea;
-  --color-indigo-100: #e0d8f6;
-  --color-indigo-50: #f4f0fc;
+  /* --- Plum, the one accent: a word, a link, a dot. The scale keeps its old name. --- */
+  --color-indigo-900: oklch(0.34 0.12 330);
+  --color-indigo-700: oklch(0.5 0.16 330);
+  --color-indigo-500: oklch(0.62 0.16 330);
+  --color-indigo-300: oklch(0.8 0.09 330);
+  --color-indigo-100: oklch(0.92 0.045 330);
+  --color-indigo-50: oklch(0.955 0.025 330);
 
-  --color-accent: #6d55bd; /* = indigo-700; buttons, links, active nav (5.7:1 on white) */
-  --color-accent-hover: #5b4aa0;
-  --color-accent-deep: #4b3a8c; /* = indigo-900; dark headings on tint */
-  --color-accent-tint: #efeafb; /* hover wash, badge fill */
-  --color-accent-wash: #e0d8f6; /* = indigo-100; filled chip / active pill */
-  --color-accent-line: #c9bdec; /* outline-button stroke */
-  --color-soft-line: #e0d8f2; /* soft-button border */
-  --color-badge-line: #e2daf5; /* pill-badge border on accent-tint */
+  --color-accent: oklch(0.5 0.16 330); /* plum — links, the chosen tab, focus, a dot. 5.8:1 on paper. Raised 2026-12-10 (Ravid: the light plum read weak beside the dark one) */
+  --color-accent-hover: oklch(0.44 0.16 330);
+  --color-accent-deep: oklch(0.42 0.15 330); /* plum text on a plum tint */
+  --color-accent-tint: oklch(0.955 0.025 330); /* hover wash */
+  --color-accent-wash: oklch(0.92 0.045 330); /* plum-tint: a selection, a chosen chip */
+  --color-accent-line: oklch(0.8 0.09 330);
+  --color-soft-line: oklch(0.87 0.055 330);
+  --color-badge-line: oklch(0.89 0.05 330);
 
-  /* --- Warm accents, lifted out of the mesh gradient. Touches only. --- */
-  --color-amber: #eab887; /* the mesh's warm shoulder — the "bit of yellow" */
-  --color-gold: #f3d98a; /* the wordmark dot and overlines on a dark ground */
+  /* --- On the ink sheet (.mesh, a dark photo): the same in both themes — that sheet is always dark. --- */
+  --color-on-ink: #f4f1eb;
+  --color-on-ink-soft: #c9c1b4;
+  --color-on-ink-accent: oklch(0.74 0.11 330);
+
+  /* --- The plum sheet: the ONE plum surface on a screen (the dashboard's today card, 2026-12-10,
+     Ravid). Plum is otherwise never a fill. In the dark it deepens rather than following the accent
+     to its light value, so the paper type on it holds in both themes. --- */
+  --color-plum-sheet: oklch(0.48 0.15 330);
+  --color-on-plum: #fbf9f5;
+
+  /* --- Content colours (the diary's kinds, light in an illustration) — never chrome. --- */
+  --color-amber: #e3b27f;
+  --color-gold: oklch(0.78 0.11 80); /* light, in illustrations only */
   --color-magenta: #c77fc4;
   --color-blush: #e8bcce;
-  /* Tint + ink for the two warm hues the diary borrows (see KIND_CARD_THEME,
-     dashboard-view-utils.ts). Each tint is its own hue laid over white — magenta at 14%, blush at
-     30% — and each ink is that hue darkened until it clears AA on that tint (5.3:1 and 4.9:1); the
-     raw swatches above are dots and fills, never small text. */
-  --color-magenta-tint: #f7edf7;
+  --color-magenta-tint: #f5ebf2;
   --color-magenta-ink: #8e4a8b;
-  --color-blush-tint: #f8ebf0;
+  --color-blush-tint: #f6eae9;
   --color-blush-ink: #a2496a;
   --color-peach: #efc9ae;
 
-  /* --- Semantic. Values are the design system's own swatches; `warn` carries a separate
-         chip label because amber needs the extra depth on its tint. --- */
-  --color-success: #3f9d76;
-  /* success had no ink of its own, and the swatch itself is 2.8:1 on its own tint — the same gap
-     warn and alert already closed below. This is 4.8:1 there and 5.7:1 on white. */
-  --color-success-ink: #2a7355;
-  --color-success-tint: #dcefe5;
-  --color-warn: #c79a2e;
-  /* The "extra depth" the note above calls for. Was #a97e1f, which missed AA at both jobs it has —
-     3.1:1 on warn-tint, 4.0:1 on white. This is 4.8:1 and 5.6:1. */
-  --color-warn-ink: #856212;
-  --color-warn-tint: #f6ecd6;
-  --color-alert: #c9603f;
-  /* alert had no ink of its own; it is 3.2:1 on its own tint. This is 4.7:1 there, 5.8:1 on white. */
-  --color-alert-ink: #a8482b;
-  --color-alert-tint: #f6e3dc;
+  /* --- Semantic: toned to sit on paper; each ink clears AA on its own tint. --- */
+  --color-success: #3d7a5a;
+  --color-success-ink: #2a6145;
+  --color-success-tint: #e5ebe0;
+  --color-warn: #b88a2e;
+  --color-warn-ink: #7a5a12;
+  --color-warn-tint: #f2e9d6;
+  --color-alert: oklch(0.52 0.15 30);
+  --color-alert-ink: oklch(0.48 0.15 30);
+  --color-alert-tint: oklch(0.95 0.025 30);
 
-  /* --- Geometry --- */
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
-  --radius-pill: 999px;
+  /* --- Geometry: a sheet is square (rounded-none), an illustration or a card 6, an action a pill.
+     `sm` is the small inner corner (a menu row, a swatch). --- */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-pill: 999px; /* actions and chips only — never a card, a nav row or a panel */
 
-  /* --- Elevation. Cast in violet, never neutral grey. --- */
-  --shadow-floating: 0 8px 18px -10px rgb(70 40 130 / 0.5);
-  --shadow-lifted: 0 18px 40px -18px rgb(70 40 130 / 0.55);
-  --shadow-dialog: 0 30px 60px -22px rgb(70 40 130 / 0.6);
-  --shadow-cta: 0 16px 30px -12px rgb(90 55 180 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.4);
-  --shadow-puck: 0 6px 14px -6px rgb(90 55 180 / 0.5);
+  /* --- Elevation: no shadows. Depth is rules and paper; the shadow belongs to the 3D illustration.
+     The names stay, and each is now a LINE: a 1px rule drawn round the box (a ring, so it takes no
+     layout), which is what holds a floating card, a popover or a sheet off the paper. --- */
+  --shadow-floating: 0 0 0 1px var(--color-border);
+  --shadow-lifted: 0 0 0 1px var(--color-border);
+  --shadow-dialog: 0 0 0 1px var(--color-border);
+  --shadow-cta: none;
+  --shadow-puck: none;
 
+  /* One curve for everything — fast at first, a soft landing. 160 a press · 320 a state · 720 a page. */
   --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* --- Type scale. The design system's specimen, exactly: 46 / 30 / 22 / 17 / 16 / 13 / 11.
-         Nothing outside this scale ships — Tailwind's own text-lg / text-xl / text-2xl steps
-         (18 / 20 / 24) are off-system and were the source of the drift. --- */
-  --text-display: 2.875rem; /* 46 — the hero and large brand moments */
-  --text-display--line-height: 1.02;
-  --text-h1: 1.875rem; /* 30 — page and screen headers */
+  /* --- Type: Assistant for every Hebrew word. 46 display · 32 h1 · 22 h2 · 17 lede · 16 body · 13 label. --- */
+  --text-display-xl: 4.25rem; /* 68 — the sign-in's one headline */
+  --text-display-xl--line-height: 0.98;
+  --text-display: 2.875rem; /* 46 */
+  --text-display--line-height: 1.05;
+  --text-h1: 2rem; /* 32 */
   --text-h1--line-height: 1.15;
-  --text-h2: 1.375rem; /* 22 — section and panel headers */
+  --text-h2: 1.375rem; /* 22 */
   --text-h2--line-height: 1.3;
-  --text-lede: 1.0625rem; /* 17 — the one step above body, for a page intro */
+  --text-lede: 1.0625rem; /* 17 */
   --text-lede--line-height: 1.55;
-  --text-body: 1rem; /* 16 — running text */
+  --text-body: 1rem; /* 16 */
   --text-body--line-height: 1.6;
-  --text-caption: 0.8125rem; /* 13 — meta, dates, hints */
+  --text-caption: 0.8125rem; /* 13 */
   --text-caption--line-height: 1.4;
 
   --font-sans: var(--font-assistant), system-ui, sans-serif;
   --font-display: var(--font-assistant), system-ui, sans-serif;
+  /* Space Grotesk: numbers, measurements and Latin FIG captions. Never running text. */
+  --font-mono: var(--font-grotesk), ui-monospace, monospace;
   --font-wordmark: var(--font-urbanist), system-ui, sans-serif;
-  --font-label: var(--font-grotesk), ui-monospace, monospace;
+  --font-label: var(--font-grotesk), system-ui, sans-serif;
+}
+
+/* LIGHT, again — for a light island inside a dark page: the plan canvas and a document are paper
+   whatever the room's lights are. `data-theme="light"` on a frame, or the classes every document
+   page already wears (.sheet — the plan set, .quote-page — the quote and the billing documents),
+   or `.paper` on any other preview of a printed thing. Keep in step with the @theme block above. */
+[data-theme="light"],
+.sheet,
+.quote-page,
+.paper {
+  color-scheme: light;
+  --color-canvas: #fbf9f5;
+  --color-bg: #f4f1eb;
+  --color-surface: #fbf9f5;
+  --color-inset: #f4f1eb;
+  --color-tray: #ebe6dc;
+  --color-border: #cfc7ba;
+  --color-border-soft: #e2dcd1;
+  --color-inset-border: #ddd6ca;
+  --color-control-line: #cfc7ba;
+  --color-control-line-hover: #8a8378;
+  --color-ink: #1d1a16;
+  --color-ink-hover: #2d2822;
+  --color-ink-soft: #5c564d;
+  --color-muted: #6b655b;
+  --color-quiet: #6b655b;
+  --color-faint: #8a8378;
+  --color-indigo-900: oklch(0.34 0.12 330);
+  --color-indigo-700: oklch(0.5 0.16 330);
+  --color-indigo-500: oklch(0.62 0.16 330);
+  --color-indigo-300: oklch(0.8 0.09 330);
+  --color-indigo-100: oklch(0.92 0.045 330);
+  --color-indigo-50: oklch(0.955 0.025 330);
+  --color-plum-sheet: oklch(0.48 0.15 330);
+  --color-accent: oklch(0.5 0.16 330);
+  --color-accent-hover: oklch(0.44 0.16 330);
+  --color-accent-deep: oklch(0.42 0.15 330);
+  --color-accent-tint: oklch(0.955 0.025 330);
+  --color-accent-wash: oklch(0.92 0.045 330);
+  --color-accent-line: oklch(0.8 0.09 330);
+  --color-soft-line: oklch(0.87 0.055 330);
+  --color-badge-line: oklch(0.89 0.05 330);
+  --color-gold: oklch(0.78 0.11 80);
+  --color-magenta-tint: #f5ebf2;
+  --color-blush-tint: #f6eae9;
+  --color-success: #3d7a5a;
+  --color-success-ink: #2a6145;
+  --color-success-tint: #e5ebe0;
+  --color-warn: #b88a2e;
+  --color-warn-ink: #7a5a12;
+  --color-warn-tint: #f2e9d6;
+  --color-alert: oklch(0.52 0.15 30);
+  --color-alert-ink: oklch(0.48 0.15 30);
+  --color-alert-tint: oklch(0.95 0.025 30);
+  color: var(--color-ink);
+}
+
+/* DARK — ink: the same token names and roles, only the values turn over. The plum lightens to keep
+   its contrast. Set on <html> by the theme script in app/layout.tsx (lib/theme). */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #14120f; /* text on the light primary button; a field's well */
+  --color-bg: #14120f; /* paper */
+  --color-surface: #1c1915; /* paper-2: a card */
+  --color-inset: #181612;
+  --color-tray: #24201b; /* sheet: raised, hover */
+  --color-border: #3a342d; /* rule */
+  --color-border-soft: #2c2823;
+  --color-inset-border: #322d27;
+  --color-control-line: #3a342d;
+  --color-control-line-hover: #6f685e;
+  --color-ink: #f2ede4; /* 17:1 */
+  --color-ink-hover: #ffffff;
+  --color-ink-soft: #c9c1b4; /* 11:1 */
+  --color-muted: #a39b8e; /* 7.4:1 */
+  --color-quiet: #a39b8e;
+  --color-faint: #6f685e; /* pencil */
+  --color-indigo-900: oklch(0.88 0.06 330);
+  --color-indigo-700: oklch(0.74 0.11 330);
+  --color-indigo-500: oklch(0.64 0.12 330);
+  --color-indigo-300: oklch(0.46 0.09 330);
+  --color-indigo-100: oklch(0.3 0.05 330);
+  --color-indigo-50: oklch(0.22 0.03 330);
+  --color-plum-sheet: oklch(0.37 0.085 330);
+  --color-accent: oklch(0.74 0.11 330);
+  --color-accent-hover: oklch(0.82 0.09 330);
+  --color-accent-deep: oklch(0.86 0.07 330);
+  --color-accent-tint: oklch(0.24 0.03 330);
+  --color-accent-wash: oklch(0.3 0.05 330);
+  --color-accent-line: oklch(0.44 0.07 330);
+  --color-soft-line: oklch(0.36 0.06 330);
+  --color-badge-line: oklch(0.38 0.06 330);
+  --color-gold: oklch(0.86 0.1 85);
+  --color-magenta-tint: oklch(0.28 0.05 330);
+  --color-magenta-ink: oklch(0.8 0.09 330);
+  --color-blush-tint: oklch(0.28 0.04 0);
+  --color-blush-ink: oklch(0.8 0.08 0);
+  --color-success: #6fb48d;
+  --color-success-ink: #8fd0aa;
+  --color-success-tint: #1d2e24;
+  --color-warn: #d6ad57;
+  --color-warn-ink: #e6c67f;
+  --color-warn-tint: #352b1a;
+  --color-alert: oklch(0.72 0.14 30);
+  --color-alert-ink: oklch(0.78 0.12 30);
+  --color-alert-tint: oklch(0.27 0.06 30);
+}
+
+:root {
+  color-scheme: light;
+}
+
+/* A pair drawn for each light (components/auth-art): both are in the page and the head script's
+   data-theme on <html> picks one before the first paint — no flash, no hydration swap. */
+html[data-theme="dark"] .theme-light-only,
+html:not([data-theme="dark"]) .theme-dark-only {
+  display: none;
 }
 
 body {
@@ -123,17 +251,28 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Display = the body family at its heaviest. Hebrew display is Assistant 700; Latin display is
-   the wordmark only (DESIGN.md — The One-Wordmark Rule). Hebrew is never letter-spaced. */
-/* Family and weight only — the size token carries the line-height, and this class sits outside
-   Tailwind's layers, so a line-height here would silently beat every text-* utility. */
+/* Display = Assistant at 700 (a page or panel header); the big display sizes add font-extrabold
+   (800). Hebrew is never letter-spaced. Family and weight only — the size token carries the
+   line-height, and this class sits outside Tailwind's layers, so a line-height here would silently
+   beat every text-* utility. */
 .font-display {
   font-family: var(--font-display);
   font-weight: 700;
 }
 
-/* The Eve wordmark. Urbanist 900 at a fixed -1.5px track — never re-spaced, stretched, or
-   rotated. The track is absolute, not em-relative, so it holds from 28px to 88px. */
+/* FIG — a Latin caption on a drawing ("FIG. 02 — THE EVENT", "1:100"): Space Grotesk 11px, +3px.
+   Latin only; Hebrew never takes letter-spacing. Put dir="ltr" on the element. */
+.fig {
+  font-family: var(--font-label);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 3px;
+  line-height: 1.3;
+  color: var(--color-muted);
+}
+
+/* The Eve wordmark. Urbanist 900 at a fixed -1.5px track, flat ink — never re-spaced, stretched,
+   rotated or filled with a gradient. */
 .wordmark {
   font-family: var(--font-wordmark);
   font-weight: 900;
@@ -141,25 +280,21 @@ body {
   line-height: 1;
 }
 
-/* Overline — Space Grotesk, 11px, 4px track. Latin only; Hebrew is never letter-spaced. */
+/* Overline and kicker — a quiet Hebrew label in the UI face, untracked (13/600 is the LABEL step). */
 .overline {
   display: inline-block;
-  font-family: var(--font-label);
-  font-weight: 500;
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: 4px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.3;
 }
-
-/* Kicker — the overline's larger, fainter sibling that labels a whole section. */
 .kicker {
   display: inline-block;
-  font-family: var(--font-label);
+  font-family: var(--font-sans);
   font-weight: 500;
-  font-size: 12px;
-  line-height: 1;
-  letter-spacing: 4px;
-  color: var(--color-quiet); /* was faint (2.6:1) — an overline is read (EVE-10) */
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--color-muted);
 }
 
 /* Counts, dimensions, and prices always align (DESIGN.md — The Tabular Count Rule). */
@@ -169,126 +304,40 @@ body {
 
 /* --- Brand surfaces -------------------------------------------------------- */
 
-/* The mesh: a deep violet core with an amber glow off one shoulder and magenta below, over a
-   periwinkle field. The dark core is the whole point — it is what makes the surface read as lit
-   rather than as a flat gradient, and it is what gives white type something to sit on. The one
-   place the brand is allowed to be saturated. Always wear .grain over it. */
+/* The mesh, the grain and the glass are retired (2026-12-06): the brand moment is a drawing, not a
+   colour field. The class names stay so the screens that still wear them fall back to a calm
+   surface. .mesh is a sheet of black ink in BOTH themes — white type reads on it (15:1). */
 .mesh {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: linear-gradient(160deg, #a99fd8 0%, #8f78d8 46%, #9a7fd0 100%);
+  background: #1d1a16;
 }
-.mesh::before {
-  content: "";
-  position: absolute;
-  inset: -20%;
-  z-index: 0;
-  background:
-    radial-gradient(38% 40% at 14% 24%, #eab887 0%, rgb(234 184 135 / 0) 62%),
-    radial-gradient(36% 34% at 8% 66%, #d9a08f 0%, rgb(217 160 143 / 0) 62%),
-    radial-gradient(44% 42% at 30% 88%, #c77fc4 0%, rgb(199 127 196 / 0) 66%),
-    radial-gradient(36% 40% at 92% 12%, #b0a2e4 0%, rgb(176 162 228 / 0) 64%),
-    radial-gradient(46% 44% at 66% 46%, #241a3d 0%, rgb(36 26 61 / 0) 68%);
-  animation: float-mesh 16s ease-in-out infinite;
-}
-@keyframes float-mesh {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1.05);
-  }
-  50% {
-    transform: translate(-3%, 2%) scale(1.12);
-  }
-}
-
-/* The mesh, hushed: rose low on one side, periwinkle opposite, lavender between — washed almost
-   to the page, WITHOUT the dark core (nothing white is written on it) and without the amber
-   shoulder, which at this strength read as a yellow stain in the corner rather than as light. The ground behind the account screens' card, where the full mesh was
-   louder than the form standing on it. Dark ink only; still wears .grain. */
 .mesh-soft {
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  background: linear-gradient(160deg, #f4f1fb 0%, #ece7f8 48%, #f3edf8 100%);
+  background: var(--color-bg);
 }
-.mesh-soft::before {
-  content: "";
-  position: absolute;
-  inset: -20%;
-  z-index: 0;
-  background:
-    radial-gradient(36% 34% at 8% 70%, rgb(243 212 226 / 0.8) 0%, rgb(243 212 226 / 0) 64%),
-    radial-gradient(44% 42% at 34% 92%, rgb(226 208 244 / 0.8) 0%, rgb(226 208 244 / 0) 66%),
-    radial-gradient(40% 42% at 92% 12%, rgb(207 214 248 / 0.9) 0%, rgb(207 214 248 / 0) 64%),
-    radial-gradient(46% 44% at 72% 62%, rgb(217 207 245 / 0.75) 0%, rgb(217 207 245 / 0) 68%);
-  animation: float-mesh 16s ease-in-out infinite;
-}
-
-/* The mesh's core is dark enough to carry white type on its own, but the amber shoulder is not.
-   This vertical scrim deepens the top and bottom bands — where copy actually lands — and leaves
-   the middle alone so the core stays vivid (DESIGN.md — The Scrim Rule). Direction-agnostic:
-   it runs top-to-bottom, so RTL and LTR need no separate rule. */
 .mesh-scrim {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: linear-gradient(
-    to bottom,
-    rgb(28 19 48 / 0.4) 0%,
-    rgb(28 19 48 / 0.16) 24%,
-    rgb(28 19 48 / 0.2) 56%,
-    rgb(28 19 48 / 0.55) 100%
-  );
+  background: rgb(20 18 15 / 0.18);
 }
-
-/* Grain — the texture that keeps a gradient from reading as cheap UI chrome. */
-.grain::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0.22;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-.grain-strong::after {
-  opacity: 0.28;
-}
-
-/* Glass — only ever over the mesh, never over content or a flat surface. */
 .glass {
-  background: rgb(255 255 255 / 0.16);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgb(255 255 255 / 0.4);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.5),
-    0 16px 30px -14px rgb(50 25 90 / 0.5);
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(255 255 255 / 0.32);
 }
-
-/* The same frosted recipe, tinted DARK instead of light — for a row that has to hold READING TEXT
-   while sitting on the accent gradient (Today's Focus). `.glass` cannot: white at 16% over #6d55bd
-   lands on ~#8470c8, and white text on that is 4.1:1, under AA at 13-14px. Tinting toward the deep
-   end instead puts the row at ~#554096, where white clears 8:1 — and a frosted panel darker than
-   its ground is as much a glass as one lighter than it.
-   ⚠ Still glass, so still only over the mesh or the accent gradient — never over a flat surface. */
 .glass-deep {
-  background: rgb(37 22 74 / 0.34);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgb(255 255 255 / 0.22);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+  background: rgb(20 18 15 / 0.28);
+  border: 1px solid rgb(255 255 255 / 0.2);
 }
-
-/* Button fills. Kept as classes so the two gradients are defined once. */
 .grad-cta {
-  /* The light stop was #8b6fd6 — white type on it was 3.9:1. #7f61d2 is 4.6:1 (EVE-10). */
-  background-image: linear-gradient(150deg, #7f61d2, #6d55bd);
+  background-color: var(--color-ink);
 }
 .grad-soft {
-  background-image: linear-gradient(150deg, #efeafb, #e7e0f7);
+  background-color: var(--color-accent-tint);
 }
 
 /* --- Motion ---------------------------------------------------------------- */
@@ -305,59 +354,6 @@ body {
     transform: translateY(0.75rem);
   }
 }
-/* The landing page's opening: the wordmark sets itself letter by letter on white, the dot lands,
-   and the plate lifts off the page. Pure CSS so there is no white flash waiting on hydration; an
-   inline script marks it [data-seen] on a repeat visit in the same tab and it never shows. What
-   follows it in the DOM reads --intro to hold its own entrance until the plate is gone. */
-.intro {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  place-items: center;
-  background: var(--color-canvas);
-  pointer-events: none;
-  animation: intro-out 520ms var(--ease-fluid) 1300ms both;
-}
-.intro[data-seen] {
-  display: none;
-}
-.intro ~ * {
-  --intro: 1500ms;
-}
-.intro[data-seen] ~ * {
-  --intro: 0ms;
-}
-@keyframes intro-out {
-  to {
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-1.5rem);
-  }
-}
-.intro-letter {
-  display: inline-block;
-  animation: intro-letter 560ms var(--ease-fluid) both;
-}
-@keyframes intro-letter {
-  from {
-    opacity: 0;
-    transform: translateY(0.35em);
-  }
-}
-.intro-dot {
-  display: inline-block;
-  transform-origin: 50% 85%;
-  animation: intro-dot 420ms var(--ease-fluid) 560ms both;
-}
-@keyframes intro-dot {
-  /* Not from nothing: a dot that is already a dot, growing into place. */
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-
 /* In-page links on the landing page glide to their section instead of jumping. */
 html:has(.landing) {
   scroll-behavior: smooth;
@@ -454,12 +450,12 @@ html:has(.landing) {
   }
 }
 
-/* A field the browser filled in stays the white every other field is. Chrome paints its own pale
+/* A field the browser filled in stays the paper every other field sits on. Chrome paints its own pale
    blue over `background`, and the only thing that covers it is an inset shadow the size of the box. */
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px var(--color-canvas) inset;
+  -webkit-box-shadow: 0 0 0 1000px var(--color-bg) inset;
   -webkit-text-fill-color: var(--color-ink);
   caret-color: var(--color-ink);
 }
@@ -469,6 +465,13 @@ input:-webkit-autofill:focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+/* A field is a line, not a box (DESIGN.md): focused, its line turns to ink — 1.5px rule → 1.5px
+   ink, the language's "focus line" — and no ring is drawn round a box that is not there. */
+.field-line:focus-visible,
+.field-line:focus {
+  outline: none;
+  border-color: var(--color-ink);
+}
 
 /* A control made of several inputs — StyleFields' colour row (swatch, hex, opacity) — is focused as
    ONE box: the ring the input inside would have drawn moves to the wrapper, with the accent border a
@@ -477,42 +480,25 @@ input:-webkit-autofill:focus {
    and Tailwind's `focus-visible:outline-none` sits in @layer utilities, which an unlayered
    declaration beats whatever its specificity — so that utility is a no-op everywhere in this app. */
 .control-group:has(:focus-visible) {
-  border-color: var(--color-accent);
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+  border-color: var(--color-ink);
+  outline: none;
 }
 .control-group :focus-visible {
   outline: none;
 }
 
 /* --- Scrollbars ------------------------------------------------------------
-   The one piece of chrome the browser draws for us, and left alone it is a flat grey
-   Windows bar sitting on a lavender plane — the "generic SaaS" tell PRODUCT.md names as an
-   anti-reference. So it follows the same rules as everything else here: pill geometry, a
-   violet cast, and quiet enough that it never competes with the designer's own work.
-
-   The thumb is translucent rather than a flat token on purpose, which is what lets ONE value
-   cover every light ground a scroller can land on — the app plane (--color-bg), a white card,
-   an inset well — instead of needing a token per surface. It does not stretch to a brand
-   surface, though: violet at 26% over the violet TodayFocus card is invisible, so a scroller
-   on a dark/brand ground takes `.scroll-on-dark` below. The two are a pair — pick by the
-   ground under the scroller, not by any theme (this app is light-only by design).
-
-   Firefox takes `scrollbar-width` / `scrollbar-color`; both inherit, so declaring them once
-   on the root dresses every scroller in the app — and re-declaring `scrollbar-color` on a
-   container is how the dark variant reaches Firefox too. Chromium and Safari take the
-   pseudo-elements. Each thumb rule sets `background-color`, never the `background` shorthand,
-   which would reset the `background-clip` that gives the thumb its inset.
+   The one piece of chrome the browser draws for us. Neutral ink at low alpha, so ONE value covers
+   every light ground a scroller can land on (the paper, a white card, an inset well); a scroller on
+   the deep blue takes `.scroll-on-dark`.
 
    Chromium 121+ IGNORES every ::-webkit-scrollbar rule on an element whose `scrollbar-width` or
-   `scrollbar-color` is set — and both inherit from the root — so it drew its own thin bar with
-   stepper arrows over everything (2026-12-04, the user, of /production's list: "didn't like the
-   scroll"). The standard pair is therefore Firefox's alone: declared only where the pseudo-elements
-   are not understood. */
+   `scrollbar-color` is set — and both inherit from the root — so the standard pair is Firefox's
+   alone: declared only where the pseudo-elements are not understood. */
 @supports not selector(::-webkit-scrollbar) {
   :root {
     scrollbar-width: thin;
-    scrollbar-color: rgb(109 85 189 / 0.3) transparent;
+    scrollbar-color: color-mix(in srgb, var(--color-ink) 24%, transparent) transparent;
   }
   .scroll-on-dark {
     scrollbar-color: rgb(255 255 255 / 0.45) transparent;
@@ -526,21 +512,19 @@ input:-webkit-autofill:focus {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-/* The transparent border is the inset: the gutter stays a 12px hit target while the bar
-   itself reads as a 6px pill, the way a scrollbar should look next to 14px card corners. */
+/* The transparent border is the inset: the gutter stays a 12px hit target while the bar reads as 6px. */
 ::-webkit-scrollbar-thumb {
-  background-color: rgb(109 85 189 / 0.26);
+  background-color: color-mix(in srgb, var(--color-ink) 20%, transparent);
   background-clip: padding-box;
   border: 3px solid transparent;
   border-radius: var(--radius-pill);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(109 85 189 / 0.42);
+  background-color: color-mix(in srgb, var(--color-ink) 34%, transparent);
 }
 ::-webkit-scrollbar-thumb:active {
-  background-color: rgb(109 85 189 / 0.55);
+  background-color: color-mix(in srgb, var(--color-ink) 46%, transparent);
 }
-/* No stepper arrows, and no grey square where two bars meet. */
 ::-webkit-scrollbar-button {
   display: none;
 }
@@ -548,12 +532,12 @@ input:-webkit-autofill:focus {
   background: transparent;
 }
 
-/* On dark — the same bar inverted, for a scroller sitting on a brand surface: the violet
-   TodayFocus card, or the mesh if a scrolling panel is ever put on it. White at these alphas
+/* On dark — the same bar inverted, for a scroller sitting on a dark surface (the deep blue
+   TodayFocus card). White at these alphas
    is the vocabulary that card already speaks (its own rules and captions are text-canvas/75
    and border-canvas/40), so the thumb reads as part of the card rather than as browser chrome
    that missed the memo. Sets `scrollbar-color` as well as the pseudo-elements, so Firefox
-   inverts too instead of keeping the root's violet.
+   inverts too instead of keeping the root's ink.
    Composes with .scroll-slim: these two touch no property in common. */
 .scroll-on-dark::-webkit-scrollbar-thumb {
   background-color: rgb(255 255 255 / 0.42);
@@ -581,10 +565,10 @@ input:-webkit-autofill:focus {
   max-height: none;
 }
 /* One scrim for every <dialog> surface — shared selector so the drawer and the modal can never
-   drift apart. Violet-cast, like every other shadow in the system. */
+   drift apart. Neutral ink, like every other shadow in the system. */
 .drawer::backdrop,
 .modal::backdrop {
-  background: rgb(40 26 74 / 0.34);
+  background: rgb(20 18 15 / 0.4);
   animation: fade-in 220ms var(--ease-fluid);
 }
 .drawer[open] {
@@ -700,12 +684,9 @@ input:-webkit-autofill:focus {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  /* Durations collapse above but delays do not — the plate would sit there, white, for 1.3s. */
-  .intro {
-    display: none;
-  }
-  .intro ~ * {
-    --intro: 0ms;
+  /* Durations collapse above but delays do not: a staggered line would sit invisible until its turn. */
+  .hero-rise {
+    animation-delay: 0ms !important;
   }
 }
 
@@ -731,4 +712,81 @@ svg[data-lod="far"] .fl-d {
 }
 svg[data-lod="far"] .fl-f {
   display: inline;
+}
+
+/* --- The sign-in's drawings (components/auth-art) ---------------------------------------------
+   Board 1b's loop: a pencil line drawn on, the sketch's dashed tables, the event wiped in from the
+   reading edge with a plum scan line carrying it. Each keyframe set ends where it began, so the loop
+   is seamless; every element's RESTING style is the finished picture, and with reduced motion the
+   animations are switched off outright (not collapsed to their last frame — that is the blank one),
+   so the drawing stands still on the dressed event. */
+@keyframes ev-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  18%,
+  88% {
+    stroke-dashoffset: 0;
+  }
+  96%,
+  100% {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes ev-sketch {
+  0%,
+  8% {
+    opacity: 0;
+  }
+  14%,
+  88% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ev-wipe {
+  0%,
+  38% {
+    clip-path: inset(0 0 0 100%);
+  }
+  62%,
+  88% {
+    clip-path: inset(0 0 0 0);
+  }
+  96%,
+  100% {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+@keyframes ev-scan {
+  0%,
+  38% {
+    left: 100%;
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  62% {
+    left: 0;
+    opacity: 1;
+  }
+  64%,
+  100% {
+    left: 0;
+    opacity: 0;
+  }
+}
+.ev-scan {
+  opacity: 0;
+  box-shadow: 0 0 18px 2px color-mix(in oklch, var(--color-accent) 50%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ev-anim,
+  .ev-anim * {
+    animation: none !important;
+  }
 }

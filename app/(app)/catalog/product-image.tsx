@@ -8,12 +8,17 @@ import { FadeImg } from "@/components/fade-img";
 // candles, in its own shade — on a tile with the plan's own dotted ground. That is a truer picture of
 // the row than the category glyph it replaced (every table in the catalog wore the same table icon),
 // and it is the picture the designer will meet on the sketch.
+//
+// PAPER IN BOTH THEMES (`.paper`, app/globals.css): the drawing is the plan's, and the plan stays
+// paper in the dark — its fills and inks are tuned for a light sheet, and on the dark tokens a table
+// was a white blob on black. A photo sits on the same paper, so a cut-out on a transparent ground
+// reads as it was shot.
 export function ProductImage({ product, className = "" }: { product: Product; className?: string }) {
   if (product.imageUrl) {
     // Loads as its card nears the screen and fades in over the inset tile (spec 2026-11-29 §4.5). A
     // photo that will not load (gone from the bucket, a stale URL) gives way to the drawing.
     return (
-      <span className={`block h-full w-full bg-inset ${className}`}>
+      <span className={`paper block h-full w-full bg-inset ${className}`}>
         <FadeImg
           src={product.imageUrl}
           alt={product.name}
@@ -29,7 +34,7 @@ export function ProductImage({ product, className = "" }: { product: Product; cl
 function DrawnProduct({ product, className = "" }: { product: Product; className?: string }) {
   return (
     <div
-      className={`flex h-full w-full items-center justify-center bg-canvas p-[8%] ${className}`}
+      className={`paper flex h-full w-full items-center justify-center bg-canvas p-[8%] ${className}`}
       style={{
         backgroundImage: "radial-gradient(var(--color-border) 1px, transparent 1px)",
         backgroundSize: "10px 10px",

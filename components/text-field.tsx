@@ -1,6 +1,6 @@
 "use client";
 
-import { controlClassName, fieldLabelClassName } from "./control";
+import { boxedControlClassName, controlClassName, fieldLabelClassName } from "./control";
 
 export function TextField({
   label,
@@ -57,9 +57,9 @@ export function TextField({
    *  answer to them (a flower name, a tag). Single-line only; a textarea has no list. */
   list?: string;
 }) {
-  const inputClass = `${controlClassName} w-full px-2.5 placeholder:text-quiet ${
+  const inputClass = `${multiline ? `${boxedControlClassName} h-auto resize-y px-2.5 py-2` : `${controlClassName} px-0.5`} w-full placeholder:text-quiet ${
     error ? "border-alert hover:border-alert" : ""
-  } ${multiline ? "h-auto resize-y py-2" : ""} ${className}`;
+  } ${className}`;
 
   return (
     <label className={`block ${wrapperClassName}`}>

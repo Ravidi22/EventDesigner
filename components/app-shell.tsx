@@ -22,6 +22,7 @@ import {
 import { signOut } from "@/lib/auth/actions";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Wordmark } from "@/components/wordmark";
 import { VenueSwitcher } from "@/components/venue-switcher";
 import { NotificationBell } from "@/components/notification-bell";
@@ -30,6 +31,7 @@ import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
 import { requestNewEvent } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
+import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
@@ -216,11 +218,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             tone={collapsed ? "gradient" : "solid"}
             className={"transition-[font-size] duration-200 " + (collapsed ? "text-[30px]" : "text-[28px]")}
           />
-          {!collapsed && (
-            <span dir="ltr" className="font-label mt-1 text-[10px] font-medium tracking-[3px] text-[#b6b2c4]">
-              EVENT STUDIO
-            </span>
-          )}
+          {!collapsed && <span className="mt-1.5 text-xs text-muted">אולפן עיצוב אירועים</span>}
         </Link>
 
         {/* A supplier has no properties — the switcher would be an empty list with an "add" button
@@ -291,13 +289,15 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             )}
           </Link>
 
+          {/* The room's lights — paper or ink (lib/theme). Beside sign-out, so it is on every screen. */}
+          <ThemeToggle />
           <button
             type="button"
             onClick={leave}
             disabled={leaving}
             title="יציאה מהחשבון"
             aria-label="יציאה מהחשבון"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-tray hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
           >
             <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
           </button>
@@ -346,7 +346,7 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
                   setDialogMounted(true);
                   setCreating(true);
                 }}
-                className="inline-flex items-center rounded-pill bg-accent px-5 py-2.5 text-sm font-bold text-canvas shadow-cta transition-colors hover:bg-accent-hover"
+                className={buttonClass("primary")}
               >
                 + יצירת אירוע חדש
               </button>

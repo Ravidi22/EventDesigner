@@ -50,7 +50,7 @@ export function ExportSection({ exporter }: { exporter: AccountExport }) {
               className="h-1.5 overflow-hidden rounded-pill bg-accent-tint"
             >
               <div
-                className="h-full rounded-pill bg-accent transition-[width]"
+                className="h-full rounded-pill bg-ink transition-[width]"
                 style={{ width: `${state.total ? Math.round((state.done / state.total) * 100) : 4}%` }}
               />
             </div>

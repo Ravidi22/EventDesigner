@@ -98,7 +98,7 @@ export function BusinessSection({
           <h3 className="text-sm font-bold text-ink">כך זה מופיע בהצעה</h3>
           <span className="text-xs text-muted">מתעדכן תוך כדי הקלדה</span>
         </div>
-        <div className="rounded-md border border-inset-border bg-inset p-4">
+        <div className="paper rounded-md border border-inset-border bg-canvas p-4">
           <Letterhead s={s} spot={spot} />
         </div>
         {onBranding && (

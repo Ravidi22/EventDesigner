@@ -5,102 +5,82 @@ import { useState, type ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { controlClassName } from "@/components/control";
 import { Wordmark } from "@/components/wordmark";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { AuthArt } from "@/components/auth-art/auth-art";
 
-// The chrome the account screens share: the mesh across the whole viewport, and ONE card in the
-// middle of it holding the form. One file, because "כניסה" and "הרשמה" are the same screen with a
-// different form in it — and two copies of a layout drift within a week.
-//
-// It was a split screen first — a brand panel beside a paper panel. Two halves gave the eye two
-// places to go on a screen with one job, so the brand became the ground the form stands on.
-//
-// The ground is the SOFT mesh (.mesh-soft, globals.css): the brand's own blooms at a tenth of their
-// strength, so the one saturated thing on the screen is the CTA and the card reads as the subject.
-// The full mesh stood here first and out-shouted the form it was behind. Grained, as every gradient
-// must be; no scrim, because nothing light is written on it — the ink here is the dark one.
-//
-// On its own that ground was too pale to be a place, so a WAVE crosses it behind the card: the
-// lower part of the screen is a deeper lavender, and the wave's crest throws a soft shadow up onto
-// the pale part — two tones and one edge, which is all the depth a sign-in screen needs. (A warm
-// amber-and-rose wave with a gold wordmark was tried against it and lost: keep it lavender.)
+// The chrome the account screens share (DESIGN.md "Paper & Ink", boards 1b and 2b of the sign-in
+// redesign, 2026-12-09): a form column on the paper — the wordmark, one big headline with its last
+// word in plum, the form, and the way to the other door at the foot — and beside it the product's
+// own drawing (components/auth-art): the sketch that becomes the event on paper, the live hall in
+// the dark. One file, because "כניסה" and "הרשמה" are the same screen with a different form in it.
 export function AuthShell({
   title,
+  accent,
   lede,
   children,
   footer,
   wide = false,
-  tagline = true,
+  hero = false,
 }: {
   title: string;
-  lede: string;
+  /** The headline's last word(s), on a line of their own in plum — one word, never more (the
+   *  language's rule: a big headline carries ONE plum word). */
+  accent?: string;
+  /** A line under the title — only when it says something the form does not. */
+  lede?: string;
   children: ReactNode;
   footer: ReactNode;
-  /** A form with fields side by side (sign-up), which needs the card a step wider to do it. */
+  /** A form with fields side by side (sign-up), which needs the column a step wider to do it. */
   wide?: boolean;
-  /** The brand's sentence under the card — off where the screen is an ending (/closed). */
+  /** The sign-in's 68px headline; every other account screen speaks at the 46px display step. */
+  hero?: boolean;
+  /** Kept for callers from before 2026-12-09; the brand's sentence is the lede now. */
   tagline?: boolean;
 }) {
   return (
-    // The screen is exactly one viewport and the PAGE never scrolls, at any size. Low (`short:`),
-    // the card gives up its air, its lede and the line under it. Only when a form still cannot fit —
-    // sign-up in a very low window — does the card's own area scroll, which is the one scrollbar
-    // this screen can have.
-    <main className="mesh-soft grain relative flex h-dvh flex-col overflow-hidden">
-      <Wave />
-      {/* In the corner and OUT of the flow from `md` up, so the card has the whole height to centre
-          in; narrower, where the card would run under it, it takes its own row. */}
-      <Link href="/" className="relative z-10 self-start px-6 py-5 sm:px-10 md:absolute md:start-0 md:top-0 short:py-3">
-        <Wordmark tone="gradient" className="text-[32px]" />
-      </Link>
-
-      <section className="relative z-10 flex min-h-0 flex-1 overflow-y-auto px-4 md:py-4 short:md:py-2">
-        <div
-          className={`m-auto w-full rounded-lg bg-surface p-8 shadow-dialog sm:p-10 short:px-8 short:py-5 ${wide ? "max-w-[640px]" : "max-w-[560px]"}`}
-        >
-          <h1 className="text-center font-display text-h2 text-ink">{title}</h1>
-          <p className="mt-2 text-center text-sm leading-relaxed text-ink-soft short:hidden">{lede}</p>
-          {children}
-          <div className="mt-6 border-t border-border pt-4 text-sm text-ink-soft short:mt-4 short:pt-3">{footer}</div>
+    // One viewport, and the PAGE never scrolls. The form column scrolls on its own when a form cannot
+    // fit (sign-up in a very low window); `short:` gives up air before it gives up content. Below
+    // `lg` the drawing steps aside and the column is the whole screen.
+    <main
+      className={`grid h-dvh overflow-hidden bg-bg ${
+        wide ? "lg:grid-cols-[minmax(540px,620px)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(460px,560px)_minmax(0,1fr)]"
+      }`}
+    >
+      <section className="flex min-h-0 flex-col overflow-y-auto px-6 pb-11 pt-[52px] sm:px-12 xl:px-20 short:pb-5 short:pt-6">
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Eve — לעמוד הבית">
+            <Wordmark tone="solid" className="text-[30px]" />
+          </Link>
+          <ThemeToggle />
         </div>
+
+        <div className="flex flex-1 flex-col justify-center py-10 short:py-4">
+          <div className={`w-full ${wide ? "max-w-[480px]" : "max-w-[400px]"}`}>
+            <h1
+              className={`font-display font-extrabold text-ink ${
+                hero ? "text-display-xl short:text-display" : "text-display short:text-h1"
+              }`}
+            >
+              {title}
+              {accent && (
+                <>
+                  <br />
+                  <span className="text-accent">{accent}</span>
+                </>
+              )}
+            </h1>
+            {lede && <p className="mt-4 max-w-[360px] text-lede text-ink-soft short:hidden">{lede}</p>}
+            {children}
+          </div>
+        </div>
+
+        <div className="text-sm text-ink-soft">{footer}</div>
       </section>
 
-      {/* The brand's one sentence, under the card rather than beside it. */}
-      {tagline && (
-        <p className="relative z-10 hidden px-6 py-5 text-center text-sm font-medium text-ink sm:block short:hidden">
-          כל אירוע מתחיל כאן. סקיצה אחת, שהופכת לתכנית עיצוב שלמה.
-        </p>
-      )}
+      <aside className="hidden min-h-0 p-6 ps-0 lg:block print:hidden">
+        <AuthArt />
+      </aside>
     </main>
-  );
-}
-
-/** The wave behind the card: two layers, the nearer one deeper, its crest shadowed onto the ground
- *  above it. Stretched to the viewport (preserveAspectRatio="none") — it is a horizon, not a
- *  picture, and has no proportions to keep. Decoration: hidden from assistive tech and from print
- *  with the rest of the mesh. */
-function Wave() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 1440 400"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[56%] w-full overflow-visible print:hidden"
-    >
-      <defs>
-        <linearGradient id="wave-fill" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#c9bdec" />
-          <stop offset="1" stopColor="#ad9ce4" />
-        </linearGradient>
-        <filter id="wave-shadow" x="-5%" y="-40%" width="110%" height="180%">
-          <feDropShadow dx="0" dy="-10" stdDeviation="14" floodColor="#46288a" floodOpacity="0.22" />
-        </filter>
-      </defs>
-      <path d="M0,150 C200,60 420,40 700,96 C980,152 1210,120 1440,36 L1440,400 L0,400 Z" fill="#e0d8f6" />
-      <path
-        d="M0,96 C260,186 470,196 760,140 C1050,84 1250,110 1440,170 L1440,400 L0,400 Z"
-        fill="url(#wave-fill)"
-        filter="url(#wave-shadow)"
-      />
-    </svg>
   );
 }
 
@@ -120,6 +100,7 @@ export function Field({
   placeholder,
   hint,
   autoFocus,
+  aside,
 }: {
   id: string;
   label: string;
@@ -131,6 +112,8 @@ export function Field({
   placeholder?: string;
   hint?: string;
   autoFocus?: boolean;
+  /** Something at the label's far end — the password's "שכחתי סיסמה". */
+  aside?: ReactNode;
 }) {
   const described = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(" ");
   // Every password field can be read back. `type` stays the caller's — "this is a password" — and
@@ -139,10 +122,13 @@ export function Field({
   const [shown, setShown] = useState(false);
   const latin = type === "email" || isPassword;
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-ink">
-        {label}
-      </label>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-[13px] font-semibold text-ink-soft">
+          {label}
+        </label>
+        {aside}
+      </div>
       {/* dir="ltr" on the wrapper too, so the eye sits at the END of what is typed (the right)
           rather than over its first characters. */}
       <div className="relative" dir={latin ? "ltr" : undefined}>
@@ -159,9 +145,9 @@ export function Field({
           // The email and the password are Latin even on a Hebrew page: dir="ltr" so the caret starts
           // where the characters do, and so an address doesn't render with its domain on the wrong end.
           dir={latin ? "ltr" : undefined}
-          className={`${controlClassName} w-full px-3 placeholder:text-muted ${latin ? "text-start" : ""} ${
-            isPassword ? "pe-11" : ""
-          } ${error ? "border-alert" : ""}`}
+          className={`${controlClassName} h-11 w-full px-0.5 text-[17px] placeholder:text-quiet ${latin ? "text-start" : ""} ${
+            isPassword ? "pe-10" : ""
+          } ${error ? "border-alert hover:border-alert" : ""}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={described || undefined}
         />
@@ -172,8 +158,8 @@ export function Field({
             aria-label={shown ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
             aria-pressed={shown}
             title={shown ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
-            className={`absolute end-1 top-1 flex h-8 w-8 items-center justify-center rounded-sm transition-colors hover:bg-accent-tint hover:text-accent ${
-              shown ? "bg-accent-tint text-accent" : "text-muted"
+            className={`absolute end-0 top-1 flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-tray hover:text-ink ${
+              shown ? "text-ink" : "text-ink-soft"
             }`}
           >
             {shown ? <EyeOff className="h-4 w-4" strokeWidth={1.6} /> : <Eye className="h-4 w-4" strokeWidth={1.6} />}
@@ -186,8 +172,7 @@ export function Field({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="inline-flex items-center gap-1.5 text-xs text-alert-ink">
-          <CircleAlert className="h-3.5 w-3.5" strokeWidth={2} />
+        <p id={`${id}-error`} className="text-[13px] font-semibold text-alert-ink">
           {error}
         </p>
       )}
@@ -202,7 +187,7 @@ export function FormError({ message }: { message: string | null }) {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-alert/30 bg-alert/5 px-3 py-2.5 text-sm text-alert-ink"
+      className="flex items-start gap-2 border-s-[1.5px] border-alert ps-3 text-sm font-semibold text-alert-ink"
     >
       <CircleAlert className="mt-px h-4 w-4 shrink-0" strokeWidth={2} />
       {message}

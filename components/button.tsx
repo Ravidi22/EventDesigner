@@ -1,41 +1,39 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
 
 type Variant = "primary" | "soft" | "outline" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
+// Paper & Ink's button (DESIGN.md, 2026-12-09): every action is a pill (999 is for actions only),
+// the primary one is INK — "ink for the action, plum for the moment": the plum never fills a
+// button. No gradient, no glow, no shadow. A press gives a little under the finger (.press); hover
+// changes a colour and nothing else.
 const base =
-  "inline-flex items-center rounded-pill font-bold transition-all disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:hover:brightness-100";
+  "press inline-flex items-center justify-center rounded-full font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
-  // The one saturated control on a screen — the gradient CTA, used once per view.
-  primary: "grad-cta text-canvas shadow-cta hover:brightness-110",
-  // Secondary weight without competing: the tint gradient behind an indigo label.
-  soft: "grad-soft border border-soft-line text-accent-hover hover:brightness-[0.98]",
-  outline: "border-[1.5px] border-accent-line text-accent hover:bg-accent-tint",
-  ghost: "text-ink-soft hover:bg-accent-tint hover:text-accent-hover",
-  danger: "text-muted hover:bg-alert-tint hover:text-alert-ink",
+  // The one filled control on a screen: ink, the colour of the drawing. In the dark it is the
+  // light ink with the dark paper for its label — the same token, turned over.
+  primary: "bg-ink text-canvas hover:bg-ink-hover",
+  // Secondary weight without competing: a step of paper, not a colour.
+  soft: "bg-tray text-ink hover:bg-inset-border",
+  // The secondary action: a 1.5px ink line on nothing.
+  outline: "border-[1.5px] border-ink bg-transparent text-ink hover:bg-tray",
+  ghost: "font-semibold text-ink-soft hover:bg-tray hover:text-ink",
+  danger: "font-semibold text-muted hover:bg-alert-tint hover:text-alert-ink",
 };
 
-// The design system specifies the `lg` step exactly: 58/32r primary, 54/28r soft, 50/26r outline.
-// `md` and `sm` scale that down for dense toolbar and inline use.
-const heights: Record<Size, Partial<Record<Variant, string>> & { DEFAULT: string }> = {
-  sm: { DEFAULT: "h-9 text-[13px] gap-2" },
-  md: { DEFAULT: "h-11 text-sm gap-2.5" },
-  lg: { DEFAULT: "h-[50px] text-sm gap-3", primary: "h-[58px] text-[15px] gap-3", soft: "h-[54px] text-sm gap-3" },
+const heights: Record<Size, string> = {
+  sm: "h-9 gap-2 px-4 text-[13px]",
+  md: "h-11 gap-2 px-5 text-sm",
+  lg: "h-[50px] gap-2.5 px-6 text-[15px]",
 };
 
-// Puck diameter and the padding on the puck side, per size.
-const pucks: Record<Size, { size: string; inset: string }> = {
-  sm: { size: "h-7 w-7", inset: "p-1" },
-  md: { size: "h-9 w-9", inset: "p-1" },
-  lg: { size: "h-[46px] w-[46px]", inset: "p-1.5" },
-};
-
-// Roomy padding on the side away from the puck (or both sides when there is no puck). These are
-// written out in full rather than derived — Tailwind only emits classes it can see as literals.
-const pads: Record<Size, string> = { sm: "px-4", md: "px-5", lg: "px-6" };
-const padsPuckAtStart: Record<Size, string> = { sm: "pe-4", md: "pe-5", lg: "pe-[22px]" };
-const padsPuckAtEnd: Record<Size, string> = { sm: "ps-4", md: "ps-5", lg: "ps-5" };
+/** The button's look for something that is not a `<Button>`: a `<Link>`, an `<a>`, a submit
+ *  inside someone else's markup. One look for every action, so nobody hand-rolls one again. */
+export function buttonClass(variant: Variant = "primary", size: Size = "md", className = "") {
+  return `${base} ${variants[variant]} ${heights[size]} ${className}`;
+}
 
 export function Button({
   variant = "primary",
@@ -47,47 +45,51 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant;
   size?: Size;
-  /** Renders inside a white puck. Filled variants only — start edge on `primary`, end edge on `soft`. */
+  /** An icon beside the label, at the start edge. */
   icon?: ReactNode;
 }) {
-  const puck = icon && (variant === "primary" || variant === "soft");
-  const puckAtEnd = variant === "soft";
-  const h = heights[size][variant] ?? heights[size].DEFAULT;
-
-  // A pucked button reverses the padding: tight against the puck, roomy at the far end.
-  const pad = puck
-    ? `${pucks[size].inset} ${puckAtEnd ? padsPuckAtEnd[size] : padsPuckAtStart[size]}`
-    : pads[size];
-
-  const disc = puck && (
-    <span
-      className={`flex shrink-0 items-center justify-center rounded-full ${pucks[size].size} ${
-        variant === "primary" ? "bg-white/95" : "bg-canvas shadow-puck"
-      } text-accent`}
-    >
+  return (
+    <button type="button" {...props} className={`${base} ${variants[variant]} ${heights[size]} ${className}`}>
       {icon}
-    </span>
+      {children}
+    </button>
   );
+}
 
+/** The screen's one way forward, 56px tall: the ink pill with a paper puck at its start holding the
+ *  arrow that points onward (left, in Hebrew). The account screens' submit, and any page whose
+ *  whole purpose is one step. `running` sets the arrow going — out past the puck's edge and back in
+ *  — for as long as the step takes (.arrow-run; reduced motion leaves the label to say it). */
+export function ArrowButton({
+  running = false,
+  className = "",
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { running?: boolean }) {
   return (
     <button
       type="button"
       {...props}
-      className={`${base} ${puck ? "justify-start" : "justify-center"} ${variants[variant]} ${h} ${pad} ${className}`}
+      className={`press group flex h-14 items-center gap-3 rounded-full bg-ink py-1.5 ps-1.5 pe-[22px] text-[15px] font-bold text-canvas transition-colors hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
-      {puck ? (
-        <>
-          {!puckAtEnd && disc}
-          {/* With a puck the label absorbs the remaining width, so it sits flush against the disc. */}
-          <span className="flex-1 text-start">{children}</span>
-          {puckAtEnd && disc}
-        </>
-      ) : (
-        <>
-          {icon}
-          {children}
-        </>
-      )}
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-canvas text-ink">
+        <ArrowLeft className={`h-[18px] w-[18px] ${running ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />
+      </span>
+      <span className="flex-1 text-start">{children}</span>
+    </button>
+  );
+}
+
+/** A round action beside a pill (the Google door beside "כניסה", a "+" beside a primary): 56px,
+ *  a 1.5px rule, paper under the pointer. Give it a `title` and an `aria-label` — it has no words. */
+export function RoundButton({ className = "", children, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`press flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[1.5px] border-control-line text-ink transition-colors hover:bg-tray disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+    >
+      {children}
     </button>
   );
 }

@@ -66,7 +66,7 @@ export function QuotePhotoPicker({
             {/* eslint-disable-next-line @next/next/no-img-element -- see components/photo.tsx */}
             <img src={p.src} alt={p.name} loading="lazy" className="h-full w-full bg-inset object-cover" />
             {at >= 0 && (
-              <span className="nums absolute end-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-canvas">
+              <span className="nums absolute end-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] font-bold text-canvas">
                 {at + 1}
               </span>
             )}

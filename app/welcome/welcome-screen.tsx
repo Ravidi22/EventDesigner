@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Hourglass } from "lucide-react";
+import { Hourglass } from "lucide-react";
 import { Button } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { completeOnboarding, signOut } from "@/lib/auth/actions";
@@ -17,11 +17,6 @@ import { setActiveVenueId } from "@/lib/venues/storage";
 type Business = "designer" | "supplier" | "venue";
 const BUSINESSES: Business[] = ["venue", "designer", "supplier"];
 
-const LEDE: Record<Business, string> = {
-  designer: "עוד רגע בסטודיו. איך קוראים לעסק?",
-  supplier: "עוד רגע בחשבון הספק. איך קוראים לעסק?",
-  venue: "עוד רגע באולם. איך קוראים למקום?",
-};
 const PLACEHOLDER: Record<Business, string> = {
   designer: "סטודיו לעיצוב אירועים",
   supplier: "שם העסק",
@@ -103,11 +98,10 @@ export function WelcomeScreen({
 
   return (
     <AuthShell
-      title={name ? `ברוכים הבאים, ${name.split(" ")[0]}` : "ברוכים הבאים"}
-      lede={LEDE[business]}
-      footer={<span className="text-xs text-muted">את שאר פרטי העסק (ח.פ., כתובת, לוגו) אפשר להשלים בהגדרות.</span>}
+      title="פרטי העסק"
+      footer={<span className="text-[13px] text-muted">את שאר פרטי העסק (ח.פ., כתובת, לוגו) אפשר להשלים בהגדרות</span>}
     >
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3" noValidate>
+      <form onSubmit={submit} className="mt-8 flex flex-col gap-5 short:mt-4 short:gap-3" noValidate>
         <FormError message={formError} />
         <BusinessChooser value={business} onChange={setBusiness} />
         <Field
@@ -144,8 +138,7 @@ export function WelcomeScreen({
           type="submit"
           size="lg"
           aria-busy={busy}
-          icon={<ArrowLeft className={`h-[18px] w-[18px] ${busy ? "arrow-run" : "arrow-nudge"}`} strokeWidth={1.8} />}
-          className="group mt-1 w-full"
+          className="mt-2 w-full"
         >
           {held ? (busy ? "שולחים…" : "שליחת בקשת גישה") : ENTER[business][busy ? 1 : 0]}
         </Button>
@@ -192,11 +185,11 @@ function WaitingCard({ name, request }: { name: string; request: WaitingRequest 
         </div>
       }
     >
-      <div className="mt-6 flex items-start gap-3 rounded-md border border-inset-border bg-inset px-4 py-3">
+      <div className="mt-6 flex items-start gap-3 rounded-sm border border-inset-border bg-inset px-4 py-3">
         <Hourglass className="mt-0.5 h-[18px] w-[18px] shrink-0 text-accent" strokeWidth={1.6} aria-hidden />
         <div className="min-w-0 text-[13px] leading-relaxed">
           <div className="font-semibold text-ink">{request.studioName}</div>
-          <div className="text-muted">{KIND_WORD[request.orgKind]} · ממתין לאישור</div>
+          <div className="text-muted">{KIND_WORD[request.orgKind]}, ממתין לאישור</div>
         </div>
       </div>
       <Button type="button" variant="outline" size="lg" className="mt-4 w-full" onClick={check} aria-busy={busy === "check"}>
@@ -224,8 +217,8 @@ function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: B
       <span id="business-label" className="text-sm font-medium text-ink">
         מה העסק?
       </span>
-      <div role="radiogroup" aria-labelledby="business-label" className="flex flex-col gap-2">
-        {BUSINESSES.map((b) => {
+      <div role="radiogroup" aria-labelledby="business-label" className="overflow-hidden rounded-sm border border-control-line bg-canvas">
+        {BUSINESSES.map((b, i) => {
           const selected = value === b;
           return (
             <button
@@ -238,14 +231,25 @@ function BusinessChooser({ value, onChange }: { value: Business; onChange: (b: B
               onClick={() => onChange(b)}
               onKeyDown={onKeyDown}
               className={
-                "rounded-md border p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent short:p-2.5 " +
-                (selected ? "border-accent bg-accent-tint" : "border-border bg-canvas hover:border-accent-line")
+                "flex w-full items-start gap-3 px-3.5 py-3 text-start transition-colors focus-visible:-outline-offset-2 short:py-2.5 " +
+                (i ? "border-t border-border " : "") +
+                (selected ? "bg-inset" : "hover:bg-inset")
               }
             >
-              <span className={"block text-sm leading-tight " + (selected ? "font-bold text-accent" : "font-semibold text-ink")}>
-                {CHOICE_LABEL[b]}
+              {/* The radio's mark: a ring, filled with ink when chosen. */}
+              <span
+                aria-hidden
+                className={
+                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border " +
+                  (selected ? "border-ink" : "border-control-line-hover")
+                }
+              >
+                {selected && <span className="h-2 w-2 rounded-full bg-ink" />}
               </span>
-              <span className="mt-1 block text-xs leading-relaxed text-muted">{CHOICE_HINT[b]}</span>
+              <span className="min-w-0">
+                <span className="block text-[15px] leading-snug font-medium text-ink">{CHOICE_LABEL[b]}</span>
+                <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">{CHOICE_HINT[b]}</span>
+              </span>
             </button>
           );
         })}

@@ -118,7 +118,7 @@ export function EndPanel({
           aria-expanded
           title="כיווץ הלוח"
           style={{ insetInlineStart: "-14px" }}
-          className="absolute top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-white/70 text-ink-soft opacity-60 shadow-puck backdrop-blur-md transition-all duration-150 hover:bg-white hover:text-accent hover:opacity-100 focus-visible:opacity-100 group-hover/panel:opacity-100"
+          className="absolute top-1/2 z-30 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-border bg-surface text-ink-soft opacity-60 transition-all duration-150 hover:bg-tray hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/panel:opacity-100"
         >
           <ChevronsLeft className="h-4 w-4" strokeWidth={2} />
         </button>

@@ -214,7 +214,7 @@ export function TimeField({
               onClick={() => commit(kind, index)}
               onKeyDown={(e) => onCellKeyDown(e, kind, index)}
               className={`nums mb-0.5 flex h-8 w-full items-center justify-center rounded-sm text-sm transition-colors ${
-                isSelected ? "bg-accent font-semibold text-canvas" : "text-ink hover:bg-accent-tint"
+                isSelected ? "bg-ink font-semibold text-canvas" : "text-ink hover:bg-accent-tint"
               }`}
             >
               {pad2(n)}

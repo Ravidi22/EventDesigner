@@ -63,7 +63,7 @@ export function SupplierDrawer({
     <dialog
       ref={ref}
       onClose={onClose}
-      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-[-24px_0_60px_-30px_rgba(70,40,130,0.4)]"
+      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-[-24px_0_60px_-30px_rgb(22_24_28_/_0.3)]"
     >
       <form
         method="dialog"

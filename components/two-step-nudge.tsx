@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
-import { Button } from "./button";
+import { Button, buttonClass } from "./button";
 import { useMounted } from "@/lib/use-mounted";
 import { dismissTwoStepNudge, twoStepNudgeDismissed } from "@/lib/auth/nudge-storage";
 
@@ -29,7 +29,7 @@ export function TwoStepNudge() {
       </div>
       <Link
         href="/settings?setup=two-step#twostep"
-        className="grad-cta inline-flex h-9 items-center rounded-pill px-4 text-[13px] font-bold text-canvas shadow-cta transition-all hover:brightness-110"
+        className={buttonClass("primary", "sm")}
       >
         הפעלה
       </Link>

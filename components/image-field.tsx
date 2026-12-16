@@ -100,15 +100,15 @@ export function ImageField({
             aria-label={shown ? "החלפת התמונה" : "בחירת תמונה"}
             className={`flex items-center justify-center overflow-hidden rounded-md border transition-colors hover:border-accent disabled:cursor-wait ${
               shown
-                ? "border-[#eeebf6] bg-canvas text-muted hover:text-accent"
-                : "border-[1.5px] border-dashed border-[#ddd6f0] bg-[#fcfbff] text-[#8f78d8] hover:bg-[#f3effc]"
+                ? "border-border bg-canvas text-muted hover:text-accent"
+                : "border border-dashed border-control-line bg-inset text-ink-soft hover:bg-tray"
             } ${className}`}
           >
             {shown ? (
               // A blob: URL, or an object already served with immutable cache headers — next/image
               // would add a proxy hop and buy nothing. Same call as components/photo.tsx.
               // eslint-disable-next-line @next/next/no-img-element -- see above
-              <img src={shown} alt="" className="h-full w-full object-cover" />
+              <img src={shown} alt="" className="paper h-full w-full bg-surface object-cover" />
             ) : (
               <ImagePlus className="h-6 w-6" strokeWidth={1.6} />
             )}

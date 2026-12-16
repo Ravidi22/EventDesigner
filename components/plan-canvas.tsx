@@ -1641,12 +1641,17 @@ export function PlanCanvas({
   return (
     <>
     {underlay && (
-      <div ref={underlayRef} className="pointer-events-none absolute inset-0" style={{ transformOrigin: "0 0" }}>
+      <div ref={underlayRef} data-theme="light" className="pointer-events-none absolute inset-0 bg-canvas" style={{ transformOrigin: "0 0" }}>
         {underlayNode}
       </div>
     )}
+    {/* The plan is PAPER in both themes (DESIGN.md "Paper & Ink"): every drawing on it — the
+        catalog's pictures, the walls, the linen — is coloured for a sheet, so in the dark the plan
+        is a light sheet on the dark desk, and the tokens under it are the light ones. Over an
+        underlay the sheet is the underlay's ground instead, so the svg stays clear. */}
     <svg
       ref={svgRef}
+      data-theme="light"
       tabIndex={-1}
       // A move with the button down is a drag of something — a node, a handle, the view — and the
       // plan is in motion for it: the grain filters stand down exactly as they do for a pan.
@@ -1659,7 +1664,7 @@ export function PlanCanvas({
         // a drag across a label that highlights it instead of moving the plan reads as broken.
         // Over an underlay the <svg> is positioned too, so it paints above it (a later positioned
         // sibling paints over an earlier one); a host with none keeps the static <svg> it had.
-        (underlay ? "relative " : "") +
+        (underlay ? "relative " : "bg-canvas ") +
         "h-full w-full touch-none select-none focus:outline-none " +
         (spaceHeld || panTool
           ? "cursor-grab [&_*]:cursor-grab!"

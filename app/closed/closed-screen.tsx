@@ -140,7 +140,7 @@ export function ClosedScreen({
           <button
             type="button"
             onClick={() => setDeleting(true)}
-            className="inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-pill border-[1.5px] border-alert-tint text-sm font-bold text-alert-ink transition-colors hover:bg-alert-tint"
+            className="press inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-sm border border-alert/40 text-sm font-medium text-alert-ink transition-colors hover:bg-alert-tint"
           >
             <Trash2 className="h-4 w-4" strokeWidth={1.75} />
             מחיקת החשבון עכשיו

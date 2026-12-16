@@ -1029,7 +1029,7 @@ export function ProductDrawer({
                         <span className="mt-0.5 block text-[11px] leading-snug text-muted">{hint}</span>
                       </span>
                       {current && (
-                        <span className="absolute end-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-accent text-canvas">
+                        <span className="absolute end-2 top-2 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-canvas">
                           <Check className="h-3 w-3" strokeWidth={2.5} />
                         </span>
                       )}

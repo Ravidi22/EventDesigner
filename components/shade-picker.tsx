@@ -199,7 +199,7 @@ export function ShadePicker({
                   <Swatch color={c.swatch} size={14} />
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
                   {on && (
-                    <span className="nums flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-pill bg-accent px-1 text-[11px] font-bold text-canvas">
+                    <span className="nums flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-pill bg-ink px-1 text-[11px] font-bold text-canvas">
                       <span className="sr-only">עדיפות </span>
                       {rank + 1}
                     </span>

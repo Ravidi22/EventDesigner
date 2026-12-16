@@ -61,15 +61,15 @@ export function Segmented<T extends string>({
  *  One look for `Segmented` and plan-canvas's `SegmentedToggle`. */
 export function segmentFrameClass(compact: boolean): string {
   return compact
-    ? "flex shrink-0 items-center gap-0.5 rounded-[12px] border border-border bg-surface p-0.5"
-    : "flex gap-1 rounded-md border border-border bg-surface p-0.5";
+    ? "flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-surface p-0.5"
+    : "flex gap-1 rounded-full border border-border bg-surface p-0.5";
 }
 
 export function segmentClass(on: boolean, compact: boolean): string {
   return (
     (compact
-      ? "inline-flex min-h-6 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 py-0.5 text-xs leading-snug transition-colors "
-      : "inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-sm px-2 py-1 text-xs leading-snug transition-colors ") +
-    (on ? "bg-accent-wash font-bold text-accent-deep" : "font-medium text-ink-soft hover:bg-accent-tint hover:text-accent")
+      ? "inline-flex min-h-6 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs leading-snug transition-colors "
+      : "inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1 text-xs leading-snug transition-colors ") +
+    (on ? "bg-accent-wash font-bold text-accent-deep" : "font-medium text-ink-soft hover:bg-tray hover:text-ink")
   );
 }

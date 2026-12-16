@@ -750,7 +750,7 @@ function MoveFrame({ box, offsets, onOffsets }: { box: { w: number; h: number };
       </span>
       <span className="pointer-events-none absolute start-2.5 top-2.5 rounded-pill bg-ink/65 px-2 py-0.5 text-[11px] leading-4 text-canvas">התחלה</span>
       <span
-        className="pointer-events-none absolute rounded-pill bg-accent px-2 py-0.5 text-[11px] leading-4 text-canvas"
+        className="pointer-events-none absolute rounded-pill bg-ink px-2 py-0.5 text-[11px] leading-4 text-canvas"
         // In the frame's top corner, kept inside the picture like the handles.
         style={{ left: Math.min(box.w - 40, tx), top: Math.min(box.h - 22, ty) }}
       >

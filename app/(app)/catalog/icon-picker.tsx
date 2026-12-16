@@ -29,7 +29,7 @@ export function IconPicker({ value, onPick }: { value: string | undefined; onPic
             aria-pressed={value === name}
             className={
               "flex aspect-square items-center justify-center rounded transition-colors " +
-              (value === name ? "bg-accent text-canvas" : "text-ink-soft hover:bg-bg")
+              (value === name ? "bg-accent-wash text-accent-deep" : "text-ink-soft hover:bg-bg")
             }
           >
             <Icon className="h-5 w-5" strokeWidth={2} />

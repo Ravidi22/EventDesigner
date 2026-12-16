@@ -132,7 +132,7 @@ function SegBtn({ active, onClick, children }: { active: boolean; onClick: () =>
       aria-pressed={active}
       className={
         "inline-flex items-center rounded-sm px-3.5 py-1.5 transition-colors " +
-        (active ? "bg-accent font-semibold text-canvas" : "font-semibold text-ink-soft hover:bg-accent-tint hover:text-accent")
+        (active ? "bg-accent-wash font-semibold text-accent-deep" : "font-semibold text-ink-soft hover:bg-accent-tint hover:text-accent")
       }
     >
       {children}

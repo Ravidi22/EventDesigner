@@ -3,8 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/button";
+
+import { ArrowButton, RoundButton } from "@/components/button";
 import { AuthShell, Field, FormError } from "@/components/auth-shell";
 import { signIn, signInFromForm, startGoogleSignIn } from "@/lib/auth/actions";
 import { GoogleMark } from "@/components/google-mark";
@@ -127,15 +127,18 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       // Which door they came in by, when they came in by one (the landing page's entry menu). It
       // changes the words and where "new account" leads — never the form, which signs in whoever
       // the account turns out to be.
-      title={kind ? KIND_ENTRY[kind] : "כניסה לחשבון"}
-      lede="הזינו את פרטי החשבון כדי להמשיך לסטודיו."
+      // Board 1b/2b's headline on the plain door: "מסקיצה / לאירוע." with the event in plum. Which
+      // door they came in by, when they came in by one (the landing page's entry menu), changes the
+      // words and where "new account" leads — never the form, which signs in whoever the account
+      // turns out to be.
+      title={kind ? KIND_ENTRY[kind] : "מסקיצה"}
+      accent={kind ? undefined : "לאירוע."}
+      lede="כל אירוע מתחיל כאן. היכנסו להמשיך לעצב."
+      hero={!kind}
       footer={
         <>
           עדיין אין לכם חשבון?{" "}
-          <Link
-            href="/signup"
-            className="font-medium text-accent transition-colors hover:text-accent-hover"
-          >
+          <Link href="/signup" className="font-bold text-accent transition-colors hover:text-ink">
             יצירת סטודיו חדש
           </Link>
         </>
@@ -146,13 +149,13 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
       <form
         action={signInFromForm}
         onSubmit={submit}
-        className="mt-6 flex flex-col gap-4 short:mt-4 short:gap-3"
+        className="mt-9 flex flex-col gap-6 short:mt-4 short:gap-3"
         noValidate
       >
         <input type="hidden" name="next" value={params.get("next") ?? ""} />
         <FormError message={formError} />
         {resetDone && !formError && (
-          <p className="rounded-md bg-success-tint px-3 py-2 text-sm font-medium text-success-ink" role="status">
+          <p className="border-s-[1.5px] border-success ps-3 text-sm font-semibold text-success-ink" role="status">
             הסיסמה עודכנה. התחברו עם הסיסמה החדשה.
           </p>
         )}
@@ -175,54 +178,49 @@ export function LoginScreen({ google, canReset }: { google: boolean; canReset: b
           value={password}
           onChange={setPassword}
           error={fieldErrors.password}
+          aside={
+            canReset && (
+              <Link href="/forgot" className="text-[13px] font-semibold text-accent transition-colors hover:text-ink">
+                שכחתי סיסמה
+              </Link>
+            )
+          }
         />
 
-        <div className="flex items-center justify-between gap-3">
-          <label className="flex items-center gap-2.5 text-sm text-ink">
-            <input
-              type="checkbox"
-              name="remember"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="h-4 w-4 accent-[var(--color-accent)]"
-            />
-            זכור אותי
-          </label>
-          {canReset && (
-            <Link href="/forgot" className="text-sm font-medium text-accent transition-colors hover:text-accent-hover">
-              שכחתי סיסמה
-            </Link>
+        <label className="flex items-center gap-2.5 text-sm text-ink-soft">
+          <input
+            type="checkbox"
+            name="remember"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="m-0 h-4 w-4 accent-[var(--color-ink)]"
+          />
+          זכור אותי
+        </label>
+
+        {/* The way in, and beside it the other door: Google, a round action with only its mark. */}
+        <div className="flex items-center gap-3">
+          <ArrowButton
+            type="submit"
+            running={busy === "password"}
+            disabled={busy === "google"}
+            aria-busy={busy === "password"}
+            className="flex-1"
+          >
+            {busy === "password" ? "מתחברים…" : "כניסה"}
+          </ArrowButton>
+          {google && (
+            <RoundButton
+              onClick={withGoogle}
+              disabled={busy !== null}
+              aria-busy={busy === "google"}
+              title="המשך עם Google"
+              aria-label="המשך עם Google"
+            >
+              <GoogleMark />
+            </RoundButton>
           )}
         </div>
-
-        <Button
-          type="submit"
-          size="lg"
-          disabled={busy === "google"}
-          aria-busy={busy === "password"}
-          icon={
-            <ArrowLeft
-              className={`h-[18px] w-[18px] ${busy === "password" ? "arrow-run" : "arrow-nudge"}`}
-              strokeWidth={1.8}
-            />
-          }
-          className="group mt-1 w-full"
-        >
-          {busy === "password" ? "מתחברים…" : "כניסה"}
-        </Button>
-
-        {google && (
-          <>
-            <div className="flex items-center gap-3 text-xs text-muted" aria-hidden>
-              <span className="h-px flex-1 bg-border" />
-              או
-              <span className="h-px flex-1 bg-border" />
-            </div>
-            <Button variant="outline" size="lg" disabled={busy !== null} onClick={withGoogle} icon={<GoogleMark />} className="w-full short:h-11">
-              המשך עם Google
-            </Button>
-          </>
-        )}
       </form>
     </AuthShell>
   );
