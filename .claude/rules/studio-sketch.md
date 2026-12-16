@@ -66,6 +66,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling with it and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing — never add a second spine field on a row. Every run of pendants goes through `layHung`.
+  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS (a T, a cross — Ravid: "every arm"), shared by `alongRuns`/`runsParam`.
 
 - **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed features take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
 

@@ -19,7 +19,7 @@
 // Pure: no catalog lookups. The caller measures the table and the items (components/footprint-shape
 // has `dressingSpots`, which does it from the catalog) and hands the boxes in.
 import type { DesignTable, Point } from "./types";
-import { alongSpine, spineParam } from "../studio/spine";
+import { alongRuns, alongSpine, runsParam, spineLength } from "../studio/spine";
 
 /** A table's own extent in its frame. `round` = a circle or an ellipse, laid out radially. `spine`
  *  is the line things are laid ALONG (lib/studio/spine.ts): the long axis of a rectangle, the
@@ -30,6 +30,10 @@ export interface TableBox {
   depthMm: number;
   round: boolean;
   spine?: Point[];
+  /** What branches off the spine — the stem of a T of grouped tables, the arms of a cross
+   *  (lib/design-document/block.ts blockSkeleton). Items run along these too (alongRuns). Present,
+   *  if only empty, on a BLOCK: whose run, not its box, says whether it is long. */
+  arms?: Point[][];
 }
 
 /** One item on it: its id and its footprint's box (already scaled). */
@@ -72,11 +76,14 @@ const axisLine = (length: number, horizontal: boolean): Point[] =>
 /** The line a table's items run along: its spine, else its long axis. */
 export const spineOf = (t: TableBox): Point[] => t.spine ?? axisLine(Math.max(t.widthMm, t.depthMm), longAxisX(t));
 
-/** Evenly along a line, each item centred in its own share of the usable length. */
-function spreadAlong(ordered: ChipBox[], line: Point[]): Map<string, Point> {
-  const pts = alongSpine(line, ordered.length, MARGIN);
+/** Evenly along a line (and its arms), each item centred in its own share of the usable length. */
+function spreadAlong(ordered: ChipBox[], line: Point[], arms?: Point[][]): Map<string, Point> {
+  const pts = alongRuns(line, arms, ordered.length, MARGIN);
   return new Map(ordered.map((c, i) => [c.id, pts[i]]));
 }
+
+/** The length a block's items run along: its spine and every arm. */
+const runLength = (t: TableBox): number => [spineOf(t), ...(t.arms ?? [])].reduce((n, run) => n + spineLength(run), 0);
 
 /** Evenly along one axis — the same, on a straight line. */
 function spread(ordered: ChipBox[], length: number, horizontal: boolean): Map<string, Point> {
@@ -102,10 +109,20 @@ export function autoLayout(table: TableBox, chips: ChipBox[]): Map<string, Point
   // the middle of its spine — its box centre is the air the band curves round.
   if (chips.length === 1) return new Map([[chips[0].id, table.spine ? alongSpine(table.spine, 1)[0] : { x: 0, y: 0 }]]);
   const bySize = [...chips].sort((a, b) => area(b) - area(a));
-  const long = Math.max(table.widthMm, table.depthMm) / Math.max(1, Math.min(table.widthMm, table.depthMm));
+  const short = Math.max(1, Math.min(table.widthMm, table.depthMm));
+  // A block is as long as the run through it: an L of two 240×120s is a 3.6 × 3m box, and a ring
+  // about its middle stood in the air inside the elbow.
+  const long = Math.max(Math.max(table.widthMm, table.depthMm), table.arms ? runLength(table) : 0) / short;
   // A long table (a banquet run, a 240×100, a crescent): a run along it — along its SPINE, so on an
   // arc head table the run follows the band rather than cutting across the air it curves round.
-  if (long >= 1.3) return spreadAlong(middleOut(bySize), spineOf(table));
+  if (long >= 1.3) {
+    if (!table.arms?.length) return spreadAlong(middleOut(bySize), spineOf(table));
+    // …and on a T or a cross, along every arm too: the biggest nearest the middle of the run.
+    const line = spineOf(table);
+    const mid = alongSpine(line, 1)[0];
+    const pts = alongRuns(line, table.arms, bySize.length, MARGIN).sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y));
+    return new Map(bySize.map((c, i) => [c.id, pts[i]]));
+  }
   // A round or square one: two face each other across it; three or more ring the biggest.
   if (chips.length === 2) return spread(middleOut(bySize), table.widthMm * 0.8, true);
   const [first, ...rest] = bySize;
@@ -139,9 +156,9 @@ export function arrange(kind: ArrangeKind | "auto", table: TableBox, chips: Chip
   // designer laid out rather than reshuffling it.
   if (kind === "row") {
     const line = spineOf(table);
-    const along = (c: ChipBox) => spineParam(line, current.get(c.id) ?? { x: 0, y: 0 });
+    const along = (c: ChipBox) => runsParam(line, table.arms, current.get(c.id) ?? { x: 0, y: 0 });
     const ordered = [...moving].sort((a, b) => along(a) - along(b));
-    for (const [id, p] of spreadAlong(ordered, line)) out.set(id, p);
+    for (const [id, p] of spreadAlong(ordered, line, table.arms)) out.set(id, p);
     return out;
   }
   const horizontal = !longAxisX(table);

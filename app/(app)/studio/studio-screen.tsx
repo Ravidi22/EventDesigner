@@ -123,8 +123,8 @@ import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
 import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
-import { alongSpine, spanAlong, spineParam } from "@/lib/studio/spine";
-import { blockSpine } from "@/lib/design-document/block";
+import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
+import { blockSkeleton } from "@/lib/design-document/block";
 import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { tableLine } from "@/lib/studio/table-patterns";
@@ -4791,9 +4791,10 @@ export function StudioScreen({
     const members = block ? block.ids.map((id) => doc.tables.find((x) => x.id === id)).filter((x): x is DesignTable => !!x) : [t];
     const blk = block ? tableBlock(members) : null;
     const frame = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : { position: t.position, rotation: t.rotation, mirrored: t.mirrored };
-    // The block's spine is the ridge of the ONE outline its tables make (lib/design-document/block.ts)
-    // — read off its footprint it was the largest member's, and פיזור spread along half a head table.
-    const box: TableBox = blk ? { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false, spine: blockSpine(blk) } : tableBox(t);
+    // The block's spine runs through its tables (lib/design-document/block.ts blockSkeleton): read off
+    // its footprint it was the largest member's, and פיזור spread along half a head table; walked
+    // along its one outline it bunched at the elbow of an L. A T or a cross has arms besides.
+    const box: TableBox = blk ? { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false, ...blockSkeleton(blk) } : tableBox(t);
     const chips = members.flatMap((m) => spotsOn(m).map((sp) => ({ ...sp, tableId: m.id, local: blk ? toTableFrame(frame, sp.at) : sp.local })));
     const hung = members.flatMap((m) => hungOn(m.id));
     /** A point in the surface's frame: the table it is on, and its place in THAT table's frame. A
@@ -4911,21 +4912,24 @@ export function StudioScreen({
     const onTop = src.layer === "table" && !!src.tableId && ids0.has(src.tableId) && resolve(src.variantId)?.anchor !== "table";
     if (!overhead && !onTop) return;
     const n = Math.max(1, Math.min(24, Math.round(count)));
-    // Along the SURFACE's spine: a block's whole length, not one half of it.
+    // Along the SURFACE's spine: a block's whole length, not one half of it — and along every arm of
+    // a T or a cross of tables (EVE-120).
     const line = spineOf(s.box);
-    const pts = alongSpine(line, n, 0.08);
+    const arms = s.box.arms;
+    const pts = alongRuns(line, arms, n, 0.08);
+    const along = (p: DocPoint) => runsParam(line, arms, p);
     const name = resolve(src.variantId)?.product.name ?? "הפריט";
     const label = tableLabel(doc, s.t);
     if (overhead) {
       const same = s.hung
         .filter((p) => p.variantId === src.variantId && p.id !== src.id)
-        .sort((a, b) => spineParam(line, toTableFrame(s.frame, hangPointOf(a))) - spineParam(line, toTableFrame(s.frame, hangPointOf(b))));
+        .sort((a, b) => along(toTableFrame(s.frame, hangPointOf(a))) - along(toTableFrame(s.frame, hangPointOf(b))));
       layHung(src, [src, ...same], pts.map((local) => ({ at: fromTableFrame(s.frame, local), over: s.place(local).tableId })), wave, `${n} × ${name} מעל ${label}`);
       return;
     }
     const localOf = (p: Placement) => s.chips.find((sp) => sp.p.id === p.id)?.local ?? { x: 0, y: 0 };
     const same = s.chips.map((sp) => sp.p).filter((p) => p.variantId === src.variantId && p.id !== src.id);
-    const ordered = [src, ...same.sort((a, b) => spineParam(line, localOf(a)) - spineParam(line, localOf(b)))];
+    const ordered = [src, ...same.sort((a, b) => along(localOf(a)) - along(localOf(b)))];
     const keep = ordered.slice(0, n);
     const drop = ordered.slice(n);
     const ids = keep.map((p) => p.id);

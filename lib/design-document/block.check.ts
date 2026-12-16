@@ -2,7 +2,7 @@
 import type { Point } from "./types";
 import { footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
-import { blockFrame, blockLabelPoint, blockOutline, blockSeats, blockSpine, RAD, type BlockFrame } from "./block";
+import { blockFrame, blockLabelPoint, blockOutline, blockSeats, blockSkeleton, blockSpine, RAD, type BlockFrame } from "./block";
 
 // ponytail: self-check. Run: npm run check:block
 const assert = (c: boolean, m: string) => {
@@ -113,4 +113,68 @@ assert(Math.abs(hetLabel.x - hetTop.x) < 300 && Math.abs(hetLabel.y - hetTop.y) 
 assert(blockOutline(rounds) === null, "two rounds touching at a point are not one outline");
 const roundLabel = blockLabelPoint(rounds);
 assert(near(Math.abs(roundLabel.x), 900, 30) && near(roundLabel.y, 0, 30), "…numbered at the middle of one of them");
+
+// THE RUN through a block with corners (EVE-120): along every leg, never down the diagonal of an
+// elbow — which is where the ridge walk of its one outline put פיזור (a metre at the corner of an L).
+const runLength = (line: Point[]) => line.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - line[i].x, p.y - line[i].y), 0);
+const ends = (line: Point[]) => [line[0], line[line.length - 1]];
+const hasEnd = (line: Point[], p: Point, tol = 5) => ends(line).some((e) => Math.hypot(e.x - p.x, e.y - p.y) <= tol);
+/** A block point (room) in the block's frame. */
+const inBlock = (b: BlockFrame, p: Point): Point => turn({ x: p.x - b.centre.x, y: p.y - b.centre.y }, -b.rotation);
+const pairRun = blockSkeleton(pair);
+assert(pairRun.arms.length === 0 && near(runLength(pairRun.spine), 4800), "a straight pair keeps its long axis, end to end, no arms");
+// An L: a 240×120, and a second turned against its end, flush with its far side.
+const lMembers = [
+  { id: "a", footprint: rect(2400, 1200), position: { x: 5000, y: 5000 } },
+  { id: "b", footprint: rect(2400, 1200), position: { x: 6800, y: 5600 }, rotation: 90 },
+];
+const ell = blockFrame(lMembers)!;
+const ellRun = blockSkeleton(ell);
+assert(ellRun.arms.length === 0, "an L is one run, no arms");
+assert(near(runLength(ellRun.spine), 4800, 5), `…along both legs: 2.4m + the elbow + 1.8m (${runLength(ellRun.spine).toFixed(0)}mm)`);
+assert(hasEnd(ellRun.spine, inBlock(ell, { x: 3800, y: 5000 })) && hasEnd(ellRun.spine, inBlock(ell, { x: 6800, y: 6800 })), "…from the far end of one leg to the far end of the other, down their middles");
+assert(ellRun.spine.some((p) => near(p.x, inBlock(ell, { x: 6800, y: 5000 }).x, 5) && near(p.y, inBlock(ell, { x: 6800, y: 5000 }).y, 5)), "…turning in the middle of the elbow");
+// Turned as a whole, the run turns with it (it is in the block's frame).
+const ellTurned = blockFrame(lMembers.map((m) => ({ ...m, position: turn(m.position, 30), rotation: (m.rotation ?? 0) + 30 })))!;
+assert(near(runLength(blockSkeleton(ellTurned).spine), 4800, 5), "…and the same run when the L is turned");
+// The ח of three: leg, top, leg.
+const hetRun = blockSkeleton(het);
+assert(hetRun.arms.length === 0 && near(runLength(hetRun.spine), 5400, 5), `a ח of three runs down one leg, along the top and up the other (${runLength(hetRun.spine).toFixed(0)}mm)`);
+assert(ends(hetRun.spine).every((e) => e.y > inBlock(het, { x: 0, y: 900 }).y), "…its ends at the feet of the legs");
+// A step: two end to end, one shifted half a table's depth — along both, jogging at the seam.
+const stepRun = blockSkeleton(blockFrame([
+  { id: "a", footprint: rect(2400, 1200), position: { x: 0, y: 0 } },
+  { id: "b", footprint: rect(2400, 1200), position: { x: 2400, y: 600 } },
+])!);
+assert(stepRun.arms.length === 0 && near(runLength(stepRun.spine), 5400, 5), "a step runs the length of both tables");
+// A T — a table turned against the middle of another — branches: the longest line, and an arm.
+const tee = blockSkeleton(blockFrame([
+  { id: "bar", footprint: rect(2400, 1200), position: { x: 0, y: 0 }, rotation: 90 },
+  { id: "stem", footprint: rect(2400, 1200), position: { x: 1800, y: 0 } },
+])!);
+assert(tee.arms.length === 1 && near(runLength(tee.spine), 4200, 5) && near(runLength(tee.arms[0]), 1200, 5), `a T is one end of its bar to the end of its stem (${runLength(tee.spine).toFixed(0)}mm), with the other half of the bar an arm`);
+const armStart = tee.arms[0][0];
+assert(tee.spine.some((p) => near(p.x, armStart.x, 2) && near(p.y, armStart.y, 2)), "…the arm leaving from the run");
+// A cross: two arms.
+const plus = blockSkeleton(blockFrame([
+  { id: "a", footprint: rect(4800, 1200), position: { x: 0, y: 0 } },
+  { id: "b", footprint: rect(2400, 1200), position: { x: 0, y: -1800 }, rotation: 90 },
+  { id: "c", footprint: rect(2400, 1200), position: { x: 0, y: 1800 }, rotation: 90 },
+])!);
+assert(plus.arms.length === 2 && near(runLength(plus.spine) + runLength(plus.arms[0]) + runLength(plus.arms[1]), 10800, 10), "a cross is a run and two arms, every leg of it");
+// Two rounds: no long side to run along, so the run goes through both middles, rim to rim — up the
+// plan as readily as across it.
+const roundsUp = blockSkeleton(blockFrame([
+  { id: "a", footprint: round(1800), position: { x: 0, y: 0 } },
+  { id: "b", footprint: round(1800), position: { x: 0, y: 1800 } },
+])!);
+assert(near(runLength(roundsUp.spine), 3600, 5) && roundsUp.spine.every((p) => near(p.x, roundsUp.spine[0].x, 5)), "two rounds one above the other run up through both, rim to rim");
+// A ring of tables (a hollow square) is not a tree: it keeps the old answer rather than inventing one.
+const hollow = blockSkeleton(blockFrame([
+  { id: "a", footprint: rect(3600, 1200), position: { x: 0, y: -1800 } },
+  { id: "b", footprint: rect(3600, 1200), position: { x: 0, y: 1800 } },
+  { id: "c", footprint: rect(1200, 2400), position: { x: -1200, y: 0 } },
+  { id: "d", footprint: rect(1200, 2400), position: { x: 1200, y: 0 } },
+])!);
+assert(hollow.arms.length === 0 && hollow.spine.length === 2, "a hollow square falls back to its box's axis");
 console.log("block self-check passed");
