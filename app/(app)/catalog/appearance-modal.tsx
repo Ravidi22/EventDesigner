@@ -13,7 +13,8 @@ import { seatsAround } from "@/lib/studio/seating";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { newBorder, takesBorder } from "@/lib/catalog/border";
 import { isMaterial } from "@/lib/catalog/material";
-import { chandelierDrawOf, chandelierOf, chandelierTiers, PROFILED_STYLES } from "@/lib/catalog/chandelier";
+import { CHANDELIER_H_MM, chandelierDrawOf, chandelierOf, chandelierTiers, PROFILED_STYLES } from "@/lib/catalog/chandelier";
+import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
 import { arrangementPatch, followsShape } from "@/lib/catalog/flower-spec";
 import { isStemsKey, lineOfStemsKey, STEMS_PIECE } from "@/lib/catalog/stem-tools";
 import type { FlowerStructure } from "@/lib/catalog/types";
@@ -60,7 +61,8 @@ import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
-import type { CutView, ShellView } from "@/lib/scene/pieces";
+import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
+import { typedLevelHeights } from "@/lib/scene/level-heights";
 import { CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
@@ -483,6 +485,24 @@ export function AppearanceModal({
    *  one, while its form is on. */
   const levelEdit = openLevel && levelFormAt(draft.appearance?.arrange, openLevel.key, openLevel.id) ? openLevel : null;
   const levelOf = (key: PartKey) => (levelEdit?.key === key ? levelEdit.id : null);
+  /** The shown part's levels as built, their heights in the frame the card types them in
+   *  (lib/scene/level-heights.ts: a candlestick's cups, a chandelier's tiers) — one probe build per
+   *  settled build and edit, never per render. */
+  const shownLevels = useMemo(() => {
+    if (!pieces || !shownPart) return null;
+    // Kind and style read off the draft here (the only kinds that arrange — a chandelier, a candlestick —
+    // are never stretched), so the memo hangs on the draft alone.
+    const p = previewOfDraft(hist.present);
+    const style = drawStyleOf(p);
+    const kind = p.appearance?.symbol === false ? undefined : (symbolOf(p, resolveFootprint(p)) ?? undefined);
+    const part = arrangeableParts(kind, style, p.appearance).find((x) => x.key === shownPart);
+    if (!part) return null;
+    const of = part.mirrors ?? shownPart;
+    const raw = pieces.levelsOf(of, style);
+    return { key: shownPart, views: part.fields.includes("height") ? typedLevelHeights(p, of, style, raw) : raw };
+  }, [pieces, hist.present, shownPart]);
+  /** Part `key`'s levels as built (the סידור card's grey), in the frame they are typed in where shown. */
+  const levelsAsBuilt = (key: PartKey, of: PartKey): readonly LevelView[] => (shownLevels?.key === key ? shownLevels.views : (pieces?.levelsOf(of, treeStyle) ?? []));
   /** Part `key`'s form as its cards edit it: the open level's own, else the part's. */
   const formFor = (app: MapAppearance | undefined, key: PartKey): PartForm | undefined => {
     const id = levelOf(key);
@@ -552,7 +572,10 @@ export function AppearanceModal({
     const R = Math.max(50, Math.min(w, dp) / 2);
     if (kindU === "chandelier" && formKeyOf(key) === "crystal") {
       const c = chandelierOf(treeStyle, chandelierDrawOf(preview.appearance, preview.variants));
-      return defaultStrandOf(c, chandelierTiers(c, symbolCount(preview, "chandelier")), R, { widthMm: w, depthMm: dp, heightMm: d.heightMm ?? 0 });
+      // The tiers the room lays — arranged ones (סידור) where the row has them, as lib/scene/overhead.ts does.
+      const levelsOf = tieredPartOf(c.style);
+      const tiers = arrangedTiers(c, symbolCount(preview, "chandelier"), levelsOf ? preview.appearance?.arrange?.[levelsOf] : undefined, R, (d.heightMm ?? 0) > 0 ? (d.heightMm as number) : CHANDELIER_H_MM);
+      return defaultStrandOf(c, tiers, R, { widthMm: w, depthMm: dp, heightMm: d.heightMm ?? 0 });
     }
     if (kindU === "candlestick" && key === "drops") {
       const drops = candleSpecOf(preview.appearance)?.drops;
@@ -815,7 +838,7 @@ export function AppearanceModal({
       if (!seed) return;
     }
     // The part's own levels are minted first (their ids the derived ones), so the rest of the list stays.
-    const base: Record<PartKey, Arrangement> = part.mirrors ? { ...app?.arrange } : { ...app?.arrange, [key]: { ...app?.arrange?.[key], levels: workingLevels(app?.arrange?.[key], pieces?.levelsOf(key) ?? []) } };
+    const base: Record<PartKey, Arrangement> = part.mirrors ? { ...app?.arrange } : { ...app?.arrange, [key]: { ...app?.arrange?.[key], levels: workingLevels(app?.arrange?.[key], levelsAsBuilt(key, key)) } };
     setArrange(key, withLevelForm(base, key, id, seed)?.[key] ?? null);
     if (on) setOpenLevel({ key, id });
   };
@@ -824,7 +847,7 @@ export function AppearanceModal({
     if (!part || !pieces) return null;
     const app = draft.appearance;
     const of = part.mirrors ?? key;
-    const views = pieces.levelsOf(of);
+    const views = levelsAsBuilt(key, of);
     const list = workingLevels(app?.arrange?.[of], views);
     // A bespoke chandelier (a Sami row built to its photograph) lays none of its style's levels until it
     // is arranged — its card says so and offers the first level (the Bridge Rule, L7).
@@ -995,7 +1018,7 @@ export function AppearanceModal({
   const shapingAny = shapingPart ?? shapingStems;
   // While a level's own form is edited, the banner says which level ("זרועות · קומה 2").
   const shapingLevelNo = shapingPart && levelEdit?.key === shapingPart && pieces
-    ? workingLevels(draft.appearance?.arrange?.[shapingPart], pieces.levelsOf(shapingPart)).findIndex((l) => l.id === levelEdit.id) + 1
+    ? workingLevels(draft.appearance?.arrange?.[shapingPart], pieces.levelsOf(shapingPart, treeStyle)).findIndex((l) => l.id === levelEdit.id) + 1
     : 0;
   const shapingLabel = shapingAny ? `${allRows.find((r) => isPartRow(r, shapingAny))?.label ?? shapingAny}${shapingLevelNo > 0 ? ` · קומה ${shapingLevelNo}` : ""}` : "";
   // Its stems as the room has them now: what was picked and is still there, the line laid, the lines drawn.

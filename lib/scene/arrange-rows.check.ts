@@ -15,6 +15,7 @@ import { resolveFootprint } from "@/lib/studio/footprint";
 import { itemScene } from "./item-scene";
 import { sceneHash } from "./parity";
 import { levelViews, type LevelView } from "./pieces";
+import { typedLevelHeights } from "./level-heights";
 import type { Part, Scene } from "./types";
 
 const started = Date.now();
@@ -40,7 +41,7 @@ const extent = (s: Scene) => Math.max(1, ...partsOf(s).map((p) => Math.max(Math.
 const PEAR = { run: [{ stone: { shape: "pear" as const, sizeMm: 38 }, count: 1 }], gapMm: 2 };
 
 /** The edits the card offers on part `key` of a row whose levels build as `views` (bottom first). */
-function editsOf(part: ReturnType<typeof arrangeableParts>[number], kind: string, style: string | undefined, views: LevelView[]): [string, Arrangement][] {
+function editsOf(part: ReturnType<typeof arrangeableParts>[number], kind: string, style: string | undefined, views: readonly LevelView[]): [string, Arrangement][] {
   const minted: LevelSpec[] = views.map((v) => ({ id: v.id })).sort((a, b) => Number(a.id) - Number(b.id));
   const m = minted.length;
   const last = minted[m - 1];
@@ -82,13 +83,22 @@ for (const { key, product } of parityRows()) {
   for (const part of parts) {
     // A bespoke model lays no levels of its own: its levels are its style recipe's, which it yields to
     // once arranged (L7) — read off that recipe, one level minted.
-    const views = isBespoke
-      ? levelViews(itemScene({ ...product, appearance: { ...product.appearance!, arrange: { [part.key]: { levels: [{ id: "0" }] } } } }).scene, part.key)
-      : levelViews(before, part.key);
-    if (!views.length) continue; // one candle, a row: the build lays no levels of this part
+    const subject: Product = isBespoke ? { ...product, appearance: { ...product.appearance!, arrange: { [part.key]: { levels: [{ id: "0" }] } } } } : product;
+    const raw = levelViews(isBespoke ? itemScene(subject).scene : before, part.key, style);
+    if (!raw.length) continue; // one candle, a row: the build lays no levels of this part
+    // The card's heights are in the frame they are typed in (./level-heights.ts).
+    const views = part.fields.includes("height") ? typedLevelHeights(subject, part.key, style, raw) : raw;
     rowsSeen++;
     if (isBespoke) bespoke.push(`${key} ${part.key}`);
     const runs0 = runsOf(before, part.key);
+    // The card's grey IS the build: every level's height, as the card reads it, typed back leaves every
+    // level where it stood (a readout a strand, a cup or an arm's rise could drag would move the piece).
+    if (part.fields.includes("height")) {
+      const typedBack = levelViews(itemScene({ ...product, appearance: { ...product.appearance!, arrange: { [part.key]: { levels: views.map((v) => ({ id: v.id, heightMm: Math.round(v.z) })) } } } }).scene, part.key, style);
+      const moved = raw.findIndex((v, j) => !typedBack[j] || Math.abs(typedBack[j].z - v.z) > 1);
+      if (moved >= 0) fail(`${key} ${part.key}: level ${moved + 1}'s height typed back as read (${Math.round(views[moved].z)} mm) moves it ${Math.round((typedBack[moved]?.z ?? NaN) - raw[moved].z)} mm`);
+      edits++;
+    }
     const pairs = editsOf(part, kind, style, views);
     let turnedOnce = false;
     for (const [what, a] of pairs) {

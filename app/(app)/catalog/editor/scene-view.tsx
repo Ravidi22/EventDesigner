@@ -43,15 +43,16 @@ export interface BuiltParts {
    *  drawn once per settled build and part, on first asking. */
   insetOf(piece: PartKey): PartInset | null;
   /** A part's levels as built, bottom first (lib/scene/pieces.ts levelViews) — the סידור card's grey. */
-  levelsOf(piece: PartKey): readonly LevelView[];
+  levelsOf(piece: PartKey, style?: string): readonly LevelView[];
 }
 
 /** A part's levels off one settled build, each part read once and kept for the build's life. */
-function levelsOfScene(scene: Scene): (piece: PartKey) => readonly LevelView[] {
-  const read = new Map<PartKey, readonly LevelView[]>();
-  return (piece) => {
-    if (!read.has(piece)) read.set(piece, levelViews(scene, piece));
-    return read.get(piece)!;
+function levelsOfScene(scene: Scene): (piece: PartKey, style?: string) => readonly LevelView[] {
+  const read = new Map<string, readonly LevelView[]>();
+  return (piece, style) => {
+    const k = `${piece}|${style ?? ""}`;
+    if (!read.has(k)) read.set(k, levelViews(scene, piece, style));
+    return read.get(k)!;
   };
 }
 
