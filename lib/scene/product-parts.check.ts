@@ -6,16 +6,25 @@
 //     (stemSeam) — and the joined and the split base give the same outer radius at every height (≤ 0.1 mm);
 //   - without `seams`, and with nothing asked of the stem, a traced base is ONE lathe, as it always was;
 //   - a row whose stem says a colour of its own builds its stem in it, and its foot keeps the base's — on a
-//     traced row (the split), a row with no profile (the stem built apart) and a bespoke column (re-dressed).
+//     traced row (the split), a row with no profile (the stem built apart) and a bespoke column (re-dressed);
+//   - a shape on the BASE splits the stem out in the room too, so the room reshapes the foot the editor shows.
+// TURNED LAMP PARTS (Task 2, G3 · G6 · G15): on every lamp row, every turned part the editor's view builds
+// as a stack (turnableParts — a finial's lone ball among them) takes each of its tiles and a drawn outline,
+// and the build changes; a turned part it does not build as a stack is not offered, and a form on it
+// changes nothing.
 import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
+import { formOf, partsOf as registryParts } from "@/lib/catalog/part-registry";
+import { reshapeable, turnedGallery } from "@/lib/catalog/part-forms";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { Product } from "@/lib/catalog/types";
 import { itemScene } from "./item-scene";
 import { turnedStacks } from "./part-forms";
+import { turnableParts } from "./pieces";
+import { sceneHash } from "./parity";
 import type { Part } from "./types";
 
 const assert = (ok: boolean, what: string, detail: string[] = []) => {
@@ -150,6 +159,43 @@ const tracedBase = (p: Product) => {
   assert(JSON.stringify(viaBase[0].material) === JSON.stringify(asBuilt[0].material), "…a finish the base passes down leaves it in the form's own metal, as it leaves the form's base");
   const ownColour = stemOf(withA(c, { finishes: { stem: { colour: COLOUR } } }));
   assert(ownColour[0].material?.colour === COLOUR, "…its own colour re-dresses it");
+}
+
+// ── a shape on the base ────────────────────────────────────────────────────────────────────────────
+
+{
+  const p = lamps.find((r) => !r.product.appearance?.lamp?.form && tracedBase(r.product) && stemSeam(tracedBase(r.product)!) !== null)!.product;
+  const shaped = withA(p, { forms: { base: { preset: "bell" } } });
+  const room = lathes(partsOf(shaped), "base", "stem");
+  const editor = lathes(partsOf(shaped, true), "base", "stem");
+  assert(room.some((q) => q.piece === "stem") && JSON.stringify(room) === JSON.stringify(editor), "a shape on a traced base splits its stem out in the room too: the room reshapes the foot the editor shows");
+}
+
+// ── turned lamp parts ──────────────────────────────────────────────────────────────────────────────
+
+{
+  const TURNED = registryParts("lamp").filter((d) => formOf("lamp", d.key) === "turned").map((d) => d.key);
+  assert(TURNED.join() === "base,stem,bulb,finial" && TURNED.every((k) => reshapeable("lamp", k) && turnedGallery("lamp", k).length > 0), "the lamp's turned parts — base, stem, bulb, finial — each offered, each with its gallery");
+  const DRAWN = [{ r: 1, z: 0 }, { r: 0.45, z: 0.4 }, { r: 0.8, z: 0.7 }, { r: 0.3, z: 1 }];
+  const hashOf = (p: Product) => sceneHash(itemScene(p, undefined, { seams: true }).scene);
+  const dead: string[] = [];
+  const live: string[] = [];
+  const offered: Record<string, number> = {};
+  for (const { key, product } of lamps) {
+    const { turnable } = turnableParts(itemScene(product, undefined, { seams: true }).scene);
+    const plain = hashOf(product);
+    for (const k of TURNED) {
+      const forms = [...turnedGallery("lamp", k).map((t) => ({ preset: t.key })), { profile: DRAWN }];
+      if (turnable.has(k)) {
+        offered[k] = (offered[k] ?? 0) + 1;
+        for (const form of forms) if (hashOf(withA(product, { forms: { [k]: form } })) === plain) dead.push(`${key}: ${k} ${JSON.stringify(form).slice(0, 40)} changed nothing`);
+      } else if (hashOf(withA(product, { forms: { [k]: forms[0] } })) !== plain) live.push(`${key}: ${k} is not built as a stack, yet a form changed it`);
+    }
+  }
+  console.log(`  ..   offered (rows): ${TURNED.map((k) => `${k} ${offered[k] ?? 0}`).join(" · ")}`);
+  assert((offered.finial ?? 0) >= 89 && (offered.stem ?? 0) >= 35 && (offered.base ?? 0) > 0 && (offered.bulb ?? 0) > 0, "every lamp part is offered somewhere: the 89 parametric finials (a lone ball), every split stem, bases and bulbs");
+  assert(dead.length === 0, "every turned part the editor's view builds as a stack takes every tile and a drawn outline, and the build changes", dead);
+  assert(live.length === 0, "a turned part the editor's view does not build as a stack is not offered, and a form on it changes nothing (G3)", live);
 }
 
 console.log("check:scene-product-parts ok");

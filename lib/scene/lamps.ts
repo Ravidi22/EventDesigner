@@ -8,7 +8,7 @@ import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
 import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants } from "./item-context";
+import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants, wantsShape } from "./item-context";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, glassMaterial, materialRefOf, metalMaterial } from "./materials";
 import { cageParts, rod, wireOf } from "./cage";
 import { fittedIn } from "./pattern";
@@ -2482,11 +2482,12 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   }
 
   // A traced base's foot and stem are ONE lathe (lampParts splits the profile only at its neck). Built
-  // apart at the seam (stemSeam, G5) only where the row asks something of the stem or the editor builds
-  // its own view (plan 2026-12-16 part shapes 7, G1) — the same outline, a crease in the shading where
-  // they meet; else the one lathe it always was.
+  // apart at the seam (stemSeam, G5) only where the row asks something of the stem, gives the base a shape
+  // or a size (in the editor's view the base is the foot alone, so the room's must be too), or the editor
+  // builds its own view (plan 2026-12-16 part shapes 7, G1) — the same outline, a crease in the shading
+  // where they meet; else the one lathe it always was.
   type Lathe = Extract<Part, { shape: "lathe" }>;
-  const seam = own && (ctx.seams || wants(ctx, "lamp", "stem")) ? stemSeam(own.base) : null;
+  const seam = own && (ctx.seams || wants(ctx, "lamp", "stem") || wantsShape(ctx, "lamp", "base")) ? stemSeam(own.base) : null;
   const stemApart = (whole: Lathe): Part[] =>
     seam === null
       ? [whole]

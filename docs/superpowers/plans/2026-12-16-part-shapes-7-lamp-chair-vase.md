@@ -450,16 +450,23 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 **Files:** Modify `lib/scene/part-forms.ts`, `lib/scene/pieces.ts`, `lib/scene/part-sizes.ts`, `lib/catalog/part-forms.ts`, `lib/catalog/part-forms.check.ts`, `lib/scene/part-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `turnedStacks(parts, { ball: (p) => p === "finial" })`: a lone finial sphere is a stack; a lone `arms` bead is not.
   - `reshapeable("lamp", k)` holds for `shade`, `base`, `stem`, `finial`, `bulb` and `arm`, and not for `trim` or `fringe`.
   - The sweep: on every lamp row, every turned part the SEAMS view builds as a stack (`turnableParts`) takes each of its tiles and one drawn outline, and the build changes. A part not built as a stack is not offered (G3).
-- [ ] **Step 2:**
+- [x] **Step 2:**
   - The `ball` predicate through `turnedStacks`, `withForms`' turned pass, `turnableParts` and the size pass's `stackSpans` / `turnedScales`.
   - Galleries (G15): lamp `base` BASE, `stem` BODY, `finial` FINIAL, `bulb` a new BULB.
   - `reshapeable` per part.
   - `formWords` reads them.
-- [ ] **Step 3:** Run `npm run check:part-forms && npm run check:scene-part-forms && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS. Commit — `feat(catalog, scene): a lamp's base, stem, finial and bulb take a turned shape`.
+- [x] **Step 3:** Run `npm run check:part-forms && npm run check:scene-part-forms && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS. Commit — `feat(catalog, scene): a lamp's base, stem, finial and bulb take a turned shape`.
+
+**Built (2026-12-16): what the code found beyond the steps above.**
+- **`LONE_BALL` is `turnedStacks`' DEFAULT predicate**, not an argument each caller passes. Every caller (the turned pass, `turnableParts`, `fromOf`, the size pass's five reads) must agree on what a stack is. Only lamps and the candlestick's added knop (a lathe) build a `finial`, so nothing else changes. A caller may still pass `{ ball }`.
+- **`reshapeable` is per part for the lamp.** The old rule (`!!GALLERY[kind]`) opened every part of a kind with a turned gallery, which would have opened the lamp's trim and fringe. `WHOLE` keeps the candlestick, the chandelier and the chair as they were. Any other kind opens a part with a gallery of its own (turned, rod or shell). `ROD_GALLERY.lamp.arm = ARM` is set now; its card still waits for Task 4's runs.
+- **BULB tiles:** אדיסון (today's `EDISON_BULB`), כדור, נר, צינור.
+- **A shape on the BASE splits the stem too** (`wantsShape`). In the editor's view the base is the foot alone, so a base reshaped in the room must be the foot alone as well. Otherwise a בלוסטר on the base would turn the foot in the editor and foot + stem in the room.
+- **The sweep:** on every lamp row, the base is offered on 104 rows, the stem on 76, the bulb on 18 and the finial on 109. Every tile and a drawn outline change the build. A part not built as a stack changes nothing.
 
 ### Task 3: Lamp sizes — the spine lifts the head
 

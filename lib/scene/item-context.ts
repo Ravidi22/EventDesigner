@@ -230,6 +230,15 @@ export function wants(ctx: ItemContext, kind: SymbolKind, key: PartKey): boolean
     return !!f && fields.some((field) => f[field] !== undefined);
   };
   if (says(a.finishes?.[key]) || Object.values(a.shadeFinishes ?? {}).some((shade) => says(shade?.[key]))) return true;
+  return wantsShape(ctx, kind, key);
+}
+
+/** Whether the row gives part `key` a shape or a size of its own (`wants` without the finishes). A traced
+ *  lamp splits its stem out for a shape on its BASE too: in the editor's view the base is the foot alone,
+ *  so a base reshaped in the room must be the foot alone as well. */
+export function wantsShape(ctx: ItemContext, kind: SymbolKind, key: PartKey): boolean {
+  const a = ctx.product?.appearance;
+  if (!a) return false;
   if (a.forms && storedForms(kind, a).forms?.[key]) return true;
   return !!(a.sizes && cleanSizes(kind, a.sizes, ctx.drawStyle)?.[key]);
 }

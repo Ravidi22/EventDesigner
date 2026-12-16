@@ -72,10 +72,17 @@ function envelope(p: Part): { x: number; y: number; z0: number; z1: number; r: n
   }
 }
 
+/** The parts whose axis may hold balls alone and still be a turned part (plan 2026-12-16 part shapes 7,
+ *  G6): a FINIAL is a knop, built as one sphere on 89 lamps. Anything else built of balls alone — a chain
+ *  of S-arm beads (`arms`) — is no turned part (Plan 1). */
+export const LONE_BALL = (piece: PartKey): boolean => piece === "finial";
+
 /** Every stack the build has, per part: primitives tagged with the same key, upright, centred on the
  *  same (x, y) to 0.5 mm. An axis with any primitive of the part on it that is not turned (a box, a
- *  tilted cylinder) has no stack; nor has an axis holding only balls. Lights are left out. */
-export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
+ *  tilted cylinder) has no stack; nor has an axis holding only balls, unless `ball` says the part's balls
+ *  are one (LONE_BALL, the default: a finial). Lights are left out. */
+export function turnedStacks(parts: readonly Part[], opts: { ball?: (piece: PartKey) => boolean } = {}): TurnedStack[] {
+  const ball = opts.ball ?? LONE_BALL;
   type Group = { piece: PartKey; x: number; y: number; z0: number; z1: number; r: number; unitR: number; indices: number[]; broken: boolean; solid: boolean };
   const groups: Group[] = [];
   parts.forEach((p, i) => {
@@ -98,7 +105,7 @@ export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
     g.unitR = Math.max(g.unitR, p.stackR ?? e.r);
     if (!e.ball) g.solid = true;
   });
-  return groups.filter((g) => !g.broken && g.solid && g.z1 - g.z0 > EPS && g.r > EPS).map(({ piece, x, y, z0, z1, r, unitR, indices }) => ({ piece, x, y, z0, z1, r, unitR, indices }));
+  return groups.filter((g) => !g.broken && (g.solid || ball(g.piece)) && g.z1 - g.z0 > EPS && g.r > EPS).map(({ piece, x, y, z0, z1, r, unitR, indices }) => ({ piece, x, y, z0, z1, r, unitR, indices }));
 }
 
 /** A primitive's radius at height `z` (mm, the build's frame) — 0 where it does not reach. */
