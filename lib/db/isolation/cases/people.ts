@@ -7,6 +7,7 @@ import { fetchEmailSettings, setEmailGroup } from "@/lib/notifications/settings-
 import { fetchAuditLog } from "@/lib/audit/actions";
 import { approveAccess, fetchAccessAdmin, setWaitlistOpen } from "@/lib/access/actions";
 import { fetchClosePreview, fetchLastExport } from "@/lib/account/actions";
+import { disconnectAi, fetchAiConnections } from "@/lib/ai-connections/actions";
 import { disconnectGoogle, fetchGoogleBusy, fetchGoogleStatus, setGoogleDirections, startGoogleConnect, syncGoogleNow } from "@/lib/google/actions";
 import {
   deleteStageTemplate,
@@ -27,6 +28,9 @@ import {
   saveStageTemplate,
 } from "@/lib/settings/actions";
 import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { oauthConsents } from "@/lib/db/schema";
 import type { Cases } from "./types";
 
 const stray = (who: string) => `isolation-stray-${who}-${Date.now()}@example.test`;
@@ -54,6 +58,13 @@ export const PEOPLE_CASES: Cases = {
   // stored for the caller's own person and business (lib/auth/oauth.ts consentReferenceId).
   "lib/ai-connections/actions.ts#decideConnection": {
     reason: "approves or refuses an AI app for the caller's OWN business, from a query Better Auth signed; takes no id",
+  },
+  // Settings › חיבורי AI (step 6): B lists its own connections and cannot end A's — the delete is
+  // scoped to the CALLER's business (the consent's reference), whatever person and app it names.
+  "lib/ai-connections/actions.ts#fetchAiConnections": { call: () => fetchAiConnections() },
+  "lib/ai-connections/actions.ts#disconnectAi": {
+    call: (a) => disconnectAi({ clientId: a.aiClientId, userId: a.ownerA }),
+    verify: async (a) => (await db().select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.clientId, a.aiClientId))).length === 1,
   },
   "lib/account/actions.ts#closeBusiness": { reason: "closes the caller's OWN business (owner only, its typed name); takes no id — db:verify:account walks it" },
   // Take no id: the caller's own business's counts and last download. B's must hold nothing of A's.

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   BellRing,
+  Bot,
   CalendarClock,
   CalendarSync,
   ChevronDown,
@@ -80,6 +81,8 @@ export const SECTIONS = [
   { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי" },
   { id: "twostep", label: "אימות דו־שלבי", icon: ShieldCheck, group: "me", words: "קוד אפליקציה אבטחה גיבוי" },
   { id: "notifications", label: "התראות במייל", icon: BellRing, group: "me", words: "מייל אימייל התראה פעמון הודעה" },
+  // EVE-117 step 6. Last in its group, so a row that joins once the reads land moves nothing below it.
+  { id: "ai", label: "חיבורי AI", icon: Bot, group: "me", words: "בינה מלאכותית Claude ChatGPT Gemini צ׳אט חיבור קטלוג MCP" },
   { id: "export", label: "ייצוא נתונים", icon: Download, group: "owner", words: "הורדה זיפ גיבוי" },
   { id: "audit", label: "יומן פעולות", icon: ScrollText, group: "owner", words: "היסטוריה מי עשה" },
   { id: "close", label: "סגירת העסק", icon: DoorClosed, group: "owner", words: "מחיקה סגירה" },
@@ -96,14 +99,15 @@ export type NavMeta = Partial<Record<SectionId, { text: string; tone?: "ok" | "w
 const DESIGNER_ONLY: ReadonlySet<SectionId> = new Set<SectionId>(["meeting", "checkpoints", "setup", "stages", "branding"]);
 
 /** The sections this person sees: by the business's kind, and the owner's three once it is known
- *  they are the owner (absent while the person's row is still being read). */
-export function useSettingsSections(owner: boolean) {
+ *  they are the owner (absent while the person's row is still being read). חיבורי AI only for a
+ *  person who may connect one (lib/ai-connections/rules.ts connectRefusal — the beta list included). */
+export function useSettingsSections(owner: boolean, ai = false) {
   const venue = useIsVenue();
   // A supplier issues no quote and prints no crew sheet — its documents have nothing to brand.
   const supplier = useIsSupplier();
   return SECTIONS.filter(
     // A hall's התראות במייל holds one switch, its clients' late payments (lib/notifications/email-groups.ts).
-    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner"),
+    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner") && (ai || s.id !== "ai"),
   );
 }
 

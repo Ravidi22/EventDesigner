@@ -183,3 +183,42 @@ The redirect once answered "unreachable" on a freshly started server. Six repeat
 - **Unread bodies are dropped.** A redirect's or a non-200's body was drained with `resume()`. The agent has one socket and never reuses it, so a large or trickled body held the next hop until the deadline. Now `destroy()`.
 - **A refused redirect says so.** A redirect to `http://`, another port, a literal or a local name answered "your link is not a valid https address", though the person's link was. It now says the link redirects somewhere that cannot be downloaded (`redirectTarget`). A name that resolves privately is still only "unreachable", at connect.
 - **Not changed: the audit keeps the path.** Some CDNs put a signed token in the path, not the query. The audit log is read by the business's owner only (lib/audit/actions.ts), and the path is what makes "where did this photo come from" answerable, so it stays; the query, where most tokens live, is still dropped.
+
+## **Settings › חיבורי AI lists a business's connections and ends them; the beta is a list in the environment (lib/ai-connections/list.ts, ./actions.ts, app/(app)/settings/ai-section.tsx, 2026-12-16, EVE-117 step 6).**
+
+**What a connection is.** Nothing new is stored for this screen. A connection is the consent row Better Auth wrote at approval: one app, one person, one business (`reference_id`).
+- The list is those rows, joined to the app's registered name and to the person, who must still belong to the business.
+- A second approval of the same app by the same person is one line.
+- **"Last used" is derived:** the newest access or refresh token the app was given for that person and business. A working app mints one at least hourly (the access token's lifetime), so it is right to within the hour and costs no write per call.
+- **Beside the name, where it returns to:** the first redirect address, shown like the approval page shows it (`returnTarget`). Any app may call itself "Claude"; the address is the part it cannot choose freely.
+
+**Who sees and ends what.**
+- The owner sees and ends every member's connections. Anyone else sees and ends only their own; a non-owner who names someone else's is refused with a throw.
+- `disconnectAi` deletes the app's access tokens, refresh tokens and consent, in ONE transaction with its `ai.disconnected` audit row. Every delete is scoped by the CALLER's business (`reference_id`), so any ids another business hands it reach nothing; the isolation fixture gives A an AI connection to prove it.
+- **Tokens are opaque and looked up on every call** (lib/auth/oauth.ts: no JWT plugin, `storeTokens: "hashed"`), so the app's next call is refused at once. `db:verify:ai-connections` step 14 checks that with a real token, not by reading the rows.
+- Ending one again answers "already ended" (`{ error }`), never a throw: two tabs can race.
+
+**The beta: why an environment list and not a switch in the database (DECIDE-8, left to the recommendation).**
+- `AI_CONNECTIONS_BETA` holds business ids, or `all`, read the same way `OPERATOR_EMAILS` is.
+- **Unset is nobody:** a deployment that forgot the variable offers no connection at all, rather than offering one to every business.
+- **Why not a database switch:**
+  - No migration: #50 and #51 already share the number 0036, and a migration must reach production before its code.
+  - Only Ravid decides who is in.
+  - The cost is one environment edit and a redeploy per change, which is fine for a beta of two businesses.
+- **Going public** is `all`, and then deleting the gate.
+- **Where it is read:** inside `connectRefusal`, so the approval page, its action and every `/api/mcp` call ask it. A business taken off the list is refused at its next call (step 14), with its tokens still on file.
+- **Ending a connection never waits on the beta:** a business taken off the list still sees, in Settings, what it has, and can end it.
+- `env:check` names the group: off when unset; an error when a value is neither an id nor `all` (a name or an email opens nothing, and that is the one mistake worth stopping).
+
+**Where the screen sits.** The row is last in "החשבון שלי": the nav is drawn before the reads land, and the row joins only once the page knows the person may connect, so placing it last moves nothing below it.
+- It appears only for someone `connectRefusal` lets connect. Crew, a venue, a client and a business off the list never see it, and a `#ai` link lands them on the first section.
+- The how-to names each app's menu path in the app's own English words, as ONE left-to-right run (`<bdi dir="ltr">`). Mixed into a Hebrew sentence, "Settings › Connectors › Add custom connector" read in reverse order (seen headless).
+- The same applies to "Claude, ChatGPT או Gemini": two Latin names joined by a comma form one left-to-right run. Each name is its own `<bdi>`.
+
+**PR #57's review round (2026-12-16).**
+- **The gate broke its own promise.** page.tsx showed the row to `connectRefusal(session) === null`, which includes the beta, so a business taken off the list lost the row, its owner included: nobody could end the connections it still had, and their tokens waited on file to work again the day it was put back. The `!view.open` banner could never be seen. Now `aiSectionShown` (lib/ai-connections/rules.ts) shows it to whoever may connect, and, when ONLY the beta refuses them, while they have a connection to end (`hasConnections`: anyone's in the business for the owner, their own for anyone else, one row read and only in that case). Crew, a venue, a client and a closed business never see it, and a business off the list with nothing to end does not either, so the closed beta stays invisible. `check:ai-connections` holds the predicate; `db:verify:ai-connections` step 14 holds the page's answer for designer, owner and crew off the list, and its disappearance once the last connection is ended.
+- **"Already ended" stayed accurate.** The refresh after that answer ran in the same `try`, so a refresh that failed replaced it with "הניתוק נכשל" and left the stale row. The row now leaves the list at once and the refresh failing is silent.
+- **Less to the browser.** `AiConnection.person.email` was sent and never shown (it was only the fallback name, already resolved). Gone.
+- **The token scan.** "Last used" reads `max(created_at)` over the app's tokens. Better Auth KEEPS rotated refresh tokens (marked revoked — replay detection needs them), so the rows grow by about one an hour per working connection; the read goes through the existing `client_id`/`user_id` indexes and is now narrowed to the person in a member's own view. A purge of long-expired tokens is the fix if it ever shows; no index or migration now (0036 is already shared by two PRs). "Last used" is "last token issued", which says the connection was alive, not that a person used it; the type's comment says so.
+- **Small ones.** The "הועתק" timer is cleared with the component; the beta chip on the nav row is set only when the row is shown.
+- **Not changed.** The UUID pattern repeats in many modules (a "use server" module may export only async functions, so each keeps its own); sharing it is a repo-wide tidy, not this PR. The vendor menus and plans in `HOW_TO`, and repeated lines from open registration, are on step 7's checklist (the plan).

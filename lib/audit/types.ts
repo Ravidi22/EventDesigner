@@ -24,6 +24,7 @@ export type AuditAction =
   | "security.2fa_off"
   | "security.email_changed"
   | "ai.connected"
+  | "ai.disconnected"
   | "ai.products_created"
   | "ai.product_updated";
 
@@ -51,6 +52,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "security.2fa_off",
   "security.email_changed",
   "ai.connected",
+  "ai.disconnected",
   "ai.products_created",
   "ai.product_updated",
 ];
@@ -83,6 +85,7 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   // AI connections (EVE-117): one row per approval and per tool call that wrote, never per product.
   // Their own chip (PR #53 review): what an AI did to the catalog is not a password change.
   "ai.connected": "ai",
+  "ai.disconnected": "ai",
   "ai.products_created": "ai",
   "ai.product_updated": "ai",
 };

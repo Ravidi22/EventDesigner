@@ -33,6 +33,7 @@ const good: EnvMap = {
   TURNSTILE_SECRET_KEY: "0x4AAAAAAAturnstile-secret",
   ACCESS_WAITLIST: "on",
   OPERATOR_EMAILS: "ops@example.com",
+  AI_CONNECTIONS_BETA: "6d9c2f1e-4b3a-4c8d-9e7f-1a2b3c4d5e6f",
 };
 const TURNSTILE_SECRET = "0x4AAAAAAAturnstile-secret";
 const prod = (patch: EnvMap) => judgeEnv({ ...good, ...patch }, { production: true });
@@ -41,7 +42,13 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 8, "…and every one of the eight groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 9, "…and every one of the nine groups is judged");
+
+// AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.
+assert(level(prod({ AI_CONNECTIONS_BETA: undefined }), "ai-beta") === "off" && envPasses(prod({ AI_CONNECTIONS_BETA: "" })), "no beta list: AI connections are off, and that passes");
+assert(level(prod({ AI_CONNECTIONS_BETA: "all" }), "ai-beta") === "ok", "\"all\" opens it to everyone");
+assert(level(prod({ AI_CONNECTIONS_BETA: "6d9c2f1e-4b3a-4c8d-9e7f-1a2b3c4d5e6f, ravid@example.com" }), "ai-beta") === "error", "an address in the list (not a business id) is an error");
+assert(!text(prod({ AI_CONNECTIONS_BETA: "ravid@example.com" })).includes("ravid@"), "…and the check never prints the value");
 
 // The waitlist (lib/access/): off in production is said, armed with nobody to approve is an error.
 assert(level(prod({ ACCESS_WAITLIST: undefined }), "access") === "warn", "production with the waitlist off warns that anyone opens a business");

@@ -13,6 +13,7 @@ paths:
   - "lib/files/remote-image*.ts"
   - "lib/files/clean-image.ts"
   - "lib/files/store.ts"
+  - "app/*/settings/ai-section.tsx"
 ---
 
 # AI connections (MCP) — an AI app acting as one person
@@ -42,11 +43,12 @@ Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person w
 - **One connection: 60 calls a minute, 10 `create_products` (lib/mcp/rate-limit.ts).** Per person AND app, not per token (tokens rotate). A fixed window in Better Auth's `auth_rate_limits` under `mcp:<kind>:<digest>` keys — no person id in a key, no new table. Over the call limit the route answers 429 with Retry-After; over the create limit the tool answers a refusal.
 
 - **A photo by its address is the ONE server-side fetch of a URL a caller chose, and it never reaches inside our network (lib/files/remote-image.ts, 2026-12-15, EVE-117 step 5).**
-  - **The address:** https, port 443, no credentials, a NAME. IP literals and local-only names are refused, because Node connects to a literal without a lookup.
-  - **Pinned at connect:** the address is checked inside the socket's own `lookup` (`guardedLookup`), so what was checked is what is connected to; DNS rebinding gets one question. A name answering ANY non-public address is refused — told to the person as "unreachable" (`reason: "blocked"` is internal), so the tool is no probe. IPv6 must be global unicast. Names are resolved by c-ares (`dnsResolver`), never `dns.lookup`, which holds a threadpool thread.
-  - **Redirects and agent:** redirects are followed by hand, at most 3, each hop re-checked (`nextHop`). The request uses our own `https.Agent`, never the global one or an env proxy.
-  - **Limits:** one 10-second deadline that holds the process open (not `AbortSignal.timeout`), 25 MB counted as the bytes arrive, `identity` encoding.
-  - **Bytes:** judged by `sniffImageType` (JPEG/PNG/WebP/AVIF), never by the header. Then `cleanImage` redraws the picture: the decoder's format is re-checked (this sharp build reads SVG/TIFF/GIF/PDF), at most 60 MP AND a decode budget from the header (`tooHeavy`: pixels × channels × sample size ≤ 256 MB; AVIF, interlaced PNG and progressive JPEG ≤ 24 MP), one redraw at a time per instance (`oneAtATime`; past 4 waiting or 20 s of waiting, "busy"), a 15 s sharp timeout; upright, all metadata gone, `LONG_SIDE.product`.
-  - **Storage:** `putFile` (its R2 PUT has a 30 s deadline) under `buildKey(org…)`, then `writePhoto` — ONE column under a row lock, never `writeProduct`'s whole row read before a slow download. The new file is taken back if the write fails. Limits: 20/min per connection, 30 per person, 60 per business, spent IN ORDER (`spendInOrder` — a refused count spends no further one). The same rows as `update_product` are refused (`editRefusal`: archived, composite, aisle). `/api/mcp` sets `maxDuration` and `check:remote-image` holds the call's worst case under it.
-  - **Logging:** the address never goes to a log, and the audit keeps it without its query.
-  - **Holding it:** `check:remote-image` holds every rule, with no network. Never fetch a caller's URL anywhere else; reuse this module.
+  - **The address:** https, 443, no credentials, a NAME (no IP literal, no local-only name). Checked inside the socket's own `lookup` (`guardedLookup`, c-ares `dnsResolver`), so DNS rebinding gets one question; ANY non-public answer refuses the name, told as "unreachable" (no probe). Redirects by hand, ≤ 3, each re-checked; our own `https.Agent`.
+  - **Limits:** one 10 s deadline, 25 MB as the bytes arrive, `identity` encoding; 20/min per connection, 30 per person, 60 per business, spent IN ORDER (`spendInOrder`: a refused count spends no further one). The same rows as `update_product` are refused (`editRefusal`: archived, composite, aisle), before the download.
+  - **Bytes:** `sniffImageType`, never the header; `cleanImage` redraws — format re-checked, 60 MP plus a header decode budget (`tooHeavy`), one at a time per instance (≤ 4 waiting, ≤ 20 s wait, then "busy"), 15 s timeout; `/api/mcp`'s `maxDuration` covers the whole call (check:remote-image), metadata gone.
+  - **Storage:** `putFile` under `buildKey(org…)`, then `writePhoto` — ONE column under a row lock, never a whole row read before the download; a failed write takes the file back. The address never reaches a log.
+  - **Holding it:** `check:remote-image`, no network. Never fetch a caller's URL anywhere else.
+
+- **Settings › חיבורי AI lists a business's connections and ends them; the beta is a list in the environment (lib/ai-connections/list.ts, ./actions.ts, app/(app)/settings/ai-section.tsx, 2026-12-16, EVE-117 step 6).**
+  - A connection IS its consent row (app × person × business); "last used" is DERIVED from the newest token, nothing stored. The owner sees and ends everyone's, anyone else their own; `disconnectAi` deletes tokens + consent in the CALLER's business only, with `ai.disconnected` in the same transaction.
+  - `AI_CONNECTIONS_BETA` (ids or "all"; UNSET IS NOBODY) is read by `connectRefusal` — the approval page, its action and every /api/mcp call. Settings shows the section to whoever may connect AND, off the list, to whoever still has a connection to end (`aiSectionShown`, lib/ai-connections/section.ts) — ending one never waits on the beta.

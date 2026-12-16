@@ -62,8 +62,11 @@ Tasks:
 ## Step 6 — Settings › חיבורי AI
 
 - The list, revoke, the owner's view of every member; the beta switch per business; the how-to for Claude, ChatGPT and Gemini with the URL to copy. Headless check of the screen.
+- Built (2026-12-16): the beta switch is `AI_CONNECTIONS_BETA` — business ids or `all`, unset = nobody — read by `connectRefusal` (DECIDE-8 resolved: no migration, Ravid alone decides; docs/decisions/ai-connections.md). `ai.disconnected`; `db:verify:ai-connections` step 14; isolation cases for both actions.
 
 ## Step 7 — Beta
 
 - Ravid's studio + one supplier, from Claude, ChatGPT and Gemini on real consumer accounts; note which plans could add the connector.
+- Re-check Settings' `HOW_TO` (app/(app)/settings/ai-section.tsx) against each vendor's menus and plans on the day — ChatGPT's Developer mode and Gemini's "US, personal, English" are the likeliest to have moved (PR #57 review).
+- Watch the owner's list for repeated lines of one app: registration is open, so each fresh registration of "Claude" by one person is its own consent and its own line (PR #57 review). If it gets noisy, group by app name + return host.
 - `.claude/rules/ai-connections.md` + `docs/decisions/ai-connections.md`; Jira EVE-117 comments per PR, Done only after the last merge.

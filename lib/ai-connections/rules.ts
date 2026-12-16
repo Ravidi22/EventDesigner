@@ -14,21 +14,46 @@ export interface ConnectingPerson {
   closed: unknown;
 }
 
+/** AI_CONNECTIONS_BETA (DECIDE-8, step 6): the businesses the beta is open to — "all", or their ids
+ *  separated by commas or spaces. UNSET IS NOBODY: a deployment that forgot the variable offers no
+ *  connection rather than every business one (production lists Ravid's studio and a supplier; a
+ *  laptop or develop sets "all"). Read by connectRefusal, so the approval page, its action and EVERY
+ *  /api/mcp call ask it: a business taken off the list is refused at its next call. */
+export function betaAllows(organizationId: string | null, raw: string | undefined): boolean {
+  if (!organizationId) return false;
+  const listed = (raw ?? "").split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return listed.includes("all") || listed.includes(organizationId.toLowerCase());
+}
+
+export const BETA_REFUSAL = "חיבורי AI עדיין בבטא סגורה, והיא עוד לא פתוחה לעסק הזה.";
+
 /** Why this person may NOT connect an AI to a catalog, in plain Hebrew — or null when they may.
  *  The connection acts as the person (DECIDE-9), so it can never be more than they are: someone who
  *  cannot add products in the app is not offered a connection that cannot either. /api/mcp asks it
  *  again on EVERY call (app/api/mcp, step 3), so a person demoted, moved or closed since the approval
  *  is refused there too, whatever consent is stored. */
-export function connectRefusal(person: ConnectingPerson): string | null {
+export function connectRefusal(person: ConnectingPerson, beta: string | undefined = process.env.AI_CONNECTIONS_BETA): string | null {
   if (person.kind !== "studio" || !person.organizationId) return "רק חשבון של עסק יכול לחבר AI לקטלוג.";
   if (person.organizationKind !== "studio" && person.organizationKind !== "supplier") {
     return "רק סטודיו או ספק מנהלים קטלוג, ולכן אי אפשר לחבר AI מהחשבון הזה.";
   }
   if (person.closed) return CLOSED_REFUSAL;
+  if (!betaAllows(person.organizationId, beta)) return BETA_REFUSAL;
   if (!ROLE_CAPABILITIES[person.role].catalog) {
     return "לתפקיד שלך בעסק אין הרשאה לערוך את הקטלוג, ולכן אי אפשר לחבר אליו AI.";
   }
   return null;
+}
+
+/** Is Settings › חיבורי AI shown to this person? To whoever may connect — and, when ONLY the beta
+ *  refuses them, while they still have a connection to end (PR #57 review): ending one never waits on
+ *  the beta, and a business taken off the list must still be able to revoke what it has, or the
+ *  tokens would wait on file to work again when it is put back. Everyone else (crew, a venue, a
+ *  client, a closed business) never sees it, and `hasConnections` is asked only in that one case. */
+export async function aiSectionShown(person: ConnectingPerson, beta: string | undefined, hasConnections: () => Promise<boolean>): Promise<boolean> {
+  if (connectRefusal(person, beta) === null) return true;
+  if (connectRefusal(person, "all") !== null) return false;
+  return hasConnections();
 }
 
 /** One line per scope on the approval page; a scope not listed here is never offered. */
