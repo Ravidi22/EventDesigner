@@ -439,11 +439,11 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 - **Bespoke stems are re-dressed like arms.** A bespoke form hard-codes its metals, so `lampBody` re-dresses every `stem` primitive in the stem's OWN finish, as `armOverride` does for arms. A finish the base passes down leaves the column as built, as it leaves the form's base.
 - **Tags.** These are `stem`:
   - the no-profile cylinder and the side arm's;
-  - `spec.neck`, in its own colour unless the stem says one;
   - `stack`'s rod;
   - the columns of double-empire, shepherd-twin (its tiffany ball too, which sits ON the stem), standing-chandelier (the baluster lathe), double-drum, oval-cylinder, glass-rods-base (the core), feather-drum, crystal-drum-lamp and garden-bollard (the fluted post);
   - the brass necks of stacked-discs and ebony-block, retagged from `arm` (neither row stores an arm finish).
   - **vianna-totem is left as built:** five balls and no column.
+  - **`spec.neck` is `trim`, not `stem` (corrected in Task 3).** A traced base ends where its shade starts (`lampParts`), so the neck rod is the socket up into the shade, with its collar. It is the shade's fitting, a rider of the shade, and a stem typed taller lifts it with the shade rather than stretching it. It keeps its own colour.
 - `seams` reaches the context through `SceneInput.seams` → build.ts `contextOf`. The editor's own build asks for it in Task 5.
 
 ### Task 2: Turned lamp parts — finial, galleries, part mode open
@@ -466,20 +466,31 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 - **`reshapeable` is per part for the lamp.** The old rule (`!!GALLERY[kind]`) opened every part of a kind with a turned gallery, which would have opened the lamp's trim and fringe. `WHOLE` keeps the candlestick, the chandelier and the chair as they were. Any other kind opens a part with a gallery of its own (turned, rod or shell). `ROD_GALLERY.lamp.arm = ARM` is set now; its card still waits for Task 4's runs.
 - **BULB tiles:** אדיסון (today's `EDISON_BULB`), כדור, נר, צינור.
 - **A shape on the BASE splits the stem too** (`wantsShape`). In the editor's view the base is the foot alone, so a base reshaped in the room must be the foot alone as well. Otherwise a בלוסטר on the base would turn the foot in the editor and foot + stem in the room.
-- **The sweep:** on every lamp row, the base is offered on 104 rows, the stem on 76, the bulb on 18 and the finial on 109. Every tile and a drawn outline change the build. A part not built as a stack changes nothing.
+- **The sweep:** on every lamp row, the base is offered on 104 rows, the stem on 50 (76 before Task 3 retagged `spec.neck` to `trim`), the bulb on 18 and the finial on 109. Every tile and a drawn outline change the build. A part not built as a stack changes nothing.
 
 ### Task 3: Lamp sizes — the spine lifts the head
 
 **Files:** Modify `lib/scene/part-sizes.check.ts`, `lib/scene/product-parts.check.ts`, `lib/catalog/part-fit.check.ts`; fix `lib/scene/part-sizes.ts` only where a case fails.
 
-- [ ] **Step 1: The checks.**
+- [x] **Step 1: The checks.**
   - A traced row, its stem typed 10 cm taller: the shade's bottom, the finial, the bulb and every emitter +100 mm (±1); the foot unmoved; the item grows 10 cm (part-fit).
   - Its foot typed 2 cm taller lifts the stem and everything above it by 20 mm.
   - A base ⌀ typed changes only the base's radius.
   - A finial's height grows the finial up from the shade's top.
   - A no-profile row and one bespoke column row do the same.
-- [ ] **Step 2:** Make them pass. The spine rules are Plan 3's. Expect at most the R9 enclosure on a `spec.neck` that sits inside the base's span: note what it does.
-- [ ] **Step 3:** Run `npm run check:scene-part-sizes && npm run check:part-fit && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `test(scene): a lamp's stem and base sized — the shade, finial and bulb ride the spine`.
+- [x] **Step 2:** Make them pass. The spine rules are Plan 3's. Expect at most the R9 enclosure on a `spec.neck` that sits inside the base's span: note what it does.
+- [x] **Step 3:** Run `npm run check:scene-part-sizes && npm run check:part-fit && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `test(scene): a lamp's stem and base sized — the shade, finial and bulb ride the spine`.
+
+**Built (2026-12-16): what the code found beyond the steps above.** Four of the cases failed at first, and each needed code, not only a check.
+- **The test types whole centimetres.** The size pass cleans a typed height to 10 mm, so "10 cm taller" is measured against the stem's height rounded to whole cm (`cm()` in the check). The raw +100 mm moved things by 96–104 mm.
+- **`spec.neck` was the R9 case, and it is `trim` now.** Tagged `stem`, the socket rod was stretched in proportion with the stem while its collar (`trim`) rode the shade. The rod is the shade's fitting, so it is `trim` too (Task 1's note is corrected). The stem is offered on 50 rows, not 76.
+- **A shell copy moves as ONE body** (`liftedBySpine`, part-sizes.ts). A shade copy is its own primitives and its riders, as `shellCopies` reads them: the wall, feathers, beads, trim, fringe, tassels and the socket. All of it moves by what its WALL moves (else its first own primitive). Before this:
+  - a fringe hanging below the shade's bottom, inside the stem's span, stayed put while the shade rose;
+  - feather-drum's low feathers came off the drum.
+  A primitive of a copy that is on a run or tied keeps rule 1 or 2. `shellPartsOf(kind)` (shell-forms.ts) lists the shell parts to read.
+- **A finial typed taller is a ball stretched, not a bigger ball.** A stack of balls ALONE (a finial's knop), sized out of round, becomes the lathe each ball is (`ballLathe`, 16 steps, standing where the ball stood), then scales. A ball inside a stack of turned parts keeps round, as before.
+- **The base ⌀ case compares geometry only.** The split stem takes `look.stem`, so the material keys differ from the unsplit build even where nothing is reshaped.
+- Parity: 0 moved after each change.
 
 ### Task 4: Lamp arms — runs, the head tied to the end
 

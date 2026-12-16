@@ -12,6 +12,11 @@
 // as a stack (turnableParts — a finial's lone ball among them) takes each of its tiles and a drawn outline,
 // and the build changes; a turned part it does not build as a stack is not offered, and a form on it
 // changes nothing.
+// LAMP SIZES (Task 3, G8): the stem and the base are the lamp's SPINE — a stem typed taller lifts the
+// whole head (the shade and everything hung from it, the finial, the bulb, every light) by what it grew,
+// the foot unmoved, on every lamp that builds a stem; a foot typed taller lifts the stem and the head; a
+// typed ⌀ changes that part's radius alone; a finial typed taller grows up from where it sits; part-fit
+// grows the item by what the stem added.
 import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
@@ -21,11 +26,13 @@ import { cleanRevolve } from "@/lib/element/revolve";
 import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { Product } from "@/lib/catalog/types";
+import { fitDimensions } from "@/lib/catalog/part-fit";
 import { itemScene } from "./item-scene";
 import { turnedStacks } from "./part-forms";
 import { turnableParts } from "./pieces";
 import { sceneHash } from "./parity";
 import type { Part } from "./types";
+import { partBox } from "@/lib/build-sheet/solids";
 
 const assert = (ok: boolean, what: string, detail: string[] = []) => {
   if (!ok) {
@@ -37,6 +44,11 @@ const assert = (ok: boolean, what: string, detail: string[] = []) => {
 };
 
 type Lathe = Extract<Part, { shape: "lathe" }>;
+/** A part's height extent (mm), as the build sheet reads it. */
+const partBoxOf = (q: Part): { min: number; max: number } => {
+  const b = partBox(q);
+  return { min: b?.min.z ?? q.at.z, max: b?.max.z ?? q.at.z };
+};
 const withA = (p: Product, a: object): Product => ({ ...p, appearance: { ...p.appearance!, ...a } });
 const kindOf = (p: Product) => symbolOf(p, resolveFootprint(p));
 /** Every part of the item's own bodies, in the editor's view or the room's. */
@@ -196,6 +208,101 @@ const tracedBase = (p: Product) => {
   assert((offered.finial ?? 0) >= 89 && (offered.stem ?? 0) >= 35 && (offered.base ?? 0) > 0 && (offered.bulb ?? 0) > 0, "every lamp part is offered somewhere: the 89 parametric finials (a lone ball), every split stem, bases and bulbs");
   assert(dead.length === 0, "every turned part the editor's view builds as a stack takes every tile and a drawn outline, and the build changes", dead);
   assert(live.length === 0, "a turned part the editor's view does not build as a stack is not offered, and a form on it changes nothing (G3)", live);
+}
+
+// ── lamp sizes ─────────────────────────────────────────────────────────────────────────────────────
+
+{
+  const HEAD = new Set(["shade.outside", "shade.inside", "trim", "fringe", "bulb", "finial"]);
+  /** The room's build: every part with its bottom and top (mm), and every light's height. */
+  const built = (p: Product) => {
+    const scene = itemScene(p).scene;
+    const parts = scene.nodes.flatMap((n) => (n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact" ? n.parts : []));
+    const lights = scene.nodes.flatMap((n) => (n.kind === "emitter" ? [n.at.z] : []));
+    return { parts, lights };
+  };
+  const zOf = (q: Part): [number, number] => {
+    const box = partBoxOf(q);
+    return [box.min, box.max];
+  };
+  /** A height as the editor types it: whole centimetres (lib/catalog/part-sizes.ts cleanSizes). */
+  const cm = (mm: number) => Math.round(mm / 10) * 10;
+  const envelopeOf = (p: Product, key: string) => turnableParts(itemScene(p, undefined, { seams: true }).scene).envelopes.get(key);
+  const sized = (p: Product, key: string, size: object) => withA(p, { sizes: { ...(p.appearance?.sizes ?? {}), [key]: size } });
+  /** Every head part and light moved by dz (±1 mm), the foot unmoved; else what did not. */
+  function liftedHead(before: ReturnType<typeof built>, after: ReturnType<typeof built>, dz: number, still: (q: Part) => boolean): string[] {
+    const out: string[] = [];
+    const head = (b: ReturnType<typeof built>) => b.parts.filter((q) => !!q.piece && HEAD.has(q.piece));
+    const h0 = head(before);
+    const h1 = head(after);
+    if (h0.length !== h1.length || !h0.length) return [`the head has ${h0.length} parts before, ${h1.length} after`];
+    h0.forEach((q, i) => {
+      const d = zOf(h1[i])[0] - zOf(q)[0];
+      if (Math.abs(d - dz) > 1) out.push(`${q.piece} ${q.shape} moved ${d.toFixed(1)} mm, not ${dz.toFixed(1)}`);
+    });
+    before.lights.forEach((z, i) => {
+      if (Math.abs(after.lights[i] - z - dz) > 1) out.push(`a light moved ${(after.lights[i] - z).toFixed(1)} mm, not ${dz.toFixed(1)}`);
+    });
+    const f0 = before.parts.filter(still);
+    const f1 = after.parts.filter(still);
+    if (JSON.stringify(f0) !== JSON.stringify(f1)) out.push("the foot moved or changed");
+    return out;
+  }
+
+  // Every lamp that builds a stem (in the room once it is sized): typed 10 cm taller.
+  const bad: string[] = [];
+  let tried = 0;
+  for (const { key, product } of lamps) {
+    const e = envelopeOf(product, "stem");
+    if (!e) continue;
+    // A bespoke stem the head stands along (a drum round its rod, a lantern on its pole) carries what
+    // stands on it in proportion, as a candlestick's body does: only a head over the stem's top is lifted
+    // whole — the parametric lamps', checked here.
+    if (product.appearance?.lamp?.form) continue;
+    tried++;
+    const tall = sized(product, "stem", { heightMm: cm(e.h) + 100 });
+    const dz = cm(e.h) + 100 - e.h;
+    const miss = liftedHead(built(withA(product, { finishes: { ...(product.appearance?.finishes ?? {}), stem: { colour: "#13ab37" } } })), built(tall), dz, (q) => q.piece === "base");
+    // (the "before" splits the stem out by a colour, so both builds hold the same parts)
+    for (const m of miss) bad.push(`${key}: ${m}`);
+  }
+  assert(tried >= 35 && bad.length === 0, `a parametric lamp's stem typed 10 cm taller lifts its whole head — shade, trim, fringe, bulb, finial and every light — by what it grew, the foot unmoved (${tried} rows)`, bad);
+
+  const p = lamps.find((r) => !r.product.appearance?.lamp?.form && tracedBase(r.product) && stemSeam(tracedBase(r.product)!) !== null)!.product;
+  const split = withA(p, { finishes: { ...(p.appearance?.finishes ?? {}), stem: { colour: "#13ab37" } } });
+  const stemE = envelopeOf(p, "stem")!;
+  const grown = fitDimensions(sized(p, "stem", { heightMm: cm(stemE.h) + 100 }), undefined, p);
+  assert(!!grown && Math.abs((grown.heightMm ?? 0) - (p.dimensions.heightMm ?? 0) - 100) <= 10, `part-fit grows the item by what the stem added (${p.dimensions.heightMm} → ${grown?.heightMm})`);
+
+  const baseE = envelopeOf(p, "base")!;
+  const footDz = cm(baseE.h) + 20 - baseE.h;
+  const footTall = built(sized(p, "base", { heightMm: cm(baseE.h) + 20 }));
+  const plain = built(split);
+  const stemBottom = (b: ReturnType<typeof built>) => Math.min(...b.parts.filter((q) => q.piece === "stem").map((q) => zOf(q)[0]));
+  assert(Math.abs(stemBottom(footTall) - stemBottom(plain) - footDz) <= 1 && liftedHead(plain, footTall, footDz, () => false).length === 0, "its foot typed 2 cm taller lifts the stem and everything above it by what it grew");
+
+  const wide = built(sized(p, "base", { diameterMm: Math.round(baseE.r * 2) + 40 }));
+  const widest = (b: ReturnType<typeof built>, piece: string) => Math.max(...lathes(b.parts, piece).flatMap((q) => q.profile.map((v) => v.r)));
+  // Geometry alone: the 'before' split its stem out by a colour.
+  const shapeOf = (b: ReturnType<typeof built>, piece: string) => JSON.stringify(b.parts.filter((q) => q.piece === piece).map((q) => ({ ...q, material: undefined })));
+  const same = (piece: string) => shapeOf(plain, piece) === shapeOf(wide, piece);
+  assert(Math.abs(widest(wide, "base") - Math.round(baseE.r * 2 + 40) / 2) <= 0.6 && same("stem") && same("shade.outside") && same("finial"), "a base ⌀ typed changes the base's radius alone");
+
+  const finialE = envelopeOf(p, "finial")!;
+  const fin = (b: ReturnType<typeof built>) => b.parts.filter((q) => q.piece === "finial").map(zOf)[0];
+  const tallFinial = built(sized(p, "finial", { heightMm: cm(finialE.h) + 30 }));
+  const [f0, f1] = fin(plain);
+  const [g0, g1] = fin(tallFinial);
+  assert(Math.abs(g0 - f0) <= 0.5 && Math.abs(g1 - g0 - (cm(finialE.h) + 30)) <= 0.5 && f1 - f0 < g1 - g0, "a finial typed 3 cm taller grows up from where it sits (a ball stretched, not a bigger ball)");
+
+  // A bespoke column a head stands over: feather-drum's stem through its shade's floor.
+  const feather = lamps.find((r) => r.product.appearance?.lamp?.form === "feather-drum")!.product;
+  const fe = envelopeOf(feather, "stem")!;
+  const fdz = cm(fe.h) + 100 - fe.h;
+  const fTall = built(sized(feather, "stem", { heightMm: cm(fe.h) + 100 }));
+  const fPlain = built(feather);
+  const shadeBottom = (b: ReturnType<typeof built>) => Math.min(...b.parts.filter((q) => q.piece === "shade.outside").map((q) => zOf(q)[0]));
+  assert(Math.abs(shadeBottom(fTall) - shadeBottom(fPlain) - fdz) <= 1 && fPlain.lights.every((z, i) => Math.abs(fTall.lights[i] - z - fdz) <= 1), "a bespoke column typed taller (feather-drum) lifts the shade over it and its light by what it grew");
 }
 
 console.log("check:scene-product-parts ok");

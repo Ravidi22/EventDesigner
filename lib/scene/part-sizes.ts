@@ -30,6 +30,11 @@
 //         the floor or lifts it off it;
 //      6. anything else by liftAt of its bottom (a sphere's centre less its radius), so what stands on
 //         the floor under the spine stays.
+//    A SHELL COPY (./shell-copies.ts: a lamp's shade, its feathers and beads, and its riders — trim,
+//    fringe, tassels, the socket; plan 2026-12-16 part shapes 7) moves as ONE body: by what its wall (else
+//    its first own primitive) moves by the rules above — so a fringe under a shade the stem lifts, or a
+//    feather low on a drum, goes up with the shade though it hangs inside the stem's span. A primitive of
+//    it on an arm (a run) or tied keeps rule 1 or 2.
 //    A STRAND of stones (two or more beads — or strung stones — of one stone part on one plan axis,
 //    untied) moves as one body — as the end its top bead rides (rule 3), else by liftAt of the point it
 //    hangs by (its top bead's top) — so its beads keep their pitch (ruling R23); a strand tied to arms
@@ -54,6 +59,8 @@ import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { EmitterRequest, InstanceRequest, ItemBuild } from "./collect";
 import { hashOf, turnedStacks, type TurnedStack } from "./part-forms";
 import { riddenBy, riderOf, rodRuns, type RodRun } from "./rod-forms";
+import { shellCopies } from "./shell-copies";
+import { shellKeysOf, shellPartsOf } from "./shell-forms";
 import { vec3, type Part } from "./types";
 
 /** Within this, an axis is the item's own (the spine's) — the same 0.5 mm as part-forms' AXIS_MM. */
@@ -178,6 +185,20 @@ function scaledPrim(p: Part, z0: number, kr: number, kz: number): Part {
   }
 }
 
+/** A ball as the lathe it is, standing where it stood (plan 2026-12-16 part shapes 7): what a stack of
+ *  balls ALONE — a lamp's finial knop — is turned into when it is sized out of round, so a finial typed
+ *  taller stretches up from where it sits, where a ball in a stack of turned parts keeps round (r by the
+ *  lesser of kr and kz). */
+const BALL_STEPS = 16;
+function ballLathe(p: Extract<Part, { shape: "sphere" }>): Part {
+  const { shape: _shape, r, ...rest } = p;
+  const profile = Array.from({ length: BALL_STEPS + 1 }, (_, i) => {
+    const a = -Math.PI / 2 + (i / BALL_STEPS) * Math.PI;
+    return { r: i === 0 || i === BALL_STEPS ? 0 : r * Math.cos(a), z: r * (1 + Math.sin(a)) };
+  });
+  return { ...rest, shape: "lathe", profile, at: vec3(p.at.x, p.at.y, p.at.z - r) };
+}
+
 /** The bottom and top each primitive of a turned stack moves by — its stack's, so a foot of two lathes
  *  moves as one — leaving out the stack being scaled. (A strand of stones is no stack — its links lean —
  *  and is held together in `liftedBySpine`.) */
@@ -250,16 +271,32 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
     const dz = ridden(riderOf(kind, parts[top].piece, parts[top].at, ends)) ?? lift(hang) - hang;
     for (const i of members) strandDz.set(i, dz);
   }
-  const out = parts.map((p, i): Part => {
-    if (mine.has(i)) return p;
+  // What part i moves by: rules 1–6, a strand as one body.
+  const dzAt = (i: number, p: Part): number => {
     const run = runOf.get(i);
-    if (run) return raised(p, dzOf.get(run)!);
+    if (run) return dzOf.get(run)!;
     if (p.tie) {
       const tie = p.tie;
       const first = runs.find((r) => r.piece === tie.piece && (r.run === tie.runs || r.run.startsWith(`${tie.runs}:`)));
-      return raised(p, first ? dzOf.get(first)! : byBottom(i, p));
+      return first ? dzOf.get(first)! : byBottom(i, p);
     }
-    return raised(p, strandDz.get(i) ?? own(i, p));
+    return strandDz.get(i) ?? own(i, p);
+  };
+  // A shell copy as ONE body: its own primitives and its riders, by its wall's move.
+  const copyDz = new Map<number, number>();
+  for (const key of shellPartsOf(kind)) {
+    const keys = shellKeysOf(kind, key);
+    if (!keys) continue;
+    for (const c of shellCopies(parts, keys)) {
+      const lead = c.wall ?? c.indices.find((i) => !!parts[i].piece && keys.own.includes(parts[i].piece!));
+      if (lead === undefined || mine.has(lead)) continue;
+      const dz = dzAt(lead, parts[lead]);
+      for (const i of c.indices) if (!mine.has(i) && !runOf.has(i) && !parts[i].tie) copyDz.set(i, dz);
+    }
+  }
+  const out = parts.map((p, i): Part => {
+    if (mine.has(i)) return p;
+    return raised(p, copyDz.get(i) ?? dzAt(i, p));
   });
   let emitters = laid.emitters;
   const lit = emitters.map((e) => {
@@ -349,7 +386,12 @@ function sizedList(kind: SymbolKind, laid: Laid, scales: ReadonlyMap<PartKey, { 
     for (const g of group) {
       const s = turnedStacks(g.indices.map((i) => now.parts[i]))[0];
       if (!s) continue;
-      for (const i of g.indices) parts[i] = scaledPrim(parts[i], s.z0, kr, kz);
+      // Balls alone (a finial's knop), sized out of round: the lathe each ball is, stretched.
+      const balls = kr !== kz && g.indices.every((i) => parts[i].shape === "sphere");
+      for (const i of g.indices) {
+        const p = parts[i];
+        parts[i] = scaledPrim(balls && p.shape === "sphere" ? ballLathe(p) : p, s.z0, kr, kz);
+      }
       at = at ? { ...at, indices: [...at.indices, ...g.indices] } : { ...s, indices: g.indices };
     }
     if (!at) continue;

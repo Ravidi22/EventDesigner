@@ -2521,11 +2521,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const maxBaseR = Math.max(...base.profile.map((p) => p.r));
         const baseTopZ = Math.max(...base.profile.map((p) => p.z));
         addPlinth(0, 0, maxBaseR);
-        // Optional visible brass/black socket neck rod between base top and shade
+        // Optional visible brass/black socket neck rod between base top and shade. A traced base ends where
+        // its shade starts (lampParts), so this rod is the SOCKET up into the shade, with its collar: the
+        // shade's fitting (`trim`, a rider of the shade — plan 2026-12-16 part shapes 7), never the stem —
+        // a stem typed taller lifts it with the shade rather than stretching it.
         if (spec?.neck) {
           const nm = spec.neck.colour ? metalMaterial(spec.neck.colour) : metalMaterial("#c9a24a");
           const nh = Math.max(24, shadeZ - baseTopZ + (spec.neck.hFrac ?? 0.06) * h);
-          b.parts.push(tagged("stem", cyl(Math.max(8, R * 0.045), nh, vec3(0, 0, baseTopZ - 6), saysSurface(finishes.own.stem) ? look.stem : nm, Math.max(8, R * 0.045), 14)));
+          b.parts.push(tagged("trim", cyl(Math.max(8, R * 0.045), nh, vec3(0, 0, baseTopZ - 6), nm, Math.max(8, R * 0.045), 14)));
           b.parts.push(tagged("trim", cyl(Math.max(16, R * 0.1), 14, vec3(0, 0, baseTopZ - 4), nm, Math.max(14, R * 0.085), 18)));
         }
         // Optional amphora / urn handles using tube
