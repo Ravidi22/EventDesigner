@@ -7,8 +7,8 @@ import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, searchProducts, summarize } from "./catalog-view";
 import { CHANGE_FIELDS, PRODUCT_FIELDS, TOOL_SCOPES } from "./tools";
-import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
-import { limitKey } from "./rate-limit";
+import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
+import { limitKey, spendInOrder } from "./rate-limit";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -21,7 +21,7 @@ const assert = (ok: boolean, what: string) => {
 // ── the registry ──
 assert(Object.values(TOOL_SCOPES).every((s) => (AI_SCOPES as readonly string[]).includes(s)), "every tool needs a scope a connection can hold");
 assert(TOOL_SCOPES.list_categories === "catalog:read" && TOOL_SCOPES.search_catalog === "catalog:read", "the read tools need catalog:read");
-assert(TOOL_SCOPES.create_products === "catalog:write" && TOOL_SCOPES.update_product === "catalog:write", "the write tools need catalog:write");
+assert(TOOL_SCOPES.create_products === "catalog:write" && TOOL_SCOPES.update_product === "catalog:write" && TOOL_SCOPES.attach_photo === "catalog:write", "the write tools need catalog:write");
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
 assert(!Object.keys(TOOL_SCOPES).some((n) => /delete|remove|archive/.test(n)), "no tool deletes or archives (DECIDE-4)");
 // What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look, a composite, a flower
@@ -147,10 +147,40 @@ assert(/מובנית/.test(why(changedProduct(chair, { category: "stage-stairs" 
 const moved = made(changedProduct(chair, { category: "sofas", fields: { seats: 3 } }, ctx()));
 assert(moved.category === "sofas" && moved.categoryFields.seats === 3, "a row moves category and takes the new one's fields");
 
+// ── every write tool refuses the same rows (PR #54 review: attach_photo changed a composite's photo) ──
+assert(editRefusal(chair) === null, "an ordinary row may be changed");
+const aisle = [...EDITOR_ONLY_CATEGORIES].find((c) => c !== "composites") ?? "";
+for (const [what, row] of [
+  ["archived", { ...chair, archived: true }],
+  ["in the composites category", { ...chair, category: "composites" }],
+  [`in ${aisle}`, { ...chair, category: aisle }],
+  ["built from other items", { ...chair, composition: { items: [] } as unknown as Product["composition"] }],
+] as const) {
+  assert(!!editRefusal(row), `no write tool changes a row that is ${what}`);
+}
+const photoSource = readFileSync(join(process.cwd(), "lib/mcp/photo.ts"), "utf8");
+const asked = photoSource.indexOf("editRefusal(before)");
+assert(asked > 0 && asked < photoSource.indexOf("fetchImage(input.imageUrl)"), "attach_photo asks editRefusal before anything is downloaded");
+
 // ── the limit: a connection's key names no one ──
 const key = limitKey("calls", { userId: "11111111-1111-4111-8111-111111111111", clientId: "claude" });
 assert(key.startsWith("mcp:calls:") && !key.includes("1111") && !key.includes("claude"), "a limit key holds a digest, never the person or the app");
 assert(key !== limitKey("create_products", { userId: "11111111-1111-4111-8111-111111111111", clientId: "claude" }) && key !== limitKey("calls", { userId: "11111111-1111-4111-8111-111111111111", clientId: "chatgpt" }), "one count per kind, per person AND app");
+
+// Limits are spent in order and the first refusal stops the rest (PR #54 review): a connection over
+// its own count must not use up the person's or the business's on every retry. (Async: run at the end.)
+const limitsInOrder = async () => {
+  const spent: string[] = [];
+  const step = (name: string, answer: { ok: true } | { retryAfter: number }) => async () => {
+    spent.push(name);
+    return answer;
+  };
+  const refusedFirst = await spendInOrder([step("connection", { retryAfter: 7 }), step("person", { ok: true }), step("business", { ok: true })]);
+  assert("retryAfter" in refusedFirst && refusedFirst.retryAfter === 7 && spent.join() === "connection", "a connection over its count spends nothing further");
+  spent.length = 0;
+  const refusedLast = await spendInOrder([step("connection", { ok: true }), step("person", { ok: true }), step("business", { retryAfter: 3 })]);
+  assert("retryAfter" in refusedLast && refusedLast.retryAfter === 3 && spent.join() === "connection,person,business", "…and each count is spent while the ones before it allow");
+};
 
 // ── the seam: only app/api/mcp/route.ts runs a request as an AI connection ──
 const SKIP = new Set(["node_modules", ".next", ".git", ".claude", ".superpowers"]);
@@ -171,4 +201,4 @@ const strays = callers.filter((f) => !allowed.has(f));
 assert(callers.includes("app/api/mcp/route.ts"), "/api/mcp runs its calls as the connection");
 assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`);
 
-console.log("mcp tools self-check passed");
+void limitsInOrder().then(() => console.log("mcp tools self-check passed"));

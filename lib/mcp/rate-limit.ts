@@ -18,6 +18,12 @@ export const MCP_LIMITS = {
   calls: { windowSeconds: 60, max: 60 },
   /** create_products, up to 100 rows a call (lib/mcp/tools.ts). */
   create_products: { windowSeconds: 60, max: 10 },
+  /** attach_photo: a download and a redraw each (lib/mcp/photo.ts) — per connection… */
+  attach_photo: { windowSeconds: 60, max: 20 },
+  /** …per PERSON, whatever app (registration is open: one person could approve many apps)… */
+  attach_photo_person: { windowSeconds: 60, max: 30 },
+  /** …and per BUSINESS, whoever its people are. */
+  attach_photo_business: { windowSeconds: 60, max: 60 },
 } as const;
 export type LimitKind = keyof typeof MCP_LIMITS;
 
@@ -43,4 +49,15 @@ export async function spendLimit(kind: LimitKind, connection: { userId: string; 
     .returning({ count: authRateLimits.count, startedAt: authRateLimits.lastRequest });
   if (!row || row.count <= max) return { ok: true };
   return { retryAfter: Math.max(1, Math.ceil((row.startedAt + windowMs - now) / 1000)) };
+}
+
+/** Spend several counts IN ORDER, stopping at the first that refuses (PR #54 review). Spent all at
+ *  once, a connection over its own count would still use up the person's and the business's on every
+ *  retry, so one app looping on a refusal could lock everyone else in its business out. */
+export async function spendInOrder(steps: readonly (() => Promise<{ ok: true } | { retryAfter: number }>)[]): Promise<{ ok: true } | { retryAfter: number }> {
+  for (const step of steps) {
+    const spent = await step();
+    if ("retryAfter" in spent) return spent;
+  }
+  return { ok: true };
 }

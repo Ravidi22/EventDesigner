@@ -313,6 +313,7 @@
     "check:auth-routes": "tsx lib/auth/public-routes.check.ts",
     "check:ai-connections": "tsx lib/ai-connections/rules.check.ts",
     "check:mcp-tools": "tsx lib/mcp/tools.check.ts",
+    "check:remote-image": "tsx lib/files/remote-image.check.ts",
     "check:two-factor": "tsx lib/auth/two-factor.check.ts",
     "check:email-change": "tsx lib/auth/email-change.check.ts",
     "legal:export": "tsx scripts/legal-export.ts",
@@ -338,6 +339,7 @@
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "sharp": "0.35.6",
     "three": "^0.186.1",
     "zod": "4.6.7"
   },

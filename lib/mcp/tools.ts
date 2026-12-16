@@ -20,7 +20,8 @@ import type { Product } from "@/lib/catalog/types";
 import { readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, searchProducts, summarize } from "./catalog-view";
 import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
-import { spendLimit } from "./rate-limit";
+import { spendInOrder, spendLimit } from "./rate-limit";
+import { attachPhoto } from "./photo";
 
 export const SERVER_INSTRUCTIONS = [
   "Eve is a Hebrew, right-to-left studio app for event designers and their suppliers.",
@@ -30,6 +31,7 @@ export const SERVER_INSTRUCTIONS = [
   "Call list_categories before creating products, and search_catalog first to avoid duplicates.",
   "New products are private to the business. You can create and edit products, never delete or archive them.",
   "Refusals come back in Hebrew: pass them on to the person as they are.",
+  "A photo is added from a public https address of the image itself (attach_photo); never invent an address, and a picture pasted into the chat is added in Eve's own product drawer.",
 ].join(" ");
 
 /** The money fields before and after an edit, when any of them changed — for the audit row. */
@@ -115,6 +117,7 @@ export const TOOL_SCOPES = {
   search_catalog: "catalog:read",
   create_products: "catalog:write",
   update_product: "catalog:write",
+  attach_photo: "catalog:write",
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
@@ -194,6 +197,36 @@ function register(server: McpServer, name: ToolName): void {
             return refused({ error: FAILED });
           }
           return json({ created: list.map((p) => summarize(p, w.seesMoney)) });
+        },
+      );
+      return;
+    case "attach_photo":
+      server.registerTool(
+        name,
+        {
+          title: "Attach a photo to a product",
+          description:
+            "Set a product's photo (or one shade's) from a PUBLIC https address of the image file itself — a JPEG, PNG, WebP or AVIF on a supplier's site or a CDN, not a page that shows it. Eve downloads it, redraws it without its metadata, and stores its own copy; the old photo is replaced. A picture pasted into this chat has no such address: tell the person to add it in Eve's product drawer. Never make up an address.",
+          inputSchema: {
+            productId: z.string().uuid().describe("The product's id from search_catalog."),
+            imageUrl: z.string().min(9).max(2048).describe("https:// address of the image file."),
+            shadeId: z.string().uuid().optional().describe("A shade's id from search_catalog — the photo is that shade's. Omit for the product's own photo."),
+          },
+          annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        },
+        async ({ productId, imageUrl, shadeId }) => {
+          const w = await writeContext(false);
+          // Three counts: this connection, this person across every app they approved, this business —
+          // in that order, stopping at the first refusal, so a connection over its own count does not
+          // spend the person's or the business's on every retry.
+          const limit = await spendInOrder([
+            () => spendLimit("attach_photo", w),
+            () => spendLimit("attach_photo_person", { userId: w.userId, clientId: "*" }),
+            () => spendLimit("attach_photo_business", { userId: w.organizationId, clientId: "#business" }),
+          ]);
+          if ("retryAfter" in limit) return refused({ error: `יותר מדי תמונות בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
+          const done = await attachPhoto({ productId, imageUrl, shadeId }, w);
+          return "error" in done ? refused(done) : json(done);
         },
       );
       return;

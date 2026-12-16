@@ -51,6 +51,13 @@ function bearerOf(request: Request): string | null {
   return match[1].length > MAX_BEARER ? "" : match[1];
 }
 
+// The longest call is attach_photo: a wait for the redraw (REDRAW_WAIT_MS) + the download
+// (FETCH_DEADLINE_MS) + the redraw (REDRAW_TIMEOUT_SECONDS) + the store's PUT (STORE_DEADLINE_MS),
+// about 75 s. Said here, not left to the platform's default, so a killed function never leaves a
+// stored file unwritten and the app gets the Hebrew "busy" rather than a dropped connection.
+// check:remote-image holds the sum under this.
+export const maxDuration = 120;
+
 export async function POST(request: Request): Promise<Response> {
   const bearer = bearerOf(request);
   if (bearer === null) return challenge();

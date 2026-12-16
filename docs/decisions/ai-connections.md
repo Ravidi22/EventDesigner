@@ -116,3 +116,70 @@ The plan said the write tools "wrap `importProducts` and `saveProduct`". They do
 - 60 calls a minute is far above what a chat produces: one message is a handful of calls.
 - 10 `create_products` calls of up to 100 rows each is 1,000 products a minute, enough for any price list.
 - A refused call still counts, so a model retrying wrongly in a loop is stopped too.
+
+## **A photo by its address is the ONE server-side fetch of a URL a caller chose, and it never reaches inside our network (lib/files/remote-image.ts, 2026-12-15, EVE-117 step 5).**
+
+**The threat.** `attach_photo` makes Eve's server request an address an AI chose, and the AI can be prompt-injected by any page it read. Without a guard, the address could be:
+- `http://169.254.169.254/` (cloud metadata and credentials);
+- a database or admin panel on a private address;
+- `localhost`;
+- a name that resolves to any of those.
+
+Each rule below closes one of those doors, and `check:remote-image` asserts each one without touching the network.
+
+**Why the check is inside the socket's lookup, not before the request.** "Resolve, check, then fetch" resolves twice, and a hostile DNS server answers the first with a public address and the second with `127.0.0.1` (DNS rebinding). Node's `https.request` takes a `lookup` option, which the socket itself calls. The guard sits there, so the address it approved is the address connected to, and there is no second question to answer differently. This also covers Happy Eyeballs: with `autoSelectFamily` the socket asks for every address, and the guard refuses the whole name if ANY answer is not public. A review asked for undici's `connect.lookup`. The global `fetch` takes a dispatcher only from a separately installed undici, whose version must match Node's, so `node:https` gives the same guarantee with no new dependency.
+
+**Why IP literals are refused even when public.** Node skips the lookup for an address written as a number, so the guard would never run. The WHATWG parser already turns `0x7f.1`, `127.1` and `2130706433` into `127.0.0.1`, and those are refused too. No real image host is addressed by number.
+
+**Our own Agent.** From Node 24, the global agent may honour `HTTP(S)_PROXY` (NODE_USE_ENV_PROXY). A proxy resolves the target itself, past the guard. A fresh `https.Agent` has no proxy.
+
+**Redirects by hand.** At most three, and each `Location` passes `checkImageUrl` again (`nextHop`). A redirect to `http://`, to a literal or to `localhost` is refused there; one to a name that resolves privately is refused at its connect.
+
+**A deadline that holds the process open.** `AbortSignal.timeout`'s timer does not keep Node alive. In the check, a lookup that never answered let the process simply end, with exit code 0: a silent pass. In a server it could leave a download waiting on nothing. The deadline is now our own timer, cleared in `finally`, and the check fails if it ends before its last line.
+
+**Judged by bytes, then drawn again.**
+- The Content-Type header is the far server's claim; an HTML page or an SVG (a script on our origin) can be served as `image/jpeg`. The first bytes decide, and only JPEG, PNG, WebP and AVIF pass.
+- sharp's prebuilt libvips also decodes SVG, TIFF, GIF, PDF and more, so the format the decoder reports is checked again before anything is drawn.
+- Each picture is re-encoded. No byte of the original reaches storage, which also removes polyglot payloads.
+- Metadata goes with the redraw: GPS, the camera, the owner's name.
+- The input is capped at 60 MP (a decompression bomb is refused from its header, before pixels are allocated) and the output at `LONG_SIDE.product`, the same rules as a browser upload (lib/files/shrink-rules.ts).
+
+**Stored like the business's own upload.**
+- `buildKey` mints the key under the person's business.
+- `writePhoto` keeps the URL (refusing one `ownedFileUrl` does not recognise) and deletes the photo it replaced.
+- A failed write takes the new file back (`removeStored`).
+- The product (and shade) is checked to be this business's BEFORE anything is downloaded.
+
+**Logs and the audit.** A failure logs its error code, never the address, because a signed CDN link carries a token in its query. The audit row keeps where the photo came from as origin and path only.
+
+**Found by testing with the real MCP client on a dev server.** All of these behaved correctly:
+- a JPEG behind a redirect (picsum.photos → fastly.picsum.photos);
+- a PNG with transparency;
+- `127.0.0.1.nip.io`, a public name that resolves to loopback, refused at connect;
+- an HTML page, refused by its bytes;
+- a 404.
+
+**The review round (an independent security review of the step before it shipped).** Each finding is now held by a check:
+- **Memory.** 60 MP is not a memory limit. A 16-bit RGBA PNG of 36 MP decodes to 288 MB; an AVIF, an interlaced PNG or a progressive JPEG is held whole with the decoder's working copy beside it; twenty requests at once could each do that. Now:
+  - `tooHeavy` budgets what the decode will hold, from the header: pixels × channels × bytes per sample ≤ 256 MB, and ≤ 24 MP for the formats held whole.
+  - One redraw runs at a time in the process (`oneAtATime`); four may wait, and the rest are told "busy".
+  - sharp's own `.timeout` (15 s).
+  - Process-wide sharp settings (`sharp.concurrency`, `sharp.cache`) are deliberately left alone: `next/image` uses the same sharp.
+- **The stale row.** `attachPhoto` read the product, downloaded for up to 10 s, then wrote the WHOLE row back with `writeProduct`, so a price the person changed in Eve during the download was overwritten with the old one. `writePhoto` (lib/catalog/product-write.ts) writes only the photo column, under `SELECT … FOR UPDATE` on the row (and the shade), refuses a row archived meanwhile, and deletes the replaced file — a shade's too. `db:verify:ai-connections` changes the price and the name inside the download and checks that both survive.
+- **The threadpool.** `dns.lookup` is getaddrinfo on one of libuv's four threadpool threads (shared with file and crypto work) for as long as the name server takes. A name whose server never answers held a thread past our deadline. `dnsResolver` asks c-ares (`dns.promises.Resolver`, 3 s × 2 tries) for A and AAAA, and `cancel()`s at the deadline. c-ares reads no hosts file either.
+- **The R2 PUT** had no deadline: it now has 30 s (`AbortSignal.timeout` is fine there — the request itself keeps the process alive).
+- **`readCapped`** cut the socket and THEN answered "too big"; the cut's error could win and read as "unreachable". It now settles first, and the check proves it on a real local socket (declared length, and a chunked body that grows past the cap).
+- **An oracle.** "Internal address" for a name that resolved privately told a caller which names point inside a network. It is now the same "could not reach it" as any unreachable host, with `reason: "blocked"` kept for tests and logs. Refusing an IP literal or `localhost` still says why: those are written in the address itself.
+- **Trailing dots.** `localhost..` passed the single-dot strip. Every trailing dot is now stripped, and a name with an empty label is refused.
+- **Limits.** Registration is open (one person may approve many apps), so the per-connection 20/min is joined by 30/min per person and 60/min per business.
+
+The redirect once answered "unreachable" on a freshly started server. Six repeated runs then all succeeded in under a second each, so it was treated as transient, and the warning now logs the error code so the next one can be read.
+
+**PR #54's review round (2026-12-16).**
+- **Composites and aisles.** `attach_photo` refused only an archived row, so an AI could change a composite's or an aisle's photo while `update_product` refused them. Both tools now ask one question, `editRefusal` (lib/mcp/product-input.ts), before anything is downloaded. `check:mcp-tools` holds the rows it refuses and that photo.ts asks it before the download; `db:verify:ai-connections` step 13 proves a composite's photo is refused with nothing fetched.
+- **Limits in order.** The three counts were spent together, so a connection over its own 20/min still spent the person's 30 and the business's 60 on every retry: one app looping on a refusal locked everyone else in its business out of photos. `spendInOrder` (lib/mcp/rate-limit.ts) spends connection → person → business and stops at the first refusal.
+- **Wall time.** One call's worst case was a queue of 4 × 15 s, then 10 s download, 15 s redraw and a 30 s PUT, past what the platform might allow; a killed function could leave a stored file unwritten and the app with a dropped connection. The wait for a redraw is now capped (`REDRAW_WAIT_MS`, 20 s, then "busy", and the caller leaves the line), and `/api/mcp` sets `maxDuration = 120`. `check:remote-image` holds the sum (wait + download + redraw + PUT) under it with 15 s to spare.
+- **Per instance.** `oneAtATime` is one line per server instance; on serverless, many instances each run their own. What bounds the memory of them all together is the per-business photo limit, not this queue.
+- **Unread bodies are dropped.** A redirect's or a non-200's body was drained with `resume()`. The agent has one socket and never reuses it, so a large or trickled body held the next hop until the deadline. Now `destroy()`.
+- **A refused redirect says so.** A redirect to `http://`, another port, a literal or a local name answered "your link is not a valid https address", though the person's link was. It now says the link redirects somewhere that cannot be downloaded (`redirectTarget`). A name that resolves privately is still only "unreachable", at connect.
+- **Not changed: the audit keeps the path.** Some CDNs put a signed token in the path, not the query. The audit log is read by the business's owner only (lib/audit/actions.ts), and the path is what makes "where did this photo come from" answerable, so it stays; the query, where most tokens live, is still dropped.
