@@ -13,7 +13,24 @@
 // catalog registry: `npm run check:flowers`.
 import type { FlowerLine, Product } from "./types";
 import { FLOWER_VOCABULARY, colourOfName, isFlowerKindId, kindOfName, normalizeFlowerName, type FlowerKindId } from "./flower-kinds";
-import { cleanLinePlant, drawKindOf, flowerLineLabel, libraryNames, plantOfLine, plantOfName, STRUCTURE_BY_ID } from "./flower-library";
+import {
+  cleanLengthCm,
+  cleanLinePlant,
+  colourAfterVariety,
+  drawKindOf,
+  flowerLineLabel,
+  isPlantId,
+  lengthOfName,
+  libraryNames,
+  PLANT_BY_ID,
+  plantOfLine,
+  plantOfName,
+  shownVarietyOf,
+  STRUCTURE_BY_ID,
+  varietyById,
+  varietyOfName,
+  withoutLength,
+} from "./flower-library";
 
 /** A starting vocabulary for the name field, the way STYLE_TAGS is for tags: the flowers an Israeli
  *  event florist is asked for most, singular, as a spec would list them — the kinds the plan can
@@ -42,6 +59,9 @@ export interface KnownFlower {
   colour?: string;
   /** "בוקי פרחים" for a marketplace row, absent for the built-in vocabulary and the studio's own. */
   source?: string;
+  /** One of the flower library's own names ("ורד", "ורד אוולנש"): a pick stores it by the plant's
+   *  label, its variety a field. Any other name is kept as it was clicked. */
+  library?: true;
 }
 
 /**
@@ -54,16 +74,16 @@ export interface KnownFlower {
  */
 export function knownFlowersOf(products: readonly { flowers?: FlowerLine[] }[], market: readonly KnownFlower[] = []): KnownFlower[] {
   const out: KnownFlower[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, KnownFlower>();
   const add = (k: KnownFlower) => {
     const key = normalizeFlowerName(k.name);
     if (!key || seen.has(key)) return;
-    seen.add(key);
+    seen.set(key, k);
     out.push(k);
   };
   for (const l of libraryNames()) {
     const colour = l.variety?.colour;
-    add({ name: l.name, kind: drawKindOf(l.plant), plant: l.plant.id, ...(l.variety ? { variety: l.variety.id } : {}), structure: STRUCTURE_BY_ID[l.plant.structure].label, ...(colour ? { colour } : {}) });
+    add({ name: l.name, kind: drawKindOf(l.plant), plant: l.plant.id, ...(l.variety ? { variety: l.variety.id } : {}), structure: STRUCTURE_BY_ID[l.plant.structure].label, ...(colour ? { colour } : {}), library: true });
   }
   for (const v of FLOWER_VOCABULARY) add({ name: v.name, kind: v.kind });
   for (const p of products)
@@ -71,7 +91,14 @@ export function knownFlowersOf(products: readonly { flowers?: FlowerLine[] }[], 
       const plant = plantOfLine(f);
       add({ name: f.name.trim(), kind: isFlowerKindId(f.kind) ? f.kind : plant ? drawKindOf(plant) : kindOfName(f.name), colour: f.colour, ...(plant ? { plant: plant.id } : {}) });
     }
-  for (const m of market) add(m);
+  // A supplier's stem spelt as a name already offered keeps that entry (its plant, variety, colour)
+  // and lends it where it is from. Not its shade: a library name is the PLANT, which takes the
+  // arrangement's shade, and one supplier's swatch must not pin every studio's pick of it.
+  for (const m of market) {
+    const had = seen.get(normalizeFlowerName(m.name));
+    if (!had) add(m);
+    else if (m.source && !had.source) had.source = m.source;
+  }
   return out;
 }
 
@@ -87,6 +114,30 @@ export function knownFlowerOfProduct(p: Pick<Product, "name" | "category" | "var
     colour: swatches.length === 1 ? swatches[0].swatch : colourOfName(p.name),
     ...(plant ? { plant: plant.id, structure: STRUCTURE_BY_ID[plant.structure].label } : {}),
     source,
+  };
+}
+
+/**
+ * What picking a known flower in a row writes. The plant, the variety and the length the name says.
+ * A library name is stored by the plant's own label, its variety a field; any other name (a
+ * supplier's stem, the studio's own spelling) is kept as clicked, less the length it states, which
+ * becomes the field. The colour: the pick's own (a supplier's one shade, a variety's colour), else as
+ * colourAfterVariety says, so the OLD variety's pin never outlives it (DECIDE 15).
+ */
+export function flowerPickPatch(line: Pick<FlowerLine, "name" | "plant" | "kind" | "variety" | "colour" | "lengthCm">, k: KnownFlower): Partial<FlowerLine> {
+  const before = plantOfLine(line);
+  const prev = before ? shownVarietyOf(line, before) : undefined;
+  const picked = isPlantId(k.plant) ? PLANT_BY_ID[k.plant] : undefined;
+  if (!picked) return { name: k.name, kind: undefined, plant: undefined, variety: undefined, colour: k.colour ?? colourAfterVariety(line.colour, prev, undefined) };
+  const variety = varietyById(picked, k.variety) ?? varietyOfName(picked, k.name);
+  const lengthCm = STRUCTURE_BY_ID[picked.structure].bloom ? lengthOfName(k.name) : undefined;
+  return {
+    name: k.library ? picked.label : lengthCm ? withoutLength(k.name) : k.name,
+    kind: undefined,
+    plant: picked.id,
+    variety: variety?.id,
+    lengthCm: lengthCm ?? cleanLengthCm(line.lengthCm),
+    colour: k.colour ?? colourAfterVariety(line.colour, prev, variety),
   };
 }
 

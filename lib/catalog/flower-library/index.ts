@@ -11,7 +11,7 @@
 //
 // Pure, no React. `npm run check:flower-library`.
 import type { FlowerLine } from "../types";
-import { kindOfName, normalizeFlowerName, type FlowerKindId } from "../flower-kinds";
+import { isFlowerKindId, kindOfName, normalizeFlowerName, type FlowerKindId } from "../flower-kinds";
 import { PLANTS, type PlantDef, type VarietyDef } from "./plants";
 import { STRUCTURE_BY_ID } from "./structures";
 
@@ -37,8 +37,24 @@ const plantWords = new Map<PlantDef, string[]>(PLANTS.map((p) => [p, p.words.map
 // A variety is found by its own label too, whatever else it is called.
 const varietyWords = new Map<VarietyDef, string[]>(PLANTS.flatMap((p) => (p.varieties ?? []).map((v) => [v, [v.label, ...(v.words ?? [])].map(norm)] as const)));
 
-/** The longest of `words` found in `n`, by its length; 0 = none. */
-const longest = (n: string, words: readonly string[]): number => words.reduce((best, w) => (w && n.includes(w) && w.length > best ? w.length : best), 0);
+/** Words that hold a plant's word but name no plant: colours, mostly ("ורדרדה" is pinkish, not a
+ *  rose). They are blanked out of a name before it is read. */
+const NOT_PLANT_WORDS = ["ורדרד"];
+
+/** A name as the library READS it: normalised, with the words that are no plant blanked out. */
+const readable = (s: string): string => NOT_PLANT_WORDS.reduce((n, w) => n.split(w).join(" "), norm(s));
+
+const LETTER = /[a-zא-ת]/;
+
+/** Does `w` start a word of `n`? A word inside another word is not it: the "ורד" in "בורדו" is the
+ *  colour, not a rose. The END of a word stays free, so a plural ("ורדים", "חמניות") still reads. */
+function startsWord(n: string, w: string): boolean {
+  for (let i = n.indexOf(w); i !== -1; i = n.indexOf(w, i + 1)) if (i === 0 || !LETTER.test(n[i - 1])) return true;
+  return false;
+}
+
+/** The longest of `words` that starts a word of `n`, by its length; 0 = none. */
+const longest = (n: string, words: readonly string[]): number => words.reduce((best, w) => (w && w.length > best && startsWord(n, w) ? w.length : best), 0);
 
 /**
  * The plant a name is. The plant with the LONGEST word found in the name wins; ties go to the
@@ -47,7 +63,7 @@ const longest = (n: string, words: readonly string[]): number => words.reduce((b
  * longer word in the other. Undefined = no plant knows the name (it draws as a filler, as before).
  */
 export function plantOfName(name: string, opts: { dried?: boolean } = {}): PlantDef | undefined {
-  const n = norm(name);
+  const n = readable(name);
   if (!n) return undefined;
   const wantDried = opts.dried ?? DRIED_WORDS.some((w) => n.includes(w));
   let best: PlantDef | undefined;
@@ -66,7 +82,7 @@ export function plantOfName(name: string, opts: { dried?: boolean } = {}): Plant
 
 /** The variety of `plant` a name says — its longest word wins, ties to the earlier variety. */
 export function varietyOfName(plant: PlantDef, name: string): VarietyDef | undefined {
-  const n = norm(name);
+  const n = readable(name);
   let best: VarietyDef | undefined;
   let bestLen = 0;
   for (const v of plant.varieties ?? []) {
@@ -108,8 +124,62 @@ export function resolveFlowerName(name: string, opts: { dried?: boolean } = {}):
   return { plant, ...(variety ? { variety } : {}), ...(lengthCm ? { lengthCm } : {}) };
 }
 
-/** The plant a line is: the one it stores, else the one its name reads as. */
-export const plantOfLine = (line: Pick<FlowerLine, "name" | "plant">): PlantDef | undefined => (isPlantId(line.plant) ? PLANT_BY_ID[line.plant] : plantOfName(line.name));
+/** The plant a line is: the one it stores, else the one its name reads as, else the one an OLD row's
+ *  kind stands for (a row picked before the library, whose name the library cannot read). */
+export function plantOfLine(line: Pick<FlowerLine, "name" | "plant" | "kind">): PlantDef | undefined {
+  if (isPlantId(line.plant)) return PLANT_BY_ID[line.plant];
+  const byName = plantOfName(line.name);
+  if (byName) return byName;
+  const byKind = isFlowerKindId(line.kind) ? PLANT_OF_KIND[line.kind] : undefined;
+  return byKind ? PLANT_BY_ID[byKind] : undefined;
+}
+
+/** The variety a line shows: the one it stores, else (none stored) the one its name says. A typed
+ *  "ורד אוולנש" shows אוולנש just as a picked one does; nothing is written by showing it. */
+export const shownVarietyOf = (line: Pick<FlowerLine, "name" | "variety">, plant: PlantDef): VarietyDef | undefined =>
+  line.variety ? varietyById(plant, line.variety) : varietyOfName(plant, line.name);
+
+const sameColour = (a: string | undefined, b: string | undefined): boolean => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The colour a line keeps when its variety goes from `prev` to `next` (DECIDE 15): the new variety's
+ * own colour where it has one; nothing, when the colour on the row was only the OLD variety's pin (an
+ * avalanche's cream must not outlive the avalanche); else the colour the designer chose.
+ */
+export function colourAfterVariety(colour: string | undefined, prev: VarietyDef | undefined, next: VarietyDef | undefined): string | undefined {
+  if (next?.colour) return next.colour;
+  return prev?.colour && sameColour(colour, prev.colour) ? undefined : colour;
+}
+
+/** A name without the stem length it states — "ליזיאנטוס 80 ס״מ ורוד בהיר" → "ליזיאנטוס ורוד בהיר" —
+ *  for a line that keeps the length as its own field (flowerLineLabel prints it back). */
+export function withoutLength(name: string): string {
+  const out = name
+    .replace(/(?:\d{2,3}\s*(?:ס\s*["״'׳]?\s*מ(?![א-ת])|cm\b)|(?:גובה|באורך) מטר)/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\s\-–]+$/, "");
+  return out || name.trim();
+}
+
+/**
+ * What choosing variety `id` (or "" for none) in a line's זן select writes: the plant, the variety, the
+ * colour as colourAfterVariety says — and, when the line's NAME says another variety ("ורד אוולנש",
+ * typed or picked off a supplier's list), the name rebuilt from the plant, with the length it stated
+ * kept as the field, so it never reads "ורד אוולנש" beside מילווה.
+ */
+export function varietyPatch(line: Pick<FlowerLine, "name" | "variety" | "colour" | "lengthCm">, plant: PlantDef, id: string): Partial<FlowerLine> {
+  const prev = shownVarietyOf(line, plant);
+  const next = varietyById(plant, id);
+  const patch: Partial<FlowerLine> = { plant: plant.id, variety: next?.id, colour: colourAfterVariety(line.colour, prev, next) };
+  const said = varietyOfName(plant, line.name);
+  if (said && said.id !== next?.id) {
+    patch.name = plant.label;
+    const stated = STRUCTURE_BY_ID[plant.structure].bloom ? lengthOfName(line.name) : undefined;
+    if (!cleanLengthCm(line.lengthCm) && stated) patch.lengthCm = stated;
+  }
+  return patch;
+}
 
 /** Its typical stem, whole ס״מ (0 for bulk). */
 export const typicalLengthCm = (plant: PlantDef): number => plant.lengthCm ?? STRUCTURE_BY_ID[plant.structure].lengthCm;

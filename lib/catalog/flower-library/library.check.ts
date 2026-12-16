@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FLOWER_KINDS, FLOWER_VOCABULARY } from "../flower-kinds";
-import { cleanFlowers, flowerSummary } from "../flowers";
+import type { FlowerLine } from "../types";
+import { cleanFlowers, flowerPickPatch, flowerSummary, knownFlowersOf, type KnownFlower } from "../flowers";
 import { drawKindOfLine } from "../flower-spec";
 import {
   HEADED,
@@ -23,7 +24,10 @@ import {
   plantOfLine,
   plantOfName,
   resolveFlowerName,
+  shownVarietyOf,
   varietyOfName,
+  varietyPatch,
+  withoutLength,
 } from "./index";
 
 const assert = (c: boolean, m: string) => {
@@ -59,7 +63,9 @@ interface BukiRow {
   name: string;
 }
 const buki = JSON.parse(readFileSync(join(process.cwd(), "scripts/data/buki-flowers.json"), "utf8")) as BukiRow[];
-assert(buki.length === 293, "the בוקי fixture is the 293 rows the list was read from");
+// At least the rows the list was read from: a refresh of the fixture adds rows, and every one must
+// still read as a plant (below). The count itself is no invariant.
+assert(buki.length >= 293, `the בוקי fixture holds the 293 rows the list was read from (has ${buki.length})`);
 const missed = buki.filter((r) => !plantOfName(r.name, r.section === "dried" ? { dried: true } : {}));
 assert(missed.length === 0, `every בוקי row reads as a plant — not: ${missed.map((r) => r.name).join(" | ")}`);
 const read = (name: string, dried = false) => {
@@ -169,5 +175,61 @@ assert(plantOfLine({ name: "ורד אוולנש" })?.id === "rose" && plantOfLin
 const names = libraryNames();
 assert(new Set(names.map((n) => n.name)).size === names.length, "the library offers each name once");
 assert(varietyOfName(PLANT_BY_ID.rose, "ורד בלי זן") === undefined, "no variety word, no variety");
+
+// ── a word is a word: no plant inside another word (PR #56 review) ────────────────────────────────
+assert(plantOfName("פרוטאה ורדרדה") === undefined, "a pinkish (ורדרדה) protea is no rose");
+assert(plantOfName("ורוד ורדרד") === undefined, "ורדרד is a colour, not a rose");
+assert(plantOfName("סטטיס בורדו") === undefined, "בורדו is a colour; the ורד inside it is no rose");
+assert(plantOfName("ורדים ורודים")?.id === "rose", "a word at a word's start still reads");
+
+// ── a legacy row: its kind names the plant its name cannot ─────────────────────────────────────────
+assert(plantOfLine({ name: "פרח הבית", kind: "rose" })?.id === "rose", "an old row's kind gives the plant its name does not");
+assert(plantOfLine({ name: "פיאוני", kind: "rose" })?.id === "peony", "the name still comes first");
+assert(plantOfLine({ name: "פרח הבית", kind: "filler" }) === undefined, "a kind that was never one plant gives none");
+
+// ── changing a variety never leaves the OLD variety's colour pinned (DECIDE 15) ───────────────────
+const rose = PLANT_BY_ID.rose;
+const avalanche = rose.varieties!.find((v) => v.id === "avalanche")!;
+const plain = rose.varieties!.find((v) => v.id === "milva")!;
+const coloured = rose.varieties!.find((v) => v.id === "ocean-song")!;
+assert(!!avalanche.colour && !plain.colour && !!coloured.colour, "avalanche and ocean song are colours, milva is not");
+const pinned = { id: "a", name: "ורד", qty: 1, plant: "rose", variety: "avalanche", colour: avalanche.colour };
+assert(varietyPatch(pinned, rose, "").colour === undefined && varietyPatch(pinned, rose, "").variety === undefined, "avalanche → no variety: its cream is unpinned");
+assert(varietyPatch(pinned, rose, plain.id).colour === undefined, "avalanche → a variety of no colour: its cream is unpinned");
+assert(varietyPatch(pinned, rose, coloured.id).colour === coloured.colour, "a coloured variety pins its own colour");
+assert(varietyPatch({ ...pinned, colour: "#112233" }, rose, plain.id).colour === "#112233", "a colour the designer chose stays");
+assert(varietyPatch({ ...pinned, colour: avalanche.colour!.toUpperCase() }, rose, "").colour === undefined, "the pin is recognised whatever its case");
+// A name that SAYS the old variety is rebuilt from the plant, so it never reads "ורד אוולנש" beside מילווה.
+const typed = { id: "a", name: 'ורד אוולנש 60 ס"מ', qty: 1 };
+assert(shownVarietyOf(typed, rose)?.id === "avalanche", "a typed variety is shown in the select");
+const tp = varietyPatch(typed, rose, plain.id);
+assert(tp.name === "ורד" && tp.variety === plain.id && tp.lengthCm === 60, `a typed "ורד אוולנש 60" changed to milva reads ורד, milva, 60 (got ${JSON.stringify(tp)})`);
+assert(varietyPatch({ ...pinned, name: "ורד לבן" }, rose, plain.id).name === undefined, "a name that says no variety is left alone");
+assert(shownVarietyOf({ ...pinned, variety: undefined, name: "ורד" }, rose) === undefined, "no variety stored and none said: none shown");
+
+// ── picking a name ─────────────────────────────────────────────────────────────────────────────────
+const known = knownFlowersOf([]);
+const k = (name: string) => known.find((x) => x.name === name)!;
+const pick = (line: FlowerLine, kf: KnownFlower) => ({ ...line, ...flowerPickPatch(line, kf) });
+const picked = pick(pinned, k(`ורד ${plain.label}`));
+assert(picked.variety === plain.id && picked.colour === undefined && picked.name === "ורד", `re-picking avalanche → milva unpins the cream (got ${JSON.stringify(picked)})`);
+assert(pick({ ...pinned, colour: "#112233" }, k(`ורד ${plain.label}`)).colour === "#112233", "a designer's own colour survives a pick");
+assert(pick(pinned, k("פיאוני")).colour === undefined, "picking another plant unpins the old variety's colour");
+assert(pick({ id: "d", name: "", qty: 1 }, k(`ורד ${coloured.label}`)).colour === coloured.colour, "picking a coloured variety pins it");
+const market: KnownFlower = { name: 'ליזיאנטוס 80 ס"מ ורוד בהיר', kind: "lisianthus", plant: "lisianthus", source: "בוקי פרחים", colour: "#f4c6d6" };
+const mp = pick({ id: "b", name: "", qty: 3 }, market);
+assert(mp.name === "ליזיאנטוס ורוד בהיר" && mp.lengthCm === 80 && mp.plant === "lisianthus" && mp.colour === "#f4c6d6", `a market stem keeps its words, its length a field (got ${JSON.stringify(mp)})`);
+assert(flowerLineLabel(mp) === "ליזיאנטוס ורוד בהיר 80 ס״מ", `and prints whole (got ${flowerLineLabel(mp)})`);
+const own: KnownFlower = { name: "ורדים לבנים", kind: "rose", plant: "rose" };
+assert(pick({ id: "c", name: "", qty: 3 }, own).name === "ורדים לבנים", "the studio's own spelling is kept as clicked");
+assert(withoutLength("ורד אוולנש גובה מטר") === "ורד אוולנש" && withoutLength("ורד 60 ס״מ - שטח") === "ורד - שטח" && withoutLength("ארליה") === "ארליה", "withoutLength drops the length phrase only");
+
+// ── a marketplace stem named as a library entry lends it its supplier, never its shade ────────────
+const merged = knownFlowersOf([], [{ name: "ורד אוולנש", kind: "rose", plant: "rose", source: "בוקי פרחים", colour: "#ffffff" }]).find((x) => x.name === "ורד אוולנש")!;
+assert(merged.source === "בוקי פרחים" && merged.variety === "avalanche" && merged.colour === avalanche.colour, "the library entry keeps its variety and colour and gains the supplier");
+const mergedPlain = knownFlowersOf([], [{ name: `ורד ${plain.label}`, kind: "rose", plant: "rose", source: "בוקי פרחים", colour: "#abcdef" }]).find((x) => x.name === `ורד ${plain.label}`)!;
+assert(mergedPlain.source === "בוקי פרחים" && mergedPlain.colour === undefined, "a variety of no colour still takes the arrangement's shade, not one supplier's swatch");
+const studioOwn = knownFlowersOf([{ flowers: [{ id: "x", name: "ורד אוולנש", qty: 1, colour: "#000000" }] }]).find((x) => x.name === "ורד אוולנש")!;
+assert(studioOwn.colour === avalanche.colour && !studioOwn.source, "a studio row's pinned colour never lands on the library's entry");
 
 console.log(`catalog/flower-library self-check passed — ${PLANTS.length} plants, ${buki.length} בוקי rows`);

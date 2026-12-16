@@ -42,9 +42,9 @@ import {
   type PriceUnit,
   type StockKind,
 } from "@/lib/catalog/types";
-import { cleanFlowers, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
+import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
-import { LENGTH_MAX_CM, LENGTH_MIN_CM, PLANT_BY_ID, STRUCTURE_BY_ID, lengthOfName, plantOfLine, typicalLengthCm, varietyById, varietyOfName } from "@/lib/catalog/flower-library";
+import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
 import { FlowerHead } from "@/components/flower-symbol";
 import { ComboField, type ComboOption } from "@/components/combo-field";
@@ -337,8 +337,10 @@ function VesselField({ value, onChange, untitled }: { value: string; onChange: (
 /** One flower line of the spec: the flower, its stems, its colour — and under them what the flower
  *  library makes of it (spec 2026-12-15-flower-library): the plant and its structure, the variety and
  *  the stem length. Picking a name from the list records the plant, the variety and the length the
- *  name says ("ורד אוולנש 60 ס״מ" → ורד · אוולנש · 60); typing lets the name decide again. The length
- *  is the line's field only: it picks no supplier's product (DECIDE 11). */
+ *  name says (flowerPickPatch: a library name "ורד אוולנש" → ורד · אוולנש; a supplier's "ליזיאנטוס 80
+ *  ס״מ ורוד בהיר" keeps its words, 80 the field); typing lets the name decide again, and the זן select
+ *  shows the variety a typed name says. The length is the line's field only: it picks no supplier's
+ *  product (DECIDE 11). */
 function FlowerLineRow({
   line: l,
   index: i,
@@ -370,15 +372,7 @@ function FlowerLineRow({
           onChange={(name) => onPatch({ name, kind: undefined, plant: undefined, variety: undefined })}
           onPick={(opt) => {
             const k = byName.get(opt.value);
-            if (!k) return;
-            const picked = k.plant ? PLANT_BY_ID[k.plant] : undefined;
-            if (!picked) {
-              onPatch({ name: k.name, kind: undefined, plant: undefined, variety: undefined, colour: k.colour ?? l.colour });
-              return;
-            }
-            const variety = varietyById(picked, k.variety) ?? varietyOfName(picked, k.name);
-            const lengthCm = STRUCTURE_BY_ID[picked.structure].bloom ? lengthOfName(k.name) : undefined;
-            onPatch({ name: picked.label, kind: undefined, plant: picked.id, variety: variety?.id, lengthCm: lengthCm ?? l.lengthCm, colour: k.colour ?? variety?.colour ?? l.colour });
+            if (k) onPatch(flowerPickPatch(l, k));
           }}
           options={options}
           placeholder="ורד, פיאוני, אקליפטוס…"
@@ -405,13 +399,11 @@ function FlowerLineRow({
             <Select
               className="w-40"
               aria-label={`זן — ${who}`}
-              value={l.variety && varietyById(plant, l.variety) ? l.variety : ""}
+              value={shownVarietyOf(l, plant)?.id ?? ""}
               options={[{ value: "", label: "ללא זן" }, ...varieties.map((v) => ({ value: v.id, label: v.label }))]}
-              onChange={(id) => {
-                const variety = varietyById(plant, id);
-                // A variety whose colour IS the variety (an אושן סונג is lavender) pins it (DECIDE 15).
-                onPatch({ plant: plant.id, variety: variety?.id, ...(variety?.colour ? { colour: variety.colour } : {}) });
-              }}
+              // A variety whose colour IS the variety (an אושן סונג is lavender) pins it, and leaving it
+              // unpins it (DECIDE 15); a name that says the old variety is rebuilt from the plant.
+              onChange={(id) => onPatch(varietyPatch(l, plant, id))}
             />
           )}
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">

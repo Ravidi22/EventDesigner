@@ -37,7 +37,8 @@ The catalog's data rules: what a row is, which rows a studio may make, composite
 
 - **The flower library — a line is a PLANT, a variety and a stem length (2026-12-15, spec docs/superpowers/specs/2026-12-15-flower-library-design.md; `lib/catalog/flower-library/`, `check:flower-library`).**
   - ONE entry per plant (`PLANTS`, ~140, read off בוקי's list), each a `StructureId`; varieties are its numbers, never a stem length. By PLANT, never by supplier (DECIDE 11): nothing reads `scripts/data/buki-flowers.json` at runtime — the check alone, which fails if any of its 293 rows reads as no plant.
-  - `FlowerLine.plant`/`variety`/`lengthCm` only through `cleanLinePlant`; absent `plant` = `plantOfName(name)` (the LONGEST word wins; a dried plant is told from its fresh twin by the name or `{ dried }`). `kind` is read, no longer written.
+  - `FlowerLine.plant`/`variety`/`lengthCm` only through `cleanLinePlant`; absent `plant` = `plantOfName(name)` (the LONGEST word that STARTS a word wins, `NOT_PLANT_WORDS` blanked first — "ורדרדה" is no rose; a dried plant is told from its fresh twin by the name or `{ dried }`), then an old row's `kind` (`PLANT_OF_KIND`). `kind` is read, no longer written.
+  - The drawer writes a line only through `flowerPickPatch` / `varietyPatch`: leaving a variety unpins ITS colour (a designer's own stays); a library name is stored by the plant's label, any other name as clicked less its length.
   - Until the plant models land, a line DRAWS as `drawKindOfLine` (flower-spec.ts): old `kind` → the plant's `drawKindOf` (its label's kind) → the name's — `check:item-parity` must not move.
   - Every printed flower is `flowerLineLabel` ("ורד אוולנש 60 ס״מ"): packing list, procurement's label, card, CSV. The length picks no product.
 
