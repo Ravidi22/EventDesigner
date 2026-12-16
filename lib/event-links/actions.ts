@@ -12,6 +12,11 @@ import { currentActor } from "@/lib/db/org";
 import { eventLinks, events, organizations, users } from "@/lib/db/schema";
 import { revalidateBookings, revalidateEvents } from "@/lib/db/revalidate";
 import { notify, studioRecipients } from "@/lib/notifications/write";
+import { emailConfig } from "@/lib/email/config";
+import { sendEmail } from "@/lib/email/send";
+import { sendLater } from "@/lib/email/send-later";
+import { venueInvitationEmail } from "@/lib/email/templates/venue-invitation";
+import { takeMailQuota } from "@/lib/email/quota";
 import { requireVenueActor } from "@/lib/hosting/guard";
 import { businessName, designerHallSketch, hostingForDesigner, linkRowOf, studioSideLinks, venueSideLinks } from "./reads";
 import { adoptBookingFacts } from "./sync";
@@ -51,6 +56,10 @@ async function ownBooking(venueOrgId: string, venueEventId: string) {
  *  designer's studio already, the invitation lands in its bell at once; if not, it waits for the
  *  address to open one (adoptLinkInvites, at /welcome). A second invitation replaces a declined,
  *  ended or still-pending one — never an active link, which is cancelled first. */
+/** A hall's invitation emails a day (lib/email/quota.ts). Halls name a designer a few times a week;
+ *  this is room for a busy season's afternoon, not for a list. */
+const INVITE_MAILS_PER_DAY = 20;
+
 export async function inviteDesigner(venueEventId: string, email: string): Promise<VenueSideLink | { error: string }> {
   const actor = await requireVenueActor(true);
   const booking = await ownBooking(actor.organizationId, venueEventId);
@@ -62,12 +71,17 @@ export async function inviteDesigner(venueEventId: string, email: string): Promi
   const designerGone = !!existing?.studioOrgId && !!(await closureOf(existing.studioOrgId));
   if (existing?.state === "active" && !designerGone) return { error: "האירוע כבר מקושר למעצב — יש לבטל את הקישור קודם" };
 
-  const [designer] = await db()
-    .select({ orgId: users.organizationId, orgKind: organizations.kind })
+  // Any account at this address, of either kind: a CLIENT account can never open a studio under the
+  // same address (users.email is unique), so its invitation would wait forever and its signup link
+  // would fail on "address in use" (PR #51 review). Refused here, where the hall can type another.
+  const [account] = await db()
+    .select({ kind: users.kind, orgId: users.organizationId, orgKind: organizations.kind })
     .from(users)
     .leftJoin(organizations, eq(organizations.id, users.organizationId))
-    .where(and(eq(users.email, address), eq(users.kind, "studio")))
+    .where(eq(users.email, address))
     .limit(1);
+  if (account?.kind === "client") return { error: "הכתובת הזו רשומה ב־Eve כחשבון של לקוח. יש להזמין את הכתובת שהמעצב עובד איתה" };
+  const designer = account;
   if (designer?.orgId && designer.orgKind !== "studio") return { error: "הכתובת הזו שייכת לעסק שאינו סטודיו לעיצוב" };
   if (designer?.orgId === actor.organizationId) return { error: "זו כתובת של האולם עצמו" };
   // A closed studio's people reach only /closed: the invitation would ring there, never be accepted,
@@ -91,13 +105,33 @@ export async function inviteDesigner(venueEventId: string, email: string): Promi
     .values(values)
     .onConflictDoUpdate({ target: eventLinks.venueEventId, set: values });
 
+  const venueName = (await businessName(actor.organizationId)).name;
   if (studioOrgId) {
+    // The bell, and the email with it (notify → EMAIL_GROUP "links").
     await notify(await studioRecipients(studioOrgId), {
       kind: "link.invited",
       organizationId: studioOrgId,
       eventId: null,
-      payload: { actorName: (await businessName(actor.organizationId)).name, eventLabel: booking.clientName },
+      payload: { actorName: venueName, eventLabel: booking.clientName },
     });
+  } else {
+    // No studio at this address yet: nobody's bell to ring, so the invitation goes by email (EVE-45)
+    // — to sign up with this address, or to sign in and open the studio, where adoptLinkInvites
+    // picks the invitation up. Mail off: it waits, as it always did.
+    const config = emailConfig();
+    // Only a NEW invitation is mailed — a first one, or one to another address — never the same one
+    // pressed again; and a hall mails at most INVITE_MAILS_PER_DAY a day (lib/email/quota.ts). Both
+    // because this is the one path where a business makes Eve mail an address it typed (PR #51 review).
+    const fresh = !existing || existing.invitedEmail !== address || existing.state !== "pending";
+    if (config && fresh && !(await takeMailQuota("venue-invite", actor.organizationId, INVITE_MAILS_PER_DAY))) {
+      console.warn("venue invitation mail over the daily cap for", actor.organizationId);
+    } else if (config && fresh) {
+      const [me] = actor.userId ? await db().select({ email: users.email }).from(users).where(eq(users.id, actor.userId)).limit(1) : [];
+      const hasAccount = !!designer;
+      const url = hasAccount ? `${config.appUrl}/login` : `${config.appUrl}/signup?email=${encodeURIComponent(address)}`;
+      const message = venueInvitationEmail({ venueName, clientName: booking.clientName, url, hasAccount });
+      sendLater(() => sendEmail({ to: address, ...message, fromName: venueName || "Eve", replyTo: me?.email }));
+    }
   }
   revalidateBookings();
   revalidateEvents();

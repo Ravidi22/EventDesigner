@@ -66,6 +66,7 @@ import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { SetupRules } from "@/lib/production/setup-rules";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
+import type { EmailGroup } from "@/lib/notifications/email-groups";
 import type { SceneSettings } from "@/lib/scene/types";
 import type { Course, DishTag, PackageCourse, PackageExtra } from "@/lib/menus/types";
 import type { DaySlot, EventVendor, RunStep, ServiceStyle, SpecialMeal } from "@/lib/hosting/types";
@@ -290,6 +291,18 @@ export const accessRequests = pgTable("access_requests", {
   /** Set when the business was opened. No FK on the approver: an operator may be erased. */
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   approvedBy: uuid("approved_by"),
+});
+
+/** Which notification emails a person turned OFF (EVE-36; lib/notifications/email-groups.ts). No row
+ *  = every group on. Its own table, never a column on `users` (Better Auth reads whole users rows),
+ *  and per PERSON: two designers of one studio choose for themselves. */
+export const notificationSettings = pgTable("notification_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** EmailGroup ids — checked when written (`isEmailGroup`). */
+  emailOff: text("email_off").array().$type<EmailGroup[]>().notNull().default([]),
+  updatedAt: updated(),
 });
 
 /** The platform's own switches — nobody's business. One row, id 1 (lib/access/gate.ts). */

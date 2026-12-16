@@ -29,6 +29,7 @@ import type { EventSummary } from "@/lib/events/types";
 import { numberOntoPerson, peopleOf as eventPeopleOf, primaryPhone, type EventPerson } from "@/lib/events/people";
 import { toDocument } from "./db-mapping";
 import type { CollectEvent, Outflow } from "./collect";
+import { collectEventsOf } from "./reads";
 import { fetchOrders } from "@/lib/orders/actions";
 import { fetchExpenses } from "@/lib/suppliers/actions";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
@@ -41,6 +42,7 @@ import {
   customerFrom,
   eventLedger,
   frozenText,
+  israelToday,
   kindsFor,
   ledgerMonth,
   missingFields,
@@ -79,7 +81,7 @@ function assertId(value: unknown, field: string): asserts value is string {
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? money(v) : 0);
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => israelToday();
 const day = (v: unknown): string => (typeof v === "string" && ISO_DATE.test(v) ? v : today());
 
 /** Everything in the studio's settings a document needs, read once per write. */
@@ -451,25 +453,10 @@ export interface Collections {
 export async function fetchCollections(): Promise<Collections> {
   const actor = await currentActor();
   if (actor.role === "crew") throw new Error("not allowed");
-  const organizationId = actor.organizationId;
-  const [eventRows, quoteRows, docRows, orders, expenses] = await Promise.all([
-    db()
-      .select({ id: events.id, clientName: events.clientName, phone: events.phone, eventDate: events.eventDate, confirmedAt: events.confirmedAt })
-      .from(events)
-      .where(and(eq(events.organizationId, organizationId), eq(events.archived, false), sql`${events.lostAt} is null`)),
-    db().select({ eventId: issuedQuotes.eventId, total: issuedQuotes.total }).from(issuedQuotes).where(eq(issuedQuotes.organizationId, organizationId)),
-    db().select().from(billingDocuments).where(eq(billingDocuments.organizationId, organizationId)).orderBy(asc(billingDocuments.issuedAt)),
-    fetchOrders(),
-    fetchExpenses(),
-  ]);
-  const quoteOf = new Map(quoteRows.map((q) => [q.eventId, Number(q.total) || 0]));
-  const docsOf = new Map<string, BillingDocument[]>();
-  for (const r of docRows) docsOf.set(r.eventId, [...(docsOf.get(r.eventId) ?? []), toDocument(r)]);
+  const [collectEvents, orders, expenses] = await Promise.all([collectEventsOf(actor.organizationId), fetchOrders(), fetchExpenses()]);
   return {
     today: today(),
-    events: eventRows
-      .filter((e) => quoteOf.has(e.id) || docsOf.has(e.id))
-      .map((e) => ({ id: e.id, clientName: e.clientName, phone: e.phone || undefined, date: e.eventDate ?? "", confirmed: e.confirmedAt !== null, quoteTotal: quoteOf.get(e.id), documents: docsOf.get(e.id) ?? [] })),
+    events: collectEvents,
     outflows: [
       ...orders.filter((o) => o.status === "sent" || o.status === "confirmed" || o.status === "partial").map((o) => ({ amount: o.cost, date: o.windowFrom })),
       ...expenses.filter((x) => !x.paid).map((x) => ({ amount: x.amount, date: x.spentAt })),

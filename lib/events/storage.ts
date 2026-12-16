@@ -36,6 +36,27 @@ export function setActiveEventId(id: string): void {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A /studio link that names its event (`?event=<id>` — a notification email, EVE-36) makes it the
+ *  event this device has open, the way a click in the bell does. The bell sets the pointer before it
+ *  navigates; a link opened from a mail app on another device has no bell to do that. The server
+ *  still decides whether the id is the caller's: fetchEventWorkspace falls back to the newest.
+ *
+ *  ONCE, and then the parameter leaves the URL (`review` stays for the studio's own read). Left in
+ *  place, every later resolve would pull the device back to it after the designer switched events
+ *  on the same page (PR #51 review). Only on /studio: /dashboard's and /meeting's `?event=` mean
+ *  "open this drawer" and "this booking", never "this device's event". */
+export function adoptEventFromUrl(): void {
+  if (typeof window === "undefined" || window.location.pathname !== "/studio") return;
+  const url = new URL(window.location.href);
+  const asked = url.searchParams.get("event");
+  if (!asked) return;
+  if (UUID.test(asked)) setActiveEventId(asked);
+  url.searchParams.delete("event");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+}
+
 /** Forget which event this device had open.
  *
  *  Called when the open event is DELETED, and only then. fetchActiveEvent already survives a

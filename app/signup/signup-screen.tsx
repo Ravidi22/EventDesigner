@@ -47,7 +47,12 @@ export function SignupScreen({
   const router = useRouter();
   const params = useSearchParams();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  // A hall's invitation email links here with the invited address (EVE-45): signing up with THAT
+  // address is what adopts the invitation, so it starts filled in. Only a well-formed address is taken.
+  const [email, setEmail] = useState(() => {
+    const invited = params.get("email")?.trim() ?? "";
+    return EMAIL_RE.test(invited) ? invited : "";
+  });
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   // The terms line (EVE-9): shown, and required, only once the legal texts are published
