@@ -536,21 +536,32 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 **Files:** Modify `app/(app)/catalog/appearance-modal.tsx`, `app/(app)/catalog/editor/scene-view.tsx`, `lib/build-sheet/derive.ts`, `lib/build-sheet/build-sheet.check.ts`, `lib/scene/pieces.check.ts` (the Bridge Rule's rows).
 
-- [ ] **Step 1:**
+- [x] **Step 1:**
   - The editor's scene is built with `seams`.
   - The tree lists `גבעול` under `בסיס`.
   - The צורה card, part mode and מידות open on base, stem, finial and bulb where `turnable`, and on the arm where `rodable`.
   - "חזרה לפריט" and the inset work as on a candlestick.
-- [ ] **Step 2: The build sheet.**
+- [x] **Step 2: The build sheet.**
   - A stem's turned card "גבעול ⌀ × h".
   - An arm's rod card with its words.
   - The check builds a traced lamp with a stem form and size and a wall lamp with an S arm.
-- [ ] **Step 3: Bridge Rule cases in `pieces.check.ts`.**
+- [x] **Step 3: Bridge Rule cases in `pieces.check.ts`.**
   - sami/16906 (pillar-column): its stem stack.
   - A traced parametric row: its stem with `seams`, its finial ball.
   - sami/46377 (hanging-arm): its arm run and the head tied.
   - sami/46246 (standing-chandelier): 13 runs, 13 heads.
-- [ ] **Step 4:** `npm run checks` — PASS. Commit — `feat(editor): the lamp's base, stem, finial, bulb and arm in the editor`.
+- [x] **Step 4:** `npm run checks` — PASS. Commit — `feat(editor): the lamp's base, stem, finial, bulb and arm in the editor`.
+
+**Built (2026-12-16): what the code found beyond the steps above.**
+
+- **Only the editor's own 3D asks for `seams`.** The shape editor's underlay room, the product 3D dialog, the design shot and the build sheet keep the room's build, so the sheet shows a stem only once the row asks something of it (a form, a size, a finish), as the room builds it. The split is invisible, so the underlay looks the same either way.
+- **The tree:** the lamp's `UNDER` gains `stem: "base"`, so גבעול sits one step in, right under בסיס (`check:editor-tree`).
+- **What is at an arm's end:** `rodParts` listed only the parts that RIDE an arm (`PartDef.rides`), so a lamp's arm card would have said "ללא". `RodView.ends` now also lists the parts tied to that very run at its end (`tie.runs` exact, f = 1; a slot read as its part; the arm's own hangers aside). `RodView.heads` marks an end that only a tied head holds, and the part-mode drawing marks it with a dashed ring, not a candlestick's cup and candle: a lamp's shade may hang below the end as well as stand on it.
+- **The build sheet needed no code.** `cardOf` already reads a sized stem lathe as "גבעול ⌀78 × 300" and the S arm's sweep as a square rod with its form words. The check proves both on sami/16914 and its wall draft.
+- **The Bridge Rule's rows:**
+  - sami/16906 builds NO stem. It is a glowing fabric cylinder (`shade.outside`) with a trim band, so the bespoke column checked is sami/46376 (double-drum), whose stem is a stack in the room and in the editor.
+  - The traced row is sami/16914; 27 traced rows have a stem that only `seams` splits out.
+  - On sami/46246, 15 runs carry a tie at f = 1, but two of those are the garlands' PREFIX ties to a tree's arms. The heads, tied to their run exactly, are 13.
 
 ### Task 6: 7a recorded, seen, opened
 
