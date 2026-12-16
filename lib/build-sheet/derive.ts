@@ -19,7 +19,8 @@ import { isMaterial, MATERIAL_LABEL, type Material } from "@/lib/catalog/materia
 import { resolveFinish } from "@/lib/catalog/finish";
 import { finishWords } from "@/lib/catalog/finish-edit";
 import { formOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanForms, formWords, SECTION_LABEL, shellKeyOfPiece, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanForms, formWords, SECTION_LABEL, shellKeyOfPiece, type PartForm, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanArrange } from "@/lib/catalog/arrange";
 import { cleanCustomStones, STONE_LABEL, strandWords, type ColourSequence, type StoneShape, type Strand } from "@/lib/catalog/stones";
 import { colourName } from "@/lib/catalog/strand-edit";
 import type { Product } from "@/lib/catalog/types";
@@ -581,6 +582,24 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   const massy = (s: Solid) => s.organic && !s.part.stone;
   groups.sort((p, q) => Number(massy(solids[p.solids[0]])) - Number(massy(solids[q.solids[0]])));
 
+  // סידור (plan 2026-12-16 part shapes 6, Task 9): a group of ONE level's arms, on a part laid in two or
+  // more, is that level's ("זרועות · קומה 2"), numbered from the bottom by order (L10); its form is the
+  // level's own where it has one. Arms of several levels built alike stay one part, unnumbered.
+  const arranged = cleanArrange(kind, style, a?.arrange, custom);
+  const levelOfGroup = (g: { solids: number[] }): { no: number; form?: PartForm } | null => {
+    const piece = solids[g.solids[0]].piece;
+    const list = piece ? arranged?.[piece]?.levels : undefined;
+    if (!list?.length) return null;
+    const ids = new Set(g.solids.map((i) => {
+      const run = solids[i].part.run;
+      const c = run ? run.indexOf(":") : -1;
+      return c > 0 ? run!.slice(0, c) : null;
+    }));
+    const id = ids.size === 1 ? [...ids][0] : null;
+    const j = id === null ? -1 : list.findIndex((l) => l.id === id);
+    if (j < 0) return null;
+    return { no: list.length > 1 ? j + 1 : 0, ...(list[j].form ? { form: list[j].form } : {}) };
+  };
   const assumptions: string[] = [];
   const perPiece = new Map<string, number>();
   const pieceGroups = new Map<string, number>();
@@ -615,9 +634,11 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const kindWord = PART_KIND_LABEL[card.kind];
     const label = first.piece ? labelOf(first.piece) : undefined;
     const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
-    const name = tag ? `${ROLE_LABEL.stone} · ${stoneWords(tag)}` : role === "link" ? "חוליית חיבור בין אבנים" : label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
+    const lv = tag || role ? null : levelOfGroup(g);
+    const baseName = tag ? `${ROLE_LABEL.stone} · ${stoneWords(tag)}` : role === "link" ? "חוליית חיבור בין אבנים" : label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
+    const name = lv?.no ? `${baseName} · קומה ${lv.no}` : baseName;
     const typed: PartBuild = spec.parts?.[key] ?? {};
-    const formText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : formKey ? formWords(kind, formKey as PartKey, forms?.[formKey], { sheet: true, custom }) : null;
+    const formText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : formKey ? formWords(kind, formKey as PartKey, lv?.form ?? forms?.[formKey], { sheet: true, custom }) : null;
 
     const finish = first.piece && role !== "link" ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     // A link is a metal pin or wire (its stock "לאישור"), never the crystal its piece is finished in.
