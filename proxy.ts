@@ -52,6 +52,8 @@ const PUBLIC = [
   "/v",
   "/api/csp-report",
   "/api/health",
+  // OAuth discovery for AI connections (EVE-117): an AI app reads it before anybody signs in.
+  "/.well-known",
   // The legal documents (EVE-8/9/10) — readable by anyone, signed in or not.
   "/privacy",
   "/terms",

@@ -27,6 +27,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -36,6 +37,13 @@ import {
   authSessions,
   authTwoFactors,
   authVerifications,
+  oauthAccessTokens,
+  oauthClientAssertions,
+  oauthClientResources,
+  oauthClients,
+  oauthConsents,
+  oauthRefreshTokens,
+  oauthResources,
   users,
 } from "@/lib/db/schema";
 import { appOrigin } from "@/lib/app-url";
@@ -49,6 +57,7 @@ import { hashPassword, verifyPassword } from "./password";
 import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/member";
 import { TRUST_DEVICE_DAYS } from "./two-factor";
 import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
+import { oauthProviderOptions } from "./oauth";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -100,6 +109,14 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         verification: authVerifications,
         rateLimit: authRateLimits,
         twoFactor: authTwoFactors,
+        // AI connections (EVE-117, ./oauth.ts).
+        oauthClient: oauthClients,
+        oauthResource: oauthResources,
+        oauthClientResource: oauthClientResources,
+        oauthRefreshToken: oauthRefreshTokens,
+        oauthAccessToken: oauthAccessTokens,
+        oauthConsent: oauthConsents,
+        oauthClientAssertion: oauthClientAssertions,
       },
     }),
 
@@ -273,6 +290,9 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
         twoFactorCookieMaxAge: 10 * 60,
         backupCodeOptions: { amount: 10, length: 10 },
       }),
+      // AI connections (EVE-117): OAuth sign-in for AI apps, whose tokens only /api/mcp honours.
+      // Every choice is in ./oauth.ts; what a browser may reach of it, in ./public-routes.ts.
+      oauthProvider(oauthProviderOptions(origin)),
       // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
       nextCookies(),
     ],

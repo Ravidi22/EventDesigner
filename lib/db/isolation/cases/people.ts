@@ -49,6 +49,11 @@ export const PEOPLE_CASES: Cases = {
   "lib/auth/actions.ts#inviteInfo": { reason: "reads one invitation by its TOKEN — holding the token is the authorisation (/join is public by design)" },
   "lib/auth/actions.ts#acceptInvite": { reason: "accepts the invitation its TOKEN names — holding the token is the authorisation" },
   "lib/auth/actions.ts#signOut": { reason: "ends the caller's own session" },
+  // AI connections (EVE-117): a SIGNED query names an AI app, never a business; the consent is
+  // stored for the caller's own person and business (lib/auth/oauth.ts consentReferenceId).
+  "lib/ai-connections/actions.ts#decideConnection": {
+    reason: "approves or refuses an AI app for the caller's OWN business, from a query Better Auth signed; takes no id",
+  },
   "lib/account/actions.ts#closeBusiness": { reason: "closes the caller's OWN business (owner only, its typed name); takes no id — db:verify:account walks it" },
   // Take no id: the caller's own business's counts and last download. B's must hold nothing of A's.
   // The preview is counts and the business's name, which an id scan cannot judge: it must name the
