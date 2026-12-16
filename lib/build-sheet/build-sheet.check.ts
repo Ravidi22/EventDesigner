@@ -447,4 +447,27 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(one.length > 0 && one.every((p) => !p.name.includes("קומה")) && one.some((p) => p.form?.startsWith("S")), `one level is no level to number — its own form still read (${one.map((p) => `${p.name}: ${p.form}`).join(" / ")})`);
   assert(!/₪|מחיר|עלות/.test(JSON.stringify(sheet.parts)), "the levels' parts say no price");
 }
+// ── the lamp (plan 2026-12-16 part shapes 7, Task 5): a traced lamp's stem, reshaped and sized, is a turned
+//    part of its own, "גבעול ⌀ × h"; a wall lamp's S arm is a rod card with its words ──
+{
+  const traced = parityRows().find((r) => r.key === "sami/16914")!.product;
+  const withA = (p: Product, a: object): Product => ({ ...p, appearance: { ...p.appearance!, ...a } as MapAppearance });
+  const plain = buildSheetOf(traced).parts;
+  assert(!plain.some((p) => p.name.startsWith("גבעול")), "a traced lamp that asks nothing of its stem: no stem part, its base one lathe as it always was");
+  const stemForm = { preset: "baluster" };
+  const stemmed = buildSheetOf(withA(traced, { forms: { stem: stemForm }, sizes: { stem: { heightMm: 300 } } })).parts;
+  const stem = stemmed.filter((p) => p.name.startsWith("גבעול"));
+  const stemWant = formWords("lamp", "stem", stemForm as never);
+  assert(stem.length === 1 && stem[0].card.kind === "turned" && Math.abs(stem[0].card.height - 300) <= 1, `a stem made a baluster and typed 300 mm: ONE turned part "גבעול", 300 high (${stem.map((p) => `${p.name}: ${cardWords(p.card)}`).join(" / ")})`);
+  assert(!!stemWant && stem[0].form === stemWant, `…its form in words (${stem[0].form})`);
+  assert(stemmed.some((p) => p.name.startsWith("בסיס") && p.card.kind === "turned"), "…and the foot under it is the base's turned part still");
+
+  const armForm = { preset: "s", section: "square", thickMm: [16, 8] };
+  const wall = withA(traced, { lamp: { ...(traced.appearance?.lamp ?? {}), mount: "wall", heads: 1 }, forms: { arm: armForm } });
+  const arm = buildSheetOf(wall).parts.filter((p) => p.name.startsWith("זרוע"));
+  const armWant = formWords("lamp", "arm", armForm as never);
+  assert(arm.length === 1 && arm[0].card.kind === "rod" && arm[0].card.section === "square", `a wall lamp's S arm: ONE rod part "זרוע", its section the sweep's (${arm.map((p) => `${p.name}: ${cardWords(p.card)}`).join(" / ")})`);
+  assert(!!armWant && arm[0].form === armWant, `…its form in words (${arm[0].form})`);
+  assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(stemmed.concat(arm))) && !JSON.stringify(stemmed.concat(arm)).includes("—"), "the lamp's parts say no price, cost or long dash");
+}
 console.log("build-sheet: all ok");

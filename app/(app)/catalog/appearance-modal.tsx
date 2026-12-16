@@ -516,9 +516,10 @@ export function AppearanceModal({
    *  part's shape is never per shade. While a level's own form is open, THAT is what is set. */
   const setForm = (key: PartKey, form: PartForm | null) =>
     hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
-  /** Whether part `key` takes a turned form here: the product is one Plan 1 reshapes (a candlestick, a
-   *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
-   *  room built it as a stack. */
+  /** Whether part `key` takes a turned form here: the product reshapes (a candlestick, a chandelier, a
+   *  lamp's base, stem, finial and bulb), the part's kind says so, AND the room built it as a stack. The
+   *  room here is built with `seams` (plan 2026-12-16 part shapes 7, G1 b), so a traced lamp's stem is a
+   *  stack of its own in the editor before anything is set on it. */
   const turnable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
   /** Whether part `key` is an ARM that takes a rod form here (Plan 2): the product reshapes, the part's
    *  kind is a rod, AND the settled room built it as a named run. */
@@ -1606,7 +1607,7 @@ export function AppearanceModal({
               unmounted, once visited. */}
           {sceneMounted && (
             <ItemSceneView
-              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined) } : null}
+              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined, { seams: true }) } : null}
               highlight={highlight}
               onPick={pickInScene}
               onOpen={openInScene}

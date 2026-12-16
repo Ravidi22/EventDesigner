@@ -278,6 +278,31 @@ const assert = (ok: boolean, what: string) => {
   const strungScene = itemScene(strung).scene;
   const hasStones = strungScene.nodes.some((n) => n.kind === "body" && n.parts.some((p) => !!p.stone));
   assert(hasStones, "bespoke LampSpec.form chandelier yields to user Plan 4 crystal strand edits");
+  assert(!!curvedArms && curvedArms.ends.length > 0 && curvedArms.heads === undefined, `…and what rides its arms' ends is a rider, drawn as a cup and a candle (${curvedArms?.ends.join()})`);
+}
+
+// ── Bridge Rule: the lamp's base, stem, finial, bulb and arm (plan 2026-12-16 part shapes 7, Task 5) ──
+{
+  const rows = parityRows();
+  const get = (key: string) => rows.find((r) => r.key === key)!.product;
+  const turned = (p: Product, seams: boolean) => turnableParts(itemScene(p, undefined, seams ? { seams: true } : {}).scene).turnable;
+  // A bespoke column (the plan named sami/16906, a fabric pillar that builds no stem): double-drum's.
+  const column = get("sami/46376");
+  assert(column.appearance?.lamp?.form === "double-drum" && turned(column, false).has("stem") && turned(column, true).has("stem"), "sami/46376 (double-drum): its bespoke stem is a turned stack, in the room and in the editor");
+  // A traced parametric row: its stem is a stack only in the editor's view, its finial a lone ball that turns.
+  const traced = get("sami/16914");
+  assert(!traced.appearance?.lamp?.form && !turned(traced, false).has("stem") && turned(traced, true).has("stem"), "sami/16914 (traced): its stem is split out in the editor's view (seams) alone — the room keeps one lathe");
+  assert(turned(traced, true).has("base") && turned(traced, true).has("finial"), "…its base and its finial's lone ball are turned stacks");
+  // hanging-arm: one run, and what is at its end is the head tied to it.
+  const arm = rodParts(itemScene(get("sami/46377")).scene).runs.get("arm");
+  assert(!!arm && arm.copies.length === 1 && arm.heads === true && arm.ends.includes("shade") && arm.ends.includes("bulb"), `sami/46377 (hanging-arm): one arm run, its head tied at its end, drawn as a ring (${arm?.ends.join()})`);
+  // standing-chandelier: 13 arms, a head tied at the end of each.
+  const tree = itemScene(get("sami/46246")).scene;
+  const parts = tree.nodes.flatMap((n) => (n.kind === "body" ? n.parts : []));
+  const runs = new Set(parts.filter((q) => q.piece === "arm" && q.run !== undefined).map((q) => q.run!));
+  const headed = new Set(parts.filter((q) => q.tie?.piece === "arm" && q.tie.f >= 1 - 1e-9 && runs.has(q.tie.runs) && q.piece?.startsWith("shade")).map((q) => q.tie!.runs));
+  const view = rodParts(tree).runs.get("arm");
+  assert(runs.size === 13 && headed.size === 13 && view?.copies.length === 13 && view.heads === true, `sami/46246 (standing-chandelier): 13 arm runs, a shade tied at the end of each (${runs.size} runs, ${headed.size} heads)`);
 }
 
 // ── the shells as the card reads them (plan 2026-12-15-part-shapes-5-shells Task 6), the Bridge Rule's rows ──

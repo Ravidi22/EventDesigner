@@ -110,9 +110,14 @@ export type RodView = {
   /** Where that run starts, in mm above the item's own base (z 0 = the floor it stands on, or a hung
    *  piece's underside — the body's frame, never the hang height): part mode's "N ס״מ מלמטה". */
   startZ: number;
-  /** The part it starts from (the turned stack nearest its start on the plan whose span holds it), and what rides its end. */
+  /** The part it starts from (the turned stack nearest its start on the plan whose span holds it), and what is at its
+   *  end: the parts that ride it (PartDef.rides), and the parts TIED to this very run at its end (Part.tie f = 1 — a
+   *  lamp's head, plan 2026-12-16 part shapes 7, G7), a slot read as its part. */
   from?: PartKey;
   ends: PartKey[];
+  /** What is at its end is only a HEAD tied to it, nothing that rides it: the drawing marks the end with a ring,
+   *  never a candlestick's cup and candle. */
+  heads?: true;
   /** Every copy from above, for the ×N inset. */
   copies: { bearingDeg: number; reach: number }[];
 };
@@ -287,7 +292,8 @@ function fromOf(parts: readonly Part[], run: RodRun): PartKey | undefined {
  * pass already reshaped, from `asBuilt` — never the moved end, review focus 4) and its end as it
  * stands now; the part it starts from; what rides that end (PartDef.rides, matched as the pass
  * matches them — ./rod-forms.ts riddenBy, at the ends as they stand now, where the pass moved its
- * riders); and every run of the part in every placement of its body, from above.
+ * riders) or is tied to it there (a lamp's head); and every run of the part in every placement of
+ * its body, from above.
  */
 export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey, RodView> } {
   const copies = new Map<PartKey, RodView["copies"]>();
@@ -319,6 +325,13 @@ export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey,
     const mine = now[mates.indexOf(run)];
     const ends = new Set<PartKey>();
     for (const p of body.parts) if (p.piece !== undefined && p.run === undefined && ridesAny(p.piece) === key && riddenBy(p.at, now, key) === mine) ends.add(p.piece);
+    const riders = ends.size;
+    // …and the head tied to this run at its end, the arm's own hangers aside (a slot is its part: shade.outside → shade).
+    for (const p of body.parts) {
+      if (p.piece === undefined || !p.tie || p.tie.piece !== key || p.tie.runs !== run.run || p.tie.f < 1 - 1e-9) continue;
+      const part = p.piece.split(".")[0];
+      if (part !== key) ends.add(part);
+    }
     runs.set(key, {
       len,
       rise,
@@ -329,6 +342,7 @@ export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey,
       startZ: run.a.z,
       ...(from === undefined ? {} : { from }),
       ends: [...ends],
+      ...(riders === 0 && ends.size > 0 ? { heads: true as const } : {}),
       copies: copies.get(key) ?? [],
     });
   }
