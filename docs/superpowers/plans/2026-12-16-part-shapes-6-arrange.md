@@ -570,7 +570,7 @@ export function cleanAddedParts(kind: SymbolKind | undefined, raw: unknown): Par
 
 ## Built — and what Plan 6 hands on
 
-6b built as planned (Tasks 11–15) in PR #61, on a branch off 6a's. The long form is docs/decisions/catalog-shapes-and-editor.md
+6b built as planned (Tasks 11–15) in PR #62, on a branch off 6a's. The long form is docs/decisions/catalog-shapes-and-editor.md
 under **+ חלק and the starting point** and docs/decisions/scene-part-shapes.md under **A candlestick's finial**.
 `check:item-parity` stayed 773 / 0 moved; `check:added-parts` adds and removes every offered part on every parity row (244 on 578);
 `check:start-point` holds L14. Headless shots, all on unsaved drafts: `docs/qa/2026-12-16-part-shapes-6/` t13-*, t14-*.
