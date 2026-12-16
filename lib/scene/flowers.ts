@@ -29,6 +29,7 @@ import type { InstanceRequest, ItemBuild } from "./collect";
 import { foliageMaterial } from "./materials";
 import { seedOf } from "./organic";
 import { leafCards } from "./plants";
+import { buildSingleSpecimen } from "./stem-models";
 import { type BloomForm, type NodeTag, type Part, type Transform, transform, vec3 } from "./types";
 
 /** The foliage's colour when the spec has no green of its own (item-symbol.tsx LEAF). */
@@ -360,6 +361,12 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
   const items = composeFlowers(spec);
   const full = !spec.sparse;
   const H = Math.max(20, heightMm);
+  if (spec.form === "single" && tag.label) {
+    const first = items[0];
+    const kind = spec.lines[0]?.kind ?? "filler";
+    const col = (first && "col" in first ? first.col : undefined) ?? spec.lines[0]?.colour ?? spec.shade ?? LEAF;
+    return buildSingleSpecimen({ kind, name: tag.label, colour: col, w: spec.w, d: spec.h, h: H, seed: spec.seed, tag });
+  }
   const R = Math.min(spec.w, spec.h) / 2;
   const form = spec.form;
   const F = form === "runner" || form === "bud" || form === "single" || form === "shape" ? undefined : FORMS[form];

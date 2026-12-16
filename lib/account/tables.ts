@@ -60,6 +60,7 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   users: org("delete", { omit: ["password_hash", "invite_token_hash", "invite_expires_at"] }),
   legal_acceptances: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   access_requests: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
+  notification_settings: { reach: { user: "user_id" }, export: "all", erase: "cascade" },
   platform_settings: { reach: "global", export: { skip: "not the business's" }, erase: { skip: "not the business's" } },
   auth_sessions: { reach: { user: "user_id" }, export: { skip: "sessions" }, erase: "cascade" },
   auth_accounts: { reach: { user: "user_id" }, export: { skip: "credentials" }, erase: "cascade" },

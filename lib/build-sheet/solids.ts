@@ -279,6 +279,25 @@ function localOf(part: Part): Local {
       for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i].length; j++) out.faces.push([rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]]);
       return out;
     }
+    case "tube": {
+      const pts = part.points;
+      const r = part.r;
+      const step = (i: number) => {
+        const p = pts[i];
+        const ri = part.radii?.[i] ?? r;
+        return [
+          v(p.x - ri, p.y, p.z),
+          v(p.x + ri, p.y, p.z),
+          v(p.x, p.y - ri, p.z),
+          v(p.x, p.y + ri, p.z),
+          v(p.x, p.y, p.z - ri),
+          v(p.x, p.y, p.z + ri),
+        ];
+      };
+      for (let i = 0; i + 1 < pts.length; i++) out.hulls.push([...step(i), ...step(i + 1)]);
+      if (part.closed && pts.length > 2) out.hulls.push([...step(pts.length - 1), ...step(0)]);
+      return out;
+    }
   }
 }
 

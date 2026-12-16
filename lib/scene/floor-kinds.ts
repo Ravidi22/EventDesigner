@@ -201,6 +201,7 @@ function turnShape(p: Part, t: Transform, deg: number): Part {
     case "plane":
     case "panel":
     case "cylinder":
+    case "tube":
       return { ...p, at, rotDeg: (p.rotDeg ?? 0) + deg };
     case "ribbon":
       return { ...p, at, path: p.path.map((q) => turn(q, deg)) };

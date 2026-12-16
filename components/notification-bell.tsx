@@ -16,7 +16,7 @@ import { Bell } from "lucide-react";
 import { NotificationsSheet } from "@/components/notifications-sheet";
 import { currentUser } from "@/lib/auth/actions";
 import { fetchNotifications, markNotificationsRead, type NotificationFeed } from "@/lib/notifications/actions";
-import { KIND_SIDE, notificationHref, type AppNotification, type NotificationSide } from "@/lib/notifications/types";
+import { BELL_OPEN, KIND_SIDE, notificationHref, type AppNotification, type NotificationSide } from "@/lib/notifications/types";
 import { setActiveEventId } from "@/lib/events/storage";
 
 const POLL_MS = 60_000;
@@ -35,6 +35,17 @@ export function NotificationBell({ side: given }: { side?: NotificationSide } = 
     } catch {
       // A bell that cannot be read stays as it was — it is not worth an error on every page.
     }
+  }, []);
+
+  // `?bell=open` (withBellOpen): opened once on arrival, and the parameter taken out of the URL so a
+  // reload or Back does not open it again. Read off `window` once, never as an effect dependency.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(BELL_OPEN.param) !== BELL_OPEN.value) return;
+    url.searchParams.delete(BELL_OPEN.param);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time read of the arrival URL, which no render can know
+    setOpen(true);
   }, []);
 
   useEffect(() => {

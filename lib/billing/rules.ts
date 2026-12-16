@@ -403,3 +403,12 @@ export const periodOf = (isoDate: string): string => isoDate.slice(0, 7);
 export function ledgerMonth(month: string | undefined, today: string): string {
   return typeof month === "string" && /^\d{4}-\d{2}$/.test(month) ? month : today.slice(0, 7);
 }
+
+/** Today's date in ISRAEL, yyyy-mm-dd — the day a document is dated and an installment falls late.
+ *  Not `toISOString()`: that is UTC, which between midnight and 02:00/03:00 here is still yesterday
+ *  (PR #51 review). The billing actions and the late-payments sweep both read this one, so לגבייה
+ *  and the sweep agree on what is late. */
+export function israelToday(now: Date = new Date()): string {
+  // en-CA formats as yyyy-mm-dd.
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}

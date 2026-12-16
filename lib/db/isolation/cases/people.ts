@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { currentUser } from "@/lib/auth/actions";
 import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
 import { fetchNotifications, markNotificationsRead } from "@/lib/notifications/actions";
+import { fetchEmailSettings, setEmailGroup } from "@/lib/notifications/settings-actions";
 import { fetchAuditLog } from "@/lib/audit/actions";
 import { approveAccess, fetchAccessAdmin, setWaitlistOpen } from "@/lib/access/actions";
 import { fetchClosePreview, fetchLastExport } from "@/lib/account/actions";
@@ -109,6 +110,15 @@ export const PEOPLE_CASES: Cases = {
   // ── notifications ──
   "lib/notifications/actions.ts#fetchNotifications": { call: () => fetchNotifications() },
   "lib/notifications/actions.ts#markNotificationsRead": { call: (a) => markNotificationsRead(a.notificationIds) },
+  // Takes no id: the caller's OWN email switches (EVE-36), keyed by the session's user and nothing else.
+  "lib/notifications/settings-actions.ts#fetchEmailSettings": {
+    call: () => fetchEmailSettings(),
+    control: "takes no id at all: it reads the caller's own notification_settings row by session.userId, so there is nothing of A's to name",
+  },
+  "lib/notifications/settings-actions.ts#setEmailGroup": {
+    call: () => setEmailGroup("orders", false),
+    control: "takes no id at all: it writes the caller's own notification_settings row by session.userId, so there is nothing of A's to name",
+  },
 
   // ── Google: every call is about the caller's OWN connection, takes no id — and Google is off here ──
   "lib/google/actions.ts#fetchGoogleStatus": { call: () => fetchGoogleStatus(), control: GOOGLE },
