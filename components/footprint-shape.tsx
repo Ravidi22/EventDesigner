@@ -4,7 +4,7 @@ import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, type Footprint } from "@/lib/studio/footprint";
-import { blockFrame, blockLabelPoint, blockOutline, blockSpine, type BlockFrame } from "@/lib/design-document/block";
+import { blockFrame, blockLabelPoint, blockOutline, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
 import { autoLayout, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "@/lib/design-document/dressing";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { pointInPolygon } from "@/lib/venues/faces";
@@ -314,7 +314,7 @@ function blockLayout(block: DressBlock): Map<string, Point> | null {
     blockLayoutCache.set(key, NO_BLOCK_LAYOUT);
     return null;
   }
-  const box: TableBox = { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false, spine: blockSpine(blk) };
+  const box: TableBox = blockTableBox(blk);
   const frame = { position: blk.centre, rotation: blk.rotation, mirrored: false };
   const out = new Map<string, Point>();
   for (const [id, local] of autoLayout(box, items.map(chipBox))) out.set(id, fromTableFrame(frame, local));
