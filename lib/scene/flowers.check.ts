@@ -149,18 +149,25 @@ const sStem = single.instanced.find((r) => r.key.startsWith("stem:rose:"));
 assert(!!sStem && sStem.at.at.z === 0 && sStem.parts.length === 2 && sStem.parts.every((p) => p.shape === "bloom" && p.r === 500) && single.parts.length === 0, "a single rose: its whole stem, 500 tall, from its foot");
 assert(sStem!.parts[0].material?.colour === "#e8bcce" && sStem!.parts[1].material?.kind === "foliage", "…its head in the shade, its stem and leaves green");
 // A plant not modelled yet keeps its head on a stick.
+const lavender = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "lavender", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
+const tHead = lavender.instanced.find((r) => r.key.startsWith("flower:lavender:"));
+assert(!!tHead && Math.abs(centreOf(tHead) + 80 * 0.47 - 500) < 1e-6 && lavender.parts.some((p) => p.shape === "cylinder"), "a single lavender (not modelled yet — batch 4): one head topping at h on a stem");
+// A tulip is batch 2's: its whole stem now.
 const tulip = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "tulip", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, tag);
-const tHead = tulip.instanced.find((r) => r.key.startsWith("flower:tulip:"));
-assert(!!tHead && Math.abs(centreOf(tHead) + 80 * 0.47 - 500) < 1e-6 && tulip.parts.some((p) => p.shape === "cylinder"), "a single tulip (not modelled yet): one head topping at h on a stem");
+assert(tulip.instanced.some((r) => r.key.startsWith("stem:tulip:")) && tulip.parts.length === 0, "a single tulip (batch 2): its whole stem");
+// An orchid stem row draws ITS orchid (the trail item carries the line's plant), not a phalaenopsis.
+const dendro = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "orchid", plant: "dendrobium", qty: 1 }], shade: "#c03c9a", seed: 1 }, 600, tag);
+assert(dendro.instanced.some((r) => r.key.startsWith("stem:dendrobium:")) && !dendro.instanced.some((r) => r.key.includes("phalaenopsis")), "a single dendrobium: its own cane, not a phalaenopsis spray");
 
-// An orchid line of a plant NOT modelled yet (dendrobium, batch 2) never draws as a phalaenopsis —
-// in a stem row or a bud cluster, with or without a label (PR #58 review: the single form's trail
-// dropped the line's plant, and the room's fallback turned every orchid into a phalaenopsis spray).
+// Every orchid line keeps ITS plant — in a stem row or a bud cluster, with or without a label — and
+// never draws as a phalaenopsis (PR #58 review: the single form's trail dropped the line's plant, and
+// the room's fallback turned every orchid into a phalaenopsis spray).
 const phal = (b: { instanced: readonly InstanceRequest[] }) => b.instanced.some((r) => r.key.startsWith("stem:phalaenopsis:") || r.key.startsWith("trail:phalaenopsis:"));
-const dendro = [{ kind: "orchid" as const, plant: "dendrobium", qty: 1 }];
-for (const form of ["single", "bud"] as const) {
-  for (const t of [tag, { ...tag, label: "דנדרוביום" }]) {
-    assert(!phal(flowerBuild({ form, w: 120, h: 600, lines: dendro, shade: "#e8bcce", seed: 3 }, 600, t)), `a dendrobium ${form}${t.label ? " (labelled)" : ""} is no phalaenopsis`);
+for (const plant of ["vanda", "cymbidium"]) {
+  for (const form of ["single", "bud"] as const) {
+    for (const t of [tag, { ...tag, label: "סחלב" }]) {
+      assert(!phal(flowerBuild({ form, w: 120, h: 600, lines: [{ kind: "orchid", plant, qty: 1 }], shade: "#e8bcce", seed: 3 }, 600, t)), `a ${plant} ${form}${t.label ? " (labelled)" : ""} is no phalaenopsis`);
+    }
   }
 }
 // …while an old orchid row with no plant still is one (DECIDE 12).
@@ -169,7 +176,7 @@ assert(phal(flowerBuild({ form: "single", w: 120, h: 600, lines: [{ kind: "orchi
 // supplier specimen builder (./stem-models.ts) takes only the plants with no model.
 const labelled = { ...tag, label: "ורד" };
 assert(flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "rose", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:rose:")), "a labelled single rose: its whole stem");
-assert(!flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "tulip", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:")), "a labelled single tulip: the specimen builder, no plant stem");
+assert(!flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "lavender", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:")), "a labelled single lavender (not modelled — batch 4): the specimen builder, no plant stem");
 
 // An ENVELOPE (the base's צללית): the heads on its top and round its side, the mass inside it,
 // never a solid — and no envelope builds exactly what it always built.
