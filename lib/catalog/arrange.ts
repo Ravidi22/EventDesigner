@@ -76,7 +76,7 @@ const FORM_ONLY: readonly LevelField[] = ["form"];
 /** Which parts of a picture of `kind` in `style` are arranged in levels (plan L5) — the one table the
  *  סידור card, `cleanArrange` and the probes read. Ruled out this round: hoop, drums, rings, pendants,
  *  linear, sputnik, floral and the spiral (Q3a); the chain; a lamp, a chair, a vase. */
-export function arrangeableParts(kind: SymbolKind | undefined, style: string | undefined): readonly ArrangeablePart[] {
+export function arrangeableParts(kind: SymbolKind | undefined, style: string | undefined, look?: { lamp?: Record<string, unknown> }): readonly ArrangeablePart[] {
   if (kind === "chandelier") {
     const s = style ?? "arms";
     if (s === "arms" || s === "crystal")
@@ -85,7 +85,8 @@ export function arrangeableParts(kind: SymbolKind | undefined, style: string | u
         { key: "crystal", layouts: [], fields: FORM_ONLY, mirrors: "arms" },
       ];
     if (s === "empire") return [{ key: "crystal", layouts: [], fields: ["count", "height", "diameter", "form"] }];
-    if (s === "prisms") return [{ key: "crystal", layouts: [], fields: ["count", "height", "diameter"] }];
+    // A DENSE cascade (LampSpec.dense) is a wall of fluted crystal, not rods: no count to type.
+    if (s === "prisms") return [{ key: "crystal", layouts: [], fields: look?.lamp?.dense === true ? ["height", "diameter"] : ["count", "height", "diameter"] }];
     return [];
   }
   if (kind === "candlestick") {
