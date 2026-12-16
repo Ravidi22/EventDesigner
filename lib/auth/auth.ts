@@ -31,6 +31,7 @@ import { oauthProvider } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { dropEveryAiConnection } from "@/lib/ai-connections/revoke";
 import {
   authAccounts,
   authRateLimits,
@@ -58,6 +59,7 @@ import { beforePersonErased, personRow, type AfterErased } from "@/lib/account/m
 import { TRUST_DEVICE_DAYS } from "./two-factor";
 import { emailChanged, emailChangeOf, tokenPurpose } from "./email-change";
 import { oauthProviderOptions } from "./oauth";
+import { mcpTokenPlugin } from "./mcp-token";
 
 /** The longest a "remembered" session lives; an unremembered one is a day (Better Auth's
  *  dontRememberMe) and its cookie dies with the browser — the same two numbers as before. */
@@ -90,6 +92,7 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
   // Better Auth calls afterDelete only once the person is deleted. One per person; a delete that
   // failed leaves its entry until that person's next try overwrites it.
   const afterErased = new Map<string, AfterErased>();
+  const oauth = oauthProviderOptions(origin);
   return betterAuth({
     appName: "Eve",
     baseURL: origin,
@@ -174,6 +177,11 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       requireEmailVerification: emailEnabled(),
       resetPasswordTokenExpiresIn: RESET_TTL_MINUTES * 60,
       revokeSessionsOnPasswordReset: true,
+      // …and every AI connection: a refresh token outlives sessions (offline_access), so a reset that
+      // takes the account back must end those too (lib/ai-connections/revoke.ts).
+      onPasswordReset: async ({ user }) => {
+        await dropEveryAiConnection(db(), user.id);
+      },
       sendResetPassword: async ({ user, url }) => {
         sendLater(() => sendEmail({ to: user.email, ...resetPasswordEmail({ url, expiresInMinutes: RESET_TTL_MINUTES }) }));
       },
@@ -292,7 +300,9 @@ export function buildAuth(database: Database = db(), opts: BuildAuthOptions = {}
       }),
       // AI connections (EVE-117): OAuth sign-in for AI apps, whose tokens only /api/mcp honours.
       // Every choice is in ./oauth.ts; what a browser may reach of it, in ./public-routes.ts.
-      oauthProvider(oauthProviderOptions(origin)),
+      oauthProvider(oauth),
+      // The token check /api/mcp makes, in-process only (./mcp-token.ts) — the SAME options object.
+      mcpTokenPlugin(oauth),
       // Last, as Better Auth requires: lets endpoints called from server actions set cookies.
       nextCookies(),
     ],
