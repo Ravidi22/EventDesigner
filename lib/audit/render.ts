@@ -8,6 +8,13 @@ import type { AuditPeople } from "./types";
 
 const TOKEN = /\{\{p:([0-9a-f-]{36})\}\}/g;
 
+/** Text from outside — an AI app's self-chosen name, a product name an AI wrote — made safe to put in
+ *  a summary: `{{` is broken up, so it can never be read as a person token (or any token added
+ *  later) and render someone's name, or pass for a line Eve wrote (PR #53 review). */
+export function auditText(text: string): string {
+  return text.replace(/\{\{/g, "{ {").replace(/\}\}/g, "} }");
+}
+
 export function personToken(userId: string): string {
   return `{{p:${userId}}}`;
 }

@@ -2,7 +2,8 @@
 // way claude.ai or ChatGPT does it (EVE-117): discovery, dynamic registration, the authorization with
 // PKCE, the person's approval, the code for tokens, a refresh, a revoke — that a connection outlives
 // the browser session that approved it and goes with the person — and /api/mcp: the challenge, the
-// tools, the business's catalog and never another's, the person's role and business deciding.
+// tools, the business's catalog and never another's, the person's role and business deciding, and
+// the writes (step 4): products created and edited as the person, all or nothing, audited, limited.
 //
 //   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npm run db:verify:ai-connections
 //
@@ -10,10 +11,11 @@
 // The public steps go through the PUBLIC routes (the allow-list in lib/auth/public-routes.ts); the
 // approval goes in-process, as app/connect/consent does it.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
 import {
+  auditLog,
   authAccounts,
   authRateLimits,
   authSessions,
@@ -41,6 +43,10 @@ import { actAsUserForScript } from "@/lib/auth/session";
 import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection } from "./actions";
 import { authorizeQuery } from "./rules";
+import { recordConnected } from "./audit";
+import { readProduct } from "@/lib/mcp/catalog-read";
+import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
+import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -101,6 +107,9 @@ async function mcp(token: string | null, method: string, params: unknown = {}) {
   }
   return { status: res.status, body, challenge: res.headers.get("www-authenticate") ?? "" };
 }
+
+/** Whether a tool call answered a refusal (isError). */
+const toolRefused = (r: Awaited<ReturnType<typeof mcp>>): boolean => (r.body?.result as { isError?: boolean } | undefined)?.isError === true;
 
 /** A tool call's JSON answer (the one text block every tool returns). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever the tool answered
@@ -396,7 +405,7 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    check(names.join() === "list_categories,search_catalog", `10. tools/list: ${names.join(", ")}`);
+    check(names.join() === "create_products,list_categories,search_catalog,update_product", `10. tools/list: ${names.join(", ")}`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -414,6 +423,134 @@ async function main() {
     check((await mcp(live, "tools/list")).status === 403, "10. …and once they belong to another business");
     await database.update(users).set({ organizationId: org.id }).where(eq(users.id, designerId));
     check((await mcp(live, "tools/list")).status === 200, "10. …and served again when they are back");
+
+    // 12. Writing (step 4): products made and edited as the person, in their business only.
+    const call = (name: string, args: unknown) => mcp(live, "tools/call", { name, arguments: args });
+    const catalogOf = async (o: string) => database.select().from(products).where(eq(products.organizationId, o));
+    const before = (await catalogOf(org.id)).length;
+    const created = await call("create_products", {
+      products: [
+        { name: "שולחן עגול 180", category: "tables", sizeCm: { diameter: 180 }, fields: { seats: 12 }, price: 150, costPrice: 60, shades: [{ name: "לבן", colour: "#ffffff" }] },
+        { name: "אגרטל זכוכית", category: "אגרטלים", sizeCm: { diameter: 15, height: 40 }, price: 20, id: randomUUID(), visibility: "public" },
+      ],
+    });
+    const made = toolJson(created);
+    check(created.status === 200 && !toolRefused(created) && made?.created?.length === 2, `12. create_products makes two products (${JSON.stringify(made).slice(0, 120)})`);
+    const rows = (await catalogOf(org.id)).filter((r) => r.name === "שולחן עגול 180" || r.name === "אגרטל זכוכית");
+    const table = rows.find((r) => r.name === "שולחן עגול 180");
+    check(rows.length === 2 && rows.every((r) => r.visibility === "private"), "12. …in the business's catalog, private (an id or visibility the AI sent is ignored)");
+    check(table?.diameterMm === 1800 && table?.heightMm === 750 && Number(table?.unitPrice) === 150 && Number(table?.costPrice) === 60, "12. …in mm, with the category's default height, price and cost");
+    const shades = table ? await database.select().from(productVariants).where(eq(productVariants.productId, table.id)) : [];
+    check(shades.length === 1 && shades[0].name === "לבן" && shades[0].organizationId === org.id, "12. …and its shade, under the business");
+    const [createdRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.products_created")));
+    check(!!createdRow && createdRow.actorUserId === designerId && createdRow.summary.includes("Claude") && createdRow.summary.includes("2"), "12. one audit row for the call, by the person, naming the app");
+
+    const half = await call("create_products", {
+      products: [
+        { name: "כיסא תקין", category: "chairs", sizeCm: { width: 40, depth: 40, height: 90 } },
+        { name: "מדרגות", category: "stage-stairs", sizeCm: { width: 100, depth: 30, height: 20 } },
+      ],
+    });
+    const halfAnswer = toolJson(half);
+    check(toolRefused(half) && halfAnswer?.refused?.length === 1 && halfAnswer.refused[0].index === 1 && /מובנית/.test(halfAnswer.refused[0].reason), "12. a refused product is named by its index, in Hebrew");
+    check((await catalogOf(org.id)).length === before + 2, "12. …and nothing of that call is created (all or none)");
+
+    const edited = await call("update_product", { productId: table?.id, changes: { price: 175, shades: [{ name: "זהב", colour: "#c8a24a" }] } });
+    const [afterEdit] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
+    const shadesAfter = table ? await database.select().from(productVariants).where(eq(productVariants.productId, table.id)) : [];
+    check(!toolRefused(edited) && Number(afterEdit?.unitPrice) === 175 && afterEdit?.diameterMm === 1800, "12. update_product changes the price and keeps the rest");
+    check(shadesAfter.length === 2 && shadesAfter.some((v) => v.id === shades[0]?.id), "12. …adds a shade and keeps the one it did not name (same id)");
+    const [updatedRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")));
+    check(!!updatedRow && updatedRow.targetId === table?.id && JSON.stringify(updatedRow.details).includes("price"), "12. …audited, with what changed");
+    const money = (updatedRow?.details as { money?: { before: { unitPrice: number }; after: { unitPrice: number } } } | null)?.money;
+    check(money?.before.unitPrice === 150 && money?.after.unitPrice === 175, "12. …and the money as it was and as it is (an owner can undo a steered price)");
+
+    // 12b. An empty change changes nothing and leaves no line (PR #53 review).
+    const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
+    const editsBefore = await auditedEdits();
+    const empty = await call("update_product", { productId: table?.id, changes: { sizeCm: {}, shades: [] } });
+    check(toolRefused(empty) && (await auditedEdits()) === editsBefore, "12b. update_product with only empty changes is refused, with no audit row");
+
+    // 12c. A save made between the tool's read and its write is not undone (an optimistic write).
+    if (table) {
+      actAsOrgForScript(org.id);
+      const read = await readProduct(table.id);
+      await database.update(products).set({ spec: "נשמר במגירה", updatedAt: new Date(Date.now() + 5000) }).where(eq(products.id, table.id));
+      const stale = read ? await writeProduct({ ...read, unitPrice: 999 }, undefined, { unchangedSince: read.updatedAt }) : { ok: true as const };
+      const [kept] = await database.select().from(products).where(eq(products.id, table.id));
+      check("error" in stale && stale.error === PRODUCT_CHANGED_REFUSAL && Number(kept.unitPrice) === 175 && kept.spec === "נשמר במגירה", "12c. a write on a stale read is refused and the person's save stands");
+      const fresh = await readProduct(table.id);
+      const ok = fresh ? await writeProduct({ ...fresh, unitPrice: 180 }, undefined, { unchangedSince: fresh.updatedAt }) : { error: "no row" };
+      check("ok" in ok, "12c. …and the same write on a fresh read goes through");
+    }
+
+    // 12d. The audit row and the write are ONE transaction: refused at the database, nothing lands.
+    await database.execute(sql.raw(`create or replace function verify_refuse_ai_audit() returns trigger language plpgsql as $$ begin raise exception 'audit refused (db:verify:ai-connections)'; end $$`));
+    await database.execute(sql.raw(`create trigger verify_refuse_ai_audit before insert on audit_log for each row execute function verify_refuse_ai_audit()`));
+    try {
+      const countBefore = (await catalogOf(org.id)).length;
+      const noCreate = await call("create_products", { products: [{ name: "כיסא שלא נשמר", category: "chairs", sizeCm: { width: 45, depth: 50, height: 90 } }] });
+      check(toolRefused(noCreate) && (await catalogOf(org.id)).length === countBefore, "12d. create_products whose audit row fails creates nothing");
+      const [priceBefore] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
+      const noEdit = await call("update_product", { productId: table?.id, changes: { price: 1, shades: [{ name: "כסף" }] } });
+      const [priceAfter] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
+      const silver = table ? await database.select().from(productVariants).where(and(eq(productVariants.productId, table.id), eq(productVariants.name, "כסף"))) : [];
+      check(toolRefused(noEdit) && Number(priceAfter?.unitPrice) === Number(priceBefore?.unitPrice) && silver.length === 0, "12d. update_product whose audit row fails changes nothing, shades included");
+      // …and an approval whose ai.connected row fails stores NO consent (the row is written first).
+      actAsUserForScript(ownerId);
+      // The audit row's OWN refusal must be what stops it: had the consent been asked first, callAuth
+      // would fail on a script's missing request headers instead, and this would prove nothing.
+      const why = await decideConnection({ oauthQuery, accept: true }).then(
+        () => "",
+        (e: unknown) => `${e instanceof Error ? e.message : e} ${e instanceof Error && e.cause instanceof Error ? e.cause.message : ""}`,
+      );
+      const threw = why.includes("audit refused");
+      actAsUserForScript(null);
+      const ownerConsents = await database.select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.userId, ownerId));
+      check(threw && ownerConsents.length === 0, "12d. an approval whose audit row fails stores no consent — no row, no connection");
+    } finally {
+      await database.execute(sql.raw(`drop trigger if exists verify_refuse_ai_audit on audit_log`));
+      await database.execute(sql.raw(`drop function if exists verify_refuse_ai_audit()`));
+    }
+
+    const [theirs] = await catalogOf(otherOrg.id);
+    const stranger = await call("update_product", { productId: theirs.id, changes: { price: 1 } });
+    const [theirsAfter] = await database.select().from(products).where(eq(products.id, theirs.id));
+    check(toolRefused(stranger) && Number(theirsAfter.unitPrice) === 25, "12. another business's product id is not found, and not changed");
+    check((await catalogOf(otherOrg.id)).length === 1, "12. …and nothing was made in that business");
+
+    // The limits: create_products ten a minute (a refused call counts), every call sixty.
+    const spent = 3; // the create_products calls above (two in 12, one in 12d)
+    for (let i = spent; i < MCP_LIMITS.create_products.max; i++) await call("create_products", { products: [{ name: "x", category: "no-such" }] });
+    const over = await call("create_products", { products: [{ name: "x", category: "chairs" }] });
+    check(toolRefused(over) && /יותר מדי/.test(String(toolJson(over)?.error)), `12. the ${MCP_LIMITS.create_products.max + 1}th create_products in a minute is refused`);
+    await database.update(authRateLimits).set({ count: MCP_LIMITS.calls.max }).where(eq(authRateLimits.key, limitKey("calls", { userId: designerId, clientId })));
+    const throttled = await mcp(live, "tools/list");
+    check(throttled.status === 429, `12. past ${MCP_LIMITS.calls.max} calls a minute → 429 (${throttled.status})`);
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+    check((await mcp(live, "tools/list")).status === 200, "12. …served again in the next window");
+
+    // The approval's audit row (decideConnection writes it through recordConnected BEFORE Better Auth
+    // stores the consent — 12d proves the order; the success path needs a request's headers for
+    // callAuth, so the writer is called here).
+    await recordConnected(database, { userId: designerId, organizationId: org.id, clientId });
+    const [connectedRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.connected")));
+    check(!!connectedRow && connectedRow.summary.startsWith("חיבור AI: Claude") && connectedRow.summary.includes(`{{p:${designerId}}}`), "12. a connection is audited with the app's name and a person token");
+
+    // A read-only connection is offered no write tool (the consent covers it: no approval page).
+    const verifier3 = randomBytes(32).toString("base64url");
+    const query3 = new URLSearchParams(again);
+    query3.set("code_challenge", createHash("sha256").update(verifier3).digest("base64url"));
+    query3.set("scope", "catalog:read offline_access");
+    const third = await authGet(new Request(`${base()}/oauth2/authorize?${query3}`, { headers: { accept: "text/html", cookie: designerAgain, ...fwd() } }));
+    const thirdTo = new URL(third.headers.get("location") ?? "/", origin);
+    const readOnly = await form("/oauth2/token", { grant_type: "authorization_code", code: thirdTo.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier3, resource });
+    const readToken = String(readOnly.body.access_token ?? "");
+    const readNames = ((await mcp(readToken, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name).sort() ?? [];
+    check(!!readToken && readNames.join() === "list_categories,search_catalog", `12. a catalog:read connection lists only the read tools (${readNames.join(", ")})`);
+    const sneaky = await mcp(readToken, "tools/call", { name: "create_products", arguments: { products: [{ name: "x", category: "chairs" }] } });
+    check(toolRefused(sneaky) || !!sneaky.body?.error, "12. …and calling a write tool anyway is refused");
+    await form("/oauth2/revoke", { token: readToken, token_type_hint: "access_token", client_id: clientId });
 
     await form("/oauth2/revoke", { token: live, token_type_hint: "access_token", client_id: clientId });
     check((await mcp(live, "tools/list")).status === 401, "10. a revoked token is refused at once");
@@ -451,6 +588,7 @@ async function main() {
   } finally {
     actAsUserForScript(null);
     for (const o of [org.id, otherOrg.id, hall.id]) {
+      await database.delete(auditLog).where(eq(auditLog.organizationId, o));
       await database.delete(users).where(eq(users.organizationId, o));
       await database.delete(productVariants).where(eq(productVariants.organizationId, o));
       await database.delete(products).where(eq(products.organizationId, o));

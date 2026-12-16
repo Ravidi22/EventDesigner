@@ -76,3 +76,43 @@ A tool WRITES only through what the app's screens call, inside the person's sess
 ## **Dynamic registration infers native apps (`clientRegistrationDefaultApplicationType: "infer"`).**
 
 The plugin's default `application_type` for a client that names none is "web", and a web client may return only to `https://`. Claude Code, Cursor and other desktop tools listen on `http://localhost:<port>` or `http://127.0.0.1:<port>`, and the official MCP SDK client registers without naming a type. With the default, every one of them was refused with "web clients require https". With "infer", a client whose every return address is a loopback one counts as native, which is what RFC 8252 §7.3 says a native app uses. A plain-`http://` address anywhere else is still refused. `db:verify:ai-connections` registers both kinds and expects 201 and 400. The everyday chat apps (claude.ai, ChatGPT, Gemini) return to their own https addresses and are not affected.
+
+## **The AI writes through the app's own write, with its audit row in the same transaction (lib/catalog/product-write.ts, 2026-12-15, EVE-117 step 4).**
+
+The plan said the write tools "wrap `importProducts` and `saveProduct`". They do, but those two are `"use server"` exports, and each runs its own transaction. The audit log's rule (lib/audit/write.ts) is that a change which cannot be recorded is not made, so the audit row has to be inside that transaction. A parameter added to a server action would be a parameter a browser could send. So their bodies moved, unchanged, into a plain module: `writeProduct` and `writeNewProducts`, each with an optional `afterWrite(tx)`. The actions call them without one. The module still reads `currentOrg()`/`currentActor()` itself, so no caller can point it at another business. `db:verify:isolation` (215 actions, 0 leaks) ran after the move.
+
+**One audit row per tool call, not per product.** A price list of 80 rows would otherwise bury the owner's log. The row names the app (as it registered itself, cut to 60 characters) and carries the product ids in `details`. No product carries a "made by AI" mark (DECIDE-5); the log is where that lives.
+
+**`ai.connected` is written BEFORE the consent, outside Better Auth's transaction (PR #53 review).** `/oauth2/consent` commits in Better Auth's own transaction, which ours cannot join. The first version wrote the row after it, as the password change does, reasoning that a failed row throws before the app receives the code. That does not hold here: once a consent is stored, the next `/oauth2/authorize` for the same app and scopes skips the approval page and hands out a code, so a failed row would have left a working connection with no row. So the row is written first, the `beforePersonErased` pattern: a row that cannot be written throws before anything is stored (no row, no connection), and the other failure, the row written and the consent then not stored, leaves a line for an approval that did not take, the safe direction. `db:verify:ai-connections` 12d refuses audit inserts at the database and proves `decideConnection` fails on the audit row itself (not on `callAuth`) with no consent stored; the success path needs a request's headers, so the verify calls `recordConnected` directly for the row's wording.
+
+**The audit row cannot be faked from outside (PR #53 review).** An app's name is chosen by anyone (registration is open) and a product name may be written by an AI steered by a page it read. Both go into a summary only through `auditText` (lib/audit/render.ts), which breaks up `{{`, so neither can become a `{{p:<id>}}` token that renders someone's name. The AI rows have their own chip in יומן פעולות, **חיבורי AI** (`AuditGroup` `ai`), not חשבון. An edit that changes the price, its unit or the cost records them as they were and as they are (`details.money`), so an owner can see and undo a steered change.
+
+**An edit is optimistic (PR #49/#53 review).** `update_product` reads one row (`readProduct`, lib/mcp/catalog-read.ts — the actor's business, not the whole catalog) and writes it whole, replacing its shades. A person saving the same product in the drawer between that read and the write would have been silently undone. `writeProduct` takes `unchangedSince` (the row's `updatedAt` as read, compared to the millisecond): a row saved since updates nothing, and the AI is told in Hebrew to read it again (`PRODUCT_CHANGED_REFUSAL`). The drawer does not pass it: a person's save wins. An edit whose changes are all empty (`{}`, `[]`) is no edit: refused, no audit line (`meaningfulChanges`).
+
+## **What an AI may write is a fixed shape, in the person's units (lib/mcp/product-input.ts, `PRODUCT_FIELDS`/`CHANGE_FIELDS` in tools.ts).**
+
+**Why a shape of our own, not `Product`.** `Product` is the plan's and the 3D room's model. It carries the look (`appearance`), the plane, composites, flower lines, ids and visibility, and an AI that set any of them could draw nonsense, point at another studio's row (QA PR-13) or publish. The AI is given what a person fills in the drawer, in the drawer's units: centimetres, ₪, a supplier by its name (it has no way to learn ids). zod drops every key it does not know, which is how a stray `id` or `visibility: "public"` is ignored; the verify sends both.
+
+**New rows look like the drawer's blank product** (`blankProduct` in product-drawer.tsx): the category's layer, stock kind, price unit and default height; the shape the sizes measure (a diameter makes a circle); nothing written inside it; a backdrop as a front panel 2 cm thick. The checks a row must pass are the drawer's: a height where the category asks one, a diameter for a round shape, width and depth for a box (none for a stretch category), then the app's own `productProblem`.
+
+**Edits never take anything away (DECIDE-4).**
+- Shades are matched by name. A named shade keeps its id, because placements point at shade ids; a deleted and re-created shade would leave every plan pointing at nothing. A shade the AI does not mention stays.
+- A row drawn in the shape editor (an outline, a front panel, a crescent) keeps its sizes. The drawer rescales an outline with its sizes, and the AI cannot see the drawing to judge whether the result is right.
+- An archived row, a composite, and a built-in's category are changed in Eve only.
+
+**Categories.** Composites (built from other rows) and aisles (lined with a chosen piece) are made in Eve's editor (`EDITOR_ONLY_CATEGORIES`). An arrangement's stem count is the sum of its flower lines, and those lines are out of round 1, so the AI cannot type the count. A category can be named by part of its label when exactly one label has that part and the part is at least three letters (`MIN_FRAGMENT`): an AI says "אגרטלים", and the label is "אגרטלים וכלים". The tool's answer names the category chosen, so a guess shows. An unknown category is "no such category" even on a built-in row.
+
+## **One connection: 60 calls a minute, 10 `create_products` (lib/mcp/rate-limit.ts).**
+
+**Per connection, not per token.** An access token lives an hour and is replaced on every refresh, so a per-token count would reset whenever the app refreshed.
+
+**Why Better Auth's table.** Vercel runs many instances, so a count kept in memory would be per instance. `auth_rate_limits` is already shared and already registered as nobody's (lib/account/tables.ts), and our `mcp:` keys never meet Better Auth's `<ip><path>` ones.
+
+**A digest in the key.** The rows outlive an erased account, so a key holds a SHA-256 digest of person and app, never a person's id.
+
+**The window.** It is fixed: one atomic upsert either starts a new window or adds one to the current. Here `last_request` holds the window's start.
+
+**The numbers.**
+- 60 calls a minute is far above what a chat produces: one message is a handful of calls.
+- 10 `create_products` calls of up to 100 rows each is 1,000 products a minute, enough for any price list.
+- A refused call still counts, so a model retrying wrongly in a loop is stopped too.

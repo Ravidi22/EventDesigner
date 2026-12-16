@@ -9,7 +9,8 @@
 //   2. Run AS the person the token belongs to (lib/auth/acting-person.ts): currentSession() reads
 //      them from their row, so their role, their business and its closed state apply — and someone
 //      who left that business, crew, or a closed business is refused (403), as on the approval page.
-//   3. A server with only the tools the token's scopes allow (lib/mcp/tools.ts).
+//   3. At most MCP_LIMITS.calls a minute per connection (lib/mcp/rate-limit.ts) → 429 past it.
+//   4. A server with only the tools the token's scopes allow (lib/mcp/tools.ts).
 //
 // Public in proxy.ts: an AI app has no cookie. Server actions never read this token — a cookie is
 // still the only way into them — so a leaked AI token cannot close a business or reach events.
@@ -20,6 +21,7 @@ import { currentSession } from "@/lib/auth/session";
 import { mcpResource, OAUTH_SCOPES } from "@/lib/auth/oauth";
 import { connectRefusal } from "@/lib/ai-connections/rules";
 import { buildMcpServer } from "@/lib/mcp/tools";
+import { spendLimit } from "@/lib/mcp/rate-limit";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
@@ -71,6 +73,13 @@ export async function POST(request: Request): Promise<Response> {
       const session = await currentSession();
       const refusal = session ? connectRefusal(session) : "החיבור כבר לא פעיל — החשבון לא שייך עוד לעסק.";
       if (refusal) return Response.json({ error: "access_denied", error_description: refusal }, { status: 403, headers: NO_STORE });
+      const limit = await spendLimit("calls", token);
+      if ("retryAfter" in limit) {
+        return Response.json(
+          { error: "rate_limited", error_description: `יותר מדי בקשות בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` },
+          { status: 429, headers: { ...NO_STORE, "Retry-After": String(limit.retryAfter) } },
+        );
+      }
 
       const server = buildMcpServer(token.scopes);
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });

@@ -6,7 +6,7 @@
 // Prices are shekels. The cost price is shown only to a role that sees money (ROLE_CAPABILITIES) —
 // today every role that can connect does, but the rule lives here, not in that coincidence.
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@/lib/catalog/categories";
-import { creatableCategories } from "@/lib/catalog/built-in";
+import { aiCreatable, settableFields } from "./product-input";
 import type { Product } from "@/lib/catalog/types";
 
 const GROUP_LABEL = Object.fromEntries(CATEGORY_GROUPS.map((g) => [g.id, g.label]));
@@ -18,30 +18,33 @@ export interface CategoryInfo {
   id: string;
   label: string;
   group: string;
-  /** "round" = asks a diameter; "box" = width × depth; "both" = either. */
-  shape: CategoryDef["dims"];
+  /** Which sizes a product of it is given (create_products' sizeCm). */
+  measuredBy: "diameter" | "width-depth" | "diameter-or-width-depth" | "width-height" | "height-only";
   /** False = a height is not asked (a cloth, a rug). */
   needsHeight: boolean;
   defaultHeightCm?: number;
-  /** Count multipliers the packing list reads (arms of a chandelier, chairs per table). */
+  /** Count multipliers the packing list reads (arms of a chandelier, chairs per table) — create_products' `fields`. */
   fields: { key: string; label: string }[];
   priceUnit: "unit" | "m" | "m2";
-  /** May this business create a new product here (built-in kit and supplier-only categories are not). */
+  /** May the AI create a product here (not the built-in kit, a supplier's categories for a studio, or
+   *  a category built from other rows in Eve's editor). */
   creatable: boolean;
 }
 
+const measuredBy = (c: CategoryDef): CategoryInfo["measuredBy"] =>
+  c.front ? "width-height" : c.sizing === "stretch" ? "height-only" : c.dims === "round" ? "diameter" : c.dims === "box" ? "width-depth" : "diameter-or-width-depth";
+
 export function categoriesFor(isSupplier: boolean): CategoryInfo[] {
-  const creatable = new Set(creatableCategories(CATEGORIES, isSupplier).map((c) => c.id));
   return CATEGORIES.filter((c) => isSupplier || !c.supplierOnly).map((c) => ({
     id: c.id,
     label: c.label,
     group: GROUP_LABEL[c.group] ?? c.group,
-    shape: c.dims,
+    measuredBy: measuredBy(c),
     needsHeight: c.needsHeight !== false,
     ...(c.defaultHeightMm ? { defaultHeightCm: cm(c.defaultHeightMm) } : {}),
-    fields: c.fields.map((f) => ({ key: f.key, label: f.label })),
+    fields: c.fields.filter((f) => settableFields(c).includes(f.key)).map((f) => ({ key: f.key, label: f.label })),
     priceUnit: c.defaultPriceUnit ?? "unit",
-    creatable: creatable.has(c.id),
+    creatable: aiCreatable(c.id, isSupplier),
   }));
 }
 

@@ -13,7 +13,17 @@ import { markBuiltIns } from "@/lib/catalog/standard/built-ins";
 import type { Product } from "@/lib/catalog/types";
 
 /** The business's live (not archived) products, in one category when one is named, with their variants. */
-export async function readLiveProducts(filter: { category?: string; id?: string } = {}): Promise<Product[]> {
+export function readLiveProducts(filter: { category?: string } = {}): Promise<Product[]> {
+  return readProducts({ ...filter, archived: false });
+}
+
+/** ONE of the business's products, archived or not (update_product refuses an archived one by name),
+ *  or null — a single-row read instead of the whole catalog (PR #53 review). */
+export async function readProduct(id: string): Promise<Product | null> {
+  return (await readProducts({ id }))[0] ?? null;
+}
+
+async function readProducts(filter: { category?: string; id?: string; archived?: false }): Promise<Product[]> {
   const { organizationId, organizationKind } = await currentActor();
   const database = db();
   const rows = await database
@@ -22,7 +32,7 @@ export async function readLiveProducts(filter: { category?: string; id?: string 
     .where(
       and(
         eq(products.organizationId, organizationId),
-        eq(products.archived, false),
+        filter.archived === false ? eq(products.archived, false) : undefined,
         filter.category ? eq(products.category, filter.category) : undefined,
         filter.id ? eq(products.id, filter.id) : undefined,
       ),
