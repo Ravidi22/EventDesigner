@@ -115,6 +115,7 @@
     "check:arrange": "tsx lib/catalog/arrange.check.ts",
     "check:arrange-edit": "tsx lib/catalog/arrange-edit.check.ts",
     "check:added-parts": "tsx lib/catalog/added-parts.check.ts",
+    "check:start-point": "tsx lib/catalog/start-point.check.ts",
     "check:scene-arrange": "tsx lib/scene/arrange.check.ts",
     "check:scene-arrange-rows": "tsx lib/scene/arrange-rows.check.ts",
     "check:part-forms": "tsx lib/catalog/part-forms.check.ts",
