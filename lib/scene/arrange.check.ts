@@ -145,6 +145,8 @@ const flames = (s: Scene) => s.nodes.filter((n) => n.kind === "emitter").length;
   const pears = partsOf(own).filter((pp) => pp.stone?.shape === "pear").length;
   const beads = partsOf(own).filter((pp) => pp.piece === "drops" && !pp.stone).length;
   assert(pears > 0 && beads > 0, `level 2's drops hang its own strand (${pears} pears), level 1's its beads (${beads})`);
+  const alone = sceneOf(arranged(p, { drops: levels({ id: "0", form: { strand: pear } }) }));
+  assert(partsOf(alone).some((pp) => pp.stone?.shape === "pear"), "…and a drops level's own strand hangs with the arms not arranged (the style's one ring, level '0')");
 
   const fan = sceneOf(arranged(p, { arms: { layout: "fan" } }));
   const off = Math.min(

@@ -1,7 +1,7 @@
 // npm run check:arrange — the self-check of ./arrange.ts (סידור in levels, plan
 // docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md Tasks 1–3), kept beside it so it never ships
 // in the browser bundle (EVE-54).
-import { ARRANGE_LEVELS_MAX, ITEM_COPIES_MAX, LEVEL_COUNT_MAX, LEVEL_DIAMETER_MM, arrangeableParts, cleanArrange, levelFieldsOf, styleLayout } from "./arrange";
+import { ARRANGE_LEVELS_MAX, ITEM_COPIES_MAX, LEVEL_COUNT_MAX, LEVEL_DIAMETER_MM, arrangeSummary, arrangeableParts, cleanArrange, levelFieldsOf, levelFormAt, levelLine, levelsWord, styleLayout, treeLevelsWords, withLevelForm } from "./arrange";
 import type { CustomStone } from "./stones";
 
 const assert = (ok: boolean, what: string) => {
@@ -71,4 +71,20 @@ const custom = { run: [{ stone: { shape: "custom", sizeMm: 30, customId: "st1" }
 assert(cleanArrange("chandelier", "empire", { crystal: { levels: [{ id: "0", form: { strand: custom } }] } }, drawn)?.crystal.levels![0].form?.strand !== undefined, "a level's strand may name a drawn stone of the row");
 assert(cleanArrange("chandelier", "empire", { crystal: { levels: [{ id: "0", form: { strand: custom } }] } }, [])?.crystal.levels![0].form?.strand?.run[0].stone.shape === "octagon", "…and one the row does not have reads as an octagon, as cleanStrand does for `forms`");
 
+
+// ── the card's words and a level's own form (L10, L11) ──
+{
+  assert(arrangeSummary("ring", "arms", [4, 4], "ring") === "8 זרועות · שתי קומות · טבעת", "the header: 8 זרועות · שתי קומות · טבעת");
+  assert(arrangeSummary("empire", "crystal", [undefined, undefined, undefined]) === "3 קומות", "…a crystal's rings whose strands are the style's: the levels alone");
+  assert(levelLine("ring", "arms", 1, 4, 384) === "קומה 2 · 4 זרועות · גובה 38 ס״מ", "a level's line, numbered by order, its height whole ס״מ");
+  assert(levelsWord(1) === "קומה אחת" && levelsWord(2) === "שתי קומות" && levelsWord(5) === "5 קומות", "levels in words");
+  assert(treeLevelsWords({ arms: { levels: [{ id: "0" }, { id: "1" }] } }, "arms") === "שתי קומות" && treeLevelsWords(undefined, "arms") === null, "the tree says the levels only when arranged");
+  const s = { preset: "s" };
+  const on = withLevelForm({ arms: { levels: [{ id: "0" }, { id: "1", count: 4 }] } }, "arms", "1", s);
+  assert(same(levelFormAt(on, "arms", "1"), s) && on?.arms?.levels?.[1].count === 4, "a level's own form set, its other fields kept");
+  assert(levelFormAt(withLevelForm(on, "arms", "1", null), "arms", "1") === undefined && withLevelForm(on, "arms", "1", null)?.arms?.levels?.length === 2, "…turned off: the level stays, its form gone");
+  const mirrored = withLevelForm(undefined, "drops", "1", { strand: { run: [{ stone: { shape: "pear", sizeMm: 38 }, count: 1 }], gapMm: 2 } });
+  assert(mirrored?.drops?.levels?.length === 1 && mirrored.drops.levels[0].id === "1", "a mirrored part's level is added with its form alone");
+  assert(withLevelForm(mirrored, "drops", "1", null) === undefined, "…and goes again with it");
+}
 console.log("arrange: all ok");
