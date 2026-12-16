@@ -74,7 +74,7 @@ export function OutputsPending() {
         label="טוען את הפלטים…"
         rail={<DocRail docs={pendingDocs(false)} active={view} onSelect={noop} />}
         endPanel={
-          <EndPanel screen="outputs" collapsible foot={idleFoot(view, "טוען…")}>
+          <EndPanel screen="outputs" collapsible puck="top" foot={idleFoot(view, "טוען…")}>
             <PanelGroupsHeader title={head.title} sub={head.sub} />
             <PanelSkeleton />
           </EndPanel>
