@@ -1,0 +1,180 @@
+// סידור — A REPEATED PART'S COPIES IN LEVELS (spec docs/superpowers/specs/2026-12-08-part-shapes-design.md
+// §1–2, board S5a; plan docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md L1–L5). How many
+// copies of a part there are and where: a chandelier's tiers of arms, the rings of an empire's bag, the
+// bands of a prism cascade, a candlestick's rings (or fan) of arms. `MapAppearance.arrange[key]` stores
+// IDS AND ONLY WHAT WAS TYPED (spec 2026-11-29 §2.5): an untyped field of a level follows the style's
+// formula over the current list, so resizing the item still moves it. Absent = the recipe's own levels,
+// to the digit.
+//
+// NOT `MapAppearance.arrangement` — that is the FLOWER arrangement's spec (ArrangementSpec).
+//
+// Levels are laid by the RECIPE (L1), never by a pass: a level added is more arms and everything that
+// rides them, which the recipe already builds. A browser chose what a saved row holds, so it is cleaned
+// on save (lib/catalog/actions.ts) and on read (lib/scene/items.ts): `cleanArrange`.
+//
+// Pure: no React, no three, no price. Run: npm run check:arrange
+import { cleanForms, type PartForm } from "./part-forms";
+import type { PartKey } from "./part-registry";
+import type { CustomStone } from "./stones";
+import type { SymbolKind } from "./symbols";
+
+/** How a level's copies stand: round the axis, or in one plane (a candelabrum's fan). */
+export type Layout = "ring" | "fan";
+/** A level's turn: its first copy where level 1's first copy is, or half its own step past it. */
+export type LevelTurn = "same" | "half";
+export type LevelField = "count" | "height" | "turn" | "diameter" | "form";
+
+/** One level as STORED: its id and only what was typed. */
+export interface LevelSpec {
+  /** A whole number as text. The first edit mints the derived levels' indexes ("0", "1", …), so a finish
+   *  stored on `tier:0` stays on its tier; a level added takes the next unused number. */
+  id: string;
+  /** Its copies — arms, strands, rods. Whole, 1..LEVEL_COUNT_MAX. */
+  count?: number;
+  /** Where its copies stand (a candle's cup, a ring of the bag), mm above the item's bottom. */
+  heightMm?: number;
+  turn?: LevelTurn;
+  /** The ring its copies stand on, mm across (a fan: its span). */
+  diameterMm?: number;
+  /** "צורה משלה לקומה הזו": this level's own form of the part (an arm's line, a strand). Absent = the
+   *  part's form, as every other level. */
+  form?: PartForm;
+}
+
+/** One part's arrangement as STORED. */
+export interface Arrangement {
+  /** Absent = the style's (a fan candlestick's is "fan", every other "ring"). */
+  layout?: Layout;
+  /** Absent = the style's levels. Once present, its length IS the level count. Never empty. */
+  levels?: LevelSpec[];
+}
+
+/** What a part's סידור offers (`arrangeableParts`): the layouts it may take, its level fields, and —
+ *  for a part whose levels are another part's (a chandelier's crystal hangs from its arm tiers) — that
+ *  part: its levels are the same ids, and it takes its own form alone. */
+export interface ArrangeablePart {
+  key: PartKey;
+  layouts: readonly Layout[];
+  fields: readonly LevelField[];
+  mirrors?: PartKey;
+}
+
+/** The most levels a part has (as a chandelier's tiers, lib/catalog/chandelier.ts CHANDELIER_TIERS_MAX). */
+export const ARRANGE_LEVELS_MAX = 10;
+/** The most copies on one level. */
+export const LEVEL_COUNT_MAX = 24;
+/** The most copies of a part on one item — the candlestick's arm field's max (picture-fields.tsx). */
+export const ITEM_COPIES_MAX = 49;
+/** A level's height, mm: from the item's bottom to 10 m. */
+export const LEVEL_HEIGHT_MM: readonly [number, number] = [0, 10000];
+/** A level's ring, mm across. */
+export const LEVEL_DIAMETER_MM: readonly [number, number] = [40, 10000];
+
+const LEVEL_FIELDS: readonly LevelField[] = ["count", "height", "turn", "diameter", "form"];
+const FORM_ONLY: readonly LevelField[] = ["form"];
+
+/** Which parts of a picture of `kind` in `style` are arranged in levels (plan L5) — the one table the
+ *  סידור card, `cleanArrange` and the probes read. Ruled out this round: hoop, drums, rings, pendants,
+ *  linear, sputnik, floral and the spiral (Q3a); the chain; a lamp, a chair, a vase. */
+export function arrangeableParts(kind: SymbolKind | undefined, style: string | undefined): readonly ArrangeablePart[] {
+  if (kind === "chandelier") {
+    const s = style ?? "arms";
+    if (s === "arms" || s === "crystal")
+      return [
+        { key: "arms", layouts: [], fields: LEVEL_FIELDS },
+        { key: "crystal", layouts: [], fields: FORM_ONLY, mirrors: "arms" },
+      ];
+    if (s === "empire") return [{ key: "crystal", layouts: [], fields: ["count", "height", "diameter", "form"] }];
+    if (s === "prisms") return [{ key: "crystal", layouts: [], fields: ["count", "height", "diameter"] }];
+    return [];
+  }
+  if (kind === "candlestick") {
+    // An absent style is a ring (a long piece's absent style is a row, which has no arms — the recipe
+    // decides; the card shows only where the build has arms).
+    const s = style ?? "ring";
+    if (s === "fan") return [{ key: "arms", layouts: ["ring", "fan"], fields: LEVEL_FIELDS }];
+    if (s === "ring" || s === "sleeves" || s === "tiered")
+      return [
+        { key: "arms", layouts: ["ring", "fan"], fields: LEVEL_FIELDS },
+        { key: "drops", layouts: [], fields: FORM_ONLY, mirrors: "arms" },
+      ];
+  }
+  return [];
+}
+
+/** The layout a part of a picture of `kind` in `style` stands in when its arrangement says none. */
+export function styleLayout(kind: SymbolKind | undefined, style: string | undefined): Layout {
+  return kind === "candlestick" && style === "fan" ? "fan" : "ring";
+}
+
+/** The fields a level of `part` takes under `layout`: a fan's copies stand in one plane, so it has no
+ *  turn. */
+export function levelFieldsOf(part: ArrangeablePart, layout: Layout): readonly LevelField[] {
+  return layout === "fan" ? part.fields.filter((f) => f !== "turn") : part.fields;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const ID = /^\d{1,3}$/;
+
+/** A level's own form, cleaned by the PART's kind — as `forms[key]` would be (an arm's rod form, a
+ *  crystal's strand). */
+function cleanLevelForm(kind: SymbolKind | undefined, key: PartKey, raw: unknown, stones: readonly CustomStone[]): PartForm | undefined {
+  return cleanForms(kind, { [key]: raw }, stones)?.[key];
+}
+
+/**
+ * A row's arrangement as stored, cleaned (plan L4): only the parts `arrangeableParts` gives for its kind
+ * and style; a layout the part takes; at most ARRANGE_LEVELS_MAX levels, each with a whole-number id
+ * (a duplicate dropped) and only its part's fields, each in bounds (a count whole 1..LEVEL_COUNT_MAX, a
+ * height whole mm, a ⌀ whole mm, a form cleaned by the part's kind); copies past ITEM_COPIES_MAX taken off
+ * the top levels' counts. An empty list is dropped (a part always has a level); nothing left = undefined.
+ */
+export function cleanArrange(kind: SymbolKind | undefined, style: string | undefined, raw: unknown, stones: readonly CustomStone[] = []): Record<PartKey, Arrangement> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<PartKey, Arrangement> = {};
+  for (const part of arrangeableParts(kind, style)) {
+    const a = raw[part.key];
+    if (!isRecord(a)) continue;
+    const next: Arrangement = {};
+    const layout = part.layouts.find((l) => l === a.layout);
+    if (layout) next.layout = layout;
+    const fields = levelFieldsOf(part, layout ?? styleLayout(kind, style));
+    if (Array.isArray(a.levels)) {
+      const seen = new Set<string>();
+      const levels: LevelSpec[] = [];
+      for (const l of a.levels) {
+        if (levels.length >= ARRANGE_LEVELS_MAX) break;
+        if (!isRecord(l) || typeof l.id !== "string" || !ID.test(l.id) || seen.has(l.id)) continue;
+        seen.add(l.id);
+        const level: LevelSpec = { id: l.id };
+        if (fields.includes("count") && finite(l.count) && l.count >= 0.5) level.count = Math.round(clamp(l.count, 1, LEVEL_COUNT_MAX));
+        if (fields.includes("height") && finite(l.heightMm) && l.heightMm >= 0) level.heightMm = Math.round(clamp(l.heightMm, LEVEL_HEIGHT_MM[0], LEVEL_HEIGHT_MM[1]));
+        if (fields.includes("turn") && (l.turn === "same" || l.turn === "half")) level.turn = l.turn;
+        if (fields.includes("diameter") && finite(l.diameterMm) && l.diameterMm > 0) level.diameterMm = Math.round(clamp(l.diameterMm, LEVEL_DIAMETER_MM[0], LEVEL_DIAMETER_MM[1]));
+        if (fields.includes("form") && l.form !== undefined) {
+          const form = cleanLevelForm(kind, part.key, l.form, stones);
+          if (form) level.form = form;
+        }
+        levels.push(level);
+      }
+      // The item's copies held to ITEM_COPIES_MAX, taken off the top levels first. An untyped count
+      // follows the formula and is not counted here — the recipe holds that one (./arrange.ts resolvedLevels).
+      let total = levels.reduce((s, l) => s + (l.count ?? 0), 0);
+      for (let i = levels.length - 1; i >= 0 && total > ITEM_COPIES_MAX; i--) {
+        const c = levels[i].count;
+        if (c === undefined) continue;
+        const cut = Math.min(c - 1, total - ITEM_COPIES_MAX);
+        levels[i] = { ...levels[i], count: c - cut };
+        total -= cut;
+      }
+      if (levels.length) next.levels = levels;
+    }
+    if (Object.keys(next).length) out[part.key] = next;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The arrangement of part `key`, as a reader should take it: undefined when the row says none. */
+export const arrangeAt = (arrange: Record<PartKey, Arrangement> | undefined, key: PartKey): Arrangement | undefined => arrange?.[key];
