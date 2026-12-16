@@ -78,7 +78,10 @@ assert(cleanArrange("chandelier", "empire", { crystal: { levels: [{ id: "0", for
   assert(arrangeSummary("empire", "crystal", [undefined, undefined, undefined]) === "3 קומות", "…a crystal's rings whose strands are the style's: the levels alone");
   assert(levelLine("ring", "arms", 1, 4, 384) === "קומה 2 · 4 זרועות · גובה 38 ס״מ", "a level's line, numbered by order, its height whole ס״מ");
   assert(levelsWord(1) === "קומה אחת" && levelsWord(2) === "שתי קומות" && levelsWord(5) === "5 קומות", "levels in words");
-  assert(treeLevelsWords({ arms: { levels: [{ id: "0" }, { id: "1" }] } }, "arms") === "שתי קומות" && treeLevelsWords(undefined, "arms") === null, "the tree says the levels only when arranged");
+  assert(treeLevelsWords({ arms: { levels: [{ id: "0" }, { id: "1" }] } }, "arms", "chandelier", "arms") === "שתי קומות" && treeLevelsWords(undefined, "arms", "chandelier", "arms") === null, "the tree says the levels only when arranged");
+  // A row switched to a style that does not arrange the part keeps its levels, but the tree does not
+  // name what the build ignores (an arms chandelier switched to an empire; a crystal mirroring arms).
+  assert(treeLevelsWords({ arms: { levels: [{ id: "0" }, { id: "1" }] } }, "arms", "chandelier", "empire") === null && treeLevelsWords({ crystal: { levels: [{ id: "0" }, { id: "1" }] } }, "crystal", "chandelier", "arms") === null, "the tree names only levels the style builds");
   const s = { preset: "s" };
   const on = withLevelForm({ arms: { levels: [{ id: "0" }, { id: "1", count: 4 }] } }, "arms", "1", s);
   assert(same(levelFormAt(on, "arms", "1"), s) && on?.arms?.levels?.[1].count === 4, "a level's own form set, its other fields kept");

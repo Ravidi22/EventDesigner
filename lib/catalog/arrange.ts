@@ -239,10 +239,12 @@ export function levelLine(style: string | undefined, key: PartKey, j: number, co
 }
 
 /** The tree's word for an arranged part's levels, after its form's: "2 קומות" — null when it lays the
- *  style's own. */
-export function treeLevelsWords(arrange: Record<PartKey, Arrangement> | undefined, key: PartKey): string | null {
+ *  style's own, and null when the row's style does not arrange that part (an arms chandelier's levels,
+ *  kept on a row switched to an empire, are not what it builds). */
+export function treeLevelsWords(arrange: Record<PartKey, Arrangement> | undefined, key: PartKey, kind?: SymbolKind, style?: string, look?: { lamp?: Record<string, unknown> }): string | null {
   const n = arrange?.[key]?.levels?.length;
-  return n ? levelsWord(n) : null;
+  if (!n || !arrangeableParts(kind, style, look).some((p) => p.key === key && !p.mirrors)) return null;
+  return levelsWord(n);
 }
 
 /** Level `id`'s own form of part `key` — "צורה משלה לקומה הזו" — or undefined (the part's form). */

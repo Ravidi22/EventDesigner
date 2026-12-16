@@ -17,9 +17,11 @@ import { grownTo, previewOf, statedOf, type PartDraft, type Reshape } from "./pa
 import type { PartKey } from "./part-registry";
 import { growthWords } from "./part-sizes";
 import { cleanCustomStones } from "./stones";
-import type { SymbolKind } from "./symbols";
+import { drawStyleOf, type SymbolKind } from "./symbols";
 import { usesDiameter, type MapAppearance, type Product } from "./types";
 import { itemScene } from "@/lib/scene/item-scene";
+import { typedLevelHeights } from "@/lib/scene/level-heights";
+import { levelViews } from "@/lib/scene/pieces";
 
 /** The arms the room builds for `product`, by level: a run named `${id}:${i}` is level `id`'s; a legacy
  *  run (`i`, `o<i>`) is counted under "". */
@@ -93,7 +95,24 @@ export function arrangedDraft(
   const after = previewOf(drafted);
   const fit = fitDimensions(after, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: drafted, words: null };
-  const grown = grownTo(drafted, fit, opts.reshape);
+  const grown = pinnedLevels(grownTo(drafted, fit, opts.reshape), after, key, opts.kind, stones);
   const base = grown.shapes[0];
   return { draft: grown, words: growthWords(after.dimensions, previewOf(grown).dimensions, !!base && usesDiameter(base.shape)) };
+}
+
+/**
+ * `grown` with part `key`'s other levels where they stood in `before` (the row before it grew): an
+ * untyped level's height is a share of the item's, so the growth would carry it up with the box — each
+ * is stamped with its height as built, in the frame heights are typed in (@/lib/scene/level-heights.ts).
+ * Typing one level past the box moves that level and grows the item; it never moves the others.
+ */
+function pinnedLevels(grown: PartDraft, before: Product, key: PartKey, kind: SymbolKind | undefined, stones: NonNullable<ReturnType<typeof cleanCustomStones>>): PartDraft {
+  const app = grown.look.appearance;
+  const levels = app?.arrange?.[key]?.levels;
+  if (!levels?.some((l) => l.heightMm === undefined)) return grown;
+  const style = drawStyleOf(before);
+  const stood = new Map(typedLevelHeights(before, key, style, levelViews(itemScene(before).scene, key, style)).map((v) => [v.id, Math.round(v.z)]));
+  const pinned = levels.map((l) => (l.heightMm === undefined && stood.has(l.id) ? { ...l, heightMm: stood.get(l.id) } : l));
+  const arrange = cleanArrange(kind, app!.symbolStyle, { ...app!.arrange, [key]: { ...app!.arrange![key], levels: pinned } }, stones);
+  return { ...grown, look: { ...grown.look, appearance: { ...app!, ...(arrange ? { arrange } : {}) } } };
 }

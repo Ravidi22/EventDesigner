@@ -9,6 +9,7 @@ import { previewOf, type PartDraft } from "./part-size-edit";
 import { shapesOf } from "./shape-list";
 import type { Product } from "./types";
 import { itemScene } from "@/lib/scene/item-scene";
+import { levelViews } from "@/lib/scene/pieces";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -57,6 +58,11 @@ const CS = { kind: "candlestick" as const };
   const tall = arrangedDraft(d, "arms", levels({ id: "0", count: 6 }, { id: "1", count: 3, heightMm: 1300 }), CS)!;
   const h = tall.draft.look.dimensions.heightMm;
   assert(h > 1200 && h % 10 === 0 && !!tall.words?.includes("גובה"), `a level raised to 130 cm on a 120 cm piece grows its height (${h} mm — "${tall.words}")`);
+  // …and never moves the level nobody typed: its height as built, stamped before the box grew.
+  const ownZ = (p: Product) => levelViews(itemScene(p).scene, "arms").find((v) => v.id === "0")?.z ?? NaN;
+  const z0 = ownZ(previewOf({ ...d, look: { ...d.look, appearance: { ...d.look.appearance!, arrange: { arms: { levels: [{ id: "0", count: 6 }, { id: "1", count: 3, heightMm: 1300 }] } } } } }));
+  const z1 = ownZ(previewOf(tall.draft));
+  assert(Math.abs(z1 - z0) < 1 && tall.draft.look.appearance?.arrange?.arms?.levels?.[0]?.heightMm !== undefined, `…the level below stays where it stood as the item grows (${Math.round(z0)} → ${Math.round(z1)} mm), its height stamped`);
   const wide = arrangedDraft(d, "arms", levels({ id: "0", count: 6, diameterMm: 1100 }), CS)!;
   const across = wide.draft.shapes[0]?.diameterMm ?? wide.draft.look.dimensions.diameterMm;
   assert((across ?? 0) >= 1100 && !!wide.words?.includes("קוטר"), `a ring typed ⌀ 110 cm on a 70 cm piece grows it across (${across} — "${wide.words}")`);
