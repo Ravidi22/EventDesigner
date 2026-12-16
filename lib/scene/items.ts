@@ -1094,9 +1094,10 @@ function strungDrop(look: CandlestickLook, p: Part, m: MaterialRef): MaterialRef
 }
 
 /** The parts of a candlestick's frame (spec 2026-12-08 §2): its foot, its collar, its stem or turned
- *  body, the cup under each candle — the frame's until one says something of its own. */
-export type CandleFramePart = "base" | "neck" | "body" | "cup";
-const FRAME_PARTS: readonly PartKey[] = ["base", "neck", "body", "cup"];
+ *  body, the finial it may add (plan 6b, L13), the cup under each candle — the frame's until one says
+ *  something of its own. */
+export type CandleFramePart = "base" | "neck" | "body" | "finial" | "cup";
+const FRAME_PARTS: readonly PartKey[] = ["base", "neck", "body", "finial", "cup"];
 const isFramePart = (piece: PartKey | undefined): piece is CandleFramePart => !!piece && FRAME_PARTS.includes(piece);
 
 /** A candlestick's finishes (./item-context.ts PartFinishes) — BOTH records: the resolved one alone
