@@ -302,7 +302,7 @@ function localOf(part: Part): Local {
 }
 
 /** A part's point in its body: leaned, turned, at its place. */
-function partPoint(part: Part, p: V3): V3 {
+export function partPoint(part: Part, p: V3): V3 {
   const tilt = "tiltDeg" in part ? part.tiltDeg : undefined;
   const rot = "rotDeg" in part ? part.rotDeg : undefined;
   return add(turn(lean(p, tilt), rot), part.at);
@@ -330,6 +330,14 @@ function boxAround(all: readonly V3[]): { min: V3; max: V3 } | null {
     max.z = Math.max(max.z, p.z);
   }
   return { min, max };
+}
+
+/** One primitive's points (its hulls and faces as the sheet samples them) in its body's own frame —
+ *  leaned, turned, at its place. What the shell pass (lib/scene/shell-copies.ts) reads a shell built of
+ *  pieces off: its outer edge at each height. */
+export function partSamples(part: Part): V3[] {
+  const local = localOf(part);
+  return [...local.hulls.flat(), ...local.faces.flat()].map((p) => partPoint(part, p));
 }
 
 /** One primitive's box in its body's own frame — leaned, turned, at its place: a solid's `box` before

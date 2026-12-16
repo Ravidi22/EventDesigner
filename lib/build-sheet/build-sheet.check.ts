@@ -394,4 +394,40 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(seen.rims.slice(1).every((r) => { const b = box(r.pts); return b.minX > outer.minX && b.maxX < outer.maxX && b.minY > outer.minY && b.maxY < outer.maxY; }), "…every slot inside the back's outline");
 }
 
+// ── a shell on the sheet: its form in words, its ⌀ at each end (plan 2026-12-15-part-shapes-5-shells,
+// Task 8, W18) ───────────────────────────────────────────────────────────────────────────────────
+{
+  const lamp = (forms?: Record<string, unknown>): Product => ({
+    ...table,
+    id: "11111111-aaaa-bbbb-cccc-000000000020",
+    name: "מנורה",
+    category: "lamps",
+    layer: "table",
+    dimensions: { diameterMm: 400, heightMm: 600 },
+    appearance: { shape: "circle", content: "none", ...(forms ? { forms } : {}) } as unknown as MapAppearance,
+  });
+  const bare = (s: string) => s.replace(/[⁦-⁩]/g, "");
+  const shadeOf = (p: Product) => buildSheetOf(p).parts.filter((x) => x.key.startsWith("shade."));
+  const bell = { preset: "bell", sides: 6, wallMm: 3, bottomOpen: false };
+  const want = formWords("lamp", "shade", bell as never);
+  const shades = shadeOf(lamp({ shade: bell }));
+  assert(shades.length > 0, `a lamp's shade is on the sheet (${shades.map((p) => p.key).join(", ")})`);
+  assert(!!want && shades.every((p) => p.form === want), `…each face of it says the shade's form in W18's words: "${want}" (${shades.map((p) => p.form).join(" / ")})`);
+  // A face (a slot) is named by its part — "אהיל", not its primitive's word; both faces, each its own.
+  const names = shades.map((p) => p.name);
+  assert(shades.length === 1 ? names[0] === "אהיל" : names.every((n) => n.startsWith("אהיל · ")), `the shade's part is named "אהיל" (${names.join(" / ")})`);
+  const outside = shades.find((p) => p.key.startsWith("shade.outside")) ?? shades[0];
+  const words = bare(cardWords(outside.card));
+  assert(outside.card.kind === "turned" && /^⌀\d+(\.\d)?→⌀\d+(\.\d)? × \d+/.test(words), `a bell's card reads its ⌀ at the bottom → at the top, then its height: "${words}"`);
+  const ends = outside.card.kind === "turned" ? outside.card.ends : undefined;
+  assert(!!ends && ends.dBottom > ends.dTop, `…wider at the foot than at the top (${ends?.dBottom} → ${ends?.dTop})`);
+  const drum = shadeOf(lamp({ shade: { preset: "drum" } })).find((p) => p.key.startsWith("shade.outside"));
+  assert(!!drum && !bare(cardWords(drum.card)).includes("→"), `a drum is one ⌀: "${drum && bare(cardWords(drum.card))}"`);
+  // A turned part that is no shell keeps its "⌀ × h".
+  const turnedNoShell = buildSheetOf(lamp({ shade: bell })).parts.filter((p) => p.card.kind === "turned" && !p.key.startsWith("shade."));
+  assert(turnedNoShell.every((p) => p.card.kind === "turned" && !p.card.ends), `a turned part of no shell carries no ends (${turnedNoShell.map((p) => p.key).join(", ") || "none"})`);
+  // No price on the sheet.
+  assert(!/₪|מחיר|עלות/.test(JSON.stringify(buildSheetOf(lamp({ shade: bell })).parts)), "the shell's parts say no price");
+}
+
 console.log("build-sheet: all ok");

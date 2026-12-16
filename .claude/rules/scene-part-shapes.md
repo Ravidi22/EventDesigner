@@ -6,6 +6,8 @@ paths:
   - "lib/scene/rod-forms*"
   - "lib/scene/cut-forms*"
   - "lib/scene/stone-parts*"
+  - "lib/scene/shell-*"
+  - "lib/scene/pieces*"
   - "components/scene/scene-geometry.ts"
   - "lib/build-sheet/solids.ts"
   - "lib/build-sheet/derive.ts"
@@ -13,7 +15,7 @@ paths:
 
 # Part shapes in the 3D scene
 
-How a catalog part's own shape and typed size reach the 3D builder: the rod pass's `sweep`, the size pass and the cut pass (stones, holes, bevels), all run by `withForms` (lib/scene/part-forms.ts). Every rule of `scene-3d.md` holds here too; the editor side of part shapes is `catalog-shapes-and-editor.md`. This is the short form: each rule's reasoning and history is in `docs/decisions/scene-part-shapes.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+How a catalog part's own shape and typed size reach the 3D builder: the rod pass's `sweep`, the size pass, the cut pass (stones, holes, bevels) and the shell pass, all run by `withForms` (lib/scene/part-forms.ts). Every rule of `scene-3d.md` holds here too; the editor side of part shapes is `catalog-shapes-and-editor.md`. This is the short form: each rule's reasoning and history is in `docs/decisions/scene-part-shapes.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **Part `sweep` — a rod along a line (2026-12-11, part shapes Plan 2).** `sweepTriangles` (lib/scene/sweep.ts, `check:sweep`); the viewer only stitches them.
   - `path` (Vec3[] about `at`, sampled) · `r` [start, end] · `section` round/square/flat/rope/ornate. PLANAR: `across` is the plane's normal, no transport; bends mitred, ends closed.
@@ -25,3 +27,11 @@ How a catalog part's own shape and typed size reach the 3D builder: the rod pass
   - `panel.holes`, `panel.bevel`, `extrude.bevel` and the room-only `lattice` pattern: ABSENT = today's geometry byte for byte; a bevel keeps the silhouette and the thickness. An extrude's exact `bevel` wins over scene-3d's rounded-edge `bevelMm` and, unlike it, is cut with holes (its builder fits it).
   - `cutPass` is `withForms`' fourth pass (key `:c:<hash>`); no cut form = the SAME object. `stone`, `cutFrame` and `link` are `NON_VISUAL_PART_KEYS`.
   - A picked part's outline shell is `outlineGeometry` (angle-weighted normals), never three's `toCreasedNormals` — it folded earcut slivers into a line across a holed face (T8-c).
+- **The shell pass — a thin wall turned about an axis (2026-12-15, part shapes Plan 5; lib/scene/shell-forms.ts, shell-copies.ts, shell-wall.ts; `check:scene-shell-forms`, `-copies`, `-wall`, `-rows`):** `withForms`' FIFTH pass (turned → size → rod → cut → shell), key `:w:<hash>`; no shell form or size (and no cut seat) = the SAME object.
+  - A COPY = the key's own primitives that touch, plus `Part.copy` where a builder says which copy a primitive is (touch alone made 161 copies of a beaded shade). Riders (trim, fringe) join the copy they touch. `Part.notShell` (a הידורית's cup, a lantern's panes, a tassel) is never reshaped.
+  - The WALL: a lathe, upright cylinder, sphere or square-on box (`asLathe` — a 4-sided faceted lathe) standing ≥ 80 % of the copy's height with r ≥ half its plan half-width; rebuilt as ONE lathe. A copy with no wall is bent as pieces and offers its outline alone (`ShellView.offered`).
+  - The bend: k(z) clamped [0.01, 50]; a point out past the old radius moves by r0·(k − 1), not d·k (a collar over a narrow neck flew out); a leaning torus the bend moves becomes a tube on its centre line.
+  - A shell's ⌀ at an end is `endRadii` (the radius AT the end unless it turns in under half the widest within 10 %) — sizes, the editor (`shellParts`) and the build sheet read this one rule; a faceted ⌀ is across its corners.
+  - A size holds each COPY at its anchor: a kind that stands (a shade, an arm shade) is sized about its TOP where its copy hangs from an arm (`hangs` — reached from outside at its top, nothing holding it from below); a standing copy lifts only what sits on its old top, and what sits on that (`liftedOver`). The wall's inside face is offset along the normal (`innerFace`).
+  - The editor reads a redrawn copy AS BUILT off `Part.shellAsBuilt` ("לפי הציור", the grey values) — never the build the form made.
+  - Sides and pleats are alternatives (sides → no pleats; pleats → round). `notShell`, `copy`, `shellR` and `shellAsBuilt` are `NON_VISUAL_PART_KEYS`.

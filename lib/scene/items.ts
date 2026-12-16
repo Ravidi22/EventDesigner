@@ -268,7 +268,7 @@ function candleAs(b: ItemBuild, x: number, y: number, from: number, metal: Mater
     case "hadorit": {
       const R = r * 1.08;
       // The glass cup round its wax is its guard.
-      b.parts.push(tagged("guards", lathe([{ r: 0, z: 0 }, { r: R, z: 0 }, { r: R, z: h }, { r: R - 2, z: h }, { r: R - 2, z: 4 }, { r: 0, z: 4 }], vec3(x, y, from), GLASS)));
+      b.parts.push({ ...tagged("guards", lathe([{ r: 0, z: 0 }, { r: R, z: 0 }, { r: R, z: h }, { r: R - 2, z: h }, { r: R - 2, z: 4 }, { r: 0, z: 4 }], vec3(x, y, from), GLASS)), notShell: true });
       b.parts.push(tagged("candles", cyl(r * 0.95, h * 0.4, vec3(x, y, from + 4), WAX_M)));
       flameZ = from + 4 + h * 0.4;
       break;
@@ -282,8 +282,8 @@ function candleAs(b: ItemBuild, x: number, y: number, from: number, metal: Mater
       const R = r * 1.6;
       const bowl = h * 2.2;
       // The bowl it floats in, and its water, are its guard.
-      b.parts.push(tagged("guards", lathe([{ r: 0, z: 0 }, { r: R * 0.7, z: 0 }, { r: R, z: bowl }, { r: R - 2, z: bowl }, { r: R * 0.7 - 2, z: 3 }, { r: 0, z: 3 }], vec3(x, y, from), GLASS)));
-      b.parts.push(tagged("guards", cyl(R * 0.9, 6, vec3(x, y, from + bowl * 0.55), { colour: WATER, kind: "water", opacity: 0.75 })));
+      b.parts.push({ ...tagged("guards", lathe([{ r: 0, z: 0 }, { r: R * 0.7, z: 0 }, { r: R, z: bowl }, { r: R - 2, z: bowl }, { r: R * 0.7 - 2, z: 3 }, { r: 0, z: 3 }], vec3(x, y, from), GLASS)), notShell: true });
+      b.parts.push({ ...tagged("guards", cyl(R * 0.9, 6, vec3(x, y, from + bowl * 0.55), { colour: WATER, kind: "water", opacity: 0.75 })), notShell: true });
       b.parts.push(tagged("candles", cyl(r, h * 0.5, vec3(x, y, from + bowl * 0.55), WAX_M)));
       flameZ = from + bowl * 0.55 + h * 0.5;
       break;
@@ -1561,7 +1561,7 @@ function lanterns(w: number, d: number, h: number, n: number, long: boolean, ton
     const roofZ = h * 0.85;
     b.parts.push(box(s, s, base, vec3(x, 0, 0), metal));
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) b.parts.push(box(s * 0.12, s * 0.12, roofZ - base, vec3(x + sx * s * 0.39, sy * s * 0.39, base), metal));
-    b.parts.push(tagged("guards", box(s * 0.78, s * 0.78, roofZ - base, vec3(x, 0, base), GLASS)));
+    b.parts.push({ ...tagged("guards", box(s * 0.78, s * 0.78, roofZ - base, vec3(x, 0, base), GLASS)), notShell: true });
     b.parts.push(box(s, s, base, vec3(x, 0, roofZ), metal));
     // The peak: a four-sided cone.
     b.parts.push(cyl(s * 0.62, Math.max(10, h - roofZ - base), vec3(x, 0, roofZ + base), metal, 0, 4));
@@ -1621,8 +1621,8 @@ function fireBurner(ctx: ItemContext): ItemBuild {
         // A glass wind screen round the burner: four panes standing on the trough's top.
         const gx = lay.slot.halfL + 40;
         const gy = lay.slot.halfD + 40;
-        for (const sy of [-1, 1]) b.parts.push(tagged("guards", box(gx * 2, 6, 260, vec3(0, sy * gy, H), GUARD_GLASS)));
-        for (const sx of [-1, 1]) b.parts.push(tagged("guards", box(6, gy * 2, 260, vec3(sx * gx, 0, H), GUARD_GLASS)));
+        for (const sy of [-1, 1]) b.parts.push({ ...tagged("guards", box(gx * 2, 6, 260, vec3(0, sy * gy, H), GUARD_GLASS)), notShell: true });
+        for (const sx of [-1, 1]) b.parts.push({ ...tagged("guards", box(6, gy * 2, 260, vec3(sx * gx, 0, H), GUARD_GLASS)), notShell: true });
       }
     }
     // The pebbles — one shared pebble, instanced, each at its own size: half sunk in the trough's

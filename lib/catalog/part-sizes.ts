@@ -23,6 +23,10 @@ export interface PartSize {
   reachMm?: number;
   /** …and up from its start (negative = down). */
   riseMm?: number;
+  /** Shell (Plan 5, W12): the ⌀ at its top and at its bottom as drawn (a lampshade's "⌀ 22 → 40"). A
+   *  globe takes `diameterMm` (its widest) instead; a skirt its `heightMm` (its length) alone. */
+  topDiameterMm?: number;
+  bottomDiameterMm?: number;
 }
 
 /** What each field may hold, in mm: [lowest, highest]. A height and a rise are heights — whole ס״מ, so
@@ -37,7 +41,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Whether part `key`'s size lives in another field: a candlestick's candles are CandleSpec's (S6). A
- *  chandelier's candles have no CandleSpec, so they take `sizes` like any turned part. */
+ *  chandelier's candles have no CandleSpec, so they take `sizes` like any turned part. (A candlestick's
+ *  wind guards are sized by CandleSpec too — the candle panel's ⌀ and height — so they take no `sizes`:
+ *  `sizeFieldsOf`, plan 2026-12-15 part shapes 5, W12.) */
 export function sizedByCandleSpec(kind: SymbolKind | undefined, key: PartKey): boolean {
   return kind === "candlestick" && key === "candles";
 }
@@ -53,13 +59,21 @@ function positive(raw: unknown, bounds: readonly [number, number], step: number)
  *  ⌀, a rod its reach and rise — except a LANTERN's cup, which takes its ⌀ only (ruling R24: a taller cup
  *  lifted the lantern's roof and candle through its glass, which stays), and a CRYSTAL chandelier's arms,
  *  which take none (ruling R23: their ends carry a tier ring that does not scale with them yet — the arms
- *  ran 131 mm past it). None for a key of no turned or rod form, nor for a candlestick's candles
- *  (CandleSpec's — S6). The editor offers these fields alone, and `cleanSizes` keeps these alone — on
+ *  ran 131 mm past it). A shell (Plan 5, W12) its height and its ⌀ top and bottom — a chandelier's globes
+ *  their height and widest ⌀, a chair's skirt its length (height) alone, a candlestick's wind guards none
+ *  (the candle panel's guard ⌀ and height). None for a key of no turned, rod or shell form, nor for a
+ *  candlestick's candles (CandleSpec's — S6). The editor offers these fields alone, and `cleanSizes` keeps these alone — on
  *  save and on read, so the room ignores what a row holds beyond them. */
 export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): (keyof PartSize)[] {
   const part = formOf(kind, key);
   if (sizedByCandleSpec(kind, key)) return [];
   if (part === "rod") return kind === "chandelier" && style === "crystal" ? [] : ["reachMm", "riseMm"];
+  if (part === "shell") {
+    if (kind === "candlestick" && key === "guards") return [];
+    if (kind === "chair") return ["heightMm"];
+    if (kind === "chandelier" && key === "globes") return ["heightMm", "diameterMm"];
+    return ["heightMm", "topDiameterMm", "bottomDiameterMm"];
+  }
   if (part !== "turned") return [];
   return kind === "candlestick" && style === "lantern" && key === "cup" ? ["diameterMm"] : ["heightMm", "diameterMm"];
 }
@@ -87,6 +101,11 @@ export function cleanSizes(kind: SymbolKind | undefined, raw: unknown, style?: s
     if (fields.includes("reachMm")) {
       const reach = positive(value.reachMm, SIZE_REACH_MM, 1);
       if (reach !== undefined) size.reachMm = reach;
+    }
+    for (const k of ["topDiameterMm", "bottomDiameterMm"] as const) {
+      if (!fields.includes(k)) continue;
+      const d = positive(value[k], SIZE_DIAMETER_MM, 1);
+      if (d !== undefined) size[k] = d;
     }
     if (fields.includes("riseMm") && finite(value.riseMm)) size.riseMm = Math.round(clamp(value.riseMm, SIZE_RISE_MM[0], SIZE_RISE_MM[1]) / 10) * 10 || 0;
     if (Object.keys(size).length) out[key] = size;

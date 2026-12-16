@@ -3,11 +3,11 @@
 // viewer names: the part (`Part.piece`, lib/catalog/part-registry.ts) and the body it belongs to.
 // The picking itself is the viewer's (components/scene/drawn-bodies.ts pieceOfHit). And which parts
 // can take a shape: a turned part's stacks (`turnableParts`), an arm's runs (`rodParts`), the cut parts
-// it built (`cutParts`).
+// it built (`cutParts`), its shells as built (`shellParts`).
 //
 // Pure. Run: npm run check:scene-pieces
 import { formOf, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanRodPath, ROD_MAX_POINTS, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanRodPath, ROD_MAX_POINTS, shellFieldsOf, shellKeyOfPiece, shellKindOf, type RodPath, type ShellField, type ShellPleats, type ShellSides } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
 import { SYMBOL_BY_CATEGORY } from "@/lib/catalog/symbols";
 import type { Point } from "@/lib/design-document/types";
@@ -17,6 +17,9 @@ import { stackOutline, turnedStacks } from "./part-forms";
 import { cutFrames, STOOL_KEY } from "./cut-forms";
 import { applyTransform } from "./frame";
 import { riddenBy, rodRuns, type RodRun } from "./rod-forms";
+import { copyOutline, endRadii, oldRadius, shellCopies } from "./shell-copies";
+import { shellKeysOf } from "./shell-forms";
+import { asLathe, wallAsBuilt } from "./shell-wall";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { vec3, type BodyNode, type MaterialRef, type Part, type Scene, type Vec3 } from "./types";
 
@@ -330,4 +333,96 @@ export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey,
     });
   }
   return { rods: new Set(runs.keys()), runs };
+}
+
+/** A shell part as its card and part mode read it (plan 2026-12-15-part-shapes-5-shells Task 6): the
+ *  build's own — so what a form leaves unset shows grey as it is built (W2). Its outline, sides, pleats,
+ *  ends and wall are the copy AS BUILT even while a form redraws it (Part.shellAsBuilt — the "לפי הציור"
+ *  tile); its frame, ⌀s and unit are the build's now. Its first copy (the first with a wall where any has
+ *  one) stands for all. */
+export interface ShellView {
+  /** How many copies the build has of it (every body's, × its placements). */
+  copies: number;
+  /** Whether a copy has a wall (a lathe, an upright cylinder, a sphere, a box) — else it is pieces. */
+  wall: boolean;
+  /** The copy's frame in its body, mm: its axis, its bottom and top, its widest. */
+  x: number;
+  y: number;
+  z0: number;
+  z1: number;
+  r: number;
+  /** The radius r 1 of its form stands for, mm (Part.shellR — its widest as built while a form reshapes
+   *  it), so part mode draws the form at a scale the drawing itself does not move. */
+  unitR: number;
+  /** Its radius at the bottom and the top, mm (W12, endRadii). */
+  bottomR: number;
+  topR: number;
+  /** Its outline as built, in fractions: r of its widest, z of its height, bottom to top. */
+  outline: RevolvePoint[];
+  /** Its wall as built (W11) — round, no pleats, both ends open, no thickness where it has none. */
+  sides: ShellSides;
+  pleats: ShellPleats;
+  topOpen: boolean;
+  bottomOpen: boolean;
+  wallMm: number;
+  /** What the card offers on THIS build (W8): every field of its kind where a copy has a wall; a copy
+   *  of pieces only its outline (sides, pleats, ends and a wall have nothing to build on) — but a
+   *  skirt's pleats, which rebuild it as a cloth. */
+  offered: readonly ShellField[];
+}
+
+/** Every shell part the scene built, as its card reads it. */
+export function shellParts(scene: Scene): Map<PartKey, ShellView> {
+  const out = new Map<PartKey, ShellView>();
+  const pieces = builtPieces(scene);
+  const keys = new Set<PartKey>();
+  for (const piece of pieces) {
+    const k = shellKeyOfPiece(piece);
+    if (k) keys.add(k);
+  }
+  for (const key of keys) {
+    const kind = shellKindOf(key)!;
+    const ck = shellKeysOf(kind, key);
+    if (!ck) continue;
+    let copies = 0;
+    let first: { parts: readonly Part[]; c: ReturnType<typeof shellCopies>[number] } | null = null;
+    for (const b of drawn(scene)) {
+      const cs = shellCopies(b.parts, ck);
+      copies += cs.length * b.instances.length;
+      const pick = cs.find((c) => c.wall !== null) ?? cs[0];
+      if (pick && (!first || (first.c.wall === null && pick.wall !== null))) first = { parts: b.parts, c: pick };
+    }
+    if (!first) continue;
+    const { parts, c } = first;
+    const h = Math.max(1e-6, c.z1 - c.z0);
+    const R0 = oldRadius(parts, c, ck.own);
+    const ends = endRadii((t) => R0(c.z0 + t * h));
+    const asL = c.wall !== null ? asLathe(parts[c.wall]) : null;
+    const was = asL ? wallAsBuilt(asL) : null;
+    const fields = shellFieldsOf(kind, key);
+    const offered = was ? fields : fields.filter((f) => f === "outline" || (key === "skirt" && f === "pleats"));
+    // The copy AS BUILT where the shell pass redrew it (Part.shellAsBuilt — PR #55 review: read off the
+    // redrawn build, "לפי הציור" showed the picked tile and the grey values the form's own).
+    const built = c.indices.map((i) => parts[i].shellAsBuilt).find((f) => !!f);
+    out.set(key, {
+      copies,
+      wall: !!was,
+      x: c.x,
+      y: c.y,
+      z0: c.z0,
+      z1: c.z1,
+      r: c.r,
+      unitR: Math.max(0, ...c.indices.map((i) => parts[i].shellR ?? 0)) || c.r,
+      bottomR: ends.bottom,
+      topR: ends.top,
+      outline: built ? built.outline.map((q) => ({ ...q })) : copyOutline(parts, c, ck.own),
+      sides: built ? built.sides : (was?.sides ?? 0),
+      pleats: built ? built.pleats : (was?.pleats ?? "none"),
+      topOpen: built ? built.topOpen : (was?.topOpen ?? true),
+      bottomOpen: built ? built.bottomOpen : (was?.bottomOpen ?? true),
+      wallMm: built ? built.wallMm : (was?.wallMm ?? 0),
+      offered,
+    });
+  }
+  return out;
 }

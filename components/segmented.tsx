@@ -19,6 +19,7 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  muted = false,
 }: {
   label: string;
   /** The label is not drawn — a heading above the control already says it. It still names the
@@ -29,6 +30,10 @@ export function Segmented<T extends string>({
    *  carry a count that is still loading (/halls' "מהקטלוג", a skeleton bar in the number's place). */
   options: readonly (readonly [T, ReactNode] | readonly [T, ReactNode, LucideIcon])[];
   onChange: (value: T) => void;
+  /** The value shown is not chosen but AS BUILT (the item editor's shell card, until a field is set): it
+   *  is drawn in soft ink on a dashed hairline instead of the accent wash, and a click on it sets it. It
+   *  is not pressed — nothing is chosen — so a screen reader hears "כפי שנבנה" after its label instead. */
+  muted?: boolean;
 }) {
   return (
     <div>
@@ -41,18 +46,22 @@ export function Segmented<T extends string>({
           <button
             key={v}
             type="button"
-            aria-pressed={value === v}
+            aria-pressed={value === v && !muted}
             onClick={() => onChange(v)}
-            className={segmentClass(value === v, false)}
+            className={muted && value === v ? MUTED_ON : segmentClass(value === v, false)}
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden />}
             {optionLabel}
+            {muted && value === v && <span className="sr-only"> (כפי שנבנה)</span>}
           </button>
         ))}
       </div>
     </div>
   );
 }
+
+/** A `muted` row's shown value: soft ink on a dashed hairline — as built, not chosen. */
+const MUTED_ON = "inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-sm border border-dashed border-border px-2 py-1 text-xs font-bold leading-snug text-ink-soft transition-colors hover:border-accent-line hover:text-accent";
 
 /** The segmented look of the "Studio + Halls" board (2026-11-09, the user: "all the toggles in the side
  *  panel look off" — the chosen option was a filled violet chip): a hairline frame, the chosen option
