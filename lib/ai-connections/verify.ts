@@ -41,7 +41,8 @@ import { GET as resourceMetadata } from "@/app/.well-known/oauth-protected-resou
 import { AUTH_BASE_PATH, auth, authOrigin } from "@/lib/auth/auth";
 import { hashPassword } from "@/lib/auth/password";
 import { CONNECT_CONSENT_PAGE, CONNECT_LOGIN_PAGE, mcpResource } from "@/lib/auth/oauth";
-import { actAsUserForScript } from "@/lib/auth/session";
+import { actAsUserForScript, type Session } from "@/lib/auth/session";
+import { showsAiSection } from "@/lib/ai-connections/section";
 import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection, disconnectAi, fetchAiConnections } from "./actions";
 import { authorizeQuery, BETA_REFUSAL } from "./rules";
@@ -708,9 +709,14 @@ async function main() {
     actAsUserForScript(designerId);
     const offView = await fetchAiConnections();
     actAsUserForScript(null);
+    // The Settings row itself (page.tsx → showsAiSection, PR #57 review): off the list it stays for
+    // whoever has a connection to end — the designer their own, the owner everyone's — and crew never.
+    const sessionOf = (userId: string, role: Session["role"]) => ({ userId, kind: "studio", organizationId: org.id, organizationKind: "studio", role, closed: null, email: "", name: null }) as unknown as Session;
+    const offShown = [await showsAiSection(sessionOf(designerId, "designer")), await showsAiSection(sessionOf(ownerId, "owner")), await showsAiSection(sessionOf(secondId, "crew"))];
     process.env.AI_CONNECTIONS_BETA = org.id;
     check(offBeta.status === 403 && offBeta.body?.error_description === BETA_REFUSAL, "14. a business taken off the beta list is refused at its next call");
     check(!offView.open && offView.connections.length === 1, "14. …while Settings still lists what it has, to end it");
+    check(offShown.join() === "true,true,false", `14. …and Settings still SHOWS the row to the designer and the owner, never to crew (${offShown.join()})`);
     check((await mcp(working, "tools/list")).status === 200, "14. …and it is served again once back on the list");
 
     actAsUserForScript(ownerId);
@@ -725,6 +731,10 @@ async function main() {
       "14. the owner ends a member's connection: off the list, the consent gone, its token refused at once",
     );
     check("error" in again2, "14. …and ending it again says it is already ended");
+    process.env.AI_CONNECTIONS_BETA = otherOrg.id;
+    const offNothing = await showsAiSection(sessionOf(ownerId, "owner"));
+    process.env.AI_CONNECTIONS_BETA = org.id;
+    check(!offNothing, "14. off the list with nothing left to end, the row is gone (the closed beta stays invisible)");
     const [endRow] = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.disconnected")));
     check(!!endRow && endRow.actorUserId === ownerId && endRow.summary.startsWith("ניתוק חיבור AI: Claude") && endRow.summary.includes(`{{p:${designerId}}}`), "14. audited: who ended whose connection, to which app");
     // 10b needs a connection to lose: the shape Better Auth stores, since 14 ended the real one.

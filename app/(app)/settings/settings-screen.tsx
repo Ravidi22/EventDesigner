@@ -106,7 +106,7 @@ export function SettingsScreen({
     meta.team = { text: String(value.members.length) };
     if (value.google.connection) meta.calendar = { text: "מחובר", tone: "ok" };
     if (!twoFactor && value.needsPassword) meta.twostep = { text: "כבוי", tone: "warn" };
-    meta.ai = { text: "בטא" };
+    if (aiConnections) meta.ai = { text: "בטא" };
   }
 
   return (

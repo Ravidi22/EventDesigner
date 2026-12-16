@@ -9,7 +9,7 @@ import { hasPasswordLogin } from "@/lib/auth/logins";
 import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
-import { connectRefusal } from "@/lib/ai-connections/rules";
+import { showsAiSection } from "@/lib/ai-connections/section";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -74,9 +74,10 @@ export default async function SettingsPage() {
       emailEnabled={emailEnabled()}
       twoFactor={session.twoFactor}
       googleSignIn={googleSignIn}
-      // The same answer the approval page and /api/mcp give (EVE-117): the business is on the beta
-      // list, a studio or a supplier, and this person's role may edit the catalog.
-      aiConnections={connectRefusal(session) === null}
+      // Whoever may connect (the approval page's and /api/mcp's answer: on the beta list, a studio or
+      // a supplier, a role that edits the catalog) — and, off the beta, whoever still has a connection
+      // to end: ending one never waits on the beta (PR #57 review). A database read only in that case.
+      aiConnections={await showsAiSection(session)}
     />
   );
 }

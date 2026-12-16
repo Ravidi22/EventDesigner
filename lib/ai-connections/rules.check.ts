@@ -1,6 +1,6 @@
 // npm run check:ai-connections — who may connect an AI app, and how /connect rebuilds the request
 // (EVE-117, lib/ai-connections/rules.ts). The OAuth round trip itself is db:verify:ai-connections.
-import { authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, returnTarget, SCOPE_LINES } from "./rules";
+import { aiSectionShown, authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, returnTarget, SCOPE_LINES } from "./rules";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { reconnectLogin } from "./login";
 
@@ -23,6 +23,25 @@ assert(person({}, "11111111-1111-1111-1111-111111111111") === BETA_REFUSAL, "a b
 assert(person({}, " ALL ") === null, "…and \"all\" opens it to every business");
 assert(!betaAllows(null, "all"), "no business, no beta");
 assert(person({ kind: "client", organizationId: null }, "all") !== null, "\"all\" opens nothing to someone who could not connect anyway");
+
+// Settings › חיבורי AI (PR #57 review): shown to whoever may connect — AND, off the beta, to whoever
+// would pass every other rule while they still have a connection to end. Ending never waits on the beta.
+const shown = (over: Partial<Parameters<typeof connectRefusal>[0]>, beta: string, has: boolean) => {
+  let asked = false;
+  return aiSectionShown({ kind: "studio", organizationId: ORG, organizationKind: "studio", role: "owner", closed: null, ...over }, beta, async () => ((asked = true), has)).then((v) => ({ v, asked }));
+};
+const sectionCases = async () => {
+  const onList = await shown({}, ORG, false);
+  assert(onList.v && !onList.asked, "Settings: a business on the beta sees the section, without asking about connections");
+  const offWith = await shown({}, "", true);
+  assert(offWith.v, "Settings: OFF the beta, an owner with connections still sees the section — to end them");
+  const offWithout = await shown({}, "", false);
+  assert(!offWithout.v, "…and one with none does not (the closed beta stays invisible)");
+  const crew = await shown({ role: "crew" }, "", true);
+  assert(!crew.v && !crew.asked, "…crew never does, and nothing is read for them");
+  const venue = await shown({ organizationKind: "venue" }, "all", true);
+  assert(!venue.v && !venue.asked, "…nor a venue");
+};
 
 assert(person() === null, "a designer may connect");
 assert(person({ role: "owner" }) === null, "an owner may connect");
@@ -57,4 +76,4 @@ const next = new URL(way.searchParams.get("next") ?? "", "https://x.test");
 assert(way.pathname === "/login" && way.searchParams.has("expired"), "a lost or stale session signs in again with expired=1 (the proxy drops the cookie instead of bouncing to /dashboard)");
 assert(next.pathname === "/connect" && next.searchParams.get("client_id") === "abc" && !next.searchParams.has("sig"), "…and comes back through /connect with the unsigned request");
 
-console.log("ai-connections self-check passed");
+void sectionCases().then(() => console.log("ai-connections self-check passed"));

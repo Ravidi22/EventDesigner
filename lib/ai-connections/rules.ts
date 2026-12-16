@@ -45,6 +45,17 @@ export function connectRefusal(person: ConnectingPerson, beta: string | undefine
   return null;
 }
 
+/** Is Settings › חיבורי AI shown to this person? To whoever may connect — and, when ONLY the beta
+ *  refuses them, while they still have a connection to end (PR #57 review): ending one never waits on
+ *  the beta, and a business taken off the list must still be able to revoke what it has, or the
+ *  tokens would wait on file to work again when it is put back. Everyone else (crew, a venue, a
+ *  client, a closed business) never sees it, and `hasConnections` is asked only in that one case. */
+export async function aiSectionShown(person: ConnectingPerson, beta: string | undefined, hasConnections: () => Promise<boolean>): Promise<boolean> {
+  if (connectRefusal(person, beta) === null) return true;
+  if (connectRefusal(person, "all") !== null) return false;
+  return hasConnections();
+}
+
 /** One line per scope on the approval page; a scope not listed here is never offered. */
 export const SCOPE_LINES: Record<string, string> = {
   "catalog:read": "לקרוא את המוצרים והקטגוריות שבקטלוג",

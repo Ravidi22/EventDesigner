@@ -12,7 +12,8 @@ import { FieldGroup, Note, Panel, Row } from "./ui";
 // address to paste and a short how-to for the three everyday apps are always on the page — the list
 // is empty until someone has used them.
 //
-// Shown only to a person who may connect (connectRefusal, so the beta list too — page.tsx decides).
+// Shown to a person who may connect, and — off the beta — to whoever still has a connection to end
+// (lib/ai-connections/section.ts; page.tsx decides). Then `view.open` is false and the banner says so.
 
 const TZ = "Asia/Jerusalem";
 const when = (iso: string) =>
@@ -52,8 +53,10 @@ export function AiSection() {
         const answer = await disconnectAi({ clientId: c.clientId, userId: c.person.id });
         if ("error" in answer) {
           setProblem(answer.error);
-          // Gone already (ended elsewhere, or the person left): the list is stale either way.
-          setView(await fetchAiConnections());
+          // Gone already (ended elsewhere, or the person left): take the row off here, then refresh
+          // the list — a refresh that fails must not turn "already ended" into "failed" (PR #57 review).
+          setView((v) => v && { ...v, connections: v.connections.filter((x) => !(x.clientId === c.clientId && x.person.id === c.person.id)) });
+          fetchAiConnections().then(setView, () => {});
         } else setView(answer);
       } catch {
         setProblem("הניתוק נכשל. נסו שוב.");
@@ -151,11 +154,16 @@ export function AiSection() {
 
 function Endpoint({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
+  // "הועתק" goes back after a moment — and not into a component that has gone (PR #57 review).
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
     } catch {
       // Clipboard access can be refused; the field is selectable text for exactly that case.
     }

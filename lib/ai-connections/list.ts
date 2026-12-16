@@ -1,6 +1,6 @@
 // Settings › חיבורי AI (EVE-117 step 6): the business's AI connections, read and ended. PLAIN — it
-// takes a business and a person and trusts them, so only ./actions.ts calls it, after deciding who
-// is asking (never exported as an action, never imported by a client component).
+// takes a business and a person and trusts them, so only ./actions.ts and ./section.ts call it, after
+// deciding who is asking (never exported as an action, never imported by a client component).
 //
 // A connection IS a consent row: one per (app, person, business), stored by Better Auth when the
 // person approved (`reference_id` is the business — lib/auth/oauth.ts consentReferenceId). Nothing
@@ -18,12 +18,17 @@ export interface AiConnection {
    *  `returnsTo` is shown beside it (the part an app cannot choose freely). */
   app: string;
   returnsTo: { text: string; unusual: boolean } | null;
-  person: { id: string; name: string; email: string };
+  /** The name only — or the address when they never gave one. The address itself is not sent: the
+   *  screen shows nothing else of it (PR #57 review). */
+  person: { id: string; name: string };
   /** What it may do, one Hebrew line per scope it holds (SCOPE_LINES). */
   may: string[];
   /** ISO. */
   connectedAt: string;
-  /** ISO — the newest token it was handed; null when it never came back after approving. */
+  /** ISO — the newest token it was ISSUED (an access token, or a refresh): "last active" to within the
+   *  hour, since a working app is handed one at least hourly — but an app can refresh with nobody
+   *  asking it anything, so it says the connection was alive, not that someone used it. Null when it
+   *  never came back after approving. */
   lastUsedAt: string | null;
 }
 
@@ -63,7 +68,10 @@ export async function listConnections(database: Database, organizationId: string
       database
         .select({ clientId: t.clientId, userId: t.userId, at: max(t.createdAt) })
         .from(t)
-        .where(and(eq(t.referenceId, organizationId), inArray(t.clientId, clientIds)))
+        // Narrowed to the person in a member's own view; read through the client_id / user_id indexes.
+        // Rotated and expired tokens are kept by Better Auth, so this grows by about a token an hour
+        // per working connection — fine for the beta; a purge of expired tokens is the fix if it is not.
+        .where(and(eq(t.referenceId, organizationId), inArray(t.clientId, clientIds), onlyUserId ? eq(t.userId, onlyUserId) : undefined))
         .groupBy(t.clientId, t.userId),
     ),
   );
@@ -85,13 +93,26 @@ export async function listConnections(database: Database, organizationId: string
       clientId: r.clientId,
       app: r.name?.replace(/\s+/g, " ").trim().slice(0, 60) || UNNAMED,
       returnsTo: returnTarget(r.redirectUris?.[0] ?? null),
-      person: { id: r.userId, name: r.personName?.trim() || r.email, email: r.email },
+      person: { id: r.userId, name: r.personName?.trim() || r.email },
       may: r.scopes.filter((s) => Object.hasOwn(SCOPE_LINES, s)).map((s) => SCOPE_LINES[s]),
       connectedAt: (r.createdAt ?? new Date(0)).toISOString(),
       lastUsedAt: used ? new Date(used).toISOString() : null,
     });
   }
   return [...seen.values()];
+}
+
+/** Has this business — or this one person, given `onlyUserId` — any connection at all? One row read,
+ *  for Settings' gate when the beta refuses the business (./section.ts, PR #57 review). The same rows
+ *  `listConnections` would list: the person must still be of the business. */
+export async function hasConnections(database: Database, organizationId: string, onlyUserId?: string): Promise<boolean> {
+  const [row] = await database
+    .select({ id: oauthConsents.id })
+    .from(oauthConsents)
+    .innerJoin(users, eq(users.id, oauthConsents.userId))
+    .where(and(eq(oauthConsents.referenceId, organizationId), eq(users.organizationId, organizationId), onlyUserId ? eq(oauthConsents.userId, onlyUserId) : undefined))
+    .limit(1);
+  return !!row;
 }
 
 /** End ONE connection: the app's tokens for that person in that business, then the consent, so the
