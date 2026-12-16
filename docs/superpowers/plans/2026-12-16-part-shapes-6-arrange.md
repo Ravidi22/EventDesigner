@@ -530,7 +530,7 @@ export function removePart(look: MapAppearance, kind: SymbolKind, key: PartKey):
 export function cleanAddedParts(kind: SymbolKind | undefined, raw: unknown): PartKey[] | undefined;
 ```
 
-- [ ] Check first:
+- [x] Check first:
   - every offered part changes the build, every withheld one would not (`check:part-fields` probe);
   - add then remove returns the original look, deep-equal;
   - the finial stands on the axis's top and takes the turned pass and a size;
@@ -542,7 +542,7 @@ export function cleanAddedParts(kind: SymbolKind | undefined, raw: unknown): Par
 
 **Files:** Modify `app/(app)/catalog/editor/add-part.tsx`, `editor-shell.tsx`, `appearance-modal.tsx`; the part cards gain "הסרת החלק".
 
-- [ ] Write it per L12. Headless, each with undo/redo:
+- [x] Write it per L12. Headless, each with undo/redo:
   - a ring candlestick gains guards, shades, drops, a finial and an arm level;
   - a Sami arms chandelier gains arm shades;
   - "צורה חופשית" still places a shape.
@@ -553,7 +553,7 @@ export function cleanAddedParts(kind: SymbolKind | undefined, raw: unknown): Par
 
 **Files:** Create `lib/catalog/start-point.ts` (+ check, `check:start-point`), `app/(app)/catalog/editor/start-point-dialog.tsx`. Modify `picture-fields.tsx`, `components/confirm-dialog.tsx`.
 
-- [ ] Check first (L14):
+- [x] Check first (L14):
   - the customised list and its words;
   - keep-mine keeps a candlestick's body form ring → fan, and drops a skirt form chair → stool where the stool has no skirt;
   - arrange is kept only where the new style arranges;
@@ -566,7 +566,23 @@ export function cleanAddedParts(kind: SymbolKind | undefined, raw: unknown): Par
 
 ### Task 15: Record 6b and ship
 
-- [ ] Rules and decisions, as Task 10. Spec §5 step 7: "**Built in Plan 6b (PR #N)**"; this plan gains "Built — and what Plan 6 hands on". Checks green; ask before pushing; PR against 6a's branch.
+- [x] Rules and decisions, as Task 10. Spec §5 step 7: "**Built in Plan 6b (PR #N)**"; this plan gains "Built — and what Plan 6 hands on". Checks green; ask before pushing; PR against 6a's branch.
+
+## Built — and what Plan 6 hands on
+
+6b built as planned (Tasks 11–15) in PR #61, on a branch off 6a's. The long form is docs/decisions/catalog-shapes-and-editor.md
+under **+ חלק and the starting point** and docs/decisions/scene-part-shapes.md under **A candlestick's finial**.
+`check:item-parity` stayed 773 / 0 moved; `check:added-parts` adds and removes every offered part on every parity row (244 on 578);
+`check:start-point` holds L14. Headless shots, all on unsaved drafts: `docs/qa/2026-12-16-part-shapes-6/` t13-*, t14-*.
+
+**Where the build differs from the plan as written**
+- **Switches are written through the panels' own patch functions** (`trimPatch` moved to lib/catalog/finish.ts), and the add/remove
+  round trip is compared in canonical form — the panels normalise what they write.
+- **The finial lifts only the contiguous column** on its top, not everything on the axis above it.
+- **`ConfirmDialog` gained a second answer** (`secondaryLabel`, `confirmFilled`) rather than a new dialog.
+
+**Handed on (Plan 7):** a lamp's finial and arm, a vase's handles (no recipe builds them yet); the finial stands above the typed
+height (the box does not grow); the style tiles, and so the starting point's heading, show only while no part is selected.
 
 ---
 
