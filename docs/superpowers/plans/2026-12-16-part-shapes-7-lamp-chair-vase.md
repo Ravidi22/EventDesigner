@@ -565,7 +565,7 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 ### Task 6: 7a recorded, seen, opened
 
-- [ ] **Step 1: Headless** (the `headless-browser-check` skill), real rows:
+- [x] **Step 1: Headless** (the `headless-browser-check` skill), real rows:
   - a traced parametric lamp: stem → בלוסטר, then stem +10 cm, Ctrl+Z ×2;
   - its finial → חוד;
   - sami/16906's stem;
@@ -573,10 +573,26 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
   - Photo | before | after in `docs/qa/2026-12-16-part-shapes-7/`; console errors collected.
   - **The dev server:** a worktree under `.claude/worktrees` shares `node_modules` by a junction, and Turbopack cannot follow it (`turbopack.root`). `--webpack` fails on `lib/scene/parity.ts`'s `node:crypto` (since Plan 5). So the server runs from a sibling worktree with its own `npm ci`, as Plans 5–6 did (`../EventDesigner-part7`).
   - **The rows:** the dev supplier has no Sami / Kiss / Decor rows. Prefer a LOCAL Postgres (the `local-postgres` skill) with the suppliers seeded (`scripts/supplier-seed.ts all`), so nothing touches develop. If that seed cannot run locally, ASK before a throwaway studio on develop (the `live-data-changes` skill: backup first, delete after, compare value by value).
-- [ ] **Step 2: Record it.**
+- [x] **Step 2: Record it.**
   - The long form under a new bold title in `docs/decisions/catalog-shapes-and-editor.md` and `docs/decisions/scene-part-shapes.md`.
   - One line in each rule file.
   - `npm run check:context-budget`.
+
+**Built (2026-12-16): what the run found.**
+
+- **The server.** `--webpack` from the worktree serves `/login` and `/catalog`, but the item editor's chunk fails on `node:crypto`, as this plan foresaw. The sibling worktree (`git worktree add --detach ../EventDesigner-part7 HEAD`, `npm ci`, plain `next dev`) served everything.
+- **The rows:** Sami's 457 rows were seeded `--no-photos` into a throwaway embedded Postgres on 55447. Nothing touched develop and nothing was saved. Without photos, the sheet is before | after, with no photograph column.
+- **The plan's sami/16906 builds no stem** (Task 5's note), so the bespoke stem shot is sami/46376 (double-drum).
+- **Two misses were the script's, not the app's:**
+  - Ctrl+Z pressed in a focused number field is the field's own undo;
+  - "זרוע" also matched the row's own name, so the click picked the root.
+- **Seen:**
+  - the stem → בלוסטר and +10 cm; two Ctrl+Z steps take back the size, then the form;
+  - the finial → חוד, part mode, חזרה לפריט;
+  - the column's stem;
+  - LISA's arm → S, reach +10 cm (the shade moves 103 mm on its bearing, 0 mm up), and part mode's ring with "בקצה: אהיל · נורה";
+  - no console errors. Ten shots are in docs/qa/2026-12-16-part-shapes-7/.
+- **Recorded:** "LAMP, CHAIR, VASE — the remaining parts" (catalog-shapes-and-editor) and "The lamp's stem, finial and arms in the passes" (scene-part-shapes). To fit the editor's rule file under its 12 KB, five old titles there lost their spec paths and quotes. Those moved into the entries' bodies, and the titles changed alike in both files.
 - [ ] **Step 3: Open 7a** — ASK Ravid before pushing. The PR targets 6b's branch, and its body lists the merge order #60 → #62 → 7a → 7b → 7c.
 
 # 7b — Chair
