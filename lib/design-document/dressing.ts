@@ -32,7 +32,9 @@ export interface TableBox {
   spine?: Point[];
   /** What branches off the spine — the stem of a T of grouped tables, the arms of a cross
    *  (lib/design-document/block.ts blockSkeleton). Items run along these too (alongRuns). Present,
-   *  if only empty, on a BLOCK: whose run, not its box, says whether it is long. */
+   *  if only empty, on a BLOCK whose run came through its members (blockTableBox): then its run, not
+   *  its box, says whether it is long. A block whose run is a fallback ridge has none, and is read as
+   *  its box, as every block was before. */
   arms?: Point[][];
 }
 

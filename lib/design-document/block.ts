@@ -17,6 +17,7 @@
 //
 // Pure, no DOM, self-checked: `npm run check:block`.
 import type { Point } from "./types";
+import type { TableBox } from "./dressing";
 import { flattenEdge, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { seatSides, seatsAround, type ChairSize, type Seat } from "../studio/seating";
 import { flatRing, inradiusOf, labelAnchor, signedDistance } from "../studio/label-anchor";
@@ -240,22 +241,35 @@ export function blockLabelPoint(block: BlockFrame): Point {
 // chandeliers on a metre of diagonal at the elbow of a five-metre table. So a block that is not a
 // plain rectangle is walked through its MEMBERS: each table's own spine (a rectangle's long axis),
 // joined where two tables meet — where their spines cross when they meet at an angle (the middle of
-// an L's elbow, the foot of a T's stem), else halfway between their middles (end to end, a step).
-// What pokes past a crossing by no more than the other table's half-depth is cut off: the corner of
-// an elbow is not an arm. A round or a square has no long side, so it is a HUB: what joins it runs
-// to its middle, and at the end of the run the line goes on through it to its far rim.
+// an L's elbow, the foot of a T's stem), read off each spine's own direction at the point nearest
+// the other (so two curved bands meet ON the band, not where their chords cross); else halfway
+// between where their spines end (end to end, a step, a seam of two bands), else between their
+// middles. What pokes past a joint by less than the other table's half-depth AND an arm's length is
+// cut off: the corner of an elbow is not an arm, even an elbow 10cm off flush. A round or a square
+// has no long side, so it is a HUB: what joins it runs to its middle, and at the end of the run the
+// line goes on through it to its far rim.
+//
+// Rectangles that make one rectangle — side by side, end to end, their ends in line — are read as
+// that ONE rectangle first: a double-width head table is one wide table with a seam, not two runs a
+// seam apart. Contacts that still come round on themselves (a ring of tables, a leg that touches
+// one table along its end and the next at a corner) keep the longest contacts that make a tree — a
+// maximum spanning tree by how much edge two members share — so a corner kiss is the one let go.
 //
 // That makes a tree. Its longest line is the SPINE; whatever branches off it — the stem of a T, the
 // arms of a cross — are its ARMS, and the items are shared with them too (lib/studio/spine.ts
 // alongRuns; Ravid, 2026-12-16: on a branching block "every arm"). A rectangle stays its long axis,
-// as it always was; members in a ring, or standing apart, fall back to the outline's ridge or the
-// box's axis.
+// as it always was; members standing apart fall back to the outline's ridge or the box's axis — and
+// a fallback is marked (`fromMembers`), because its length says nothing about how long the block is.
 
 /** The line a run of items is laid along in a block, and the runs that branch off it — in the
  *  block's frame. `arms` start where they leave the spine (or another arm) and run out to their end. */
 export interface BlockSkeleton {
   spine: Point[];
   arms: Point[][];
+  /** The run came through the members. False for a plain rectangle (its long axis — the same thing
+   *  its box says) and for a fallback (the outline's ridge, the box's axis), whose length is not the
+   *  block's: blockTableBox hands those to the dressing without arms. */
+  fromMembers: boolean;
 }
 
 /** Tables this close count as pushed together. */
@@ -272,16 +286,19 @@ export function blockSkeleton(block: BlockFrame): BlockSkeleton {
   const one = oneShape(block);
   const shift = (at: Point) => (p: Point): Point => ({ x: at.x + p.x, y: at.y + p.y });
   // A plain rectangle — end to end, side by side, a grid — runs along its long axis, as ever.
-  if (one?.footprint.kind === "rect") return { spine: footprintSpine(one.footprint).map(shift(one.at)), arms: [] };
+  if (one?.footprint.kind === "rect") return { spine: footprintSpine(one.footprint).map(shift(one.at)), arms: [], fromMembers: false };
   const tree = memberTree(block.pieces);
   if (tree) return tree;
-  if (one) return { spine: footprintSpine(one.footprint).map(shift(one.at)), arms: [] };
-  return { spine: footprintSpine({ kind: "rect", widthMm: block.widthMm, depthMm: block.depthMm }), arms: [] };
+  if (one) return { spine: footprintSpine(one.footprint).map(shift(one.at)), arms: [], fromMembers: false };
+  return { spine: footprintSpine({ kind: "rect", widthMm: block.widthMm, depthMm: block.depthMm }), arms: [], fromMembers: false };
 }
 
-/** The block's spine in its frame — the line a run of items is laid along (blockSkeleton). */
-export function blockSpine(block: BlockFrame): Point[] {
-  return blockSkeleton(block).spine;
+/** A block as the dressing reads it (dressing.ts TableBox), in its frame: its box, its run, and its
+ *  arms ONLY when the run came through the members — so a fallback ridge, however it wanders, never
+ *  makes a near-square block count as "long" (autoLayout). Every TableBox of a block is built here. */
+export function blockTableBox(block: BlockFrame): TableBox {
+  const run = blockSkeleton(block);
+  return { widthMm: block.widthMm, depthMm: block.depthMm, round: false, spine: run.spine, ...(run.fromMembers ? { arms: run.arms } : {}) };
 }
 
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
@@ -322,25 +339,54 @@ function ringArea(r: Point[]): number {
   return a / 2;
 }
 
+/** The line a spine runs along at distance `t`: that point, and the direction of its segment there —
+ *  on a straight table its chord, on a curved band its tangent. */
+function lineAt(spine: Point[], t: number): { o: Point; d: Point } {
+  let acc = 0;
+  let d = sub(spine[spine.length - 1], spine[0]);
+  for (let i = 1; i < spine.length; i++) {
+    const seg = len(sub(spine[i], spine[i - 1]));
+    if (seg < 1e-6) continue;
+    d = sub(spine[i], spine[i - 1]);
+    if (acc + seg >= t) break;
+    acc += seg;
+  }
+  return { o: pointAlong(spine, t), d };
+}
+
 /** Where two touching members join (see above). */
 function jointOf(a: Placed, b: Placed): Point {
   const inside = (p: Point) => [...a.rings, ...b.rings].some((r) => signedDistance(p.x, p.y, r) >= -2);
   const mid = { x: (a.centre.x + b.centre.x) / 2, y: (a.centre.y + b.centre.y) / 2 };
-  const chord = (m: Placed) => ({ o: m.spine[0], d: sub(m.spine[m.spine.length - 1], m.spine[0]) });
   let p: Point | null = null;
   if (a.directional && b.directional) {
-    // Where their spines cross — when they meet at an angle at all (more than ~12° apart).
-    const A = chord(a);
-    const B = chord(b);
+    // The points of their spines nearest each other, looked for from each one's ends — where an L, a
+    // T, a step or a seam meets.
+    let best = { ta: 0, tb: 0, d: Infinity };
+    const consider = (ta: number, tb: number) => {
+      const d = len(sub(pointAlong(a.spine, ta), pointAlong(b.spine, tb)));
+      if (d < best.d) best = { ta, tb, d };
+    };
+    for (const ta of [0, a.length]) consider(ta, spineParam(b.spine, pointAlong(a.spine, ta)));
+    for (const tb of [0, b.length]) consider(spineParam(a.spine, pointAlong(b.spine, tb)), tb);
+    const A = lineAt(a.spine, best.ta);
+    const B = lineAt(b.spine, best.tb);
     const den = cross(A.d, B.d);
-    if (Math.abs(den) > 0.2 * len(A.d) * len(B.d)) {
+    const atEnd = (m: Placed, t: number) => t < 1 || t > m.length - 1;
+    if (atEnd(a, best.ta) && atEnd(b, best.tb)) {
+      // End to end, at whatever angle (a step, a chevron, two bands at a seam): halfway between where they end.
+      p = { x: (A.o.x + B.o.x) / 2, y: (A.o.y + B.o.y) / 2 };
+    } else if (Math.abs(den) > 0.2 * len(A.d) * len(B.d)) {
+      // An end against a side, at an angle (more than ~12°: an L, a T): where the two spines, carried on
+      // as they run there, cross. Side by side, in line, they join between their middles.
       const t = cross(sub(B.o, A.o), B.d) / den;
       p = { x: A.o.x + A.d.x * t, y: A.o.y + A.d.y * t };
     }
   } else if (a.directional !== b.directional) {
-    // A hub against a long table: the foot of the hub's middle on that table's spine.
-    const D = chord(a.directional ? a : b);
+    // A hub against a long table: the foot of the hub's middle on that table's spine, carried on.
+    const m = a.directional ? a : b;
     const h = (a.directional ? b : a).centre;
+    const D = lineAt(m.spine, spineParam(m.spine, h));
     const L2 = D.d.x * D.d.x + D.d.y * D.d.y || 1;
     const t = ((h.x - D.o.x) * D.d.x + (h.y - D.o.y) * D.d.y) / L2;
     p = { x: D.o.x + D.d.x * t, y: D.o.y + D.d.y * t };
@@ -377,13 +423,87 @@ function rimAlong(rings: Point[][], from: Point, dir: Point): Point {
   return { x: from.x + dir.x * lo, y: from.y + dir.y * lo };
 }
 
-/** The tree through the members (see above) — null when they do not make one: one member, members
- *  apart, or members in a ring. */
+/** Two rectangles whose union is one rectangle — side by side or end to end, their ends in line, at
+ *  most TOUCH_MM apart — as that one rectangle (in the first one's axes); else null. */
+function rectUnion(a: BlockPiece, b: BlockPiece): BlockPiece | null {
+  if (a.footprint.kind !== "rect" || b.footprint.kind !== "rect") return null;
+  // Turned by a quarter, a rectangle is the same rectangle with its sides swapped.
+  const rel = ((((b.turn - a.turn) % 360) + 360) % 360) / 90;
+  const quarter = Math.round(rel);
+  if (Math.abs(rel - quarter) * 90 > 0.5) return null;
+  const swap = quarter % 2 === 1;
+  const hb = { x: (swap ? b.footprint.depthMm : b.footprint.widthMm) / 2, y: (swap ? b.footprint.widthMm : b.footprint.depthMm) / 2 };
+  const c = Math.cos(a.turn * RAD);
+  const s = Math.sin(a.turn * RAD);
+  const d = sub(b.at, a.at);
+  const bc = { x: d.x * c + d.y * s, y: -d.x * s + d.y * c }; // b's middle in a's axes
+  const ax = [-a.footprint.widthMm / 2, a.footprint.widthMm / 2];
+  const ay = [-a.footprint.depthMm / 2, a.footprint.depthMm / 2];
+  const bx = [bc.x - hb.x, bc.x + hb.x];
+  const by = [bc.y - hb.y, bc.y + hb.y];
+  const SLACK = 50;
+  const inLine = (p: number[], q: number[]) => Math.abs(p[0] - q[0]) <= SLACK && Math.abs(p[1] - q[1]) <= SLACK;
+  const abut = (p: number[], q: number[]) => {
+    const gap = Math.max(p[0], q[0]) - Math.min(p[1], q[1]);
+    return gap >= -SLACK && gap <= TOUCH_MM;
+  };
+  if (!((inLine(ax, bx) && abut(ay, by)) || (inLine(ay, by) && abut(ax, bx)))) return null;
+  const x0 = Math.min(ax[0], bx[0]);
+  const x1 = Math.max(ax[1], bx[1]);
+  const y0 = Math.min(ay[0], by[0]);
+  const y1 = Math.max(ay[1], by[1]);
+  const m = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  return {
+    footprint: { kind: "rect", widthMm: x1 - x0, depthMm: y1 - y0 },
+    at: { x: a.at.x + m.x * c - m.y * s, y: a.at.y + m.x * s + m.y * c },
+    turn: a.turn,
+    mirrored: false,
+  };
+}
+
+/** The members with every pair of rectangles that make one rectangle read as it, until none do. */
+function mergeRects(pieces: readonly BlockPiece[]): BlockPiece[] {
+  const out = [...pieces];
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let i = 0; i < out.length && !merged; i++)
+      for (let j = i + 1; j < out.length && !merged; j++) {
+        const u = rectUnion(out[i], out[j]);
+        if (!u) continue;
+        out[i] = u;
+        out.splice(j, 1);
+        merged = true;
+      }
+  }
+  return out;
+}
+
+/** How much of `a`'s edge lies against `b` (within TOUCH_MM of it, or in it), mm — what a contact weighs. */
+function contactLength(a: Placed, b: Placed): number {
+  const STEP = 25;
+  let n = 0;
+  for (const r of a.rings)
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i];
+      const q = r[(i + 1) % r.length];
+      const L = len(sub(q, p));
+      const k = Math.max(1, Math.ceil(L / STEP));
+      for (let s = 0; s < k; s++) {
+        const f = (s + 0.5) / k;
+        if (b.rings.some((rb) => signedDistance(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, rb) >= -TOUCH_MM)) n += L / k;
+      }
+    }
+  return Math.round(n / STEP) * STEP;
+}
+
+/** The tree through the members (see above) — null when they do not make one: one member, or
+ *  members standing apart. */
 function memberTree(pieces: readonly BlockPiece[]): BlockSkeleton | null {
   if (pieces.length < 2) return null;
   const key = JSON.stringify(pieces);
   if (skeletonCache.has(key)) return skeletonCache.get(key)!;
-  const out = buildTree(pieces.map(placePiece));
+  const merged = mergeRects(pieces).map(placePiece);
+  const out = merged.length === 1 ? { spine: merged[0].spine, arms: [], fromMembers: true } : buildTree(merged);
   if (skeletonCache.size > 300) skeletonCache.clear();
   skeletonCache.set(key, out);
   return out;
@@ -391,21 +511,22 @@ function memberTree(pieces: readonly BlockPiece[]): BlockSkeleton | null {
 
 function buildTree(ms: Placed[]): BlockSkeleton | null {
   const n = ms.length;
-  // Which members touch: a tree of them, n − 1 contacts, every member reached.
-  const touching: [number, number][] = [];
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (polysGap(ms[i].rings, ms[j].rings).distance <= TOUCH_MM) touching.push([i, j]);
-  if (touching.length !== n - 1) return null;
-  const reached = new Set([0]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const [i, j] of touching) {
-      if (reached.has(i) === reached.has(j)) continue;
-      reached.add(i);
-      reached.add(j);
-      grew = true;
-    }
+  // Which members touch — and of those contacts, the longest that make a tree (Kruskal: a ring, or a
+  // leg that kisses a second table at a corner, lets its weakest contact go). Every member reached.
+  const touching: { i: number; j: number; w: number }[] = [];
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      if (polysGap(ms[i].rings, ms[j].rings).distance <= TOUCH_MM) touching.push({ i, j, w: contactLength(ms[i], ms[j]) });
+  const root = ms.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  const contacts: [number, number][] = [];
+  for (const { i, j } of [...touching].sort((p, q) => q.w - p.w)) {
+    const [ri, rj] = [find(i), find(j)];
+    if (ri === rj) continue;
+    root[ri] = rj;
+    contacts.push([i, j]);
   }
-  if (reached.size !== n) return null;
+  if (contacts.length !== n - 1) return null;
 
   // The graph: nodes are points (merged within a millimetre), edges polylines between them.
   const nodes: Point[] = [];
@@ -424,7 +545,7 @@ function buildTree(ms: Placed[]): BlockSkeleton | null {
   };
 
   const joints: { at: Point; other: number }[][] = ms.map(() => []);
-  for (const [i, j] of touching) {
+  for (const [i, j] of contacts) {
     const at = jointOf(ms[i], ms[j]);
     joints[i].push({ at, other: j });
     joints[j].push({ at, other: i });
@@ -443,14 +564,16 @@ function buildTree(ms: Placed[]): BlockSkeleton | null {
       return;
     }
     // A long table: each joint lands on its spine (straight in from where it is), the spine runs
-    // between them, and runs on past the outermost only by more than the other table's half-depth.
+    // between them, and runs on past the outermost only where it pokes past the other table by more
+    // than an arm's length — what pokes less is the corner of an elbow, however far off flush.
     const at = js.map((j) => ({ ...j, t: spineParam(m.spine, j.at) })).sort((a, b) => a.t - b.t);
     for (const j of at) edge([j.at, pointAlong(m.spine, j.t)]);
     for (let k = 1; k < at.length; k++) if (at[k].t - at[k - 1].t >= 1) edge(subLine(m.spine, at[k - 1].t, at[k].t));
     const first = at[0];
     const last = at[at.length - 1];
-    if (first.t > ms[first.other].depth / 2 + 50) edge(subLine(m.spine, 0, first.t));
-    if (m.length - last.t > ms[last.other].depth / 2 + 50) edge(subLine(m.spine, last.t, m.length));
+    const stubMin = (o: Placed) => o.depth / 2 + MIN_ARM_MM;
+    if (first.t > stubMin(ms[first.other])) edge(subLine(m.spine, 0, first.t));
+    if (m.length - last.t > stubMin(ms[last.other])) edge(subLine(m.spine, last.t, m.length));
   });
   if (edges.length === 0) return null;
 
@@ -511,5 +634,5 @@ function buildTree(ms: Placed[]): BlockSkeleton | null {
     if (best.dist >= MIN_ARM_MM) arms.push(lineOf(best.from, best.path));
   }
   const spine = lineOf(u, main.path);
-  return spine.length >= 2 ? { spine, arms } : null;
+  return spine.length >= 2 ? { spine, arms, fromMembers: true } : null;
 }

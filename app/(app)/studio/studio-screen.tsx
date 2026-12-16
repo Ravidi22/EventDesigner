@@ -124,7 +124,7 @@ import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sized
 import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
 import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
-import { blockSkeleton } from "@/lib/design-document/block";
+import { blockTableBox } from "@/lib/design-document/block";
 import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { tableLine } from "@/lib/studio/table-patterns";
@@ -4791,10 +4791,11 @@ export function StudioScreen({
     const members = block ? block.ids.map((id) => doc.tables.find((x) => x.id === id)).filter((x): x is DesignTable => !!x) : [t];
     const blk = block ? tableBlock(members) : null;
     const frame = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : { position: t.position, rotation: t.rotation, mirrored: t.mirrored };
-    // The block's spine runs through its tables (lib/design-document/block.ts blockSkeleton): read off
-    // its footprint it was the largest member's, and פיזור spread along half a head table; walked
-    // along its one outline it bunched at the elbow of an L. A T or a cross has arms besides.
-    const box: TableBox = blk ? { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false, ...blockSkeleton(blk) } : tableBox(t);
+    // The block's spine runs through its tables (lib/design-document/block.ts blockSkeleton, handed
+    // over by blockTableBox): read off its footprint it was the largest member's, and פיזור spread
+    // along half a head table; walked along its one outline it bunched at the elbow of an L. A T or a
+    // cross has arms besides.
+    const box: TableBox = blk ? blockTableBox(blk) : tableBox(t);
     const chips = members.flatMap((m) => spotsOn(m).map((sp) => ({ ...sp, tableId: m.id, local: blk ? toTableFrame(frame, sp.at) : sp.local })));
     const hung = members.flatMap((m) => hungOn(m.id));
     /** A point in the surface's frame: the table it is on, and its place in THAT table's frame. A

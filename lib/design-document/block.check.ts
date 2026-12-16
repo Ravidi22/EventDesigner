@@ -1,8 +1,9 @@
 // npm run check:block — the self-check of ./block.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point } from "./types";
-import { footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
+import { buildArcOutline, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
-import { blockFrame, blockLabelPoint, blockOutline, blockSeats, blockSkeleton, blockSpine, RAD, type BlockFrame } from "./block";
+import { spineLength } from "../studio/spine";
+import { blockFrame, blockLabelPoint, blockOutline, blockSeats, blockSkeleton, blockTableBox, RAD, type BlockFrame } from "./block";
 
 // ponytail: self-check. Run: npm run check:block
 const assert = (c: boolean, m: string) => {
@@ -97,7 +98,7 @@ const pairOne = blockOutline(pair);
 assert(pairOne?.kind === "rect" && near(pairOne.widthMm, 4800) && near(pairOne.depthMm, 1200), "two 240×120 end to end are one 480×120 rectangle");
 const pairLabel = blockLabelPoint(pair);
 assert(near(pairLabel.x, 0) && near(pairLabel.y, 0), "…numbered at its middle, on the seam");
-const pairSpine = blockSpine(pair);
+const pairSpine = blockSkeleton(pair).spine;
 assert(near(pairSpine[0].x, -2400) && near(pairSpine[pairSpine.length - 1].x, 2400), "…and spread along its whole length, not one half");
 // A ח of three: the number goes mid-run on the top table, not in the air between the legs.
 const het = blockFrame([
@@ -169,12 +170,79 @@ const roundsUp = blockSkeleton(blockFrame([
   { id: "b", footprint: round(1800), position: { x: 0, y: 1800 } },
 ])!);
 assert(near(runLength(roundsUp.spine), 3600, 5) && roundsUp.spine.every((p) => near(p.x, roundsUp.spine[0].x, 5)), "two rounds one above the other run up through both, rim to rim");
-// A ring of tables (a hollow square) is not a tree: it keeps the old answer rather than inventing one.
-const hollow = blockSkeleton(blockFrame([
+// An L a few centimetres off flush is still ONE run: tables up to 10cm apart count as pushed together
+// (TOUCH_MM), so the corner that pokes past the other leg must not turn into an arm (PR #64 review).
+for (const dy of [-60, -100, 60]) {
+  const off = blockFrame([lMembers[0], { ...lMembers[1], position: { x: 6800, y: 5600 + dy } }])!;
+  const offRun = blockSkeleton(off);
+  assert(offRun.arms.length === 0, `an L ${dy / 10}cm off flush has no arm at its corner (${offRun.arms.map((a) => runLength(a).toFixed(0)).join(", ")})`);
+  assert(near(runLength(offRun.spine), 4800 + dy, 10) && hasEnd(offRun.spine, inBlock(off, { x: 6800, y: 6800 + dy })), `…and runs to the far end of its leg (${runLength(offRun.spine).toFixed(0)}mm)`);
+}
+// Contacts in a CYCLE: a double-width head table (two 240×120s side by side) with a leg turned against
+// its end, touching one of the pair along an edge and the other at a corner. The pair is one wide
+// table — a square, so a hub — and the run goes along its middle and down the leg, never the outline's
+// 2.5m diagonal across the 3.6 × 3.6m box.
+const wide = blockFrame([
+  { id: "a", footprint: rect(2400, 1200), position: { x: 1200, y: 600 } },
+  { id: "b", footprint: rect(2400, 1200), position: { x: 1200, y: 1800 } },
+  { id: "c", footprint: rect(2400, 1200), position: { x: 3000, y: 2400 }, rotation: 90 },
+])!;
+const wideRun = blockSkeleton(wide);
+assert(wideRun.fromMembers && wideRun.arms.length === 0, "a double-width head table with a leg is one run through its members");
+assert(near(runLength(wideRun.spine), 5400, 10), `…across the head table's middle and down the leg (${runLength(wideRun.spine).toFixed(0)}mm)`);
+assert(hasEnd(wideRun.spine, inBlock(wide, { x: 0, y: 1200 })) && hasEnd(wideRun.spine, inBlock(wide, { x: 3000, y: 3600 })), "…from the head table's far edge to the foot of the leg");
+// A round against a long table — a hub joined to a run (jointOf's hub-and-long-table branch).
+const endRound = blockFrame([
+  { id: "head", footprint: rect(2400, 900), position: { x: 0, y: 0 } },
+  { id: "r", footprint: round(1500), position: { x: 1950, y: 0 } },
+])!;
+const endRun = blockSkeleton(endRound);
+assert(endRun.arms.length === 0 && near(runLength(endRun.spine), 3900, 10), `a round at a head table's end continues its run, through its middle to its far rim (${runLength(endRun.spine).toFixed(0)}mm)`);
+assert(hasEnd(endRun.spine, inBlock(endRound, { x: -1200, y: 0 })) && hasEnd(endRun.spine, inBlock(endRound, { x: 2700, y: 0 }), 15), "…end to end, in a straight line");
+const sideRound = blockFrame([
+  { id: "head", footprint: rect(2400, 900), position: { x: 0, y: 0 } },
+  { id: "r", footprint: round(1500), position: { x: 0, y: 1200 } },
+])!;
+const sideRun = blockSkeleton(sideRound);
+const sideMiddle = inBlock(sideRound, { x: 0, y: 1200 });
+assert(sideRun.arms.length === 1 && near(runLength(sideRun.spine) + runLength(sideRun.arms[0]), 4350, 15), `a round against the middle of a head table's side is a T: along the table, and out through the round (${runLength(sideRun.spine).toFixed(0)} + ${sideRun.arms.map((a) => runLength(a).toFixed(0))})`);
+assert(sideRun.spine.some((p) => near(p.x, sideMiddle.x, 5) && near(p.y, sideMiddle.y, 5)), "…through the round's middle");
+// Two curved bands end to end (a half ring of two quarter rings, R 2000 / 1400) join ON the band: the
+// joint is where their spines meet, not where their chords would cross (9cm out toward the rim).
+const quarterBand = buildArcOutline(4000, { sweepDeg: 90, bandMm: 600 });
+const quarter: Footprint = { kind: "custom", outline: quarterBand.outline, edgeCurves: quarterBand.edgeCurves };
+const ringCentre = { x: quarterBand.outline[1].x, y: quarterBand.outline[1].y + 2000 }; // the circle's centre, in the band's own frame
+const halfRing = blockFrame([-45, 45].map((deg, i) => {
+  const c = turn(ringCentre, deg);
+  return { id: `q${i}`, footprint: quarter, position: { x: -c.x, y: -c.y }, rotation: deg };
+}))!;
+const halfRun = blockSkeleton(halfRing);
+const hub = inBlock(halfRing, { x: 0, y: 0 });
+const radii = halfRun.spine.map((p) => Math.hypot(p.x - hub.x, p.y - hub.y));
+// (Each band's own spine bends ~3cm out at its caps — footprintSpine's ridge walk; the seam must add no V of its own.)
+assert(halfRun.arms.length === 0 && radii.every((r) => r >= 1690 && r <= 1735), `a half ring of two quarter bands runs down the middle of its band, the seam too (radii ${Math.min(...radii).toFixed(0)}–${Math.max(...radii).toFixed(0)})`);
+// A ring of tables (a hollow square) is a cycle too: its weakest contact is let go, and the run goes
+// round its sides — never across the hollow, where the box's axis would put the items in the air.
+const hollowFrame = blockFrame([
   { id: "a", footprint: rect(3600, 1200), position: { x: 0, y: -1800 } },
   { id: "b", footprint: rect(3600, 1200), position: { x: 0, y: 1800 } },
   { id: "c", footprint: rect(1200, 2400), position: { x: -1200, y: 0 } },
   { id: "d", footprint: rect(1200, 2400), position: { x: 1200, y: 0 } },
-])!);
-assert(hollow.arms.length === 0 && hollow.spine.length === 2, "a hollow square falls back to its box's axis");
+])!;
+const hollow = blockSkeleton(hollowFrame);
+const hollowRuns = [hollow.spine, ...hollow.arms];
+const hollowTotal = hollowRuns.reduce((n, r) => n + runLength(r), 0);
+const hollowMiddle = inBlock(hollowFrame, { x: 0, y: 0 });
+const inHollow = (p: Point) => Math.abs(p.x - hollowMiddle.x) < 600 - 5 && Math.abs(p.y - hollowMiddle.y) < 1200 - 5;
+const sampled = hollowRuns.flatMap((r) => r.flatMap((p, i) => (i ? [p, { x: (p.x + r[i - 1].x) / 2, y: (p.y + r[i - 1].y) / 2 }] : [p])));
+assert(hollow.fromMembers && hollowTotal >= 9600, `a hollow square runs round at least three of its sides (${hollowTotal.toFixed(0)}mm)`);
+assert(!sampled.some(inHollow), "…and never across the hollow");
+// A run that did NOT come through the members (tables grouped but standing apart) says nothing about
+// how long the block is: the dressing gets its spine but no arms, and reads it as its box (dressing.ts).
+const apart = blockFrame([
+  { id: "a", footprint: rect(2400, 1200), position: { x: 0, y: 0 } },
+  { id: "b", footprint: rect(2400, 1200), position: { x: 0, y: 2400 }, rotation: 90 },
+])!;
+assert(!blockSkeleton(apart).fromMembers && blockTableBox(apart).arms === undefined, "tables grouped but apart fall back, and hand the dressing no arms");
+assert(blockTableBox(ell).arms !== undefined && near(spineLength(blockTableBox(ell).spine!), 4800, 5), "…while an L hands it its run and (no) arms");
 console.log("block self-check passed");
