@@ -65,6 +65,7 @@ import {
   Zap,
   Sailboat,
   Waves,
+  Package,
 } from "lucide-react";
 import type { MirrorAxis } from "@/lib/design-document/mirror";
 import type { Product, ResizeSpec } from "@/lib/catalog/types";
@@ -407,6 +408,21 @@ export type InspectorProps = {
   onChair?: (id: string, variantId: string | null) => void;
   /** Set when the selection is EXACTLY one group — its whole membership and nothing else. */
   group: { id: string; number?: number; tables: number; items: number; seats: number; seated: number; tableIds: string[]; unnumbered: boolean } | null;
+  /** Set when the selection is EXACTLY one placed composite (lib/design-document/composites.ts, EVE-125):
+   *  its row's name, what is in it now, and whether that still is what the row is made of. */
+  composite?: {
+    id: string;
+    productId: string;
+    name: string;
+    tables: number;
+    items: number;
+    seats: number;
+    placements: Placement[];
+    changed: boolean;
+    known: boolean;
+  } | null;
+  /** ״פירוק״ — the composite broken into the ordinary tables and items it is made of. */
+  onUncomposite?: () => void;
   onGroup: () => void;
   onUngroup: () => void;
   onRenumberGroup: (groupId: string, number: number) => void;
@@ -678,6 +694,8 @@ export function Inspector({
   onChairForSelection,
   onChair,
   group,
+  composite,
+  onUncomposite,
   onGroup,
   onUngroup,
   onRenumberGroup,
@@ -821,6 +839,63 @@ export function Inspector({
       <SwapPickRow swap={swap} onSwap={onSwap} label={label} />,
     );
   };
+
+  // A placed COMPOSITE — one catalog row standing on the plan as ONE thing (EVE-125). Before a group's
+  // bar: a composite that is a block of tables and nothing else is the composite first, and its block
+  // once it is broken apart. Its one verb takes it apart; the ⋯ flips it, opens its row and locks it.
+  if (composite && onUncomposite) {
+    const facts = countLine([
+      [composite.tables, "שולחן אחד", "שולחנות"],
+      [composite.items, "פריט אחד", "פריטים"],
+      [composite.seats, "כסא אחד", "כסאות"],
+    ]);
+    if (bar)
+      return (
+        <Bar icon={Package} title={composite.name} facts={facts} onClose={onClose}>
+          <QuickTurn value={facing} onChange={onFace} />
+          <QuickSep />
+          <ModeVerb icon={Ungroup} label="פירוק" title="פירוק למוצרים נפרדים · Ctrl+Shift+G" onClick={onUncomposite} />
+          <QuickTail
+            onCopy={onDuplicate}
+            copyLabel="שכפול המוצר"
+            onDelete={onDelete}
+            deleteLabel="מחיקת המוצר"
+            more={moreOf([
+              mirrorItems(onMirror),
+              onEditProduct && composite.known ? [{ label: "עריכת המוצר המורכב בקטלוג", icon: Pencil, onSelect: () => onEditProduct(composite.productId) }] : [],
+              lockItems(lock),
+            ])}
+            moreLabel="עוד פעולות למוצר"
+          />
+        </Bar>
+      );
+    return groupsOf(
+      "composite",
+      composite.name,
+      facts,
+      [
+        composite.changed &&
+          G(
+            "changed",
+            Info,
+            "שונה מהקטלוג",
+            "נספר לפי מה שעומד בו",
+            <Note>משהו בו שונה מהמוצר שבקטלוג. הוא עדיין נספר כמוצר אחד, לפי מה שעומד בו עכשיו: הצעת המחיר מוסיפה או מורידה את ההפרש לפי מחירי הרכיבים, ורשימת הציוד מונה את מה שיש בו.</Note>,
+          ),
+        G(
+          "members",
+          Package,
+          "מוצר מורכב",
+          facts ?? "",
+          <>
+            <TableItems items={composite.placements} />
+            <Note>זז, מסתובב ומשוכפל כיחידה אחת, ונספר כמוצר אחד ברשימת הציוד ובהצעת המחיר. ״פירוק״ בסרגל משחרר את הרכיבים — כל אחד נשאר במקומו ונספר מעתה בנפרד.</Note>
+          </>,
+        ),
+      ],
+      ["members"],
+    );
+  }
 
   // A GROUP — the designer pushed these together and said they are one thing. For tables that means
   // one number for the lot, so the number field here edits the group and not any table inside it.

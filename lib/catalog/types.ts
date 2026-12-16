@@ -801,12 +801,12 @@ export interface CompositionLine {
  *
  *  It is a fragment of a design document in the item's own frame (its middle at 0,0), the same shape
  *  as the studio's clipboard (lib/studio/clipboard.ts Clip). Putting one on a plan is a PASTE: the
- *  pieces are re-id'd, renumbered and regrouped into real tables and placements (pasteInto), so from
- *  that moment the plan holds ordinary tables and items — the quote, the packing list and procurement
- *  count what is on the plan exactly as they always did, and the composite row itself is never placed,
- *  priced or counted. That is the whole reason it is not a "bundle" with a price of its own: two
- *  places to keep a price true is one too many (the same argument procurement makes for deriving
- *  usage from drawings).
+ *  pieces are re-id'd, renumbered and regrouped into real tables and placements (pasteInto) — and,
+ *  since EVE-125 (2026-12-16), TAGGED as one placed composite (lib/design-document/composites.ts):
+ *  selected, moved and turned as one, and packed and quoted as THIS row — at its package price
+ *  (`Product.unitPrice`, optional; without one, its parts' sum), plus or minus what was changed on
+ *  the copy. Procurement and stock still count the parts: they are what is ordered and loaded. Broken
+ *  apart on the plan (״פירוק״), the pieces are ordinary tables and items, counted one by one.
  *
  *  `recipe` is set when the item was put together in the catalog from a list of parts rather than
  *  saved off a sketch: the list is what the designer edits, and the tables and placements are laid

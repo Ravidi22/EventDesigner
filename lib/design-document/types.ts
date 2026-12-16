@@ -76,6 +76,8 @@ export interface DesignTable {
    *  share — and the chairs go round the outside of the lot rather than into the seam between two
    *  tables nobody can sit in. See DesignGroup. */
   groupId?: string;
+  /** The placed COMPOSITE this table is part of (PlacedComposite) — absent on a loose table. */
+  compositeId?: string;
   /** Where this table sits in the floor stack — see lib/design-document/stacking.ts and the note on
    *  Placement.order. A rug, a table and a candlestick are one stack, because what a designer
    *  overlaps is not sorted by category: a head table stands on a staging deck and a plinth stands
@@ -205,6 +207,9 @@ export interface Placement {
    *  select one and you have selected all of them, drag one and they all move. Two staging decks
    *  that make a single stage are not two decks the designer wants to nudge apart by accident. */
   groupId?: string;
+  /** The placed COMPOSITE this item is part of (PlacedComposite). Never on an item standing on a
+   *  table (`tableId`): that rides its table, and is the composite's when its table is. */
+  compositeId?: string;
   /** Where this sits in the floor stack — higher draws later, so higher is nearer the eye. See
    *  lib/design-document/stacking.ts, which owns what the number means; absent is the common case
    *  and falls back to a default per kind (rug behind table behind object), which is exactly how
@@ -557,6 +562,23 @@ export interface DesignGroup {
   number?: number;
 }
 
+/** A COMPOSITE catalog row (Product.composition) placed on this plan as ONE thing (EVE-125,
+ *  2026-12-16 — the user: "a composite placed on the sketch should behave as one group… an ungroup
+ *  option breaks it apart"). Selected, moved and turned as one, and counted as the composite row in
+ *  the packing list and the quote, not as its parts — until it is broken apart: then this row goes
+ *  and its parts are ordinary tables and items again, counted one by one.
+ *
+ *  Its own list, NOT a DesignGroup: a composite is very often a BLOCK of tables with its dressing,
+ *  and a member carries one `groupId` — the block's. Membership lives on the members
+ *  (`compositeId`), as a group's does; an item on a member table rides its table and is not tagged.
+ *  What is counted is what stands in it NOW (lib/design-document/composites.ts) — a candle taken off
+ *  one copy's table makes that copy a candle cheaper. */
+export interface PlacedComposite {
+  id: string;
+  /** The composite catalog row — its name and its price. */
+  productId: string;
+}
+
 export interface Calibration {
   /** Maps document units to real millimetres (F-3.4). Copied from the VENUE plan when the event is
    *  opened — scale is a property of the property, so it is measured there, once, and never asked
@@ -580,6 +602,9 @@ export interface DesignDocumentContent {
   exceptions?: SmartApplyException[];
   /** Absent on every document drawn before grouping existed, which is why every reader defaults it. */
   groups?: DesignGroup[];
+  /** The composites placed as one thing (PlacedComposite). Absent on every document drawn before
+   *  EVE-125, whose composites landed as loose parts — and still are. */
+  composites?: PlacedComposite[];
   /** Per-event arrangements of the venue's own movable features. Absent on every document drawn
    *  before this existed — and on every event that simply left the room as the property has it,
    *  which is most of them. See FeaturePlacement. */

@@ -55,7 +55,7 @@ The catalog's data rules: what a row is, which rows a studio may make, composite
 
 - **A COMPOSITE item is a catalog row made of other rows (`Product.composition`, `lib/catalog/composition.ts`, `check:composition`; `products.composition` jsonb, migration 0021 — applied to `develop` only; 2026-10-17, the user: "an item that is a combination of a couple of others, like grouped tables with some design, also from the sketch").**
   - A `Composition` is a CLIPBOARD FRAGMENT (`Clip`) in the item's own frame, origin = the middle of the box its pieces stand in.
-  - Placing one is a PASTE (`dropProduct` → `addClip`): the composite row is never placed, priced or counted; its price is `compositionPrice`, never stored.
+  - Placing one is a PASTE (`dropProduct` → `addClip`) TAGGED as one placed composite (EVE-125 — studio-sketch.md): packed and quoted as the row at its optional PACKAGE price (`unitPrice`; none = `compositionPrice`, never stored). Procurement and stock count the parts.
   - Drapes and other composites are never parts (`canBePart`).
   - `CompositionEditor` is rendered OUTSIDE the drawer's form so an Enter cannot submit it; saving from it LETS THE RECIPE GO.
   - `CompositeDrawer` is dispatched from `ProductDrawer` after its hooks. `composites` is never offered in an ordinary row's category select, CSV import or export.
