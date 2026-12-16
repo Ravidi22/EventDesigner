@@ -373,7 +373,7 @@ Each is a call made for Ravid; he can overturn any. They are numbered **G**: Pla
 
 - [x] **Step 1:** The worktree is on 6b's head (01be62e). `node_modules` is a junction to the main checkout's.
 - [x] **Step 2:** `npm run check:item-parity` = `773 scenes, 0 failed, 0 moved`.
-- [ ] **Step 3:** Commit this plan — `docs(plan): part shapes Plan 7 — the lamp's, the chair's and the vase's remaining parts`.
+- [x] **Step 3:** Commit this plan — `docs(plan): part shapes Plan 7 — the lamp's, the chair's and the vase's remaining parts`.
 
 ### Task 1: The lamp's stem — registry, seam, tags, the on-demand split
 
@@ -395,7 +395,7 @@ export function wants(ctx: ItemContext, key: PartKey): boolean;
 export function itemScene(draft: Product, variantId?: string, opts?: { seams?: boolean }): { scene: Scene; focus: Viewpoint | null };
 ```
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `part-registry`: the lamp's `stem` with its parent `base` and kind turned; `parentOf("lamp", "stem")` = `base`.
   - `stemSeam`:
     - the default silhouette's seam at (0.07, 0.1);
@@ -406,11 +406,11 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
     - on every lamp row, with `seams`, the joined and the split base lathes give the same outer radius at every height (≤ 0.1 mm);
     - without `seams` and with nothing asked of `stem`, the build is the SAME object as before this task's tags;
     - a row with `finishes.stem.colour` builds a `stem` stack in that colour, and its base keeps the base's.
-- [ ] **Step 2: The registry and the finishes.**
+- [x] **Step 2: The registry and the finishes.**
   - `stem` after `base` in `LAMP`.
   - `TABLE.lamp.parts.stem = GLASSY`.
   - `part-fields.check` proves it by the stem's own finish on a traced row (the split) and on a no-profile row (the tag).
-- [ ] **Step 3: Tags (always).** These are `stem`:
+- [x] **Step 3: Tags (always).** These are `stem`:
   - the no-profile stem cylinder (672);
   - `spec.neck` (2490–2495);
   - the side arm's stem (2456);
@@ -418,10 +418,33 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
   - the bespoke columns: double-empire, shepherd-twin, standing-chandelier, stacked-discs, double-drum, feather-drum, crystal-drum-lamp, oval-cylinder, vianna-totem, glass-rods-base, garden-bollard. Read each case and tag only the column, never the foot.
   - The `arm`-tagged upright necks of stacked-discs (1160) and ebony-block (1225) become `stem`. `lampLookOf` gains `look.stem` = the stem's finish ?? `look.base`.
   - Check: those two rows' supplier data store no `arm` finish (`scripts/data/suppliers/sami.ts`). Else `armOverride` dressed them: say so, and keep the material by giving `stem` the arm's look on those two forms.
-- [ ] **Step 4: The split.**
+- [x] **Step 4: The split.**
   - `turnedIn` for the base half: with `stemSeam` not null and (`wants(ctx, "stem")` || `ctx.seams`), push TWO lathes, `base` [0 … seam] and `stem` [seam … neck], same material rules. Else one, as today.
   - `itemScene` passes `opts.seams` to the context. editor/scene-view.tsx asks for it; nothing else does.
-- [ ] **Step 5:** Run `npm run check:part-registry && npm run check:part-fields && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, parity 0 moved. Commit — `feat(scene): the lamp's stem — split out of its base where the row asks for it, tagged where built apart`.
+- [x] **Step 5:** Run `npm run check:part-registry && npm run check:part-fields && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, parity 0 moved. Commit — `feat(scene): the lamp's stem — split out of its base where the row asks for it, tagged where built apart`.
+
+**Built (2026-12-16): what the code found beyond the steps above.**
+- **The census of the seam (G5, `STEM_SHARE` 0.4).** Of 170 lamp rows:
+  - 35 parametric and 28 bespoke traced bases have a stem to split. A bespoke form builds its own base, so its seam is never read.
+  - 50 parametric traced bases have none. Most of those 50 are urns, jars and gourds, which are all base, as meant.
+  - **For Ravid's eye (Task 6's QA sheet):** these are columns the 0.4 rule does not call a stem. Each keeps one `base` stack, which is offered whole.
+    - a TAPERED column: sami/45499, 46413, 15633 (r 0.38 → 0.16 of R);
+    - a baluster with a knop: sami/46744 (0.16 · 0.22 · 0.14);
+    - a wide pillar: sami/15741 (0.34 → 0.30).
+- **`wants(ctx, kind, key)`** takes the kind, so it cleans forms and sizes as their passes do. A finish asks something only through a field the part TAKES (`finishFieldsOf`). `check:part-fields` caught a stored `open` on a stem splitting it: open is not a stem field.
+- **A stem's relief.**
+  - Where the stem is a CYLINDER (a lamp with no profile, a bespoke column), a relief the stem says itself would press nothing, and `check:part-fields` refused it on lamp/drum and lamp/globe.
+  - Now `withGlass` reads an upright cylinder that says its OWN relief as the closed lathe it is, and presses that. The relief must be offered, and the whole item's rule never does this. No row says one, so parity holds.
+  - The stem also joins the base in `notGlass`: the whole item's relief never presses it, as it never pressed the base.
+- **Bespoke stems are re-dressed like arms.** A bespoke form hard-codes its metals, so `lampBody` re-dresses every `stem` primitive in the stem's OWN finish, as `armOverride` does for arms. A finish the base passes down leaves the column as built, as it leaves the form's base.
+- **Tags.** These are `stem`:
+  - the no-profile cylinder and the side arm's;
+  - `spec.neck`, in its own colour unless the stem says one;
+  - `stack`'s rod;
+  - the columns of double-empire, shepherd-twin (its tiffany ball too, which sits ON the stem), standing-chandelier (the baluster lathe), double-drum, oval-cylinder, glass-rods-base (the core), feather-drum, crystal-drum-lamp and garden-bollard (the fluted post);
+  - the brass necks of stacked-discs and ebony-block, retagged from `arm` (neither row stores an arm finish).
+  - **vianna-totem is left as built:** five balls and no column.
+- `seams` reaches the context through `SceneInput.seams` → build.ts `contextOf`. The editor's own build asks for it in Task 5.
 
 ### Task 2: Turned lamp parts — finial, galleries, part mode open
 

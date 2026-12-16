@@ -743,23 +743,36 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
  * outside is, in its own finish, and wears no band of its own. The band round a lip is its part's
  * (bandPiece): a vessel's rim, a lamp shade's trim — in that part's own finish where it says one.
  */
-export function withGlass(b: ItemBuild, spec: GlassSpec | undefined, reads: GlassReads = {}): ItemBuild {
+export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: GlassReads = {}): ItemBuild {
   type Lathe = Extract<Part, { shape: "lathe" }>;
   const { finishes } = reads;
   const said = (piece: PartKey | undefined): Finish => (finishes && piece ? saidBelowRoot(finishes, piece) : {});
+  const offersRelief = (key: PartKey | undefined) => !finishes || !key || finishFieldsOf(finishes.kind, reads.style, key).includes("relief");
+  // A part that says a relief of its OWN is pressed wherever it is turned (plan 2026-12-16 part shapes 7):
+  // an upright cylinder — a lamp's stem, a column — is read as the closed lathe it is. Never by the whole
+  // item's rule below, and only where its kind offers a relief: a row that says none builds what it did.
+  const asTurned = (p: Part): Part => {
+    if (p.shape !== "cylinder" || p.tiltDeg || !p.piece || (p.material ?? built.material).kind === "emissive" || !said(p.piece).relief || !offersRelief(p.piece)) return p;
+    const { shape: _shape, rTop, rBottom, h, rotDeg: _rot, tiltDeg: _tilt, ...rest } = p;
+    return { ...rest, shape: "lathe", profile: [{ r: 0, z: 0 }, { r: rBottom, z: 0 }, { r: rTop, z: h }, { r: 0, z: h }] };
+  };
+  const b = built.parts.some((p) => asTurned(p) !== p) ? { ...built, parts: built.parts.map(asTurned) } : built;
   const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && (p.material ?? b.material).kind !== "emissive"));
   if (!turned.size) return b;
   const radius = (p: Lathe) => Math.max(0, ...p.profile.map((q) => q.r));
-  const widest = Math.max(...[...turned].map(radius));
-  // A lamp's `base` is its metal or ceramic foot; a candlestick's `base` (its foot, split out of its
-  // frame in 2026-12-08) is pressed as the frame it was always part of.
-  const notGlass = (p: Lathe) => p.piece === "base" && finishes?.kind !== "candlestick";
+  // The widest of what was BUILT turned: a cylinder read as a lathe for its own relief never moves the line.
+  const asBuilt = b === built ? [...turned] : [...turned].filter((p) => built.parts.includes(p));
+  const widest = Math.max(...(asBuilt.length ? asBuilt : [...turned]).map(radius));
+  // A lamp's `base` is its metal or ceramic foot, and its `stem` (plan 2026-12-16 part shapes 7) was part
+  // of it; a candlestick's `base` (its foot, split out of its frame in 2026-12-08) is pressed as the frame
+  // it was always part of.
+  const notGlass = (p: Lathe) => (p.piece === "base" || p.piece === "stem") && finishes?.kind !== "candlestick";
   const byRule = new Set(spec ? [...turned].filter((p) => !notGlass(p) && radius(p) >= widest * GLASS_MIN_SHARE) : []);
   const rootAllows = !finishes || finishFieldsOf(finishes.kind, reads.style, ROOT).includes("relief");
   const reliefOf = (p: Lathe): GlassSpec | undefined => {
     const key = p.piece === "shade.inside" ? "shade.outside" : p.piece;
     const own = said(key).relief;
-    if (own) return !finishes || !key || finishFieldsOf(finishes.kind, reads.style, key).includes("relief") ? own : undefined;
+    if (own) return offersRelief(key) ? own : undefined;
     if (byRule.has(p) && rootAllows) {
       if (finishes && key && !finishFieldsOf(finishes.kind, reads.style, key).includes("relief") && key !== "body.inside") return undefined;
       return spec;
@@ -852,7 +865,7 @@ export function withGlass(b: ItemBuild, spec: GlassSpec | undefined, reads: Glas
     }
     return next;
   });
-  return pressed ? { ...b, parts: [...parts, ...bands] } : b;
+  return pressed ? { ...b, parts: [...parts, ...bands] } : built;
 }
 
 /** What withGlass reads beside the specs. */

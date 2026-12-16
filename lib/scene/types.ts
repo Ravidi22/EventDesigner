@@ -475,6 +475,9 @@ export interface SceneInput {
   /** The studio's stage railing rule (settings → במות, studio_settings.stage_railing_above_mm):
    *  a stage higher than this wears a railing on its open sides. Absent/null = off. */
   railingAboveMm?: number | null;
+  /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
+   *  every placement's context gets ItemContext.seams. Never set for a room. */
+  seams?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

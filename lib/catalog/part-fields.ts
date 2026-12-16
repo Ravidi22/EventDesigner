@@ -79,6 +79,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     parts: {
       [ROOT]: ["material", "shine", "pattern", "relief"],
       base: GLASSY,
+      stem: GLASSY,
       shade: SHADE,
       "shade.outside": SHADE,
       // The lining: built once it says something; never relief of its own (it follows the outside's).

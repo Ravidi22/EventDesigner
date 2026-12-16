@@ -130,6 +130,7 @@ function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
     (resolved?.sizing === "stretch" && product ? { kind: "rect", ...(p.sizeMm ?? catalogBox(product)) } : placementFootprint(p));
   const kind = symbolOf(product, fp);
   const ctx = itemContextOf(p, product, resolved, fp, input.author);
+  if (input.seams) ctx.seams = true;
   return { resolved, product, footprint: fp, kind, ctx };
 }
 

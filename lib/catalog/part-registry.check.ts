@@ -11,7 +11,8 @@ assert(parentOf("chair", "back") === "seat" && parentOf("chair", "legs") === "fr
 assert(parentOf("chair", "skirt") === "seat" && parentOf("chair", "backPanel") === "seat" && parentOf("chair", "cushion") === ROOT, "…the skirt and the filled back are the seat's, the cushion the item's");
 assert(partsOf("lamp").find((p) => p.key === "shade")!.slots!.map((s) => s.key).join() === "shade.outside,shade.inside", "a shade has two slots");
 assert(parentOf("lamp", "shade.inside") === "shade", "a slot's parent is its part");
-assert(partsOf("lamp").map((p) => p.key).join() === "base,shade,trim,fringe,bulb,finial,arm", "a lamp's parts");
+assert(partsOf("lamp").map((p) => p.key).join() === "base,stem,shade,trim,fringe,bulb,finial,arm", "a lamp's parts — the stem after its base (plan 7, G2)");
+assert(parentOf("lamp", "stem") === "base" && formOf("lamp", "stem") === "turned", "a lamp's stem is its base's, and turned: a finish stored on the base reaches it");
 // R4 (the controller, 2026-11-29): there is no "classic" chandelier — "arms" is the default, tiered style.
 assert(partsOf("chandelier", "arms").some((p) => p.key === "tiers") && !partsOf("chandelier", "spiral").some((p) => p.key === "tiers"), "only tiered styles list tiers");
 assert(partsOf("chandelier").some((p) => p.key === "tiers"), "no style is the default style: arms, tiered");
@@ -33,7 +34,7 @@ assert(partsOf("chair").every((p) => p.label.length > 0) && partsOf("chandelier"
 // ── kinds (spec 2026-12-08 §1, board S6) ──────────────────────────────────────────────────────────
 const KINDS: [Parameters<typeof partsOf>[0], string | undefined, Record<string, FormKind | undefined>][] = [
   ["chair", undefined, { frame: "rod", legs: "rod", seat: "cut", back: "cut", backPanel: "cut", cushion: "cut", skirt: "shell" }],
-  ["lamp", undefined, { base: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
+  ["lamp", undefined, { base: "turned", stem: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
   ["vase", undefined, { body: "turned", rim: "turned", handles: "rod" }],
   ["candlestick", undefined, { frame: undefined, base: "turned", neck: "turned", body: "turned", finial: "turned", cup: "turned", arms: "rod", candles: "turned", guards: "shell", drops: "cut", shades: "shell" }],
   ["chandelier", "arms", { frame: undefined, column: "turned", crown: "turned", chain: undefined, arms: "rod", bobeches: "turned", candles: "turned", bulb: undefined, shade: undefined, armShades: "shell", tiers: undefined, crystal: "cut" }],

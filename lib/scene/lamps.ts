@@ -2,13 +2,13 @@
 // Pure: no React, no three.
 import type { MapAppearance } from "@/lib/catalog/types";
 import type { Material } from "@/lib/catalog/material";
-import { lampParts, lampShadeOf } from "@/lib/catalog/body-profiles";
+import { lampParts, lampShadeOf, stemSeam } from "@/lib/catalog/body-profiles";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
 import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
+import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants } from "./item-context";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, glassMaterial, materialRefOf, metalMaterial } from "./materials";
 import { cageParts, rod, wireOf } from "./cage";
 import { fittedIn } from "./pattern";
@@ -52,6 +52,9 @@ export interface LampLook {
   open: boolean;
   /** The base: the foot and stem, a turned base, a tripod, a wall lamp's backplate, a bare bulb's socket. */
   base: MaterialRef;
+  /** The stem (plan 2026-12-16 part shapes 7, G2): the base's own surface, unless the stem says one of
+   *  its own — then by the base's rules, in what it says. */
+  stem: MaterialRef;
   arm: MaterialRef;
   finial: MaterialRef;
   /** The band at the shade's rims — when the lamp has one (LampSpec.trim, or a trim finish of its own). */
@@ -81,10 +84,20 @@ export function lampLookOf(tone: string, material: Material | undefined, finishe
   const shade: MaterialRef = lined ? { ...outside, side: "front" } : { ...outside, twoSided: true };
   const shadeColour = part("shade.outside").colour ?? tone;
 
+  // The base's rules, for the base or for a stem that says something of its own: the row's material is
+  // its shade OR its base, never both.
+  const baseMatOf = (own: Finish) => own.material ?? (toShade ? undefined : rootMat);
+  const baseColourOf = (own: Finish, m: Material | undefined) => own.colour ?? (m && m !== "metal" ? undefined : darkened(ground));
+  const baseIn = (key: "base" | "stem"): MaterialRef => {
+    const own = mine(key);
+    const m = baseMatOf(own);
+    const c = baseColourOf(own, m);
+    return dressedIn(m ? materialRefOf(m, c) : metalMaterial(c ?? darkened(ground)), part(key));
+  };
   const baseOwn = mine("base");
-  const baseMat = baseOwn.material ?? (toShade ? undefined : rootMat);
-  const baseColour = baseOwn.colour ?? (baseMat && baseMat !== "metal" ? undefined : darkened(ground));
-  const base = dressedIn(baseMat ? materialRefOf(baseMat, baseColour) : metalMaterial(baseColour ?? darkened(ground)), part("base"));
+  const baseMat = baseMatOf(baseOwn);
+  const baseColour = baseColourOf(baseOwn, baseMat);
+  const base = baseIn("base");
   const fitting = (key: "arm" | "finial"): MaterialRef => {
     const f = mine(key);
     if (!saysSurface(f)) return base;
@@ -107,6 +120,7 @@ export function lampLookOf(tone: string, material: Material | undefined, finishe
     ...(lined ? { inside: { ...shadeSurface("shade.inside"), side: "back" as const } } : {}),
     open: part("shade.outside").open === true,
     base,
+    stem: saysSurface(finishes?.own.stem) ? baseIn("stem") : base,
     arm: fitting("arm"),
     finial: fitting("finial"),
     ...(trim ? { trim } : {}),
@@ -429,13 +443,19 @@ function verticalWireCage(pts: readonly { r: number; z: number }[], at: Vec3, ri
  *  widest circle, the seam between two of them. */
 export function lampBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "lamp")): ItemBuild {
   const b = lampBuild(ctx, finishes);
+  // A bespoke form hard-codes its metals: a row's OWN arm finish re-dresses every `arm` primitive, and
+  // its own stem finish every `stem` one (plan 2026-12-16 part shapes 7) — a finish the base passes
+  // down leaves them as the form built them, as it leaves the form's base.
   const oa = finishes.own.arm;
-  const armOverride = ctx.lamp?.form && oa && (oa.colour || oa.material || oa.shine || oa.pattern)
-    ? lampLookOf(ctx.tone, ctx.material, finishes, { ...(ctx.lamp ? { spec: ctx.lamp } : {}) }).arm
-    : undefined;
+  const armSays = !!(oa && (oa.colour || oa.material || oa.shine || oa.pattern));
+  const stemSays = saysSurface(finishes.own.stem);
+  const look = ctx.lamp?.form && (armSays || stemSays) ? lampLookOf(ctx.tone, ctx.material, finishes, { ...(ctx.lamp ? { spec: ctx.lamp } : {}) }) : undefined;
+  const armOverride = look && armSays ? look.arm : undefined;
+  const stemOverride = look && stemSays ? look.stem : undefined;
+  const dressed = (p: Part): Part => (armOverride && p.piece === "arm" ? { ...p, material: armOverride } : stemOverride && p.piece === "stem" ? { ...p, material: stemOverride } : p);
   return {
     ...b,
-    parts: b.parts.map((p) => fittedIn(armOverride && p.piece === "arm" ? { ...p, material: armOverride } : p, b.material)),
+    parts: b.parts.map((p) => fittedIn(dressed(p), b.material)),
   };
 }
 
@@ -669,7 +689,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
     b.emitters.push({ at: vec3(x, y, z0 + hs * 0.4), radiusMm: rs * 0.3, colour: ENVELOPE.bulb, strength: 1 });
   };
 
-  const stem = (x: number, y: number, to: number) => b.parts.push(tagged("base", cyl(Math.max(6, Math.min(w, d) * 0.05), Math.max(1, to - 50), vec3(x, y, 50), baseM)));
+  const stem = (x: number, y: number, to: number) => b.parts.push(tagged("stem", cyl(Math.max(6, Math.min(w, d) * 0.05), Math.max(1, to - 50), vec3(x, y, 50), look.stem)));
   const foot = (x: number, y: number, r: number) => b.parts.push(tagged("base", lathe([{ r: r, z: 0 }, { r: r, z: 12 }, { r: r * 0.47, z: 30 }, { r: r * 0.23, z: 50 }], vec3(x, y, 0), baseM)));
 
   // ═══════════════════════════════════════════════════════════════════════════════════════════════
@@ -693,7 +713,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const spanX = Math.max(w * 0.32, 320);
         const footR = Math.min(220, Math.max(140, d * 0.35));
         b.parts.push(tagged("base", lathe([{ r: footR, z: 0 }, { r: footR, z: 22 }, { r: footR * 0.6, z: 55 }, { r: 24, z: 95 }], vec3(0, 0, 0), poleM)));
-        b.parts.push(tagged("base", cyl(18, h * 0.93, vec3(0, 0, 50), poleM, 14, 16)));
+        b.parts.push(tagged("stem", cyl(18, h * 0.93, vec3(0, 0, 50), poleM, 14, 16)));
         b.parts.push(tagged("finial", sphere(24, vec3(0, 0, h - 18), poleM)));
         // Ornate top crossbar with curved scroll ends holding two Empire chandeliers
         const barZ = h * 0.94;
@@ -1157,7 +1177,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           b.parts.push(tagged("base", cyl(dr, step * 0.58, vec3(0, 0, footH + i * step + step * 0.15), stoneM, dr * 0.97, 24)));
         }
         // Brass neck stem
-        b.parts.push(tagged("arm", cyl(10, shZ - (footH + stackH) + 30, vec3(0, 0, footH + stackH), brassM, 10, 12)));
+        b.parts.push(tagged("stem", cyl(10, shZ - (footH + stackH) + 30, vec3(0, 0, footH + stackH), brassM, 10, 12)));
         // Wide flat glossy-black drum shade
         b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: R * 0.98, z: h }], at: vec3(0, 0, 0), segments: 40, material: { colour: "#18181b", kind: "gloss", twoSided: true } }));
         b.parts.push(tagged("bulb", cyl(R * 0.72, 8, vec3(0, 0, shZ + 12), WARM_GLOW_M, R * 0.72, 24)));
@@ -1172,7 +1192,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const linenM: MaterialRef = { ...clothMaterial("#ebe2d2"), twoSided: true };
         b.parts.push(tagged("base", cyl(rx * 0.42, 18, vec3(0, -ry * 0.2, 0), blackM, rx * 0.42, 32)));
         // Rising linen cylinder column
-        b.parts.push(tagged("base", cyl(rx * 0.36, h * 0.95, vec3(0, -ry * 0.2, 18), linenM, rx * 0.36, 32)));
+        b.parts.push(tagged("stem", cyl(rx * 0.36, h * 0.95, vec3(0, -ry * 0.2, 18), linenM, rx * 0.36, 32)));
         // Wide low oval open linen band shade
         const shH = h * 0.34;
         const shZ = h * 0.52;
@@ -1184,7 +1204,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
       case "double-drum": {
         // 46376 PASCADO — Black disc base, slim black rod poking ABOVE a wide white drum + second smaller drum hanging below it
         b.parts.push(tagged("base", cyl(R * 0.42, 18, vec3(0, 0, 0), blackM, R * 0.42, 32)));
-        b.parts.push(tagged("base", cyl(8, h * 0.96, vec3(0, 0, 18), blackM, 8, 12)));
+        b.parts.push(tagged("stem", cyl(8, h * 0.96, vec3(0, 0, 18), blackM, 8, 12)));
         b.parts.push(tagged("finial", sphere(12, vec3(0, 0, h * 0.98), blackM)));
         const topZ = h * 0.62;
         const topH = h * 0.24;
@@ -1222,7 +1242,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("base", box(rx * 0.68, ry * 0.64, blockH, vec3(0, 0, 16), ebonyM)));
         const shZ = h * 0.58;
         const shH = h * 0.42;
-        b.parts.push(tagged("arm", cyl(9, shZ - blockH + 20, vec3(0, 0, 16 + blockH), brassM, 9, 10)));
+        b.parts.push(tagged("stem", cyl(9, shZ - blockH + 20, vec3(0, 0, 16 + blockH), brassM, 9, 10)));
         const bellPts = [
           { r: rx, z: shZ },
           { r: rx * 0.96, z: shZ + shH * 0.38 },
@@ -1281,14 +1301,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("base", lathe([{ r: footR, z: 0 }, { r: footR * 0.96, z: 22 }, { r: footR * 0.4, z: 58 }, { r: 16, z: 90 }], vec3(0, 0, 0), pm)));
         if (isTiffany) {
           // Pierced brass ball with red jewel cabochons on stem
-          b.parts.push(tagged("base", sphere(R * 0.24, vec3(0, 0, h * 0.32), pm)));
+          b.parts.push(tagged("stem", sphere(R * 0.24, vec3(0, 0, h * 0.32), pm)));
           for (let i = 0; i < 8; i++) {
             const p = polar(R * 0.24, i * 45);
             b.parts.push(tagged("trim", sphere(8, vec3(p.x, p.y, h * 0.32), { colour: "#b81c2c", kind: "gloss" })));
           }
         }
         const splitZ = h * 0.72;
-        b.parts.push(tagged("base", cyl(12, splitZ, vec3(0, 0, 30), pm, 10, 12)));
+        b.parts.push(tagged("stem", cyl(12, splitZ, vec3(0, 0, 30), pm, 10, 12)));
         const spanX = R * 0.64;
         for (const sx of [-1, 1]) {
           b.parts.push(
@@ -1344,7 +1364,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           { r: 38, z: h * 0.92 },
           { r: 6, z: h },
         ];
-        b.parts.push(tagged("base", lathe(colPts, vec3(0, 0, 0), CRYSTAL_M)));
+        b.parts.push(tagged("stem", lathe(colPts, vec3(0, 0, 0), CRYSTAL_M)));
         const greyShadeM: MaterialRef = { ...clothMaterial("#4a4a4e"), twoSided: true };
         // Two staggered tiers: 8 lower arms at 0.74 h, 5 upper arms at 0.87 h
         const tiersCfg = [
@@ -1485,7 +1505,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const shZ = h - shH;
         const baseTop = shZ * 0.86;
         b.parts.push(tagged("base", cyl(R * 0.56, 18, vec3(0, 0, 0), brassM, R * 0.54, 32)));
-        b.parts.push(tagged("base", cyl(14, shZ + 20, vec3(0, 0, 18), brassM, 14, 12)));
+        b.parts.push(tagged("stem", cyl(14, shZ + 20, vec3(0, 0, 18), brassM, 14, 12)));
         // Lower & upper brass collars
         const rodRingR = R * 0.4;
         b.parts.push(tagged("trim", cyl(rodRingR + 10, 18, vec3(0, 0, 20), brassM, rodRingR + 10, 32)));
@@ -1665,7 +1685,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const shH = h * 0.38;
         const shZ = h - shH;
         b.parts.push(tagged("base", cyl(R * 0.44, 18, vec3(0, 0, 0), goldM, R * 0.4, 32)));
-        b.parts.push(tagged("base", cyl(10, shZ + 30, vec3(0, 0, 18), goldM, 10, 12)));
+        b.parts.push(tagged("stem", cyl(10, shZ + 30, vec3(0, 0, 18), goldM, 10, 12)));
         b.parts.push(tagged("trim", { shape: "sphere", r: 28, at: vec3(0, 0, shZ * 0.45), segments: 8, material: CRYSTAL_M }));
         b.parts.push(tagged("trim", { shape: "torus", r: 24, tube: 7, at: vec3(0, 0, shZ * 0.72), segments: 12, material: CRYSTAL_M }));
         const featherM: MaterialRef = { ...clothMaterial("#faf8f5"), twoSided: true };
@@ -1686,7 +1706,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const shH = h * 0.22;
         const shZ = h - shH;
         b.parts.push(tagged("base", cyl(R * 0.42, 16, vec3(0, 0, 0), goldM, R * 0.4, 28)));
-        b.parts.push(tagged("base", cyl(8, shZ + shH * 0.85, vec3(0, 0, 16), goldM, 8, 10)));
+        b.parts.push(tagged("stem", cyl(8, shZ + shH * 0.85, vec3(0, 0, 16), goldM, 8, 10)));
         b.parts.push(tagged("trim", { shape: "torus", r: R, tube: 6, at: vec3(0, 0, h), segments: 36, material: goldM }));
         b.parts.push(tagged("trim", { shape: "torus", r: R * 0.62, tube: 5, at: vec3(0, 0, h + 18), segments: 28, material: goldM }));
         const nStrands = 32;
@@ -1709,7 +1729,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const winZ = h * 0.68;
         const winH = h * 0.2;
         b.parts.push(tagged("base", cyl(R, 24, vec3(0, 0, 0), greyM, R * 0.92, 24)));
-        b.parts.push(tagged("base", { shape: "lathe", profile: [{ r: rPost, z: 24 }, { r: rPost, z: winZ }], at: vec3(0, 0, 0), segments: 24, material: greyM, relief: { kind: "fluted", count: 16, depthMm: 5 } }));
+        b.parts.push(tagged("stem", { shape: "lathe", profile: [{ r: rPost, z: 24 }, { r: rPost, z: winZ }], at: vec3(0, 0, 0), segments: 24, material: greyM, relief: { kind: "fluted", count: 16, depthMm: 5 } }));
         // Open arched-window lantern section (4 vertical pillars around glowing glass core)
         b.parts.push(tagged("shade.outside", cyl(rPost * 0.78, winH, vec3(0, 0, winZ), { colour: "#ffe3a8", kind: "emissive", opacity: 0.85 }, rPost * 0.78, 24)));
         for (let i = 0; i < 4; i++) {
@@ -2461,6 +2481,20 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
     return b;
   }
 
+  // A traced base's foot and stem are ONE lathe (lampParts splits the profile only at its neck). Built
+  // apart at the seam (stemSeam, G5) only where the row asks something of the stem or the editor builds
+  // its own view (plan 2026-12-16 part shapes 7, G1) — the same outline, a crease in the shading where
+  // they meet; else the one lathe it always was.
+  type Lathe = Extract<Part, { shape: "lathe" }>;
+  const seam = own && (ctx.seams || wants(ctx, "lamp", "stem")) ? stemSeam(own.base) : null;
+  const stemApart = (whole: Lathe): Part[] =>
+    seam === null
+      ? [whole]
+      : [
+          { ...whole, profile: whole.profile.slice(0, seam + 1), ...(whole.relief ? { relief: { ...whole.relief } } : {}) },
+          { ...whole, profile: whole.profile.slice(seam), piece: "stem", material: look.stem, ...(whole.relief ? { relief: { ...whole.relief } } : {}) },
+        ];
+
   const onItsBase = () => {
     if (spec?.base === "tripod") {
       const legR = Math.max(8, Math.min(w, d) * 0.026);
@@ -2475,14 +2509,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
     }
     if (own) {
       if (own.base.length >= 2) {
-        const base = tagged("base", turnedIn(own.base, baseM) as Extract<Part, { shape: "lathe" }>);
+        const base = tagged("base", turnedIn(own.base, baseM) as Lathe);
         if (sides) Object.assign(base, { profile: base.profile.map((p) => ({ ...p, r: p.r * polyR })), segments: sides, phiStartDeg: 180 / sides, faceted: true });
         else if (spec?.baseRelief) {
           const kind = spec.baseRelief === "hammered" ? "hobnail" : spec.baseRelief === "spiral" ? "swirl" : spec.baseRelief === "faceted" ? "cut" : spec.baseRelief;
           const maxR = Math.max(...base.profile.map((p) => p.r));
           base.relief = { kind, count: spec.baseRelief === "faceted" ? 12 : 24, depthMm: clamp(maxR * 0.045, 2.5, 8) };
         }
-        b.parts.push(base);
+        b.parts.push(...stemApart(base));
         const maxBaseR = Math.max(...base.profile.map((p) => p.r));
         const baseTopZ = Math.max(...base.profile.map((p) => p.z));
         addPlinth(0, 0, maxBaseR);
@@ -2490,7 +2524,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         if (spec?.neck) {
           const nm = spec.neck.colour ? metalMaterial(spec.neck.colour) : metalMaterial("#c9a24a");
           const nh = Math.max(24, shadeZ - baseTopZ + (spec.neck.hFrac ?? 0.06) * h);
-          b.parts.push(tagged("base", cyl(Math.max(8, R * 0.045), nh, vec3(0, 0, baseTopZ - 6), nm, Math.max(8, R * 0.045), 14)));
+          b.parts.push(tagged("stem", cyl(Math.max(8, R * 0.045), nh, vec3(0, 0, baseTopZ - 6), saysSurface(finishes.own.stem) ? look.stem : nm, Math.max(8, R * 0.045), 14)));
           b.parts.push(tagged("trim", cyl(Math.max(16, R * 0.1), 14, vec3(0, 0, baseTopZ - 4), nm, Math.max(14, R * 0.085), 18)));
         }
         // Optional amphora / urn handles using tube
@@ -2531,7 +2565,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   } else if (stack > 1) {
     const gap = Math.min(30, shadeH * 0.04);
     const each = (shadeH - gap * (stack - 1)) / stack;
-    b.parts.push(tagged("base", cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), baseM, Math.max(4, R * 0.03), 8)));
+    b.parts.push(tagged("stem", cyl(Math.max(4, R * 0.03), shadeH, vec3(0, 0, shadeZ), look.stem, Math.max(4, R * 0.03), 8)));
     const widest = Math.max(...shadePts.map((p) => p.r));
     const roundShade = shadePts[0].r < 0.35 * widest && shadePts[shadePts.length - 1].r < 0.45 * widest;
     const rEach = roundShade ? Math.min(R, each / 2 / Math.max(0.05, widest)) : R;

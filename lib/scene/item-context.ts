@@ -35,7 +35,9 @@
 import { dressedIn, materialRefOf } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { cleanFinish, finishesFor, ownFinish, partKeysOf, resolveIn, type Finish } from "@/lib/catalog/finish";
+import { cleanSizes } from "@/lib/catalog/part-sizes";
+import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
@@ -60,6 +62,7 @@ import type { Pergola } from "@/lib/venues/pergola";
 import type { Border } from "@/lib/catalog/border";
 import type { ItemBuild } from "./collect";
 import { LINE_WALL_MM, elementBody } from "./element-body";
+import { storedForms } from "./part-forms";
 import { type MaterialRef, type NodeTag, type Part, vec3 } from "./types";
 
 /** Everything a kind's builder may need, resolved by the caller once per item. Sizes are the
@@ -153,6 +156,12 @@ export interface ItemContext {
    *  (lib/catalog/part-registry.ts cleanAddedParts) — set by ./items.ts itemBody. A candlestick stands
    *  its `finial` on the turned axis. Absent = the style's own parts. */
   added?: readonly string[];
+  /** The item editor's OWN view (plan 2026-12-16 part shapes 7, G1 b; ./item-scene.ts itemScene's
+   *  `seams`): a recipe that builds a part inside its parent's one lathe (a traced lamp's stem) builds
+   *  it apart, so the editor can pick it, show its card and reshape it. Never set for a room, part-fit or
+   *  `check:item-parity` — the split costs a crease in the shading at the seam. Absent = split only where
+   *  the row asks (`wants`). */
+  seams?: true;
 }
 
 /**
@@ -204,6 +213,25 @@ export function saidBelowRoot(finishes: PartFinishes, key: PartKey, style?: stri
   const own: Record<PartKey, Finish> = { ...finishes.own };
   delete own[ROOT];
   return resolveIn(own, finishes.kind, key, style);
+}
+
+/** Whether the row asks something of part `key` of a picture of `kind` (plan 2026-12-16 part shapes 7,
+ *  G1 a): a finish of its OWN that says a field the part takes — on the row or in ANY shade, so every
+ *  shade builds the part alike — a form, or a size (each as its cleaner keeps it). A recipe that builds the part inside its parent's one
+ *  lathe (a traced lamp's stem) splits it out only then, or in the editor's own view (`ctx.seams`). */
+export function wants(ctx: ItemContext, kind: SymbolKind, key: PartKey): boolean {
+  const a = ctx.product?.appearance;
+  if (!a) return false;
+  // Only a field the part takes asks anything of it (lib/catalog/part-fields.ts): an `open` stored on a
+  // stem builds nothing, so it splits nothing.
+  const fields = finishFieldsOf(kind, ctx.drawStyle, key);
+  const says = (raw: unknown) => {
+    const f = cleanFinish(raw);
+    return !!f && fields.some((field) => f[field] !== undefined);
+  };
+  if (says(a.finishes?.[key]) || Object.values(a.shadeFinishes ?? {}).some((shade) => says(shade?.[key]))) return true;
+  if (a.forms && storedForms(kind, a).forms?.[key]) return true;
+  return !!(a.sizes && cleanSizes(kind, a.sizes, ctx.drawStyle)?.[key]);
 }
 
 /** Whether a finish says anything a surface is drawn in — its colour, material, shine or pattern. */

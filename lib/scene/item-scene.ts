@@ -149,13 +149,16 @@ export function keepingPieces(scene: Scene): Scene {
 }
 
 /** The room and the place to look at it from, for `product` as it stands — in the shade `variantId`
- *  (absent = the pane's own, itemDocument). */
-export function itemScene(draft: Product, variantId?: string): { scene: Scene; focus: Viewpoint | null } {
+ *  (absent = the pane's own, itemDocument). `seams` is the item editor's OWN view (plan 2026-12-16 part
+ *  shapes 7, G1 b): a part a recipe builds inside its parent's one lathe (a traced lamp's stem) is built
+ *  apart, to be picked and reshaped — asked by editor/scene-view.tsx's caller alone; every other caller
+ *  builds what the room builds. */
+export function itemScene(draft: Product, variantId?: string, opts: { seams?: boolean } = {}): { scene: Scene; focus: Viewpoint | null } {
   const product = draft.id ? draft : { ...draft, id: DRAFT_ITEM_ID };
   const doc = itemDocument(product, variantId);
   const plan = itemPlan(product);
   return withResolved([product], () => {
-    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
+    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null, ...(opts.seams ? { seams: true } : {}) }));
     const focus = focusViewpoint({
       doc,
       structure: plan.structure,
