@@ -38,9 +38,11 @@ export function blankComposite(): Product {
 /**
  * The form for a COMPOSITE catalog item (lib/catalog/composition.ts) — the product drawer's shell
  * with a different body, because almost nothing the product form asks means anything here: a
- * composite has no shape of its own (it is its parts, drawn), no price (its parts are priced, and the
- * sum is shown, never stored), no shades, no supplier, no stock. What it does have is its name, its
- * photo and tags, and what it is made of.
+ * composite has no shape of its own (it is its parts, drawn), no shades, no supplier, no stock. What it
+ * does have is its name, its photo and tags, what it is made of — and, since EVE-125, a PACKAGE PRICE of
+ * its own (`unitPrice`, optional): a copy placed on a plan as one thing is quoted as ONE line at it, and
+ * without one at what its parts add up to (lib/outputs/quote-sections.ts). The parts' sum is shown
+ * beside it, never stored.
  *
  * Made of — two cases. Put together from a LIST: the list is the item, each row a catalog row and
  * how many, and every edit lays the parts out again (layoutRecipe). ARRANGED — by hand on the
@@ -259,6 +261,27 @@ export function CompositeDrawer({
               <span className="text-sm text-ink-soft">{total.partial ? "סכום הרכיבים (לחלקם אין מחיר ליחידה)" : "סכום הרכיבים"}</span>
               <span className="nums text-lg font-bold text-ink">{formatPrice(total.total)}</span>
             </div>
+          )}
+
+          {/* The PACKAGE price (EVE-125): what a placed copy is quoted at, as one line. Empty = the
+              parts' sum above. Not in front of a client (the meeting) — no price is. A table set is
+              worn into a table's dressing and quoted as its pieces, so it has none. */}
+          {internal && !tableSet && (
+            <NumberField
+              id="c-price"
+              label="מחיר החבילה (₪)"
+              min={0}
+              hideZero
+              placeholder={total && total.total > 0 ? String(Math.round(total.total)) : "0"}
+              value={draft.unitPrice ?? 0}
+              onChange={(v) => setDraft((d) => ({ ...d, unitPrice: v || undefined }))}
+              className="w-40"
+            />
+          )}
+          {internal && !tableSet && (
+            <p className="-mt-3 text-[13px] leading-relaxed text-muted">
+              כך הוא נספר בהצעת המחיר כשהוא מונח בסקיצה כמוצר אחד. ריק — לפי סכום הרכיבים. אחרי ״פירוק״ בסקיצה כל רכיב מתומחר בנפרד.
+            </p>
           )}
 
           <ImageField

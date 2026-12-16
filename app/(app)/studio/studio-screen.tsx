@@ -55,6 +55,7 @@ import {
   spreadSeats,
   type NumberingOptions,
 } from "@/lib/design-document/groups";
+import { compositeMembers, partsKey, placedComposite, soleCompositeId, tagComposite, taggedOf } from "@/lib/design-document/composites";
 import { arrangedFeature, arrangedStructure, isFeatureMoved, isFeatureRemoved, removedFeatures } from "@/lib/design-document/features";
 import { FEATURE_KIND_LABEL, featureMovable } from "@/lib/venues/structure";
 import { ALIGN_LABEL, alignedCentres, alignGuide, alignUnits, needsThree, type AlignOp } from "@/lib/studio/align";
@@ -979,18 +980,20 @@ export function StudioScreen({
     }
 
     // A COMPOSITE (lib/catalog/composition.ts) lands as its PARTS — pasted about the point it was let
-    // go at, re-id'd, renumbered and regrouped exactly as a copied selection pastes. From here on they
-    // are ordinary tables and items: dressed, moved, quoted and packed like any other, and nothing on
-    // the plan remembers the catalog row they came from.
+    // go at, re-id'd, renumbered and regrouped exactly as a copied selection pastes — tagged as ONE
+    // placed composite (lib/design-document/composites.ts, EVE-125): selected, moved and turned as one,
+    // and packed and quoted as the composite row until the designer breaks it apart (״פירוק״), when
+    // they are ordinary tables and items counted one by one.
     if (product.composition && isTableSet(product.composition))
       return product.composition.frame ? dropDesign(product, x, y) : dropTableSet(product, product.composition, x, y);
     if (product.composition) {
-      const fresh = pasteInto(clipOf(product.composition), { dx: Math.round(x), dy: Math.round(y), firstNumber: nextNumber(), newId: uid });
-      if (clipCount(fresh) === 0) {
+      const pasted = pasteInto(clipOf(product.composition), { dx: Math.round(x), dy: Math.round(y), firstNumber: nextNumber(), newId: uid });
+      if (clipCount(pasted) === 0) {
         showHint(`ב${product.name} אין רכיבים להניח`);
         return false;
       }
-      addClip(fresh);
+      const compositeId = uid();
+      addClip({ ...tagComposite(pasted, compositeId), composites: [{ id: compositeId, productId: product.id }] });
       return true;
     }
     const cat = CATEGORY_BY_ID[product.category];
@@ -1680,6 +1683,16 @@ export function StudioScreen({
         ],
         ...(g.number === undefined ? {} : { number: g.number }),
       })),
+      // …and a placed composite's row, the same way (lib/design-document/composites.ts).
+      ...(fresh.composites ?? []).map((c) => ({
+        type: "composite" as const,
+        id: c.id,
+        productId: c.productId,
+        refs: [
+          ...fresh.tables.filter((t) => t.compositeId === c.id).map((t) => ({ kind: "table" as const, id: t.id })),
+          ...fresh.placements.filter((x) => x.compositeId === c.id).map((x) => ({ kind: "placement" as const, id: x.id })),
+        ],
+      })),
     ];
   /** A re-id'd fragment put on the plan and selected — what a paste and a loaded sketch share. */
   const addClip = useCallback((fresh: Clip, extra: { actions: Action[]; selected: SelectionRef[] } = { actions: [], selected: [] }) => {
@@ -2019,6 +2032,51 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soleGroup, batch, doc, units]);
 
+  // --- a placed COMPOSITE (lib/design-document/composites.ts, EVE-125) ---------------------------
+  // The one composite this selection exactly is — its bar comes before a group's: a composite that is
+  // a block of tables and nothing else is the composite first, and its block once it is broken apart.
+  const soleComposite = useMemo(
+    () => (selected.some((r) => r.kind === "feature") ? undefined : soleCompositeId(doc, docRefs(selected))),
+    [doc, selected, docRefs],
+  );
+  /** What the inspector shows for it: the row's name, what is in it now, and whether that is still
+   *  what the catalog row is made of (an item taken off one of its tables, its chairs swapped). */
+  const compositePanel = useMemo(() => {
+    const row = placedComposite(doc, soleComposite);
+    if (!row) return null;
+    const product = productById(row.productId) ?? resolve(row.productId)?.product;
+    const now = compositeMembers(doc, row.id);
+    const recipe = product?.composition;
+    return {
+      id: row.id,
+      productId: row.productId,
+      name: product?.name ?? "מוצר מורכב",
+      tables: now.tables.length,
+      items: now.placements.reduce((n, p) => n + p.quantity, 0),
+      seats: now.tables.reduce((n, t) => n + (t.seats ?? 0), 0),
+      placements: now.placements,
+      // Ids and places aside, the same rows in the same numbers as the catalog's.
+      changed: !!recipe && partsKey(now) !== partsKey(recipe),
+      known: !!product,
+    };
+  }, [doc, soleComposite]);
+
+  /** ״פירוק״: the composite's row goes and its parts stay exactly where they are — ordinary tables and
+   *  items from now on, counted one by one in the packing list and the quote. One undo entry. */
+  const uncompositeSelection = useCallback(() => {
+    if (!soleComposite) return false;
+    act({ type: "uncomposite", id: soleComposite });
+    // Still selected, as what it now is: the parts, and whatever groups they are in.
+    const { tables, placements } = taggedOf(doc, soleComposite);
+    setSelected([...tables.map((t) => ({ kind: "table" as const, id: t.id })), ...placements.map((p) => ({ kind: "placement" as const, id: p.id }))]);
+    showHint("המוצר המורכב פורק — כל רכיב נספר מעתה בנפרד בהצעת המחיר וברשימת הציוד");
+    return true;
+  }, [soleComposite, act, doc]);
+  /** Ctrl+Shift+G and every ״פירוק״ that is not the bar's own: a composite first, else a group. */
+  const ungroupAny = useCallback(() => {
+    if (!uncompositeSelection()) ungroupSelection();
+  }, [uncompositeSelection, ungroupSelection]);
+
   // --- the venue's own features ------------------------------------------------------------------
   // The canvas reports every position in absolute world millimetres, because that is what every
   // other thing on it has. A feature's position is not stored that way — the document holds an
@@ -2345,13 +2403,15 @@ export function StudioScreen({
         const kind: "table" | "placement" = r.kind === "table" ? "table" : "placement";
         const it = kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id);
         if (!it) continue;
-        if (it.groupId) byGroup.set(it.groupId, [...(byGroup.get(it.groupId) ?? []), { kind, id: r.id }]);
+        // A placed composite turns as ONE thing, whatever blocks are inside it (lib/design-document/composites.ts).
+        const unit = it.compositeId && placedComposite(doc, it.compositeId) ? `composite:${it.compositeId}` : it.groupId;
+        if (unit) byGroup.set(unit, [...(byGroup.get(unit) ?? []), { kind, id: r.id }]);
         else if (kind === "table") {
           turns.push({ kind, id: r.id, position: it.position, rotation: deg });
           tableTurn.set(r.id, { pivot: it.position, delta: deg - (it.rotation || 0) });
         } else loose.push(it as Placement);
       }
-      for (const members of byGroup.values()) {
+      for (const [unit, members] of byGroup) {
         // In the DOCUMENT's order, not the selection's: the block's facing is its first member's,
         // and the member that happened to be clicked must not decide which way the block turns.
         const tables = doc.tables.filter((t) => members.some((m) => m.kind === "table" && m.id === t.id));
@@ -2360,7 +2420,12 @@ export function StudioScreen({
         if (all.length === 0) continue;
         const block = tables.length ? tableBlock(tables) : null;
         const facing = block?.rotation ?? (all[0].rotation || 0);
-        const pivot = block?.centre ?? { x: all.reduce((t, m) => t + m.position.x, 0) / all.length, y: all.reduce((t, m) => t + m.position.y, 0) / all.length };
+        // A composite turns about the middle of everything in it — its tables may be a block with its
+        // chairs and a bar beside them, and the block's middle would swing the bar round the room.
+        const middle = (axis: "x" | "y") => (Math.min(...all.map((m) => m.position[axis])) + Math.max(...all.map((m) => m.position[axis]))) / 2;
+        const pivot = unit.startsWith("composite:")
+          ? { x: middle("x"), y: middle("y") }
+          : (block?.centre ?? { x: all.reduce((t, m) => t + m.position.x, 0) / all.length, y: all.reduce((t, m) => t + m.position.y, 0) / all.length });
         const delta = deg - facing;
         tables.forEach((t) => {
           turned("table", t, pivot, delta);
@@ -2385,6 +2450,13 @@ export function StudioScreen({
     if (selected.length === 0) return null;
     // A block of tables faces the way the block does — its first table's way, the frame its chairs
     // are laid in — whatever angles its members stand at inside it (a T of two tables).
+    // …and a placed composite the way its tables do (its first item's, with none) — faceSelection's rule.
+    const c = selected.some((r) => r.kind === "feature") ? undefined : soleCompositeId(doc, docRefs(selected));
+    if (c) {
+      const own = taggedOf(doc, c);
+      const blk = own.tables.length ? tableBlock(own.tables) : null;
+      return Math.round((blk?.rotation ?? own.placements[0]?.rotation ?? 0) * 100) / 100;
+    }
     const g = soleGroupId(doc, docRefs(selected));
     if (g && !selected.some((r) => r.kind === "feature")) {
       const blk = tableBlock(doc.tables.filter((t) => t.groupId === g));
@@ -3906,7 +3978,8 @@ export function StudioScreen({
         return;
       }
       const fresh = pasteInto(
-        { tables: content.tables, placements: content.placements, groups: content.groups ?? [] },
+        // …its placed composites too (EVE-125): added, each is another one of its own.
+        { tables: content.tables, placements: content.placements, groups: content.groups ?? [], composites: content.composites ?? [] },
         { dx: 0, dy: 0, firstNumber: nextNumber(), newId: uid },
       );
       addClip(fresh);
@@ -5631,7 +5704,7 @@ export function StudioScreen({
         else if (docRefs(selected).length > 0) duplicate();
       } else if (mod && !typing && isShortcut(e, "g")) {
         e.preventDefault();
-        if (e.shiftKey) ungroupSelection();
+        if (e.shiftKey) ungroupAny();
         else groupAny();
       } else if (mod && e.shiftKey && !typing && e.code === "KeyL" && docRefs(selected).length > 0) {
         // Lock / unlock the selected tables and items — Figma's own chord, and /halls'. e.code: a
@@ -5689,15 +5762,15 @@ export function StudioScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupSelection, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge]);
+  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge]);
 
   // --- the right-click menu ------------------------------------------------------------------------
   // The same verbs the bar offers, where the pointer already is. The menu is built the instant the
   // button goes down, before React has re-rendered with whatever the canvas just selected under it
   // — so each row reaches for the LATEST handlers through a ref rather than closing over this
   // render's, which would act on the selection as it was a click ago.
-  const latest = useRef({ restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupSelection, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste });
-  latest.current = { restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupSelection, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste };
+  const latest = useRef({ restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupAny, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste });
+  latest.current = { restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupAny, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste };
   /** A right-click on nothing of the sketch's: paste, while the clip holds something. There is no
    *  header any more and no document ⋯ (the user's note 1) — so besides Ctrl+V this is where a paste
    *  lives: it happens with nothing selected, so it cannot be a verb on any selection's bar. The clip
@@ -5718,8 +5791,11 @@ export function StudioScreen({
             ]
           : []),
         ...(own.length > 0 ? [{ label: "שכפול", icon: Copy, onSelect: () => latest.current.duplicate() }] : []),
-        // A selection that IS one group is taken apart, not grouped into itself again.
-        ...(own.length > 1 && own.length === refs.length && soleGroupId(doc, own)
+        // A selection that IS one group is taken apart, not grouped into itself again — and one placed
+        // composite is broken into its parts (lib/design-document/composites.ts).
+        ...(own.length === refs.length && soleCompositeId(doc, own)
+          ? [{ label: "פירוק למוצרים נפרדים", icon: Ungroup, onSelect: () => latest.current.ungroup() }]
+          : own.length > 1 && own.length === refs.length && soleGroupId(doc, own)
           ? [{ label: "פירוק הקבוצה", icon: Ungroup, onSelect: () => latest.current.ungroup() }]
           : own.length > 1
             ? [{ label: "קיבוץ", icon: Group, onSelect: () => latest.current.groupSelection() }]
@@ -5909,6 +5985,8 @@ export function StudioScreen({
     onChairForSelection: setChairForSelection,
     onChair: (id, variantId) => act({ type: "setTableChair", ids: [id], variantId }),
     group: groupPanel,
+    composite: compositePanel,
+    onUncomposite: uncompositeSelection,
     onGroup: groupAny,
     onUngroup: ungroupSelection,
     onRenumberGroup: (groupId, number) => act({ type: "renumberGroup", groupId, number }),

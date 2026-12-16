@@ -38,14 +38,16 @@ const doc = {
     placement({ variantId: "rose-aisle", aisle: { piece: "rose-box" } }),
     placement({ variantId: "stage-row", stage }),
   ],
+  composites: [{ id: "c1", productId: "head-table-set" }],
 };
 const named = variantIdsIn(doc, DRAWING_VARIANT_PATHS);
 for (const id of ["free-item", "peony", "gold-jug", "rose-aisle", "rose-box"]) assert(named.has(id), `a placement names its row, its vase and its aisle's piece (${id})`);
 assert(named.has("round-180") && named.has("chiavari"), "a TABLE names its row and its chair");
 assert(named.has("deck-244") && named.has("deck-122"), "a stage names every deck it may be built from");
+assert(named.has("head-table-set"), "a composite placed as one thing names its row (EVE-125)");
 assert(named.has("half-round") && named.has("hole-deck"), "…every whole piece, a hole's deck too");
 for (const f of ["stairs-row", "skirt-row", "bench-row", "barrier-row", "backdrop-row", "ramp-row", "carpet-row"]) assert(named.has(f), `…and every row its edges and floor are finished with (${f})`);
-assert(!named.has("t1") && named.size === 20, `nothing else — a table's own id is not a row (${named.size})`);
+assert(!named.has("t1") && named.size === 21, `nothing else — a table's own id is not a row (${named.size})`);
 
 // A composite's arrangement reads the same way, and its recipe too.
 const composite = { tables: doc.tables, placements: doc.placements, groups: [], recipe: [{ id: "l1", productId: "lounge-sofa", variantId: "velvet", quantity: 2 }] };

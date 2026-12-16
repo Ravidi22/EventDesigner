@@ -5,6 +5,7 @@ import type { PlacementCover } from "./types";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import type { ElementStyle } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
+import { pruneComposites } from "./composites";
 import { carryHung } from "../studio/hang-over";
 import { cleanBows, cleanCorners } from "../studio/rug-shape";
 import { withRail, type Rail } from "../studio/rail";
@@ -191,6 +192,12 @@ export type Action =
   | { type: "group"; groupId: string; refs: { kind: "table" | "placement"; id: string }[]; number?: number }
   | { type: "ungroup"; groupId: string }
   | { type: "renumberGroup"; groupId: string; number: number }
+  // A COMPOSITE catalog row placed as one thing (./composites.ts, EVE-125): these things are its
+  // parts — selected, moved and turned as one, and counted as the row. A thing already in another
+  // placed composite leaves it. "uncomposite" breaks it apart: the row goes, the parts stay where
+  // they are, ordinary tables and items counted one by one.
+  | { type: "composite"; id: string; productId: string; refs: { kind: "table" | "placement"; id: string }[] }
+  | { type: "uncomposite"; id: string }
   // Which thing on the floor is in front of which. A plain ASSIGNMENT rather than a "front"/"back"
   // instruction, because working out what front means needs the whole floor stack AND the catalog
   // question of whether a placement is a rug or an object — neither of which a pure reducer over one
@@ -228,7 +235,10 @@ function railMiddle(points: readonly { x: number; y: number }[]): { x: number; y
 export function apply(doc: DesignDocumentContent, action: Action): DesignDocumentContent {
   // …and a carpet laid over a stage or a venue surface goes where that goes, in the same entry
   // (lib/studio/cover.ts settleCovers — the venue it reads is the one the studio primed).
-  return settleCovers(doc, settleHung(doc, reduce(doc, action)));
+  const next = settleCovers(doc, settleHung(doc, reduce(doc, action)));
+  // A placed composite whose last part went (deleted, cut, its table taken away) goes with it — a row
+  // counting nothing would print as a quote line (./composites.ts).
+  return next !== doc && (next.composites?.length || doc.composites?.length) ? pruneComposites(next) : next;
 }
 
 /** What hangs over a table goes where the table goes. Run after EVERY action rather than inside the
@@ -603,8 +613,9 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           // judged against what hung there BEFORE this action, so a run of three of one pendant
           // over a table that had none lands as three.
           if (action.mode === "add" && kept.some((p) => p.layer === "ceiling" && p.over === h.tableId && p.variantId === it.variantId)) continue;
-          const { id: _old, tableId: _t, over: _o, groupId: _g, ...rest } = it as Placement;
-          void _old; void _t; void _o; void _g;
+          // …and its composite: a copy hung over another table is no part of the one it was copied from.
+          const { id: _old, tableId: _t, over: _o, groupId: _g, compositeId: _c, ...rest } = it as Placement;
+          void _old; void _t; void _o; void _g; void _c;
           added.push({ ...rest, layer: "ceiling", id: crypto.randomUUID(), over: h.tableId });
         }
       }
@@ -661,6 +672,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         tables: c.tables,
         placements: c.placements,
         ...(c.groups?.length ? { groups: c.groups } : {}),
+        ...(c.composites?.length ? { composites: c.composites } : {}),
         ...(c.features?.length ? { features: c.features } : {}),
         ...(c.exceptions?.length ? { exceptions: c.exceptions } : {}),
         // Once the venue's tables were copied in, a drawing loaded over it does not invite them back.
@@ -899,6 +911,32 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       return renum.size ? { ...released, tables: released.tables.map((t) => (renum.has(t.id) ? { ...t, number: renum.get(t.id)! } : t)) } : released;
     }
 
+    case "composite": {
+      if (action.refs.length === 0) return doc;
+      const tableIds = new Set(action.refs.filter((r) => r.kind === "table").map((r) => r.id));
+      // An item on a table rides its table and is never tagged (PlacedComposite).
+      const placementIds = new Set(action.refs.filter((r) => r.kind === "placement").map((r) => r.id));
+      const tables = doc.tables.map((t) => (tableIds.has(t.id) ? { ...t, compositeId: action.id } : t));
+      const placements = doc.placements.map((p) => (placementIds.has(p.id) && p.tableId === undefined ? { ...p, compositeId: action.id } : p));
+      const rows = (doc.composites ?? []).filter((c) => c.id !== action.id);
+      // apply() prunes a composite its last part was taken from.
+      return { ...doc, tables, placements, composites: [...rows, { id: action.id, productId: action.productId }] };
+    }
+
+    case "uncomposite": {
+      if (!doc.composites?.some((c) => c.id === action.id)) return doc;
+      const clear = <T extends { compositeId?: string }>(x: T): T => {
+        if (x.compositeId !== action.id) return x;
+        const { compositeId: _c, ...rest } = x;
+        void _c;
+        return rest as T;
+      };
+      const rows = doc.composites.filter((c) => c.id !== action.id);
+      const { composites: _all, ...rest } = doc;
+      void _all;
+      return { ...rest, tables: doc.tables.map(clear), placements: doc.placements.map(clear), ...(rows.length ? { composites: rows } : {}) };
+    }
+
     case "renumberGroup": {
       if (!doc.groups?.some((g) => g.id === action.groupId)) return doc;
       const number = tableNo(action.number);
@@ -1096,7 +1134,9 @@ function wearDressing(
       // and they all move" — copying the source's membership onto twenty-three copies would
       // make every one of them move when the original is nudged, which is not what "make these
       // match that one" asks for.
-      const { id: _old, tableId: _t, groupId: _g, ...rest } = s as Placement;
+      // An item on a table is never tagged with a composite (it rides its table) — let go of one all the same.
+      const { id: _old, tableId: _t, groupId: _g, compositeId: _c, ...rest } = s as Placement;
+      void _c;
       added.push({ ...rest, id: crypto.randomUUID(), tableId });
     }
   }

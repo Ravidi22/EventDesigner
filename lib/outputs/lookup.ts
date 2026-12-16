@@ -47,6 +47,8 @@ export const itemLookup: ItemLookup = (variantId) => {
         : undefined,
     components: flowers?.length ? flowers.map((f) => ({ label: f.name, count: f.qty })) : undefined,
     imageUrl: r.variant?.imageUrl || r.product.imageUrl || undefined,
+    // A composite placed as one thing is packed as itself (lib/design-document/composites.ts).
+    composition: r.product.composition,
   };
 };
 
@@ -64,6 +66,8 @@ export const priceLookup: QuoteLookup = (variantId) => {
     categoryOrder: catOrder.get(r.product.category) ?? 99,
     unitPrice: r.price,
     priceUnit: r.product.priceUnit ?? "unit",
+    // …and quoted as itself, at its own price (lib/outputs/quote-sections.ts).
+    composition: r.product.composition,
   };
 };
 

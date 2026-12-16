@@ -191,6 +191,19 @@ export function PackingList({
                           )}
                         </span>
                       )}
+                      {/* A placed COMPOSITE (EVE-125): one row for it, and what its copies hold under
+                          it — what the crew loads — spares included, as the multiplier is. */}
+                      {r.parts && (
+                        <span className="mt-0.5 block" style={{ ...crewNums(t), fontSize: 11, color: t.muted }}>
+                          כולל{" "}
+                          {r.parts.map((b, i) => (
+                            <span key={`${b.label}-${i}`}>
+                              {i > 0 && " · "}
+                              {b.label} {b.unit === "unit" ? `×${withSpare(b.quantity)}` : formatAmount(round1((b.quantity / r.quantity) * (r.quantity + spare)), b.unit)}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2" style={crewNums(t)}>{formatAmount(r.quantity, r.unit)}</td>
                     <td className="py-2">

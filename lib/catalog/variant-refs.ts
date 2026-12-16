@@ -58,6 +58,9 @@ const PLACEMENT_PATHS: readonly string[] = ["variantId", "vessel", "aisle.piece"
 export const DRAWING_VARIANT_PATHS: readonly VariantPath[] = [
   ...TABLE_VARIANT_FIELDS.map((f) => `$.tables[*].${f}` as const),
   ...PLACEMENT_PATHS.map((p) => `$.placements[*].${p}` as const),
+  // A COMPOSITE placed as one thing names its row (PlacedComposite.productId, EVE-125): deleted, the
+  // copy on the plan would lose the row it is packed and quoted as.
+  "$.composites[*].productId",
 ];
 
 /** …a composite's, which also keeps the list it was laid out from (Composition.recipe): a row there

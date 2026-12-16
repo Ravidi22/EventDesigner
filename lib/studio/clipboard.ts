@@ -1,4 +1,4 @@
-import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "../design-document/types";
+import type { DesignDocumentContent, DesignGroup, DesignTable, PlacedComposite, Placement } from "../design-document/types";
 import { railMoved, type Rail } from "./rail";
 import { sailIsFree } from "./ceiling-cloth";
 import type { Point } from "./hall";
@@ -37,6 +37,10 @@ export interface Clip {
    *  ANOTHER block rather than as loose tables — or, worse, as members of the original group, which
    *  is what keeping their `groupId` and nothing else would silently do. */
   groups: DesignGroup[];
+  /** The placed composites the copied things are parts of (lib/design-document/composites.ts) —
+   *  carried for the reason groups are: a copied composite pastes as ANOTHER placed composite, not as
+   *  loose parts and not as parts of the original. Absent = none. */
+  composites?: PlacedComposite[];
 }
 
 export interface ClipRef {
@@ -85,7 +89,30 @@ export function copySelection(
     // …and the carpet laid over a stage (Placement.cover), as what lies on it.
     return (p.tableId !== undefined && tableIds.has(p.tableId)) || (p.over !== undefined && tableIds.has(p.over)) || (p.perch !== undefined && placementIds.has(p.perch.stageId)) || (p.cover?.stageId !== undefined && placementIds.has(p.cover.stageId)) || placementIds.has(p.id);
   });
-  return wholeGroups({ tables, placements, groups: doc.groups ?? [] });
+  return wholeComposites(wholeGroups({ tables, placements, groups: doc.groups ?? [], composites: doc.composites ?? [] }), doc);
+}
+
+/** A clip's placed composites, only those it holds EVERY tagged part of — the tag let go on the
+ *  rest. Selecting any part selects the whole (expandToGroups), so a copy of a composite is whole;
+ *  half of one (copied from a table's focus mode) pastes as the loose things it is. */
+function wholeComposites(clip: Clip, doc: Pick<DesignDocumentContent, "tables" | "placements">): Clip {
+  const rows = clip.composites ?? [];
+  if (rows.length === 0 && !clip.tables.some((t) => t.compositeId) && !clip.placements.some((p) => p.compositeId)) return clip;
+  const tagged = (x: { compositeId?: string }[]) => {
+    const n = new Map<string, number>();
+    for (const t of x) if (t.compositeId) n.set(t.compositeId, (n.get(t.compositeId) ?? 0) + 1);
+    return n;
+  };
+  const inDoc = tagged([...doc.tables, ...doc.placements]);
+  const inClip = tagged([...clip.tables, ...clip.placements]);
+  const whole = new Set(rows.filter((c) => (inClip.get(c.id) ?? 0) > 0 && inClip.get(c.id) === inDoc.get(c.id)).map((c) => c.id));
+  const loose = <T extends { compositeId?: string }>(x: T): T => {
+    if (!x.compositeId || whole.has(x.compositeId)) return x;
+    const { compositeId: _c, ...rest } = x;
+    void _c;
+    return rest as T;
+  };
+  return { ...clip, tables: clip.tables.map(loose), placements: clip.placements.map(loose), composites: rows.filter((c) => whole.has(c.id)) };
 }
 
 /** A clip's groups, only those it holds at least two members of — and the `groupId` let go on the
@@ -102,7 +129,7 @@ function wholeGroups(clip: Clip): Clip {
     void _g;
     return rest as T;
   };
-  return { tables: clip.tables.map(loose), placements: clip.placements.map(loose), groups: (clip.groups ?? []).filter((g) => whole.has(g.id)) };
+  return { ...clip, tables: clip.tables.map(loose), placements: clip.placements.map(loose), groups: (clip.groups ?? []).filter((g) => whole.has(g.id)) };
 }
 
 /**
@@ -134,8 +161,19 @@ export function pasteInto(
   // ungroupable on its own, and dragging it must not drag the tables it was copied from.
   const regroup = new Map<string, string>();
   for (const g of clip.groups ?? []) regroup.set(g.id, opts.newId());
-  const rejoin = <T extends { groupId?: string }>(x: T): T =>
-    x.groupId === undefined ? x : { ...x, groupId: regroup.get(x.groupId) };
+  // …and so are placed composites: a pasted composite is ANOTHER one, broken apart on its own.
+  const recompose = new Map<string, string>();
+  for (const c of clip.composites ?? []) recompose.set(c.id, opts.newId());
+  const rejoin = <T extends { groupId?: string; compositeId?: string }>(x: T): T => {
+    const g = x.groupId === undefined ? x : { ...x, groupId: regroup.get(x.groupId) };
+    if (g.compositeId === undefined) return g;
+    const c = recompose.get(g.compositeId);
+    if (c) return { ...g, compositeId: c };
+    // A part whose composite row did not come along (a clip saved before EVE-125) is a loose thing.
+    const { compositeId: _c, ...rest } = g;
+    void _c;
+    return rest as T;
+  };
 
   let n = opts.firstNumber;
   // A pasted BLOCK takes ONE number, as the one table it is. Handing each member its own used to
@@ -205,7 +243,8 @@ export function pasteInto(
     };
   });
 
-  return { tables, placements, groups };
+  const composites = (clip.composites ?? []).map((c) => ({ id: recompose.get(c.id)!, productId: c.productId }));
+  return { tables, placements, groups, ...(composites.length ? { composites } : {}) };
 }
 
 // ── the held clip ───────────────────────────────────────────────────────────────────────────────
