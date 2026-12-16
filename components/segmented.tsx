@@ -31,7 +31,8 @@ export function Segmented<T extends string>({
   options: readonly (readonly [T, ReactNode] | readonly [T, ReactNode, LucideIcon])[];
   onChange: (value: T) => void;
   /** The value shown is not chosen but AS BUILT (the item editor's shell card, until a field is set): it
-   *  is drawn in soft ink on a dashed hairline instead of the accent wash, and a click on it sets it. */
+   *  is drawn in soft ink on a dashed hairline instead of the accent wash, and a click on it sets it. It
+   *  is not pressed — nothing is chosen — so a screen reader hears "כפי שנבנה" after its label instead. */
   muted?: boolean;
 }) {
   return (
@@ -51,6 +52,7 @@ export function Segmented<T extends string>({
           >
             {Icon && <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden />}
             {optionLabel}
+            {muted && value === v && <span className="sr-only"> (כפי שנבנה)</span>}
           </button>
         ))}
       </div>

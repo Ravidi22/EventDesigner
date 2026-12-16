@@ -294,7 +294,9 @@ function linkCard(part: Part): PartCard {
 }
 
 /** A shell lathe's ⌀ at its bottom and its top, mm — by the editor's own rule (endRadii: an end that
- *  turns in, a lip or a neck, reads the widest just inside it). */
+ *  turns in, a lip or a neck, reads the widest just inside it). An oval or box shade (`scaleY`) is read
+ *  across its WIDTH, as a typed ⌀ sizes it (the shell pass scales both ways by it); its depth is that
+ *  ⌀ × scaleY and is not printed (PR #55 review). */
 function lathEnds(part: Extract<Part, { shape: "lathe" }>): { dBottom: number; dTop: number } {
   const zs = part.profile.map((p) => p.z + part.at.z);
   const z0 = Math.min(...zs);

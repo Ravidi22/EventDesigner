@@ -336,8 +336,10 @@ export function rodParts(scene: Scene): { rods: Set<PartKey>; runs: Map<PartKey,
 }
 
 /** A shell part as its card and part mode read it (plan 2026-12-15-part-shapes-5-shells Task 6): the
- *  build's own — so what a form leaves unset shows grey as it is built (W2). Its first copy (the first
- *  with a wall where any has one) stands for all. */
+ *  build's own — so what a form leaves unset shows grey as it is built (W2). Its outline, sides, pleats,
+ *  ends and wall are the copy AS BUILT even while a form redraws it (Part.shellAsBuilt — the "לפי הציור"
+ *  tile); its frame, ⌀s and unit are the build's now. Its first copy (the first with a wall where any has
+ *  one) stands for all. */
 export interface ShellView {
   /** How many copies the build has of it (every body's, × its placements). */
   copies: number;
@@ -399,6 +401,9 @@ export function shellParts(scene: Scene): Map<PartKey, ShellView> {
     const was = asL ? wallAsBuilt(asL) : null;
     const fields = shellFieldsOf(kind, key);
     const offered = was ? fields : fields.filter((f) => f === "outline" || (key === "skirt" && f === "pleats"));
+    // The copy AS BUILT where the shell pass redrew it (Part.shellAsBuilt — PR #55 review: read off the
+    // redrawn build, "לפי הציור" showed the picked tile and the grey values the form's own).
+    const built = c.indices.map((i) => parts[i].shellAsBuilt).find((f) => !!f);
     out.set(key, {
       copies,
       wall: !!was,
@@ -410,12 +415,12 @@ export function shellParts(scene: Scene): Map<PartKey, ShellView> {
       unitR: Math.max(0, ...c.indices.map((i) => parts[i].shellR ?? 0)) || c.r,
       bottomR: ends.bottom,
       topR: ends.top,
-      outline: copyOutline(parts, c, ck.own),
-      sides: was?.sides ?? 0,
-      pleats: was?.pleats ?? "none",
-      topOpen: was?.topOpen ?? true,
-      bottomOpen: was?.bottomOpen ?? true,
-      wallMm: was?.wallMm ?? 0,
+      outline: built ? built.outline.map((q) => ({ ...q })) : copyOutline(parts, c, ck.own),
+      sides: built ? built.sides : (was?.sides ?? 0),
+      pleats: built ? built.pleats : (was?.pleats ?? "none"),
+      topOpen: built ? built.topOpen : (was?.topOpen ?? true),
+      bottomOpen: built ? built.bottomOpen : (was?.bottomOpen ?? true),
+      wallMm: built ? built.wallMm : (was?.wallMm ?? 0),
       offered,
     });
   }
