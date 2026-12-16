@@ -82,6 +82,9 @@ import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit, RodView } from "@/lib/scene/pieces";
+import { arrangeableParts, cleanArrange, levelFormAt, levelStrands, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
+import { arrangedDraft } from "@/lib/catalog/arrange-edit";
+import { ArrangeCard, workingLevels } from "./editor/arrange-card";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
 const ALL_OPEN: ReadonlySet<string> = new Set([ROOT, SHAPES_ROW]);
@@ -463,10 +466,33 @@ export function AppearanceModal({
       onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
     />
   );
+  // ── סידור (plan 2026-12-16 part shapes 6, L11): the level open in its card, and a level's own form ──
+  /** The level open in part `key`'s סידור card, or null — let go when another part is shown. */
+  const [openLevel, setOpenLevel] = useState<{ key: PartKey; id: string } | null>(null);
+  if (openLevel && openLevel.key !== shownPart) setOpenLevel(null);
+  /** The level whose OWN form ("צורה משלה לקומה הזו") the part's צורה card and part mode edit: the open
+   *  one, while its form is on. */
+  const levelEdit = openLevel && levelFormAt(draft.appearance?.arrange, openLevel.key, openLevel.id) ? openLevel : null;
+  const levelOf = (key: PartKey) => (levelEdit?.key === key ? levelEdit.id : null);
+  /** Part `key`'s form as its cards edit it: the open level's own, else the part's. */
+  const formFor = (app: MapAppearance | undefined, key: PartKey): PartForm | undefined => {
+    const id = levelOf(key);
+    return id !== null ? levelFormAt(app?.arrange, key, id) : formAt(app, key);
+  };
+  /** The appearance with part `key`'s form written where its cards edit it: the open level's own (cleaned
+   *  as a save cleans it — null turns the level's own form off), else the part's. */
+  const patchFormFor = (app: MapAppearance, key: PartKey, form: PartForm | null): MapAppearance => {
+    const id = levelOf(key);
+    if (id === null) return patchForm(app, key, form);
+    const arrange = cleanArrange(kindU, app.symbolStyle, withLevelForm(app.arrange, key, id, form), cleanCustomStones(app.stones) ?? []);
+    const out: MapAppearance = { ...app, arrange };
+    if (!arrange) delete out.arrange;
+    return out;
+  };
   /** Part `key`'s form set, turned or rod (null = back to the picture) — one undo step, at the row's level: a
-   *  part's shape is never per shade. */
+   *  part's shape is never per shade. While a level's own form is open, THAT is what is set. */
   const setForm = (key: PartKey, form: PartForm | null) =>
-    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
+    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
   /** Whether part `key` takes a turned form here: the product is one Plan 1 reshapes (a candlestick, a
    *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
    *  room built it as a stack. */
@@ -517,7 +543,7 @@ export function AppearanceModal({
    *  it, on the crystal's form for a tier's stones; one that changes nothing adds no step. */
   const setStrand = (key: PartKey, next: Strand | null) => {
     const k = formKeyOf(key);
-    const cur = formAt(draft.appearance, k);
+    const cur = formFor(draft.appearance, k);
     const form: PartForm = { ...cur };
     delete form.strand;
     if (next) form.strand = next;
@@ -541,14 +567,14 @@ export function AppearanceModal({
     const saved = stones?.find((c) => c.id === id);
     if (!stones || !saved) return "אי אפשר לשמור את האבן הזו";
     const k = formKeyOf(key);
-    const form: PartForm = { ...formAt(draft.appearance, k) };
+    const form: PartForm = { ...formFor(draft.appearance, k) };
     form.strand = place(saved);
     const kept = cleanForms(kindU, { [k]: form }, stones)?.[k] ?? null;
-    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, stones }, k, kept) } }));
+    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, stones }, k, kept) } }));
   };
   /** Whether any strand of the row hangs drawn stone `id` (its run or its end) — then it stays (C8). */
   const stoneInUse = (id: string) =>
-    Object.values(draft.appearance?.forms ?? {}).some((f) => !!f?.strand && [...f.strand.run.map((r) => r.stone), ...(f.strand.end ? [f.strand.end] : [])].some((s) => s.shape === "custom" && s.customId === id));
+    [...Object.values(draft.appearance?.forms ?? {}).map((f) => f?.strand), ...levelStrands(draft.appearance?.arrange).map((l) => l.strand)].some((s) => !!s && [...s.run.map((r) => r.stone), ...(s.end ? [s.end] : [])].some((st) => st.shape === "custom" && st.customId === id));
   /** A drawn stone taken off the row — one undo step; never one in use (the picker refuses first). */
   const forgetStone = (c: CustomStone) => {
     if (stoneInUse(c.id)) return;
@@ -569,7 +595,7 @@ export function AppearanceModal({
     return (
       <StrandCard
         key={`strand|${k}`}
-        strand={formAt(draft.appearance, k)?.strand}
+        strand={formFor(draft.appearance, k)?.strand}
         built={built}
         custom={custom}
         finish={finishHexOf(key)}
@@ -658,7 +684,7 @@ export function AppearanceModal({
           key={`rod|${key}`}
           kind={kindU}
           partKey={key}
-          form={formAt(draft.appearance, key)}
+          form={formFor(draft.appearance, key)}
           view={arm}
           labelOf={partLabelOf}
           onPick={(form) => setForm(key, form)}
@@ -725,6 +751,75 @@ export function AppearanceModal({
         open={groupsOpen.size}
         onToggle={() => setGroupsOpen((o) => ({ ...o, size: !o.size }))}
         onChange={(next) => setSize(key, next)}
+      />
+    );
+  };
+  // ── סידור (plan 2026-12-16 part shapes 6, L11, board S5a) ──
+  /** Part `key` arranged as `next` (null = the style's own levels) — ONE undo step that writes it cleaned,
+   *  a candlestick's arm count on the row with it (L8), and grows the item when a ⌀ or a height typed
+   *  passes its box, saying so (lib/catalog/arrange-edit.ts arrangedDraft). No change, no step. */
+  const setArrange = (key: PartKey, next: Arrangement | null) => {
+    const out = arrangedDraft(hist.present, key, next, { kind: kindU, shadeId: sceneShade ?? undefined, reshape: withShapes });
+    if (!out) return;
+    hist.set(out.draft);
+    setGrewNote(out.words ? { key, words: out.words, state: out.draft } : null);
+  };
+  /** The part whose levels part `key` lists: its own, or — a crystal on arms, a candlestick's drops — the
+   *  part it mirrors. */
+  const arrangeableOf = (key: PartKey) => arrangeableParts(kindU, treeStyle, draft.appearance).find((p) => p.key === key);
+  /** "צורה משלה לקומה הזו" for level `id` of part `key` — ONE step. On: the part's form copied into the
+   *  level, else the part as built (an arm's line, the strand it hangs), and the level opened so the
+   *  part's צורה card and part mode edit it; off: the level's own form gone. */
+  const setOwnForm = (key: PartKey, id: string, on: boolean) => {
+    const part = arrangeableOf(key);
+    if (!part) return;
+    const app = draft.appearance;
+    let seed: PartForm | null = null;
+    if (on) {
+      const cur = formAt(app, key);
+      if (formOf(kindU, key, treeStyle) === "rod") {
+        const built = pieces?.runs.get(key)?.builtPath;
+        seed = cur && Object.keys(cur).length ? { ...cur } : built ? { path: built.points.map((q) => ({ ...q })), edgeCurves: built.curves.map((c) => (c ? { c1: { ...c.c1 }, c2: { ...c.c2 } } : null)) } : null;
+      } else {
+        const strand = cur?.strand ?? builtStrandOf(key);
+        seed = strand ? { strand } : null;
+      }
+      if (!seed) return;
+    }
+    // The part's own levels are minted first (their ids the derived ones), so the rest of the list stays.
+    const base: Record<PartKey, Arrangement> = part.mirrors ? { ...app?.arrange } : { ...app?.arrange, [key]: { ...app?.arrange?.[key], levels: workingLevels(app?.arrange?.[key], pieces?.levelsOf(key) ?? []) } };
+    setArrange(key, withLevelForm(base, key, id, seed)?.[key] ?? null);
+    if (on) setOpenLevel({ key, id });
+  };
+  const arrangeCard = (key: PartKey) => {
+    const part = arrangeableOf(key);
+    if (!part || !pieces) return null;
+    const app = draft.appearance;
+    const of = part.mirrors ?? key;
+    const views = pieces.levelsOf(of);
+    const list = workingLevels(app?.arrange?.[of], views);
+    // A bespoke chandelier (a Sami row built to its photograph) lays none of its style's levels until it
+    // is arranged — its card says so and offers the first level (the Bridge Rule, L7).
+    const bespoke = kindU === "chandelier" && !!(app?.lamp as { form?: unknown } | undefined)?.form;
+    if (!list.length && !(bespoke && !part.mirrors)) return null;
+    return (
+      <ArrangeCard
+        key={`arrange|${key}`}
+        kind={kindU}
+        style={treeStyle}
+        part={part}
+        stored={app?.arrange?.[key]}
+        levelsOf={list}
+        views={views}
+        heightMm={preview.dimensions.heightMm ?? 0}
+        openId={openLevel?.key === key ? openLevel.id : null}
+        onOpen={(id) => setOpenLevel(id === null ? null : { key, id })}
+        onChange={(next) => setArrange(key, next)}
+        onOwnForm={(id, on) => setOwnForm(key, id, on)}
+        bespoke={bespoke}
+        grew={grewNote?.key === key ? grewNote.words : null}
+        open={groupsOpen.arrange}
+        onToggle={() => setGroupsOpen((o) => ({ ...o, arrange: !o.arrange }))}
       />
     );
   };
@@ -814,7 +909,7 @@ export function AppearanceModal({
   const liveRun = shapingRod ? pieces?.runs.get(shapingRod) : undefined;
   if (shapingRod && liveRun && (partRun?.key !== shapingRod || partRun.view !== liveRun)) setPartRun({ key: shapingRod, view: liveRun });
   const shapingRun = shapingRod && partRun?.key === shapingRod ? partRun.view : null;
-  const rodForm = shapingRod ? formAt(draft.appearance, shapingRod) : undefined;
+  const rodForm = shapingRod ? formFor(draft.appearance, shapingRod) : undefined;
   // What is edited: the arm's drawn line, else its preset's, else its line as the room built it. Entering
   // writes nothing — the first edit writes the line (see setRodPath).
   const shapingPath: RodPath | null = shapingRod && shapingRun ? (rodPathOf(kindU, shapingRod, rodForm) ?? shapingRun.builtPath) : null;
@@ -825,9 +920,9 @@ export function AppearanceModal({
     const key = shapingRod;
     if (!key) return;
     step(gesture === "set" ? undefined : gesture, (d) => {
-      const own: PartForm = { ...formAt(d.look.appearance, key), path: path.points.map((q) => ({ ...q })), edgeCurves: path.curves.map((c) => (c ? { c1: { ...c.c1 }, c2: { ...c.c2 } } : null)) };
+      const own: PartForm = { ...formFor(d.look.appearance, key), path: path.points.map((q) => ({ ...q })), edgeCurves: path.curves.map((c) => (c ? { c1: { ...c.c1 }, c2: { ...c.c2 } } : null)) };
       delete own.preset;
-      return { ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, own) } };
+      return { ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, own) } };
     });
   };
   // The draft a sized arm's end drag began on: its release grows the item from there (R19), once.
@@ -865,7 +960,11 @@ export function AppearanceModal({
         .filter(([k]) => formOf(kindU, k, treeStyle) === "turned")
         .map(([k, e]) => ({ label: allRows.find((r) => isPartRow(r, k))?.label ?? k, r: e.r, z0: e.z0 - shapingShellView.z0, z1: e.z0 + e.h - shapingShellView.z0 }))
     : [];
-  const shapingLabel = shapingPart ? (allRows.find((r) => isPartRow(r, shapingPart))?.label ?? shapingPart) : "";
+  // While a level's own form is edited, the banner says which level ("זרועות · קומה 2").
+  const shapingLevelNo = shapingPart && levelEdit?.key === shapingPart && pieces
+    ? workingLevels(draft.appearance?.arrange?.[shapingPart], pieces.levelsOf(shapingPart)).findIndex((l) => l.id === levelEdit.id) + 1
+    : 0;
+  const shapingLabel = shapingPart ? `${allRows.find((r) => isPartRow(r, shapingPart))?.label ?? shapingPart}${shapingLevelNo > 0 ? ` · קומה ${shapingLevelNo}` : ""}` : "";
   // THE ROOT'S COLOUR is the shade's swatch (written into `variants`) — the shade shown, or the one
   // shade there is; with no shades, the item's fill; on "כל הגוונים" every shade has its own.
   const colourShade = levelShade ?? (liveShades.length === 1 ? liveShades[0] : undefined);
@@ -1302,6 +1401,7 @@ export function AppearanceModal({
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
               {formCard(shownPart)}
               {sizeCard(shownPart)}
+              {arrangeCard(shownPart)}
               {partCard(shownPart)}
             </>
           ) : (
