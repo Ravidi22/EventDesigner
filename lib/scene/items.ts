@@ -1251,7 +1251,7 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
       const cupZ = lv.z;
       const hubZ = lv.hubZ!;
       const dipMm = lv.dipMm!;
-      const ot = arranged ? dropsAt(o, levelIdOf(lv, ti)) : o;
+      const ot = dropsAt(o, levelIdOf(lv, ti));
       for (let i = 0; i < lv.count; i++) {
         const p = polar(reach, lv.deg(i));
         arm(b, p, cupZ, arms, lv.run(i), armShape, { hubZ, dipMm, r: Math.max(5.5, Math.min(8, R * 0.032)) });
@@ -1502,7 +1502,7 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
     // The collar where the arms meet the body (P5): its neck — one per level.
     b.parts.push(tagged("neck", cyl(arranged ? R * 0.2 * Math.min(1, lv.reach / reach) : R * 0.2, 30, vec3(0, 0, lv.z - 15), metal)));
     const rl = arranged ? Math.min(R * 0.21, ((Math.PI * lv.reach) / lv.count) * 0.55) / (sleeves ? 1.6 : 1) : r;
-    const od = arranged ? dropsAt(o, levelIdOf(lv, j)) : o;
+    const od = dropsAt(o, levelIdOf(lv, j));
     for (let i = 0; i < lv.count; i++) {
       const p = polar(lv.reach, lv.deg(i));
       const line = arm(b, p, lv.z, arms, lv.run(i), o?.spec?.armShape);
@@ -1554,7 +1554,7 @@ function candleTiers(w: number, d: number, h: number, n: number, tone: string, m
   let drop = 0;
   levels.forEach((lv, j) => {
     const rc = !arranged ? (j === 0 ? ro : ri) : Math.min(R * (j === 0 ? 0.13 : 0.11), ((Math.PI * lv.reach) / lv.count) * 0.42);
-    const od = arranged ? dropsAt(o, levelIdOf(lv, j)) : o;
+    const od = dropsAt(o, levelIdOf(lv, j));
     for (let i = 0; i < lv.count; i++) {
       const p = polar(lv.reach, lv.deg(i));
       arm(b, p, lv.z, arms, lv.run(i), o?.spec?.armShape);

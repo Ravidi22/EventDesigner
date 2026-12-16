@@ -210,3 +210,64 @@ export function levelStrands(arrange: Record<PartKey, Arrangement> | undefined):
   for (const [key, a] of Object.entries(arrange ?? {})) for (const l of a.levels ?? []) if (l.form?.strand) out.push({ key, id: l.id, strand: l.form.strand });
   return out;
 }
+
+// ── The סידור card's words and a level's own form (plan L11) ─────────────────────────────────────────
+
+export const LAYOUT_LABEL: Record<Layout, string> = { ring: "טבעת", fan: "מניפה" };
+
+/** A number of levels in words: "קומה אחת", "שתי קומות", "3 קומות". */
+export const levelsWord = (n: number): string => (n === 1 ? "קומה אחת" : n === 2 ? "שתי קומות" : `${n} קומות`);
+
+/** `n` copies of part `key` in words: an arm's "4 זרועות", an empire's "12 מחרוזות", a cascade's "6 מוטות". */
+export function copiesWord(style: string | undefined, key: PartKey, n: number): string {
+  if (key === "crystal" && style === "prisms") return n === 1 ? "מוט אחד" : `${n} מוטות`;
+  if (key === "crystal") return n === 1 ? "מחרוזת אחת" : `${n} מחרוזות`;
+  return n === 1 ? "זרוע אחת" : `${n} זרועות`;
+}
+
+/** The card's header (board S5a): "8 זרועות · שתי קומות · טבעת" — the copies where every level's count is
+ *  known, the levels, the layout where the part takes one. */
+export function arrangeSummary(style: string | undefined, key: PartKey, counts: readonly (number | undefined)[], layout?: Layout): string {
+  const known = counts.every((c) => c !== undefined) && counts.length > 0;
+  const total = counts.reduce<number>((s, c) => s + (c ?? 0), 0);
+  return [known ? copiesWord(style, key, total) : null, levelsWord(Math.max(1, counts.length)), layout ? LAYOUT_LABEL[layout] : null].filter((w): w is string => !!w).join(" · ");
+}
+
+/** A level's line, numbered from the bottom by ORDER (L10): "קומה 1 · 4 זרועות · גובה 38 ס״מ". */
+export function levelLine(style: string | undefined, key: PartKey, j: number, count: number | undefined, zMm: number | undefined): string {
+  return [`קומה ${j + 1}`, count !== undefined ? copiesWord(style, key, count) : null, zMm !== undefined ? `גובה ${Math.round(zMm / 10)} ס״מ` : null].filter((w): w is string => !!w).join(" · ");
+}
+
+/** The tree's word for an arranged part's levels, after its form's: "2 קומות" — null when it lays the
+ *  style's own. */
+export function treeLevelsWords(arrange: Record<PartKey, Arrangement> | undefined, key: PartKey): string | null {
+  const n = arrange?.[key]?.levels?.length;
+  return n ? levelsWord(n) : null;
+}
+
+/** Level `id`'s own form of part `key` — "צורה משלה לקומה הזו" — or undefined (the part's form). */
+export function levelFormAt(arrange: Record<PartKey, Arrangement> | undefined, key: PartKey, id: string): PartForm | undefined {
+  return arrange?.[key]?.levels?.find((l) => l.id === id)?.form;
+}
+
+/** The arrangement with level `id`'s own form of part `key` set (null = none: the part's form again). A
+ *  level the part has not listed (a mirrored part's — a crystal's or drops' level of the arms' id) is
+ *  added with its form alone. Unclean: the caller cleans it (`cleanArrange`) as a save does. */
+export function withLevelForm(arrange: Record<PartKey, Arrangement> | undefined, key: PartKey, id: string, form: PartForm | null): Record<PartKey, Arrangement> | undefined {
+  const a = arrange?.[key];
+  const levels = (a?.levels ?? []).slice();
+  const i = levels.findIndex((l) => l.id === id);
+  if (i >= 0) {
+    const next: LevelSpec = { ...levels[i] };
+    if (form) next.form = form;
+    else delete next.form;
+    levels[i] = next;
+  } else if (form) levels.push({ id, form });
+  const out: Record<PartKey, Arrangement> = { ...arrange };
+  // A mirrored part's level with nothing left of it is no level.
+  const kept = levels.filter((l) => Object.keys(l).length > 1 || !!a?.levels?.some((x) => x.id === l.id && Object.keys(x).length === 1));
+  if (kept.length) out[key] = { ...a, levels: kept };
+  else if (a?.layout) out[key] = { layout: a.layout };
+  else delete out[key];
+  return Object.keys(out).length ? out : undefined;
+}
