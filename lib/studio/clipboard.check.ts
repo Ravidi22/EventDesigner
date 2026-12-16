@@ -266,17 +266,50 @@ assert(nextPasteStep() === 1, "a fresh copy starts the count again");
 }
 
 // A COPY KEEPS EVERYTHING BUT WHAT A PASTE MUST CHANGE (EVE-119, the 2026-12 evaluation: "copying a
-// rotated table gives a copy that is no longer rotated"). Every field of the original, compared with
-// the copy's, except the few a paste rewrites on purpose — so a field added to DesignTable or
-// Placement later is held too, and a copy that quietly drops one (the turn, the flip, the stretched
-// size, the chair) fails here rather than on a designer's plan.
+// rotated table gives a copy that is no longer rotated"). Every field of the ORIGINAL in the document
+// — not of the clip, so a copySelection that drops a field fails as surely as a pasteInto that does
+// — compared with the copy's, both ways round, except what a paste rewrites on purpose. A field
+// rewritten whole is an id, a number or a place; one rewritten in PART (a perch's stage, a banquette's
+// count, a rod's points) is compared with only those keys taken out. So a field added to DesignTable
+// or Placement later is held too, at the top level and inside these, and a copy that quietly drops or
+// invents one (the turn, the flip, the stretched size, the chair) fails here rather than on a plan.
 {
-  const PASTE_REWRITES_TABLE = new Set(["id", "number", "position", "seated", "locked", "groupId"]);
-  const PASTE_REWRITES_PLACEMENT = new Set(["id", "position", "locked", "groupId", "tableId", "over", "perch", "bench", "rail", "cover"]);
-  const keptAll = (was: object, now: object, rewrites: Set<string>, what: string) => {
-    for (const [k, v] of Object.entries(was)) {
-      if (rewrites.has(k)) continue;
-      assert(JSON.stringify((now as Record<string, unknown>)[k]) === JSON.stringify(v), `${what}: a copy keeps its ${k}`);
+  /** `true` = the paste rewrites the whole field; a list = only these keys inside it. */
+  type Rewrites = Record<string, true | readonly string[]>;
+  const TABLE_REWRITES: Rewrites = { id: true, number: true, position: true, seated: true, locked: true, groupId: true };
+  const PLACEMENT_REWRITES: Rewrites = {
+    id: true,
+    position: true,
+    locked: true,
+    groupId: true,
+    tableId: true,
+    over: true,
+    perch: ["stageId"],
+    bench: ["seated", "number"],
+    cover: ["stageId"],
+    // railMoved: the rail's own points take the paste delta; everything else about it stays.
+    rail: ["points", "a", "b", "outline", "ties"],
+  };
+  // Key order is not a difference, and an absent key is an undefined one (`seated: undefined` is how a
+  // paste empties a table).
+  const same = (a: unknown, b: unknown): boolean => {
+    if (a === b) return true;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a) && a.length !== (b as unknown[]).length) return false;
+    const ra = a as Record<string, unknown>;
+    const rb = b as Record<string, unknown>;
+    return [...new Set([...Object.keys(ra), ...Object.keys(rb)])].every((k) => same(ra[k], rb[k]));
+  };
+  const without = (v: unknown, keys: readonly string[]) =>
+    v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k))) : v;
+  const keptAll = (was: object, now: object, rewrites: Rewrites, what: string) => {
+    const w = was as Record<string, unknown>;
+    const n = now as Record<string, unknown>;
+    for (const k of new Set([...Object.keys(w), ...Object.keys(n)])) {
+      const r = rewrites[k];
+      if (r === true) continue;
+      assert(same(r ? without(w[k], r) : w[k], r ? without(n[k], r) : n[k]), `${what}: a copy keeps its ${k}, and adds none`);
     }
   };
   const turned: DesignTable = {
@@ -301,13 +334,26 @@ assert(nextPasteStep() === 1, "a fresh copy starts the count again");
   const turnedItem: Placement = { ...free("pi", "arch", 6000, 1000), rotation: 115, mirrored: true, scale: 1.4, sizeMm: { widthMm: 900, depthMm: 400 }, order: 2 };
   const blockA: DesignTable = { ...table("ba", 2, 0, 5000), rotation: 30, groupId: "gb" };
   const blockB: DesignTable = { ...table("bb", 3, 1600, 5900), rotation: 30, groupId: "gb" };
+  // What a paste rewrites only in PART: a stage with what stands on it (a perch) and what lies over it
+  // (a carpet's cover), a numbered banquette, and a curtain rod of its own.
+  const stage: Placement = { ...free("st", "stage", 0, 9000), rotation: 20 };
+  const perched: Placement = { ...free("pp", "candles", 0, 9000), rotation: 10, perch: { stageId: "st", itemId: "edge-1" } };
+  const carpet: Placement = { ...free("rug", "rug", 0, 9000), rotation: 20, cover: { stageId: "st", insetMm: 150 } };
+  const banquette: Placement = { ...free("bn", "banquette", 9000, 9000), rotation: 90, bench: { number: 5, seated: 3, heightMm: 450, sofaHeightMm: 800, depthMm: 600 } };
+  const rod: Placement = {
+    ...free("rod", "rod", 12000, 0),
+    rotation: 0,
+    rail: { type: "rod", points: [{ x: 12000, y: 0 }, { x: 15000, y: 0 }], heightMm: 2600, thickMm: 40, cantilever: "end" },
+  };
   const turnDoc: DesignDocumentContent = {
     calibration: { mmPerUnit: 1 },
     tables: [turned, blockA, blockB],
-    placements: [turnedItem, { ...on("tt-vase", "tt", "vase"), rotation: 45 }],
+    placements: [turnedItem, { ...on("tt-vase", "tt", "vase"), rotation: 45 }, stage, perched, carpet, banquette, rod],
     groups: [{ id: "gb", number: 2 }],
   };
-  // One table alone, one item alone, and the whole multi-selection (with a block in it).
+  const DX = 3000;
+  // One table alone, one item alone, the whole multi-selection (with a block in it), and the things a
+  // paste rewrites in part.
   const selections: { kind: "table" | "placement"; id: string }[][] = [
     [{ kind: "table", id: "tt" }],
     [{ kind: "placement", id: "pi" }],
@@ -317,16 +363,36 @@ assert(nextPasteStep() === 1, "a fresh copy starts the count again");
       { kind: "table", id: "ba" },
       { kind: "table", id: "bb" },
     ],
+    ["st", "bn", "rod"].map((id) => ({ kind: "placement" as const, id })),
   ];
+  // Compared with the DOCUMENT's originals, not the clip's: the clip keeps the original ids, and the
+  // bug can live in copySelection as well as in pasteInto.
+  const tOrig = (id: string) => turnDoc.tables.find((t) => t.id === id)!;
+  const pOrig = (id: string) => turnDoc.placements.find((p) => p.id === id)!;
   for (const refs of selections) {
     // pasteInto keeps the clip's order, so each copy is paired with its original by place — never by
     // a field the copy might have lost.
     const clip = copySelection(turnDoc, refs, isDrape);
-    const out = pasteInto(clip, { dx: 3000, dy: 0, firstNumber: 9, newId });
+    const out = pasteInto(clip, { dx: DX, dy: 0, firstNumber: 9, newId });
     assert(out.tables.length === clip.tables.length && out.placements.length === clip.placements.length, "everything copied is pasted");
-    clip.tables.forEach((was, i) => keptAll(was, out.tables[i], PASTE_REWRITES_TABLE, `table ${was.id}`));
-    clip.placements.forEach((was, i) => keptAll(was, out.placements[i], PASTE_REWRITES_PLACEMENT, `item ${was.id}`));
-    assert(out.tables.every((t, i) => t.rotation === clip.tables[i].rotation) && out.placements.every((p, i) => p.rotation === clip.placements[i].rotation), "every copy faces the way its original does");
+    clip.tables.forEach((c, i) => keptAll(tOrig(c.id), out.tables[i], TABLE_REWRITES, `table ${c.id}`));
+    clip.placements.forEach((c, i) => keptAll(pOrig(c.id), out.placements[i], PLACEMENT_REWRITES, `item ${c.id}`));
+    assert(
+      out.tables.every((t, i) => t.rotation === tOrig(clip.tables[i].id).rotation) && out.placements.every((p, i) => p.rotation === pOrig(clip.placements[i].id).rotation),
+      "every copy faces the way its original does",
+    );
+  }
+  // …and the parts a paste DOES rewrite are rewritten as they should be: the perch and the cover name
+  // the copied stage, the banquette is renumbered and empty, the rod moved with the paste.
+  {
+    const clip = copySelection(turnDoc, selections[3], isDrape);
+    const out = pasteInto(clip, { dx: DX, dy: 0, firstNumber: 9, newId });
+    const copyOf = (id: string) => out.placements[clip.placements.findIndex((c) => c.id === id)];
+    assert(clip.placements.length === 5, "a stage brings what stands and lies on it");
+    assert(copyOf("pp").perch?.stageId === copyOf("st").id && copyOf("rug").cover?.stageId === copyOf("st").id, "the perch and the cover name the copied stage");
+    assert(copyOf("bn").bench?.number === 9 && copyOf("bn").bench?.seated === undefined, "a copied banquette takes the next number and starts empty");
+    const r = copyOf("rod").rail;
+    assert(r?.type === "rod" && r.points.every((p, i) => p.x === 12000 + i * 3000 + DX && p.y === 0), "a rod of its own moves with the paste");
   }
 }
 
