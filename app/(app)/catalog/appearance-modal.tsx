@@ -47,6 +47,7 @@ import { PlanView, PRODUCT_FRAME } from "./editor/plan-view";
 import { ElevationCanvas } from "./elevation-canvas";
 import { ElevationQuickBar } from "./elevation-bar";
 import { EditorShell } from "./editor/editor-shell";
+import { StartPointDialog } from "./editor/start-point-dialog";
 import { ShadeSwitcher } from "./editor/shade-switcher";
 import { ViewTabs } from "./editor/view-tabs";
 import { type BuiltParts, ItemSceneView } from "./editor/scene-view";
@@ -58,6 +59,7 @@ import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/l
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, type AddablePart } from "@/lib/catalog/added-parts";
+import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
@@ -883,6 +885,24 @@ export function AppearanceModal({
     setOpenLevel({ key, id });
     setGroupsOpen((o) => ({ ...o, arrange: true }));
   };
+  // ── The starting point (plan 2026-12-16 part shapes 6b, L14, board S5c) ──
+  /** The style tile picked while parts were shaped by hand — the question open — or null. */
+  const [startPick, setStartPick] = useState<{ to: string | undefined } | null>(null);
+  const shapedCount = customisedKeys(kindU, treeStyle, draft.appearance).length;
+  /** On a kind with parts the style group is "נקודת התחלה", with what was shaped by hand. */
+  const startPoint = kindU && partsOf(kindU, treeStyle).length ? startPointSummary(kindU, draft.appearance?.symbolStyle, shapedCount) : undefined;
+  /** A style tile: switched at once when nothing was shaped by hand, else the question. */
+  const onStyle = (to: string | undefined) => {
+    if (!shapedCount) setAppearance({ symbol: undefined, symbolStyle: to });
+    else setStartPick({ to });
+  };
+  /** Either answer: the style and what is kept, ONE step (Ctrl+Z restores everything). */
+  const answerStart = (keep: boolean) => {
+    if (!startPick) return;
+    const to = startPick.to;
+    hist.set((d) => ({ ...d, look: { ...d.look, appearance: startPointLook(previewOfDraft(d), kindU, to, keep, appearanceIn(d)) } }));
+    setStartPick(null);
+  };
   // ── Part mode ──
   /** Opens part `key` alone, in חזית — from the card's "עריכת הצורה" or a double-click on it in 3D. */
   const enterPartMode = (key: PartKey) => {
@@ -1273,6 +1293,8 @@ export function AppearanceModal({
             preview={preview}
             symbol={previewSymbol}
             onChange={setAppearance}
+            onStyle={onStyle}
+            startPoint={startPoint}
             arms={Number(draft.categoryFields?.arms) || symbolCount(draft, "candlestick")}
             onArms={(arms) => hist.set((d) => ({ ...d, look: { ...d.look, categoryFields: { ...d.look.categoryFields, arms } } }))}
             onEditInView={() => {
@@ -1854,6 +1876,15 @@ export function AppearanceModal({
             </span>
           )
         }
+      />
+      <StartPointDialog
+        open={!!startPick}
+        kind={kindU}
+        to={startPick ? styleLabel(kindU, startPick.to) : ""}
+        parts={startPick ? customisedParts(preview, kindU, startPick.to) : []}
+        onKeep={() => answerStart(true)}
+        onReplace={() => answerStart(false)}
+        onClose={() => setStartPick(null)}
       />
       <ConfirmDialog
         open={confirmDiscard}

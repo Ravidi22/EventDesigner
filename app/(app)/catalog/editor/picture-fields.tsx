@@ -64,7 +64,7 @@ function NoneTile({ on, footprint, onPick }: { on: boolean; footprint: Footprint
   );
 }
 
-function StyleTiles({ kind, product, onPick, off, lead }: { kind: SymbolKind; product: Product; onPick: (style: DrawStyle | undefined) => void; off?: boolean; lead?: ReactNode }) {
+function StyleTiles({ kind, product, onPick, off, lead, title }: { kind: SymbolKind; product: Product; onPick: (style: DrawStyle | undefined) => void; off?: boolean; lead?: ReactNode; title?: ReactNode }) {
   const set = SYMBOL_STYLES[kind];
   if (!set) return null;
   if (kind === "sofa" && resolveFootprint(product).kind !== "rect") return null;
@@ -79,10 +79,10 @@ function StyleTiles({ kind, product, onPick, off, lead }: { kind: SymbolKind; pr
   return (
     <div>
       <span className={fieldLabelClassName}>
-        {set.title}
+        {title ?? set.title}
         {planOnly && <span className="ms-1.5 font-normal text-muted">· בתוכנית בלבד</span>}
       </span>
-      <div className={`grid ${cols} gap-1`} role="radiogroup" aria-label={set.title}>
+      <div className={`grid ${cols} gap-1`} role="radiogroup" aria-label={title ? "נקודת התחלה" : set.title}>
         {lead}
         {set.styles.map((st, i) => {
           const f = set.sample(st);
@@ -206,6 +206,8 @@ export function PictureFields({
   onChange,
   onProfile,
   onEditInView,
+  onStyle,
+  startPoint,
 }: {
   product: Product;
   preview: Product;
@@ -219,6 +221,11 @@ export function PictureFields({
   onArms?: (n: number) => void;
   /** Goes to the חזית view with the first shape selected, where its body is dragged at full size. */
   onEditInView?: () => void;
+  /** A style tile picked (undefined = the first) — the host's to switch, asking first when parts were
+   *  shaped by hand (the starting point, plan 6b L14). Absent = switched here. */
+  onStyle?: (symbolStyle: string | undefined) => void;
+  /** On a kind with parts: the style group is "נקודת התחלה", this its summary ("ברוק · 3 חלקים שונו"). */
+  startPoint?: string;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const tone = preview.variants.find((v) => !v.archived && v.swatch)?.swatch ?? preview.appearance?.style?.fill;
@@ -229,6 +236,16 @@ export function PictureFields({
   const kind = symbol ?? symbolOf({ ...preview, appearance: preview.appearance && { ...preview.appearance, symbol: undefined } }, footprint);
   // Any version picked turns the picture back on.
   const pick = (p: Partial<MapAppearance>) => onChange({ symbol: undefined, ...p });
+  const pickStyle = (symbolStyle: string | undefined) => (onStyle ? onStyle(symbolStyle) : pick({ symbolStyle }));
+  /** The style group's heading: "נקודת התחלה · <summary>" on a kind with parts, else its own. */
+  const styleTitle = (own: string) =>
+    startPoint !== undefined ? (
+      <>
+        נקודת התחלה<span className="ms-1.5 font-normal text-muted">{`· ${startPoint}`}</span>
+      </>
+    ) : (
+      own
+    );
   const none = <NoneTile on={off} footprint={footprint} onPick={() => onChange({ symbol: false })} />;
   if (!kind) return <Note>הציור מצויר בתוך הצורה הראשונה של הפריט. הצורה הזו היא ברובה אוויר — טבעת, קשת, רצועה או קווים בלבד — ואין בה מקום לציור, ולכן מוצג תוכן במקומו.</Note>;
   return (
@@ -258,8 +275,8 @@ export function PictureFields({
       {/* Which chair it is — a Chiavari and a ghost chair are both "a chair" to the category. */}
       {product.category === "chairs" && (
         <div>
-          <span className={fieldLabelClassName}>סוג הכיסא</span>
-          <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="סוג הכיסא">
+          <span className={fieldLabelClassName}>{styleTitle("סוג הכיסא")}</span>
+          <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label={startPoint !== undefined ? "נקודת התחלה" : "סוג הכיסא"}>
             {none}
             {CHAIR_STYLES.map((st) => {
               const on = !off && (chairStyleOf(preview) ?? "dining") === st;
@@ -270,7 +287,7 @@ export function PictureFields({
                   role="radio"
                   aria-checked={on}
                   title={CHAIR_STYLE_LABEL[st]}
-                  onClick={() => pick({ symbolStyle: st === "dining" ? undefined : st })}
+                  onClick={() => pickStyle(st === "dining" ? undefined : st)}
                   className={tileClass(on)}
                 >
                   <svg viewBox="-330 -330 660 660" className="h-9 w-9" aria-hidden>
@@ -294,8 +311,8 @@ export function PictureFields({
           that style; "אוטומטי" is what it drew before there was a choice. */}
       {product.category === "candlesticks" && (
         <div>
-          <span className={fieldLabelClassName}>סוג הפמוט</span>
-          <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="סוג הפמוט">
+          <span className={fieldLabelClassName}>{styleTitle("סוג הפמוט")}</span>
+          <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label={startPoint !== undefined ? "נקודת התחלה" : "סוג הפמוט"}>
             {none}
             {[undefined, ...CANDLE_STYLES].map((st) => {
               const on = !off && st === drawStyleOf(preview);
@@ -317,7 +334,7 @@ export function PictureFields({
                   role="radio"
                   aria-checked={on}
                   title={st ? CANDLE_STYLE_HINT[st] : "לפי הצורה: פריט ארוך — נרות בשורה, אחרת קנים במעגל"}
-                  onClick={() => pick({ symbolStyle: st })}
+                  onClick={() => pickStyle(st)}
                   className={tileClass(on)}
                 >
                   <svg viewBox={`${-b.w / 2 - pad} ${-b.h / 2 - pad} ${b.w + pad * 2} ${b.h + pad * 2}`} className="h-9 w-full" aria-hidden>
@@ -430,7 +447,7 @@ export function PictureFields({
 
       {/* Which version of the picture — a chuppah's colonnade, a chandelier's crystal tiers, a corner
           sofa, a palm, a gate's round entrance… (SYMBOL_STYLES). */}
-      {SYMBOL_STYLES[kind] && <StyleTiles kind={kind} product={preview} off={off} lead={none} onPick={(symbolStyle) => pick({ symbolStyle })} />}
+      {SYMBOL_STYLES[kind] && <StyleTiles kind={kind} product={preview} off={off} lead={none} title={startPoint !== undefined ? styleTitle("") : undefined} onPick={(symbolStyle) => pickStyle(symbolStyle)} />}
 
       {/* A chandelier's build beyond its style (lib/catalog/chandelier.ts): how many TIERS of lights
           stand one above the other and what CRYSTAL hangs from them — the plan and the room read one
