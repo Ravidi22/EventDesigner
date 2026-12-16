@@ -75,7 +75,13 @@ export interface DrawLine {
   qty: number;
   colour?: string;
   headMm?: number;
+  /** The flower library's plant this line is (lib/catalog/flower-library), when it is known: the
+   *  room draws its model (lib/scene/plant-mesh.ts); the plan draws its kind, as before. */
+  plant?: string;
 }
+
+/** An item's kind, and its line's plant when it has one — the plan reads the kind, the room the plant. */
+const ids = (r: { kind: FlowerKindId; plant?: string }): { kind: FlowerKindId; pl?: string } => (r.plant ? { kind: r.kind, pl: r.plant } : { kind: r.kind });
 
 export interface FlowerDrawSpec {
   form: FlowerForm;
@@ -188,6 +194,8 @@ export type FlowerItem =
   | {
       t: "head" | "fill";
       kind: FlowerKindId;
+      /** Its line's library plant (DrawLine.plant); absent = read off its kind. */
+      pl?: string;
       x: number;
       y: number;
       r: number;
@@ -205,9 +213,9 @@ export type FlowerItem =
       fall?: number;
     }
   /** A sprig of greenery from (x,y) along `ang`, `len` long, bowed by `bend`. */
-  | { t: "green"; kind: FlowerKindId; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Form `shape`: which outline it grows from. */ sh?: number }
+  | { t: "green"; kind: FlowerKindId; pl?: string; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Form `shape`: which outline it grows from. */ sh?: number }
   /** An orchid spray arching out. */
-  | { t: "trail"; x: number; y: number; ang: number; len: number; bend: number; col: string }
+  | { t: "trail"; x: number; y: number; ang: number; len: number; bend: number; col: string; /** Its line's library plant. */ pl?: string }
   /** A stem out to a flower standing proud of the mass (the garden form). */
   | { t: "stem"; x1: number; y1: number; x2: number; y2: number }
   /** A bud vase, seen from above. */
@@ -470,7 +478,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
     const p = place(s, placed, F.pack, sample, full ? 140 : 60);
     if (p) {
       placed.push({ x: p.x, y: p.y, r: s });
-      items.push({ t: "head", kind: r.kind, x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, ...fore(p.x, p.y) });
+      items.push({ t: "head", ...ids(r), x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, ...fore(p.x, p.y) });
     }
   }
 
@@ -485,7 +493,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
     const p = place(s, all, heads.length ? 0.74 : F.pack, sample, full ? 70 : 40);
     if (!p) continue;
     all.push({ x: p.x, y: p.y, r: s });
-    items.push({ t: "fill", kind: r.kind, x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, ...fore(p.x, p.y) });
+    items.push({ t: "fill", ...ids(r), x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, ...fore(p.x, p.y) });
   }
   // FULL, with no filler of its own: buds of its own blooms go into the gaps the heads left, so
   // what shows between two roses is a smaller rose, not the foliage.
@@ -500,7 +508,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
         continue;
       }
       all.push({ x: p.x, y: p.y, r: s });
-      items.push({ t: "head", kind: r.kind, x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, ...fore(p.x, p.y) });
+      items.push({ t: "head", ...ids(r), x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, ...fore(p.x, p.y) });
     }
   }
 
@@ -513,10 +521,10 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
       const r = src[k % src.length];
       const x = cx + R * F.core * 0.85 + t * R * 0.72;
       const y = R * 0.12 * Math.sin(t * 4.5 + ph1);
-      items.push({ t: "head", kind: r.kind, x, y, r: headRadius(r) * (1 - 0.4 * t), col: pickColour(r, rng), rot: rng() * TAU, sc: 0.8, ang: 0, z: -R * 3 + k });
+      items.push({ t: "head", ...ids(r), x, y, r: headRadius(r) * (1 - 0.4 * t), col: pickColour(r, rng), rot: rng() * TAU, sc: 0.8, ang: 0, z: -R * 3 + k });
       if (k % 2) {
         const f = fsrc[k % fsrc.length];
-        items.push({ t: "fill", kind: f.kind, x: x - R * 0.05, y: y + (k % 4 === 1 ? 1 : -1) * R * 0.11, r: headRadius(f) * 0.8, col: pickColour(f, rng), rot: rng() * TAU, sc: 1, ang: 0, z: 0 });
+        items.push({ t: "fill", ...ids(f), x: x - R * 0.05, y: y + (k % 4 === 1 ? 1 : -1) * R * 0.11, r: headRadius(f) * 0.8, col: pickColour(f, rng), rot: rng() * TAU, sc: 1, ang: 0, z: 0 });
       }
     }
   }
@@ -531,7 +539,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
       const x = cx + d * Math.cos(a);
       const y = cy + d * Math.sin(a);
       items.push({ t: "stem", x1: cx + R * 0.4 * Math.cos(a), y1: cy + R * 0.4 * Math.sin(a), x2: x, y2: y });
-      items.push({ t: "head", kind: r.kind, x, y, r: headRadius(r) * 0.85, col: pickColour(r, rng), rot: rng() * TAU, sc: 0.8, ang: a, z: -d - R });
+      items.push({ t: "head", ...ids(r), x, y, r: headRadius(r) * 0.85, col: pickColour(r, rng), rot: rng() * TAU, sc: 0.8, ang: a, z: -d - R });
     }
   }
 
@@ -560,7 +568,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
     const dir = a + (rng() - 0.5) * 1.1;
     const reach = R * (F.greens.reach[0] + rng() * (F.greens.reach[1] - F.greens.reach[0]));
     const len = reachLen(x, y, dir, reach);
-    items.push({ t: "green", kind: g.kind, x, y, ang: dir, len, bend: len * 0.22 * (rng() * 2 - 1), col: g.col });
+    items.push({ t: "green", ...ids(g), x, y, ang: dir, len, bend: len * 0.22 * (rng() * 2 - 1), col: g.col });
   });
 
   // Orchids arch out over the rim.
@@ -572,7 +580,7 @@ function composeRound(rows: readonly Coloured[], R: number, F: FormSpec, rng: ()
       const x = cx + from * Math.cos(a);
       const y = cy + from * Math.sin(a);
       const len = reachLen(x, y, a, R * 0.98);
-      items.push({ t: "trail", x, y, ang: a, len, bend: len * 0.18 * (rng() < 0.5 ? 1 : -1), col: pickColour(r, rng) });
+      items.push({ t: "trail", x, y, ang: a, len, bend: len * 0.18 * (rng() < 0.5 ? 1 : -1), col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}) });
     }
   }
   return items;
@@ -606,10 +614,10 @@ function composeRunner(rows: readonly Coloured[], L: number, D: number, rng: () 
       const ang = (rng() < 0.5 ? 0 : Math.PI) + side * (0.5 + rng() * 0.55);
       const maxLen = (D * 0.5 - Math.abs(y0)) / Math.max(0.3, Math.abs(Math.sin(ang)));
       const len = Math.min(maxLen * 0.98, D * (0.34 + rng() * 0.16));
-      items.push({ t: "green", kind: g.kind, x: x + (rng() - 0.5) * step * 0.4, y: y0, ang, len, bend: len * 0.15 * (rng() * 2 - 1), col: g.col });
+      items.push({ t: "green", ...ids(g), x: x + (rng() - 0.5) * step * 0.4, y: y0, ang, len, bend: len * 0.15 * (rng() * 2 - 1), col: g.col });
     }
   }
-  for (const s of [1, -1]) items.push({ t: "green", kind: gk[0].kind, x: s * (L / 2 - D * 0.5), y: 0, ang: s > 0 ? 0 : Math.PI, len: D * 0.48, bend: D * 0.04, col: gk[0].col });
+  for (const s of [1, -1]) items.push({ t: "green", ...ids(gk[0]), x: s * (L / 2 - D * 0.5), y: 0, ang: s > 0 ? 0 : Math.PI, len: D * 0.48, bend: D * 0.04, col: gk[0].col });
 
   const heads = byRole(rows, "head");
   const fills = byRole(rows, "fill");
@@ -632,7 +640,7 @@ function composeRunner(rows: readonly Coloured[], L: number, D: number, rng: () 
     });
     if (!p) return;
     placed.push({ x: p.x, y: p.y, r: s });
-    items.push({ t: "head", kind: r.kind, x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: rng() });
+    items.push({ t: "head", ...ids(r), x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: rng() });
   });
   const band = (L - D * 0.7) * D * 0.52;
   const rfthin = thin(headList(fills, rng), band * 0.5, 0.85, rng);
@@ -642,12 +650,12 @@ function composeRunner(rows: readonly Coloured[], L: number, D: number, rng: () 
     const p = place(s, placed, 0.74, () => ({ x: (rng() - 0.5) * (L - D * 0.7), y: (rng() - 0.5) * 2 * D * 0.26 }), 40);
     if (!p) continue;
     placed.push({ x: p.x, y: p.y, r: s });
-    items.push({ t: "fill", kind: r.kind, x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: rng() });
+    items.push({ t: "fill", ...ids(r), x: p.x, y: p.y, r: s, col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: rng() });
   }
   for (const r of trails) {
     centres.forEach((xc, i) => {
       const a = (i % 2 ? 1 : -1) * (0.9 + rng() * 0.5);
-      items.push({ t: "trail", x: xc, y: 0, ang: a, len: ((D * 0.5) / Math.abs(Math.sin(a))) * 0.9, bend: D * 0.08, col: pickColour(r, rng) });
+      items.push({ t: "trail", x: xc, y: 0, ang: a, len: ((D * 0.5) / Math.abs(Math.sin(a))) * 0.9, bend: D * 0.08, col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}) });
     });
   }
   // THE FALL: the runner goes over its table's end and down to the floor. From above that is a short
@@ -668,7 +676,7 @@ function composeRunner(rows: readonly Coloured[], L: number, D: number, rng: () 
           const r = src[(j * 3 + i) % src.length];
           const y = (i / (across - 1) - 0.5) * wide + (rng() - 0.5) * rb * 0.5;
           const x = side * (L / 2 + D * FALL_SPILL * (0.1 + 0.9 * t)) + (rng() - 0.5) * rb * 0.3;
-          items.push({ t: "head", kind: r.kind, x, y, r: headRadius(r) * (1 - 0.15 * t), col: pickColour(r, rng), rot: rng() * TAU, sc: 0.72, ang: side > 0 ? 0 : Math.PI, z: 2 - t, fall: t });
+          items.push({ t: "head", ...ids(r), x, y, r: headRadius(r) * (1 - 0.15 * t), col: pickColour(r, rng), rot: rng() * TAU, sc: 0.72, ang: side > 0 ? 0 : Math.PI, z: 2 - t, fall: t });
         }
       }
     }
@@ -731,7 +739,7 @@ function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], 
   const gk: Coloured[] = greens.length ? greens : [{ kind: "euca", qty: 1, col: FLOWER_KIND_BY_ID.euca.natural! }];
   const sprig = (x: number, y: number, ang: number, len: number, sh: number) => {
     const g = gk[Math.floor(rng() * gk.length)];
-    items.push({ t: "green", kind: g.kind, x, y, ang, len, bend: len * 0.22 * (rng() * 2 - 1), col: g.col, sh });
+    items.push({ t: "green", ...ids(g), x, y, ang, len, bend: len * 0.22 * (rng() * 2 - 1), col: g.col, sh });
   };
   lay.spots.forEach((p, i) => {
     const dep = Math.max(lay.depth[p.shape], rbar * grow * 0.9);
@@ -744,13 +752,13 @@ function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], 
       const r = list[i % list.length];
       const t = Math.min(1, p.d / dep);
       const sc = garland ? 1 : Math.max(0.62, Math.sqrt(Math.max(0, 1 - (1 - t) ** 2)));
-      items.push({ t: "head", kind: r.kind, x: p.x, y: p.y, r: headRadius(r) * grow, col: pickColour(r, rng), rot: rng() * TAU, sc, ang: out, z: p.d, on });
+      items.push({ t: "head", ...ids(r), x: p.x, y: p.y, r: headRadius(r) * grow, col: pickColour(r, rng), rot: rng() * TAU, sc, ang: out, z: p.d, on });
       // Something smaller in the hollow between this head and its neighbours.
       if (garland ? i % 2 === 0 : !p.rim) {
         const fl = fills.length && heads.length ? fills[i % fills.length] : null;
         const fx = garland ? p.x - p.ny * lay.step * 0.5 : p.x + lay.step * 0.5;
         const fy = garland ? p.y + p.nx * lay.step * 0.5 : p.y + lay.step * 0.29 * (i % 2 ? 1 : -1);
-        items.push({ t: "fill", kind: fl ? fl.kind : "filler", x: fx, y: fy, r: (fl ? Math.min(headRadius(fl), rbar * 0.6) : rbar * 0.42) * grow, col: fl ? pickColour(fl, rng) : lighten(r.col, 0.45), rot: rng() * TAU, sc: 1, ang: out, z: p.d - 1, on });
+        items.push({ t: "fill", ...(fl ? ids(fl) : { kind: "filler" as FlowerKindId }), x: fx, y: fy, r: (fl ? Math.min(headRadius(fl), rbar * 0.6) : rbar * 0.42) * grow, col: fl ? pickColour(fl, rng) : lighten(r.col, 0.45), rot: rng() * TAU, sc: 1, ang: out, z: p.d - 1, on });
       }
     }
     // Greens: out past the rim every third head; all over a shape of greens alone.
@@ -808,12 +816,12 @@ function composeBud(rows: readonly Coloured[], R: number, rng: () => number): Fl
         items.push({ t: "trail", x: b.x, y: b.y, ang: a, len: Math.min(R * 0.4, reachLen(b.x, b.y, a, R * 0.98)), bend: 10, col: pickColour(r, rng) });
         continue;
       }
-      items.push({ t: "head", kind: r.kind, x: b.x + off * Math.cos(a), y: b.y + off * Math.sin(a), r: Math.min(headRadius(r) * 0.9, 70), col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: i + s * 0.1 });
+      items.push({ t: "head", ...ids(r), x: b.x + off * Math.cos(a), y: b.y + off * Math.sin(a), r: Math.min(headRadius(r) * 0.9, 70), col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: i + s * 0.1 });
     }
     if (rng() < 0.5) {
       const g = greens.length ? greens[Math.floor(rng() * greens.length)] : { kind: "euca" as FlowerKindId, qty: 1, col: FLOWER_KIND_BY_ID.euca.natural! };
       const a = rng() * TAU;
-      items.push({ t: "green", kind: g.kind, x: b.x, y: b.y, ang: a, len: Math.min(reachLen(b.x, b.y, a, R * 0.98), b.r * 3), bend: b.r * 0.4 * (rng() * 2 - 1), col: g.col });
+      items.push({ t: "green", ...ids(g), x: b.x, y: b.y, ang: a, len: Math.min(reachLen(b.x, b.y, a, R * 0.98), b.r * 3), bend: b.r * 0.4 * (rng() * 2 - 1), col: g.col });
     }
   });
   return items;
@@ -825,9 +833,9 @@ function composeSingle(rows: readonly Coloured[], w: number, h: number, rng: () 
   const role = FLOWER_KIND_BY_ID[r.kind].role;
   const long = Math.max(w, h);
   const ang = w >= h ? 0 : Math.PI / 2;
-  if (role === "green") return [{ t: "green", kind: r.kind, x: -Math.cos(ang) * long * 0.45, y: -Math.sin(ang) * long * 0.45, ang, len: long * 0.9, bend: long * 0.08, col: r.col }];
+  if (role === "green") return [{ t: "green", ...ids(r), x: -Math.cos(ang) * long * 0.45, y: -Math.sin(ang) * long * 0.45, ang, len: long * 0.9, bend: long * 0.08, col: r.col }];
   if (role === "trail") return [{ t: "trail", x: -Math.cos(ang) * long * 0.45, y: -Math.sin(ang) * long * 0.45, ang, len: long * 0.9, bend: -long * 0.12, col: r.col }];
-  return [{ t: "head", kind: r.kind, x: 0, y: 0, r: Math.min(w, h) * 0.47, col: r.col, rot: rng() * TAU, sc: 1, ang: 0, z: 0 }];
+  return [{ t: "head", ...ids(r), x: 0, y: 0, r: Math.min(w, h) * 0.47, col: r.col, rot: rng() * TAU, sc: 1, ang: 0, z: 0 }];
 }
 
 const composed = new WeakMap<FlowerDrawSpec, FlowerItem[]>();
