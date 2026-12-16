@@ -174,3 +174,34 @@ Each rule below closes one of those doors, and `check:remote-image` asserts each
 - **Limits.** Registration is open (one person may approve many apps), so the per-connection 20/min is joined by 30/min per person and 60/min per business.
 
 The redirect once answered "unreachable" on a freshly started server. Six repeated runs then all succeeded in under a second each, so it was treated as transient, and the warning now logs the error code so the next one can be read.
+
+## **Settings › חיבורי AI lists a business's connections and ends them; the beta is a list in the environment (lib/ai-connections/list.ts, ./actions.ts, app/(app)/settings/ai-section.tsx, 2026-12-16, EVE-117 step 6).**
+
+**What a connection is.** Nothing new is stored for this screen. A connection is the consent row Better Auth wrote at approval: one app, one person, one business (`reference_id`).
+- The list is those rows, joined to the app's registered name and to the person, who must still belong to the business.
+- A second approval of the same app by the same person is one line.
+- **"Last used" is derived:** the newest access or refresh token the app was given for that person and business. A working app mints one at least hourly (the access token's lifetime), so it is right to within the hour and costs no write per call.
+- **Beside the name, where it returns to:** the first redirect address, shown like the approval page shows it (`returnTarget`). Any app may call itself "Claude"; the address is the part it cannot choose freely.
+
+**Who sees and ends what.**
+- The owner sees and ends every member's connections. Anyone else sees and ends only their own; a non-owner who names someone else's is refused with a throw.
+- `disconnectAi` deletes the app's access tokens, refresh tokens and consent, in ONE transaction with its `ai.disconnected` audit row. Every delete is scoped by the CALLER's business (`reference_id`), so any ids another business hands it reach nothing; the isolation fixture gives A an AI connection to prove it.
+- **Tokens are opaque and looked up on every call** (lib/auth/oauth.ts: no JWT plugin, `storeTokens: "hashed"`), so the app's next call is refused at once. `db:verify:ai-connections` step 14 checks that with a real token, not by reading the rows.
+- Ending one again answers "already ended" (`{ error }`), never a throw: two tabs can race.
+
+**The beta: why an environment list and not a switch in the database (DECIDE-8, left to the recommendation).**
+- `AI_CONNECTIONS_BETA` holds business ids, or `all`, read the same way `OPERATOR_EMAILS` is.
+- **Unset is nobody:** a deployment that forgot the variable offers no connection at all, rather than offering one to every business.
+- **Why not a database switch:**
+  - No migration: #50 and #51 already share the number 0036, and a migration must reach production before its code.
+  - Only Ravid decides who is in.
+  - The cost is one environment edit and a redeploy per change, which is fine for a beta of two businesses.
+- **Going public** is `all`, and then deleting the gate.
+- **Where it is read:** inside `connectRefusal`, so the approval page, its action and every `/api/mcp` call ask it. A business taken off the list is refused at its next call (step 14), with its tokens still on file.
+- **Ending a connection never waits on the beta:** a business taken off the list still sees, in Settings, what it has, and can end it.
+- `env:check` names the group: off when unset; an error when a value is neither an id nor `all` (a name or an email opens nothing, and that is the one mistake worth stopping).
+
+**Where the screen sits.** The row is last in "החשבון שלי": the nav is drawn before the reads land, and the row joins only once the page knows the person may connect, so placing it last moves nothing below it.
+- It appears only for someone `connectRefusal` lets connect. Crew, a venue, a client and a business off the list never see it, and a `#ai` link lands them on the first section.
+- The how-to names each app's menu path in the app's own English words, as ONE left-to-right run (`<bdi dir="ltr">`). Mixed into a Hebrew sentence, "Settings › Connectors › Add custom connector" read in reverse order (seen headless).
+- The same applies to "Claude, ChatGPT או Gemini": two Latin names joined by a comma form one left-to-right run. Each name is its own `<bdi>`.

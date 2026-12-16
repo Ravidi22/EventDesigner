@@ -62,6 +62,7 @@ Tasks:
 ## Step 6 — Settings › חיבורי AI
 
 - The list, revoke, the owner's view of every member; the beta switch per business; the how-to for Claude, ChatGPT and Gemini with the URL to copy. Headless check of the screen.
+- Built (2026-12-16): the beta switch is `AI_CONNECTIONS_BETA` — business ids or `all`, unset = nobody — read by `connectRefusal` (DECIDE-8 resolved: no migration, Ravid alone decides; docs/decisions/ai-connections.md). `ai.disconnected`; `db:verify:ai-connections` step 14; isolation cases for both actions.
 
 ## Step 7 — Beta
 

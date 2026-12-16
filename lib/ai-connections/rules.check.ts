@@ -1,6 +1,6 @@
 // npm run check:ai-connections — who may connect an AI app, and how /connect rebuilds the request
 // (EVE-117, lib/ai-connections/rules.ts). The OAuth round trip itself is db:verify:ai-connections.
-import { authorizeQuery, connectRefusal, returnTarget, SCOPE_LINES } from "./rules";
+import { authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, returnTarget, SCOPE_LINES } from "./rules";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { reconnectLogin } from "./login";
 
@@ -13,8 +13,16 @@ const assert = (ok: boolean, what: string) => {
 };
 
 const ORG = "00000000-0000-0000-0000-0000000000aa";
-const person = (over: Partial<Parameters<typeof connectRefusal>[0]> = {}) =>
-  connectRefusal({ kind: "studio", organizationId: ORG, organizationKind: "studio", role: "designer", closed: null, ...over });
+const person = (over: Partial<Parameters<typeof connectRefusal>[0]> = {}, beta = "all") =>
+  connectRefusal({ kind: "studio", organizationId: ORG, organizationKind: "studio", role: "designer", closed: null, ...over }, beta);
+
+// The beta (DECIDE-8): AI_CONNECTIONS_BETA lists the businesses, or says "all"; unset is NOBODY.
+assert(person({}, ORG) === null && person({}, `11111111-1111-1111-1111-111111111111, ${ORG.toUpperCase()}`) === null, "a business on the beta list may connect (comma or space separated, any case)");
+assert(person({}, "") === BETA_REFUSAL && !betaAllows(ORG, undefined), "UNSET is nobody — a deployment that forgot the variable offers no connection");
+assert(person({}, "11111111-1111-1111-1111-111111111111") === BETA_REFUSAL, "a business not on the list may not");
+assert(person({}, " ALL ") === null, "…and \"all\" opens it to every business");
+assert(!betaAllows(null, "all"), "no business, no beta");
+assert(person({ kind: "client", organizationId: null }, "all") !== null, "\"all\" opens nothing to someone who could not connect anyway");
 
 assert(person() === null, "a designer may connect");
 assert(person({ role: "owner" }) === null, "an owner may connect");

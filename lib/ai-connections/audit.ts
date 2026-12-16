@@ -31,3 +31,18 @@ export async function recordConnected(database: Database, who: { userId: string;
     details: { clientId: who.clientId, app },
   });
 }
+
+/** A connection was ended from Settings › חיבורי AI — by the person who made it, or by the owner
+ *  (`by` differs from `of` then, and the row names both). */
+export async function recordDisconnected(database: Database, who: { organizationId: string; by: string; of: string; clientId: string }): Promise<void> {
+  const app = await appNameOf(database, who.clientId);
+  await recordAudit(database, {
+    organizationId: who.organizationId,
+    actorUserId: who.by,
+    action: "ai.disconnected",
+    target: { kind: "oauth_client", id: who.clientId },
+    summary: who.by === who.of ? `ניתוק חיבור AI: ${app} · ${personToken(who.of)}` : `ניתוק חיבור AI: ${app} של ${personToken(who.of)}`,
+    people: await peopleOf(database, [...new Set([who.by, who.of])]),
+    details: { clientId: who.clientId, app, of: who.of },
+  });
+}

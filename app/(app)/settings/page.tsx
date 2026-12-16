@@ -9,6 +9,7 @@ import { hasPasswordLogin } from "@/lib/auth/logins";
 import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
+import { connectRefusal } from "@/lib/ai-connections/rules";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -68,6 +69,14 @@ export default async function SettingsPage() {
   const googleAuth = googleConfig();
   const googleSignIn = googleAuth !== null && !redirectUriBlocks(checkRedirectUri(googleAuth));
   return (
-    <SettingsScreen data={data} emailEnabled={emailEnabled()} twoFactor={session.twoFactor} googleSignIn={googleSignIn} />
+    <SettingsScreen
+      data={data}
+      emailEnabled={emailEnabled()}
+      twoFactor={session.twoFactor}
+      googleSignIn={googleSignIn}
+      // The same answer the approval page and /api/mcp give (EVE-117): the business is on the beta
+      // list, a studio or a supplier, and this person's role may edit the catalog.
+      aiConnections={connectRefusal(session) === null}
+    />
   );
 }

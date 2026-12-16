@@ -111,7 +111,7 @@ function counterpart(f: Fixture, actor: Actor): string {
 
 /** An action whose call removes or ends something runs LAST in the control pass, so A's own delete
  *  does not leave the cases after it with nothing to act on. */
-const ENDS = /#(delete|remove|archive|revoke|unshare|cancel|unlink|discard|withdraw|decline|markEventLost)/;
+const ENDS = /#(delete|remove|archive|revoke|unshare|cancel|unlink|discard|withdraw|decline|disconnect|markEventLost)/;
 
 /** Every case called again as A's own person: it must WORK — A's data comes back, A's rows change, the
  *  `expect` flips or the `verify` fails — or B's refusal of it proves nothing (round-1 review). */
