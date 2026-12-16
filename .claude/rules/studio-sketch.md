@@ -79,4 +79,4 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
   - `doc.composites` + `compositeId` on the members — never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged; it rides its table.
-  - `expandToGroups` pulls composites; `soleCompositeId`'s bar comes before a group's; `uncomposite` is one undo entry; `apply` prunes an emptied one. Table sets are never tagged.
+  - `expandToGroups` pulls composites; `soleCompositeId`'s bar comes before a group's; `uncomposite` is one undo entry; `apply` prunes an emptied one. Never regrouped (`regroupsComposite` in the reducer; `groupAny` hints). Table sets are never tagged.

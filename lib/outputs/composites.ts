@@ -3,7 +3,7 @@
 // in, and what those parts come to.
 //
 // Pure, like the aggregations it serves: the catalog arrives through the callers' injected lookups.
-// `npm run check:aggregate` and `npm run check:quote-sections` hold it.
+// `npm run check:composites` holds it, end to end through the packing list and the quote.
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import type { Composition } from "@/lib/catalog/types";
 import { measureTotals, type MeasureContext } from "@/lib/design-document/measure";
@@ -80,14 +80,4 @@ export function partsDifference(now: ReadonlyMap<string, number>, was: ReadonlyM
     if (d !== 0) out.set(id, d);
   }
   return out;
-}
-
-/** A short stable tag for a string — a changed copy's quote line key (FNV-1a, base 36). */
-export function shortHash(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(36);
 }

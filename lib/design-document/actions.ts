@@ -5,7 +5,7 @@ import type { PlacementCover } from "./types";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import type { ElementStyle } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
-import { pruneComposites } from "./composites";
+import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
 import { cleanBows, cleanCorners } from "../studio/rug-shape";
 import { withRail, type Rail } from "../studio/rail";
@@ -232,13 +232,18 @@ function railMiddle(points: readonly { x: number; y: number }[]): { x: number; y
   return { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
 }
 
+/** Actions that only move, turn or flip what is there. They can never take a composite's last part
+ *  away nor leave a tag naming nothing, so they skip the prune below — a drag sends one per frame. */
+const PLACES_ONLY: ReadonlySet<Action["type"]> = new Set(["moveTable", "movePlacement", "moveMany", "rotateTable", "rotatePlacement", "rotateMany", "mirrorMany"]);
+
 export function apply(doc: DesignDocumentContent, action: Action): DesignDocumentContent {
   // …and a carpet laid over a stage or a venue surface goes where that goes, in the same entry
   // (lib/studio/cover.ts settleCovers — the venue it reads is the one the studio primed).
   const next = settleCovers(doc, settleHung(doc, reduce(doc, action)));
+  if (next === doc || PLACES_ONLY.has(action.type)) return next;
   // A placed composite whose last part went (deleted, cut, its table taken away) goes with it — a row
   // counting nothing would print as a quote line (./composites.ts).
-  return next !== doc && (next.composites?.length || doc.composites?.length) ? pruneComposites(next) : next;
+  return next.composites?.length || doc.composites?.length ? pruneComposites(next) : next;
 }
 
 /** What hangs over a table goes where the table goes. Run after EVERY action rather than inside the
@@ -882,6 +887,9 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "group": {
       // Fewer than two things is not a group, it is a thing.
       if (action.refs.length < 2) return doc;
+      // A placed composite is one thing already, and the block inside it is its own: it is broken
+      // apart (״פירוק״) before any of it joins another group (./composites.ts regroupsComposite).
+      if (regroupsComposite(doc, action.refs, action.groupId)) return doc;
       const tableIds = new Set(action.refs.filter((r) => r.kind === "table").map((r) => r.id));
       const placementIds = new Set(action.refs.filter((r) => r.kind === "placement").map((r) => r.id));
       // A member that was in another group LEAVES it — a thing belongs to one group, and pruneGroups

@@ -70,6 +70,25 @@ export function soleCompositeId(doc: Pick<DesignDocumentContent, "tables" | "pla
   return ids.size === own.tables.length + own.placements.length ? first : undefined;
 }
 
+/** Whether any of these is a tagged part of a placed composite — what the studio asks before grouping
+ *  a selection: a composite is one thing already, and a group round it would take its block apart
+ *  (`regroupsComposite`, which the reducer refuses). */
+export function touchesComposite(doc: Pick<DesignDocumentContent, "tables" | "placements">, refs: readonly CompositeRef[]): boolean {
+  return refs.some((r) => !!(r.kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id))?.compositeId);
+}
+
+/** Whether a "group" action would move a composite's part into another group. A table has ONE groupId,
+ *  and the block inside a composite is one: Ctrl+G on the composite would give its tables the new id,
+ *  pruneGroups would drop the block, and after ״פירוק״ a bar would stay glued to the tables. The one
+ *  group a part may still be put in is the one it already says — a pasted composite's block, whose
+ *  row the paste creates after its members arrive carrying its id. */
+export function regroupsComposite(doc: Pick<DesignDocumentContent, "tables" | "placements">, refs: readonly CompositeRef[], groupId: string): boolean {
+  return refs.some((r) => {
+    const x = r.kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id);
+    return !!x?.compositeId && x.groupId !== groupId;
+  });
+}
+
 /** A fresh fragment's things tagged as ONE placed composite: every table, and every item that does not
  *  stand on a table (an item on a table rides it). What a composite dropped off the rail becomes. */
 export function tagComposite<C extends { tables: DesignTable[]; placements: Placement[] }>(c: C, id: string): C {

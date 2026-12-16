@@ -44,6 +44,15 @@ export interface PackRow {
   parts?: { label: string; quantity: number; unit: MeasureUnit }[];
 }
 
+/** A composite row's parts with `spare` more copies than the plan holds, as the multiplier math
+ *  scales a derived row (F-6.2): each part × (copies + spare) / copies — a piece to a whole piece,
+ *  metres and m² to one decimal. What the crew loads for that row, spares included. */
+export function partsWithSpare(row: Pick<PackRow, "quantity" | "parts">, spare: number): { label: string; quantity: number; unit: MeasureUnit }[] {
+  if (!row.parts) return [];
+  const k = row.quantity > 0 ? (row.quantity + spare) / row.quantity : 1;
+  return row.parts.map((b) => ({ ...b, quantity: b.unit === "unit" ? Math.round(b.quantity * k) : Math.round(b.quantity * k * 10) / 10 }));
+}
+
 export interface PackGroup {
   categoryId: string;
   label: string;

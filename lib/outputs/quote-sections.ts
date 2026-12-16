@@ -29,7 +29,7 @@ import { layStage } from "@/lib/design-document/stage";
 import type { NumberedUnit } from "@/lib/design-document/groups";
 import { tableKits } from "./table-kits";
 import { partsKey, splitComposites, type CountedComposite } from "@/lib/design-document/composites";
-import { compositeParts, compositionDoc, partsDifference, pricedParts, roomless, shortHash } from "./composites";
+import { compositeParts, compositionDoc, partsDifference, pricedParts, roomless } from "./composites";
 import type { QuoteLookup } from "./quote";
 
 export type SectionKind = "zone" | "kit" | "floor" | "ceiling" | "chairs" | "extras";
@@ -343,9 +343,11 @@ function compositeLines(sectionKey: string, list: readonly CountedComposite[], o
     const info = opts.lookup(c.productId);
     const recipe = info?.composition;
     if (!info || !recipe) continue;
-    const mine = partsKey(c.doc);
-    const changed = mine !== partsKey(recipe);
-    const key = `${sectionKey}|composite:${c.productId}${changed ? `:${shortHash(mine)}` : ""}`;
+    const changed = partsKey(c.doc) !== partsKey(recipe);
+    // A changed copy's line is keyed by the copy itself, not by what it holds: the layout's hidden and
+    // מתנה marks are stored by line key (lib/quotes/layout.ts), and moving a lamp on that copy must not
+    // drop them. Two copies changed alike are two lines — each is its own thing now.
+    const key = `${sectionKey}|composite:${c.productId}${changed ? `:${c.id}` : ""}`;
     const hit = lines.get(key);
     if (hit) {
       hit.quantity += 1;
@@ -364,7 +366,10 @@ function compositeLines(sectionKey: string, list: readonly CountedComposite[], o
         partial = diff.partial;
       }
     } else {
-      const sum = pricedParts(now.parts, priceOf);
+      // Priced standing in no room too, as the package difference is: what a part stretched along a
+      // wall measures here is the crew's business (the packing list), not the price of the row — and
+      // the copies merged on one line must all cost what the first one did.
+      const sum = pricedParts(compositeParts(c.doc, bare, opts.chairOf).parts, priceOf);
       unitPrice = sum.priced ? sum.total : undefined;
       partial = sum.priced && (sum.partial || now.untypedChairs > 0);
     }
@@ -484,11 +489,20 @@ export function quoteSections(doc: DesignDocumentContent, opts: SectionOptions):
   // section of its own — there is no room to break down.
   let hall: SectionZone | null = null;
   if (zones) for (const z of zones) if (z.doc.tables.length > 0 && (!hall || z.doc.tables.length > hall.doc.tables.length)) hall = z;
-  // Each composite stands in the zone that holds its first part; one no zone holds is the room's.
+  // Each composite stands in the zone that holds MOST of its parts (the first such zone on a tie) — one
+  // straddling a zone's edge goes where it mostly is, not where its first-drawn part happens to be. One
+  // the main room holds, or no zone does, is the room's.
+  const zoneIds = new Map((zones ?? []).map((z) => [z, new Set([...z.doc.tables.map((t) => t.id), ...z.doc.placements.map((p) => p.id)])] as const));
   const standsIn = new Map<SectionZone | null, CountedComposite[]>();
   for (const c of split.composites) {
-    const first = c.doc.tables[0]?.id ?? c.doc.placements[0]?.id;
-    const z = zones?.find((x) => x !== hall && (x.doc.tables.some((t) => t.id === first) || x.doc.placements.some((p) => p.id === first))) ?? null;
+    const ids = [...c.doc.tables.map((t) => t.id), ...c.doc.placements.map((p) => p.id)];
+    let most: SectionZone | null = null;
+    let held = 0;
+    for (const [z, own] of zoneIds) {
+      const n = ids.filter((id) => own.has(id)).length;
+      if (n > held) [most, held] = [z, n];
+    }
+    const z = most === hall ? null : most;
     standsIn.set(z, [...(standsIn.get(z) ?? []), c]);
   }
 

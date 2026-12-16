@@ -55,7 +55,7 @@ import {
   spreadSeats,
   type NumberingOptions,
 } from "@/lib/design-document/groups";
-import { compositeMembers, partsKey, placedComposite, soleCompositeId, tagComposite, taggedOf } from "@/lib/design-document/composites";
+import { compositeMembers, partsKey, placedComposite, soleCompositeId, tagComposite, taggedOf, touchesComposite } from "@/lib/design-document/composites";
 import { arrangedFeature, arrangedStructure, isFeatureMoved, isFeatureRemoved, removedFeatures } from "@/lib/design-document/features";
 import { FEATURE_KIND_LABEL, featureMovable } from "@/lib/venues/structure";
 import { ALIGN_LABEL, alignedCentres, alignGuide, alignUnits, needsThree, type AlignOp } from "@/lib/studio/align";
@@ -2044,7 +2044,9 @@ export function StudioScreen({
   const compositePanel = useMemo(() => {
     const row = placedComposite(doc, soleComposite);
     if (!row) return null;
-    const product = productById(row.productId) ?? resolve(row.productId)?.product;
+    // The live catalog first, so the name and the "changed" flag follow it as it loads or a row is
+    // saved; the module caches only for a row it does not hold.
+    const product = catalog.find((p) => p.id === row.productId) ?? productById(row.productId) ?? resolve(row.productId)?.product;
     const now = compositeMembers(doc, row.id);
     const recipe = product?.composition;
     return {
@@ -2059,7 +2061,7 @@ export function StudioScreen({
       changed: !!recipe && partsKey(now) !== partsKey(recipe),
       known: !!product,
     };
-  }, [doc, soleComposite]);
+  }, [doc, soleComposite, catalog]);
 
   /** ״פירוק״: the composite's row goes and its parts stay exactly where they are — ordinary tables and
    *  items from now on, counted one by one in the packing list and the quote. One undo entry. */
@@ -4423,9 +4425,19 @@ export function StudioScreen({
    *  else groups as it always did (groupSelection). */
   const groupAny = useCallback(() => {
     const own = docRefs(selected);
+    // A placed composite is ONE thing already, and the block inside it is its own — the reducer
+    // refuses to regroup it (lib/design-document/composites.ts regroupsComposite); this says why.
+    if (own.length >= 2 && touchesComposite(doc, own)) {
+      showHint(
+        soleComposite
+          ? "זה כבר מוצר אחד — הוא זז ונספר כיחידה אחת"
+          : "מוצר מורכב לא נכנס לקבוצה עם פריטים אחרים — אחרי ״פירוק״ (Ctrl+Shift+G) אפשר לקבץ את הרכיבים",
+      );
+      return;
+    }
     if (own.length >= 2 && own.length === selected.length && selectedStages.length === own.length) groupStages();
     else groupSelection();
-  }, [selected, selectedStages, docRefs, groupStages, groupSelection]);
+  }, [selected, selectedStages, docRefs, doc, soleComposite, groupStages, groupSelection]);
 
   const startLevel = useCallback(() => {
     if (!soleStage) return;

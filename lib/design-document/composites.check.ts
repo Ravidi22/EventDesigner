@@ -5,11 +5,12 @@ import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import type { Composition } from "../catalog/types";
 import { apply, dispatch, initHistory, undo } from "./actions";
 import { expandToGroups } from "./groups";
-import { compositeMembers, partsKey, pruneComposites, soleCompositeId, splitComposites, tagComposite, taggedOf } from "./composites";
+import { compositeMembers, partsKey, pruneComposites, soleCompositeId, splitComposites, tagComposite, taggedOf, touchesComposite } from "./composites";
 import { copySelection, pasteInto } from "../studio/clipboard";
 import { clipOf, fromSelection } from "../catalog/composition";
-import { packingList, type ItemLookup } from "../outputs/aggregate";
-import { quoteSections } from "../outputs/quote-sections";
+import { packingList, partsWithSpare, type ItemLookup } from "../outputs/aggregate";
+import { quoteSections, type SectionZone } from "../outputs/quote-sections";
+import type { MeasureContext } from "./measure";
 import type { QuoteLookup } from "../outputs/quote";
 
 const assert = (c: boolean, m: string) => {
@@ -104,6 +105,13 @@ assert(soleCompositeId(doc, all) === "c1", "the whole selection IS the composite
 assert(soleCompositeId(doc, all.slice(0, 2)) === undefined, "…half of it is not");
 assert(soleCompositeId(doc, [...all, { kind: "table", id: "loose" }]) === undefined, "…nor it and something else");
 
+// ── grouping it: refused — it is one thing already, and the block inside it is its own (PR #65) ──
+// Ctrl+G on the whole of it would give its tables a new group, and pruneGroups would drop the block.
+assert(apply(doc, { type: "group", groupId: "gNew", refs: all }) === doc, "Ctrl+G on a composite changes nothing — its block keeps its group");
+assert(apply(doc, { type: "group", groupId: "gNew", refs: [...all, { kind: "table", id: "loose" }] }) === doc, "…nor is it grouped with something outside it");
+assert(touchesComposite(doc, [{ kind: "table", id: "loose" }, { kind: "placement", id: bar.id }]), "the studio can tell a selection holds a composite's part");
+assert(!touchesComposite(doc, [{ kind: "table", id: "loose" }]), "…and one that holds none");
+
 // ── what it is made of now ─────────────────────────────────────────────────────────────────────
 const members = compositeMembers(doc, "c1");
 assert(members.tables.length === 2 && members.placements.length === 3, "its members: two tables, the bar, and the lamps riding the tables");
@@ -119,6 +127,8 @@ assert(part("tbl-rect") === 2 && part("lamp") === 2 && part("bar") === 1 && part
 const loosePacked = packed.flatMap((g) => g.rows);
 assert(loosePacked.find((r) => r.variantId === "tbl-rect")?.quantity === 1, "its tables are not counted again — only the loose one is");
 assert(!loosePacked.some((r) => r.variantId === "lamp" || r.variantId === "bar" || r.variantId === "macao"), "nor its lamps, its bar or its chairs");
+const spared = partsWithSpare(row!, 1);
+assert(spared.find((p) => p.label === "macao")?.quantity === 40 && spared.find((p) => p.label === "tbl-rect")?.quantity === 4, "a spare head-set brings its parts: one more copy is 4 tables and 40 chairs");
 
 // ── the quote: ONE line at the row's own price ─────────────────────────────────────────────────
 const lines = (d: DesignDocumentContent) => quoteSections(d, { lookup: quoteLookup, chairOf: (t) => t.chairVariantId ?? "macao" }).flatMap((s) => s.lines.map((l) => ({ ...l, section: s.key })));
@@ -152,6 +162,58 @@ let two = [
   })),
 ].reduce(apply, doc);
 assert(lines(two).find((l) => l.variantId === "head-set")?.quantity === 2 && lines(two).find((l) => l.variantId === "head-set")?.lineTotal === 18000, "two copies: one line, ×2");
+
+// ── zones: a composite is quoted in the zone that holds MOST of it ──────────────────────────────
+// A zone's document is the event narrowed to what stands in it; what rides a table goes with it.
+const narrow = (d: DesignDocumentContent, ids: ReadonlySet<string>): DesignDocumentContent => ({
+  ...d,
+  tables: d.tables.filter((t) => ids.has(t.id)),
+  placements: d.placements.filter((p) => ids.has(p.id) || (!!p.tableId && ids.has(p.tableId))),
+});
+const zoneLines = (d: DesignDocumentContent, zones: SectionZone[]) =>
+  quoteSections(d, { lookup: quoteLookup, chairOf: (t) => t.chairVariantId ?? "macao", zones }).flatMap((s) => s.lines.map((l) => ({ ...l, section: s.key })));
+const secondId = second.composites![0].id;
+const ofSecond = new Set([...two.tables.filter((t) => t.compositeId === secondId).map((t) => t.id), ...two.placements.filter((p) => p.compositeId === secondId).map((p) => p.id)]);
+const notSecond = new Set([...two.tables, ...two.placements].map((x) => x.id).filter((id) => !ofSecond.has(id)));
+const zoned = zoneLines(two, [
+  { id: "garden", name: "גן", doc: narrow(two, ofSecond) },
+  { id: "hall", name: "אולם", doc: narrow(two, notSecond) },
+]);
+assert(zoned.find((l) => l.variantId === "head-set" && l.section === "zone:garden")?.quantity === 1, "a copy standing in another zone is quoted in that zone");
+assert(zoned.find((l) => l.variantId === "head-set" && l.section === "floor")?.quantity === 1, "…and the one in the main room on the room's floor");
+// Straddling: its first table in the hall, its other table and its bar in the garden.
+const [firstOfSecond, otherOfSecond] = two.tables.filter((t) => t.compositeId === secondId);
+const straddle = zoneLines(two, [
+  { id: "garden", name: "גן", doc: narrow(two, new Set([...ofSecond].filter((id) => id !== firstOfSecond.id))) },
+  { id: "hall", name: "אולם", doc: narrow(two, new Set([...notSecond, firstOfSecond.id])) },
+]);
+assert(!!otherOfSecond && straddle.some((l) => l.variantId === "head-set" && l.section === "zone:garden"), "one straddling two zones is quoted where MOST of it stands, not where its first table is");
+// Zones and no main room (no tables anywhere): a set of two bars in one zone, a second set in none.
+const bars: Composition = { tables: [], placements: [item("x1", "bar"), item("x2", "bar", { position: { x: 3000, y: 2000 } })], groups: [] };
+compositions["bar-pair"] = bars;
+price["bar-pair"] = { cat: "composites", price: 7000 };
+const placeInto = (base: DesignDocumentContent, r: Composition, cid: string, productId: string, dx: number): DesignDocumentContent => {
+  const p = tagComposite(pasteInto(clipOf(r), { dx, dy: 0, firstNumber: 50, newId }), cid);
+  return [
+    ...p.tables.map((x) => ({ type: "addTable" as const, table: x })),
+    ...p.placements.map((x) => ({ type: "addPlacement" as const, placement: x })),
+    ...p.groups.map((g) => ({ type: "group" as const, groupId: g.id, refs: p.tables.filter((x) => x.groupId === g.id).map((x) => ({ kind: "table" as const, id: x.id })) })),
+    {
+      type: "composite" as const,
+      id: cid,
+      productId,
+      refs: [...p.tables.map((x) => ({ kind: "table" as const, id: x.id })), ...p.placements.filter((x) => x.compositeId).map((x) => ({ kind: "placement" as const, id: x.id }))],
+    },
+  ].reduce(apply, base);
+};
+const barDoc = placeInto(placeInto(apply(empty, { type: "addPlacement", placement: item("rug", "roses") }), bars, "p1", "bar-pair", 0), bars, "p2", "bar-pair", 20000);
+const inP1 = new Set(barDoc.placements.filter((p) => p.compositeId === "p1").map((p) => p.id));
+const noHall = zoneLines(barDoc, [
+  { id: "terrace", name: "מרפסת", doc: narrow(barDoc, inP1) },
+  { id: "lobby", name: "לובי", doc: narrow(barDoc, new Set(["rug"])) },
+]);
+assert(noHall.find((l) => l.variantId === "bar-pair" && l.section === "zone:terrace")?.quantity === 1, "zones with no main room: a composite in a zone is that zone's");
+assert(noHall.find((l) => l.variantId === "bar-pair" && l.section === "floor")?.quantity === 1, "…and one no zone holds opens a floor section of its own");
 const half = copySelection(doc, [{ kind: "placement", id: bar.id }], () => false);
 assert((half.composites ?? []).length === 0 && half.placements.every((p) => !p.compositeId), "half a composite copies as the loose thing it is");
 
@@ -162,6 +224,34 @@ const changed = lines(two).filter((l) => l.variantId === "head-set");
 assert(changed.length === 2, "a changed copy is a line of its own");
 assert(changed.some((l) => l.unitPrice === 9000) && changed.some((l) => l.unitPrice === 8700), "…at the package price less the lamp (8,700)");
 assert(new Set(changed.map((l) => l.key)).size === 2, "…under a key of its own");
+const changedKey = changed.find((l) => l.unitPrice === 8700)!.key;
+const otherLamp = two.placements.find((p) => p.variantId === "lamp" && second.tables.some((t) => t.id === p.tableId))!;
+const again = lines(apply(two, { type: "removePlacement", id: otherLamp.id })).find((l) => l.variantId === "head-set" && l.unitPrice === 8400);
+assert(again?.key === changedKey, "…a key that stays as the copy changes again, so the layout's hidden and מתנה marks keep to it");
+
+// ── a part stretched along the room: priced as the row is, measured as it stands ──────────────
+// A קאנט (by the metre) on the table of a set with no package price. Each copy's table runs a
+// different length here; the price is the row's, the same for both copies — the packing list loads
+// what each one actually runs.
+const kantSet: Composition = {
+  tables: [table("k-t", 0)],
+  placements: [item("k-k", "kant", { layer: "table", tableId: "k-t", position: { x: 0, y: 0 }, sizeMm: { widthMm: 2000, depthMm: 100 } })],
+  groups: [],
+};
+compositions["kant-set"] = kantSet;
+price["kant-set"] = { cat: "composites" };
+price["kant"] = { cat: "kants", price: 50 };
+const kantDoc = placeInto(placeInto(empty, kantSet, "ka", "kant-set", 0), kantSet, "kb", "kant-set", 20000);
+const runOf = (p: Placement) => (kantDoc.tables.find((t) => t.id === p.tableId)?.compositeId === "ka" ? 7200 : 4800);
+const kantCtx: MeasureContext = { unitOf: (v) => (v === "kant" ? "m" : "unit"), edgeRunMm: (p) => (p.variantId === "kant" ? runOf(p) : undefined) };
+const kantLine = quoteSections(kantDoc, { lookup: quoteLookup, ctx: kantCtx, chairOf: (t) => t.chairVariantId })
+  .flatMap((s) => s.lines)
+  .find((l) => l.variantId === "kant-set");
+// table 100 + the kant at its own 2m × 50 + ten chairs × 20 = 400 a copy, whatever wall it runs.
+assert(kantLine?.quantity === 2 && kantLine.unitPrice === 400 && kantLine.lineTotal === 800, "no package price: each copy at the row's parts, measured standing in no room (2 × 400)");
+const kantRow = packingList(kantDoc, itemLookup, kantCtx, chairOf).flatMap((g) => g.rows).find((r) => r.variantId === "kant-set");
+assert(kantRow?.parts?.find((p) => p.label === "kant")?.quantity === 12, "…while the packing list loads what they run: 7.2m + 4.8m");
+assert(partsWithSpare(kantRow!, 1).find((p) => p.label === "kant")?.quantity === 18, "…and a spare copy brings its metres too (12 × 3/2)");
 
 // ── breaking it apart ──────────────────────────────────────────────────────────────────────────
 let h = dispatch(initHistory(doc), { type: "uncomposite", id: "c1" });
