@@ -463,6 +463,30 @@ export function levelViews(scene: Scene, key: PartKey): LevelView[]; // as built
   - Spec §5 step 6: "**Built in Plan 6a (PR #N)**".
 - [ ] **Step 2:** `npm run typecheck && npm run lint && npm run checks && npm run check:item-parity` — PASS. Ask Ravid before pushing; open the PR against `feat/2026-12-15-part-shapes-5-shells` (the `shipping-a-round` skill), "Ravid merges".
 
+## Built — and what Plan 6a hands on
+
+Built as planned (Tasks 0–9), on one branch off PR #55's. The long form is
+docs/decisions/catalog-shapes-and-editor.md under **סידור — a part laid in LEVELS** and
+docs/decisions/scene-part-shapes.md under **סידור — levels laid by the RECIPE, never a pass**.
+`check:item-parity` stayed 773 / 0 moved through every task; `check:scene-arrange-rows` builds every
+parity row's every arrangeable part with every edit the card offers (89 parts, 730 builds, 30 of them
+bespoke) and types every level back as read. Headless shots, all on unsaved drafts:
+`docs/qa/2026-12-16-part-shapes-6/`.
+
+**Where the build differs from the plan as written**
+- **L8 stores more than was typed:** an arranged candlestick's every level stores its count, stamped from the
+  build — an untyped count follows the formula over the row's `arms`, which is written as their sum.
+- **Heights in the typed frame** (found headless): `levelViews` reads a level off the build, but each recipe
+  places a typed height elsewhere (cups, tier, band foot), so the grey figure typed back moved the level.
+  `typedLevelHeights` corrects it with one probe build; growing to fit a level stamps the others in place.
+- **A dense prism cascade offers no count** (a wall of fluted crystal has no rods).
+- **No per-level 3D outline** (L11): the viewer merges a piece's geometry; the sketch marks the open level.
+- **The tree names levels only where the style builds them** — a style switch keeps `arrange` until 6b's
+  starting-point dialog decides.
+
+**Handed on to 6b:** the starting point must drop or keep `arrange` per L14; "+ קומה" in "+ חלק" (L12) is the
+card's `add`.
+
 # 6b — "+ חלק" and the starting point (spec step 7)
 
 Branch `feat/2026-12-16-part-shapes-6b-add-and-start`, off 6a; PR against 6a's branch.
