@@ -137,7 +137,9 @@ How the recipe builds them (lib/scene/lamps.ts):
 
 ---
 
-## Questions for Ravid
+## Questions for Ravid — answered 2026-12-16: 1a, 2a, 3a, 4a
+
+Stacked on 6b; the legs' height through the seat height; the vase's body laid by the recipe; three stacked PRs (7a lamp → 7b chair → 7c vase).
 
 1. **The base.** PR #60 (6a) and PR #62 (6b) are still open.
    - **1a (recommended)** Stack on 6b's branch (#62) and retarget after both merge. Plan 7 edits the registry, `part-forms.ts`, `start-point.ts` and the editor, exactly where 6a/6b did.
