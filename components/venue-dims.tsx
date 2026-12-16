@@ -22,7 +22,8 @@ import { doorGeometry, fromLocalFrame, sampleEdgePoints, wallLengthMm } from "@/
 import { uShapeBandOf } from "@/lib/studio/footprint";
 import { usesDiameter } from "@/lib/catalog/types";
 import { rotateKnobPoint } from "@/components/plan-canvas";
-import { detectFaces, wallInteriorHint } from "@/lib/venues/faces";
+import { detectFaces } from "@/lib/venues/faces";
+import { doorInteriorHint } from "@/lib/venues/door-swing";
 import { doorOffsets, isDoor, nodeMap, wallPoints, type StructureEntrance, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { asRound, curveSides } from "@/lib/outputs/measurements";
@@ -356,7 +357,9 @@ export function VenueDims({
         if (doors.length === 0 || (!dims && !doors.some((e) => selectedDoorIds.includes(e.id)))) return null;
         const pts = wallPoints(structure, w, nodes);
         if (!pts) return null;
-        const hint = wallInteriorHint(faces, pts.a, pts.b, w.a, w.b);
+        // The figures go on the side the wall's first door does NOT sweep — inward by the one rule
+        // every surface reads (lib/venues/door-swing.ts), at that door.
+        const hint = doorInteriorHint(faces, pts.a, pts.b, doors.find(isDoor) ?? doors[0], w.curve ?? null);
         return (
           <WallDoors
             key={w.id}

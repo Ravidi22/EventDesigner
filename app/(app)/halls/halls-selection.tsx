@@ -74,6 +74,7 @@ import { climbRunMm, isClimb } from "@/lib/venues/climb";
 import { seatingChair, seatingCount, seatingOf, seatingPatch } from "@/lib/venues/seating";
 import { canDefineColumns, columnOf, columnPatch } from "@/lib/venues/column";
 import { joinable, openingsAlong } from "@/lib/venues/wall-split";
+import { hingeOf } from "@/lib/venues/door-swing";
 import { CURTAIN_FILL, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch } from "@/lib/venues/curtain";
 import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
@@ -180,6 +181,12 @@ function cornerWord(door: { x: number; y: number }, corner: { x: number; y: numb
   const dx = corner.x - door.x;
   const dy = corner.y - door.y;
   return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "מהפינה הימנית" : "מהפינה השמאלית") : dy > 0 ? "מהפינה התחתונה" : "מהפינה העליונה";
+}
+/** Which side of a door, on the plan as drawn, the jamb toward `corner` lies — the hinge's words. */
+function jambWord(door: { x: number; y: number }, corner: { x: number; y: number }): string {
+  const dx = corner.x - door.x;
+  const dy = corner.y - door.y;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "מימין" : "משמאל") : dy > 0 ? "למטה" : "למעלה";
 }
 const m = (mm: number) => (mm / 1000).toFixed(2);
 const cmOf = (mm: number) => Math.round(mm / 10);
@@ -923,7 +930,7 @@ export function HallsSelection({
               "swing",
               DoorOpen,
               "פתיחה",
-              `${door.doubleDoor ? "כנף כפולה" : "כנף יחידה"} · ${door.swingInward ? "פנימה" : "החוצה"}`,
+              `${door.doubleDoor ? "כנף כפולה" : "כנף יחידה"} · ${door.swingInward ? "פנימה" : "החוצה"}${door.doubleDoor ? "" : ` · ציר ${jambWord(centre, hingeOf(door) === "b" ? pts.b : pts.a)}`}`,
               <div className="flex flex-col gap-2">
                 <SegmentedToggle
                   value={door.doubleDoor}
@@ -943,6 +950,19 @@ export function HallsSelection({
                   onChange={(swingInward) => apply((s) => updateEntrance(s, door.id, { swingInward }))}
                   ariaLabel="כיוון פתיחה" fill
                 />
+                {/* A single leaf's hinge (EVE-123): its jamb, named by where it lies on the plan as
+                    drawn — as "מדידה מ־" names the corners. A double door hangs on both. */}
+                {!door.doubleDoor && (
+                  <SegmentedToggle
+                    value={hingeOf(door)}
+                    options={[
+                      { value: "a" as const, label: `ציר ${jambWord(centre, pts.a)}` },
+                      { value: "b" as const, label: `ציר ${jambWord(centre, pts.b)}` },
+                    ]}
+                    onChange={(hinge) => apply((s) => updateEntrance(s, door.id, { hingeAt: hinge === "b" ? "b" : undefined }))}
+                    ariaLabel="צד הציר" fill
+                  />
+                )}
               </div>,
             ),
         G(

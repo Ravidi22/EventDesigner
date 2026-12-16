@@ -4,6 +4,8 @@ import { bulgeToCurve } from "@/lib/studio/geometry";
 import { type BuiltOutline } from "@/lib/studio/footprint";
 import { setWallHeight, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
 import { buildingFromBoundary } from "@/lib/venues/face-surfaces";
+import { detectFaces } from "@/lib/venues/faces";
+import { doorInward } from "@/lib/venues/door-swing";
 import { eventPlan } from "@/lib/events/plan";
 import { emptyDocument } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
@@ -11,7 +13,7 @@ import { ENVELOPE } from "./materials";
 import { hedgeParts, potParts, shrubParts, treeParts } from "./plants";
 import { elevationOf } from "./elevation";
 import { DEFAULT_SETTINGS, DOOR_HEIGHT_MM, DOOR_LEAF_MM, GARDEN_WALL_MM, GROUND_MARGIN_MM, KERB_MM, KERB_THICK_MM, WALL_THICK_MM, WATER_DEPTH_MM, type Part } from "./types";
-import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyline, COPING_HIGH_MM, COPING_MATERIAL, COPING_MM, envelopeNodes, FENCE_THICK_MM, FRAME_PROUD_MM, FRAME_TRIM_MM, GLASS_MM, inwardSide, MAX_HEADS, PLANT_FILL, plantInstance, ROOF_SLAB_MM, ROOF_UNDER_MM, tinted, type FloorOf } from "./envelope";
+import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyline, COPING_HIGH_MM, COPING_MATERIAL, COPING_MM, envelopeNodes, FENCE_THICK_MM, FRAME_PROUD_MM, FRAME_TRIM_MM, GLASS_MM, MAX_HEADS, PLANT_FILL, plantInstance, ROOF_SLAB_MM, ROOF_UNDER_MM, tinted, type FloorOf } from "./envelope";
 
 // ponytail: self-check. Run: npm run check:envelope
 {
@@ -169,7 +171,8 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(((((leaf.rotDeg ?? 0) - wallRot) % 180) + 180) % 180 === 90, "…standing perpendicular to its wall (open at 90°)");
   assert(leaf.at.x > WALL_THICK_MM / 2 && near(leaf.at.x, WALL_THICK_MM / 2 + 500), "…on the INWARD side — into the roofed hall, from the wall's face out");
   assert(Math.abs(leaf.at.y - 2500) < DOOR_LEAF_MM, "…hinged at the jamb nearer node a, its thickness just inside the opening");
-  assert(inwardSide({ x: 0, y: 2000 }, { x: 1, y: 0 }, plan.all) === 1 && inwardSide({ x: 0, y: 2000 }, { x: -1, y: 0 }, plan.all) === -1, "the inward side of the hall's left wall is +x whichever way its normal is handed");
+  const leftIn = doorInward(detectFaces(structure), { x: 0, y: 4000 }, { x: 0, y: 0 }, { distanceMm: 2000, widthMm: 1000 });
+  assert(near(leftIn.x, 1) && near(leftIn.y, 0), "the inward side of the hall's left wall is +x — the plan's rule (lib/venues/door-swing.ts), read by 3D too");
 
   // The gate: a double door in a garden wall swinging OUT — two half leaves, the wall's height.
   const gate = byId("door-leaf:gate-1");

@@ -29,7 +29,8 @@ import { LedLine, ScreenGlyph } from "@/components/led-glyph";
 import type { Point } from "@/lib/studio/hall";
 import { clothView, isCeilingClothCategory } from "@/lib/studio/ceiling-cloth";
 import { DrapeRuns, SailCloth } from "@/components/ceiling-cloth";
-import { detectFaces, wallInteriorHint } from "@/lib/venues/faces";
+import { detectFaces } from "@/lib/venues/faces";
+import { doorInteriorHint } from "@/lib/venues/door-swing";
 import { featureEdgeShapes } from "@/lib/venues/stage-edges";
 import { isClimb } from "@/lib/venues/climb";
 import { ClimbGlyph, WalkingLine, slopeTextSize } from "@/components/climb-glyph";
@@ -632,7 +633,7 @@ export function PlacementMap({
     const wall = structure.walls.find((w) => w.id === e.wallId);
     const pts = wall ? wallPoints(structure, wall, nodes) : null;
     if (!wall || !pts) return [];
-    const door = doorGeometry(pts.a, pts.b, e.distanceMm, e.widthMm, e.swingInward, wallInteriorHint(faces, pts.a, pts.b, wall.a, wall.b), e.doubleDoor, wall.curve ?? null);
+    const door = doorGeometry(pts.a, pts.b, e.distanceMm, e.widthMm, e.swingInward, doorInteriorHint(faces, pts.a, pts.b, e, wall.curve ?? null), e.doubleDoor, wall.curve ?? null, e.hingeAt);
     return [{ e, wall, pts, door }];
   });
   // The whole swing, both sides of the wall: a figure must not sit in the doorway either way. A

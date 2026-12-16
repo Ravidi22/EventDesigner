@@ -16,7 +16,8 @@
 // anchor.ts, which imports it.
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import { absoluteControlPoints, cubicPointAt, splitCubic } from "@/lib/studio/geometry";
-import { nodeMap, wallPoints, type StructureEntrance, type VenueStructure, type Wall } from "./structure";
+import { isDoor, nodeMap, wallPoints, type StructureEntrance, type VenueStructure, type Wall } from "./structure";
+import { hingeOf } from "./door-swing";
 
 /** How near either end a split is refused — a point at a corner is that corner. */
 const END_MARGIN = 0.01;
@@ -286,7 +287,14 @@ export function mergeNodes(s: VenueStructure, fromId: string, intoId: string): V
     const mid = pointOnWall(s, from, e.distanceMm / (dist(fp.a, fp.b) || 1))!;
     const len = dist(tp.a, tp.b) || 1;
     const along = ((mid.x - tp.a.x) * (tp.b.x - tp.a.x) + (mid.y - tp.a.y) * (tp.b.y - tp.a.y)) / len;
-    return [{ ...e, wallId: to.id, distanceMm: Math.max(0, Math.min(len, along)) }];
+    const moved = { ...e, wallId: to.id, distanceMm: Math.max(0, Math.min(len, along)) };
+    // The hinge is named by a node (StructureEntrance.hingeAt): on a wall drawn the other way the
+    // same jamb is the other node's, so a single leaf keeps hanging where it hung.
+    const reversed = (fp.b.x - fp.a.x) * (tp.b.x - tp.a.x) + (fp.b.y - fp.a.y) * (tp.b.y - tp.a.y) < 0;
+    if (!reversed || !isDoor(e)) return [moved];
+    const flipped: StructureEntrance = { ...moved, hingeAt: "b" };
+    if (hingeOf(e) === "b") delete flipped.hingeAt;
+    return [flipped];
   });
   return { ...after, entrances, ...(lineage.length ? { wallLineage: lineage } : {}) };
 }
