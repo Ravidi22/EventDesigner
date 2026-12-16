@@ -257,8 +257,15 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1797357352398,
-      "tag": "0036_notification_settings",
+      "when": 1797358224220,
+      "tag": "0036_ai_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797441852243,
+      "tag": "0037_notification_settings",
       "breakpoints": true
     }
   ]

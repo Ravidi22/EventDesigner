@@ -218,6 +218,19 @@ export function rectStrands(widthMm: number, depthMm: number): { x: number; y: n
   });
 }
 
+/** A chandelier whose row has no height (the plan draws it flat) is built this high (lib/scene/
+ *  overhead.ts builds with it; a linear piece's strand as built reads it too). */
+export const CHANDELIER_H_MM = 600;
+/** A linear piece's strands (rectStrands) hang from its frame at this share of h down to their feet at
+ *  this one (the room makes every third a little longer, as hand-hung strands are). */
+export const RECT_STRAND_Z = { top: 0.92, foot: 0.12 } as const;
+/** How thick a linear piece's strand is (mm, its radius): 0.14 of the pitch round its rectangle, 3–7. */
+export function rectStrandR(widthMm: number, depthMm: number): number {
+  const hw = Math.max(40, widthMm / 2);
+  const hd = Math.max(40, depthMm / 2);
+  return Math.min(7, Math.max(3, ((4 * (hw + hd)) / rectStrands(widthMm, depthMm).length) * 0.14));
+}
+
 /** A group of globes all one size, as fractions of the piece's radius: one in the middle; up to six
  *  round a ring, touching their neighbours and the plan's circle; more round a ring with one in the
  *  middle. */

@@ -102,6 +102,8 @@ jobs:
       # The venue ↔ designer link, a hall's invitation to an address with no studio, and who is mailed
       # which notification (PR #51).
       - run: npm run db:verify:venue
+      # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
+      - run: npm run db:verify:ai-connections
 
   build:
     runs-on: ubuntu-latest

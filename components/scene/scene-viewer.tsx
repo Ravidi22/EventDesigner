@@ -22,10 +22,10 @@
 // (`Picker`); the part the host names (`highlight`) is outlined in the page's accent, its programs
 // compiled before the first click (`OutlineWarmup`). A host that passes neither mounts nothing for
 // either — the /scene tab and the sketch's card are as they were.
-import { type MutableRefObject, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree } from "@react-three/fiber";
 import { type Camera, type Object3D, NeutralToneMapping, Raycaster, SRGBColorSpace, Vector2 } from "three";
-import { Box } from "lucide-react";
+import { Box, RotateCw } from "lucide-react";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { DEFAULT_FOV_DEG, type EmitterNode, type Scene, type SceneSettings, type Tour, type Viewpoint } from "@/lib/scene/types";
 import type { PieceHit } from "@/lib/scene/pieces";
@@ -99,18 +99,41 @@ export interface SceneViewerProps {
   skyEnvironment?: boolean;
 }
 
-let webglSupport: boolean | null = null;
+let webglSupported = false;
 
-/** Asked once per page: three r163+ needs WebGL 2. */
+/** Asked on the client: three r163+ needs WebGL 2. Only a positive answer is cached — a transient
+ *  failure (GPU reset, context limit, background tab) must not poison every 3D view for the rest of
+ *  the session — and the probe context is released right away so it never holds a GL slot. */
 export function hasWebGL(): boolean {
-  if (webglSupport === null) {
-    try {
-      webglSupport = typeof document !== "undefined" && !!document.createElement("canvas").getContext("webgl2");
-    } catch {
-      webglSupport = false;
+  if (webglSupported) return true;
+  if (typeof document === "undefined") return false;
+  let reason = "";
+  const canvas = document.createElement("canvas");
+  const onError = (e: Event) => {
+    const msg = (e as WebGLContextEvent).statusMessage;
+    if (msg) reason = msg;
+  };
+  canvas.addEventListener("webglcontextcreationerror", onError);
+  try {
+    const gl = canvas.getContext("webgl2");
+    if (gl) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      webglSupported = true;
+      return true;
     }
+    console.warn("[3D] WebGL2 unavailable:", reason || "getContext('webgl2') returned null");
+    return false;
+  } catch (err) {
+    console.warn("[3D] WebGL2 probe threw:", err);
+    return false;
+  } finally {
+    canvas.removeEventListener("webglcontextcreationerror", onError);
   }
-  return webglSupport;
+}
+
+/** Drop the positive WebGL cache after a real context failure so the next open or retry re-probes. */
+function resetWebGLCache(): void {
+  webglSupported = false;
 }
 
 /** `?perf=1` on the page that mounts the viewer. Read once, on the client. */
@@ -123,16 +146,72 @@ function perfAsked(): boolean {
   }
 }
 
-function NoWebGL({ className }: { className: string }) {
+function NoWebGL({ className, lost = false, onRetry }: { className: string; lost?: boolean; onRetry?: () => void }) {
   return (
     <div dir="rtl" className={"flex items-center justify-center rounded-md border border-border bg-inset p-6 text-center " + className}>
       <div className="max-w-xs">
         <Box className="mx-auto mb-3 h-8 w-8 text-muted" strokeWidth={1.4} aria-hidden />
-        <p className="text-sm font-semibold text-ink">הדפדפן הזה לא מציג תלת-ממד</p>
-        <p className="mt-1 text-caption text-muted">הסקיצה והפלטים זמינים כרגיל. לצפייה בחלל אפשר לפתוח את הקישור בדפדפן עדכני.</p>
+        <p className="text-sm font-semibold text-ink">{lost ? "התצוגה התלת-ממדית נעצרה זמנית" : "הדפדפן הזה לא מציג תלת-ממד"}</p>
+        <p className="mt-1 text-caption text-muted">
+          הסקיצה והפלטים זמינים כרגיל. ודאו שהאצת גרפיקה (Hardware Acceleration) מופעלת בהגדרות הדפדפן, או נסו שוב / פתחו בדפדפן עדכני.
+        </p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-pill border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-accent-line hover:text-accent"
+          >
+            <RotateCw className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+            נסו שוב
+          </button>
+        )}
       </div>
     </div>
   );
+}
+
+/** Keeps a WebGL context creation or GPU error inside the viewer box instead of crashing the whole
+ *  screen to app/error.tsx (e.g. when `hasWebGL()` passed with default options but `<Canvas>`'s own
+ *  context failed under `high-performance` or GPU memory pressure). */
+export class CanvasBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+  componentDidCatch(error: Error): void {
+    resetWebGLCache();
+    console.error("[3D] WebGL viewer error:", error);
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/** Inside the Canvas: handles browser GPU resets cleanly — `preventDefault()` lets the browser
+ *  restore the context automatically, and once restored one frame is requested. */
+function ContextGuard({ onLost }: { onLost: (lost: boolean) => void }) {
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const el = gl.domElement;
+    const lost = (e: Event) => {
+      e.preventDefault();
+      resetWebGLCache();
+      console.warn("[3D] WebGL context lost");
+      onLost(true);
+    };
+    const restored = () => {
+      onLost(false);
+      invalidate();
+    };
+    el.addEventListener("webglcontextlost", lost);
+    el.addEventListener("webglcontextrestored", restored);
+    return () => {
+      el.removeEventListener("webglcontextlost", lost);
+      el.removeEventListener("webglcontextrestored", restored);
+    };
+  }, [gl, invalidate, onLost]);
+  return null;
 }
 
 /** Inside the Canvas, LAST (its layout effect must run after the lights, the environment and the
@@ -405,7 +484,15 @@ export default function SceneViewer({
   onHandle,
   skyEnvironment = true,
 }: SceneViewerProps) {
-  const webgl = useMemo(() => hasWebGL(), []);
+  const [webgl, setWebgl] = useState(() => hasWebGL());
+  const [lost, setLost] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    resetWebGLCache();
+    setLost(false);
+    setWebgl(hasWebGL());
+    setAttempt((n) => n + 1);
+  }, []);
   const profile = useMemo(() => resolveDevice(device), [device]);
   const [perf] = useState(perfAsked);
   const [accent] = useState(accentColour);
@@ -418,70 +505,74 @@ export default function SceneViewer({
   const rigRef = useRef<RigLock | null>(null);
   const roofs = useMemo(() => roofsOf(scene), [scene]);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
-  if (!webgl) return <NoWebGL className={className} />;
+  if (!webgl) return <NoWebGL className={className} onRetry={retry} />;
   return (
     <div className={"relative overflow-hidden " + className}>
-      <Canvas
-        frameloop="demand"
-        dpr={[1, profile.maxDpr]}
-        // The shadow map's type is part of every program too, and must be the one the frames draw
-        // with when FrameGate compiles: fiber's `shadows` (true) asks for PCFSoftShadowMap, which three
-        // swaps for PCFShadowMap on the first shadow pass — so every program compiled behind the gate
-        // was compiled AGAIN, synchronously, on the first frame (and the outline's warmed programs on
-        // the first click; seen headless 2026-12-01). "percentage" is PCFShadowMap from the start: the
-        // same shadows, compiled once.
-        shadows={profile.shadows ? "percentage" : false}
-        // Tone mapping is part of every lit program: set with the renderer, before anything compiles.
-        gl={{ antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping, outputColorSpace: SRGBColorSpace }}
-        camera={{ fov: DEFAULT_FOV_DEG, near: 0.05, far: 800 }}
-        onCreated={({ gl }) => {
-          // Neutral (Khronos PBR Neutral) keeps the designer's colours true — ACES shifts a blush cloth
-          // toward salmon and crushes a dark one; this is a product shown to a client.
-          gl.toneMapping = NeutralToneMapping;
-          gl.outputColorSpace = SRGBColorSpace;
-          // Each program's first use otherwise reads back its info logs — synchronous round trips
-          // to the GPU process, ~320 ms over plan A's programs (profiled 2026-10-27). A broken shader
-          // then draws nothing instead of logging; flip this back on to debug one.
-          gl.debug.checkShaderErrors = false;
-        }}
-      >
-        <SceneLights
-          mood={settings.mood}
-          bounds={scene.bounds}
-          roofedMm={scene.roofedMm}
-          roofs={roofs}
-          shadows={profile.shadows}
-          fogScale={profile.fogScale}
-          skyEnvironment={skyEnvironment}
-          lockRef={onHandle ? rigRef : undefined}
-        />
-        <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
-        <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} />
-        <SceneCamera
-          mode={mode}
-          // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the
-          // pointer is on it — the page's arrows move the sketch's selection (walkKeysLive).
-          hidden={hidden}
-          keysOnlyWhileOver={compact}
-          bounds={scene.bounds}
-          roofedMm={scene.roofedMm}
-          viewpoints={viewpoints}
-          zones={zones}
-          activeId={activeId}
-          recentre={recentre}
-          tour={tour}
-          playing={playing}
-          onTourStep={onTourStep}
-          onTourEnd={onTourEnd}
-          onLeave={onLeave}
-          onCamera={onCamera}
-        />
-        {perf && <PerfProbe target={readout} stats={scene.stats} />}
-        {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
-        {onPick && <OutlineWarmup colour={accent} />}
-        {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} room={scene.bounds} />}
-        <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
-      </Canvas>
+      <CanvasBoundary key={attempt} fallback={<NoWebGL className="h-full w-full" lost onRetry={retry} />}>
+        <Canvas
+          frameloop="demand"
+          dpr={[1, profile.maxDpr]}
+          // The shadow map's type is part of every program too, and must be the one the frames draw
+          // with when FrameGate compiles: fiber's `shadows` (true) asks for PCFSoftShadowMap, which three
+          // swaps for PCFShadowMap on the first shadow pass — so every program compiled behind the gate
+          // was compiled AGAIN, synchronously, on the first frame (and the outline's warmed programs on
+          // the first click; seen headless 2026-12-01). "percentage" is PCFShadowMap from the start: the
+          // same shadows, compiled once.
+          shadows={profile.shadows ? "percentage" : false}
+          // Tone mapping is part of every lit program: set with the renderer, before anything compiles.
+          gl={{ antialias: true, powerPreference: "high-performance", toneMapping: NeutralToneMapping, outputColorSpace: SRGBColorSpace }}
+          camera={{ fov: DEFAULT_FOV_DEG, near: 0.05, far: 800 }}
+          onCreated={({ gl }) => {
+            // Neutral (Khronos PBR Neutral) keeps the designer's colours true — ACES shifts a blush cloth
+            // toward salmon and crushes a dark one; this is a product shown to a client.
+            gl.toneMapping = NeutralToneMapping;
+            gl.outputColorSpace = SRGBColorSpace;
+            // Each program's first use otherwise reads back its info logs — synchronous round trips
+            // to the GPU process, ~320 ms over plan A's programs (profiled 2026-10-27). A broken shader
+            // then draws nothing instead of logging; flip this back on to debug one.
+            gl.debug.checkShaderErrors = false;
+          }}
+        >
+          <ContextGuard onLost={setLost} />
+          <SceneLights
+            mood={settings.mood}
+            bounds={scene.bounds}
+            roofedMm={scene.roofedMm}
+            roofs={roofs}
+            shadows={profile.shadows}
+            fogScale={profile.fogScale}
+            skyEnvironment={skyEnvironment}
+            lockRef={onHandle ? rigRef : undefined}
+          />
+          <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
+          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} />
+          <SceneCamera
+            mode={mode}
+            // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the
+            // pointer is on it — the page's arrows move the sketch's selection (walkKeysLive).
+            hidden={hidden}
+            keysOnlyWhileOver={compact}
+            bounds={scene.bounds}
+            roofedMm={scene.roofedMm}
+            viewpoints={viewpoints}
+            zones={zones}
+            activeId={activeId}
+            recentre={recentre}
+            tour={tour}
+            playing={playing}
+            onTourStep={onTourStep}
+            onTourEnd={onTourEnd}
+            onLeave={onLeave}
+            onCamera={onCamera}
+          />
+          {perf && <PerfProbe target={readout} stats={scene.stats} />}
+          {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
+          {onPick && <OutlineWarmup colour={accent} />}
+          {onHandle && <Grab onHandle={onHandle} lodRef={lodRef} relightRef={relightRef} rigRef={rigRef} lodScale={profile.lodScale} room={scene.bounds} />}
+          <FrameGate scene={scene} hidden={hidden} onWarm={setWarm} />
+        </Canvas>
+      </CanvasBoundary>
+      {lost && <NoWebGL className="absolute inset-0 z-20" lost onRetry={retry} />}
       {mode === "author" && !compact && (
         <div dir="rtl" className="pointer-events-none absolute bottom-3 end-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
           גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · <span dir="ltr">W A S D</span>: תנועה

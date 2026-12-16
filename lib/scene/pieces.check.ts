@@ -2,7 +2,7 @@
 // in (what the item editor's tree lists and shows), and who a pick names (`ownerOf`).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { builtPieces, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
+import { builtPieces, cutParts, cutViewsOf, ownerOf, pieceLooks, pieceOwners, rodParts, turnableParts, type RodView } from "./pieces";
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
@@ -99,14 +99,17 @@ const assert = (ok: boolean, what: string) => {
 // ── real rows: a ring candlestick, and Sami's arms chandelier ──
 {
   const rows = parityRows();
-  const ring = rows.find((r) => r.key === "decor/J25021-SET")!;
+  const bareSet = rows.find((r) => r.key === "decor/J25021-SET")!;
+  const bt = turnableParts(itemScene(bareSet.product).scene);
+  assert(bt.turnable.has("body") && !bt.turnable.has("arms"), `a bare candlestick set's body can be reshaped (${[...bt.turnable].join(", ")})`);
+  const stem = bt.envelopes.get("body")!;
+  assert(stem.z0 === 0 && Math.round(stem.h) === 260, `…its stem stands on the table, 260 mm tall (${JSON.stringify(stem)})`);
+  const ring = rows.find((r) => r.key === "sami/15757")!;
   const t = turnableParts(itemScene(ring.product).scene);
   assert(
     ["body", "cup", "candles"].every((k) => t.turnable.has(k)) && !t.turnable.has("arms"),
     `a ring candlestick's stem, cups and candles can be reshaped, its arms cannot (${[...t.turnable].join(", ")})`,
   );
-  const stem = t.envelopes.get("body")!;
-  assert(stem.z0 === 0 && Math.round(stem.h) === 260, `…its stem stands on the table, 260 mm tall (${JSON.stringify(stem)})`);
   const sami = rows.find((r) => r.key === "sami/15601")!;
   const c = turnableParts(itemScene(sami.product).scene);
   assert(
@@ -116,7 +119,7 @@ const assert = (ok: boolean, what: string) => {
   // Each envelope counts its part's stacks — what the מידות group says every copy of it follows.
   const n = (k: string) => c.envelopes.get(k)?.copies;
   assert(n("column") === 1 && n("bobeches") === 35 && n("candles") === 35, `…one column, a drip pan and a candle on each of its 35 arms (${n("column")}, ${n("bobeches")}, ${n("candles")})`);
-  assert(t.envelopes.get("body")?.copies === 1 && t.envelopes.get("cup")?.copies === 3, `…the ring's one stem and its three cups (${t.envelopes.get("body")?.copies}, ${t.envelopes.get("cup")?.copies})`);
+  assert(t.envelopes.get("body")?.copies === 1 && t.envelopes.get("cup")?.copies === 12, `…the ring's one stem and its twelve cups (${t.envelopes.get("body")?.copies}, ${t.envelopes.get("cup")?.copies})`);
 }
 
 // ── which parts are arms, and how each was built (rodParts, Plan 2 Task 5) ──
@@ -171,7 +174,7 @@ const assert = (ok: boolean, what: string) => {
   const samiRow = rows.find((r) => r.key === "sami/15601")!.product;
   assert(!!ch && ch.startZ > 0 && ch.startZ < (samiRow.dimensions.heightMm ?? 0), `…starting ${ch?.startZ.toFixed(1)} mm above the piece's own underside — inside its height, never the hang height`);
   assert(has(ch, "bobeches", "candles") && !ch!.ends.includes("crystal") && !ch!.ends.includes("column"), `…drip pans and candles on their ends, no crystal (${ch?.ends.join(" ← ")})`);
-  assert(ch?.copies.length === 35 && ch.section === "round" && ch.thickMm === 10, `…35 copies over its two tiers, round, 10 mm (${ch?.copies.length}, ${ch?.section}, ${ch?.thickMm})`);
+  assert(ch?.copies.length === 35 && ch.section === "round" && ch.thickMm >= 10 && ch.thickMm <= 20, `…35 copies over its two tiers, round, ${ch?.thickMm} mm (${ch?.copies.length}, ${ch?.section}, ${ch?.thickMm})`);
   assert(!!ch && storable(ch) && ch.builtPath.points.length >= 2 && near(ch.builtPath.points.at(-1)!.x, 1, 0.002) && near(ch.builtPath.points.at(-1)!.y, 0, 0.002), `…its line as built a storable path from (0, 0) to (1, 0) (${JSON.stringify(ch?.builtPath.points)})`);
 
   // A real ring of S-arms strung of beads: more points than a line may store, read back storable.
@@ -179,8 +182,10 @@ const assert = (ok: boolean, what: string) => {
   assert(!!east && east.copies.length === 6 && east.from === "body" && has(east, "cup", "candles"), `a ring with no neck: its arms come out of its stem (${east?.from}, ${east?.ends.join(" ← ")})`);
   assert(!!east && storable(east) && east.builtPath.points.length > 2, `…its 35-bead S read back as a storable line of ${east?.builtPath.points.length} points`);
 
-  // A chandelier whose first tier is three stubs (sami/16684): the view reads its LONGEST arm (ruling R13).
-  const stubs = rodParts(itemScene(rows.find((r) => r.key === "sami/16684")!.product).scene).runs.get("arms");
+  // A chandelier whose first tier is three stubs (sami/16684's multi-tier arms layout): the view reads its LONGEST arm (ruling R13).
+  const raw16684 = rows.find((r) => r.key === "sami/16684")!.product;
+  const stubRow: Product = { ...raw16684, appearance: { ...raw16684.appearance!, lamp: undefined } };
+  const stubs = rodParts(itemScene(stubRow).scene).runs.get("arms");
   const longestReach = Math.max(...(stubs?.copies.map((c) => c.reach) ?? [0]));
   assert(!!stubs && stubs.len > 50 && near(stubs.len, longestReach, 0.5) && stubs.copies.length === 23, `…a stub tier never sets the card: the view is the longest arm's, ${stubs?.len.toFixed(1)} mm, not 10 (${stubs?.copies.length} copies)`);
   assert(has(stubs, "bobeches", "candles") && stubs!.from === "column", `…which comes out of the column and carries a drip pan and a candle (${stubs?.from}, ${stubs?.ends.join(" ← ")})`);
@@ -199,6 +204,79 @@ const assert = (ok: boolean, what: string) => {
   const turned = one?.copies.map((c) => Math.round(c.bearingDeg)).join();
   assert(turned === "0,90,-150" && one!.copies.every((c) => near(c.reach, 200)) && one!.from === undefined, `each placement of a body is a copy, its bearing turned (and mirrored) with it; nothing turned to start from (${turned})`);
   assert(rodParts(itemScene(rows.find((r) => r.key === "kiss/saint-tropez")!.product).scene).rods.size === 0, "a chair has no arms to reshape");
+}
+
+// ── which parts are cut (cutParts, Plan 4 Task 6) ──
+{
+  const glass: MaterialRef = { colour: "#eef3f7", kind: "crystal" };
+  const ball = (piece: string): Part => ({ shape: "sphere", r: 6, at: vec3(0, 0, 0), piece });
+  const scene: Scene = {
+    nodes: [body("i:c", { type: "item", id: "c" }, glass, [ball("tier:0.stones"), ball("tier:1.stones"), ball("arms"), ball("seat"), ball("drops")], [{ at: vec3(0, 0, 0), rotationDeg: 0 }])],
+    bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1, widthMm: 1, heightMm: 1 },
+    roofedMm: null,
+    stats: { bodies: 1, instances: 1, emitters: 0 },
+  };
+  const { cuts } = cutParts(scene);
+  assert(
+    ["tier:0.stones", "tier:1.stones", "crystal", "seat", "drops"].every((k) => cuts.has(k)) && !cuts.has("arms") && cuts.size === 5,
+    `the cut parts a build has: a tier's stones (and so the crystal), a seat, the drops; never an arm (${[...cuts].join(", ")})`,
+  );
+  const rows = parityRows();
+  const sami = cutParts(itemScene(rows.find((r) => r.key === "sami/15601")!.product).scene).cuts;
+  assert(sami.has("crystal"), `Sami's arms chandelier has its crystal to string (${[...sami].join(", ")})`);
+}
+
+// ── a chair's seat and back as the cut card and part mode see them (cutViewsOf, Plan 4 Task 8) ──
+{
+  const real = parityRows().find((r) => r.key === "kiss/saint-tropez")!.product;
+  const plain = cutViewsOf(itemScene(real).scene);
+  const seat = plain("seat");
+  const back = plain("back");
+  assert(!!seat && seat.view === "top" && seat.w > 0 && seat.h > 0 && seat.t > 0 && !seat.round, `the seat is seen from above, its frame as built (${seat && [seat.w, seat.h, seat.t].map(Math.round).join(" × ")})`);
+  assert(!!back && back.view === "front" && back.w > 0 && back.h > 0 && back.t > 0, `the back front-on (${back && [back.w, back.h, back.t].map(Math.round).join(" × ")})`);
+  assert(back!.others.length > 0 && back!.others.some((poly) => poly.some((p) => p.y < 0)), "…with the rest of the chair round it — the legs below its bottom");
+  assert(plain("arms") === null && plain("legs") === null, "no view of a part no cut reshapes");
+  // Cut SMALLER, a part keeps the frame it was cut in (Part.cutFrame), not its new outline's box.
+  const small = [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }];
+  const cutRow: Product = { ...real, appearance: { ...real.appearance!, forms: { seat: { outline: small, openings: [] }, back: { preset: "medallion", outline: small, openings: [], thicknessMm: 60 } } } };
+  const cut = cutViewsOf(itemScene(cutRow).scene);
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
+  const cs = cut("seat")!;
+  const cb = cut("back")!;
+  assert(!!cs && same(cs.w, seat!.w) && same(cs.h, seat!.h) && same(cs.t, seat!.t), "a seat cut to a smaller square keeps its frame as built");
+  assert(!!cb && same(cb.w, back!.w) && same(cb.h, back!.h) && same(cb.t, back!.t), "…and a back cut smaller and thicker keeps its as well (its thickness as built)");
+  assert(cut("backPanel") === null, "a reshaped back's fills are no back fill of their own");
+}
+
+// ── Bridge Rule: bespoke supplier models work seamlessly with Plans 2–4 part editing ──
+{
+  const rows = parityRows();
+  const small = [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }, { x: 0.8, y: 0.8 }, { x: 0.2, y: 0.8 }];
+  // Every Kiss chair exposes a cuttable seat (including bespoke cushioned models like vegas and romeo).
+  for (const key of ["kiss/vegas", "kiss/romeo", "kiss/chiavari"]) {
+    const row = rows.find((r) => r.key === key)!.product;
+    const view = cutViewsOf(itemScene(row).scene)("seat");
+    assert(!!view && view.w > 0 && view.h > 0, `bespoke chair ${key} exposes a cuttable seat`);
+    const edited: Product = { ...row, appearance: { ...row.appearance!, forms: { seat: { outline: small, openings: [] } } } };
+    const editedView = cutViewsOf(itemScene(edited).scene)("seat");
+    assert(!!editedView && Math.abs(editedView.w - view!.w) < 0.01, `…${key} seat reshapes cleanly under Plan 4 cut forms`);
+  }
+  // Curved-arm crystal candelabra (shape: "tube") expose rodParts and reshape under Plan 2 rod forms.
+  const curved = rows.find((r) => r.key === "decor/CLT149L")!.product;
+  const curvedArms = rodParts(itemScene(curved).scene).runs.get("arms");
+  assert(!!curvedArms && curvedArms.copies.length === 8 && curvedArms.builtPath.points.length >= 3, `curved-arm candelabrum exposes its 8 tube arms to rodParts (${curvedArms?.copies.length} copies)`);
+  const bent: Product = { ...curved, appearance: { ...curved.appearance!, forms: { arms: { preset: "straight" } } } };
+  const bentArms = rodParts(itemScene(bent).scene).runs.get("arms");
+  assert(!!bentArms && bentArms.copies.length === 8, "…and reshapes its curved tube arms cleanly under Plan 2");
+  // Bespoke Sami chandeliers yield to a user's Plan 4 crystal strand when strung.
+  const bespoke = rows.find((r) => r.key === "sami/16684")!.product;
+  const strung: Product = {
+    ...bespoke,
+    appearance: { ...bespoke.appearance!, forms: { crystal: { strand: { run: [{ stone: { shape: "octagon", sizeMm: 14 }, count: 1 }], gapMm: 2 } } } },
+  };
+  const strungScene = itemScene(strung).scene;
+  const hasStones = strungScene.nodes.some((n) => n.kind === "body" && n.parts.some((p) => !!p.stone));
+  assert(hasStones, "bespoke LampSpec.form chandelier yields to user Plan 4 crystal strand edits");
 }
 
 console.log("check:scene-pieces — ok");

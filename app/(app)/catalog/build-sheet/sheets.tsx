@@ -3,6 +3,7 @@
 // build-sheet-real-drawing-design.md):
 //   1 · מבט כללי        front, side and top of the REAL parts, the sizes on them, the 3D picture
 //   2 · פריסת חלקים     the exploded isometric view, every part lettered, and the parts table
+//   then · אבנים        a strung piece's stones per tier, then the total to order (only when it has any)
 //   3… · פרטי חלקים    one card per distinct part, fully dimensioned, ×N
 //   last · רשימת חיתוך  stock by material, hardware, what the sheet assumes
 //
@@ -10,8 +11,9 @@
 // scaled, the PDF photographs them whole (quote-pdf.ts, `trueSize`). No price, cost or supplier is
 // anywhere in a sheet. No long dash in anything printed (Ravid, 2026-12-05).
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { cardWords, PART_KIND_LABEL, type BuildPart, type BuildSheet, type CutLine } from "@/lib/build-sheet/derive";
+import { cardWords, PART_KIND_LABEL, ROLE_LABEL, stoneTotals, stoneWords, type BuildPart, type BuildSheet, type CutLine, type StoneLine } from "@/lib/build-sheet/derive";
 import { Balloon, Exploded, INK, leanWords, PartDrawing, ProjectionSymbol, scaleFor, Thumb, Views } from "./drawings";
+import { STONE_ROW_MM, STONE_TH_MM, stonesPages, strandBandMm, type StoneRow, type StonesPage } from "./stone-pages";
 
 export const SHEET_W_MM = 420;
 export const SHEET_H_MM = 297;
@@ -33,10 +35,13 @@ export interface SheetContext {
 type PageSpec =
   | { kind: "overview" }
   | { kind: "exploded"; rows: BuildPart[]; first: boolean }
+  | { kind: "stones"; page: StonesPage }
   | { kind: "cards"; parts: BuildPart[] }
   | { kind: "cut" };
 
 const made = (sheet: BuildSheet) => sheet.parts.filter((p) => p.kind !== "mass");
+/** A part's kind in words: a stone or a link by what it is, anything else by its primitive. */
+const kindWord = (p: BuildPart) => (p.role ? ROLE_LABEL[p.role] : PART_KIND_LABEL[p.kind]);
 
 /** The sheets this item needs, in order. */
 function layout(sheet: BuildSheet): PageSpec[] {
@@ -44,6 +49,9 @@ function layout(sheet: BuildSheet): PageSpec[] {
   const pages: PageSpec[] = [{ kind: "overview" }];
   if (parts.length) {
     for (let i = 0; i < parts.length; i += TABLE_ROWS) pages.push({ kind: "exploded", rows: parts.slice(i, i + TABLE_ROWS), first: i === 0 });
+    // The stones follow the parts list.
+    // Cut to what a sheet holds (./stone-pages.ts): the tiers and the total to order, each its own column.
+    if (sheet.stones.length) for (const page of stonesPages(sheet.stones, totalRows(sheet), sheet.strand)) pages.push({ kind: "stones", page });
     for (let i = 0; i < parts.length; i += CARDS_PER_SHEET) pages.push({ kind: "cards", parts: parts.slice(i, i + CARDS_PER_SHEET) });
   }
   pages.push({ kind: "cut" });
@@ -57,6 +65,7 @@ export function sheetCount(sheet: BuildSheet): number {
 const TITLES: Record<PageSpec["kind"], string> = {
   overview: "מבט כללי ומידות",
   exploded: "פריסת חלקים",
+  stones: "אבנים",
   cards: "פרטי חלקים",
   cut: "רשימת חיתוך ופרזול",
 };
@@ -72,6 +81,8 @@ export function BuildSheetPages({ sheet, ctx }: { sheet: BuildSheet; ctx: SheetC
             <OverviewSheet sheet={sheet} picture={ctx.picture} />
           ) : p.kind === "exploded" ? (
             <ExplodedSheet sheet={sheet} rows={p.rows} first={p.first} />
+          ) : p.kind === "stones" ? (
+            <StonesSheet sheet={sheet} page={p.page} />
           ) : p.kind === "cards" ? (
             <CardsSheet sheet={sheet} parts={p.parts} />
           ) : (
@@ -261,7 +272,7 @@ function ExplodedSheet({ sheet, rows, first }: { sheet: BuildSheet; rows: BuildP
                     </div>
                   )}
                   <div style={{ fontSize: "2.6mm", color: "#555" }}>
-                    {PART_KIND_LABEL[p.kind]} · {p.materialWord}
+                    {kindWord(p)} · {p.materialWord}
                   </div>
                 </td>
                 <td style={{ ...TD, fontWeight: 700, fontSize: "3.6mm" }}>
@@ -318,7 +329,7 @@ function PartCardBox({ sheet, part, w, h }: { sheet: BuildSheet; part: BuildPart
             </span>
           )}
         </div>
-        <span style={{ fontSize: "3mm", color: "#444" }}>{PART_KIND_LABEL[part.kind]}</span>
+        <span style={{ fontSize: "3mm", color: "#444" }}>{kindWord(part)}</span>
         <span style={{ marginInlineStart: "auto", fontSize: "3.8mm", fontWeight: 700 }}>
           <bdi>×{part.qty}</bdi>
         </span>
@@ -337,6 +348,125 @@ function PartCardBox({ sheet, part, w, h }: { sheet: BuildSheet; part: BuildPart
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/** A stone's colour: its swatch and its NAME (ruling T9-e — a tone's name, else "צבע N" by its place in
+ *  the strand's sequence; never a code, which means nothing printed in black and white), or the finish's
+ *  when the strand gives none. */
+function StoneColour({ line }: { line: Pick<StoneLine, "colour" | "colourName"> }): ReactElement {
+  if (!line.colour) return <span style={{ color: "#555" }}>לפי הגימור</span>;
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: "1.5mm", verticalAlign: "middle", lineHeight: 1 }}>
+      <span style={{ width: "3.2mm", height: "3.2mm", background: line.colour, border: `0.25mm solid ${INK}`, flexShrink: 0 }} />
+      <span>{line.colourName}</span>
+    </span>
+  );
+}
+
+/** The total to order as table rows: every tier summed. */
+const totalRows = (sheet: BuildSheet): StoneRow[] => stoneTotals(sheet.stones).map((t) => ({ line: { ...t, tier: null } }));
+
+/** A stones table's cell: one line at a fixed height, an ellipsis past its width, so a row is
+ *  STONE_ROW_MM exactly and ./stone-pages.ts can count what a sheet holds (I-1). */
+const ROW_CELL: CSSProperties = { ...TD, paddingBlock: 0, height: `${STONE_ROW_MM - 0.2}mm`, boxSizing: "border-box", lineHeight: `${STONE_ROW_MM - 0.4}mm`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+const HEAD_CELL: CSSProperties = { ...TH, paddingBlock: 0, height: `${STONE_TH_MM - 0.5}mm`, boxSizing: "border-box", lineHeight: `${STONE_TH_MM - 0.7}mm` };
+
+function StoneTable({ rows }: { rows: readonly StoneRow[] }): ReactElement {
+  return (
+    <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+      <colgroup>
+        <col style={{ width: "50%" }} />
+        <col style={{ width: "34%" }} />
+        <col style={{ width: "16%" }} />
+      </colgroup>
+      <thead>
+        <tr>
+          <th style={HEAD_CELL}>אבן</th>
+          <th style={HEAD_CELL}>צבע</th>
+          <th style={HEAD_CELL}>כמות</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) =>
+          "heading" in r ? (
+            <tr key={i}>
+              <td colSpan={3} style={{ ...ROW_CELL, fontWeight: 700, background: "#fafafa" }}>
+                {r.heading}
+              </td>
+            </tr>
+          ) : (
+            <tr key={i}>
+              <td style={ROW_CELL}>{stoneWords(r.line)}</td>
+              <td style={ROW_CELL}>
+                <StoneColour line={r.line} />
+              </td>
+              <td style={{ ...ROW_CELL, fontWeight: 700 }}>
+                <bdi>{r.line.count}</bdi>
+              </td>
+            </tr>
+          ),
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+/** The room the strand's words take under a column's heading on the first stones sheet. */
+const StrandBand = ({ sheet }: { sheet: BuildSheet }) => <div style={{ height: `${strandBandMm(sheet.strand)}mm` }} />;
+
+/** One stones sheet: the tiers on one side and the total to order beside them, each cut to what the
+ *  sheet holds and headed "(המשך)" where it goes on (./stone-pages.ts). */
+function StonesSheet({ sheet, page }: { sheet: BuildSheet; page: StonesPage }): ReactElement {
+  const all = sheet.stones.reduce((n, l) => n + l.count, 0);
+  const head = (words: string, goOn: boolean) => <h3 style={{ ...H3, lineHeight: 1.5, marginBottom: "2mm" }}>{goOn ? `${words} (המשך)` : words}</h3>;
+  return (
+    <div style={{ position: "absolute", inset: 0, padding: "5mm 6mm", boxSizing: "border-box", overflow: "hidden" }}>
+      {page.first && sheet.strand && (
+        // Across both columns, under their headings; each column keeps its room (StrandBand).
+        <div style={{ fontSize: "3.1mm", lineHeight: 1.45, position: "absolute", insetInline: "6mm", top: "13mm" }}>
+          <div>
+            <span style={{ color: "#555" }}>מחרוזת: </span>
+            {sheet.strand.words}
+          </div>
+          {sheet.strand.colours && (
+            <div>
+              <span style={{ color: "#555" }}>צבעים: </span>
+              {sheet.strand.colours}
+            </div>
+          )}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: "8mm" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {!page.tiersDone && (
+            <>
+              {head("אבנים", page.tiersGoOn)}
+              {page.first && <StrandBand sheet={sheet} />}
+              <StoneTable rows={page.tiers} />
+              {page.tierNote && <p style={{ fontSize: "2.8mm", lineHeight: 1.45, color: "#444", margin: "1.5mm 0 0" }}>קומה 1 היא התחתונה. הכמויות כפי שנבנו בשרטוט, לפריט אחד.</p>}
+            </>
+          )}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {!page.totalsDone && (
+            <>
+              {head("סה״כ להזמנה", page.totalsGoOn)}
+              {page.first && <StrandBand sheet={sheet} />}
+              {page.totals.length > 0 && <StoneTable rows={page.totals} />}
+              {page.totalsTail && (
+                <>
+                  <p style={{ fontSize: "3mm", lineHeight: 1.45, fontWeight: 700, margin: "2mm 0 0" }}>
+                    סה״כ אבנים: <bdi>{all}</bdi>
+                  </p>
+                  <p style={{ fontSize: "2.8mm", lineHeight: 1.45, color: "#444", margin: "1.5mm 0 0" }}>נטו, בלי רזרבה לשבר. המידה היא אורך האבן לאורך ציר התלייה.</p>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

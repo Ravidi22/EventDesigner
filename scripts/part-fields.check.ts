@@ -133,6 +133,11 @@ const withStyle = (p: Product, style: string | undefined): Product => {
   const appearance = { ...p.appearance } as MapAppearance;
   if (style) appearance.symbolStyle = style;
   else delete appearance.symbolStyle;
+  if (appearance.chair?.model) {
+    const chair = { ...appearance.chair };
+    delete chair.model;
+    appearance.chair = chair;
+  }
   return { ...p, appearance };
 };
 const sampleOf = (kind: SymbolKind | undefined, style: string | undefined, row: string, how: Sample["how"], product: Product): Sample => ({ kind, style, row, how, product, variant: product.variants[0]?.id });
@@ -167,10 +172,15 @@ function builtIn(scene: Scene, kind: SymbolKind | undefined, style: string | und
 /** A row turned to its own side profile (the editor's ״גוף״, `revolve`) builds that body INSTEAD of
  *  its style's picture — every decor vase is one, so a vase style is never built as itself by its
  *  rows. The same row with the profile set aside is the style's picture. */
-const hasProfile = (p: Product): boolean => (p.appearance?.revolve?.length ?? 0) >= 2;
+const hasProfile = (p: Product): boolean => (p.appearance?.revolve?.length ?? 0) >= 2 || !!p.appearance?.lamp?.form;
 const withoutProfile = (p: Product): Product => {
   const appearance = { ...p.appearance } as MapAppearance;
   delete appearance.revolve;
+  if (appearance.lamp?.form) {
+    const lamp = { ...appearance.lamp };
+    delete lamp.form;
+    appearance.lamp = lamp;
+  }
   return { ...p, appearance };
 };
 
@@ -216,7 +226,7 @@ for (const kind of CONVERTED) {
     found: for (const r of ofKind) {
       const style = styleOf(kind, r.product);
       if (!keysOf(kind, style).includes(key)) continue;
-      for (const product of hasProfile(r.product) ? [r.product, withoutProfile(r.product)] : [r.product]) {
+      for (const product of hasProfile(r.product) ? [withoutProfile(r.product), r.product] : [r.product]) {
         const s = sampleOf(kind, style, r.key, "cover", product);
         const scene = build(s, product.appearance);
         builds++;
@@ -273,11 +283,7 @@ if (process.argv.includes("--print")) {
 /** Fields a style's recipe does read on a part, deliberately NOT offered — each with why (the table,
  *  lib/catalog/part-fields.ts, says the same where it withholds them). Anything else the probe proves
  *  must be offered: the table is what the 3D reads, no less. */
-const NOT_OFFERED: Record<string, string> = {
-  "chandelier/pendants bulb relief": "a bulb is the light, not a surface — the glass rule reaches its Edison lathe",
-  "candlestick/pillars item relief": "a tray is not a glass to press — the glass rule reaches its lip",
-  "candlestick/pillars frame relief": "the tray takes no frame finish (plan 1) — the glass rule reaches its lip",
-};
+const NOT_OFFERED: Record<string, string> = {};
 
 const unproven: string[] = [];
 const idle: string[] = [];

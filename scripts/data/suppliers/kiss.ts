@@ -11,21 +11,36 @@ import source from "./kiss-source.json";
 const SRC = source as Record<string, { name: string; url: string; photos: string[] }>;
 const photo = (id: number): string => SRC[String(id)].photos[0];
 
-// The colours the photographs show.
+// The colours the photographs show (calibrated 2026-12 QA pass).
 const C = {
   white: "#F4F2EE",
-  black: "#1F1F1F",
-  gold: "#C9A24A",
-  silver: "#C0C4C8",
+  coolWhite: "#EFEFF2",
+  offWhite: "#ECE8E1",
+  oatmeal: "#DCD3C6",
+  champagne: "#E5DDD4",
+  black: "#1D1D1D",
+  glossBlack: "#161616",
+  gold: "#D9B04A",
+  silver: "#D0D4D8",
   clear: "#E9EFF2",
   beige: "#DCCFBD",
-  mocha: "#CDBBA3",
-  wood: "#B98C5E",
-  rubbed: "#B8A48C",
-  // the ווש chair's rubbed oak is a grey-brown, darker than the pale rubbed tone (the hard pass of 2026-11-26)
-  washOak: "#9E7F62",
-  darkWood: "#8B5A2B",
-  bamboo: "#C8873F",
+  mocha: "#E2D7C7",
+  wood: "#A87D52",
+  lightOak: "#C69D6B",
+  paleRattan: "#DFC79E",
+  honeyOak: "#B47A42",
+  safariOak: "#A86E3B",
+  safariCord: "#D2AA76",
+  caramelWood: "#B67B43",
+  honeyTeak: "#A97E52",
+  goldenCane: "#D3AF74",
+  rubbed: "#A69788",
+  brushedWood: "#968779",
+  limedOak: "#C5B39E",
+  paperCord: "#D6C2A3",
+  washOak: "#A69076",
+  darkWood: "#5A3B24",
+  bamboo: "#B87634",
   burgundy: "#6E1E2E",
   lightBlue: "#A9C3D9",
   navy: "#24407A",
@@ -93,76 +108,218 @@ interface ChairSpec {
 /** What each model is made of, piece by piece (lib/catalog/pieces.ts — the supplier gaps round 1),
  *  read off its photographs: the frame and the seat in their own colour and material, the cushion,
  *  and what a shade changes (`shades`: shade key → its pieces). */
-const PIECES: Record<string, { pieces?: PieceLooksDef; cushion?: "seat" | "seat-back"; shades?: Record<string, PieceLooksDef> }> = {
+const PIECES: Record<
+  string,
+  {
+    pieces?: PieceLooksDef;
+    finishes?: Record<string, Finish>;
+    cushion?: "seat" | "seat-back";
+    shades?: Record<string, PieceLooksDef>;
+    shadeFinishes?: Record<string, Record<string, Finish>>;
+  }
+> = {
   // A white cushion on every frame; the black chair's is black, the clear one's white.
   chiavari: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
-  "chiavari-white-cane": { cushion: "seat", pieces: { cushion: { colour: C.beige, material: "velvet" } } },
-  // The black one with its black cushion built in; the gold one with a velvet seat.
-  napoleon: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } }, "gold-velvet": { cushion: { colour: C.beige } } } },
-  venezia: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
-  chanel: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
-  ixim: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } } },
-  vienna: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } } },
-  // A metal frame round velvet in the shade's colour — gold, and SILVER under the white velvet (its
-  // photograph); the back is an upholstered pad above the X (the hard pass of 2026-11-26).
-  vegas: { cushion: "seat-back", pieces: { frame: { colour: C.gold, material: "metal" }, cushion: { material: "velvet" } }, shades: { white: { frame: { colour: C.silver } } } },
-  // The frame's colour is in the shade's name; the velvet is the shade's swatch.
+  // Natural caramel wood Chiavari: solid smooth wood seat (NO cane on seat), open-weave cane ONLY on upper back panel!
+  "chiavari-wood-cane": {
+    finishes: {
+      frame: { colour: C.caramelWood, material: "wood" },
+      seat: { colour: "#C48A50", material: "wood" },
+      backPanel: { colour: "#C99C62", material: "velvet", pattern: { kind: "cane", colour: "#6E4722" } },
+    },
+  },
+  // White wood Chiavari: smooth white seat rail (NO cane on seat), bright white cane on upper back panel, domed oatmeal-linen cushion!
+  "chiavari-white-cane": {
+    cushion: "seat",
+    pieces: { cushion: { colour: C.oatmeal, material: "velvet" } },
+    finishes: {
+      frame: { colour: C.white, material: "ceramic", shine: "satin" },
+      seat: { colour: C.white, material: "ceramic", shine: "satin" },
+      backPanel: { colour: "#F3F2EE", material: "linen", pattern: { kind: "cane", colour: "#D8D4CC" } },
+      cushion: { colour: C.oatmeal, material: "linen" },
+    },
+  },
+  // Napoleon III: glossy black resin frame + satin black built-in cushion; gold shade with beige velvet seat.
+  napoleon: {
+    cushion: "seat",
+    pieces: { cushion: { colour: C.white, material: "velvet" } },
+    shades: { black: { cushion: { colour: "#232323" } }, "gold-velvet": { cushion: { colour: C.beige } } },
+    shadeFinishes: {
+      black: { frame: { colour: C.glossBlack, material: "ceramic", shine: "gloss" }, cushion: { colour: "#242424", material: "leather", shine: "satin" } },
+    },
+  },
+  // Venezia & Chanel: reference gold photographs show bare solid moulded gold seats (no white cushion).
+  venezia: {
+    finishes: { frame: { shine: "gloss" } },
+  },
+  chanel: {
+    finishes: { frame: { shine: "gloss" } },
+  },
+  ixim: {
+    cushion: "seat",
+    pieces: { cushion: { colour: "#F2F2F0", material: "velvet" } },
+    shades: { black: { cushion: { colour: C.black } } },
+    shadeFinishes: {
+      white: { frame: { colour: C.coolWhite, material: "ceramic", shine: "satin" } },
+      black: { frame: { colour: C.black, material: "ceramic", shine: "satin" } },
+    },
+  },
+  // Vienna: all-white smooth resin frame & seat rail (NO cane on seat rail!), white open cane ONLY in back oval!
+  vienna: {
+    cushion: "seat",
+    pieces: { cushion: { colour: C.white, material: "velvet" } },
+    finishes: {
+      frame: { colour: "#F2F3F5", material: "ceramic", shine: "satin" },
+      seat: { colour: "#F2F3F5", material: "ceramic", shine: "satin" },
+      backPanel: { colour: "#F3F3F1", material: "linen", pattern: { kind: "cane", colour: "#D6D6D2" } },
+    },
+  },
+  // Vegas: brushed silver/gold round metal frame + velvet seat & upper pad above the X + rosette!
+  vegas: {
+    cushion: "seat-back",
+    pieces: { frame: { colour: C.gold, material: "metal" }, cushion: { material: "velvet" } },
+    finishes: { frame: { shine: "gloss" } },
+    shades: { white: { frame: { colour: C.silver } } },
+    shadeFinishes: { white: { frame: { colour: C.silver, material: "metal", shine: "gloss" } } },
+  },
+  // Belmond: powder-coated white/black frames use ceramic/satin so white reads crisp white (not grey metal!), gold keeps metal!
   belmond: {
     pieces: { frame: { material: "metal" } },
     shades: Object.fromEntries(
       [
-        ["white-white", C.white], ["white-lightblue", C.white], ["white-blue", C.white], ["white-green", C.white],
-        ["black-black", C.black], ["black-green", C.black],
-        ["gold-burgundy", C.gold], ["gold-white", C.gold], ["gold-black", C.gold], ["gold-lightblue", C.gold],
-      ].map(([k, c]) => [k, { frame: { colour: c } }]),
+        ["white-white", C.white, "ceramic"], ["white-lightblue", C.white, "ceramic"], ["white-blue", C.white, "ceramic"], ["white-green", C.white, "ceramic"],
+        ["black-black", C.black, "ceramic"], ["black-green", C.black, "ceramic"],
+        ["gold-burgundy", C.gold, "metal"], ["gold-white", C.gold, "metal"], ["gold-black", C.gold, "metal"], ["gold-lightblue", C.gold, "metal"],
+      ].map(([k, c, mat]) => [k, { frame: { colour: c, material: mat as MaterialName } }]),
+    ),
+    shadeFinishes: Object.fromEntries(
+      ["white-white", "white-lightblue", "white-blue", "white-green", "black-black", "black-green"].map((k) => [
+        k,
+        { frame: { shine: "satin" as const } },
+      ]),
     ),
   },
-  "belmond-boucle": { pieces: { frame: { colour: C.black, material: "metal" } } },
+  "belmond-boucle": {
+    pieces: { frame: { colour: C.black, material: "ceramic" } },
+    finishes: { frame: { colour: "#1A1A1A", material: "ceramic", shine: "satin" } },
+  },
   madonna: {
     pieces: { frame: { material: "wood" } },
     shades: Object.fromEntries(
       ["white", "mustard", "lightblue", "green", "black", "burgundy"].flatMap((v) => [
-        [`white-${v}`, { frame: { colour: C.white } }],
-        [`natural-${v}`, { frame: { colour: C.bamboo } }],
+        [`white-${v}`, { frame: { colour: "#F5F4F1", material: "ceramic" as MaterialName } }],
+        [`natural-${v}`, { frame: { colour: C.bamboo, material: "wood" as MaterialName } }],
+      ]),
+    ),
+    shadeFinishes: Object.fromEntries(
+      ["white", "mustard", "lightblue", "green", "black", "burgundy"].map((v) => [
+        `white-${v}`,
+        { frame: { colour: "#F5F4F1", material: "ceramic", shine: "matte" } },
       ]),
     ),
   },
-  "bistro-paris": { pieces: { frame: { colour: C.darkWood, material: "wood" } } },
-  "saint-tropez": { pieces: { frame: { colour: C.black, material: "metal" } } },
-  "saint-tropez-bar": { pieces: { frame: { colour: C.black, material: "metal" } } },
-  romeo: { cushion: "seat", pieces: { cushion: { colour: C.black, material: "velvet" } } },
+  // Bistro Paris: dark walnut frame + bold black/white chevron V weave on seat & tall oval back!
+  "bistro-paris": {
+    pieces: { frame: { colour: C.darkWood, material: "wood" } },
+    finishes: {
+      frame: { colour: C.darkWood, material: "wood" },
+      seat: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#f4f2ee"], sizeMm: 155, direction: "along" } },
+      backPanel: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#f4f2ee"], sizeMm: 145, direction: "along" } },
+    },
+  },
+  // Australian: distressed grey-taupe/mushroom frame with slightly warmer tan seat center!
+  australian: {
+    shadeFinishes: {
+      rubbed: { frame: { colour: C.rubbed, material: "wood" }, seat: { colour: "#B2987E", material: "wood" } },
+    },
+  },
+  // Nairobi: honey oak frame + tight woven rattan seat inset + open octagonal cane back medallion!
+  nairobi: {
+    finishes: {
+      frame: { colour: C.honeyOak, material: "wood" },
+      seat: { colour: "#D4A76A", material: "rattan" },
+      backPanel: { colour: "#C99A5C", material: "linen", pattern: { kind: "cane", colour: "#6A4522" } },
+    },
+  },
+  // Safari: honey-brown oak frame + tight rattan seat inset + lighter tan twisted paper-cord back!
+  safari: {
+    finishes: {
+      frame: { colour: C.safariOak, material: "wood" },
+      seat: { colour: "#D4A66A", material: "rattan" },
+      backPanel: { colour: C.safariCord, material: "linen" },
+    },
+  },
+  // Cross-light: light natural oak frame + pale natural straw rattan seat inset!
+  "cross-light": {
+    finishes: {
+      frame: { colour: C.lightOak, material: "wood" },
+      seat: { colour: C.paleRattan, material: "rattan" },
+    },
+  },
+  // Viking (Wishbone): limed light oak frame + natural paper-cord woven seat!
+  viking: {
+    finishes: {
+      frame: { colour: C.limedOak, material: "wood" },
+      seat: { colour: C.paperCord, material: "rattan" },
+    },
+  },
+  // Versailles folding: honey teak timber frame + golden open cane seat & back inserts!
+  versailles: {
+    finishes: {
+      frame: { colour: C.honeyTeak, material: "wood" },
+      seat: { colour: C.goldenCane, material: "linen", pattern: { kind: "cane", colour: "#7C582D" } },
+      backPanel: { colour: C.goldenCane, material: "linen", pattern: { kind: "cane", colour: "#7C582D" } },
+    },
+  },
+  // San Tropez dining & bar: matte/satin black wrought-iron frame; satin white leatherette on white shade!
+  "saint-tropez": {
+    pieces: { frame: { colour: C.black, material: "ceramic" } },
+    finishes: { frame: { colour: "#1A1A1A", material: "ceramic", shine: "satin" } },
+    shadeFinishes: { white: { seat: { shine: "satin" }, back: { shine: "satin" } } },
+  },
+  "saint-tropez-bar": {
+    pieces: { frame: { colour: C.black, material: "ceramic" } },
+    finishes: { frame: { colour: "#1A1A1A", material: "ceramic", shine: "satin" } },
+    shadeFinishes: { white: { seat: { shine: "satin" }, back: { shine: "satin" } } },
+  },
+  // Romeo: matte satin black wrought iron + matte woven black fabric cushion!
+  romeo: {
+    cushion: "seat",
+    pieces: { frame: { colour: "#1C1C1C", material: "ceramic" }, cushion: { colour: "#1E1E1E", material: "velvet" } },
+    finishes: { frame: { colour: "#1C1C1C", material: "ceramic", shine: "satin" }, cushion: { colour: "#1F1F1F", material: "linen", shine: "matte" } },
+  },
 };
 
-/** Each model's BACK and construction (lib/catalog/chair.ts — the supplier gaps round 5), read off its
- *  photographs: the back style, the seat height and shape, a skirt, folding legs, the fabric's
- *  pattern — and the gaps they close. */
+/** Each model's BACK and construction (lib/catalog/chair.ts — the supplier gaps round 5 + 2026-12
+ *  QA bespoke models): exact structural model, seat height/shape, skirt, folding legs, pattern. */
 const BUILT: Record<string, { style?: string; chair?: Record<string, unknown>; closes: string[] }> = {
-  venezia: { style: "ring", closes: ["chair-back-ring"] },
-  // The hard pass of 2026-11-26: a cane PANEL fills the oval ring / the bentwood loop / the chiavari
-  // frame (ChairDesign.backPanel); belmond and saint-tropez are the floating PAD back.
-  vienna: { style: "ring", chair: { pattern: "cane", backPanel: true }, closes: ["chair-back-ring", "chair-fabric-pattern"] },
-  nairobi: { style: "bentwood", chair: { pattern: "cane", backPanel: true }, closes: ["chair-back-ring", "chair-bentwood", "chair-fabric-pattern"] },
-  chanel: { style: "loops", closes: ["chair-back-loops"] },
-  diamond: { style: "ring", closes: ["chair-back-loops"] },
-  "art-deco": { style: "loops", closes: ["chair-back-loops"] },
-  napoleon: { style: "napoleon", closes: ["chair-back-napoleon"] },
-  ixim: { style: "lattice", closes: ["chair-back-lattice"] },
-  australian: { style: "bentwood", chair: { seat: "round" }, closes: ["chair-bentwood", "chair-round-seat"] },
-  safari: { style: "bentwood", chair: { pattern: "cane", backPanel: true }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
-  "bistro-paris": { style: "bentwood", chair: { pattern: "chevron", patternColour: "#F4F2EE", backPanel: true }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
-  viking: { style: "wishbone", chair: { pattern: "cane" }, closes: ["chair-wishbone", "chair-fabric-pattern"] },
-  romeo: { style: "scroll", chair: { seat: "round" }, closes: ["chair-iron-scroll", "chair-round-seat"] },
-  madonna: { style: "bolster", closes: ["chair-bolster"] },
-  belmond: { style: "pad", chair: { seat: "round" }, closes: ["chair-round-seat"] },
-  "belmond-boucle": { style: "pad", chair: { seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
+  chiavari: { chair: { model: "chiavari" }, closes: [] },
+  wash: { chair: { model: "wash" }, closes: [] },
+  venezia: { style: "ring", chair: { model: "venezia" }, closes: ["chair-back-ring"] },
+  vienna: { style: "ring", chair: { model: "vienna", backPanel: true }, closes: ["chair-back-ring", "chair-fabric-pattern"] },
+  nairobi: { style: "bentwood", chair: { model: "nairobi", backPanel: true }, closes: ["chair-back-ring", "chair-bentwood", "chair-fabric-pattern"] },
+  chanel: { style: "loops", chair: { model: "chanel" }, closes: ["chair-back-loops"] },
+  diamond: { style: "ring", chair: { model: "diamond" }, closes: ["chair-back-loops"] },
+  "art-deco": { style: "loops", chair: { model: "art-deco" }, closes: ["chair-back-loops"] },
+  napoleon: { style: "napoleon", chair: { model: "napoleon" }, closes: ["chair-back-napoleon"] },
+  ixim: { style: "lattice", chair: { model: "ixim" }, closes: ["chair-back-lattice"] },
+  australian: { style: "bentwood", chair: { model: "australian", seat: "round" }, closes: ["chair-bentwood", "chair-round-seat"] },
+  vegas: { chair: { model: "vegas" }, closes: [] },
+  safari: { style: "bentwood", chair: { model: "safari", backPanel: true }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
+  "bistro-paris": { style: "bentwood", chair: { model: "bistro-paris", backPanel: true }, closes: ["chair-bentwood", "chair-fabric-pattern"] },
+  viking: { style: "wishbone", chair: { model: "viking", seatMm: 440 }, closes: ["chair-wishbone", "chair-fabric-pattern"] },
+  romeo: { style: "scroll", chair: { model: "romeo", seat: "round" }, closes: ["chair-iron-scroll", "chair-round-seat"] },
+  madonna: { style: "bolster", chair: { model: "madonna" }, closes: ["chair-bolster"] },
+  belmond: { style: "pad", chair: { model: "belmond", seat: "round" }, closes: ["chair-round-seat"] },
+  "belmond-boucle": { style: "pad", chair: { model: "belmond", seat: "round", pattern: "boucle" }, closes: ["chair-round-seat", "chair-boucle"] },
   // Stripes are some of its SHADES — each striped shade carries its own pattern (stStriped).
-  "saint-tropez": { style: "pad", chair: { seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
-  "saint-tropez-bar": { style: "pad", chair: { seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
-  "chiavari-wood-cane": { chair: { pattern: "cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
-  "chiavari-white-cane": { chair: { pattern: "cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
-  "cross-light": { chair: { pattern: "cane" }, closes: ["chair-fabric-pattern"] },
-  versailles: { chair: { pattern: "cane", legs: "cross" }, closes: ["chair-fabric-pattern", "chair-folding-detail"] },
-  "bamboo-folding": { chair: { legs: "cross" }, closes: ["chair-folding-detail"] },
+  "saint-tropez": { style: "pad", chair: { model: "saint-tropez", seat: "round", skirt: "scalloped" }, closes: ["chair-round-seat", "chair-skirt"] },
+  "saint-tropez-bar": { style: "pad", chair: { model: "saint-tropez", seat: "round", skirt: "scalloped", seatMm: 750 }, closes: ["chair-round-seat", "chair-skirt", "chair-bar-height"] },
+  "chiavari-wood-cane": { chair: { model: "chiavari-cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
+  "chiavari-white-cane": { chair: { model: "chiavari-cane", backPanel: true }, closes: ["chair-fabric-pattern"] },
+  "cross-light": { chair: { model: "cross-light" }, closes: ["chair-fabric-pattern"] },
+  versailles: { chair: { model: "versailles", legs: "cross", backPanel: true }, closes: ["chair-fabric-pattern", "chair-folding-detail"] },
+  "bamboo-folding": { chair: { model: "bamboo-folding", legs: "cross" }, closes: ["chair-folding-detail"] },
 };
 
 /** Gaps round 1 closed for every chair (2026-11-25): a chair reads its material, its pieces and its
@@ -181,7 +338,16 @@ function chair(s: ChairSpec): ProductDef {
     ...(made?.pieces ? { pieces: made.pieces } : {}),
     ...(Object.keys(chairSpec).length ? { chair: chairSpec } : {}),
   };
-  const shades = made?.shades ? s.shades.map((sh) => (made.shades![sh.key] ? { ...sh, pieces: made.shades![sh.key] } : sh)) : s.shades;
+  const shades = s.shades.map((sh) => {
+    const sp = made?.shades?.[sh.key];
+    const sf = made?.shadeFinishes?.[sh.key];
+    if (!sp && !sf) return sh;
+    return {
+      ...sh,
+      ...(sp ? { pieces: sp } : {}),
+      ...(sf ? { finishes: { ...(sh.finishes ?? {}), ...sf } } : {}),
+    };
+  });
   const codes = s.ids.map((id) => `#${id}`).join(" ");
   return {
     key: s.key,
@@ -190,6 +356,7 @@ function chair(s: ChairSpec): ProductDef {
     layer: "floor",
     dimensions: { widthMm: s.w, depthMm: s.d, heightMm: s.h },
     appearance,
+    ...(made?.finishes ? { finishes: made.finishes } : {}),
     spec: `${s.look} · מידות משוערות (הספק לא פרסם מידות) · מק״ט באתר ${codes} · ${SRC[String(s.ids[0])].url}`,
     tags: s.tags,
     shades,
@@ -230,7 +397,7 @@ const products: ProductDef[] = [
     h: 920,
     material: "wood",
     look: "צ׳יברי עץ טבעי, גב רשת קש (cane), מושב עץ",
-    shades: [shade("natural", "עץ טבעי", C.bamboo, 259)],
+    shades: [shade("natural", "עץ טבעי", C.caramelWood, 259)],
     gaps: ["chair-fabric-pattern"],
     ids: [259],
   }),
@@ -325,7 +492,7 @@ const products: ProductDef[] = [
     h: 930,
     look: "גב סריג איקסים (מעויינים) על רגלי צ׳יברי, כרית מושב",
     shades: [
-      shade("white", "לבן", C.white, 272),
+      shade("white", "לבן", C.coolWhite, 272),
       shade("black", "שחור", C.black, 273),
       shade("clear", "שקוף", C.clear, 274, "acrylic"),
     ],
@@ -370,7 +537,7 @@ const products: ProductDef[] = [
     h: 930,
     material: "wood",
     look: "עץ מכופף, גב אליפסה ומושב ברשת קש",
-    shades: [shade("wood", "עץ", C.bamboo, 281)],
+    shades: [shade("wood", "עץ", C.honeyOak, 281)],
     gaps: ["chair-back-ring", "chair-bentwood", "chair-fabric-pattern"],
     ids: [281],
   }),
@@ -384,7 +551,7 @@ const products: ProductDef[] = [
     h: 920,
     material: "wood",
     look: "עץ מכופף, לוח גב ומושב בקליעת קש",
-    shades: [shade("wood", "עץ", C.bamboo, 282)],
+    shades: [shade("wood", "עץ", C.safariOak, 282)],
     gaps: ["chair-bentwood", "chair-fabric-pattern"],
     ids: [282],
   }),
@@ -398,7 +565,7 @@ const products: ProductDef[] = [
     h: 890,
     material: "wood",
     look: "קרוס־בק עץ בהיר, מושב קש",
-    shades: [shade("light", "עץ בהיר", C.wood, 1536)],
+    shades: [shade("light", "עץ בהיר", C.lightOak, 1536)],
     gaps: ["chair-fabric-pattern"],
     ids: [1536],
   }),
@@ -431,7 +598,7 @@ const products: ProductDef[] = [
     material: "velvet",
     look: "מסגרת מתכת זהב או כסוף עם X ומדליון בגב, משענת ומושב מרופדים קטיפה",
     shades: [
-      shade("white", "ריפוד לבן", C.white, 1745),
+      shade("white", "ריפוד לבן", C.champagne, 1745),
       shade("blue", "ריפוד כחול", C.navy, 1742),
       shade("black", "ריפוד שחור", C.black, 1740),
       shade("light-blue", "ריפוד תכלת", C.lightBlue, 1738),
@@ -464,7 +631,7 @@ const products: ProductDef[] = [
     h: 760,
     material: "wood",
     look: "וישבון — משענת־ידיים מעוגלת ותמיכת Y, מושב קליעת חבל",
-    shades: [shade("rubbed", "עץ משופשף", C.rubbed, 1758)],
+    shades: [shade("rubbed", "עץ משופשף", C.limedOak, 1758)],
     gaps: ["chair-wishbone", "chair-fabric-pattern"],
     ids: [1758],
   }),
@@ -536,7 +703,7 @@ const products: ProductDef[] = [
     material: "velvet",
     look: "גב גליל קטיפה על שני לוחות אנכיים, מושב מרופד; מסגרת עץ לבנה או טבעית",
     shades: [
-      shade("white-white", "מסגרת לבנה · לבן", C.white, 1828),
+      shade("white-white", "מסגרת לבנה · לבן", C.offWhite, 1828),
       shade("white-mustard", "מסגרת לבנה · חרדל", C.mustard, 1827),
       shade("white-lightblue", "מסגרת לבנה · תכלת", C.lightBlue, 1826),
       shade("white-green", "מסגרת לבנה · ירוק", C.velvetGreen, 1825),
@@ -562,7 +729,7 @@ const products: ProductDef[] = [
     h: 800,
     material: "wood",
     look: "עץ מתקפל, גב ומושב ברשת קש (cane)",
-    shades: [shade("wood", "עץ", C.wood, 1804)],
+    shades: [shade("wood", "עץ", C.honeyTeak, 1804)],
     gaps: ["chair-folding-detail", "chair-fabric-pattern"],
     ids: [1804],
   }),
@@ -576,7 +743,7 @@ const products: ProductDef[] = [
     h: 900,
     material: "wood",
     look: "עץ מוברש אפרפר, גב אליפסות משולבות, מושב עץ",
-    shades: [shade("brushed", "עץ מוברש", C.rubbed, 1830)],
+    shades: [shade("brushed", "עץ מוברש", C.brushedWood, 1830)],
     gaps: ["chair-back-loops"],
     ids: [1830],
   }),
