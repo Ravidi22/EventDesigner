@@ -242,10 +242,13 @@ function addHolophaneGlobe(b: ItemBuild, cx: number, cy: number, cz: number, r: 
   }
 }
 
-/** Marks every shade primitive pushed since `from` as copy `n` of the shade (Part.copy): a shade of
- *  crystals that never touch — beads, rods — is ONE shade to the shell pass (./shell-copies.ts), not a
- *  copy per crystal. Never geometry. */
-function oneShade(b: ItemBuild, from: number, n = 0): void {
+/** Marks every shade primitive pushed since `from` as ONE copy of the shade (Part.copy): a shade of
+ *  crystals that never touch — beads, rods — is one shade to the shell pass (./shell-copies.ts), not a
+ *  copy per crystal. Each call takes a number no earlier call in the build used, so two shades marked
+ *  apart stay two copies wherever they stand (PR #55 review: a shared default 0 would merge them).
+ *  Never geometry. */
+function oneShade(b: ItemBuild, from: number): void {
+  const n = 1 + Math.max(-1, ...b.parts.slice(0, from).map((p) => p.copy ?? -1));
   for (let i = from; i < b.parts.length; i++) if (b.parts[i].piece === "shade.outside") b.parts[i] = { ...b.parts[i], copy: n };
 }
 
@@ -701,7 +704,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           b.parts.push(tagged("arm", cyl(4, 45, vec3(sx * spanX, 0, barZ - 80), poleM, 4, 6)));
           const from = b.parts.length;
           addMiniEmpireChandelier(b, sx * spanX, 0, barZ - 80, chR, chH, poleM);
-          oneShade(b, from, sx > 0 ? 1 : 0);
+          oneShade(b, from);
         }
         return b;
       }

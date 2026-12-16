@@ -52,6 +52,48 @@ const lathe = (p: Part) => p as Lathe;
   assert(Math.max(...lathe(sw).profile.map((q) => q.r)) <= 200.5, "…and nowhere wider than its bottom (a lip at its foot is no ⌀)");
 }
 
+// ── a shade that HANGS from an arm keeps its top when sized (PR #55 review): LISA's drum under its arm,
+// the gold-candy drum and the rattan basket on their drop rods, an architect lamp's cone off its arm (a
+// basket of wires keeps its top to a wire's thickness, a closed globe to its cap's last facet) ──
+{
+  for (const [key, kind, part] of [
+    ["sami/46377", "lamp", "shade"],
+    ["sami/35432", "lamp", "shade"],
+    ["sami/34985", "lamp", "shade"],
+    ["sami/46248", "lamp", "shade"],
+    ["sami/34920", "chandelier", "armShades"],
+  ] as const) {
+    const base = row(key);
+    const b0 = copiesOf(base, kind, part);
+    const sized = withA(base, { sizes: { [part]: { heightMm: Math.round((b0.copies[0].z1 - b0.copies[0].z0) * 1.4) } } });
+    const b1 = copiesOf(sized, kind, part);
+    assert(
+      b1.copies.length === b0.copies.length && b1.copies.every((c, i) => near(c.z1, b0.copies[i].z1, Math.max(3, 0.03 * (b0.copies[i].z1 - b0.copies[i].z0))) && c.z0 < b0.copies[i].z0 - 5),
+      `${key}'s ${part}, typed taller, hangs from the same top and grows down (${b0.copies[0].z1.toFixed(0)} → ${b1.copies[0].z1.toFixed(0)})`,
+    );
+    const arms0 = b0.parts.filter((q) => q.piece === "arm" || q.piece === "arms");
+    const arms1 = b1.parts.filter((q) => q.piece === "arm" || q.piece === "arms");
+    assert(JSON.stringify(arms0) === JSON.stringify(arms1), `…and the arm or drop rod it hangs from stays where it was`);
+  }
+  // A standing shade still keeps its foot (sami/16914 above), and a tripod's shade on its hub stands.
+  const tri0 = copiesOf(row("sami/15733"), "lamp", "shade").copies[0];
+  const tri = copiesOf(withA(row("sami/15733"), { sizes: { shade: { heightMm: 600 } } }), "lamp", "shade").copies[0];
+  assert(near(tri.z0, tri0.z0, 1) && near(tri.z1 - tri.z0, 600, 1), "sami/15733's shade on its tripod's hub, typed 60 ס״מ, keeps its foot");
+}
+
+// ── the lift: only what touches a standing shell's old top rides up (PR #55 review) ──
+{
+  const shade: Part = { shape: "lathe", profile: [{ r: 100, z: 0 }, { r: 60, z: 100 }], at: vec3(0, 0, 200), piece: "shade.outside" };
+  const stem: Part = { shape: "cylinder", rTop: 8, rBottom: 8, h: 220, at: vec3(0, 0, 0), piece: "base" };
+  const finial: Part = { shape: "sphere", r: 10, at: vec3(0, 0, 308), piece: "finial" };
+  const onFinial: Part = { shape: "sphere", r: 4, at: vec3(0, 0, 321), piece: "finial" };
+  const high: Part = { shape: "sphere", r: 10, at: vec3(30, 0, 700), piece: "finial" };
+  const b = { parts: [stem, shade, finial, onFinial, high], instanced: [], emitters: [] } as unknown as ItemBuild;
+  const out = withForms(b, "lamp", undefined, { shade: { heightMm: 150 } });
+  assert(near(out.parts[2].at.z, 358) && near(out.parts[3].at.z, 371), "a finial on a sized shade's top rides up by its growth, and what sits on the finial with it");
+  assert(near(out.parts[4].at.z, 700) && near(out.parts[0].at.z, 0), "…what stands far over the shade (another tier, a canopy) and the stem stay");
+}
+
 // ── a shade with trim on it: its rings follow the new rim ──
 {
   const trimmed = rows.find((r) => {
@@ -147,6 +189,19 @@ const lathe = (p: Part) => p as Lathe;
     const top = skirt.rows[skirt.rows.length - 1];
     const d = top.map((q) => Math.hypot(q.x, q.y));
     assert(Math.max(...d) - Math.min(...d) < 0.1 * Math.max(...d), `…its top runs round the round seat (${Math.min(...d).toFixed(0)}..${Math.max(...d).toFixed(0)} mm off its middle)`);
+    // PR #55 review: a cut seat alone adds no pleats to a sheet that had none, and keeps its scallops'
+    // hem — the drop at each angle as built.
+    const hemDrops = (sh: Extract<Part, { shape: "sheet" }>) => {
+      const topZ = Math.max(...sh.rows.flat().map((q) => q.z));
+      const bottom = sh.rows.reduce((a, r) => (Math.min(...r.map((q) => q.z)) < Math.min(...a.map((q) => q.z)) ? r : a));
+      return bottom.map((q) => topZ - q.z);
+    };
+    const was = listOf(st, "skirt").find((q) => q.piece === "skirt") as Extract<Part, { shape: "sheet" }>;
+    const d0 = hemDrops(was);
+    const d1 = hemDrops(skirt);
+    assert(Math.max(...d1) - Math.min(...d1) > 0.5 * (Math.max(...d0) - Math.min(...d0)), `…its hem keeps its scallops (drop ${Math.min(...d0).toFixed(0)}..${Math.max(...d0).toFixed(0)} → ${Math.min(...d1).toFixed(0)}..${Math.max(...d1).toFixed(0)} mm)`);
+    const mid = skirt.rows[Math.floor(skirt.rows.length / 2)].map((q) => Math.hypot(q.x, q.y));
+    assert(Math.max(...mid) - Math.min(...mid) < 0.1 * Math.max(...mid), "…and has no pleat wave: halfway down it is as round as the seat");
   }
 }
 

@@ -163,6 +163,51 @@ export interface WallAsk {
   bottomOpen?: boolean;
 }
 
+/**
+ * A wall's inside face (PR #55 review): every point of the outer line moved IN along its normal by the
+ * wall — mitred where the line turns (held to 2× the wall at a sharp turn) — so a sloped stretch (a cone,
+ * an empire, a globe's shoulder) is as thick as typed, not w·cos(slope) as an offset straight in made it.
+ * Held between `zLo` and `zHi` (an end slides along its stretch to it, so an open rim is cut level), never
+ * nearer the axis than 0.5 mm, and never out past the outer line where the outline closes in sharply.
+ * Bottom to top, as the outer.
+ */
+function innerFace(outer: readonly RevolvePoint[], w: number, zLo: number, zHi: number): RevolvePoint[] {
+  // Each stretch's outward normal in (r, z): the line runs bottom to top with the outside on its right.
+  const normals = outer.slice(1).map((b, i) => {
+    const a = outer[i];
+    const dr = b.r - a.r;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dr, dz) || 1;
+    return { r: dz / len, z: -dr / len, dr: dr / len, dz: dz / len };
+  });
+  return outer.map((q, i) => {
+    const n0 = normals[Math.max(0, i - 1)];
+    const n1 = normals[Math.min(normals.length - 1, i)];
+    let mr = n0.r + n1.r;
+    let mz = n0.z + n1.z;
+    const ml = Math.hypot(mr, mz);
+    if (ml < EPS) {
+      mr = n1.r;
+      mz = n1.z;
+    } else {
+      mr /= ml;
+      mz /= ml;
+    }
+    const k = Math.min(2, 1 / Math.max(0.5, mr * n1.r + mz * n1.z));
+    let r = q.r - w * k * mr;
+    let z = q.z - w * k * mz;
+    // An end past its bound slides back along its own stretch to it: an open rim is cut level.
+    const end = i === 0 ? n1 : i === outer.length - 1 ? n0 : null;
+    const bound = z > zHi ? zHi : z < zLo ? zLo : null;
+    if (end && bound !== null && Math.abs(end.dz) > EPS) {
+      r += ((bound - z) / end.dz) * end.dr;
+      z = bound;
+    }
+    z = Math.min(zHi, Math.max(zLo, z));
+    return { r: Math.max(0.5, Math.min(r, outerAt(outer, z))), z };
+  });
+}
+
 /** The wall rebuilt as ONE lathe (W10–W11), standing where `asBuilt` stood (its `at`, its material, its
  *  `scaleY`, its other fields), its profile from `ask.outer`, every field `ask` leaves out as built. */
 export function wallLathe(ask: WallAsk, asBuilt: Lathe): Lathe {
@@ -181,7 +226,7 @@ export function wallLathe(ask: WallAsk, asBuilt: Lathe): Lathe {
   const z1 = outer[outer.length - 1].z;
   let profile: RevolvePoint[];
   if (w > EPS) {
-    const inner = [...outer].reverse().map((q) => ({ r: Math.max(0.5, q.r - w), z: Math.min(topOpen ? z1 : z1 - w, Math.max(bottomOpen ? z0 : z0 + w, q.z)) }));
+    const inner = innerFace(outer, w, bottomOpen ? z0 : z0 + w, topOpen ? z1 : z1 - w).reverse();
     profile = [
       ...(bottomOpen ? [] : [{ r: 0, z: z0 }]),
       ...outer,

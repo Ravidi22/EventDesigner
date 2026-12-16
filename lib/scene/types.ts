@@ -19,6 +19,7 @@ import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import type { VenueStructure } from "@/lib/venues/structure";
 import type { PartKey } from "@/lib/catalog/part-registry";
+import type { ShellPleats, ShellSides } from "@/lib/catalog/part-forms";
 import type { DrawnPattern, Shine } from "@/lib/catalog/finish";
 import type { ExportSetup } from "./export-setup";
 import type { RodSection } from "@/lib/catalog/part-forms";
@@ -253,6 +254,11 @@ export type Part = PartShape & {
    *  for — its copy's widest as built, × its typed ⌀ — so the editor draws the form at its own scale while
    *  the build follows the drawing. Never geometry; the parity guard strips it. */
   shellR?: number;
+  /** On the FIRST primitive of a copy the shell pass redrew (./shell-forms.ts): the copy AS BUILT,
+   *  before its form and size — its outline (fractions: r of its widest, z of its height), sides, pleats,
+   *  ends and wall — so the editor's "לפי הציור" tile and its grey values show what taking the form out
+   *  gives back, not the form (PR #55 review). Never geometry; the parity guard strips it. */
+  shellAsBuilt?: { outline: { r: number; z: number }[]; sides: ShellSides; pleats: ShellPleats; topOpen: boolean; bottomOpen: boolean; wallMm: number };
   /** The arm (one copy of a repeated rod part) this primitive is, or a piece of — named by the recipe.
    *  Never geometry; the parity guard strips it. */
   run?: string;
