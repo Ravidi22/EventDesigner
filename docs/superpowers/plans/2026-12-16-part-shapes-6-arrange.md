@@ -177,7 +177,7 @@ Each is a call made for Ravid; he can overturn any.
   | chandelier | `arms` | arms, crystal | — | a tier: count, height, ⌀, turn, its own arm form |
   | chandelier | `crystal` | empire | — | a ring of the bag: strands, height, ⌀, its own strand |
   | chandelier | `crystal` | prisms | — | a cascade band: rods, height, ⌀ |
-  | chandelier | `crystal` | arms, crystal, hoop | — | **the arms' levels, mirrored** (same ids): its own strand only — C2's "a tier's own strand" |
+  | chandelier | `crystal` | arms, crystal (not the hoop: it has no arm tiers to mirror, and no parametric row) | — | **the arms' levels, mirrored** (same ids): its own strand only — C2's "a tier's own strand" |
   | candlestick | `arms` | ring, sleeves, tiered (turned or not, `CandleSpec.tiers` included), fan | טבעת · מניפה | a ring (or a fan): count, height, ⌀, turn, its own arm form |
   | candlestick | `drops` | where the arms arrange and drops are built | — | the arms' levels, mirrored: its own strand only |
 

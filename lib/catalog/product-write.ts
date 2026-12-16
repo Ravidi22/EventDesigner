@@ -20,6 +20,7 @@ import { builtInKeyOf } from "./standard/built-ins";
 import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
 import { productProblem } from "./product-values";
 import { withStructure } from "./flower-structure";
+import { cleanArrange } from "./arrange";
 import { cleanForms } from "./part-forms";
 import { cleanSizes } from "./part-sizes";
 import { cleanCustomStones } from "./stones";
@@ -67,7 +68,7 @@ export function assertProduct(value: unknown): asserts value is Product {
 
 function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
   const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
-  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned)) return owned;
+  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned || "arrange" in owned)) return owned;
   const kind = SYMBOL_BY_CATEGORY[category];
   const next = { ...owned };
   const stones = cleanCustomStones(owned.stones);
@@ -80,6 +81,10 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   const sizes = cleanSizes(kind, owned.sizes, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined);
   if (sizes) next.sizes = sizes;
   else delete next.sizes;
+  // Its levels (`arrange`, lib/catalog/arrange.ts) by the row's style, as its sizes.
+  const arrange = cleanArrange(kind, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined, owned.arrange, stones ?? []);
+  if (arrange) next.arrange = arrange;
+  else delete next.arrange;
   return next;
 }
 
