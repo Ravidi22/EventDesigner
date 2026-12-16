@@ -496,17 +496,41 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 **Files:** Modify `lib/scene/lamps.ts`, `lib/catalog/part-registry.ts` (`ridesOf` reads a slot's part), `lib/catalog/part-forms.ts` (`ROD_GALLERY.lamp.arm`), `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On a parametric wall lamp (1 head and 3), an arc, a side arm and a tree of 3 (new drafts), and on every bespoke row with arms (35):
+- [x] **Step 1: The checks first.** On a parametric wall lamp (1 head and 3), an arc, a side arm and a tree of 3 (new drafts), and on every bespoke row with arms (35):
   - `rodRuns` finds one run per arm;
   - every `ARM` tile, a drawn line, a section, a thickness, a reach and a rise reshape it;
   - every tied head part stays within 1 mm of its arm's end, translated (a shade's axis stays plumb);
   - every emitter rides;
   - nothing untied that stood off the arms moves (the stem, the wall plate).
-- [ ] **Step 2: Runs.** `run: String(i)` on every primitive of arm i:
+- [x] **Step 2: Runs.** `run: String(i)` on every primitive of arm i:
   - parametric: the wall rod, the wall's `sScrollTube`s, the arc's 12 segments + drop (`"0"`), the side rod, the tree rods;
   - bespoke: every case Task 0's census lists. One run per arm, all of an arm's primitives in it — double-empire's crossbar + drops, an antler branch's 5 tubes, moroccan-stand's tube + chain, rope-arc's tube + drop. A bespoke arm with no line (wall-frame) names none.
-- [ ] **Step 3: Ties.** `shadeAt`, `bulbAt` and the bespoke heads at an arm's end set `tie: { piece: "arm", runs: id, at: 1, from }` on every primitive they build for that head. `ridesOf` maps `shade.outside` → `shade`.
-- [ ] **Step 4:** Run `npm run check:scene-rod-forms && npm run check:scene-product-parts && npm run check:scene-shell-rows && npm run check:item-parity && npm run typecheck` — PASS, parity 0 moved (`run` and `tie` are non-visual). Commit — `feat(scene): a lamp's arms are runs and the head at each end is tied to it`.
+- [x] **Step 3: Ties.** `shadeAt`, `bulbAt` and the bespoke heads at an arm's end set `tie: { piece: "arm", runs: id, at: 1, from }` on every primitive they build for that head. `ridesOf` maps `shade.outside` → `shade`.
+- [x] **Step 4:** Run `npm run check:scene-rod-forms && npm run check:scene-product-parts && npm run check:scene-shell-rows && npm run check:item-parity && npm run typecheck` — PASS, parity 0 moved (`run` and `tie` are non-visual). Commit — `feat(scene): a lamp's arms are runs and the head at each end is tied to it`.
+
+**Built (2026-12-16): what the code found beyond the steps above.**
+- **A run holds the LINE alone; what hangs from it is the head's.** A reshaped run is ONE sweep: every primitive of the run is replaced. Steps 2's "crossbar + drops", "tube + chain" and "tube + drop" would have swept the drop away from over its head. So:
+  - the hanger — a drop rod, a chain, a candle's bobeche — is TIED with its head (`onArm`), never in the run (`asArm`): double-empire's drops, the arc's drop, rope-arc's, moroccan-stand's chain, the conch's chain, every bobeche;
+  - an antler's main beam is its run, and each tine is tied where it forks off the beam (`fractionNearest`). Five tubes in one run would chain a zigzag path from the beam's tip back to each tine.
+- **A head hung ALONG an arm is tied where it hangs, not at f = 1:**
+  - gooseneck-globes' two globes, at the point of the neck nearest each drop's top;
+  - antler-sconce's candles, nearest each on its antler;
+  - double-empire's crossbar is ONE run, end to end. Its left chandelier is tied at f 0 and its right at f 1, so a reach typed lengthens it to the right only.
+- **Lights are tied too (`EmitterRequest.tie`).** A light along an arm (the gooseneck's globes, the antler's candles) stands off every end, so `riddenBy` could not carry it. The rod pass moves a tied light as a tied part, and the size pass by its arm's lift (rule 2). It is never drawn: `emit` copies four fields alone, so parity holds by construction. No transform runs on a lamp after its forms (only flowers are flipped), so `from` needs no carrying.
+- **A run with something tied to it BY NAME carries only that and its declared riders (`namedTies`, `riderOf`).** hanging-arm's floor disc stands right under its arm's end on the plan, and the R10 rule took it for a rider: a reach moved the floor. The rule reads tags alone, in both passes:
+  - prefix ties (a chandelier's tier, standing-chandelier's garlands) name no run;
+  - declared riders (a candlestick's cups and candles) and lights are untouched;
+  - check:scene-rod-forms, -part-sizes and -strung stayed green.
+- **Three arms name no run (no card):**
+  - fortuny-tripod's U-yoke, which holds its dish at BOTH ends: a reach or a line from one end would tear the dish off the other;
+  - table-birdcage's 3 mm cord, whose bulb hangs at its START;
+  - wall-frame's 12 boxes.
+  **For Ravid's eye.**
+- **Run ids:** `String(i)` in build order. standing-chandelier's are `${tier}:${i}`, so each tier's garlands tie to the tier (the prefix) and move as the two arms they hang between do. branching-tripod counts only the two heads that stand on arms; its top head stands on the stem, untied.
+- **`ridesOf` is not changed.** No slot-keyed part declares `rides`, and every lamp head is tied, so mapping `shade.outside` → `shade` would read nothing.
+- **The census:** 30 of the 33 rows with arms build runs: 13 on standing-chandelier, 4 on street-post "five", 2 on the twins and the candelabras, else 1. The parametric paths have no supplier row and are proved on drafts.
+- **New: a stem typed taller under the arms** (the 4 bespoke rows whose stem is a stack under their arms). Each arm goes up as its start does, and its tied head and lights with it.
+- Parity: 0 moved.
 
 ### Task 5: The lamp in the editor and on the build sheet
 

@@ -35,6 +35,11 @@ export interface EmitterRequest {
   radiusMm: number;
   colour: string;
   strength: number;
+  /** A light hung ALONG an arm, not at an end — Part.tie's reading (a lamp's globe on a gooseneck, a
+   *  candle on an antler, plan 2026-12-16 part shapes 7, G7): the rod pass moves it as that point of the
+   *  arm moved, the size pass by that arm's lift. A light at an end rides it untied (`riddenBy`). Never
+   *  drawn: `emit` copies the four fields above alone. */
+  tie?: Part["tie"];
 }
 
 /** What an item builder returns: the item's own one-off parts (in the item's frame), the parts it

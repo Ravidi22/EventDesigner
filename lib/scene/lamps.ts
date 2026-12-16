@@ -266,6 +266,51 @@ function oneShade(b: ItemBuild, from: number): void {
   for (let i = from; i < b.parts.length; i++) if (b.parts[i].piece === "shade.outside") b.parts[i] = { ...b.parts[i], copy: n };
 }
 
+/** Every primitive `build` pushes onto `b` is arm `id` (Part.run): a lamp names each arm it builds, one
+ *  run per arm, so the rod pass can draw it another way (plan 2026-12-16 part shapes 7, G7). Never
+ *  geometry. */
+function asArm(b: ItemBuild, id: string, build: () => void): void {
+  const from = b.parts.length;
+  build();
+  for (let i = from; i < b.parts.length; i++) b.parts[i] = { ...b.parts[i], run: id };
+}
+
+/** Every primitive and light `build` pushes onto `b` is TIED to arm `id` at fraction `f` of its length
+ *  (Part.tie, EmitterRequest.tie; 1 = its end, `id` a prefix = every arm under it): the head an arm
+ *  carries moves as ONE body with that point of it, translated, so a shade still hangs plumb (G7). What
+ *  hangs the head from the end — a drop rod, a chain, a candle's bobeche — is the head's, never the run's:
+ *  a reshaped run is ONE sweep, and a hanger in it would be swept away from over its head. Never
+ *  geometry. */
+function onArm(b: ItemBuild, id: string, build: () => void, f = 1): void {
+  const from = b.parts.length;
+  const lit = b.emitters.length;
+  build();
+  const tie = { piece: "arm", runs: id, f };
+  for (let i = from; i < b.parts.length; i++) b.parts[i] = { ...b.parts[i], tie };
+  for (let i = lit; i < b.emitters.length; i++) b.emitters[i] = { ...b.emitters[i], tie };
+}
+
+/** The fraction of `path`'s length (arc length, as the rod pass reads a run — rod-forms' pointAlong) at
+ *  its point nearest `at`: where a head hung ALONG an arm, not at its end, is tied (G7). */
+function fractionNearest(path: readonly Vec3[], at: Vec3): number {
+  let upTo = 0;
+  let best = Infinity;
+  let bestAt = 0;
+  for (let k = 1; k < path.length; k++) {
+    const a = path[k - 1];
+    const ab = vec3(path[k].x - a.x, path[k].y - a.y, path[k].z - a.z);
+    const len = Math.hypot(ab.x, ab.y, ab.z);
+    const t = len > 1e-9 ? clamp(((at.x - a.x) * ab.x + (at.y - a.y) * ab.y + (at.z - a.z) * ab.z) / (len * len), 0, 1) : 0;
+    const d = Math.hypot(a.x + ab.x * t - at.x, a.y + ab.y * t - at.y, a.z + ab.z * t - at.z);
+    if (d < best - 1e-9) {
+      best = d;
+      bestAt = upTo + t * len;
+    }
+    upTo += len;
+  }
+  return upTo > 1e-9 ? bestAt / upTo : 0;
+}
+
 /** Miniature crystal Empire basket chandelier hanging from (cx, cy, topZ) with radius R and height H. */
 function addMiniEmpireChandelier(b: ItemBuild, cx: number, cy: number, topZ: number, R: number, H: number, metalM: MaterialRef) {
   const crownZ = topZ - H * 0.08;
@@ -325,8 +370,10 @@ function addMiniEmpireChandelier(b: ItemBuild, cx: number, cy: number, topZ: num
   }
 }
 
-/** Organic deer antler branch with multiple curving tines built from tapered `tube`. */
-function addAntlerBranch(b: ItemBuild, origin: Vec3, yawDeg: number, pitchDeg: number, len: number, baseR: number, mat: MaterialRef, piece: PartKey = "base") {
+/** Organic deer antler branch with multiple curving tines built from tapered `tube`. Named arm `run`
+ *  (plan 2026-12-16 part shapes 7, G7): its main beam is the run, each tine TIED where it forks off it,
+ *  so a beam drawn another way carries its tines. Its beam's points, for what it holds along it. */
+function addAntlerBranch(b: ItemBuild, origin: Vec3, yawDeg: number, pitchDeg: number, len: number, baseR: number, mat: MaterialRef, piece: PartKey = "base", run?: string): Vec3[] {
   const yr = rad(yawDeg);
   const pr = rad(pitchDeg);
   const fx = Math.cos(yr) * Math.cos(pr);
@@ -343,7 +390,8 @@ function addAntlerBranch(b: ItemBuild, origin: Vec3, yawDeg: number, pitchDeg: n
     mainPts.push(vec3(origin.x + fx * len * t + sx * sweep, origin.y + fy * len * t + sy * sweep, origin.z + fz * len * t + lift));
     mainRad.push(Math.max(2.5, baseR * (1 - 0.72 * t)));
   }
-  b.parts.push(tagged(piece, tube(mainPts, baseR, vec3(0, 0, 0), mat, { radii: mainRad, radialSegments: 7, tubularSegments: 16 })));
+  const beam = tagged(piece, tube(mainPts, baseR, vec3(0, 0, 0), mat, { radii: mainRad, radialSegments: 7, tubularSegments: 16 }));
+  b.parts.push(run === undefined ? beam : { ...beam, run });
   // Forking tines along the main beam
   for (const [idx, side, tLen, zBoost] of [
     [2, 1, 0.42, 0.35],
@@ -355,8 +403,10 @@ function addAntlerBranch(b: ItemBuild, origin: Vec3, yawDeg: number, pitchDeg: n
     const tr = mainRad[idx] * 0.8;
     const p1 = vec3(p0.x + (fx * 0.4 + sx * side * 0.8) * len * tLen * 0.5, p0.y + (fy * 0.4 + sy * side * 0.8) * len * tLen * 0.5, p0.z + len * tLen * zBoost * 0.55);
     const p2 = vec3(p0.x + (fx * 0.6 + sx * side * 0.95) * len * tLen, p0.y + (fy * 0.6 + sy * side * 0.95) * len * tLen, p0.z + len * tLen * zBoost * 1.15);
-    b.parts.push(tagged(piece, tube([p0, p1, p2], tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.6, 2], radialSegments: 6, tubularSegments: 8 })));
+    const tine = tagged(piece, tube([p0, p1, p2], tr, vec3(0, 0, 0), mat, { radii: [tr, tr * 0.6, 2], radialSegments: 6, tubularSegments: 8 }));
+    b.parts.push(run === undefined ? tine : { ...tine, tie: { piece, runs: run, f: fractionNearest(mainPts, p0) } });
   }
+  return mainPts;
 }
 
 /** Carriage / coach street lantern head standing on (cx, cy, baseZ) of radius r and height h. */
@@ -717,14 +767,22 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("finial", sphere(24, vec3(0, 0, h - 18), poleM)));
         // Ornate top crossbar with curved scroll ends holding two Empire chandeliers
         const barZ = h * 0.94;
-        b.parts.push(tagged("arm", tube([vec3(-spanX, 0, barZ - 35), vec3(-spanX * 0.55, 0, barZ + 20), vec3(0, 0, barZ), vec3(spanX * 0.55, 0, barZ + 20), vec3(spanX, 0, barZ - 35)], 9, vec3(0, 0, 0), poleM, { radialSegments: 8, tubularSegments: 24 })));
+        // ONE arm, end to end: a chandelier hangs (drop and all) from each of its ends — f 0 and f 1.
+        asArm(b, "0", () => b.parts.push(tagged("arm", tube([vec3(-spanX, 0, barZ - 35), vec3(-spanX * 0.55, 0, barZ + 20), vec3(0, 0, barZ), vec3(spanX * 0.55, 0, barZ + 20), vec3(spanX, 0, barZ - 35)], 9, vec3(0, 0, 0), poleM, { radialSegments: 8, tubularSegments: 24 }))));
         const chR = Math.min(spanX * 0.68, d * 0.44);
         const chH = Math.min(h * 0.46, chR * 2.5);
         for (const sx of [-1, 1]) {
-          b.parts.push(tagged("arm", cyl(4, 45, vec3(sx * spanX, 0, barZ - 80), poleM, 4, 6)));
-          const from = b.parts.length;
-          addMiniEmpireChandelier(b, sx * spanX, 0, barZ - 80, chR, chH, poleM);
-          oneShade(b, from);
+          onArm(
+            b,
+            "0",
+            () => {
+              b.parts.push(tagged("arm", cyl(4, 45, vec3(sx * spanX, 0, barZ - 80), poleM, 4, 6)));
+              const from = b.parts.length;
+              addMiniEmpireChandelier(b, sx * spanX, 0, barZ - 80, chR, chH, poleM);
+              oneShade(b, from);
+            },
+            sx < 0 ? 0 : 1,
+          );
         }
         return b;
       }
@@ -746,16 +804,23 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           vec3(baseX + L * 0.72, 0, h * 0.95),
           vec3(baseX + L * 0.76, 0, h * 0.85),
         ];
-        b.parts.push(tagged("arm", tube(neckPts, 14, vec3(0, 0, 0), poleM, { radialSegments: 10, tubularSegments: 28 })));
+        asArm(b, "0", () => b.parts.push(tagged("arm", tube(neckPts, 14, vec3(0, 0, 0), poleM, { radialSegments: 10, tubularSegments: 28 }))));
         const globeR = clamp(Math.min(w, d) * 0.32, 110, 165);
-        // Two hanging holophane globes along the arm
+        // Two hanging holophane globes along the arm — each, drop and all, tied where it hangs from it
         for (const [gx, drop] of [
           [baseX + L * 0.38, 160],
           [baseX + L * 0.75, 220],
         ] as const) {
           const topAt = h * 0.97;
-          b.parts.push(tagged("arm", cyl(4, drop, vec3(gx, 0, topAt - drop), poleM, 4, 8)));
-          addHolophaneGlobe(b, gx, 0, topAt - drop - globeR, globeR, poleM, metalMaterial("#b87333"), clearGlassM, true);
+          onArm(
+            b,
+            "0",
+            () => {
+              b.parts.push(tagged("arm", cyl(4, drop, vec3(gx, 0, topAt - drop), poleM, 4, 8)));
+              addHolophaneGlobe(b, gx, 0, topAt - drop - globeR, globeR, poleM, metalMaterial("#b87333"), clearGlassM, true);
+            },
+            fractionNearest(neckPts, vec3(gx, 0, topAt)),
+          );
         }
         return b;
       }
@@ -868,12 +933,14 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         // Antler burr backplate
         b.parts.push(tagged("base", { shape: "cylinder", rTop: 65, rBottom: 75, h: 32, at: vec3(0, backY, cz), tiltDeg: 90, segments: 14, material: matte("#8b6d4b") }));
         // Two dramatic multi-tine sweeping antlers left/up & right/down
-        addAntlerBranch(b, vec3(-15, backY + 28, cz + 20), 135, 32, w * 0.56, 17, boneM, "arm");
-        addAntlerBranch(b, vec3(15, backY + 28, cz - 25), 42, -28, w * 0.54, 17, boneM, "arm");
-        // Two drip candle sleeves & flame bulbs
+        const left = addAntlerBranch(b, vec3(-15, backY + 28, cz + 20), 135, 32, w * 0.56, 17, boneM, "arm", "0");
+        const right = addAntlerBranch(b, vec3(15, backY + 28, cz - 25), 42, -28, w * 0.54, 17, boneM, "arm", "1");
+        // Two drip candle sleeves & flame bulbs, each tied where it sits on its antler
         const dripM = matte("#d8cbb5");
-        addCandleFlame(b, -w * 0.24, backY + d * 0.55, cz + h * 0.14, 13, 85, dripM, darkBronzeM);
-        addCandleFlame(b, w * 0.24, backY + d * 0.58, cz - h * 0.14, 13, 85, dripM, darkBronzeM);
+        const c0 = vec3(-w * 0.24, backY + d * 0.55, cz + h * 0.14);
+        const c1 = vec3(w * 0.24, backY + d * 0.58, cz - h * 0.14);
+        onArm(b, "0", () => addCandleFlame(b, c0.x, c0.y, c0.z, 13, 85, dripM, darkBronzeM), fractionNearest(left, c0));
+        onArm(b, "1", () => addCandleFlame(b, c1.x, c1.y, c1.z, 13, 85, dripM, darkBronzeM), fractionNearest(right, c1));
         return b;
       }
 
@@ -1222,13 +1289,15 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const discR = R * 0.82;
         const postX = -discR * 0.85;
         b.parts.push(tagged("base", cyl(discR, 18, vec3(0, 0, 0), blackM, discR, 36)));
-        b.parts.push(tagged("arm", tube([vec3(postX, 0, 18), vec3(postX, 0, h - 18), vec3(0, 0, h - 18), vec3(0, 0, h - 65)], 9, vec3(0, 0, 0), blackM, { radialSegments: 8, tubularSegments: 24, smooth: false })));
+        asArm(b, "0", () => b.parts.push(tagged("arm", tube([vec3(postX, 0, 18), vec3(postX, 0, h - 18), vec3(0, 0, h - 18), vec3(0, 0, h - 65)], 9, vec3(0, 0, 0), blackM, { radialSegments: 8, tubularSegments: 24, smooth: false }))));
         const shH = h * 0.34;
         const shZ = h - 65 - shH;
         const shR = R * 0.78;
-        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: shR, z: shZ }, { r: shR, z: shZ + shH }], at: vec3(0, 0, 0), segments: 44, material: warmFabricM }));
-        b.parts.push(tagged("bulb", cyl(shR * 0.72, 8, vec3(0, 0, shZ + 14), WARM_GLOW_M, shR * 0.72, 24)));
-        b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: shR * 0.6, colour: ENVELOPE.bulb, strength: 1 });
+        onArm(b, "0", () => {
+          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: shR, z: shZ }, { r: shR, z: shZ + shH }], at: vec3(0, 0, 0), segments: 44, material: warmFabricM }));
+          b.parts.push(tagged("bulb", cyl(shR * 0.72, 8, vec3(0, 0, shZ + 14), WARM_GLOW_M, shR * 0.72, 24)));
+          b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.45), radiusMm: shR * 0.6, colour: ENVELOPE.bulb, strength: 1 });
+        });
         return b;
       }
 
@@ -1310,24 +1379,8 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const splitZ = h * 0.72;
         b.parts.push(tagged("stem", cyl(12, splitZ, vec3(0, 0, 30), pm, 10, 12)));
         const spanX = R * 0.64;
-        for (const sx of [-1, 1]) {
-          b.parts.push(
-            tagged(
-              "arm",
-              tube(
-                [
-                  vec3(0, 0, splitZ),
-                  vec3(sx * spanX * 0.35, 0, h * 0.95),
-                  vec3(sx * spanX * 0.82, 0, h * 0.98),
-                  vec3(sx * spanX, 0, h * 0.86),
-                ],
-                7,
-                vec3(0, 0, 0),
-                pm,
-                { radialSegments: 8, tubularSegments: 18 },
-              ),
-            ),
-          );
+        // The lantern or globe hung from the arm out on side sx.
+        const head = (sx: number) => {
           if (isTiffany) {
             const lR = R * 0.34;
             const lH = h * 0.36;
@@ -1344,6 +1397,29 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
             b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(gr), at: vec3(sx * spanX, 0, gz - gr), segments: 28, material: opalM }));
             b.emitters.push({ at: vec3(sx * spanX, 0, gz), radiusMm: gr * 0.9, colour: ENVELOPE.bulb, strength: 0.95 });
           }
+        };
+        for (const sx of [-1, 1]) {
+          const id = sx < 0 ? "0" : "1";
+          asArm(b, id, () =>
+            b.parts.push(
+              tagged(
+                "arm",
+                tube(
+                  [
+                    vec3(0, 0, splitZ),
+                    vec3(sx * spanX * 0.35, 0, h * 0.95),
+                    vec3(sx * spanX * 0.82, 0, h * 0.98),
+                    vec3(sx * spanX, 0, h * 0.86),
+                  ],
+                  7,
+                  vec3(0, 0, 0),
+                  pm,
+                  { radialSegments: 8, tubularSegments: 18 },
+                ),
+              ),
+            ),
+          );
+          onArm(b, id, () => head(sx));
         }
         return b;
       }
@@ -1371,28 +1447,32 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           { count: 8, ringR: R * 0.84, z: h * 0.72, shR: R * 0.17, shH: h * 0.1 },
           { count: 5, ringR: R * 0.52, z: h * 0.85, shR: R * 0.15, shH: h * 0.09 },
         ];
-        for (const t of tiersCfg) {
+        // Arm i of tier k is run `${k}:${i}`, its head tied to its end; a garland between two arms ends is
+        // tied to its TIER's ends (the prefix `${k}`), so it moves as the two arms it hangs between do.
+        tiersCfg.forEach((t, k) => {
           for (let i = 0; i < t.count; i++) {
+            const id = `${k}:${i}`;
             const degA = i * (360 / t.count) + (t.count === 5 ? 36 : 0);
             const p = polar(t.ringR, degA);
             const p0 = polar(32, degA);
-            b.parts.push(sScrollTube(vec3(p0.x, p0.y, t.z - 25), vec3(p.x, p.y, t.z), 8, 55, CRYSTAL_M, "arm"));
-            // Scalloped bobeche + drop + dark grey shade
-            b.parts.push(tagged("trim", cyl(t.shR * 0.45, 10, vec3(p.x, p.y, t.z), CRYSTAL_M, t.shR * 0.55, 12)));
-            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: t.shR, z: t.z + 25 }, { r: t.shR * 0.62, z: t.z + 25 + t.shH }], at: vec3(0, 0, 0), segments: 24, material: greyShadeM }));
-            // Offset lathe properly at (p.x, p.y)
-            b.parts.pop();
-            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: t.shR, z: 0 }, { r: t.shR * 0.62, z: t.shH }], at: vec3(p.x, p.y, t.z + 25), segments: 24, material: greyShadeM }));
-            b.parts.push(tagged("fringe", sphere(11, vec3(p.x, p.y, t.z - 28), CRYSTAL_M)));
+            asArm(b, id, () => b.parts.push(sScrollTube(vec3(p0.x, p0.y, t.z - 25), vec3(p.x, p.y, t.z), 8, 55, CRYSTAL_M, "arm")));
+            onArm(b, id, () => {
+              // Scalloped bobeche + drop + dark grey shade
+              b.parts.push(tagged("trim", cyl(t.shR * 0.45, 10, vec3(p.x, p.y, t.z), CRYSTAL_M, t.shR * 0.55, 12)));
+              b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: t.shR, z: 0 }, { r: t.shR * 0.62, z: t.shH }], at: vec3(p.x, p.y, t.z + 25), segments: 24, material: greyShadeM }));
+              b.parts.push(tagged("fringe", sphere(11, vec3(p.x, p.y, t.z - 28), CRYSTAL_M)));
+            });
             // Crystal bead garland to next arm
             const nextP = polar(t.ringR, ((i + 1) % t.count) * (360 / t.count) + (t.count === 5 ? 36 : 0));
-            for (let g = 1; g <= 5; g++) {
-              const s = g / 6;
-              b.parts.push(tagged("fringe", { shape: "sphere", r: 7, at: vec3(p.x + (nextP.x - p.x) * s, p.y + (nextP.y - p.y) * s, t.z - 55 * Math.sin(Math.PI * s)), segments: 6, material: CRYSTAL_M }));
-            }
-            b.emitters.push({ at: vec3(p.x, p.y, t.z + 25 + t.shH * 0.45), radiusMm: t.shR, colour: ENVELOPE.bulb, strength: 0.7 });
+            onArm(b, String(k), () => {
+              for (let g = 1; g <= 5; g++) {
+                const s = g / 6;
+                b.parts.push(tagged("fringe", { shape: "sphere", r: 7, at: vec3(p.x + (nextP.x - p.x) * s, p.y + (nextP.y - p.y) * s, t.z - 55 * Math.sin(Math.PI * s)), segments: 6, material: CRYSTAL_M }));
+              }
+            });
+            onArm(b, id, () => b.emitters.push({ at: vec3(p.x, p.y, t.z + 25 + t.shH * 0.45), radiusMm: t.shR, colour: ENVELOPE.bulb, strength: 0.7 }));
           }
-        }
+        });
         return b;
       }
 
@@ -1461,16 +1541,17 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           const armR = R * 0.68;
           for (let i = 0; i < 4; i++) {
             const p = polar(armR, i * 90 + 45);
-            b.parts.push(sScrollTube(vec3(0, 0, capZ - 40), vec3(p.x, p.y, capZ - 10), 14, 90, postM, "arm"));
-            addCarriageLantern(b, p.x, p.y, capZ - 10, lanR, lanH, postM, opalM, 6);
+            asArm(b, String(i), () => b.parts.push(sScrollTube(vec3(0, 0, capZ - 40), vec3(p.x, p.y, capZ - 10), 14, 90, postM, "arm")));
+            onArm(b, String(i), () => addCarriageLantern(b, p.x, p.y, capZ - 10, lanR, lanH, postM, opalM, 6));
           }
         } else {
           // 3-head Parisian / Tuscan: central raised head + 2 scrolled side arms
           const armR = R * 0.65;
           addCarriageLantern(b, 0, 0, capZ + lanH * 0.15, lanR, lanH, postM, clearGlassM, 6);
           for (const sx of [-1, 1]) {
-            b.parts.push(sScrollTube(vec3(0, 0, capZ - 50), vec3(sx * armR, 0, capZ - 20), 12, 80, postM, "arm"));
-            addCarriageLantern(b, sx * armR, 0, capZ - 20, lanR, lanH, postM, clearGlassM, 6);
+            const id = sx < 0 ? "0" : "1";
+            asArm(b, id, () => b.parts.push(sScrollTube(vec3(0, 0, capZ - 50), vec3(sx * armR, 0, capZ - 20), 12, 80, postM, "arm")));
+            onArm(b, id, () => addCarriageLantern(b, sx * armR, 0, capZ - 20, lanR, lanH, postM, clearGlassM, 6));
           }
         }
         return b;
@@ -1615,42 +1696,46 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const baseX = -L * 0.32;
         const headX = L * 0.28;
         b.parts.push(tagged("base", cyl(180, 26, vec3(baseX, 0, 0), brassM, 150, 32)));
-        b.parts.push(
-          tagged(
-            "arm",
-            tube(
-              [
-                vec3(baseX, 0, 26),
-                vec3(baseX, 0, h * 0.8),
-                vec3(baseX + L * 0.14, 0, h * 0.96),
-                vec3(headX - 40, 0, h * 0.99),
-                vec3(headX, 0, h * 0.92),
-              ],
-              13,
-              vec3(0, 0, 0),
-              brassM,
-              { radialSegments: 10, tubularSegments: 28 },
+        asArm(b, "0", () =>
+          b.parts.push(
+            tagged(
+              "arm",
+              tube(
+                [
+                  vec3(baseX, 0, 26),
+                  vec3(baseX, 0, h * 0.8),
+                  vec3(baseX + L * 0.14, 0, h * 0.96),
+                  vec3(headX - 40, 0, h * 0.99),
+                  vec3(headX, 0, h * 0.92),
+                ],
+                13,
+                vec3(0, 0, 0),
+                brassM,
+                { radialSegments: 10, tubularSegments: 28 },
+              ),
             ),
           ),
         );
         // Short hanging chain + pierced gold Moroccan lantern globe + onion crown & drop finial
         const lanR = clamp(Math.min(w, d) * 0.52, 130, 190);
         const lanCZ = h * 0.92 - 140 - lanR;
-        b.parts.push(tagged("arm", cyl(4, 130, vec3(headX, 0, lanCZ + lanR + 20), brassM, 4, 6)));
-        const piercedM: MaterialRef = { colour: "#c9a24a", kind: "metal", pattern: { kind: "dots", colours: ["#c9a24a", "#ffb84d"], dotMm: 6, gapMm: 8 } };
-        b.parts.push(
-          tagged("shade.outside", {
-            shape: "lathe",
-            profile: sphereProfile(lanR),
-            at: vec3(headX, 0, lanCZ - lanR),
-            segments: 32,
-            material: piercedM,
-            relief: { kind: "ribbed", count: 16, depthMm: 5 },
-          }),
-        );
-        b.parts.push(tagged("finial", lathe([{ r: lanR * 0.35, z: 0 }, { r: lanR * 0.22, z: 32 }, { r: 4, z: 68 }], vec3(headX, 0, lanCZ + lanR * 0.92), brassM)));
-        b.parts.push(tagged("finial", lathe([{ r: 2, z: 0 }, { r: 16, z: 32 }, { r: lanR * 0.25, z: 60 }], vec3(headX, 0, lanCZ - lanR - 55), brassM)));
-        b.emitters.push({ at: vec3(headX, 0, lanCZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
+        onArm(b, "0", () => {
+          b.parts.push(tagged("arm", cyl(4, 130, vec3(headX, 0, lanCZ + lanR + 20), brassM, 4, 6)));
+          const piercedM: MaterialRef = { colour: "#c9a24a", kind: "metal", pattern: { kind: "dots", colours: ["#c9a24a", "#ffb84d"], dotMm: 6, gapMm: 8 } };
+          b.parts.push(
+            tagged("shade.outside", {
+              shape: "lathe",
+              profile: sphereProfile(lanR),
+              at: vec3(headX, 0, lanCZ - lanR),
+              segments: 32,
+              material: piercedM,
+              relief: { kind: "ribbed", count: 16, depthMm: 5 },
+            }),
+          );
+          b.parts.push(tagged("finial", lathe([{ r: lanR * 0.35, z: 0 }, { r: lanR * 0.22, z: 32 }, { r: 4, z: 68 }], vec3(headX, 0, lanCZ + lanR * 0.92), brassM)));
+          b.parts.push(tagged("finial", lathe([{ r: 2, z: 0 }, { r: 16, z: 32 }, { r: lanR * 0.25, z: 60 }], vec3(headX, 0, lanCZ - lanR - 55), brassM)));
+          b.emitters.push({ at: vec3(headX, 0, lanCZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
+        });
         return b;
       }
 
@@ -1668,14 +1753,20 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           { a: 120, reach: R * 0.56, z: h * 0.72, r: R * 0.32, shH: h * 0.11 },
           { a: 240, reach: R * 0.58, z: h * 0.58, r: R * 0.32, shH: h * 0.11 },
         ];
+        // The top head stands on the stem; each other on an arm of its own, tied to its end.
+        let arm = 0;
         for (const hc of headCfg) {
           const p = polar(hc.reach, hc.a);
+          const head = () => {
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: hc.r, z: 0 }, { r: hc.r * 0.22, z: hc.shH }], at: vec3(p.x, p.y, hc.z), segments: 32, material: { ...brassM, twoSided: true } }));
+            b.parts.push(tagged("bulb", sphere(22, vec3(p.x, p.y, hc.z + 18), WARM_GLOW_M)));
+            b.emitters.push({ at: vec3(p.x, p.y, hc.z + 20), radiusMm: hc.r, colour: ENVELOPE.bulb, strength: 0.85 });
+          };
           if (hc.reach > 1) {
-            b.parts.push(tagged("arm", tube([vec3(0, 0, hc.z - 140), vec3(p.x * 0.55, p.y * 0.55, hc.z - 40), vec3(p.x, p.y, hc.z)], 8, vec3(0, 0, 0), brassM)));
-          }
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: hc.r, z: 0 }, { r: hc.r * 0.22, z: hc.shH }], at: vec3(p.x, p.y, hc.z), segments: 32, material: { ...brassM, twoSided: true } }));
-          b.parts.push(tagged("bulb", sphere(22, vec3(p.x, p.y, hc.z + 18), WARM_GLOW_M)));
-          b.emitters.push({ at: vec3(p.x, p.y, hc.z + 20), radiusMm: hc.r, colour: ENVELOPE.bulb, strength: 0.85 });
+            const id = String(arm++);
+            asArm(b, id, () => b.parts.push(tagged("arm", tube([vec3(0, 0, hc.z - 140), vec3(p.x * 0.55, p.y * 0.55, hc.z - 40), vec3(p.x, p.y, hc.z)], 8, vec3(0, 0, 0), brassM))));
+            onArm(b, id, head);
+          } else head();
         }
         return b;
       }
@@ -1771,41 +1862,44 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
           arcPts.push(vec3(x, 0, z));
         }
         const tip = arcPts[arcPts.length - 1];
-        b.parts.push(tagged("arm", tube(arcPts, isArco ? 14 : 22, vec3(0, 0, 0), arcM, { radialSegments: 10, tubularSegments: 32 })));
-        if (isArco) {
-          // Polished chrome hemispherical dome with perforated crown
-          const dr = 175;
-          const domePts = Array.from({ length: 10 }, (_, i) => {
-            const a = (i / 9) * (Math.PI / 2);
-            return { r: Math.max(25, dr * Math.cos(a)), z: dr * Math.sin(a) };
-          });
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: domePts, at: vec3(tip.x, 0, tip.z - dr * 1.1), segments: 36, material: { ...chromeM, twoSided: true } }));
-          b.parts.push(tagged("bulb", sphere(45, vec3(tip.x, 0, tip.z - dr * 0.7), WARM_GLOW_M)));
-          b.emitters.push({ at: vec3(tip.x, 0, tip.z - dr * 0.7), radiusMm: dr, colour: ENVELOPE.bulb, strength: 1.2 });
-        } else if (isGoldDrum) {
-          // Wide shallow burgundy velvet drum with gold stripe & gold rims + lit bottom diffuser
-          const dr = clamp(Math.min(w, d) * 0.48, 220, 380);
-          const dh = dr * 0.62;
-          const dz = tip.z - 120 - dh;
-          b.parts.push(tagged("arm", cyl(6, 125, vec3(tip.x, 0, dz + dh), goldM, 6, 8)));
-          const burgM: MaterialRef = { ...clothMaterial("#6e1a2a"), twoSided: true };
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: dr, z: 0 }, { r: dr, z: dh }], at: vec3(tip.x, 0, dz), segments: 44, material: burgM }));
-          b.parts.push(tagged("trim", cyl(dr + 3, dh * 0.14, vec3(tip.x, 0, dz + dh * 0.14), goldM, dr + 3, 44)));
-          b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz), segments: 44, material: goldM }));
-          b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz + dh), segments: 44, material: goldM }));
-          b.parts.push(tagged("bulb", cyl(dr * 0.94, 8, vec3(tip.x, 0, dz + 10), WARM_GLOW_M, dr * 0.94, 32)));
-          b.emitters.push({ at: vec3(tip.x, 0, dz + dh * 0.45), radiusMm: dr * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
-        } else {
-          // Open-weave rattan bell/basket shade glowing from inside
-          const br = clamp(Math.min(w, d) * 0.44, 210, 320);
-          const bh = br * 1.15;
-          const bz = tip.z - 100 - bh;
-          b.parts.push(tagged("arm", cyl(5, 105, vec3(tip.x, 0, bz + bh), arcM, 5, 8)));
-          const pts = [{ r: br, z: 0 }, { r: br * 0.92, z: bh * 0.4 }, { r: br * 0.65, z: bh * 0.78 }, { r: br * 0.25, z: bh }];
-          b.parts.push(...verticalWireCage(pts, vec3(tip.x, 0, bz), 24, 4, materialRefOf("rattan", "#c9a86a"), [0, 1, 2, 3]).map((q) => tagged("shade.outside", q)));
-          b.parts.push(tagged("bulb", sphere(48, vec3(tip.x, 0, bz + bh * 0.45), WARM_GLOW_M)));
-          b.emitters.push({ at: vec3(tip.x, 0, bz + bh * 0.45), radiusMm: br, colour: ENVELOPE.bulb, strength: 1.2 });
-        }
+        asArm(b, "0", () => b.parts.push(tagged("arm", tube(arcPts, isArco ? 14 : 22, vec3(0, 0, 0), arcM, { radialSegments: 10, tubularSegments: 32 }))));
+        // The head at the tip — its drop rod with it (the run is the arc alone)
+        onArm(b, "0", () => {
+          if (isArco) {
+            // Polished chrome hemispherical dome with perforated crown
+            const dr = 175;
+            const domePts = Array.from({ length: 10 }, (_, i) => {
+              const a = (i / 9) * (Math.PI / 2);
+              return { r: Math.max(25, dr * Math.cos(a)), z: dr * Math.sin(a) };
+            });
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: domePts, at: vec3(tip.x, 0, tip.z - dr * 1.1), segments: 36, material: { ...chromeM, twoSided: true } }));
+            b.parts.push(tagged("bulb", sphere(45, vec3(tip.x, 0, tip.z - dr * 0.7), WARM_GLOW_M)));
+            b.emitters.push({ at: vec3(tip.x, 0, tip.z - dr * 0.7), radiusMm: dr, colour: ENVELOPE.bulb, strength: 1.2 });
+          } else if (isGoldDrum) {
+            // Wide shallow burgundy velvet drum with gold stripe & gold rims + lit bottom diffuser
+            const dr = clamp(Math.min(w, d) * 0.48, 220, 380);
+            const dh = dr * 0.62;
+            const dz = tip.z - 120 - dh;
+            b.parts.push(tagged("arm", cyl(6, 125, vec3(tip.x, 0, dz + dh), goldM, 6, 8)));
+            const burgM: MaterialRef = { ...clothMaterial("#6e1a2a"), twoSided: true };
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: dr, z: 0 }, { r: dr, z: dh }], at: vec3(tip.x, 0, dz), segments: 44, material: burgM }));
+            b.parts.push(tagged("trim", cyl(dr + 3, dh * 0.14, vec3(tip.x, 0, dz + dh * 0.14), goldM, dr + 3, 44)));
+            b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz), segments: 44, material: goldM }));
+            b.parts.push(tagged("trim", { shape: "torus", r: dr, tube: 5, at: vec3(tip.x, 0, dz + dh), segments: 44, material: goldM }));
+            b.parts.push(tagged("bulb", cyl(dr * 0.94, 8, vec3(tip.x, 0, dz + 10), WARM_GLOW_M, dr * 0.94, 32)));
+            b.emitters.push({ at: vec3(tip.x, 0, dz + dh * 0.45), radiusMm: dr * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
+          } else {
+            // Open-weave rattan bell/basket shade glowing from inside
+            const br = clamp(Math.min(w, d) * 0.44, 210, 320);
+            const bh = br * 1.15;
+            const bz = tip.z - 100 - bh;
+            b.parts.push(tagged("arm", cyl(5, 105, vec3(tip.x, 0, bz + bh), arcM, 5, 8)));
+            const pts = [{ r: br, z: 0 }, { r: br * 0.92, z: bh * 0.4 }, { r: br * 0.65, z: bh * 0.78 }, { r: br * 0.25, z: bh }];
+            b.parts.push(...verticalWireCage(pts, vec3(tip.x, 0, bz), 24, 4, materialRefOf("rattan", "#c9a86a"), [0, 1, 2, 3]).map((q) => tagged("shade.outside", q)));
+            b.parts.push(tagged("bulb", sphere(48, vec3(tip.x, 0, bz + bh * 0.45), WARM_GLOW_M)));
+            b.emitters.push({ at: vec3(tip.x, 0, bz + bh * 0.45), radiusMm: br, colour: ENVELOPE.bulb, strength: 1.2 });
+          }
+        });
         return b;
       }
 
@@ -2173,37 +2267,39 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const headY = backY + d * 0.68;
         const headZ = mount + h * 0.42;
         // Curved scroll arm (twisted glass for Swarovski ball, cast gold scroll for Tefau)
-        b.parts.push(sScrollTube(vec3(0, backY + 20, plateZ), vec3(0, headY, headZ + h * 0.24), 9, 45, isSilverBall ? CRYSTAL_M : metM, "arm"));
+        asArm(b, "0", () => b.parts.push(sScrollTube(vec3(0, backY + 20, plateZ), vec3(0, headY, headZ + h * 0.24), 9, 45, isSilverBall ? CRYSTAL_M : metM, "arm")));
         const lanR = Math.min(w * 0.44, d * 0.45);
-        if (isSilverBall) {
-          // Silver-ring dome studded with round crystal balls + scalloped glass bobeche
-          b.parts.push(tagged("trim", cyl(lanR * 0.52, 10, vec3(0, headY, headZ + lanR * 0.85), CRYSTAL_M, lanR * 0.62, 16)));
-          for (let ringI = 0; ringI < 4; ringI++) {
-            const t = (ringI + 0.5) / 4;
-            const rr = lanR * Math.sin(t * Math.PI);
-            const rz = headZ + lanR * Math.cos(t * Math.PI);
-            b.parts.push(tagged("trim", { shape: "torus", r: rr, tube: 3, at: vec3(0, headY, rz), segments: 24, material: chromeM }));
-            const nb = Math.max(8, Math.round(rr / 11));
-            for (let j = 0; j < nb; j++) {
-              const p = polar(rr, j * (360 / nb));
-              b.parts.push(tagged("shade.outside", { shape: "sphere", r: 10, at: vec3(p.x, headY + p.y, rz), segments: 7, material: CRYSTAL_M }));
+        onArm(b, "0", () => {
+          if (isSilverBall) {
+            // Silver-ring dome studded with round crystal balls + scalloped glass bobeche
+            b.parts.push(tagged("trim", cyl(lanR * 0.52, 10, vec3(0, headY, headZ + lanR * 0.85), CRYSTAL_M, lanR * 0.62, 16)));
+            for (let ringI = 0; ringI < 4; ringI++) {
+              const t = (ringI + 0.5) / 4;
+              const rr = lanR * Math.sin(t * Math.PI);
+              const rz = headZ + lanR * Math.cos(t * Math.PI);
+              b.parts.push(tagged("trim", { shape: "torus", r: rr, tube: 3, at: vec3(0, headY, rz), segments: 24, material: chromeM }));
+              const nb = Math.max(8, Math.round(rr / 11));
+              for (let j = 0; j < nb; j++) {
+                const p = polar(rr, j * (360 / nb));
+                b.parts.push(tagged("shade.outside", { shape: "sphere", r: 10, at: vec3(p.x, headY + p.y, rz), segments: 7, material: CRYSTAL_M }));
+              }
+            }
+          } else {
+            // Gold pierced pumpkin lantern set with oval amber jewels & crystal drop fringe
+            const amberM: MaterialRef = { colour: "#d99228", kind: "crystal" };
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(lanR), at: vec3(0, headY, headZ - lanR), segments: 28, material: goldM, relief: { kind: "ribbed", count: 12, depthMm: 5 } }));
+            b.parts.push(tagged("trim", cyl(lanR * 0.62, 16, vec3(0, headY, headZ + lanR * 0.82), goldM, lanR * 0.52, 24)));
+            b.parts.push(tagged("trim", cyl(lanR * 0.56, 16, vec3(0, headY, headZ - lanR * 0.96), goldM, lanR * 0.64, 24)));
+            for (let i = 0; i < 12; i++) {
+              const p = polar(lanR * 0.98, i * 30);
+              b.parts.push(tagged("trim", { shape: "sphere", r: 11, at: vec3(p.x, headY + p.y, headZ), segments: 7, material: amberM }));
+              const pf = polar(lanR * 0.6, i * 30);
+              b.parts.push(tagged("fringe", { shape: "sphere", r: 9, at: vec3(pf.x, headY + pf.y, headZ - lanR - 22), segments: 6, material: CRYSTAL_M }));
             }
           }
-        } else {
-          // Gold pierced pumpkin lantern set with oval amber jewels & crystal drop fringe
-          const amberM: MaterialRef = { colour: "#d99228", kind: "crystal" };
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(lanR), at: vec3(0, headY, headZ - lanR), segments: 28, material: goldM, relief: { kind: "ribbed", count: 12, depthMm: 5 } }));
-          b.parts.push(tagged("trim", cyl(lanR * 0.62, 16, vec3(0, headY, headZ + lanR * 0.82), goldM, lanR * 0.52, 24)));
-          b.parts.push(tagged("trim", cyl(lanR * 0.56, 16, vec3(0, headY, headZ - lanR * 0.96), goldM, lanR * 0.64, 24)));
-          for (let i = 0; i < 12; i++) {
-            const p = polar(lanR * 0.98, i * 30);
-            b.parts.push(tagged("trim", { shape: "sphere", r: 11, at: vec3(p.x, headY + p.y, headZ), segments: 7, material: amberM }));
-            const pf = polar(lanR * 0.6, i * 30);
-            b.parts.push(tagged("fringe", { shape: "sphere", r: 9, at: vec3(pf.x, headY + pf.y, headZ - lanR - 22), segments: 6, material: CRYSTAL_M }));
-          }
-        }
-        b.parts.push(tagged("bulb", sphere(lanR * 0.35, vec3(0, headY, headZ), WARM_GLOW_M)));
-        b.emitters.push({ at: vec3(0, headY, headZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1 });
+          b.parts.push(tagged("bulb", sphere(lanR * 0.35, vec3(0, headY, headZ), WARM_GLOW_M)));
+          b.emitters.push({ at: vec3(0, headY, headZ), radiusMm: lanR * 1.1, colour: ENVELOPE.bulb, strength: 1 });
+        });
         oneShade(b, 0);
         return b;
       }
@@ -2217,8 +2313,8 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         b.parts.push(tagged("base", box(w * 0.36, 18, h * 0.45, vec3(0, backY + 9, plateZ), frameM)));
         const lanY = backY + d * 0.62;
         const lanR = Math.min(w * 0.42, d * 0.44);
-        b.parts.push(sScrollTube(vec3(0, backY + 18, plateZ + h * 0.2), vec3(0, lanY, mount + h * 0.28), 8, 35, frameM, "arm"));
-        addCarriageLantern(b, 0, lanY, mount + h * 0.05, lanR, h * 0.9, frameM, clearGlassM, 6);
+        asArm(b, "0", () => b.parts.push(sScrollTube(vec3(0, backY + 18, plateZ + h * 0.2), vec3(0, lanY, mount + h * 0.28), 8, 35, frameM, "arm")));
+        onArm(b, "0", () => addCarriageLantern(b, 0, lanY, mount + h * 0.05, lanR, h * 0.9, frameM, clearGlassM, 6));
         return b;
       }
 
@@ -2238,38 +2334,41 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const armY = backY + d * 0.64;
         const cupZ = mount + h * 0.5;
         for (const sx of [-1, 1]) {
-          b.parts.push(sScrollTube(vec3(sx * 16, backY + 22, plateZ + h * 0.16), vec3(sx * spanX, armY, cupZ), 11, 55, armM, "arm"));
-          if (isWhite) {
-            // Bare drip candles & flame bulbs
-            addCandleFlame(b, sx * spanX, armY, cupZ, 11, h * 0.28, matte("#f2ead8"), brassM);
-          } else {
-            // Bobeche + fabric tapered shade + hanging crystal bead drops
-            b.parts.push(tagged("trim", cyl(32, 12, vec3(sx * spanX, armY, cupZ), armM, 42, 18)));
-            const shH = h * 0.42;
-            const shR = w * 0.22;
-            const shM: MaterialRef = { ...clothMaterial("#f7f1e6"), twoSided: true };
-            b.parts.push(
-              tagged("shade.outside", {
-                shape: "lathe",
-                profile: [{ r: shR, z: 0 }, { r: shR * 0.62, z: shH }],
-                at: vec3(sx * spanX, armY, cupZ + 12),
-                segments: 28,
-                material: shM,
-                ...(!isBlack ? { relief: { kind: "fluted", count: 28, depthMm: 4 } } : {}),
-              }),
-            );
-            if (isBlack) {
-              // Black top & bottom trim + flame motif band
-              b.parts.push(tagged("trim", cyl(shR + 1.5, 10, vec3(sx * spanX, armY, cupZ + 12), blackM, shR + 1.5, 28)));
-              b.parts.push(tagged("trim", cyl(shR * 0.64, 16, vec3(sx * spanX, armY, cupZ + 12 + shH - 16), blackM, shR * 0.64, 28)));
+          const id = sx < 0 ? "0" : "1";
+          asArm(b, id, () => b.parts.push(sScrollTube(vec3(sx * 16, backY + 22, plateZ + h * 0.16), vec3(sx * spanX, armY, cupZ), 11, 55, armM, "arm")));
+          onArm(b, id, () => {
+            if (isWhite) {
+              // Bare drip candles & flame bulbs
+              addCandleFlame(b, sx * spanX, armY, cupZ, 11, h * 0.28, matte("#f2ead8"), brassM);
+            } else {
+              // Bobeche + fabric tapered shade + hanging crystal bead drops
+              b.parts.push(tagged("trim", cyl(32, 12, vec3(sx * spanX, armY, cupZ), armM, 42, 18)));
+              const shH = h * 0.42;
+              const shR = w * 0.22;
+              const shM: MaterialRef = { ...clothMaterial("#f7f1e6"), twoSided: true };
+              b.parts.push(
+                tagged("shade.outside", {
+                  shape: "lathe",
+                  profile: [{ r: shR, z: 0 }, { r: shR * 0.62, z: shH }],
+                  at: vec3(sx * spanX, armY, cupZ + 12),
+                  segments: 28,
+                  material: shM,
+                  ...(!isBlack ? { relief: { kind: "fluted", count: 28, depthMm: 4 } } : {}),
+                }),
+              );
+              if (isBlack) {
+                // Black top & bottom trim + flame motif band
+                b.parts.push(tagged("trim", cyl(shR + 1.5, 10, vec3(sx * spanX, armY, cupZ + 12), blackM, shR + 1.5, 28)));
+                b.parts.push(tagged("trim", cyl(shR * 0.64, 16, vec3(sx * spanX, armY, cupZ + 12 + shH - 16), blackM, shR * 0.64, 28)));
+              }
+              // Hanging bead chain + teardrop drop under each arm
+              for (let j = 0; j < 4; j++) {
+                b.parts.push(tagged("fringe", { shape: "sphere", r: j === 3 ? 13 : 6, at: vec3(sx * spanX, armY, cupZ - 24 - j * 22), segments: 7, material: dropM }));
+              }
+              b.parts.push(tagged("bulb", sphere(20, vec3(sx * spanX, armY, cupZ + 12 + shH * 0.45), WARM_GLOW_M)));
+              b.emitters.push({ at: vec3(sx * spanX, armY, cupZ + 12 + shH * 0.45), radiusMm: shR, colour: ENVELOPE.bulb, strength: 0.85 });
             }
-            // Hanging bead chain + teardrop drop under each arm
-            for (let j = 0; j < 4; j++) {
-              b.parts.push(tagged("fringe", { shape: "sphere", r: j === 3 ? 13 : 6, at: vec3(sx * spanX, armY, cupZ - 24 - j * 22), segments: 7, material: dropM }));
-            }
-            b.parts.push(tagged("bulb", sphere(20, vec3(sx * spanX, armY, cupZ + 12 + shH * 0.45), WARM_GLOW_M)));
-            b.emitters.push({ at: vec3(sx * spanX, armY, cupZ + 12 + shH * 0.45), radiusMm: shR, colour: ENVELOPE.bulb, strength: 0.85 });
-          }
+          });
         }
         return b;
       }
@@ -2329,22 +2428,27 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const gr = clamp(w * 0.44, 65, 110);
         if (isOpal) {
           b.parts.push(tagged("base", box(w * 0.46, 16, h * 0.42, vec3(0, backY + 8, mount + h * 0.22), brassM)));
-          b.parts.push(tagged("arm", rod(vec3(0, backY + 16, mount + h * 0.35), vec3(0, gY, mount + h * 0.35), 9, brassM)));
-          b.parts.push(tagged("base", cyl(22, h * 0.48, vec3(0, gY, mount + h * 0.05), brassM, 22, 20)));
-          const gz = mount + h * 0.53 + gr;
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(gr), at: vec3(0, gY, gz - gr), segments: 28, material: opalM }));
-          b.emitters.push({ at: vec3(0, gY, gz), radiusMm: gr, colour: ENVELOPE.bulb, strength: 0.9 });
+          asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(0, backY + 16, mount + h * 0.35), vec3(0, gY, mount + h * 0.35), 9, brassM))));
+          // The upright cylinder the arm meets, and the globe on it, are the arm's head
+          onArm(b, "0", () => {
+            b.parts.push(tagged("base", cyl(22, h * 0.48, vec3(0, gY, mount + h * 0.05), brassM, 22, 20)));
+            const gz = mount + h * 0.53 + gr;
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(gr), at: vec3(0, gY, gz - gr), segments: 28, material: opalM }));
+            b.emitters.push({ at: vec3(0, gY, gz), radiusMm: gr, colour: ENVELOPE.bulb, strength: 0.9 });
+          });
         } else {
           // Round black wall plate + short arm + brass ball joint + long vertical black rod + brass cup + opal globe
           b.parts.push(tagged("base", { shape: "cylinder", rTop: 55, rBottom: 55, h: 16, at: vec3(0, backY + 8, mount + h * 0.46), tiltDeg: 90, segments: 24, material: blackM }));
-          b.parts.push(tagged("arm", rod(vec3(0, backY + 16, mount + h * 0.46), vec3(0, gY, mount + h * 0.46), 7, blackM)));
-          b.parts.push(tagged("trim", sphere(14, vec3(0, gY, mount + h * 0.46), brassM)));
-          b.parts.push(tagged("base", cyl(7, h * 0.62, vec3(0, gY, mount + 18), blackM, 7, 12)));
-          b.parts.push(tagged("finial", sphere(13, vec3(0, gY, mount + 14), brassM)));
-          b.parts.push(tagged("trim", cyl(gr * 0.36, 20, vec3(0, gY, mount + h * 0.62), brassM, gr * 0.48, 20)));
-          const gz = mount + h * 0.64 + gr;
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(gr), at: vec3(0, gY, gz - gr), segments: 28, material: opalM }));
-          b.emitters.push({ at: vec3(0, gY, gz), radiusMm: gr, colour: ENVELOPE.bulb, strength: 0.9 });
+          asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(0, backY + 16, mount + h * 0.46), vec3(0, gY, mount + h * 0.46), 7, blackM))));
+          onArm(b, "0", () => {
+            b.parts.push(tagged("trim", sphere(14, vec3(0, gY, mount + h * 0.46), brassM)));
+            b.parts.push(tagged("base", cyl(7, h * 0.62, vec3(0, gY, mount + 18), blackM, 7, 12)));
+            b.parts.push(tagged("finial", sphere(13, vec3(0, gY, mount + 14), brassM)));
+            b.parts.push(tagged("trim", cyl(gr * 0.36, 20, vec3(0, gY, mount + h * 0.62), brassM, gr * 0.48, 20)));
+            const gz = mount + h * 0.64 + gr;
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: sphereProfile(gr), at: vec3(0, gY, gz - gr), segments: 28, material: opalM }));
+            b.emitters.push({ at: vec3(0, gY, gz), radiusMm: gr, colour: ENVELOPE.bulb, strength: 0.9 });
+          });
         }
         return b;
       }
@@ -2373,52 +2477,62 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const plateZ = mount + h * 0.62;
         const plateM = variant === "sample" ? metalMaterial("#f4f2ee") : variant === "binchi" ? darkBronzeM : variant === "brasserie" || variant === "conch" ? brassM : blackM;
         b.parts.push(tagged("base", { shape: "cylinder", rTop: plateR, rBottom: plateR, h: 16, at: vec3(0, backY + 8, plateZ), tiltDeg: 90, segments: 24, material: plateM }));
+        // Every style: ONE arm off the plate, its head — socket, shade, cage, bulb, the conch's chain — tied to its end
         if (variant === "brasserie") {
           // 35400 בראסרי — Brass gooseneck + holophane ribbed glass globe with copper belt & finial
-          b.parts.push(tagged("arm", tube([vec3(0, backY + 16, plateZ), vec3(0, backY + d * 0.35, mount + h * 0.94), vec3(0, hy, mount + h * 0.92), vec3(0, hy, mount + h * 0.78)], 8, vec3(0, 0, 0), brassM)));
-          addHolophaneGlobe(b, 0, hy, mount + h * 0.44, Math.min(w * 0.44, d * 0.42), brassM, metalMaterial("#b87333"), clearGlassM, true);
+          asArm(b, "0", () => b.parts.push(tagged("arm", tube([vec3(0, backY + 16, plateZ), vec3(0, backY + d * 0.35, mount + h * 0.94), vec3(0, hy, mount + h * 0.92), vec3(0, hy, mount + h * 0.78)], 8, vec3(0, 0, 0), brassM))));
+          onArm(b, "0", () => addHolophaneGlobe(b, 0, hy, mount + h * 0.44, Math.min(w * 0.44, d * 0.42), brassM, metalMaterial("#b87333"), clearGlassM, true));
         } else if (variant === "conch") {
           // 16927 כונכייה — Matte-gold pointed spindle (2:1 tall) hanging on short chain from brass pipe arm
-          b.parts.push(tagged("arm", rod(vec3(0, backY + 16, mount + h * 0.88), vec3(0, hy, mount + h * 0.88), 7, brassM)));
-          b.parts.push(tagged("arm", cyl(3, h * 0.14, vec3(0, hy, mount + h * 0.74), brassM, 3, 6)));
-          const spH = h * 0.7;
-          const spR = spH * 0.26;
-          b.parts.push(tagged("shade.outside", lathe([{ r: 2, z: 0 }, { r: spR * 0.72, z: spH * 0.28 }, { r: spR, z: spH * 0.5 }, { r: spR * 0.72, z: spH * 0.72 }, { r: 2, z: spH }], vec3(0, hy, mount + h * 0.04), { colour: "#c9a456", kind: "metal" })));
-          b.emitters.push({ at: vec3(0, hy, mount + h * 0.4), radiusMm: spR * 1.4, colour: ENVELOPE.bulb, strength: 0.7 });
+          asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(0, backY + 16, mount + h * 0.88), vec3(0, hy, mount + h * 0.88), 7, brassM))));
+          onArm(b, "0", () => {
+            b.parts.push(tagged("arm", cyl(3, h * 0.14, vec3(0, hy, mount + h * 0.74), brassM, 3, 6)));
+            const spH = h * 0.7;
+            const spR = spH * 0.26;
+            b.parts.push(tagged("shade.outside", lathe([{ r: 2, z: 0 }, { r: spR * 0.72, z: spH * 0.28 }, { r: spR, z: spH * 0.5 }, { r: spR * 0.72, z: spH * 0.72 }, { r: 2, z: spH }], vec3(0, hy, mount + h * 0.04), { colour: "#c9a456", kind: "metal" })));
+            b.emitters.push({ at: vec3(0, hy, mount + h * 0.4), radiusMm: spR * 1.4, colour: ENVELOPE.bulb, strength: 0.7 });
+          });
         } else if (variant === "sample") {
           // 16934 סמפל — Glossy white wall disc + brass J-hook arm + tall brushed-brass socket + clear ST64 Edison bulb
-          b.parts.push(tagged("arm", tube([vec3(0, backY + 16, plateZ), vec3(0, hy, plateZ), vec3(0, hy, plateZ + 45)], 7, vec3(0, 0, 0), brassM)));
-          b.parts.push(tagged("base", cyl(18, 65, vec3(0, hy, plateZ + 38), brassM, 18, 16)));
-          bulbAt(0, hy, plateZ + 145, 34);
-          b.emitters.push({ at: vec3(0, hy, plateZ + 145), radiusMm: 80, colour: ENVELOPE.bulb, strength: 1 });
+          asArm(b, "0", () => b.parts.push(tagged("arm", tube([vec3(0, backY + 16, plateZ), vec3(0, hy, plateZ), vec3(0, hy, plateZ + 45)], 7, vec3(0, 0, 0), brassM))));
+          onArm(b, "0", () => {
+            b.parts.push(tagged("base", cyl(18, 65, vec3(0, hy, plateZ + 38), brassM, 18, 16)));
+            bulbAt(0, hy, plateZ + 145, 34);
+            b.emitters.push({ at: vec3(0, hy, plateZ + 145), radiusMm: 80, colour: ENVELOPE.bulb, strength: 1 });
+          });
         } else if (variant === "shelter") {
           // 16928 Shelter — Round black plate, short brass arm, brass socket, solid black metal cap + narrow black wire cage around amber Edison bulb
-          b.parts.push(tagged("arm", rod(vec3(0, backY + 16, plateZ), vec3(0, hy, plateZ), 7, brassM)));
-          b.parts.push(tagged("base", cyl(20, 46, vec3(0, hy, plateZ - 26), brassM, 20, 14)));
-          const capZ = plateZ - 48;
-          b.parts.push(tagged("base", cyl(54, 24, vec3(0, hy, capZ), blackM, 22, 24)));
-          const cH = h * 0.54;
-          const cPts = [{ r: 28, z: capZ - cH }, { r: 52, z: capZ - cH * 0.75 }, { r: 56, z: capZ - cH * 0.25 }, { r: 52, z: capZ }];
-          b.parts.push(...verticalWireCage(cPts, vec3(0, hy, 0), 10, 2.5, blackM, [0, 1, 3]).map((q) => tagged("shade.outside", q)));
-          bulbAt(0, hy, capZ - cH * 0.45, 28);
-          b.emitters.push({ at: vec3(0, hy, capZ - cH * 0.45), radiusMm: 90, colour: ENVELOPE.bulb, strength: 1 });
+          asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(0, backY + 16, plateZ), vec3(0, hy, plateZ), 7, brassM))));
+          onArm(b, "0", () => {
+            b.parts.push(tagged("base", cyl(20, 46, vec3(0, hy, plateZ - 26), brassM, 20, 14)));
+            const capZ = plateZ - 48;
+            b.parts.push(tagged("base", cyl(54, 24, vec3(0, hy, capZ), blackM, 22, 24)));
+            const cH = h * 0.54;
+            const cPts = [{ r: 28, z: capZ - cH }, { r: 52, z: capZ - cH * 0.75 }, { r: 56, z: capZ - cH * 0.25 }, { r: 52, z: capZ }];
+            b.parts.push(...verticalWireCage(cPts, vec3(0, hy, 0), 10, 2.5, blackM, [0, 1, 3]).map((q) => tagged("shade.outside", q)));
+            bulbAt(0, hy, capZ - cH * 0.45, 28);
+            b.emitters.push({ at: vec3(0, hy, capZ - cH * 0.45), radiusMm: 90, colour: ENVELOPE.bulb, strength: 1 });
+          });
         } else if (variant === "binchi") {
           // 16929 בינצ'י — Round antique-bronze plate + cast S-scroll arm rising to upright tulip wire cage around bare candle bulb
-          b.parts.push(sScrollTube(vec3(0, backY + 16, mount + h * 0.28), vec3(0, hy, mount + h * 0.4), 8, 35, darkBronzeM, "arm"));
-          const cH = h * 0.56;
-          const cR = Math.min(w * 0.44, d * 0.42);
-          const cPts = [{ r: 18, z: mount + h * 0.4 }, { r: cR * 0.7, z: mount + h * 0.65 }, { r: cR, z: mount + h * 0.96 }];
-          b.parts.push(...verticalWireCage(cPts, vec3(0, hy, 0), 14, 2.8, darkBronzeM, [0, 2]).map((q) => tagged("shade.outside", q)));
-          bulbAt(0, hy, mount + h * 0.62, 24);
-          b.emitters.push({ at: vec3(0, hy, mount + h * 0.65), radiusMm: cR, colour: ENVELOPE.bulb, strength: 0.95 });
+          asArm(b, "0", () => b.parts.push(sScrollTube(vec3(0, backY + 16, mount + h * 0.28), vec3(0, hy, mount + h * 0.4), 8, 35, darkBronzeM, "arm")));
+          onArm(b, "0", () => {
+            const cR = Math.min(w * 0.44, d * 0.42);
+            const cPts = [{ r: 18, z: mount + h * 0.4 }, { r: cR * 0.7, z: mount + h * 0.65 }, { r: cR, z: mount + h * 0.96 }];
+            b.parts.push(...verticalWireCage(cPts, vec3(0, hy, 0), 14, 2.8, darkBronzeM, [0, 2]).map((q) => tagged("shade.outside", q)));
+            bulbAt(0, hy, mount + h * 0.62, 24);
+            b.emitters.push({ at: vec3(0, hy, mount + h * 0.65), radiusMm: cR, colour: ENVELOPE.bulb, strength: 0.95 });
+          });
         } else {
           // 16935 סאני — Round black wall disc, brass pipe arm with elbow knuckle, ribbed brass socket, wide FLAT shallow black coolie shade + exposed amber bulb below
-          b.parts.push(tagged("arm", rod(vec3(0, backY + 16, plateZ), vec3(0, hy, plateZ), 7, brassM)));
-          b.parts.push(tagged("base", cyl(20, 44, vec3(0, hy, plateZ - 28), brassM, 20, 16)));
-          const shR = Math.min(w * 0.48, d * 0.46);
-          b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: shR, z: 0 }, { r: shR * 0.52, z: 24 }, { r: 22, z: 38 }], at: vec3(0, hy, plateZ - 48), segments: 36, material: { ...blackM, twoSided: true } }));
-          bulbAt(0, hy, plateZ - 95, 32);
-          b.emitters.push({ at: vec3(0, hy, plateZ - 95), radiusMm: shR, colour: ENVELOPE.bulb, strength: 1 });
+          asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(0, backY + 16, plateZ), vec3(0, hy, plateZ), 7, brassM))));
+          onArm(b, "0", () => {
+            b.parts.push(tagged("base", cyl(20, 44, vec3(0, hy, plateZ - 28), brassM, 20, 16)));
+            const shR = Math.min(w * 0.48, d * 0.46);
+            b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: shR, z: 0 }, { r: shR * 0.52, z: 24 }, { r: 22, z: 38 }], at: vec3(0, hy, plateZ - 48), segments: 36, material: { ...blackM, twoSided: true } }));
+            bulbAt(0, hy, plateZ - 95, 32);
+            b.emitters.push({ at: vec3(0, hy, plateZ - 95), radiusMm: shR, colour: ENVELOPE.bulb, strength: 1 });
+          });
         }
         return b;
       }
@@ -2435,15 +2549,16 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
     if (heads > 1) {
       const span = w * 0.34;
       const rs = Math.min(R * 0.48, w / (heads * 2.2));
+      // Arm i is run i, the shade at its end tied to it (plan 2026-12-16 part shapes 7, G7)
       for (let i = 0; i < heads; i++) {
         const sx = heads === 2 ? (i === 0 ? -span : span) : -span + (i / (heads - 1)) * span * 2;
-        b.parts.push(sScrollTube(vec3(0, -d / 2 + 18, armZ - 20), vec3(sx, d * 0.14, armZ), Math.max(5, R * 0.03), 30, look.arm, "arm"));
-        shadeAt(sx, d * 0.14, shadeZ, rs, shadeH * 0.85);
+        asArm(b, String(i), () => b.parts.push(sScrollTube(vec3(0, -d / 2 + 18, armZ - 20), vec3(sx, d * 0.14, armZ), Math.max(5, R * 0.03), 30, look.arm, "arm")));
+        onArm(b, String(i), () => shadeAt(sx, d * 0.14, shadeZ, rs, shadeH * 0.85));
       }
       return b;
     }
-    b.parts.push(tagged("arm", rod(vec3(0, -d / 2 + 18, armZ), vec3(0, 0, armZ), Math.max(5, R * 0.035), look.arm)));
-    shadeAt(0, 0, shadeZ, R, shadeH);
+    asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(0, -d / 2 + 18, armZ), vec3(0, 0, armZ), Math.max(5, R * 0.035), look.arm))));
+    onArm(b, "0", () => shadeAt(0, 0, shadeZ, R, shadeH));
     return b;
   }
 
@@ -2459,24 +2574,29 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
     if (arms === "arc") {
       const topZ = h - shadeH * 0.1;
       const steps = 12;
-      let prev = at(baseS, 50);
+      // ONE arm of 12 rods; the drop at its tip is the head's hanger, tied with the shade
+      const pts: Vec3[] = [at(baseS, 50)];
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         const s = baseS + (headS - baseS) * (1 - Math.cos((t * Math.PI) / 2));
         const z = 50 + (topZ - 50) * Math.sin((t * Math.PI) / 2);
-        const q = at(s, z);
-        b.parts.push(tagged("arm", rod(prev, q, Math.max(6, rs * 0.04), look.arm)));
-        prev = q;
+        pts.push(at(s, z));
       }
-      b.parts.push(tagged("arm", cyl(2.5, Math.max(1, topZ - (h - shadeH * 0.15) + shadeH * 0.15), vec3(prev.x, prev.y, h - shadeH * 0.15), look.arm, 2.5, 6)));
-      shadeAt(prev.x, prev.y, h - shadeH * 1.05, rs, shadeH * 0.9);
+      asArm(b, "0", () => {
+        for (let i = 1; i <= steps; i++) b.parts.push(tagged("arm", rod(pts[i - 1], pts[i], Math.max(6, rs * 0.04), look.arm)));
+      });
+      const tip = pts[steps];
+      onArm(b, "0", () => {
+        b.parts.push(tagged("arm", cyl(2.5, Math.max(1, topZ - (h - shadeH * 0.15) + shadeH * 0.15), vec3(tip.x, tip.y, h - shadeH * 0.15), look.arm, 2.5, 6)));
+        shadeAt(tip.x, tip.y, h - shadeH * 1.05, rs, shadeH * 0.9);
+      });
     } else {
       const armZ = h - shadeH * 0.6;
       const p = at(baseS, 0);
       stem(p.x, p.y, armZ);
       const q = at(headS, armZ);
-      b.parts.push(tagged("arm", rod(vec3(p.x, p.y, armZ), q, Math.max(6, rs * 0.04), look.arm)));
-      shadeAt(q.x, q.y, armZ - shadeH * 0.3, rs, shadeH);
+      asArm(b, "0", () => b.parts.push(tagged("arm", rod(vec3(p.x, p.y, armZ), q, Math.max(6, rs * 0.04), look.arm))));
+      onArm(b, "0", () => shadeAt(q.x, q.y, armZ - shadeH * 0.3, rs, shadeH));
     }
     return b;
   }
@@ -2563,8 +2683,8 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
       const a = (i / heads) * Math.PI * 2 + Math.PI / 2;
       const x = Math.cos(a) * ring;
       const y = Math.sin(a) * ring;
-      b.parts.push(tagged("arm", rod(vec3(0, 0, armZ), vec3(x, y, armZ + hs * 0.1), Math.max(5, R * 0.025), look.arm)));
-      shadeAt(x, y, armZ + hs * 0.1, rs, hs);
+      asArm(b, String(i), () => b.parts.push(tagged("arm", rod(vec3(0, 0, armZ), vec3(x, y, armZ + hs * 0.1), Math.max(5, R * 0.025), look.arm))));
+      onArm(b, String(i), () => shadeAt(x, y, armZ + hs * 0.1, rs, hs));
     }
   } else if (stack > 1) {
     const gap = Math.min(30, shadeH * 0.04);

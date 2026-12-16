@@ -15,10 +15,13 @@
 //    WHAT CARRIES IT, by the first of these that holds, in the order the code checks them:
 //      1. an arm (a run) by liftAt of its START — an arm out of the body's middle stays at its middle;
 //      2. a part tied along arms (Part.tie) as its first tied run — checked before 3, as the rod pass
-//         does, so a chain hung along an arm is never also taken for a rider of an end;
+//         does, so a chain hung along an arm is never also taken for a rider of an end; a light tied
+//         along one (EmitterRequest.tie — a lamp's head, plan 2026-12-16 part shapes 7) likewise;
 //      3. what hangs at an arm's END, as that arm: a declared rider (PartDef.rides) at its own key's
 //         ends, matched as the rod pass matches it; any other part at an end that stands off its arm's
-//         start on the plan, within RIDE_MM (ruling R3 — a chandelier's crystal strand under each end);
+//         start on the plan, within RIDE_MM (ruling R3 — a chandelier's crystal strand under each end),
+//         unless something is tied to that arm by name (./rod-forms.ts namedTies — a lamp's arm carries
+//         its tied head alone);
 //      4. a part that STRADDLES the spine's top — its bottom above z0 and under z1, its top above z1 — by Δ
 //         (ruling R5: a candlestick's collar round the joint goes up with the arms, at any k);
 //      5. a part WHOLLY inside the span — its bottom above z0, its top at or under z1 — by liftAt of its
@@ -58,7 +61,7 @@ import type { PartSize } from "@/lib/catalog/part-sizes";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { EmitterRequest, InstanceRequest, ItemBuild } from "./collect";
 import { hashOf, turnedStacks, type TurnedStack } from "./part-forms";
-import { riddenBy, riderOf, rodRuns, type RodRun } from "./rod-forms";
+import { namedTies, riddenBy, riderOf, rodRuns, type RodRun } from "./rod-forms";
 import { shellCopies } from "./shell-copies";
 import { shellKeysOf, shellPartsOf } from "./shell-forms";
 import { vec3, type Part } from "./types";
@@ -229,7 +232,8 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   const runOf = new Map<number, RodRun>();
   for (const r of runs) for (const i of r.indices) runOf.set(i, r);
   // An end as it stands now (before the rod pass, where the recipe built it).
-  const ends = runs.map((r) => ({ key: r.piece, a: r.a, b: r.end, end: r.end }));
+  const ends = runs.map((r) => ({ key: r.piece, run: r.run, a: r.a, b: r.end, end: r.end }));
+  const named = namedTies(parts);
   const ridden = (m: (typeof ends)[number] | undefined): number | undefined => (m ? dzOf.get(runs[ends.indexOf(m)]) : undefined);
   const spans = stackSpans(parts, mine);
   const delta = lift(s.z1) - s.z1;
@@ -247,7 +251,7 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   // A declared rider (PartDef.rides) rides its own key's ends; any other part hung at an arm's end out
   // on the plan (a strand of crystal under it) rides that end too (R3, R4) — as the rod pass matches
   // them (`riderOf`); anything else by rules 4–6.
-  const own = (i: number, p: Part) => ridden(riderOf(kind, p.piece, p.at, ends)) ?? byBottom(i, p);
+  const own = (i: number, p: Part) => ridden(riderOf(kind, p.piece, p.at, ends, named)) ?? byBottom(i, p);
   // A STRAND of stones — two or more beads of one stone part on one plan axis, untied, on no arm —
   // moves as ONE body: as the end its top bead rides, else by liftAt of the point it hangs by (that
   // bead's top), so its beads keep their pitch and it stays on what it hangs from (ruling R23: a crystal
@@ -268,18 +272,19 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
     // Its top bead, and the point it hangs by — that bead's top (a link's box reads nothing: it leans).
     const top = beads.reduce((a, b) => (rank(b) > rank(a) ? b : a));
     const hang = topOf(parts[top]);
-    const dz = ridden(riderOf(kind, parts[top].piece, parts[top].at, ends)) ?? lift(hang) - hang;
+    const dz = ridden(riderOf(kind, parts[top].piece, parts[top].at, ends, named)) ?? lift(hang) - hang;
     for (const i of members) strandDz.set(i, dz);
   }
+  // Rule 2: what is tied along runs moves as the first of them does (undefined when it names none here).
+  const tiedDz = (tie: NonNullable<Part["tie"]>): number | undefined => {
+    const first = runs.find((r) => r.piece === tie.piece && (r.run === tie.runs || r.run.startsWith(`${tie.runs}:`)));
+    return first ? dzOf.get(first)! : undefined;
+  };
   // What part i moves by: rules 1–6, a strand as one body.
   const dzAt = (i: number, p: Part): number => {
     const run = runOf.get(i);
     if (run) return dzOf.get(run)!;
-    if (p.tie) {
-      const tie = p.tie;
-      const first = runs.find((r) => r.piece === tie.piece && (r.run === tie.runs || r.run.startsWith(`${tie.runs}:`)));
-      return first ? dzOf.get(first)! : byBottom(i, p);
-    }
+    if (p.tie) return tiedDz(p.tie) ?? byBottom(i, p);
     return strandDz.get(i) ?? own(i, p);
   };
   // A shell copy as ONE body: its own primitives and its riders, by its wall's move.
@@ -300,7 +305,8 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   });
   let emitters = laid.emitters;
   const lit = emitters.map((e) => {
-    const dz = ridden(riddenBy(e.at, ends)) ?? lift(e.at.z) - e.at.z;
+    // A light tied along an arm (EmitterRequest.tie) as a tied part (rule 2); else the end it rides.
+    const dz = (e.tie ? tiedDz(e.tie) : undefined) ?? ridden(riddenBy(e.at, ends)) ?? lift(e.at.z) - e.at.z;
     return Math.abs(dz) <= EPS ? e : { ...e, at: vec3(e.at.x, e.at.y, e.at.z + dz) };
   });
   if (lit.some((e, i) => e !== emitters[i])) emitters = lit;

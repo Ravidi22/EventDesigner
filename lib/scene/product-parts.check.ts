@@ -17,11 +17,16 @@
 // the foot unmoved, on every lamp that builds a stem; a foot typed taller lifts the stem and the head; a
 // typed ⌀ changes that part's radius alone; a finial typed taller grows up from where it sits; part-fit
 // grows the item by what the stem added.
+// LAMP ARMS (Task 4, G7): every arm a lamp builds — the parametric wall, arc, side and tree arms, and
+// every bespoke form's — is ONE run, and every ARM tile, a drawn line, a section, a thickness, a reach
+// and a rise reshape it; what it carries is tied to its point of it and moves as one body with it,
+// translated (a shade stays plumb), and every light with what it sits in; nothing untied off the arms
+// moves. A U-yoke, a cord and a frame of boxes name no run (no card).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
 import { formOf, partsOf as registryParts } from "@/lib/catalog/part-registry";
-import { reshapeable, turnedGallery } from "@/lib/catalog/part-forms";
+import { reshapeable, rodGallery, turnedGallery } from "@/lib/catalog/part-forms";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
@@ -30,8 +35,9 @@ import { fitDimensions } from "@/lib/catalog/part-fit";
 import { itemScene } from "./item-scene";
 import { turnedStacks } from "./part-forms";
 import { turnableParts } from "./pieces";
+import { pointAlong, rodRuns } from "./rod-forms";
 import { sceneHash } from "./parity";
-import type { Part } from "./types";
+import type { Part, Vec3 } from "./types";
 import { partBox } from "@/lib/build-sheet/solids";
 
 const assert = (ok: boolean, what: string, detail: string[] = []) => {
@@ -303,6 +309,156 @@ const tracedBase = (p: Product) => {
   const fPlain = built(feather);
   const shadeBottom = (b: ReturnType<typeof built>) => Math.min(...b.parts.filter((q) => q.piece === "shade.outside").map((q) => zOf(q)[0]));
   assert(Math.abs(shadeBottom(fTall) - shadeBottom(fPlain) - fdz) <= 1 && fPlain.lights.every((z, i) => Math.abs(fTall.lights[i] - z - fdz) <= 1), "a bespoke column typed taller (feather-drum) lifts the shade over it and its light by what it grew");
+}
+
+// ── lamp arms ──────────────────────────────────────────────────────────────────────────────────────
+
+{
+  /** The room's build in the item's frame: its parts, and its lights (the item stands unturned, so a
+   *  light is its body's offset away). */
+  const built = (p: Product) => {
+    const scene = itemScene(p).scene;
+    const bodies = scene.nodes.filter((n) => n.kind === "body" && n.tag.type !== "ground" && n.tag.type !== "contact");
+    const parts = bodies.flatMap((n) => (n.kind === "body" ? n.parts : []));
+    const t = bodies[0]?.kind === "body" ? bodies[0].instances[0].at : { x: 0, y: 0, z: 0 };
+    const lights = scene.nodes.flatMap((n) => (n.kind === "emitter" ? [{ x: n.at.x - t.x, y: n.at.y - t.y, z: n.at.z - t.z }] : []));
+    return { scene, parts, lights };
+  };
+  type Built = ReturnType<typeof built>;
+  const minus = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const len = (v: Vec3) => Math.hypot(v.x, v.y, v.z);
+  const fmt = (v: Vec3) => `(${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)})`;
+  /** How far a point is from a part's box (0 inside it). */
+  const off = (q: Part, at: Vec3) => {
+    const b = partBox(q);
+    if (!b) return len(minus(at, q.at));
+    const out = (v: number, lo: number, hi: number) => (v < lo ? lo - v : v > hi ? v - hi : 0);
+    return Math.hypot(out(at.x, b.min.x, b.max.x), out(at.y, b.min.y, b.max.y), out(at.z, b.min.z, b.max.z));
+  };
+  /** A run's points: as built, or as the rod pass swept it. */
+  const pathOf = (parts: readonly Part[], id: string): Vec3[] | undefined => {
+    const sw = parts.find((q): q is Extract<Part, { shape: "sweep" }> => q.shape === "sweep" && q.piece === "arm" && q.run === id);
+    return sw ? sw.path.map((v) => ({ x: sw.at.x + v.x, y: sw.at.y + v.y, z: sw.at.z + v.z })) : rodRuns(parts).find((r) => r.piece === "arm" && r.run === id)?.path;
+  };
+  const strip = (q: Part) => JSON.stringify({ ...q, at: undefined, tie: undefined });
+  /** What went wrong when `before` became `after`: a tied part not moved as its point of its arm, or turned;
+   *  an untied part off the arms moved at all; a light not moved as the part it sits in. */
+  function heldOn(before: Built, after: Built): string[] {
+    const out: string[] = [];
+    const b0 = before.parts.filter((q) => q.run === undefined);
+    const b1 = after.parts.filter((q) => q.run === undefined);
+    if (b0.length !== b1.length) return [`${b0.length} parts off the arms before, ${b1.length} after`];
+    const moved = b0.map((q, i) => minus(b1[i].at, q.at));
+    b0.forEach((q, i) => {
+      if (strip(q) !== strip(b1[i])) out.push(`${q.piece ?? "—"} ${q.shape} #${i} changed more than its place`);
+      if (!q.tie) {
+        if (len(moved[i]) > 0.01) out.push(`${q.piece ?? "—"} ${q.shape} #${i}, tied to nothing, moved ${fmt(moved[i])}`);
+        return;
+      }
+      const p0 = pathOf(before.parts, q.tie.runs);
+      const p1 = pathOf(after.parts, q.tie.runs);
+      if (!p0 || !p1) return; // tied to a set of runs (a tier's garland): read between them, checked whole below
+      const want = minus(pointAlong(p1, q.tie.f), pointAlong(p0, q.tie.f));
+      if (len(minus(moved[i], want)) > 1) out.push(`${q.piece} ${q.shape} #${i} on arm ${q.tie.runs} at ${q.tie.f.toFixed(2)} moved ${fmt(moved[i])}, its point of the arm ${fmt(want)}`);
+    });
+    if (before.lights.length !== after.lights.length) return [...out, `${before.lights.length} lights before, ${after.lights.length} after`];
+    before.lights.forEach((e, i) => {
+      let k = 0;
+      for (let j = 1; j < b0.length; j++) if (off(b0[j], e) < off(b0[k], e) - 1e-9) k = j;
+      const d = minus(after.lights[i], e);
+      if (len(minus(d, moved[k])) > 1) out.push(`light ${i} moved ${fmt(d)}, the ${b0[k].piece ?? "—"} ${b0[k].shape} it sits in ${fmt(moved[k])}`);
+    });
+    return out;
+  }
+  const RUNS: Record<string, number> = { "antler-sconce": 2, "branching-tripod": 2, "double-empire": 1, "gooseneck-globes": 1, "hanging-arm": 1, "moroccan-stand": 1, "rope-arc": 1, "shepherd-twin": 2, "standing-chandelier": 13, "wall-candelabra": 2, "wall-coach": 1, "wall-coolie": 1, "wall-globe-stem": 1, "wall-jewelled": 1 };
+  /** No line to draw: a U-yoke holding its dish at both ends, a cord over a bulb, a frame of boxes. */
+  const NONE = new Set(["fortuny-tripod", "table-birdcage", "wall-frame"]);
+  const expected = (p: Product): number => {
+    const spec = p.appearance?.lamp;
+    if (spec?.form === "street-post") return spec.variant === "five" ? 4 : 2;
+    return spec?.form ? (RUNS[String(spec.form)] ?? 0) : 0;
+  };
+  // The parametric arms: no supplier row builds one, so drafts of a traced parametric row.
+  const param = lamps.find((r) => !r.product.appearance?.lamp?.form && !!r.product.appearance?.revolve)!.product;
+  const draft = (lamp: object, key: string) => ({ key, product: withA(param, { lamp: { ...(param.appearance?.lamp ?? {}), ...lamp } }) });
+  const drafts = [
+    { ...draft({ mount: "wall", heads: 1 }, "draft: a wall lamp, one head"), runs: 1 },
+    { ...draft({ mount: "wall", heads: 3 }, "draft: a wall lamp, three heads"), runs: 3 },
+    { ...draft({ arms: "arc" }, "draft: an arc"), runs: 1 },
+    { ...draft({ arms: "side" }, "draft: a side arm"), runs: 1 },
+    { ...draft({ heads: 3 }, "draft: a tree of three"), runs: 3 },
+  ];
+  const armed = lamps.filter((r) => built(r.product).parts.some((q) => q.piece === "arm")).map((r) => ({ ...r, runs: expected(r.product) }));
+  assert(armed.length >= 33, `every lamp row that builds an arm is read (${armed.length})`);
+
+  const counted: string[] = [];
+  for (const r of [...drafts, ...armed]) {
+    const runs = rodRuns(built(r.product).parts).filter((q) => q.piece === "arm");
+    if (runs.length !== r.runs) counted.push(`${r.key} (${r.product.appearance?.lamp?.form ?? "parametric"}): ${runs.length} runs, ${r.runs} arms`);
+    const nameless = built(r.product).parts.filter((q) => q.piece === "arm" && q.run === undefined && !q.tie);
+    if (r.runs > 0 && nameless.length) counted.push(`${r.key}: ${nameless.length} arm primitives neither a run nor tied to one`);
+  }
+  assert(counted.length === 0, "rodRuns finds one run per arm — every arm a lamp builds, parametric or bespoke; none on a yoke, a cord or a frame of boxes", counted);
+  assert(armed.filter((r) => NONE.has(String(r.product.appearance?.lamp?.form ?? ""))).every((r) => r.runs === 0), "…and those three name no run, so their arm gets no card (G3)");
+
+  const longest = (parts: readonly Part[]) => rodRuns(parts).filter((q) => q.piece === "arm").reduce((a, q) => (Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y) > Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y) ? q : a));
+  const forms: [string, object][] = [
+    ...rodGallery("lamp", "arm").map((t): [string, object] => [`the ${t.key} tile`, { forms: { arm: { preset: t.key } } }]),
+    ["a drawn line, its end moved", { forms: { arm: { path: [{ x: 0, y: 0 }, { x: 0.45, y: 0.3 }, { x: 1.15, y: 0.2 }] } } }],
+    ["a square section", { forms: { arm: { section: "square" } } }],
+    ["a thickness", { forms: { arm: { thickMm: [16, 8] } } }],
+  ];
+  const bad: string[] = [];
+  const still: string[] = [];
+  for (const r of [...drafts, ...armed].filter((x) => x.runs > 0)) {
+    const plain = built(r.product);
+    const E = longest(plain.parts);
+    const reach = Math.hypot(E.b.x - E.a.x, E.b.y - E.a.y);
+    const tries: [string, object][] = [
+      ...forms,
+      [`a reach of ${Math.round(reach * 1.3)}`, { sizes: { arm: { reachMm: Math.round(reach * 1.3) } } }],
+      [`a rise of ${Math.round(E.b.z - E.a.z + 100)}`, { sizes: { arm: { riseMm: Math.round((E.b.z - E.a.z + 100) / 10) * 10 } } }],
+    ];
+    for (const [what, a] of tries) {
+      const after = built(withA(r.product, a));
+      if (sceneHash(after.scene) === sceneHash(plain.scene)) still.push(`${r.key} (${r.product.appearance?.lamp?.form ?? "parametric"}): ${what} changed nothing`);
+      for (const m of heldOn(plain, after)) bad.push(`${r.key} (${r.product.appearance?.lamp?.form ?? "parametric"}), ${what}: ${m}`);
+    }
+  }
+  assert(still.length === 0, "every ARM tile, a drawn line, a section, a thickness, a reach and a rise reshape every arm a lamp builds", still);
+  assert(bad.length === 0, "the head on each arm moves as ONE body with its point of the arm (within 1 mm), translated — a shade stays plumb; every light moves with what it sits in; nothing untied off the arms moves (the stem, the wall plate)", bad);
+
+  // A stem typed taller under the arms (rule 2 of the size pass): each arm goes up as its start does, and
+  // its head — every tied part and light — with it.
+  const lifted: string[] = [];
+  let stems = 0;
+  for (const r of armed.filter((x) => x.runs > 0)) {
+    const e = turnableParts(itemScene(r.product, undefined, { seams: true }).scene).envelopes.get("stem");
+    if (!e) continue;
+    stems++;
+    const plain = built(r.product);
+    const tall = built(withA(r.product, { sizes: { stem: { heightMm: Math.round(e.h / 10) * 10 + 100 } } }));
+    const startDz = new Map(rodRuns(plain.parts).map((q) => [q.run, (rodRuns(tall.parts).find((t) => t.piece === q.piece && t.run === q.run)?.a.z ?? NaN) - q.a.z]));
+    const b0 = plain.parts.filter((q) => q.run === undefined);
+    const b1 = tall.parts.filter((q) => q.run === undefined);
+    if (b0.length !== b1.length) {
+      lifted.push(`${r.key}: ${b0.length} parts off the arms before, ${b1.length} after`);
+      continue;
+    }
+    const dz = b0.map((q, i) => b1[i].at.z - q.at.z);
+    b0.forEach((q, i) => {
+      const want = q.tie ? startDz.get(q.tie.runs) : undefined;
+      if (want !== undefined && Math.abs(dz[i] - want) > 1) lifted.push(`${r.key} (${r.product.appearance?.lamp?.form}): ${q.piece} on arm ${q.tie!.runs} went up ${dz[i].toFixed(1)}, its arm's start ${want.toFixed(1)}`);
+    });
+    plain.lights.forEach((l, i) => {
+      let k = 0;
+      for (let j = 1; j < b0.length; j++) if (off(b0[j], l) < off(b0[k], l) - 1e-9) k = j;
+      const d = tall.lights[i].z - l.z;
+      if (Math.abs(d - dz[k]) > 1) lifted.push(`${r.key} (${r.product.appearance?.lamp?.form}): light ${i} went up ${d.toFixed(1)}, the ${b0[k].piece} it sits in ${dz[k].toFixed(1)}`);
+    });
+    if (!b0.some((q, i) => q.tie && Math.abs(dz[i]) > 1)) lifted.push(`${r.key} (${r.product.appearance?.lamp?.form}): a stem 10 cm taller lifted no head`);
+  }
+  assert(stems >= 3 && lifted.length === 0, `a stem typed 10 cm taller under the arms lifts each arm by its start, and its tied head and lights with it (${stems} rows)`, lifted);
 }
 
 console.log("check:scene-product-parts ok");

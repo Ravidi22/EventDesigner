@@ -312,15 +312,27 @@ export function riddenBy<T extends { key: PartKey; b: Vec3; end: Vec3 }>(at: Vec
   return best;
 }
 
+/** The runs a recipe tied something to BY NAME — a Part.tie naming that very run, not the prefix of a
+ *  set (`${piece}\u0000${run}`; a prefix names no run, so it is harmless here). Such an arm carries what is
+ *  tied to it and its declared riders, and nothing rides its end by where it stands (`riderOf`): a lamp
+ *  ties its every head (plan 2026-12-16 part shapes 7, G7), and its floor disc under a hanging arm's end
+ *  is no rider of it. */
+export function namedTies(parts: readonly Part[]): Set<string> {
+  const out = new Set<string>();
+  for (const p of parts) if (p.tie) out.add(`${p.tie.piece}\u0000${p.tie.runs}`);
+  return out;
+}
+
 /** The run end a PART rides, if any (rulings R3, R4, R10 — the rod pass and the size pass's spine lift
  *  alike): a declared rider (PartDef.rides) the nearest of its own key's ends (`riddenBy`); any other
  *  part — a crystal strand under an arm's end — the nearest end that stands off its own run's start on
- *  the plan (more than RIDE_MM), so the foot under a fan's upright middle arm is no rider of it. An
- *  emitter rides ANY end: ask `riddenBy` with no key. `b` is where an end is matched — the end as it
- *  stands — and `a` its start. */
-export function riderOf<T extends { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }>(kind: SymbolKind, piece: PartKey | undefined, at: Vec3, ends: readonly T[]): T | undefined {
+ *  the plan (more than RIDE_MM), so the foot under a fan's upright middle arm is no rider of it, and is
+ *  not an end of a run something is tied to by name (`named`, `namedTies`). An emitter rides ANY end: ask
+ *  `riddenBy` with no key. `b` is where an end is matched — the end as it stands — and `a` its start. */
+export function riderOf<T extends { key: PartKey; a: Vec3; b: Vec3; end: Vec3; run?: string }>(kind: SymbolKind, piece: PartKey | undefined, at: Vec3, ends: readonly T[], named?: ReadonlySet<string>): T | undefined {
   const rides = piece !== undefined ? ridesOf(kind, piece) : undefined;
-  return rides !== undefined ? riddenBy(at, ends, rides) : riddenBy(at, ends.filter((e) => plan(e.b, e.a) > RIDE_MM));
+  if (rides !== undefined) return riddenBy(at, ends, rides);
+  return riddenBy(at, ends.filter((e) => plan(e.b, e.a) > RIDE_MM && !(named && e.run !== undefined && named.has(`${e.key}\u0000${e.run}`))));
 }
 
 /** How far each point of a set of runs moved, read round their centre — what a part TIED along them
@@ -428,7 +440,8 @@ export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, 
  * (`riderOf`: a declared rider its own key's, any other part an end out on the plan — R10), within
  * RIDE_MM of its end AS IT STANDS on the plan (`RodRun.end`: as built, or where a pass before this one
  * moved it — so a second pass keeps them), moved by (new end − that end) of its NEAREST end; `emitters`
- * (the loose list's) likewise at any end, by their `at`, into a new list. The same arrays when nothing
+ * (the loose list's) likewise at any end, by their `at`, into a new list — a light tied along an arm
+ * (EmitterRequest.tie) by its tie, as a tied part. The same arrays when nothing
  * changed; `used` gathers the keys swept.
  *
  * `levels` (סידור, plan 2026-12-16 part shapes 6, L6): a level's own form of a rod part, by the level's id
@@ -453,7 +466,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
   const replace = new Map<number, Part[]>();
   const drop = new Set<number>();
   // Per swept run: its start a, its end as it stood before this pass b (where riders are matched), its new end.
-  const moved: { key: PartKey; a: Vec3; b: Vec3; end: Vec3 }[] = [];
+  const moved: { key: PartKey; run: string; a: Vec3; b: Vec3; end: Vec3 }[] = [];
   const lines: { run: RodRun; now: Vec3[] }[] = [];
   for (const run of runs) {
     // A part sized with no form: its line as built, turned (an upright run only scaled, R11).
@@ -477,7 +490,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     used.add(run.piece);
     // Matched at the end AS IT STANDS (`run.end` — b, unless a pass before this one moved it, where it
     // carried the riders): on a second pass over a swept build, matched at b they would be lost.
-    moved.push({ key: run.piece, a: run.a, b: run.end, end: plus(run.a, path[path.length - 1]) });
+    moved.push({ key: run.piece, run: run.run, a: run.a, b: run.end, end: plus(run.a, path[path.length - 1]) });
     lines.push({ run, now: path.map((q) => plus(run.a, q)) });
   }
   const fields = new Map<string, TieField | null>();
@@ -509,6 +522,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
     if (!m || dist(m.end, m.b) <= EPS) return null;
     return plus(at, minus(m.end, m.b));
   };
+  const named = namedTies(parts);
   const out: Part[] = [];
   parts.forEach((p, i) => {
     if (drop.has(i)) return;
@@ -527,13 +541,22 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
       return;
     }
     // What rides an end (riderOf): a declared rider its own key's; any other part an end out on the plan (R10).
-    const to = p.run === undefined ? shift(p.at, riderOf(kind, p.piece, p.at, moved)) : null;
+    const to = p.run === undefined ? shift(p.at, riderOf(kind, p.piece, p.at, moved, named)) : null;
     out.push(to ? { ...p, at: to } : p);
   });
   let lit = emitters;
   if (emitters) {
     let any = false;
     const next = emitters.map((e) => {
+      if (e.tie) {
+        // A light tied along its arm (EmitterRequest.tie) moves as a tied part does, and by nothing else.
+        const from = e.tie.from ?? e.at;
+        const field = used.has(e.tie.piece) ? fieldOf(e.tie) : null;
+        const d = field ? tieMove(field, from) : vec3(0, 0, 0);
+        if (Math.hypot(d.x, d.y, d.z) <= EPS && !e.tie.from) return e;
+        any = true;
+        return { ...e, at: plus(from, d), tie: { ...e.tie, from } };
+      }
       const to = shift(e.at, riddenBy(e.at, moved));
       if (!to) return e;
       any = true;
