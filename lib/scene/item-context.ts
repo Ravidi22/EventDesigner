@@ -149,6 +149,10 @@ export interface ItemContext {
    *  an empire's rings, a cascade's bands and a candlestick's arms from them. Absent = the style's own,
    *  and a bespoke model is built (./overhead.ts chandelierPicture). */
   arrange?: Record<string, Arrangement>;
+  /** "+ חלק" (plan 2026-12-16 part shapes 6b): the parts the row adds that no switch builds, cleaned
+   *  (lib/catalog/part-registry.ts cleanAddedParts) — set by ./items.ts itemBody. A candlestick stands
+   *  its `finial` on the turned axis. Absent = the style's own parts. */
+  added?: readonly string[];
 }
 
 /**

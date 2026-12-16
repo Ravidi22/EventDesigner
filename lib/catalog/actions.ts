@@ -28,6 +28,7 @@ import { markBuiltIns, builtInKeyOf } from "./standard/built-ins";
 import { BUILT_IN_CATEGORY_REFUSAL, BUILT_IN_DELETE_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
 import { productProblem } from "./product-values";
 import { cleanArrange } from "./arrange";
+import { cleanAddedParts } from "./part-registry";
 import { cleanForms } from "./part-forms";
 import { cleanSizes } from "./part-sizes";
 import { cleanCustomStones } from "./stones";
@@ -158,10 +159,11 @@ export async function fetchCatalogShades(): Promise<CatalogShade[]> {
  *  stones (`stones`, lib/catalog/stones.ts) cleaned: a browser chose that payload. Cleaned by the
  *  CATEGORY's picture, since a row saved with `symbol: false` may turn its picture back on. The stones
  *  first: a strand's `customId` is kept only if it names one of them. Its levels (`arrange`,
- *  lib/catalog/arrange.ts) by the row's style, as its sizes. */
+ *  lib/catalog/arrange.ts) by the row's style, as its sizes; its added parts (`addedParts`,
+ *  lib/catalog/part-registry.ts cleanAddedParts) by its kind. */
 function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
   const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
-  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned || "arrange" in owned)) return owned;
+  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned || "arrange" in owned || "addedParts" in owned)) return owned;
   const kind = SYMBOL_BY_CATEGORY[category];
   const next = { ...owned };
   const stones = cleanCustomStones(owned.stones);
@@ -177,6 +179,9 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   const arrange = cleanArrange(kind, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined, owned.arrange, stones ?? []);
   if (arrange) next.arrange = arrange;
   else delete next.arrange;
+  const added = cleanAddedParts(kind, owned.addedParts);
+  if (added) next.addedParts = added;
+  else delete next.addedParts;
   return next;
 }
 
