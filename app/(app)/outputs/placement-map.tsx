@@ -2,7 +2,7 @@ import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { BackToStudio } from "./back-to-studio";
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
@@ -99,7 +99,7 @@ import type { Extent } from "@/lib/outputs/scale";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
 import { sheetById, type PlanSheet } from "@/lib/outputs/sheets";
-import { SheetFrame, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
+import { SheetFrame, HIDDEN_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
 
 // The B&W print ink — matches SheetFrame's own tokens, so the drawing and the frame around it read
 // as one document rather than two components that each remembered the palette separately.
@@ -205,6 +205,26 @@ function fallbackSize(r?: Resolved): { widthMm: number; depthMm: number } {
  *  holes as one even-odd path, in place of FootprintShape (which knows no holes). */
 function CarpetCut({ carpet, ...props }: { carpet: CarpetShape } & Omit<React.SVGProps<SVGPathElement>, "d" | "ref">) {
   return <path d={carpetPathD(carpet)} fillRule="evenodd" {...props} />;
+}
+
+/** The edges of the rugs a stage is painted over, as hidden lines clipped to the stage (EVE-124).
+ *  `useId` for the clip: a sheet may be drawn twice on one page, and a second copy's id would
+ *  capture the first's url(#…). */
+function HiddenUnder({ clip, outlines }: { clip: Pt[]; outlines: Pt[][] }) {
+  const id = `under-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const pts = (o: Pt[]) => o.map((q) => `${q.x},${q.y}`).join(" ");
+  return (
+    <g>
+      <clipPath id={id}>
+        <polygon points={pts(clip)} />
+      </clipPath>
+      <g clipPath={`url(#${id})`}>
+        {outlines.map((o, i) => (
+          <polygon key={i} points={pts(o)} fill="none" stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_DASH} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    </g>
+  );
 }
 
 /** World mm round the framed zone: room for the overall dimensions (900mm off the room) and their
@@ -542,6 +562,8 @@ export function PlacementMap({
   // chairs, and every element the crew places by tape — a stage, a rug, anything with a side of
   // 1.5m or more. Built once here; which figures are drawn from them is the sheet's choice.
   const solids: Solid[] = [];
+  /** Every rug's and dance floor's outline in the room, by id — for the hidden line under a stage. */
+  const laidOutline = new Map<string, Pt[]>();
   if (sheet.tables !== "none") {
     for (const t of doc.tables) solids.push({ id: t.id, kind: "table", polygon: toWorld(outlineOf(tableFootprint(t)), t.position, t.rotation, t.mirrored) });
   }
@@ -571,8 +593,26 @@ export function PlacementMap({
     const curved = rugShape && fp.kind === "rect" ? rugPolygon(fp.widthMm, fp.depthMm, rugShape) : null;
     // …and one laid to an outline (over a surface or a stage, lib/studio/cover.ts) along that.
     const carpet = laid ? carpetShape(p) : null;
-    solids.push({ id: p.id, kind: rug ? "rug" : "item", polygon: toWorld(carpet ? carpetPolygon(carpet) : (curved ?? outlineOf(fp)), p.position, p.rotation, p.mirrored, p.scale || 1) });
+    const polygon = toWorld(carpet ? carpetPolygon(carpet) : (curved ?? outlineOf(fp)), p.position, p.rotation, p.mirrored, p.scale || 1);
+    solids.push({ id: p.id, kind: rug ? "rug" : "item", polygon });
+    if (laid) laidOutline.set(p.id, polygon);
   }
+  // A RUG UNDER A STAGE (EVE-124): the stage is painted over it, so the crew would never learn it is
+  // there. Its edge is drawn across the stage as a hidden line (HIDDEN_DASH), clipped to the stage
+  // and painted straight after it — what stands on the stage still covers it. A rug the plan paints
+  // OVER the stage is simply drawn there.
+  const hiddenUnder = new Map<string, Pt[][]>();
+  stackOrder.forEach((e, i) => {
+    const st = e.ref.kind === "placement" ? placementById.get(e.ref.id) : undefined;
+    const sb = st?.stage ? stackBoxes.get(`placement:${st.id}`) : undefined;
+    if (!st || !sb) return;
+    for (const below of stackOrder.slice(0, i)) {
+      const outline = below.ref.kind === "placement" ? laidOutline.get(below.ref.id) : undefined;
+      const rb = outline ? stackBoxes.get(`placement:${below.ref.id}`) : undefined;
+      if (!outline || !rb || Math.abs(rb.x - sb.x) * 2 > rb.widthMm + sb.widthMm || Math.abs(rb.y - sb.y) * 2 > rb.depthMm + sb.depthMm) continue;
+      hiddenUnder.set(st.id, [...(hiddenUnder.get(st.id) ?? []), outline]);
+    }
+  });
   // The venue's own stairs and ramps (lib/venues/climb.ts). Nobody on the crew places them, so they
   // are never sized or tied — but a table has to keep their foot and head clear, so the gap to the
   // nearest table is measured and flagged, and no figure is written across them. By their real
@@ -676,7 +716,7 @@ export function PlacementMap({
         version={version}
         date={date}
         north={north}
-        legend={legendRows ?? [...kindKey, ...symbolKey]}
+        legend={legendRows ?? [...kindKey, ...symbolKey, ...(hiddenUnder.size ? [{ label: "שטיח מתחת לבמה", swatch: "hidden" as const }] : [])]}
         summary={summary}
         paper={paper}
         marginMm={marginMm}
@@ -785,9 +825,10 @@ export function PlacementMap({
             if (entry.ref.kind === "placement") {
               const p = placementById.get(entry.ref.id);
               if (!p) return null;
+              const hidden = p.stage ? hiddenUnder.get(p.id) : undefined;
               return p.stage ? (
+                <Fragment key={p.id}>
                 <StageGlyph
-                  key={p.id}
                   p={p as StagePlacement}
                   build={buildSheet}
                   railing={buildSheet ? railingRuns(p as StagePlacement, deckOf, railingAboveMm, wallDistance) : []}
@@ -798,6 +839,8 @@ export function PlacementMap({
                   mono={mono}
                   fill={flat && !buildSheet ? flat.stage : undefined}
                 />
+                {hidden && <HiddenUnder clip={toWorld(p.stage.outline, p.position, p.rotation, p.mirrored)} outlines={hidden} />}
+                </Fragment>
               ) : (
                 <PlacementGlyph key={p.id} placement={p} x={p.position.x} y={p.position.y} colour={colour} mono={flat ?? false} textMm={2.6 * den} chairs={sheet.chairs} />
               );

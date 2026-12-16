@@ -22,7 +22,7 @@ import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { resolveSpan } from "@/lib/studio/anchor";
 import { rugShapeOf } from "@/lib/studio/rug-shape";
-import { carpetFootprint, carpetShape } from "@/lib/studio/cover";
+import { carpetShape } from "@/lib/studio/cover";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import type { StructureFeature } from "@/lib/venues/structure";
@@ -37,7 +37,7 @@ import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venu
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
-import { elevationOf, RUG_MM, type Elevation } from "./elevation";
+import { elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselRimShare } from "./items";
 import { cutRequest } from "./cut-forms";
@@ -181,11 +181,11 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
   }
   const { product, kind, ctx, footprint } = contextOf(input, p);
   if (product?.category === "rugs" || product?.category === "dance-floors") {
-    // The rug's own top is what floorZ reads under it; its base is a rug lower. A carpet laid to an
-    // outline (over a stage, a lawn — lib/studio/cover.ts) is read by its whole footprint, as anything
-    // standing on a platform is: its middle may be over a hole, or in a ring's hollow.
+    // Where the elevation laid it (./elevation.ts rugBase): on what the plan paints it over — under a
+    // stage painted over it, on the floor beneath (EVE-124). A rug the document does not hold (a
+    // venue's own catalog rug) lies on whatever is under its centre.
     const carpet = carpetShape(p);
-    const z = (carpet ? elevation.floorUnder(footprintPolygons(carpetFootprint(carpet), p.position, p.rotation ?? 0), p.id) : elevation.floorZ(p.position)) - RUG_MM;
+    const z = elevation.rugBase(p.id) ?? elevation.floorZ(p.position);
     // A dance floor lies the same way, as its gloss panels (./dance-floor.ts).
     const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}) };
     out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
