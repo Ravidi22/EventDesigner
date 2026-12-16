@@ -55,13 +55,27 @@ const pleated: Lathe = { ...shade, relief: { kind: "fluted", count: 57, depthMm:
   const h = wallLathe({ outer: [{ r: 28, z: 0 }, { r: 40, z: 70 }, { r: 30, z: 160 }, { r: 32, z: 200 }] }, hurricane);
   assert(h.profile[0].r === 0 && h.profile[0].z === 0 && h.profile[1].r === 28, "a chimney guard keeps its floor (it starts on the axis)…");
   const top = h.profile.findIndex((q) => q.z === 200 && q.r === 32);
-  assert(top > 0 && h.profile[top + 1].r === 29.8 && h.profile[top + 1].z === 200, "…its open top: the rim steps in by its 2.2 mm wall");
+  assert(top > 0 && Math.abs(h.profile[top + 1].r - 29.8) < 0.01 && h.profile[top + 1].z === 200, `…its open top: the rim steps in by its 2.2 mm wall, cut level (${h.profile[top + 1].r})`);
   assert(h.profile[h.profile.length - 1].r === 0 && h.profile[h.profile.length - 1].z === 2.2, "…and its floor 2.2 mm thick");
   const lid = wallLathe({ outer: wallAsBuilt(shade).outer, topOpen: false, wallMm: 3 }, shade);
   assert(lid.profile.some((q) => q.r === 0 && q.z === 1300 - 1000 + 0) && lid.profile.some((q) => q.r === 0 && q.z === 297), "a closed top with a 3 mm wall: a lid at the axis, 3 mm thick");
   assert(same(lid.profile[0], lid.profile[lid.profile.length - 1]), "…its open bottom's rim closed (the curve comes back to where it began)");
   const glass = wallLathe({ outer: wallAsBuilt(shade).outer, wallMm: 50 }, shade);
   assert(glass.profile.every((q) => q.r >= 0), "a wall thicker than the shade can hold is held (never a negative radius)");
+  // PR #55 review: the inner face is offset along the outline's normal, so a sloped wall is as thick as
+  // typed — a 45° cone's 3 mm wall was 2.1 mm offset straight in.
+  const cone = wallLathe({ outer: [{ r: 200, z: 0 }, { r: 100, z: 100 }], wallMm: 3, topOpen: true, bottomOpen: true }, { ...shade, profile: [{ r: 200, z: 0 }, { r: 100, z: 100 }], at: vec3(0, 0, 0) });
+  const toOuter = (q: { r: number; z: number }) => Math.abs(q.r + q.z - 200) / Math.SQRT2;
+  const coneInner = cone.profile.slice(2, -1);
+  assert(coneInner.length >= 2 && coneInner.every((q) => Math.abs(toOuter(q) - 3) < 0.05), `a 45° cone with a 3 mm wall: 3 mm thick along its normal (${coneInner.map((q) => toOuter(q).toFixed(2)).join(", ")})`);
+  const dome = [{ r: 100, z: 0 }, { r: 100, z: 90 }, { r: 40, z: 98 }, { r: 10, z: 100 }];
+  const capped = wallLathe({ outer: dome, wallMm: 3, topOpen: false, bottomOpen: true }, { ...shade, profile: dome, at: vec3(0, 0, 0) });
+  const outerAtZ = (z: number) => {
+    for (let i = 1; i < dome.length; i++) if (z <= dome[i].z) return dome[i - 1].r + ((dome[i].r - dome[i - 1].r) * (z - dome[i - 1].z)) / (dome[i].z - dome[i - 1].z || 1);
+    return dome[dome.length - 1].r;
+  };
+  const back = capped.profile.findIndex((q) => q.r === 0 && q.z === 97);
+  assert(back > 0 && capped.profile.slice(back + 1, -1).every((q) => q.r <= outerAtZ(q.z) + 0.01), "a wall closing sharply under a closed top: its inner face never crosses the outer line");
 }
 
 {

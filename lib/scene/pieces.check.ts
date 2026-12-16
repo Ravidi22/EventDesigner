@@ -300,11 +300,14 @@ const assert = (ok: boolean, what: string) => {
   assert(!skirt.wall && skirt.offered.join() === "outline,pleats", "Kiss-Ot's San Tropez: its bespoke skirt offers its flare and its pleats");
   const box = viewOf("sami/16905", "globes")!;
   assert(box.wall && box.copies === 2 && box.sides === 4, "sami/16905's two fabric boxes: walls of four sides");
-  // A form set: the card reads the build it made (what is set shows set; the rest stays as built).
+  // A form set: the view is still the shade AS BUILT (Part.shellAsBuilt, PR #55 review) — the grey of
+  // every unset field and the "לפי הציור" tile are what taking the form out gives back, never the form.
   const hex = viewOf("sami/16924", "shade", { forms: { shade: { sides: 6 } } })!;
-  assert(hex.sides === 6 && hex.pleats === "none" && hex.topOpen === trapeze.topOpen, "sami/16924 with six sides: the card reads six, the rest as built");
-  const pleated = viewOf("sami/16924", "shade", { forms: { shade: { pleats: "fine" } } })!;
-  assert(pleated.sides === 0 && pleated.pleats === "fine", "…with fine pleats: round and pleated (pleats and sides are alternatives)");
+  assert(hex.sides === trapeze.sides && hex.pleats === trapeze.pleats && hex.topOpen === trapeze.topOpen, "sami/16924 with six sides: the view still reads its four as built (the card shows the six set)");
+  const bell = viewOf("sami/16924", "shade", { forms: { shade: { preset: "bell", wallMm: 4, topOpen: false } } })!;
+  assert(JSON.stringify(bell.outline) === JSON.stringify(trapeze.outline) && bell.wallMm === trapeze.wallMm && bell.topOpen === trapeze.topOpen, "…a bell picked: לפי הציור still draws the trapeze, the wall and ends as built");
+  const sized = viewOf("sami/34976", "shade", { forms: { shade: { preset: "cone" } }, sizes: { shade: { heightMm: 400 } } })!;
+  assert(JSON.stringify(sized.outline) === JSON.stringify(cage.outline), "…a wire cage made a cone and sized: its outline as built");
   const none = itemScene(parityRows().find((r) => r.key === "sami/16924")!.product).scene;
   assert(!shellParts(none).has("guards") && !shellParts(none).has("armShades"), "a lamp has no guards nor arm shades");
 }

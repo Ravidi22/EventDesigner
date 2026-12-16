@@ -13,12 +13,14 @@
 //    from the axis by the new radius over the old at its height (W5);
 //  - a SIZE is the same bend (W12): the radius scaled from its bottom's ratio to its top's (a globe's by its
 //    widest), the height about the copy's ANCHOR — a standing shell (a lamp shade, an arm shade, a candle's
-//    shade, a wind guard) keeps its bottom and lifts what stands over it on its axis (a lamp's finial); a
-//    hanging one (globes, a drum) and a skirt keep their top.
+//    shade, a wind guard) keeps its bottom and lifts what sits on its top (a lamp's finial, and what sits
+//    on that); a hanging one (globes, a drum, a skirt — and a shade of a standing kind whose COPY hangs
+//    from an arm: LISA's drum, the rope-arc's, an architect lamp's cone, a sconce's coolie) keeps its top.
 // A CHAIR'S SKIRT follows its seat (W14): when the seat is cut, or the skirt is given pleats, or a skirt
 // built as a ribbon (which cannot flare) is given an outline, it is rebuilt as ONE sheet from the seat's
 // edge — the cut seat's outline where the seat is cut — down to its hem, flared by the outline, waved by
-// its pleats. A skirt built as a sheet (San Tropez's scallops) given only an outline or a length bends.
+// its pleats (a sheet's own hem — San Tropez's scallops — kept, and no pleats unless asked). A skirt
+// built as a sheet given only an outline or a length bends.
 // What is tagged a shell but is none of it (`Part.notShell` — a הידורית's cup, a floating bowl, a lantern's
 // panes, a pendant's tassel) is left as built (W13).
 //
@@ -32,10 +34,10 @@ import type { PartSize } from "@/lib/catalog/part-sizes";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { Point } from "@/lib/design-document/types";
-import { flatOutline, partBox } from "@/lib/build-sheet/solids";
+import { flatOutline, partBox, partSamples } from "@/lib/build-sheet/solids";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { hashOf } from "./part-forms";
-import { bentPart, END_SHARE, endRadii, oldRadius, shellCopies, type Bend, type CopyKeys, type ShellCopy } from "./shell-copies";
+import { bentPart, copyOutline, END_SHARE, endRadii, oldRadius, shellCopies, type Bend, type CopyKeys, type ShellCopy } from "./shell-copies";
 import { asLathe, outerAt, wallAsBuilt, wallLathe } from "./shell-wall";
 import { vec3, type Part, type Vec3 } from "./types";
 
@@ -75,9 +77,54 @@ export function shellKeysOf(kind: SymbolKind | null | undefined, key: PartKey): 
   };
 }
 
-/** Where a sized copy of shell part `key` holds: its bottom (it stands) or its top (it hangs). */
-export function shellAnchorOf(kind: SymbolKind | null | undefined, key: PartKey): "bottom" | "top" {
-  return (kind && ROLES[kind]?.[key]?.anchor) || "bottom";
+/** How near (mm) a part must come to a copy's end to touch it, for the anchor and the lift. */
+const TOUCH_END_MM = 12;
+/** What never holds a shell up from below, whatever it touches: what HANGS under it (a finial's drop,
+ *  fringe, trim, a bare bulb under a coolie). */
+const HANGERS: ReadonlySet<string> = new Set(["finial", "fringe", "trim", "bulb"]);
+
+/**
+ * Whether a copy HANGS (PR #55 review): something not of it reaches its top near its axis from outside
+ * it — an arm's end, a drop rod, a crook a little over it — and nothing holds it from below near its
+ * axis: no stem or leg rising into it, no plinth under its foot. On the supplier rows: LISA's drum, the
+ * rope-arc's drum, basket and dome, UNITY's globes and lanterns, the gooseneck's globes, the Moroccan
+ * lantern, the double empire's baskets, the architect spider's cones and the sconces' coolies. A lamp's
+ * shade with a finial on top stands on its stem; a tripod's shade on its hub.
+ */
+function hangs(parts: readonly Part[], c: ShellCopy, own: readonly PartKey[]): boolean {
+  const axisR = Math.max(25, 0.35 * c.r);
+  const H = c.z1 - c.z0;
+  const T = TOUCH_END_MM;
+  const nearAxis = (q: { x: number; y: number }) => Math.hypot(q.x - c.x, q.y - c.y) <= axisR;
+  const mine = new Set(c.indices);
+  let above = false;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (mine.has(i) || (p.piece !== undefined && own.includes(p.piece))) continue;
+    const box = partBox(p);
+    if (!box) continue;
+    const coversAxis = box.min.x <= c.x && box.max.x >= c.x && box.min.y <= c.y && box.max.y >= c.y;
+    // Held from below: rising from under its foot into it (a stem, a leg's top at the hub), or a plinth
+    // its foot stands on — never what hangs under it.
+    if (box.min.z < c.z0 - T && !(p.piece && HANGERS.has(p.piece))) {
+      const narrow = box.max.x - box.min.x <= 2 * axisR && box.max.y - box.min.y <= 2 * axisR;
+      if (coversAxis && (Math.abs(box.max.z - c.z0) <= T || (narrow && box.max.z > c.z0 + T))) return false;
+      if (box.max.z >= c.z0 - T && partSamples(p).some((q) => nearAxis(q) && q.z >= c.z0 - T && q.z <= c.z0 + H / 2)) return false;
+    }
+    // Held at its top: it reaches the top near the axis (an arm's end may sit a little inside it) from
+    // OUTSIDE the shell — over it, or out past its rim on the plan (an architect arm rising to its cone).
+    if (above) continue;
+    const outside = box.max.z > c.z1 + T || Math.max(Math.abs(box.min.x - c.x), Math.abs(box.max.x - c.x), Math.abs(box.min.y - c.y), Math.abs(box.max.y - c.y)) > c.r + T;
+    if (outside && partSamples(p).some((q) => nearAxis(q) && q.z <= c.z1 + Math.max(T, 0.25 * H) && q.z >= c.z1 - Math.max(T, 0.2 * H))) above = true;
+  }
+  return above;
+}
+
+/** Where a sized copy holds: its bottom (it stands) or its top (it hangs) — a part that stands by its
+ *  kind (a lamp's shade, an arm shade) hangs where its copy hangs from an arm. */
+function anchorOf(kind: SymbolKind, key: PartKey, parts: readonly Part[], c: ShellCopy, own: readonly PartKey[]): "bottom" | "top" {
+  const anchor = ROLES[kind]?.[key]?.anchor ?? "bottom";
+  return anchor === "bottom" && hangs(parts, c, own) ? "top" : anchor;
 }
 
 /** A sized part's scales: its height (kz) and its radius at the bottom (kb) and the top (kt). */
@@ -204,6 +251,32 @@ function resampledLoop(pts: readonly Point[], step: number): Point[] {
   return [...out, out[0]];
 }
 
+/** A sheet skirt's drop (its top to its hem, mm) at each angle about the middle of its top — its
+ *  scallops' lobes (PR #55 review: a rebuilt San Tropez skirt kept one length and lost them). */
+function hemOf(sheet: Extract<Part, { shape: "sheet" }>): ((angle: number) => number) | null {
+  const rows = sheet.rows;
+  if (rows.length < 2 || rows.some((r) => r.length !== rows[0].length) || rows[0].length < 3) return null;
+  const topOf = (r: readonly Vec3[]) => r.reduce((a, q) => a + q.z, 0) / r.length;
+  const top = rows.reduce((a, r) => (topOf(r) > topOf(a) ? r : a));
+  const bottom = rows.reduce((a, r) => (topOf(r) < topOf(a) ? r : a));
+  const cx = top.reduce((a, q) => a + q.x, 0) / top.length;
+  const cy = top.reduce((a, q) => a + q.y, 0) / top.length;
+  const cols = top
+    .map((q, i) => ({ a: Math.atan2(q.y - cy, q.x - cx), d: Math.max(0, q.z - bottom[i].z) }))
+    .sort((p, q) => p.a - q.a);
+  return (angle) => {
+    const a = Math.atan2(Math.sin(angle), Math.cos(angle));
+    const j = cols.findIndex((q) => q.a >= a);
+    const hi = cols[j < 0 ? 0 : j];
+    const lo = cols[j <= 0 ? cols.length - 1 : j - 1];
+    let span = hi.a - lo.a;
+    let at = a - lo.a;
+    if (span <= 0) span += 2 * Math.PI;
+    if (at < 0) at += 2 * Math.PI;
+    return lo.d + (hi.d - lo.d) * clamp(span > EPS ? at / span : 0, 0, 1);
+  };
+}
+
 /** A skirt rebuilt as one sheet (W14): from the seat's edge at its top down to its hem, flared by the
  *  outline, waved by its pleats — in the first skirt primitive's material, seen from both sides. */
 function skirtSheet(parts: readonly Part[], c: ShellCopy, ask: Ask, scales: Scales, seatCut: boolean): Part | null {
@@ -211,7 +284,11 @@ function skirtSheet(parts: readonly Part[], c: ShellCopy, ask: Ask, scales: Scal
   if (!edge || edge.length < 3) return null;
   const first = parts[c.indices.find((i) => parts[i].piece === "skirt") ?? c.indices[0]];
   const ribbon = c.indices.map((i) => parts[i]).find((p): p is Extract<Part, { shape: "ribbon" }> & Part => p.shape === "ribbon");
-  const wave = ask.form?.pleats ? PLEAT_WAVE[ask.form.pleats] : ribbon ? { pleatMm: ribbon.pleatMm ?? 0, amplitudeMm: ribbon.amplitudeMm ?? 0 } : PLEAT_WAVE.fine;
+  const sheet = ribbon ? undefined : c.indices.map((i) => parts[i]).find((p): p is Extract<Part, { shape: "sheet" }> & Part => p.shape === "sheet" && p.piece === "skirt");
+  // Its pleats: the form's, else a ribbon's own; a sheet (San Tropez's scallops) has none unless asked.
+  const wave = ask.form?.pleats ? PLEAT_WAVE[ask.form.pleats] : ribbon ? { pleatMm: ribbon.pleatMm ?? 0, amplitudeMm: ribbon.amplitudeMm ?? 0 } : PLEAT_WAVE.none;
+  // A sheet's own hem: its drop at each angle about its middle, as built (its scallops' lobes).
+  const hem = sheet ? hemOf(sheet) : null;
   const loop = resampledLoop(edge, wave.pleatMm > 0 ? Math.min(15, wave.pleatMm / 6) : 15);
   const cx = (Math.min(...loop.map((q) => q.x)) + Math.max(...loop.map((q) => q.x))) / 2;
   const cy = (Math.min(...loop.map((q) => q.y)) + Math.max(...loop.map((q) => q.y))) / 2;
@@ -224,19 +301,74 @@ function skirtSheet(parts: readonly Part[], c: ShellCopy, ask: Ask, scales: Scal
     if (i > 0) s += Math.hypot(q.x - loop[i - 1].x, q.y - loop[i - 1].y);
     const d = Math.hypot(q.x - cx, q.y - cy) || 1;
     const w = pleats ? wave.amplitudeMm * Math.sin((2 * Math.PI * pleats * s) / (total || 1)) : 0;
-    return { dx: q.x - cx, dy: q.y - cy, nx: (q.x - cx) / d, ny: (q.y - cy) / d, w };
+    // Its length here: the sheet's own drop at this angle where it had a hem of its own, else its length.
+    const L = Math.max(10, (hem ? hem(Math.atan2(q.y - cy, q.x - cx)) : c.z1 - c.z0) * scales.kz);
+    return { dx: q.x - cx, dy: q.y - cy, nx: (q.x - cx) / d, ny: (q.y - cy) / d, w, L };
   });
   const frac = fracOf(ask);
-  const L = Math.max(10, (c.z1 - c.z0) * scales.kz);
   const ts = [...new Set([...Array.from({ length: SKIRT_ROWS + 1 }, (_, k) => k / SKIRT_ROWS), ...(ask.profile?.map((q) => q.z) ?? [])])].sort((a, b) => a - b);
   const rows: Vec3[][] = ts.map((t) => {
     const f = frac ? frac(t) : 1;
-    const z = Math.round((c.z1 - (1 - t) * L) * 1e4) / 1e4;
     // The wave fades to nothing at the seat's edge, full at the hem.
     const fade = 1 - t;
-    return cols.map((q) => vec3(Math.round((q.dx * f + q.nx * q.w * fade) * 1e4) / 1e4, Math.round((q.dy * f + q.ny * q.w * fade) * 1e4) / 1e4, z));
+    return cols.map((q) => vec3(Math.round((q.dx * f + q.nx * q.w * fade) * 1e4) / 1e4, Math.round((q.dy * f + q.ny * q.w * fade) * 1e4) / 1e4, Math.round((c.z1 - (1 - t) * q.L) * 1e4) / 1e4));
   });
   return { shape: "sheet", rows, at: vec3(cx, cy, 0), material: { ...(first.material ?? { colour: "#ffffff", kind: "fabric" }), twoSided: true }, piece: "skirt" };
+}
+
+/** A copy AS BUILT, before the pass redraws it (Part.shellAsBuilt): its outline in fractions, and its
+ *  wall's sides, pleats, ends and thickness — a copy of pieces round, unpleated, open, no wall — read as
+ *  the editor's card reads a build (./pieces.ts shellParts). */
+function shellFactsOf(parts: readonly Part[], c: ShellCopy, own: readonly PartKey[]): NonNullable<Part["shellAsBuilt"]> {
+  const asL = c.wall !== null ? asLathe(parts[c.wall]) : null;
+  const was = asL ? wallAsBuilt(asL) : null;
+  return {
+    outline: copyOutline(parts, c, own),
+    sides: was?.sides ?? 0,
+    pleats: was?.pleats ?? "none",
+    topOpen: was?.topOpen ?? true,
+    bottomOpen: was?.bottomOpen ?? true,
+    wallMm: was?.wallMm ?? 0,
+  };
+}
+
+/**
+ * What a standing shell sized taller carries up with its top (PR #55 review): what SITS on its old top —
+ * on its plan within its radius, its foot at the top (to TOUCH_END_MM) and no lower than the shell's
+ * middle (a lamp's finial, a harp's ring), never what rises through it from below — and, in turn, what
+ * sits on anything so lifted (a finial's tip). Not whatever is higher up over its footprint: another
+ * tier, a cord, a canopy stay. Each index → the rise it takes.
+ */
+function liftedOver(parts: readonly Part[], skip: ReadonlySet<number>, lifts: readonly { x: number; y: number; r: number; z1: number; dz: number }[]): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!lifts.length) return out;
+  const T = TOUCH_END_MM;
+  const boxes = parts.map((p, i) => (skip.has(i) ? null : partBox(p)));
+  const queue: number[] = [];
+  boxes.forEach((b, i) => {
+    if (!b) return;
+    const cx = (b.min.x + b.max.x) / 2;
+    const cy = (b.min.y + b.max.y) / 2;
+    const l = lifts.find((l) => Math.hypot(cx - l.x, cy - l.y) <= l.r && b.min.z <= l.z1 + T && b.max.z >= l.z1 && b.min.z >= l.z1 - Math.max(T, (b.max.z - b.min.z) / 2));
+    if (l && Math.abs(l.dz) > EPS) {
+      out.set(i, l.dz);
+      queue.push(i);
+    }
+  });
+  // What sits on a lifted part rides with it.
+  while (queue.length) {
+    const j = queue.pop()!;
+    const bj = boxes[j]!;
+    boxes.forEach((b, i) => {
+      if (!b || out.has(i)) return;
+      const overlaps = b.min.x <= bj.max.x && b.max.x >= bj.min.x && b.min.y <= bj.max.y && b.max.y >= bj.min.y;
+      if (overlaps && b.min.z >= bj.max.z - T && b.min.z <= bj.max.z + T) {
+        out.set(i, out.get(j)!);
+        queue.push(i);
+      }
+    });
+  }
+  return out;
 }
 
 /** One list's copies of every asked part redrawn (or the same list when nothing changed); `used` gathers
@@ -248,15 +380,19 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
     const copies = shellCopies(out, keys);
     if (!copies.length) continue;
     const sc = scales.get(ask.key) ?? ONE;
-    const anchor = shellAnchorOf(kind, ask.key);
     const replace = new Map<number, Part>();
     const drop = new Set<number>();
     // r 1 of each copy's form, in mm — stamped on what it redraws (Part.shellR) for the editor's drawing.
     const unit = new Map<number, number>();
-    const lifts: { x: number; y: number; r: number; z1: number; dz: number; mine: Set<number> }[] = [];
+    // Each redrawn copy as built, on its first redrawn primitive (Part.shellAsBuilt) for the editor's card.
+    const facts = new Map<number, NonNullable<Part["shellAsBuilt"]>>();
+    const lifts: { x: number; y: number; r: number; z1: number; dz: number }[] = [];
     for (const c of copies) {
       const H = Math.max(EPS, c.z1 - c.z0);
+      const anchor = Math.abs(sc.kz - 1) > EPS ? anchorOf(kind, ask.key, out, c, keys.own) : "bottom";
       const zMap = zMapOf(c, sc.kz, anchor);
+      // Read lazily — `out` is not changed until every copy is done.
+      const asBuilt = () => shellFactsOf(out, c, keys.own);
       // ── a chair's skirt: rebuilt from its seat's edge where it must be (W14) ──
       if (ask.key === "skirt") {
         const ribbon = c.indices.some((i) => out[i].shape === "ribbon");
@@ -265,6 +401,7 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
           if (sheet) {
             const own = c.indices.filter((i) => out[i].piece === "skirt");
             replace.set(own[0], sheet);
+            facts.set(own[0], asBuilt());
             for (const i of own.slice(1)) drop.add(i);
             used.add(ask.key);
             continue;
@@ -297,8 +434,8 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
         if (asL) {
           const was = wallAsBuilt(asL);
           // In fractions (r of the widest, z of the height), with a point where the scale turns.
-          const unit = ask.profile ?? was.outer.map((q) => ({ r: q.r / c.r, z: q.z / H }));
-          const knotted = Math.abs(sc.kb - sc.kt) > EPS ? withKnots(unit, [END_SHARE, 1 - END_SHARE]) : unit;
+          const unitOutline = ask.profile ?? was.outer.map((q) => ({ r: q.r / c.r, z: q.z / H }));
+          const knotted = Math.abs(sc.kb - sc.kt) > EPS ? withKnots(unitOutline, [END_SHARE, 1 - END_SHARE]) : unitOutline;
           const outer: RevolvePoint[] = knotted.map((q) => ({ r: q.r * c.r * sAt(q.z), z: q.z * H * sc.kz }));
           const f = ask.form;
           const sides = shellSidesOf(kind, ask.key, f);
@@ -328,26 +465,23 @@ function shelledList(parts: Part[], kind: SymbolKind, asks: readonly Ask[], scal
         if (next !== out[i]) replace.set(i, next);
       }
       for (const i of c.indices) unit.set(i, Math.round(c.r * ((sc.kb + sc.kt) / 2) * 1e4) / 1e4);
+      const firstRedrawn = c.indices.find((i) => replace.has(i));
+      if (firstRedrawn !== undefined) facts.set(firstRedrawn, asBuilt());
       if (replace.size) used.add(ask.key);
-      if (anchor === "bottom" && Math.abs(sc.kz - 1) > EPS) lifts.push({ x: c.x, y: c.y, r: c.r, z1: c.z1, dz: zMap(c.z1) - c.z1, mine: new Set(c.indices) });
+      if (anchor === "bottom" && Math.abs(sc.kz - 1) > EPS) lifts.push({ x: c.x, y: c.y, r: c.r, z1: c.z1, dz: zMap(c.z1) - c.z1 });
     }
     if (!replace.size && !drop.size) continue;
-    // What stands on a standing shell's axis over its old top (a lamp's finial) is lifted by its growth.
     const inCopy = new Set(copies.flatMap((c) => c.indices));
+    const raised = liftedOver(out, inCopy, lifts);
     const next: Part[] = [];
     out.forEach((p, i) => {
       if (drop.has(i)) return;
       let q = replace.get(i) ?? p;
       if (q !== p && unit.has(i)) q = { ...q, shellR: unit.get(i) };
-      if (!inCopy.has(i) && lifts.length) {
-        const box = partBox(p);
-        if (box) {
-          const cx = (box.min.x + box.max.x) / 2;
-          const cy = (box.min.y + box.max.y) / 2;
-          const lift = lifts.find((l) => Math.hypot(cx - l.x, cy - l.y) <= l.r && box.min.z >= l.z1 - 1);
-          if (lift && Math.abs(lift.dz) > EPS) q = { ...q, at: vec3(q.at.x, q.at.y, Math.round((q.at.z + lift.dz) * 1e4) / 1e4) };
-        }
-      }
+      const fact = facts.get(i);
+      if (fact && q !== p) q = { ...q, shellAsBuilt: p.shellAsBuilt ?? fact };
+      const dz = raised.get(i);
+      if (dz !== undefined) q = { ...q, at: vec3(q.at.x, q.at.y, Math.round((q.at.z + dz) * 1e4) / 1e4) };
       next.push(q);
     });
     out = next;

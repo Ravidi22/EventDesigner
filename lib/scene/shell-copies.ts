@@ -117,10 +117,24 @@ export function shellCopies(parts: readonly Part[], keys: CopyKeys): ShellCopy[]
     (mine ? own : riders).push({ i, box });
   });
   if (!own.length) return [];
-  // Union-find over the own primitives.
+  // Union-find over the own primitives. Pairs are met by a sweep along x (PR #55 review: every pair was
+  // O(n²), and it runs several times per editor build): two primitives whose plan circles' x spans are
+  // further apart than TOUCH_MM never touch, so once the next start passes this one's end, stop.
   const up = own.map((_, k) => k);
   const find = (k: number): number => (up[k] === k ? k : (up[k] = find(up[k])));
-  for (let a = 0; a < own.length; a++) for (let b = a + 1; b < own.length; b++) if (find(a) !== find(b) && touch(own[a].box, own[b].box)) up[find(a)] = find(b);
+  const span = own.map((m, k) => {
+    const r = Math.max(m.box.maxX - m.box.minX, m.box.maxY - m.box.minY) / 2;
+    const cx = (m.box.minX + m.box.maxX) / 2;
+    return { k, lo: cx - r, hi: cx + r };
+  });
+  span.sort((p, q) => p.lo - q.lo);
+  for (let s = 0; s < span.length; s++) {
+    const a = span[s];
+    for (let t = s + 1; t < span.length && span[t].lo < a.hi - TOUCH_MM; t++) {
+      const b = span[t].k;
+      if (find(a.k) !== find(b) && touch(own[a.k].box, own[b].box)) up[find(a.k)] = find(b);
+    }
+  }
   // The recipe's own word where touching cannot tell (Part.copy): a crystal shade's beads, rods or strips
   // that never touch are ONE shade (sami/15649's 192 beads), not a copy per crystal.
   const byCopy = new Map<number, number>();

@@ -10,7 +10,8 @@
 //  3. "עריכת הצורה" — the part opens alone (part mode, ./part-form-view.tsx with its top view).
 //
 // Each field shows the build's own value in grey until it is set (W2: lib/scene/pieces.ts shellParts reads
-// the build); a field the build cannot take is not offered (`ShellView.offered` — a copy of pieces takes
+// the build AS BUILT — Part.shellAsBuilt — so "לפי הציור" and the grey stay what taking the form out gives
+// back while a form is set); a field the build cannot take is not offered (`ShellView.offered` — a copy of pieces takes
 // its outline alone). Every pick is ONE `onChange`, one undo step; a pick of what is already set is none.
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { PartKey } from "@/lib/catalog/part-registry";
@@ -66,7 +67,8 @@ export function ShellFormCard({
   partKey: PartKey;
   /** The form stored for the part, at the row's level (a form is never per shade). */
   form: PartForm | undefined;
-  /** The part as the room built it (lib/scene/pieces.ts shellParts) — the grey of every unset field. */
+  /** The part as the room built it before its form (lib/scene/pieces.ts shellParts) — the grey of every
+   *  unset field and the "לפי הציור" tile. */
   view: ShellView;
   open: boolean;
   onToggle: () => void;
@@ -114,13 +116,16 @@ export function ShellFormCard({
   // ── sides and pleats: alternatives (W10) ──
   const tileSides = preset?.sides;
   const sidesSet = form?.sides ?? tileSides;
-  const sides: ShellSides = sidesSet ?? view.sides;
+  // `view` is the part AS BUILT (Part.shellAsBuilt), so the alternatives are read here: pleats set make
+  // an unset side count round, and a polygon set makes unset pleats none — as the build makes them.
+  const pleatsOn = form?.pleats !== undefined && form.pleats !== "none";
+  const sides: ShellSides = sidesSet ?? (pleatsOn ? 0 : view.sides);
   const setSides = (v: ShellSides) => {
     const next: PartForm = { ...form, sides: v };
     if (v > 0) delete next.pleats;
     set(next);
   };
-  const pleats: ShellPleats = form?.pleats ?? view.pleats;
+  const pleats: ShellPleats = form?.pleats ?? (sidesSet ? "none" : view.pleats);
   const setPleats = (v: ShellPleats) => {
     const next: PartForm = { ...form, pleats: v };
     // Pleats make it round: a polygon stated before goes — and a tile's own (a square's) is said round.
@@ -177,23 +182,27 @@ export function ShellFormCard({
           </div>
         )}
         {offered.has("wall") && (
-          <NumberField
-            layout="inline"
-            label="עובי הדופן (מ״מ)"
-            wrapperClassName="justify-between"
-            className="w-16"
-            min={SHELL_WALL_MM[0]}
-            max={SHELL_WALL_MM[1]}
-            commitOnBlur
-            // Not set: the box is empty over the wall as built (to a tenth: a hurricane's 2.5), and any
-            // number typed is a thickness — whole mm, as a save keeps it.
-            blank={wallMm === undefined}
-            value={wallMm ?? Math.round(view.wallMm * 10) / 10}
-            emptyValue={Math.round(view.wallMm * 10) / 10}
-            placeholder={String(Math.round(view.wallMm * 10) / 10)}
-            onChange={(v) => set(withField(form, "wallMm", Math.round(v)))}
-            onEmpty={() => set(withField(form, "wallMm", undefined))}
-          />
+          <div>
+            <NumberField
+              layout="inline"
+              label="עובי הדופן (מ״מ)"
+              wrapperClassName="justify-between"
+              className="w-16"
+              min={SHELL_WALL_MM[0]}
+              max={SHELL_WALL_MM[1]}
+              commitOnBlur
+              // Not set: the box is empty over the wall as built (to a tenth: a hurricane's 2.5), and any
+              // number typed is a thickness — whole mm, as a save keeps it.
+              blank={wallMm === undefined}
+              value={wallMm ?? Math.round(view.wallMm * 10) / 10}
+              emptyValue={Math.round(view.wallMm * 10) / 10}
+              placeholder={String(Math.round(view.wallMm * 10) / 10)}
+              onChange={(v) => set(withField(form, "wallMm", Math.round(v)))}
+              onEmpty={() => set(withField(form, "wallMm", undefined))}
+            />
+            {/* PR #55 review: a typed 2.5 is kept as 3 — said where the wall as built shows a tenth. */}
+            {!Number.isInteger(Math.round(view.wallMm * 10) / 10) && <p className="mt-1 text-[13px] text-ink-soft">עובי שמוקלד נשמר במ״מ שלמים</p>}
+          </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2">
