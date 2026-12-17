@@ -19,8 +19,11 @@ import { NumberField } from "@/components/number-field";
 type Field = keyof PartSize;
 type FieldSpec = { key: Field; label: string; word: string; decimals: 0 | 1; min: number; max: number; built: number };
 
-/** A length in mm as ס״מ — whole, or to one decimal with a whole number shown bare. */
-const cmOf = (mm: number, decimals: 0 | 1) => (decimals ? String(Math.round(mm) / 10).replace(/\.0$/, "") : String(Math.round(mm / 10)));
+/** A length in mm as ס״מ — whole, or to one decimal with a whole number shown bare. A part under half a
+ *  ס״מ (a vase's rim bead, 2.2 mm) reads to one decimal, never "0": it is there. Only the readouts —
+ *  what is TYPED is still whole ס״מ. */
+const cmOf = (mm: number, decimals: 0 | 1) =>
+  decimals || (mm > 0 && mm < 5) ? String(Math.max(1, Math.round(mm)) / 10).replace(/\.0$/, "") : String(Math.round(mm / 10));
 /** A number in a Hebrew line: a negative one in a left-to-right isolate (LRI … PDI), or the bidi
  *  algorithm prints its minus after it ("8-"). */
 const signed = (t: string) => (t.startsWith("-") ? `⁦${t}⁩` : t);
