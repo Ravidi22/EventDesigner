@@ -242,7 +242,11 @@ export function groupStems(st: FlowerStructure, line: string, x: number, y: numb
 }
 
 /** REPEAT ×N: the stems `ids` copied n − 1 times round the base's centre, evenly — a quarter, a third,
- *  a sixth of the way round each. Copies take new ids; a group's copies their own group each. */
+ *  a sixth of the way round each. The turn is made in the base's OWN proportions (x over its half
+ *  width, y over its half depth) and each copy re-seated on its surface (`seatOf`, as a move is): on a
+ *  round base that is the plain turn, and on a runner's brick or an oval dome a copy stays on it — a
+ *  plain turn put a brick's copies 20 cm off its side, in mid-air, and the saved size grew with them
+ *  (PR #61 review). Copies take new ids; each group's copies in each turn are a group of their own. */
 export function repeatAround(st: FlowerStructure, ids: readonly string[], n: number): StemEdit {
   const times = clamp(Math.round(n), 2, 24);
   const pick = new Set(ids);
@@ -252,23 +256,32 @@ export function repeatAround(st: FlowerStructure, ids: readonly string[], n: num
   const fit = Math.min(want, room(st));
   if (!fit) return { structure: st, refused: capWords(st.stems.length) };
   const newIds = newStemIds(st, fit);
-  const g0 = Number(newGroupId(st).slice(1));
+  let nextGroup = Number(newGroupId(st).slice(1));
+  const ha = Math.max(1, st.base.wMm / 2);
+  const hb = Math.max(1, st.base.dMm / 2);
   const out: PlacedStem[] = [];
   for (let k = 1; k < times && out.length < fit; k++) {
     const t = (k * 2 * Math.PI) / times;
     const c = Math.cos(t);
     const sn = Math.sin(t);
+    // This turn's group for each source group: two bunches repeated together stay two bunches.
+    const groups = new Map<string, string>();
     for (const s of from) {
       if (out.length >= fit) break;
+      const u = s.at[0] / ha;
+      const v = s.at[1] / hb;
+      const { at } = seatOf(st.base, (u * c - v * sn) * ha, (u * sn + v * c) * hb);
       const copy: PlacedStem = {
         ...s,
         id: newIds[out.length],
-        at: [r1(s.at[0] * c - s.at[1] * sn), r1(s.at[0] * sn + s.at[1] * c), s.at[2]],
+        at: at.map(r1) as V3,
         az: turnOf(s.az + t * DEG),
         spin: turnOf(s.spin + t * DEG),
       };
-      if (s.group) copy.group = `g${g0 + k - 1}`;
-      else delete copy.group;
+      if (s.group) {
+        if (!groups.has(s.group)) groups.set(s.group, `g${nextGroup++}`);
+        copy.group = groups.get(s.group)!;
+      } else delete copy.group;
       out.push(copy);
     }
   }

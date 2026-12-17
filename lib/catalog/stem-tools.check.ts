@@ -81,6 +81,31 @@ assert(near(quarter.at[0], 0, 0.2) && near(quarter.at[1], one.stems[1].at[0], 0.
 assert(structureCounts(rep).get("rose") === 5, "copies count with their line");
 const repCap = repeatAround({ ...full, stems: full.stems.slice(0, MAX_STEMS - 1) }, ["s0"], 6);
 assert(repCap.structure.stems.length === MAX_STEMS && /600/.test(repCap.refused ?? ""), "a repeat past the cap lays what fits and says so");
+// …on a base that is not round, every copy stays ON it (PR #61 review, blocking: a runner's brick
+// 600×100 with a stem at x 250, ×4, put copies 20 cm off its side, in mid-air — and the saved size grew).
+const onBase = (s: FlowerStructure, what: string) => {
+  for (const c of s.stems) {
+    const seat = seatOf(s.base, c.at[0], c.at[1]).at;
+    assert(near(c.at[0], seat[0], 0.2) && near(c.at[1], seat[1], 0.2) && near(c.at[2], seat[2], 0.2), `${what}: copy ${c.id} sits on the base (${c.at} — the base there is ${seat.map((v) => Math.round(v * 10) / 10)})`);
+  }
+};
+const runner: FlowerStructure = { base: { kind: "foam", shape: "brick", wMm: 600, dMm: 100, hMm: 80 }, stems: [{ id: "s0", line: "rose", at: [250, 0, 80], az: 0, tilt: 30, cutMm: 300, spin: 0 }] };
+const onBrick = repeatAround(runner, ["s0"], 4).structure;
+assert(onBrick.stems.length === 4, "a runner's ×4 lays three copies");
+onBase(onBrick, "a brick");
+assert(onBrick.stems.every((c) => Math.abs(c.at[0]) <= 300 && Math.abs(c.at[1]) <= 50), "…every copy inside the runner's outline");
+assert(near(onBrick.stems[2].at[0], -250, 0.2), "…the half-turn copy at the runner's far end");
+const oval: FlowerStructure = { base: { kind: "foam", shape: "dome", wMm: 400, dMm: 200, hMm: 80 }, stems: [{ id: "s0", line: "rose", at: [180, 0, seatOf({ kind: "foam", shape: "dome", wMm: 400, dMm: 200, hMm: 80 }, 180, 0).at[2]], az: 0, tilt: 30, cutMm: 300, spin: 0 }] };
+const onOval = repeatAround(oval, ["s0"], 4).structure;
+onBase(onOval, "an oval dome");
+assert(onOval.stems.every((c) => (c.at[0] / 200) ** 2 + (c.at[1] / 100) ** 2 <= 1.0001), "…every copy inside the oval");
+// A group's copies are their own group each: two groups repeated at once never share one.
+const two: FlowerStructure = { ...runner, base: { kind: "foam", shape: "dome", wMm: 400, dMm: 400, hMm: 80 }, stems: [{ ...runner.stems[0], id: "s0", at: [100, 0, 40], group: "g1" }, { ...runner.stems[0], id: "s1", at: [0, 100, 40], group: "g2" }] };
+const twoRep = repeatAround(two, ["s0", "s1"], 3).structure.stems.slice(2);
+const groupsOf = (src: string) => new Set(twoRep.filter((c, i) => (i % 2 === 0 ? "g1" : "g2") === src).map((c) => c.group));
+const g1copies = groupsOf("g1");
+const g2copies = groupsOf("g2");
+assert([...g1copies].every((g) => !g2copies.has(g)) && g1copies.size === 2 && g2copies.size === 2, `two groups ×3: each copy of each group its own group (${twoRep.map((c) => c.group)})`);
 
 // ── move / aim ──────────────────────────────────────────────────────────────────────────────────
 const moved = movedStems(one, ["s1"], -one.stems[1].at[0], 0);
