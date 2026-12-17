@@ -693,17 +693,27 @@ export function seatHeightOf(product: Product): number;
 
 ### Task 11: The chair in the editor; 7b recorded, seen, opened
 
-- [ ] **Step 1: The editor.**
+- [x] **Step 1: The editor.**
   - The legs card: the LEGS gallery, section, thickness, "פישוק (ס״מ)", and in מידות "גובה המושב (ס״מ)" (`legHeightEdit`, ONE `hist.set`).
   - On australian, the line "הרגליים האחוריות הן חלק מהמסגרת".
   - `frame` shows its finish only (G8).
-- [ ] **Step 2: The build sheet.** The legs as one bent rod, ×4. The check builds kiss/chiavari with sabre legs.
-- [ ] **Step 3: Bridge Rule cases** in `pieces.check.ts`: kiss/chiavari (4 tube legs), kiss/versailles (tilted beams), kiss/napoleon (lathe front legs), kiss/australian (2).
-- [ ] **Step 4: Headless.**
+- [x] **Step 2: The build sheet.** The legs as one bent rod, ×4. The check builds kiss/chiavari with sabre legs.
+- [x] **Step 3: Bridge Rule cases** in `pieces.check.ts`: kiss/chiavari (4 tube legs), kiss/versailles (tilted beams), kiss/napoleon (lathe front legs), kiss/australian (2).
+- [x] **Step 4: Headless.**
   - kiss/chiavari: legs → סייבר, splay 4 cm, seat height 60, undo ×3;
   - kiss/belmond: a round seat with the legs reshaped;
   - a table of the reshaped chair in /studio's 3D card (a throwaway studio — ask first, as in Task 6).
-- [ ] **Step 5:** Record (as Task 6 Step 2). `npm run checks`. ASK before pushing 7b (base: 7a's branch).
+- [x] **Step 5:** Record (as Task 6 Step 2). `npm run checks`. ASK before pushing 7b (base: 7a's branch).
+
+**Built (2026-12-17).**
+- **The editor.** The legs card speaks a leg's words (`fromTopAny`: צורת הרגל, עובי למעלה / למטה). מידות gives "גובה המושב (ס״מ)" first: `seatDraft` (part-size-edit.ts) writes `chair.seatMm` and the item's height in ONE `hist.set`. Then "פישוק (ס״מ)", the longest leg's absolute reach, 0 allowed (`cleanSizes`).
+- **A splay grows nothing.** `sizedDraft` skips part-fit for a part read from the top. Part-fit grew a 45 × 50 chair to 50 × 56 for a 6 cm splay, and the recipe re-laid a wider seat from that box.
+- **Part mode draws the leg SHEARED** as the rod pass shears it (`sizedArmFrame(…, shear)`); its end drag writes the splay alone. The start line read "מתחילה בהגוף" since Plan 2; it now reads "בגוף".
+- **The build sheet.** A sweep's ends are closed FLAT (lib/build-sheet/solids.ts). The capsule balls had put an upright leg 12.5 mm under the floor: a 900 chair read 912, and any size edit grew it 2 cm.
+- **Legs on the sheet.** Dining legs are ONE rod ×4. kiss/chiavari is ×2 + ×2, which is true to the build: its rear legs rake back 27 mm against its front legs' 14.
+- **Bridge Rule.** In `pieces.check.ts` (chiavari, versailles, napoleon, australian), every foot is on the floor after sabre + 40 mm.
+- **Seen.** See docs/decisions/catalog-shapes-and-editor.md (7b) and docs/qa/2026-12-16-part-shapes-7/t11-*. Kiss rows were seeded into the throwaway LOCAL Postgres with a throwaway studio, so develop was untouched. No console errors.
+- **Parity:** 773 scenes, 0 moved.
 
 # 7c — Vase
 

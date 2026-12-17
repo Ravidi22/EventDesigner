@@ -204,7 +204,8 @@ export function RodFormView({
   const riseX = leftmost - 30;
   // The start's words beside the start, away from the arm (the way its end lies on screen; an upright
   // arm counts as reaching left, as a Hebrew one does), held inside the drawing.
-  const startWords = `מתחילה ב${from} · ${wholeCm(view.startZ)} ס״מ מלמטה`;
+  // "מתחילה בגוף", never "בהגוף": the bare fallback is joined to its ב without the ה.
+  const startWords = `מתחילה ב${(view.from !== undefined && labelOf(view.from)) || "גוף"} · ${wholeCm(view.startZ)} ס״מ מלמטה`;
   const startAt = startLabelAt({ x: start.x, y: lowest + 14 }, end.x > start.x + 1 ? 1 : -1, { w: W, h: H }, textWidth(startWords, MEASURE_PX));
   // The reach's figure on its line, else beyond the end on the line's own height, running away from it.
   const reachWords = `${splay ? "פישוק" : "שלוחה"} ${wholeCm(endArm.x)} ס״מ`;

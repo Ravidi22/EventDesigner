@@ -23,13 +23,13 @@ paths:
 How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
 - **The element model — one definition under every drawing (2026-11-07).**
-  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` exported from footprint.ts; `check:element-parity` green.
+  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored); `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
   - `elementOf` (lib/scene/element-body.ts, `check:scene-element`) ROUNDS the footprint's box before re-sizing.
   - The editors' 3D pane (`lib/scene/item-scene.ts`, `check:item-scene`) resolves an UNSAVED draft via `withResolved`, NEVER `primeCatalog`. `useSettled`; hide, never unmount; viewer in a memo.
   - `revolve` (lib/element/revolve.ts, `check:revolve`): `RevolvePoint[]` are FRACTIONS of radius and height; מילוי and גוף exclude each other.
-  - A row whose shapes state their own bodies (`hasOwnBody`) COMBINES them with its category's picture in 3D, the user asked.
+  - A row whose shapes state their own bodies (`hasOwnBody`) COMBINES them with its category's picture in 3D.
   - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
@@ -68,7 +68,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - `migrateLegacy` (finish-migrate.ts, `check:finish-migrate(-rows)`) is the history's INITIAL state, never a step; `save()` sends the migrated look; `baseMaterial` never goes into the root's finish.
   - An appearance's file URLs: owned on save, copied on a marketplace copy (appearance-files.ts, `check:appearance-files`).
   - Escape always `preventDefault`s, never closes the modal. Shape keys: nothing in 3D or in a field; Ctrl+Z/Y by the physical key (`isShortcut`).
-  - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`), the user asked. Lengths in CENTIMETRES.
+  - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`). Lengths in CENTIMETRES.
   - A free drawing finished WITHOUT closing is LINES ONLY (`ShapePart.open`/`MapAppearance.open`); all measures read the closed outline; nobody sits at a line (`compositeSides`).
 
 - **The manufacturing drawing — "מפרט ייצור (PDF)" (2026-12-05).**
@@ -108,3 +108,4 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
   - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. Only the editor's own 3D asks `seams`. An arm's end lists the head TIED to it (`RodView.ends`; `heads` draws a ring, not a cup).
+  - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat and item height, one `hist.set`), then פישוק (the longest leg, ≥ 0, grows nothing). Part mode shears the leg; its end writes the splay.
