@@ -87,3 +87,7 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - A rug's corners round (`Placement.corners`, four radii in mm; lib/studio/rug-shape.ts, `check:rug-shape`): a drag rounds THAT corner only — the user asked. Every reader passes the SHAPE; stretching keeps a radius.
   - Stages merged at different heights keep them: the stage is at the LOWEST part's height, every higher part a `StageLevel`.
   - Flights of one stage that meet are one run (`edgeJoints`, derived, nothing stored).
+
+- **A rug may run UNDER a stage (EVE-124, 2026-12-16).** A rug is never lifted over a stage, table or object by itself (`liftsOnto` in lib/design-document/stacking.ts, `check:stacking`): only over the stage it is LAID on (`StackEntry.on` ← `Placement.cover.stageId`) or another rug; on a stage by hand = "לחזית".
+  - In 3D a rug lies on a sketch stage or podium only when the plan paints it ABOVE it (`rugBase`, lib/scene/elevation.ts, `check:elevation`); a rug counts only at its own level.
+  - The printed map draws its edge under a stage as a hidden line (`HiddenUnder`, `HIDDEN_DASH`, legend "שטיח מתחת לבמה").
