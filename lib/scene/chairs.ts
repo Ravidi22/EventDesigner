@@ -4,7 +4,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { Material } from "@/lib/catalog/material";
-import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign, type ChairModel } from "@/lib/catalog/chair";
+import { chairDesignKey, chairDesignOf, cushionOf, seatZOf, type ChairCushion, type ChairDesign, type ChairModel } from "@/lib/catalog/chair";
 import { chairPatternOf, resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { shineApplies } from "@/components/scene/scene-rules";
@@ -155,8 +155,9 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   if (style === "stool") return poufParts(w, d, h, L);
   const m = Math.min(w, d);
   const D = L.design ?? {};
-  // A bar or counter chair's seat stands where its design says (the 45 cm cap is a dining chair's).
-  const seatZ = D.seatMm ? Math.min(D.seatMm, h - 120) : seatHeight(h);
+  // A bar or counter chair's seat stands where its design says (the 45 cm cap is a dining chair's) — the
+  // one rule, lib/catalog/chair.ts seatZOf, which the legs' "גובה המושב" reads too.
+  const seatZ = seatZOf(h, D);
   const seatBottom = seatZ - SEAT_THICK_MM;
   const body = L.seat;
   const frame = L.frame;

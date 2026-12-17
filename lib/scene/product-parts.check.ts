@@ -26,6 +26,11 @@
 // −x, one per leg — australian's two front legs), each from its top to a foot on the floor; a turned leg
 // reads its widest radius, a leaned timber its axis; a glide, ferrule or ball foot is tied to its leg at
 // its foot, a stretcher, rung or brace to every leg where it meets them (lib/scene/chair-legs.ts).
+// CHAIR LEGS RESHAPED (Task 8): on every chair row and parametric style, every LEGS tile, a drawn line, a
+// section, a taper and a 6 cm splay keep every top and every foot (±2 mm in height), glides on their feet,
+// stretchers among their legs, the seat, back, cushion and skirt byte-equal, every splayed foot OUT.
+// THE SEAT HEIGHT (Task 9, G9): legHeightEdit +15 / −5 cm moves the seat, back, cushion, skirt and top by Δ
+// over feet that stay; a cut seat and back stay inside what they were cut from.
 import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
@@ -36,6 +41,7 @@ import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { Product } from "@/lib/catalog/types";
 import { fitDimensions } from "@/lib/catalog/part-fit";
+import { legHeightEdit, seatHeightOf } from "@/lib/catalog/chair";
 import { itemScene } from "./item-scene";
 import { turnedStacks, withForms } from "./part-forms";
 import { chairLookOf, chairParts } from "./items";
@@ -614,6 +620,60 @@ const tracedBase = (p: Product) => {
   assert(bad.stretchers.length === 0, "…a stretcher, a rung or a brace moving among its legs where it meets them", bad.stretchers);
   assert(bad.seat.length === 0, "…the seat, the back, the back fill, the cushion and the skirt exactly as built", bad.seat);
   assert(bad.out.length === 0, "…and splayed 6 cm, every foot further OUT, each leg in its own plane (upright legs out from the axis)", bad.out);
+}
+
+// ── THE LEGS' HEIGHT IS THE SEAT'S (Task 9, G9) ──────────────────────────────────────────────────────
+{
+  const chairs = parityRows().filter((r) => kindOf(r.product) === "chair");
+  const zs = (ps: readonly Part[], piece: string | null) => {
+    const boxes = ps.filter((q) => piece === null || q.piece === piece).map((q) => partBox(q)).filter((b) => !!b);
+    return boxes.length ? { min: Math.min(...boxes.map((b) => b.min.z)), max: Math.max(...boxes.map((b) => b.max.z)) } : null;
+  };
+  const inside = (inner: { min: Vec3; max: Vec3 } | null, outer: { min: Vec3; max: Vec3 } | null) =>
+    !!inner && !!outer && inner.min.x >= outer.min.x - 0.5 && inner.min.y >= outer.min.y - 0.5 && inner.min.z >= outer.min.z - 0.5 && inner.max.x <= outer.max.x + 0.5 && inner.max.y <= outer.max.y + 0.5 && inner.max.z <= outer.max.z + 0.5;
+  const boxOf = (ps: readonly Part[], piece: string) => {
+    const boxes = ps.filter((q) => q.piece === piece).map((q) => partBox(q)).filter((b) => !!b);
+    if (!boxes.length) return null;
+    const lo = (k: "x" | "y" | "z") => Math.min(...boxes.map((b) => b.min[k]));
+    const hi = (k: "x" | "y" | "z") => Math.max(...boxes.map((b) => b.max[k]));
+    return { min: { x: lo("x"), y: lo("y"), z: lo("z") }, max: { x: hi("x"), y: hi("y"), z: hi("z") } };
+  };
+  const bad: Record<string, string[]> = { moved: [], cut: [], skirt: [] };
+  let skirts = 0;
+  for (const r of chairs) {
+    const seat0 = seatHeightOf(r.product);
+    const p0 = partsOf(r.product);
+    const legs0 = rodRuns(p0).filter((x) => x.piece === "legs");
+    for (const delta of [150, -50]) {
+      const edit = legHeightEdit(r.product, seat0 + delta)!;
+      const row = { ...r.product, ...edit };
+      const p1 = partsOf(row);
+      const legs1 = rodRuns(p1).filter((x) => x.piece === "legs");
+      const feet = Math.max(...legs0.map((x, i) => Math.hypot(x.b.x - legs1[i].b.x, x.b.y - legs1[i].b.y, x.b.z - legs1[i].b.z)));
+      const moved = (piece: string | null, end: "min" | "max") => {
+        const a = zs(p0, piece);
+        const b = zs(p1, piece);
+        return a && b ? b[end] - a[end] : delta;
+      };
+      const seatDz = [moved("seat", "min"), moved("seat", "max")];
+      if (feet > 0.5 || seatDz.some((d) => Math.abs(d - delta) > 1) || Math.abs(moved("back", "max") - delta) > 1 || Math.abs(moved("cushion", "min") - delta) > 1 || Math.abs(moved(null, "max") - delta) > 2)
+        bad.moved.push(`${r.key} Δ${delta}: feet ${feet.toFixed(2)}, seat ${seatDz.map((d) => d.toFixed(1)).join("/")}, back ${moved("back", "max").toFixed(1)}, top ${moved(null, "max").toFixed(1)}`);
+      // A cut seat and a medallion back: still inside the seat and back the edited chair builds.
+      const cut = partsOf(withA(row, { forms: { seat: { preset: "round" }, back: { preset: "medallion" } } }));
+      for (const piece of ["seat", "back"]) if (boxOf(p1, piece) && !inside(boxOf(cut, piece), boxOf(p1, piece))) bad.cut.push(`${r.key} Δ${delta}: the cut ${piece} outside the ${piece} it was cut from`);
+      // A skirt hangs from the seat — and moves with it.
+      const skirtOf = (p: Product) => zs(partsOf(withA(p, { chair: { ...(p.appearance?.chair ?? {}), skirt: "straight" } })), "skirt");
+      const skirt0 = skirtOf(r.product);
+      const skirt1 = skirtOf(row);
+      if (skirt0 && skirt1) {
+        skirts++;
+        if (Math.abs(skirt1.max - skirt0.max - delta) > 1 || Math.abs(skirt1.min - skirt0.min - delta) > 1) bad.skirt.push(`${r.key} Δ${delta}: the skirt moved ${(skirt1.min - skirt0.min).toFixed(1)}–${(skirt1.max - skirt0.max).toFixed(1)}`);
+      } else if (skirt0 || skirt1) bad.skirt.push(`${r.key} Δ${delta}: a skirt on one chair, none on the other`);
+    }
+  }
+  assert(chairs.length === 26 && bad.moved.length === 0, `a seat 15 cm higher and 5 cm lower (legHeightEdit) on every chair row: the feet where they were, the seat, the back and the cushion moved by Δ (±1 mm), the top by Δ (±2 mm — versailles' leaning beams)`, bad.moved);
+  assert(bad.cut.length === 0, "…a round cut seat and a medallion back still inside the seat and the back they were cut from", bad.cut);
+  assert(bad.skirt.length === 0, `…and a skirt moves with its seat (${skirts} rows × Δ build one)`, bad.skirt);
 }
 
 console.log("check:scene-product-parts ok");

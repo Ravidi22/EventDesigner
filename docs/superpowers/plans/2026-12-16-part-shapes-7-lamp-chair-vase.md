@@ -661,15 +661,23 @@ export function legHeightEdit(product: Product, seatMm: number): { appearance: M
 export function seatHeightOf(product: Product): number;
 ```
 
-- [ ] **Step 1: The checks first.** On all 26 rows, +15 cm and −5 cm:
+- [x] **Step 1: The checks first.** On all 26 rows, +15 cm and −5 cm:
   - the feet unmoved;
   - the seat, the back and the top moved by Δ (±1 mm on the seat);
   - a cut seat and a medallion back still inside their envelopes;
   - the skirt on its seat;
   - a seat under 20 cm, or a height under seat + 12 cm, clamped;
   - the same seat height → null.
-- [ ] **Step 2:** Write it.
-- [ ] **Step 3:** Run `npm run check:chair && npm run check:scene-product-parts` — PASS. Commit — `feat(catalog): a chair's legs are as tall as its seat — the height moves with it`.
+- [x] **Step 2:** Write it.
+- [x] **Step 3:** Run `npm run check:chair && npm run check:scene-product-parts` — PASS. Commit — `feat(catalog): a chair's legs are as tall as its seat — the height moves with it`.
+
+**Built (2026-12-17):**
+- The recipe's seat rule moved to `seatZOf(h, design)` in lib/catalog/chair.ts (lib/catalog never imports the builder); chairParts reads it, so the grey value and the build cannot drift apart. Same expression, parity 0 moved.
+- A seat stored past its chair's room (seatMm > h − 12 cm) moves from where it STANDS (h − 12 cm), so the edited row's seat is the typed one.
+- The new height is rounded to whole mm, so the top moves by Δ ± 0.5 when the old seat was a half (h · 0.5 of an odd height).
+- On all 26 rows, +15 and −5 cm: feet unmoved (≤ 0.2 mm, saint-tropez), seat, back and cushion by Δ exactly, the top by Δ (versailles 148.8 / −49.5 — its scissor beams lean further), a cut seat and a medallion back inside what they were cut from.
+- Known: only saint-tropez (2 rows) builds a skirt from `chair.skirt`; the other 24 models ignore it. That is so before this plan too.
+
 
 ### Task 10: Every placed chair takes every pass
 

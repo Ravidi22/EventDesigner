@@ -6,7 +6,7 @@
 // the digit; `chairDesignPatch` stores only what differs from the answers below. The cushion's
 // colour and material are the `cushion` PIECE's (lib/catalog/pieces.ts); the cushion is there only
 // when the design asks for one.
-import type { MapAppearance } from "./types";
+import type { MapAppearance, Product } from "./types";
 
 export type ChairCushion = "none" | "seat" | "seat-back";
 export type ChairSeat = "square" | "round";
@@ -127,6 +127,47 @@ export const cushionOf = (design: ChairDesign | undefined): ChairCushion => desi
 /** The design with `patch` applied; every default dropped. Empty = undefined. */
 export function chairDesignPatch(current: ChairDesign | undefined, patch: Partial<ChairDesign>): ChairDesign | undefined {
   return chairDesignOf({ chair: { ...(current ?? {}), ...patch } as MapAppearance["chair"] });
+}
+
+/** A dining chair's seat (mm): where a chair with no seat height of its own sits — or at half its height
+ *  when that is lower. */
+export const DINING_SEAT_MM = 450;
+/** A seat of its own height stands at least this far under the chair's top (mm): room for a back. */
+export const SEAT_UNDER_TOP_MM = 120;
+/** The bounds of a seat's own height (mm), as `chairDesignOf` keeps it. */
+export const SEAT_MM: readonly [number, number] = [200, 1000];
+
+/** The height a chair's seat stands at as the recipe lays it (lib/scene/chairs.ts — the one rule): the
+ *  design's own (a bar chair's), at most SEAT_UNDER_TOP_MM under the top; else a dining chair's, or half
+ *  the chair's height. The height is read as the recipe reads it, 200 mm at least. */
+export function seatZOf(heightMm: number, design: ChairDesign | undefined): number {
+  const h = Math.max(200, heightMm);
+  return design?.seatMm ? Math.min(design.seatMm, h - SEAT_UNDER_TOP_MM) : Math.min(DINING_SEAT_MM, h * 0.5);
+}
+
+/** A row's seat height as built — the grey value of the legs' "גובה המושב" (plan 2026-12-16 part shapes 7,
+ *  G9). */
+export function seatHeightOf(product: Pick<Product, "appearance" | "dimensions">): number {
+  return seatZOf(product.dimensions.heightMm, chairDesignOf(product.appearance));
+}
+
+/**
+ * The legs' height IS the seat's (plan 2026-12-16 part shapes 7, G9): the row with its seat at `seatMm`
+ * (whole mm, within SEAT_MM) and its height moved by the same Δ, so the feet stay on the floor and
+ * everything the recipe lays from the seat — the seat, the back, the top — moves with it. Its height stays
+ * SEAT_UNDER_TOP_MM over the seat at least. Deliberately not part-fit's "never shrinks": a chair's box IS
+ * its legs plus what stands on them, and a lower seat in the old box would draw a taller back. Null when
+ * the seat would not move. ONE edit — the editor sets both in one step.
+ */
+export function legHeightEdit(product: Pick<Product, "appearance" | "dimensions">, seatMm: number): { appearance: MapAppearance; dimensions: Product["dimensions"] } | null {
+  if (!Number.isFinite(seatMm)) return null;
+  const target = Math.round(Math.min(SEAT_MM[1], Math.max(SEAT_MM[0], seatMm)));
+  const now = seatHeightOf(product);
+  const delta = target - now;
+  if (Math.abs(delta) < 0.5) return null;
+  const heightMm = Math.max(Math.round(product.dimensions.heightMm + delta), target + SEAT_UNDER_TOP_MM);
+  const chair = chairDesignPatch(chairDesignOf(product.appearance), { seatMm: target });
+  return { appearance: { ...(product.appearance ?? {}), chair } as MapAppearance, dimensions: { ...product.dimensions, heightMm } };
 }
 
 /** A key of everything in the design that changes the chair's geometry or surface (instancing). */
