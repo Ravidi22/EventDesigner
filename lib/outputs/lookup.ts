@@ -7,6 +7,7 @@ import { aisleBrings, benchOf, deckOf, resolve } from "@/lib/studio/catalog-reso
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { stemsOf } from "@/lib/catalog/flowers";
+import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { resolveFootprint, footprintBounds } from "@/lib/studio/footprint";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
@@ -45,7 +46,8 @@ export const itemLookup: ItemLookup = (variantId) => {
       armsField && typeof arms === "number" && arms > 0
         ? { label: armsField.suffix!, count: arms }
         : undefined,
-    components: flowers?.length ? flowers.map((f) => ({ label: f.name, count: f.qty })) : undefined,
+    // Each flower as a spec reads it — its variety and stem length too ("ורד אוולנש 60 ס״מ").
+    components: flowers?.length ? flowers.map((f) => ({ label: flowerLineLabel(f), count: f.qty })) : undefined,
     imageUrl: r.variant?.imageUrl || r.product.imageUrl || undefined,
     // A composite placed as one thing is packed as itself (lib/design-document/composites.ts).
     composition: r.product.composition,

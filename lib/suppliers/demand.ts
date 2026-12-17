@@ -25,6 +25,7 @@ import {
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { cleanFlowers } from "@/lib/catalog/flowers";
+import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { toProducts } from "@/lib/catalog/db-mapping";
 import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
@@ -114,7 +115,9 @@ function buildItemIndex(
           flowers.map((f) => {
             const key = derivedKey(id, `flower:${f.id}`);
             index.set(key, {
-              label: `${f.name} · ${product.name}`,
+              // The flower as the spec reads it — variety and stem length too. A label only: the
+              // length picks no supplier's product (spec 2026-12-15-flower-library, DECIDE 11).
+              label: `${flowerLineLabel(f)} · ${product.name}`,
               categoryLabel,
               stockKind: "consumable",
               supplierId: base.supplierId,

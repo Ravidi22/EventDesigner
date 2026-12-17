@@ -710,9 +710,18 @@ export interface FlowerLine {
   id: string;
   name: string; // "ורד", "פיאוני", "אקליפטוס" — singular, as a spec lists them
   qty: number; // stems of it in ONE arrangement; whole and positive
-  /** What the plan draws it as (a FlowerKindId, lib/catalog/flower-kinds.ts) — set when the
-   *  designer picked a known flower in the drawer. Absent = read from the name. */
+  /** What the plan draws it as (a FlowerKindId, lib/catalog/flower-kinds.ts) — written by the drawer
+   *  before the flower library (2026-12-15); still READ, no longer written. Absent = read from the
+   *  plant, else the name. */
   kind?: string;
+  /** The PLANT it is (a PlantId of lib/catalog/flower-library/) — set when the designer picks one.
+   *  Absent = read from the name (`plantOfName`). Spec 2026-12-15-flower-library §2. */
+  plant?: string;
+  /** The variety within the plant ("avalanche" of a rose) — kept only beside a stored `plant`. */
+  variety?: string;
+  /** The stem's length, whole ס״מ (5–250). A field of the line only: it picks no supplier's product
+   *  (DECIDE 11). Absent = the plant's typical length. */
+  lengthCm?: number;
   /** This flower's OWN colour on the plan (hex). Absent = it follows the arrangement's shade — or
    *  its kind's own colour, for a green or gypsophila. Pinned once, it is this colour in every shade
    *  the arrangement is stocked in; the flowers that change with the shade are the ones left
