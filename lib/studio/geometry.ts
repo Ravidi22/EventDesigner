@@ -526,16 +526,17 @@ function doorLeaf(hinge: Point, arcTo: Point, leafLenMm: number, swx: number, sw
 // actually is. The swing direction then follows the LOCAL tangent between the two jambs rather than
 // the wall's end-to-end chord — the difference that matters right at the door, not the average over
 // a wall that might bow well past it.
-export function doorGeometry(
+/** Where an opening sits on its wall: its two jambs (`gapStart` toward node a), its middle, and the
+ *  LOCAL frame there — `u` from jamb to jamb (toward node b), `n` its left normal (−u.y, u.x). The
+ *  one placement every door reader shares: the drawing below, and which side is inward
+ *  (lib/venues/door-swing.ts). */
+export function doorFrame(
   a: Point,
   b: Point,
   distanceMm: number,
   widthMm: number,
-  swingInward: boolean,
-  interiorHint: Point,
-  doubleDoor = false,
   curve?: EdgeCurve | null,
-): DoorGeometry {
+): { gapStart: Point; gapEnd: Point; center: Point; u: Point; n: Point } {
   const len = wallLengthMm(a, b) || 1;
   const at = curve
     ? (d: number) => {
@@ -548,10 +549,27 @@ export function doorGeometry(
   const gapEnd = at(distanceMm + half);
   const center = at(distanceMm);
   const localLen = wallLengthMm(gapStart, gapEnd) || 1;
-  const ux = (gapEnd.x - gapStart.x) / localLen;
-  const uy = (gapEnd.y - gapStart.y) / localLen;
-  const nx = -uy;
-  const ny = ux;
+  const u = { x: (gapEnd.x - gapStart.x) / localLen, y: (gapEnd.y - gapStart.y) / localLen };
+  return { gapStart, gapEnd, center, u, n: { x: -u.y, y: u.x } };
+}
+
+export function doorGeometry(
+  a: Point,
+  b: Point,
+  distanceMm: number,
+  widthMm: number,
+  swingInward: boolean,
+  interiorHint: Point,
+  doubleDoor = false,
+  curve?: EdgeCurve | null,
+  /** A single leaf's hinge: the jamb nearer node a (the default) or node b (StructureEntrance.hingeAt). */
+  hingeAt: "a" | "b" = "a",
+): DoorGeometry {
+  const { gapStart, gapEnd, center, u, n } = doorFrame(a, b, distanceMm, widthMm, curve);
+  const ux = u.x;
+  const uy = u.y;
+  const nx = n.x;
+  const ny = n.y;
   const midX = (a.x + b.x) / 2;
   const midY = (a.y + b.y) / 2;
   const normalPointsInward = (interiorHint.x - midX) * nx + (interiorHint.y - midY) * ny > 0;
@@ -559,8 +577,10 @@ export function doorGeometry(
   const swx = nx * sign;
   const swy = ny * sign;
   if (!doubleDoor) {
-    return { gapStart, gapEnd, center, leaves: [doorLeaf(gapStart, gapEnd, widthMm, swx, swy, ux, uy)] };
+    const leaf = hingeAt === "b" ? doorLeaf(gapEnd, gapStart, widthMm, swx, swy, -ux, -uy) : doorLeaf(gapStart, gapEnd, widthMm, swx, swy, ux, uy);
+    return { gapStart, gapEnd, center, leaves: [leaf] };
   }
+  const half = widthMm / 2;
   return {
     gapStart,
     gapEnd,

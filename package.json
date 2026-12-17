@@ -57,6 +57,7 @@
     "typecheck": "tsc --noEmit",
     "check:structure": "tsx lib/venues/structure.check.ts",
     "check:wall-split": "tsx lib/venues/wall-split.check.ts",
+    "check:door-swing": "tsx lib/venues/door-swing.check.ts",
     "check:wall-edit": "tsx lib/venues/wall-edit.check.ts",
     "check:pool": "tsx lib/venues/pool.check.ts",
     "check:rim": "tsx lib/venues/rim.check.ts",
