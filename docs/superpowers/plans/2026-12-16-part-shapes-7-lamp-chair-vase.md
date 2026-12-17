@@ -862,30 +862,72 @@ export function seatHeightOf(product: Product): number;
 
 ### Task 16: The vase in the editor and on the build sheet
 
-- [ ] **Step 1: The editor.**
+- [x] **Step 1: The editor.**
   - The body's צורה card (VESSEL) and part mode on the vessel's outer line.
   - The foot's card and מידות (with the item's height Δ).
   - The rim's card where built; the handles' rod card where built.
   - The tree: `רגל` under `גוף`.
-- [ ] **Step 2: The build sheet.** A reshaped vessel: its form's words, ⌀ × h, its wall, its foot. Handles ×2.
-- [ ] **Step 3: Bridge Rule cases** in `pieces.check.ts`:
+- [x] **Step 2: The build sheet.** A reshaped vessel: its form's words, ⌀ × h, its wall, its foot. Handles ×2.
+- [x] **Step 3: Bridge Rule cases** in `pieces.check.ts`:
   - decor/DSJ0231 (footed, floor 0.64);
   - decor/VZ1441 (zoned relief);
   - the oval row;
   - the rim-band row;
   - a hurricane with `openBottom`.
-- [ ] **Step 4:** `npm run checks` — PASS. Commit — `feat(editor): the vase's body, foot, rim and handles in the editor`.
+- [x] **Step 4:** `npm run checks` — PASS. Commit — `feat(editor): the vase's body, foot, rim and handles in the editor`.
+
+**Built (2026-12-17).**
+- **The editor needed almost nothing new for the body and the foot.** The turned card, part mode and the size card already read `reshapeable`, the gallery and `sizeFieldsOf`.
+  - Part mode on the body draws its outer line between the floor and the lip: on DSJ0231, 5.9 × ⌀10 cm.
+  - The foot's מידות says what an edit did to the item, under the fields: "גובה הפריט השתנה ל־N ס״מ: הגוף נשאר בגובהו" (`footMoved`'s words, the chair's seat pattern).
+- **The rim's card draws SECTIONS** (`PartFormCard section`): each tile is the cut through the ring, drawn twice, mirrored across a gap, as both sides of the opening look.
+  - "לפי הציור" draws the bead.
+  - `takesSection("vase", "rim")` gives no "משלכם" tile and no part mode, since part mode draws a line from the axis. `cleanForms` drops a drawn `profile` on it, on save and on read.
+- **A vessel's relief bands are the lathe's they sit on** (vase only). They used to be tagged `rim` with the bead ring (`bandPiece`). They never wore the rim's finish, so nothing in the room changes: parity 773 / 0. What changes is picking and the card: J23343-A's two gold rings on its foot are the foot's in the editor, `body.outside`'s in the room, and the rim is the band at the lip alone. Its size card reads that band (2.2 mm).
+- **The build sheet** (`derive.ts`):
+  - a vessel's outside takes the BODY's form words (its form key is `body`, not its piece's) and states its wall: `Part.vesselAsBuilt.wallMm`, "דופן 2.2 מ״מ";
+  - the foot is "רגל" with its form ("מדרגה");
+  - shaped handles are one rod ×2.
+  - Handles AS BUILT are still the urn's 33 beads a side, so the sheet counts them as beads, as before. Only a reshaped handle is a rod.
+- **Bridge Rule cases** (`check:pieces`), with the share and turnables, the envelope and one build each:
+  - decor/DSJ0231: footed, floor 0.64;
+  - decor/VZ1441: its relief zoned 0.06–0.9, kept under a cylinder;
+  - decor/J251008, the oval: no body card; a bowl form stays oval;
+  - decor/J23343-A: the rim band, under 8 mm high, on the item's top; three beads make one lathe;
+  - decor/YZ100-8-30, a hurricane open both ways: a body and no foot; a trumpet stays open to the floor;
+  - the parametric urn's handles: two copies.
+- **Seen in headless Chrome** (Task 17 Step 1, below).
+- **Parity:** 773 / 0 moved. `npm run checks`: 288 / 288.
 
 ### Task 17: 7c recorded, seen, opened
 
-- [ ] **Step 1: Headless.**
+- [x] **Step 1: Headless.**
   - decor/DSJ0231: body → אמפורה, foot → מדרגה, foot +3 cm, Ctrl+Z ×3;
   - decor/VZ1441: the body reshaped, its zoned relief seen.
   - Photo | before | after.
-- [ ] **Step 2: Record it.**
+
+**Seen (2026-12-17)**, on decor's rows seeded into a throwaway local database, never saved, 0 console errors:
+- **DSJ0231:**
+  - body → אמפורה: part mode drew the amphora on the body's 5.9 × ⌀10 cm;
+  - foot → מדרגה, then its height 11 → 14: the item went 17 → 20 and the card said "גובה הפריט השתנה ל־20 ס״מ: הגוף נשאר בגובהו";
+  - Ctrl+Z ×3 stepped back through the foot's height, the foot's tile and the body's tile, to the glass as built at 17.
+- **VZ1441:** a flattened bowl, its flutes on its base. As גליל the body is a cylinder, and the flutes stay where they were.
+- **J23343-A's rim:**
+  - the section tiles (מגולגלת · שטוחה · חרוזים), with no משלכם and no part mode;
+  - חרוזים at the bead's own height: a fine gold line;
+  - חרוזים at 2 cm: three gold bands growing down the wall from the lip.
+- **DSJ0231's ידיות (none built):** "החלק לא נבנה בעיצוב הזה", and the finish only, as for any absent part.
+- **Fixed on the way (76f9d522):** the rim's built height, 2.2 mm, read "גובה 0 ס״מ · מחושב". The size card's readouts now give a part under half a centimetre to one decimal ("0.2"). What is TYPED stays whole ס״מ (CLAUDE.md), so the finest typed rim is 1 cm; a finer one is the bead's own height, with no height typed.
+- [x] **Step 2: Record it.**
   - The decisions and rule lines.
   - Spec §5 step 9 → "Built in Plan 7 (PRs …)". Step 8 → "the library — Plan 8".
   - `npm run check:context-budget`.
+
+**Recorded (2026-12-17).**
+- docs/decisions/scene-part-shapes.md: "The vase's body, foot, rim and handles in the passes", with its line in the rule file.
+- docs/decisions/catalog-shapes-and-editor.md: "7c — the vase", under "LAMP, CHAIR, VASE".
+- The editor's rule file was at 11,995 of its 12,000 bytes. The vase's line is paid for by its ruling IDs (R…, C…, T…, L8, P7) and two "the user asked" reasons, all of them in the long form, and by the 7a line's list of which lamp parts are turned, now "where `reshapeable` (by kind and part)". It stands at 11,996.
+- The screenshots are in docs/qa/2026-12-16-part-shapes-7/ (`*t16-*`).
 - [ ] **Step 3:** ASK before pushing 7c (base: 7b's branch).
 
 ---
