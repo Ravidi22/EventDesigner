@@ -16,7 +16,7 @@
 // Pure, no React. `npm run check:flower-structure`.
 import type { FlowerLine, FlowerStructure, PlacedStem, Product, StemBase } from "./types";
 import { composeFlowers, FORMS, lineHeadRadius, stemPoint, TAU, type FlowerDrawSpec, type FlowerForm, type FlowerItem } from "./flower-draw";
-import { FLOWER_KIND_BY_ID } from "./flower-kinds";
+import { FLOWER_KIND_BY_ID, type FlowerKindId } from "./flower-kinds";
 import { drawKindOfLine } from "./flower-spec";
 
 /** At most this many stems in one arrangement (DECIDE 17). */
@@ -118,6 +118,12 @@ const up10 = (v: number) => Math.max(10, Math.ceil(v / 10) * 10);
  * vessel) is not counted. `headOf` = a line's head radius, mm (a green's 0).
  */
 export function structureBounds(st: FlowerStructure, headOf: (line: string) => number): { wMm: number; dMm: number; hMm: number } {
+  const e = structureExtent(st, headOf);
+  return { wMm: up10(e.wMm), dMm: up10(e.dMm), hMm: up10(e.hMm) };
+}
+
+/** `structureBounds` before it is rounded up to whole cm — what a template fits itself against. */
+function structureExtent(st: FlowerStructure, headOf: (line: string) => number): { wMm: number; dMm: number; hMm: number } {
   const b = st.base;
   let x = b.wMm / 2;
   let y = b.dMm / 2;
@@ -130,12 +136,16 @@ export function structureBounds(st: FlowerStructure, headOf: (line: string) => n
       z = Math.max(z, p[2] + r);
     }
   }
-  return { wMm: up10(2 * x), dMm: up10(2 * y), hMm: up10(z) };
+  return { wMm: 2 * x, dMm: 2 * y, hMm: z };
 }
 
 /** A line's head radius for its size: its kind's head (a green, an orchid spray: a sprig's half width). */
 export function lineReach(l: Pick<FlowerLine, "name" | "kind" | "plant">): number {
-  const kind = drawKindOfLine(l);
+  return kindReach(drawKindOfLine(l));
+}
+
+/** A drawn kind's head radius for the size — `lineReach` once the line's kind is known. */
+function kindReach(kind: FlowerKindId): number {
   const role = FLOWER_KIND_BY_ID[kind].role;
   return role === "green" || role === "trail" ? 20 : lineHeadRadius({ kind });
 }
@@ -256,7 +266,63 @@ const TUCK_TO = 0.66;
  * florist sets them. A full round form's side gets the room's rings of the mix; greens leave the base
  * low, orchids arch out and down. Seeded by the row: the same stems every time. At most MAX_STEMS.
  */
-export function templateStructure({ form, spec, heightMm, vessel }: TemplateInput): FlowerStructure | undefined {
+export function templateStructure(input: TemplateInput): FlowerStructure | undefined {
+  // The template FITS the row's size, so a save writes back exactly the size it was laid at (PR #59
+  // review: the layout read the height as a head's CENTRE and laid heads out to the footprint's edge,
+  // while the save measures head TOPS plus a head's reach, rounded up — so every "התחלה מתבנית" +
+  // save grew the row, and its counts with it: a cascade 860 → 1180 → 1750 → 2520 mm). The plan's
+  // layout is laid ONCE at the row's size (DECIDE 13), then its stems are scaled — never re-laid, which
+  // would jump as heads come and go — until the save's own measure, rounded up to whole cm, gives the
+  // size back exactly. Deterministic, so laying again at the saved size lays the same stems.
+  const laidOut = layTemplate(input);
+  if (!laidOut) return laidOut;
+  const target = (v: number) => Math.max(10, Math.floor(v / 10) * 10);
+  const want = { w: target(input.spec.w), d: target(input.spec.h), h: target(Math.max(60, input.heightMm)) };
+  const reach = new Map(input.spec.lines.filter((l) => l.id).map((l) => [l.id!, kindReach(l.kind)]));
+  const extent = (st: FlowerStructure) => structureExtent(st, (id) => reach.get(id) ?? 0);
+  const fits = (got: number, w: number) => got <= w && got > w - 10;
+  const k: V3 = [1, 1, 1];
+  let st = laidOut;
+  let best: { st: FlowerStructure; miss: number } | undefined;
+  for (let i = 0; i < FIT_ROUNDS; i++) {
+    const e = extent(st);
+    const ok = [fits(e.wMm, want.w), fits(e.dMm, want.d), fits(e.hMm, want.h)];
+    if (ok.every(Boolean)) return st;
+    // Never past the size: of the rounds that stay inside it, keep the nearest.
+    if (e.wMm <= want.w && e.dMm <= want.d && e.hMm <= want.h) {
+      const miss = want.w - e.wMm + (want.d - e.dMm) + (want.h - e.hMm);
+      if (!best || miss < best.miss) best = { st, miss };
+    }
+    // Only an axis that is off is scaled: one already right keeps the plan's own layout.
+    const got = [e.wMm, e.dMm, e.hMm];
+    const aim = [want.w, want.d, want.h];
+    for (let a = 0; a < 3; a++) if (!ok[a]) k[a] *= (aim[a] - 5) / Math.max(1, got[a]);
+    st = { base: laidOut.base, stems: laidOut.stems.map((s) => scaledStem(s, k)) };
+  }
+  return best?.st ?? st;
+}
+
+/** How many measure-and-scale rounds a template takes to fit its size; two or three in practice. */
+const FIT_ROUNDS = 12;
+
+/** A stem with its insertion point and its end scaled by `k` about the base's foot: aimed and cut to
+ *  reach the scaled end (a bent stem keeps its bend, so it is scaled near enough). */
+function scaledStem(s: PlacedStem, k: V3): PlacedStem {
+  const end = stemPoint(s, s.cutMm);
+  const at: V3 = [s.at[0] * k[0], s.at[1] * k[1], s.at[2] * k[2]];
+  const to: V3 = [end[0] * k[0], end[1] * k[1], end[2] * k[2]];
+  const chord: V3 = [end[0] - s.at[0], end[1] - s.at[1], end[2] - s.at[2]];
+  const scaled: V3 = [to[0] - at[0], to[1] - at[1], to[2] - at[2]];
+  // The stem's own direction, scaled as its chord is: straight, that is exact.
+  const u0 = dirOf((s.az * Math.PI) / 180, s.tilt);
+  const u = unit([u0[0] * k[0], u0[1] * k[1], u0[2] * k[2]]);
+  const ratio = Math.hypot(...scaled) / Math.max(1e-6, Math.hypot(...chord));
+  const out: PlacedStem = { ...s, at: at.map(r1) as V3, az: turnOf(deg(Math.atan2(u[1], u[0]))), tilt: r1(deg(Math.acos(clamp(u[2], -1, 1)))), cutMm: Math.round(clamp(s.cutMm * ratio, 30, 2500)) };
+  return out;
+}
+
+/** The template's stems at the size it is handed — `templateStructure` fits that size to the row's. */
+function layTemplate({ form, spec, heightMm, vessel }: TemplateInput): FlowerStructure | undefined {
   const { structure: _s, profile: _p, cover: _c, ...rest } = spec;
   void _s;
   void _p;

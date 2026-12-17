@@ -103,4 +103,41 @@ assert(saved.dimensions.heightMm % 10 === 0 && saved.dimensions.diameterMm! % 10
 const dropped = withStructure({ ...product, flowers: [product.flowers![0]], appearance: { arrangement: { fullness: "spec", structure: { base, stems: [stem({ line: "gone" })] } } } as Product["appearance"] });
 assert(!dropped.appearance?.arrangement?.structure && dropped.appearance?.arrangement?.fullness === "spec", "a structure with nothing left is dropped, the rest kept");
 
+// ── A template and a save agree on the size (PR #59 review, blocking) ─────────────────────────────
+// The drawer lays a template from the row's automatic drawing AT ITS SIZE, and the save writes the size
+// the stems take back onto the row. They must measure the same thing: laying the template again at the
+// saved size and saving again keeps the size EXACTLY. Before, each round grew the row and its stems with
+// it (they feed the quote, the packing list and procurement): a cascade 860 → 1180 → 1750 → 2520 mm,
+// 45 → 193 stems. The counts no longer grow; they may still re-mix a little on a re-lay — the save's
+// counts are the next layout's mix (DECIDE 6) — so the total is held under the first lay's, +15%.
+{
+  const cases: { form: (typeof TEMPLATE_FORMS)[number]; dims: Product["dimensions"] }[] = [
+    { form: "dome", dims: { diameterMm: 600, heightMm: 400 } },
+    { form: "cushion", dims: { diameterMm: 600, heightMm: 400 } },
+    { form: "garden", dims: { diameterMm: 600, heightMm: 400 } },
+    { form: "cascade", dims: { diameterMm: 600, heightMm: 400 } },
+    { form: "runner", dims: { widthMm: 1600, depthMm: 360, heightMm: 250 } },
+  ];
+  for (const { form, dims } of cases) {
+    const footprintOf = (d: Product["dimensions"]) => (d.diameterMm !== undefined ? { kind: "circle" as const, diameterMm: d.diameterMm } : { kind: "rect" as const, widthMm: d.widthMm!, depthMm: d.depthMm! });
+    /** One "התחלה מתבנית" + save, as the drawer runs it (structure-fields.tsx `lay`, then withStructure). */
+    const round = (p: Product): Product => {
+      const bare = { ...p, appearance: undefined } as Product;
+      const st = templateStructure({ form, spec: flowerDrawSpecOf(bare, footprintOf(p.dimensions), "#e8bcce"), heightMm: p.dimensions.heightMm })!;
+      return withStructure({ ...p, appearance: { arrangement: { structure: st } } as Product["appearance"] });
+    };
+    const sizeOf = (p: Product) => JSON.stringify(p.dimensions);
+    const total = (p: Product) => p.flowers!.reduce((n, l) => n + l.qty, 0);
+    let p = round({ ...product, dimensions: dims });
+    const first = total(p);
+    assert(sizeOf(p) === JSON.stringify(dims), `a ${form} laid at ${JSON.stringify(dims)} saves that size (${sizeOf(p)})`);
+    for (let i = 2; i <= 4; i++) {
+      const next = round(p);
+      assert(sizeOf(next) === sizeOf(p), `a ${form}'s size does not move on round ${i} (${sizeOf(p)} → ${sizeOf(next)})`);
+      assert(total(next) <= first * 1.15, `a ${form}'s stems do not grow on round ${i} (${first} → ${total(next)})`);
+      p = next;
+    }
+  }
+}
+
 console.log(`check:flower-structure ✓ (${TEMPLATE_FORMS.length} templates, dome ${dome.stems.length} stems)`);
