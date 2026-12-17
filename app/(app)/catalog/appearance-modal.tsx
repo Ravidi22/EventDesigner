@@ -57,7 +57,7 @@ import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFini
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
-import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { definiteOf, formOf, fromTopAny, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
@@ -78,7 +78,8 @@ import { ShellFormCard } from "./editor/shell-form-card";
 import { ShellTopFigure, shellRibs } from "./editor/shell-form-view";
 import { SizeFields } from "./editor/size-fields";
 import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
-import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, seatDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { chairDesignOf, seatHeightOf } from "@/lib/catalog/chair";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
@@ -714,6 +715,8 @@ export function AppearanceModal({
           form={formFor(draft.appearance, key)}
           view={arm}
           labelOf={partLabelOf}
+          // australian's rear legs are its hoop, one tube with the back (plan 2026-12-16 part shapes 7, G8).
+          note={kindU === "chair" && key === "legs" && chairDesignOf(draft.appearance)?.model === "australian" ? "הרגליים האחוריות הן חלק מהמסגרת" : undefined}
           onPick={(form) => setForm(key, form)}
           onEdit={() => enterPartMode(key)}
         />
@@ -749,6 +752,12 @@ export function AppearanceModal({
     hist.set(out.draft);
     setGrewNote(out.words ? { key, words: out.words, state: out.draft } : null);
   };
+  /** A chair's seat typed in its legs' מידות (plan 2026-12-16 part shapes 7, G9): ONE undo step that writes
+   *  `chair.seatMm` and moves the item's height by the same Δ (seatDraft) — none when the seat is there. */
+  const setSeat = (mm: number) => {
+    const next = seatDraft(hist.present, mm);
+    if (next) hist.set(next);
+  };
   /** Part `key`'s מידות group — only where its form card shows (turnable / rodable: never offer what
    *  does nothing), with the fields the part takes on this style (sizeFieldsOf — a lantern's cup its ⌀
    *  alone, ruling R24); a candlestick's candles take CandleSpec's two. */
@@ -770,6 +779,8 @@ export function AppearanceModal({
         key={`size|${key}`}
         form={arm ? "rod" : shell ? "shell" : "turned"}
         skirt={!!shell && kindU === "chair"}
+        splay={!!arm && fromTopAny(key)}
+        seat={arm && kindU === "chair" && key === "legs" ? { mm: seatHeightOf(preview), stated: !!chairDesignOf(draft.appearance)?.seatMm, onChange: setSeat } : undefined}
         only={only}
         size={partSizeOf(draft.appearance, kindU, key)}
         built={built}
@@ -1014,9 +1025,11 @@ export function AppearanceModal({
   const setRodEnd = (end: { x: number; z: number }, gesture: PartFormGesture) => {
     const key = shapingRod;
     if (!key) return;
-    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end));
+    // A chair's legs: the end writes the splay alone, the foot on the floor (plan 2026-12-16 part shapes 7).
+    const splay = fromTopAny(key);
+    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end, splay));
     const from = endDragFrom.current ?? hist.present;
-    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end);
+    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end, splay);
     if (gesture === "live") {
       endDragFrom.current = from;
       hist.amend(withSize(from, key, size));
@@ -1657,6 +1670,7 @@ export function AppearanceModal({
               onChange={setRodPath}
               // Drawn as sized only where the style takes a reach (a crystal chandelier's arms take none, R23).
               size={sizeFieldsOf(kindU, shapingRod, treeStyle).length ? partSizeOf(draft.appearance, kindU, shapingRod) : undefined}
+              splay={fromTopAny(shapingRod)}
               onSize={setRodEnd}
               inset={pieces?.insetOf(shapingRod)}
             />

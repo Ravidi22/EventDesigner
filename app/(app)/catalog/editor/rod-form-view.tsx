@@ -63,6 +63,7 @@ export function RodFormView({
   onPicked,
   onChange,
   size,
+  splay = false,
   onSize,
   inset,
 }: {
@@ -82,6 +83,9 @@ export function RodFormView({
   onChange: (path: RodPath, gesture: PartFormGesture) => void;
   /** The arm's typed size (reach, rise) — the arm is drawn as it turns it; absent = as drawn. */
   size?: PartSize;
+  /** A chair's legs (read from the top): a typed reach is a SPLAY, sheared as the room shears it, and the
+   *  figures are a leg's — פישוק and its height. */
+  splay?: boolean;
   /** The END moved while a size is typed (R22): the new end in the arm frame (mm) — the size to write. */
   onSize?: (end: ArmPoint, gesture: PartFormGesture) => void;
   /** The whole item from the front, this part marked (lib/build-sheet/inset.ts); null hides it. */
@@ -92,7 +96,7 @@ export function RodFormView({
   const [held, setHeld] = useState<RodLayout | null>(null);
   const last = path.points.length - 1;
   // The arm as built, turned by its typed size as the room turns it (R22): what is drawn is what is built.
-  const frame = sizedArmFrame(view.len, view.rise, path.points[last], size);
+  const frame = sizedArmFrame(view.len, view.rise, path.points[last], size, splay);
   // With a size typed, the end is the size's: dragged or typed, it writes the size.
   const sized = !!onSize && !!size && (size.reachMm !== undefined || size.riseMm !== undefined);
   const arm = (q: Point): ArmPoint => frame.toArm(q);
@@ -203,7 +207,7 @@ export function RodFormView({
   const startWords = `מתחילה ב${from} · ${wholeCm(view.startZ)} ס״מ מלמטה`;
   const startAt = startLabelAt({ x: start.x, y: lowest + 14 }, end.x > start.x + 1 ? 1 : -1, { w: W, h: H }, textWidth(startWords, MEASURE_PX));
   // The reach's figure on its line, else beyond the end on the line's own height, running away from it.
-  const reachWords = `שלוחה ${wholeCm(endArm.x)} ס״מ`;
+  const reachWords = `${splay ? "פישוק" : "שלוחה"} ${wholeCm(endArm.x)} ס״מ`;
   const reachAt = reachTextAt(start.x, end.x, textWidth(reachWords, MEASURE_PX));
   const reachRunsRight = end.x > start.x;
 
@@ -291,7 +295,7 @@ export function RodFormView({
           <line x1={riseX - 6} x2={riseX + 6} y1={start.y} y2={start.y} className="stroke-faint" />
           <line x1={riseX - 6} x2={riseX + 6} y1={end.y} y2={end.y} className="stroke-faint" />
           <text x={riseX - 12} y={(start.y + end.y) / 2} textAnchor="middle" transform={`rotate(-90 ${riseX - 12} ${(start.y + end.y) / 2})`}>
-            {`עלייה ${wholeCm(endArm.z)} ס״מ`}
+            {splay ? `גובה ${wholeCm(-endArm.z)} ס״מ` : `עלייה ${wholeCm(endArm.z)} ס״מ`}
           </text>
         </g>
         {/* Each curved edge's two handles, on lines to their points — and, faint, the handles a STRAIGHT
@@ -414,7 +418,7 @@ export function RodFormView({
               ))}
             </svg>
             <figcaption className="nums shrink-0 text-center text-xs text-muted">
-              {view.copies.length === 1 ? "זרוע אחת" : `×${view.copies.length}${inRing(view.copies) ? " בטבעת" : ""} · כולן משתנות יחד`}
+              {view.copies.length === 1 ? (splay ? "רגל אחת" : "זרוע אחת") : `×${view.copies.length}${inRing(view.copies) ? " בטבעת" : ""} · כולן משתנות יחד`}
             </figcaption>
           </figure>
         )}

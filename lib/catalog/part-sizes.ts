@@ -104,7 +104,9 @@ export function cleanSizes(kind: SymbolKind | undefined, raw: unknown, style?: s
       if (diameter !== undefined) size.diameterMm = diameter;
     }
     if (fields.includes("reachMm")) {
-      const reach = positive(value.reachMm, SIZE_REACH_MM, 1);
+      // A splay (a part read from the top — a chair's legs) may be 0: straight down, splayed legs set
+      // upright (plan 2026-12-16 part shapes 7). An arm's reach is 1 cm at least.
+      const reach = fromTopAny(key) && finite(value.reachMm) && value.reachMm >= 0 && value.reachMm < SIZE_REACH_MM[0] ? Math.round(value.reachMm) : positive(value.reachMm, SIZE_REACH_MM, 1);
       if (reach !== undefined) size.reachMm = reach;
     }
     for (const k of ["topDiameterMm", "bottomDiameterMm"] as const) {
