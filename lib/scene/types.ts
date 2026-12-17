@@ -81,7 +81,16 @@ export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "w
 
 /** A flower head's family of petals (./flowers.ts bloomMesh): a rose's spiral, a peony's ruffled
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
-export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid";
+export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | PlantForm;
+
+/** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
+ *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
+ *  whole STEM standing up from `at` (`r` tall) — the heads, the green parts and a calla's spadix,
+ *  each its own part in its own material. */
+export type PlantForm = "plant-head" | "plant-sprig" | "plant-stem" | "plant-stem-green" | "plant-stem-accent";
+
+/** Whether a bloom form is one of a plant's models. */
+export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWith("plant-");
 
 /** What a surface is made of. `colour` is the designer's (a shade's swatch, a style's fill) or the
  *  kind's default tone; a `texture` is one of the plan's materials drawn procedurally by the viewer
@@ -197,7 +206,7 @@ export type PartShape =
   /** A flower head of real petals (./flowers.ts bloomMesh), opening up +z, `r` across its widest
    *  ring as the plan draws it. `at` is its CENTRE, as a sphere's; `seed` varies its petals; a face
    *  has `petals` round a `disc` (#rrggbb) of its own colour — a sunflower's brown. */
-  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; material?: MaterialRef }
+  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; material?: MaterialRef }
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into

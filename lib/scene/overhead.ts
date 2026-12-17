@@ -1265,9 +1265,11 @@ export function partSpan(p: Part): [number, number] {
     case "drape":
       return [p.at.z, p.at.z + p.h];
     case "sphere":
-    case "bloom":
-      // A bloom is centred on its height and never taller than it is wide: r bounds it either way.
       return [p.at.z - p.r, p.at.z + p.r];
+    case "bloom":
+      // A bloom is centred on its height and never taller than it is wide: r bounds it either way. A
+      // plant's whole stem stands up r from its foot (./plant-mesh.ts); a sprig reaches r from its own.
+      return p.form.startsWith("plant-stem") ? [p.at.z, p.at.z + p.r] : [p.at.z - p.r, p.at.z + p.r];
     case "blob": {
       const h = p.r * (p.squash ?? 1) * (1 + (p.rough ?? 0.2));
       return [p.at.z - h, p.at.z + h];

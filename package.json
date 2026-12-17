@@ -301,6 +301,7 @@
     "check:export-run": "tsx lib/scene/export-run.check.ts",
     "check:export-samples": "tsx components/scene/export/samples.check.ts",
     "check:scene-flowers": "tsx lib/scene/flowers.check.ts",
+    "check:scene-flower-stems": "tsx lib/scene/plant-mesh.check.ts",
     "check:scene-flower-cover": "tsx lib/scene/flower-cover.check.ts",
     "check:plants": "tsx lib/scene/plants.check.ts",
     "check:organic": "tsx lib/scene/organic.check.ts",
