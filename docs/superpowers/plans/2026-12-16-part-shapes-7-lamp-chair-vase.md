@@ -721,17 +721,37 @@ export function seatHeightOf(product: Product): number;
 
 **Files:** Modify `lib/catalog/part-registry.ts`, `lib/catalog/part-fields.ts`, `lib/catalog/part-forms.ts` (`recipeLaid`), `lib/scene/part-forms.ts`, `lib/scene/items.ts`, `lib/scene/parity.ts` (`vesselAsBuilt`), `scripts/part-fields.check.ts`, `lib/scene/product-parts.check.ts`. Create `lib/catalog/vessel-edit.ts`, `lib/catalog/vessel-edit.check.ts` (`check:vessel-edit`).
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `footSeam` finds a foot on the 44 rows with the floor ≥ 0.12 and none on the 34 flat ones.
   - With `seams`, the joined and split outsides give the same radius at every height (≤ 0.1 mm), and the inside is the SAME lathe.
   - Without, the SAME build.
   - `withForms` leaves `body`, `foot`, `rim` to the recipe: a `foot` stack is never reshaped by the turned pass.
   - `foot` GLASSY, proven by its own finish.
-- [ ] **Step 2:**
+- [x] **Step 2:**
   - The registry (`foot`, parent `body`), the finishes, `recipeLaid`.
   - The split in `vaseBody` (G1, G11).
   - `vesselAsBuilt` on `body.outside`: the clean outer line in fractions, the floor share, the wall share, the open bottom, the foot seam.
-- [ ] **Step 3:** Run `npm run check:part-registry && npm run check:part-fields && npm run check:vessel-edit && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. Commit — `feat(scene): a vase's foot — split out of its body where the row asks for it`.
+- [x] **Step 3:** Run `npm run check:part-registry && npm run check:part-fields && npm run check:vessel-edit && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. Commit — `feat(scene): a vase's foot — split out of its body where the row asks for it`.
+
+**Built (2026-12-17).**
+- **The foot's parent is the body's OUTSIDE, not `body`** (`{ key: "foot", parent: "body.outside" }`).
+  - Decor's footed rows keep their relief on `body.outside`: DSJ0231's ribs are `finishes["body.outside"].relief`.
+  - Under `body`, a split foot would have lost that relief and the outside's colour, and the editor's view would differ from the room on every such row.
+  - Cut from the outside, the foot IS the outside (`VesselLook.foot`, the same object) until it says something of its own.
+  - The tree still draws רגל under גוף (`UNDER.vase`).
+- **The split cannot be seen, relief included** (`Part.whole` → `LatheRelief.frame`). 39 of the 44 footed rows are pressed, so a plain split would have moved every rib.
+  - Each half carries the one lathe's frame (lowest z, height, widest r).
+  - `withGlass` presses each half in that frame, judges `GLASS_MIN_SHARE` by it, and lays each band and the bead ring once, by the half it falls on.
+  - The rim band and the lip's scallop go to the upper half alone.
+  - The geometry reads the frame (`reliefLathe`; it is in the geometry key).
+  - `check:scene-geometry` proves two halves are EXACTLY the whole with the seam's ring: 0 points missing or extra, for ribbed with a scalloped lip, cut and hobnail.
+  - A foot's own relief is pressed in the whole's frame too, so its zones are fractions of the vessel, as the rows author them.
+- **The floor is one rule.** `vesselFloor` (lib/catalog/vessel-edit.ts) is `vesselInside`'s floor, moved verbatim. `footSeam` and `splitAtSeam` cut there.
+- **A foot only on a TRACED vessel.** A parametric bowl's floor (0.15) and urn's (0.18) are a thick bottom, not a foot.
+- **`recipeLaid` keeps forms AND sizes off the passes.**
+- **Moved to Task 13:** `vesselAsBuilt`, with the body's view that reads it.
+- **Checks:** `check:scene-product-parts` covers 44 split / 34 not, the room unsplit, radius ≤ 0.1 mm, the inside the SAME, relief and frame per half, and a constructed DSJ0231 with a rim band, two bands and a bead ring (15 parts, each once). `check:vessel-edit` covers the rules.
+- **Parity:** 773 / 0 moved.
 
 ### Task 13: Body and foot forms, laid by the recipe
 

@@ -31,11 +31,12 @@ import { packCircles } from "@/components/item-symbol";
 import type { PlacementClimb } from "@/lib/design-document/types";
 import type { BenchLayout } from "@/lib/design-document/bench";
 import { type InstanceRequest, type ItemBuild } from "./collect";
-import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, finishesAs, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
+import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, finishesAs, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants, wantsShape } from "./item-context";
 import { hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
 import { lampParts, lampShadeOf } from "@/lib/catalog/body-profiles";
+import { footSeam, splitAtSeam, vesselFloor } from "@/lib/catalog/vessel-edit";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { hasFront } from "@/lib/element/front";
 import { ownBodyParts } from "./element-body";
@@ -770,7 +771,8 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
   // of it; a candlestick's `base` (its foot, split out of its frame in 2026-12-08) is pressed as the frame
   // it was always part of.
   const notGlass = (p: Lathe) => (p.piece === "base" || p.piece === "stem") && finishes?.kind !== "candlestick";
-  const byRule = new Set(spec ? [...turned].filter((p) => !notGlass(p) && radius(p) >= widest * GLASS_MIN_SHARE) : []);
+  // A half split out of one lathe (Part.whole — a vase's foot and its outside) is judged as the whole was.
+  const byRule = new Set(spec ? [...turned].filter((p) => !notGlass(p) && (p.whole?.r ?? radius(p)) >= widest * GLASS_MIN_SHARE) : []);
   const rootAllows = !finishes || finishFieldsOf(finishes.kind, reads.style, ROOT).includes("relief");
   const reliefOf = (p: Lathe): GlassSpec | undefined => {
     const key = p.piece === "shade.inside" ? "shade.outside" : p.piece;
@@ -789,7 +791,10 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
     const g = reliefOf(p);
     if (!g) return p;
     pressed = true;
-    const R = radius(p);
+    // A half split out of one lathe (Part.whole) is pressed and banded in THAT one's frame: its zones, its
+    // pattern, its bands and its lip where the one lathe had them, so the split cannot be seen.
+    const fr = p.whole;
+    const R = fr ? fr.r : radius(p);
     const count = glassCountOf(g);
     const next: Lathe = { ...p };
     if (g.relief || g.rim)
@@ -806,6 +811,7 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
           : {}),
         ...(g.zMin !== undefined ? { zMin: g.zMin } : {}),
         ...(g.zMax !== undefined ? { zMax: g.zMax } : {}),
+        ...(fr ? { frame: { ...fr } } : {}),
       };
     if (p.piece === "shade.inside") return next;
     // Pressed CLEAR glass catches the light like cut crystal — crisp facets without milky haze.
@@ -828,10 +834,16 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
       }
       return R;
     };
-    const minZ = Math.min(...p.profile.map((q) => q.z));
-    const topZ = Math.max(...p.profile.map((q) => q.z));
+    const ownMin = Math.min(...p.profile.map((q) => q.z));
+    const ownTop = Math.max(...p.profile.map((q) => q.z));
+    const minZ = fr ? fr.z0 : ownMin;
+    const topZ = fr ? fr.z0 + fr.h : ownTop;
     const hZ = Math.max(1, topZ - minZ);
-    if (g.rimBand && p.piece !== "body.inside") {
+    /** Whether a band at height bz is this lathe's: all of them on a whole lathe; on a half, those on its
+     *  stretch (the lowest half all below its top, the highest all from its bottom up). */
+    const holds = (bz: number) => !fr || ((ownMin <= minZ + 1e-6 || bz >= ownMin - 1e-6) && (ownTop >= topZ - 1e-6 || bz < ownTop - 1e-6));
+    // The lip is the highest half's alone.
+    if (g.rimBand && p.piece !== "body.inside" && ownTop >= topZ - 0.5) {
       const lip = Math.max(...p.profile.filter((q) => q.z >= topZ - 0.5).map((q) => q.r));
       const tube = Math.min(3.0, Math.max(1.1, R * 0.012));
       const piece = bandPiece(p.piece);
@@ -843,12 +855,13 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
       const piece = bandPiece(p.piece);
       for (const band of g.bands) {
         const bz = minZ + band.z * hZ;
+        if (!holds(bz)) continue;
         const br = profileRadiusAt(bz);
         const tube = band.thickMm ?? Math.min(4.0, Math.max(1.8, R * 0.055));
         bands.push({ shape: "torus", r: Math.max(tube, br + tube * 0.15), tube, at: vec3(p.at.x, p.at.y, p.at.z + bz - tube), segments: 36, material: metalMaterial(band.colour), ...(piece ? { piece } : {}) });
       }
     }
-    if (g.beadRing && p.piece !== "body.inside") {
+    if (g.beadRing && p.piece !== "body.inside" && holds(minZ + g.beadRing.z * hZ)) {
       const bz = minZ + g.beadRing.z * hZ;
       const br = profileRadiusAt(bz);
       const beadR = g.beadRing.radiusMm ?? Math.max(4, Math.min(10, (Math.PI * br) / (g.beadRing.count * 1.45)));
@@ -1966,6 +1979,10 @@ export interface VesselLook {
   /** A jar's handles (handles → body → the item — lib/catalog/part-registry.ts): the body's finish
    *  reaches them, an outside's stays on its wall. */
   handles: MaterialRef;
+  /** The foot, where it is split out of the outside (foot → body.outside → body → the item — plan
+   *  2026-12-16 part shapes 7, G11): cut from the outside, so it IS the outside (the same object) until it
+   *  says something of its own. */
+  foot: MaterialRef;
 }
 
 /**
@@ -2000,7 +2017,7 @@ export function vesselLookOf(tone: string, material: Material | undefined, finis
   const alike = (ref: MaterialRef, ...like: MaterialRef[]): MaterialRef => like.find((l) => refKey(l) === refKey(ref)) ?? ref;
   const item = surface(part(ROOT));
   const outside = alike(surface(part("body.outside")), item);
-  return { item, outside, inside: alike(surface(part("body.inside")), outside, item), handles: alike(surface(part("handles")), outside, item) };
+  return { item, outside, inside: alike(surface(part("body.inside")), outside, item), handles: alike(surface(part("handles")), outside, item), foot: alike(surface(part("foot")), outside, item) };
 }
 
 /** A vessel: its form's profile (vesselForm) lathed on its width — an oval one stretched to its
@@ -2043,7 +2060,22 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
       const topPt = closedBottom[closedBottom.length - 1];
       outerPts = inside.length && topPt && topPt[0] > wallShare * 1.5 ? [...closedBottom, [Math.max(0.02, topPt[0] - wallShare), topPt[1]]] : closedBottom;
     }
-    b.parts.push(tagged("body.outside", shaped(outerPts, look.outside)));
+    // The FOOT (plan 2026-12-16 part shapes 7, G11): the solid under the inner floor, where that stands at
+    // least FOOT_SHARE up (lib/catalog/vessel-edit.ts footSeam — the floor the inside stands on). Cut out of
+    // the outside's one lathe at the floor's ring only where the row asks something of the foot, gives the
+    // body a shape, or the editor builds its own view (G1, as a traced lamp's stem) — else the one lathe it
+    // always was. Both halves carry that lathe's frame (Part.whole), so withGlass presses and bands them as
+    // it did the whole: the same outline, a crease in the shading at the ring. The inside is untouched.
+    const seam = ctx.seams || wants(ctx, "vase", "foot") || wantsShape(ctx, "vase", "body") ? footSeam(outer, { openBottom, floorZ: gSpec?.floorZ, wallShare }) : null;
+    const cut = seam !== null ? splitAtSeam(outerPts, seam) : null;
+    if (cut) {
+      const foot = shaped(cut.foot, look.foot);
+      const body = shaped(cut.body, look.outside);
+      const profiles = [foot, body].flatMap((q) => (q.shape === "lathe" ? [q.profile] : []));
+      const zs = profiles.flatMap((pr) => pr.map((p) => p.z));
+      const whole = { z0: Math.min(...zs), h: Math.max(...zs) - Math.min(...zs), r: Math.max(...profiles.flatMap((pr) => pr.map((p) => p.r))) };
+      b.parts.push({ ...tagged("foot", foot), whole }, { ...tagged("body.outside", body), whole: { ...whole } });
+    } else b.parts.push(tagged("body.outside", shaped(outerPts, look.outside)));
     if (inside.length) b.parts.push(tagged("body.inside", shaped(inside, look.inside)));
     return b;
   }
@@ -2091,8 +2123,6 @@ export function vesselInside(
   const top = outer[outer.length - 1];
   if (!top || top[0] <= WALL * 1.5) return [];
   const zLow = outer[0][1];
-  const zTop = top[1];
-  const span = Math.max(1e-6, zTop - zLow);
 
   const radiusAt = (zTarget: number): number => {
     for (let i = 1; i < outer.length; i++) {
@@ -2115,27 +2145,10 @@ export function vesselInside(
     return inner;
   }
 
-  // Determine interior floor height: explicit `floorZ`, else auto-detect stem/pedestal pinch so a
-  // footed goblet, wine glass, or cake stand never hollows out its solid stem.
-  let floor: number;
-  if (opts?.floorZ !== undefined) {
-    floor = zLow + span * Math.max(0.02, Math.min(0.95, opts.floorZ));
-  } else {
-    let stemFloor: number | null = null;
-    const minStemR = Math.max(WALL * 2.2, 0.22);
-    for (let i = outer.length - 1; i >= 1; i--) {
-      const [r, z] = outer[i];
-      if (r <= minStemR && z > zLow + span * 0.14 && z < zTop - span * 0.12) {
-        // Check if there is a wider foot below this pinch.
-        const widerBelow = outer.slice(0, i).some(([rb]) => rb > r * 1.45);
-        if (widerBelow) {
-          stemFloor = z + span * 0.02;
-          break;
-        }
-      }
-    }
-    floor = stemFloor ?? zLow + Math.max(0.03, span * 0.08);
-  }
+  // The interior floor (lib/catalog/vessel-edit.ts vesselFloor — the one rule the foot is split at, G11):
+  // an explicit `floorZ`, else above a solid stem or pedestal, so a footed goblet, a wine glass or a cake
+  // stand never hollows out its stem.
+  const floor = vesselFloor(outer, { floorZ: opts?.floorZ, wallShare: WALL }) ?? zLow;
 
   const inner: [number, number][] = [];
   for (let i = outer.length - 1; i >= 0; i--) {

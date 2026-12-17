@@ -75,8 +75,9 @@ export interface TreeRow {
 }
 
 /** Parts the tree draws one step in under another — a lamp's trim and fringe hem its shade (board B2), its
- *  stem rises out of its base (plan 2026-12-16 part shapes 7, G2: the stem's parent is the base). */
-const UNDER: Partial<Record<SymbolKind, Record<PartKey, PartKey>>> = { lamp: { trim: "shade", fringe: "shade", stem: "base" } };
+ *  stem rises out of its base (plan 2026-12-16 part shapes 7, G2: the stem's parent is the base), a vase's
+ *  foot stands under its body (G11: cut out of the body's outside). */
+const UNDER: Partial<Record<SymbolKind, Record<PartKey, PartKey>>> = { lamp: { trim: "shade", fringe: "shade", stem: "base" }, vase: { foot: "body" } };
 
 /** A shape's name in the tree — its kind's ("מלבן"), a hand-drawn one's "צורה חופשית" / "קווים". */
 export const shapeLabel = (s: ShapePart): string => (s.shape === "custom" ? (s.open ? "קווים" : "צורה חופשית") : SHAPE_LABEL[s.shape]);

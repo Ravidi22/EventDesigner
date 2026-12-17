@@ -454,16 +454,19 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
   const n = Math.max(3, Math.round(relief.count));
-  const rMax = Math.max(...profile.map((p) => p.r));
+  // A lathe split out of one (a vase's foot and its outside, LatheRelief.frame) is pressed in THAT one's
+  // frame — its zones, its pattern and its lip where they were — so the two halves read as the whole.
+  const frame = relief.frame;
+  const rMax = frame ? frame.r : Math.max(...profile.map((p) => p.r));
   const zs = profile.map((p) => p.z);
-  const z0 = Math.min(...zs);
-  const height = Math.max(...zs) - z0;
+  const z0 = frame ? frame.z0 : Math.min(...zs);
+  const height = frame ? frame.h : Math.max(...zs) - z0;
   const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
   const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
   const g = latheGeometry(rows, segs);
   const pos = g.getAttribute("position");
   const per = rows.length;
-  const top = Math.max(...rows.map((p) => p.z));
+  const top = frame ? frame.z0 + frame.h : Math.max(...rows.map((p) => p.z));
   // The lip may drop at most to just above the next point down, so it never folds.
   const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
   const rimN = Math.max(3, Math.round(relief.rimCount ?? n));
@@ -1421,7 +1424,7 @@ export function geometrySignature(body: BodyNode): string {
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
-        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}` : "");
+        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}${p.relief.frame ? `:F${p.relief.frame.z0}:${p.relief.frame.h}:${p.relief.frame.r}` : ""}` : "");
         num(p.phiStartDeg ?? 0);
         str(p.faceted ? "f" : "");
         for (const q of p.profile) {

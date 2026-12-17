@@ -491,6 +491,14 @@ export function reshapeable(kind: SymbolKind | undefined, key?: PartKey): boolea
   return shellGallery(kind, key).length > 0 || turnedGallery(kind, key).length > 0 || rodGallery(kind, key).length > 0;
 }
 
+/** The parts a kind's RECIPE lays from their forms and sizes (plan 2026-12-16 part shapes 7, G12): a vase's
+ *  body, foot and rim are laid in their own envelopes by lib/scene/items.ts vaseBody, then built as a vessel
+ *  (its floor, its lip, its inside, its relief) — never reshaped or sized by withForms' passes, which would
+ *  turn a split foot twice and leave the inside where the outside was. */
+const RECIPE_LAID: Partial<Record<SymbolKind, readonly PartKey[]>> = { vase: ["body", "foot", "rim"] };
+/** Whether part `key` of `kind` is laid by its recipe, not by a pass (RECIPE_LAID). */
+export const recipeLaid = (kind: SymbolKind | null | undefined, key: PartKey): boolean => !!kind && !!RECIPE_LAID[kind]?.includes(key);
+
 /** The turned gallery of a part — S2's tiles; [] where the part has none. */
 export function turnedGallery(kind: SymbolKind | undefined, key: PartKey): readonly TurnedPreset[] {
   return (kind && GALLERY[kind]?.[key]) || [];

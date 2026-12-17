@@ -67,6 +67,10 @@ export interface LatheRelief {
   /** Optional vertical zone [0..1] where relief applies (defaults to 0.1..0.985). */
   zMin?: number;
   zMax?: number;
+  /** The frame the relief is pressed in — the lowest z, the height and the widest r (mm) of the ONE lathe
+   *  this one was split from (Part.whole): its zones, its pattern and its lip read as they did on the whole,
+   *  and only the half that holds the whole's lip has one. Absent = this lathe's own. */
+  frame?: { z0: number; h: number; r: number };
 }
 
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal" | "contact";
@@ -305,6 +309,11 @@ export type Part = PartShape & {
    *  strips that never touch (a crystal drum lamp's 192 beads are ONE shade). Set by the recipe where
    *  touching cannot tell; never geometry; the parity guard strips it. */
   copy?: number;
+  /** On a lathe split out of ONE lathe (a vase's foot and its outside — ./items.ts vaseBody, plan 2026-12-16
+   *  part shapes 7, G11): that lathe's frame — its lowest z, its height, its widest r (mm). withGlass presses
+   *  each half in it (`LatheRelief.frame`) and lays its bands and its rim once, where the one lathe had them,
+   *  so the split cannot be seen. Never geometry; the parity guard strips it. */
+  whole?: { z0: number; h: number; r: number };
 };
 
 /** `p` as part `piece` of its item. */

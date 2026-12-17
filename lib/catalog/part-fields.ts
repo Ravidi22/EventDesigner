@@ -125,7 +125,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     },
   },
   vase: {
-    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], body: GLASSY, "body.outside": GLASSY, "body.inside": GLASSY, rim: SURFACE, handles: SURFACE },
+    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], body: GLASSY, "body.outside": GLASSY, "body.inside": GLASSY, foot: GLASSY, rim: SURFACE, handles: SURFACE },
   },
   chandelier: {
     parts: {

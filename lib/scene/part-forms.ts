@@ -14,7 +14,7 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-part-forms
 import { formOf, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanForms, takesOutline, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
+import { cleanForms, recipeLaid, takesOutline, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { MapAppearance, RevolvePoint } from "@/lib/catalog/types";
 import { cleanSizes, type PartSize } from "@/lib/catalog/part-sizes";
@@ -366,6 +366,8 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
   const outlines = new Map<PartKey, RevolvePoint[]>();
   const rods = new Map<PartKey, PartForm>();
   for (const [key, form] of Object.entries(forms ?? {})) {
+    // A part its recipe lays (a vase's body, foot and rim — recipeLaid) was laid already.
+    if (recipeLaid(kind, key)) continue;
     const made = formOf(kind, key);
     if (made === "rod") rods.set(key, form);
     if (made !== "turned") continue;
@@ -373,7 +375,7 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
     if (points && points.length >= 2) outlines.set(key, points);
   }
   // A turned or rod part's size goes to the size and rod passes; a shell's to the shell pass (Plan 5).
-  const sizedAll = sizes ? Object.entries(sizes) : [];
+  const sizedAll = sizes ? Object.entries(sizes).filter(([key]) => !recipeLaid(kind, key)) : [];
   const sized = sizedAll.length ? new Map(sizedAll.filter(([key]) => formOf(kind, key) !== "shell")) : undefined;
   const shellSized = new Map(sizedAll.filter(([key]) => formOf(kind, key) === "shell"));
   // A chair's seat, back or back fill with a form of its own (./cut-forms.ts, C10).

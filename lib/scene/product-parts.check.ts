@@ -49,6 +49,7 @@ import { turnableParts } from "./pieces";
 import { pointAlong, rodRuns, type RodRun } from "./rod-forms";
 import { sceneHash } from "./parity";
 import type { Part, Vec3 } from "./types";
+import type { ItemBuild } from "./collect";
 import { partBox } from "@/lib/build-sheet/solids";
 
 const assert = (ok: boolean, what: string, detail: string[] = []) => {
@@ -674,6 +675,112 @@ const tracedBase = (p: Product) => {
   assert(chairs.length === 26 && bad.moved.length === 0, `a seat 15 cm higher and 5 cm lower (legHeightEdit) on every chair row: the feet where they were, the seat, the back and the cushion moved by Δ (±1 mm), the top by Δ (±2 mm — versailles' leaning beams)`, bad.moved);
   assert(bad.cut.length === 0, "…a round cut seat and a medallion back still inside the seat and the back they were cut from", bad.cut);
   assert(bad.skirt.length === 0, `…and a skirt moves with its seat (${skirts} rows × Δ build one)`, bad.skirt);
+}
+
+// ── THE VASE'S FOOT (Task 12, G1 · G11): split out of the outside at the inner floor ─────────────────
+{
+  const vases = parityRows().filter((r) => kindOf(r.product) === "vase");
+  assert(vases.length === 78, `the vase rows are decor's 78 traced vessels (${vases.length})`);
+  const footShare = (parts: readonly Part[]): number => {
+    const out = lathes(parts, "body.outside");
+    const ins = lathes(parts, "body.inside");
+    if (!out.length || !ins.length) return 0;
+    const zs = out.flatMap((l) => l.profile.map((q) => q.z + l.at.z));
+    const z0 = Math.min(...zs);
+    const span = Math.max(...zs) - z0;
+    // An open sleeve's inside runs all the way down, its lowest ring open.
+    const inZ = ins.flatMap((l) => l.profile.map((q) => q.z + l.at.z));
+    return (Math.min(...inZ) - z0) / span;
+  };
+  /** Every part that is no lathe — a pressed glass's bands, its bead ring — as the room draws it. */
+  const extras = (parts: readonly Part[]): string[] =>
+    parts
+      .filter((q) => q.shape !== "lathe")
+      .map((q) => {
+        const { piece: _piece, ...rest } = q;
+        return JSON.stringify(rest, (_k, v: unknown) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : v));
+      })
+      .sort();
+  const strip = (r: Lathe["relief"]) => {
+    if (!r) return r;
+    const { frame: _frame, ...rest } = r;
+    return JSON.stringify(rest);
+  };
+  const bad = { census: [] as string[], room: [] as string[], line: [] as string[], inside: [] as string[], relief: [] as string[], bands: [] as string[], look: [] as string[] };
+  let footed = 0;
+  let flat = 0;
+  let pressedRows = 0;
+  let bandRows = 0;
+  for (const r of vases) {
+    const room = partsOf(r.product);
+    const view = partsOf(r.product, true);
+    const share = footShare(room);
+    const foot = lathes(view, "foot");
+    const shouldFoot = share >= 0.12 - 1e-9;
+    if (shouldFoot) footed++;
+    else flat++;
+    if (shouldFoot !== (foot.length === 1)) bad.census.push(`${r.key}: floor ${share.toFixed(3)}, ${foot.length} foot lathe(s)`);
+    if (room.some((q) => q.piece === "foot" || q.whole)) bad.room.push(`${r.key}: the room split a vase nothing was asked of`);
+    if (!foot.length) continue;
+    const joined = lathes(room, "body.outside");
+    const split = lathes(view, "foot", "body.outside");
+    // The same outline at every height: every point of either, and every 0.5 % between.
+    const zs = [...joined, ...split].flatMap((l) => l.profile.map((q) => q.z + l.at.z));
+    const z0 = Math.min(...zs);
+    const z1 = Math.max(...zs);
+    let worst = 0;
+    for (const z of [...zs, ...Array.from({ length: 201 }, (_, i) => z0 + ((z1 - z0) * i) / 200)]) worst = Math.max(worst, Math.abs(radiusAt(joined, z) - radiusAt(split, z)));
+    if (worst > 0.1) bad.line.push(`${r.key}: ${worst.toFixed(3)} mm off`);
+    if (JSON.stringify(lathes(room, "body.inside")) !== JSON.stringify(lathes(view, "body.inside"))) bad.inside.push(r.key);
+    // Pressed as the one lathe was: the same relief on each half, in that lathe's frame.
+    const j = joined[0];
+    const frame = { z0: Math.min(...j.profile.map((q) => q.z)), h: Math.max(...j.profile.map((q) => q.z)) - Math.min(...j.profile.map((q) => q.z)), r: Math.max(...j.profile.map((q) => q.r)) };
+    if (j.relief) pressedRows++;
+    for (const h of split) {
+      const f = h.relief?.frame;
+      const framed = !j.relief || (!!f && Math.abs(f.z0 - frame.z0) < 1e-6 && Math.abs(f.h - frame.h) < 1e-6 && Math.abs(f.r - frame.r) < 1e-6);
+      if (strip(h.relief) !== strip(j.relief) || !framed) bad.relief.push(`${r.key} ${h.piece}: ${strip(h.relief)} ${JSON.stringify(f)} vs ${strip(j.relief)} ${JSON.stringify(frame)}`);
+      if (JSON.stringify(h.material) !== JSON.stringify(j.material)) bad.look.push(`${r.key} ${h.piece}: ${JSON.stringify(h.material)} vs ${JSON.stringify(j.material)}`);
+    }
+    // Its bands, its rim band and its bead ring laid once, where the one lathe laid them.
+    const e0 = extras(room);
+    if (e0.length) bandRows++;
+    if (JSON.stringify(e0) !== JSON.stringify(extras(view))) bad.bands.push(`${r.key}: ${e0.length} → ${extras(view).length}`);
+  }
+  assert(footed === 44 && flat === 34 && bad.census.length === 0, `the editor's own view splits a foot out of the 44 vases whose inner floor stands ≥ FOOT_SHARE up, and none of the 34 flat ones (${footed} / ${flat})`, bad.census);
+  assert(bad.room.length === 0, "…the room, asked nothing, builds every vase as the one lathe it was", bad.room);
+  assert(bad.line.length === 0, "the foot and the outside give the joined outside's radius at every height (≤ 0.1 mm)", bad.line);
+  assert(bad.inside.length === 0, "…and the inside is the SAME lathe", bad.inside);
+  assert(pressedRows === 39 && bad.relief.length === 0, `each half is pressed with the one lathe's relief, in that lathe's frame (${pressedRows} pressed rows)`, bad.relief);
+  assert(bad.look.length === 0, "…and drawn in the outside's surface: the foot IS the outside until it says something", bad.look);
+  assert(bandRows >= 3 && bad.bands.length === 0, `the bands, the rim band and the bead ring are laid once, where the one lathe laid them (${bandRows} rows have them)`, bad.bands);
+
+  // What is asked of the foot.
+  const row = (key: string) => vases.find((v) => v.key === key)!.product;
+  const fin = (p: Product, key: string, f: object) => withA(p, { finishes: { ...(p.appearance?.finishes ?? {}), [key]: f } });
+  const DSJ = row("decor/DSJ0231");
+  // A gold rim band, a band on the foot and one on the bowl, a bead ring on the foot (DSJ0231's floor stands
+  // at 0.64): each laid once, by the half it falls on — the rim band by the lip's — where the one lathe laid it.
+  const ringed = fin(DSJ, "body.outside", { relief: { ...DSJ.appearance!.finishes!["body.outside"]!.relief!, rimBand: "#c9a24a", bands: [{ z: 0.3, colour: "#c9a24a" }, { z: 0.8, colour: "#c9a24a" }], beadRing: { z: 0.2, count: 12 } } });
+  const r0 = extras(partsOf(ringed));
+  const r1 = partsOf(ringed, true);
+  const byPiece = (piece: string) => r1.filter((q) => q.shape !== "lathe" && q.piece === piece).length;
+  assert(r0.length === 15 && JSON.stringify(r0) === JSON.stringify(extras(r1)) && byPiece("foot") === 13 && byPiece("rim") === 2, `a rim band, two bands and a bead ring are laid once each where the one lathe laid them — the foot's band and beads by the foot, the rim band and the bowl's band by the outside (${r0.length} parts; foot ${byPiece("foot")}, rim ${byPiece("rim")})`);
+  const asked = partsOf(fin(DSJ, "foot", { colour: COLOUR }));
+  const footL = lathes(asked, "foot");
+  assert(footL.length === 1 && footL[0].material?.colour === COLOUR && lathes(asked, "body.outside").every((l) => l.material?.colour !== COLOUR), "a colour on the foot splits it out in the ROOM too, in that colour; the outside keeps its own");
+  const outside = partsOf(fin(DSJ, "body.outside", { colour: COLOUR }), true);
+  assert(lathes(outside, "foot", "body.outside").every((l) => l.material?.colour === COLOUR) && lathes(outside, "body.inside").every((l) => l.material?.colour !== COLOUR), "a colour on the outside reaches the foot cut out of it (foot → body.outside), never the inside");
+  const VZ318 = row("decor/VZ318-100");
+  const plain = partsOf(VZ318, true);
+  const pressed = partsOf(fin(VZ318, "foot", { relief: { relief: "fluted" } }), true);
+  const pf = lathes(pressed, "foot")[0];
+  assert(!lathes(plain, "foot")[0]?.relief && pf?.relief?.kind === "fluted" && !!pf.relief.frame && !lathes(pressed, "body.outside")[0].relief, "a relief on the foot alone presses the foot — in the one lathe's frame — and leaves the outside smooth");
+
+  // The recipe lays the vase's body, foot and rim; withForms' passes never touch them (G12).
+  const b: ItemBuild = { parts: partsOf(DSJ, true), material: { kind: "glass", colour: "#ffffff" }, instanced: [], emitters: [] };
+  const P = [{ r: 0.5, z: 0 }, { r: 1, z: 0.5 }, { r: 0.4, z: 1 }];
+  assert(withForms(b, "vase", { body: { profile: P }, foot: { profile: P }, rim: { profile: P } }, { foot: { heightMm: 80, diameterMm: 90 }, body: { heightMm: 120 }, rim: { heightMm: 9 } }) === b, "a form or a size on a vase's body, foot or rim is the recipe's: withForms hands back the SAME build");
 }
 
 console.log("check:scene-product-parts ok");
