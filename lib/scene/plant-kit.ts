@@ -23,6 +23,9 @@ export const Z: V3 = [0, 0, 1];
 export function across(d: V3, hint: V3 = Z): [V3, V3] {
   let a = sub(hint, mul(d, dot(hint, d)));
   if (Math.hypot(...a) < 1e-6) a = sub([1, 0, 0], mul(d, d[0]));
+  // `d` along x with an x hint left both zero, and every caller a zero basis (PR #71 review: the
+  // pomegranate's crown collapsed onto one line). Only that case reaches here, so no mesh moves.
+  if (Math.hypot(...a) < 1e-6) a = sub([0, 1, 0], mul(d, d[1]));
   a = unit(a);
   return [a, cross(d, a)];
 }

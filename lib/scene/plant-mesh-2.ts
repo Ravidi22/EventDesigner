@@ -818,7 +818,10 @@ const bellsStem =
   (build: HeadBuilder, o: { flowers: number; buds: number; r: number; up: number; budLen: number }): StemBuilder =>
   (len, rnd, seed) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
-    const top = len - o.r * (0.9 + o.up * 0.6) - len * 0.06;
+    // Never so low that the flowers on it reach under the foot: cut short (the room builds nothing under
+    // 120 mm), a lily's face-out flowers hung from −30 mm, inside the foam or the vase (PR #71 review).
+    // It binds only on a short stem — at any ordinary length the formula is far above it.
+    const top = Math.max(o.r * 1.3, len - o.r * (0.9 + o.up * 0.6) - len * 0.06);
     const path = arc([0, 0, 0], Z, X, top, 0, 0, 12, (t) => [len * 0.012 * Math.sin(Math.PI * t), 0, 0]);
     tubeInto(st.green, path, 4.5, 3.6, 0.55, 6);
     alternate(Math.round(len / 45), 95, 22, { t0: 0.1, t1: 0.88, rise: 1.6, droop: 0.55, shrink: 0.35 })(st.green, path, len, rnd);
@@ -1002,9 +1005,11 @@ const pomegranateSprig: SprigBuilder = (m, o, dir, up, len, rnd, a) => {
   }
   const end = along(path, 1);
   const R = Math.min(42, len * 0.12);
-  const c = sub(end.p, mul(up, R * 0.9));
+  // The fruit HANGS: down is the world's −z, the same in the sprig (laid with `up` +z) and on the upright
+  // stem, where `up` is +x and "below `up`" hung it off the twig's side (PR #71 review).
+  const down: V3 = [0, 0, -1];
+  const c = add(end.p, mul(down, R * 0.9));
   ballInto(a, c, R, 0.9, 0.92);
-  const down = mul(up, -1);
   const crownAt = add(c, mul(down, R * 0.95));
   const [u, v] = across(down, X);
   for (let i = 0; i < 6; i++) {

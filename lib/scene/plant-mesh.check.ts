@@ -13,6 +13,7 @@ import type { Product } from "@/lib/catalog/types";
 import type { NodeTag, Part } from "./types";
 import { HEADED_PLANTS, PLANT_ACCENT, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS } from "./plant-mesh";
 import type { BloomMesh } from "./petals";
+import { across, type V3 } from "./plant-kit";
 
 let failed = 0;
 function assert(cond: boolean, msg: string): void {
@@ -105,6 +106,32 @@ for (const id of STEM_PLANTS) {
   assert(total <= 30000, `the ${id} stem is a few thousand triangles, not a scan (${total})`);
 }
 for (const id of STEM_PLANTS) assert(!!plantStemMesh(id, 600, 1)?.accent === !!PLANT_ACCENT[id], `the ${id} stem carries an accent exactly when it has a colour for one`);
+// A stem cut SHORT keeps its flowers above its foot (PR #71 review, blocking: part mode cuts down to
+// 30 mm and the room rounds to 50 — a lily cut to 50 mm drew its flowers from −90 mm, inside the foam
+// or the vase; the orchids and the sprays dipped under too).
+for (const id of STEM_PLANTS) {
+  if (!HEADED_PLANTS.has(id)) continue;
+  for (const len of [50, 100, 300]) {
+    for (const seed of [1, 2, 3, 7, 11]) {
+      const lo = span(plantStemMesh(id, len, seed)!.heads).zLo;
+      assert(lo >= -2, `a ${id} cut to ${len} mm (version ${seed}) keeps its heads above its foot (${lo.toFixed(1)})`);
+    }
+  }
+}
+// `across` gives a real basis whatever it is handed — a direction and a hint both along x gave a zero
+// one, and every caller built on it (PR #71 review: the pomegranate's crown collapsed onto one line).
+for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[]) {
+  for (const hint of [[1, 0, 0], [0, 0, 1], [0, 1, 0]] as V3[]) {
+    const [u, v] = across(d, hint);
+    const len = (w: V3) => Math.hypot(...w);
+    assert(Math.abs(len(u) - 1) < 1e-9 && Math.abs(len(v) - 1) < 1e-9 && Math.abs(u[0] * d[0] + u[1] * d[1] + u[2] * d[2]) < 1e-9, `across(${d}, ${hint}) is a unit basis across d`);
+  }
+}
+// The whole pomegranate stem (it stands up): its fruit HANGS from the twig's end, never off to its side.
+{
+  const pom = plantStemMesh("pomegranate", 600, 1)!;
+  assert(span(pom.accent!).zHi <= span(pom.green).zHi + 1, `the upright pomegranate's fruit hangs below its twig's end (${span(pom.accent!).zHi.toFixed(0)} vs ${span(pom.green).zHi.toFixed(0)})`);
+}
 
 // Not modelled yet: nothing — the caller draws its kind, as before.
 assert(plantHeadMesh("lavender", 40, 1) === null && plantSprigMesh("monstera", 200, 1) === null && plantStemMesh("lavender", 600, 1) === null && plantHeadAccentMesh("lavender", 40, 1) === null, "a plant not modelled yet (batch 3–4) builds nothing");
