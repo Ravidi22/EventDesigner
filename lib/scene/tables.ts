@@ -43,10 +43,10 @@ import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselRimShare, type ChairLook, type ItemContext } from "./items";
-import { cutRequest } from "./cut-forms";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
-import { storedForms } from "./part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { finishesFor } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
 import { chairDesignOf } from "@/lib/catalog/chair";
@@ -320,9 +320,11 @@ export interface ChairSpec {
   /** Its parts in their own finishes (lib/catalog/finish.ts, chairLookOfRow) — the chair row's, in its
    *  shade. Absent = the plain chair in `tone`. */
   look?: ChairLook;
-  /** The chair row's cleaned part forms (./part-forms.ts storedForms) — its seat and back cut as the row
-   *  placed alone is (./cut-forms.ts cutRequest, ruling T5-b). Absent = the recipe's chair. */
+  /** The chair row's cleaned part forms and sizes (./part-forms.ts storedForms, storedSizes) — its legs,
+   *  seat, back and skirt shaped and sized as the row placed alone is (./part-forms.ts formsRequest; plan
+   *  2026-12-16 part shapes 7, G10). Absent = the recipe's chair. */
   forms?: Record<PartKey, PartForm>;
+  sizes?: Record<PartKey, PartSize>;
 }
 
 /** The chair round `table`: its own row, else the studio's default (lib/catalog/chairs.ts), in its
@@ -344,6 +346,7 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
     tone,
     ...(row ? { look: chairLookOfRow(row, resolved?.variant?.id, tone) } : {}),
     ...(row && storedForms("chair", row.appearance).forms ? { forms: storedForms("chair", row.appearance).forms } : {}),
+    ...(row && storedSizes("chair", row.appearance, look.style) ? { sizes: storedSizes("chair", row.appearance, look.style) } : {}),
   };
 }
 
@@ -370,7 +373,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
     placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
-  const base = cutRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), spec.forms);
+  const base = formsRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), "chair", spec);
   for (const t of at) {
     out.instance({ ...base, at: t });
     out.contact(spec.widthMm, spec.depthMm, t);

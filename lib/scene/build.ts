@@ -40,8 +40,7 @@ import { envelopeNodes } from "./envelope";
 import { elevationOf, RUG_MM, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselRimShare } from "./items";
-import { cutRequest } from "./cut-forms";
-import { storedForms } from "./part-forms";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
@@ -117,8 +116,8 @@ export function buildScene(input: SceneInput): Scene {
  *  studio's default chair for its banquettes — in its look, as the chairs round the tables wear it —
  *  and the railing rule. */
 function stageOpts(input: SceneInput): StageOpts {
-  const { style, widthMm, depthMm, heightMm, tone, look, forms } = chairSpecOf({});
-  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
+  const { style, widthMm, depthMm, heightMm, tone, look, forms, sizes } = chairSpecOf({});
+  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}), ...(sizes ? { sizes } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
 }
 
 /** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
@@ -157,8 +156,8 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const at = roomTransform(p, z);
     // ONE chair — its look resolved and its parts built once for the whole block; only where each
     // stands differs. Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
-    // Cut as the row placed alone is (./cut-forms.ts, ruling T5-b).
-    const chair = cutRequest(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id }), storedForms("chair", block.product.appearance).forms);
+    // Shaped, sized and cut as the row placed alone is (./part-forms.ts formsRequest, G10).
+    const chair = formsRequest(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id }), "chair", { forms: storedForms("chair", block.product.appearance).forms, sizes: storedSizes("chair", block.product.appearance, style) });
     for (const c of layout.chairs) {
       out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
       out.contact(block.chair.widthMm, block.chair.depthMm, at, { x: c.x, y: c.y });

@@ -35,9 +35,10 @@ import { compose, headingDeg, roomTransform, turn } from "./frame";
 import { ENVELOPE, hexOf, metalMaterial, surfaceMaterial, swatchMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
 import { chairRequest, type ChairLook } from "./items";
-import { cutRequest } from "./cut-forms";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
+import { formsRequest } from "./part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
 
 /** The top slab of a stage — what the surface material is laid on; the dark body is under it. */
 export const DECK_TOP_MM = 40;
@@ -76,9 +77,10 @@ export interface StageChair {
    *  ChairSpec.look, which build.ts hands over whole). Absent = the plain chair in `tone`. A banquette's
    *  chairs wear what the chairs round the tables wear (PR #8 review). */
   look?: ChairLook;
-  /** The default chair row's cleaned part forms (ChairSpec.forms): its seat and back cut as the row
-   *  placed alone is (./cut-forms.ts cutRequest, ruling T5-b). Absent = the recipe's chair. */
+  /** The default chair row's cleaned part forms and sizes (ChairSpec.forms, .sizes): shaped, sized and cut
+   *  as the row placed alone is (./part-forms.ts formsRequest, G10). Absent = the recipe's chair. */
   forms?: Record<PartKey, PartForm>;
+  sizes?: Record<PartKey, PartSize>;
 }
 
 export interface StageOpts {
@@ -209,7 +211,7 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
         const b = benchParts(shape, floor, top);
         out.body(bid, tag, benchMaterial, b.parts, [at]);
         for (const c of b.chairs) {
-          out.instance(cutRequest(chairRequest(opts.chair.style, opts.chair.widthMm, opts.chair.depthMm, opts.chair.heightMm, opts.chair.look ?? opts.chair.tone, c, { type: "chair", id }), opts.chair.forms), at);
+          out.instance(formsRequest(chairRequest(opts.chair.style, opts.chair.widthMm, opts.chair.depthMm, opts.chair.heightMm, opts.chair.look ?? opts.chair.tone, c, { type: "chair", id }), "chair", opts.chair), at);
           // Its contact on the deck it stands on (./contact.ts), in the chair's own frame.
           out.contact(opts.chair.widthMm, opts.chair.depthMm, compose(at, c));
         }

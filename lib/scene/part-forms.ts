@@ -17,7 +17,7 @@ import { formOf, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, takesOutline, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { MapAppearance, RevolvePoint } from "@/lib/catalog/types";
-import type { PartSize } from "@/lib/catalog/part-sizes";
+import { cleanSizes, type PartSize } from "@/lib/catalog/part-sizes";
 import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { cleanArrange, type Arrangement } from "@/lib/catalog/arrange";
 import type { InstanceRequest, ItemBuild } from "./collect";
@@ -247,6 +247,18 @@ export function storedForms(kind: SymbolKind | null, appearance: MapAppearance |
   return made;
 }
 
+const SIZED = new WeakMap<MapAppearance, Map<string, Record<PartKey, PartSize> | undefined>>();
+/** A row's typed part sizes (MapAppearance.sizes), cleaned ONCE per appearance object, kind and style
+ *  (`cleanSizes`, as itemBody cleans them) — for the requests built outside itemBody (`formsRequest`). */
+export function storedSizes(kind: SymbolKind | null, appearance: MapAppearance | undefined, style?: string): Record<PartKey, PartSize> | undefined {
+  if (!appearance?.sizes) return undefined;
+  let byKind = SIZED.get(appearance);
+  if (!byKind) SIZED.set(appearance, (byKind = new Map()));
+  const k = `${kind ?? ""}|${style ?? ""}`;
+  if (!byKind.has(k)) byKind.set(k, cleanSizes(kind ?? undefined, appearance.sizes, style));
+  return byKind.get(k);
+}
+
 /** A STRUNG build's requests keyed by their strand (plan 2026-12-11 part shapes 4, Task 4): every request
  *  key gains `:t:${hash}` of the strand and the drawn stones it uses — as `:f:` names the forms — so two
  *  rows that differ only by a strand never share a geometry. No strand, or no request = the SAME build. */
@@ -376,6 +388,19 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
   if (rods.size || turns.size || levels?.size) out = rodPass(out, kind, rods, turns, levels);
   if (cuts && forms) out = cutPass(out, kind, forms);
   return shells || cuts ? shellPass(out, kind, forms, shellSized) : out;
+}
+
+/** One request of a row's built outside itemBody — a chair round a table (./tables.ts placeChairs), in a
+ *  block of rows (./build.ts), on a banquette (./stage.ts) — with EVERY pass the row placed alone takes
+ *  (plan 2026-12-16 part shapes 7, G10): its legs' line and splay, its seat and back cut, its skirt;
+ *  keyed as `withForms` keys a request, so it shares a geometry with the row alone. `stored` is the row's
+ *  cleaned forms and sizes (`storedForms`, `storedSizes`). None, or none that applies (a stool), = the
+ *  SAME request. */
+export function formsRequest(r: InstanceRequest, kind: SymbolKind, stored: { forms?: Record<PartKey, PartForm>; sizes?: Record<PartKey, PartSize> } | undefined): InstanceRequest {
+  if (!stored?.forms && !stored?.sizes) return r;
+  const b: ItemBuild = { parts: [], material: r.material, instanced: [r], emitters: [] };
+  const out = withForms(b, kind, stored.forms, stored.sizes);
+  return out === b ? r : out.instanced[0];
 }
 
 /** The turned forms over a build: every stack of a reshaped part one lathe, loose and in every request

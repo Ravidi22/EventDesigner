@@ -13,12 +13,14 @@ import { partBox } from "@/lib/build-sheet/solids";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
 import { chairRequest, itemBody } from "./items";
-import { cutPass, cutRequest, CUT_FILL_MM, MOULDING_PROUD_MM } from "./cut-forms";
+import { cutPass, CUT_FILL_MM, MOULDING_PROUD_MM } from "./cut-forms";
 import { primeCatalog } from "@/lib/catalog/storage";
-import type { DesignDocumentContent } from "@/lib/design-document/types";
+import type { DesignDocumentContent, Placement } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
+import { buildScene } from "./build";
+import { FIXTURE_PRODUCTS, fixtureInput } from "./fixture";
 import { chairSpecOf, tableNodes } from "./tables";
-import { storedForms, withForms } from "./part-forms";
+import { formsRequest, storedForms, withForms } from "./part-forms";
 import { transform, vec3, type BodyNode, type MaterialRef, type Part } from "./types";
 // The check alone reads the viewer's geometry (three stays in components/scene; this file never ships).
 import { partGeometry } from "@/components/scene/scene-geometry";
@@ -336,7 +338,50 @@ assert(formOf("chair", "frame") === "rod" && formOf("chair", "legs") === "rod", 
   assert(plainRing.length === 1 && !plainRing[0].id.includes(":c:"), "a row with no forms: its ring as it always was");
   assert(storedForms("chair", row.appearance).forms === chairSpecOf({ chairVariantId: "cut-chair-ivory" }).forms, "chairSpecOf carries the row's memoised cleaned forms (the same object) — a banquette's default chair (stageOpts) reads them from it");
   const bare = chairRequest("dining", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" });
-  assert(cutRequest(bare, undefined) === bare && cutRequest(bare, {}) === bare && cutRequest(chairRequest("stool", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" }), forms).key.indexOf(":c:") < 0, "cutRequest: no forms, or a stool, = the SAME request");
+  const stool = chairRequest("stool", 450, 500, 900, "#ffffff", transform(vec3(0, 0, 0)), { type: "chair" });
+  assert(formsRequest(bare, "chair", undefined) === bare && formsRequest(bare, "chair", {}) === bare && formsRequest(bare, "chair", { forms: {} }) === bare && formsRequest(bare, "chair", { sizes: {} }) === bare && formsRequest(stool, "chair", { forms }) === stool, "formsRequest (plan 2026-12-16 part shapes 7, G10): no forms and no sizes, or a stool, = the SAME request");
+}
+
+// ── G10 (plan 2026-12-16 part shapes 7, Task 10): EVERY placed chair takes every pass ─────────────
+// The fixture's chair row reshaped — sabre legs splayed 6 cm, a medallion back, a round seat, a straight
+// skirt — seats its tables (the studio's default chair), its rows block and the stage's banquette. Each
+// builds the SAME parts as the row placed alone (itemBody), compared after placing.
+{
+  // A dining chair: a chiavari's back is its frame, so it has no `back` to cut.
+  const shaped = { symbolStyle: "dining", forms: { legs: { preset: "sabre" }, seat: { preset: "round" }, back: MEDALLION }, sizes: { legs: { reachMm: 60 } }, chair: { skirt: "straight" } };
+  const products = FIXTURE_PRODUCTS.map((p) => (p.id === "chair" ? { ...p, appearance: { ...p.appearance, ...shaped } as unknown as MapAppearance } : p));
+  const input = fixtureInput(true);
+  const alonePlacement: Placement = { id: "p-alone", variantId: "v-chair-ivory", layer: "floor", quantity: 1, position: { x: 25000, y: 3000 }, rotation: 0, scale: 1 };
+  const byId = (id: string) => input.doc.placements.filter((p) => p.id === id);
+  // Each way of placing a chair in a scene of its own: the collector merges every chair of one key into
+  // one body (tagged as the first), so one scene could not tell them apart. The venue's own seating block
+  // (a plain dining chair, not this row) is in every scene: its key is read off an empty one and left out.
+  const bodiesOf = (doc: Partial<DesignDocumentContent>) =>
+    buildScene({ ...input, doc: { ...input.doc, tables: [], placements: [], ...doc } }).nodes.filter((n): n is BodyNode => n.kind === "body" && n.tag.type === "chair");
+  primeCatalog(products);
+  const venue = new Set(bodiesOf({}).map((n) => n.id));
+  const chairsOf = (doc: Partial<DesignDocumentContent>) => bodiesOf(doc).filter((n) => !venue.has(n.id));
+  const alone = chairsOf({ placements: [alonePlacement] });
+  assert(alone.length === 1 && alone[0].instances.length === 1, "the row placed alone: one chair");
+  const ref = alone[0];
+  const legs = of(ref.parts, "legs");
+  assert(legs.length === 4 && legs.every((p) => p.shape === "sweep"), "…its four legs swept (sabre)");
+  assert(of(ref.parts, "seat").some((p) => p.shape === "extrude") && of(ref.parts, "back").some((p) => p.shape === "panel" && !!p.holes?.length) && of(ref.parts, "skirt").length > 0, "…a cut round seat, the medallion back with its opening, and the skirt");
+  primeCatalog(products.map((p) => (p.id === "chair" ? { ...p, appearance: { ...p.appearance, sizes: undefined } as unknown as MapAppearance } : p)));
+  const unsplayed = chairsOf({ placements: [alonePlacement] })[0];
+  assert(json(of(unsplayed.parts, "legs")) !== json(legs), "…and the 6 cm splay took (its legs are not the unsized row's)");
+  primeCatalog(products);
+  const placed: [string, Partial<DesignDocumentContent>][] = [
+    ["round the tables", { tables: input.doc.tables }],
+    ["in a rows block", { placements: byId("p-rows") }],
+    ["on the stage's banquette", { placements: byId("p-stage") }],
+  ];
+  for (const [where, doc] of placed) {
+    const bodies = chairsOf(doc);
+    const n = bodies.reduce((k, b) => k + b.instances.length, 0);
+    assert(bodies.length === 1 && n > 0 && bodies[0].id === ref.id && json(bodies[0].parts) === json(ref.parts) && json(bodies[0].material) === json(ref.material), `${where} (${n} chairs): the SAME body as alone — key, parts and material`);
+  }
+  primeCatalog(FIXTURE_PRODUCTS);
 }
 
 // ── I-4 (final review): a rounded or carved edge never closes over an opening near it ──────────────

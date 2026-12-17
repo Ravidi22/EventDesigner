@@ -683,11 +683,13 @@ export function seatHeightOf(product: Product): number;
 
 **Files:** Modify `lib/scene/part-forms.ts` (`formsRequest`), `lib/scene/cut-forms.ts`, `lib/scene/tables.ts`, `lib/scene/build.ts`, `lib/scene/stage.ts`, and their checks (`check:tableware`, `check:scene-cut-forms`).
 
-- [ ] **Step 1: The checks first.** A chair with sabre legs, a 6 cm splay, a medallion back, a round seat and a straight skirt:
+- [x] **Step 1: The checks first.** A chair with sabre legs, a 6 cm splay, a medallion back, a round seat and a straight skirt:
   - round a table, in rows and on a banquette, it builds the SAME parts as alone (its body's parts, compared after placing);
   - no forms → the SAME request object.
-- [ ] **Step 2:** `formsRequest` replaces `cutRequest` at the three call sites (tables.ts 373, build.ts 160, stage.ts 212).
-- [ ] **Step 3:** Run `npm run check:tableware && npm run check:scene && npm run check:scene-cut-forms && npm run check:item-parity && npm run typecheck` — PASS. Commit — `fix(scene): chairs round a table, in rows and on a banquette take every pass — legs, sizes, the skirt on a cut seat`.
+- [x] **Step 2:** `formsRequest` replaces `cutRequest` at the three call sites (tables.ts 373, build.ts 160, stage.ts 212).
+- [x] **Step 3:** Run `npm run check:tableware && npm run check:scene && npm run check:scene-cut-forms && npm run check:item-parity && npm run typecheck` — PASS. Commit — `fix(scene): chairs round a table, in rows and on a banquette take every pass — legs, sizes, the skirt on a cut seat`.
+
+**Built (2026-12-17).** `formsRequest(r, kind, { forms, sizes })` (lib/scene/part-forms.ts) runs `withForms` over one request and hands back the SAME object when nothing is stored; `cutRequest` is gone. `ChairSpec`, `StageChair` and `stageOpts` carry `sizes` (`storedSizes`, memoised per appearance and style). The check (`check:scene-cut-forms`, G10) builds the fixture with its chair row reshaped (dining: a chiavari has no `back` piece, its back is frame), each placing in a scene of its own — the collector merges chairs of one key into one body, tagged as the first — and asks for the SAME key, parts and material as the row alone: 26 chairs round the tables, 10 in the rows block, 5 on the banquette. Dropping `sizes` from the ring fails it.
 
 ### Task 11: The chair in the editor; 7b recorded, seen, opened
 
