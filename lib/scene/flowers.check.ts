@@ -153,6 +153,24 @@ const tulip = flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "tulip
 const tHead = tulip.instanced.find((r) => r.key.startsWith("flower:tulip:"));
 assert(!!tHead && Math.abs(centreOf(tHead) + 80 * 0.47 - 500) < 1e-6 && tulip.parts.some((p) => p.shape === "cylinder"), "a single tulip (not modelled yet): one head topping at h on a stem");
 
+// An orchid line of a plant NOT modelled yet (dendrobium, batch 2) never draws as a phalaenopsis —
+// in a stem row or a bud cluster, with or without a label (PR #58 review: the single form's trail
+// dropped the line's plant, and the room's fallback turned every orchid into a phalaenopsis spray).
+const phal = (b: { instanced: readonly InstanceRequest[] }) => b.instanced.some((r) => r.key.startsWith("stem:phalaenopsis:") || r.key.startsWith("trail:phalaenopsis:"));
+const dendro = [{ kind: "orchid" as const, plant: "dendrobium", qty: 1 }];
+for (const form of ["single", "bud"] as const) {
+  for (const t of [tag, { ...tag, label: "דנדרוביום" }]) {
+    assert(!phal(flowerBuild({ form, w: 120, h: 600, lines: dendro, shade: "#e8bcce", seed: 3 }, 600, t)), `a dendrobium ${form}${t.label ? " (labelled)" : ""} is no phalaenopsis`);
+  }
+}
+// …while an old orchid row with no plant still is one (DECIDE 12).
+assert(phal(flowerBuild({ form: "single", w: 120, h: 600, lines: [{ kind: "orchid", qty: 1 }], shade: "#e8bcce", seed: 3 }, 600, tag)), "an old orchid stem row (no plant) draws a phalaenopsis");
+// A LABELLED stem row (every row in a room has one) of a modelled plant is still its whole stem — the
+// supplier specimen builder (./stem-models.ts) takes only the plants with no model.
+const labelled = { ...tag, label: "ורד" };
+assert(flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "rose", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:rose:")), "a labelled single rose: its whole stem");
+assert(!flowerBuild({ form: "single", w: 80, h: 80, lines: [{ kind: "tulip", qty: 1 }], shade: "#e8bcce", seed: 1 }, 500, labelled).instanced.some((r) => r.key.startsWith("stem:")), "a labelled single tulip: the specimen builder, no plant stem");
+
 // An ENVELOPE (the base's צללית): the heads on its top and round its side, the mass inside it,
 // never a solid — and no envelope builds exactly what it always built.
 const roses = [{ kind: "rose" as const, qty: 120 }, { kind: "euca" as const, qty: 10 }];

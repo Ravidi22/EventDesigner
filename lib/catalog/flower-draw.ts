@@ -769,7 +769,7 @@ function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], 
     } else if (p.rim && i % 3 === 0) sprig(p.x, p.y, out + side + (rng() - 0.5) * 1.2, len, p.shape);
     if (trails.length && p.rim && i % 7 === 3) {
       const r = trails[i % trails.length];
-      items.push({ t: "trail", x: p.x, y: p.y, ang: out + side, len: rbar * grow * 3.2, bend: rbar * 0.6 * (rng() < 0.5 ? 1 : -1), col: pickColour(r, rng) });
+      items.push({ t: "trail", x: p.x, y: p.y, ang: out + side, len: rbar * grow * 3.2, bend: rbar * 0.6 * (rng() < 0.5 ? 1 : -1), col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}) });
     }
   });
   return items;
@@ -813,7 +813,7 @@ function composeBud(rows: readonly Coloured[], R: number, rng: () => number): Fl
       const a = rng() * TAU;
       const off = b.r * (0.35 + rng() * 0.5);
       if (FLOWER_KIND_BY_ID[r.kind].role === "trail") {
-        items.push({ t: "trail", x: b.x, y: b.y, ang: a, len: Math.min(R * 0.4, reachLen(b.x, b.y, a, R * 0.98)), bend: 10, col: pickColour(r, rng) });
+        items.push({ t: "trail", x: b.x, y: b.y, ang: a, len: Math.min(R * 0.4, reachLen(b.x, b.y, a, R * 0.98)), bend: 10, col: pickColour(r, rng), ...(r.plant ? { pl: r.plant } : {}) });
         continue;
       }
       items.push({ t: "head", ...ids(r), x: b.x + off * Math.cos(a), y: b.y + off * Math.sin(a), r: Math.min(headRadius(r) * 0.9, 70), col: pickColour(r, rng), rot: rng() * TAU, sc: 1, ang: 0, z: i + s * 0.1 });
@@ -834,7 +834,9 @@ function composeSingle(rows: readonly Coloured[], w: number, h: number, rng: () 
   const long = Math.max(w, h);
   const ang = w >= h ? 0 : Math.PI / 2;
   if (role === "green") return [{ t: "green", ...ids(r), x: -Math.cos(ang) * long * 0.45, y: -Math.sin(ang) * long * 0.45, ang, len: long * 0.9, bend: long * 0.08, col: r.col }];
-  if (role === "trail") return [{ t: "trail", x: -Math.cos(ang) * long * 0.45, y: -Math.sin(ang) * long * 0.45, ang, len: long * 0.9, bend: -long * 0.12, col: r.col }];
+  // Every trail carries its line's plant: without it a dendrobium or vanda stem row read as an
+  // old orchid row and drew a whole phalaenopsis spray (PR #58 review).
+  if (role === "trail") return [{ t: "trail", x: -Math.cos(ang) * long * 0.45, y: -Math.sin(ang) * long * 0.45, ang, len: long * 0.9, bend: -long * 0.12, col: r.col, ...(r.plant ? { pl: r.plant } : {}) }];
   return [{ t: "head", ...ids(r), x: 0, y: 0, r: Math.min(w, h) * 0.47, col: r.col, rot: rng() * TAU, sc: 1, ang: 0, z: 0 }];
 }
 

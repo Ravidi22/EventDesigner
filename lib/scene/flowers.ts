@@ -244,7 +244,10 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
   const items = composeFlowers(spec);
   const full = !spec.sparse;
   const H = Math.max(20, heightMm);
-  if (spec.form === "single" && tag.label) {
+  // A stem on its own: its plant's whole stem when the plant is modelled (`singleStem` below, step 2
+  // of the flower library) — else the supplier specimen builder (./stem-models.ts), as before.
+  const modelledStem = spec.form === "single" && items.some((it) => (it.t === "head" || it.t === "fill" || it.t === "green" || it.t === "trail") && STEM_PLANTS.has(plantOfItem(it.t === "trail" ? { kind: "orchid", pl: it.pl } : it) ?? ""));
+  if (spec.form === "single" && tag.label && !modelledStem) {
     const first = items[0];
     const kind = spec.lines[0]?.kind ?? "filler";
     const col = (first && "col" in first ? first.col : undefined) ?? spec.lines[0]?.colour ?? spec.shade ?? LEAF;
@@ -362,7 +365,8 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     radii.forEach((r, k) => {
       const t = (k + 1) / radii.length;
       const z = from - H * 0.4 * t;
-      const plant = it.pl ?? "phalaenopsis";
+      // A trail with no plant is an old orchid row (DECIDE 12): PLANT_OF_KIND says which plant.
+      const plant = plantOfItem({ kind: "orchid", pl: it.pl }) ?? "phalaenopsis";
       const model = HEADED_PLANTS.has(plant);
       build.instanced.push({
         key: model ? `trail:${plant}:${it.col}:${r}` : `trail:${it.col}:${r}`,
@@ -620,7 +624,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
         break;
       case "trail":
         // A stem row of an orchid is laid as a trail: its whole spray, when its plant is modelled.
-        if (form === "single" && singleStem({ ...it, pl: it.pl ?? "phalaenopsis" }, 0, 0, it.ang)) break;
+        if (form === "single" && singleStem({ kind: "orchid", pl: it.pl, col: it.col }, 0, 0, it.ang)) break;
         trail(it, P ? Math.max(wideZ, H * 0.4) : form === "bud" ? H * BUD_HEAD : H * 0.75);
         break;
       case "bottle": {
