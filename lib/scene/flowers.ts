@@ -29,7 +29,7 @@ import type { InstanceRequest, ItemBuild } from "./collect";
 import { foliageMaterial } from "./materials";
 import { seedOf } from "./organic";
 import { type BloomMesh, discInto, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
-import { callaSpadix, HEADED_PLANTS, plantHeadMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
+import { callaSpadix, HEADED_PLANTS, PLANT_ACCENT, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
 import { PLANT_OF_KIND } from "@/lib/catalog/flower-library";
 import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
 import { leafCards } from "./plants";
@@ -370,9 +370,12 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
       // A trail with no plant is an old orchid row (DECIDE 12): PLANT_OF_KIND says which plant.
       const plant = plantOfItem({ kind: "orchid", pl: it.pl }) ?? "phalaenopsis";
       const model = HEADED_PLANTS.has(plant);
+      const bloom: Part = model ? { shape: "bloom", form: "plant-head", plant, r, at: vec3(0, 0, 0), seed: seedOf(`${plant}:${r}`) } : { shape: "bloom", form: "orchid", r, at: vec3(0, 0, 0), seed: seedOf(`orchid:${r}`) };
+      // A cymbidium's lip is its accent: its own part, in its own colour.
+      const parts: Part[] = model && plant !== "calla" && PLANT_ACCENT[plant] ? [bloom, { ...bloom, form: "plant-head-accent", material: accentMaterial(plant) }] : [bloom];
       build.instanced.push({
         key: model ? `trail:${plant}:${it.col}:${r}` : `trail:${it.col}:${r}`,
-        parts: [model ? { shape: "bloom", form: "plant-head", plant, r, at: vec3(0, 0, 0), seed: seedOf(`${plant}:${r}`) } : { shape: "bloom", form: "orchid", r, at: vec3(0, 0, 0), seed: seedOf(`orchid:${r}`) }],
+        parts,
         material: petal(it.col),
         tag,
         at: { ...transform(vec3(it.x + Math.cos(it.ang) * it.len * t, it.y + Math.sin(it.ang) * it.len * t, z), deg(it.ang) - 90), tiltDeg: 70 + 8 * k },
@@ -653,8 +656,12 @@ function plantFormMesh(form: PlantForm, plant: string, r: number, seed: number, 
   switch (form) {
     case "plant-head":
       return plantHeadMesh(plant, r, seed) ?? emptyMesh();
+    case "plant-head-accent":
+      return plantHeadAccentMesh(plant, r, seed) ?? emptyMesh();
     case "plant-sprig":
       return plantSprigMesh(plant, r, seed) ?? emptyMesh();
+    case "plant-sprig-accent":
+      return plantSprigAccentMesh(plant, r, seed) ?? emptyMesh();
     default: {
       const key = `${plant}|${Math.round(r)}|${seed}`;
       let stem = stemCache.get(key);
@@ -696,6 +703,11 @@ export const plantOfItem = (it: { kind?: string; pl?: string }): string | undefi
 const HEAD_VARIANTS = 3;
 /** A calla's spadix. */
 const SPADIX = "#e2c14a";
+/** A plant's accent — a disc, anthers, a spadix, berries, a fruit — in its own colour, whatever the
+ *  arrangement's shade (./plant-mesh.ts PLANT_ACCENT). A petal, not a matte: two-sided and shaded by
+ *  its vertex colours like the head it sits on — a one-sided matte disc dropped out of every sunflower
+ *  in the room (the plan frame reaches three mirrored, so its faces point away; seen headless). */
+const accentMaterial = (plant: string): NonNullable<Part["material"]> => petal(PLANT_ACCENT[plant]);
 
 /** The parts and the instance key a head draws with: its plant's model when the plant is modelled
  *  (./plant-mesh.ts — about its centre, opening up +z, as any bloom), else its kind's head as before. */
@@ -704,11 +716,12 @@ export function headLook(it: { t: string; kind: string; r: number; col: string; 
   if (plant && HEADED_PLANTS.has(plant)) {
     const v = Math.floor(Math.abs((it.rot ?? 0) * 7.31)) % HEAD_VARIANTS;
     const r = Math.max(4, Math.round(it.r));
-    const parts: Part[] = [{ shape: "bloom", form: "plant-head", plant, r, at: vec3(0, 0, 0), seed: seedOf(`${plant}:${v}`) }];
+    const head = { shape: "bloom" as const, form: "plant-head" as const, plant, r, at: vec3(0, 0, 0), seed: seedOf(`${plant}:${v}`) };
+    const parts: Part[] = [head];
     if (plant === "calla") {
       const s = callaSpadix(r);
       parts.push({ shape: "cylinder", rTop: s.rad * 0.7, rBottom: s.rad, h: s.h, at: vec3(0, 0, s.from), segments: 6, material: { colour: SPADIX, kind: "matte" } });
-    }
+    } else if (PLANT_ACCENT[plant]) parts.push({ ...head, form: "plant-head-accent", material: accentMaterial(plant) });
     return { key: `flower:${plant}:${it.col}:${r}:${v}`, parts };
   }
   return { key: headKey(it.kind, it.col, it.r), parts: [headPart(it)] };
@@ -723,7 +736,10 @@ const SPRIG_VARIANTS = 2;
 export function sprigLook(plant: string | undefined, col: string, ang: number): { key: string; parts: Part[] } | null {
   if (!plant || !SPRIG_PLANTS.has(plant)) return null;
   const v = Math.floor(Math.abs(ang * 5.17)) % SPRIG_VARIANTS;
-  return { key: `sprig:${plant}:${col}:${v}`, parts: [{ shape: "bloom", form: "plant-sprig", plant, r: SPRIG_UNIT_MM, at: vec3(0, 0, 0), seed: seedOf(`${plant}:sprig:${v}`) }] };
+  const sprig: Part = { shape: "bloom", form: "plant-sprig", plant, r: SPRIG_UNIT_MM, at: vec3(0, 0, 0), seed: seedOf(`${plant}:sprig:${v}`) };
+  const parts: Part[] = [sprig];
+  if (PLANT_ACCENT[plant]) parts.push({ ...sprig, form: "plant-sprig-accent", material: accentMaterial(plant) });
+  return { key: `sprig:${plant}:${col}:${v}`, parts };
 }
 
 /** A flower's stem and leaves when no green is named: a fresh stem green. */
@@ -738,7 +754,7 @@ export function stemLook(plant: string, col: string, H: number, seed: number): {
   const parts: Part[] = [];
   if (flower) parts.push({ shape: "bloom", form: "plant-stem", plant, r: len, at, seed, material: petal(col) });
   parts.push({ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, material: foliageMaterial(flower ? STEM_GREEN : col) });
-  if (plant === "calla") parts.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, material: { colour: SPADIX, kind: "matte" } });
+  if (PLANT_ACCENT[plant]) parts.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, material: accentMaterial(plant) });
   return { key: `stem:${plant}:${col}:${len}:${seed}`, parts };
 }
 
@@ -776,7 +792,7 @@ export function stemRequests(plant: string, col: string, len: number, bendDeg: n
   const flower = HEADED_PLANTS.has(plant);
   const tail = `${len}:${bendDeg}:${version}`;
   const green: Part[] = [{ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, ...b, material: foliageMaterial(flower ? STEM_GREEN : col) }];
-  if (plant === "calla") green.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, ...b, material: { colour: SPADIX, kind: "matte" } });
+  if (PLANT_ACCENT[plant]) green.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, ...b, material: accentMaterial(plant) });
   if (!flower) return [{ key: `stemgreen:${plant}:${col}:${tail}`, parts: green, material: green[0].material!, castShadow: false }];
   return [
     { key: `stemhead:${plant}:${col}:${tail}`, parts: [{ shape: "bloom", form: "plant-stem", plant, r: len, at, seed, ...b, material: petal(col) }], material: petal(col), castShadow: false },

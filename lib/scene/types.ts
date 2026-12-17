@@ -85,9 +85,10 @@ export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | 
 
 /** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
  *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
- *  whole STEM standing up from `at` (`r` tall) — the heads, the green parts and a calla's spadix,
- *  each its own part in its own material. */
-export type PlantForm = "plant-head" | "plant-sprig" | "plant-stem" | "plant-stem-green" | "plant-stem-accent";
+ *  whole STEM standing up from `at` (`r` tall) — the heads, the green parts and its accent (a calla's
+ *  spadix, a lily's anthers, a twig's fruit), each its own part in its own material. A head's or a
+ *  sprig's accent is its own part too, in its head's or sprig's frame. */
+export type PlantForm = "plant-head" | "plant-head-accent" | "plant-sprig" | "plant-sprig-accent" | "plant-stem" | "plant-stem-green" | "plant-stem-accent";
 
 /** Whether a bloom form is one of a plant's models. */
 export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWith("plant-");
