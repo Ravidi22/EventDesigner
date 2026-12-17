@@ -8,9 +8,9 @@ import { SceneCollector } from "@/lib/scene/collect";
 import { envelopeNodes } from "@/lib/scene/envelope";
 import { DEFAULT_SETTINGS } from "@/lib/scene/types";
 import { detectFaces, faceAt, pointInPolygon } from "./faces";
-import { doorInteriorHint, doorInward, doorSwingDir, hingeOf } from "./door-swing";
+import { doorFaces, doorInteriorHint, doorInward, doorSwingDir, hingeOf } from "./door-swing";
 import { nodeMap, wallPoints, type StructureEntrance, type VenueStructure } from "./structure";
-import { mergeNodes } from "./wall-split";
+import { joinWalls, mergeNodes } from "./wall-split";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -175,6 +175,90 @@ for (const reversedWall of [false, true]) {
   assert(Math.hypot(geo.leaves[0].hinge.x - before.leaves[0].hinge.x, geo.leaves[0].hinge.y - before.leaves[0].hinge.y) < 10, "…the same jamb it hung on");
   const back = mergeNodes({ ...st, entrances: [{ ...st.entrances[0], hingeAt: "b" }] }, "R", "Q");
   assert(back.entrances[0].hingeAt === undefined, "a door hinged at b comes back to a (the field dropped)");
+  assert(e.measureFrom === "b", `…and its distance is still read from the corner it was (${e.measureFrom})`);
+}
+
+// ── A kerb (`edge`) does not make a room: a hall door beside a small kerbed patio still swings INTO
+// the hall (PR #67 review — counted, the 8 m² patio was the "smaller room" and פנימה swung outside).
+//   P2 ── P3        patio, bounded by kerbs P0–P2–P3–P1
+//   │      │
+//   H0 ── P0 ═door═ P1 ── H1
+//   │                      │     hall 10 × 8 m
+//   H3 ─────────────────── H2
+{
+  const st: VenueStructure = {
+    nodes: [
+      { id: "H0", x: 0, y: 0 },
+      { id: "P0", x: 3000, y: 0 },
+      { id: "P1", x: 7000, y: 0 },
+      { id: "H1", x: 10000, y: 0 },
+      { id: "H2", x: 10000, y: 8000 },
+      { id: "H3", x: 0, y: 8000 },
+      { id: "P2", x: 3000, y: -2000 },
+      { id: "P3", x: 7000, y: -2000 },
+    ],
+    walls: [
+      { id: "h0", a: "H0", b: "P0", kind: "wall" },
+      { id: "door", a: "P0", b: "P1", kind: "wall" },
+      { id: "h1", a: "P1", b: "H1", kind: "wall" },
+      { id: "h2", a: "H1", b: "H2", kind: "wall" },
+      { id: "h3", a: "H2", b: "H3", kind: "wall" },
+      { id: "h4", a: "H3", b: "H0", kind: "wall" },
+      { id: "k0", a: "P0", b: "P2", kind: "edge" },
+      { id: "k1", a: "P2", b: "P3", kind: "edge" },
+      { id: "k2", a: "P3", b: "P1", kind: "edge" },
+    ],
+    entrances: [{ id: "pd", wallId: "door", distanceMm: 2000, widthMm: 1000, swingInward: true, doubleDoor: false }],
+    features: [],
+  };
+  assert(detectFaces(st).length === 2, "the trap: with its kerbs the drawing has two regions, hall and patio");
+  const a = { x: 3000, y: 0 };
+  const b = { x: 7000, y: 0 };
+  const inward = doorInward(doorFaces(st), a, b, st.entrances[0]);
+  assert(inward.y > 0.99, `the door's inward side is the hall, not the kerbed patio (${inward.x}, ${inward.y})`);
+  const hall = [{ x: 0, y: 0 }, { x: 10000, y: 0 }, { x: 10000, y: 8000 }, { x: 0, y: 8000 }];
+  const geo = doorGeometry(a, b, 2000, 1000, true, doorInteriorHint(doorFaces(st), a, b, st.entrances[0]), false, null);
+  assert(pointInPolygon(geo.leaves[0].tip, hall), "plan: פנימה swings the leaf into the hall");
+  const out = new SceneCollector();
+  const plan = eventPlan({ venueId: "v", zoneIds: [] }, { structure: st, zones: [], mmPerUnit: 1, access: "granted" });
+  envelopeNodes({ doc: emptyDocument(), plan, structure: st, settings: DEFAULT_SETTINGS, author: true }, out);
+  const body = out.nodes().find((n) => n.kind === "body" && n.id === "door-leaf:pd");
+  const at = body && body.kind === "body" ? body.parts[0].at : null;
+  assert(!!at && pointInPolygon({ x: at.x, y: at.y }, hall), "3D: the leaf stands in the hall, as the plan draws it");
+}
+
+// ── Joining two walls where one ran the other way keeps a single leaf on the jamb it hung on, and
+// the door's distance read from the same corner (PR #67 review: joinWalls did not flip hingeAt).
+//   A ──w1──► N ◄──w2── B      the joined wall runs A → B; the door on w2 stood 2 m from B
+{
+  const st: VenueStructure = {
+    nodes: [
+      { id: "A", x: 0, y: 0 },
+      { id: "N", x: 5000, y: 0 },
+      { id: "B", x: 10000, y: 0 },
+    ],
+    walls: [
+      { id: "w1", a: "A", b: "N", kind: "wall" },
+      { id: "w2", a: "B", b: "N", kind: "wall" },
+    ],
+    entrances: [{ id: "j", wallId: "w2", distanceMm: 2000, widthMm: 1000, swingInward: true, doubleDoor: false }],
+    features: [],
+  };
+  const hint = { x: 0, y: 1e7 };
+  const before = doorGeometry({ x: 10000, y: 0 }, { x: 5000, y: 0 }, 2000, 1000, true, hint, false, null, "a");
+  const r = joinWalls(st, "N");
+  assert(!("error" in r), "the two walls join");
+  if (!("error" in r)) {
+    const e = r.structure.entrances[0];
+    assert(e.hingeAt === "b", `the hinge is now node b's (${e.hingeAt})`);
+    assert(e.measureFrom === "b", `…and the distance is still read from B (${e.measureFrom})`);
+    const after = doorGeometry({ x: 0, y: 0 }, { x: 10000, y: 0 }, e.distanceMm, e.widthMm, true, hint, false, null, hingeOf(e));
+    const d = Math.hypot(after.leaves[0].hinge.x - before.leaves[0].hinge.x, after.leaves[0].hinge.y - before.leaves[0].hinge.y);
+    assert(d < 10, `…the same jamb it hung on (${Math.round(d)} mm off)`);
+    // A wall that kept its direction keeps the door as it was.
+    const fwd = joinWalls({ ...st, entrances: [{ ...st.entrances[0], wallId: "w1" }] }, "N");
+    assert(!("error" in fwd) && fwd.structure.entrances[0].hingeAt === undefined && fwd.structure.entrances[0].measureFrom === undefined, "a door on the wall that kept its direction is untouched");
+  }
 }
 
 console.log("door swing ok");

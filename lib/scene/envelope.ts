@@ -44,8 +44,8 @@
 import type { Point } from "@/lib/studio/hall";
 import { type Bounds } from "@/lib/studio/geometry";
 import { flattenEdge, footprintOutlines, type BuiltOutline } from "@/lib/studio/footprint";
-import { detectFaces, pointInPolygon, type Face } from "@/lib/venues/faces";
-import { doorInward, hingeOf } from "@/lib/venues/door-swing";
+import { pointInPolygon, type Face } from "@/lib/venues/faces";
+import { doorFaces, doorInward, hingeOf } from "@/lib/venues/door-swing";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { seatingChair, seatingLayout, seatingOf } from "@/lib/venues/seating";
 import { PLANT_DEFAULTS, doorOffsets, featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial as featureSurface, wallPoints, windowHeights, type PlantSpecies, type StructureEntrance, type StructureFeature, type VenueStructure, type Wall } from "@/lib/venues/structure";
@@ -409,7 +409,7 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
  *  distance along it — a door on a bowed wall sits where its chord distance falls along the bow,
  *  scaled by the bow's extra length, which is as exact as a door hung on a chord can be. Then each
  *  door's frame and leaves (a kerb with a gap is just a gap: no leaf on an `edge`). */
-function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly StructureEntrance[], zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[] = [], faces: readonly Face[] = []): void {
+function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly StructureEntrance[], zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[], faces: readonly Face[]): void {
   const pts = wallPoints(structure, wall);
   if (!pts) return;
   const poly = wallPolyline(pts.a, pts.b, wall.curve);
@@ -987,7 +987,7 @@ export function envelopeNodes(input: SceneInput, out: SceneCollector, floorOf: F
   }
   const nodes = nodeMap(structure);
   // The rooms the walls enclose — what every door's inward side is read from, as on the plan.
-  const faces = structure.entrances.some(isDoor) ? detectFaces(structure) : [];
+  const faces = structure.entrances.some(isDoor) ? doorFaces(structure) : [];
   for (const wall of structure.walls) {
     if (!nodes.has(wall.a) || !nodes.has(wall.b)) continue;
     wallBodies(structure, wall, byWall.get(wall.id) ?? [], zones, out, buildings, faces);

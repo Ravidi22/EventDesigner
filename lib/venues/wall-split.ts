@@ -190,13 +190,17 @@ export function joinWalls(s: VenueStructure, nodeId: string): { structure: Venue
     const w = e.wallId === w1.id ? w1 : w2;
     const pts = wallPoints(s, w, nodes)!;
     const u = e.distanceMm / dist(pts.a, pts.b);
+    // The joined wall runs aId → bId: a half drawn toward the corner (w1) or away from it (w2) keeps
+    // its direction; the other way round, it is reversed on the joined wall.
+    const reversed = w === w1 ? w1.b !== nodeId : w2.a !== nodeId;
+    const carried = (x: StructureEntrance) => (reversed ? ontoReversedWall(x) : x);
     if (curve && tSplit !== undefined) {
       const t = w === w1 ? u * tSplit : tSplit + u * (1 - tSplit);
-      return { ...e, wallId: id, distanceMm: t * chord };
+      return carried({ ...e, wallId: id, distanceMm: t * chord });
     }
     const m = pointOnWall(s, w, u)!;
     const along = ((m.x - a.x) * (b.x - a.x) + (m.y - a.y) * (b.y - a.y)) / chord;
-    return { ...e, wallId: id, distanceMm: Math.max(0, Math.min(chord, along)) };
+    return carried({ ...e, wallId: id, distanceMm: Math.max(0, Math.min(chord, along)) });
   });
 
   // Where the corner fell on the joined wall, for the old ids' shares — the split's own parameter when
@@ -228,6 +232,23 @@ export function joinWalls(s: VenueStructure, nodeId: string): { structure: Venue
       ...(lineage.length ? { wallLineage: lineage } : { wallLineage: undefined }),
     },
   };
+}
+
+/** An opening carried onto a wall drawn the other way — by `mergeNodes` onto a standing wall, or by
+ *  `joinWalls` onto the joined one. Two of its fields are named by the wall's nodes: the hinge
+ *  (`hingeAt`) and the corner its distance is read from (`measureFrom`). On the reversed wall the same
+ *  jamb and the same corner are the OTHER node's, so both swap — or a single leaf would jump to the
+ *  far jamb, and the fields would measure from the other end (PR #67 review). A double door's
+ *  `hingeAt` swaps too: it ignores it, but keeps the right jamb if it is made single later. */
+function ontoReversedWall(e: StructureEntrance): StructureEntrance {
+  const out: StructureEntrance = { ...e };
+  if (isDoor(e)) {
+    if (hingeOf(e) === "b") delete out.hingeAt;
+    else out.hingeAt = "b";
+  }
+  if (e.measureFrom === "b") delete out.measureFrom;
+  else out.measureFrom = "b";
+  return out;
 }
 
 function distToLine(p: Point, a: Point, b: Point): number {
@@ -288,13 +309,8 @@ export function mergeNodes(s: VenueStructure, fromId: string, intoId: string): V
     const len = dist(tp.a, tp.b) || 1;
     const along = ((mid.x - tp.a.x) * (tp.b.x - tp.a.x) + (mid.y - tp.a.y) * (tp.b.y - tp.a.y)) / len;
     const moved = { ...e, wallId: to.id, distanceMm: Math.max(0, Math.min(len, along)) };
-    // The hinge is named by a node (StructureEntrance.hingeAt): on a wall drawn the other way the
-    // same jamb is the other node's, so a single leaf keeps hanging where it hung.
     const reversed = (fp.b.x - fp.a.x) * (tp.b.x - tp.a.x) + (fp.b.y - fp.a.y) * (tp.b.y - tp.a.y) < 0;
-    if (!reversed || !isDoor(e)) return [moved];
-    const flipped: StructureEntrance = { ...moved, hingeAt: "b" };
-    if (hingeOf(e) === "b") delete flipped.hingeAt;
-    return [flipped];
+    return [reversed ? ontoReversedWall(moved) : moved];
   });
   return { ...after, entrances, ...(lineage.length ? { wallLineage: lineage } : {}) };
 }

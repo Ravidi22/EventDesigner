@@ -33,8 +33,7 @@ import { RimFill } from "@/components/rim-fill";
 import type { StageEdgeKind, StageStair } from "@/lib/design-document/types";
 import type { WallDistance } from "@/lib/design-document/stage";
 import { isClimb } from "@/lib/venues/climb";
-import { detectFaces } from "@/lib/venues/faces";
-import { doorInteriorHint } from "@/lib/venues/door-swing";
+import { doorFaces, doorInteriorHint } from "@/lib/venues/door-swing";
 import { clampOpacity, spanMm, underlayCentre } from "@/lib/venues/underlay";
 import type { PlanUnderlay } from "@/lib/venues/types";
 import { ZONE_KIND_LABEL, type ResolvedZone } from "@/lib/venues/zone";
@@ -1804,7 +1803,7 @@ export const StructureDoors = memo(function StructureDoors({
   // Face detection walks the whole wall graph — once per structure, not once per render: this layer
   // used to run it on every frame of a pan and every frame of a drag on the studio's sketch.
   const nodes = useMemo(() => nodeMap(structure), [structure]);
-  const faces = useMemo(() => detectFaces(structure), [structure]);
+  const faces = useMemo(() => doorFaces(structure), [structure]);
   return (
     <>
       {structure.entrances.map((e) => {

@@ -29,8 +29,7 @@ import { LedLine, ScreenGlyph } from "@/components/led-glyph";
 import type { Point } from "@/lib/studio/hall";
 import { clothView, isCeilingClothCategory } from "@/lib/studio/ceiling-cloth";
 import { DrapeRuns, SailCloth } from "@/components/ceiling-cloth";
-import { detectFaces } from "@/lib/venues/faces";
-import { doorInteriorHint } from "@/lib/venues/door-swing";
+import { doorFaces, doorInteriorHint } from "@/lib/venues/door-swing";
 import { featureEdgeShapes } from "@/lib/venues/stage-edges";
 import { isClimb } from "@/lib/venues/climb";
 import { ClimbGlyph, WalkingLine, slopeTextSize } from "@/components/climb-glyph";
@@ -318,7 +317,7 @@ export function PlacementMap({
   const structure = arrangedStructure(plan.structure, doc);
   const nodes = nodeMap(structure);
   // Which side of each wall is inside, so a door swings into the room it belongs to.
-  const faces = detectFaces(structure);
+  const faces = doorFaces(structure);
   // A feature counts as on this sheet when it stands inside the frame — the sheet frames one zone
   // and clips the rest of the property, so a pool two courtyards away is not in its key.
   const inFrame = (pt: { x: number; y: number }) =>

@@ -16,11 +16,15 @@
 // and a side room swings into the side room, the way a door is hung into the room it serves. A wall
 // with no room on either side (or the same room on both) falls back to its left normal, as the plan
 // always did. It reads the venue's walls alone, so a door is the same in every event.
+//
+// The rooms are the faces of its WALLS only (`doorFaces`): a kerb (`edge`) bounds a surface — a
+// patio, a planter, a pool's surround — not a room a door is hung into. Counted, a small kerbed patio
+// outside a hall's door was the "smaller room", and פנימה swung the door out into it (PR #67 review).
 
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import { doorFrame } from "@/lib/studio/geometry";
-import { faceAt, type Face } from "./faces";
-import type { StructureEntrance } from "./structure";
+import { detectFaces, faceAt, type Face } from "./faces";
+import type { StructureEntrance, VenueStructure } from "./structure";
 
 /** How far off the wall's centre line the two probes stand — clear of any wall's thickness. */
 const PROBE_MM = 300;
@@ -30,6 +34,12 @@ const PROBE_MM = 300;
 const FAR_MM = 1e7;
 
 type Opening = Pick<StructureEntrance, "distanceMm" | "widthMm">;
+
+/** The rooms a door's inward side is read from — the faces of the venue's walls, kerbs left out (see
+ *  above). Every surface that draws a door passes THESE, never `detectFaces(structure)`. */
+export function doorFaces(structure: VenueStructure): Face[] {
+  return detectFaces({ ...structure, walls: structure.walls.filter((w) => w.kind === "wall") });
+}
 
 /** The unit direction INTO the room at a door, in plan mm (see the rule above). */
 export function doorInward(faces: readonly Face[], a: Point, b: Point, e: Opening, curve?: EdgeCurve | null): Point {
