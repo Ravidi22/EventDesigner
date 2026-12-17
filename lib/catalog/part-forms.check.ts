@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
+import { CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodOrnamentOf, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import { cleanOutline, insideOutline, type CustomStone } from "./stones";
 import type { MapAppearance } from "./types";
@@ -88,6 +88,15 @@ for (const kind of ["chandelier", "candlestick"] as const) {
   assert(g.every((p) => same(cleanRodPath(p.path, p.edgeCurves), { points: p.path, curves: p.edgeCurves })), "…and each line passes cleanRodPath unchanged");
 }
 assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery(undefined, "arms").length === 0 && rodGallery("lamp", "arm").length === 5, "no rod gallery for a turned part or no kind; a lamp's arm takes the ARM tiles (Plan 7, G7)");
+// A chair's legs (plan 2026-12-16 part shapes 7, G15): the LEGS tiles, every one from the top (0, 0) to the
+// foot (1, 0) — a tile never moves the foot — and the turned leg's beads its own while it is the line.
+{
+  const legs = rodGallery("chair", "legs");
+  assert(legs.map((t) => t.label).join(" · ") === "ישרה · סייבר · קבריולה · חרב · מסובבת" && reshapeable("chair", "legs"), "a chair's legs take the LEGS tiles: ישרה · סייבר · קבריולה · חרב · מסובבת");
+  assert(legs.every((t) => t.path[0].x === 0 && t.path[0].y === 0 && t.path[t.path.length - 1].x === 1 && t.path[t.path.length - 1].y === 0 && t.edgeCurves.length === t.path.length - 1), "…each from the leg's top (0, 0) to its foot (1, 0), a curve or none per edge");
+  assert(rodOrnamentOf("chair", "legs", { preset: "turned" }) === "beads" && rodOrnamentOf("chair", "legs", { preset: "turned", ornament: "leaves" }) === "leaves" && rodOrnamentOf("chair", "legs", { preset: "turned", path: [{ x: 0, y: 0 }, { x: 1, y: 0.1 }] }) === undefined && rodOrnamentOf("chair", "legs", { preset: "sabre" }) === undefined, "…מסובבת carries its beads while it is the line: the form's own ornament wins, a drawn line has none of the tile's");
+  assert(JSON.stringify(cleanForms("chair", { legs: { preset: "cabriole", section: "square", thickMm: [25, 15] } })) === JSON.stringify({ legs: { preset: "cabriole", section: "square", thickMm: [25, 15] } }) && cleanForms("chair", { legs: { preset: "swan" } }) === undefined, "…a LEGS tile, a section and a taper are kept on save; an arm's tile is not a leg's");
+}
 assert(ROD_MAX_POINTS === 24 && same(ROD_X, [-0.5, 2]) && same(ROD_Y, [-1.5, 1.5]) && same(ROD_THICK_MM, [2, 60]), "the rod's bounds");
 
 // ── rodPathOf ────────────────────────────────────────────────────────────────────────────────────

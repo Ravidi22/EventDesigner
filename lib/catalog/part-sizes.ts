@@ -9,7 +9,7 @@
 //
 // A browser chose what a saved row holds, so it is cleaned on save (lib/catalog/actions.ts) and on read:
 // `cleanSizes`. Pure: no React, no three, no price. Run: npm run check:part-sizes
-import { formOf, type PartKey } from "./part-registry";
+import { formOf, fromTopAny, type PartKey } from "./part-registry";
 import type { SymbolKind } from "./symbols";
 import type { MapAppearance } from "./types";
 
@@ -67,7 +67,12 @@ function positive(raw: unknown, bounds: readonly [number, number], step: number)
 export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): (keyof PartSize)[] {
   const part = formOf(kind, key);
   if (sizedByCandleSpec(kind, key)) return [];
-  if (part === "rod") return kind === "chandelier" && style === "crystal" ? [] : ["reachMm", "riseMm"];
+  if (part === "rod") {
+    if (kind === "chandelier" && style === "crystal") return [];
+    // A part read from the top (a chair's legs — plan 2026-12-16 part shapes 7, G8) takes its reach alone,
+    // the splay (פישוק): a rise would lift its feet off the floor; its height is the seat's (G9).
+    return fromTopAny(key) ? ["reachMm"] : ["reachMm", "riseMm"];
+  }
   if (part === "shell") {
     if (kind === "candlestick" && key === "guards") return [];
     if (kind === "chair") return ["heightMm"];

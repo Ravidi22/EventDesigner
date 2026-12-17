@@ -25,7 +25,7 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-rod-forms
 import { fromTopAny, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
-import { ROD_MIN_END, rodPathOf, type PartForm } from "@/lib/catalog/part-forms";
+import { ROD_MIN_END, rodOrnamentOf, rodPathOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { chordFrame, sampledPath } from "@/lib/catalog/rod-path";
 import type { SymbolKind } from "@/lib/catalog/symbols";
@@ -156,14 +156,18 @@ function firstBearing(path: readonly Vec3[]): number | null {
 }
 
 /** The plan direction of a run's plane (degrees), never NaN: its chord's; else — a chord standing
- *  (near) upright, a fan's middle arm — the chord's of its NEAREST sibling run of the same part that
- *  has one (by their ends; ties to the first built), so the arm bends in the plane its fan was built in
- *  (ruling R18); else its first segment's; else +x. */
+ *  (near) upright — for a part read from the top (PartDef.from — a chair's leg) OUT from the item's axis,
+ *  the plan direction from (0, 0) to its start, so four straight legs splay four ways (plan 2026-12-16
+ *  part shapes 7, G8); for any other part — a fan's middle arm — the chord's of its NEAREST sibling run
+ *  of the same part that has one (by their ends; ties to the first built), so the arm bends in the plane
+ *  its fan was built in (ruling R18); else its first segment's; else +x. */
 function bearingsOf(runs: readonly { piece: PartKey; b: Vec3; path: Vec3[] }[]): number[] {
   const chords = runs.map((r) => chordBearing(r.path));
   return runs.map((r, i) => {
     const own = chords[i];
     if (own !== null) return own;
+    const top = r.path[0];
+    if (fromTopAny(r.piece) && Math.hypot(top.x, top.y) >= PLANE_MM) return (Math.atan2(top.y, top.x) * 180) / Math.PI;
     let best = -1;
     runs.forEach((s, j) => {
       if (j === i || s.piece !== r.piece || chords[j] === null) return;
@@ -275,23 +279,36 @@ function lineOf(kind: SymbolKind, run: RodRun, form: PartForm): Vec3[] {
   const dy = Math.sin(rad(run.bearingDeg));
   const frame = chordFrame(chordEnd.x * dx + chordEnd.y * dy, chordEnd.z);
   // sampledPath hands back some of the line's own points (and the gallery's) — read, never written.
-  return sampledPath(line, SAMPLES).map((q) => {
+  const pts = sampledPath(line, SAMPLES).map((q) => {
     if (q.x === 1 && q.y === 0) return vec3(chordEnd.x, chordEnd.y, chordEnd.z);
     const m = frame.toArm(q);
     return vec3(m.x * dx, m.x * dy, m.z);
   });
+  return fromTopAny(run.piece) ? footHeld(pts, chordEnd.z) : pts;
+}
+
+/** A line of a part read from the top (a chair's leg — plan 2026-12-16 part shapes 7, G8) with its foot
+ *  held at the height it was built at: a drawn line that ends higher or lower is scaled in height about
+ *  the leg's top, so the foot stays on the floor. A gallery line ends on the built foot already; a line
+ *  that does not go down is left as drawn. */
+function footHeld(line: Vec3[], want: number): Vec3[] {
+  const end = line[line.length - 1]?.z ?? 0;
+  if (!(want < -EPS && end < -EPS) || Math.abs(end - want) <= EPS) return line;
+  const k = want / end;
+  return line.map((q) => vec3(q.x, q.y, q.z * k));
 }
 
 /** What a rod carries along it (PartForm.ornament), between its ends, never on them: a bead swelling it
  *  every few thicknesses, or a pair of leaves out of both sides of its plane — each of the run. */
-function ornamentOf(s: Extract<Part, { shape: "sweep" }>, form: PartForm, run: RodRun, piece: PartKey): Part[] {
-  if (!form.ornament || s.path.length < 2) return [];
+function ornamentOf(kind: SymbolKind, s: Extract<Part, { shape: "sweep" }>, form: PartForm, run: RodRun, piece: PartKey): Part[] {
+  const ornament = rodOrnamentOf(kind, piece, form);
+  if (!ornament || s.path.length < 2) return [];
   const lengths = [0];
   for (let i = 1; i < s.path.length; i++) lengths.push(lengths[i - 1] + dist(s.path[i - 1], s.path[i]));
   const total = lengths[lengths.length - 1];
   const thick = Math.max(s.r[0], s.r[1]);
   if (total < 4 * thick || total < EPS) return [];
-  const beads = form.ornament === "beads";
+  const beads = ornament === "beads";
   const n = Math.max(2, Math.floor(total / (beads ? Math.max(15, 6 * thick) : Math.max(30, 10 * thick))));
   const out: Part[] = [];
   for (let k = 1; k <= n; k++) {
@@ -390,15 +407,19 @@ function tieMove(field: TieField, at: Vec3): Vec3 {
 }
 
 /** A line about a run's start (mm) turned by `s` (S2): each point's (out along the run's bearing, up)
- *  taken as h + i·z and multiplied by s = [re, im]; what stands off the run's plane is kept. */
+ *  taken as h + i·z and multiplied by s = [re, im]; what stands off the run's plane is kept. A part read
+ *  from the top (a chair's leg, plan 2026-12-16 part shapes 7, G8) is SHEARED instead — h + s[1]·(−z),
+ *  every point at its own height — so a splay swings each foot out ON the floor, however its leg was
+ *  built (`rodTurns` gives such a part s = [1, k]). */
 function turnedLine(line: readonly Vec3[], run: RodRun, s: readonly [number, number]): Vec3[] {
   const dx = Math.cos(rad(run.bearingDeg));
   const dy = Math.sin(rad(run.bearingDeg));
+  const shear = fromTopAny(run.piece);
   return line.map((q) => {
     const h = q.x * dx + q.y * dy;
     const off = -q.x * dy + q.y * dx;
-    const h2 = s[0] * h - s[1] * q.z;
-    const z2 = s[0] * q.z + s[1] * h;
+    const h2 = shear ? h - s[1] * q.z : s[0] * h - s[1] * q.z;
+    const z2 = shear ? q.z : s[0] * q.z + s[1] * h;
     return vec3(h2 * dx - off * dy, h2 * dy + off * dx, z2);
   });
 }
@@ -408,7 +429,9 @@ function turnedLine(line: readonly Vec3[], run: RodRun, s: readonly [number, num
  *  one borrowed from a neighbour, so it takes the scale |s| alone, never the turn (ruling R11): it grows
  *  straight up its own axis and never leans to one side. */
 function turnOf(run: RodRun, s: readonly [number, number] | undefined): readonly [number, number] | undefined {
-  if (!s || plan(run.a, run.b) > RIDE_MM) return s;
+  // A part read from the top is sheared, never leaned: its upright run takes s (G8 — |s| would push a
+  // straight leg's foot through the floor).
+  if (!s || plan(run.a, run.b) > RIDE_MM || fromTopAny(run.piece)) return s;
   return [Math.hypot(s[0], s[1]), 0];
 }
 
@@ -424,7 +447,11 @@ const UNIT = 1e-9;
  *  The lists are expected UNSWEPT — E is read off the build as built (with the form's line), never off
  *  a sweep a rod pass already made. Were the LONGEST run upright on the plan, its arm frame would be
  *  the bearing it borrows (`bearingsOf`, R18); no recipe builds one today — a fan's upright middle arm
- *  is never its longest. An upright run takes |s| alone (`turnOf`, R11). */
+ *  is never its longest. An upright run takes |s| alone (`turnOf`, R11). A part read from the top (a
+ *  chair's legs, plan 2026-12-16 part shapes 7, G8) is offered its reach alone and takes a SHEAR,
+ *  s = [1, k] with k = (T − Eh) / −Ez: its longest run's foot swung out to the typed reach, every point of
+ *  every run at its own height (`turnedLine`); its upright legs read out from the item's axis
+ *  (`bearingsOf`). */
 export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, sizes: ReadonlyMap<PartKey, PartSize>): Map<PartKey, [number, number]> {
   const out = new Map<PartKey, [number, number]>();
   const typed = [...sizes].filter(([, z]) => z.reachMm !== undefined || z.riseMm !== undefined);
@@ -441,6 +468,14 @@ export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, 
     const e2 = eh * eh + ez * ez;
     if (!(e2 > EPS * EPS)) continue;
     const th = size.reachMm ?? eh;
+    if (fromTopAny(key)) {
+      // Read from the top (a chair's legs, G8): a SHEAR about each run's top, s = [1, k], every point at
+      // its own height — the foot of the longest run swung out to the typed reach, on the floor.
+      if (!(ez < -EPS) || !Number.isFinite(th)) continue;
+      const k = (th - eh) / -ez;
+      if (Math.abs(k) >= UNIT) out.set(key, [1, k]);
+      continue;
+    }
     const tz = size.riseMm ?? ez;
     if (!Number.isFinite(th) || !Number.isFinite(tz) || Math.hypot(th, tz) < ROD_MIN_END * Math.sqrt(e2)) continue;
     const s: [number, number] = [(th * eh + tz * ez) / e2, (tz * eh - th * ez) / e2];
@@ -506,7 +541,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
       run: run.run,
       asBuilt: { a: vec3(0, 0, 0), b: minus(run.b, run.a), r: run.r, section: run.section, path: run.path.map((q) => minus(q, run.a)) },
     };
-    replace.set(run.indices[0], [sweep, ...ornamentOf(sweep, form, run, run.piece)]);
+    replace.set(run.indices[0], [sweep, ...ornamentOf(kind, sweep, form, run, run.piece)]);
     for (const i of run.indices.slice(1)) drop.add(i);
     used.add(run.piece);
     // Matched at the end AS IT STANDS (`run.end` — b, unless a pass before this one moved it, where it

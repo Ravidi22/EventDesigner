@@ -119,6 +119,9 @@ export interface RodPreset {
   label: string;
   path: Point[];
   edgeCurves: (RodCurve | null)[];
+  /** A tile that IS its ornament (a turned leg's beads — plan 2026-12-16 part shapes 7, G15): what the
+   *  rod carries along it while the tile is its line; the form's own ornament wins (`rodOrnamentOf`). */
+  ornament?: RodOrnament;
 }
 
 /** One tile of a cut part's gallery (board S4): a closed outline in the part's fraction frame, one
@@ -258,6 +261,20 @@ const ARM: readonly RodPreset[] = [
   { key: "scroll", label: "מגילה", path: [xy(0, 0), xy(0.14, -0.2), xy(0.3, -0.06), xy(1, 0)], edgeCurves: [bow(0.04, -0.12, 0.14, -0.26), bow(0.14, -0.12, 0.24, -0.04), bow(0.55, -0.1, 0.85, 0.12)] },
   { key: "swan", label: "ברבור", path: [xy(0, 0), xy(0.35, 0.35), xy(1, 0)], edgeCurves: [bow(0, 0.3, 0.15, 0.45), bow(0.6, 0.3, 0.95, 0.2)] },
 ];
+/** A chair's legs (plan 2026-12-16 part shapes 7, G15): read from the seat down (PartDef.from), so x runs
+ *  from the leg's top (0) to its foot (1), which every tile keeps — and y, "up" off a chord that points
+ *  down, is OUT, away from the chair. A splay (פישוק, the legs' reach) moves the foot; a tile never does. */
+const LEGS: readonly RodPreset[] = [
+  { key: "straight", label: "ישרה", path: [xy(0, 0), xy(1, 0)], edgeCurves: [null] },
+  // Down from the seat, then the foot sweeps out: the leg lies inside its chord.
+  { key: "sabre", label: "סייבר", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.4, -0.14, 0.85, -0.1)] },
+  // A knee out under the seat, an ankle in, the foot turned out.
+  { key: "cabriole", label: "קבריולה", path: [xy(0, 0), xy(0.62, -0.02), xy(1, 0)], edgeCurves: [bow(0.08, 0.16, 0.38, 0.12), bow(0.8, -0.09, 0.94, -0.06)] },
+  // One curve out, like a blade.
+  { key: "sword", label: "חרב", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.3, 0.12, 0.7, 0.12)] },
+  // Straight, with beads turned along it.
+  { key: "turned", label: "מסובבת", path: [xy(0, 0), xy(1, 0)], edgeCurves: [null], ornament: "beads" },
+];
 
 // ── The shell galleries (board S4, W9): unit side outlines bottom to top, r 1 = the part's widest as
 // built. A tile may set the sides too (מרובע). ──
@@ -348,6 +365,7 @@ const ROD_GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly RodPreset
   candlestick: { arms: ARM },
   chandelier: { arms: ARM },
   lamp: { arm: ARM },
+  chair: { legs: LEGS },
 };
 
 // ── The cut galleries (board S4): closed outlines in the part's FRACTION frame — x and y 0..1, (0, 0)
@@ -495,6 +513,14 @@ export function rodPathOf(kind: SymbolKind | undefined, key: PartKey, form: Part
     if (tile) return { points: tile.path, curves: tile.edgeCurves };
   }
   return null;
+}
+
+/** What a rod part carries along it: its form's ornament, else — while a gallery tile is its line (no
+ *  drawn path) — the tile's own (a turned leg's beads). */
+export function rodOrnamentOf(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): RodOrnament | undefined {
+  if (form?.ornament) return form.ornament;
+  if (!form?.preset || (form.path && form.path.length >= 2)) return undefined;
+  return rodGallery(kind, key).find((p) => p.key === form.preset)?.ornament;
 }
 
 /** The outline a part is reshaped to: its drawn profile, else its preset's, else none. */

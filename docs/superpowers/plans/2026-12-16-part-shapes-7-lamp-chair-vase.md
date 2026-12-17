@@ -631,14 +631,23 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 **Files:** Modify `lib/scene/rod-forms.ts` (the outward plane; R11 for `from: "top"`), `lib/catalog/part-forms.ts` (LEGS, `reshapeable("chair", "legs")`), `lib/catalog/part-sizes.ts` (legs: `reachMm`), `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On all 26 rows and on the parametric styles, for every LEGS tile, a drawn line, `square` and `round` sections, a 25 → 15 mm taper and a 6 cm splay:
+- [x] **Step 1: The checks first.** On all 26 rows and on the parametric styles, for every LEGS tile, a drawn line, `square` and `round` sections, a 25 → 15 mm taper and a 6 cm splay:
   - every foot stays within 2 mm of its height as built;
   - every glide stays on its foot (≤ 1 mm);
   - every stretcher stays on its tie;
   - the seat's, the back's, the cushion's and the skirt's envelopes are unchanged;
   - four splayed legs point OUT, each in its own plane.
-- [ ] **Step 2:** The outward plane for an upright run whose siblings are all upright (G8). `turnOf` turns a `from: "top"` part's upright run by s, not |s|. The LEGS gallery. `sizeFieldsOf("chair", "legs")` = `["reachMm"]`.
-- [ ] **Step 3:** Run `npm run check:scene-rod-forms && npm run check:part-sizes && npm run check:scene-part-sizes && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a chair's legs take a line, a section, a thickness and a splay`.
+- [x] **Step 2:** The outward plane for an upright run whose siblings are all upright (G8). `turnOf` turns a `from: "top"` part's upright run by s, not |s|. The LEGS gallery. `sizeFieldsOf("chair", "legs")` = `["reachMm"]`.
+- [x] **Step 3:** Run `npm run check:scene-rod-forms && npm run check:part-sizes && npm run check:scene-part-sizes && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a chair's legs take a line, a section, a thickness and a splay`.
+
+**Built (2026-12-17):**
+- **A splay is a SHEAR, not a turn.** A similarity (Plan 3's s) lifts a foot that is already out by k × its reach: bentwood's ~25 mm reach would rise 3.5 mm. For a part read from the top, `rodTurns` gives s = [1, k], k = (typed − Eh) / −Ez off the longest leg, and `turnedLine` moves each point h − k·z at its own height. Every foot of every leg stays on the floor exactly, and the longest leg reaches the typed value.
+- **The splay is the LONGEST leg's reach** (R13, as for arms), absolute: a row whose legs already splay 47 mm (nairobi, safari) typed to 60 comes out 13 mm. The check types "its reach as built + 60".
+- **An upright leg always reads its plane out from the axis**, not only when every sibling stands upright as G8 had it. Under R18 an upright front leg would borrow a raked rear leg's plane and splay backwards. Arms keep R18.
+- **A drawn line keeps the foot on the floor** (`footHeld`): its height is scaled about the leg's top so its end lands at the built foot's height. Gallery tiles end on the foot already.
+- **מסובבת is a straight tile that carries beads** (`RodPreset.ornament`, read through `rodOrnamentOf`; the form's own ornament wins, a drawn line has none of the tile's). Without them it would be ישרה twice.
+- Checked on 26 rows + 16 parametric styles × 11 shapes (5 tiles, a drawn line ending off the foot, square, round, 25 → 15, a 6 cm splay, sabre + splay): every top where it was, every foot within 2 mm of its height (it is exact), every glide on its foot, every stretcher among its legs' moves, the seat, back, back fill, cushion and skirt byte-equal, every foot out along its own plane. X-frames (versailles, bamboo-folding) splay front and back in their side frames.
+
 
 ### Task 9: The legs' height is the seat height
 

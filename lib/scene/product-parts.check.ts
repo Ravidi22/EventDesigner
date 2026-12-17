@@ -30,16 +30,17 @@ import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
 import { formOf, partsOf as registryParts } from "@/lib/catalog/part-registry";
-import { reshapeable, rodGallery, turnedGallery } from "@/lib/catalog/part-forms";
+import { reshapeable, rodGallery, turnedGallery, type PartForm } from "@/lib/catalog/part-forms";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { Product } from "@/lib/catalog/types";
 import { fitDimensions } from "@/lib/catalog/part-fit";
 import { itemScene } from "./item-scene";
-import { turnedStacks } from "./part-forms";
+import { turnedStacks, withForms } from "./part-forms";
+import { chairLookOf, chairParts } from "./items";
 import { turnableParts } from "./pieces";
-import { pointAlong, rodRuns } from "./rod-forms";
+import { pointAlong, rodRuns, type RodRun } from "./rod-forms";
 import { sceneHash } from "./parity";
 import type { Part, Vec3 } from "./types";
 import { partBox } from "@/lib/build-sheet/solids";
@@ -513,6 +514,106 @@ const tracedBase = (p: Product) => {
   }
   assert(chairs.length === 26 && bad.length === 0, `every chair row's legs are runs read from the seat down — one per leg (australian 2), l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
   assert(feet === 28 && between >= 60, `…a glide, a ferrule or a ball foot is tied to its leg at its foot (${feet}), a stretcher, a rung or a brace to every leg where it meets them (${between})`);
+}
+
+// ── CHAIR LEGS RESHAPED (Task 8, G8): a line, a section, a thickness and a splay ─────────────────────
+{
+  type Sweep = Extract<Part, { shape: "sweep" }>;
+  const SEATED = new Set(["seat", "back", "backPanel", "cushion", "skirt"]);
+  const plus = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+  const minus = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const len = (v: Vec3) => Math.hypot(v.x, v.y, v.z);
+  const SPLAY = 60;
+  // A splay is the LONGEST leg's reach (R13, as the editor reads it): "6 cm" is its reach as built + 60.
+  const cases: { name: string; forms?: Record<string, PartForm>; splay?: true }[] = [
+    ...rodGallery("chair", "legs").map((t) => ({ name: t.label, forms: { legs: { preset: t.key } } })),
+    // A drawn line that ends past the foot and above it: the foot is held on the floor.
+    { name: "a drawn line", forms: { legs: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.1 }, { x: 1.05, y: -0.06 }], edgeCurves: [null, null] } } },
+    { name: "square", forms: { legs: { section: "square" } } },
+    { name: "round", forms: { legs: { section: "round" } } },
+    { name: "25 → 15 mm", forms: { legs: { thickMm: [25, 15] } } },
+    { name: "a 6 cm splay", splay: true },
+    { name: "סייבר + a 6 cm splay", forms: { legs: { preset: "sabre" } }, splay: true },
+  ];
+  /** The builds to reshape: every chair row as the room builds it, and every parametric style. */
+  const subjects: { key: string; build: (forms?: Record<string, PartForm>, sizes?: Record<string, { reachMm: number }>) => Part[] }[] = [
+    ...parityRows()
+      .filter((r) => kindOf(r.product) === "chair")
+      .map((r) => ({ key: r.key, build: (forms?: Record<string, PartForm>, sizes?: Record<string, { reachMm: number }>) => partsOf(forms || sizes ? withA(r.product, { ...(forms ? { forms } : {}), ...(sizes ? { sizes } : {}) }) : r.product) })),
+    ...(["dining", "chiavari", "crossback", "ghost", "folding", "armchair", "bench", "ring", "loops", "scroll", "pad", "napoleon", "lattice", "bentwood", "wishbone", "bolster"] as const).map((style) => {
+      const plain = chairParts(style, 450, 480, 900, chairLookOf("#c9a24a", "metal"));
+      return { key: `chairParts ${style}`, build: (forms?: Record<string, PartForm>, sizes?: Record<string, { reachMm: number }>) => withForms({ parts: plain.parts, material: plain.material, instanced: [], emitters: [] }, "chair", forms, sizes).parts };
+    }),
+  ];
+  const bad: Record<string, string[]> = { feet: [], glides: [], stretchers: [], seat: [], out: [], reshaped: [] };
+  for (const sub of subjects) {
+    const plain = sub.build();
+    const built = new Map(rodRuns(plain).filter((r) => r.piece === "legs").map((r) => [r.run, r]));
+    const seated = JSON.stringify(plain.filter((p) => p.piece && SEATED.has(p.piece)));
+    // The longest leg by its chord as built, the first of equals — and its reach on the plan.
+    let longest: RodRun | undefined;
+    for (const r of built.values()) if (!longest || len(minus(r.b, r.a)) > len(minus(longest.b, longest.a)) + 1e-6) longest = r;
+    const reach0 = Math.hypot(longest!.b.x - longest!.a.x, longest!.b.y - longest!.a.y);
+    for (const c of cases) {
+      const parts = sub.build(c.forms, c.splay ? { legs: { reachMm: Math.round(reach0 + SPLAY) } } : undefined);
+      const legs = parts.filter((p): p is Sweep & Part => p.shape === "sweep" && p.piece === "legs");
+      if (legs.length !== built.size) {
+        bad.reshaped.push(`${sub.key} · ${c.name}: ${legs.length} legs swept of ${built.size}`);
+        continue;
+      }
+      const feet = new Map<string, Vec3>();
+      for (const s of legs) {
+        const r = built.get(s.run!)!;
+        const foot = plus(s.at, s.path[s.path.length - 1]);
+        feet.set(s.run!, foot);
+        if (len(minus(s.at, r.a)) > 1e-6 || Math.abs(foot.z - r.b.z) > 2) bad.feet.push(`${sub.key} · ${c.name}: ${s.run} top moved ${len(minus(s.at, r.a)).toFixed(2)}, foot at z ${foot.z.toFixed(1)} (built ${r.b.z.toFixed(1)})`);
+      }
+      // What stands on the legs: a glide on its foot; a stretcher among its legs' moves where it meets them.
+      // A tied part keeps where the recipe put it (`tie.from`, once moved).
+      for (const p of parts) {
+        const t = p.tie;
+        if (!t || t.piece !== "legs") continue;
+        const from = t.from ?? p.at;
+        const d = minus(p.at, from);
+        if (t.runs !== "l" && t.f > 0.95) {
+          const r = built.get(t.runs)!;
+          const off = len(minus(minus(p.at, feet.get(t.runs)!), minus(from, r.b)));
+          if (off > 1) bad.glides.push(`${sub.key} · ${c.name}: a ${p.shape} on ${t.runs}'s foot ${off.toFixed(2)} mm off it`);
+        } else if (t.runs === "l") {
+          const moves = legs.map((s) => len(minus(pointAlong(s.path.map((q) => plus(s.at, q)), t.f), pointAlong(built.get(s.run!)!.path, t.f))));
+          if (len(d) > Math.max(...moves) + 1e-6) bad.stretchers.push(`${sub.key} · ${c.name}: a ${p.shape} tied to the legs moved ${len(d).toFixed(1)}, its legs at most ${Math.max(...moves).toFixed(1)}`);
+        }
+      }
+      if (JSON.stringify(parts.filter((p) => p.piece && SEATED.has(p.piece))) !== seated) bad.seat.push(`${sub.key} · ${c.name}: the seat, back, cushion or skirt moved`);
+      if (c.splay) {
+        // Splayed: the longest leg's foot out to the typed reach, every foot further out from the feet's
+        // centre, each leg in its own plane.
+        const lf = feet.get(longest!.run)!;
+        const reach = Math.hypot(lf.x - longest!.a.x, lf.y - longest!.a.y);
+        if (Math.abs(reach - Math.round(reach0 + SPLAY)) > 0.5) bad.out.push(`${sub.key} · ${c.name}: the longest leg (${longest!.run}) reaches ${reach.toFixed(1)}, typed ${Math.round(reach0 + SPLAY)}`);
+        const cx = [...built.values()].reduce((s, r) => s + r.b.x, 0) / built.size;
+        const cy = [...built.values()].reduce((s, r) => s + r.b.y, 0) / built.size;
+        for (const [run, r] of built) {
+          const f = feet.get(run)!;
+          const grew = Math.hypot(f.x - cx, f.y - cy) - Math.hypot(r.b.x - cx, r.b.y - cy);
+          if (grew < 10) bad.out.push(`${sub.key} · ${c.name}: ${run}'s foot came out ${grew.toFixed(1)} mm`);
+          // Along its own plane: the bearing its run reads (out from the axis where it stands upright).
+          const moved = (Math.atan2(f.y - r.b.y, f.x - r.b.x) * 180) / Math.PI;
+          const off = Math.abs(((moved - r.bearingDeg + 540) % 360) - 180);
+          if (off > 1) bad.out.push(`${sub.key} · ${c.name}: ${run}'s foot moved at ${moved.toFixed(0)}°, its plane ${r.bearingDeg.toFixed(0)}°`);
+        }
+        // Upright legs read out from the axis: four (or six) planes, never one.
+        if (sub.key.startsWith("chairParts") && new Set([...built.values()].map((r) => Math.round(r.bearingDeg))).size !== built.size) bad.out.push(`${sub.key}: its upright legs share a plane`);
+      }
+    }
+  }
+  const n = `${subjects.length} chairs × ${cases.length} shapes`;
+  assert(bad.reshaped.length === 0, `every leg of every chair is swept by every LEGS tile, a drawn line, a section, a thickness and a splay (${n})`, bad.reshaped);
+  assert(bad.feet.length === 0, "…its top where it was built, its foot within 2 mm of its height as built", bad.feet);
+  assert(bad.glides.length === 0, "…a glide, a ferrule or a ball foot on its foot (≤ 1 mm)", bad.glides);
+  assert(bad.stretchers.length === 0, "…a stretcher, a rung or a brace moving among its legs where it meets them", bad.stretchers);
+  assert(bad.seat.length === 0, "…the seat, the back, the back fill, the cushion and the skirt exactly as built", bad.seat);
+  assert(bad.out.length === 0, "…and splayed 6 cm, every foot further OUT, each leg in its own plane (upright legs out from the axis)", bad.out);
 }
 
 console.log("check:scene-product-parts ok");

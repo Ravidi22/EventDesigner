@@ -82,6 +82,9 @@ assert(growthWords({ heightMm: 630 }, { heightMm: 500 }, true) === null, "an ite
 assert(same(sizeFieldsOf("lamp", "shade"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]) && same(sizeFieldsOf("chandelier", "armShades"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]) && same(sizeFieldsOf("candlestick", "shades"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]), "a shade: its height and its ⌀ top and bottom");
 assert(same(sizeFieldsOf("chandelier", "globes"), ["heightMm", "diameterMm"]), "a globe: its height and its widest ⌀");
 assert(same(sizeFieldsOf("chair", "skirt"), ["heightMm"]), "a skirt: its length alone");
+// A chair's legs are read from the seat down (plan 2026-12-16 part shapes 7, G8): their reach — the splay — alone;
+// a rise would lift their feet off the floor, and their height is the seat's (G9).
+assert(same(sizeFieldsOf("chair", "legs"), ["reachMm"]) && JSON.stringify(cleanSizes("chair", { legs: { reachMm: 60, riseMm: -40, heightMm: 300 } })) === JSON.stringify({ legs: { reachMm: 60 } }), "a chair's legs: their splay (reach) alone — a stored rise or height is dropped");
 assert(sizeFieldsOf("candlestick", "guards").length === 0 && !sizedByCandleSpec("candlestick", "guards"), "a wind guard: none here — the candle panel's guard ⌀ and height (not the candle's door)");
 assert(same(cleanSizes("lamp", { shade: { heightMm: 296, topDiameterMm: 220.4, bottomDiameterMm: 400, diameterMm: 300 } }), { shade: { heightMm: 300, topDiameterMm: 220, bottomDiameterMm: 400 } }), "a shade keeps its three, rounded; a widest ⌀ is dropped");
 assert(same(cleanSizes("chandelier", { globes: { heightMm: 200, diameterMm: 180, topDiameterMm: 40 } }), { globes: { heightMm: 200, diameterMm: 180 } }), "a globe drops a top ⌀");

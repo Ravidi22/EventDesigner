@@ -712,6 +712,22 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
     assert(split.length === 2, `…its two back legs run on up as posts, the post its own frame piece from where the leg ends, the one post (the same section at the joint)`);
   }
 
+  // Four straight legs read their planes OUT from the item's axis (G8) — never +x for all four.
+  const upright = (x: number, y: number, i: number): Part => ({ shape: "box", w: 30, d: 30, h: 410, at: vec3(x, y, 0), piece: "legs", run: `l:${i}` });
+  const four = [upright(-195, 210, 0), upright(195, 210, 1), upright(195, -210, 2), upright(-195, -210, 3)];
+  const planes = rodRuns(four).map((r) => Math.round(r.bearingDeg));
+  const outward = four.map((p) => Math.round((Math.atan2(p.at.y, p.at.x) * 180) / Math.PI));
+  assert(planes.join() === outward.join() && new Set(planes).size === 4, `four upright legs: each in its own plane out from the axis (${planes.join(", ")}°)`);
+  // A splay is a SHEAR about each leg's top: [1, k], k = typed reach over the longest leg's drop.
+  const splay = rodTurns([four], "chair", new Map(), new Map([["legs", { reachMm: 60 }]]));
+  assert(splay.get("legs")?.[0] === 1 && Math.abs(splay.get("legs")![1] - 60 / 410) < 1e-12, "…a splay of 60 is a shear [1, 60/410] (a rise is never read)");
+  const swung = reshapedRods(four.slice(), "chair", new Map(), undefined, splay).parts.filter((p): p is Sweep & Part => p.shape === "sweep");
+  assert(swung.length === 4 && swung.every((sw) => Math.abs(lastOf(sw).z) < 1e-9 && Math.abs(Math.hypot(lastOf(sw).x - sw.at.x, lastOf(sw).y - sw.at.y) - 60) < 1e-9 && Math.hypot(lastOf(sw).x, lastOf(sw).y) > Math.hypot(sw.at.x, sw.at.y)), "…every foot swung 60 out from its top, ON the floor, away from the axis — an upright leg turns by s, not |s| (R11 is not a leg's)");
+  // A candlestick's upright run still takes |s| alone (R11).
+  const column = (h: number): Part => ({ shape: "cylinder", rTop: 5, rBottom: 5, h, at: vec3(0, 0, 100), piece: "arms", run: "0" });
+  const upArm = reshapedRods([column(200)], "candlestick", new Map(), undefined, new Map([["arms", [1, 0.5] as [number, number]]])).parts[0] as Sweep;
+  assert(Math.abs(lastOf(upArm).x) < 1e-9 && Math.abs(lastOf(upArm).z - (100 + 200 * Math.hypot(1, 0.5))) < 1e-9, "…while an arm's upright run still grows straight up its axis by |s|");
+
   // A part tied to a SET of runs is read round their centre where it meets them (`tie.near`) — a stretcher
   // laid about the body's origin is no point of it.
   const hub = (rotDeg: number, run: string): Part => ({ shape: "box", w: 200, d: 20, h: 20, at: vec3(rotDeg ? -100 : 100, 0, 100), rotDeg, piece: "arms", run });
