@@ -344,6 +344,42 @@ export interface ArrangementSpec {
   /** A TABLE GARDEN (lib/catalog/table-bed.ts): set on a table, the arrangement takes the table's
    *  shape, smaller — a band down a long table, a disc on a round one; `widthMm` a typed width. */
   bed?: { widthMm?: number };
+  /** A STRUCTURED arrangement (lib/catalog/flower-structure.ts, spec 2026-12-15-flower-library §2):
+   *  stems put into a base, one by one. Absent = the automatic layout of the form, exactly as before.
+   *  Per ROW, never per shade; its lines' counts and the row's size are derived from it on save. */
+  structure?: FlowerStructure;
+}
+
+/** What a structured arrangement's stems go into: a foam block (hidden in 3D, dressed in leaves), the
+ *  vessel's mouth, or a hanging ball. mm. */
+export interface StemBase {
+  kind: "foam" | "vessel" | "ball";
+  shape?: "dome" | "brick" | "cylinder";
+  wMm: number;
+  dMm: number;
+  hMm: number;
+}
+
+/** One stem of a structured arrangement, in the item's frame (z = 0 where it stands: the vessel's
+ *  mouth, else the table). It leaves `at` along `az` (degrees on the plan, from +x) leaning `tilt` from
+ *  upright (0 = straight up, 180 = straight down); its head's top is `cutMm` from `at`; `spin` turns it
+ *  about its own axis; `bend` droops it along its length (an orchid's arch). `line` is its FlowerLine's
+ *  id. */
+export interface PlacedStem {
+  id: string;
+  line: string;
+  at: [number, number, number];
+  az: number;
+  tilt: number;
+  cutMm: number;
+  spin: number;
+  bend?: number;
+  group?: string;
+}
+
+export interface FlowerStructure {
+  base: StemBase;
+  stems: PlacedStem[];
 }
 
 /** A shape added to an item beside its base shape — a bar that is a counter with a round end, a

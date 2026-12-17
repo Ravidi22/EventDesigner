@@ -19,6 +19,7 @@ import { toProductRow, toVariantRows } from "./db-mapping";
 import { builtInKeyOf } from "./standard/built-ins";
 import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory, isSupplierCategory } from "./built-in";
 import { productProblem } from "./product-values";
+import { withStructure } from "./flower-structure";
 import { cleanForms } from "./part-forms";
 import { cleanSizes } from "./part-sizes";
 import { cleanCustomStones } from "./stones";
@@ -92,8 +93,12 @@ class ProductChangedMeanwhile extends Error {}
  *  throws. `unchangedSince` (the row's updatedAt as the caller read it) makes it an OPTIMISTIC write:
  *  if the row was saved since, nothing is written and the answer is PRODUCT_CHANGED_REFUSAL — an AI's
  *  read-modify-write must not silently undo a person's save in the drawer (PR #53 review). */
-export async function writeProduct(product: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string } = {}): Promise<{ ok: true } | { error: string }> {
-  assertProduct(product);
+export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts: { unchangedSince?: string } = {}): Promise<{ ok: true } | { error: string }> {
+  assertProduct(input);
+  // A STRUCTURED arrangement (./flower-structure.ts): its stems cleaned against its lines, and what they
+  // say written over what was sent — each line's count, the stem total, the size (DECIDEs 6, 16). Here,
+  // not in saveProduct, so the AI tools' writes derive them too.
+  const product = withStructure(input);
   const organizationId = await currentOrg();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would

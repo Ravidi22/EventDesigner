@@ -874,7 +874,7 @@ function leavesGeometry(part: Extract<Part, { shape: "leaves" }>): BufferGeometr
  *  up) into three metres (x, z-up → y, y → z), indexed so each petal is smooth-shaded, shaded by its
  *  vertex colours (the petal material is two-sided — a petal is seen from both faces). */
 function bloomGeometry(part: Extract<Part, { shape: "bloom" }>): BufferGeometry {
-  const mesh = bloomMesh(part.form, part.r, part.seed, { petals: part.petals, disc: part.disc, plant: part.plant });
+  const mesh = bloomMesh(part.form, part.r, part.seed, { petals: part.petals, disc: part.disc, plant: part.plant, bendDeg: part.bendDeg });
   const pos = new Float32Array(mesh.positions.length);
   const uv = new Float32Array((mesh.positions.length / 3) * 2);
   for (let i = 0; i < mesh.positions.length; i += 3) {
@@ -1390,6 +1390,7 @@ export function geometrySignature(body: BodyNode): string {
         num(p.petals ?? 0);
         str(p.disc ?? "");
         if (p.plant) str(p.plant);
+        if (p.bendDeg) num(p.bendDeg);
         break;
       case "leaves":
         v3(p.centre);

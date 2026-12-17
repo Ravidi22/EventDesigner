@@ -39,7 +39,7 @@ import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
 import { elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
-import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselRimShare } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
 import { cutRequest } from "./cut-forms";
 import { storedForms } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -206,6 +206,9 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     if (vase?.product) {
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody(vase.kind, vase.ctx), roomTransform(p, z));
       lift = vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      // …and a structured arrangement's stems go into its mouth (seen through glass).
+      const inside = vesselInsideOf(vase.ctx);
+      if (inside) ctx.vessel = inside;
       // …and what falls off it (a runner's fall) hangs that far, to the floor.
       if (lift > 0) ctx.standMm = lift;
     }

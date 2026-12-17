@@ -26,6 +26,7 @@ import { Select } from "@/components/select";
 import { FlowerDrawing } from "@/components/flower-symbol";
 import { SwatchField } from "@/components/swatch-field";
 import { RevolveFields, type RevolveTiles } from "../revolve-editor";
+import { StructureFields } from "./structure-fields";
 
 /** The shape picker on a shape's bar: every shape as its own picture, plus "draw it yourself". A grid
  *  of cards rather than a Select — the bar sits on the bottom edge of the canvas, and a list that
@@ -540,7 +541,7 @@ export function PictureFields({
           <Note>הפרחים מכסים כל צורה כפי שצוירה — טבעת, קשת, ספירלה, קו או קיר בחזית — כל אחת בגובה שלה. צורה גבוהה היא עמוד או שרוול של פרחים.</Note>
         </div>
       )}
-      {(product.category === "flower-arrangements" || product.category === "centerpieces") && !followsShape(resolveFootprint(preview)) && (
+      {(product.category === "flower-arrangements" || product.category === "centerpieces") && !followsShape(resolveFootprint(preview)) && !preview.appearance?.arrangement?.structure && (
         <div>
           <span className={fieldLabelClassName}>צורת הסידור</span>
           <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="צורת הסידור">
@@ -623,6 +624,7 @@ export function PictureFields({
           A runner and bud vases have none. */}
       {(symbol === "flowers" || symbol === "centerpiece") &&
         onProfile &&
+        !preview.appearance?.arrangement?.structure &&
         (() => {
           const fp = resolveFootprint(preview);
           if (followsShape(fp)) return null;
@@ -643,8 +645,11 @@ export function PictureFields({
           const b = footprintBounds(fp);
           const chosen = preview.appearance?.symbolStyle;
           const form = followsShape(fp) ? "shape" : isFlowerForm(chosen) ? chosen : defaultFlowerForm(preview.dimensions.heightMm, b.w, b.h);
+          // A STRUCTURED row (./structure-fields.tsx) is its stems: what lays an automatic one is not asked.
+          if (a?.structure) return <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} />;
           return (
             <div className="space-y-2">
+              <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} />
               {/* A TABLE GARDEN (lib/catalog/table-bed.ts, §7.2): on a table it takes the table's own
                   shape, smaller — a band down a long table, a disc on a round one. */}
               {product.layer === "table" && (

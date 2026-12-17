@@ -4,7 +4,12 @@
 // length; a sprig stays inside the radius its part reports; the same seed is the same mesh; a plant not
 // modelled yet builds nothing (it draws as its kind); and the budgets hold.
 import { PLANTS } from "@/lib/catalog/flower-library";
-import { headLook, plantOfItem, sprigLook, stemLook } from "./flowers";
+import { bentStem, flowerBuild, headLook, plantOfItem, sprigLook, STEM_BEND_STEP, STEM_LEN_STEP, stemLook, type VesselInside } from "./flowers";
+import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
+import { templateStructure } from "@/lib/catalog/flower-structure";
+import { stemPoint, type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
+import type { Product } from "@/lib/catalog/types";
+import type { NodeTag, Part } from "./types";
 import { HEADED_PLANTS, plantHeadMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS } from "./plant-mesh";
 import type { BloomMesh } from "./petals";
 
@@ -101,6 +106,70 @@ assert(plantOfItem({ kind: "gyps" }) === "gypsophila" && plantOfItem({ kind: "fi
 assert(sprigLook("eucalyptus", "#a9bdb0", 0.3)?.key.startsWith("sprig:eucalyptus:#a9bdb0:") === true && sprigLook("monstera", "#000000", 0) === null, "a modelled green is its sprig; another stays one leaf");
 const stem = stemLook("rose", "#ffffff", 604, 9);
 assert(stem.key === "stem:rose:#ffffff:600:9" && stem.parts.every((p) => p.shape === "bloom" && p.r === 600), "a stem is bucketed to 10 mm of length");
+
+// ── step 3: a STRUCTURED arrangement — every stem its plant's model (spec §3 3D, DECIDEs 14, 18) ─────
+{
+  const product = {
+    id: "p-structured",
+    name: "כיפה",
+    category: "flower-arrangements",
+    layer: "table",
+    dimensions: { diameterMm: 500, heightMm: 380 },
+    categoryFields: {},
+    styleTags: [],
+    variants: [],
+    flowers: [
+      { id: "r", name: "ורד", qty: 30 },
+      { id: "e", name: "אקליפטוס", qty: 10 },
+      { id: "o", name: "סחלב", qty: 4 },
+      { id: "t", name: "טוליפ", qty: 6 },
+    ],
+  } as Product;
+  const auto = flowerDrawSpecOf(product, { kind: "circle", diameterMm: 500 }, "#e8bcce");
+  const tag: NodeTag = { type: "flowers" };
+  const st = templateStructure({ form: "dome", spec: auto, heightMm: 380 })!;
+  const spec: FlowerDrawSpec = { ...auto, structure: st };
+  const b = flowerBuild(spec, 380, tag);
+  const heads = b.instanced.filter((r) => r.key.startsWith("stemhead:"));
+  const greens = b.instanced.filter((r) => r.key.startsWith("stemgreen:"));
+  assert(heads.length > 10 && greens.length >= heads.length, `a structured dome is stems: ${heads.length} heads, ${greens.length} stalks`);
+  const tail = (k: string) => k.split(":").slice(-3).map(Number);
+  assert(b.instanced.filter((r) => r.key.startsWith("stem")).every((r) => tail(r.key)[0] % STEM_LEN_STEP === 0 && tail(r.key)[1] % STEM_BEND_STEP === 0), "a stem is keyed by its length in 5 cm and its bend in 10° (DECIDE 14)");
+  assert(new Set(heads.map((r) => r.key)).size < heads.length / 2, `stems share geometries (${new Set(heads.map((r) => r.key)).size} keys for ${heads.length})`);
+  const roseStalks = greens.filter((r) => r.key.startsWith("stemgreen:rose:"));
+  assert(roseStalks.length > 0 && roseStalks.every((r) => r.lod?.tier === "near") && heads.every((r) => !r.lod), "far off, a flower stem is its head alone");
+  assert(greens.filter((r) => r.key.startsWith("stemgreen:eucalyptus:")).every((r) => !r.lod), "a green is all stalk: drawn at every distance");
+  const tulips = b.instanced.filter((r) => r.key.startsWith("flower:tulip:"));
+  assert(tulips.length > 0 && b.parts.some((p) => p.shape === "cylinder"), "a plant not modelled yet is a stalk and its kind's head");
+  // Each stem's instance stands where it goes in, leaning its way.
+  const s0 = st.stems.find((s) => s.line === "r" && s.tilt > 10)!;
+  const r0 = heads.find((r) => Math.abs(r.at.at.x - s0.at[0]) < 0.01 && Math.abs(r.at.at.y - s0.at[1]) < 0.01);
+  assert(!!r0 && Math.abs((r0.at.tiltDeg ?? 0) - s0.tilt) < 0.1 && Math.abs(r0.at.rotationDeg - (s0.az - 90)) < 0.01, "a rose stem stands at its point, turned to its way out, leaning its tilt");
+  assert(b.parts.every((p) => p.at.z >= -1), "on foam nothing goes under the table");
+
+  // In a vessel: in glass the stems go on to its floor, under a water line; in an opaque one nothing.
+  const vased = templateStructure({ form: "dome", spec: auto, heightMm: 380, vessel: { wMm: 140, dMm: 140, hMm: 260 } })!;
+  const vspec: FlowerDrawSpec = { ...auto, structure: vased };
+  const inside: VesselInside = { depthMm: 200, floorR: 40, waterZ: -78, waterR: 52, glass: true };
+  const glass = flowerBuild(vspec, 380, tag, { vessel: inside });
+  const under = glass.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.at.z < -1 && p.rTop < 10);
+  assert(under.length >= vased.stems.filter((s) => s.at[2] <= 1).length, `in glass every stem goes on under the mouth (${under.length})`);
+  const off = under.filter((p) => !(Math.abs(p.at.z + 200) < 0.5 && Math.hypot(p.at.x, p.at.y) <= 40 * 0.85 + 0.01));
+  assert(!off.length, `…to the vessel's floor, inside it (${JSON.stringify(off.slice(0, 2).map((p) => [p.at, p.h, p.rTop]))})`);
+  assert(glass.parts.some((p) => p.shape === "cylinder" && Math.abs(p.at.z + 78) < 0.01 && p.rTop === 52), "a water line at 0.6 of the vessel's height (DECIDE 18)");
+  assert(!glass.parts.some((p) => p.shape === "blob"), "a vessel's mouth is the base: no foam dressed");
+  const opaque = flowerBuild(vspec, 380, tag, { vessel: { ...inside, glass: false } });
+  assert(opaque.parts.every((p) => p.at.z >= -1), "in an opaque vessel nothing is built under the mouth");
+
+  // A bent stem's mesh ends where the plan says its head is.
+  const raw = plantStemMesh("rose", 400, 3)!.heads;
+  const straightTop = Math.max(...raw.positions.filter((_, i) => i % 3 === 2));
+  const bent = bentStem({ positions: raw.positions.slice(), colours: raw.colours.slice(), indices: raw.indices.slice() }, 400, 60);
+  let best = 0;
+  for (let i = 2; i < raw.positions.length; i += 3) if (raw.positions[i] === straightTop) best = i - 2;
+  const want = stemPoint({ at: [0, 0, 0], az: 90, tilt: 0, cutMm: 400, bend: 60 }, straightTop);
+  assert(Math.abs(bent.positions[best + 1] - want[1]) < 15 && Math.abs(bent.positions[best + 2] - want[2]) < 15, `a stem bent 60° carries its head along the plan's arc (${bent.positions[best + 1].toFixed(0)},${bent.positions[best + 2].toFixed(0)} vs ${want[1].toFixed(0)},${want[2].toFixed(0)})`);
+}
 
 if (failed) {
   console.error(`${failed} failed`);
