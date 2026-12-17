@@ -70,7 +70,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18
+        # Docker's official image through Amazon's public mirror, not Docker Hub: Docker Hub
+        # rate-limits anonymous pulls from GitHub's shared runners (429 on 2026-12-16 failed every
+        # PR's isolation before a line of ours ran). Same image, same tags.
+        image: public.ecr.aws/docker/library/postgres:18
         env:
           POSTGRES_USER: eve
           POSTGRES_PASSWORD: eve
