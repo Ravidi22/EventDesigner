@@ -601,22 +601,31 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 **Files:** Modify `lib/catalog/part-registry.ts` (`PartDef.from`), `lib/scene/rod-forms.ts` (`fromTopAny`, `endsOf` / `radiusOf` for boxes and lathes), `lib/scene/chairs.ts`, `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `rodRuns` on every Kiss row finds one run per leg — australian 2 (front) — each starting at its top (z > its end's).
   - An upright box reads its height, a `timberBeam` its tilted axis, napoleon's and madonna's lathe legs their axes.
   - Every candlestick and chandelier run reads as before (`check:scene-rod-forms`, parity).
   - On the parametric chiavari / crossback / folding / `posts()` / wishbone, the rear leg is its own `legs` primitive to `seatBottom` and the post above is `frame`.
-- [ ] **Step 2: The registry.** `legs: { …, from: "top" }`; `fromTopAny(piece)` is cached per key.
-- [ ] **Step 3: The ends.** `endsOf` for a box whose `tiltDeg` is set or whose `h` exceeds its `w` and `d`: along its height, the `rod()` convention. `radiusOf` gives such a box half its thinner plan side, and an upright lathe its widest. Horizontal box arms are unchanged.
-- [ ] **Step 4: Runs** — `run: String(i)`, legs in a fixed order (front-start, front-end, back-end, back-start), on:
+- [x] **Step 2: The registry.** `legs: { …, from: "top" }`; `fromTopAny(piece)` is cached per key.
+- [x] **Step 3: The ends.** `endsOf` for a box whose `tiltDeg` is set or whose `h` exceeds its `w` and `d`: along its height, the `rod()` convention. `radiusOf` gives such a box half its thinner plan side, and an upright lathe its widest. Horizontal box arms are unchanged.
+- [x] **Step 4: Runs** — `run: String(i)`, legs in a fixed order (front-start, front-end, back-end, back-start), on:
   - `legs()` (both branches) and every style's front legs;
   - the split rear posts;
   - `chiavariBase`, napoleon, art-deco, australian's front legs, `bentwoodUnderSeat`, viking, vegas, belmond, madonna, romeo, saint-tropez, bamboo-folding, versailles.
-- [ ] **Step 5: Ties.**
+- [x] **Step 5: Ties.**
   - A leg's glide, ferrule or ball foot `tie { piece: "legs", runs: id, at: 1 }`.
   - Bistro-paris's ferrules move OFF the run into a tie.
   - Stretchers and rungs tie at their fraction to the legs they join.
-- [ ] **Step 6:** Run `npm run check:scene-rod-forms && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. If any check hashes a parametric chiavari-family chair (`check:tableware`, `check:scene`), say which and why the split is invisible before re-baselining THAT check, never `check:item-parity`. Commit — `feat(scene): a chair's legs are runs, read from the seat down`.
+- [x] **Step 6:** Run `npm run check:scene-rod-forms && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. If any check hashes a parametric chiavari-family chair (`check:tableware`, `check:scene`), say which and why the split is invisible before re-baselining THAT check, never `check:item-parity`. Commit — `feat(scene): a chair's legs are runs, read from the seat down`.
+
+**Built (2026-12-17):**
+- **Runs and ties are FOUND, not named per recipe.** `namedLegs` (lib/scene/chair-legs.ts) reads each finished chair build once: a `legs` primitive at least 0.4 of the longest one's length is a leg; its run is `l:<i>`, clockwise from the −x side (front −x, front +x, back +x, back −x — an angle key from the left, so a wide chair cannot start on its front +x). The parts it meets below the top are tied: on one leg exactly (a glide, a ferrule, a ball foot at f 1 — 28 on the Kiss rows); between legs to `l`, all of them. Reason: 36 recipes build legs six ways, and a per-recipe `run` would have meant touching each; one reader holds them to one rule, and `check:scene-product-parts` asserts it on all 26 rows.
+- **`Part.tie.near`** (new, non-visual): a stretcher is a tube laid about the body's origin, so its `at` is no point of it and the angle round the legs' centre was read at the centre itself. `near` is where it meets the legs; `turnPart` (items.ts, floor-kinds.ts), `flipPart` and part-sizes' `raised` move it as they move `from`.
+- The run ids are `l:<i>`, not `String(i)`, so the legs share a prefix for the stretchers' ties. `levelOfRun` would read `l` as a level; a chair has no `arrange`, so nothing asks.
+- Split posts: `rearLeg` in chairParts (chiavari, crossback, folding — at `seatZ − 24`, where its slats start — `posts()` for ring / loops / scroll / pad / napoleon / lattice, and wishbone's two side posts, which makes six legs). A tapered post keeps its taper across the joint (`roundPost`). `check:tableware` and `check:scene` did not move; `check:items` counted the chiavari's cylinders and the pad's thin posts, restated by part. `check:scene-pieces` said "a chair has no arms to reshape"; now its one rod part is its legs.
+- Known: a stretcher between legs of different lengths (viking's rear leg rises to the arm) is read at ONE fraction of each. A stretcher moves whole, so it does not stretch when the legs splay. A foot ring round all four stays.
+- From this commit the editor finds the legs' runs and shows their rod card (`rodable`); Task 8 gives it its gallery and its plane.
+
 
 ### Task 8: Legs take a line, a section, a thickness and a splay
 

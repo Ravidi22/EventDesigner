@@ -272,9 +272,11 @@ export type Part = PartShape & {
    *  length fraction along the run as built. The rod pass (./rod-forms.ts) moves it by how far that
    *  point of its arm moved; `from` is where the recipe put it, set once the pass has moved it, so a
    *  second pass never moves it twice — in the item frame, so a flip or a turn of the part moves it as it
-   *  moves `at` (overhead.ts flipPart, items.ts / floor-kinds.ts turnPart). Read by nothing else — never
-   *  geometry; the parity guard strips it. */
-  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3 };
+   *  moves `at` (overhead.ts flipPart, items.ts / floor-kinds.ts turnPart). `near` is where the part
+   *  meets its runs when its `at` is no point of it (a chair's stretcher, a tube laid about the body's
+   *  origin — plan 2026-12-16 part shapes 7, G8): a set of runs' move is read round their centre AT it,
+   *  and it moves with `from`. Read by nothing else — never geometry; the parity guard strips it. */
+  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3; near?: Vec3 };
   /** One stone of a strand (./stone-parts.ts): its shape, its size along its hanging axis (mm), the
    *  colour its strand's sequence gave it, a drawn stone's name and hang hole, and the tier it hangs from
    *  (absent = the piece's own crystal, a candlestick's drops) — what the build sheet counts

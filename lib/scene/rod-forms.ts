@@ -24,7 +24,7 @@
 // editor never draws from a moved end (review focus 4).
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-rod-forms
-import { ridesOf, type PartKey } from "@/lib/catalog/part-registry";
+import { fromTopAny, ridesOf, type PartKey } from "@/lib/catalog/part-registry";
 import { ROD_MIN_END, rodPathOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { chordFrame, sampledPath } from "@/lib/catalog/rod-path";
@@ -69,21 +69,38 @@ const minus = (a: Vec3, b: Vec3): Vec3 => vec3(a.x - b.x, a.y - b.y, a.z - b.z);
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const plan = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** A box that stands as a POST, read along its height (plan 2026-12-16 part shapes 7, G8): leaned
+ *  (`tiltDeg` set — a chair's timber leg), or taller than it is wide and deep (a chair's board leg).
+ *  Every other box is an arm read across its length. */
+const standsUp = (p: Extract<Part, { shape: "box" }>): boolean => !!p.tiltDeg || p.h > Math.max(p.w, p.d);
+
+/** The base and the top of a part standing on `at`, `h` high, turned rotDeg and leaned tiltDeg toward
+ *  its own +y (lib/scene/cage.ts `rod`; a chair's `timberBeam`). */
+function axisEnds(at: Vec3, h: number, rotDeg = 0, tiltDeg = 0): [Vec3, Vec3] {
+  const t = rad(tiltDeg);
+  const toward = rad(rotDeg + 90);
+  const across = h * Math.sin(t);
+  return [at, vec3(at.x + across * Math.cos(toward), at.y + across * Math.sin(toward), at.z + h * Math.cos(t))];
+}
+
 /** A primitive's two ends, start then end (body frame): a cylinder's base and its top along its axis
- *  (turned rotDeg, leaned tiltDeg toward its own +y — lib/scene/cage.ts `rod`), a box's two faces across
- *  its length at half its height, a ball's centre twice. */
+ *  (turned rotDeg, leaned tiltDeg toward its own +y — lib/scene/cage.ts `rod`), a box that stands up its
+ *  base and top the same way (`standsUp`), any other box its two faces across its length at half its
+ *  height, an upright lathe the foot and the top of its axis, a ball's centre twice. */
 function endsOf(p: Part): [Vec3, Vec3] {
   switch (p.shape) {
-    case "cylinder": {
-      const t = rad(p.tiltDeg ?? 0);
-      const toward = rad((p.rotDeg ?? 0) + 90);
-      const across = p.h * Math.sin(t);
-      return [p.at, vec3(p.at.x + across * Math.cos(toward), p.at.y + across * Math.sin(toward), p.at.z + p.h * Math.cos(t))];
-    }
+    case "cylinder":
+      return axisEnds(p.at, p.h, p.rotDeg, p.tiltDeg);
     case "box": {
+      if (standsUp(p)) return axisEnds(p.at, p.h, p.rotDeg, p.tiltDeg);
       const c = vec3(p.at.x, p.at.y, p.at.z + p.h / 2);
       const half = vec3((p.w / 2) * Math.cos(rad(p.rotDeg ?? 0)), (p.w / 2) * Math.sin(rad(p.rotDeg ?? 0)), 0);
       return [minus(c, half), plus(c, half)];
+    }
+    case "lathe": {
+      if (!p.profile.length) return [p.at, p.at];
+      const zs = p.profile.map((q) => q.z);
+      return [vec3(p.at.x, p.at.y, p.at.z + Math.min(...zs)), vec3(p.at.x, p.at.y, p.at.z + Math.max(...zs))];
     }
     case "sweep":
       return p.path.length ? [plus(p.at, p.path[0]), plus(p.at, p.path[p.path.length - 1])] : [p.at, p.at];
@@ -94,13 +111,27 @@ function endsOf(p: Part): [Vec3, Vec3] {
   }
 }
 
-/** The radius a primitive gives its run: a rod's, a box arm's half its thinner side, a bead's. */
+/** The points a primitive lays along its run, in its own order (body frame): a tube's points (turned
+ *  by its rotDeg), any other primitive its two ends (`endsOf`). What `rodRuns` chains — and what a
+ *  recipe reads to find where a part meets a run (lib/scene/chair-legs.ts). */
+export function primitivePoints(p: Part): Vec3[] {
+  if (p.shape !== "tube" || !p.points.length) return endsOf(p);
+  if (!p.rotDeg) return p.points.map((q) => plus(p.at, q));
+  const c = Math.cos(rad(p.rotDeg));
+  const s = Math.sin(rad(p.rotDeg));
+  return p.points.map((q) => plus(p.at, vec3(q.x * c - q.y * s, q.x * s + q.y * c, q.z)));
+}
+
+/** The radius a primitive gives its run: a rod's, a box arm's half its thinner side (a post's, half its
+ *  thinner side on the plan), a bead's, an upright lathe's widest. */
 function radiusOf(p: Part): number {
   switch (p.shape) {
     case "cylinder":
       return p.rBottom;
     case "box":
-      return Math.min(p.d, p.h) / 2;
+      return standsUp(p) ? Math.min(p.w, p.d) / 2 : Math.min(p.d, p.h) / 2;
+    case "lathe":
+      return p.profile.length ? Math.max(...p.profile.map((q) => q.r)) : 0;
     case "sphere":
       return p.r;
     case "sweep":
@@ -219,19 +250,9 @@ export function rodRuns(parts: readonly Part[]): RodRun[] {
       continue;
     }
     const path: Vec3[] = [];
-    for (const i of indices) {
-      const prim = parts[i];
-      const pts =
-        prim.shape === "tube" && prim.points.length
-          ? prim.points.map((q) => {
-              if (!prim.rotDeg) return plus(prim.at, q);
-              const c = Math.cos(rad(prim.rotDeg));
-              const s = Math.sin(rad(prim.rotDeg));
-              return plus(prim.at, vec3(q.x * c - q.y * s, q.x * s + q.y * c, q.z));
-            })
-          : endsOf(prim);
-      for (const q of pts) if (!path.length || dist(path[path.length - 1], q) > MERGE_MM) path.push(q);
-    }
+    for (const i of indices) for (const q of primitivePoints(parts[i])) if (!path.length || dist(path[path.length - 1], q) > MERGE_MM) path.push(q);
+    // A part read from the top (PartDef.from — a chair's leg): its run starts at its higher end.
+    if (fromTopAny(piece) && path.length > 1 && path[0].z < path[path.length - 1].z) path.reverse();
     const first = parts[indices[0]];
     out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" ? "square" : "round", bearingDeg: 0, indices });
   }
@@ -535,7 +556,8 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
       // Tied along its arms: moved by its tie only, never also as a rider of an end.
       const from = p.tie.from ?? p.at;
       const field = used.has(p.tie.piece) ? fieldOf(p.tie) : null;
-      const d = field ? tieMove(field, from) : vec3(0, 0, 0);
+      // Read where it meets its runs: `near` when its `at` is no point of it (a stretcher's tube).
+      const d = field ? tieMove(field, p.tie.near ?? from) : vec3(0, 0, 0);
       if (Math.hypot(d.x, d.y, d.z) <= EPS && !p.tie.from) out.push(p);
       else out.push({ ...p, at: plus(from, d), tie: { ...p.tie, from } });
       return;

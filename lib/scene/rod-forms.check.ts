@@ -11,7 +11,7 @@ import { chordFrame } from "@/lib/catalog/rod-path";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import type { EmitterRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
-import { itemBody } from "./items";
+import { chairLookOf, chairParts, itemBody } from "./items";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { hashOf, withForms } from "./part-forms";
 import { RIDE_MM, pointAlong, reshapedRods, rodRuns, rodTurns, type RodRun } from "./rod-forms";
@@ -670,6 +670,57 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(sizedReqs.instanced[0].key !== reqShaped.instanced[0].key && withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 160 } }).instanced[0].key !== sizedReqs.instanced[0].key, "…another turn, another key");
   assert(reqShaped.instanced[0].key === `arm:r:${hashOf(json([["arms", { preset: "s" }]]))}`, "…and a form with no size keeps Plan 2's key, to the character");
   assert(withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 100 } }) === withReqs, "…a request arm typed to its own reach: the same build object");
+}
+
+// ── a chair's legs: runs read from the seat down (plan 2026-12-16 part shapes 7, Task 7, G8) ─────────
+{
+  const deg = (r: number) => (r * 180) / Math.PI;
+  // An upright box stands as a post: read up its height, from its top (legs are read from the top).
+  const [post] = rodRuns([{ shape: "box", w: 30, d: 26, h: 400, at: vec3(10, 20, 0), piece: "legs", run: "l:0" }]);
+  assert(dist(post.a, vec3(10, 20, 400)) < 1e-9 && dist(post.b, vec3(10, 20, 0)) < 1e-9 && post.r === 13 && post.section === "square", "an upright box leg reads up its height, from its top down to its foot, half its thinner plan side thick");
+  // A box arm is read as it always was: across its length, at half its height.
+  const [bar] = rodRuns([{ shape: "box", w: 200, d: 20, h: 20, at: vec3(0, 0, 100), piece: "arms", run: "0" }]);
+  assert(dist(bar.a, vec3(-100, 0, 110)) < 1e-9 && dist(bar.b, vec3(100, 0, 110)) < 1e-9 && bar.r === 10, "…a box arm still reads across its length at half its height");
+  // A leaned timber (a chair's timberBeam: rotDeg its bearing − 90, tiltDeg its lean) along its axis.
+  const foot = vec3(-198, 211, 0);
+  const top = vec3(-198, 6, 400);
+  const beam: Part = { shape: "box", w: 24, d: 38, h: dist(foot, top), at: foot, rotDeg: deg(Math.atan2(top.y - foot.y, top.x - foot.x)) - 90, tiltDeg: deg(Math.atan2(Math.hypot(top.x - foot.x, top.y - foot.y), top.z - foot.z)), piece: "legs", run: "l:0" };
+  const [timber] = rodRuns([beam]);
+  assert(dist(timber.a, top) < 1e-6 && dist(timber.b, foot) < 1e-6 && timber.r === 12, "…a leaned timber leg along its axis, from its top to its foot");
+  // An upright lathe (a turned leg): its axis, its widest radius.
+  const [turned] = rodRuns([{ shape: "lathe", profile: [{ r: 10.5, z: 0 }, { r: 19, z: 300 }, { r: 17, z: 431 }], at: vec3(5, 6, 0), piece: "legs", run: "l:0" }]);
+  assert(dist(turned.a, vec3(5, 6, 431)) < 1e-9 && dist(turned.b, vec3(5, 6, 0)) < 1e-9 && turned.r === 19, "…an upright lathe leg along its axis, its widest radius");
+  // Not read from the top: an arm that rises keeps the start the recipe gave it.
+  const [rising] = rodRuns([{ shape: "cylinder", rTop: 5, rBottom: 5, h: 200, at: vec3(0, 0, 100), piece: "arms", run: "0" }]);
+  assert(rising.a.z === 100 && rising.b.z === 300, "…an arm that rises still starts at its foot (only a part read from the top is turned round)");
+
+  // The parametric back legs: one piece with the post until now, split where they enter the seat.
+  const SEAT_BOTTOM = 410; // seatHeight(900) 450 − the 40 mm seat
+  for (const style of ["chiavari", "crossback", "folding", "ring", "loops", "scroll", "pad", "napoleon", "lattice", "wishbone"] as const) {
+    const parts = chairParts(style, 450, 480, 900, chairLookOf("#c9a24a", "metal")).parts;
+    const legTop = style === "folding" ? 450 - 24 : SEAT_BOTTOM;
+    const legs = rodRuns(parts).filter((r) => r.piece === "legs");
+    const want = style === "wishbone" ? 6 : 4;
+    assert(legs.length === want && legs.every((r) => Math.abs(r.a.z - legTop) < 1e-9 && Math.abs(r.b.z) < 1e-9), `${style}: ${want} legs, each a run from the seat's underside (${legTop}) to the floor`);
+    const split = legs.filter((r) => {
+      const leg = parts[r.indices[0]];
+      const above = parts.find((p) => p.piece === "frame" && p.shape === leg.shape && Math.hypot(p.at.x - leg.at.x, p.at.y - leg.at.y) < 1e-9 && Math.abs(p.at.z - legTop) < 1e-9);
+      if (!above) return false;
+      if (leg.shape === "cylinder" && above.shape === "cylinder") return Math.abs(leg.rTop - above.rBottom) < 1e-9 && leg.segments === above.segments;
+      return leg.shape === "box" && above.shape === "box" && leg.w === above.w && leg.d === above.d;
+    });
+    assert(split.length === 2, `…its two back legs run on up as posts, the post its own frame piece from where the leg ends, the one post (the same section at the joint)`);
+  }
+
+  // A part tied to a SET of runs is read round their centre where it meets them (`tie.near`) — a stretcher
+  // laid about the body's origin is no point of it.
+  const hub = (rotDeg: number, run: string): Part => ({ shape: "box", w: 200, d: 20, h: 20, at: vec3(rotDeg ? -100 : 100, 0, 100), rotDeg, piece: "arms", run });
+  const drop = (near?: Vec3): Part => ({ shape: "tube", points: [vec3(-200, 0, 110), vec3(-200, 0, 60)], r: 3, at: vec3(0, 0, 0), piece: "frame", tie: { piece: "arms", runs: "0", f: 1, ...(near ? { near } : {}) } });
+  const grown = (p: Part) => reshapedRods([hub(0, "0:0"), hub(180, "0:1"), p], "candlestick", new Map(), undefined, new Map([["arms", [1.5, 0] as [number, number]]])).parts[2];
+  const westRead = grown(drop(vec3(-200, 0, 110)));
+  const eastRead = grown(drop(vec3(200, 0, 110)));
+  assert(dist(westRead.at, vec3(-100, 0, 0)) < 1e-6 && westRead.tie?.from !== undefined && dist(westRead.tie.from, vec3(0, 0, 0)) < 1e-9, "a part laid about the origin, tied to a set of arms with `near` at the −x arm's end, moves with THAT arm (−100 on x), its `from` kept");
+  assert(dist(eastRead.at, vec3(100, 0, 0)) < 1e-6 && westRead.tie?.near !== undefined && dist(westRead.tie.near, vec3(-200, 0, 110)) < 1e-9, "…the same part with `near` at the +x end moves with the +x arm — its `at` (the origin, the arms' centre) says neither; `near` is kept as the recipe set it");
 }
 
 console.log("check:scene-rod-forms ok");

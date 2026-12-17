@@ -12,6 +12,7 @@ import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, fallbackBody, partFinishesOf, saidBelowRoot, saysSurface } from "./item-context";
 import { clothMaterial, glassMaterial, materialRefOf, metalMaterial } from "./materials";
 import { rod } from "./cage";
+import { namedLegs } from "./chair-legs";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { CHIAVARI_LEG_R_MM, LEG_MM, SEAT_THICK_MM, along, box, cyl, darkened, extrude, isRound, lathe, matte, polar, rad, refKey, seatHeight, sphere, tagOf, tube, turned } from "./item-primitives";
 
@@ -219,9 +220,28 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
     }
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", box(size, size, to, vec3(sx * (w / 2 - inset), sy * (d / 2 - inset), 0), mat));
   };
-  /** Two back posts from the floor up to `top` at `py`, `at` in from the sides, round. */
+  /** A back leg that runs on up as a post, built as two pieces split where it enters the seat (plan
+   *  2026-12-16 part shapes 7, G8): the leg below (`legs`, a run of its own — so the legs are reshaped
+   *  and the back stays) and the post above in `mat`. `piece(z, h, m)` builds the stretch from z, h
+   *  high; one piece, a leg, when the post ends at or under `legTop`. */
+  const rearLeg = (piece: (z: number, h: number, m: MaterialRef) => Part, top: number, mat: MaterialRef = frame, legTop = seatBottom) => {
+    if (top <= legTop) {
+      add("legs", piece(0, top, legsM));
+      return;
+    }
+    add("legs", piece(0, legTop, legsM));
+    parts.push(piece(legTop, top - legTop, mat));
+  };
+  /** A round post from z, h high, narrowing from `r0` at the floor to `r1` at `top` (the stretch's own
+   *  radii read off that line, so the two pieces of a split post are the one post). */
+  const roundPost = (x: number, y: number, r0: number, r1: number, top: number, segments?: number) => (z: number, ph: number, m: MaterialRef) => {
+    const at = (zz: number) => r0 + ((r1 - r0) * zz) / top;
+    return cyl(at(z), ph, vec3(x, y, z), m, at(z + ph), segments);
+  };
+  /** Two back posts from the floor up to `top` at `py`, `at` in from the sides, round: legs below the
+   *  seat, posts above (`rearLeg`). */
   const posts = (py: number, top: number, at = 30, r = CHIAVARI_LEG_R_MM, mat = frame) => {
-    for (const sx of [-1, 1]) parts.push(cyl(r, top, vec3(sx * (w / 2 - at), py, 0), mat));
+    for (const sx of [-1, 1]) rearLeg(roundPost(sx * (w / 2 - at), py, r, r, top), top, mat);
   };
   /** A ring standing up in the back's plane at `py`, its middle `zc` high. */
   const upright = (x: number, py: number, zc: number, r: number, tube: number, mat = frame): Part => ({ shape: "torus", r, tube, at: vec3(x, py, zc), segments: 40, tiltDeg: 90, material: mat });
@@ -241,7 +261,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       for (const sx of [-1, 1]) {
         add("legs", cyl(CHIAVARI_LEG_R_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
         // The back legs run on up as the posts, a ball at the top of each.
-        parts.push(cyl(CHIAVARI_LEG_R_MM, h - post, vec3(sx * w * 0.42, py, 0), frame));
+        rearLeg(roundPost(sx * w * 0.42, py, CHIAVARI_LEG_R_MM, CHIAVARI_LEG_R_MM, h - post), h - post);
         parts.push(sphere(post, vec3(sx * w * 0.42, py, h - post), frame));
       }
       // The ladder: a top rail and two below it, between the posts.
@@ -259,7 +279,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const py = -d / 2 + band / 2;
       for (const sx of [-1, 1]) {
         add("legs", box(LEG_MM, LEG_MM, seatBottom, vec3(sx * (w / 2 - 30), d / 2 - 30, 0), legsM));
-        parts.push(box(28, 28, h, vec3(sx * (w / 2 - 14), py, 0), frame));
+        rearLeg((z, ph, m) => box(28, 28, ph, vec3(sx * (w / 2 - 14), py, z), m), h);
       }
       const z0 = seatZ + 64;
       const z1 = h - 30;
@@ -283,7 +303,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       back(w * 0.92, band, seatZ, h, backM === body ? clear : backM);
       legs(30, legsM === frame ? clear : legsM);
       cushionOn(-d / 2 + band, d / 2, w * 0.92, -d / 2 + band);
-      return { parts: tagRest(parts, "frame"), material: clear };
+      return { parts: namedLegs(tagRest(parts, "frame")), material: clear };
     }
     case "folding": {
       // item-symbol.tsx:786: a slatted seat, a back h·0.12 standing clear of it by h·0.06.
@@ -299,7 +319,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         // with the post.
         if (D.legs === "cross") add("legs", rod(vec3(sx * (w / 2 - 10), d / 2 - 20, 0), vec3(sx * (w / 2 - 10), py + band, seatZ - 24), 11, legsM));
         else add("legs", box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), legsM));
-        parts.push(box(20, 20, h, vec3(sx * (w / 2 - 10), py, 0), frame));
+        rearLeg((z, ph, m) => box(20, 20, ph, vec3(sx * (w / 2 - 10), py, z), m), h, frame, seatZ - 24);
       }
       const panel = (h - seatZ) * 0.42;
       add("back", box(w, band, panel, vec3(0, py, h - panel), backM));
@@ -441,7 +461,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         parts.push(rod(vec3(R0 * Math.cos(a0), R0 * Math.sin(a0) * 0.75, railZ), vec3(R0 * Math.cos(a1), R0 * Math.sin(a1) * 0.75, railZ), 13, frame));
       }
       // The back legs rise to the rail's ends; the Y from the seat's back to the rail's middle.
-      for (const sx of [-1, 1]) parts.push(cyl(14, railZ, vec3(sx * R0, 0, 0), frame, 12));
+      for (const sx of [-1, 1]) rearLeg(roundPost(sx * R0, 0, 14, 12, railZ), railZ);
       const fork = seatZ + (railZ - seatZ) * 0.35;
       parts.push(rod(vec3(0, -d / 2 + 30, seatZ), vec3(0, -d / 2 + 22, fork), 10, frame));
       for (const sx of [-1, 1]) parts.push(rod(vec3(0, -d / 2 + 22, fork), vec3(sx * w * 0.16, -R0 * 0.72, railZ), 9, frame));
@@ -487,7 +507,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
         ];
     add("skirt", { shape: "ribbon", path, h: len, at: vec3(0, 0, seatZ - len), ...(D.skirt === "scalloped" ? { pleatMm: 70, amplitudeMm: 9 } : {}), material: { ...(L.skirt ?? L.cushion?.material ?? body), twoSided: true } });
   }
-  return { parts: tagRest(parts, "frame"), material: body };
+  return { parts: namedLegs(tagRest(parts, "frame")), material: body };
 }
 
 /** A round seat — a stool, a pouf: the cushion with its rim and button (item-symbol.tsx:911). */
@@ -2632,6 +2652,6 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
     }
   }
 
-  return { parts: tagRest(parts, "frame"), material: body };
+  return { parts: namedLegs(tagRest(parts, "frame")), material: body };
 }
 

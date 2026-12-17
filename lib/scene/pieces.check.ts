@@ -204,7 +204,9 @@ const assert = (ok: boolean, what: string) => {
   const one = rodParts(placed).runs.get("arms");
   const turned = one?.copies.map((c) => Math.round(c.bearingDeg)).join();
   assert(turned === "0,90,-150" && one!.copies.every((c) => near(c.reach, 200)) && one!.from === undefined, `each placement of a body is a copy, its bearing turned (and mirrored) with it; nothing turned to start from (${turned})`);
-  assert(rodParts(itemScene(rows.find((r) => r.key === "kiss/saint-tropez")!.product).scene).rods.size === 0, "a chair has no arms to reshape");
+  // A chair's one rod part is its legs (plan 2026-12-16 part shapes 7, G8): runs read from the seat down.
+  const chairRods = rodParts(itemScene(rows.find((r) => r.key === "kiss/saint-tropez")!.product).scene);
+  assert([...chairRods.rods].join() === "legs" && chairRods.runs.get("legs")!.copies.length === 4, "a chair has no arms to reshape: its one rod part is its legs, four of them");
 }
 
 // ── which parts are cut (cutParts, Plan 4 Task 6) ──

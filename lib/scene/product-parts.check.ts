@@ -22,6 +22,10 @@
 // and a rise reshape it; what it carries is tied to its point of it and moves as one body with it,
 // translated (a shade stays plumb), and every light with what it sits in; nothing untied off the arms
 // moves. A U-yoke, a cord and a frame of boxes name no run (no card).
+// CHAIR LEGS (Task 7, G8): on every chair row the legs are runs read from the seat down (`l:0` the front
+// −x, one per leg — australian's two front legs), each from its top to a foot on the floor; a turned leg
+// reads its widest radius, a leaned timber its axis; a glide, ferrule or ball foot is tied to its leg at
+// its foot, a stretcher, rung or brace to every leg where it meets them (lib/scene/chair-legs.ts).
 import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
@@ -459,6 +463,56 @@ const tracedBase = (p: Product) => {
     if (!b0.some((q, i) => q.tie && Math.abs(dz[i]) > 1)) lifted.push(`${r.key} (${r.product.appearance?.lamp?.form}): a stem 10 cm taller lifted no head`);
   }
   assert(stems >= 3 && lifted.length === 0, `a stem typed 10 cm taller under the arms lifts each arm by its start, and its tied head and lights with it (${stems} rows)`, lifted);
+}
+
+// ── CHAIR LEGS (Task 7, G8): runs read from the seat down ────────────────────────────────────────────
+{
+  const chairs = parityRows().filter((r) => kindOf(r.product) === "chair");
+  const bad: string[] = [];
+  let feet = 0;
+  let between = 0;
+  for (const r of chairs) {
+    const parts = partsOf(r.product);
+    const model = r.product.appearance?.chair?.model;
+    const legs = rodRuns(parts).filter((x) => x.piece === "legs");
+    const want = model === "australian" ? 2 : 4;
+    const ids = legs.map((x) => x.run).sort();
+    if (legs.length !== want || ids.join() !== Array.from({ length: want }, (_, i) => `l:${i}`).join()) {
+      bad.push(`${r.key}: legs ${ids.join(" ")} — want l:0…l:${want - 1}`);
+      continue;
+    }
+    for (const x of legs) {
+      // From its top (where it meets the seat or the frame) down to a foot on the floor.
+      if (!(x.a.z > x.b.z + 200 && x.b.z <= 12)) bad.push(`${r.key} ${x.run}: from z ${x.a.z.toFixed(1)} to ${x.b.z.toFixed(1)}`);
+      // Read along its axis: a turned leg its widest radius; a leaned timber leans.
+      const first = parts[x.indices[0]];
+      if (first.shape === "lathe" && x.r !== Math.max(...first.profile.map((q) => q.r))) bad.push(`${r.key} ${x.run}: a lathe leg ${x.r} thick, not its widest`);
+      if (first.shape === "box" && first.tiltDeg && Math.hypot(x.a.x - x.b.x, x.a.y - x.b.y) < 50) bad.push(`${r.key} ${x.run}: a leaned timber read upright`);
+    }
+    // l:0 stands at the front −x (front = +y).
+    const cx = legs.reduce((s, x) => s + x.b.x, 0) / legs.length;
+    const cy = legs.reduce((s, x) => s + x.b.y, 0) / legs.length;
+    const l0 = legs.find((x) => x.run === "l:0")!;
+    if (!(l0.b.x < cx && l0.b.y >= cy - 1e-6)) bad.push(`${r.key}: l:0's foot at (${l0.b.x.toFixed(0)}, ${l0.b.y.toFixed(0)}), not the front −x`);
+    // What stands on the legs is tied to them: on one leg to it, between legs to them all where it meets them.
+    for (const p of parts) {
+      if (!p.tie) continue;
+      const t = p.tie;
+      const leg = legs.find((x) => x.run === t.runs);
+      if (t.piece !== "legs" || !(t.f >= 0 && t.f <= 1)) bad.push(`${r.key}: a ${p.piece} ${p.shape} tied ${t.piece}/${t.runs} at ${t.f}`);
+      else if (t.runs === "l") {
+        if (!t.near) bad.push(`${r.key}: a ${p.piece} ${p.shape} between legs with no \`near\``);
+        else between++;
+      } else if (!leg) bad.push(`${r.key}: a ${p.piece} ${p.shape} tied to ${t.runs}, no such leg`);
+      else if (t.f > 0.95) {
+        // A glide, a ferrule, a ball foot: at its leg's foot.
+        if (Math.hypot(p.at.x - leg.b.x, p.at.y - leg.b.y) > 15) bad.push(`${r.key}: a ${p.shape} at its leg's foot (f ${t.f.toFixed(2)}) stands ${Math.hypot(p.at.x - leg.b.x, p.at.y - leg.b.y).toFixed(1)} mm off it`);
+        else feet++;
+      }
+    }
+  }
+  assert(chairs.length === 26 && bad.length === 0, `every chair row's legs are runs read from the seat down — one per leg (australian 2), l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
+  assert(feet === 28 && between >= 60, `…a glide, a ferrule or a ball foot is tied to its leg at its foot (${feet}), a stretcher, a rung or a brace to every leg where it meets them (${between})`);
 }
 
 console.log("check:scene-product-parts ok");
