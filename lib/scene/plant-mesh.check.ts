@@ -135,6 +135,7 @@ assert(stem.key === "stem:rose:#ffffff:600:9" && stem.parts.every((p) => p.shape
   assert(heads.length > 10 && greens.length >= heads.length, `a structured dome is stems: ${heads.length} heads, ${greens.length} stalks`);
   const tail = (k: string) => k.split(":").slice(-3).map(Number);
   assert(b.instanced.filter((r) => r.key.startsWith("stem")).every((r) => tail(r.key)[0] % STEM_LEN_STEP === 0 && tail(r.key)[1] % STEM_BEND_STEP === 0), "a stem is keyed by its length in 5 cm and its bend in 10° (DECIDE 14)");
+  assert(b.parts.every((q) => q.piece === "stems") && b.instanced.every((r) => r.parts.every((q) => q.piece === "stems")), "every stem is the item's \"סידור הפרחים\" — a click in the editor picks it (step 4)");
   assert(new Set(heads.map((r) => r.key)).size < heads.length / 2, `stems share geometries (${new Set(heads.map((r) => r.key)).size} keys for ${heads.length})`);
   const roseStalks = greens.filter((r) => r.key.startsWith("stemgreen:rose:"));
   assert(roseStalks.length > 0 && roseStalks.every((r) => r.lod?.tier === "near") && heads.every((r) => !r.lod), "far off, a flower stem is its head alone");

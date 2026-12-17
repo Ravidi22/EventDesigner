@@ -154,4 +154,33 @@ assert(realTree.find((r) => r.key === "cushion")?.absent === true, "…and it bu
   assert(words(forms, "back") === "מדליון · פתח אחד", `a medallion back with an opening: "מדליון · פתח אחד" (${words(forms, "back")})`);
   assert(words(forms, "cushion") === "כצורת המושב", "the cushion, once the seat has a shape: \"כצורת המושב\"");
 }
+// — A structured arrangement (flower library step 4): "סידור הפרחים", a row per line, its count —
+{
+  const bouquet = {
+    ...row("כיפה", "flower-arrangements", {
+      arrangement: {
+        structure: {
+          base: { kind: "foam", shape: "dome", wMm: 200, dMm: 200, hMm: 80 },
+          stems: [
+            { id: "s0", line: "l1", at: [0, 0, 80], az: 0, tilt: 0, cutMm: 300, spin: 0 },
+            { id: "s1", line: "l1", at: [20, 0, 78], az: 0, tilt: 20, cutMm: 300, spin: 0 },
+          ],
+        },
+      },
+    } as MapAppearance),
+    flowers: [
+      { id: "l1", name: "ורד", qty: 2, colour: "#ffffff" },
+      { id: "l2", name: "אקליפטוס", qty: 6 },
+      { id: "l3", name: " ", qty: 1 },
+    ],
+  } as Product;
+  const t = editorTree({ product: bouquet, symbol: "flowers", shapes: [], shade: null, built: null, looks: null, open });
+  const arr = t.find((r) => r.key === "stems");
+  assert(!!arr && arr.label === "סידור הפרחים" && arr.note === "2" && arr.depth === 1, "a structured arrangement: one part, its stems counted");
+  const lines = t.filter((r) => r.key?.startsWith("stems:"));
+  assert(lines.length === 2 && lines[0].label === "ורד" && lines[0].note === "×2" && lines[0].look?.colour === "#ffffff" && lines[0].depth === 2, "…a row per named line, its stems and its colour");
+  assert(lines[1].note === "×0" && lines[1].absent === true, "…a line with no stems yet shows as not built");
+  const auto = editorTree({ product: { ...bouquet, appearance: {} as MapAppearance }, symbol: "flowers", shapes: [], shade: null, built: null, looks: null, open });
+  assert(!auto.some((r) => r.key?.startsWith("stems")), "an automatic arrangement has no such rows");
+}
 console.log("editor-tree: all ok");
