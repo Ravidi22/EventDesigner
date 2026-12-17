@@ -36,7 +36,7 @@ import { hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
 import { lampParts, lampShadeOf } from "@/lib/catalog/body-profiles";
-import { footSeam, splitAtSeam, vesselFloor } from "@/lib/catalog/vessel-edit";
+import { floorShare, footSeam, laidVessel, splitAtSeam, vesselFloor } from "@/lib/catalog/vessel-edit";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { hasFront } from "@/lib/element/front";
 import { ownBodyParts } from "./element-body";
@@ -98,7 +98,7 @@ import { dropPlaces } from "@/lib/catalog/strand-layout";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
 import { ROOT, cleanAddedParts, type PartKey } from "@/lib/catalog/part-registry";
-import { FINIAL_PRESET } from "@/lib/catalog/part-forms";
+import { FINIAL_PRESET, turnedProfileOf } from "@/lib/catalog/part-forms";
 import { partBox } from "@/lib/build-sheet/solids";
 import { finishFieldsOf, isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
 import { shineApplies } from "@/components/scene/scene-rules";
@@ -1908,7 +1908,7 @@ const METAL_SHADE = /זהב|כסף|ניקל|נחושת|פליז|רוז גולד|
 
 /** Each form's outer profile, then the inside from the opening down (so it reads hollow), as
  *  shares of the radius R and the height h. */
-const VESSEL_PROFILES: Record<VesselForm, { outer: [number, number][]; inner: [number, number][] }> = {
+export const VESSEL_PROFILES: Record<VesselForm, { outer: [number, number][]; inner: [number, number][] }> = {
   // A martini: a round foot, a slim stem with a knot, a cone flaring to the rim.
   trumpet: {
     outer: [[0, 0], [0.62, 0], [0.62, 0.015], [0.2, 0.04], [0.09, 0.07], [0.07, 0.4], [0.12, 0.43], [0.08, 0.47], [0.3, 0.6], [0.62, 0.8], [1, 1]],
@@ -2041,11 +2041,25 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
   // A vessel turned to its OWN profile (ItemContext.profile, the editor's ״צורת הכלי״): that outline
   // in the vessel's own glass, metal or glaze — and hollow, its inside a wall's thickness in from it.
   if (ctx.profile) {
-    const outer = revolveProfileMm(ctx.profile, 1, 1).map((p): [number, number] => [p.r, p.z]);
+    // Its line as traced — what its body and foot are AS BUILT.
+    const built = revolveProfileMm(ctx.profile, 1, 1).map((p): [number, number] => [p.r, p.z]);
     const gSpec = finishes?.own["body.outside"]?.relief ?? finishes?.own.body?.relief ?? ctx.finishes?.[ROOT]?.relief ?? ctx.glass;
     const openBottom = !!gSpec?.openBottom;
     const wallShare = gSpec?.wallMm ? Math.min(0.065, Math.max(0.015, gSpec.wallMm / Math.max(10, R))) : Math.min(0.055, Math.max(0.022, 2.8 / Math.max(10, R)));
-    const inside = vesselInside(outer, { openBottom, floorZ: gSpec?.floorZ, wallShare });
+    const floorOpts = { openBottom, floorZ: gSpec?.floorZ, wallShare };
+    // Its body's and its foot's own forms (plan 2026-12-16 part shapes 7, G12), laid HERE — never by a pass
+    // (lib/catalog/part-forms.ts recipeLaid): each drawn in its part's envelope as built (laidVessel), then
+    // built as the vessel always was — its closed bottom, its lip, its inside a wall in from the new line, its
+    // relief pressed by withGlass. The floor is HELD where it was built, so a narrow waist drawn into the body
+    // never lifts it. No form = the traced line itself, and the same build.
+    const { forms } = storedForms("vase", ctx.product?.appearance);
+    const builtSeam = footSeam(built, floorOpts);
+    const bodyForm = forms?.body ? turnedProfileOf("vase", "body", forms.body) : null;
+    const footForm = forms?.foot && builtSeam !== null ? turnedProfileOf("vase", "foot", forms.foot) : null;
+    const laid = !!(bodyForm || footForm);
+    const outer = laid ? laidVessel(built, builtSeam, bodyForm, footForm) : built;
+    const floorZ = laid ? floorShare(built, floorOpts) : gSpec?.floorZ;
+    const inside = vesselInside(outer, { openBottom, floorZ, wallShare });
     let outerPts: [number, number][] = outer;
     if (openBottom) {
       const bot = outer[0];
@@ -2066,16 +2080,22 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
     // body a shape, or the editor builds its own view (G1, as a traced lamp's stem) — else the one lathe it
     // always was. Both halves carry that lathe's frame (Part.whole), so withGlass presses and bands them as
     // it did the whole: the same outline, a crease in the shading at the ring. The inside is untouched.
-    const seam = ctx.seams || wants(ctx, "vase", "foot") || wantsShape(ctx, "vase", "body") ? footSeam(outer, { openBottom, floorZ: gSpec?.floorZ, wallShare }) : null;
+    const seam = ctx.seams || wants(ctx, "vase", "foot") || wantsShape(ctx, "vase", "body") ? footSeam(outer, { openBottom, floorZ, wallShare }) : null;
     const cut = seam !== null ? splitAtSeam(outerPts, seam) : null;
+    // What the editor reads of the body and the foot AS BUILT (G12): the body's clean line — no closed
+    // bottom, no lip turned in — as a form's fractions, and the widest it stood for (r 1); the foot's widest
+    // as `stackR`. Laying a form moves neither.
+    const asBuiltCut = cut ? splitAtSeam(built, seam!) : null;
+    const asBuilt = vesselAsBuiltOf(asBuiltCut ? asBuiltCut.body : built, R);
     if (cut) {
       const foot = shaped(cut.foot, look.foot);
       const body = shaped(cut.body, look.outside);
       const profiles = [foot, body].flatMap((q) => (q.shape === "lathe" ? [q.profile] : []));
       const zs = profiles.flatMap((pr) => pr.map((p) => p.z));
       const whole = { z0: Math.min(...zs), h: Math.max(...zs) - Math.min(...zs), r: Math.max(...profiles.flatMap((pr) => pr.map((p) => p.r))) };
-      b.parts.push({ ...tagged("foot", foot), whole }, { ...tagged("body.outside", body), whole: { ...whole } });
-    } else b.parts.push(tagged("body.outside", shaped(outerPts, look.outside)));
+      const footR = R * Math.max(...(asBuiltCut ?? cut).foot.map((p) => p[0]));
+      b.parts.push({ ...tagged("foot", foot), whole, stackR: footR }, { ...tagged("body.outside", body), whole: { ...whole }, vesselAsBuilt: asBuilt });
+    } else b.parts.push({ ...tagged("body.outside", shaped(outerPts, look.outside)), vesselAsBuilt: asBuilt });
     if (inside.length) b.parts.push(tagged("body.inside", shaped(inside, look.inside)));
     return b;
   }
@@ -2089,6 +2109,17 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
   b.parts.push(tagged("body.outside", shaped(outer, look.outside)), tagged("body.inside", shaped(inner, look.inside)));
   if (form === "urn") b.parts.push(...urnHandles(R, scaleY ?? 1, h).map((q) => tagged("handles", inOwn(q, look.handles))));
   return b;
+}
+
+/** A vessel body's line as built (`line`: [r, z] shares of R and the height, bottom to top) as the editor
+ *  reads it (Part.vesselAsBuilt): a form's fractions — r of its widest, z of its own height — and the
+ *  widest in mm, r 1 of its form. */
+function vesselAsBuiltOf(line: readonly (readonly [number, number])[], R: number): NonNullable<Part["vesselAsBuilt"]> {
+  const z0 = line[0][1];
+  const span = Math.max(1e-9, line[line.length - 1][1] - z0);
+  const widest = Math.max(1e-9, ...line.map((p) => p[0]));
+  const at3 = (v: number) => Math.round(v * 1000) / 1000;
+  return { outline: line.map(([r, z]) => ({ r: at3(r / widest), z: at3((z - z0) / span) })), r: R * widest };
 }
 
 /** A jar's two handles, one each side: a loop out from the shoulder and back in under the lip, a

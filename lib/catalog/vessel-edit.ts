@@ -98,3 +98,39 @@ export function splitAtSeam(pts: readonly (readonly [number, number])[], seam: n
     body: onSeam ? pts.slice(k + 1).map(at) : [ring, ...pts.slice(k + 1).map(at)],
   };
 }
+
+/** The share of the height a vessel's floor stands at (vesselFloor), or undefined where it has none — what a
+ *  vessel reshaped by a form is HELD to (G12): its floor stays where it was built, whatever the new line. */
+export function floorShare(outer: readonly (readonly [number, number])[], opts: FloorOpts = {}): number | undefined {
+  const floor = vesselFloor(outer, opts);
+  if (floor === null) return undefined;
+  const zLow = outer[0][1];
+  const span = outer[outer.length - 1][1] - zLow;
+  return span > 0 ? (floor - zLow) / span : undefined;
+}
+
+/** A unit side outline (a form's points: r 1 = the part's widest, z 0 → 1 its height, bottom to top). */
+type Unit = readonly { r: number; z: number }[];
+
+/**
+ * A vessel's outer line with its body's and its foot's forms LAID in (G12, the recipe's — lib/scene/items.ts
+ * vaseBody): each form drawn in its part's envelope AS BUILT — the body from the seam (the floor; the bottom
+ * where it has no foot) to the lip, the foot from the bottom to the seam, r 1 = that part's widest as built —
+ * and the two joined at the seam: on one ring where they meet, a ledge between their two rings where they do
+ * not. A foot's form on a vessel with no foot (`seam` null) lays nothing. `line` is as vesselFloor reads it.
+ */
+export function laidVessel(line: readonly (readonly [number, number])[], seam: number | null, body: Unit | null, foot: Unit | null): [number, number][] {
+  const cut = seam !== null ? splitAtSeam(line, seam) : null;
+  const bodyLine: [number, number][] = cut ? cut.body : line.map((p) => [p[0], p[1]]);
+  const lay = (form: Unit, part: readonly [number, number][]): [number, number][] => {
+    const z0 = part[0][1];
+    const z1 = part[part.length - 1][1];
+    const widest = Math.max(...part.map((p) => p[0]));
+    return form.map((p) => [p.r * widest, z0 + p.z * (z1 - z0)]);
+  };
+  const b = body && body.length >= 2 ? lay(body, bodyLine) : bodyLine;
+  if (!cut) return b;
+  const f = foot && foot.length >= 2 ? lay(foot, cut.foot) : cut.foot;
+  const last = f[f.length - 1];
+  return Math.abs(last[0] - b[0][0]) < 1e-9 && Math.abs(last[1] - b[0][1]) < 1e-9 ? [...f, ...b.slice(1)] : [...f, ...b];
+}

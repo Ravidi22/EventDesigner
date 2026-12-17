@@ -35,7 +35,7 @@ import { parityRows } from "@/scripts/scene-parity-core";
 import { lampParts, stemSeam } from "@/lib/catalog/body-profiles";
 import { symbolOf } from "@/lib/catalog/symbols";
 import { formOf, partsOf as registryParts } from "@/lib/catalog/part-registry";
-import { reshapeable, rodGallery, turnedGallery, type PartForm } from "@/lib/catalog/part-forms";
+import { reshapeable, rodGallery, turnedGallery, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
@@ -44,7 +44,7 @@ import { fitDimensions } from "@/lib/catalog/part-fit";
 import { legHeightEdit, seatHeightOf } from "@/lib/catalog/chair";
 import { itemScene } from "./item-scene";
 import { turnedStacks, withForms } from "./part-forms";
-import { chairLookOf, chairParts } from "./items";
+import { VESSEL_PROFILES, chairLookOf, chairParts } from "./items";
 import { turnableParts } from "./pieces";
 import { pointAlong, rodRuns, type RodRun } from "./rod-forms";
 import { sceneHash } from "./parity";
@@ -781,6 +781,111 @@ const tracedBase = (p: Product) => {
   const b: ItemBuild = { parts: partsOf(DSJ, true), material: { kind: "glass", colour: "#ffffff" }, instanced: [], emitters: [] };
   const P = [{ r: 0.5, z: 0 }, { r: 1, z: 0.5 }, { r: 0.4, z: 1 }];
   assert(withForms(b, "vase", { body: { profile: P }, foot: { profile: P }, rim: { profile: P } }, { foot: { heightMm: 80, diameterMm: 90 }, body: { heightMm: 120 }, rim: { heightMm: 9 } }) === b, "a form or a size on a vase's body, foot or rim is the recipe's: withForms hands back the SAME build");
+}
+
+// ── VESSEL AND FOOT FORMS (Task 13, G12): laid by the recipe, the vessel kept a vessel ───────────────
+{
+  const vases = parityRows().filter((r) => kindOf(r.product) === "vase");
+  const DRAWN = [{ r: 0.55, z: 0 }, { r: 1, z: 0.35 }, { r: 0.62, z: 0.75 }, { r: 0.9, z: 1 }];
+  const bodyForms: { name: string; form: PartForm }[] = [...turnedGallery("vase", "body").map((t) => ({ name: t.key, form: { preset: t.key } })), { name: "drawn", form: { profile: DRAWN } }];
+  const footForms: { name: string; form: PartForm }[] = [...turnedGallery("vase", "foot").map((t) => ({ name: t.key, form: { preset: t.key } })), { name: "drawn", form: { profile: DRAWN } }];
+  assert(bodyForms.length === 7 && footForms.length === 5, "a vase's body has six VESSEL tiles and its foot four FOOT tiles, beside a drawn outline");
+  // The VESSEL tiles ARE the room's own vessels' outer lines, r 1 at the widest, the closed bottom left to the recipe.
+  const tileOff: string[] = [];
+  for (const t of turnedGallery("vase", "body")) {
+    const outer = VESSEL_PROFILES[t.key as keyof typeof VESSEL_PROFILES]?.outer.filter(([r, z], i) => !(i === 0 && r === 0 && z === 0));
+    const widest = Math.max(...(outer ?? [[1, 0]]).map(([r]) => r));
+    if (!outer || outer.length !== t.points.length || outer.some(([r, z], i) => Math.abs(r / widest - t.points[i].r) > 0.001 || Math.abs(z - t.points[i].z) > 1e-9)) tileOff.push(t.key);
+  }
+  assert(tileOff.length === 0, "the VESSEL tiles are the outer lines of the room's own vessels (VESSEL_PROFILES), r 1 at the widest", tileOff);
+
+  const outsides = (parts: readonly Part[]) => lathes(parts, "foot", "body.outside");
+  const span = (ls: readonly Lathe[]) => {
+    const zs = ls.flatMap((l) => l.profile.map((q) => q.z + l.at.z));
+    return { z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  const strip = (r: Lathe["relief"]) => {
+    if (!r) return "none";
+    const { frame: _frame, ...rest } = r;
+    return JSON.stringify(rest);
+  };
+  /** How far the inside stands in from the outside, at its closest (mm) — over every point of the inside. */
+  const nearest = (parts: readonly Part[]) => {
+    const out = outsides(parts);
+    const ins = lathes(parts, "body.inside");
+    let min = Infinity;
+    for (const l of ins) for (const q of l.profile) if (q.r > 1e-6) min = Math.min(min, radiusAt(out, q.z + l.at.z) - q.r);
+    return min;
+  };
+  const bad = { follow: [] as string[], wall: [] as string[], vessel: [] as string[], relief: [] as string[], look: [] as string[], bands: [] as string[] };
+  let builds = 0;
+  for (const r of vases) {
+    const room0 = partsOf(r.product);
+    const out0 = lathes(room0, "body.outside")[0];
+    const in0 = lathes(room0, "body.inside")[0];
+    const { z0, z1 } = span([out0]);
+    const inZ0 = in0 ? Math.min(...in0.profile.map((q) => q.z)) + in0.at.z : NaN;
+    const open = !!in0 && inZ0 <= z0 + 1e-6;
+    const floored = !!in0 && !open;
+    // The wall at the lip, as built: the outside's radius there less the inside's.
+    const wall0 = in0 ? radiusAt([out0], z1) - in0.profile[0].r : 0;
+    const extras0 = room0.filter((q) => q.shape !== "lathe").length;
+    const view0 = partsOf(r.product, true);
+    const seam = lathes(view0, "foot").length ? span(lathes(view0, "foot")).z1 : null;
+    const check = (what: string, form: PartForm, key: "body" | "foot") => {
+      builds++;
+      const parts = partsOf(withA(r.product, { forms: { [key]: form } }));
+      const outs = outsides(parts);
+      const ins = lathes(parts, "body.inside");
+      // The outside follows the form in its part's envelope as built (r 1 = its widest as built).
+      const own = lathes(parts, key === "body" ? "body.outside" : "foot");
+      const env = key === "body" ? { a: seam ?? z0, b: z1, r: own[0]?.vesselAsBuilt?.r ?? NaN } : { a: z0, b: seam!, r: own[0]?.stackR ?? NaN };
+      const pts = turnedProfileOf("vase", key, form) ?? [];
+      let off = 0;
+      for (const p of pts) {
+        // The ends meet a neighbour (a ledge at the seam, the lip turned in): read every point between.
+        if (p.z <= 1e-9 || (key === "foot" && p.z >= 1 - 1e-9)) continue;
+        const expect = Math.max(...pts.filter((q) => Math.abs(q.z - p.z) < 1e-9).map((q) => q.r)) * env.r;
+        off = Math.max(off, Math.abs(radiusAt(own, env.a + p.z * (env.b - env.a)) - expect));
+      }
+      if (!own.length || !(off <= 0.05)) bad.follow.push(`${r.key} ${key} ${what}: ${off.toFixed(3)} mm off`);
+      // The inside stands in from the new line by at least half the wall at every height.
+      if (in0 && !(nearest(parts) >= wall0 / 2 - 1e-6)) bad.wall.push(`${r.key} ${key} ${what}: ${nearest(parts).toFixed(2)} mm < ${(wall0 / 2).toFixed(2)}`);
+      // The lip open, the floor at its share, an open bottom open, an oval oval.
+      const inZ = ins.length ? Math.min(...ins[0].profile.map((q) => q.z)) + ins[0].at.z : NaN;
+      const lipOpen = !in0 || (ins.length === 1 && ins[0].profile[0].r > 0 && Math.abs(ins[0].profile[0].z + ins[0].at.z - z1) < 1e-6);
+      const floorKept = !floored || Math.abs(inZ - inZ0) < 1e-6;
+      const openKept = !open || inZ <= z0 + 1e-6;
+      const ovalKept = outs.every((l) => l.scaleY === out0.scaleY) && ins.every((l) => l.scaleY === in0?.scaleY);
+      if (!lipOpen || !floorKept || !openKept || !ovalKept || Math.abs(span(outs).z0 - z0) > 1e-6 || Math.abs(span(outs).z1 - z1) > 1e-6)
+        bad.vessel.push(`${r.key} ${key} ${what}: lip ${lipOpen} floor ${floorKept} (${inZ.toFixed(2)} vs ${inZ0.toFixed(2)}) open ${openKept} oval ${ovalKept}`);
+      // Every relief field as before, on every part of the outside; the materials unchanged.
+      if (outs.some((l) => strip(l.relief) !== strip(out0.relief))) bad.relief.push(`${r.key} ${key} ${what}`);
+      if (outs.some((l) => JSON.stringify(l.material) !== JSON.stringify(out0.material)) || ins.some((l) => JSON.stringify(l.material) !== JSON.stringify(in0?.material))) bad.look.push(`${r.key} ${key} ${what}`);
+      // Its bands, its rim band and its beads: all still there.
+      if (parts.filter((q) => q.shape !== "lathe").length !== extras0) bad.bands.push(`${r.key} ${key} ${what}`);
+    };
+    for (const f of bodyForms) check(f.name, f.form, "body");
+    if (seam !== null) for (const f of footForms) check(f.name, f.form, "foot");
+  }
+  assert(bad.follow.length === 0, `every VESSEL tile and a drawn outline on all 78 bodies, every FOOT tile and a drawn outline on the 44 feet: the outside follows the form in its part's envelope as built (≤ 0.05 mm; ${builds} builds)`, bad.follow);
+  assert(bad.wall.length === 0, "…the inside stands in from the new line by at least half the wall at every height", bad.wall);
+  assert(bad.vessel.length === 0, "…the lip open, the floor where it was built, an open bottom open, an oval oval, the vessel's height kept", bad.vessel);
+  assert(bad.relief.length === 0, "…every relief field as before", bad.relief);
+  assert(bad.look.length === 0, "…the outside and the inside in the surfaces they were", bad.look);
+  assert(bad.bands.length === 0, "…its bands, its rim band and its beads all still built", bad.bands);
+
+  // The editor reads the body off the vessel and the foot off its stack — each at its scale as built.
+  const DSJ = vases.find((v) => v.key === "decor/DSJ0231")!.product;
+  const view = itemScene(DSJ, undefined, { seams: true }).scene;
+  const { turnable, envelopes } = turnableParts(view);
+  const outside = lathes(partsOf(DSJ, true), "body.outside")[0];
+  const body = envelopes.get("body");
+  const foot = envelopes.get("foot");
+  assert(turnable.has("body") && turnable.has("foot") && !turnable.has("body.outside"), "the editor's view offers a footed vase's body (its outside) and its foot");
+  assert(!!body && body.unitR === outside.vesselAsBuilt?.r && JSON.stringify(body.outline) === JSON.stringify(outside.vesselAsBuilt?.outline) && body.outline[0].r > 0 && Math.abs(body.z0 - span(lathes(partsOf(DSJ, true), "foot")).z1) < 1e-6, "…the body read off the vessel: its clean line (no closed bottom, no lip turned in), its widest as built, from the floor up");
+  const reshaped = turnableParts(itemScene(withA(DSJ, { forms: { body: { preset: "cylinder" }, foot: { preset: "knob" } } }), undefined, { seams: true }).scene).envelopes;
+  assert(reshaped.get("body")?.unitR === body?.unitR && reshaped.get("foot")?.unitR === foot?.unitR && JSON.stringify(reshaped.get("body")?.outline) === JSON.stringify(body?.outline), "…and a form laid moves neither scale, nor the body's line as built");
 }
 
 console.log("check:scene-product-parts ok");

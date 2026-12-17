@@ -241,13 +241,34 @@ const BULB: readonly TurnedPreset[] = [
   { key: "tube", label: "צינור", points: pts([0.6, 0], [1, 0.06], [1, 0.92], [0.6, 1], [0, 1]) },
 ];
 
-/** Which gallery each turned part of each product draws from. A turned part with none (a vase's body —
- *  Plan 7c) may still be drawn ("משלכם"). The lamp's (plan 2026-12-16 part shapes 7, G15): its foot a
- *  base's, its stem a body's, its finial a finial's, its bulb a bulb's. */
+/** A vessel's body (plan 2026-12-16 part shapes 7, G15): the outer lines of the room's own vessels
+ *  (lib/scene/items.ts VESSEL_PROFILES — check:scene-product-parts holds them together), r 1 = the widest,
+ *  without the closed bottom the recipe adds — laid by the recipe from the floor (or the bottom) to the lip. */
+const VESSEL: readonly TurnedPreset[] = [
+  { key: "vase", label: "כד", points: pts([0.32, 0], [0.32, 0.04], [0.6, 0.3], [0.86, 0.7], [1, 1]) },
+  { key: "trumpet", label: "חצוצרה", points: pts([0.62, 0], [0.62, 0.015], [0.2, 0.04], [0.09, 0.07], [0.07, 0.4], [0.12, 0.43], [0.08, 0.47], [0.3, 0.6], [0.62, 0.8], [1, 1]) },
+  { key: "cylinder", label: "גליל", points: pts([1, 0], [1, 1]) },
+  { key: "pedestal", label: "רגל גבוהה", points: pts([0.5, 0], [0.5, 0.05], [0.16, 0.16], [0.11, 0.34], [0.22, 0.42], [0.72, 0.62], [0.96, 0.88], [1, 1]) },
+  // The urn's line, 0.98 at its widest, read as 1.
+  { key: "urn", label: "אמפורה", points: pts([0.429, 0], [0.429, 0.04], [0.367, 0.08], [0.735, 0.26], [1, 0.46], [0.918, 0.64], [0.592, 0.8], [0.51, 0.87], [0.633, 0.96], [0.694, 1]) },
+  { key: "bowl", label: "קערה", points: pts([0.45, 0], [0.78, 0.35], [0.96, 0.8], [1, 1]) },
+];
+/** A vessel's foot (G15): the solid from the bottom up to the inner floor, r 1 = its widest. */
+const FOOT: readonly TurnedPreset[] = [
+  { key: "disc", label: "דיסק", points: pts([1, 0], [1, 0.1], [0.3, 0.16], [0.26, 1]) },
+  { key: "step", label: "מדרגה", points: pts([1, 0], [1, 0.14], [0.72, 0.14], [0.72, 0.3], [0.42, 0.3], [0.36, 1]) },
+  { key: "trumpet", label: "חצוצרה", points: pts([1, 0], [0.96, 0.05], [0.62, 0.22], [0.4, 0.5], [0.3, 1]) },
+  { key: "knob", label: "כפתור", points: pts([1, 0], [1, 0.08], [0.3, 0.14], [0.26, 0.4], [0.5, 0.52], [0.26, 0.64], [0.28, 1]) },
+];
+
+/** Which gallery each turned part of each product draws from. The lamp's (plan 2026-12-16 part shapes 7,
+ *  G15): its foot a base's, its stem a body's, its finial a finial's, its bulb a bulb's; a vase's body a
+ *  vessel's and its foot a foot's (laid by its recipe — recipeLaid). */
 const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[]>>> = {
   candlestick: { base: BASE, neck: NECK, body: BODY, finial: FINIAL, cup: CUP, candles: CANDLE },
   chandelier: { column: BODY, crown: CROWN, bobeches: CUP, candles: CANDLE },
   lamp: { base: BASE, stem: BODY, finial: FINIAL, bulb: BULB },
+  vase: { body: VESSEL, foot: FOOT },
 };
 
 // ── The rod gallery: one list of arm lines for both products, each from (0, 0) to (1, 0) in the chord

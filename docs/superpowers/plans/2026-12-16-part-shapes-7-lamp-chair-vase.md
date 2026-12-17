@@ -757,18 +757,35 @@ export function seatHeightOf(product: Product): number;
 
 **Files:** Modify `lib/scene/items.ts` (`vaseBody`), `lib/catalog/part-forms.ts` (VESSEL, FOOT; `reshapeable("vase", …)`), `lib/scene/pieces.ts` (the body's view: `turnableParts` reads `body.outside` as `body`, its outline from `vesselAsBuilt`), `lib/scene/items.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On all 78 rows, for every VESSEL tile and a drawn outline (and every FOOT tile on the 44):
+- [x] **Step 1: The checks first.** On all 78 rows, for every VESSEL tile and a drawn outline (and every FOOT tile on the 44):
   - the outside follows the form in the body's envelope;
   - the inside stands inside it by at least half the wall at every height;
   - the lip is open, the floor at its share, an open bottom open, the oval oval;
   - every lathe's `relief` (kind, count, depth, rim, zMin, zMax) equal to before;
   - a rim band and beads still on the lip;
   - the materials unchanged.
-- [ ] **Step 2:**
+- [x] **Step 2:**
   - `vaseBody` lays `turnedProfileOf("vase", "body" | "foot", form)` in place of the traced line's part, then builds as today.
   - VESSEL tiles from `VESSEL_PROFILES`' outer lines as unit profiles; FOOT tiles.
   - The editor's view of the body from `vesselAsBuilt`.
-- [ ] **Step 3:** Run `npm run check:item-scene && npm run check:glass && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS. Commit — `feat(scene): a vase's body and foot take a turned shape — the walls, the lip and the relief kept`.
+- [x] **Step 3:** Run `npm run check:item-scene && npm run check:glass && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS. Commit — `feat(scene): a vase's body and foot take a turned shape — the walls, the lip and the relief kept`.
+
+**Built (2026-12-17).**
+- **The recipe lays the forms.** `laidVessel` (lib/catalog/vessel-edit.ts) draws each form in its part's envelope AS BUILT:
+  - the body from the seam (or the bottom) to the lip;
+  - the foot from the bottom to the seam;
+  - r 1 = that part's widest as built.
+
+  The two meet on one ring, or on a ledge between their rings. `vaseBody` then builds the vessel exactly as before.
+- **The floor is HELD at its as-built share** (`floorShare`) whenever a form is laid. A stem drawn into the body never lifts it, so the foot's seam stays where it was.
+- **The VESSEL tiles are `VESSEL_PROFILES`' outer lines** (exported; the check holds them together). FOOT tiles: דיסק · מדרגה · חצוצרה · כפתור.
+- **What the editor reads.**
+  - `Part.vesselAsBuilt` on the outside: the body's clean line as built, as fractions, and its widest in mm.
+  - `turnableParts` offers the outside as `body`: its card, its "לפי הציור" and part mode read the vessel, not the lathe's closed bottom and lip.
+  - The foot is an ordinary stack, its r 1 held by `stackR`. A form laid moves neither scale.
+- **An oval vessel offers no form card** (`turnedStacks` reads no oval). A form stored on an oval still builds, and stays oval.
+- **Checks:** `check:scene-product-parts`, 766 builds: 7 forms × 78 bodies, 5 × 44 feet. Each keeps the form (≤ 0.05 mm), the inside ≥ half a wall in, the lip, the floor, an open bottom, the oval, the height, the relief, the materials and the bands, plus the editor's envelopes.
+- **Parity:** 773 / 0 moved.
 
 ### Task 14: Vase sizes — the foot moves the vase; the rim
 
