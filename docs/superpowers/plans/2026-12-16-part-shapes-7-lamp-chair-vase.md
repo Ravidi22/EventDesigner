@@ -791,13 +791,48 @@ export function seatHeightOf(product: Product): number;
 
 **Files:** Modify `lib/catalog/part-sizes.ts`, `lib/catalog/vessel-edit.ts` (`vesselHeightEdit`), `lib/scene/items.ts` (`vaseBody` reads `sizes.foot`; `withGlass` lays the rim's form and height), checks.
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `sizeFieldsOf("vase", "body")` = []; `foot` = height and ⌀; `rim` = height.
   - A foot typed 4 cm taller / 2 cm shorter: the body's own height kept, the item's height ±Δ in the same edit; flowers in it (a table with the vase as their vessel) on its rim ±1 mm.
   - A foot ⌀ past the body grows the item (part-fit).
   - The rim's tile and height on the one rim row.
-- [ ] **Step 2:** Write them.
-- [ ] **Step 3:** Run `npm run check:part-sizes && npm run check:part-fit && npm run check:vessel-edit && npm run check:tableware && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a vase's foot takes its height and ⌀ — the vase moves with it; the rim its shape`.
+- [x] **Step 2:** Write them.
+- [x] **Step 3:** Run `npm run check:part-sizes && npm run check:part-fit && npm run check:vessel-edit && npm run check:tableware && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a vase's foot takes its height and ⌀ — the vase moves with it; the rim its shape`.
+
+**Built (2026-12-17).**
+- **The sizes a vase takes** (`sizeFieldsOf`): the body none, the foot its height and ⌀, the rim its height. A stored body size is dropped on save and on read.
+- **The recipe lays the foot's size, after its form** (`sizedVessel`, lib/catalog/vessel-edit.ts, called by `vaseBody`):
+  - the foot's heights are remapped from [bottom, seam] to its typed height (at most `FOOT_SHARE_MAX` 0.9 of the item);
+  - the body's heights go to the rest, so its own height in mm is kept;
+  - the foot's radii scale by its typed ⌀ over its widest AS BUILT;
+  - the floor is HELD on the foot, and the seam is where the foot was typed, even under `FOOT_SHARE`, so a short foot stays a part.
+- **A ledge on the seam belongs to the WIDER part** (`splitAtSeam`). A foot made wider than the body's ring shows the ledge as its own top; a narrower one leaves it as the body's underside. The cut is at the narrowest point on the seam.
+- **The item's height moves with the foot** (`vesselHeightEdit`, through `sizedDraft`'s `footMoved`), in ONE `hist.set`:
+  - a typed foot: the item's height + Δ;
+  - cleared: (h − F) / (1 − share), the height that builds the kept body on the foot as built.
+  `vesselFootShare(product)` (lib/scene/items.ts) reads the foot's as-built share off the row in its own shade, as `vaseBody` does.
+- **DEVIATION: the foot's ⌀ grows nothing (G13 said part-fit grows the item).** The traced line is shares of the box's radius, so a wider box re-lays the whole vessel wider, the body with it (R12). The foot stands past the box, as a splayed chair's feet do (G9). Nothing of a vase goes through part-fit: `sizedDraft` returns before it for the vase. **For Ravid.**
+- **Flowers stay under the rim.** `vesselRimShare` reads a typed foot, so the flowers stand a tenth of the vessel AS BUILT under the rim, not a tenth of the new height. It is the one number tables.ts and build.ts lift them by. The check reads that number on every edit (± 1 mm): no table scene, since no check dresses a table with a vase.
+- **The rim.**
+  - The RIM tiles (מגולגלת · שטוחה · חרוזים) are SECTIONS, not lines from the axis: closed loops in the band's unit square, inside-bottom → outside → top → inside.
+  - `withGlass` lays the section as a lathe in the band's envelope (`GlassReads.rim`, read by `itemBody`): as wide as the bead, its typed height grown DOWN from the lip, following the wall, in the band's metal.
+  - A height with no form lays the as-built bead (`RIM_ROLLED`).
+  - Only the LIP band takes the form and the size. J23343-A's two gold rings on its foot are tagged `rim` too (`bandPiece`, as before plan 7) and stay tori.
+- **For Task 16, from the rim:**
+  - The size card must read the rim's height off the lip band, never off the `rim` stack, which spans from the foot's rings to the lip.
+  - The card must draw the RIM tiles as sections, and offer no "משלכם" and no part mode: part mode draws a line from the axis.
+- **Fixed on the way: `check:part-forms` had failed since Task 13.** It asserted the vase was not reshapeable. It now holds the vase's body, foot and rim, puts the VESSEL and FOOT tiles under the gallery rules, and checks the RIM sections as counter-clockwise loops. From here on, the whole `npm run checks` runs before each commit.
+- **Checks:**
+  - `check:vessel-edit`: the remap, the ⌀, the ledge, `FOOT_SHARE_MAX` and `vesselHeightEdit`.
+  - `check:part-sizes`: the vase's fields.
+  - `check:scene-product-parts`:
+    - `vesselFootShare` = the room's foot on all 44 rows;
+    - 87 edits of +4 / −2 cm, each ONE edit: the foot its height, the body and its inside lifted by Δ (≤ 0.6 mm), the flowers ± 1 mm, cleared back ± 1 mm;
+    - the ⌀ ×0.8 / ×1.3 / ×4, which grows nothing;
+    - a flat vase unmoved;
+    - the 3 rim tiles and two heights on J23343-A;
+    - a rim on a vase with no band building nothing.
+- **Parity:** 773 / 0 moved. `npm run checks`: 288 / 288.
 
 ### Task 15: Handles
 

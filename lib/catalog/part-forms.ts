@@ -261,14 +261,36 @@ const FOOT: readonly TurnedPreset[] = [
   { key: "knob", label: "כפתור", points: pts([1, 0], [1, 0.08], [0.3, 0.14], [0.26, 0.4], [0.5, 0.52], [0.26, 0.64], [0.28, 1]) },
 ];
 
+/** A rim's SECTION (plan 2026-12-16 part shapes 7, G13): a ring round a vessel's lip has no line from its
+ *  axis, so its tiles are the cut through the ring — u across the band (0 its inside, 1 its outside), z up
+ *  (0 its bottom, 1 the lip) — one closed loop, inside-bottom → outside → top → inside. lib/scene/items.ts
+ *  withGlass lays it in the band's envelope, following the wall. */
+const loop = (pairs: [number, number][]): RevolvePoint[] => {
+  const out = pts(...pairs.map(([r, z]): [number, number] => [Math.round(r * 1000) / 1000, Math.round(z * 1000) / 1000]));
+  return out.length && (out[0].r !== out[out.length - 1].r || out[0].z !== out[out.length - 1].z) ? [...out, { ...out[0] }] : out;
+};
+/** A rolled lip: the round bead it is built as. */
+const ROLLED = loop(Array.from({ length: 17 }, (_, i): [number, number] => [0.5 + 0.5 * Math.sin((i * Math.PI) / 8), 0.5 - 0.5 * Math.cos((i * Math.PI) / 8)]));
+/** Three pearls stacked up the band, each a half ring proud of a flat inside. */
+const PEARLS = loop([
+  [0, 0],
+  ...[0, 1, 2].flatMap((k) => [-90, -60, -30, 0, 30, 60, 90].slice(k ? 1 : 0).map((deg): [number, number] => [0.25 + 0.75 * Math.cos((deg * Math.PI) / 180), (k + 0.5) / 3 + Math.sin((deg * Math.PI) / 180) / 6])),
+  [0, 1],
+]);
+const RIM: readonly TurnedPreset[] = [
+  { key: "rolled", label: "מגולגלת", points: ROLLED },
+  { key: "flat", label: "שטוחה", points: loop([[0.25, 0], [0.94, 0], [1, 0.06], [1, 0.94], [0.94, 1], [0.25, 1]]) },
+  { key: "beads", label: "חרוזים", points: PEARLS },
+];
+
 /** Which gallery each turned part of each product draws from. The lamp's (plan 2026-12-16 part shapes 7,
  *  G15): its foot a base's, its stem a body's, its finial a finial's, its bulb a bulb's; a vase's body a
- *  vessel's and its foot a foot's (laid by its recipe — recipeLaid). */
+ *  vessel's, its foot a foot's and its rim a rim's SECTION (all three laid by its recipe — recipeLaid). */
 const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[]>>> = {
   candlestick: { base: BASE, neck: NECK, body: BODY, finial: FINIAL, cup: CUP, candles: CANDLE },
   chandelier: { column: BODY, crown: CROWN, bobeches: CUP, candles: CANDLE },
   lamp: { base: BASE, stem: BODY, finial: FINIAL, bulb: BULB },
-  vase: { body: VESSEL, foot: FOOT },
+  vase: { body: VESSEL, foot: FOOT, rim: RIM },
 };
 
 // ── The rod gallery: one list of arm lines for both products, each from (0, 0) to (1, 0) in the chord

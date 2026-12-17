@@ -24,6 +24,8 @@ const TURNED: [Parameters<typeof turnedGallery>[0], string, string[]][] = [
   ["chandelier", "crown", ["פעמון", "כיפה", "צלחת"]],
   ["chandelier", "bobeches", ["כוס", "פעמון", "קערה", "צלחת"]],
   ["chandelier", "candles", ["ישר", "מחודד", "מסולסל"]],
+  ["vase", "body", ["כד", "חצוצרה", "גליל", "רגל גבוהה", "אמפורה", "קערה"]],
+  ["vase", "foot", ["דיסק", "מדרגה", "חצוצרה", "כפתור"]],
 ];
 for (const [kind, key, labels] of TURNED) {
   const g = turnedGallery(kind, key);
@@ -32,9 +34,25 @@ for (const [kind, key, labels] of TURNED) {
   assert(g.every((p) => p.points[0].z === 0 && p.points[p.points.length - 1].z === 1 && Math.max(...p.points.map((q) => q.r)) === 1), "…each runs bottom to top and reaches r = 1 (the part's widest as built)");
   assert(new Set(g.map((p) => p.key)).size === g.length, "…its keys distinct");
 }
-assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the vase not yet (Plan 7)");
+// A vase's rim (plan 2026-12-16 part shapes 7, G13) is a ring round the lip, never a line from the axis: its
+// tiles are SECTIONS — closed loops in the band's unit square, inside-bottom → outside → top → inside.
+{
+  const g = turnedGallery("vase", "rim");
+  assert(same(g.map((p) => p.label), ["מגולגלת", "שטוחה", "חרוזים"]), "vase rim: the gallery מגולגלת · שטוחה · חרוזים");
+  const area = (pts: readonly { r: number; z: number }[]) => pts.reduce((a, p, i) => (i ? a + (pts[i - 1].r * p.z - p.r * pts[i - 1].z) : a), 0) / 2;
+  for (const t of g) {
+    const a = t.points[0];
+    const z = t.points[t.points.length - 1];
+    assert(t.points.length >= 4 && a.r === z.r && a.z === z.z, `…${t.label} is one closed loop`);
+    assert(t.points.every((p) => p.r >= 0 && p.r <= 1 && p.z >= 0 && p.z <= 1) && Math.max(...t.points.map((p) => p.r)) === 1, `…${t.label} stays in the band's square and reaches its outside`);
+    assert(Math.min(...t.points.map((p) => p.z)) === 0 && Math.max(...t.points.map((p) => p.z)) === 1, `…${t.label} runs from the band's bottom to the lip`);
+    assert(area(t.points) > 0.1, `…${t.label} runs counter-clockwise (its faces outward) and has a body`);
+  }
+}
+assert(reshapeable("candlestick") && reshapeable("chandelier") && reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the vase too (Plan 7c)");
 assert(reshapeable("lamp") && ["shade", "base", "stem", "finial", "bulb", "arm"].every((k) => reshapeable("lamp", k)) && !["trim", "fringe", "shade.outside"].some((k) => reshapeable("lamp", k)), "the lamp opens part by part (Plan 7): its shade, base, stem, finial, bulb and arm — never its trim or fringe");
-assert(["candlestick", "chandelier", "chair"].every((k) => reshapeable(k as never, "anything")) && !reshapeable("vase", "body") && !reshapeable("sofa"), "the candlestick, the chandelier and the chair stay whole; the vase waits for 7c");
+assert(["candlestick", "chandelier", "chair"].every((k) => reshapeable(k as never, "anything")) && !reshapeable("sofa"), "the candlestick, the chandelier and the chair stay whole");
+assert(["body", "foot", "rim"].every((k) => reshapeable("vase", k)) && !reshapeable("vase", "body.inside"), "the vase opens part by part (Plan 7c): its body, foot and rim — never its inside");
 assert(reshapeable("candlestick", "body") && reshapeable("candlestick", "guards") && reshapeable("chair", "skirt") && reshapeable("chandelier", "globes"), "…every part of a reshaped product asks the same, a shell included");
 assert(reshapeable("chair"), "the chair is reshaped too: its seat, back and back fill are cut parts (Plan 4, Task 5)");
 assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "trim").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part no plan shapes (a lamp's trim), or the frame");

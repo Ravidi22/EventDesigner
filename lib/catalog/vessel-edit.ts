@@ -1,6 +1,8 @@
 // A vessel's own lines, read the one way the room reads them (plan docs/superpowers/plans/
 // 2026-12-16-part-shapes-7-lamp-chair-vase.md, G11): where its inner FLOOR stands, and so whether it has a
 // FOOT — the solid below the floor, split out of the body's one lathe where the row asks something of it.
+// And how its foot is laid where the row types it (G13): its height and ⌀ in the line (sizedVessel), and the
+// item's height moved by the same Δ so the body keeps its own (vesselHeightEdit).
 //
 // A vessel's outline here is its outer line as lib/scene/items.ts vaseBody lathes it: [r, z] pairs, bottom
 // to top, as shares of its radius and height. lib/scene reads the floor through `vesselFloor` (its
@@ -77,7 +79,8 @@ export function radiusOnLine(pts: readonly (readonly [number, number])[], z: num
 /**
  * A vessel's outer line cut at the height `seam` (G11): the FOOT, from the bottom up to a ring at the seam,
  * and the BODY, from that same ring up to the lip — every point kept on its side, the ring read off the
- * line where it crosses the seam, so the two together draw exactly the line they were cut from. Null
+ * line where it crosses the seam, so the two together draw exactly the line they were cut from (a ledge ON
+ * the seam the wider part's). Null
  * where the line never crosses the seam strictly between its ends.
  */
 export function splitAtSeam(pts: readonly (readonly [number, number])[], seam: number): { foot: [number, number][]; body: [number, number][] } | null {
@@ -91,11 +94,17 @@ export function splitAtSeam(pts: readonly (readonly [number, number])[], seam: n
   const [r1, z1] = pts[k + 1];
   const ring: [number, number] = [z1 - z0 > 1e-9 ? r0 + ((r1 - r0) * (seam - z0)) / (z1 - z0) : r1, seam];
   const at = (p: readonly [number, number]): [number, number] => [p[0], p[1]];
-  // A point already ON the seam is the ring itself.
+  // A point already ON the seam is the ring itself — and where the line runs ACROSS on the seam (a ledge
+  // between a foot and a body of two widths — laidVessel, sizedVessel), the ledge is the WIDER part's: a
+  // foot's top seen from above, a body's underside seen from below. The cut is at its narrowest point.
   const onSeam = Math.abs(z1 - seam) <= 1e-9;
+  let last = k + 1;
+  while (onSeam && last + 2 < pts.length && Math.abs(pts[last + 1][1] - seam) <= 1e-9) last++;
+  let j = k + 1;
+  for (let i = k + 2; i <= last; i++) if (pts[i][0] < pts[j][0]) j = i;
   return {
-    foot: [...pts.slice(0, k + 1).map(at), onSeam ? at(pts[k + 1]) : ring],
-    body: onSeam ? pts.slice(k + 1).map(at) : [ring, ...pts.slice(k + 1).map(at)],
+    foot: onSeam ? pts.slice(0, j + 1).map(at) : [...pts.slice(0, k + 1).map(at), ring],
+    body: onSeam ? pts.slice(j).map(at) : [ring, ...pts.slice(k + 1).map(at)],
   };
 }
 
@@ -133,4 +142,50 @@ export function laidVessel(line: readonly (readonly [number, number])[], seam: n
   const f = foot && foot.length >= 2 ? lay(foot, cut.foot) : cut.foot;
   const last = f[f.length - 1];
   return Math.abs(last[0] - b[0][0]) < 1e-9 && Math.abs(last[1] - b[0][1]) < 1e-9 ? [...f, ...b.slice(1)] : [...f, ...b];
+}
+
+/** A vessel's foot as typed (G13): its height as a share of the vessel's (the item's) height, and the
+ *  factor its radii take — each absent where that field is not typed. */
+export interface FootSize {
+  heightShare?: number;
+  rScale?: number;
+}
+
+/** The share of a vessel's height its foot may take when typed: the body keeps at least a tenth. */
+export const FOOT_SHARE_MAX = 0.9;
+
+/**
+ * A vessel's outer line with its FOOT sized (G13, the recipe's — lib/scene/items.ts vaseBody): cut at
+ * `seam` (its floor), the foot's heights remapped from [bottom, seam] to [bottom, bottom + heightShare of
+ * the span] and its radii scaled by `rScale`; the body's heights from [seam, top] to the rest, its radii
+ * kept. The two meet on one ring where the foot's radii are kept, on a ledge between their two rings where
+ * they are not. A line with no foot (`seam` null, or one it never crosses) is returned as it was.
+ */
+export function sizedVessel(line: readonly (readonly [number, number])[], seam: number | null, size: FootSize): [number, number][] {
+  const same = line.map((p): [number, number] => [p[0], p[1]]);
+  if (seam === null || (size.heightShare === undefined && size.rScale === undefined)) return same;
+  const cut = splitAtSeam(line, seam);
+  if (!cut) return same;
+  const z0 = line[0][1];
+  const z1 = line[line.length - 1][1];
+  const span = z1 - z0;
+  const to = size.heightShare !== undefined ? z0 + span * Math.max(0.02, Math.min(FOOT_SHARE_MAX, size.heightShare)) : seam;
+  const k = size.rScale ?? 1;
+  const foot = cut.foot.map(([r, z]): [number, number] => [r * k, z0 + ((z - z0) * (to - z0)) / Math.max(1e-9, seam - z0)]);
+  const body = cut.body.map(([r, z]): [number, number] => [r, to + ((z - seam) * (z1 - to)) / Math.max(1e-9, z1 - seam)]);
+  const last = foot[foot.length - 1];
+  return Math.abs(last[0] - body[0][0]) < 1e-9 ? [...foot, ...body.slice(1)] : [...foot, ...body];
+}
+
+/**
+ * The item's height when a vessel's foot is typed (G13, `vesselHeightEdit`'s arithmetic): the BODY keeps its
+ * own height, so the item moves by what the foot does — up or down. `heightMm` is the item's height now,
+ * `curFootMm` the foot's typed height now (undefined = as built: `share` of the item's height), `nextFootMm`
+ * the one typed (undefined = back to as built, the item to the height that builds the kept body on it).
+ * Whole mm.
+ */
+export function vesselHeightEdit(heightMm: number, curFootMm: number | undefined, nextFootMm: number | undefined, share: number): number {
+  const s = Math.max(0, Math.min(FOOT_SHARE_MAX, share));
+  const body = heightMm - (curFootMm ?? s * heightMm);
+  return Math.round(nextFootMm !== undefined ? body + nextFootMm : body / (1 - s));
 }

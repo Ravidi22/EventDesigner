@@ -14,7 +14,9 @@ import { CANDLE_SIZE, candleLook, candleSpecOf, wholeCandleMm } from "./candles"
 import { fitDimensions } from "./part-fit";
 import { fromTopAny, type PartKey } from "./part-registry";
 import { legHeightEdit } from "./chair";
-import { growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
+import { cleanSizes, growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
+import { vesselHeightEdit } from "./vessel-edit";
+import { vesselFootShare } from "@/lib/scene/items";
 import { lookOf, patchedPart, squareSide } from "./shape-list";
 import type { SymbolKind } from "./symbols";
 import { usesDiameter, type MapAppearance, type Product, type ShapePart } from "./types";
@@ -129,6 +131,19 @@ export function armEndSize(cur: PartSize | undefined, end: { x: number; z: numbe
   return { ...cur, reachMm: Math.max(SIZE_REACH_MM[0], Math.round(end.x)), riseMm: Math.round(end.z / 10) * 10 || 0 };
 }
 
+/** `next` (the draft with a vase's foot typed to `size`) with the item's height moved by what the foot's
+ *  height moved (G13): the body kept. As it was where the height did not change, or the vase has no foot. */
+function footMoved(d: PartDraft, next: PartDraft, app: MapAppearance, size: PartSize | null): PartDraft {
+  const cur = sizeAt(app, "foot")?.heightMm;
+  // As the room will read it: whole cm.
+  const to = size ? cleanSizes("vase", { foot: size })?.foot?.heightMm : undefined;
+  if (cur === to) return next;
+  const share = vesselFootShare(previewOf(d));
+  if (share === undefined) return next;
+  const heightMm = vesselHeightEdit(previewOf(d).dimensions.heightMm, cur, to, share);
+  return { ...next, look: { ...next.look, dimensions: { ...next.look.dimensions, heightMm } } };
+}
+
 /** The draft with part `key` typed to `size` (null = as built), and the item GROWN to fit it in the same
  *  draft, with "הפריט גדל: …" when it grew (S4, R12) — by what this edit added over the draft before it
  *  (R19), so an earlier growth's overhang never grows the item again on an unrelated edit. A candlestick's candles write their CandleSpec
@@ -161,6 +176,12 @@ export function sizedDraft(
   // stands on it (plan 2026-12-16 part shapes 7, G9), and a wider box would re-lay a wider seat and push
   // the feet out again. The feet stand past it as a real splayed chair's do.
   if (fromTopAny(key)) return { draft: next, words: null };
+  // A vase (plan 2026-12-16 part shapes 7, G13) grows nothing: its body has no size of its own, its rim grows
+  // down from the lip, and its foot's ⌀ stands past the box as a splayed chair's feet do — a wider box would
+  // re-lay its whole traced line wider, the body with it (R12). Its foot's HEIGHT moves the item's by the
+  // same Δ, up or down, in this one step: the body keeps its own height, so flowers stood in it stay on
+  // its rim (./vessel-edit.ts vesselHeightEdit).
+  if (opts.kind === "vase") return { draft: key === "foot" ? footMoved(d, next, app, size) : next, words: null };
   const sized = previewOf(next);
   const fit = fitDimensions(sized, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: next, words: null };

@@ -93,4 +93,9 @@ assert(same(cleanSizes("chair", { skirt: { heightMm: 150, bottomDiameterMm: 500 
 assert(cleanSizes("candlestick", { guards: { heightMm: 200 } }) === undefined, "a guard's size is dropped");
 assert(cleanSizes("lamp", { shade: { topDiameterMm: -4, bottomDiameterMm: NaN } }) === undefined && cleanSizes("lamp", { shade: { topDiameterMm: 1e9 } })?.shade.topDiameterMm === SIZE_DIAMETER_MM[1], "a hostile ⌀ is dropped or held");
 
+// A vase (plan 2026-12-16 part shapes 7, G13): its body has no size of its own (the item's ⌀ × height is it), its
+// foot its height and ⌀, its rim its height alone.
+assert(same(sizeFieldsOf("vase", "body"), []) && same(sizeFieldsOf("vase", "foot"), ["heightMm", "diameterMm"]) && same(sizeFieldsOf("vase", "rim"), ["heightMm"]), "a vase: its body none, its foot height and ⌀, its rim its height");
+assert(same(cleanSizes("vase", { body: { heightMm: 300, diameterMm: 200 }, foot: { heightMm: 154, diameterMm: 90.4 }, rim: { heightMm: 20, diameterMm: 100 } }), { foot: { heightMm: 150, diameterMm: 90 }, rim: { heightMm: 20 } }), "…a stored body size dropped, the foot's kept to whole cm and mm, the rim's ⌀ dropped");
+
 console.log("part-sizes: all ok");

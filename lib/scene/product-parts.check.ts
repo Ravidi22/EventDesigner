@@ -44,7 +44,8 @@ import { fitDimensions } from "@/lib/catalog/part-fit";
 import { legHeightEdit, seatHeightOf } from "@/lib/catalog/chair";
 import { itemScene } from "./item-scene";
 import { turnedStacks, withForms } from "./part-forms";
-import { VESSEL_PROFILES, chairLookOf, chairParts } from "./items";
+import { VESSEL_PROFILES, chairLookOf, chairParts, vesselFootShare, vesselRimShare } from "./items";
+import { sizedDraft, type PartDraft } from "@/lib/catalog/part-size-edit";
 import { turnableParts } from "./pieces";
 import { pointAlong, rodRuns, type RodRun } from "./rod-forms";
 import { sceneHash } from "./parity";
@@ -886,6 +887,153 @@ const tracedBase = (p: Product) => {
   assert(!!body && body.unitR === outside.vesselAsBuilt?.r && JSON.stringify(body.outline) === JSON.stringify(outside.vesselAsBuilt?.outline) && body.outline[0].r > 0 && Math.abs(body.z0 - span(lathes(partsOf(DSJ, true), "foot")).z1) < 1e-6, "…the body read off the vessel: its clean line (no closed bottom, no lip turned in), its widest as built, from the floor up");
   const reshaped = turnableParts(itemScene(withA(DSJ, { forms: { body: { preset: "cylinder" }, foot: { preset: "knob" } } }), undefined, { seams: true }).scene).envelopes;
   assert(reshaped.get("body")?.unitR === body?.unitR && reshaped.get("foot")?.unitR === foot?.unitR && JSON.stringify(reshaped.get("body")?.outline) === JSON.stringify(body?.outline), "…and a form laid moves neither scale, nor the body's line as built");
+}
+
+// ── VASE SIZES (Task 14, G13): the foot's height moves the item, the body kept; its ⌀; the rim ─────────────
+{
+  const vases = parityRows().filter((r) => kindOf(r.product) === "vase");
+  const H = (p: Product) => p.dimensions.heightMm;
+  const draftOf = (p: Product): PartDraft => ({ look: p, shapes: [] });
+  const spanOf = (ls: readonly Lathe[]) => {
+    const zs = ls.flatMap((l) => l.profile.map((q) => q.z + l.at.z));
+    return { z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  const widestOf = (ls: readonly Lathe[]) => Math.max(...ls.flatMap((l) => l.profile.map((q) => q.r)));
+  /** `b` is `a` lifted by dz (mm, within tol), point for point, its radii the same. */
+  const lifted = (a: Lathe | undefined, b: Lathe | undefined, dz: number, tol: number) =>
+    !!a && !!b && a.profile.length === b.profile.length && a.profile.every((q, i) => Math.abs(q.r - b.profile[i].r) < 1e-6 && Math.abs(q.z + a.at.z + dz - (b.profile[i].z + b.at.z)) <= tol);
+
+  // The foot's share as built (what a typed height is measured from) is the room's own foot.
+  const shareOff: string[] = [];
+  let footed = 0;
+  for (const v of vases) {
+    const share = vesselFootShare(v.product);
+    const foot = lathes(partsOf(v.product, true), "foot");
+    if ((share !== undefined) !== (foot.length > 0)) shareOff.push(`${v.key}: share ${share}, ${foot.length} foot lathes`);
+    else if (share !== undefined) {
+      footed++;
+      if (Math.abs(spanOf(foot).z1 - share * H(v.product)) > 1e-6) shareOff.push(`${v.key}: foot to ${spanOf(foot).z1} vs ${share * H(v.product)}`);
+    }
+  }
+  assert(footed === 44 && shareOff.length === 0, `vesselFootShare is the room's own foot on all ${footed} footed rows, and none on the 34 others`, shareOff);
+
+  // A foot typed 4 cm taller and 2 cm shorter (whole cm, as the field stores it), on every footed row.
+  const bad = { edit: [] as string[], foot: [] as string[], body: [] as string[], inside: [] as string[], flowers: [] as string[], clear: [] as string[] };
+  let edits = 0;
+  for (const v of vases) {
+    const p = v.product;
+    const share = vesselFootShare(p);
+    if (share === undefined) continue;
+    const h0 = H(p);
+    const F0 = share * h0;
+    const before = partsOf(p, true);
+    const gap0 = h0 - vesselRimShare(p) * h0;
+    for (const cm of [4, -2]) {
+      const typed = Math.round((F0 + cm * 10) / 10) * 10;
+      if (typed < 10) continue;
+      edits++;
+      const tag = `${v.key} ${cm > 0 ? "+" : ""}${cm} cm (${F0.toFixed(1)} → ${typed})`;
+      const out = sizedDraft(draftOf(p), "foot", { heightMm: typed }, { kind: "vase" });
+      const q = out?.draft.look;
+      if (!out || !q) {
+        bad.edit.push(`${tag}: no edit`);
+        continue;
+      }
+      // ONE edit: the size written and the item's height moved by the foot's Δ; nothing else grows, nothing is said.
+      const dz = typed - F0;
+      if (Math.abs(H(q) - (h0 + dz)) > 0.5 || out.words !== null || q.dimensions.diameterMm !== p.dimensions.diameterMm || q.dimensions.widthMm !== p.dimensions.widthMm || q.appearance?.sizes?.foot?.heightMm !== typed) bad.edit.push(`${tag}: height ${h0} → ${H(q)}`);
+      // In the room — the size asks the foot something, so it is split there too.
+      const room = partsOf(q);
+      const foot = lathes(room, "foot");
+      if (!foot.length || Math.abs(spanOf(foot).z0) > 1e-6 || Math.abs(spanOf(foot).z1 - typed) > 0.5) bad.foot.push(`${tag}: the foot ${foot.length ? spanOf(foot).z1.toFixed(1) : "none"}`);
+      // The body and its inside: the same lines, lifted by the Δ.
+      if (!lifted(lathes(before, "body.outside")[0], lathes(room, "body.outside")[0], dz, 0.6)) bad.body.push(tag);
+      if (!lifted(lathes(before, "body.inside")[0], lathes(room, "body.inside")[0], dz, 0.6)) bad.inside.push(tag);
+      // Flowers stood in it (./tables.ts, ./build.ts: vesselRimShare × its height) stand as deep under its rim.
+      const gap = H(q) - vesselRimShare(q) * H(q);
+      if (Math.abs(gap - gap0) > 1) bad.flowers.push(`${tag}: ${gap0.toFixed(1)} → ${gap.toFixed(1)} mm under the rim`);
+      // Cleared: the size gone, the item back to its height.
+      const back = sizedDraft(out.draft, "foot", null, { kind: "vase" });
+      if (!back || Math.abs(H(back.draft.look) - h0) > 1 || back.draft.look.appearance?.sizes) bad.clear.push(`${tag}: back to ${back ? H(back.draft.look) : "nothing"}`);
+    }
+  }
+  assert(edits >= 80 && bad.edit.length === 0, `a foot typed 4 cm taller and 2 cm shorter on every footed row (${edits} edits): ONE edit, the item's height moved by the foot's Δ, no other size, no words`, bad.edit);
+  assert(bad.foot.length === 0, "…the room's foot its typed height, from the floor", bad.foot);
+  assert(bad.body.length === 0, "…the body its own line, lifted by the Δ (≤ 0.6 mm): its height kept", bad.body);
+  assert(bad.inside.length === 0, "…its inside lifted with it, the floor on the foot", bad.inside);
+  assert(bad.flowers.length === 0, "…flowers stood in it as deep under its rim as before (± 1 mm)", bad.flowers);
+  assert(bad.clear.length === 0, "…and cleared, the item back to its height (± 1 mm), no size left", bad.clear);
+
+  // The foot's ⌀ alone: its widest that ⌀, the body untouched — and the item grows nothing, past its box too.
+  const wideBad: string[] = [];
+  for (const v of vases) {
+    const p = v.product;
+    if (vesselFootShare(p) === undefined) continue;
+    const before = partsOf(p, true);
+    const w0 = widestOf(lathes(before, "foot"));
+    for (const k of [0.8, 1.3, 4]) {
+      const typed = Math.round(2 * w0 * k);
+      const out = sizedDraft(draftOf(p), "foot", { diameterMm: typed }, { kind: "vase" });
+      if (!out || JSON.stringify(out.draft.look.dimensions) !== JSON.stringify(p.dimensions) || out.words !== null) {
+        wideBad.push(`${v.key} ×${k}: the item moved`);
+        continue;
+      }
+      const room = partsOf(out.draft.look);
+      const body0 = lathes(before, "body.outside")[0];
+      if (Math.abs(widestOf(lathes(room, "foot")) - typed / 2) > 0.5) wideBad.push(`${v.key} ×${k}: the foot ${(2 * widestOf(lathes(room, "foot"))).toFixed(1)} not ${typed}`);
+      // A foot made narrower than the body's ring leaves a ledge under the body — the body's (the wider part's):
+      // its line is then the old one with that one point before it, on the seam.
+      const body1 = lathes(room, "body.outside")[0];
+      const ledge = body1 ? body1.profile.length - body0.profile.length : -1;
+      const seamZ = body0.profile[0].z + body0.at.z;
+      const kept = !!body1 && (ledge === 0 || (ledge === 1 && Math.abs(body1.profile[0].z + body1.at.z - seamZ) < 1e-6)) && lifted(body0, { ...body1, profile: body1.profile.slice(ledge) }, 0, 1e-6);
+      if (!kept) wideBad.push(`${v.key} ×${k}: the body moved`);
+    }
+  }
+  assert(wideBad.length === 0, "a foot's ⌀ typed (×0.8, ×1.3, ×4 its widest): the foot that wide, the body untouched (a ledge under it where the foot is narrower), the item too — past the box as well (G13: it stands out as a splayed chair's feet do)", wideBad);
+  // Nothing of a flat-bottomed vase moves: it has no foot to type.
+  const flat = vases.find((v) => vesselFootShare(v.product) === undefined)!.product;
+  const flatOut = sizedDraft(draftOf(flat), "foot", { heightMm: 100 }, { kind: "vase" });
+  assert(!!flatOut && H(flatOut.draft.look) === H(flat) && sceneHash(itemScene(flatOut.draft.look).scene) === sceneHash(itemScene(flat).scene), "a vase with no foot: a foot size stored moves neither the item nor the room");
+
+  // The rim (built only round a pressed lip — decor/J23343-A, the one rim-band row): its tiles and its height.
+  const J = vases.find((v) => v.key === "decor/J23343-A")!.product;
+  // Its rim's parts: the band at the lip, and the two gold rings on its foot (bands of the glass, tagged the
+  // rim's as every band of a vessel is) — the form and the height are the LIP band's alone.
+  const rimOf = (parts: readonly Part[]) => parts.filter((q) => q.piece === "rim");
+  const lipOf = (parts: readonly Part[]) => {
+    const rim = rimOf(parts);
+    const top = Math.max(...rim.map((q) => partBoxOf(q).max));
+    return rim.filter((q) => partBoxOf(q).max >= top - 1e-6);
+  };
+  const asBuilt = partsOf(J);
+  const torus = lipOf(asBuilt)[0];
+  assert(rimOf(asBuilt).length === 3 && rimOf(asBuilt).every((q) => q.shape === "torus") && lipOf(asBuilt).length === 1, "J23343-A's rim as built: the band's torus at the lip (and two rings on its foot)");
+  const tube = torus.shape === "torus" ? torus.tube : 0;
+  const lip = torus.at.z + tube;
+  const rest = (parts: readonly Part[]) => JSON.stringify(parts.filter((q) => !lipOf(parts).includes(q)));
+  const outside = lathes(asBuilt, "body.outside", "foot");
+  const rimBad: string[] = [];
+  const tiles = turnedGallery("vase", "rim");
+  for (const [name, a] of [...tiles.map((t) => [t.label, { forms: { rim: { preset: t.key } } }] as const), ["2 ס״מ", { sizes: { rim: { heightMm: 20 } } }] as const, ["שטוחה 3 ס״מ", { forms: { rim: { preset: "flat" } }, sizes: { rim: { heightMm: 30 } } }] as const]) {
+    const parts = partsOf(withA(J, a));
+    const rim = lipOf(parts);
+    const l = rim[0];
+    if (rim.length !== 1 || l.shape !== "lathe") {
+      rimBad.push(`${name}: ${rim.map((q) => q.shape).join(",")}`);
+      continue;
+    }
+    const want = "sizes" in a ? a.sizes.rim.heightMm : 2 * tube;
+    const sp = spanOf([l]);
+    if (Math.abs(sp.z1 - lip) > 1e-6 || Math.abs(sp.z1 - sp.z0 - want) > 1e-6) rimBad.push(`${name}: ${sp.z0.toFixed(2)}–${sp.z1.toFixed(2)}, lip ${lip.toFixed(2)}, ${want} tall`);
+    // It hugs the wall: within the band's width of the glass at every height, as the torus did at the lip.
+    if (l.profile.some((q) => q.r - radiusAt(outside, q.z + l.at.z) < -1.3 * tube - 1e-6 || q.r - radiusAt(outside, q.z + l.at.z) > 0.7 * tube + 1e-6)) rimBad.push(`${name}: off the wall`);
+    if (rest(parts) !== rest(asBuilt)) rimBad.push(`${name}: another part moved`);
+    if (JSON.stringify(l.material) !== JSON.stringify(torus.material)) rimBad.push(`${name}: its material`);
+  }
+  assert(rimBad.length === 0, `the rim's ${tiles.length} tiles and a typed height on J23343-A: one lathe of its section, from the lip down (as tall as the bead, or as typed), on the wall, in the band's metal; nothing else moved`, rimBad);
+  const DSJ = vases.find((v) => v.key === "decor/DSJ0231")!.product;
+  assert(sceneHash(itemScene(withA(DSJ, { forms: { rim: { preset: "beads" } }, sizes: { rim: { heightMm: 20 } } })).scene) === sceneHash(itemScene(DSJ).scene), "a rim's form and height on a vase with no band build nothing");
 }
 
 console.log("check:scene-product-parts ok");
