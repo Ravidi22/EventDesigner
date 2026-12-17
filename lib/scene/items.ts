@@ -2213,7 +2213,9 @@ export function vesselFootShare(product: Product | undefined): number | undefine
 }
 
 /** A jar's two handles, one each side: a loop out from the shoulder and back in under the lip, a
- *  string of overlapping beads thick enough to read as one bar (in the handles' finish — vaseBody). */
+ *  string of overlapping beads thick enough to read as one bar (in the handles' finish — vaseBody). Each
+ *  side is a RUN (Part.run "0" and "1" — plan 2026-12-16 part shapes 7, G14): the rod pass sweeps both
+ *  along a HANDLE line from the shoulder (its start) to under the lip (its end). */
 function urnHandles(R: number, scaleY: number, h: number): Part[] {
   const t = Math.max(5, R * 0.07);
   const from = { r: R * 0.94, z: h * 0.5 };
@@ -2227,7 +2229,7 @@ function urnHandles(R: number, scaleY: number, h: number): Part[] {
       // Out along a half loop: the radius swells by `reach` at the middle of the run up.
       const r = from.r + (to.r - from.r) * s + reach * Math.sin(Math.PI * s);
       const z = from.z + (to.z - from.z) * s;
-      out.push(sphere(t, vec3(side * r, 0, z)));
+      out.push({ ...sphere(t, vec3(side * r, 0, z)), run: side > 0 ? "0" : "1" });
     }
   return scaleY !== 1 ? out.map((p) => (p.shape === "sphere" ? { ...p, at: vec3(p.at.x, p.at.y * scaleY, p.at.z) } : p)) : out;
 }

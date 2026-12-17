@@ -39,7 +39,7 @@ import { reshapeable, rodGallery, turnedGallery, turnedProfileOf, type PartForm 
 import { cleanRevolve } from "@/lib/element/revolve";
 import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
-import type { Product } from "@/lib/catalog/types";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { fitDimensions } from "@/lib/catalog/part-fit";
 import { legHeightEdit, seatHeightOf } from "@/lib/catalog/chair";
 import { itemScene } from "./item-scene";
@@ -1034,6 +1034,74 @@ const tracedBase = (p: Product) => {
   assert(rimBad.length === 0, `the rim's ${tiles.length} tiles and a typed height on J23343-A: one lathe of its section, from the lip down (as tall as the bead, or as typed), on the wall, in the band's metal; nothing else moved`, rimBad);
   const DSJ = vases.find((v) => v.key === "decor/DSJ0231")!.product;
   assert(sceneHash(itemScene(withA(DSJ, { forms: { rim: { preset: "beads" } }, sizes: { rim: { heightMm: 20 } } })).scene) === sceneHash(itemScene(DSJ).scene), "a rim's form and height on a vase with no band build nothing");
+}
+
+// ── HANDLES (Task 15, G14): a jar's two runs, swept along a HANDLE line ───────────────────────────────────
+// No parity row builds handles (only the parametric urn does): checked on a draft.
+{
+  const URN: Product = { id: "pp-urn", name: "כד", category: "vases", layer: "floor", dimensions: { diameterMm: 250, heightMm: 400 }, categoryFields: {}, styleTags: [], variants: [], appearance: { content: "none", shape: "circle", symbolStyle: "urn" } as MapAppearance };
+  assert(kindOf(URN) === "vase", "the urn draft is a vase");
+  const built = partsOf(URN);
+  const handles = built.filter((q) => q.piece === "handles");
+  const runs = rodRuns(built).filter((r) => r.piece === "handles");
+  assert(runs.length === 2 && runs.map((r) => r.run).sort().join() === "0,1" && handles.length === 66 && handles.every((q) => q.shape === "sphere"), "a parametric urn's handles are two runs, \"0\" and \"1\" — its 33 beads a side, as built");
+  const outside = lathes(built, "body.outside");
+  /** How far a point stands off the urn's outside (mm): + out, − in. */
+  const offBody = (q: Vec3) => Math.hypot(q.x, q.y) - radiusAt(outside, q.z);
+  for (const r of runs) assert(Math.abs(offBody(r.a)) <= runs[0].r && Math.abs(offBody(r.b)) <= runs[0].r, `…run ${r.run} built from the shoulder to under the lip, both ends on the body (within a bead)`);
+  const bead = handles[0];
+  type Sweep = Extract<Part, { shape: "sweep" }>;
+  const ends = (q: Sweep): [Vec3, Vec3] => {
+    const at = (v: Vec3): Vec3 => ({ x: q.at.x + v.x, y: q.at.y + v.y, z: q.at.z + v.z });
+    return [at(q.path[0]), at(q.path[q.path.length - 1])];
+  };
+  const DRAWN = { path: [{ x: 0, y: 0 }, { x: 0.35, y: 0.5 }, { x: 1, y: 0 }] };
+  const cases: [string, object, boolean][] = [
+    ...rodGallery("vase", "handles").map((t): [string, object, boolean] => [t.label, { forms: { handles: { preset: t.key } } }, true]),
+    ["a drawn line", { forms: { handles: DRAWN } }, true],
+    ["a square section", { forms: { handles: { section: "square" } } }, true],
+    ["a thickness 24 → 12", { forms: { handles: { preset: "c", thickMm: [24, 12] } } }, true],
+    ["a reach 6 and a rise 16 cm", { sizes: { handles: { reachMm: 60, riseMm: 160 } } }, false],
+  ];
+  const bad: string[] = [];
+  const lines = new Set<string>();
+  for (const [name, a, onLip] of cases) {
+    const parts = partsOf(withA(URN, a));
+    const own = parts.filter((q) => q.piece === "handles");
+    const sweeps = own.filter((q): q is Sweep => q.shape === "sweep");
+    if (sweeps.length !== 2 || own.length !== 2) {
+      bad.push(`${name}: ${own.length} parts, ${sweeps.length} sweeps`);
+      continue;
+    }
+    if (sweeps.some((q) => JSON.stringify(q.material) !== JSON.stringify(bead.material))) bad.push(`${name}: its material`);
+    if (JSON.stringify(parts.filter((q) => q.piece !== "handles")) !== JSON.stringify(built.filter((q) => q.piece !== "handles"))) bad.push(`${name}: another part moved`);
+    for (const q of sweeps) {
+      const [a0, b0] = ends(q);
+      const run = runs.find((r) => Math.sign(r.a.x) === Math.sign(a0.x))!;
+      // Each starts where its run was built, on the shoulder (≤ 1 mm)…
+      if (Math.hypot(a0.x - run.a.x, a0.y - run.a.y, a0.z - run.a.z) > 1) bad.push(`${name}: run ${run.run} starts off its shoulder`);
+      if (onLip) {
+        // …and ends where it was built, under the lip (≤ 1 mm): a line never moves its end.
+        if (Math.hypot(b0.x - run.b.x, b0.y - run.b.y, b0.z - run.b.z) > 1) bad.push(`${name}: run ${run.run} ends off the lip`);
+      } else {
+        // A typed reach and rise move its end: in along its bearing, and up.
+        const reach = Math.hypot(b0.x - a0.x, b0.y - a0.y);
+        if (Math.abs(reach - 60) > 1 || Math.abs(b0.z - a0.z - 160) > 1) bad.push(`${name}: run ${run.run} ends ${reach.toFixed(1)} in, ${(b0.z - a0.z).toFixed(1)} up`);
+      }
+    }
+    // It bows OUT, away from the body: its middle stands clear of the outside by more than its own thickness.
+    for (const q of sweeps) {
+      const mid = q.path[Math.floor(q.path.length / 2)];
+      const m = { x: q.at.x + mid.x, y: q.at.y + mid.y, z: q.at.z + mid.z };
+      if (offBody(m) <= Math.max(...q.r)) bad.push(`${name}: its middle ${offBody(m).toFixed(1)} mm off the body`);
+    }
+    lines.add(JSON.stringify(sweeps[0].path.map((p) => [Math.round(p.x), Math.round(p.z)])));
+    // The two sides are copies: one edit reshapes both, mirrored.
+    const [s0, s1] = sweeps;
+    if (s0.path.length !== s1.path.length || s0.path.some((p, i) => Math.abs(p.x + s1.path[i].x) > 1e-6 || Math.abs(p.z - s1.path[i].z) > 1e-6)) bad.push(`${name}: the two sides differ`);
+  }
+  assert(lines.size >= 6, `…each tile and the drawn line its own line (${lines.size} distinct)`);
+  assert(bad.length === 0, `every HANDLE tile, a drawn line, a section, a thickness, and a reach and rise, sweep BOTH handles into one rod each — from the shoulder to under the lip (≤ 1 mm), or to the typed end; in the handles' finish; nothing else moved (${cases.length} edits)`, bad);
 }
 
 console.log("check:scene-product-parts ok");

@@ -304,6 +304,15 @@ const ARM: readonly RodPreset[] = [
   { key: "scroll", label: "מגילה", path: [xy(0, 0), xy(0.14, -0.2), xy(0.3, -0.06), xy(1, 0)], edgeCurves: [bow(0.04, -0.12, 0.14, -0.26), bow(0.14, -0.12, 0.24, -0.04), bow(0.55, -0.1, 0.85, 0.12)] },
   { key: "swan", label: "ברבור", path: [xy(0, 0), xy(0.35, 0.35), xy(1, 0)], edgeCurves: [bow(0, 0.3, 0.15, 0.45), bow(0.6, 0.3, 0.95, 0.2)] },
 ];
+/** A vase's handles (plan 2026-12-16 part shapes 7, G14, G15): from the shoulder (0) up to under the lip (1)
+ *  — the chord runs up and IN, so y, "up" off it, is OUT, away from the body. Every tile bows out and ends
+ *  on the lip's attachment as built. */
+const HANDLE: readonly RodPreset[] = [
+  { key: "c", label: "C", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.05, 0.5, 0.95, 0.5)] },
+  { key: "ear", label: "אוזן", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(-0.2, 0.62, 0.8, 0.85)] },
+  { key: "s", label: "S", path: [xy(0, 0), xy(0.5, 0.2), xy(1, 0)], edgeCurves: [bow(0.1, 0.45, 0.3, 0.4), bow(0.7, 0, 0.85, -0.06)] },
+  { key: "loop", label: "לולאה", path: [xy(0, 0), xy(0.5, 0.55), xy(1, 0)], edgeCurves: [bow(-0.1, 0.25, 0.15, 0.6), bow(0.85, 0.5, 1.1, 0.25)] },
+];
 /** A chair's legs (plan 2026-12-16 part shapes 7, G15): read from the seat down (PartDef.from), so x runs
  *  from the leg's top (0) to its foot (1), which every tile keeps — and y, "up" off a chord that points
  *  down, is OUT, away from the chair. A splay (פישוק, the legs' reach) moves the foot; a tile never does. */
@@ -409,6 +418,7 @@ const ROD_GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly RodPreset
   chandelier: { arms: ARM },
   lamp: { arm: ARM },
   chair: { legs: LEGS },
+  vase: { handles: HANDLE },
 };
 
 // ── The cut galleries (board S4): closed outlines in the part's FRACTION frame — x and y 0..1, (0, 0)

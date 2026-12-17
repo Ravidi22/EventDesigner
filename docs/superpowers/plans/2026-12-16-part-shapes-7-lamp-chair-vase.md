@@ -838,12 +838,27 @@ export function seatHeightOf(product: Product): number;
 
 **Files:** Modify `lib/scene/items.ts` (`urnHandles`: `run`), `lib/catalog/part-forms.ts` (HANDLE; `ROD_GALLERY.vase.handles`), `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On a parametric urn draft:
+- [x] **Step 1: The checks first.** On a parametric urn draft:
   - two runs;
   - every HANDLE tile, a drawn line, a section, a thickness, a reach and a rise sweep both;
   - each sweep starts and ends on the body (≤ 1 mm);
   - no parity row moves.
-- [ ] **Step 2:** Write it. Commit — `feat(scene): a vase's handles take a line`.
+- [x] **Step 2:** Write it. Commit — `feat(scene): a vase's handles take a line`.
+
+**Built (2026-12-17).**
+- **`urnHandles` names each side's 33 beads a run**, "0" (+x) and "1" (−x). `run` is non-visual, so the urn as built is the same.
+- **Handles go through the ordinary rod pass**, not `recipeLaid`: every run of a reshaped key becomes one sweep, and a reach and rise turn it (Plan 3).
+- **The chord runs from the shoulder UP and IN to under the lip.** Its bearing is the chord's own on the plan, toward the axis, so the frame's +y, "up" off the chord, points OUT and up, away from the body.
+- **The HANDLE tiles all bow to +y:** C · אוזן · S · לולאה. אוזן and לולאה overhang the chord, which ROD_X allows.
+- **A typed reach and rise move the handle's top end with no regard for the body's line.** With a reach and rise typed, the end can stand off the neck, or in it. That is Plan 3's arm rule as the plan asked; flagged in the PR.
+- **Checks:** `check:scene-product-parts` on an urn draft, 250 × 400:
+  - two runs of 33 beads, both ends on the body within a bead;
+  - 8 edits: 4 tiles, a drawn line, a square section, a taper and a reach and rise. Each gives 2 sweeps in the handles' finish, starting on the shoulder (≤ 1 mm) and ending under the lip (≤ 1 mm), or at the typed end (60 in, 160 up ±1 mm);
+  - each handle's middle clear of the body by more than its thickness (it bows OUT);
+  - the two sides mirrored, 7 distinct lines, nothing else moved.
+
+  `check:part-forms` covers the HANDLE gallery's rules. The urn checks are in product-parts, not rod-forms.check: that is where the room builds through `itemScene`.
+- **Parity:** 773 / 0 moved. `npm run checks`: 288 / 288.
 
 ### Task 16: The vase in the editor and on the build sheet
 

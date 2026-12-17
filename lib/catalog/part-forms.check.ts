@@ -106,6 +106,15 @@ for (const kind of ["chandelier", "candlestick"] as const) {
   assert(g.every((p) => same(cleanRodPath(p.path, p.edgeCurves), { points: p.path, curves: p.edgeCurves })), "…and each line passes cleanRodPath unchanged");
 }
 assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery(undefined, "arms").length === 0 && rodGallery("lamp", "arm").length === 5, "no rod gallery for a turned part or no kind; a lamp's arm takes the ARM tiles (Plan 7, G7)");
+// A vase's handles (plan 2026-12-16 part shapes 7, G14): the HANDLE tiles, each from the shoulder (0, 0) to
+// under the lip (1, 0), bowing OUT (+y, away from the body: the chord runs up and in).
+{
+  const g = rodGallery("vase", "handles");
+  assert(g.map((t) => t.label).join(" · ") === "C · אוזן · S · לולאה" && reshapeable("vase", "handles"), "a vase's handles take the HANDLE tiles: C · אוזן · S · לולאה");
+  assert(g.every((t) => same(t.path[0], { x: 0, y: 0 }) && same(t.path[t.path.length - 1], { x: 1, y: 0 }) && t.edgeCurves.length === t.path.length - 1), "…each from the shoulder (0, 0) to under the lip (1, 0), a curve or none per edge");
+  assert(g.every((t) => same(cleanForms("vase", { handles: { preset: t.key } }), { handles: { preset: t.key } }) && same(cleanRodPath(t.path, t.edgeCurves), { points: t.path, curves: t.edgeCurves })), "…each pick passes cleanForms, and each line cleanRodPath, unchanged");
+  assert(g.every((t) => Math.max(...t.path.map((p) => p.y), ...t.edgeCurves.flatMap((c) => (c ? [c.c1.y, c.c2.y] : []))) >= 0.2), "…each bows out, away from the body");
+}
 // A chair's legs (plan 2026-12-16 part shapes 7, G15): the LEGS tiles, every one from the top (0, 0) to the
 // foot (1, 0) — a tile never moves the foot — and the turned leg's beads its own while it is the line.
 {
