@@ -277,6 +277,9 @@ const PEARLS = loop([
   ...[0, 1, 2].flatMap((k) => [-90, -60, -30, 0, 30, 60, 90].slice(k ? 1 : 0).map((deg): [number, number] => [0.25 + 0.75 * Math.cos((deg * Math.PI) / 180), (k + 0.5) / 3 + Math.sin((deg * Math.PI) / 180) / 6])),
   [0, 1],
 ]);
+/** Whether part `key` of `kind` is a RING whose tiles are its section (a vase's rim): it takes a tile alone —
+ *  no drawn outline, no part mode, which draw a line from the axis (plan 2026-12-16 part shapes 7, G13). */
+export const takesSection = (kind: SymbolKind | null | undefined, key: PartKey): boolean => kind === "vase" && key === "rim";
 const RIM: readonly TurnedPreset[] = [
   { key: "rolled", label: "מגולגלת", points: ROLLED },
   { key: "flat", label: "שטוחה", points: loop([[0.25, 0], [0.94, 0], [1, 0.06], [1, 0.94], [0.94, 1], [0.25, 1]]) },
@@ -815,7 +818,8 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customS
       }
     } else if (part === "turned") {
       if (typeof raw.preset === "string" && turnedGallery(kind, key).some((p) => p.key === raw.preset)) form.preset = raw.preset;
-      const profile = cleanProfile(raw.profile);
+      // A ring's section (a vase's rim) is a tile's alone: a drawn outline is a line from the axis.
+      const profile = takesSection(kind, key) ? undefined : cleanProfile(raw.profile);
       if (profile) form.profile = profile;
     } else {
       if (typeof raw.preset === "string" && rodGallery(kind, key).some((p) => p.key === raw.preset)) form.preset = raw.preset;

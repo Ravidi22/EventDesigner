@@ -766,7 +766,7 @@ const tracedBase = (p: Product) => {
   const r0 = extras(partsOf(ringed));
   const r1 = partsOf(ringed, true);
   const byPiece = (piece: string) => r1.filter((q) => q.shape !== "lathe" && q.piece === piece).length;
-  assert(r0.length === 15 && JSON.stringify(r0) === JSON.stringify(extras(r1)) && byPiece("foot") === 13 && byPiece("rim") === 2, `a rim band, two bands and a bead ring are laid once each where the one lathe laid them — the foot's band and beads by the foot, the rim band and the bowl's band by the outside (${r0.length} parts; foot ${byPiece("foot")}, rim ${byPiece("rim")})`);
+  assert(r0.length === 15 && JSON.stringify(r0) === JSON.stringify(extras(r1)) && byPiece("foot") === 13 && byPiece("rim") === 1 && byPiece("body.outside") === 1, `a rim band, two bands and a bead ring are laid once each where the one lathe laid them — the foot's band and beads by the foot, the bowl's band by the outside, the band at the lip its rim (Task 16: a vessel's bands are the lathe's they sit on; ${r0.length} parts; foot ${byPiece("foot")}, outside ${byPiece("body.outside")}, rim ${byPiece("rim")})`);
   const asked = partsOf(fin(DSJ, "foot", { colour: COLOUR }));
   const footL = lathes(asked, "foot");
   assert(footL.length === 1 && footL[0].material?.colour === COLOUR && lathes(asked, "body.outside").every((l) => l.material?.colour !== COLOUR), "a colour on the foot splits it out in the ROOM too, in that colour; the outside keeps its own");
@@ -939,9 +939,11 @@ const tracedBase = (p: Product) => {
         bad.edit.push(`${tag}: no edit`);
         continue;
       }
-      // ONE edit: the size written and the item's height moved by the foot's Δ; nothing else grows, nothing is said.
+      // ONE edit: the size written and the item's height moved by the foot's Δ, saying so where it moved a whole
+      // cm; nothing else grows.
       const dz = typed - F0;
-      if (Math.abs(H(q) - (h0 + dz)) > 0.5 || out.words !== null || q.dimensions.diameterMm !== p.dimensions.diameterMm || q.dimensions.widthMm !== p.dimensions.widthMm || q.appearance?.sizes?.foot?.heightMm !== typed) bad.edit.push(`${tag}: height ${h0} → ${H(q)}`);
+      const said = Math.round(H(q) / 10) !== Math.round(h0 / 10) ? `גובה הפריט השתנה ל־${Math.round(H(q) / 10)} ס״מ: הגוף נשאר בגובהו` : null;
+      if (Math.abs(H(q) - (h0 + dz)) > 0.5 || out.words !== said || q.dimensions.diameterMm !== p.dimensions.diameterMm || q.dimensions.widthMm !== p.dimensions.widthMm || q.appearance?.sizes?.foot?.heightMm !== typed) bad.edit.push(`${tag}: height ${h0} → ${H(q)}`);
       // In the room — the size asks the foot something, so it is split there too.
       const room = partsOf(q);
       const foot = lathes(room, "foot");
@@ -957,7 +959,7 @@ const tracedBase = (p: Product) => {
       if (!back || Math.abs(H(back.draft.look) - h0) > 1 || back.draft.look.appearance?.sizes) bad.clear.push(`${tag}: back to ${back ? H(back.draft.look) : "nothing"}`);
     }
   }
-  assert(edits >= 80 && bad.edit.length === 0, `a foot typed 4 cm taller and 2 cm shorter on every footed row (${edits} edits): ONE edit, the item's height moved by the foot's Δ, no other size, no words`, bad.edit);
+  assert(edits >= 80 && bad.edit.length === 0, `a foot typed 4 cm taller and 2 cm shorter on every footed row (${edits} edits): ONE edit, the item's height moved by the foot's Δ (and said), no other size`, bad.edit);
   assert(bad.foot.length === 0, "…the room's foot its typed height, from the floor", bad.foot);
   assert(bad.body.length === 0, "…the body its own line, lifted by the Δ (≤ 0.6 mm): its height kept", bad.body);
   assert(bad.inside.length === 0, "…its inside lifted with it, the floor on the foot", bad.inside);
@@ -998,8 +1000,8 @@ const tracedBase = (p: Product) => {
 
   // The rim (built only round a pressed lip — decor/J23343-A, the one rim-band row): its tiles and its height.
   const J = vases.find((v) => v.key === "decor/J23343-A")!.product;
-  // Its rim's parts: the band at the lip, and the two gold rings on its foot (bands of the glass, tagged the
-  // rim's as every band of a vessel is) — the form and the height are the LIP band's alone.
+  // Its rim is the band at its lip — the form and the height are that band's alone; the two gold rings on its
+  // foot are bands of the glass, the outside's (Task 16). Read as the highest of the rim's parts.
   const rimOf = (parts: readonly Part[]) => parts.filter((q) => q.piece === "rim");
   const lipOf = (parts: readonly Part[]) => {
     const rim = rimOf(parts);
@@ -1008,7 +1010,7 @@ const tracedBase = (p: Product) => {
   };
   const asBuilt = partsOf(J);
   const torus = lipOf(asBuilt)[0];
-  assert(rimOf(asBuilt).length === 3 && rimOf(asBuilt).every((q) => q.shape === "torus") && lipOf(asBuilt).length === 1, "J23343-A's rim as built: the band's torus at the lip (and two rings on its foot)");
+  assert(rimOf(asBuilt).length === 1 && torus?.shape === "torus" && asBuilt.filter((q) => q.shape === "torus" && q.piece === "body.outside").length === 2, "J23343-A's rim as built: the band's torus at the lip (its foot's two rings the outside's — Task 16)");
   const tube = torus.shape === "torus" ? torus.tube : 0;
   const lip = torus.at.z + tube;
   const rest = (parts: readonly Part[]) => JSON.stringify(parts.filter((q) => !lipOf(parts).includes(q)));

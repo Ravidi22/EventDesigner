@@ -495,4 +495,22 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(kissLegs.length === 2 && kissLegs.every((p) => p.qty === 2 && p.card.kind === "rod" && p.form === sabreWords) && Math.max(...lengths) - Math.min(...lengths) < 3, `kiss/chiavari, sabre and splayed 4 cm: two bent rods ×2 — its rear legs rake back further than its front ones as built (${kissLegs.map((p) => `${p.form} ×${p.qty} ${cardWords(p.card)}`).join(" / ")})`);
   assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(legs.concat(kissLegs))) && !JSON.stringify(legs.concat(kissLegs)).includes("—"), "the legs say no price, cost or long dash");
 }
+// ── a vase (plan 2026-12-16 part shapes 7, Task 16): its body's form and its wall, its foot, its handles ×2 ──
+{
+  const dsj = parityRows().find((r) => r.key === "decor/DSJ0231")!.product;
+  const plain = buildSheetOf(dsj).parts;
+  const outside = plain.find((p) => p.name === "גוף · חוץ");
+  assert(!!outside && outside.card.kind === "turned" && /^דופן [\d.]+ מ״מ$/.test(outside.form ?? ""), `a vessel's outside says its wall (${outside?.form})`);
+  const reshaped: Product = { ...dsj, appearance: { ...dsj.appearance!, forms: { body: { preset: "urn" }, foot: { preset: "step" } } } };
+  const parts = buildSheetOf(reshaped).parts;
+  const body = parts.find((p) => p.name === "גוף · חוץ");
+  const foot = parts.find((p) => p.name === "רגל");
+  assert(!!body && body.form === `אמפורה · ${outside!.form}` && body.card.kind === "turned", `a reshaped vessel: its body's form and its wall (${body?.form}, ${body && cardWords(body.card)})`);
+  assert(!!foot && foot.form === "מדרגה" && foot.card.kind === "turned" && foot.qty === 1, `…and its foot, a part of its own: "רגל", its form (${foot?.form}, ${foot && cardWords(foot.card)})`);
+  const urn: Product = { ...table, id: "22222222-aaaa-bbbb-cccc-000000000007", name: "כד", category: "vases", dimensions: { diameterMm: 250, heightMm: 400 }, appearance: { shape: "circle", content: "none", symbolStyle: "urn", forms: { handles: { preset: "ear" } } } as MapAppearance };
+  const handles = buildSheetOf(urn).parts.find((p) => p.name === "ידיות");
+  assert(!!handles && handles.qty === 2 && handles.card.kind === "rod" && handles.form === "אוזן", `a jar's handles in אוזן: one rod ×2 (${handles && `${handles.form} ×${handles.qty} ${cardWords(handles.card)}`})`);
+  assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(parts)) && !JSON.stringify(parts).includes("—"), "the vase says no price, cost or long dash");
+}
+
 console.log("build-sheet: all ok");

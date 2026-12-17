@@ -627,7 +627,10 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     // its form in words (W18), and a turned card its ⌀ at each end — a globe's widest is its ⌀ alone.
     const shellKey = first.piece ? shellKeyOfPiece(first.piece) : undefined;
     const shell = shellKey && formOf(kind, shellKey) === "shell" ? shellKey : undefined;
-    const formKey = shell ?? first.piece;
+    // A vessel's outside IS its body (plan 2026-12-16 part shapes 7, G12): its form is the body's, and the
+    // workshop is told its wall.
+    const vessel = first.part.vesselAsBuilt;
+    const formKey = shell ?? (vessel ? "body" : first.piece);
     const plain = cardOf(first.part);
     const built: PartCard = shell && shell !== "globes" && plain.kind === "turned" && first.part.shape === "lathe" ? { ...plain, ends: lathEnds(first.part) } : plain;
     // A k9 is a lumped ball: the workshop reads it as a ball of its size. A link is a pin or a wire
@@ -640,7 +643,8 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const baseName = tag ? `${ROLE_LABEL.stone} · ${stoneWords(tag)}` : role === "link" ? "חוליית חיבור בין אבנים" : label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
     const name = lv?.no ? `${baseName} · קומה ${lv.no}` : baseName;
     const typed: PartBuild = spec.parts?.[key] ?? {};
-    const formText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : formKey ? formWords(kind, formKey as PartKey, lv?.form ?? forms?.[formKey], { sheet: true, custom }) : null;
+    const shapeText = tag ? "הכמות לפי קומה וצבע: בעמוד האבנים" : role ? null : formKey ? formWords(kind, formKey as PartKey, lv?.form ?? forms?.[formKey], { sheet: true, custom }) : null;
+    const formText = vessel ? [shapeText, `דופן ${r1(vessel.wallMm)} מ״מ`].filter(Boolean).join(" · ") : shapeText;
 
     const finish = first.piece && role !== "link" ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     // A link is a metal pin or wire (its stock "לאישור"), never the crystal its piece is finished in.

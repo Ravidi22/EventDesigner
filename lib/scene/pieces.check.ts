@@ -6,7 +6,8 @@ import { builtPieces, cutParts, cutViewsOf, levelViews, ownerOf, pieceLooks, pie
 import { body, vec3, type MaterialRef, type Part, type Scene, type ScenePattern } from "./types";
 import { cleanRodPath, ROD_MAX_POINTS, type PartForm } from "@/lib/catalog/part-forms";
 import { chordFrame } from "@/lib/catalog/rod-path";
-import type { Product } from "@/lib/catalog/types";
+import type { MapAppearance, Product } from "@/lib/catalog/types";
+import { vesselFootShare } from "./items";
 import type { Arrangement } from "@/lib/catalog/arrange";
 
 const assert = (ok: boolean, what: string) => {
@@ -335,6 +336,54 @@ const assert = (ok: boolean, what: string) => {
     const moved = rest0.filter((p, i) => JSON.stringify(p) !== JSON.stringify(rest1[i]));
     assert(rest0.length === rest1.length && moved.every((p) => p.tie?.piece === "legs"), `…the rest stays, but for what the legs carry (${moved.length} tied part${moved.length === 1 ? "" : "s"} moved with them)`);
   }
+}
+
+// ── Bridge Rule: the vase (plan 2026-12-16 part shapes 7, Task 16) — decor's traced vessels, footed and
+//    flat, pressed and zoned, oval, rimmed and open, and the parametric urn's handles ──
+{
+  const rows = parityRows();
+  const get = (key: string) => rows.find((r) => r.key === key)!.product;
+  const viewOf = (p: Product) => itemScene(p, undefined, { seams: true }).scene;
+  const partsOf = (p: Product, seams = false) => itemScene(p, undefined, seams ? { seams: true } : {}).scene.nodes.flatMap((n) => (n.kind === "body" ? n.parts : []));
+  const shaped = (p: Product, forms: object): Product => ({ ...p, appearance: { ...p.appearance!, forms } as MapAppearance });
+  type Lathe = Extract<Part, { shape: "lathe" }>;
+  const lathesOf = (parts: readonly Part[], piece: string) => parts.filter((q): q is Lathe => q.shape === "lathe" && q.piece === piece);
+  // DSJ0231: footed, its floor at 0.64 of it — the body and the foot each a card, the foot up to the floor.
+  const dsj = get("decor/DSJ0231");
+  const share = vesselFootShare(dsj)!;
+  const t = turnableParts(viewOf(dsj));
+  const foot = t.envelopes.get("foot");
+  assert(Math.abs(share - 0.64) < 0.01 && t.turnable.has("body") && t.turnable.has("foot") && !t.turnable.has("rim") && !!foot && Math.abs(foot.z0) < 1e-6 && Math.abs(foot.h - share * dsj.dimensions.heightMm) < 1e-6, `decor/DSJ0231 (footed, floor ${share.toFixed(2)}): its body and its foot take shapes, the foot from the floor to the inner floor`);
+  const dsjShaped = partsOf(shaped(dsj, { body: { preset: "urn" }, foot: { preset: "step" } }));
+  assert(lathesOf(dsjShaped, "foot").length === 1 && lathesOf(dsjShaped, "body.outside").length === 1 && lathesOf(dsjShaped, "body.inside").length === 1, "…an amphora body on a stepped foot: the foot, the outside and the inside, in the room");
+  // VZ1441: fluted between 6 % and 90 % of it — the relief kept, zones and all, on a reshaped body.
+  const vz = get("decor/VZ1441");
+  const relief = (parts: readonly Part[]) => JSON.stringify(lathesOf(parts, "body.outside").map((l) => { const { frame: _f, ...r } = l.relief ?? {}; return r; }));
+  const vzShaped = partsOf(shaped(vz, { body: { preset: "cylinder" } }));
+  assert(turnableParts(viewOf(vz)).turnable.has("body") && relief(vzShaped) === relief(partsOf(vz)) && relief(vzShaped).includes('"zMin":0.06') && relief(vzShaped).includes('"zMax":0.9'), "decor/VZ1441 (zoned relief): a cylinder body keeps its fluting, from 6 % to 90 % of it");
+  // J251008: an oval footed bowl — no card for an oval body; a form stored still builds, and stays oval.
+  const oval = get("decor/J251008");
+  const ovalShaped = lathesOf(partsOf(shaped(oval, { body: { preset: "bowl" } })), "body.outside");
+  assert(!turnableParts(viewOf(oval)).turnable.has("body") && ovalShaped.length > 0 && ovalShaped.every((l) => Math.abs((l.scaleY ?? 1) - 215 / 280) < 1e-9), "decor/J251008 (oval): no body card; a bowl stored still builds, oval");
+  // J23343-A: its rim is the band at its lip alone — its foot's two gold rings are the foot's in the editor and the
+  // outside's in the room, never the rim's (they never wear its finish).
+  const rimRow = get("decor/J23343-A");
+  const rt = turnableParts(viewOf(rimRow));
+  const rimEnv = rt.envelopes.get("rim");
+  const roomRings = partsOf(rimRow).filter((q) => q.shape === "torus");
+  assert(rt.turnable.has("rim") && !!rimEnv && rimEnv.h < 8 && Math.abs(rimEnv.z0 + rimEnv.h - rimRow.dimensions.heightMm) < 1e-6, `decor/J23343-A (rim band): its rim takes a shape, read off the band at the lip alone (${rimEnv?.h.toFixed(1)} mm tall)`);
+  assert(roomRings.length === 3 && roomRings.filter((q) => q.piece === "rim").length === 1 && roomRings.filter((q) => q.piece === "body.outside").length === 2 && partsOf(rimRow, true).filter((q) => q.shape === "torus" && q.piece === "foot").length === 2, "…its foot's two rings are the outside's in the room, the foot's in the editor — never the rim's");
+  const beaded = partsOf(shaped(rimRow, { rim: { preset: "beads" } })).filter((q) => q.piece === "rim");
+  assert(beaded.length === 1 && beaded[0].shape === "lathe", "…its rim as pearls: one lathe of their section");
+  // YZ100-8-30: a hurricane open both ways — a body and no foot; a reshaped one stays open.
+  const hur = get("decor/YZ100-8-30");
+  const ht = turnableParts(viewOf(hur));
+  const hurInside = lathesOf(partsOf(shaped(hur, { body: { preset: "trumpet" } })), "body.inside");
+  assert(ht.turnable.has("body") && !ht.turnable.has("foot") && hurInside.length === 1 && Math.min(...hurInside[0].profile.map((q) => q.z)) < 1e-6, "decor/YZ100-8-30 (hurricane): a body and no foot; a trumpet body stays open all the way down");
+  // The urn: its two handles are one rod part of two copies.
+  const urn: Product = { id: "pc-urn", name: "כד", category: "vases", layer: "floor", dimensions: { diameterMm: 250, heightMm: 400 }, categoryFields: {}, styleTags: [], variants: [], appearance: { content: "none", shape: "circle", symbolStyle: "urn" } as MapAppearance };
+  const handles = rodParts(itemScene(urn).scene).runs.get("handles");
+  assert(!!handles && handles.copies.length === 2 && handles.heads === undefined, `a parametric urn: its handles one rod part of 2 copies (${handles?.copies.length})`);
 }
 
 // ── the shells as the card reads them (plan 2026-12-15-part-shapes-5-shells Task 6), the Bridge Rule's rows ──

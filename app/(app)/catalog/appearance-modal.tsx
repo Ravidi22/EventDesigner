@@ -60,7 +60,7 @@ import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, fromTopAny, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
-import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesSection, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
 import { typedLevelHeights } from "@/lib/scene/level-heights";
@@ -733,6 +733,7 @@ export function AppearanceModal({
         onToggle={() => setFormOpen((o) => !o)}
         onPick={(form) => setForm(key, form)}
         onEdit={() => enterPartMode(key)}
+        section={takesSection(kindU, key)}
       />
     );
   };
@@ -918,7 +919,8 @@ export function AppearanceModal({
   // ── Part mode ──
   /** Opens part `key` alone, in חזית — from the card's "עריכת הצורה" or a double-click on it in 3D. */
   const enterPartMode = (key: PartKey) => {
-    if (drawingPart || !shapeable(key)) return;
+    // A ring's section (a vase's rim) takes a tile alone: part mode draws a line from the axis.
+    if (drawingPart || !shapeable(key) || takesSection(kindU, key)) return;
     if (partMode === null) viewBeforePart.current = view;
     // The editor's own view stands behind as the room (its canvases hidden, their keys off).
     if (view !== "3d") showView("3d");

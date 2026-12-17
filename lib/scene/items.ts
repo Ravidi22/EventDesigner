@@ -872,7 +872,10 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
       } else bands.push({ shape: "torus", r: rc, tube, at: vec3(p.at.x, p.at.y, p.at.z + topZ - tube), segments: 48, material, ...(piece ? { piece } : {}) });
     }
     if (g.bands?.length && p.piece !== "body.inside") {
-      const piece = bandPiece(p.piece);
+      // A vessel's bands are its glass's own, the lathe's they sit on — the outside's, the foot's — as its bead
+      // ring is: they wear their own colour, never the rim's finish, so they are never the rim (plan 2026-12-16
+      // part shapes 7, G13: the rim is the band at the lip, which takes a form and a height).
+      const piece = finishes?.kind === "vase" ? p.piece : bandPiece(p.piece);
       for (const band of g.bands) {
         const bz = minZ + band.z * hZ;
         if (!holds(bz)) continue;
@@ -2134,7 +2137,7 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
     // bottom, no lip turned in — as a form's fractions, and the widest it stood for (r 1); the foot's widest
     // as `stackR`. Laying a form moves neither.
     const asBuiltCut = cut && builtSeam !== null ? splitAtSeam(built, builtSeam) : null;
-    const asBuilt = vesselAsBuiltOf(asBuiltCut ? asBuiltCut.body : built, R);
+    const asBuilt = vesselAsBuiltOf(asBuiltCut ? asBuiltCut.body : built, R, wallShare * R);
     if (cut) {
       const foot = shaped(cut.foot, look.foot);
       const body = shaped(cut.body, look.outside);
@@ -2161,13 +2164,13 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
 
 /** A vessel body's line as built (`line`: [r, z] shares of R and the height, bottom to top) as the editor
  *  reads it (Part.vesselAsBuilt): a form's fractions — r of its widest, z of its own height — and the
- *  widest in mm, r 1 of its form. */
-function vesselAsBuiltOf(line: readonly (readonly [number, number])[], R: number): NonNullable<Part["vesselAsBuilt"]> {
+ *  widest in mm, r 1 of its form; and its wall, to the tenth of a mm. */
+function vesselAsBuiltOf(line: readonly (readonly [number, number])[], R: number, wallMm: number): NonNullable<Part["vesselAsBuilt"]> {
   const z0 = line[0][1];
   const span = Math.max(1e-9, line[line.length - 1][1] - z0);
   const widest = Math.max(1e-9, ...line.map((p) => p[0]));
   const at3 = (v: number) => Math.round(v * 1000) / 1000;
-  return { outline: line.map(([r, z]) => ({ r: at3(r / widest), z: at3((z - z0) / span) })), r: R * widest };
+  return { outline: line.map(([r, z]) => ({ r: at3(r / widest), z: at3((z - z0) / span) })), r: R * widest, wallMm: Math.round(wallMm * 10) / 10 };
 }
 
 /** What decides a traced vessel's floor (vaseBody): its glass's open bottom and explicit floor, and its wall

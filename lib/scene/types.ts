@@ -317,9 +317,9 @@ export type Part = PartShape & {
   /** On a vessel's outside (./items.ts vaseBody, plan 2026-12-16 part shapes 7, G12): its BODY as built — the
    *  clean line (no closed bottom, no lip turned in) as a form's fractions, r of its widest and z of its own
    *  height, and that widest in mm (r 1 of its form) — so the editor reads the body's card and part mode off
-   *  the vessel, not off the lathe's construction points, and a form laid never moves its scale. Never
-   *  geometry; the parity guard strips it. */
-  vesselAsBuilt?: { outline: { r: number; z: number }[]; r: number };
+   *  the vessel, not off the lathe's construction points, and a form laid never moves its scale — and its
+   *  wall (mm), which the build sheet states (Task 16). Never geometry; the parity guard strips it. */
+  vesselAsBuilt?: { outline: { r: number; z: number }[]; r: number; wallMm: number };
 };
 
 /** `p` as part `piece` of its item. */

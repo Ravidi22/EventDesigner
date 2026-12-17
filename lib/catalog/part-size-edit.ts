@@ -132,16 +132,18 @@ export function armEndSize(cur: PartSize | undefined, end: { x: number; z: numbe
 }
 
 /** `next` (the draft with a vase's foot typed to `size`) with the item's height moved by what the foot's
- *  height moved (G13): the body kept. As it was where the height did not change, or the vase has no foot. */
-function footMoved(d: PartDraft, next: PartDraft, app: MapAppearance, size: PartSize | null): PartDraft {
+ *  height moved (G13): the body kept — and the words that say so where it moved. As it was where the height
+ *  did not change, or the vase has no foot. */
+function footMoved(d: PartDraft, next: PartDraft, app: MapAppearance, size: PartSize | null): { draft: PartDraft; words: string | null } {
   const cur = sizeAt(app, "foot")?.heightMm;
   // As the room will read it: whole cm.
   const to = size ? cleanSizes("vase", { foot: size })?.foot?.heightMm : undefined;
-  if (cur === to) return next;
-  const share = vesselFootShare(previewOf(d));
-  if (share === undefined) return next;
-  const heightMm = vesselHeightEdit(previewOf(d).dimensions.heightMm, cur, to, share);
-  return { ...next, look: { ...next.look, dimensions: { ...next.look.dimensions, heightMm } } };
+  const now = previewOf(d).dimensions.heightMm;
+  const share = cur === to ? undefined : vesselFootShare(previewOf(d));
+  if (share === undefined) return { draft: next, words: null };
+  const heightMm = vesselHeightEdit(now, cur, to, share);
+  const draft = { ...next, look: { ...next.look, dimensions: { ...next.look.dimensions, heightMm } } };
+  return { draft, words: Math.round(heightMm / 10) !== Math.round(now / 10) ? `גובה הפריט השתנה ל־${Math.round(heightMm / 10)} ס״מ: הגוף נשאר בגובהו` : null };
 }
 
 /** The draft with part `key` typed to `size` (null = as built), and the item GROWN to fit it in the same
@@ -181,7 +183,7 @@ export function sizedDraft(
   // re-lay its whole traced line wider, the body with it (R12). Its foot's HEIGHT moves the item's by the
   // same Δ, up or down, in this one step: the body keeps its own height, so flowers stood in it stay on
   // its rim (./vessel-edit.ts vesselHeightEdit).
-  if (opts.kind === "vase") return { draft: key === "foot" ? footMoved(d, next, app, size) : next, words: null };
+  if (opts.kind === "vase") return key === "foot" ? footMoved(d, next, app, size) : { draft: next, words: null };
   const sized = previewOf(next);
   const fit = fitDimensions(sized, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: next, words: null };
