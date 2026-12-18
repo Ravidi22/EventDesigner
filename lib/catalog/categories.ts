@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Layer, ResizeSpec, StockKind } from "./types";
+import { CHANDELIER_H_MM } from "./chandelier";
 import { Columns3 } from "lucide-react";
 import type { RailType } from "@/lib/studio/rail";
 import { Monitor, Zap } from "lucide-react";
@@ -290,7 +291,9 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "flowers", label: "פרחי קטיף", group: "grp-flowers", defaultLayer: "table", icon: Flower, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
   { id: "greenery", label: "ירק וענפים", group: "grp-flowers", defaultLayer: "table", icon: Leaf, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
   { id: "dried-flowers", label: "פרחים יבשים", group: "grp-flowers", defaultLayer: "table", icon: Wheat, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
-  { id: "chandeliers", label: "שנדליירים", group: "grp-ceiling-design", defaultLayer: "ceiling", icon: Lightbulb, dims: "round", fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
+  // A new chandelier starts at the height its 3D is built at when it has none (CHANDELIER_H_MM), so
+  // חזית opens on a silhouette to drag instead of a box 0 high (EVE-121).
+  { id: "chandeliers", label: "שנדליירים", group: "grp-ceiling-design", defaultLayer: "ceiling", icon: Lightbulb, dims: "round", defaultHeightMm: CHANDELIER_H_MM, fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
   // Cloth in the air (spec 2026-11-07 §6.3/§6.4, lib/studio/ceiling-cloth.ts): a SAIL tied at three or
   // four corners — a wall, a corner of a thing, a post of its own — billed by the square metre of its
   // polygon; a CEILING DRAPE swagged from A to B, or laid over an area as parallel swags, billed by

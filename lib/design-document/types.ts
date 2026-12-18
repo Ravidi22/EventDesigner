@@ -152,6 +152,20 @@ export interface WallSpan {
 // One product-variant placed somewhere. Targets a table (table layer), a wall (a drape), or a free
 // point. Which of those it is comes from the product's category (CategoryDef.anchor), never from
 // guessing at which fields happen to be set.
+/** A picture printed on a rug (Placement.print). Its centre is an offset in the rug's OWN frame
+ *  (before its turn), its size its width on the floor and its picture's height ÷ width, its turn its
+ *  own on top of the rug's. */
+export interface RugPrint {
+  url: string;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  /** The picture's height ÷ its width — the print's depth is `widthMm × aspect`. */
+  aspect: number;
+  /** Degrees, on top of the rug's own turn. */
+  rotation: number;
+}
+
 export interface Placement {
   id: string;
   variantId: string;
@@ -185,14 +199,17 @@ export interface Placement {
   sizeMm?: { widthMm: number; depthMm: number };
   /** A RUG with curved sides (lib/studio/rug-shape.ts): top, right, bottom, left — how far each side
    *  is pulled out (+) or pushed in (−), as a fraction of that side's length, so stretching the rug
-   *  scales its curves with it. Absent = the plain rectangle. A drawing fact like `scale`: the quote,
-   *  the packing list and orders still count the rug by its box. */
+   *  scales its curves with it. Absent = the plain rectangle. A rug priced by the m² bills its TRUE
+   *  floor, bows and corners counted (rugAreaMm2 — the rugs round, 2026-12-18, DECIDE 1). */
   bows?: [number, number, number, number];
   /** A RUG with rounded corners (lib/studio/rug-shape.ts): top-left, top-right, bottom-right,
    *  bottom-left — each corner's radius in mm, as a stage's rounded corners are (a radius is a
    *  measurement, kept when the rug is stretched; held to the rug's size when drawn). Absent = square
-   *  corners. A drawing fact like `bows`. */
+   *  corners. Billed like `bows`: the true floor. */
   corners?: [number, number, number, number];
+  /** A PRINT on a rug (EVE-129, lib/studio/rug-print.ts): one picture — a logo, a monogram, a printed
+   *  design — laid on it, clipped to its shape wherever it is drawn. One per rug (DECIDE 7). */
+  print?: RugPrint;
   /** A קאנט (lib/catalog/kant.ts): the table's sides it runs on, by index round the table's outline
    *  (a round table has one). Absent = every side (DECIDE 14). Read only on a `table-edges` item. */
   edgeSides?: number[];
@@ -206,7 +223,8 @@ export interface Placement {
    *  by `settleCovers` (in the reducer, and on opening a sketch), so the stage moved or the surface
    *  reshaped at /halls carries its carpet. Absent = a rug laid by hand, exactly as before. */
   cover?: PlacementCover;
-  /** A carpet laid to an OUTLINE rather than a rectangle (lib/studio/cover.ts): in the placement's
+  /** A carpet laid to an OUTLINE rather than a rectangle (lib/studio/cover.ts) — and a ROUND, OVAL or
+   *  FREE rug, whose form is read back off this shape (rugFormOf, lib/studio/rug-shape.ts): in the placement's
    *  own frame, centred on its box, before its turn — the shape `sizeMm` stretches. Written by a
    *  cover and kept when the cover is let go ("ניתוק מהמשטח"), so a detached carpet stays the shape
    *  it was laid in. Read by `placementFootprint`, the quote (its true area) and every rug drawing;
@@ -551,6 +569,10 @@ export interface StageStair {
    *  still take. An inner banquette stands on the deck along the inside of the edge, its chairs
    *  further in behind it. Absent = outside, as every item was before. Ignored on other kinds. */
   inner?: boolean;
+  /** A flight that takes NO carpet (EVE-126, "בלי שטיח"): the stage's rug surface stops at its edge.
+   *  Absent = carpeted whenever the stage's surface is a rug (lib/design-document/stair-carpet.ts).
+   *  Read only on stairs. */
+  bare?: true;
 }
 
 /** Where THIS EVENT puts one of the venue's own features — the rolling bar pushed against the far

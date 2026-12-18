@@ -11,8 +11,6 @@ paths:
 
 # The studio sketch — shell, tables, dressing, hanging
 
-Place settings (EVE-132): `.claude/rules/place-settings.md`.
-
 The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design document's reducer (`lib/design-document/`). This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/studio-sketch.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
@@ -77,7 +75,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
   - Arrows move the SELECTION (`arrowDelta`, lib/studio/nudge.ts, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
-  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A replaced design carries the chair (`carryChair`).
+  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
 - (Same round — the copy gap.) **150cm:** a copied table lands 150cm beside its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, lib/studio/clipboard.ts); a CUT's paste keeps the small step.
 

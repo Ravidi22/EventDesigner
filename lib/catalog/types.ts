@@ -810,6 +810,10 @@ export interface Product {
    *  the server — the row's id is the built-in's id for this organisation (lib/catalog/standard/
    *  built-ins.ts) — never stored and never trusted from a request. Absent on every other row. */
   builtIn?: string;
+  /** The studio's DEFAULT chair — what a table that names no chair sits in (lib/catalog/chairs.ts).
+   *  DERIVED on read by the server (lib/catalog/standard/default-chair.ts), on exactly one live
+   *  chairs row; never stored (toProductRow has no column for it) and never trusted from a request. */
+  defaultChair?: true;
   /** Absent = a thing of one size (see ResizeSpec). */
   resize?: ResizeSpec;
   /** SAFETY DISTANCE — the clear floor this item needs around it, in mm, and the one number the

@@ -21,6 +21,7 @@ import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
 import type { ItemLookup } from "./aggregate";
 import type { QuoteLookup } from "./quote";
 import type { SettingRowInfo } from "@/lib/design-document/setting-count";
+import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 
@@ -111,6 +112,8 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
       return p ? (p.variants[0]?.id ?? p.id) : undefined;
     },
     isRod: (variantId) => resolve(variantId)?.product.category === "curtain-rods",
+    // A stage's carpet runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
+    isCarpet: (variantId) => surfaceIsCarpet(resolve(variantId)?.product),
     // A קאנט: the sides of its table it runs on.
     // …and a table garden: its bed's length (lib/catalog/table-bed.ts).
     edgeRunMm: doc

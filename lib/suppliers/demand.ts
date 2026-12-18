@@ -41,6 +41,7 @@ import { aisleBringsOf } from "@/lib/catalog/aisle";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { grantedVenueIds } from "@/lib/venues/granted";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
+import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import type { EventDemand, ProcurementItem, ProcurementLookup } from "./procurement";
 
 /** What an event row has to carry to be reduced. The callers select exactly these. */
@@ -194,6 +195,8 @@ function serverMeasureContext(byVariant: Map<string, Product>, structure?: Venue
         }
       : undefined,
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
+    // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
+    isCarpet: (variantId) => surfaceIsCarpet(byVariant.get(variantId)),
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,
     footprintMm: (variantId) => {

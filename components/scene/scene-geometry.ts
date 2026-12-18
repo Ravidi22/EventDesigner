@@ -1153,17 +1153,22 @@ function withColour(g: BufferGeometry): void {
   g.setAttribute("color", new Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
-/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it. */
-function normaliseUv(g: BufferGeometry): void {
+/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it — or,
+ *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin, the picture's TOP
+ *  toward plan −y as the plan draws it (a texture's v runs up, and plan +y is world +z: unflipped, a
+ *  rug's print read as its mirror). */
+function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void {
   g.computeBoundingBox();
-  const box = g.boundingBox;
+  const box = frame
+    ? { min: { x: -frame.w / 2 / MM_PER_M, z: -frame.d / 2 / MM_PER_M }, max: { x: frame.w / 2 / MM_PER_M, z: frame.d / 2 / MM_PER_M } }
+    : g.boundingBox;
   if (!box) return;
   const w = Math.max(1e-6, box.max.x - box.min.x);
   const d = Math.max(1e-6, box.max.z - box.min.z);
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   if (!pos || !uv) return;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, (pos.getZ(i) - box.min.z) / d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, frame ? (box.max.z - pos.getZ(i)) / d : (pos.getZ(i) - box.min.z) / d);
   uv.needsUpdate = true;
 }
 
@@ -1277,7 +1282,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
-    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry);
+    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry, isStretched(material) ? material.imageFrameMm : undefined);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }

@@ -3015,6 +3015,18 @@
   "name": "מפרש",
   "hash": "e56638ed82a67fc43ccae74d0f4b781c71a9bcff693d5b8ac056ca8db6edbc47"
  },
+ "standard/chair-armchair": {
+  "name": "כורסה",
+  "hash": "941cec275c6052f32c510ecb3af0925146cad76431057dfebb118139397b89b0"
+ },
+ "standard/chair-dining": {
+  "name": "כיסא אוכל",
+  "hash": "2a8c7ffd4f3877a6b7b46c90d54d71af4e33b8fd95d979cb8787de261f3360a3"
+ },
+ "standard/chair-napoleon": {
+  "name": "כיסא נפוליאון",
+  "hash": "64816d0b4ea1326291844c487579737fb1f275505e44a7d6dca49e1f5c3386f3"
+ },
  "standard/deck-244x122": {
   "name": "פלטת במה 244×122",
   "hash": "32f55ddcf7bf6291d70407774acf801ab48ec7a368b8fe6a2d546ff36e4652ef"
