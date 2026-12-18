@@ -15,6 +15,10 @@ paths:
   - "components/scene/scene-geometry.ts"
   - "lib/build-sheet/solids.ts"
   - "lib/build-sheet/derive.ts"
+  - "lib/catalog/infill*"
+  - "lib/element/infill*"
+  - "lib/scene/infill-parts*"
+  - "app/*/catalog/editor/infill-drawing.tsx"
 ---
 
 # Part shapes in the 3D scene
@@ -44,3 +48,4 @@ How a catalog part's own shape and typed size reach the 3D builder: the rod pass
   - A bespoke chandelier with `arrange` yields to its style's recipe (the Bridge Rule, L7).
   - `levelViews` reads a level off the build (arm roots; an empire's ring, a prism band's foot); `typedLevelHeights` (level-heights.ts) puts it in the frame a height is TYPED in — each recipe places a typed height elsewhere (a candlestick's cups, a chandelier's tier). The sweep types every level back as read and asserts nothing moves.
 - **The round arm — "מעוגל" with its curve typed (2026-12-18, EVE-139).** A gallery preset (`ROUND_ARM`) whose line is `roundArmPath(PartForm.bow)` — one arc, its middle `bow` chord lengths off (+ up), |0.05–0.6|, the default 0.25 stored as nothing; read ONLY through `rodPathOf`. `cleanForms` keeps a bow beside that preset alone.
+- **A shape's מילוי — a quilted diamond or hanging נטיפים (2026-12-18, EVE-134).** `ShapePart.infill`/`MapAppearance.infill` only via `cleanInfill`, carried by shape-list.ts wherever `hollow` is; ABSENT = the same build (`check:item-parity`). Pure geometry in lib/element/infill.ts (clipped even-odd, ≤1500 diamond parts), the room in lib/scene/infill-parts.ts (`check:scene-infill`): diamond lays piping + buttons on the face; drips REPLACE the solid (rail + crystal strands, ≤ STONES_MAX per item). A base under a category picture keeps the picture, the fill laid over.
