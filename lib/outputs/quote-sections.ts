@@ -15,6 +15,8 @@
 //     listing what ONE table carries, and naming the chairs round it
 //   • the room's own floor items (bars, rugs, curtains) and its ceiling
 //   • the chairs, one line per kind, summed over the whole event
+//   • a COMPOSITE placed as one thing (EVE-125) is ONE line of its catalog row, at the row's own price,
+//     standing where it stands — its tables, items and chairs are in it, never in a kit or the chairs
 //
 // What a CLIENT does not read, and so is not here:
 //   • the tables themselves — the venue's furniture, not the design. A table's catalog name is also
@@ -26,6 +28,8 @@ import { broughtRodMm, measureTotals, type MeasureContext, type MeasureUnit } fr
 import { layStage } from "@/lib/design-document/stage";
 import type { NumberedUnit } from "@/lib/design-document/groups";
 import { tableKits } from "./table-kits";
+import { partsKey, splitComposites, type CountedComposite } from "@/lib/design-document/composites";
+import { compositeParts, compositionDoc, partsDifference, pricedParts, roomless } from "./composites";
 import type { QuoteLookup } from "./quote";
 
 export type SectionKind = "zone" | "kit" | "floor" | "ceiling" | "chairs" | "extras";
@@ -318,6 +322,85 @@ function withAisles(lines: SectionLine[], placements: Placement[], opts: Section
   });
 }
 
+/** What a composite line says it includes: its parts in words, the tables aside — a client never reads a
+ *  table row, and its name is a size (see the head of this file). The first ten, then "ועוד". */
+const INCLUDES_MAX = 10;
+
+/**
+ * Placed COMPOSITES as lines (EVE-125; lib/design-document/composites.ts): ONE line per composite row,
+ * its copies counted — at the row's own price (the package price the studio typed), or, with none, at
+ * what its parts add up to. What stands in a copy NOW is what it is: one changed since it was placed (a
+ * candle taken off its table, its chairs swapped) is still the row, at its price plus or minus what
+ * changed at the parts' prices, on a line of its own. The difference is taken with both sides standing
+ * in no room (`roomless`), so what nobody changed cancels exactly.
+ */
+function compositeLines(sectionKey: string, list: readonly CountedComposite[], opts: SectionOptions): SectionLine[] {
+  const ctx = ctxOf(opts);
+  const bare = roomless(ctx);
+  const priceOf = (v: string) => opts.lookup(v)?.unitPrice;
+  const lines = new Map<string, SectionLine>();
+  for (const c of list) {
+    const info = opts.lookup(c.productId);
+    const recipe = info?.composition;
+    if (!info || !recipe) continue;
+    const changed = partsKey(c.doc) !== partsKey(recipe);
+    // A changed copy's line is keyed by the copy itself, not by what it holds: the layout's hidden and
+    // מתנה marks are stored by line key (lib/quotes/layout.ts), and moving a lamp on that copy must not
+    // drop them. Two copies changed alike are two lines — each is its own thing now.
+    const key = `${sectionKey}|composite:${c.productId}${changed ? `:${c.id}` : ""}`;
+    const hit = lines.get(key);
+    if (hit) {
+      hit.quantity += 1;
+      hit.lineTotal = round2((hit.unitPrice ?? 0) * hit.quantity);
+      continue;
+    }
+    const now = compositeParts(c.doc, ctx, opts.chairOf);
+    let unitPrice: number | undefined;
+    let partial = false;
+    if (info.unitPrice !== undefined) {
+      unitPrice = info.unitPrice;
+      if (changed) {
+        const was = compositeParts(compositionDoc(recipe), bare, opts.chairOf).parts;
+        const diff = pricedParts(partsDifference(compositeParts(c.doc, bare, opts.chairOf).parts, was), priceOf);
+        unitPrice = round2(unitPrice + diff.total);
+        partial = diff.partial;
+      }
+    } else {
+      // Priced standing in no room too, as the package difference is: what a part stretched along a
+      // wall measures here is the crew's business (the packing list), not the price of the row — and
+      // the copies merged on one line must all cost what the first one did.
+      const sum = pricedParts(compositeParts(c.doc, bare, opts.chairOf).parts, priceOf);
+      unitPrice = sum.priced ? sum.total : undefined;
+      partial = sum.priced && (sum.partial || now.untypedChairs > 0);
+    }
+    const words = [...now.parts]
+      .flatMap(([v, amount]) => {
+        const part = opts.lookup(v);
+        if (!part || amount <= 0 || part.categoryId === "tables") return [];
+        return [{ order: part.categoryOrder, word: (part.priceUnit ?? "unit") === "unit" ? `${round2(amount)} × ${part.label}` : part.label }];
+      })
+      .sort((a, b) => a.order - b.order || a.word.localeCompare(b.word, "he"))
+      .map((w) => w.word);
+    if (now.untypedChairs > 0) words.push(`${now.untypedChairs} × כיסא`);
+    const said = words.length > INCLUDES_MAX ? [...words.slice(0, INCLUDES_MAX), "ועוד"] : words;
+    lines.set(key, {
+      key,
+      variantId: c.productId,
+      productId: info.productId,
+      label: info.label,
+      quantity: 1,
+      priceUnit: "unit",
+      unitPrice,
+      lineTotal: round2(unitPrice ?? 0),
+      priced: unitPrice !== undefined,
+      ...(partial ? { partial: true } : {}),
+      ...(said.length ? { detail: `כולל ${said.join(", ")}` } : {}),
+      categoryOrder: info.categoryOrder,
+    });
+  }
+  return [...lines.values()];
+}
+
 /** The sections of one ROOM: kits, floor, ceiling — and its chairs, returned apart so the caller
  *  can gather every room's chairs into one section. */
 function roomSections(doc: DesignDocumentContent, opts: SectionOptions, chairs: Map<string, number>): QuoteSection[] {
@@ -388,11 +471,40 @@ function roomSections(doc: DesignDocumentContent, opts: SectionOptions, chairs: 
 /** The quote's sections, in reading order: the event's other zones first (a ceremony comes before
  *  dinner), then the main room, then the chairs. */
 export function quoteSections(doc: DesignDocumentContent, opts: SectionOptions): QuoteSection[] {
+  // A COMPOSITE placed as one thing is its row's ONE line (compositeLines), in the section it stands
+  // in — taken out of the drawing before anything else reads it, so no kit, floor line or chair count
+  // sees its parts. A copy whose row is gone from the catalog stays in, counted as its parts.
+  const split = splitComposites(doc, (productId) => !!opts.lookup(productId)?.composition);
+  const inComposite = { tables: new Set<string>(), placements: new Set<string>() };
+  for (const c of split.composites) {
+    for (const t of c.doc.tables) inComposite.tables.add(t.id);
+    for (const p of c.doc.placements) inComposite.placements.add(p.id);
+  }
+  const loose = (d: DesignDocumentContent): DesignDocumentContent =>
+    split.composites.length === 0
+      ? d
+      : { ...d, tables: d.tables.filter((t) => !inComposite.tables.has(t.id)), placements: d.placements.filter((p) => !inComposite.placements.has(p.id)) };
   const zones = opts.zones && opts.zones.length > 1 ? opts.zones : null;
   // The main room is the zone with the most tables. With no tables anywhere every zone is a
   // section of its own — there is no room to break down.
   let hall: SectionZone | null = null;
   if (zones) for (const z of zones) if (z.doc.tables.length > 0 && (!hall || z.doc.tables.length > hall.doc.tables.length)) hall = z;
+  // Each composite stands in the zone that holds MOST of its parts (the first such zone on a tie) — one
+  // straddling a zone's edge goes where it mostly is, not where its first-drawn part happens to be. One
+  // the main room holds, or no zone does, is the room's.
+  const zoneIds = new Map((zones ?? []).map((z) => [z, new Set([...z.doc.tables.map((t) => t.id), ...z.doc.placements.map((p) => p.id)])] as const));
+  const standsIn = new Map<SectionZone | null, CountedComposite[]>();
+  for (const c of split.composites) {
+    const ids = [...c.doc.tables.map((t) => t.id), ...c.doc.placements.map((p) => p.id)];
+    let most: SectionZone | null = null;
+    let held = 0;
+    for (const [z, own] of zoneIds) {
+      const n = ids.filter((id) => own.has(id)).length;
+      if (n > held) [most, held] = [z, n];
+    }
+    const z = most === hall ? null : most;
+    standsIn.set(z, [...(standsIn.get(z) ?? []), c]);
+  }
 
   const sections: QuoteSection[] = [];
   const chairs = new Map<string, number>();
@@ -401,16 +513,32 @@ export function quoteSections(doc: DesignDocumentContent, opts: SectionOptions):
       if (z === hall) continue;
       const key = `zone:${z.id}`;
       // A zone's own tables seat people; their chairs join the event's chairs.
-      if (opts.chairOf) for (const t of z.doc.tables) {
+      if (opts.chairOf) for (const t of loose(z.doc).tables) {
         const chair = (t.seats ?? 0) > 0 ? opts.chairOf(t) : undefined;
         if (chair) addTo(chairs, chair, t.seats!);
       }
-      const lines = placeLines(key, z.doc, z.doc.placements, opts);
+      const own = loose(z.doc);
+      const lines = [...compositeLines(key, standsIn.get(z) ?? [], opts), ...placeLines(key, own, own.placements, opts)];
       if (lines.length) sections.push({ key, kind: "zone", title: `עיצוב ${z.name || "אזור"}`, lines });
     }
   }
-  const room = hall ? hall.doc : zones ? null : doc;
-  if (room) sections.push(...roomSections(room, opts, chairs));
+  const room = hall ? loose(hall.doc) : zones ? null : split.rest;
+  // The room's composites stand on its floor: first in "עיצוב האולם", which they open if it is not there
+  // (and so do any no zone holds, in an event of zones with no room).
+  const placed = compositeLines("floor", standsIn.get(null) ?? [], opts);
+  if (!room && placed.length) sections.push({ key: "floor", kind: "floor", title: "עיצוב האולם", lines: placed });
+  if (room) {
+    const roomSecs = roomSections(room, opts, chairs);
+    if (placed.length) {
+      const floor = roomSecs.find((x) => x.key === "floor");
+      if (floor) floor.lines = [...placed, ...floor.lines];
+      else {
+        const ceiling = roomSecs.findIndex((x) => x.key === "ceiling");
+        roomSecs.splice(ceiling < 0 ? roomSecs.length : ceiling, 0, { key: "floor", kind: "floor", title: "עיצוב האולם", lines: placed });
+      }
+    }
+    sections.push(...roomSecs);
+  }
   const chairLines = linesOf("chairs", chairs, opts);
   if (chairLines.length) sections.push({ key: "chairs", kind: "chairs", title: "כסאות", lines: chairLines });
   return sections;

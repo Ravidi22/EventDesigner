@@ -17,15 +17,32 @@ Ravid tracks production readiness and go-live in Jira project **EVE**. Jira must
 | Epics | **EVE-1** platform (security, legal, infrastructure) · **EVE-86** go-live environment (GL-1…GL-15 = EVE-87…EVE-101) · other epics are the visitor / studio / supplier / venue / client / operator lists |
 | Source of the tasks | `docs/qa/2026-11-27-production-readiness.md` (the audit; ids like P0-9, P2-24) |
 
+## Statuses
+
+Each status answers "whose move is it?" (decided with Ravid 2026-12-16), so the board's In Progress count is only what is being built right now.
+
+| Status | Means | Transition id |
+| --- | --- | --- |
+| **To Do** | Not started | `11` |
+| **In Progress** | Being built now, no PR yet | `21` |
+| **In Review** | A PR is open and waits for review and merge | `2` |
+| **Stack** | Started or merged, and what is left waits on Ravid: a decision, a real-device check, a vendor account, a production setting or a lawyer. Always assigned to Ravid | `3` |
+| **Done** | Merged to master AND every part of its "Done when" is met | `31` |
+
+Transitions carry no required fields; pass `transition: { id }`.
+
 ## Status rules
 
 | Moment | Do |
 | --- | --- |
-| Work on a task starts | Transition to **In Progress** (transition id `21`) |
-| A commit or PR completes it | Comment: what was built, the commit hash, the PR link. Status stays In Progress |
-| Merged to master | Transition to **Done** (transition id `31`) — ONLY after the merge. Ravid merges, not you |
-| Judging "Done" | Read the task's own "Done when" — if part of it is left (a real-device check, a decision), it stays In Progress and the comment names what is left |
-| The task needs Ravid (a merge, a decision, a fact, a login, a production migration) | **Assign it to Ravid** and comment "Waiting for Ravid: <exactly what>" |
+| Work on a task starts | **In Progress** |
+| The PR is opened | Comment: what was built, the commit hash, the PR link → **In Review** |
+| Merged to master, "Done when" fully met | **Done**, ONLY after the merge. Ravid merges, not you |
+| Merged, but part of "Done when" needs Ravid | **Stack**, assign to Ravid, and comment "Waiting for Ravid: <exactly what>" |
+| Merged, but part of "Done when" is yours | Back to **In Progress**, and the comment names what is left |
+| A stack of PRs merges | Move EVERY task the stack covers, not just the last one |
+| A task can't start without Ravid (a decision, a login, content) | Stays **To Do**, assigned to Ravid, with "Waiting for Ravid: <exactly what>" |
+| Ravid answers a Stack task | **In Progress** if work remains, **Done** if that was the last part |
 | A task you can do alone | Leave it unassigned |
 
 Assigning needs the object form — a bare id string returns success and changes nothing:
@@ -36,7 +53,7 @@ Assigning needs the object form — a bare id string returns success and changes
 
 ## Parked work
 
-Anything that depends on the hosting environment (Vercel, Neon plan, R2, Resend, the domain, monitoring/CAPTCHA/analytics vendors) is chosen by Ravid. Don't start those tasks; if one is touched, leave a comment saying it is parked and why. Check the epic's description for the current order before picking the next task.
+The production stack is chosen (EVE-87): Vercel, Neon, Cloudflare and Resend. A task that needs any OTHER vendor, such as error monitoring, uptime, analytics or payments, waits on Ravid's choice. If nothing is built, it stays To Do; if part is built, it goes to Stack. Either way it is assigned to Ravid, with a comment naming the choice. Check the epic's description for the current order before picking the next task.
 
 ## Comments
 
@@ -48,5 +65,7 @@ Anything that depends on the hosting environment (Vercel, Neon plan, R2, Resend,
 ## Common mistakes
 
 - Moving a task to Done when its PR is opened or green — Done means merged.
+- Leaving tasks in In Review or In Progress after their PR merged. The 3D stack (#34–#41) merged 2026-12-11, and its 10 tasks still said "waiting for the merge" five days later. At every merge, check each task the PR names.
+- Parking a waiting-on-Ravid task in In Progress. That is what Stack is for.
 - Forgetting to assign a waiting task to Ravid, so it looks like nobody owns it.
 - Creating a new issue for something the audit already lists — search the epic first (`searchJiraIssuesUsingJql`, e.g. `project = EVE AND text ~ "backup"`).

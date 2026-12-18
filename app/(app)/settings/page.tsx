@@ -9,6 +9,7 @@ import { hasPasswordLogin } from "@/lib/auth/logins";
 import { twoStepFacts } from "@/lib/auth/two-factor-actions";
 import { checkRedirectUri, googleConfig } from "@/lib/google/config";
 import { redirectUriBlocks } from "@/lib/google/types";
+import { showsAiSection } from "@/lib/ai-connections/section";
 import { SettingsScreen, type SettingsData } from "./settings-screen";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -68,6 +69,15 @@ export default async function SettingsPage() {
   const googleAuth = googleConfig();
   const googleSignIn = googleAuth !== null && !redirectUriBlocks(checkRedirectUri(googleAuth));
   return (
-    <SettingsScreen data={data} emailEnabled={emailEnabled()} twoFactor={session.twoFactor} googleSignIn={googleSignIn} />
+    <SettingsScreen
+      data={data}
+      emailEnabled={emailEnabled()}
+      twoFactor={session.twoFactor}
+      googleSignIn={googleSignIn}
+      // Whoever may connect (the approval page's and /api/mcp's answer: on the beta list, a studio or
+      // a supplier, a role that edits the catalog) — and, off the beta, whoever still has a connection
+      // to end: ending one never waits on the beta (PR #57 review). A database read only in that case.
+      aiConnections={await showsAiSection(session)}
+    />
   );
 }

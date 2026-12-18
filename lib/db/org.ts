@@ -17,6 +17,7 @@ import { currentSession, type Session } from "@/lib/auth/session";
 import { CLOSED_REFUSAL } from "@/lib/account/words";
 import type { StudioRole } from "@/lib/team/types";
 import type { OrgKind } from "@/lib/auth/kinds";
+import { actingAiConnection } from "@/lib/auth/acting-person";
 
 /** The organization the seed creates, and the one the verification script acts as.
  *
@@ -99,7 +100,7 @@ export class BusinessClosedError extends Error {
  *  and a member's own account deletion. Throws when the business is open (use currentActor()) or for a
  *  script. */
 export async function closedMember(): Promise<Actor & { closed: NonNullable<Session["closed"]> }> {
-  if (scriptOrg) throw new Error("a script acts on an open business");
+  if (scriptOrg && !actingAiConnection()) throw new Error("a script acts on an open business");
   const session = await currentSession();
   if (!session) throw new Error("not signed in");
   if (session.kind !== "studio" || !session.organizationId || !session.closed) throw new Error("the business is not closed");
@@ -117,7 +118,9 @@ export async function currentActor(): Promise<Actor> {
   // access it has had all along — actAsOrgForScript() predates roles and was never filtered by
   // anything — and because the alternative, a script silently seeing a subset of the venues it just
   // wrote, would make `npm run db:verify` fail in a way that says nothing about the app.
-  if (scriptOrg) return { organizationId: scriptOrg, organizationKind: "studio", userId: null, role: "owner" };
+  // An AI connection (lib/auth/acting-person.ts) is never the script: it is the person its token
+  // names, read through currentSession() below — even in a script that also acts as a business.
+  if (scriptOrg && !actingAiConnection()) return { organizationId: scriptOrg, organizationKind: "studio", userId: null, role: "owner" };
 
   const session = await currentSession();
   if (!session) throw new Error("not signed in");

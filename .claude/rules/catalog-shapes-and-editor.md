@@ -33,12 +33,11 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
-- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1).**
-  - חזית looks across the box from the front; צד is plan y seen from the item's −x end.
-  - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base never leaves the floor and its top edge IS the item's height.
-  - `elevation-canvas.tsx` is a `PlanCanvas` whose world is (across, −z).
-  - The room under the drawing (`ortho-underlay.tsx`) is HIDDEN (`invisible`), never unmounted.
-  - A chandelier's body is its silhouette, never a solid.
+- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md).**
+  - חזית: from the front; צד: plan y seen from the item's −x end.
+  - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base stays on the floor, its top edge the item's height.
+  - `elevation-canvas.tsx`: a `PlanCanvas`, world (across, −z); the room under it (`ortho-underlay.tsx`) HIDDEN, never unmounted.
+  - A chandelier's body is its silhouette, never a solid; an envelope stays as drawn, ⌀ = widest ring (`envelopeEdit`, EVE-121).
 
 - **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2).**
   - `ShapePart.plane`/`MapAppearance.plane` = `"front"`: its fields are its FACE — `depthMm` its height on it, outline y = −up, `heightMm` unread; `x`/`y` its plan band's centre; `bendDeg` + = concave toward +y.

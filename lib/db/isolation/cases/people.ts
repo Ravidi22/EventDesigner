@@ -3,9 +3,11 @@ import { existsSync } from "node:fs";
 import { currentUser } from "@/lib/auth/actions";
 import { emailInvite, fetchCurrentMember, fetchMembers, fetchTeamLoad, inviteMember, regenerateInvite, removeMember, setMemberRole, updateMyName } from "@/lib/team/actions";
 import { fetchNotifications, markNotificationsRead } from "@/lib/notifications/actions";
+import { fetchEmailSettings, setEmailGroup } from "@/lib/notifications/settings-actions";
 import { fetchAuditLog } from "@/lib/audit/actions";
 import { approveAccess, fetchAccessAdmin, setWaitlistOpen } from "@/lib/access/actions";
 import { fetchClosePreview, fetchLastExport } from "@/lib/account/actions";
+import { disconnectAi, fetchAiConnections } from "@/lib/ai-connections/actions";
 import { disconnectGoogle, fetchGoogleBusy, fetchGoogleStatus, setGoogleDirections, startGoogleConnect, syncGoogleNow } from "@/lib/google/actions";
 import {
   deleteStageTemplate,
@@ -26,6 +28,9 @@ import {
   saveStageTemplate,
 } from "@/lib/settings/actions";
 import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { oauthConsents } from "@/lib/db/schema";
 import type { Cases } from "./types";
 
 const stray = (who: string) => `isolation-stray-${who}-${Date.now()}@example.test`;
@@ -49,6 +54,18 @@ export const PEOPLE_CASES: Cases = {
   "lib/auth/actions.ts#inviteInfo": { reason: "reads one invitation by its TOKEN — holding the token is the authorisation (/join is public by design)" },
   "lib/auth/actions.ts#acceptInvite": { reason: "accepts the invitation its TOKEN names — holding the token is the authorisation" },
   "lib/auth/actions.ts#signOut": { reason: "ends the caller's own session" },
+  // AI connections (EVE-117): a SIGNED query names an AI app, never a business; the consent is
+  // stored for the caller's own person and business (lib/auth/oauth.ts consentReferenceId).
+  "lib/ai-connections/actions.ts#decideConnection": {
+    reason: "approves or refuses an AI app for the caller's OWN business, from a query Better Auth signed; takes no id",
+  },
+  // Settings › חיבורי AI (step 6): B lists its own connections and cannot end A's — the delete is
+  // scoped to the CALLER's business (the consent's reference), whatever person and app it names.
+  "lib/ai-connections/actions.ts#fetchAiConnections": { call: () => fetchAiConnections() },
+  "lib/ai-connections/actions.ts#disconnectAi": {
+    call: (a) => disconnectAi({ clientId: a.aiClientId, userId: a.ownerA }),
+    verify: async (a) => (await db().select({ id: oauthConsents.id }).from(oauthConsents).where(eq(oauthConsents.clientId, a.aiClientId))).length === 1,
+  },
   "lib/account/actions.ts#closeBusiness": { reason: "closes the caller's OWN business (owner only, its typed name); takes no id — db:verify:account walks it" },
   // Take no id: the caller's own business's counts and last download. B's must hold nothing of A's.
   // The preview is counts and the business's name, which an id scan cannot judge: it must name the
@@ -104,6 +121,15 @@ export const PEOPLE_CASES: Cases = {
   // ── notifications ──
   "lib/notifications/actions.ts#fetchNotifications": { call: () => fetchNotifications() },
   "lib/notifications/actions.ts#markNotificationsRead": { call: (a) => markNotificationsRead(a.notificationIds) },
+  // Takes no id: the caller's OWN email switches (EVE-36), keyed by the session's user and nothing else.
+  "lib/notifications/settings-actions.ts#fetchEmailSettings": {
+    call: () => fetchEmailSettings(),
+    control: "takes no id at all: it reads the caller's own notification_settings row by session.userId, so there is nothing of A's to name",
+  },
+  "lib/notifications/settings-actions.ts#setEmailGroup": {
+    call: () => setEmailGroup("orders", false),
+    control: "takes no id at all: it writes the caller's own notification_settings row by session.userId, so there is nothing of A's to name",
+  },
 
   // ── Google: every call is about the caller's OWN connection, takes no id — and Google is off here ──
   "lib/google/actions.ts#fetchGoogleStatus": { call: () => fetchGoogleStatus(), control: GOOGLE },

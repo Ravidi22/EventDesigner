@@ -3,7 +3,7 @@
 // a candlestick's arm count following its levels (and staying put edit after edit), the item grown to a
 // ⌀ or a height typed past its box — and nothing else grown, on real rows.
 import { parityRows } from "@/scripts/scene-parity-core";
-import type { Arrangement, LevelSpec } from "./arrange";
+import { ITEM_COPIES_MAX, type Arrangement, type LevelSpec } from "./arrange";
 import { arrangedDraft, builtArms } from "./arrange-edit";
 import { previewOf, type PartDraft } from "./part-size-edit";
 import { shapesOf } from "./shape-list";
@@ -47,6 +47,13 @@ const CS = { kind: "candlestick" as const };
   assert(kept.draft.look.categoryFields.arms === 9 && flames(previewOf(kept.draft)) === 9, "an odd ring arranged keeps its centre candle: 8 + 1 on the row, 9 lit");
   const more = arrangedDraft(kept.draft, "arms", levels({ id: "0" }, { id: "1", count: 3 }), CS)!;
   assert(more.draft.look.categoryFields.arms === 12 && flames(previewOf(more.draft)) === 12, `…a level of 3 added: 12 on the row, 12 lit (${flames(previewOf(more.draft))})`);
+
+  // At the cap: levels typed to ITEM_COPIES_MAX on a piece with a centre candle keep its place (PR #60 review).
+  const full = arrangedDraft(kept.draft, "arms", levels({ id: "0", count: 24 }, { id: "1", count: 24 }, { id: "2", count: 1 }), CS)!;
+  const fullLevels = full.draft.look.appearance!.arrange!.arms!.levels!;
+  const fullSum = fullLevels.reduce((s, l) => s + (l.count ?? 0), 0);
+  assert(fullSum === ITEM_COPIES_MAX - 1 && full.draft.look.categoryFields.arms === ITEM_COPIES_MAX, `levels of 24 + 24 + 1 with a centre candle: ${fullSum} arms + the centre = ${full.draft.look.categoryFields.arms} on the row`);
+  assert(flames(previewOf(full.draft)) === ITEM_COPIES_MAX, `…and the room lights ${ITEM_COPIES_MAX}, the centre candle kept (${flames(previewOf(full.draft))})`);
 
   const back = arrangedDraft(two!.draft, "arms", null, CS)!;
   assert(!back.draft.look.appearance?.arrange && back.draft.look.categoryFields.arms === 8, "the levels cleared: the style's own again, the count as it was last written");

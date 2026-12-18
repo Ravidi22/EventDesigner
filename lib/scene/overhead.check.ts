@@ -215,7 +215,8 @@ assert(!!disc && near(disc.at.z, 370) && near(top(disc), 400) && disc.material?.
 assert(hung.parts.every((p) => p.shape === "blob" || p.shape === "leaves" || partSpan(p)[0] >= 400 * 0.3 - 1e-9), "every part (the disc, any stem) is in the upper mass, not among the hanging heads — the filler and the leaves round it flip with it");
 const leafy = hung.parts.find((p): p is Extract<Part, { shape: "blob" }> => p.shape === "blob");
 assert(!!leafy && near(partSpan(leafy)[0], 400 - 400 * 0.8, 400 * 0.05), "…and the filler the heads sit in hangs from the top, flipped with them, its underside above the lowest heads");
-const leaves = hung.instanced.filter((r) => r.key.startsWith("leaf:"));
+// A modelled green (the eucalyptus) is its sprig (./plant-mesh.ts), flipped as a leaf is.
+const leaves = hung.instanced.filter((r) => r.key.startsWith("leaf:") || r.key.startsWith("sprig:"));
 assert(
   leaves.length > 0 &&
     leaves.every((r) => {

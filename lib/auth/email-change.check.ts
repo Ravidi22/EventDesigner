@@ -17,6 +17,9 @@ void (async () => {
   const change = await signJWT({ email: "old@a.test", updateTo: "new@a.test", requestType: "change-email-verification" }, secret, 3600);
   const plain = await signJWT({ email: "a@a.test" }, secret, 3600);
   const confirm = await signJWT({ email: "old@a.test", updateTo: "new@a.test", requestType: "change-email-confirmation" }, secret, 3600);
+  // Since 1.7.30 Better Auth also signs the person in (`userId`); our readers must answer the same.
+  const changeWithUser = await signJWT({ email: "old@a.test", updateTo: "new@a.test", userId: "u-1", requestType: "change-email-verification" }, secret, 3600);
+  const confirmWithUser = await signJWT({ email: "old@a.test", updateTo: "new@a.test", userId: "u-1", requestType: "change-email-confirmation" }, secret, 3600);
 
   // ── which mail a token gets ──
   check("a change link goes out as the change mail", tokenPurpose(change) === "change-email");
@@ -34,6 +37,11 @@ void (async () => {
   check("no request, no change", emailChangeOf(undefined) === null);
   check("a URL with no token", emailChangeOf("https://app.test/api/auth/verify-email") === null);
   check("not a URL", emailChangeOf("not a url") === null);
+  // ── 1.7.30's token shape (with userId) reads exactly as the old one ──
+  check("a change link with userId is still the change mail", tokenPurpose(changeWithUser) === "change-email");
+  check("a confirmation with userId is still a change", tokenPurpose(confirmWithUser) === "change-email");
+  check("a change link with userId names the same two addresses", same(emailChangeOf(url(changeWithUser)), emailChangeOf(url(change))));
+  check("a confirmation with userId is still not the change itself", emailChangeOf(url(confirmWithUser)) === null);
 
   // ── where the change link lands (/settings?email=changed#account) — Better Auth appends &error=
   //    on a failed link (expired, used, another account's), and that is NOT a change ──

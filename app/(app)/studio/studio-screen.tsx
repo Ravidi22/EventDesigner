@@ -7,7 +7,7 @@ import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
-import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
+import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
 import { NEW_BLOCK, chairRowsCount, chairRowsLayout, chairRowsMove, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
@@ -55,6 +55,7 @@ import {
   spreadSeats,
   type NumberingOptions,
 } from "@/lib/design-document/groups";
+import { compositeMembers, partsKey, placedComposite, soleCompositeId, tagComposite, taggedOf, touchesComposite } from "@/lib/design-document/composites";
 import { arrangedFeature, arrangedStructure, isFeatureMoved, isFeatureRemoved, removedFeatures } from "@/lib/design-document/features";
 import { FEATURE_KIND_LABEL, featureMovable } from "@/lib/venues/structure";
 import { ALIGN_LABEL, alignedCentres, alignGuide, alignUnits, needsThree, type AlignOp } from "@/lib/studio/align";
@@ -123,8 +124,8 @@ import { WALL_HUG_MM } from "@/lib/design-document/stage";
 import { catalogBox, clampSize, footprintBounds, resizeAxes, resizeSpecOf, sizedFootprint } from "@/lib/studio/footprint";
 import { chipBox, dressBlockOf, dressingSpots, tableBlock, tableBox, tableFootprint, tableHold, tableUnder } from "@/components/footprint-shape";
 import { arrange, clampToTable, fromTableFrame, spineOf, toTableFrame, type ArrangeKind, type TableBox } from "@/lib/design-document/dressing";
-import { alongSpine, spanAlong, spineParam } from "@/lib/studio/spine";
-import { blockSpine } from "@/lib/design-document/block";
+import { alongRuns, runsParam, spanAlong } from "@/lib/studio/spine";
+import { blockTableBox } from "@/lib/design-document/block";
 import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { tableLine } from "@/lib/studio/table-patterns";
@@ -134,13 +135,16 @@ import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tabl
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
+import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
+import { newPrint } from "@/lib/studio/rug-print";
+import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
-import { carryChair } from "@/lib/catalog/chairs";
+import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -169,6 +173,7 @@ import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-lis
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
 import { missingByShape } from "@/lib/design-document/stage";
+import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -979,18 +984,20 @@ export function StudioScreen({
     }
 
     // A COMPOSITE (lib/catalog/composition.ts) lands as its PARTS — pasted about the point it was let
-    // go at, re-id'd, renumbered and regrouped exactly as a copied selection pastes. From here on they
-    // are ordinary tables and items: dressed, moved, quoted and packed like any other, and nothing on
-    // the plan remembers the catalog row they came from.
+    // go at, re-id'd, renumbered and regrouped exactly as a copied selection pastes — tagged as ONE
+    // placed composite (lib/design-document/composites.ts, EVE-125): selected, moved and turned as one,
+    // and packed and quoted as the composite row until the designer breaks it apart (״פירוק״), when
+    // they are ordinary tables and items counted one by one.
     if (product.composition && isTableSet(product.composition))
       return product.composition.frame ? dropDesign(product, x, y) : dropTableSet(product, product.composition, x, y);
     if (product.composition) {
-      const fresh = pasteInto(clipOf(product.composition), { dx: Math.round(x), dy: Math.round(y), firstNumber: nextNumber(), newId: uid });
-      if (clipCount(fresh) === 0) {
+      const pasted = pasteInto(clipOf(product.composition), { dx: Math.round(x), dy: Math.round(y), firstNumber: nextNumber(), newId: uid });
+      if (clipCount(pasted) === 0) {
         showHint(`ב${product.name} אין רכיבים להניח`);
         return false;
       }
-      addClip(fresh);
+      const compositeId = uid();
+      addClip({ ...tagComposite(pasted, compositeId), composites: [{ id: compositeId, productId: product.id }] });
       return true;
     }
     const cat = CATEGORY_BY_ID[product.category];
@@ -1680,6 +1687,16 @@ export function StudioScreen({
         ],
         ...(g.number === undefined ? {} : { number: g.number }),
       })),
+      // …and a placed composite's row, the same way (lib/design-document/composites.ts).
+      ...(fresh.composites ?? []).map((c) => ({
+        type: "composite" as const,
+        id: c.id,
+        productId: c.productId,
+        refs: [
+          ...fresh.tables.filter((t) => t.compositeId === c.id).map((t) => ({ kind: "table" as const, id: t.id })),
+          ...fresh.placements.filter((x) => x.compositeId === c.id).map((x) => ({ kind: "placement" as const, id: x.id })),
+        ],
+      })),
     ];
   /** A re-id'd fragment put on the plan and selected — what a paste and a loaded sketch share. */
   const addClip = useCallback((fresh: Clip, extra: { actions: Action[]; selected: SelectionRef[] } = { actions: [], selected: [] }) => {
@@ -2019,6 +2036,53 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soleGroup, batch, doc, units]);
 
+  // --- a placed COMPOSITE (lib/design-document/composites.ts, EVE-125) ---------------------------
+  // The one composite this selection exactly is — its bar comes before a group's: a composite that is
+  // a block of tables and nothing else is the composite first, and its block once it is broken apart.
+  const soleComposite = useMemo(
+    () => (selected.some((r) => r.kind === "feature") ? undefined : soleCompositeId(doc, docRefs(selected))),
+    [doc, selected, docRefs],
+  );
+  /** What the inspector shows for it: the row's name, what is in it now, and whether that is still
+   *  what the catalog row is made of (an item taken off one of its tables, its chairs swapped). */
+  const compositePanel = useMemo(() => {
+    const row = placedComposite(doc, soleComposite);
+    if (!row) return null;
+    // The live catalog first, so the name and the "changed" flag follow it as it loads or a row is
+    // saved; the module caches only for a row it does not hold.
+    const product = catalog.find((p) => p.id === row.productId) ?? productById(row.productId) ?? resolve(row.productId)?.product;
+    const now = compositeMembers(doc, row.id);
+    const recipe = product?.composition;
+    return {
+      id: row.id,
+      productId: row.productId,
+      name: product?.name ?? "מוצר מורכב",
+      tables: now.tables.length,
+      items: now.placements.reduce((n, p) => n + p.quantity, 0),
+      seats: now.tables.reduce((n, t) => n + (t.seats ?? 0), 0),
+      placements: now.placements,
+      // Ids and places aside, the same rows in the same numbers as the catalog's.
+      changed: !!recipe && partsKey(now) !== partsKey(recipe),
+      known: !!product,
+    };
+  }, [doc, soleComposite, catalog]);
+
+  /** ״פירוק״: the composite's row goes and its parts stay exactly where they are — ordinary tables and
+   *  items from now on, counted one by one in the packing list and the quote. One undo entry. */
+  const uncompositeSelection = useCallback(() => {
+    if (!soleComposite) return false;
+    act({ type: "uncomposite", id: soleComposite });
+    // Still selected, as what it now is: the parts, and whatever groups they are in.
+    const { tables, placements } = taggedOf(doc, soleComposite);
+    setSelected([...tables.map((t) => ({ kind: "table" as const, id: t.id })), ...placements.map((p) => ({ kind: "placement" as const, id: p.id }))]);
+    showHint("המוצר המורכב פורק — כל רכיב נספר מעתה בנפרד בהצעת המחיר וברשימת הציוד");
+    return true;
+  }, [soleComposite, act, doc]);
+  /** Ctrl+Shift+G and every ״פירוק״ that is not the bar's own: a composite first, else a group. */
+  const ungroupAny = useCallback(() => {
+    if (!uncompositeSelection()) ungroupSelection();
+  }, [uncompositeSelection, ungroupSelection]);
+
   // --- the venue's own features ------------------------------------------------------------------
   // The canvas reports every position in absolute world millimetres, because that is what every
   // other thing on it has. A feature's position is not stored that way — the document holds an
@@ -2345,13 +2409,15 @@ export function StudioScreen({
         const kind: "table" | "placement" = r.kind === "table" ? "table" : "placement";
         const it = kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id);
         if (!it) continue;
-        if (it.groupId) byGroup.set(it.groupId, [...(byGroup.get(it.groupId) ?? []), { kind, id: r.id }]);
+        // A placed composite turns as ONE thing, whatever blocks are inside it (lib/design-document/composites.ts).
+        const unit = it.compositeId && placedComposite(doc, it.compositeId) ? `composite:${it.compositeId}` : it.groupId;
+        if (unit) byGroup.set(unit, [...(byGroup.get(unit) ?? []), { kind, id: r.id }]);
         else if (kind === "table") {
           turns.push({ kind, id: r.id, position: it.position, rotation: deg });
           tableTurn.set(r.id, { pivot: it.position, delta: deg - (it.rotation || 0) });
         } else loose.push(it as Placement);
       }
-      for (const members of byGroup.values()) {
+      for (const [unit, members] of byGroup) {
         // In the DOCUMENT's order, not the selection's: the block's facing is its first member's,
         // and the member that happened to be clicked must not decide which way the block turns.
         const tables = doc.tables.filter((t) => members.some((m) => m.kind === "table" && m.id === t.id));
@@ -2360,7 +2426,12 @@ export function StudioScreen({
         if (all.length === 0) continue;
         const block = tables.length ? tableBlock(tables) : null;
         const facing = block?.rotation ?? (all[0].rotation || 0);
-        const pivot = block?.centre ?? { x: all.reduce((t, m) => t + m.position.x, 0) / all.length, y: all.reduce((t, m) => t + m.position.y, 0) / all.length };
+        // A composite turns about the middle of everything in it — its tables may be a block with its
+        // chairs and a bar beside them, and the block's middle would swing the bar round the room.
+        const middle = (axis: "x" | "y") => (Math.min(...all.map((m) => m.position[axis])) + Math.max(...all.map((m) => m.position[axis]))) / 2;
+        const pivot = unit.startsWith("composite:")
+          ? { x: middle("x"), y: middle("y") }
+          : (block?.centre ?? { x: all.reduce((t, m) => t + m.position.x, 0) / all.length, y: all.reduce((t, m) => t + m.position.y, 0) / all.length });
         const delta = deg - facing;
         tables.forEach((t) => {
           turned("table", t, pivot, delta);
@@ -2385,6 +2456,13 @@ export function StudioScreen({
     if (selected.length === 0) return null;
     // A block of tables faces the way the block does — its first table's way, the frame its chairs
     // are laid in — whatever angles its members stand at inside it (a T of two tables).
+    // …and a placed composite the way its tables do (its first item's, with none) — faceSelection's rule.
+    const c = selected.some((r) => r.kind === "feature") ? undefined : soleCompositeId(doc, docRefs(selected));
+    if (c) {
+      const own = taggedOf(doc, c);
+      const blk = own.tables.length ? tableBlock(own.tables) : null;
+      return Math.round((blk?.rotation ?? own.placements[0]?.rotation ?? 0) * 100) / 100;
+    }
     const g = soleGroupId(doc, docRefs(selected));
     if (g && !selected.some((r) => r.kind === "feature")) {
       const blk = tableBlock(doc.tables.filter((t) => t.groupId === g));
@@ -3339,6 +3417,8 @@ export function StudioScreen({
     };
     const railing = railingAboveMm ? (stageRailings?.[soleStage.id] ?? []) : null;
     const wdSole = wallDistanceFor(soleStage.id);
+    // A carpet laid as the stage's surface runs down its flights (EVE-126, lib/design-document/stair-carpet.ts).
+    const surfaceCarpet = !!stage.surfaceVariant && surfaceIsCarpet(resolve(stage.surfaceVariant)?.product);
     const edges: StageEdgeRow[] = (stage.stairs ?? []).flatMap((st) => {
       const shape = edgeItemShape(stage, st, deckOf);
       if (!shape) return [];
@@ -3354,6 +3434,7 @@ export function StudioScreen({
           side: st.level ? "במפלס" : stageSide(stage, undefined, st.edge)?.curved ? "על הקשת" : side(st.edge),
           widthMm: shape.widthMm,
           full: !!st.full,
+          carpet: surfaceCarpet && edgeKind(st) === "stairs" ? flightCarpeted(stage, st, true) : null,
           risers: shape.risers,
           riserMm: shape.riserMm,
           autoRisers: autoRisers(shape.riseMm, stairStepOf(stage).riserMm),
@@ -3580,6 +3661,71 @@ export function StudioScreen({
   // Placing a flight ends the moment the stage it was for stops being the selection — adjusted
   // during render, like the area tool's reset, rather than in an effect a frame later.
   if (stageTool?.kind === "stair" && soleStage?.id !== stageTool.stageId) setStageTool(null);
+  // THE RUG PEN (EVE-127): the rug whose FREE shape is being drawn with the area pen — the stage
+  // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
+  // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
+  const [rugDraw, setRugDraw] = useState<string | null>(null);
+  // A rug deleted (or undone away) while its pen is up ends the pen — and so does another area tool
+  // (the stage fill, a level, a flight) or the selection leaving that rug: the pen is checked first
+  // where a drawn area lands, so left up it would take the stage drawn next as the rug's shape.
+  if (
+    rugDraw &&
+    (!doc.placements.some((x) => x.id === rugDraw) ||
+      stageFill ||
+      stageTool ||
+      !selected.some((r) => r.kind === "placement" && r.id === rugDraw))
+  )
+    setRugDraw(null);
+  /** A rug's form picked on its bar (lib/studio/rug-shape.ts RugForm). Round and oval are laid at its
+   *  size as drawn — round at the shorter side, so it never grows past where it stood. */
+  const setRugForm = (id: string, form: RugForm) => {
+    const p = doc.placements.find((x) => x.id === id);
+    if (!p) return;
+    if (form === "free") {
+      setStageFill(null);
+      setStageTool(null);
+      setRugDraw(id);
+      showHint("ציירו את השטיח: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול");
+      return;
+    }
+    if (form === "rect") {
+      act({ type: "setPlacementOutline", id, shape: null });
+      return;
+    }
+    const dims = resolve(p.variantId)?.product.dimensions;
+    const size = p.sizeMm ?? (dims ? { widthMm: dims.widthMm, depthMm: dims.depthMm } : null);
+    if (!size?.widthMm || !size.depthMm) return;
+    const side = Math.min(size.widthMm, size.depthMm);
+    const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
+    act({ type: "setPlacementOutline", id, shape });
+  };
+  /** A picture uploaded onto a rug as its PRINT (EVE-129, lib/studio/rug-print.ts): laid centred at 60%
+   *  of the rug the first time; a replacement lies where the old one did, at its width, with its own
+   *  proportion. The answer is a Hebrew reason when it could not be uploaded. */
+  const uploadRugPrint = async (id: string, file: File): Promise<string | null> => {
+    const p = doc.placements.find((x) => x.id === id);
+    if (!p) return null;
+    const dims = resolve(p.variantId)?.product.dimensions;
+    const size = p.sizeMm ?? (dims?.widthMm && dims.depthMm ? { widthMm: dims.widthMm, depthMm: dims.depthMm } : { widthMm: 2000, depthMm: 2000 });
+    try {
+      const aspect = await pictureAspect(file);
+      const { url } = await uploadFile(file, "product");
+      // Into the print the rug has when the upload LANDS (the reducer reads the live document) — a
+      // print moved or taken off meanwhile is not undone by a copy from before the upload.
+      act({ type: "setPlacementPrintImage", id, url, aspect, ...(p.print ? {} : { first: newPrint(url, aspect, size) }) });
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "לא ניתן להעלות את התמונה";
+    }
+  };
+  /** The pen closed: the drawn outline (room mm) becomes the rug's, the rug standing where it was drawn. */
+  const finishRugDraw = (polygon: Point[]) => {
+    const id = rugDraw;
+    setRugDraw(null);
+    if (!id || polygon.length < 3) return;
+    act({ type: "setPlacementOutline", id, shape: { outline: polygon }, position: { x: 0, y: 0 }, rotation: 0 });
+    setSelected([{ kind: "placement", id }]);
+  };
   const toolStage = useMemo(() => {
     if (!stageTool) return null;
     const p = doc.placements.find((x) => x.id === stageTool.stageId);
@@ -3663,6 +3809,7 @@ export function StudioScreen({
         back?: BenchSidePatch;
         front?: BenchSidePatch;
         inner?: boolean;
+        bare?: boolean;
       },
     ) => {
       if (!soleStage) return;
@@ -3717,6 +3864,7 @@ export function StudioScreen({
             ...(patch.widthMm !== undefined ? { widthMm: Math.max(MIN_EDGE_ITEM_MM, Math.round(patch.widthMm)) } : {}),
             ...(patch.full !== undefined ? { full: patch.full } : {}),
             ...(patch.inner !== undefined ? { inner: patch.inner || undefined } : {}),
+            ...(patch.bare !== undefined ? { bare: patch.bare ? (true as const) : undefined } : {}),
             ...(bench ? { bench } : {}),
           };
           if (patch.risers === null) {
@@ -3906,7 +4054,8 @@ export function StudioScreen({
         return;
       }
       const fresh = pasteInto(
-        { tables: content.tables, placements: content.placements, groups: content.groups ?? [] },
+        // …its placed composites too (EVE-125): added, each is another one of its own.
+        { tables: content.tables, placements: content.placements, groups: content.groups ?? [], composites: content.composites ?? [] },
         { dx: 0, dy: 0, firstNumber: nextNumber(), newId: uid },
       );
       addClip(fresh);
@@ -4350,9 +4499,19 @@ export function StudioScreen({
    *  else groups as it always did (groupSelection). */
   const groupAny = useCallback(() => {
     const own = docRefs(selected);
+    // A placed composite is ONE thing already, and the block inside it is its own — the reducer
+    // refuses to regroup it (lib/design-document/composites.ts regroupsComposite); this says why.
+    if (own.length >= 2 && touchesComposite(doc, own)) {
+      showHint(
+        soleComposite
+          ? "זה כבר מוצר אחד — הוא זז ונספר כיחידה אחת"
+          : "מוצר מורכב לא נכנס לקבוצה עם פריטים אחרים — אחרי ״פירוק״ (Ctrl+Shift+G) אפשר לקבץ את הרכיבים",
+      );
+      return;
+    }
     if (own.length >= 2 && own.length === selected.length && selectedStages.length === own.length) groupStages();
     else groupSelection();
-  }, [selected, selectedStages, docRefs, groupStages, groupSelection]);
+  }, [selected, selectedStages, docRefs, doc, soleComposite, groupStages, groupSelection]);
 
   const startLevel = useCallback(() => {
     if (!soleStage) return;
@@ -4791,9 +4950,11 @@ export function StudioScreen({
     const members = block ? block.ids.map((id) => doc.tables.find((x) => x.id === id)).filter((x): x is DesignTable => !!x) : [t];
     const blk = block ? tableBlock(members) : null;
     const frame = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : { position: t.position, rotation: t.rotation, mirrored: t.mirrored };
-    // The block's spine is the ridge of the ONE outline its tables make (lib/design-document/block.ts)
-    // — read off its footprint it was the largest member's, and פיזור spread along half a head table.
-    const box: TableBox = blk ? { widthMm: blk.widthMm, depthMm: blk.depthMm, round: false, spine: blockSpine(blk) } : tableBox(t);
+    // The block's spine runs through its tables (lib/design-document/block.ts blockSkeleton, handed
+    // over by blockTableBox): read off its footprint it was the largest member's, and פיזור spread
+    // along half a head table; walked along its one outline it bunched at the elbow of an L. A T or a
+    // cross has arms besides.
+    const box: TableBox = blk ? blockTableBox(blk) : tableBox(t);
     const chips = members.flatMap((m) => spotsOn(m).map((sp) => ({ ...sp, tableId: m.id, local: blk ? toTableFrame(frame, sp.at) : sp.local })));
     const hung = members.flatMap((m) => hungOn(m.id));
     /** A point in the surface's frame: the table it is on, and its place in THAT table's frame. A
@@ -4911,21 +5072,24 @@ export function StudioScreen({
     const onTop = src.layer === "table" && !!src.tableId && ids0.has(src.tableId) && resolve(src.variantId)?.anchor !== "table";
     if (!overhead && !onTop) return;
     const n = Math.max(1, Math.min(24, Math.round(count)));
-    // Along the SURFACE's spine: a block's whole length, not one half of it.
+    // Along the SURFACE's spine: a block's whole length, not one half of it — and along every arm of
+    // a T or a cross of tables (EVE-120).
     const line = spineOf(s.box);
-    const pts = alongSpine(line, n, 0.08);
+    const arms = s.box.arms;
+    const pts = alongRuns(line, arms, n, 0.08);
+    const along = (p: DocPoint) => runsParam(line, arms, p);
     const name = resolve(src.variantId)?.product.name ?? "הפריט";
     const label = tableLabel(doc, s.t);
     if (overhead) {
       const same = s.hung
         .filter((p) => p.variantId === src.variantId && p.id !== src.id)
-        .sort((a, b) => spineParam(line, toTableFrame(s.frame, hangPointOf(a))) - spineParam(line, toTableFrame(s.frame, hangPointOf(b))));
+        .sort((a, b) => along(toTableFrame(s.frame, hangPointOf(a))) - along(toTableFrame(s.frame, hangPointOf(b))));
       layHung(src, [src, ...same], pts.map((local) => ({ at: fromTableFrame(s.frame, local), over: s.place(local).tableId })), wave, `${n} × ${name} מעל ${label}`);
       return;
     }
     const localOf = (p: Placement) => s.chips.find((sp) => sp.p.id === p.id)?.local ?? { x: 0, y: 0 };
     const same = s.chips.map((sp) => sp.p).filter((p) => p.variantId === src.variantId && p.id !== src.id);
-    const ordered = [src, ...same.sort((a, b) => spineParam(line, localOf(a)) - spineParam(line, localOf(b)))];
+    const ordered = [src, ...same.sort((a, b) => along(localOf(a)) - along(localOf(b)))];
     const keep = ordered.slice(0, n);
     const drop = ordered.slice(n);
     const ids = keep.map((p) => p.id);
@@ -5071,6 +5235,9 @@ export function StudioScreen({
       ? keys.map((id) => doc.tables.find((t) => t.id === id)).filter((t): t is DesignTable => !!t).map(soloUnit)
       : keys.map(unitByKey).filter((u): u is DressUnit => !!u);
   const tablesWord = (n: number) => (n === 1 ? "שולחן אחד" : `${n} שולחנות`);
+  /** "4 שולחנות עוצבו מחדש · הכיסא: כיסא נפוליאון" — a whole design applied, and the chair it moved. */
+  const dressedHint = (n: number, mode: "add" | "replace", chair?: string) =>
+    `${mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`}${chair ? ` · הכיסא: ${chair}` : ""}`;
   /** What hangs over any table of a unit. */
   const hungOver = (u: DressUnit) => doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && u.ids.includes(p.over));
 
@@ -5209,8 +5376,9 @@ export function StudioScreen({
   /** A unit's whole dressing — what stands on every table of it and what hangs over them — onto other
    *  units (carriedDressing). "replace" makes each target match; "add" gives it what it lacks, a
    *  block judged as one: a candlestick the head table already has on either half is not added to
-   *  the other. */
-  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): number => {
+   *  the other. Answers how many units it dressed and, when it re-seated any of them, the chair's
+   *  name — for the hint, the one place "העתקת עיצוב" can say so (it has no panel). */
+  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): { count: number; chair?: string } => {
     const actions: Action[] = [];
     // Never onto itself — nor onto the block its source table stands in, which holds it.
     const to = targets.filter((u) => !u.ids.some((id) => from.ids.includes(id)));
@@ -5228,13 +5396,15 @@ export function StudioScreen({
     }
     const hung = hungOver(from);
     if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
-    // The chair is part of the table's design: "replace" seats every target in the source's chair
-    // (lib/catalog/chairs.ts carryChair); "add" leaves chairs alone.
+    // The chair is part of the table's design (EVE-140): "מחליפים" seats every target in the source's
+    // chair, the default included; "מוסיפים" only a chair the source NAMES (lib/catalog/chairs.ts
+    // patternChair — Ravid on PR #76's review).
     const source = doc.tables.find((t) => t.id === from.ids[0]);
-    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
+    const chair = source ? patternChair(source, to.flatMap((u) => u.ids), mode, defaultChair() !== undefined) : null;
     if (chair) actions.push(chair);
     batch(actions);
-    return to.length;
+    const reseated = !!chair && doc.tables.some((t) => chair.ids.includes(t.id) && (t.chairVariantId ?? null) !== chair.variantId);
+    return { count: to.length, ...(reseated && source ? { chair: chairNameOf(source) ?? "כיסא ברירת המחדל" } : {}) };
   };
 
   /** A table's whole dressing onto the units a pattern picked — the source being the table's whole
@@ -5243,8 +5413,8 @@ export function StudioScreen({
     const fromTable = doc.tables.find((t) => t.id === fromTableId);
     const from = fromTable ? (inBlock ? soloUnit(fromTable) : unitOf(units, fromTableId)) : undefined;
     if (!from) return;
-    const n = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
-    if (n > 0) showHint(mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`);
+    const { count: n, chair } = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
+    if (n > 0) showHint(dressedHint(n, mode, chair));
   };
 
   // ── עיצובי שולחן: the catalog's TABLE SETS (lib/catalog/composition.ts isTableSet) ─────────────
@@ -5450,8 +5620,8 @@ export function StudioScreen({
    *  (or block) now selected. */
   const copyDressingToSelection = (mode: "add" | "replace") => {
     if (!copiedDesign || copyTargets.length === 0) return;
-    const n = applyUnitDressing(copiedDesign, targetUnits(copyTargets, false), mode);
-    if (n > 0) showHint(mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`);
+    const { count: n, chair } = applyUnitDressing(copiedDesign, targetUnits(copyTargets, false), mode);
+    if (n > 0) showHint(dressedHint(n, mode, chair));
   };
 
   // --- swapping for another catalog row ------------------------------------------------------------
@@ -5631,7 +5801,7 @@ export function StudioScreen({
         else if (docRefs(selected).length > 0) duplicate();
       } else if (mod && !typing && isShortcut(e, "g")) {
         e.preventDefault();
-        if (e.shiftKey) ungroupSelection();
+        if (e.shiftKey) ungroupAny();
         else groupAny();
       } else if (mod && e.shiftKey && !typing && e.code === "KeyL" && docRefs(selected).length > 0) {
         // Lock / unlock the selected tables and items — Figma's own chord, and /halls'. e.code: a
@@ -5689,15 +5859,15 @@ export function StudioScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupSelection, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge]);
+  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge]);
 
   // --- the right-click menu ------------------------------------------------------------------------
   // The same verbs the bar offers, where the pointer already is. The menu is built the instant the
   // button goes down, before React has re-rendered with whatever the canvas just selected under it
   // — so each row reaches for the LATEST handlers through a ref rather than closing over this
   // render's, which would act on the selection as it was a click ago.
-  const latest = useRef({ restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupSelection, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste });
-  latest.current = { restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupSelection, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste };
+  const latest = useRef({ restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupAny, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste });
+  latest.current = { restack, duplicate, deleteSelection, groupSelection: groupAny, ungroup: ungroupAny, align: alignPanel, compose: composeFromSelection, lock: lockPanel, paste };
   /** A right-click on nothing of the sketch's: paste, while the clip holds something. There is no
    *  header any more and no document ⋯ (the user's note 1) — so besides Ctrl+V this is where a paste
    *  lives: it happens with nothing selected, so it cannot be a verb on any selection's bar. The clip
@@ -5718,8 +5888,11 @@ export function StudioScreen({
             ]
           : []),
         ...(own.length > 0 ? [{ label: "שכפול", icon: Copy, onSelect: () => latest.current.duplicate() }] : []),
-        // A selection that IS one group is taken apart, not grouped into itself again.
-        ...(own.length > 1 && own.length === refs.length && soleGroupId(doc, own)
+        // A selection that IS one group is taken apart, not grouped into itself again — and one placed
+        // composite is broken into its parts (lib/design-document/composites.ts).
+        ...(own.length === refs.length && soleCompositeId(doc, own)
+          ? [{ label: "פירוק למוצרים נפרדים", icon: Ungroup, onSelect: () => latest.current.ungroup() }]
+          : own.length > 1 && own.length === refs.length && soleGroupId(doc, own)
           ? [{ label: "פירוק הקבוצה", icon: Ungroup, onSelect: () => latest.current.ungroup() }]
           : own.length > 1
             ? [{ label: "קיבוץ", icon: Group, onSelect: () => latest.current.groupSelection() }]
@@ -5909,6 +6082,8 @@ export function StudioScreen({
     onChairForSelection: setChairForSelection,
     onChair: (id, variantId) => act({ type: "setTableChair", ids: [id], variantId }),
     group: groupPanel,
+    composite: compositePanel,
+    onUncomposite: uncompositeSelection,
     onGroup: groupAny,
     onUngroup: ungroupSelection,
     onRenumberGroup: (groupId, number) => act({ type: "renumberGroup", groupId, number }),
@@ -5960,6 +6135,10 @@ export function StudioScreen({
     onResize: (id, sizeMm) => act({ type: "resizePlacement", id, sizeMm }),
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
+    onRugForm: setRugForm,
+    rugDrawing: rugDraw,
+    onRugPrintUpload: uploadRugPrint,
+    onRugPrint: (id: string, print: RugPrint | null) => act({ type: "setPlacementPrint", id, print }),
     onCoverInset: (id, insetMm) => {
       const cover = doc.placements.find((x) => x.id === id)?.cover;
       if (cover) act({ type: "setPlacementCover", id, cover: { ...cover, insetMm } });
@@ -6200,6 +6379,8 @@ export function StudioScreen({
               drag({ type: "movePlacement", id, position });
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
+            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
+            onPrintPlacement={(id, print) => drag({ type: "setPlacementPrint", id, print })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
             onRailPlacement={(id, rail) => drag({ type: "setPlacementRail", id, rail })}
@@ -6224,7 +6405,8 @@ export function StudioScreen({
               drag({ type: "resizeTable", id, sizeMm });
               drag({ type: "moveTable", id, position });
             }}
-            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level"}
+            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw}
+            drawWhat={rugDraw ? "rug" : "stage"}
             rodDraw={
               rodDraw
                 ? {
@@ -6254,11 +6436,12 @@ export function StudioScreen({
                   : undefined
             }
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
-            areaShape={stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
-            onArea={stageTool?.kind === "level" ? addLevel : openStageFill}
+            areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
+            onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);
+              setRugDraw(null);
             }}
             // While a rectangle is rounded or bowed the canvas shows the SHAPED outline (and the decks
             // held to it); the state underneath stays the plain rectangle.
@@ -6310,7 +6493,8 @@ export function StudioScreen({
                 ? undefined
                 : (polygon, front) => setStageFill((cur) => (cur?.phase === "pick" ? { ...cur, polygon, front } : cur))
             }
-            areaLengthSnap={stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
+            // A rug is cut to any length: the decks' lengths are a stage's.
+            areaLengthSnap={rugDraw ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
             stageRailings={stageRailings}
             activeEdgeItem={activeEdge}
             stageWallDistance={wallDistanceFor}

@@ -4,6 +4,9 @@
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
 import { numberedUnits } from "../design-document/groups";
+import { splitComposites } from "../design-document/composites";
+import type { Composition } from "@/lib/catalog/types";
+import { compositeParts } from "./composites";
 
 export interface ItemInfo {
   productName: string;
@@ -20,6 +23,9 @@ export interface ItemInfo {
   components?: { label: string; count: number }[];
   /** The shade's own photo, else the product's — shown beside the item on the kit pages. */
   imageUrl?: string;
+  /** A COMPOSITE row's parts (Product.composition): a copy of it placed as one thing on the plan is
+   *  packed as this row, with what is in it listed under it (lib/design-document/composites.ts). */
+  composition?: Composition;
 }
 
 export type ItemLookup = (variantId: string) => ItemInfo | undefined;
@@ -33,6 +39,18 @@ export interface PackRow {
   derived?: { label: string; quantity: number };
   /** The derived quantity broken down by component — each already × quantity, like `derived`. */
   breakdown?: { label: string; quantity: number }[];
+  /** A placed COMPOSITE's row (EVE-125): what is in its copies, each already × quantity — what the
+   *  crew actually loads. Its parts are not counted again in their own categories. */
+  parts?: { label: string; quantity: number; unit: MeasureUnit }[];
+}
+
+/** A composite row's parts with `spare` more copies than the plan holds, as the multiplier math
+ *  scales a derived row (F-6.2): each part × (copies + spare) / copies — a piece to a whole piece,
+ *  metres and m² to one decimal. What the crew loads for that row, spares included. */
+export function partsWithSpare(row: Pick<PackRow, "quantity" | "parts">, spare: number): { label: string; quantity: number; unit: MeasureUnit }[] {
+  if (!row.parts) return [];
+  const k = row.quantity > 0 ? (row.quantity + spare) / row.quantity : 1;
+  return row.parts.map((b) => ({ ...b, quantity: b.unit === "unit" ? Math.round(b.quantity * k) : Math.round(b.quantity * k * 10) / 10 }));
 }
 
 export interface PackGroup {
@@ -57,10 +75,14 @@ export function packingList(
   chairOf?: (table: DesignTable) => string | undefined,
 ): PackGroup[] {
   const measureCtx: MeasureContext = ctx ?? { unitOf: (id) => lookup(id)?.priceUnit ?? "unit" };
-  const totals = measureTotals(doc, measureCtx);
+  // A composite placed as ONE thing (lib/design-document/composites.ts) is packed as its row, its
+  // parts listed under it; everything else as it always was. A copy whose row is gone from the
+  // catalog is packed as its parts.
+  const split = splitComposites(doc, (productId) => !!lookup(productId)?.composition);
+  const totals = measureTotals(split.rest, measureCtx);
   let untyped = 0;
   if (chairOf) {
-    for (const t of doc.tables) {
+    for (const t of split.rest.tables) {
       const seats = t.seats ?? 0;
       if (seats <= 0) continue;
       const chair = chairOf(t);
@@ -69,7 +91,34 @@ export function packingList(
     }
   }
 
+  const composites = new Map<string, { count: number; parts: Map<string, number>; untypedChairs: number }>();
+  for (const c of split.composites) {
+    const now = compositeParts(c.doc, measureCtx, chairOf, (v) => !!lookup(v));
+    const row = composites.get(c.productId) ?? { count: 0, parts: new Map<string, number>(), untypedChairs: 0 };
+    row.count += 1;
+    for (const [v, q] of now.parts) row.parts.set(v, Math.round(((row.parts.get(v) ?? 0) + q) * 100) / 100);
+    row.untypedChairs += now.untypedChairs;
+    composites.set(c.productId, row);
+  }
+
   const groups = new Map<string, PackGroup & { order: number }>();
+  for (const [productId, c] of composites) {
+    const info = lookup(productId)!;
+    const parts = [...c.parts]
+      .flatMap(([v, quantity]) => {
+        const part = lookup(v);
+        return part && quantity > 0 ? [{ label: part.variantLabel, quantity, unit: part.priceUnit ?? "unit", order: part.categoryOrder }] : [];
+      })
+      .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, "he"))
+      .map(({ order: _o, ...rest }) => {
+        void _o;
+        return rest;
+      });
+    if (c.untypedChairs > 0) parts.push({ label: "כיסאות — אין כיסא בקטלוג", quantity: c.untypedChairs, unit: "unit" });
+    const g = groups.get(info.categoryId) ?? { categoryId: info.categoryId, label: info.categoryLabel, rows: [], order: info.categoryOrder };
+    g.rows.push({ variantId: productId, label: info.variantLabel, quantity: c.count, unit: "unit", ...(parts.length ? { parts } : {}) });
+    groups.set(info.categoryId, g);
+  }
   for (const [variantId, quantity] of totals) {
     const info = lookup(variantId);
     if (!info) continue;

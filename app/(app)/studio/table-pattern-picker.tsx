@@ -9,6 +9,7 @@ import { Segmented, segmentClass } from "@/components/segmented";
 import { Button } from "@/components/button";
 import { fieldLabelClassName } from "@/components/control";
 import { SwatchPicker } from "@/components/swatch-field";
+import { chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
 import { isBlock, patternUnits, unitOf, type DressUnit } from "./dressing-units";
 
 // "Which tables" — the panel behind every "apply to tables" in the studio: one item from a table's
@@ -137,6 +138,14 @@ export function TablePatternPicker({
     const pad = Math.max(maxX - minX, maxY - minY) * 0.06 + 200;
     return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
   }, [tables]);
+
+  // A whole table's design carries its CHAIR by the apply's own rule (patternChair: "מחליפים" always,
+  // "מוסיפים" only a chair the source names) — said here whenever the apply will send it, so a
+  // table's chair never changes without the panel having named it. The source is the unit's first
+  // table, as the apply reads it (inside a block, the table itself).
+  const chairTable = whole ? tables.find((t) => t.id === (inBlock ? sourceId : (source?.ids[0] ?? sourceId))) : undefined;
+  const chairMoves = !!chairTable && !!patternChair(chairTable, [sourceId], mode, defaultChair() !== undefined);
+  const chairName = chairMoves ? (chairNameOf(chairTable) ?? "כיסא ברירת המחדל") : undefined;
 
   const noun = inBlock ? (targets.length === 1 ? "שולחן אחד בבלוק" : `${targets.length} שולחנות בבלוק`) : targets.length === 1 ? "שולחן אחד" : `${targets.length} שולחנות`;
 
@@ -288,6 +297,8 @@ export function TablePatternPicker({
           onChange={setMode}
         />
       )}
+
+      {chairName && <p className="text-xs text-muted">גם הכיסא עובר: {chairName}</p>}
 
       <Button size="sm" className="w-full" disabled={targets.length === 0 || (!!shadeA && !second)} onClick={() => onApply(groups, mode, inBlock)}>
         {targets.length === 0 ? "אין שולחנות בדפוס הזה" : `החלה על ${noun}`}

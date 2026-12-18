@@ -33,7 +33,7 @@ import { RimFill } from "@/components/rim-fill";
 import type { StageEdgeKind, StageStair } from "@/lib/design-document/types";
 import type { WallDistance } from "@/lib/design-document/stage";
 import { isClimb } from "@/lib/venues/climb";
-import { detectFaces, wallInteriorHint } from "@/lib/venues/faces";
+import { doorFaces, doorInteriorHint } from "@/lib/venues/door-swing";
 import { clampOpacity, spanMm, underlayCentre } from "@/lib/venues/underlay";
 import type { PlanUnderlay } from "@/lib/venues/types";
 import { ZONE_KIND_LABEL, type ResolvedZone } from "@/lib/venues/zone";
@@ -1803,13 +1803,15 @@ export const StructureDoors = memo(function StructureDoors({
   // Face detection walks the whole wall graph — once per structure, not once per render: this layer
   // used to run it on every frame of a pan and every frame of a drag on the studio's sketch.
   const nodes = useMemo(() => nodeMap(structure), [structure]);
-  const faces = useMemo(() => detectFaces(structure), [structure]);
+  const faces = useMemo(() => doorFaces(structure), [structure]);
   return (
     <>
       {structure.entrances.map((e) => {
         const w = structure.walls.find((x) => x.id === e.wallId);
         const pts = w ? wallPoints(structure, w, nodes) : null;
         if (!w || !pts) return null;
+        // Which side is inward at THIS door — the one rule every surface reads (lib/venues/door-swing.ts).
+        const hint = doorInteriorHint(faces, pts.a, pts.b, e, w.curve ?? null);
         const selected = selectedIds?.includes(e.id) ?? false;
         // The gap is cut along the wall as drawn, bow and all — a straight strike across a curved
         // wall would leave the opening floating beside the wall it is supposed to be a hole in.
@@ -1836,7 +1838,7 @@ export const StructureDoors = memo(function StructureDoors({
                 a={pts.a}
                 b={pts.b}
                 curve={w.curve ?? null}
-                interiorHint={wallInteriorHint(faces, pts.a, pts.b, w.a, w.b)}
+                interiorHint={hint}
                 selected={selected}
                 // Click phase only — pick() (halls-screen.tsx) toggles a solo selection off on a
                 // repeat click, unlike the outline system's plain onSelect(ref) that EntranceDoor
@@ -1850,9 +1852,9 @@ export const StructureDoors = memo(function StructureDoors({
                 mm={mm}
               />
             ) : isWindow(e) ? (
-              <WindowMark entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={wallInteriorHint(faces, pts.a, pts.b, w.a, w.b)} />
+              <WindowMark entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} />
             ) : (
-              <DoorLeaves entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={wallInteriorHint(faces, pts.a, pts.b, w.a, w.b)} />
+              <DoorLeaves entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} />
             )}
           </g>
         );
@@ -1892,13 +1894,13 @@ function DoorLeaves({
   curve,
   interiorHint,
 }: {
-  entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean };
+  entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean; hingeAt?: "a" | "b" };
   a: Point;
   b: Point;
   curve: EdgeCurve | null;
   interiorHint: Point;
 }) {
-  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve);
+  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   return (
     <g className="pointer-events-none text-ink-soft">
       {door.leaves.map((leaf, i) => (

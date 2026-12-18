@@ -15,6 +15,7 @@ import { revalidateSettings } from "@/lib/db/revalidate";
 import { organizations, studioSettings, users } from "@/lib/db/schema";
 import { SINGLE_ORG_ID } from "@/lib/db/org";
 import { ORG_HOME, type OrgKind } from "./kinds";
+import { withBellOpen } from "@/lib/notifications/types";
 import { homeOf } from "./home";
 
 /** The three answers /welcome asks, already checked. */
@@ -87,14 +88,18 @@ export async function openBusiness(
   // What was handed to this ADDRESS before it had a business is its business's now: a venue shared
   // with it as a guest (lib/venues/granted.ts), and — for a designer — an evening a venue named it
   // the designer of (lib/event-links/sync.ts). Best-effort, like the catalog above.
+  let invited = 0;
   try {
     await adoptVenueGrants(owner.email, owner.userId, organizationId);
-    if (orgKind === "studio") await adoptLinkInvites(owner.email, organizationId);
+    if (orgKind === "studio") invited = await adoptLinkInvites(owner.email, organizationId);
   } catch (error) {
     console.error("adopting invitations failed for", organizationId, error);
   }
   revalidateSettings();
-  return { opened: true, home: ORG_HOME[orgKind], venueId };
+  // A hall's invitation brought this person here (EVE-45): land on it — the bell's sheet, opened,
+  // is where an invitation is accepted (components/notifications-sheet.tsx).
+  const home = invited > 0 ? withBellOpen(ORG_HOME[orgKind]) : ORG_HOME[orgKind];
+  return { opened: true, home, venueId };
 }
 
 /**

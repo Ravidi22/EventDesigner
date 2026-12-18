@@ -16,7 +16,8 @@ import type { BuiltOutline, Footprint } from "@/lib/studio/footprint";
 import { flattenEdge, footprintBounds, footprintOutlines } from "@/lib/studio/footprint";
 import type { CoverShape } from "./flower-cover";
 import { stemsOf } from "./flowers";
-import { kindOfLine, kindOfName, type FlowerKindId } from "./flower-kinds";
+import { isFlowerKindId, kindOfName, type FlowerKindId } from "./flower-kinds";
+import { drawKindOf, isPlantId, PLANT_BY_ID, plantOfLine, plantOfName } from "./flower-library";
 import { defaultFlowerForm, defaultMix, isFlowerForm, seedOf, type DrawLine, type FlowerDrawSpec, type FlowerForm } from "./flower-draw";
 
 /** The categories whose product IS one flower — a stem, a sprig, a dried plume — sold by the
@@ -30,15 +31,29 @@ export const STEM_CATEGORY_FALLBACK: Record<string, FlowerKindId> = {
 
 export const isStemCategory = (category: string): boolean => category in STEM_CATEGORY_FALLBACK;
 
+/** What a flower line is DRAWN as: the kind an old row carries, else its picked plant's (the flower
+ *  library — drawn as the kind its label reads as until its model lands), else its name's. A line
+ *  typed and never picked draws exactly what it drew before the library. */
+export function drawKindOfLine(line: { name: string; kind?: string; plant?: string }): FlowerKindId {
+  if (isFlowerKindId(line.kind)) return line.kind;
+  if (isPlantId(line.plant)) return drawKindOf(PLANT_BY_ID[line.plant]);
+  return kindOfName(line.name);
+}
+
 /** The lines the drawing reads: the row's spec resolved to kinds, else the default mix scaled to
  *  its typed stems; for a stem product, itself. */
 export function drawLinesOf(product: Product): DrawLine[] {
   if (isStemCategory(product.category)) {
-    return [{ kind: kindOfName(product.name, STEM_CATEGORY_FALLBACK[product.category]), qty: 1, headMm: product.dimensions.diameterMm }];
+    const plant = plantOfName(product.name, { dried: product.category === "dried-flowers" });
+    return [{ kind: kindOfName(product.name, STEM_CATEGORY_FALLBACK[product.category]), qty: 1, headMm: product.dimensions.diameterMm, ...(plant ? { plant: plant.id } : {}) }];
   }
   const lines = (product.flowers ?? [])
     .filter((l) => l.name.trim() !== "" && l.qty > 0)
-    .map((l): DrawLine => ({ kind: kindOfLine(l), qty: l.qty, colour: l.colour }));
+    .map((l): DrawLine => {
+      // The room draws the line's PLANT (its model, lib/scene/plant-mesh.ts); the plan its kind.
+      const plant = plantOfLine(l);
+      return { kind: drawKindOfLine(l), qty: l.qty, colour: l.colour, ...(plant ? { plant: plant.id } : {}), ...(l.id ? { id: l.id } : {}) };
+    });
   return lines.length ? lines : defaultMix(stemsOf(product));
 }
 
@@ -65,6 +80,7 @@ export function arrangementPatch(prev: ArrangementSpec | undefined, patch: { [K 
   if (!(next.trailMm && next.trailMm > 0)) delete next.trailMm;
   if (!(next.spiral && next.spiral > 0)) delete next.spiral;
   if (!next.bed) delete next.bed;
+  if (!next.structure) delete next.structure;
   return Object.keys(next).length ? next : undefined;
 }
 
@@ -124,9 +140,11 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
   if (hit) return hit;
   const lines = drawLinesOf(product);
   const stem = isStemCategory(product.category);
+  // A STRUCTURED row (lib/catalog/flower-structure.ts) is its stems, whatever its footprint or form.
+  const structure = stem ? undefined : product.appearance?.arrangement?.structure;
   // Anything but a plain circle, ellipse or rectangle: the flowers follow the shape as drawn — and a
   // plain one too when its form says so (picked, or a box too long for a round form).
-  const shaped = !stem && (followsShape(footprint) || flowerFormOf(product, w, h) === "shape");
+  const shaped = !stem && !structure && (followsShape(footprint) || flowerFormOf(product, w, h) === "shape");
   const spec: FlowerDrawSpec = {
     form: shaped ? "shape" : flowerFormOf(product, w, h),
     w,
@@ -137,6 +155,13 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
     shade,
     seed: seedOf(product.id || product.name),
   };
+  if (structure) {
+    // Never routed to the shape-following builders: the stems are the whole picture.
+    if (spec.form === "shape") spec.form = "dome";
+    spec.structure = structure;
+    byKey.set(key, spec);
+    return spec;
+  }
   // The base's body is the arrangement's envelope (flower-draw.ts FlowerDrawSpec.profile); a stem
   // has none.
   const profile = product.appearance?.revolve;

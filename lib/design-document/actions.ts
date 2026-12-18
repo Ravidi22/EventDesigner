@@ -2,11 +2,15 @@
 // change is an action applied here. That constraint is what makes undo/redo nearly free.
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
 import type { PlacementCover } from "./types";
+import type { RugPrint } from "./types";
+import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import type { ElementStyle } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
+import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
-import { cleanBows, cleanCorners } from "../studio/rug-shape";
+import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
+import { cleanPrint, samePrint, withPrintHeld } from "../studio/rug-print";
 import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
@@ -133,6 +137,16 @@ export type Action =
   | { type: "setPlacementBows"; id: string; bows: [number, number, number, number] | null }
   // A rug's corners rounded (Placement.corners). null, or every corner square, takes the field away.
   | { type: "setPlacementCorners"; id: string; corners: [number, number, number, number] | null }
+  // A rug given an OUTLINE — made round or oval, drawn free with the area pen, a free rug's side bent
+  // (EVE-127; lib/studio/rug-shape.ts layRugOutline) — or, with null, made the rectangle again. The
+  // outline is in the rug's own frame about `position` (which it may move, with `rotation`, for a
+  // shape drawn in the room); it is recentred on its box, and the rug stands where it was drawn.
+  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number }
+  // A rug's PRINT laid, moved, sized or turned — or, with null, taken off (EVE-129; lib/studio/rug-print.ts).
+  | { type: "setPlacementPrint"; id: string; print: RugPrint | null }
+  // An uploaded picture put into the rug's CURRENT print (url and proportion only), or `first` laid
+  // when it has none and this was its first upload — never a stale copy of the print from before.
+  | { type: "setPlacementPrintImage"; id: string; url: string; aspect: number; first?: RugPrint }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   | { type: "removePlacement"; id: string }
@@ -191,6 +205,12 @@ export type Action =
   | { type: "group"; groupId: string; refs: { kind: "table" | "placement"; id: string }[]; number?: number }
   | { type: "ungroup"; groupId: string }
   | { type: "renumberGroup"; groupId: string; number: number }
+  // A COMPOSITE catalog row placed as one thing (./composites.ts, EVE-125): these things are its
+  // parts — selected, moved and turned as one, and counted as the row. A thing already in another
+  // placed composite leaves it. "uncomposite" breaks it apart: the row goes, the parts stay where
+  // they are, ordinary tables and items counted one by one.
+  | { type: "composite"; id: string; productId: string; refs: { kind: "table" | "placement"; id: string }[] }
+  | { type: "uncomposite"; id: string }
   // Which thing on the floor is in front of which. A plain ASSIGNMENT rather than a "front"/"back"
   // instruction, because working out what front means needs the whole floor stack AND the catalog
   // question of whether a placement is a rug or an object — neither of which a pure reducer over one
@@ -225,10 +245,18 @@ function railMiddle(points: readonly { x: number; y: number }[]): { x: number; y
   return { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
 }
 
+/** Actions that only move, turn or flip what is there. They can never take a composite's last part
+ *  away nor leave a tag naming nothing, so they skip the prune below — a drag sends one per frame. */
+const PLACES_ONLY: ReadonlySet<Action["type"]> = new Set(["moveTable", "movePlacement", "moveMany", "rotateTable", "rotatePlacement", "rotateMany", "mirrorMany"]);
+
 export function apply(doc: DesignDocumentContent, action: Action): DesignDocumentContent {
   // …and a carpet laid over a stage or a venue surface goes where that goes, in the same entry
   // (lib/studio/cover.ts settleCovers — the venue it reads is the one the studio primed).
-  return settleCovers(doc, settleHung(doc, reduce(doc, action)));
+  const next = settleCovers(doc, settleHung(doc, reduce(doc, action)));
+  if (next === doc || PLACES_ONLY.has(action.type)) return next;
+  // A placed composite whose last part went (deleted, cut, its table taken away) goes with it — a row
+  // counting nothing would print as a quote line (./composites.ts).
+  return next.composites?.length || doc.composites?.length ? pruneComposites(next) : next;
 }
 
 /** What hangs over a table goes where the table goes. Run after EVERY action rather than inside the
@@ -603,8 +631,9 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           // judged against what hung there BEFORE this action, so a run of three of one pendant
           // over a table that had none lands as three.
           if (action.mode === "add" && kept.some((p) => p.layer === "ceiling" && p.over === h.tableId && p.variantId === it.variantId)) continue;
-          const { id: _old, tableId: _t, over: _o, groupId: _g, ...rest } = it as Placement;
-          void _old; void _t; void _o; void _g;
+          // …and its composite: a copy hung over another table is no part of the one it was copied from.
+          const { id: _old, tableId: _t, over: _o, groupId: _g, compositeId: _c, ...rest } = it as Placement;
+          void _old; void _t; void _o; void _g; void _c;
           added.push({ ...rest, layer: "ceiling", id: crypto.randomUUID(), over: h.tableId });
         }
       }
@@ -661,6 +690,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         tables: c.tables,
         placements: c.placements,
         ...(c.groups?.length ? { groups: c.groups } : {}),
+        ...(c.composites?.length ? { composites: c.composites } : {}),
         ...(c.features?.length ? { features: c.features } : {}),
         ...(c.exceptions?.length ? { exceptions: c.exceptions } : {}),
         // Once the venue's tables were copied in, a drawing loaded over it does not invite them back.
@@ -688,7 +718,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
-          if (action.sizeMm) return { ...p, sizeMm: action.sizeMm };
+          // A rug made smaller keeps its print on it (lib/studio/rug-print.ts withPrintHeld).
+          if (action.sizeMm) return withPrintHeld({ ...p, sizeMm: action.sizeMm });
           const { sizeMm: _catalog, ...rest } = p;
           return rest;
         }),
@@ -700,7 +731,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (p.id !== action.id) return p;
           const bows = action.bows ? cleanBows(action.bows) : undefined;
           const { bows: _old, ...rest } = p;
-          return bows ? { ...rest, bows } : rest;
+          return withPrintHeld(bows ? { ...rest, bows } : rest);
         }),
       };
     case "setPlacementCover": {
@@ -723,6 +754,51 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
+    case "setPlacementOutline": {
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        const laid = layRugOutline(p, action.shape, action.position, action.rotation);
+        // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
+        const next = laid !== p ? withPrintHeld(laid) : laid;
+        if (next !== p) changed = true;
+        return next;
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementPrint": {
+      const print = action.print ? cleanPrint(action.print) : null;
+      if (action.print && !print) return doc;
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        if (!print) {
+          if (!p.print) return p;
+          changed = true;
+          const { print: _gone, ...rest } = p;
+          return rest;
+        }
+        if (samePrint(p.print, print)) return p;
+        changed = true;
+        return { ...p, print };
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementPrintImage": {
+      // An upload finished: its picture goes into the print the rug has NOW — whatever was moved,
+      // sized or turned while it was on its way stays. A rug whose print was taken off meanwhile keeps
+      // none (a replace never brings a removed print back); a first upload lays `first`.
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        const want = p.print ? { ...p.print, url: action.url, aspect: action.aspect } : action.first;
+        const print = want ? cleanPrint(want) : null;
+        if (!print || samePrint(p.print, print)) return p;
+        changed = true;
+        return withPrintHeld({ ...p, print });
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
     case "setPlacementCorners":
       return {
         ...doc,
@@ -730,7 +806,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (p.id !== action.id) return p;
           const corners = action.corners ? cleanCorners(action.corners) : undefined;
           const { corners: _old, ...rest } = p;
-          return corners ? { ...rest, corners } : rest;
+          return withPrintHeld(corners ? { ...rest, corners } : rest);
         }),
       };
     case "removePlacement": {
@@ -870,6 +946,9 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
     case "group": {
       // Fewer than two things is not a group, it is a thing.
       if (action.refs.length < 2) return doc;
+      // A placed composite is one thing already, and the block inside it is its own: it is broken
+      // apart (״פירוק״) before any of it joins another group (./composites.ts regroupsComposite).
+      if (regroupsComposite(doc, action.refs, action.groupId)) return doc;
       const tableIds = new Set(action.refs.filter((r) => r.kind === "table").map((r) => r.id));
       const placementIds = new Set(action.refs.filter((r) => r.kind === "placement").map((r) => r.id));
       // A member that was in another group LEAVES it — a thing belongs to one group, and pruneGroups
@@ -897,6 +976,32 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       // renumbered to 1 beside a table renumbered to 2 came apart as two table 2s.
       const renum = freeNumbers(released, doc.tables.filter((t) => t.groupId === action.groupId).map((t) => t.id));
       return renum.size ? { ...released, tables: released.tables.map((t) => (renum.has(t.id) ? { ...t, number: renum.get(t.id)! } : t)) } : released;
+    }
+
+    case "composite": {
+      if (action.refs.length === 0) return doc;
+      const tableIds = new Set(action.refs.filter((r) => r.kind === "table").map((r) => r.id));
+      // An item on a table rides its table and is never tagged (PlacedComposite).
+      const placementIds = new Set(action.refs.filter((r) => r.kind === "placement").map((r) => r.id));
+      const tables = doc.tables.map((t) => (tableIds.has(t.id) ? { ...t, compositeId: action.id } : t));
+      const placements = doc.placements.map((p) => (placementIds.has(p.id) && p.tableId === undefined ? { ...p, compositeId: action.id } : p));
+      const rows = (doc.composites ?? []).filter((c) => c.id !== action.id);
+      // apply() prunes a composite its last part was taken from.
+      return { ...doc, tables, placements, composites: [...rows, { id: action.id, productId: action.productId }] };
+    }
+
+    case "uncomposite": {
+      if (!doc.composites?.some((c) => c.id === action.id)) return doc;
+      const clear = <T extends { compositeId?: string }>(x: T): T => {
+        if (x.compositeId !== action.id) return x;
+        const { compositeId: _c, ...rest } = x;
+        void _c;
+        return rest as T;
+      };
+      const rows = doc.composites.filter((c) => c.id !== action.id);
+      const { composites: _all, ...rest } = doc;
+      void _all;
+      return { ...rest, tables: doc.tables.map(clear), placements: doc.placements.map(clear), ...(rows.length ? { composites: rows } : {}) };
     }
 
     case "renumberGroup": {
@@ -1096,7 +1201,9 @@ function wearDressing(
       // and they all move" — copying the source's membership onto twenty-three copies would
       // make every one of them move when the original is nudged, which is not what "make these
       // match that one" asks for.
-      const { id: _old, tableId: _t, groupId: _g, ...rest } = s as Placement;
+      // An item on a table is never tagged with a composite (it rides its table) — let go of one all the same.
+      const { id: _old, tableId: _t, groupId: _g, compositeId: _c, ...rest } = s as Placement;
+      void _c;
       added.push({ ...rest, id: crypto.randomUUID(), tableId });
     }
   }

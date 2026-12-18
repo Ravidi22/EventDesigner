@@ -42,8 +42,10 @@ import {
   type PriceUnit,
   type StockKind,
 } from "@/lib/catalog/types";
-import { cleanFlowers, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
+import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
+import { structureCounts, withStructure } from "@/lib/catalog/flower-structure";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
+import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
 import { FlowerHead } from "@/components/flower-symbol";
 import { ComboField, type ComboOption } from "@/components/combo-field";
@@ -333,6 +335,117 @@ function VesselField({ value, onChange, untitled }: { value: string; onChange: (
   );
 }
 
+/** One flower line of the spec: the flower, its stems, its colour — and under them what the flower
+ *  library makes of it (spec 2026-12-15-flower-library): the plant and its structure, the variety and
+ *  the stem length. Picking a name from the list records the plant, the variety and the length the
+ *  name says (flowerPickPatch: a library name "ורד אוולנש" → ורד · אוולנש; a supplier's "ליזיאנטוס 80
+ *  ס״מ ורוד בהיר" keeps its words, 80 the field); typing lets the name decide again, and the זן select
+ *  shows the variety a typed name says. The length is the line's field only: it picks no supplier's
+ *  product (DECIDE 11). */
+function FlowerLineRow({
+  line: l,
+  index: i,
+  columns,
+  options,
+  byName,
+  placed,
+  onPatch,
+  onRemove,
+}: {
+  line: FlowerLine;
+  index: number;
+  columns: string;
+  options: ComboOption[];
+  byName: Map<string, KnownFlower>;
+  /** A STRUCTURED row (lib/catalog/flower-structure.ts): how many of this line's stems are in it — its
+   *  count, read-only (DECIDE 6). 0 = a line added since, laid with the next template. Absent = an
+   *  automatic row: the count is typed. */
+  placed?: number;
+  onPatch: (p: Partial<FlowerLine>) => void;
+  onRemove: () => void;
+}) {
+  const who = l.name || `פרח ${i + 1}`;
+  const plant = plantOfLine(l);
+  const unplaced = placed === 0 && l.name.trim() !== "";
+  const varieties = plant?.varieties ?? [];
+  return (
+    <div className="space-y-1.5">
+      <div className={columns}>
+        <ComboField
+          value={l.name}
+          // Typing drops the picked plant (and an old row's kind): the name decides again
+          // (plantOfName) until the designer picks a suggestion. The length stays — it is the stem's,
+          // whatever the flower is called.
+          onChange={(name) => onPatch({ name, kind: undefined, plant: undefined, variety: undefined })}
+          onPick={(opt) => {
+            const k = byName.get(opt.value);
+            if (k) onPatch(flowerPickPatch(l, k));
+          }}
+          options={options}
+          placeholder="ורד, פיאוני, אקליפטוס…"
+          aria-label={`פרח ${i + 1}`}
+          // A row that mounts empty was just added — put the cursor where the designer is about to
+          // type. Saved rows never mount empty (cleanFlowers drops them).
+          autoFocus={l.name === ""}
+        />
+        {placed ? (
+          <span className="nums flex h-9 items-baseline gap-1 px-1 text-sm text-ink" title="נספר מהגבעולים שבסידור החופשי" aria-label={`${placed} גבעולים — ${who}, מהסידור`}>
+            {placed}
+            <span className="text-[11px] text-quiet">מהסידור</span>
+          </span>
+        ) : (
+          <NumberField hideZero min={0} value={l.qty} onChange={(qty) => onPatch({ qty })} placeholder="כמות" aria-label={`כמות גבעולים — ${who}`} />
+        )}
+        <SwatchField value={l.colour} onChange={(colour) => onPatch({ colour })} label={`צבע — ${who} (ריק = לפי הגוון)`} />
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`הסר ${l.name || "פרח"}`}
+          className="rounded-md p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
+        >
+          <Trash2 className="h-4 w-4" strokeWidth={2} />
+        </button>
+      </div>
+      {l.name.trim() !== "" && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 ps-1">
+          <span className="text-xs text-muted">{plant ? `${plant.label} · ${STRUCTURE_BY_ID[plant.structure].label}` : "לא בספריית הפרחים"}</span>
+          {unplaced && <span className="text-xs text-warn-ink">לא בסידור עדיין — ייכנס כשתונח תבנית מחדש</span>}
+          {plant && varieties.length > 0 && (
+            <Select
+              className="w-40"
+              aria-label={`זן — ${who}`}
+              value={shownVarietyOf(l, plant)?.id ?? ""}
+              options={[{ value: "", label: "ללא זן" }, ...varieties.map((v) => ({ value: v.id, label: v.label }))]}
+              // A variety whose colour IS the variety (an אושן סונג is lavender) pins it, and leaving it
+              // unpins it (DECIDE 15); a name that says the old variety is rebuilt from the plant.
+              onChange={(id) => onPatch(varietyPatch(l, plant, id))}
+            />
+          )}
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+            אורך גבעול
+            <NumberField
+              className="w-20"
+              hideZero
+              min={LENGTH_MIN_CM}
+              max={LENGTH_MAX_CM}
+              value={l.lengthCm ?? 0}
+              // Committed on blur, so "60" is never saved as the 5 its first digit clamps to; emptied =
+              // not stated (the placeholder's typical length stands), and the arrows step from it.
+              commitOnBlur
+              onChange={(lengthCm) => onPatch({ lengthCm: lengthCm > 0 ? lengthCm : undefined })}
+              onEmpty={() => onPatch({ lengthCm: undefined })}
+              emptyValue={plant ? typicalLengthCm(plant) || undefined : undefined}
+              placeholder={plant && typicalLengthCm(plant) ? String(typicalLengthCm(plant)) : "—"}
+              aria-label={`אורך גבעול בס״מ — ${who}`}
+            />
+            ס״מ
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** "מפרט פרחים" — what an arrangement is made of, as rows that multiply (Product.flowers): a flower
  *  and how many stems of it, per arrangement. The stem total every other surface reads is their sum,
  *  shown here and never typed while there are rows; an arrangement with no rows may still type a bare
@@ -345,11 +458,15 @@ function FlowerSpecFields({
   lines,
   known,
   typedStems,
+  placed,
   onChange,
   onTypedStems,
 }: {
   lines: FlowerLine[];
   known: KnownFlower[];
+  /** A STRUCTURED row's stems per line (lib/catalog/flower-structure.ts structureCounts); absent = an
+   *  automatic row. */
+  placed?: Map<string, number>;
   /** The bare total, used only while there are no rows. */
   typedStems: number;
   onChange: (lines: FlowerLine[]) => void;
@@ -358,13 +475,14 @@ function FlowerSpecFields({
   const setLine = (id: string, p: Partial<FlowerLine>) => onChange(lines.map((l) => (l.id === id ? { ...l, ...p } : l)));
   const add = () => onChange([...lines, { id: uid(), name: "", qty: 0 }]);
   const remove = (id: string) => onChange(lines.filter((l) => l.id !== id));
-  const total = stemCount(lines);
+  // A structured row counts each line from its stems; a line it has none of yet, as typed.
+  const total = stemCount(placed ? lines.map((l) => (placed.get(l.id) ? { ...l, qty: placed.get(l.id)! } : l)) : lines);
   const columns = "grid grid-cols-[1fr_5.5rem_auto_2rem] items-center gap-2";
   const options = useMemo<ComboOption[]>(
     () =>
       known.map((k) => ({
         value: k.name,
-        hint: k.source ?? ROLE_LABEL[FLOWER_KIND_BY_ID[k.kind].role],
+        hint: k.source ?? k.structure ?? ROLE_LABEL[FLOWER_KIND_BY_ID[k.kind].role],
         icon: <FlowerIcon kind={k.kind} colour={k.colour} />,
       })),
     [known],
@@ -387,41 +505,17 @@ function FlowerSpecFields({
             <span />
           </div>
           {lines.map((l, i) => (
-            <div key={l.id} className={columns}>
-              <ComboField
-                value={l.name}
-                // Typing drops the picked kind: the name decides again (kindOfName) until the
-                // designer picks a suggestion, which records what it is drawn as.
-                onChange={(name) => setLine(l.id, { name, kind: undefined })}
-                onPick={(opt) => {
-                  const k = byName.get(opt.value);
-                  if (k) setLine(l.id, { name: k.name, kind: k.kind, colour: k.colour ?? l.colour });
-                }}
-                options={options}
-                placeholder="ורד, פיאוני, אקליפטוס…"
-                aria-label={`פרח ${i + 1}`}
-                // A row that mounts empty was just added — put the cursor where the designer is
-                // about to type. Saved rows never mount empty (cleanFlowers drops them).
-                autoFocus={l.name === ""}
-              />
-              <NumberField
-                hideZero
-                min={0}
-                value={l.qty}
-                onChange={(qty) => setLine(l.id, { qty })}
-                placeholder="כמות"
-                aria-label={`כמות גבעולים — ${l.name || `פרח ${i + 1}`}`}
-              />
-              <SwatchField value={l.colour} onChange={(colour) => setLine(l.id, { colour })} label={`צבע — ${l.name || `פרח ${i + 1}`} (ריק = לפי הגוון)`} />
-              <button
-                type="button"
-                onClick={() => remove(l.id)}
-                aria-label={`הסר ${l.name || "פרח"}`}
-                className="rounded-md p-1.5 text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
-              >
-                <Trash2 className="h-4 w-4" strokeWidth={2} />
-              </button>
-            </div>
+            <FlowerLineRow
+              key={l.id}
+              line={l}
+              index={i}
+              columns={columns}
+              options={options}
+              byName={byName}
+              placed={placed ? (placed.get(l.id) ?? 0) : undefined}
+              onPatch={(p) => setLine(l.id, p)}
+              onRemove={() => remove(l.id)}
+            />
           ))}
           <p className="text-xs leading-relaxed text-muted">
             צבע ריק = הפרח נצבע לפי גוון הסידור שנבחר באירוע; ירק וגיבסנית בצבעם הטבעי. צבע שנקבע כאן
@@ -901,7 +995,9 @@ export function ProductDrawer({
     // The flower spec is saved clean, and when it has rows their sum is written INTO the stems
     // field — so the one number every other surface multiplies by can never disagree with the rows
     // beside it (lib/catalog/flowers.ts).
-    const flowers = category.flowers ? cleanFlowers(draft.flowers) : undefined;
+    // A STRUCTURED arrangement counts each line from its stems first, so a line the designer never
+    // typed a count for is not dropped as empty (lib/catalog/flower-structure.ts).
+    const flowers = category.flowers ? cleanFlowers(withStructure(draft).flowers) : undefined;
     const counted = flowers ? { ...draft.categoryFields, stems: stemCount(flowers) } : draft.categoryFields;
     // A row that HANGS stands in no vase (QA PR-7): the field is not offered on the ceiling, so a vase
     // chosen while the row stood on a table would otherwise ride along unseen — counted, packed and
@@ -909,7 +1005,8 @@ export function ProductDrawer({
     const { vessel: _hidden, ...unvased } = counted;
     void _hidden;
     const categoryFields = draft.layer === "ceiling" ? unvased : counted;
-    const p: Product = { ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields };
+    // …and its size and counts from what its stems say, once the lines are clean (saveProduct does the same).
+    const p: Product = withStructure({ ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields });
     // The numbers no row may be stored with (a size, a price) — the server asks the same, this only
     // says it without the round trip.
     const problem = productProblem(p);
@@ -924,6 +1021,7 @@ export function ProductDrawer({
   // category's `stems` is filled by the spec's rows (FlowerSpecFields owns it), so it is not asked.
   const countFields = category.fields.filter((f) => !(category.flowers && f.key === "stems"));
   const vesselHolder = VESSEL_HOLDERS.has(draft.category);
+  const draftStructure = category.flowers ? draft.appearance?.arrangement?.structure : undefined;
   const vesselValue = typeof draft.categoryFields.vessel === "string" ? draft.categoryFields.vessel : "";
   const setVessel = (v: string) =>
     setDraft((d) => {
@@ -1495,6 +1593,7 @@ export function ProductDrawer({
                       lines={draft.flowers ?? []}
                       known={knownFlowers}
                       typedStems={Number(draft.categoryFields.stems ?? 0)}
+                      placed={draftStructure ? structureCounts(draftStructure) : undefined}
                       onChange={(flowers) => patch({ flowers })}
                       onTypedStems={(v) => setField("stems", v)}
                     />

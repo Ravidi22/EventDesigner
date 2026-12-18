@@ -59,7 +59,7 @@ export function ConfirmDialog({
   /** 440px instead of 400 — for a body that lists things. */
   wide?: boolean;
   /** A second answer, beside the confirm (an outline button) — "להחליף הכל" beside "להחליף ולשמור את
-   *  שלי". Only for answers that destroy nothing. */
+   *  שלי". Only for answers that destroy nothing, so it shows only with `confirmFilled`. */
   secondaryLabel?: string;
   onSecondary?: () => void;
   /** The confirm is the filled, safe answer and ביטול plain text — only where every answer is undone
@@ -70,6 +70,8 @@ export function ConfirmDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const danger = tone === "danger";
+  // A second answer only beside a filled confirm (see the footer).
+  const second = !!(confirmFilled && secondaryLabel && onSecondary);
 
   useEffect(() => {
     const d = ref.current;
@@ -98,7 +100,10 @@ export function ConfirmDialog({
             with one Enter. The SAFE answer is the prominent one: ביטול is the dialog's one filled
             CTA, so the eye and the Enter key both land on it. The destructive choice is borderless
             text at the far end — readable, deliberate to reach, never the thing that looks like
-            "continue". */}
+            "continue". With `confirmFilled` (a question whose answers destroy nothing — the starting
+            point's) ביטול KEEPS first focus but loses its fill: the confirm is the filled CTA there.
+            Don't "fix" that back. A second answer (`secondaryLabel`) is outlined, so it is offered
+            ONLY beside a filled confirm — beside a borderless destructive one it would outshine it. */}
         <ModalFooter>
           {confirmFilled ? (
             <button type="button" onClick={onClose} className="inline-flex h-9 items-center justify-center rounded-pill px-4 text-[13px] font-bold text-ink-soft transition-colors hover:bg-inset">
@@ -109,13 +114,13 @@ export function ConfirmDialog({
               ביטול
             </Button>
           )}
-          {secondaryLabel && onSecondary && (
+          {second && (
             <Button size="sm" variant="outline" className="ms-auto" onClick={onSecondary}>
               {secondaryLabel}
             </Button>
           )}
           {!hideConfirm && confirmFilled && (
-            <Button size="sm" variant="primary" className={secondaryLabel ? "" : "ms-auto"} onClick={onConfirm}>
+            <Button size="sm" variant="primary" className={second ? "" : "ms-auto"} onClick={onConfirm}>
               {ConfirmIcon && <ConfirmIcon className="h-[15px] w-[15px]" strokeWidth={2} />}
               {confirmLabel}
             </Button>
@@ -124,7 +129,7 @@ export function ConfirmDialog({
             <button
               type="button"
               onClick={onConfirm}
-              className={`${secondaryLabel ? "" : "ms-auto "}inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold transition-colors ${
+              className={`${second ? "" : "ms-auto "}inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold transition-colors ${
                 danger ? "text-alert-ink hover:bg-alert-tint" : "text-accent hover:bg-accent-tint"
               }`}
             >

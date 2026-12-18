@@ -274,7 +274,7 @@ export function storedArrange(kind: SymbolKind | null, style: string | undefined
   if (!byKind) ARRANGED.set(appearance, (byKind = new Map()));
   const k = `${kind ?? ""}|${style ?? ""}`;
   if (byKind.has(k)) return byKind.get(k);
-  const made = cleanArrange(kind ?? undefined, style, appearance.arrange, stones);
+  const made = cleanArrange(kind ?? undefined, style, appearance.arrange, stones, appearance);
   byKind.set(k, made);
   return made;
 }

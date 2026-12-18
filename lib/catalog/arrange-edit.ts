@@ -11,7 +11,7 @@
 // name): the number on the row and the number in the room are the same, edit after edit.
 //
 // Pure: no React, no three, no price. Run: npm run check:arrange-edit
-import { cleanArrange, ITEM_COPIES_MAX, type Arrangement } from "./arrange";
+import { cappedCopies, cleanArrange, ITEM_COPIES_MAX, type Arrangement } from "./arrange";
 import { fitDimensions } from "./part-fit";
 import { grownTo, previewOf, statedOf, type PartDraft, type Reshape } from "./part-size-edit";
 import type { PartKey } from "./part-registry";
@@ -66,7 +66,7 @@ export function arrangedDraft(
   const merged = { ...(app.arrange ?? {}) } as Record<string, unknown>;
   if (next) merged[key] = next;
   else delete merged[key];
-  let arrange = cleanArrange(opts.kind, style, merged, stones);
+  let arrange = cleanArrange(opts.kind, style, merged, stones, app);
   if (JSON.stringify(arrange ?? null) === JSON.stringify(app.arrange ?? null)) return null;
   const withArrange = (a: typeof arrange): MapAppearance => {
     const out: MapAppearance = { ...app, arrange: a };
@@ -83,7 +83,10 @@ export function arrangedDraft(
     const levels = arrange?.arms?.levels;
     if (levels?.length) {
       const built = builtArms(previewOf({ ...d, look }), opts.shadeId);
-      arrange = cleanArrange(opts.kind, style, { ...arrange, arms: { ...arrange!.arms, levels: levels.map((l) => ({ ...l, count: l.count ?? built.get(l.id) ?? 1 })) } }, stones);
+      // The centre candle is read off the row as "more candles than arms" (n > Σ), so its place is held
+      // under the cap: levels summing to ITEM_COPIES_MAX with a centre would lose it (PR #60 review).
+      const stamped = cappedCopies(levels.map((l) => ({ ...l, count: l.count ?? built.get(l.id) ?? 1 })), ITEM_COPIES_MAX - (hadCentre ? 1 : 0));
+      arrange = cleanArrange(opts.kind, style, { ...arrange, arms: { ...arrange!.arms, levels: stamped } }, stones, app);
       const sum = (arrange?.arms?.levels ?? []).reduce((s, l) => s + (l.count ?? 0), 0);
       const n = Math.min(ITEM_COPIES_MAX, sum + (hadCentre ? 1 : 0));
       look = { ...look, appearance: withArrange(arrange), categoryFields: { ...d.look.categoryFields, arms: n } };
@@ -113,6 +116,6 @@ function pinnedLevels(grown: PartDraft, before: Product, key: PartKey, kind: Sym
   const style = drawStyleOf(before);
   const stood = new Map(typedLevelHeights(before, key, style, levelViews(itemScene(before).scene, key, style)).map((v) => [v.id, Math.round(v.z)]));
   const pinned = levels.map((l) => (l.heightMm === undefined && stood.has(l.id) ? { ...l, heightMm: stood.get(l.id) } : l));
-  const arrange = cleanArrange(kind, app!.symbolStyle, { ...app!.arrange, [key]: { ...app!.arrange![key], levels: pinned } }, stones);
+  const arrange = cleanArrange(kind, app!.symbolStyle, { ...app!.arrange, [key]: { ...app!.arrange![key], levels: pinned } }, stones, app);
   return { ...grown, look: { ...grown.look, appearance: { ...app!, ...(arrange ? { arrange } : {}) } } };
 }

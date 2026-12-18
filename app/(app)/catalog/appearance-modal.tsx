@@ -7,7 +7,7 @@ import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
 import { useHistory } from "@/lib/studio/use-history";
 import { drawnBounds, drawnPieces, lookOf, patchedPart, shapesOf, squareSide } from "@/lib/catalog/shape-list";
-import { categoryHasSymbol, curtainStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { categoryHasSymbol, curtainStyleOf, drawStyleOf, symbolCount, symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { seatsAround } from "@/lib/studio/seating";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
@@ -15,7 +15,9 @@ import { newBorder, takesBorder } from "@/lib/catalog/border";
 import { isMaterial } from "@/lib/catalog/material";
 import { CHANDELIER_H_MM, chandelierDrawOf, chandelierOf, PROFILED_STYLES } from "@/lib/catalog/chandelier";
 import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
-import { followsShape } from "@/lib/catalog/flower-spec";
+import { arrangementPatch, followsShape } from "@/lib/catalog/flower-spec";
+import { isStemsKey, lineOfStemsKey, STEMS_PIECE } from "@/lib/catalog/stem-tools";
+import type { FlowerStructure } from "@/lib/catalog/types";
 import { BODY_UNREAD } from "@/lib/catalog/body-profiles";
 import type { SelectedRef } from "@/lib/studio/use-outline-editor";
 import { isGlassy, itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
@@ -58,7 +60,7 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { addPart, KIND_NOUN, removable, removePart, type AddablePart } from "@/lib/catalog/added-parts";
+import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
@@ -82,12 +84,13 @@ import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, siz
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
+import { STEM_TOOL_HINT, StemsCard, StemView, stemLinesOf, type StemGesture, type StemTool } from "./editor/stem-view";
 import type { ShapePart } from "@/lib/catalog/types";
 import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit, RodView } from "@/lib/scene/pieces";
-import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
+import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, nextLevelId, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
 
@@ -208,6 +211,11 @@ export function AppearanceModal({
   const [cutHole, setCutHole] = useState<{ key: PartKey; i: number } | null>(null);
   // …and of the shell shown (Plan 5 Task 7).
   const [partShell, setPartShell] = useState<{ key: PartKey; view: ShellView } | null>(null);
+  // …and a STRUCTURED ARRANGEMENT's part mode (flower library step 4): the stems picked, the line new
+  // ones are laid of, and the tool.
+  const [stemSel, setStemSel] = useState<string[]>([]);
+  const [stemPalette, setStemPalette] = useState<string | null>(null);
+  const [stemTool, setStemTool] = useState<StemTool>("select");
   // Opened on a row with no size yet, the editor drew it at a starting size (withSizeFor) — said over
   // the canvas until the first edit, so a stand-in size is never mistaken for a measured one.
   const [seeded] = useState(() => !stretch && withSizeFor(product) !== product);
@@ -378,6 +386,7 @@ export function AppearanceModal({
       if (shapeable(key)) {
         setPartMode(key);
         setPartPoint(null);
+        if (isStemsKey(key)) openStems(key);
       } else leavePartMode();
     }
   };
@@ -507,7 +516,7 @@ export function AppearanceModal({
   const patchFormFor = (app: MapAppearance, key: PartKey, form: PartForm | null): MapAppearance => {
     const id = levelOf(key);
     if (id === null) return patchForm(app, key, form);
-    const arrange = cleanArrange(kindU, app.symbolStyle, withLevelForm(app.arrange, key, id, form), cleanCustomStones(app.stones) ?? []);
+    const arrange = cleanArrange(kindU, app.symbolStyle, withLevelForm(app.arrange, key, id, form), cleanCustomStones(app.stones) ?? [], app);
     const out: MapAppearance = { ...app, arrange };
     if (!arrange) delete out.arrange;
     return out;
@@ -525,7 +534,7 @@ export function AppearanceModal({
    *  kind is a rod, AND the settled room built it as a named run. */
   const rodable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "rod" && !!pieces?.rods.has(key);
   /** Whether part `key` takes a shape of its own — the card, the double-click and part mode. */
-  const shapeable = (key: PartKey) => turnable(key) || rodable(key) || !!cutViewAt(key) || !!shellViewAt(key);
+  const shapeable = (key: PartKey) => turnable(key) || rodable(key) || !!cutViewAt(key) || !!shellViewAt(key) || stemsOpenable(key);
   /** A shell part (Plan 5: a lamp's shade, a chandelier's arm shades, drum and globes, a candlestick's
    *  guards and shades, a chair's skirt) — its view as the settled room built it — else null: the product
    *  reshapes, the part's kind is a shell, AND the room built it. */
@@ -536,6 +545,18 @@ export function AppearanceModal({
     const cur = formAt(draft.appearance, key) ?? null;
     const kept = next ? (cleanForms(kindU, { [key]: next })?.[key] ?? null) : null;
     if (JSON.stringify(kept) !== JSON.stringify(cur)) setForm(key, kept);
+  };
+  /** A structured arrangement's stems, or one line's, open in part mode (flower library step 4). */
+  const arrangedStems: FlowerStructure | undefined = kindU === "flowers" || kindU === "centerpiece" ? draft.appearance?.arrangement?.structure : undefined;
+  const stemsOpenable = (key: PartKey) => !!arrangedStems && isStemsKey(key);
+  /** Part mode on the stems of `key`: a line's row picks that line's stems and lays it; the
+   *  arrangement's keeps what was picked. */
+  const openStems = (key: PartKey) => {
+    const line = lineOfStemsKey(key);
+    if (line) {
+      setStemSel(arrangedStems?.stems.filter((s) => s.line === line).map((s) => s.id) ?? []);
+      setStemPalette(line);
+    }
   };
   /** A part's name as the tree shows it — "" for a part the tree does not list (a frame, a tier). */
   const partLabelOf = (key: PartKey) => allRows.find((r) => isPartRow(r, key))?.label ?? "";
@@ -666,6 +687,13 @@ export function AppearanceModal({
     else cutDrag.current = null;
     step(gesture === "live" ? "live" : undefined, (d) => ({ ...d, look: { ...d.look, appearance: patchForm({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, t.form) } }));
     return "changed";
+  };
+  /** A structured arrangement's card, or one of its lines' (./editor/stem-view.tsx StemsCard). */
+  const stemsCard = (key: PartKey) => {
+    const st = arrangedStems;
+    if (!st) return null;
+    const line = lineOfStemsKey(key);
+    return <StemsCard count={line ? st.stems.filter((s) => s.line === line).length : st.stems.length} base={st.base.kind} line={!!line} partKey={key} onEdit={enterPartMode} />;
   };
   const cutCard = (key: PartKey) => {
     const cv = cutViewAt(key);
@@ -861,7 +889,15 @@ export function AppearanceModal({
   };
   /** "הסרת החלק": its switch turned off, or its `addedParts` entry gone — ONE step. */
   const removeShownPart = () => hist.set((d) => ({ ...d, look: { ...d.look, appearance: removePart(appearanceIn(d), kindU, shownPart, treeStyle) } }));
-  const canRemove = shownPart !== ROOT && !!pieces?.built.has(shownPart) && removable(draft.appearance, kindU, shownPart);
+  // Offered only where a probe build shows the part gone (removesPart): a switch a bespoke model ignores
+  // would do nothing and still cost an undo step. One build per draft and part shown.
+  // Kind and style read off the draft inside (as shownLevels does), so the memo hangs on the draft alone.
+  const canRemove = useMemo(() => {
+    if (shownPart === ROOT || !pieces?.built.has(shownPart)) return false;
+    const p = previewOfDraft(hist.present);
+    const { kind, style } = drawnAs(p);
+    return removable(p.appearance, kind, shownPart) && removesPart(p, kind, shownPart, style);
+  }, [hist.present, shownPart, pieces]);
   /** "קומת <part>" — for every part arranged in levels (not a mirror) whose card shows and may take one
    *  more level. Read when the popover opens. */
   const levelChoices = (): AddablePart[] => {
@@ -880,7 +916,7 @@ export function AppearanceModal({
   const addLevelFromMenu = (key: PartKey) => {
     const stored = draft.appearance?.arrange?.[key];
     const list = workingLevels(stored, levelsAsBuilt(key, key));
-    const id = String(Math.max(-1, ...list.map((l) => Number(l.id))) + 1);
+    const id = nextLevelId(list);
     setArrange(key, { ...stored, levels: [...list, { id }] });
     selectPart(key);
     setOpenLevel({ key, id });
@@ -890,11 +926,20 @@ export function AppearanceModal({
   /** The style tile picked while parts were shaped by hand — the question open — or null. */
   const [startPick, setStartPick] = useState<{ to: string | undefined } | null>(null);
   const shapedCount = customisedKeys(kindU, treeStyle, draft.appearance).length;
+  // The dialog's list: one build (the row in the new style), once per question and draft, not per render.
+  const startParts = useMemo(() => {
+    if (!startPick) return [];
+    const p = previewOfDraft(hist.present);
+    return customisedParts(p, drawnAs(p).kind, startPick.to);
+  }, [startPick, hist.present]);
   /** On a kind with parts the style group is "נקודת התחלה", with what was shaped by hand. */
   const startPoint = kindU && partsOf(kindU, treeStyle).length ? startPointSummary(kindU, draft.appearance?.symbolStyle, shapedCount) : undefined;
   /** A style tile: switched at once when nothing was shaped by hand, else the question. */
   const onStyle = (to: string | undefined) => {
-    if (!shapedCount) setAppearance({ symbol: undefined, symbolStyle: to });
+    // The tile already picked (or any tile while the picture is off) switches nothing: no question —
+    // "להחליף הכל" there would wipe the hand-shaped parts and change no style (PR #62 review). Compared
+    // with the STORED style: a candlestick's "אוטומטי" and a chair's "dining" are both undefined.
+    if (!shapedCount || to === draft.appearance?.symbolStyle) setAppearance({ symbol: undefined, symbolStyle: to });
     else setStartPick({ to });
   };
   /** Either answer: the style and what is kept, ONE step (Ctrl+Z restores everything). */
@@ -917,6 +962,7 @@ export function AppearanceModal({
     setPartMode(key);
     setPartView("front");
     setPartPoint(null);
+    if (isStemsKey(key)) openStems(key);
   };
   const leavePartMode = () => {
     setPartMode(null);
@@ -1041,11 +1087,27 @@ export function AppearanceModal({
         .filter(([k]) => formOf(kindU, k, treeStyle) === "turned")
         .map(([k, e]) => ({ label: allRows.find((r) => isPartRow(r, k))?.label ?? k, r: e.r, z0: e.z0 - shapingShellView.z0, z1: e.z0 + e.h - shapingShellView.z0 }))
     : [];
+  // A structured arrangement shown alone (flower library step 4): only while it is the part selected,
+  // still structured, and nothing is being drawn.
+  const shapingStems = partMode !== null && partMode === shownPart && !drawingPart && stemsOpenable(partMode) ? partMode : null;
+  const shapingAny = shapingPart ?? shapingStems;
   // While a level's own form is edited, the banner says which level ("זרועות · קומה 2").
   const shapingLevelNo = shapingPart && levelEdit?.key === shapingPart && pieces
     ? workingLevels(draft.appearance?.arrange?.[shapingPart], pieces.levelsOf(shapingPart, treeStyle)).findIndex((l) => l.id === levelEdit.id) + 1
     : 0;
-  const shapingLabel = shapingPart ? `${allRows.find((r) => isPartRow(r, shapingPart))?.label ?? shapingPart}${shapingLevelNo > 0 ? ` · קומה ${shapingLevelNo}` : ""}` : "";
+  const shapingLabel = shapingAny ? `${allRows.find((r) => isPartRow(r, shapingAny))?.label ?? shapingAny}${shapingLevelNo > 0 ? ` · קומה ${shapingLevelNo}` : ""}` : "";
+  // Its stems as the room has them now: what was picked and is still there, the line laid, the lines drawn.
+  const stemIds = useMemo(() => new Set(arrangedStems?.stems.map((s) => s.id)), [arrangedStems]);
+  const stemPicked = stemSel.filter((id) => stemIds.has(id));
+  const stemLines = shapingStems && footprint ? stemLinesOf(preview, footprint, shadeTone) : [];
+  const stemLine = stemPalette && stemLines.some((l) => l.id === stemPalette) ? stemPalette : (stemLines[0]?.id ?? null);
+  /** Part mode's stems changed — a drag ONE step ("live" amends, "commit" closes it), a press or a typed
+   *  number one set. The counts and the size follow on save (lib/catalog/flower-structure.ts withStructure). */
+  const setStems = (next: FlowerStructure, gesture: StemGesture) =>
+    step(gesture === "set" ? undefined : gesture, (d) => ({
+      ...d,
+      look: { ...d.look, appearance: { shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, arrangement: arrangementPatch(d.look.appearance?.arrangement, { structure: next }) } },
+    }));
   // THE ROOT'S COLOUR is the shade's swatch (written into `variants`) — the shade shown, or the one
   // shade there is; with no shades, the item's fill; on "כל הגוונים" every shade has its own.
   const colourShade = levelShade ?? (liveShades.length === 1 ? liveShades[0] : undefined);
@@ -1140,7 +1202,8 @@ export function AppearanceModal({
       } else if (drawingPart) {
         if (partEd.selected.length) partEd.setSelected([]);
         else cancelDrawing();
-      } else if (shapingPart) leavePartMode();
+      } else if (shapingStems && stemPicked.length) setStemSel([]);
+      else if (shapingAny) leavePartMode();
       else if (armedShape) setArmedShape(null);
       else if (selected.length) setSel([]);
       else if (partKey !== ROOT) setPartKey(ROOT);
@@ -1148,6 +1211,8 @@ export function AppearanceModal({
     }
     // Part mode: Delete takes the picked point out (never the first or last — an arm's start is fixed, the
     // part itself never goes); nothing else is a key here.
+    // The stems' view answers its own keys, while it has the focus (./editor/stem-view.tsx).
+    if (shapingStems) return;
     if (shapingPart) {
       // A cut outline's drawing answers its own keys, and only while it has the focus (./editor/cut-form-view.tsx).
       if (shapingCut) return;
@@ -1302,6 +1367,7 @@ export function AppearanceModal({
               if (shapes[0]) setSel([shapes[0].id]);
               showView("front");
             }}
+            onEditStems={arrangedStems ? () => enterPartMode(STEMS_PIECE) : undefined}
             onProfile={
               shapes[0] && (shapes[0].shape === "circle" || shapes[0].shape === "ellipse") && !shapes[0].hollow
                 ? (revolve) => editShapes((list) => list.map((s, i) => (i === 0 ? { ...s, revolve } : s)))
@@ -1482,17 +1548,25 @@ export function AppearanceModal({
           {shownPart !== ROOT ? (
             <>
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
-              {formCard(shownPart)}
-              {sizeCard(shownPart)}
-              {arrangeCard(shownPart)}
-              {partCard(shownPart)}
-              {canRemove && (
-                <div className="px-4 py-3">
-                  <Button type="button" variant="danger" size="sm" onClick={removeShownPart}>
-                    <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-                    הסרת החלק
-                  </Button>
-                </div>
+              {isStemsKey(shownPart) ? (
+                stemsCard(shownPart)
+              ) : (
+                <>
+                  {formCard(shownPart)}
+                  {sizeCard(shownPart)}
+                  {arrangeCard(shownPart)}
+                  {partCard(shownPart)}
+                  {canRemove && (
+                    <div className="px-4 py-3">
+                      {/* Outlined, not alert: one undoable step, so no confirmation — the red danger
+                          style stays for removals that go through ConfirmDialog (PR #62 review). */}
+                      <Button type="button" variant="outline" size="sm" onClick={removeShownPart}>
+                        <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                        הסרת החלק
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
             </>
           ) : (
@@ -1508,7 +1582,7 @@ export function AppearanceModal({
     <>
       {/* Why something was refused (an outline that crosses itself), for a moment, over the canvas —
           the studio's own hint line — or what to do on an empty canvas. Not over the room. */}
-      <div className="pointer-events-none absolute inset-x-0 top-[68px] z-10 flex justify-center" aria-live="polite">
+      <div className="pointer-events-none absolute inset-x-0 top-[68px] z-30 flex justify-center" aria-live="polite">
         {canvasHint && (view !== "3d" || hint) && <span className="max-w-[70%] rounded-pill bg-ink/85 px-4 py-2 text-center text-[13px] text-canvas">{canvasHint}</span>}
       </div>
       {stretch ? (
@@ -1612,14 +1686,14 @@ export function AppearanceModal({
               onPick={pickInScene}
               onOpen={openInScene}
               onPieces={setPieces}
-              hidden={shapingPart ? partView !== "3d" : view !== "3d"}
+              hidden={shapingAny ? partView !== "3d" : view !== "3d"}
               glassy={isGlassy(scenePreview)}
               emptyText="אין עדיין צורה להציג"
             />
           )}
           {/* The view tabs — the plan's strip is at the top END, so these take the START. Not while a
               shape is being drawn: the drawing is its view's. */}
-          {!drawingPart && !shapingPart && <ViewTabs view={view} onChange={showView} roomShown={roomShown} onRoomShown={setRoomShown} />}
+          {!drawingPart && !shapingAny && <ViewTabs view={view} onChange={showView} roomShown={roomShown} onRoomShown={setRoomShown} />}
           {/* PART MODE: the part alone over the view, and its strip in place of the tabs. */}
           {shapingTurned && partView === "front" && shapingEnvelope && (
             <PartFormView title={shapingLabel} points={shapingPoints} envelope={shapingEnvelope} neighbours={partNeighbours} picked={partPoint} onPicked={setPartPoint} onChange={setPartOutline} inset={pieces?.insetOf(shapingTurned)} />
@@ -1675,11 +1749,25 @@ export function AppearanceModal({
               inset={pieces?.insetOf(shapingCut)}
             />
           )}
-          {shapingPart && (
+          {shapingStems && partView === "front" && arrangedStems && (
+            <StemView
+              structure={arrangedStems}
+              lines={stemLines}
+              selected={stemPicked}
+              onSelected={setStemSel}
+              palette={stemLine}
+              onPalette={setStemPalette}
+              onChange={setStems}
+              onRefused={showHint}
+              tool={stemTool}
+              onTool={setStemTool}
+            />
+          )}
+          {shapingAny && (
             <PartModeBanner
               title={shapingLabel}
-              kind={shapingRod ? "rod" : shapingCut ? "cut" : shapingShell ? "shell" : "turned"}
-              drawn={shapingCutView?.view === "top" ? "מלמעלה" : undefined}
+              kind={shapingStems ? "stems" : shapingRod ? "rod" : shapingCut ? "cut" : shapingShell ? "shell" : "turned"}
+              drawn={shapingStems ? "שרטוט" : shapingCutView?.view === "top" ? "מלמעלה" : undefined}
               view={partView}
               onView={setPartView}
               onBack={leavePartMode}
@@ -1694,7 +1782,9 @@ export function AppearanceModal({
           Everything else about a selection is in the part panel. */}
       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-20 flex justify-center">
         <div className="pointer-events-auto max-w-full">
-          {(shapingTurned || shapingShell) && partView === "front" ? (
+          {shapingStems && partView === "front" ? (
+            <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">{STEM_TOOL_HINT[stemTool]}</span>
+          ) : (shapingTurned || shapingShell) && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה על הקו מוסיפה נקודה · גרירה מזיזה · Delete מוחק</span>
           ) : shapingCut && partView === "front" ? (
             <span className="rounded-pill border border-border bg-inset px-3 py-1.5 text-[13px] text-ink-soft">לחיצה כפולה בתוך הצורה פותחת פתח</span>
@@ -1882,7 +1972,7 @@ export function AppearanceModal({
         open={!!startPick}
         kind={kindU}
         to={startPick ? styleLabel(kindU, startPick.to) : ""}
-        parts={startPick ? customisedParts(preview, kindU, startPick.to) : []}
+        parts={startParts}
         onKeep={() => answerStart(true)}
         onReplace={() => answerStart(false)}
         onClose={() => setStartPick(null)}
@@ -1921,4 +2011,10 @@ function SceneQuickBar({ label, words }: { label: string; words: string }) {
       )}
     </div>
   );
+}
+
+/** What a preview is drawn as — its picture's kind (none when the picture is off) and style — read off the
+ *  product alone, for a memo that hangs on the draft. */
+function drawnAs(p: Product): { kind: SymbolKind | undefined; style: string | undefined } {
+  return { kind: p.appearance?.symbol === false ? undefined : (symbolOf(p, resolveFootprint(p)) ?? undefined), style: drawStyleOf(p) };
 }

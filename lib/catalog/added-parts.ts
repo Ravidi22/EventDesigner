@@ -12,7 +12,7 @@
 import type { MapAppearance, Product } from "./types";
 import type { SymbolKind } from "./symbols";
 import { addedOnlyOf, cleanAddedParts, partsOf, type FormKind, type PartKey } from "./part-registry";
-import { candlePatch, candleSpecOf } from "./candles";
+import { candlePatch, candleSpecOf, styleDrops, styleGuard } from "./candles";
 import { chandelierPatch } from "./chandelier";
 import { chairDesignOf, chairDesignPatch } from "./chair";
 import { FRINGE_MM, lampPatch, lampSpecOf } from "./lamp";
@@ -41,19 +41,17 @@ interface Switch {
   off: (a: MapAppearance, style: string | undefined) => Patch;
 }
 
-const candles = (a: MapAppearance, patch: Parameters<typeof candlePatch>[1]): Patch => ({ candles: candlePatch(candleSpecOf(a), patch) as MapAppearance["candles"] });
-/** The styles whose candles stand in a glass unless told otherwise, and whose drops hang unless told
- *  otherwise — as the candle panel reads them (picture-fields.tsx). */
-const GUARDED: readonly (string | undefined)[] = ["sleeves", "rods"];
-const DROPPED: readonly (string | undefined)[] = ["tiered"];
+const candles = (a: MapAppearance, patch: Parameters<typeof candlePatch>[1], style?: string): Patch => ({ candles: candlePatch(candleSpecOf(a), patch, style) as MapAppearance["candles"] });
 
 const SWITCHED: Partial<Record<SymbolKind, Record<PartKey, Switch>>> = {
   candlestick: {
     // A bare holder's candles (CandleSpec.bare).
-    candles: { on: (a) => candles(a, { bare: null }), off: (a) => candles(a, { bare: true }) },
-    guards: { on: (a) => candles(a, { guard: "cylinder" }), off: (a, s) => candles(a, { guard: GUARDED.includes(s) ? "none" : null }) },
-    shades: { on: (a) => candles(a, { shades: true }), off: (a) => candles(a, { shades: null }) },
-    drops: { on: (a) => candles(a, { drops: "some" }), off: (a, s) => candles(a, { drops: DROPPED.includes(s) ? "none" : null }) },
+    // Off against the style's own answer (candles.ts styleGuard / styleDrops — the panel's and the
+    // recipe's): explicit "none" only where the style would build the part unasked.
+    candles: { on: (a, s) => candles(a, { bare: null }, s), off: (a, s) => candles(a, { bare: true }, s) },
+    guards: { on: (a, s) => candles(a, { guard: "cylinder" }, s), off: (a, s) => candles(a, { guard: styleGuard(s) !== "none" ? "none" : null }, s) },
+    shades: { on: (a, s) => candles(a, { shades: true }, s), off: (a, s) => candles(a, { shades: null }, s) },
+    drops: { on: (a, s) => candles(a, { drops: "some" }, s), off: (a, s) => candles(a, { drops: styleDrops(s) !== "none" ? "none" : null }, s) },
   },
   chandelier: {
     armShades: {
@@ -137,6 +135,19 @@ function piecesOf(product: Product): ReadonlySet<PartKey> | null {
   } catch {
     return null;
   }
+}
+
+/** Whether "הסרת החלק" really takes part `key` out of `product`'s build — probed, one build, as adding
+ *  is: a switch a bespoke model ignores (a Sami chandelier's own arm shades, a modelled chair's cushion)
+ *  removes nothing, so the button is not offered there (PR #62 review). False on a part the build lacks,
+ *  one with no switch, or a build that fails. */
+export function removesPart(product: Product, kind: SymbolKind | undefined, key: PartKey, style: string | undefined): boolean {
+  const look = product.appearance;
+  if (!look || !removable(look, kind, key)) return false;
+  const before = piecesOf(product);
+  if (!before || !builds(before, key)) return false;
+  const after = piecesOf({ ...product, appearance: removePart(look, kind, key, style) });
+  return !!after && !builds(after, key);
 }
 
 /** Every part "+ חלק" lists for `product` drawn as `kind` in `style`, in the registry's order: the parts

@@ -261,6 +261,50 @@ export function alongSpine(spine: readonly Point[], n: number, inset = 0.08): Po
   return out;
 }
 
+/** `n` points along a spine AND the arms that branch off it (a block of grouped tables that is a T
+ *  or a cross — lib/design-document/block.ts blockSkeleton), shared among them by the length each
+ *  has to give: the spine laid as alongSpine lays it, inset from both ends; an arm from where it
+ *  leaves the spine out to its own end, inset there only, its first point half a share out so none
+ *  lands on the junction. In order: the spine's, then each arm's. No arms: alongSpine itself. */
+export function alongRuns(spine: readonly Point[], arms: readonly (readonly Point[])[] | undefined, n: number, inset = 0.08): Point[] {
+  if (!arms?.length || n <= 0) return alongSpine(spine, n, inset);
+  const lengths = [spineLength(spine), ...arms.map(spineLength)];
+  const usable = lengths.map((L, i) => L * (1 - inset * (i === 0 ? 2 : 1)));
+  const total = usable.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return alongSpine(spine, n, inset);
+  // Each run's share of the n, by largest remainder (ties to the spine, then the earlier arm).
+  const exact = usable.map((u) => (n * u) / total);
+  const counts = exact.map(Math.floor);
+  const order = exact.map((e, i) => ({ i, r: e - Math.floor(e) })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (let k = 0, left = n - counts.reduce((a, b) => a + b, 0); k < left; k++) counts[order[k].i]++;
+  const out: Point[] = counts[0] ? alongSpine(spine, counts[0], inset) : [];
+  arms.forEach((arm, a) => {
+    const k = counts[a + 1];
+    for (let j = 0; j < k; j++) {
+      const p = pointAlong(arm, ((j + 0.5) * usable[a + 1]) / k);
+      out.push({ x: Math.round(p.x), y: Math.round(p.y) });
+    }
+  });
+  return out;
+}
+
+/** How far along the spine-and-arms the point nearest `p` lies — the spine first, then each arm in
+ *  turn, as alongRuns hands points out — what orders items along a branching block. */
+export function runsParam(spine: readonly Point[], arms: readonly (readonly Point[])[] | undefined, p: Point): number {
+  if (!arms?.length) return spineParam(spine, p);
+  const runs = [spine, ...arms];
+  let offset = 0;
+  let best = { d: Infinity, at: 0 };
+  for (const run of runs) {
+    const t = spineParam(run, p);
+    const q = pointAlong(run, t);
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < best.d) best = { d, at: offset + t };
+    offset += spineLength(run);
+  }
+  return best.at;
+}
+
 /** `n` points from the spine's first point to its last, the ENDS INCLUDED — a run strung between
  *  two things (the first and last table of a row) rather than laid within one. One point is the middle. */
 export function spanAlong(spine: readonly Point[], n: number): Point[] {

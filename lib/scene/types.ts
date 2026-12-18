@@ -86,7 +86,17 @@ export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "w
 
 /** A flower head's family of petals (./flowers.ts bloomMesh): a rose's spiral, a peony's ruffled
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
-export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid";
+export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | PlantForm;
+
+/** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
+ *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
+ *  whole STEM standing up from `at` (`r` tall) — the heads, the green parts and its accent (a calla's
+ *  spadix, a lily's anthers, a twig's fruit), each its own part in its own material. A head's or a
+ *  sprig's accent is its own part too, in its head's or sprig's frame. */
+export type PlantForm = "plant-head" | "plant-head-accent" | "plant-sprig" | "plant-sprig-accent" | "plant-stem" | "plant-stem-green" | "plant-stem-accent";
+
+/** Whether a bloom form is one of a plant's models. */
+export const isPlantForm = (form: BloomForm): form is PlantForm => form.startsWith("plant-");
 
 /** What a surface is made of. `colour` is the designer's (a shade's swatch, a style's fill) or the
  *  kind's default tone; a `texture` is one of the plan's materials drawn procedurally by the viewer
@@ -97,6 +107,11 @@ export interface MaterialRef {
   kind: MaterialKind;
   texture?: Texture;
   image?: TextureImage;
+  /** A STRETCHED `image` spread over this box (mm, centred on the body's own origin, plan x × plan y)
+   *  rather than over the body's own extent — a rug's print cut by the rug's edge keeps its proportion
+   *  (lib/scene/rug-print.ts) — and the right way up: its top toward plan −y, as the plan draws it.
+   *  Absent = the body's extent, as before. */
+  imageFrameMm?: { w: number; d: number };
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -202,7 +217,7 @@ export type PartShape =
   /** A flower head of real petals (./flowers.ts bloomMesh), opening up +z, `r` across its widest
    *  ring as the plan draws it. `at` is its CENTRE, as a sphere's; `seed` varies its petals; a face
    *  has `petals` round a `disc` (#rrggbb) of its own colour — a sunflower's brown. */
-  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; material?: MaterialRef }
+  | { shape: "bloom"; form: BloomForm; r: number; at: Vec3; seed: number; disc?: string; petals?: number; plant?: string; /** A plant's whole stem arched this many degrees toward its +y over its length (a structured stem's `bend`). */ bendDeg?: number; material?: MaterialRef }
   /** A cloth stretched in the air — a sail, a swag across a ceiling (./overhead.ts sailBody,
    *  ceilingDrapeBody): a GRID of points, rows × columns (every row the same length), in the part's
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into
