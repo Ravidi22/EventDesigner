@@ -114,7 +114,8 @@ const RAMP_KERB_W_MM = 40;
 const RAMP_LANDING_MM = 200;
 /** A rug's slab, its border band and the fringe off its short ends (item-symbol.tsx:1291). */
 const RUG_MM = 12;
-const RUG_BAND_MM = 2;
+/** A contour's or the weave's band, on the slab — what a rug's print lies above (./rug-print.ts). */
+export const RUG_BAND_MM = 2;
 const RUG_FRINGE_MAX = 20;
 const RUG_FRINGE_PITCH_MM = 45;
 const RUG_FRINGE_W_MM = 3;

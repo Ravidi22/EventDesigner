@@ -7,7 +7,7 @@ import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
-import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
+import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
 import { NEW_BLOCK, chairRowsCount, chairRowsLayout, chairRowsMove, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
@@ -136,6 +136,8 @@ import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geome
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
 import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
+import { newPrint } from "@/lib/studio/rug-print";
+import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
@@ -3697,6 +3699,25 @@ export function StudioScreen({
     const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
     act({ type: "setPlacementOutline", id, shape });
   };
+  /** A picture uploaded onto a rug as its PRINT (EVE-129, lib/studio/rug-print.ts): laid centred at 60%
+   *  of the rug the first time; a replacement lies where the old one did, at its width, with its own
+   *  proportion. The answer is a Hebrew reason when it could not be uploaded. */
+  const uploadRugPrint = async (id: string, file: File): Promise<string | null> => {
+    const p = doc.placements.find((x) => x.id === id);
+    if (!p) return null;
+    const dims = resolve(p.variantId)?.product.dimensions;
+    const size = p.sizeMm ?? (dims?.widthMm && dims.depthMm ? { widthMm: dims.widthMm, depthMm: dims.depthMm } : { widthMm: 2000, depthMm: 2000 });
+    try {
+      const aspect = await pictureAspect(file);
+      const { url } = await uploadFile(file, "product");
+      // Into the print the rug has when the upload LANDS (the reducer reads the live document) — a
+      // print moved or taken off meanwhile is not undone by a copy from before the upload.
+      act({ type: "setPlacementPrintImage", id, url, aspect, ...(p.print ? {} : { first: newPrint(url, aspect, size) }) });
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "לא ניתן להעלות את התמונה";
+    }
+  };
   /** The pen closed: the drawn outline (room mm) becomes the rug's, the rug standing where it was drawn. */
   const finishRugDraw = (polygon: Point[]) => {
     const id = rugDraw;
@@ -6116,6 +6137,8 @@ export function StudioScreen({
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
     onRugForm: setRugForm,
     rugDrawing: rugDraw,
+    onRugPrintUpload: uploadRugPrint,
+    onRugPrint: (id: string, print: RugPrint | null) => act({ type: "setPlacementPrint", id, print }),
     onCoverInset: (id, insetMm) => {
       const cover = doc.placements.find((x) => x.id === id)?.cover;
       if (cover) act({ type: "setPlacementCover", id, cover: { ...cover, insetMm } });
@@ -6357,6 +6380,7 @@ export function StudioScreen({
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
             onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
+            onPrintPlacement={(id, print) => drag({ type: "setPlacementPrint", id, print })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
             onRailPlacement={(id, rail) => drag({ type: "setPlacementRail", id, rail })}
