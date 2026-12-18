@@ -542,6 +542,10 @@ export interface MapAppearance {
   /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
    *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
   glass?: Record<string, unknown>;
+  /** A SETTING PIECE's design (EVE-147, lib/catalog/piece-look.ts): a plate's role, rim, band and
+   *  pattern; a glass's form; a fork's line and metal… — only what was chosen. Absent = derived from
+   *  the row (pieceDesignOf). Read on the setting categories only; cleaned on save (withCleanPieceDesign). */
+  piece?: Record<string, unknown>;
   /** …per SHADE (variant id → its pieces), over `pieces`: the black chair's cushion is black. */
   shadePieces?: Record<string, Record<string, unknown>>;
   /** Every PART's finish — colour, material, shine, pattern, relief, open — keyed by its part path
