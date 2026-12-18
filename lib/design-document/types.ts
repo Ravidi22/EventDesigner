@@ -117,6 +117,20 @@ export interface WallSpan {
 // One product-variant placed somewhere. Targets a table (table layer), a wall (a drape), or a free
 // point. Which of those it is comes from the product's category (CategoryDef.anchor), never from
 // guessing at which fields happen to be set.
+/** A picture printed on a rug (Placement.print). Its centre is an offset in the rug's OWN frame
+ *  (before its turn), its size its width on the floor and its picture's height ÷ width, its turn its
+ *  own on top of the rug's. */
+export interface RugPrint {
+  url: string;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  /** The picture's height ÷ its width — the print's depth is `widthMm × aspect`. */
+  aspect: number;
+  /** Degrees, on top of the rug's own turn. */
+  rotation: number;
+}
+
 export interface Placement {
   id: string;
   variantId: string;
@@ -158,6 +172,9 @@ export interface Placement {
    *  measurement, kept when the rug is stretched; held to the rug's size when drawn). Absent = square
    *  corners. Billed like `bows`: the true floor. */
   corners?: [number, number, number, number];
+  /** A PRINT on a rug (EVE-129, lib/studio/rug-print.ts): one picture — a logo, a monogram, a printed
+   *  design — laid on it, clipped to its shape wherever it is drawn. One per rug (DECIDE 7). */
+  print?: RugPrint;
   /** A קאנט (lib/catalog/kant.ts): the table's sides it runs on, by index round the table's outline
    *  (a round table has one). Absent = every side (DECIDE 14). Read only on a `table-edges` item. */
   edgeSides?: number[];

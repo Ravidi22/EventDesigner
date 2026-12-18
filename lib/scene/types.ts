@@ -102,6 +102,10 @@ export interface MaterialRef {
   kind: MaterialKind;
   texture?: Texture;
   image?: TextureImage;
+  /** A STRETCHED `image` spread over this box (mm, centred on the body's own origin, plan x × plan y)
+   *  rather than over the body's own extent — a rug's print cut by the rug's edge keeps its proportion
+   *  (lib/scene/rug-print.ts). Absent = the body's extent, as before. */
+  imageFrameMm?: { w: number; d: number };
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */

@@ -2,6 +2,7 @@
 // change is an action applied here. That constraint is what makes undo/redo nearly free.
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
 import type { PlacementCover } from "./types";
+import type { RugPrint } from "./types";
 import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import type { ElementStyle } from "../element-style";
@@ -9,6 +10,7 @@ import { freeNumbers, numberedUnits } from "./groups";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
 import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
+import { cleanPrint, holdOnRug } from "../studio/rug-print";
 import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
@@ -140,6 +142,8 @@ export type Action =
   // outline is in the rug's own frame about `position` (which it may move, with `rotation`, for a
   // shape drawn in the room); it is recentred on its box, and the rug stands where it was drawn.
   | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number }
+  // A rug's PRINT laid, moved, sized or turned — or, with null, taken off (EVE-129; lib/studio/rug-print.ts).
+  | { type: "setPlacementPrint"; id: string; print: RugPrint | null }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   | { type: "removePlacement"; id: string }
@@ -750,9 +754,28 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (p.id !== action.id) return p;
-        const next = layRugOutline(p, action.shape, action.position, action.rotation);
+        const laid = layRugOutline(p, action.shape, action.position, action.rotation);
+        // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts holdOnRug).
+        const next = laid !== p && laid.print && laid.sizeMm ? { ...laid, print: holdOnRug(laid.print, laid.sizeMm) } : laid;
         if (next !== p) changed = true;
         return next;
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementPrint": {
+      const print = action.print ? cleanPrint(action.print) : null;
+      if (action.print && !print) return doc;
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        if (!print) {
+          if (!p.print) return p;
+          changed = true;
+          const { print: _gone, ...rest } = p;
+          return rest;
+        }
+        changed = true;
+        return { ...p, print };
       });
       return changed ? { ...doc, placements } : doc;
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { KANT_CATEGORY, kantRunMm, sideCount } from "@/lib/catalog/kant";
-import { Fragment, memo, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Minus,
   Plus,
@@ -81,7 +81,7 @@ import { coverTarget } from "@/lib/studio/cover";
 import { formatDimensions } from "@/lib/catalog/format";
 import { SearchInput } from "@/components/search-input";
 import { ProductImage } from "../catalog/product-image";
-import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
+import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
 import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { Popover } from "@/components/popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
@@ -148,7 +148,7 @@ import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THIC
 import { clothKindOf, clothRuns, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
 import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
-import { ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, ImageUp } from "lucide-react";
 import { hangHeightOf, HANG_MAX_MM } from "@/lib/studio/hang";
 import { ceilingUndersideMm } from "@/lib/scene/overhead";
 import type { Point } from "@/lib/studio/hall";
@@ -513,6 +513,10 @@ export type InspectorProps = {
   onRugForm?: (id: string, form: RugForm) => void;
   /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
   rugDrawing?: string | null;
+  /** A rug's PRINT (EVE-129, lib/studio/rug-print.ts): a picture uploaded onto it — the answer is a
+   *  Hebrew reason when it could not be — and the print moved, sized, turned or taken off (null). */
+  onRugPrintUpload?: (id: string, file: File) => Promise<string | null>;
+  onRugPrint?: (id: string, print: RugPrint | null) => void;
   /** A carpet laid over a surface or a stage (Placement.cover, lib/studio/cover.ts): how far in from
    *  its edge it stops, mm. */
   onCoverInset?: (id: string, insetMm: number) => void;
@@ -748,6 +752,8 @@ export function Inspector({
   onCorners,
   onRugForm,
   rugDrawing,
+  onRugPrintUpload,
+  onRugPrint,
   onCoverInset,
   onDetachCover,
   stageCoverItems,
@@ -2587,6 +2593,19 @@ export function Inspector({
               onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
               drawing={rugDrawing === p.id}
             />,
+          ),
+        // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).
+        stretch &&
+          !covered &&
+          r?.product.category === "rugs" &&
+          !!onRugPrintUpload &&
+          !!onRugPrint &&
+          G(
+            "print",
+            ImageUp,
+            "הדפס",
+            p.print ? ltr(`${cm(p.print.widthMm)}×${cm(p.print.widthMm * p.print.aspect)}`) : "אין",
+            <RugPrintFields print={p.print} onUpload={(file) => onRugPrintUpload(p.id, file)} onPrint={(print) => onRugPrint(p.id, print)} />,
           ),
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
@@ -4859,6 +4878,69 @@ function CoverFields({
           ניתוק מהמשטח
         </Button>
       )}
+    </>
+  );
+}
+
+/** A rug's ״הדפס״ group (EVE-129): a picture uploaded onto it (or replaced — the new one lies where the
+ *  old one did), its width on the floor (its depth follows the picture), its turn, back to the middle,
+ *  and off again. Moved on the plan by the grip at its middle. */
+function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUpload: (file: File) => Promise<string | null>; onPrint: (print: RugPrint | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    const problem = await onUpload(file);
+    setBusy(false);
+    setError(problem);
+  };
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/avif"
+        className="hidden"
+        onChange={(e) => {
+          void pick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {print ? (
+        <>
+          <PanelRow label="רוחב (ס״מ)" htmlFor="print-width">
+            <NumberField id="print-width" decimals={0} min={5} max={3000} value={cm(print.widthMm)} onChange={(v) => onPrint({ ...print, widthMm: Math.max(5, v) * 10 })} className="w-20" />
+          </PanelRow>
+          <PanelRow label="זווית (°)" htmlFor="print-turn">
+            <NumberField id="print-turn" decimals={0} min={-180} max={180} step={15} value={Math.round(print.rotation)} onChange={(v) => onPrint({ ...print, rotation: v })} className="w-20" />
+          </PanelRow>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="flex-1" disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? "מעלה…" : "החלפת תמונה"}
+            </Button>
+            <Button size="sm" variant="outline" className="flex-1" disabled={print.xMm === 0 && print.yMm === 0} onClick={() => onPrint({ ...print, xMm: 0, yMm: 0 })}>
+              למרכז
+            </Button>
+          </div>
+          <Button size="sm" variant="danger" className="w-full" onClick={() => onPrint(null)}>
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+            הסרת ההדפס
+          </Button>
+          <Note>את ההדפס מזיזים בגרירת העיגול שבאמצעו. הוא נחתך לצורת השטיח.</Note>
+        </>
+      ) : (
+        <>
+          <Button size="sm" variant="outline" className="w-full" disabled={busy} onClick={() => input.current?.click()}>
+            <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
+            {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
+          </Button>
+          <Note>לוגו, מונוגרמה או עיצוב מודפס — תמונה אחת לשטיח (JPG, PNG, WebP).</Note>
+        </>
+      )}
+      {error && <p className="text-xs text-alert-ink">{error}</p>}
     </>
   );
 }

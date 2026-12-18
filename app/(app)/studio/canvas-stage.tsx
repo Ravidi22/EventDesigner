@@ -5,7 +5,7 @@ import { fireSpecOf } from "@/lib/catalog/fire";
 import { createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
-import type { DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
@@ -30,6 +30,8 @@ import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { curtainStyleOf } from "@/lib/catalog/symbols";
 import { bulgeToCurve, edgeMidpoint, toLocalFrame, fromLocalFrame, outlinePathD, rotatedExtent } from "@/lib/studio/geometry";
 import { bowFromPoint, bowHandle, cornerFromPoint, cornerHandle, inwardOf, rugFormOf, rugOutline, rugShapeOf, withBow, withCorner, type RugBows, type RugCorners } from "@/lib/studio/rug-shape";
+import { holdOnRug, rugLocalOutline } from "@/lib/studio/rug-print";
+import { RugPrintImage } from "@/components/rug-print-image";
 import { carpetFootprint, carpetPathD, carpetShape } from "@/lib/studio/cover";
 import { FLOOR_COVER, mayOverlap, nudgeApart, overlappingAtStart, pushApart, wallSolids, type SolidBox } from "@/lib/studio/collide";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
@@ -304,6 +306,7 @@ export function CanvasStage({
   onResizePlacement,
   onBowPlacement,
   onOutlinePlacement,
+  onPrintPlacement,
   onCornerPlacement,
   onSpanPlacement,
   onRailPlacement,
@@ -415,6 +418,8 @@ export function CanvasStage({
   /** A FREE rug's side bent by its middle grip (EVE-127): the whole outline, in the rug's frame about
    *  `position` (the centre the gesture began at) turned `rotation`. */
   onOutlinePlacement?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
+  /** A rug's print dragged by its centre grip (EVE-129, lib/studio/rug-print.ts). */
+  onPrintPlacement?: (id: string, print: RugPrint) => void;
   /** A drape's run along its wall, after dragging one of its ends. */
   onSpanPlacement: (id: string, span: WallSpan) => void;
   /** A drape's RAIL after dragging one of its grips (lib/studio/rail.ts) — a wall's or a side's
@@ -2115,6 +2120,7 @@ export function CanvasStage({
     bowPlacement: (id: string, bows: RugBows | null) => onBowPlacement?.(id, bows),
     cornerPlacement: (id: string, corners: RugCorners | null) => onCornerPlacement?.(id, corners),
     outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => onOutlinePlacement?.(id, shape, position, rotation),
+    printPlacement: (id: string, print: RugPrint) => onPrintPlacement?.(id, print),
     selectPlacement: (id: string, additive: boolean) => onSelect({ kind: "placement", id }, additive),
     spanPlacement: (id: string, span: WallSpan) => onSpanPlacement(id, span),
     railPlacement: (id: string, rail: Rail) => {
@@ -2136,6 +2142,7 @@ export function CanvasStage({
       bowPlacement: (id: string, bows: RugBows | null) => hostRef.current.bowPlacement(id, bows),
       cornerPlacement: (id: string, corners: RugCorners | null) => hostRef.current.cornerPlacement(id, corners),
       outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => hostRef.current.outlinePlacement(id, shape, position, rotation),
+      printPlacement: (id: string, print: RugPrint) => hostRef.current.printPlacement(id, print),
       selectPlacement: (id: string, additive: boolean) => hostRef.current.selectPlacement(id, additive),
       spanPlacement: (id: string, span: WallSpan) => hostRef.current.spanPlacement(id, span),
       railPlacement: (id: string, rail: Rail) => hostRef.current.railPlacement(id, rail),
@@ -2588,6 +2595,7 @@ export function CanvasStage({
                   onBow={onBowPlacement ? stable.bowPlacement : undefined}
                   onCorner={onCornerPlacement ? stable.cornerPlacement : undefined}
                   onOutline={onOutlinePlacement ? stable.outlinePlacement : undefined}
+                  onPrint={onPrintPlacement ? stable.printPlacement : undefined}
                   onEndResize={stable.endGesture}
                   joined={joins.has(p.id) ? (isSel("placement", p.id) && !joins.get(p.id)!.members.every((id) => isSel("placement", id)) ? "picked" : "plain") : undefined}
                 />
@@ -3722,6 +3730,18 @@ const RugJoinNode = memo(function RugJoinNode({ join, selected }: { join: RugJoi
 // A carpet laid on the floor: a rectangle in its own colour, sized on the plan rather than in the
 // catalog. Dragging a corner stretches it, keeping the opposite corner where it is — which is what
 // grabbing a corner of a rug means, and why the resize reports a new centre alongside a new size.
+/** A printed rug's outline in its own frame (EVE-129), cached per placement object: a pan or a zoom
+ *  re-renders the node without sampling its curves again. */
+const printClips = new WeakMap<Placement, Point[]>();
+function printClipOf(p: Placement, size: { widthMm: number; depthMm: number }): Point[] {
+  let clip = printClips.get(p);
+  if (!clip) {
+    clip = rugLocalOutline(p, size);
+    printClips.set(p, clip);
+  }
+  return clip;
+}
+
 const CarpetNode = memo(function CarpetNode({
   placement,
   selected,
@@ -3732,6 +3752,7 @@ const CarpetNode = memo(function CarpetNode({
   onBow,
   onCorner,
   onOutline,
+  onPrint,
   onEndResize,
   joined,
 }: {
@@ -3748,6 +3769,8 @@ const CarpetNode = memo(function CarpetNode({
   onCorner?: (id: string, corners: RugCorners | null) => void;
   /** A FREE rug's side bent (EVE-127): its whole outline, about the centre the gesture began at. */
   onOutline?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
+  /** Its print moved by the grip at its middle (EVE-129). */
+  onPrint?: (id: string, print: RugPrint) => void;
   onEndResize: () => void;
   /** One of a JOIN's rugs (EVE-128): drawn as its plain fill — no stroke, weave, contour or fringe;
    *  the join draws those once round the outside (RugJoinNode). */
@@ -3774,6 +3797,9 @@ const CarpetNode = memo(function CarpetNode({
   // Its form (EVE-127): a ROUND rug stays round when a corner is dragged; a FREE one (drawn with the
   // area pen) bends a side by its middle grip, as a rectangle's bows do.
   const form = r?.product.category === "rugs" ? rugFormOf(placement, size) : "rect";
+  // Its PRINT (EVE-129): cut to the rug's own outline, sampled once per shape.
+  const print = placement.print;
+  const printClipTo = print ? printClipOf(placement, size) : null;
   // Its shade, else the fill its catalog row was given in the appearance editor, else the neutral
   // inset — translucent by default, so whatever stands on the rug still reads through it.
   const style = resolveStyle(productStyle(r?.product), "screen", {
@@ -3825,6 +3851,44 @@ const CarpetNode = memo(function CarpetNode({
               line; on a plain rug laid inside the rectangle's own rounded corners. */}
           <RugPattern w={size.widthMm} h={size.depthMm} shape={rugShape} border={borderOf(placement, r?.product)} rx={Math.min(size.widthMm, size.depthMm) * 0.03} footprint={carpetFp} />
         </g>
+      )}
+      {/* Its PRINT (EVE-129): the picture over the fill and the contour, cut to the rug. */}
+      {print && printClipTo && (
+        <g transform={`translate(${x} ${y})`}>
+          <RugPrintImage print={print} clip={printClipTo} outlined={selected} />
+        </g>
+      )}
+      {/* …moved by the grip at its middle, held on the rug (holdOnRug). */}
+      {selected && !locked && onPrint && print && (
+        <circle
+          cx={x + print.xMm}
+          cy={y + print.yMm}
+          r={ctx.mm(6)}
+          fill="var(--color-canvas)"
+          stroke="var(--color-accent)"
+          strokeWidth={2.5}
+          vectorEffect="non-scaling-stroke"
+          className="cursor-move touch-none focus:outline-none"
+          tabIndex={0}
+          role="button"
+          aria-label="ההדפס — גרירה להזזה על השטיח"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            drag.onPress(false);
+            const centre = { x, y };
+            const from = toLocalFrame(ctx.clientToMm(e.clientX, e.clientY), centre, rot);
+            startPointerGesture(e, {
+              onMove: (ev) => {
+                const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + local.x - from.x), yMm: Math.round(print.yMm + local.y - from.y) }, size));
+              },
+              onEnd: (_ev, moved) => {
+                if (moved) onEndResize();
+              },
+            });
+          }}
+          onClick={(e) => e.stopPropagation()}
+        />
       )}
       {/* A dance floor (lib/catalog/dance-floor.ts): its panels over its fill, cut to its outline —
           bowed, rounded, or laid over a surface or a stage with its holes. Its row's picture switch

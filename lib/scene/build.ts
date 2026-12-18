@@ -38,7 +38,7 @@ import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venu
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
-import { elevationOf, type Elevation } from "./elevation";
+import { RUG_MM, elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
 import { cutRequest } from "./cut-forms";
@@ -46,6 +46,7 @@ import { storedForms } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
+import { printBody } from "./rug-print";
 import { danceFloorBody } from "./dance-floor";
 import { hexOf } from "./materials";
 import { ceilingUndersideMm, curtainBody, hungFlowersBody } from "./overhead";
@@ -209,6 +210,9 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const join = product.category === "rugs" ? planRugJoins(input.doc.placements).get(p.id) : undefined;
     const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}), ...(join ? { joined: joinedFor(join, p) } : {}) };
     out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
+    // Its PRINT (EVE-129, ./rug-print.ts): a film on its top, cut to its shape.
+    const film = product.category === "rugs" ? printBody(p, { widthMm: ctx.widthMm, depthMm: ctx.depthMm }, roomTransform(p, Math.max(0, z)), RUG_MM) : null;
+    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at]);
     return;
   }
   const z = floorOf(footprint);
