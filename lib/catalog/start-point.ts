@@ -127,7 +127,7 @@ export function startPointLook(product: Product, kind: SymbolKind | undefined, t
   if (sizes) next.sizes = sizes;
   else delete next.sizes;
   const levelled = new Set(arrangeableParts(kind, toStyle, next).map((p) => p.key));
-  const arrange = cleanArrange(kind, toStyle, Object.fromEntries(Object.entries(look.arrange ?? {}).filter(([key]) => levelled.has(key) && stays(key))), cleanCustomStones(look.stones) ?? []);
+  const arrange = cleanArrange(kind, toStyle, Object.fromEntries(Object.entries(look.arrange ?? {}).filter(([key]) => levelled.has(key) && stays(key))), cleanCustomStones(look.stones) ?? [], next);
   if (arrange) next.arrange = arrange;
   else delete next.arrange;
   const added = cleanAddedParts(kind, (look.addedParts ?? []).filter(stays));
