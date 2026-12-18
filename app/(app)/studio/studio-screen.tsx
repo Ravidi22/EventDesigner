@@ -5318,10 +5318,11 @@ export function StudioScreen({
     }
     const hung = hungOver(from);
     if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
-    // The chair is part of the table's design: "replace" seats every target in the source's chair
-    // (lib/catalog/chairs.ts carryChair); "add" leaves chairs alone.
+    // The chair is part of the table's design: a דפוס or a copied design seats every target in the
+    // source's chair in BOTH modes — "מוסיפים" adds to what is on the table, it does not keep an old
+    // chair under a new design (EVE-140, Ravid 2026-12-18; lib/catalog/chairs.ts carryChair).
     const source = doc.tables.find((t) => t.id === from.ids[0]);
-    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
+    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), "replace") : null;
     if (chair) actions.push(chair);
     batch(actions);
     return to.length;

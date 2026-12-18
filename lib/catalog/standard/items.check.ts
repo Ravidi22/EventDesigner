@@ -2,7 +2,9 @@
 import { CATEGORY_BY_ID } from "../categories";
 import { CATEGORIES } from "../categories";
 import { resolveFootprint, resolveContent, footprintBounds } from "../../studio/footprint";
-import { RETIRED_STANDARD_KEYS, STANDARD_BARS, STANDARD_DANCE_FLOOR, STANDARD_DECKS, STANDARD_ITEMS, STANDARD_KIT, STANDARD_STAGE_KEYS, STANDARD_STAGE_PART_KEYS, STANDARD_STAGE_PARTS, STANDARD_TABLES, standardProduct, TABLE_HEIGHT_MM } from "./items";
+import { chairLookFrom } from "../chairs";
+import { standardProductId } from "./id";
+import { RETIRED_STANDARD_KEYS, STANDARD_BARS, STANDARD_CHAIR_KEYS, STANDARD_CHAIRS, standardItemsFor, STANDARD_DANCE_FLOOR, STANDARD_DECKS, STANDARD_ITEMS, STANDARD_KIT, STANDARD_STAGE_KEYS, STANDARD_STAGE_PART_KEYS, STANDARD_STAGE_PARTS, STANDARD_TABLES, standardProduct, TABLE_HEIGHT_MM } from "./items";
 
 // ponytail: self-check. Run: npm run check:standard
 const failures: string[] = [];
@@ -140,6 +142,21 @@ check(
   STANDARD_DANCE_FLOOR.builtIn === true && CATEGORY_BY_ID[dance.category]?.builtIn === true && CATEGORY_BY_ID[dance.category]?.sizing === "stretch" && dance.priceUnit === "m2",
   "the dance floor is a built-in, stretched like a rug and priced by the square metre",
 );
+
+// EVE-140: the base chairs. A studio with no chair saw no chair question at all.
+check(STANDARD_CHAIRS.length >= 3 && STANDARD_CHAIRS.every((i) => i.product.category === "chairs" && !i.builtIn), "the base library seats tables: three ordinary chairs, not built-ins");
+check(STANDARD_ITEMS.filter((i) => i.product.category === "chairs")[0]?.key === "chair-dining", "the dining chair is the FIRST chair installed — the studio's default");
+// The default draws as a table with no chair row always drew, so a backfilled studio's plan is unchanged.
+const dining = chairLookFrom(standardProduct(STANDARD_CHAIRS[0], standardProductId("00000000-0000-0000-0000-000000000000", STANDARD_CHAIRS[0].key)));
+const bare = chairLookFrom(undefined);
+check(
+  dining.widthMm === bare.widthMm && dining.depthMm === bare.depthMm && dining.style === bare.style && dining.tone === undefined,
+  "the base dining chair is the plan's standard chair to the millimetre, untinted",
+);
+// A studio with chairs of its own is never given the base ones (they would compete for its default).
+check(standardItemsFor(STANDARD_ITEMS, true).every((i) => !STANDARD_CHAIR_KEYS.includes(i.key)), "own chairs → no base chairs");
+check(standardItemsFor(STANDARD_ITEMS, true).length === STANDARD_ITEMS.length - STANDARD_CHAIRS.length, "…and every other base item still");
+check(standardItemsFor(STANDARD_ITEMS, false).length === STANDARD_ITEMS.length, "no chairs of its own → the whole library");
 
 if (failures.length) {
   console.error(`${failures.length} failed`);

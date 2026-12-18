@@ -140,7 +140,7 @@ import { AISLE_PITCH_MAX_MM, AISLE_PITCH_MIN_MM, AISLE_PITCH_MM, aisleWords, typ
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "../catalog/aisle-fields";
 import { Route } from "lucide-react";
 import { catalogBox } from "@/lib/studio/footprint";
-import { chairOptions, defaultChair } from "@/lib/catalog/chairs";
+import { chairNameOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
 import { duplicateNumbers, tableLabel } from "@/lib/design-document/groups";
 import { SwitchRow } from "@/components/toggle";
 import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sketchRailContext, type Rail } from "@/lib/studio/rail";
@@ -1043,7 +1043,7 @@ export function Inspector({
           "seating",
           Armchair,
           "ישיבה",
-          seatingSummary(group.seated, group.seats),
+          seatingSummary(group.seated, group.seats, blockChair === null ? null : chairNameOf({ chairVariantId: blockChair || undefined })),
           <SeatingFields
             idPrefix="group"
             seats={group.seats}
@@ -2799,7 +2799,7 @@ export function Inspector({
         "seating",
         Armchair,
         "ישיבה",
-        seatingSummary(t.seated ?? 0, seats),
+        seatingSummary(t.seated ?? 0, seats, chairNameOf(t)),
         <SeatingFields
           idPrefix="table"
           seats={seats}
@@ -2901,8 +2901,21 @@ function numberSummary(number: number, unnumbered: boolean): ReactNode {
 }
 
 /** "8/12", or "ללא כסאות" — a ״ישיבה״ group read back. */
-function seatingSummary(seated: number, seats: number): ReactNode {
-  return seats > 0 ? ltr(`${seated}/${seats}`) : "ללא כסאות";
+/** "120/120 · כיסא נפוליאון" — the occupancy, and which chair stands round it (EVE-140: the chair was
+ *  settable but said nowhere, so it read as missing). `chair` null = a block of mixed chairs. */
+function seatingSummary(seated: number, seats: number, chair?: string | null): ReactNode {
+  if (seats <= 0) return "ללא כסאות";
+  const name = chair === null ? "כיסאות שונים" : chair;
+  // FoldRow lays the summary as a flex row (gap-1.5): the name is the one part that may be cut short.
+  return name ? (
+    <>
+      {ltr(`${seated}/${seats}`)}
+      <span aria-hidden>·</span>
+      <span className="min-w-0 truncate">{name}</span>
+    </>
+  ) : (
+    ltr(`${seated}/${seats}`)
+  );
 }
 
 /** What a table (or a block, as the one table it is) is and its number: the type picker, the number

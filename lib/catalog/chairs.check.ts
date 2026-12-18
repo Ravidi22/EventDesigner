@@ -42,5 +42,7 @@ const toDefault = carryChair({}, ["t2"], "replace");
 assert(toDefault?.type === "setTableChair" && toDefault.variantId === null, "a source on the default chair puts the targets back on the default");
 assert(carryChair({ chairVariantId: "c1" }, ["t2"], "add") === null, "add leaves chairs alone");
 assert(carryChair({ chairVariantId: "c1" }, [], "replace") === null, "no targets, no action");
+// (A דפוס and "העתקת עיצוב" pass "replace" in BOTH of their modes — EVE-140, studio-screen
+// applyUnitDressing; a table SET worn "add" still leaves chairs alone, which is the line above.)
 
 console.log("chairs: ok");

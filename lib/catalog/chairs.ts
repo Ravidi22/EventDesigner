@@ -63,9 +63,19 @@ export function chairLookFrom(row: Product | undefined, swatch?: string): ChairL
   };
 }
 
+/** The name of the chair round this table, as the chair lists write it ("כיסא נפוליאון · זהב") — its
+ *  own, else the studio's default; undefined when the catalog has no chair at all. What the ישיבה
+ *  group's summary and the דפוס panel say (EVE-140: a chair nobody could see was a chair nobody set). */
+export function chairNameOf(table: Pick<DesignTable, "chairVariantId">): string | undefined {
+  const id = chairOf(table);
+  if (!id) return undefined;
+  return chairOptions().find((o) => o.value === id)?.label ?? resolve(id)?.product.name;
+}
+
 /** A table's chair carried onto other tables by a pattern or a table design: "replace" makes every
  *  target sit in the source's chair (its default too — null), "add" leaves chairs as they are. One
- *  action, to ride in the apply's own batch. */
+ *  action, to ride in the apply's own batch. A דפוס and "העתקת עיצוב" always pass "replace" — the
+ *  chair goes with the dressing whichever way it is applied (EVE-140); a table SET keeps its mode. */
 export function carryChair(source: Pick<DesignTable, "chairVariantId">, targetIds: string[], mode: "add" | "replace"): Extract<Action, { type: "setTableChair" }> | null {
   if (mode !== "replace" || targetIds.length === 0) return null;
   return { type: "setTableChair", ids: targetIds, variantId: source.chairVariantId ?? null };

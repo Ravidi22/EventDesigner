@@ -34,7 +34,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { organizations, products } from "@/lib/db/schema";
 import { standardProductId } from "./id";
-import { installStandardCatalog, redrawStandardCatalog, retireStandardCatalog } from "./install";
+import { installStandardCatalog, redrawStandardCatalog, retireStandardCatalog, standardItemsOf } from "./install";
 import { RETIRED_STANDARD_KEYS, STANDARD_ITEMS } from "./items";
 
 /** Equal as JSON values — jsonb hands keys back in its own order, so never compare strings. */
@@ -64,7 +64,7 @@ async function dryRunFor(organizationId: string) {
     .from(products)
     .where(and(eq(products.organizationId, organizationId), inArray(products.id, ids)));
   const byId = new Map(have.map((r) => [r.id, r]));
-  const missing = STANDARD_ITEMS.filter((item) => !byId.has(idOf(item.key)));
+  const missing = (await standardItemsOf(organizationId, STANDARD_ITEMS)).filter((item) => !byId.has(idOf(item.key)));
   const redrawn = STANDARD_ITEMS.flatMap((item) => {
     const row = byId.get(idOf(item.key));
     return row && !sameJson(row.appearance, item.product.appearance ?? null) ? [row.name] : [];

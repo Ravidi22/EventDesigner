@@ -4,12 +4,12 @@
 // lib/google/sync.ts are: "give this organisation the standard tables" must not be a POST endpoint
 // that takes an organisation id from whoever calls it. It is reached from exactly two places — the
 // moment a studio is created (lib/auth/actions.ts) and the backfill script next door.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
 import { toProductRow } from "../db-mapping";
 import { standardProductId } from "./id";
-import { RETIRED_STANDARD_KEYS, STANDARD_ITEMS, standardProduct } from "./items";
+import { RETIRED_STANDARD_KEYS, STANDARD_CHAIR_KEYS, STANDARD_ITEMS, standardItemsFor, standardProduct, type StandardItem } from "./items";
 
 /**
  * Insert whatever this studio is missing. Returns how many rows were actually added.
@@ -26,7 +26,7 @@ import { RETIRED_STANDARD_KEYS, STANDARD_ITEMS, standardProduct } from "./items"
  * where there is no router cache to invalidate.
  */
 export async function installStandardCatalog(organizationId: string, keys?: readonly string[]): Promise<number> {
-  const items = keys ? STANDARD_ITEMS.filter((item) => keys.includes(item.key)) : STANDARD_ITEMS;
+  const items = await standardItemsOf(organizationId, keys ? STANDARD_ITEMS.filter((item) => keys.includes(item.key)) : STANDARD_ITEMS);
   if (items.length === 0) return 0;
   const rows = items.map((item) =>
     toProductRow(standardProduct(item, standardProductId(organizationId, item.key)), organizationId),
@@ -39,6 +39,26 @@ export async function installStandardCatalog(organizationId: string, keys?: read
     .returning({ id: products.id });
 
   return inserted.length;
+}
+
+/** Whether this studio has live chairs of its OWN — any unarchived `chairs` row that is not one of
+ *  the base library's (STANDARD_CHAIRS). */
+async function hasOwnChairs(organizationId: string): Promise<boolean> {
+  const base = STANDARD_CHAIR_KEYS.map((key) => standardProductId(organizationId, key));
+  const [row] = await db()
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.organizationId, organizationId), eq(products.category, "chairs"), eq(products.archived, false), notInArray(products.id, base)))
+    .limit(1);
+  return !!row;
+}
+
+/** `items`, as this studio is to be given them: the base chairs only to a studio with none of its
+ *  own (standardItemsFor). Asked only when the base chairs are among them — the stage tool's basics
+ *  (installStageBasics) never are. */
+export async function standardItemsOf(organizationId: string, items: readonly StandardItem[]): Promise<StandardItem[]> {
+  if (!items.some((i) => STANDARD_CHAIR_KEYS.includes(i.key))) return [...items];
+  return standardItemsFor(items, await hasOwnChairs(organizationId));
 }
 
 /**
