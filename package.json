@@ -147,6 +147,7 @@
     "check:region": "tsx lib/venues/region-edit.check.ts",
     "check:underlay": "tsx lib/venues/underlay.check.ts",
     "check:csv": "tsx lib/catalog/csv.check.ts",
+    "check:setting-categories": "tsx lib/catalog/setting-categories.check.ts",
     "check:catalog-order": "tsx lib/catalog/order.check.ts",
     "check:catalog-read-error": "tsx lib/catalog/read-error.check.ts",
     "check:grid-columns": "tsx lib/ui/grid-columns.check.ts",

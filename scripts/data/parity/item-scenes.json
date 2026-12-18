@@ -3031,6 +3031,58 @@
   "name": "פלטת במה 244×80",
   "hash": "f6a3ca9897d010342009ece4cffaa2103655df0faca35597fa46e05bd5feb1e3"
  },
+ "standard/setting-charger-gold": {
+  "name": "תחתית זהב",
+  "hash": "9dc883be782de7ce28e31cc75cbbf6bf841fe0ac33029be6cc90e8fb2457b8ea"
+ },
+ "standard/setting-dessert-spoon": {
+  "name": "כפית קינוח כסופה",
+  "hash": "e6d87c74eb927b3abb89879c15c1ce4f579959073df839ef5d5d34bae10d2060"
+ },
+ "standard/setting-fork": {
+  "name": "מזלג כסוף",
+  "hash": "af0b90188119ac87c38b111a8264e8e57652bfcd9da30f54b24ca0a630ae7362"
+ },
+ "standard/setting-glass-water": {
+  "name": "כוס מים",
+  "hash": "3fae1dcf37e14ab880550eefe077935b29aef79ce0b13b7a87ee76bdda772b2e"
+ },
+ "standard/setting-glass-wine": {
+  "name": "כוס יין",
+  "hash": "d1d73ade26529324556241718742f69b7b01916985dfab613889cdc3067a84f9"
+ },
+ "standard/setting-knife": {
+  "name": "סכין כסופה",
+  "hash": "bd72420a033e64ccdcd962293d7d8a622f58830de68f013de3b07a5a52db44c7"
+ },
+ "standard/setting-menu-card": {
+  "name": "כרטיס תפריט",
+  "hash": "ae87f203b9bba3ace7fd98191726f5662233600692edf7921643ddc95cc6032f"
+ },
+ "standard/setting-napkin-white": {
+  "name": "מפית בד לבנה",
+  "hash": "250fe34744b5ff298453ba42144946236e298119958432c9f274d63e71edf694"
+ },
+ "standard/setting-placemat-round": {
+  "name": "פלייסמט קש עגול",
+  "hash": "9c6cfe5e7a15a63d4b31594d4cbf36678c0f2444a5037538743fccac4ae84efb"
+ },
+ "standard/setting-plate-dinner": {
+  "name": "צלחת ראשית לבנה",
+  "hash": "f07f2ea10cd8839b90e544743650d7cc453ae665304d05db696b911ab498e313"
+ },
+ "standard/setting-plate-side": {
+  "name": "צלחת פתיחה לבנה",
+  "hash": "815fa982aa5fd7f5d16b6c0ef885c39af07ed105ef7db41c9f363148d2010371"
+ },
+ "standard/setting-ring-gold": {
+  "name": "חבק זהב",
+  "hash": "3f12dedb8c33b23d0cf5d2bbbc3238675c98ff798132bbd15025ccab900aa83f"
+ },
+ "standard/setting-spoon": {
+  "name": "כף כסופה",
+  "hash": "2bc94da33239a7f13d553c6b2682ef52f93629d44f6b542d0b7cd12a5cfdee80"
+ },
  "standard/stage-backdrop": {
   "name": "קיר רקע לבמה",
   "hash": "bc6a48f0545fb297a54e47dfd5a84576ee0a67805af56ebeebb218cbc499f57b"
