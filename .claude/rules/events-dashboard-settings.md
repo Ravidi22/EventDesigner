@@ -61,3 +61,7 @@ The event and its people, the dashboard and its dialogs, the meeting flow vs the
   - Read ONLY through `peopleOf`. `toEventRow` mirrors the lists back onto the four single columns on every save (`legacyMirror`); `saveEvent` writes the lists and `billingAddress` only when the save carries them.
   - A ת.ז reaches no crew member (`forRole`, `keepHidden`), no client page, crew sheet or 3D link; the account erase clears both lists.
   - ת.ז and address are required only on a document (`needsIdentity` + `missingFields`; `documentCustomer` server-side).
+
+- **The details form puts the billing address beside the FIRST client's ת.ז (EVE-138, 2026-12-18).** `ClientRows` is name · phone, then ת.ז · כתובת (one column on a phone); the address is the EVENT's, so only the first client's row has it. "שם לתצוגה" is a full-width row of its own.
+
+- **"מחיקת הסקיצה" empties the drawing and keeps the event (EVE-137, 2026-12-18).** `clearDocument` (`lib/studio/actions.ts`) WRITES an empty document through `saveDocument` — never deletes rows: a sealed row (a quote's or an export's) is never touched and the empty drawing opens the NEXT version; an unsealed one is emptied in place. The scale is kept, nothing is re-seeded. Asked from the event drawer's menu (the drawer owns its dialog), danger tone.

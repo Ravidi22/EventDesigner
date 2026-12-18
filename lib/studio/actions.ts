@@ -28,7 +28,7 @@ import { db } from "@/lib/db";
 import { currentOrg } from "@/lib/db/org";
 import { designDocuments } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
-import type { DesignDocumentContent, StoredDocument } from "@/lib/design-document/types";
+import { emptyDocument, type DesignDocumentContent, type StoredDocument } from "@/lib/design-document/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -201,6 +201,29 @@ export async function saveDocument(
   // Three passes, nothing written. Throwing is the point: the studio shows its save indicator in
   // error and offers a retry, which is the truth. Returning a version here would be a lie.
   throw new Error("could not save the drawing");
+}
+
+/**
+ * Empty an event's drawing and keep the event (EVE-137: "delete the sketch, keep the details").
+ *
+ * It WRITES an empty document through saveDocument rather than deleting rows, which is the whole
+ * answer to "what happens to a sealed version?": a sealed row is what a quote or an export points at
+ * and is never touched, so the drawing a quote was made from stays on disk. When the current row is
+ * sealed the empty drawing opens the NEXT version on top of it (the same step the first edit after a
+ * quote takes), and when it is the working row it is emptied in place. Either way the event opens on
+ * an empty plan, and "העיצוב השתנה מאז ההצעה" correctly says the drawing changed.
+ *
+ * The scale is kept: an empty plan at another scale than the venue's would draw the hall wrongly.
+ * Nothing is re-seeded — the venue's default table layout is a NEW event's starting point, and the
+ * request was an empty sketch.
+ */
+export async function clearDocument(eventId: string): Promise<StoredDocument> {
+  assertId(eventId, "eventId");
+  const organizationId = await currentOrg();
+  const current = await currentRow(organizationId, eventId);
+  const mmPerUnit = current?.content.calibration?.mmPerUnit;
+  // saveDocument proves the event is ours when there is no row yet, and scopes every write by it.
+  return saveDocument(eventId, emptyDocument(typeof mmPerUnit === "number" && mmPerUnit > 0 ? mmPerUnit : 1));
 }
 
 /**

@@ -40,17 +40,36 @@ function RemoveRow({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-/** The clients: one row each, name · phone · ת.ז. The last row is never removed below one. */
-export function ClientRows({ value, onChange, autoFocus }: { value: EventPerson[]; onChange: (next: EventPerson[]) => void; autoFocus?: boolean }) {
+/** The clients: one row each — name · phone, and under them ת.ז · כתובת. The last row is never removed
+ *  below one.
+ *
+ *  THE ADDRESS SITS BESIDE THE FIRST CLIENT'S ת.ז (EVE-138): the two are what a הזמנה and a קבלה ask
+ *  for together (lib/billing missingFields), so they are one line. The address is the EVENT's billing
+ *  address, not a person's — it is passed in, and drawn once, on the first client's row only. */
+export function ClientRows({
+  value,
+  onChange,
+  autoFocus,
+  address,
+}: {
+  value: EventPerson[];
+  onChange: (next: EventPerson[]) => void;
+  autoFocus?: boolean;
+  address?: { value: string; onChange: (next: string) => void };
+}) {
   const set = (id: string, patch: Partial<EventPerson>) => onChange(value.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   return (
-    <div className="flex flex-col gap-2">
+    // gap-3 between clients against gap-2 inside one: a client is two lines now, and the rows of the
+    // next must not read as a continuation of the last.
+    <div className="flex flex-col gap-3">
       {value.map((p, i) => (
         <div key={p.id} className="flex items-end gap-2">
-          <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          {/* One column on a phone, two from `sm` (tablet and up): name · phone, then ת.ז · כתובת. */}
+          <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
             <TextField aria-label={`שם — לקוח/ה ${i + 1}`} value={p.name} onChange={(name) => set(p.id, { name })} placeholder={i === 0 ? "נועה" : "איתי"} autoFocus={autoFocus && i === 0} />
             <TextField aria-label={`טלפון — לקוח/ה ${i + 1}`} type="tel" dir="ltr" value={p.phone ?? ""} onChange={(phone) => set(p.id, { phone })} placeholder="052-0000000" className="text-end" />
             <TextField aria-label={`ת.ז — לקוח/ה ${i + 1}`} dir="ltr" value={p.idNumber ?? ""} onChange={(idNumber) => set(p.id, { idNumber })} placeholder="ת.ז" className="text-end" />
+            {i === 0 && address && <TextField aria-label="כתובת לחיוב" value={address.value} onChange={address.onChange} placeholder="כתובת — רחוב, עיר" />}
           </div>
           {value.length > 1 && <RemoveRow label={`הסרת לקוח/ה ${i + 1}`} onClick={() => onChange(value.filter((x) => x.id !== p.id))} />}
         </div>
