@@ -88,6 +88,7 @@ import { AISLE_CATEGORY, AISLE_PIECE_FIELD, aislePatch, aisleSpecOf, aisleWords 
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "./aisle-fields";
 import { VesselPicker, vesselChoices } from "./vessel-picker";
+import { ShadeNameField } from "./shade-name-field";
 import { TextField } from "@/components/text-field";
 import { NumberField } from "@/components/number-field";
 import { ImageField } from "@/components/image-field";
@@ -1646,7 +1647,13 @@ export function ProductDrawer({
                           rather than a colour — but when it is set, this is the colour the studio
                           paints the item on the plan and the colour the picker shows the client. */}
                       <SwatchField value={v.swatch} onChange={(swatch) => setVariant(v.id, { swatch })} label={`צבע הגוון ${v.name || ""}`.trim()} />
-                      <TextField value={v.name} onChange={(name) => setVariant(v.id, { name })} placeholder="שם הגוון (זהב…)" aria-label="שם הגוון" className="flex-1" />
+                      {/* The name doubles as a colour search: taking a suggestion paints the swatch too. */}
+                      <ShadeNameField
+                        value={v.name}
+                        onChange={(name) => setVariant(v.id, { name })}
+                        onPickColour={(swatch) => setVariant(v.id, { swatch })}
+                        className="flex-1"
+                      />
                       {/* This shade's own material — one vase in clear glass and in gold (§4). */}
                       <Select
                         value={materialAt(v.id)}
