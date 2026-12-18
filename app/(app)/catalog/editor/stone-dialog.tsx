@@ -7,7 +7,10 @@
 // above it), the width under it and the height beside it in מ״מ, and B4's hint pill; a 300 px panel of
 // שם, "עובי (מ״מ)", פאות (שטוח · ליטוש · חיתוך), "נקב לתלייה" (למעלה · שני קצוות) and the dark preview
 // tile — an SVG of the outline with its facets, never a second WebGL view (C8: one GL context per
-// screen). No "שמירה גם בספרייה" (Plan 7's library). Footer: "שמירת האבן", ביטול, and where it will show: on this item only (C8 — a drawn stone is the row's until Plan 7's library).
+// screen). Above the footer, B4's "שמירה גם בספרייה" (`toLibrary`, part shapes Plan 8; off by default).
+// Footer: "שמירת האבן", ביטול, and where it will show: on this item (C8 — a drawn stone is the row's),
+// "and in the library" while the switch is on. A library that refuses does not undo the row's stone: the
+// dialog stays, says so, and closes without asking — the stone is kept.
 //
 // The outline is mm about its hang point (point 0), y UP — the stone hangs below it (Task 1's frame,
 // lib/catalog/stones.ts CustomStone). It starts from the tile last picked (`start`, made by the caller
@@ -35,6 +38,7 @@ import { NumberField } from "@/components/number-field";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SwitchRow } from "@/components/toggle";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
 import { tabKeyTarget } from "@/components/tab-keys";
 
@@ -199,6 +203,7 @@ function StonePreview({ draft, label }: { draft: StoneDraft; label: string }) {
 export function StoneDialog({
   start,
   saveRefusal,
+  toLibrary = false,
   onSave,
   onClose,
 }: {
@@ -206,9 +211,13 @@ export function StoneDialog({
   start: StoneDraft;
   /** Why a save cannot be made (the row holds the most stones it may) — shown, and the save is off. */
   saveRefusal?: string;
+  /** "שמירה גם בספרייה" is offered. */
+  toLibrary?: boolean;
   /** The stone as drawn, its outline hung from its point 0 — the caller writes it and picks it in ONE
-   *  step of the item's history. Answers an error to show, or nothing when it was saved. */
-  onSave: (stone: Omit<CustomStone, "id">) => string | void;
+   *  step of the item's history (and, `alsoLibrary`, saves it to the library). Answers an error to show
+   *  (nothing kept), nothing when it was saved — or a promise of the library's answer once the row has
+   *  it: nothing, or why the library refused. */
+  onSave: (stone: Omit<CustomStone, "id"> & { alsoLibrary: boolean }) => string | void | Promise<string | void>;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -221,9 +230,12 @@ export function StoneDialog({
   const [held, setHeld] = useState<Layout | null>(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [alsoLibrary, setAlsoLibrary] = useState(false);
+  // The row has the stone (the library was asked too): no second save, and closing asks nothing.
+  const [kept, setKept] = useState(false);
   // When a click on an edge last added a point: the double-click it was the first half of leaves it.
   const addedAt = useRef(-Infinity);
-  const changed = hist.canUndo;
+  const changed = hist.canUndo && !kept;
 
   useEffect(() => {
     const d = ref.current;
@@ -321,8 +333,8 @@ export function StoneDialog({
   };
 
   const requestClose = () => (changed ? setAsking(true) : onClose());
-  const save = () => {
-    if (saveRefusal) return;
+  const save = async () => {
+    if (saveRefusal || kept) return;
     const hung = hungFromFirst(o);
     const curved = hung.curves.some((c) => c);
     const out = onSave({
@@ -332,8 +344,14 @@ export function StoneDialog({
       thicknessMm: draft.thicknessMm,
       facet: draft.facet,
       hang: draft.hang,
+      alsoLibrary: toLibrary && alsoLibrary,
     });
-    if (out) setError(out);
+    if (typeof out === "string") return setError(out);
+    if (!out) return;
+    setKept(true);
+    setError(null);
+    const why = await out;
+    if (why) setError(`האבן נשמרה בפריט, אבל לא בספרייה: ${why}`);
   };
 
   const onKeys = (e: KeyboardEvent<HTMLDialogElement>) => {
@@ -479,16 +497,21 @@ export function StoneDialog({
             <InlineChoice label="פאות" value={draft.facet} options={FACETS} onChange={(facet) => hist.set((d) => ({ ...d, facet }))} />
             <InlineChoice label="נקב לתלייה" value={draft.hang} options={HANGS} onChange={(hang) => hist.set((d) => ({ ...d, hang }))} />
             <StonePreview draft={draft} label={`תצוגת האבן: ${FACETS.find(([f]) => f === draft.facet)?.[1] ?? ""}, עובי ${draft.thicknessMm} מ״מ`} />
+            {toLibrary && (
+              <div className="mt-auto">
+                <SwitchRow checked={alsoLibrary} onChange={setAlsoLibrary} label="שמירה גם בספרייה" disabled={kept} />
+              </div>
+            )}
           </div>
         </div>
         <ModalFooter>
-          <Button size="sm" variant="primary" onClick={save} disabled={!!saveRefusal}>
+          <Button size="sm" variant="primary" onClick={() => void save()} disabled={!!saveRefusal || kept}>
             שמירת האבן
           </Button>
           <Button size="sm" variant="outline" onClick={requestClose}>
             ביטול
           </Button>
-          <ModalStatus tone={error || saveRefusal ? "alert" : "default"}>{error ?? saveRefusal ?? "האבן תישמר בפריט הזה ותופיע בבחירת האבן שלו"}</ModalStatus>
+          <ModalStatus tone={error || saveRefusal ? "alert" : "default"}>{error ?? saveRefusal ?? (toLibrary && alsoLibrary ? "יופיע בפריט הזה ובספרייה" : "האבן תישמר בפריט הזה ותופיע בבחירת האבן שלו")}</ModalStatus>
         </ModalFooter>
       </div>
       <ConfirmDialog

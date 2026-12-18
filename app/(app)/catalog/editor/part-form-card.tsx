@@ -4,7 +4,9 @@
 // tiles ("לפי הציור" first, which clears the form; "משלכם" last, the outline drawn in part mode) and the
 // way into part mode ("עריכת הצורה"). Its measures are a group of their own under it (./size-fields.tsx,
 // Plan 3: צורה · מידות · גימור). A pick is one undo step; what is stored is the form alone
-// (lib/catalog/part-forms.ts), the build reshapes itself (lib/scene/part-forms.ts withForms).
+// (lib/catalog/part-forms.ts), the build reshapes itself (lib/scene/part-forms.ts withForms). Under the
+// gallery, "שמורות": the business's saved outlines (./saved-tiles.tsx, part shapes Plan 8), and under
+// "עריכת הצורה", "שמירה בספרייה" — never on a ring's section (a rim takes no saved outline).
 import { Shapes } from "lucide-react";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import type { PartKey } from "@/lib/catalog/part-registry";
@@ -14,6 +16,8 @@ import { FoldRow } from "@/components/fold-row";
 import { Button } from "@/components/button";
 import { silhouettePath } from "../revolve-editor";
 import { ShapeTile } from "./shape-tile";
+import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
+import { SaveToLibrary } from "./library-save";
 
 /** What "לפי הציור" draws, and what "משלכם" starts from with no preset picked: a plain cylinder. */
 export const CYLINDER: readonly RevolvePoint[] = [
@@ -45,7 +49,13 @@ export function PartFormCard({
   onPick,
   onEdit,
   section = false,
-}: {
+  saved,
+  onApply,
+  onSave,
+  canSave,
+  onManage,
+  saveName,
+}: FormLibraryProps<{ id: string; name: string; form: PartForm }> & {
   kind: SymbolKind | undefined;
   partKey: PartKey;
   /** The form stored for the part, at the row's level (a form is never per shade). */
@@ -91,6 +101,19 @@ export function PartFormCard({
             </ShapeTile>
           ))}
         </div>
+        {!section && (
+          <SavedTiles
+            saved={saved}
+            cols={4}
+            onApply={onApply}
+            onManage={onManage}
+            draw={(s) => (
+              <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
+                <path d={silhouettePath(s.form.profile ?? CYLINDER, TW, TH, 2)} strokeWidth={1.4} strokeLinejoin="round" />
+              </svg>
+            )}
+          />
+        )}
         {edit && (
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={edit}>
@@ -99,6 +122,7 @@ export function PartFormCard({
             <span className="text-[13px] text-ink-soft">החלק נפתח לבד, בחזית</span>
           </div>
         )}
+        {!section && canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
         {drawn && preset && (
           <button type="button" className="text-[13px] font-bold text-accent hover:text-accent-hover" onClick={() => onPick({ preset: preset.key })}>
             {`חזרה לצורה ״${preset.label}״ שממנה התחלתם`}

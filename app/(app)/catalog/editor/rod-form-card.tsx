@@ -8,7 +8,8 @@
 // pick and every committed number is ONE undo step; what is stored is the form alone
 // (lib/catalog/part-forms.ts), cleaned as a save would clean it. A chair's legs (a part read from the top,
 // plan 2026-12-16 part shapes 7) are the same card in a leg's words: a leg, its thickness at the top and
-// at the foot.
+// at the foot. Under the line gallery, "שמורות": the business's saved lines — each with its section,
+// thickness and ornament (./saved-tiles.tsx, part shapes Plan 8) — and under "עריכת הצורה", "שמירה בספרייה".
 import { useState } from "react";
 import { CircleDot, Link2, Shapes } from "lucide-react";
 import { fromTopOf, type PartKey } from "@/lib/catalog/part-registry";
@@ -21,6 +22,8 @@ import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { ShapeTile } from "./shape-tile";
+import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
+import { SaveToLibrary } from "./library-save";
 
 const TW = 28;
 const TH = 36;
@@ -83,7 +86,13 @@ export function RodFormCard({
   note,
   onPick,
   onEdit,
-}: {
+  saved,
+  onApply,
+  onSave,
+  canSave,
+  onManage,
+  saveName,
+}: FormLibraryProps<{ id: string; name: string; form: PartForm }> & {
   kind: SymbolKind | undefined;
   partKey: PartKey;
   /** The form stored for the arm, at the row's level (a form is never per shade). */
@@ -197,12 +206,31 @@ export function RodFormCard({
               );
             })}
           </div>
+          <SavedTiles
+            saved={saved}
+            cols={4}
+            onApply={onApply}
+            onManage={onManage}
+            draw={(s) => {
+              const points = s.form.path ?? view.builtPath.points;
+              const { d, scale } = tileLine({ points, curves: s.form.edgeCurves ?? points.slice(1).map(() => null) });
+              // Its own thickness when it states one, else the arm's now.
+              const t = s.form.thickMm ?? thick;
+              const frac = (t[0] + t[1]) / 2 / Math.max(Math.hypot(view.len, view.rise), 1);
+              return (
+                <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
+                  <path d={d} style={{ fill: "none" }} strokeWidth={Math.min(4, Math.max(1.4, frac * scale))} strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              );
+            }}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onEdit}>
               עריכת הצורה
             </Button>
             <span className="text-[13px] text-ink-soft">{`${noun} נפתחת לבד, בחזית`}</span>
           </div>
+          {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
           {note && <p className="text-[13px] text-ink-soft">{note}</p>}
         </div>
       </FoldRow>

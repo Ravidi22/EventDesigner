@@ -11,6 +11,9 @@
 //  4. "פתחים N": a row per opening — its glyph, its name, its fill in words — and a bin that takes it out;
 //     for the opening picked, מילוי: ריק · קש · שבכה · בד (C11).
 //  5. "+ פתח" (an empty אליפסה at the outline's middle) and "עריכת הצורה" (part mode, ./cut-form-view.tsx).
+//  6. Under the gallery, "שמורות": the business's saved cuts — outline, thickness, edge and openings
+//     (./saved-tiles.tsx, part shapes Plan 8), moved through with the gallery's arrows; under "עריכת
+//     הצורה", "שמירה בספרייה".
 //
 // The cushion has no card: it takes the seat's outline (C10; its tree row reads "כצורת המושב").
 // Until the first edit the card shows the part AS BUILT ("כפי שנבנה", ruling T5-c), and the first edit
@@ -34,6 +37,8 @@ import { Segmented } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
 import { tabKeyTarget } from "@/components/tab-keys";
 import { ShapeTile } from "./shape-tile";
+import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
+import { SaveToLibrary } from "./library-save";
 
 const TW = 28;
 const TH = 36;
@@ -81,7 +86,13 @@ export function CutFormCard({
   onToggle,
   onChange,
   onEdit,
-}: {
+  saved,
+  onApply,
+  onSave,
+  canSave,
+  onManage,
+  saveName,
+}: FormLibraryProps<{ id: string; name: string; form: PartForm }> & {
   kind: SymbolKind | undefined;
   partKey: PartKey;
   /** The form stored for the part, at the row's level (a form is never per shade). */
@@ -198,6 +209,41 @@ export function CutFormCard({
             </ShapeTile>
           ))}
         </div>
+        <SavedTiles
+          saved={saved}
+          cols={3}
+          onApply={
+            onApply &&
+            ((id) => {
+              // The openings may change wholesale, as a tile's do: nothing stays picked.
+              const why = onApply(id);
+              if (!why) {
+                onOpening(null);
+                setRefusal(null);
+              }
+              return why;
+            })
+          }
+          onManage={onManage}
+          onKeyDown={onTileKeys}
+          draw={(s) => (
+            <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
+              <path
+                d={cutPath(
+                  s.form.outline ? { points: s.form.outline, curves: s.form.edgeCurves ?? s.form.outline.map(() => null) } : shape.outline,
+                  (s.form.openings ?? []).map((o) => ({ points: o.outline, curves: o.edgeCurves ?? o.outline.map(() => null) })),
+                  aspect,
+                  TW,
+                  TH,
+                  3,
+                )}
+                fillRule="evenodd"
+                strokeWidth={1.4}
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+        />
         {shape.asBuilt && <p className="text-[13px] text-ink-soft">כפי שנבנה — השינוי הראשון קובע את הצורה</p>}
 
         <NumberField
@@ -267,6 +313,7 @@ export function CutFormCard({
             עריכת הצורה
           </Button>
         </div>
+        {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
         <p className="text-[13px] text-ink-soft" aria-live="polite">
           {refusal ?? `החלק נפתח לבד, ${view.view === "top" ? "מלמעלה" : "בחזית"}`}
         </p>

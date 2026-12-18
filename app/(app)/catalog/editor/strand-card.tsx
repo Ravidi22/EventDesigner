@@ -22,6 +22,13 @@
 // stone the picker showed; "שמירת האבן" hands the drawn stone up (`onSaveStone`), and the item writes it
 // to the row AND into the strand — in place of the run (or end stone) that picker edited, appended from
 // "+ אבן" — as ONE step.
+//
+// The library (part shapes Plan 8, Task 6): under the strand line, "שמורות" — the business's saved
+// strands, each with the drawn stones it hangs (L4), as tiles; a pick is the item's ONE undo step
+// (`onApply`), the stones copied into the row. At the card's end, "שמירה בספרייה". Each picker lists the
+// library's drawn stones after the row's (`libraryStones`); a pick copies the stone into the row and sets
+// it where that picker edits — ONE step (`onPickLibraryStone`, L5). The dialog's "שמירה גם בספרייה"
+// (`toLibrary`) keeps the drawn stone in the library too.
 import { useEffect, useRef, useState } from "react";
 import { Gem, Plus } from "lucide-react";
 import { STONE_LABEL, STONE_SHAPES, STONE_THICK_MM, sampledOutline, strandWords, type ColourSequence, type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
@@ -34,8 +41,10 @@ import { Popover } from "@/components/popover";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
-import { GLYPH_SPAN, STONE_GLYPH, StoneGlyph, StonePicker, drawnHeightMm } from "./stone-picker";
+import { GLYPH_SPAN, STONE_GLYPH, StoneGlyph, StonePicker, drawnHeightMm, drawnPath, type LibraryStone } from "./stone-picker";
 import { StoneDialog, type StoneDraft } from "./stone-dialog";
+import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
+import { SaveToLibrary } from "./library-save";
 
 /** Where a stone drawn from a picker goes: in place of run `i`, appended (from "+ אבן"), or the end. */
 type DrawTarget = { kind: "run"; i: number; count: number } | { kind: "append"; count: number } | { kind: "end" };
@@ -139,6 +148,40 @@ function StrandLine({ strand, custom, finish, label }: { strand: Strand; custom:
   );
 }
 
+/** A saved strand's tile (28 × 36): its stones down a line from the top, the way it hangs — one per run,
+ *  then the end stone, at most TILE_STONES — each in its shape. */
+const TILE_W = 28;
+const TILE_H = 36;
+const TILE_STONES = 4;
+function StrandTile({ strand, custom }: { strand: Strand; custom: readonly CustomStone[] }) {
+  const stones = [...strand.run.map((r) => r.stone), ...(strand.end ? [strand.end] : [])].slice(0, TILE_STONES);
+  const slot = (TILE_H - 4) / Math.max(stones.length, 1);
+  const box = Math.min(slot, TILE_W - 4);
+  return (
+    <svg width={TILE_W} height={TILE_H} viewBox={`0 0 ${TILE_W} ${TILE_H}`} aria-hidden>
+      {/* The line, never filled (the tile fills its drawings). */}
+      <path d={`M${TILE_W / 2} 1V${TILE_H - 1}`} style={{ fill: "none" }} strokeWidth={0.8} />
+      {stones.map((st, i) => {
+        const drawn = drawnOf(st, custom);
+        const x = (TILE_W - box) / 2;
+        const y = 2 + i * slot + (slot - box) / 2;
+        return drawn ? (
+          <path key={i} d={drawnPath(drawn, box, 0.5)} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} strokeWidth={1} strokeLinejoin="round" />
+        ) : (
+          <path
+            key={i}
+            d={STONE_GLYPH[st.shape === "custom" ? "octagon" : st.shape]}
+            transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(box / 26).toFixed(3)})`}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
 /** A swatch that opens the system's colour picker — committed ONCE, when the colour settles (the native
  *  `change`), never per move of the picker: one undo step. */
 function OtherTone({ value, onCommit }: { value: string; onCommit: (hex: string) => void }) {
@@ -177,7 +220,16 @@ export function StrandCard({
   stoneInUse,
   stonesFull,
   trimmed = false,
-}: {
+  saved,
+  onApply,
+  onSave,
+  canSave,
+  onManage,
+  saveName,
+  libraryStones,
+  onPickLibraryStone,
+  toLibrary,
+}: FormLibraryProps<{ id: string; name: string; strand: Strand; custom: CustomStone[] }> & {
   /** The strand stored on the part, at the row's level; undefined = the piece as built. */
   strand: Strand | undefined;
   /** The strand the piece hangs today (lib/catalog/strand-layout.ts defaultStrandOf) — shown greyed until the first edit. */
@@ -195,8 +247,17 @@ export function StrandCard({
   /** The new strand, or null when nothing is left of it — one undo step. */
   onChange: (next: Strand | null) => void;
   /** A stone drawn and saved: the item mints its id, writes it to the row and sets `place(stone)` as the
-   *  strand — ONE undo step. Answers an error to show in the dialog, or nothing when it was saved. */
-  onSaveStone?: (stone: Omit<CustomStone, "id">, place: (saved: CustomStone) => Strand) => string | void;
+   *  strand — ONE undo step. Answers an error to show in the dialog (nothing kept), nothing when it was
+   *  saved — or, when `alsoLibrary`, a promise of the library's answer: nothing, or its refusal (the
+   *  row's stone stays). */
+  onSaveStone?: (stone: Omit<CustomStone, "id"> & { alsoLibrary: boolean }, place: (saved: CustomStone) => Strand) => string | void | Promise<string | void>;
+  /** The library's drawn stones, listed in every picker after the row's. */
+  libraryStones?: LibraryStone[];
+  /** A library stone picked: the item copies it into the row (the row's own when it holds the same
+   *  drawing) and sets `place(stone)` as the strand — ONE undo step. Answers why not. */
+  onPickLibraryStone?: (id: string, place: (saved: CustomStone) => Strand) => string | void;
+  /** The drawing dialog offers "שמירה גם בספרייה". */
+  toLibrary?: boolean;
   /** A drawn stone taken off the row (one undo step). */
   onForgetStone?: (c: CustomStone) => void;
   /** Whether a strand of the row hangs drawn stone `id` — then it is not taken off (C8). */
@@ -231,6 +292,15 @@ export function StrandCard({
     return withRun(shown, target.kind === "run" ? target.i : null, { stone, count: target.count });
   };
   const forgetProps = { onForget: onForgetStone, inUse: stoneInUse };
+  /** A picker's library stone, set where `target` says; `then` once it was. */
+  const pickLibraryFor = (target: DrawTarget, then?: () => void) =>
+    onPickLibraryStone
+      ? (id: string) => {
+          const why = onPickLibraryStone(id, placeOf(target));
+          if (!why) then?.();
+          return why;
+        }
+      : undefined;
 
   const words = strandWords(shown, custom);
   const [first, ...rest] = words.split(" ← ");
@@ -297,6 +367,8 @@ export function StrandCard({
           {asBuilt && <span className="mt-2 inline-flex rounded-pill border border-border bg-inset px-2 py-0.5 text-xs font-semibold text-muted">כפי שנבנה</span>}
         </div>
 
+        <SavedTiles saved={saved} cols={4} onApply={onApply} onManage={onManage} draw={(s) => <StrandTile strand={s.strand} custom={s.custom} />} />
+
         {/* 2 — the runs, "+ אבן", the end stone. */}
         <div>
           <span className={fieldLabelClassName}>אבנים</span>
@@ -333,6 +405,8 @@ export function StrandCard({
                     onRemove={!asBuilt || shown.run.length > 1 ? () => onChange(withoutRun(shown, i)) : undefined}
                     removeName={chipWords(r.stone, custom)}
                     onDraw={drawFor({ kind: "run", i, count: r.count }, close)}
+                    onPickLibrary={pickLibraryFor({ kind: "run", i, count: r.count })}
+                    library={libraryStones}
                     {...forgetProps}
                   />
                 )}
@@ -380,6 +454,8 @@ export function StrandCard({
                         onSize={(sizeMm) => setDraft({ ...d, sizeMm })}
                         onCount={(count) => setDraft({ ...d, count })}
                         onDraw={drawFor({ kind: "append", count: d.count }, close)}
+                        onPickLibrary={pickLibraryFor({ kind: "append", count: d.count }, () => setAdded(shown.run.length))}
+                        library={libraryStones}
                         {...forgetProps}
                       />
                     );
@@ -393,6 +469,8 @@ export function StrandCard({
                       onSize={(sizeMm) => sizeMm !== r.stone.sizeMm && onChange(withRun(shown, i, { stone: { ...r.stone, sizeMm }, count: r.count }))}
                       onCount={(count) => count !== r.count && onChange(withRun(shown, i, { stone: r.stone, count }))}
                       onDraw={drawFor({ kind: "run", i, count: r.count }, close)}
+                      onPickLibrary={pickLibraryFor({ kind: "run", i, count: r.count })}
+                      library={libraryStones}
                       {...forgetProps}
                     />
                   );
@@ -432,6 +510,8 @@ export function StrandCard({
                     close();
                   }}
                   onDraw={drawFor({ kind: "end" }, close)}
+                  onPickLibrary={pickLibraryFor({ kind: "end" })}
+                  library={libraryStones}
                   {...forgetProps}
                 />
               )}
@@ -507,15 +587,22 @@ export function StrandCard({
         </div>
 
         {tier && <p className="text-[13px] text-ink-soft">אותה מחרוזת לכל הקומות</p>}
+        {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
       </div>
       {drawing && onSaveStone && (
         <StoneDialog
           start={drawing.start}
           saveRefusal={stonesFull}
+          toLibrary={toLibrary}
           onSave={(stone) => {
             const out = onSaveStone(stone, placeOf(drawing.target));
-            if (!out) setDrawing(null);
-            return out;
+            if (out === undefined) return setDrawing(null);
+            if (typeof out === "string") return out;
+            // Kept in the row; the library's answer closes the dialog, or stays in it.
+            return out.then((why) => {
+              if (!why) setDrawing(null);
+              return why;
+            });
           }}
           onClose={() => setDrawing(null)}
         />

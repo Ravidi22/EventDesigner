@@ -13,6 +13,11 @@
 // Task 7's dialog (./stone-dialog.tsx, ruling P3) through `onDraw`, from the stone shown. A saved stone's
 // chip has a bin — a removal is `danger` with a bin, never an ✕ (ui-design-system.md, ruling T7-b): asked
 // first (ConfirmDialog), and refused while a strand of the row hangs it ("האבן בשימוש במחרוזת", C8). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
+//
+// After the row's stones, "שמורות" lists the business's library (part shapes Plan 8, L5), each chip with a
+// small "מהספרייה": a pick hands its id up (`onPickLibrary`) — the item copies the stone into the row and
+// sets it here, one step — and why it could not be (the row is full) is said under the chips. A library
+// chip is never pressed: once picked, the stone is the ROW's, and the row's chip is the one pressed.
 import { useState, type KeyboardEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
@@ -82,6 +87,13 @@ export function StoneGlyph({ stone, custom, size = 16 }: { stone: Stone; custom:
   );
 }
 
+/** A drawn stone the library keeps, as the picker lists it. */
+export interface LibraryStone {
+  id: string;
+  name: string;
+  stone: Omit<CustomStone, "id">;
+}
+
 const COLS = 4;
 
 /** The tile the arrow keys move to from tile `i` of `n` in a grid of COLS, right to left — ← and → as a
@@ -106,6 +118,8 @@ export function StonePicker({
   onDraw,
   onForget,
   inUse,
+  library,
+  onPickLibrary,
 }: {
   /** The stone shown — null while nothing is picked yet ("+ אבן" before its first tile). */
   stone: Stone | null;
@@ -130,10 +144,16 @@ export function StonePicker({
   /** A drawn stone taken off the row — asked first; never while `inUse` says a strand hangs it. */
   onForget?: (c: CustomStone) => void;
   inUse?: (id: string) => boolean;
+  /** The library's drawn stones — listed after the row's. */
+  library?: readonly LibraryStone[];
+  /** A library stone picked; answers why it could not be. */
+  onPickLibrary?: (id: string) => string | void;
 }) {
   const [asking, setAsking] = useState(false);
   const [forgetting, setForgetting] = useState<CustomStone | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const [libraryWhy, setLibraryWhy] = useState<string | null>(null);
+  const fromLibrary = onPickLibrary ? (library ?? []) : [];
   const size = stone?.sizeMm ?? draftSize ?? 14;
   const shownShape = stone?.shape ?? null;
   const draw = () => onDraw?.(stone ?? { shape: "pear", sizeMm: size });
@@ -185,7 +205,7 @@ export function StonePicker({
           );
         })}
       </div>
-      {(custom.length > 0 || onDraw) && (
+      {(custom.length > 0 || fromLibrary.length > 0 || onDraw) && (
         <div>
           <span className={fieldLabelClassName}>שמורות</span>
           <div className="flex flex-wrap gap-1.5">
@@ -225,6 +245,23 @@ export function StonePicker({
                 </span>
               );
             })}
+            {fromLibrary.map((l) => (
+              <button
+                key={`library:${l.id}`}
+                type="button"
+                aria-label={`${l.name} מהספרייה`}
+                onClick={() => setLibraryWhy(onPickLibrary?.(l.id) || null)}
+                className="inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-pill border border-border bg-inset px-2.5 text-[13px] text-ink transition-colors hover:border-accent-line"
+              >
+                <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden className="shrink-0">
+                  <path d={drawnPath({ ...l.stone, id: l.id }, 14, 1)} className="fill-accent-tint stroke-muted" strokeWidth={1} strokeLinejoin="round" />
+                </svg>
+                <span className="truncate">{l.name}</span>
+                <span aria-hidden className="shrink-0 text-[11px] font-normal text-muted">
+                  מהספרייה
+                </span>
+              </button>
+            ))}
             {onDraw && (
               <button
                 type="button"
@@ -236,6 +273,11 @@ export function StonePicker({
               </button>
             )}
           </div>
+          {libraryWhy && (
+            <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
+              {libraryWhy}
+            </p>
+          )}
           {refused && custom.some((c) => c.id === refused) && (
             <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
               האבן בשימוש במחרוזת

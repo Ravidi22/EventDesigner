@@ -62,11 +62,11 @@ import { finishFieldsOf, type FinishField } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
-import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesSection, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, formWords, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesSection, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
 import { typedLevelHeights } from "@/lib/scene/level-heights";
-import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, strandWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
 import { StrandCard } from "./editor/strand-card";
@@ -95,7 +95,7 @@ import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelS
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
 import { useLibrary } from "@/lib/catalog/use-library";
-import { finishForPart, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
+import { LIBRARY_NAME_MAX, finishForPart, formFamilyOf, formFromLibrary, formToLibrary, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
 import { LibraryManageDialog } from "./editor/library-manage-dialog";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
@@ -640,9 +640,27 @@ export function AppearanceModal({
   // ── A stone of the row's own (Plan 4 Task 7, board B4's "אבן משלכם", C8) ──
   /** The row's drawn stones, as a save keeps them. */
   const stonesNow = () => cleanCustomStones(draft.appearance?.stones) ?? [];
+  /** The appearance with part `k`'s form written where its cards edit it (`patchFormFor` — a level's own
+   *  form while one is open) and, given, `stones` as the row's drawn stones: what a library pick and a
+   *  drawn stone write, in ONE hist.set. */
+  const withFormAndStones = (k: PartKey, form: PartForm | null, stones?: CustomStone[]) => (d: Draft): Draft => ({
+    ...d,
+    look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, ...(stones ? { stones } : {}) }, k, form) },
+  });
+  /** Drawn stone `stone` set into part `key`'s strand as `place` puts it, `stones` the row's — ONE step. */
+  const placeStone = (key: PartKey, stones: CustomStone[], stone: CustomStone, place: (saved: CustomStone) => Strand) => {
+    const k = formKeyOf(key);
+    const form: PartForm = { ...formFor(draft.appearance, k) };
+    form.strand = place(stone);
+    const kept = cleanForms(kindU, { [k]: form }, stones)?.[k] ?? null;
+    hist.set(withFormAndStones(k, kept, stones));
+  };
   /** A drawn stone saved from the dialog: its id minted here, written to the row's stones AND set into
-   *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept. */
-  const setStones = (key: PartKey, stone: Omit<CustomStone, "id">, place: (saved: CustomStone) => Strand): string | void => {
+   *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept; with
+   *  `alsoLibrary` ("שמירה גם בספרייה"), once kept, a promise of the library's refusal (or nothing) — a
+   *  refusal never undoes the row's stone. */
+  const setStones = (key: PartKey, input: Omit<CustomStone, "id"> & { alsoLibrary: boolean }, place: (saved: CustomStone) => Strand): string | void | Promise<string | void> => {
+    const { alsoLibrary, ...stone } = input;
     const had = stonesNow();
     if (had.length >= CUSTOM_STONES_MAX) return CUSTOM_STONES_FULL;
     let id = `stone-${crypto.randomUUID()}`;
@@ -653,11 +671,77 @@ export function AppearanceModal({
     const stones = cleanCustomStones([...had, { ...stone, id }]);
     const saved = stones?.find((c) => c.id === id);
     if (!stones || !saved) return "אי אפשר לשמור את האבן הזו";
+    placeStone(key, stones, saved, place);
+    if (!alsoLibrary) return;
+    return library.save(saved.name, { kind: "stone", stone: stoneToLibrary(saved) }).then((a) => (a === true ? undefined : a));
+  };
+  // ── The library's shapes and stones (part shapes Plan 8, Task 6) ──────────────────────────────────
+  // The shown part's card offers the business's saved forms of its family, each cleaned FOR THIS PART
+  // (formFromLibrary: one that keeps none of its geometry here is not offered — Review Focus 1, a vase's
+  // rim takes none) — worked out once per library, part and row stones, never per render or per part. A
+  // pick writes the form where `setForm` writes it (a level's own form while one is open) and the stones
+  // a strand brings (L4), in ONE hist.set; a `{ problem }` writes nothing and is said on the card. A
+  // library that could not be read offers nothing (L8); its saves answer for themselves.
+  const mintStone = () => `stone-${crypto.randomUUID()}`;
+  const shownFormKey = formKeyOf(shownPart);
+  const rowStones = draft.appearance?.stones;
+  // The memo hangs on the kind's NAME, a value of its own: `kindU` goes on into calls the compiler
+  // cannot see into, so it would not keep a memo on it.
+  const savedKind = `${treeKind ?? ""}`;
+  const savedForms = useMemo(() => {
+    const kind = (savedKind || undefined) as SymbolKind | undefined;
+    const family = formFamilyOf(kind, shownFormKey);
+    if (!family || library.error) return [];
+    const row = cleanCustomStones(rowStones) ?? [];
+    // Ids only to draw the tiles with: a pick mints its own.
+    let n = 0;
+    const mint = () => `preview-${n++}`;
+    return library.items.flatMap((i) => {
+      if (i.kind !== "form" || i.family !== family) return [];
+      const got = formFromLibrary(kind, shownFormKey, i, row, mint);
+      return got && !("problem" in got) ? [{ id: i.id, name: i.name, form: got.form, custom: got.stones }] : [];
+    });
+  }, [library.items, library.error, savedKind, shownFormKey, rowStones]);
+  /** Saved form `id` picked on part `key` (a tier's stones: on the crystal's strand) — ONE undo step, none
+   *  when it is the form already there; or why it could not be used. */
+  const applySavedForm = (key: PartKey, id: string): string | void => {
     const k = formKeyOf(key);
-    const form: PartForm = { ...formFor(draft.appearance, k) };
-    form.strand = place(saved);
-    const kept = cleanForms(kindU, { [k]: form }, stones)?.[k] ?? null;
-    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, stones }, k, kept) } }));
+    const item = library.items.find((i) => i.id === id);
+    if (item?.kind !== "form") return;
+    const row = stonesNow();
+    const got = formFromLibrary(kindU, k, item, row, mintStone);
+    if (!got) return;
+    if ("problem" in got) return got.problem;
+    const same = got.stones === row && JSON.stringify(got.form) === JSON.stringify(formFor(draft.appearance, k) ?? null);
+    if (!same) hist.set(withFormAndStones(k, got.form, got.stones === row ? undefined : got.stones));
+  };
+  /** Part `key`'s form card's library: its saved shapes, the pick, and "שמירה בספרייה" of the form as it
+   *  is now (`formToLibrary` — none when it keeps nothing: no geometry, a ring's section). */
+  const formLibraryOf = (key: PartKey) => {
+    const k = formKeyOf(key);
+    const family = formFamilyOf(kindU, k);
+    if (!family) return {};
+    const form = formFor(draft.appearance, k);
+    const row = stonesNow();
+    const toSave = formToLibrary(kindU, k, form, row);
+    const words = form?.strand ? strandWords(form.strand, row) : formWords(kindU, k, form);
+    return {
+      saved: k === shownFormKey ? savedForms : [],
+      onApply: (id: string) => applySavedForm(key, id),
+      canSave: toSave !== null,
+      onSave: (name: string) => (toSave ? library.save(name, { kind: "form", ...toSave }) : Promise.resolve("אין צורה לשמור")),
+      onManage: () => setManaging({ kind: "form", family }),
+      saveName: [partLabelOf(key) || partLabelOf(k), words].filter(Boolean).join(" · ").slice(0, LIBRARY_NAME_MAX).trim(),
+    };
+  };
+  /** A library stone picked in part `key`'s strand: copied into the row (the row's own when it holds the
+   *  same drawing) and set as `place` puts it — ONE undo step (L5); or why not (the row is full). */
+  const pickLibraryStone = (key: PartKey, id: string, place: (saved: CustomStone) => Strand): string | void => {
+    const item = library.items.find((i) => i.id === id);
+    if (item?.kind !== "stone") return;
+    const got = stoneFromLibrary(item.stone, stonesNow(), mintStone);
+    if ("problem" in got) return got.problem;
+    placeStone(key, got.stones, got.stone, place);
   };
   /** Whether any strand of the row hangs drawn stone `id` (its run or its end) — then it stays (C8). */
   const stoneInUse = (id: string) =>
@@ -679,6 +763,9 @@ export function AppearanceModal({
     const built = builtStrandOf(key);
     if (!built) return null;
     const custom = cleanCustomStones(draft.appearance?.stones) ?? [];
+    const lib = formLibraryOf(key);
+    // The library's drawn stones, none the row already holds (picking it would pick the row's own).
+    const libraryStones = library.error ? [] : library.items.flatMap((i) => (i.kind === "stone" && !custom.some((c) => sameStone(c, i.stone)) ? [{ id: i.id, name: i.name, stone: i.stone }] : []));
     return (
       <StrandCard
         key={`strand|${k}`}
@@ -696,6 +783,11 @@ export function AppearanceModal({
         stoneInUse={stoneInUse}
         stonesFull={custom.length >= CUSTOM_STONES_MAX ? CUSTOM_STONES_FULL : undefined}
         trimmed={pieces?.stonesTrimmed ?? false}
+        {...lib}
+        saved={lib.saved?.flatMap((s) => (s.form.strand ? [{ id: s.id, name: s.name, strand: s.form.strand, custom: s.custom }] : []))}
+        libraryStones={libraryStones}
+        onPickLibraryStone={(id, place) => pickLibraryStone(key, id, place)}
+        toLibrary
       />
     );
   };
@@ -750,6 +842,7 @@ export function AppearanceModal({
         onToggle={() => setFormOpen((o) => !o)}
         onChange={(next) => setCut(key, next)}
         onEdit={() => enterPartMode(key)}
+        {...formLibraryOf(key)}
       />
     );
   };
@@ -769,6 +862,7 @@ export function AppearanceModal({
           onToggle={() => setFormOpen((o) => !o)}
           onChange={(form) => setShell(key, form)}
           onEdit={() => enterPartMode(key)}
+          {...formLibraryOf(key)}
         />
       );
     const arm = rodView(key);
@@ -785,6 +879,7 @@ export function AppearanceModal({
           note={kindU === "chair" && key === "legs" && rearLegsInFrame(chairDesignOf(draft.appearance)) ? "הרגליים האחוריות הן חלק מהמסגרת" : undefined}
           onPick={(form) => setForm(key, form)}
           onEdit={() => enterPartMode(key)}
+          {...formLibraryOf(key)}
         />
       );
     if (!turnable(key)) return null;
@@ -800,6 +895,7 @@ export function AppearanceModal({
         onPick={(form) => setForm(key, form)}
         onEdit={() => enterPartMode(key)}
         section={takesSection(kindU, key)}
+        {...formLibraryOf(key)}
       />
     );
   };
