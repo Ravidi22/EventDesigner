@@ -130,7 +130,7 @@ Each step ships on its own, parity green.
 | 4 | **Cut** parts: stones (board B4 + spec 2026-11-29 §2.6 strands), openings. **Built in Plan 4 (PR #43)** — stones laid by the recipe, one strand per part for every tier (C1, C2); a stone's size in the strand, not `PartSize` (C9); a tier's own strand and the empire / spiral / prisms levels are Plan 6. | crystal (both), then chair seat/back |
 | 5 | **Shell** parts. **Built in Plan 5 (PR #55)** — sides and pleats are alternatives (S4's pleated hexagon cannot be built); a copy with no wall takes its outline alone; a candlestick's guards are sized by the candle panel. | arm shades, wind guard, drum, lampshade, skirt |
 | 6 | **סידור** in levels (S5a), with a level's own form. **Built in Plan 6a (PR #60)** — levels laid by the recipe (L1); a candlestick's levels store their counts (L8); the card reads heights in the frame they are typed in; no per-level 3D outline yet (the sketch marks the open level). | chandelier tiers, candlestick arm levels, strands |
-| 7 | "+ חלק" and the starting point (S5b, S5c). | all |
+| 7 | "+ חלק" and the starting point (S5b, S5c). **Built in Plan 6b (PR #62)** — a part is added by writing its panel switch, offered only where a probe build of the row shows it; `addedParts` holds what no switch builds (a candlestick's finial); a style switch over shaped parts asks keep / replace all, finishes kept either way. | all |
 | 8 | The library of forms (save / pick). | all |
 | 9 | Lamp, then chair, then vase — their remaining parts through steps 2–6's tools. | lamp → chair → vase |
 

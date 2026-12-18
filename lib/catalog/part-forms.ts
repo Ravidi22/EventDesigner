@@ -224,10 +224,19 @@ const CANDLE: readonly TurnedPreset[] = [
   { key: "ribbed", label: "מסולסל", points: pts([1, 0], [0.78, 0.1], [1, 0.2], [0.78, 0.3], [1, 0.4], [0.78, 0.5], [1, 0.6], [0.78, 0.7], [1, 0.8], [0.78, 0.9], [1, 1]) },
 ];
 
+/** A candlestick's finial (plan 6b, L13): a knop on the axis's top — the first is the one it is added as. */
+const FINIAL: readonly TurnedPreset[] = [
+  { key: "ball", label: "כדור", points: pts([0.35, 0], [0.35, 0.1], [0.8, 0.22], [1, 0.5], [0.8, 0.8], [0.35, 0.96], [0, 1]) },
+  { key: "pear", label: "אגס", points: pts([0.35, 0], [0.55, 0.1], [1, 0.35], [0.85, 0.6], [0.4, 0.85], [0, 1]) },
+  { key: "spire", label: "חוד", points: pts([0.6, 0], [1, 0.08], [0.6, 0.18], [0.35, 0.45], [0, 1]) },
+  { key: "crown", label: "כתר", points: pts([0.4, 0], [0.55, 0.2], [1, 0.55], [1, 0.72], [0.7, 0.72], [0.6, 0.85], [0, 1]) },
+];
+export const FINIAL_PRESET = FINIAL[0];
+
 /** Which gallery each turned part of each product draws from. A turned part with none (a lamp's base,
  *  a vase's body — Plan 6) may still be drawn ("משלכם"). */
 const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[]>>> = {
-  candlestick: { base: BASE, neck: NECK, body: BODY, cup: CUP, candles: CANDLE },
+  candlestick: { base: BASE, neck: NECK, body: BODY, finial: FINIAL, cup: CUP, candles: CANDLE },
   chandelier: { column: BODY, crown: CROWN, bobeches: CUP, candles: CANDLE },
 };
 
