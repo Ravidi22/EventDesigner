@@ -21,7 +21,7 @@ import { FRONT_THICK_MM, usesDiameter, type MapShape, type RevolvePoint, type Sh
 import { frontFace, placedPartOutline, sampledBounds, type BuiltOutline } from "@/lib/studio/footprint";
 import { rescaleOutline } from "@/lib/catalog/shape-list";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
-import { cleanRevolve, normalisedRevolve } from "./revolve";
+import { cleanRevolve } from "./revolve";
 
 export type ElevationView = "front" | "side";
 
@@ -327,19 +327,27 @@ export const ENVELOPE_MAX_R = 4;
  *  `b`, the box as the gesture began, reaching past it (r > 1) or short of it — is kept in
  *  millimetres: stored with its widest ring at 1 and the shape's size scaled to that ring. Before,
  *  only the profile was rescaled (review F3, 2026-11-10): narrowing the widest point blew every other
- *  point out on release, and no point could pass the box. A shape whose across is no one number
- *  (turned off the square) keeps that old rescale. Returns the shape's patch. */
-export function envelopeEdit(shape: ShapePart, b: ElevationBox, drawn: readonly RevolvePoint[]): Partial<ShapePart> {
+ *  point out on release, and no point could pass the box.
+ *
+ *  `shape` is the shape as the gesture BEGAN, and the patch always carries its size, scaled or not:
+ *  the canvas folds every frame onto the LIVE shape, so a frame without a size would keep the last
+ *  frame's (PR #77 review). The scale is uniform — a circle's diameter, an oval's width AND depth —
+ *  so it holds at any turn on the plan. An oval missing one of its numbers cannot be scaled: null,
+ *  and the caller keeps F3's rescale (`normalisedRevolve`) for the release. */
+export function envelopeEdit(shape: ShapePart, b: ElevationBox, drawn: readonly RevolvePoint[]): Partial<ShapePart> | null {
   const widest = Math.max(...drawn.map((p) => p.r));
-  if (!(widest > 0) || !b.across) return { revolve: normalisedRevolve(drawn) };
-  const revolve = cleanRevolve(drawn.map((p) => ({ r: p.r / widest, z: p.z })));
-  if (Math.abs(widest - 1) < 1e-3) return { revolve };
-  // The shape's own numbers scaled (not the box, which a sampled circle measures a hair short); an
-  // oval keeps its proportion — both of its numbers follow the ring.
-  const across = b.a1 - b.a0;
-  const scaled = (v: number | undefined) => Math.max(ELEVATION_MIN_H_MM, Math.round((v ?? across) * widest));
-  if (b.across === "diameter") return { revolve, diameterMm: scaled(shape.diameterMm) };
-  return { revolve, widthMm: scaled(shape.widthMm), depthMm: scaled(shape.depthMm) };
+  if (!(widest > 0)) return null;
+  const circle = shape.shape === "circle";
+  // A circle's own number, else its box (at any turn, a circle's across IS its diameter).
+  const sizes = circle ? [shape.diameterMm ?? b.a1 - b.a0] : [shape.widthMm, shape.depthMm];
+  if (sizes.some((v) => v === undefined || !(v > 0))) return null;
+  const least = Math.min(...(sizes as number[]));
+  // The factor, held so no number drops under the 10 mm floor — and the profile divided by that SAME
+  // factor, so the drawn points stay where they are in millimetres even when the size is clamped.
+  const k = Math.max(Math.abs(widest - 1) < 1e-3 ? 1 : widest, ELEVATION_MIN_H_MM / least);
+  const revolve = cleanRevolve(drawn.map((p) => ({ r: p.r / k, z: p.z })));
+  const scaled = (v: number | undefined) => Math.round(v! * k);
+  return circle ? { revolve, diameterMm: scaled(sizes[0]) } : { revolve, widthMm: scaled(shape.widthMm), depthMm: scaled(shape.depthMm) };
 }
 
 /** Where a box's own grips stand, in canvas world: its four corners and four edge midpoints. */

@@ -20,7 +20,7 @@ import { useCallback, useMemo, useRef, useState, type ComponentProps, type DragE
 import type { RevolvePoint, ShapePart } from "@/lib/catalog/types";
 import type { ElementStyle } from "@/lib/element-style";
 import { ELEVATION_MIN_H_MM, ENVELOPE_MAX_R, boxGripSpots, boxRect, elevationBoxes, elevationFrame, envelopeEdit, handleSpots, orthoFrame, profileHandles, profilePoint, rectEdit, runsClearOf, type ElevationBox, type ElevationRect, type ElevationView } from "@/lib/element/elevation";
-import { addedPoint, movedPoint, removedPoint, revolveSilhouette } from "@/lib/element/revolve";
+import { addedPoint, movedPoint, normalisedRevolve, removedPoint, revolveSilhouette } from "@/lib/element/revolve";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { PlanCanvas, type CanvasFocus, type CanvasLayerContext, type HostSnapOptions, type MarqueeMode } from "@/components/plan-canvas";
 import { StructureFeatures } from "@/components/venue-plan";
@@ -306,10 +306,13 @@ function ProfileHandles({ box, shape, ctx, onEdit, onCommit, envelope }: { box: 
   const handles = profileHandles(box);
   // An ENVELOPE (a chandelier's silhouette…) is read by the room as a share of its widest ring, the
   // plan's circle: it stays where it is drawn, and the shape's size follows its widest ring
-  // (envelopeEdit, EVE-121) — live, against the box the gesture began on, so nothing jumps on release.
-  // Any other body is its profile inside its box, as stored.
-  const set = (revolve: RevolvePoint[]) => {
-    const patch: Partial<ShapePart> = envelope ? envelopeEdit(shape, box, revolve) : { revolve };
+  // (envelopeEdit, EVE-121) — live, against the box and shape the gesture began on, so nothing jumps
+  // on release. An envelope that cannot be sized (an oval missing a number) keeps review F3's rule:
+  // shown raw inside its box while dragged, rescaled to widest = 1 once, when the gesture ends. Any
+  // other body is its profile inside its box, as stored.
+  const sizable = envelope && envelopeEdit(shape, box, points) !== null;
+  const set = (revolve: RevolvePoint[], final: boolean) => {
+    const patch: Partial<ShapePart> = (sizable && envelopeEdit(shape, box, revolve)) || { revolve: envelope && final ? normalisedRevolve(revolve) : revolve };
     onEdit((list) => list.map((s) => (s.id === box.id ? { ...s, ...patch } : s)));
   };
   const sil = revolveSilhouette(points, (box.a0 + box.a1) / 2, (box.a1 - box.a0) / 2, box.z, box.h);
@@ -336,14 +339,18 @@ function ProfileHandles({ box, shape, ctx, onEdit, onCommit, envelope }: { box: 
     // does not jump to it. `box` and `points` are the gesture's start: every frame is measured from
     // them, so an envelope's size following the drag never feeds back into the drag.
     const off = { x: shown[i].x - handles[i].x, y: shown[i].y - handles[i].y };
+    let latest = points;
     startPointerGesture(e, {
       onMove: (m) => {
         const at = ctx.clientToMm(m.clientX, m.clientY);
         const q = profilePoint(box, { x: at.x - off.x, y: at.y - off.y });
-        set(movedPoint(points, i, q.r, q.z, envelope ? ENVELOPE_MAX_R : 1));
+        latest = movedPoint(points, i, q.r, q.z, sizable ? ENVELOPE_MAX_R : 1);
+        set(latest, false);
       },
       onEnd: (_e, moved) => {
-        if (moved) onCommit();
+        if (!moved) return;
+        if (envelope && !sizable) set(latest, true);
+        onCommit();
       },
     });
   };
@@ -367,7 +374,7 @@ function ProfileHandles({ box, shape, ctx, onEdit, onCommit, envelope }: { box: 
             e.stopPropagation();
             if (e.detail > 1) return;
             const q = profilePoint(box, ctx.clientToMm(e.clientX, e.clientY));
-            set(addedPoint(points, q.r, q.z));
+            set(addedPoint(points, q.r, q.z), true);
             onCommit();
           }}
         />
@@ -389,7 +396,7 @@ function ProfileHandles({ box, shape, ctx, onEdit, onCommit, envelope }: { box: 
               e.preventDefault();
               e.stopPropagation();
               if (end) return;
-              set(removedPoint(points, i));
+              set(removedPoint(points, i), true);
               onCommit();
             }}
             onClick={(e) => e.stopPropagation()}

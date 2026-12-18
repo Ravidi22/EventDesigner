@@ -155,19 +155,38 @@ assert(faceSized(petalPart, { heightMm: 1000 }).outline?.length === 3 && faceSiz
 const cone = [{ r: 1, z: 0 }, { r: 0.6, z: 0.5 }, { r: 0.4, z: 1 }];
 const chand: ShapePart = { id: "ch", shape: "circle", diameterMm: 1600, x: 0, y: 0, rotation: 0, revolve: cone };
 const cb = elevationBoxes([chand], 1000, "front")[0];
-const midIn = envelopeEdit(chand, cb, movedPoint(cone, 1, 0.45, 0.5, ENVELOPE_MAX_R));
-assert(midIn.diameterMm === undefined && midIn.revolve?.[1].r === 0.45 && midIn.revolve?.[0].r === 1, "a middle point moved in: the ring is unchanged, so the size is");
-const footIn = envelopeEdit(chand, cb, movedPoint(cone, 0, 0.8, 0, ENVELOPE_MAX_R));
+const edit = (s: ShapePart, b: typeof cb, drawn: { r: number; z: number }[]) => {
+  const p = envelopeEdit(s, b, drawn);
+  if (!p) throw new Error("FAIL: envelopeEdit refused a shape it can size");
+  return p;
+};
+const midIn = edit(chand, cb, movedPoint(cone, 1, 0.45, 0.5, ENVELOPE_MAX_R));
+assert(midIn.diameterMm === 1600 && midIn.revolve?.[1].r === 0.45 && midIn.revolve?.[0].r === 1, "a middle point moved in: the ring is unchanged, and the START size is sent with it");
+// The canvas folds every frame onto the LIVE shape (PR #77 review): a frame that sent no size kept the
+// last frame's — the foot in to 0.8, then back to the rim, stored the old profile at ⌀1280.
+const frame1 = { ...chand, ...edit(chand, cb, movedPoint(cone, 0, 0.8, 0, ENVELOPE_MAX_R)) };
+const frame2 = { ...frame1, ...edit(chand, cb, movedPoint(cone, 0, 1, 0, ENVELOPE_MAX_R)) };
+assert(frame1.diameterMm === 1280 && frame2.diameterMm === 1600 && JSON.stringify(frame2.revolve) === JSON.stringify(cleanRevolve(cone)), "a drag in and back out in one gesture ends at the start size, not the last frame's");
+const footIn = edit(chand, cb, movedPoint(cone, 0, 0.8, 0, ENVELOPE_MAX_R));
 const mmOf = (p: { diameterMm?: number; revolve?: { r: number }[] }, i: number) => (p.revolve![i].r * (p.diameterMm ?? 1600)) / 2;
 assert(footIn.diameterMm === 1280 && footIn.revolve?.[0].r === 1, "the widest point dragged in narrows the circle to it, and stays the widest ring");
 assert(Math.abs(mmOf(footIn, 1) - 480) <= 1 && Math.abs(mmOf(footIn, 2) - 320) <= 1, "…and every other point stays where it was drawn, in millimetres (it used to blow out on release)");
 assert(movedPoint(cone, 1, 1.25, 0.5)[1].r === 1 && movedPoint(cone, 1, 1.25, 0.5, ENVELOPE_MAX_R)[1].r === 1.25, "a vessel's point stops at its box; an envelope's may pass it");
-const pastBox = envelopeEdit(chand, cb, movedPoint(cone, 1, 1.25, 0.5, ENVELOPE_MAX_R));
+const pastBox = edit(chand, cb, movedPoint(cone, 1, 1.25, 0.5, ENVELOPE_MAX_R));
 assert(pastBox.diameterMm === 2000 && pastBox.revolve?.[1].r === 1 && Math.abs(mmOf(pastBox, 0) - 800) <= 1, "a point dragged past the box widens the circle to it, the foot left where it stood");
 const oval: ShapePart = { ...chand, shape: "ellipse", diameterMm: undefined, widthMm: 1600, depthMm: 1000 };
-const ovalIn = envelopeEdit(oval, elevationBoxes([oval], 1000, "front")[0], [{ r: 0.5, z: 0 }, { r: 0.4, z: 1 }]);
+const ovalIn = edit(oval, elevationBoxes([oval], 1000, "front")[0], [{ r: 0.5, z: 0 }, { r: 0.4, z: 1 }]);
 assert(ovalIn.widthMm === 800 && ovalIn.depthMm === 500, "an oval keeps its proportion: both numbers follow the ring");
-const turnedCh = elevationBoxes([{ ...chand, rotation: 45 }], 1000, "front")[0];
-const turnedIn = envelopeEdit(chand, turnedCh, [{ r: 0.5, z: 0 }, { r: 0.25, z: 1 }]);
-assert(turnedCh.across === null && turnedIn.diameterMm === undefined && turnedIn.revolve?.[0].r === 1 && turnedIn.revolve?.[1].r === 0.5, "with no one across number, the old rescale (review F3)");
+// A circle turned on the plan (its turn changes nothing about it) is sized like any other — its box
+// has no one across number, but a uniform scale scales the box at any turn (PR #77 review).
+const turnedChand = { ...chand, rotation: 45 };
+const turnedCh = elevationBoxes([turnedChand], 1000, "front")[0];
+const turnedIn = edit(turnedChand, turnedCh, movedPoint(cone, 0, 0.8, 0, ENVELOPE_MAX_R));
+assert(turnedCh.across === null && turnedIn.diameterMm === 1280 && Math.abs(mmOf(turnedIn, 1) - 480) <= 1, "a turned circle's widest point dragged in narrows it too, the rest kept in mm");
+assert(envelopeEdit({ ...oval, depthMm: undefined }, elevationBoxes([oval], 1000, "front")[0], cone) === null, "an oval missing one of its numbers is not sized (the caller keeps F3's rescale, at the release)");
+// The 10 mm floor: the size stops there, and the profile is divided by the SAME clamped factor, so
+// the drawing still stays in millimetres.
+const tiny: ShapePart = { ...chand, diameterMm: 100, revolve: [{ r: 0.1, z: 0 }, { r: 0.1, z: 1 }] };
+const tinyIn = edit(tiny, elevationBoxes([tiny], 1000, "front")[0], [{ r: 0.05, z: 0 }, { r: 0.04, z: 1 }]);
+assert(tinyIn.diameterMm === ELEVATION_MIN_H_MM && Math.abs((tinyIn.revolve![0].r * 10) / 2 - (0.05 * 100) / 2) < 0.01, "a size held at the 10 mm floor keeps the drawn points where they were");
 console.log("elevation self-check passed");
