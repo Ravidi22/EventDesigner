@@ -64,7 +64,8 @@ async function dryRunFor(organizationId: string) {
     .from(products)
     .where(and(eq(products.organizationId, organizationId), inArray(products.id, ids)));
   const byId = new Map(have.map((r) => [r.id, r]));
-  const missing = (await standardItemsOf(organizationId, STANDARD_ITEMS)).filter((item) => !byId.has(idOf(item.key)));
+  const offered = await standardItemsOf(organizationId, STANDARD_ITEMS);
+  const missing = offered.filter((item) => !byId.has(idOf(item.key)));
   const redrawn = STANDARD_ITEMS.flatMap((item) => {
     const row = byId.get(idOf(item.key));
     return row && !sameJson(row.appearance, item.product.appearance ?? null) ? [row.name] : [];
@@ -73,7 +74,14 @@ async function dryRunFor(organizationId: string) {
     const row = byId.get(idOf(key));
     return row && !row.archived ? [row.name] : [];
   });
-  return { missing, redrawn, retired };
+  return { offered, missing, redrawn, retired };
+}
+
+/** "; skipped the 3 base chairs: the studio has chairs of its own" — when the base chairs were held
+ *  back (standardItemsOf), so the run's "N of M" is never read as rows missing. */
+function skippedNote(offered: number): string {
+  const skipped = STANDARD_ITEMS.length - offered;
+  return skipped > 0 ? `; skipped the ${skipped} base chairs: the studio has chairs of its own` : "";
 }
 
 async function main() {
@@ -114,20 +122,22 @@ async function main() {
 
   for (const org of targets) {
     if (dryRun) {
-      const { missing, redrawn, retired } = await dryRunFor(org.id);
-      console.log(`${org.name} (${org.id}) — lacks ${missing.length} of ${STANDARD_ITEMS.length}`);
+      const { offered, missing, redrawn, retired } = await dryRunFor(org.id);
+      console.log(`${org.name} (${org.id}) — lacks ${missing.length} of ${offered.length}${skippedNote(offered.length)}`);
       for (const item of missing) console.log(`    + ${item.product.name}`);
       if (retired.length) console.log(`  --retire would archive ${retired.length}: ${retired.join(" · ")}`);
       if (redrawn.length) console.log(`  --redraw would redraw ${redrawn.length}: ${redrawn.join(" · ")}`);
       continue;
     }
+    // Asked before the install, for the log alone — the install asks again itself.
+    const offered = (await standardItemsOf(org.id, STANDARD_ITEMS)).length;
     const added = await installStandardCatalog(org.id);
     const redrawn = redraw ? await redrawStandardCatalog(org.id) : 0;
     const retired = retire ? await retireStandardCatalog(org.id) : 0;
     const drawing = redraw ? `, redrew ${redrawn}` : "";
     const retiring = retire ? `, archived ${retired} retired` : "";
     console.log(
-      `${org.name} — added ${added} of ${STANDARD_ITEMS.length} (the rest were already there)${drawing}${retiring}`,
+      `${org.name} — added ${added} of ${offered} (the rest were already there)${skippedNote(offered)}${drawing}${retiring}`,
     );
   }
   process.exit(0);

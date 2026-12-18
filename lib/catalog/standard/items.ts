@@ -390,10 +390,11 @@ export const STANDARD_KIT: StandardItem[] = [
 // (lib/catalog/chairs.ts) — and a studio with NONE saw no chair question at all, because there was
 // nothing to pick. So the base library seats one: three ordinary event chairs, no price, no shades.
 //
-// The FIRST is the studio's default chair (defaultChair: the first live chairs row), so it is drawn
-// exactly as a table with no chair row always drew: 42×34, dining, untinted — a studio that had no
-// chair and is backfilled sees the same plan. The other two are what a designer reaches for at a
-// head table and a gala.
+// The dining chair (DEFAULT_CHAIR_KEY) is the studio's default chair by NAME, not by position
+// (./default-chair.ts — the catalog read has no ORDER BY, so "the first chairs row" moved whenever a
+// row was updated), and it is drawn exactly as a table with no chair row always drew: 42×34, dining,
+// untinted — a studio that had no chair and is backfilled sees the same plan. The other two are what
+// a designer reaches for at a head table and a gala.
 //
 // Never given to a studio that already sits its tables in chairs of its own (installStandardCatalog
 // asks first): with no ORDER BY on the catalog read, a new chair row could take the default from
@@ -414,10 +415,13 @@ function chair(key: string, name: string, dimensions: { widthMm: number; depthMm
   };
 }
 
+/** The base chair that is the studio's default while it is live (./default-chair.ts). Never rename. */
+export const DEFAULT_CHAIR_KEY = "chair-dining";
+
 export const STANDARD_CHAIRS: StandardItem[] = [
   // The plan's own chair (lib/studio/seating.ts STANDARD_CHAIR, 42×34) at the room's chair height
   // (lib/scene/tables.ts DEFAULT_CHAIR_HEIGHT_MM, 90cm). No symbolStyle = dining.
-  chair("chair-dining", "כיסא אוכל", { widthMm: 420, depthMm: 340, heightMm: 900 }),
+  chair(DEFAULT_CHAIR_KEY, "כיסא אוכל", { widthMm: 420, depthMm: 340, heightMm: 900 }),
   chair("chair-napoleon", "כיסא נפוליאון", { widthMm: 420, depthMm: 450, heightMm: 920 }, "napoleon"),
   chair("chair-armchair", "כורסה", { widthMm: 600, depthMm: 600, heightMm: 800 }, "armchair"),
 ];

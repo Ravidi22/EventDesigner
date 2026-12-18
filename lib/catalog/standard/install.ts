@@ -55,7 +55,12 @@ async function hasOwnChairs(organizationId: string): Promise<boolean> {
 
 /** `items`, as this studio is to be given them: the base chairs only to a studio with none of its
  *  own (standardItemsFor). Asked only when the base chairs are among them — the stage tool's basics
- *  (installStageBasics) never are. */
+ *  (installStageBasics) never are.
+ *
+ *  ⚠ A check-then-act with no lock: a chair saved between the question and the insert is not seen.
+ *  Safe for the two callers it has — sign-up (an empty catalog nobody is editing yet) and the backfill
+ *  run by hand — and NOT safe from a request path that runs beside catalog edits. Don't reuse it there
+ *  without a lock (or the insert and the question in one statement). */
 export async function standardItemsOf(organizationId: string, items: readonly StandardItem[]): Promise<StandardItem[]> {
   if (!items.some((i) => STANDARD_CHAIR_KEYS.includes(i.key))) return [...items];
   return standardItemsFor(items, await hasOwnChairs(organizationId));

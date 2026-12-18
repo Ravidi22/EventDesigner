@@ -141,7 +141,7 @@ import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
-import { carryChair } from "@/lib/catalog/chairs";
+import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -5161,6 +5161,9 @@ export function StudioScreen({
       ? keys.map((id) => doc.tables.find((t) => t.id === id)).filter((t): t is DesignTable => !!t).map(soloUnit)
       : keys.map(unitByKey).filter((u): u is DressUnit => !!u);
   const tablesWord = (n: number) => (n === 1 ? "שולחן אחד" : `${n} שולחנות`);
+  /** "4 שולחנות עוצבו מחדש · הכיסא: כיסא נפוליאון" — a whole design applied, and the chair it moved. */
+  const dressedHint = (n: number, mode: "add" | "replace", chair?: string) =>
+    `${mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`}${chair ? ` · הכיסא: ${chair}` : ""}`;
   /** What hangs over any table of a unit. */
   const hungOver = (u: DressUnit) => doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && u.ids.includes(p.over));
 
@@ -5299,8 +5302,9 @@ export function StudioScreen({
   /** A unit's whole dressing — what stands on every table of it and what hangs over them — onto other
    *  units (carriedDressing). "replace" makes each target match; "add" gives it what it lacks, a
    *  block judged as one: a candlestick the head table already has on either half is not added to
-   *  the other. */
-  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): number => {
+   *  the other. Answers how many units it dressed and, when it re-seated any of them, the chair's
+   *  name — for the hint, the one place "העתקת עיצוב" can say so (it has no panel). */
+  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): { count: number; chair?: string } => {
     const actions: Action[] = [];
     // Never onto itself — nor onto the block its source table stands in, which holds it.
     const to = targets.filter((u) => !u.ids.some((id) => from.ids.includes(id)));
@@ -5318,14 +5322,15 @@ export function StudioScreen({
     }
     const hung = hungOver(from);
     if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
-    // The chair is part of the table's design: a דפוס or a copied design seats every target in the
-    // source's chair in BOTH modes — "מוסיפים" adds to what is on the table, it does not keep an old
-    // chair under a new design (EVE-140, Ravid 2026-12-18; lib/catalog/chairs.ts carryChair).
+    // The chair is part of the table's design (EVE-140): "מחליפים" seats every target in the source's
+    // chair, the default included; "מוסיפים" only a chair the source NAMES (lib/catalog/chairs.ts
+    // patternChair — Ravid on PR #76's review).
     const source = doc.tables.find((t) => t.id === from.ids[0]);
-    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), "replace") : null;
+    const chair = source ? patternChair(source, to.flatMap((u) => u.ids), mode, defaultChair() !== undefined) : null;
     if (chair) actions.push(chair);
     batch(actions);
-    return to.length;
+    const reseated = !!chair && doc.tables.some((t) => chair.ids.includes(t.id) && (t.chairVariantId ?? null) !== chair.variantId);
+    return { count: to.length, ...(reseated && source ? { chair: chairNameOf(source) ?? "כיסא ברירת המחדל" } : {}) };
   };
 
   /** A table's whole dressing onto the units a pattern picked — the source being the table's whole
@@ -5334,8 +5339,8 @@ export function StudioScreen({
     const fromTable = doc.tables.find((t) => t.id === fromTableId);
     const from = fromTable ? (inBlock ? soloUnit(fromTable) : unitOf(units, fromTableId)) : undefined;
     if (!from) return;
-    const n = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
-    if (n > 0) showHint(mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`);
+    const { count: n, chair } = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
+    if (n > 0) showHint(dressedHint(n, mode, chair));
   };
 
   // ── עיצובי שולחן: the catalog's TABLE SETS (lib/catalog/composition.ts isTableSet) ─────────────
@@ -5541,8 +5546,8 @@ export function StudioScreen({
    *  (or block) now selected. */
   const copyDressingToSelection = (mode: "add" | "replace") => {
     if (!copiedDesign || copyTargets.length === 0) return;
-    const n = applyUnitDressing(copiedDesign, targetUnits(copyTargets, false), mode);
-    if (n > 0) showHint(mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`);
+    const { count: n, chair } = applyUnitDressing(copiedDesign, targetUnits(copyTargets, false), mode);
+    if (n > 0) showHint(dressedHint(n, mode, chair));
   };
 
   // --- swapping for another catalog row ------------------------------------------------------------

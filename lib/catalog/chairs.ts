@@ -3,8 +3,12 @@
 // how the chairs sheet could say where every chair stands but never which chair it is.
 //
 // A table may now name its chair (DesignTable.chairVariantId); one that does not takes the studio's
-// DEFAULT chair: the first unarchived row of the `chairs` category, the same rule a stage's
-// banquette chairs have always been packed by (lib/outputs/lookup.ts, stagePart "chair").
+// DEFAULT chair. Which row that is, is the SERVER's answer (Product.defaultChair, set on read by
+// lib/catalog/standard/default-chair.ts, pickDefaultChair): the base library's כיסא אוכל
+// while it is live, else the studio's oldest live chair. It used to be "the first live chairs row as
+// the catalog read returned it" — and that read has no ORDER BY, so a price typed on one chair could
+// re-seat every table that names none (PR #76 review). A list with no flag (a supplier's, or one
+// primed before the server marked it) still falls back to the first live chairs row.
 import type { DesignTable } from "@/lib/design-document/types";
 import type { Action } from "@/lib/design-document/actions";
 import { catalogBox } from "@/lib/studio/footprint";
@@ -30,7 +34,8 @@ export function chairOptions(): { value: string; label: string }[] {
 
 /** The studio's default chair — what a table that names none is set with. */
 export function defaultChair(): string | undefined {
-  const p = loadProducts().find((x) => x.category === CHAIRS && !x.archived);
+  const live = loadProducts().filter((x) => x.category === CHAIRS && !x.archived);
+  const p = live.find((x) => x.defaultChair) ?? live[0];
   return p ? (p.variants.find((v) => !v.archived)?.id ?? p.id) : undefined;
 }
 
@@ -72,12 +77,27 @@ export function chairNameOf(table: Pick<DesignTable, "chairVariantId">): string 
   return chairOptions().find((o) => o.value === id)?.label ?? resolve(id)?.product.name;
 }
 
-/** A table's chair carried onto other tables by a pattern or a table design: "replace" makes every
- *  target sit in the source's chair (its default too — null), "add" leaves chairs as they are. One
- *  action, to ride in the apply's own batch. A דפוס and "העתקת עיצוב" always pass "replace" — the
- *  chair goes with the dressing whichever way it is applied (EVE-140); a table SET keeps its mode. */
+/** A table SET's chair carried onto the tables that wear it: "replace" makes every target sit in the
+ *  set's chair (its default too — null), "add" leaves chairs as they are. One action, to ride in the
+ *  apply's own batch. A דפוס and "העתקת עיצוב" go through patternChair instead. */
 export function carryChair(source: Pick<DesignTable, "chairVariantId">, targetIds: string[], mode: "add" | "replace"): Extract<Action, { type: "setTableChair" }> | null {
   if (mode !== "replace" || targetIds.length === 0) return null;
+  return { type: "setTableChair", ids: targetIds, variantId: source.chairVariantId ?? null };
+}
+
+/** What a דפוס or "העתקת עיצוב" does to its targets' chairs (EVE-140; Ravid on PR #76's review):
+ *  "מחליפים" seats them in the source's chair, the default included; "מוסיפים" only when the source
+ *  NAMES a chair — adding candles from an ordinary table never takes the head tables' armchairs.
+ *  Nothing when there is no chair to name (`hasChairs` false: the catalog has none and the source
+ *  names none) — the panel says every chair it moves. */
+export function patternChair(
+  source: Pick<DesignTable, "chairVariantId">,
+  targetIds: string[],
+  mode: "add" | "replace",
+  hasChairs: boolean,
+): Extract<Action, { type: "setTableChair" }> | null {
+  if (targetIds.length === 0) return null;
+  if (!source.chairVariantId && (mode === "add" || !hasChairs)) return null;
   return { type: "setTableChair", ids: targetIds, variantId: source.chairVariantId ?? null };
 }
 

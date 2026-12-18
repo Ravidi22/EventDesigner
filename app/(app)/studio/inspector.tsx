@@ -140,7 +140,7 @@ import { AISLE_PITCH_MAX_MM, AISLE_PITCH_MIN_MM, AISLE_PITCH_MM, aisleWords, typ
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "../catalog/aisle-fields";
 import { Route } from "lucide-react";
 import { catalogBox } from "@/lib/studio/footprint";
-import { chairNameOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
+import { chairNameOf, chairOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
 import { duplicateNumbers, tableLabel } from "@/lib/design-document/groups";
 import { SwitchRow } from "@/components/toggle";
 import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sketchRailContext, type Rail } from "@/lib/studio/rail";
@@ -963,7 +963,9 @@ export function Inspector({
     const covers = members.map((m) => coverOn(doc, m.id)).filter((c): c is NonNullable<typeof c> => !!c);
     const blockCloth = covers[0];
     const blockVariant = members.length > 0 && members.every((m) => m.variantId && m.variantId === members[0].variantId) ? members[0].variantId : undefined;
-    const blockChair = members.length > 0 && members.every((m) => (m.chairVariantId ?? "") === (members[0].chairVariantId ?? "")) ? (members[0].chairVariantId ?? "") : null;
+    // Mixed only when the members SIT in different chairs — one naming the default outright and one
+    // naming none are the same chair (compared resolved, chairOf; PR #76 review).
+    const blockChair = members.length > 0 && members.every((m) => chairOf(m) === chairOf(members[0])) ? (members[0].chairVariantId ?? "") : null;
     const blockDressed = doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over)));
     const lead = members[0];
     const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";

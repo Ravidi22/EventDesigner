@@ -4,7 +4,7 @@ import { CATEGORIES } from "../categories";
 import { resolveFootprint, resolveContent, footprintBounds } from "../../studio/footprint";
 import { chairLookFrom } from "../chairs";
 import { standardProductId } from "./id";
-import { RETIRED_STANDARD_KEYS, STANDARD_BARS, STANDARD_CHAIR_KEYS, STANDARD_CHAIRS, standardItemsFor, STANDARD_DANCE_FLOOR, STANDARD_DECKS, STANDARD_ITEMS, STANDARD_KIT, STANDARD_STAGE_KEYS, STANDARD_STAGE_PART_KEYS, STANDARD_STAGE_PARTS, STANDARD_TABLES, standardProduct, TABLE_HEIGHT_MM } from "./items";
+import { RETIRED_STANDARD_KEYS, STANDARD_BARS, DEFAULT_CHAIR_KEY, STANDARD_CHAIR_KEYS, STANDARD_CHAIRS, standardItemsFor, STANDARD_DANCE_FLOOR, STANDARD_DECKS, STANDARD_ITEMS, STANDARD_KIT, STANDARD_STAGE_KEYS, STANDARD_STAGE_PART_KEYS, STANDARD_STAGE_PARTS, STANDARD_TABLES, standardProduct, TABLE_HEIGHT_MM } from "./items";
 
 // ponytail: self-check. Run: npm run check:standard
 const failures: string[] = [];
@@ -145,9 +145,10 @@ check(
 
 // EVE-140: the base chairs. A studio with no chair saw no chair question at all.
 check(STANDARD_CHAIRS.length >= 3 && STANDARD_CHAIRS.every((i) => i.product.category === "chairs" && !i.builtIn), "the base library seats tables: three ordinary chairs, not built-ins");
-check(STANDARD_ITEMS.filter((i) => i.product.category === "chairs")[0]?.key === "chair-dining", "the dining chair is the FIRST chair installed — the studio's default");
+const diningItem = STANDARD_CHAIRS.find((i) => i.key === DEFAULT_CHAIR_KEY);
+check(!!diningItem && diningItem.product.name === "כיסא אוכל", "the default chair is named by its key (DEFAULT_CHAIR_KEY = כיסא אוכל), not by its place — ./default-chair.check.ts");
 // The default draws as a table with no chair row always drew, so a backfilled studio's plan is unchanged.
-const dining = chairLookFrom(standardProduct(STANDARD_CHAIRS[0], standardProductId("00000000-0000-0000-0000-000000000000", STANDARD_CHAIRS[0].key)));
+const dining = chairLookFrom(standardProduct(diningItem!, standardProductId("00000000-0000-0000-0000-000000000000", DEFAULT_CHAIR_KEY)));
 const bare = chairLookFrom(undefined);
 check(
   dining.widthMm === bare.widthMm && dining.depthMm === bare.depthMm && dining.style === bare.style && dining.tone === undefined,
