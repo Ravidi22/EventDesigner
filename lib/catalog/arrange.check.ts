@@ -1,7 +1,7 @@
 // npm run check:arrange — the self-check of ./arrange.ts (סידור in levels, plan
 // docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md Tasks 1–3), kept beside it so it never ships
 // in the browser bundle (EVE-54).
-import { ARRANGE_LEVELS_MAX, ITEM_COPIES_MAX, cappedCopies, LEVEL_COUNT_MAX, LEVEL_DIAMETER_MM, arrangeSummary, arrangeableParts, cleanArrange, levelFieldsOf, levelFormAt, levelLine, levelsWord, styleLayout, treeLevelsWords, withLevelForm } from "./arrange";
+import { ARRANGE_LEVELS_MAX, ITEM_COPIES_MAX, cappedCopies, nextLevelId, LEVEL_COUNT_MAX, LEVEL_DIAMETER_MM, arrangeSummary, arrangeableParts, cleanArrange, levelFieldsOf, levelFormAt, levelLine, levelsWord, styleLayout, treeLevelsWords, withLevelForm } from "./arrange";
 import type { CustomStone } from "./stones";
 import { ARRANGED_COUNT_MAX } from "./symbols";
 
@@ -65,6 +65,8 @@ assert(ARRANGED_COUNT_MAX === ITEM_COPIES_MAX, "an arranged candlestick's pictur
   const held = cappedCopies([{ id: "0", count: 24 }, { id: "1", count: 24 }, { id: "2", count: 1 }], ITEM_COPIES_MAX - 1);
   assert(held.reduce((s, l) => s + (l.count ?? 0), 0) === ITEM_COPIES_MAX - 1 && held[2].count === 1 && held[1].count === 23, "…held under a lower cap (room for a centre candle), no level below one");
 }
+
+assert(nextLevelId([{ id: "0" }, { id: "3" }, { id: "1" }]) === "4" && nextLevelId([]) === "0" && nextLevelId([{ id: "tier:a3" }, { id: "2" }]) === "3" && nextLevelId([{ id: "x" }]) === "0", "nextLevelId: one past the highest, a non-number id passed over (never \"NaN\")");
 
 // ── a mirrored part keeps only the levels its part lists (PR #60 review) ─────────────────────────────
 {

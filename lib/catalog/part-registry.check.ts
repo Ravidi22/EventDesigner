@@ -22,8 +22,8 @@ assert(parentOf("chandelier", "tier:a3.stones") === "crystal" && parentOf("chand
 assert(parentOf("chandelier", tierKey("0")) === "tiers" && tierKey("0") === "tier:0", "a tier's key is its id (its index, until ids are minted)");
 assert(parentOf("chandelier", "globes") === "shade" && parentOf("chandelier", "armShades") === "shade" && parentOf("chandelier", "drum") === "shade", "globes, arm shades and drums inherit the shade");
 assert(parentOf("chandelier", "arms") === "frame" && parentOf("candlestick", "arms") === "frame", "arms inherit the frame");
-assert(partsOf("candlestick").map((p) => p.key).join() === "frame,base,neck,body,cup,arms,candles,guards,drops,shades", "a candlestick's parts: the frame split into base, neck, body and cup (spec 2026-12-08)");
-assert(["base", "neck", "body", "cup", "arms"].every((k) => parentOf("candlestick", k) === "frame"), "…each of them the frame's, so a finish stored on the frame reaches them");
+assert(partsOf("candlestick").map((p) => p.key).join() === "frame,base,neck,body,finial,cup,arms,candles,guards,drops,shades", "a candlestick's parts: the frame split into base, neck, body and cup (spec 2026-12-08), and the finial it may add (plan 6b, L13)");
+assert(["base", "neck", "body", "finial", "cup", "arms"].every((k) => parentOf("candlestick", k) === "frame"), "…each of them the frame's, so a finish stored on the frame reaches them");
 assert(partsOf("vase").map((p) => p.key).join() === "body,rim,handles" && parentOf("vase", "body.inside") === "body", "a vessel's parts, its body inside and out");
 assert(parentOf("vase", "handles") === "body" && parentOf("vase", "body") === "item" && parentOf("vase", "rim") === "item", "a jar's handles are its body's; the body and the rim the item's");
 assert(partsOf("sofa").length === 0 && parentOf("sofa", "item") === undefined, "an unconverted kind has only its root");
@@ -35,7 +35,7 @@ const KINDS: [Parameters<typeof partsOf>[0], string | undefined, Record<string, 
   ["chair", undefined, { frame: "rod", legs: "rod", seat: "cut", back: "cut", backPanel: "cut", cushion: "cut", skirt: "shell" }],
   ["lamp", undefined, { base: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
   ["vase", undefined, { body: "turned", rim: "turned", handles: "rod" }],
-  ["candlestick", undefined, { frame: undefined, base: "turned", neck: "turned", body: "turned", cup: "turned", arms: "rod", candles: "turned", guards: "shell", drops: "cut", shades: "shell" }],
+  ["candlestick", undefined, { frame: undefined, base: "turned", neck: "turned", body: "turned", finial: "turned", cup: "turned", arms: "rod", candles: "turned", guards: "shell", drops: "cut", shades: "shell" }],
   ["chandelier", "arms", { frame: undefined, column: "turned", crown: "turned", chain: undefined, arms: "rod", bobeches: "turned", candles: "turned", bulb: undefined, shade: undefined, armShades: "shell", tiers: undefined, crystal: "cut" }],
   ["chandelier", "drums", { drum: "shell" }],
   ["chandelier", "pendants", { globes: "shell" }],

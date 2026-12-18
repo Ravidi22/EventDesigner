@@ -12,7 +12,8 @@
 //     of its style's picture — every decor vase is one — so it is probed again with the profile set
 //     aside (a jar's handles are only ever built that way);
 //   - a part no sample of its kind builds (a San Tropez skirt, a lamp's fringe) gets the first row that
-//     builds it, as it is or with its profile set aside, under its own style.
+//     builds it, as it is, with its profile set aside, or with the part added ("+ חלק" — a candlestick's
+//     finial, which no row builds until it is added), under its own style.
 //
 // PROBE. Each sample is built once plain, in its first shade, then once per part (the root, every
 // registry part and slot) and finish field with a distinctive value set on that part — at the row
@@ -46,6 +47,7 @@ import type { GlassSpec } from "@/lib/catalog/glass";
 import type { Material } from "@/lib/catalog/material";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { resolveFootprint } from "@/lib/studio/footprint";
+import { addPart, addsPart } from "@/lib/catalog/added-parts";
 import { itemScene } from "@/lib/scene/item-scene";
 import { sceneHash } from "@/lib/scene/parity";
 import type { Scene } from "@/lib/scene/types";
@@ -219,18 +221,23 @@ for (const kind of CONVERTED) {
     if (hasProfile(s.product)) admit(sampleOf(kind, style, s.row, "picture", withoutProfile(s.product)));
   }
   // A part no sample of the kind builds: the first row that builds it — as it is, else with its
-  // profile set aside — under its own style.
+  // profile set aside, else with the part ADDED as "+ חלק" adds it (a candlestick's finial, plan 6b) —
+  // under its own style.
   const allKeys = [...new Set(stylesOf(kind).flatMap((st) => keysOf(kind, st)))];
   for (const key of allKeys) {
     if (samples.some((s) => s.kind === kind && plain.get(s)!.built.has(key))) continue;
-    found: for (const r of ofKind) {
-      const style = styleOf(kind, r.product);
-      if (!keysOf(kind, style).includes(key)) continue;
-      for (const product of hasProfile(r.product) ? [withoutProfile(r.product), r.product] : [r.product]) {
-        const s = sampleOf(kind, style, r.key, "cover", product);
-        const scene = build(s, product.appearance);
-        builds++;
-        if (builtIn(scene, kind, style).has(key) && admit(s, scene)) break found;
+    // Natively first, every row; then — only if none builds it — added.
+    found: for (const add of addsPart(kind, key) ? [false, true] : [false]) {
+      for (const r of ofKind) {
+        const style = styleOf(kind, r.product);
+        if (!keysOf(kind, style).includes(key)) continue;
+        const own = hasProfile(r.product) ? [withoutProfile(r.product), r.product] : [r.product];
+        for (const product of add ? [{ ...r.product, appearance: addPart(r.product.appearance ?? ({} as MapAppearance), kind, key, style) }] : own) {
+          const s = sampleOf(kind, style, r.key, "cover", product);
+          const scene = build(s, product.appearance);
+          builds++;
+          if (builtIn(scene, kind, style).has(key) && admit(s, scene)) break found;
+        }
       }
     }
   }
