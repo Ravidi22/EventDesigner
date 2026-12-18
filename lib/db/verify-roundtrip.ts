@@ -698,6 +698,7 @@ async function verifySettings() {
     vatRate: 0.17,
     pricesIncludeVat: false,
     showBsd: true,
+    quotePlaceSettings: false,
     currency: "€", // ignored on purpose — see below
     quoteValidityDays: 21,
     vatStatus: "licensed",
