@@ -19,11 +19,12 @@ import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { MapAppearance, RevolvePoint } from "@/lib/catalog/types";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { cleanArrange, type Arrangement } from "@/lib/catalog/arrange";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { cutPass } from "./cut-forms";
 import { shellPass } from "./shell-forms";
 import { sizedTurned, turnedScales } from "./part-sizes";
-import { reshapedRods, rodTurns } from "./rod-forms";
+import { reshapedRods, rodTurns, type LevelRods } from "./rod-forms";
 import { vec3, type Part } from "./types";
 
 /** One axis-standing stack of a part's primitives — a foot of two lathes, a stem cylinder, one cup:
@@ -248,6 +249,43 @@ export function strungKeys(b: ItemBuild, strand: Strand | undefined, used: reado
   return { ...b, instanced: b.instanced.map((r) => ({ ...r, key: `${r.key}${t}` })) };
 }
 
+/** A row's stored levels (lib/catalog/arrange.ts), cleaned ONCE per appearance object, kind and style —
+ *  as `storedForms` — against the drawn stones its forms are cleaned against. None = undefined. */
+const ARRANGED = new WeakMap<MapAppearance, Map<string, Record<PartKey, Arrangement> | undefined>>();
+export function storedArrange(kind: SymbolKind | null, style: string | undefined, appearance: MapAppearance | undefined, stones: readonly CustomStone[]): Record<PartKey, Arrangement> | undefined {
+  if (!appearance?.arrange) return undefined;
+  let byKind = ARRANGED.get(appearance);
+  if (!byKind) ARRANGED.set(appearance, (byKind = new Map()));
+  const k = `${kind ?? ""}|${style ?? ""}`;
+  if (byKind.has(k)) return byKind.get(k);
+  const made = cleanArrange(kind ?? undefined, style, appearance.arrange, stones, appearance);
+  byKind.set(k, made);
+  return made;
+}
+
+/** A build laid from levels, its requests keyed by them (plan 6, L6): every request key gains
+ *  `:a:${hash}` of the arrangement the recipe read, so two rows that differ only by a level never share a
+ *  geometry. No arrangement, or no request = the SAME build. */
+export function arrangedKeys(b: ItemBuild, arrange: Record<PartKey, Arrangement> | undefined): ItemBuild {
+  if (!arrange || !b.instanced.length) return b;
+  const a = `:a:${hashOf(JSON.stringify(arrange))}`;
+  return { ...b, instanced: b.instanced.map((r) => ({ ...r, key: `${r.key}${a}` })) };
+}
+
+/** The levels' own forms of the rod parts (an arm level's own line, plan 6 L6), for the rod pass —
+ *  `withForms`' `levels`: part → level id → form. None = undefined (the pass as before). */
+export function levelRods(kind: SymbolKind | null, arrange: Record<PartKey, Arrangement> | undefined): LevelRods | undefined {
+  if (!kind || !arrange) return undefined;
+  const out = new Map<PartKey, Map<string, PartForm>>();
+  for (const [key, a] of Object.entries(arrange)) {
+    if (formOf(kind, key) !== "rod") continue;
+    const byId = new Map<string, PartForm>();
+    for (const l of a.levels ?? []) if (l.form) byId.set(l.id, l.form);
+    if (byId.size) out.set(key, byId);
+  }
+  return out.size ? out : undefined;
+}
+
 /** `parts` with every stack of a reshaped part replaced by one lathe — the outline scaled to the stack
  *  (r × stack.r, z0 + z × (z1 − z0)), at (x, y, z0), in the stack's first primitive's material, its
  *  segments the replaced lathe's when there was one, else 32 — laid where that first primitive was.
@@ -298,11 +336,13 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
  * following its seat (key `:w:${hash}`). A request that changed
  * takes the key `${key}:f:${hash}` for the turned forms it used, then `:s:${hash}` for the scales, then
  * `:r:${hash}` for the rod forms and turns, so two rows that differ only by a form or a size never share
- * a geometry and two placements of one row still do. A form or a size on a part the build has no stack
+ * a geometry and two placements of one row still do. `levels`: the levels' own rod forms (סידור,
+ * `levelRods`) — a level's arms swept by its own form, the part's other runs by the part's. A form or a
+ * size on a part the build has no stack
  * or run of (a neck on a single candlestick, arms on a pillar) does nothing. No form and no size, or
  * nothing reshaped = the SAME build object.
  */
-export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<PartKey, PartForm> | undefined, sizes?: Record<PartKey, PartSize>): ItemBuild {
+export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<PartKey, PartForm> | undefined, sizes?: Record<PartKey, PartSize>, levels?: LevelRods): ItemBuild {
   if (!kind) return b;
   const outlines = new Map<PartKey, RevolvePoint[]>();
   const rods = new Map<PartKey, PartForm>();
@@ -321,12 +361,12 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
   const cuts = !!forms && Object.keys(forms).some((key) => takesOutline(kind, key));
   // A shell part with a form of its own (./shell-forms.ts) — or a size.
   const shells = shellSized.size > 0 || (!!forms && Object.keys(forms).some((key) => formOf(kind, key) === "shell"));
-  if (!outlines.size && !rods.size && !sized?.size && !cuts && !shells) return b;
+  if (!outlines.size && !rods.size && !levels?.size && !sized?.size && !cuts && !shells) return b;
   let out = outlines.size ? turnedPass(b, outlines) : b;
   if (sized?.size) out = sizedTurned(out, kind, turnedScales(out, sized));
   // Each sized arm's turn, read once over every list as the turned passes left it.
   const turns = sized?.size ? rodTurns([out.parts, ...out.instanced.map((r) => r.parts)], kind, rods, sized) : new Map<PartKey, [number, number]>();
-  if (rods.size || turns.size) out = rodPass(out, kind, rods, turns);
+  if (rods.size || turns.size || levels?.size) out = rodPass(out, kind, rods, turns, levels);
   if (cuts && forms) out = cutPass(out, kind, forms);
   return shells || cuts ? shellPass(out, kind, forms, shellSized) : out;
 }
@@ -350,16 +390,18 @@ function turnedPass(b: ItemBuild, outlines: ReadonlyMap<PartKey, RevolvePoint[]>
  *  rides its end moved, loose (with the item's emitters) and in every request (a request that changed
  *  keyed `:r:`, its hash the forms and the turns it used — a key with no turn hashed exactly as a form
  *  alone always was). The same object when nothing changed. */
-function rodPass(b: ItemBuild, kind: SymbolKind, rods: ReadonlyMap<PartKey, PartForm>, turns: ReadonlyMap<PartKey, [number, number]>): ItemBuild {
-  const swept = reshapedRods(b.parts, kind, rods, b.emitters, turns);
+function rodPass(b: ItemBuild, kind: SymbolKind, rods: ReadonlyMap<PartKey, PartForm>, turns: ReadonlyMap<PartKey, [number, number]>, levels?: LevelRods): ItemBuild {
+  const swept = reshapedRods(b.parts, kind, rods, b.emitters, turns, levels);
   const parts = swept.parts;
   const emitters = swept.emitters ?? b.emitters;
   let changed = parts !== b.parts || emitters !== b.emitters;
   const instanced = b.instanced.map((r): InstanceRequest => {
-    const own = reshapedRods(r.parts, kind, rods, undefined, turns);
+    const own = reshapedRods(r.parts, kind, rods, undefined, turns, levels);
     if (own.parts === r.parts) return r;
     changed = true;
-    const said = [...own.used].sort().map((k) => (turns.has(k) ? [k, rods.get(k) ?? null, turns.get(k)] : [k, rods.get(k)]));
+    const said: unknown[] = [...own.used].sort().map((k) => (turns.has(k) ? [k, rods.get(k) ?? null, turns.get(k)] : [k, rods.get(k)]));
+    // A level's own form (סידור): hashed after, so a key with none is hashed exactly as before.
+    for (const k of [...own.used].sort()) if (levels?.get(k)?.size) said.push([k, [...levels.get(k)!].sort(([x], [y]) => x.localeCompare(y))]);
     return { ...r, key: `${r.key}:r:${hashOf(JSON.stringify(said))}`, parts: own.parts };
   });
   return changed ? { ...b, parts, instanced, emitters } : b;

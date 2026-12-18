@@ -244,6 +244,22 @@ export function strandPlaces(c: ResolvedChandelier, tiers: readonly ChandelierTi
   return out;
 }
 
+/**
+ * Every stone of a chandelier's crystal when its tiers may hang strands of their own (plan 2026-12-16
+ * part shapes 6, L6 — "a tier's own strand", C2's sequel): `strandAt(tier)` is the strand a tier hangs (a
+ * level's own, else the crystal's), `strandAt(undefined)` the piece's own beads' (a finial, a basket's
+ * drop cluster). Each distinct strand is laid over the whole piece and keeps only the stones of the tiers
+ * that hang it — a stone's strand id is its bead's or its light's place, never the strand's, so the ids
+ * stay one numbering. One strand everywhere = `strandPlaces` itself. A tier with none hangs nothing here
+ * (its beads are the recipe's).
+ */
+export function strandPlacesBy(c: ResolvedChandelier, tiers: readonly ChandelierTier[], strandAt: (tier: number | undefined) => Strand | undefined, R: number, h: number, custom: readonly CustomStone[], cap = Infinity): StonePlace[] {
+  const said = [strandAt(undefined), ...tiers.map((_, k) => strandAt(k))];
+  const distinct = [...new Set(said)].filter((s): s is Strand => !!s);
+  if (distinct.length === 1 && said.every((s) => s === distinct[0])) return strandPlaces(c, tiers, distinct[0], R, h, custom, cap);
+  return distinct.flatMap((s) => strandPlaces(c, tiers, s, R, h, custom, cap).filter((p) => strandAt(p.tier) === s));
+}
+
 /** The style's own beads, each a stone of the sequence: bead i of a strand the sequence's (i mod its
  *  length). A bead on no strand (a basket's fringe, its drop cluster, its finial) starts a strand of its
  *  own — two in a row at one point (a fringe's bead and drop) are one. At most `cap` beads a strand. */

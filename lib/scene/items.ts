@@ -73,15 +73,26 @@ interface CandleOpts {
   /** Strung: every drop the recipe lays, gathered — strung once after it, within the item's STONES_MAX
    *  (candlestickPicture, ./stone-parts.ts strungWithin). */
   lays?: StrandLay[];
+  /** סידור (plan 2026-12-16 part shapes 6): the arms' levels and the drops' (a level's own strand). */
+  levels?: Arrangement;
+  dropLevels?: Arrangement;
+}
+
+/** The opts a level's drops hang by: its own strand where the drops' level of that id has one. */
+function dropsAt(o: CandleOpts | undefined, id: string): CandleOpts | undefined {
+  const strand = o?.dropLevels?.levels?.find((l) => l.id === id)?.form?.strand;
+  return strand && o ? { ...o, strand } : o;
 }
 import { hexOf } from "./materials";
+import { arrangedArms, armsOf, levelIdOf, type ArmLevel } from "./candle-levels";
 import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
-import { storedForms, strungKeys, withForms } from "./part-forms";
+import { arrangedKeys, levelRods, storedArrange, storedForms, strungKeys, withForms } from "./part-forms";
+import { levelStrands, type Arrangement } from "@/lib/catalog/arrange";
 import { fractionAtReach } from "./rod-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
-import type { CustomStone, Strand } from "@/lib/catalog/stones";
+import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { dropPlaces } from "@/lib/catalog/strand-layout";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
@@ -685,9 +696,17 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   const storedSizes = ctx.product?.appearance?.sizes;
   const { stones, forms } = storedForms(kind, ctx.product?.appearance);
   const strand = kind === "chandelier" ? forms?.crystal?.strand : kind === "candlestick" ? forms?.drops?.strand : undefined;
-  const used = strand ? stones.filter((c) => [...strand.run.map((r) => r.stone), ...(strand.end ? [strand.end] : [])].some((s) => s.shape === "custom" && s.customId === c.id)) : [];
-  const built = strand ? strungKeys(itemBuild(kind, { ...ctx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, ctx, finishes);
-  const b = withForms(built, kind, forms, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined);
+  // סידור (plan 2026-12-16 part shapes 6, lib/catalog/arrange.ts): the row's levels, cleaned by the style
+  // built — the recipe's to lay (ItemContext.arrange); a level's own strand may name a drawn stone too. No
+  // levels = the same context and the same build.
+  const appearance = ctx.product?.appearance;
+  const arrange = appearance?.arrange ? storedArrange(kind, ctx.drawStyle, appearance, forms ? stones : (cleanCustomStones(appearance.stones) ?? [])) : undefined;
+  const named = [...(strand ? [strand] : []), ...levelStrands(arrange).map((l) => l.strand)];
+  const used = named.length ? (forms ? stones : (cleanCustomStones(appearance?.stones) ?? [])).filter((c) => named.some((s) => [...s.run.map((r) => r.stone), ...(s.end ? [s.end] : [])].some((st) => st.shape === "custom" && st.customId === c.id))) : [];
+  const actx = arrange ? { ...ctx, arrange, ...(used.length ? { customStones: used } : {}) } : ctx;
+  const built = arrangedKeys(strand ? strungKeys(itemBuild(kind, { ...actx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, actx, finishes), arrange);
+  // A level's own arm form (סידור) goes to the rod pass, by its runs' prefix.
+  const b = withForms(built, kind, forms, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined, levelRods(kind, arrange));
   // The WHOLE item's relief — the resolved root's (the row's old `glass` is read there as
   // `item.relief`), else a context's own — and what each part says of its own (a vessel's body, a lamp's
   // shade): withGlass presses what each says. A band round a lip wears what its part STATES (the new
@@ -1128,7 +1147,19 @@ function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuil
   const style = isCandleStyle(ctx.drawStyle) ? ctx.drawStyle : long ? "row" : "ring";
   // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.
   const lays: StrandLay[] = [];
-  const o: CandleOpts = { look: candleLook(ctx.candles, style === "sleeves"), spec: ctx.candles, frame: finish.frame, arms: finish.arms, ...(ctx.strand ? { strand: ctx.strand, customStones: ctx.customStones ?? [], lays } : {}) };
+  // A level's own drops strand (plan 2026-12-16 part shapes 6, L6) strings its drops too, whether or not
+  // the drops have a strand of their own.
+  const levelDrops = !!ctx.arrange?.drops?.levels?.some((l) => l.form?.strand);
+  const o: CandleOpts = {
+    look: candleLook(ctx.candles, style === "sleeves"),
+    spec: ctx.candles,
+    frame: finish.frame,
+    arms: finish.arms,
+    ...(ctx.strand ? { strand: ctx.strand, customStones: ctx.customStones ?? [], lays } : levelDrops ? { customStones: ctx.customStones ?? [], lays } : {}),
+    // One candle has no arms to arrange.
+    ...(n > 1 && ctx.arrange?.arms ? { levels: ctx.arrange.arms } : {}),
+    ...(n > 1 && ctx.arrange?.drops ? { dropLevels: ctx.arrange.drops } : {}),
+  };
   const b = candleRecipe(ctx, style, n, long, round, o);
   // The drops the recipe gathered, strung once within the item's budget (ruling F-a).
   if (lays.length) b.parts.push(...strungWithin(lays, CRYSTAL, ctx.customStones ?? [], () => "drops"));
@@ -1137,6 +1168,11 @@ function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuil
 
 function candleRecipe(ctx: ItemContext, style: CandleStyle, n: number, long: boolean, round: boolean, o: CandleOpts): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
+  // סידור (plan 2026-12-16 part shapes 6, L5): a ring style's arms stood in a fan, a fan's in a ring —
+  // the other layout's recipe, laid from the levels. A layout the style already has is its own recipe.
+  const layout = o.levels?.layout;
+  if (layout === "fan" && (style === "ring" || style === "sleeves" || style === "tiered")) return candleFan(ctx, n, o);
+  if (layout === "ring" && style === "fan") return candleRing(w, d, h, n, false, tone, ctx.material, o);
   // A turned body of its own (ItemContext.profile): the candlestick itself in its metal or crystal,
   // its candles standing on it — never a solid beside the recipe's stem and foot.
   if (ctx.profile && round && (style === "ring" || style === "sleeves" || style === "tiered")) return turnedCandlestick(ctx, n, style === "sleeves", o);
@@ -1190,15 +1226,35 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
     const guardH = look?.guardHMm ?? (guardKind === "tulip" ? 230 : 250);
     const bobR = guardKind === "none" ? Math.min(36, Math.max(24, R * 0.14)) : Math.max(guardR * 0.85, 34);
     let dropId = 0;
-    spec.tiers.forEach((tier, ti) => {
-      const reach = R * tier.reachShare;
+    // The spec's tiers ARE the derived levels (plan L5): CLT149L opens as its two.
+    const own: ArmLevel[] = spec.tiers.map((tier, ti) => {
       const cupZ = h * tier.zShare;
-      const hubZ = tier.hubShare !== undefined ? h * tier.hubShare : Math.min(stemH * 0.9, cupZ - 20);
-      const dipMm = reach * (tier.dipShare ?? 0.42);
-      for (let i = 0; i < tier.count; i++) {
-        const deg = -90 + (tier.offsetDeg ?? 0) + (i * 360) / tier.count;
-        const p = polar(reach, deg);
-        arm(b, p, cupZ, arms, `${ti}:${i}`, armShape, { hubZ, dipMm, r: Math.max(5.5, Math.min(8, R * 0.032)) });
+      const reach = R * tier.reachShare;
+      return {
+        count: tier.count,
+        reach,
+        z: cupZ,
+        top: cupZ,
+        deg: (i: number) => -90 + (tier.offsetDeg ?? 0) + (i * 360) / tier.count,
+        run: (i: number) => `${ti}:${i}`,
+        hubZ: tier.hubShare !== undefined ? h * tier.hubShare : Math.min(stemH * 0.9, cupZ - 20),
+        dipMm: reach * (tier.dipShare ?? 0.42),
+      };
+    });
+    const levels = arrangedArms(o?.levels, own);
+    const arranged = levels !== own;
+    // A level standing above the stem: the stem carried up to it.
+    const above = arranged ? Math.max(...levels.map((l) => l.hubZ ?? l.z)) : 0;
+    if (above > stemH) b.parts.push(tagged("neck", cyl(Math.max(8, R * 0.05), above - stemH, vec3(0, 0, stemH), metal)));
+    levels.forEach((lv, ti) => {
+      const reach = lv.reach;
+      const cupZ = lv.z;
+      const hubZ = lv.hubZ!;
+      const dipMm = lv.dipMm!;
+      const ot = dropsAt(o, levelIdOf(lv, ti));
+      for (let i = 0; i < lv.count; i++) {
+        const p = polar(reach, lv.deg(i));
+        arm(b, p, cupZ, arms, lv.run(i), armShape, { hubZ, dipMm, r: Math.max(5.5, Math.min(8, R * 0.032)) });
         const lift = spec.bobeche !== false ? bobecheCup(b, p.x, p.y, cupZ, bobR, metal) : 0;
         const baseZ = cupZ + lift;
         if (guardKind === "tulip") b.parts.push(tulipGlass(guardR, guardH, vec3(p.x, p.y, baseZ)));
@@ -1208,23 +1264,25 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
           candle(b, p.x, p.y, rCandle, baseZ, baseZ + (look?.hMm ?? 150), metal, false, FLAME, look ? { ...look, guard: "none" } : null);
         }
         if (spec.drops === "full") {
-          bobecheDrops(b, p.x, p.y, cupZ, bobR * 0.78, 6, Math.min(68, h * 0.08), o, dropId);
+          bobecheDrops(b, p.x, p.y, cupZ, bobR * 0.78, 6, Math.min(68, h * 0.08), ot, dropId);
           dropId += 6;
         } else if (spec.drops === "some") {
-          crystalDrop(b, p.x, p.y, cupZ - 8, 8, false, undefined, o, dropId++);
+          crystalDrop(b, p.x, p.y, cupZ - 8, 8, false, undefined, ot, dropId++);
         }
       }
     });
+    // The crown — the style's, arranged or not (a centre candle is not a level), on top of the stem.
+    const crownZ = Math.max(stemH, above);
     if (spec.crown !== false) {
-      const lift = spec.bobeche !== false ? bobecheCup(b, 0, 0, stemH, bobR, metal) : 0;
-      const baseZ = stemH + lift;
+      const lift = spec.bobeche !== false ? bobecheCup(b, 0, 0, crownZ, bobR, metal) : 0;
+      const baseZ = crownZ + lift;
       if (guardKind === "tulip") b.parts.push(tulipGlass(guardR, guardH, vec3(0, 0, baseZ)));
       else if (guardKind === "cylinder") b.parts.push(hurricane(guardR, guardH, vec3(0, 0, baseZ)));
       if (!spec.bare) {
         const rCandle = look ? look.dMm / 2 : real(R * 0.11, sleeves);
         candle(b, 0, 0, rCandle, baseZ, baseZ + (look?.hMm ?? 150), metal, false, FLAME, look ? { ...look, guard: "none" } : null);
       }
-      if (spec.drops === "full") bobecheDrops(b, 0, 0, stemH, bobR * 0.78, 6, Math.min(54, h * 0.065), o, dropId);
+      if (spec.drops === "full") bobecheDrops(b, 0, 0, crownZ, bobR * 0.78, 6, Math.min(54, h * 0.065), o, dropId);
     }
     return b;
   }
@@ -1259,12 +1317,23 @@ function turnedCandlestick(ctx: ItemContext, n: number, sleeves: boolean, o?: Ca
   const r = Math.min(R * 0.21, ((Math.PI * reach) / ring) * 0.55) / (sleeves ? 1.6 : 1);
   const armZ = bodyH * 0.92;
   const arms = o?.arms ?? armMaterial(tone, ctx.material);
-  for (let i = 0; i < ring; i++) {
-    const p = polar(reach, -90 + (i * 360) / ring);
-    arm(b, p, armZ, arms, String(i), spec?.armShape);
-    candle(b, p.x, p.y, real(r, sleeves), armZ, holderOnly ? armZ + candleH : h * 0.95, metal, sleeves, FLAME, o?.look);
+  const own: ArmLevel[] = [{ count: ring, reach, z: armZ, top: holderOnly ? armZ + candleH : h * 0.95, deg: (i) => -90 + (i * 360) / ring, run: String }];
+  const levels = arrangedArms(o?.levels, own);
+  const arranged = levels !== own;
+  // A level standing above the turned body: the stem carried up to it.
+  const above = arranged ? Math.max(...levels.map((l) => l.z)) : 0;
+  if (above > bodyH) b.parts.push(tagged("neck", cyl(Math.max(8, R * 0.05), above - bodyH, vec3(0, 0, bodyH), metal)));
+  for (const lv of levels) {
+    const rl = arranged ? Math.min(R * 0.21, ((Math.PI * lv.reach) / lv.count) * 0.55) / (sleeves ? 1.6 : 1) : r;
+    for (let i = 0; i < lv.count; i++) {
+      const p = polar(lv.reach, lv.deg(i));
+      arm(b, p, lv.z, arms, lv.run(i), spec?.armShape);
+      candle(b, p.x, p.y, real(rl, sleeves), lv.z, lv.top, metal, sleeves, FLAME, o?.look);
+    }
   }
-  if (n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), bodyH, top, metal, sleeves, FLAME, o?.look);
+  // The centre candle: on an odd count — arranged, where the row counts more candles than its levels.
+  const crownZ = Math.max(bodyH, above);
+  if (arranged ? n > armsOf(levels) : n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), crownZ, top + (crownZ - bodyH), metal, sleeves, FLAME, o?.look);
   return b;
 }
 
@@ -1280,8 +1349,10 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
   const L = Math.max(w, d);
   const alongX = w >= d;
   const R = Math.min(w, d) / 2;
+  // Its levels: a fan per level, the stem carried to the highest hub.
   if (o?.spec?.armShape === "curve") {
-    const hubZ = h * 0.44;
+    const { levels, arranged } = fanLevels(o, n, h, h * 0.44, (L * 0.88) / 2);
+    const hubZ = arranged ? Math.max(...levels.map((l) => l.z)) : h * 0.44;
     const footR = Math.min(R * 0.95, L * 0.17);
     // Stepped crystal disc foot + sleek tall crystal column shaft + central arm hub collar.
     b.parts.push(
@@ -1301,20 +1372,34 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
       }),
     );
     b.parts.push(tagged("body", cyl(14, hubZ - 42, vec3(0, 0, 42), metal, 13, 24)));
-    b.parts.push(tagged("neck", cyl(26, 20, vec3(0, 0, hubZ - 10), metal, 22, 24)));
-    const span = L * 0.88;
     const candleH = o?.look?.hMm ?? Math.max(160, h * 0.24);
-    const taperR = Math.min(9.5, (L / Math.max(1, n)) * 0.24);
     const palette = o?.spec?.taperPalette;
+    let wax = 0;
+    for (const lv of levels) {
+      const hubZ = lv.z;
+      const n = lv.count;
+      b.parts.push(tagged("neck", cyl(26, 20, vec3(0, 0, hubZ - 10), metal, 22, 24)));
+      // A taper sized to its fan's pitch — the style's, over the piece's length.
+      const taperR = Math.min(9.5, ((arranged ? (2 * lv.reach) / 0.88 : L) / Math.max(1, n)) * 0.24);
+      wax = fanArch(b, lv, n, hubZ, h, alongX, arms, metal, taperR, candleH, palette, wax);
+    }
+    return b;
+  }
+  return candleSpread(b, ctx, n, o, L, R, alongX, metal, arms);
+}
+
+/** One curved fan of `n` arms from a hub at `hubZ` (candleFan's MIAMI arch), its arms' runs and its
+ *  candles' palette continuing from `wax`. Answers the palette's next index. */
+function fanArch(b: ItemBuild, lv: ArmLevel, n: number, hubZ: number, h: number, alongX: boolean, arms: MaterialRef, metal: MaterialRef, taperR: number, candleH: number, palette: readonly string[] | undefined, wax: number): number {
     for (let i = 0; i < n; i++) {
       const u = n === 1 ? 0 : -1 + (2 * i) / (n - 1);
-      const s = u * (span / 2);
+      const s = u * lv.reach;
       // Stepped symmetric arch: highest in center, stepping down cleanly toward both ends.
       const z = hubZ + h * 0.1 + h * 0.21 * (1 - Math.abs(u));
       const x = alongX ? s : 0;
       const y = alongX ? 0 : s;
       if (Math.abs(s) < 2) {
-        b.parts.push({ ...tagged("arms", cyl(7, z - hubZ, vec3(0, 0, hubZ), arms, 7, 16)), run: String(i) });
+        b.parts.push({ ...tagged("arms", cyl(7, z - hubZ, vec3(0, 0, hubZ), arms, 7, 16)), run: lv.run(i) });
       } else {
         const sign = Math.sign(s);
         const absS = Math.abs(s);
@@ -1339,32 +1424,51 @@ function candleFan(ctx: ItemContext, n: number, o?: CandleOpts): ItemBuild {
             at: vec3(0, 0, 0),
             material: arms,
           }),
-          run: String(i),
+          run: lv.run(i),
         });
       }
       const lift = bobecheCup(b, x, y, z, 22, metal);
-      const waxMat = palette?.length ? matte(palette[i % palette.length]) : WAX_M;
+      const waxMat = palette?.length ? matte(palette[(wax + i) % palette.length]) : WAX_M;
       b.parts.push(tagged("candles", cyl(taperR, candleH, vec3(x, y, z + lift), waxMat, taperR * 0.88, 16)));
       b.emitters.push({ at: vec3(x, y, z + lift + candleH), radiusMm: FLAME_R_MM * 0.75, colour: ENVELOPE.flame, strength: FLAME });
     }
-    return b;
-  }
-  const hubZ = h * 0.45;
+    return wax + n;
+}
+
+/** candleFan's straight fan: a foot and a stem to the hub, the arms spread over ±65° from it. Its levels
+ *  (candle-levels.ts): a fan per level at its hub, its arms `reach` long. */
+function candleSpread(b: ItemBuild, ctx: ItemContext, n: number, o: CandleOpts | undefined, L: number, R: number, alongX: boolean, metal: MaterialRef, arms: MaterialRef): ItemBuild {
+  const h = ctx.heightMm;
+  const hub0 = h * 0.45;
+  const { levels, arranged } = fanLevels(o, n, h, hub0, Math.min(L / 2 * 0.92, (h - hub0) * 0.75));
+  const hubZ = arranged ? Math.max(...levels.map((l) => l.z)) : hub0;
   foot(b, Math.min(R * 0.8, L * 0.2), metal);
   b.parts.push(tagged("body", cyl(Math.max(8, R * 0.08), hubZ, vec3(0, 0, 0), metal)));
-  const reach = Math.min(L / 2 * 0.92, (h - hubZ) * 0.75);
-  const r = Math.min(TAPER_R_MM * 1.6, (L / Math.max(1, n)) * 0.25);
   const candleH = o?.look?.hMm ?? Math.max(60, h * 0.12);
-  for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0 : -65 + (130 * i) / (n - 1);
-    const a = (t * Math.PI) / 180;
-    const s = Math.sin(a) * reach;
-    const z = hubZ + Math.cos(a) * reach * 0.85;
-    const tip = alongX ? vec3(s, 0, z) : vec3(0, s, z);
-    b.parts.push({ ...tagged("arms", rod(vec3(0, 0, hubZ), tip, Math.max(4, ARM_MM * 0.45), arms)), run: String(i) });
-    candle(b, tip.x, tip.y, r, z, z + candleH, metal, false, FLAME, o?.look);
+  for (const lv of levels) {
+    const n = lv.count;
+    const hubZ = lv.z;
+    const reach = lv.reach;
+    const r = Math.min(TAPER_R_MM * 1.6, ((arranged ? 2 * reach : L) / Math.max(1, n)) * 0.25);
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : -65 + (130 * i) / (n - 1);
+      const a = (t * Math.PI) / 180;
+      const s = Math.sin(a) * reach;
+      const z = hubZ + Math.cos(a) * reach * 0.85;
+      const tip = alongX ? vec3(s, 0, z) : vec3(0, s, z);
+      b.parts.push({ ...tagged("arms", rod(vec3(0, 0, hubZ), tip, Math.max(4, ARM_MM * 0.45), arms)), run: lv.run(i) });
+      candle(b, tip.x, tip.y, r, z, z + candleH, metal, false, FLAME, o?.look);
+    }
   }
   return b;
+}
+
+/** A fan's levels (candle-levels.ts): each its own fan in the one plane — its hub's height (z), its
+ *  reach (half its span; a spread fan's arm), its arms. */
+function fanLevels(o: CandleOpts | undefined, n: number, h: number, hubZ: number, reach: number): { levels: ArmLevel[]; arranged: boolean } {
+  const own: ArmLevel[] = [{ count: n, reach, z: hubZ, top: h, deg: () => 0, run: String }];
+  const levels = arrangedArms(o?.levels, own);
+  return { levels, arranged: levels !== own };
 }
 
 /** Candles round a central stem, joined to it by its arms, a centre candle on an odd count
@@ -1385,24 +1489,36 @@ function candleRing(w: number, d: number, h: number, n: number, sleeves: boolean
   const reach = R * (sleeves ? 0.62 : 0.68);
   const r = Math.min(R * 0.21, ((Math.PI * reach) / ring) * 0.55) / (sleeves ? 1.6 : 1);
   const armZ = h * 0.55;
+  // The style's one ring — or the rings its סידור lays (candle-levels.ts), each candle sized to its own.
+  const own: ArmLevel[] = [{ count: ring, reach, z: armZ, top: h * 0.95, deg: (i) => -90 + (i * 360) / ring, run: String }];
+  const levels = arrangedArms(o?.levels, own);
+  const arranged = levels !== own;
+  const topZ = arranged ? Math.max(...levels.map((l) => l.z)) : armZ;
   foot(b, R * 0.4, metal);
-  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.07), armZ, vec3(0, 0, 0), metal)));
-  // The collar where the arms meet the body (P5): its neck.
-  b.parts.push(tagged("neck", cyl(R * 0.2, 30, vec3(0, 0, armZ - 15), metal)));
+  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.07), topZ, vec3(0, 0, 0), metal)));
   const arms = o?.arms ?? armMaterial(tone, material);
-  for (let i = 0; i < ring; i++) {
-    const p = polar(reach, -90 + (i * 360) / ring);
-    const line = arm(b, p, armZ, arms, String(i), o?.spec?.armShape);
-    candle(b, p.x, p.y, real(r, sleeves), armZ, h * 0.95, metal, sleeves, FLAME, o?.look);
-    // Crystal drops (CandleSpec.drops): between the arms, and — full — on a chain under each arm too,
-    // at 0.7 of its reach: TIED there (Part.tie, ruling R17), so an arm drawn another way carries it.
-    if (o?.spec?.drops && o.spec.drops !== "none") {
-      const q = polar(reach * 0.85, -90 + ((i + 0.5) * 360) / ring);
-      crystalDrop(b, q.x, q.y, armZ - 10, Math.max(8, R * 0.04), o.spec.drops === "full", undefined, o, 2 * i);
-      if (o.spec.drops === "full") crystalDrop(b, p.x * 0.7, p.y * 0.7, armZ - 10, Math.max(8, R * 0.04), true, line.length ? { piece: "arms", runs: String(i), f: fractionAtReach(line, 0.7) } : undefined, o, 2 * i + 1);
+  let drop = 0;
+  levels.forEach((lv, j) => {
+    // The collar where the arms meet the body (P5): its neck — one per level.
+    b.parts.push(tagged("neck", cyl(arranged ? R * 0.2 * Math.min(1, lv.reach / reach) : R * 0.2, 30, vec3(0, 0, lv.z - 15), metal)));
+    const rl = arranged ? Math.min(R * 0.21, ((Math.PI * lv.reach) / lv.count) * 0.55) / (sleeves ? 1.6 : 1) : r;
+    const od = dropsAt(o, levelIdOf(lv, j));
+    for (let i = 0; i < lv.count; i++) {
+      const p = polar(lv.reach, lv.deg(i));
+      const line = arm(b, p, lv.z, arms, lv.run(i), o?.spec?.armShape);
+      candle(b, p.x, p.y, real(rl, sleeves), lv.z, lv.top, metal, sleeves, FLAME, o?.look);
+      // Crystal drops (CandleSpec.drops): between the arms, and — full — on a chain under each arm too,
+      // at 0.7 of its reach: TIED there (Part.tie, ruling R17), so an arm drawn another way carries it.
+      if (o?.spec?.drops && o.spec.drops !== "none") {
+        const q = polar(lv.reach * 0.85, arranged ? lv.deg(i) + 180 / lv.count : -90 + ((i + 0.5) * 360) / ring);
+        crystalDrop(b, q.x, q.y, lv.z - 10, Math.max(8, R * 0.04), o.spec.drops === "full", undefined, od, drop + 2 * i);
+        if (o.spec.drops === "full") crystalDrop(b, p.x * 0.7, p.y * 0.7, lv.z - 10, Math.max(8, R * 0.04), true, line.length ? { piece: "arms", runs: lv.run(i), f: fractionAtReach(line, 0.7) } : undefined, od, drop + 2 * i + 1);
+      }
     }
-  }
-  if (n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), armZ + 15, h, metal, sleeves, FLAME, o?.look);
+    drop += 2 * lv.count;
+  });
+  // The centre candle: on an odd count — arranged, where the row counts more candles than its levels.
+  if (arranged ? n > armsOf(levels) : n % 2 === 1) candle(b, 0, 0, real(r * 0.95, sleeves), topZ + 15, arranged ? Math.max(h, topZ + 15 + (h - armZ - 15)) : h, metal, sleeves, FLAME, o?.look);
   return b;
 }
 
@@ -1423,30 +1539,42 @@ function candleTiers(w: number, d: number, h: number, n: number, tone: string, m
   const ri = Math.min(R * 0.11, ((Math.PI * R * 0.4) / Math.max(1, inner)) * 0.42);
   const zOuter = h * 0.42;
   const zInner = h * 0.58;
+  // The style's two rings — or the levels its סידור lays (candle-levels.ts): the drops hang from the
+  // lowest, the neck under the highest.
+  const own: ArmLevel[] = [
+    { count: outer, reach: R * 0.76, z: zOuter, top: h * 0.74, deg: (i) => -90 + (i * 360) / outer, run: (i) => `o${i}` },
+    ...(inner > 0 ? [{ count: inner, reach: R * 0.4, z: zInner, top: h * 0.9, deg: (i: number) => -90 + ((i + 0.5) * 360) / inner, run: (i: number) => `i${i}` }] : []),
+  ];
+  const levels = arrangedArms(o?.levels, own);
+  const arranged = levels !== own;
+  const topZ = arranged ? Math.max(...levels.map((l) => l.z)) : zInner;
   foot(b, R * 0.4, metal);
-  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.06), zInner + 20, vec3(0, 0, 0), metal)));
-  b.parts.push(tagged("neck", cyl(R * 0.16, 30, vec3(0, 0, zInner - 15), metal)));
-  for (let i = 0; i < outer; i++) {
-    const p = polar(R * 0.76, -90 + (i * 360) / outer);
-    arm(b, p, zOuter, arms, `o${i}`, o?.spec?.armShape);
-    candle(b, p.x, p.y, real(ro), zOuter, h * 0.74, metal, false, FLAME, o?.look);
-    // A crystal drop hanging between the arms — none, or full chains, when the spec says so.
-    const q = polar(R * 0.9, -90 + ((i + 0.5) * 360) / outer);
-    const drops = o?.spec?.drops ?? "some";
-    // Strung, "some" hangs the strand from the drop point between the arms, as "full" does.
-    if (drops === "some" && o?.strand) crystalDrop(b, q.x, q.y, zOuter - 10, 0, true, undefined, o, 2 * i);
-    else if (drops === "some") b.parts.push(tagged("drops", sphere(R * 0.035, vec3(q.x, q.y, zOuter - h * 0.08), GLASS)));
-    else if (drops === "full") {
-      crystalDrop(b, q.x, q.y, zOuter - 10, Math.max(8, R * 0.035), true, undefined, o, 2 * i);
-      crystalDrop(b, p.x, p.y, zOuter - 10, Math.max(8, R * 0.03), true, undefined, o, 2 * i + 1);
+  b.parts.push(tagged("body", cyl(Math.max(8, R * 0.06), topZ + 20, vec3(0, 0, 0), metal)));
+  b.parts.push(tagged("neck", cyl(R * 0.16, 30, vec3(0, 0, topZ - 15), metal)));
+  let drop = 0;
+  levels.forEach((lv, j) => {
+    const rc = !arranged ? (j === 0 ? ro : ri) : Math.min(R * (j === 0 ? 0.13 : 0.11), ((Math.PI * lv.reach) / lv.count) * 0.42);
+    const od = dropsAt(o, levelIdOf(lv, j));
+    for (let i = 0; i < lv.count; i++) {
+      const p = polar(lv.reach, lv.deg(i));
+      arm(b, p, lv.z, arms, lv.run(i), o?.spec?.armShape);
+      candle(b, p.x, p.y, real(rc), lv.z, lv.top, metal, false, FLAME, o?.look);
+      if (j > 0) continue;
+      // A crystal drop hanging between the arms — none, or full chains, when the spec says so.
+      const q = polar(arranged ? lv.reach * (0.9 / 0.76) : R * 0.9, arranged ? lv.deg(i) + 180 / lv.count : -90 + ((i + 0.5) * 360) / outer);
+      const drops = o?.spec?.drops ?? "some";
+      // Strung, "some" hangs the strand from the drop point between the arms, as "full" does.
+      if (drops === "some" && od?.strand) crystalDrop(b, q.x, q.y, lv.z - 10, 0, true, undefined, od, drop + 2 * i);
+      else if (drops === "some") b.parts.push(tagged("drops", sphere(R * 0.035, vec3(q.x, q.y, lv.z - h * 0.08), GLASS)));
+      else if (drops === "full") {
+        crystalDrop(b, q.x, q.y, lv.z - 10, Math.max(8, R * 0.035), true, undefined, od, drop + 2 * i);
+        crystalDrop(b, p.x, p.y, lv.z - 10, Math.max(8, R * 0.03), true, undefined, od, drop + 2 * i + 1);
+      }
     }
-  }
-  for (let i = 0; i < inner; i++) {
-    const p = polar(R * 0.4, -90 + ((i + 0.5) * 360) / inner);
-    arm(b, p, zInner, arms, `i${i}`, o?.spec?.armShape);
-    candle(b, p.x, p.y, real(ri), zInner, h * 0.9, metal, false, FLAME, o?.look);
-  }
-  candle(b, 0, 0, real(ro), zInner + 20, h, metal, false, FLAME, o?.look);
+    drop += 2 * lv.count;
+  });
+  // The crown — the style keeps it, arranged or not.
+  candle(b, 0, 0, real(ro), topZ + 20, arranged ? Math.max(h, topZ + 20 + (h - zInner - 20)) : h, metal, false, FLAME, o?.look);
   return b;
 }
 

@@ -99,6 +99,10 @@ assert(!!arms, "a candlestick lists its arms");
   assert(armsRow({ arms: { preset: "s" } }).formWords === "S", `…then "S" (${armsRow({ arms: { preset: "s" } }).formWords})`);
   const drawnArms = armsRow({ arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 1, y: 0 }], section: "rope", thickMm: [14, 8] } }).formWords;
   assert(drawnArms === "משלכם · 3 נקודות · חבל · \u206714 ← 8 מ״מ\u2069", `…and a drawn line its points, section and thickness (${drawnArms})`);
+  // Arranged (סידור, plan 2026-12-16 L11): the levels after the line — and alone with no line.
+  const levelled = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none", ...(forms ? { forms } : {}), arrange: { arms: { levels: [{ id: "0", count: 4 }, { id: "1", count: 4 }] } } } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "arms")!.formWords;
+  assert(levelled({ arms: { preset: "s" } }) === "S · שתי קומות" && levelled() === "שתי קומות", `an arranged part says its levels after its shape (${levelled({ arms: { preset: "s" } })})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");

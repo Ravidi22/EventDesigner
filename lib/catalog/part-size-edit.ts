@@ -99,7 +99,7 @@ export function grownTo(d: PartDraft, fit: Product["dimensions"], reshape: Resha
 }
 
 /** The row's appearance as every edit of the editor writes it (lookPatched): its shape and content stated. */
-function statedOf(d: PartDraft): MapAppearance {
+export function statedOf(d: PartDraft): MapAppearance {
   const shape = d.look.appearance?.shape ?? (d.look.dimensions.diameterMm ? "circle" : "rect");
   return { shape, content: d.look.appearance?.content ?? resolveContent(d.look).mode, ...d.look.appearance };
 }

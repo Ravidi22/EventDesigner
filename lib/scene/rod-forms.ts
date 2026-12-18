@@ -48,6 +48,9 @@ export interface RodRun {
   indices: number[];
 }
 
+/** Levels' own forms of rod parts (סידור, plan 2026-12-16 part shapes 6): part → level id → its form. */
+export type LevelRods = ReadonlyMap<PartKey, ReadonlyMap<string, PartForm>>;
+
 /** Within RIDE_MM of an end on the plan, a rider is that end's. */
 export const RIDE_MM = 1;
 
@@ -427,12 +430,25 @@ export function rodTurns(lists: readonly (readonly Part[])[], kind: SymbolKind, 
  * moved it — so a second pass keeps them), moved by (new end − that end) of its NEAREST end; `emitters`
  * (the loose list's) likewise at any end, by their `at`, into a new list. The same arrays when nothing
  * changed; `used` gathers the keys swept.
+ *
+ * `levels` (סידור, plan 2026-12-16 part shapes 6, L6): a level's own form of a rod part, by the level's id
+ * — "צורה משלה לקומה הזו". A run named `${id}:${i}` (a level's arm) takes its level's form INSTEAD of the
+ * part's; every other run the part's.
  */
-export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, emitters?: EmitterRequest[], turns?: ReadonlyMap<PartKey, readonly [number, number]>): { parts: Part[]; emitters?: EmitterRequest[]; used: Set<PartKey> } {
+export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap<PartKey, PartForm>, emitters?: EmitterRequest[], turns?: ReadonlyMap<PartKey, readonly [number, number]>, levels?: LevelRods): { parts: Part[]; emitters?: EmitterRequest[]; used: Set<PartKey> } {
   const used = new Set<PartKey>();
   const live = new Map([...forms].filter(([key, f]) => says(kind, key, f)));
+  const levelLive = new Map<PartKey, Map<string, PartForm>>();
+  for (const [key, byId] of levels ?? []) {
+    const m = new Map([...byId].filter(([, f]) => says(kind, key, f)));
+    if (m.size) levelLive.set(key, m);
+  }
+  const levelFormOf = (r: { piece: PartKey; run: string }): PartForm | undefined => {
+    const c = r.run.indexOf(":");
+    return c > 0 ? levelLive.get(r.piece)?.get(r.run.slice(0, c)) : undefined;
+  };
   // A run with no length (one ball) has no line to lay anything along: it stays as built.
-  const runs = live.size || turns?.size ? rodRuns(parts).filter((r) => (live.has(r.piece) || !!turns?.has(r.piece)) && dist(r.a, r.b) > EPS) : [];
+  const runs = live.size || turns?.size || levelLive.size ? rodRuns(parts).filter((r) => (live.has(r.piece) || !!turns?.has(r.piece) || !!levelFormOf(r)) && dist(r.a, r.b) > EPS) : [];
   if (!runs.length) return { parts, emitters, used };
   const replace = new Map<number, Part[]>();
   const drop = new Set<number>();
@@ -441,7 +457,7 @@ export function reshapedRods(parts: Part[], kind: SymbolKind, forms: ReadonlyMap
   const lines: { run: RodRun; now: Vec3[] }[] = [];
   for (const run of runs) {
     // A part sized with no form: its line as built, turned (an upright run only scaled, R11).
-    const form = live.get(run.piece) ?? {};
+    const form = levelFormOf(run) ?? live.get(run.piece) ?? {};
     const first = parts[run.indices[0]];
     const turn = turnOf(run, turns?.get(run.piece));
     const path = turn ? turnedLine(lineOf(kind, run, form), run, turn) : lineOf(kind, run, form);
