@@ -1,7 +1,8 @@
 // npm run check:library — the self-check of ./library.ts, kept beside it so it never ships in the browser bundle.
-import { CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone } from "./stones";
+import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone } from "./stones";
 import type { Finish } from "./finish";
-import { LIBRARY_DATA_MAX, cleanLibraryData, cleanLibraryName, finishForPart, finishToLibrary, mapLibraryFiles, sameStone, stoneFromLibrary, stoneToLibrary } from "./library";
+import { cutGallery, rodGallery, shellFieldsOf, shellGallery, turnedGallery, type PartForm } from "./part-forms";
+import { LIBRARY_DATA_MAX, cleanLibraryData, cleanLibraryName, finishForPart, finishToLibrary, formFamilyOf, formFromLibrary, formGeometry, formToLibrary, mapLibraryFiles, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryData } from "./library";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -18,7 +19,11 @@ assert(same(fin, { kind: "finish", finish: { colour: "#c9a227", material: "metal
 assert(cleanLibraryData({ kind: "finish", finish: {} }) === null, "empty finish refused");
 assert(cleanLibraryData({ kind: "nope" }) === null, "unknown kind refused");
 assert(cleanLibraryData({ kind: "finish", finish: { colour: "#111111" }, pad: "x".repeat(LIBRARY_DATA_MAX) }) === null, "oversize refused");
-assert(cleanLibraryData({ kind: "form" }) === null && cleanLibraryData({ kind: "shape" }) === null, "form and shape wait for their tasks");
+// The limit is BYTES of UTF-8: Hebrew is two bytes a letter, so a pad of LIBRARY_DATA_MAX / 2 + 16 letters
+// is under the limit in UTF-16 units (what `.length` counts) and over it in bytes.
+assert(cleanLibraryData({ kind: "finish", finish: { colour: "#111111" }, pad: "א".repeat(LIBRARY_DATA_MAX / 2 + 16) }) === null, "oversize measured in UTF-8 bytes, not UTF-16 units");
+assert(cleanLibraryData({ kind: "finish", finish: { colour: "#111111" }, pad: "א".repeat(LIBRARY_DATA_MAX / 2 - 64) }) !== null, "…and a pad just under the byte limit is kept");
+assert(cleanLibraryData({ kind: "form" }) === null && cleanLibraryData({ kind: "shape" }) === null, "a form with no family refused; shape waits for its task");
 
 const R = { lip: true } as unknown as Finish["relief"];
 const offered = finishForPart({ colour: "#111111", relief: R, open: true }, ["colour", "material"]);
@@ -50,4 +55,120 @@ assert(sameStone(lib, { ...lib }) && !sameStone(lib, { ...lib, thicknessMm: 9 })
 const full = Array.from({ length: CUSTOM_STONES_MAX }, (_, i) => ({ ...lib, name: "n" + i, id: "f" + i }));
 const no = stoneFromLibrary(lib, full, mint);
 assert("problem" in no && no.problem === "אפשר עד 24 אבנים משלכם בפריט", "full row refused");
+
+// ── a part's shape to and from the library (Task 3) ──────────────────────────────────────────────────
+/** Deep equality whatever the key order (the cleaners write keys in their own order). */
+const canon = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, canon(x)])) : v;
+const deq = (a: unknown, b: unknown) => same(canon(a), canon(b));
+type FormData = Extract<LibraryData, { kind: "form" }>;
+const asSaved = (t: ReturnType<typeof formToLibrary>): FormData => ({ kind: "form", ...t! });
+const noMint = () => {
+  throw new Error("minted where nothing is added");
+};
+
+assert(formFamilyOf("candlestick", "body") === "turned" && formFamilyOf("lamp", "stem") === "turned", "turned parts");
+assert(formFamilyOf("chandelier", "arms") === "rod" && formFamilyOf("chair", "legs") === "rod", "rod parts");
+assert(formFamilyOf("chair", "back") === "cut" && formFamilyOf("chair", "seat") === "cut", "cut parts (an outline)");
+assert(formFamilyOf("lamp", "shade") === "shell" && formFamilyOf("chair", "skirt") === "shell", "shell parts");
+assert(formFamilyOf("chandelier", "crystal") === "strand" && formFamilyOf("candlestick", "drops") === "strand", "a stone part is a strand");
+assert(formFamilyOf("vase", "rim") === null, "a ring's section has no family (a tile alone)");
+assert(formFamilyOf("chair", "cushion") === null && formFamilyOf("chair", "nope") === null && formFamilyOf(undefined, "body") === null, "the cushion, an unknown key, no kind: none");
+
+// turned
+const col = turnedGallery("candlestick", "body")[0];
+const turned = formToLibrary("candlestick", "body", { preset: col.key }, []);
+assert(!!turned && turned.family === "turned" && deq(turned.form, { profile: col.points }) && !("preset" in turned.form) && turned.stones === undefined, "turned: a tile saved as its points, no preset");
+const onStem = formFromLibrary("lamp", "stem", asSaved(turned), [], noMint);
+assert(!!onStem && "form" in onStem && deq(onStem.form.profile, col.points), "turned: onto a lamp's stem, the profile kept");
+assert(formFromLibrary("vase", "rim", asSaved(turned), [], noMint) === null, "turned: never onto a vase's rim (a section: nothing to offer)");
+assert(formFromLibrary("chandelier", "arms", asSaved(turned), [], noMint) === null, "a family mismatch: a turned shape on a rod part → null");
+assert(formToLibrary("vase", "rim", { preset: "rolled" }, []) === null, "a rim's section is never saved");
+
+// rod
+const s = rodGallery("chandelier", "arms").find((p) => p.key === "s")!;
+const rod = formToLibrary("chandelier", "arms", { preset: "s", section: "rope", thickMm: [14, 8] }, []);
+assert(!!rod && rod.family === "rod" && deq(rod.form, { path: s.path, edgeCurves: s.edgeCurves, section: "rope", thickMm: [14, 8] }), "rod: the tile's line and curves, its section and thickness kept, no preset");
+const onLegs = formFromLibrary("chair", "legs", asSaved(rod), [], noMint);
+assert(!!onLegs && "form" in onLegs && deq(onLegs.form, rod!.form), "rod: onto a chair's legs, the line kept");
+const beads = formToLibrary("chair", "legs", { preset: "turned" }, []);
+assert(beads?.form.ornament === "beads" && !!beads.form.path, "rod: a tile that is its ornament saves the ornament with its line");
+assert(formToLibrary("chandelier", "arms", { thickMm: [10, 10] }, []) === null, "rod: thickness alone (the line lives in the room) is not saved");
+
+// cut
+const ladder = cutGallery("chair", "back").find((p) => p.key === "ladder")!;
+const cut = formToLibrary("chair", "back", { preset: "ladder", thicknessMm: 30, edge: "rounded" }, []);
+assert(!!cut && cut.family === "cut" && deq(cut.form, { outline: ladder.outline, edgeCurves: ladder.edgeCurves, thicknessMm: 30, edge: "rounded", openings: ladder.openings }), "cut: a back's tile — outline, curves and openings resolved");
+const onSeat = formFromLibrary("chair", "seat", asSaved(cut), [], noMint);
+assert(!!onSeat && "form" in onSeat && deq(onSeat.form, cut!.form), "cut: onto a chair's seat, kept");
+assert(formToLibrary("chair", "back", { thicknessMm: 30 }, []) === null, "cut: a thickness alone is not saved");
+
+// shell. The brief named a candlestick's guards as the part with no sides — but shellFieldsOf gives every
+// shell part but a chair's skirt all five fields, guards included: the SKIRT (outline and pleats) is the part
+// that takes no sides.
+assert(shellFieldsOf("candlestick", "guards").includes("sides") && !shellFieldsOf("chair", "skirt").includes("sides"), "guards offer sides; the skirt does not");
+const bell = shellGallery("lamp", "shade").find((p) => p.key === "bell")!;
+const shell = formToLibrary("lamp", "shade", { preset: "bell", sides: 6 }, []);
+assert(!!shell && shell.family === "shell" && deq(shell.form, { profile: bell.points, sides: 6 }), "shell: a shade's tile with 6 sides — profile and sides");
+const squareTile = formToLibrary("lamp", "shade", { preset: "square" }, []);
+assert(squareTile?.form.sides === 4, "shell: a tile's own sides are resolved (מרובע)");
+const onSkirt = formFromLibrary("chair", "skirt", asSaved(shell), [], noMint);
+assert(!!onSkirt && "form" in onSkirt && deq(onSkirt.form, { profile: bell.points }), "shell: onto a skirt (no sides), the profile kept and the sides dropped");
+const onGuards = formFromLibrary("candlestick", "guards", asSaved(shell), [], noMint);
+assert(!!onGuards && "form" in onGuards && deq(onGuards.form, shell!.form), "shell: onto a candlestick's guards, all kept");
+
+// strand
+const stoneA: CustomStone = { id: "a", name: "עלה", outline: [{ x: 0, y: 0 }, { x: 10, y: -20 }, { x: 0, y: -40 }, { x: -10, y: -20 }], thicknessMm: 8, facet: "cut", hang: "top" };
+const stoneB: CustomStone = { ...stoneA, id: "b", name: "טיפה", thicknessMm: 6 };
+const stoneX: CustomStone = { ...stoneA, id: "x", name: "לא בשימוש", thicknessMm: 12 };
+const one: PartForm = { strand: { run: [{ stone: { shape: "custom", sizeMm: 40, customId: "a" }, count: 3 }, { stone: { shape: "octagon", sizeMm: 14 }, count: 2 }] } };
+const two: PartForm = { strand: { ...one.strand!, end: { shape: "custom", sizeMm: 30, customId: "b" } } };
+const strand1 = formToLibrary("chandelier", "crystal", one, [stoneX, stoneA, stoneB]);
+assert(!!strand1 && strand1.family === "strand" && strand1.stones?.length === 1 && strand1.stones[0].id === "a", "strand: saved with only the stone it hangs");
+const strand2 = formToLibrary("chandelier", "crystal", two, [stoneX, stoneA, stoneB]);
+assert(strand2?.stones?.length === 2, "strand: run and end stones both travel");
+const plain = formToLibrary("chandelier", "crystal", { strand: { run: [{ stone: { shape: "octagon", sizeMm: 14 }, count: 6 }] } }, []);
+assert(!!plain && plain.stones === undefined, "strand: no drawn stone, no stones");
+
+let k = 0;
+const mint2 = () => `n${++k}`;
+const fresh = formFromLibrary("candlestick", "drops", asSaved(strand1), [], mint2);
+assert(!!fresh && "form" in fresh && fresh.stones.length === 1 && fresh.stones[0].id === "n1" && fresh.form.strand?.run[0].stone.customId === "n1", "strand: the stone copied under a fresh id, customId remapped");
+
+const row23 = Array.from({ length: CUSTOM_STONES_MAX - 1 }, (_, i) => ({ ...stoneA, id: "r" + i, name: "r" + i }));
+const before = JSON.stringify(row23);
+const fits = formFromLibrary("chandelier", "crystal", asSaved(strand1), row23, mint2);
+assert(!!fits && "form" in fits && fits.stones.length === CUSTOM_STONES_MAX && fits.stones !== row23, "strand: 23 stones + 1 needed → fits");
+const over = formFromLibrary("chandelier", "crystal", asSaved(strand2), row23, mint2);
+assert(!!over && "problem" in over && over.problem === CUSTOM_STONES_FULL, "strand: 23 stones + 2 needed → refused with the limit's words");
+assert(row23.length === CUSTOM_STONES_MAX - 1 && JSON.stringify(row23) === before, "…and the row is untouched (never half the stones)");
+
+const theirs = [{ ...stoneA, id: "theirs" }];
+const reused = formFromLibrary("chandelier", "crystal", asSaved(strand1), theirs, noMint);
+assert(!!reused && "form" in reused && reused.stones === theirs && reused.form.strand?.run[0].stone.customId === "theirs", "strand: an identical stone in the row is reused, the row the same object");
+
+// refusals
+assert(formToLibrary("candlestick", "body", undefined, []) === null && formToLibrary("chandelier", "crystal", undefined, []) === null, "no form → null");
+assert(formToLibrary("candlestick", "body", {}, []) === null && formToLibrary("candlestick", "body", { preset: "nope" }, []) === null, "an empty form or an unknown tile → null");
+assert(formGeometry({ profile: col.points }, "turned") && !formGeometry({ sides: 6 }, "shell") && !formGeometry({ thickMm: [4, 4] }, "rod") && !formGeometry({ edge: "carved" }, "cut") && !formGeometry({}, "strand"), "formGeometry: the family's geometry, nothing else");
+
+// the stored form: every family through its carrier, a full form unchanged
+const FULL: [FormFamily, PartForm, CustomStone[]?][] = [
+  ["turned", { profile: col.points }],
+  ["rod", { path: s.path, edgeCurves: s.edgeCurves, section: "ornate", thickMm: [14, 8], ornament: "leaves" }],
+  ["cut", { outline: ladder.outline, edgeCurves: ladder.edgeCurves, thicknessMm: 40, edge: "carved", openings: [{ ...ladder.openings![0], fill: "cane" }] }],
+  ["shell", { profile: bell.points, sides: 6, pleats: "fine", topOpen: true, bottomOpen: false, wallMm: 3 }],
+  ["strand", { strand: { ...two.strand!, gapMm: 4, colours: { kind: "alternate", colours: ["#aabbcc", "#112233"] } } }, cleanCustomStones([stoneA, stoneB])],
+];
+for (const [family, form, stones] of FULL) {
+  const data = { kind: "form", family, form, ...(stones ? { stones } : {}) };
+  assert(deq(cleanLibraryData(data), data), `stored ${family}: its carrier keeps a full form unchanged`);
+}
+assert(cleanLibraryData({ kind: "form", family: "blob", form: { profile: col.points } }) === null, "stored: an unknown family refused");
+assert(cleanLibraryData({ kind: "form", family: "rod", form: { thickMm: [4, 4] } }) === null, "stored: a form with no geometry refused");
+assert(cleanLibraryData({ kind: "form", family: "turned", form: { section: "rope" } }) === null, "stored: another family's fields only → refused");
+const stripped = cleanLibraryData({ kind: "form", family: "turned", form: { preset: "column", profile: col.points }, stones: [stoneA] });
+assert(!!stripped && stripped.kind === "form" && !("preset" in stripped.form) && stripped.stones === undefined, "stored: a gallery key and stones on a non-strand are dropped");
+const pruned = cleanLibraryData({ kind: "form", family: "strand", form: one, stones: [stoneX, stoneA, stoneB] });
+assert(pruned?.kind === "form" && pruned.stones?.length === 1 && pruned.stones[0].id === "a", "stored: a strand keeps only the stones it hangs");
 console.log("library: all ok");
