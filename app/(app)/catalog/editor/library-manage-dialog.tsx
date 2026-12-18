@@ -49,12 +49,14 @@ export function LibraryManageDialog({
   /** The whole library; the dialog picks the kind's. */
   items: LibraryItem[];
   onRename: (id: string, name: string) => Promise<true | string>;
-  onDelete: (id: string) => Promise<void>;
+  /** true once it is gone, or why not. */
+  onDelete: (id: string) => Promise<true | string>;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
+  const [deleteWhy, setDeleteWhy] = useState<string | null>(null);
 
   // Mounted to be shown: the editor renders it only while something is being managed.
   useEffect(() => {
@@ -64,21 +66,28 @@ export function LibraryManageDialog({
 
   const shown = items.filter((i) => i.kind === kind && (!family || (i.kind === "form" && i.family === family)));
 
-  // Only THIS dialog's own close and cancel close it; the delete question's bubble up through React.
+  // Only THIS dialog's own close closes it; the delete question's bubbles up through React.
   const own = (e: SyntheticEvent<HTMLDialogElement>) => {
     e.stopPropagation();
     return e.target === e.currentTarget;
+  };
+  // Closed by the platform first (the ✕ here, Escape natively), THEN unmounted from the `close` event:
+  // a modal dialog closed with close() hands the focus back to where it was before showModal() — one
+  // removed while still open does not, and the focus would fall to <body>.
+  const close = () => ref.current?.close();
+
+  const remove = async (id: string) => {
+    setDeleteWhy(null);
+    const answer = await onDelete(id);
+    if (answer !== true) setDeleteWhy(answer);
   };
 
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        if (!own(e)) return;
-        e.preventDefault();
-        onClose();
-      }}
+      // A `cancel` (Escape) is let through: the dialog closes, and its `close` below unmounts it.
+      onCancel={own}
       onClose={(e) => {
         if (own(e)) onClose();
       }}
@@ -90,7 +99,7 @@ export function LibraryManageDialog({
           title="ניהול הספרייה"
           titleId={titleId}
           facts={`${KIND_WORDS[kind]} · ${shown.length}`}
-          onClose={onClose}
+          onClose={close}
         />
         {shown.length === 0 ? (
           <p className="px-5 py-6 text-sm text-muted">עוד לא נשמר כאן דבר</p>
@@ -100,6 +109,11 @@ export function LibraryManageDialog({
               <Row key={item.id} item={item} onRename={onRename} onAskDelete={() => setAsking({ id: item.id, name: item.name })} />
             ))}
           </ul>
+        )}
+        {deleteWhy && (
+          <p role="alert" className="border-t border-border px-5 py-3 text-[13px] font-medium text-alert-ink">
+            {`לא נמחק: ${deleteWhy}`}
+          </p>
         )}
       </div>
       <ConfirmDialog
@@ -111,7 +125,7 @@ export function LibraryManageDialog({
         onConfirm={() => {
           const a = asking;
           setAsking(null);
-          if (a) void onDelete(a.id);
+          if (a) void remove(a.id);
         }}
         onClose={() => setAsking(null)}
       />
@@ -123,29 +137,28 @@ export function LibraryManageDialog({
 function Row({ item, onRename, onAskDelete }: { item: LibraryItem; onRename: (id: string, name: string) => Promise<true | string>; onAskDelete: () => void }) {
   const [draft, setDraft] = useState(item.name);
   const [why, setWhy] = useState<string | null>(null);
-  // The name last sent, so blur after Enter (or a second blur before the answer) is not a second call.
-  const sent = useRef(item.name);
+  // The name last sent — kept when it was refused too — so blur after Enter, a second blur before the
+  // answer, or a blur after a refusal is not a second call. (State, not a ref: it is reset during
+  // render below. A discrete event's update is rendered before the next event, so Enter-then-blur sees it.)
+  const [sent, setSent] = useState(item.name);
   // A new name from the server (this rename, cleaned; or another tab's) replaces the draft.
   const [shownName, setShownName] = useState(item.name);
   if (item.name !== shownName) {
     setShownName(item.name);
     setDraft(item.name);
+    setSent(item.name);
     setWhy(null);
   }
 
   const commit = async () => {
     const name = draft.trim();
-    if (!name || name === item.name || name === sent.current) {
+    if (!name || name === item.name || name === sent) {
       if (!name) setDraft(item.name);
       return;
     }
-    sent.current = name;
+    setSent(name);
     const answer = await onRename(item.id, name);
-    if (answer === true) setWhy(null);
-    else {
-      sent.current = item.name;
-      setWhy(answer);
-    }
+    setWhy(answer === true ? null : answer);
   };
 
   const onKeys = (e: KeyboardEvent<HTMLDivElement>) => {

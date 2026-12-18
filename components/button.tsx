@@ -37,6 +37,12 @@ const pads: Record<Size, string> = { sm: "px-4", md: "px-5", lg: "px-6" };
 const padsPuckAtStart: Record<Size, string> = { sm: "pe-4", md: "pe-5", lg: "pe-[22px]" };
 const padsPuckAtEnd: Record<Size, string> = { sm: "ps-4", md: "ps-5", lg: "ps-5" };
 
+/** A plain (no puck) Button's classes, for a control that must be another element but look like one —
+ *  Popover's pill trigger under "שמירה בספרייה" (app/(app)/catalog/editor/library-save.tsx). */
+export function buttonClassName(variant: Variant, size: Size): string {
+  return `${base} justify-center ${variants[variant]} ${heights[size][variant] ?? heights[size].DEFAULT} ${pads[size]}`;
+}
+
 export function Button({
   variant = "primary",
   size = "md",

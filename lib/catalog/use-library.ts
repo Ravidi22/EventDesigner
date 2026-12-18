@@ -25,8 +25,8 @@ export interface LibraryHandle {
   /** true once the server has it, or why not. */
   save: (name: string, data: LibraryData) => Promise<true | string>;
   rename: (id: string, name: string) => Promise<true | string>;
-  /** An entry already gone (another tab) is no error: the fresh list simply lacks it. */
-  remove: (id: string) => Promise<void>;
+  /** true, or why not. An entry already gone (another tab) is no error: the fresh list simply lacks it. */
+  remove: (id: string) => Promise<true | string>;
 }
 
 export function useLibrary(): LibraryHandle {
@@ -75,13 +75,7 @@ export function useLibrary(): LibraryHandle {
 
   const save = useCallback((name: string, data: LibraryData) => write(() => saveLibraryItem({ name, data })), [write]);
   const rename = useCallback((id: string, name: string) => write(() => renameLibraryItem(id, name)), [write]);
-  const remove = useCallback(
-    async (id: string) => {
-      // A failed delete leaves the entry listed, which is what the person then sees.
-      await write(() => deleteLibraryItem(id));
-    },
-    [write],
-  );
+  const remove = useCallback((id: string) => write(() => deleteLibraryItem(id)), [write]);
 
   return { items, ready, error, save, rename, remove };
 }
