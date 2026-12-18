@@ -58,7 +58,7 @@ import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorT
 import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFinish, patchShapeFinish, shadesThatDiffer, shapeFinishAt, shownShadeOf } from "@/lib/catalog/finish-edit";
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
-import { finishFieldsOf } from "@/lib/catalog/part-fields";
+import { finishFieldsOf, type FinishField } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
@@ -87,7 +87,7 @@ import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView }
 import { RodFormView } from "./editor/rod-form-view";
 import { STEM_TOOL_HINT, StemsCard, StemView, stemLinesOf, type StemGesture, type StemTool } from "./editor/stem-view";
 import type { ShapePart } from "@/lib/catalog/types";
-import { FinishCard, type FinishGesture } from "./editor/finish-card";
+import { FinishCard, finishToSave, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit, RodView } from "@/lib/scene/pieces";
@@ -95,7 +95,7 @@ import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelS
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
 import { useLibrary } from "@/lib/catalog/use-library";
-import type { FormFamily, LibraryKind } from "@/lib/catalog/library";
+import { finishForPart, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
 import { LibraryManageDialog } from "./editor/library-manage-dialog";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
@@ -469,25 +469,56 @@ export function AppearanceModal({
     key === ROOT
       ? isGlassy(preview) || [...(pieces?.looks.keys() ?? [])].some(glassLook)
       : glassLook(key) || (key.includes(".") && !pieces?.looks.has(key) && glassLook(key.slice(0, key.lastIndexOf("."))));
+  // ── The library's finishes (part shapes Plan 8, Q3a) ──────────────────────────────────────────
+  // A card offers each saved finish narrowed to the fields its part takes (one left with none is not
+  // offered); a swatch REPLACES the level's own finish — the level cleared, then the saved one
+  // written, in ONE hist.set — and "שמירת הגימור" keeps what the sample shows (finishToSave). A library
+  // that could not be read offers nothing (ruling L8); its save answers for itself.
+  const savedFinishes = library.error ? [] : library.items.flatMap((i) => (i.kind === "finish" ? [i] : []));
+  const savedFor = (fields: readonly FinishField[]) =>
+    savedFinishes.map((i) => ({ id: i.id, name: i.name, finish: finishForPart(i.finish, fields) })).filter((s) => Object.keys(s.finish).length > 0);
+  const saveFinish = (finish: Finish | null) => (name: string): Promise<true | string> =>
+    finish ? library.save(name, { kind: "finish", finish }) : Promise.resolve("אין גימור לשמור");
+  const manageFinishes = () => setManaging({ kind: "finish" });
   /** The finish card of part `key` (the root included) at the level edited. */
-  const partCard = (key: PartKey) => (
-    <FinishCard
-      key={`${key}|${treeShade ?? ""}`}
-      title="גימור"
-      value={finishAt(draft.appearance, key, level)}
-      // What the part is without this level: the level cleared, the rest resolved.
-      inherited={resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle)}
-      fields={finishFieldsOf(kindU, treeStyle, key, draft.category)}
-      tone={shadeTone}
-      inheritLabel={inheritLabelOf(key)}
-      shaded={treeShade !== null}
-      glassDefault={builtAsGlass(key)}
-      open={groupsOpen.finish}
-      onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
-      colourField={key === ROOT ? rootColour : undefined}
-      onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
-    />
-  );
+  const partCard = (key: PartKey) => {
+    const value = finishAt(draft.appearance, key, level);
+    // What the part is without this level: the level cleared, the rest resolved.
+    const inherited = resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle);
+    const fields = finishFieldsOf(kindU, treeStyle, key, draft.category);
+    // The root never takes a colour of its own: its colour is the swatch at this level (rootColourTo),
+    // so a saved finish's colour goes there — where this level has one swatch to write.
+    const rootColour = key === ROOT ? rootColourTo : null;
+    const apply = (saved: Finish) => {
+      const { colour, ...rest } = saved;
+      const finish = rootColour ? rest : saved;
+      hist.set((d) => {
+        const next = withPartFinish(key, level, finish)(withPartFinish(key, level, null)(d));
+        return rootColour && colour ? rootColour(colour)(next) : next;
+      });
+    };
+    return (
+      <FinishCard
+        key={`${key}|${treeShade ?? ""}`}
+        title="גימור"
+        value={value}
+        inherited={inherited}
+        fields={fields}
+        tone={shadeTone}
+        inheritLabel={inheritLabelOf(key)}
+        shaded={treeShade !== null}
+        glassDefault={builtAsGlass(key)}
+        open={groupsOpen.finish}
+        onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
+        colourField={key === ROOT ? rootColourField : undefined}
+        onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
+        saved={savedFor(rootColour ? [...fields, "colour"] : fields)}
+        onApply={apply}
+        onSave={saveFinish(finishToSave(value, inherited, key === ROOT ? shadeTone : undefined))}
+        onManage={manageFinishes}
+      />
+    );
+  };
   // ── סידור (plan 2026-12-16 part shapes 6, L11): the level open in its card, and a level's own form ──
   /** The level open in part `key`'s סידור card, or null — let go when another part is shown. */
   const [openLevel, setOpenLevel] = useState<{ key: PartKey; id: string } | null>(null);
@@ -1134,7 +1165,14 @@ export function AppearanceModal({
   // shade there is; with no shades, the item's fill; on "כל הגוונים" every shade has its own.
   const colourShade = levelShade ?? (liveShades.length === 1 ? liveShades[0] : undefined);
   const fillPatched = (fill: string | undefined) => (d: Draft): Draft => lookPatched({ style: { ...d.look.appearance?.style, fill } })(d);
-  const rootColour = colourShade ? (
+  /** The root's colour at the level edited written as `colour` — the shade's swatch, or the item's fill
+   *  with no shades; null on "כל הגוונים" over several shades, each with its own. */
+  const rootColourTo: ((colour: string) => (d: Draft) => Draft) | null = colourShade
+    ? (colour) => shadePatched(colourShade.id, colour)
+    : liveShades.length
+      ? null
+      : (colour) => fillPatched(colour);
+  const rootColourField = colourShade ? (
     <ColorField
       label={`צבע · ${colourShade.name || "ללא שם"}`}
       value={colourShade.swatch}
@@ -1170,21 +1208,28 @@ export function AppearanceModal({
     const inherited: Finish = treeShade !== null ? { ...shapeFinishAt(part, { shade: null }) } : {};
     fillFrom(inherited, old);
     const differs = treeShade !== null && Object.keys(shapeFinishAt(part, { shade: treeShade })).length > 0;
+    const value = shapeFinishAt(part, level);
+    const fields: FinishField[] = ["colour", "material", "shine", "pattern"];
     return (
       <>
         {treeShade !== null && <div className="border-t border-border-soft pt-3">{shadeCard(differs, withShapeFinish(part.id, { shade: treeShade }, null))}</div>}
         <FinishCard
           key={`${part.id}|${treeShade ?? ""}`}
           title="גימור"
-          value={shapeFinishAt(part, level)}
+          value={value}
           inherited={inherited}
-          fields={["colour", "material", "shine", "pattern"]}
+          fields={fields}
           tone={part.style?.fill ?? shadeTone}
           inheritLabel={treeShade !== null && Object.keys(shapeFinishAt(part, { shade: null })).length ? "כמו כל הגוונים" : "כמו הפריט"}
           shaded={treeShade !== null}
           open={groupsOpen.finish}
           onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
           onChange={(patch, gesture) => step(gesture, withShapeFinish(part.id, level, patch))}
+          saved={savedFor(fields)}
+          // The level cleared (its old material with it, on "כל הגוונים"), then the saved one: ONE set.
+          onApply={(saved) => hist.set((d) => withShapeFinish(part.id, level, saved)(withShapeFinish(part.id, level, null)(d)))}
+          onSave={saveFinish(finishToSave(value, inherited))}
+          onManage={manageFinishes}
         />
       </>
     );
