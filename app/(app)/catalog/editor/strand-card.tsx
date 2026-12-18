@@ -228,6 +228,7 @@ export function StrandCard({
   saveName,
   libraryStones,
   onPickLibraryStone,
+  onManageStones,
   toLibrary,
 }: FormLibraryProps<{ id: string; name: string; strand: Strand; custom: CustomStone[] }> & {
   /** The strand stored on the part, at the row's level; undefined = the piece as built. */
@@ -256,6 +257,8 @@ export function StrandCard({
   /** A library stone picked: the item copies it into the row (the row's own when it holds the same
    *  drawing) and sets `place(stone)` as the strand — ONE undo step. Answers why not. */
   onPickLibraryStone?: (id: string, place: (saved: CustomStone) => Strand) => string | void;
+  /** "ניהול הספרייה" from a picker's "שמורות", for the library's stones. */
+  onManageStones?: () => void;
   /** The drawing dialog offers "שמירה גם בספרייה". */
   toLibrary?: boolean;
   /** A drawn stone taken off the row (one undo step). */
@@ -407,6 +410,7 @@ export function StrandCard({
                     onDraw={drawFor({ kind: "run", i, count: r.count }, close)}
                     onPickLibrary={pickLibraryFor({ kind: "run", i, count: r.count })}
                     library={libraryStones}
+                    onManage={onManageStones}
                     {...forgetProps}
                   />
                 )}
@@ -456,6 +460,7 @@ export function StrandCard({
                         onDraw={drawFor({ kind: "append", count: d.count }, close)}
                         onPickLibrary={pickLibraryFor({ kind: "append", count: d.count }, () => setAdded(shown.run.length))}
                         library={libraryStones}
+                        onManage={onManageStones}
                         {...forgetProps}
                       />
                     );
@@ -471,6 +476,7 @@ export function StrandCard({
                       onDraw={drawFor({ kind: "run", i, count: r.count }, close)}
                       onPickLibrary={pickLibraryFor({ kind: "run", i, count: r.count })}
                       library={libraryStones}
+                      onManage={onManageStones}
                       {...forgetProps}
                     />
                   );
@@ -512,6 +518,7 @@ export function StrandCard({
                   onDraw={drawFor({ kind: "end" }, close)}
                   onPickLibrary={pickLibraryFor({ kind: "end" })}
                   library={libraryStones}
+                  onManage={onManageStones}
                   {...forgetProps}
                 />
               )}

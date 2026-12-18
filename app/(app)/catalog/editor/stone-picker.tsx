@@ -17,7 +17,8 @@
 // After the row's stones, "שמורות" lists the business's library (part shapes Plan 8, L5), each chip with a
 // small "מהספרייה": a pick hands its id up (`onPickLibrary`) — the item copies the stone into the row and
 // sets it here, one step — and why it could not be (the row is full) is said under the chips. A library
-// chip is never pressed: once picked, the stone is the ROW's, and the row's chip is the one pressed.
+// chip is never pressed: once picked, the stone is the ROW's, and the row's chip is the one pressed. The
+// heading's "…" opens the library's manage dialog for stones (`onManage`).
 import { useState, type KeyboardEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
@@ -27,6 +28,7 @@ import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShapeTile } from "./shape-tile";
+import { SavedHeading } from "./library-manage-dialog";
 
 /** B4's glyphs, in a 26-unit box, the stone's top (where it hangs) up. */
 export const STONE_GLYPH: Record<StoneShape, string> = {
@@ -120,6 +122,7 @@ export function StonePicker({
   inUse,
   library,
   onPickLibrary,
+  onManage,
 }: {
   /** The stone shown — null while nothing is picked yet ("+ אבן" before its first tile). */
   stone: Stone | null;
@@ -148,6 +151,8 @@ export function StonePicker({
   library?: readonly LibraryStone[];
   /** A library stone picked; answers why it could not be. */
   onPickLibrary?: (id: string) => string | void;
+  /** "ניהול הספרייה" for the library's stones. */
+  onManage?: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [forgetting, setForgetting] = useState<CustomStone | null>(null);
@@ -207,7 +212,7 @@ export function StonePicker({
       </div>
       {(custom.length > 0 || fromLibrary.length > 0 || onDraw) && (
         <div>
-          <span className={fieldLabelClassName}>שמורות</span>
+          {onManage && fromLibrary.length > 0 ? <SavedHeading title="שמורות" onManage={onManage} /> : <span className={fieldLabelClassName}>שמורות</span>}
           <div className="flex flex-wrap gap-1.5">
             {custom.map((c) => {
               const on = stone?.shape === "custom" && stone.customId === c.id;

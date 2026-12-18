@@ -787,6 +787,7 @@ export function AppearanceModal({
         saved={lib.saved?.flatMap((s) => (s.form.strand ? [{ id: s.id, name: s.name, strand: s.form.strand, custom: s.custom }] : []))}
         libraryStones={libraryStones}
         onPickLibraryStone={(id, place) => pickLibraryStone(key, id, place)}
+        onManageStones={() => setManaging({ kind: "stone" })}
         toLibrary
       />
     );
