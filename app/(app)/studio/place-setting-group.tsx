@@ -4,7 +4,9 @@
 // spare share, take it all off — and the PICKED PIECE's — swap its row, של האולם or ours, a napkin's
 // fold, take it away. Both are fields over the one setting the whole unit wears: every change is a
 // new setting written to every table of the table (or block) by one setTableSetting.
-import { Check, Trash2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { BookmarkPlus, Check, Trash2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { TextField } from "@/components/text-field";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
 import { DEFAULT_SPARE_RATE, PRESET_LABEL, SETTING_PRESETS, type SettingPreset } from "@/lib/design-document/place-setting";
 import { Button } from "@/components/button";
@@ -23,8 +25,8 @@ export type PlaceSettingPanel = {
   onPreset: (kind: SettingPreset) => void;
   onRemove: () => void;
   onSpare: (pct: number) => void;
-  /** Saves it as a "סט כלי שולחן" row in the catalog. Absent = not offered. */
-  onSave?: () => void;
+  /** Saves it as a "סט כלי שולחן" row in the catalog under this name. Absent = not offered. */
+  onSave?: (name: string) => void;
   /** The piece picked on the sketch, if any. */
   piece?: PickedPiecePanel;
 };
@@ -96,12 +98,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
             />
           </PanelRow>
           <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן — הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
-          {panel.onSave && (
-            <Button size="sm" variant="outline" className="mt-3 w-full" onClick={panel.onSave}>
-              <Check className="h-3.5 w-3.5" strokeWidth={2} />
-              שמירה כסט בקטלוג
-            </Button>
-          )}
+          {panel.onSave && <SaveSet onSave={panel.onSave} />}
           <Button size="sm" variant="danger" className="mt-1 w-full" onClick={panel.onRemove}>
             <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
             הסרת הסט
@@ -111,6 +108,35 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
         <Note>סט מוכן נערך מהצלחות, הכוסות והסכו״ם שבקטלוג. אפשר גם לגרור חלק בודד מהסרגל אל השולחן.</Note>
       )}
     </>
+  );
+}
+
+/** "שמירה כסט בקטלוג" — a name, and the set becomes a row the rail lays on any table. */
+function SaveSet({ onSave }: { onSave: (name: string) => void }) {
+  const [name, setName] = useState("");
+  return (
+    <div className="mt-3">
+      <Popover label="שמירה כסט בקטלוג" icon={BookmarkPlus} variant="picker" trigger="pill" triggerText="שמירה כסט בקטלוג" side="beside">
+        {(close: () => void) => (
+          <>
+            <TextField label="שם הסט" value={name} onChange={setName} placeholder="קלאסי זהב" />
+            <Button
+              size="sm"
+              className="mt-3 w-full"
+              disabled={!name.trim()}
+              onClick={() => {
+                onSave(name.trim());
+                setName("");
+                close();
+              }}
+            >
+              <Check className="h-3.5 w-3.5" strokeWidth={2} />
+              שמירה
+            </Button>
+          </>
+        )}
+      </Popover>
+    </div>
   );
 }
 

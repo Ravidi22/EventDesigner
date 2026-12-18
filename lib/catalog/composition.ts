@@ -15,13 +15,14 @@
 // Placing either on a plan is a paste (lib/studio/clipboard.ts pasteInto), done by the studio.
 //
 // Pure: no I/O, no React. `npm run check:composition`.
-import type { DesignGroup, DesignTable, Placement, Point, TableDesign } from "../design-document/types";
+import type { DesignGroup, DesignTable, PlaceSetting, Placement, Point, TableDesign } from "../design-document/types";
 import type { Clip } from "../studio/clipboard";
 import type { Composition, CompositionLine, Product } from "./types";
 import { anchorOf } from "./categories";
 import { catalogBox } from "../studio/footprint";
 import { detachCover } from "../studio/cover";
 import { untagged } from "../design-document/composites";
+import { cleanSetting } from "../design-document/place-setting";
 
 /** The category every composite row is filed under (lib/catalog/categories.ts). */
 export const COMPOSITE_CATEGORY = "composites";
@@ -105,7 +106,48 @@ export function fromSelection(clip: Clip, box: Box): Composition {
  *  These used to be two features — "עיצובים שמורים" in the studio's settings, table sets in the
  *  catalog — that each did half of the other's job (2026-10-19, the user: "yes merge them"). */
 export function isTableSet(c: Composition): boolean {
-  return c.tables.length === 0 && c.placements.some((p) => p.layer === "table") && c.placements.every((p) => p.layer === "table" || p.layer === "ceiling");
+  // A place setting (EVE-132) is on a table too: a design may be the setting alone.
+  const onTable = c.placements.some((p) => p.layer === "table") || !!c.setting?.pieces.length;
+  return c.tables.length === 0 && onTable && c.placements.every((p) => p.layer === "table" || p.layer === "ceiling");
+}
+
+/** A place setting saved as a "סט כלי שולחן" row (EVE-132): the recipe is its appearance; it is a
+ *  table thing, flat, the studio's own (it names this studio's rows), and has no price of its own
+ *  until one is typed — the quote reads settingPrice then. Where it was taken from is not kept. */
+export function settingRow(id: string, name: string, setting: PlaceSetting): Product {
+  const { fromId: _f, ...recipe } = setting;
+  void _f;
+  return {
+    id,
+    name,
+    category: "place-settings",
+    layer: "table",
+    // One place, as it is laid: about a cover's width and a plate's reach into the table.
+    dimensions: { widthMm: 600, depthMm: 450, heightMm: 0 },
+    appearance: { shape: "rect", content: "none", symbol: false, setting: recipe },
+    categoryFields: {},
+    styleTags: [],
+    variants: [],
+    visibility: "private",
+  };
+}
+
+/** A row as a browser sent it, with every place setting it carries made safe (cleanSetting): a saved
+ *  set's recipe (`appearance.setting`) and a table design's setting (`composition.setting`). One that
+ *  does not survive the cleaning is dropped, not kept broken. */
+export function withCleanSetting(p: Product): Product {
+  let out = p;
+  if (p.appearance && "setting" in p.appearance) {
+    const { setting, ...rest } = p.appearance;
+    const clean = cleanSetting(setting);
+    out = { ...out, appearance: clean ? { ...rest, setting: clean } : rest };
+  }
+  if (p.composition && "setting" in p.composition) {
+    const { setting, ...rest } = p.composition;
+    const clean = cleanSetting(setting);
+    out = { ...out, composition: clean ? { ...rest, setting: clean } : rest };
+  }
+  return out;
 }
 
 /** A saved table design from before the merge (studio_settings.table_designs) as the table set it

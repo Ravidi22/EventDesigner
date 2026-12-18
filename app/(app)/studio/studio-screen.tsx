@@ -150,7 +150,7 @@ import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
-import { clipOf, compositeShell, fromSelection, isTableSet } from "@/lib/catalog/composition";
+import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
 import { Inspector, type BenchPanel, type BenchPatch, type BenchSidePatch, type EdgeKindId, type InspectorProps, type LockPanel, type StageEdgeRow, type StageGroupPanel, type StagePanel, type SwapPanel } from "./inspector";
 import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal2, Group, Lock, LockOpen, PackagePlus, Pin, PinOff, RotateCw, ScanEye, Scissors, SendToBack, Square, Trash2, Ungroup, X } from "lucide-react";
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
@@ -5445,15 +5445,15 @@ export function StudioScreen({
     }
     // What hangs over it, by its place and facing in the same frame — hangCopies carries it back out.
     for (const p of hungOver(unit)) keep(p, toTableFrame(frameTable, p.position), p.rotation - (unit.frame.rotation ?? 0));
-    if (!placements.some((p) => p.layer === "table")) return;
+    // …and the place setting it wore (EVE-132) — a table dressed with a setting alone is a design too.
+    const setting = doc.tables.find((x) => x.id === unit.ids[0])?.setting;
+    if (!placements.some((p) => p.layer === "table") && !setting?.pieces.length) return;
     const arranged = unit.ids.some((id) => doc.tables.find((x) => x.id === id)?.arranged);
     const lone = !isBlock(unit) ? doc.tables.find((x) => x.id === unit.ids[0]) : undefined;
     const round = !!lone && ["circle", "ellipse"].includes(tableFootprint(lone).kind);
     const frame = { widthMm: Math.round(unit.frame.widthMm), depthMm: Math.round(unit.frame.depthMm), ...(round ? { round: true } : {}) };
     // The chair the table sat in, when it named one — worn "במקום", the design brings it along.
     const chairVariantId = doc.tables.find((x) => x.id === unit.ids[0])?.chairVariantId;
-    // …and the place setting it wore (EVE-132), carried the same way.
-    const setting = doc.tables.find((x) => x.id === unit.ids[0])?.setting;
     const product: Product = {
       id: uid(),
       name,
@@ -5527,7 +5527,7 @@ export function StudioScreen({
     return (
       <TableDesignsPanel
         sets={tableSets}
-        canSave={!!unit && doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId))}
+        canSave={!!unit && (doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId)) || !!doc.tables.find((t) => t.id === unit.ids[0])?.setting?.pieces.length)}
         onSave={(name) => void saveDesign(tableId, name)}
         onApply={(id, mode) => {
           const set = tableSets.find((x) => x.id === id);
@@ -6128,6 +6128,12 @@ export function StudioScreen({
         write(null);
         setSettingPick(null);
       },
+      onSave: setting?.pieces.length
+        ? async (name) => {
+            if (await saveProduct(settingRow(uid(), name, setting))) showHint(`״${name}״ נשמר בקטלוג — גוררים אותו על כל שולחן`);
+            else showHint("השמירה בקטלוג נכשלה — נסו שוב");
+          }
+        : undefined,
       onSpare: (pct) => {
         if (setting) write({ ...setting, spareRate: Math.max(0, Math.min(100, Math.round(pct))) });
       },

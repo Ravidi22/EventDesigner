@@ -3,6 +3,7 @@
 import type { DesignDocumentContent, DesignTable, PlaceSetting, Point } from "./types";
 import { apply } from "./actions";
 import {
+  settingPrice,
   EDGE_MM,
   carrySetting,
   cleanSetting,
@@ -141,5 +142,17 @@ assert(clip.tables[0]?.setting === S, "a copied table carries its setting");
 let k = 0;
 const pasted = pasteInto(clip, { dx: 3000, dy: 0, firstNumber: 9, newId: () => `n${k++}` });
 assert(pasted.tables.length === 1 && pasted.tables[0].setting === S, "…and the pasted copy wears it");
+
+// The set's price: what the studio brings to one place — never what the venue brings.
+const priced: PlaceSetting = {
+  pieces: [
+    { id: "c", variantId: "charger", x: 0, y: 180, rotationDeg: 0, venue: true },
+    { id: "n", variantId: "napkin", x: 0, y: 180, rotationDeg: 0, on: "c" },
+    { id: "r", variantId: "ring", x: 0, y: 180, rotationDeg: 0, on: "n" },
+  ],
+};
+const PRICE: Record<string, number> = { charger: 12, napkin: 4, ring: 3 };
+assert(settingPrice(priced, (v) => PRICE[v]) === 7, "settingPrice: the napkin and the ring, not the venue's charger");
+assert(settingPrice(priced, () => undefined) === 0, "…an unpriced piece counts nothing");
 
 console.log("place-setting: all good");

@@ -970,7 +970,10 @@ export function Inspector({
     const blockCloth = covers[0];
     const blockVariant = members.length > 0 && members.every((m) => m.variantId && m.variantId === members[0].variantId) ? members[0].variantId : undefined;
     const blockChair = members.length > 0 && members.every((m) => (m.chairVariantId ?? "") === (members[0].chairVariantId ?? "")) ? (members[0].chairVariantId ?? "") : null;
-    const blockDressed = doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over)));
+    // A place setting (EVE-132) dresses a block as much as what stands on it.
+    const blockDressed =
+      doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over))) ||
+      doc.tables.some((t) => group.tableIds.includes(t.id) && !!t.setting?.pieces.length);
     const lead = members[0];
     const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
     const blockMore = moreOf([
@@ -2896,7 +2899,7 @@ export function Inspector({
       // Dressing: the designs saved from tables before it, and its whole dressing onto others in a
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
-      !!onDressTable && count > 0 && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
+      !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
       tableLookGroup(t, (style) => onStyleTable(t.id, style)),
     ],
     ["seating", "cloth", "setting-piece"],

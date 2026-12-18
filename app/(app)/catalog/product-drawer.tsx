@@ -100,6 +100,7 @@ import { CompositeDrawer } from "./composite-drawer";
 import { useProductViewer } from "./use-product-viewer";
 import { hasItemScene } from "@/lib/scene/has-item-scene";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
+import { SettingPieces, derivedSettingPrice } from "./setting-pieces";
 
 const uid = () => crypto.randomUUID();
 /** The built-in vocabulary alone, made once — a default made per render would re-memo every row. */
@@ -1187,6 +1188,7 @@ export function ProductDrawer({
     .map((f) => ({ f, v: Number(draft.categoryFields[f.key] ?? 0) }))
     .filter(({ v }) => v > 0)
     .map(({ f, v }) => `${v} ${f.suffix ?? f.label}`);
+  const setRecipe = draft.category === "place-settings" ? draft.appearance?.setting : undefined;
   const sum: Record<RowKey, string> = {
     img: `${draft.imageUrl ? "תמונה" : "ללא תמונה"} · ${tagCount === 0 ? "ללא תגיות" : tagCount === 1 ? "תגית אחת" : `${tagCount} תגיות`}`,
     flowers: category.flowers
@@ -1694,13 +1696,15 @@ export function ProductDrawer({
                 over their shoulder learns nothing from. */}
             {internal ? (
               <FoldRow icon={Banknote} title="מחיר" summary={sum.price} open={rows.has("price")} onToggle={() => toggleRow("price")}>
+                {/* A saved place setting (EVE-132): its pieces, and their sum as the price left blank. */}
+                {setRecipe && <SettingPieces setting={setRecipe} />}
                 <div className="grid grid-cols-2 gap-3">
                   <NumberField
                     id="p-price"
                     label={`מחיר ${PRICE_UNIT_LABEL[draft.priceUnit ?? "unit"]} (₪)`}
                     min={0}
                     hideZero
-                    placeholder="0"
+                    placeholder={setRecipe ? String(derivedSettingPrice(setRecipe) || 0) : "0"}
                     value={draft.unitPrice ?? 0}
                     onChange={(v) => patch({ unitPrice: v || undefined })}
                   />

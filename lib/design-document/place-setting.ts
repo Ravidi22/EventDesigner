@@ -235,6 +235,15 @@ export function presetSetting(
   return { pieces };
 }
 
+/** One place's worth of the set at the studio's prices — the pieces it brings, never the venue's
+ *  (SettingPiece.venue). A piece with no price counts nothing. A saved set's own price, when it has
+ *  none typed (spec DECIDE 6). */
+export function settingPrice(setting: PlaceSetting, priceOf: (variantId: string) => number | undefined): number {
+  let sum = 0;
+  for (const p of setting.pieces) if (!p.venue) sum += priceOf(p.variantId) ?? 0;
+  return sum;
+}
+
 // ── The cleaner — a setting reaches the server from a browser ─────────────────────────────────
 
 const MAX_PIECES = 40;

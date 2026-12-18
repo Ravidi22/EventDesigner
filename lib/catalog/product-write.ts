@@ -14,6 +14,7 @@ import { products, productVariants } from "@/lib/db/schema";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
 import type { Database } from "@/lib/audit/write";
 import { mapAppearanceFiles } from "./appearance-files";
+import { withCleanSetting } from "./composition";
 import type { Product } from "./types";
 import { toProductRow, toVariantRows } from "./db-mapping";
 import { builtInKeyOf } from "./standard/built-ins";
@@ -98,7 +99,9 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // A STRUCTURED arrangement (./flower-structure.ts): its stems cleaned against its lines, and what they
   // say written over what was sent — each line's count, the stem total, the size (DECIDEs 6, 16). Here,
   // not in saveProduct, so the AI tools' writes derive them too.
-  const product = withStructure(input);
+  // …and any place setting it carries (EVE-132) — a saved set's recipe, a table design's setting —
+  // cleaned the same way the studio cleans one it reads out of the catalog.
+  const product = withCleanSetting(withStructure(input));
   const organizationId = await currentOrg();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
