@@ -94,7 +94,7 @@ import type { PieceHit, RodView } from "@/lib/scene/pieces";
 import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, nextLevelId, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
-import { LIBRARY_UNAVAILABLE, useLibrary } from "@/lib/catalog/use-library";
+import { useLibrary } from "@/lib/catalog/use-library";
 import { LIBRARY_NAME_MAX, finishForPart, formFamilyOf, formFromLibrary, formToLibrary, sameStone, shapeFromLibrary, shapeToLibrary, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
 import { LibraryManageDialog } from "./editor/library-manage-dialog";
 
@@ -474,7 +474,7 @@ export function AppearanceModal({
   // offered); a swatch REPLACES the level's own finish — the level cleared, then the saved one
   // written, in ONE hist.set — and "שמירת הגימור" saves the finish the card hands it (finish-card.tsx
   // finishToSave: what the sample shows, its tone included). A library that could not be read offers
-  // nothing (ruling L8); its save answers for itself.
+  // nothing (ruling L8), and its save answers "הספרייה לא זמינה כרגע" (the hook, use-library.ts).
   const savedFinishes = library.error ? [] : library.items.flatMap((i) => (i.kind === "finish" ? [i] : []));
   const savedFor = (fields: readonly FinishField[]) =>
     savedFinishes.map((i) => ({ id: i.id, name: i.name, finish: finishForPart(i.finish, fields) })).filter((s) => Object.keys(s.finish).length > 0);
@@ -683,7 +683,7 @@ export function AppearanceModal({
   // nothing written (Review Focus 2). A
   // pick writes the form where `setForm` writes it (a level's own form while one is open) and the stones
   // a strand brings (L4), in ONE hist.set; a `{ problem }` writes nothing and is said on the card. A
-  // library that could not be read offers nothing (L8); its saves answer for themselves.
+  // library that could not be read offers nothing (L8), and its saves answer "הספרייה לא זמינה כרגע" (the hook).
   const mintStone = () => `stone-${crypto.randomUUID()}`;
   const shownFormKey = formKeyOf(shownPart);
   const rowStones = draft.appearance?.stones;
@@ -1051,11 +1051,16 @@ export function AppearanceModal({
   // "+ חלק" offers them under "מהספרייה שלכם"; a pick adds a COPY as the last shape, centred on the box
   // of what is drawn (the item's own centre on the canvas), selected — ONE hist.set. "שמירת החלק" on the
   // shape's panel keeps the selected shape without what is placed or per shade (shapeToLibrary). A
-  // library that could not be read offers nothing, and its save answers "הספרייה לא זמינה כרגע" (L8).
+  // library that could not be read offers nothing, and its save answers "הספרייה לא זמינה כרגע" (L8, the
+  // hook). Not while a shape is being drawn (the canvas's outline editor holds the history then, as
+  // selectPart and onTreeSelect wait); a FRONT shape is shown where its face is — חזית, as armFromTiles
+  // goes there for a front tool.
   const savedShapes = library.error ? [] : library.items.flatMap((i) => (i.kind === "shape" ? [{ id: i.id, name: i.name, shape: i.shape }] : []));
   const addSavedShape = (id: string) => {
+    if (drawingPart) return;
     const item = library.items.find((i) => i.id === id);
     if (item?.kind !== "shape") return;
+    if (item.shape.plane === "front" && view !== "front") showView("front");
     const partId = crypto.randomUUID();
     hist.set((d) => {
       const b = d.shapes.length ? drawnBounds(d.shapes) : null;
@@ -1065,7 +1070,6 @@ export function AppearanceModal({
     setArmedShape(null);
   };
   const saveShape = (part: ShapePart) => (name: string): Promise<true | string> => {
-    if (library.error) return Promise.resolve(LIBRARY_UNAVAILABLE);
     const shape = shapeToLibrary(part);
     return shape ? library.save(name, { kind: "shape", shape }) : Promise.resolve("אי אפשר לשמור את הצורה הזו בספרייה");
   };
@@ -2124,7 +2128,8 @@ export function AppearanceModal({
                     addLevelFromMenu(key);
                     close();
                   }}
-                  saved={savedShapes}
+                  // Not offered while a shape is being drawn: a pick would wait for the drawing (addSavedShape).
+                  saved={drawingPart ? undefined : savedShapes}
                   onAddSaved={(id) => {
                     addSavedShape(id);
                     close();

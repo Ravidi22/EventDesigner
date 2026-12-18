@@ -58,17 +58,21 @@ export function cleanLibraryName(raw: unknown): string | null {
 
 const utf8 = new TextEncoder();
 
+/** The UTF-8 bytes of `data` as JSON — what LIBRARY_DATA_MAX is measured in (a Hebrew name is two bytes
+ *  a letter); Infinity when it cannot be written as JSON (a cycle, a BigInt). The editor measures what it
+ *  would send by the server's own measure, so a refusal is said before the call. */
+export function libraryDataBytes(data: unknown): number {
+  try {
+    return utf8.encode(JSON.stringify(data)).length;
+  } catch {
+    return Infinity;
+  }
+}
+
 /** A stored `data`, cleaned by kind; null when it is nothing the library can hold. */
 export function cleanLibraryData(raw: unknown): LibraryData | null {
   if (!raw || typeof raw !== "object") return null;
-  let size: number;
-  try {
-    // Bytes, not UTF-16 units: a Hebrew name is two bytes a letter.
-    size = utf8.encode(JSON.stringify(raw)).length;
-  } catch {
-    return null;
-  }
-  if (size > LIBRARY_DATA_MAX) return null;
+  if (libraryDataBytes(raw) > LIBRARY_DATA_MAX) return null;
   const r = raw as Record<string, unknown>;
   switch (r.kind) {
     case "finish": {
@@ -327,7 +331,8 @@ export function formFromLibrary(
 //   · refused (null): not an object; a `shape` not in MAP_SHAPES; a number field that is not a finite
 //     number (NaN, Infinity, a string); a custom shape without 3..SAVED_OUTLINE_MAX points; an outline
 //     point beyond ±COORD_MAX; an outline, curve list, revolve or open-side list that is not an array.
-//   · held: sizes to 1..SIZE_MAX mm, turns to −360..360 (as the same angle), opacities to 0..1, a bend
+//   · held: sizes to 1..SIZE_MAX mm, turns to −360..360 (as the same angle), an arc's sweep to
+//     ARC_SWEEP (a circle's slice to under 360 — a whole circle has none), opacities to 0..1, a bend
 //     to ±FRONT_BEND_MAX_DEG, a texture tile to TEXTURE_TILE_RANGE; a revolve through `cleanRevolve`;
 //     a finish through `cleanFinish`.
 //   · dropped: any field ShapePart does not have; what is placed (id, x, y, pin) and per shade
@@ -430,7 +435,9 @@ export function cleanSavedShape(raw: unknown): SavedShape | null {
     }
 
     if (isRec(raw.arc)) {
-      const sweepDeg = numOf(raw.arc.sweepDeg, ARC_SWEEP.min, 360);
+      // An "arc" is cut ARC_SWEEP.min..max of its ring; a circle's slice (shape-panel.tsx sweepPatch) is
+      // ARC_SWEEP.min up to just under the whole circle, which is stored as no arc at all.
+      const sweepDeg = numOf(raw.arc.sweepDeg, ARC_SWEEP.min, shape === "arc" ? ARC_SWEEP.max : 359);
       const bandMm = numOf(raw.arc.bandMm, 0, SIZE_MAX);
       if (sweepDeg !== undefined && bandMm !== undefined) out.arc = { sweepDeg, bandMm };
     }

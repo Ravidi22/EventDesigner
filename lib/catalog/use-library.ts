@@ -5,7 +5,9 @@
 // editor's own cards.
 //
 // The editor never waits on it. A failed read leaves `items` empty and says so in `error`, so the
-// cards show no "שמורות"; the editor works as before. `error` is about the READ only — a write that
+// cards show no "שמורות"; the editor works as before, and every SAVE (a finish, a form, a stone, a free
+// shape alike) answers "הספרייה לא זמינה כרגע" without calling the server (ruling L8) — a library the
+// editor cannot show is not written to blind. `error` is about the READ only — a write that
 // was refused ({ error }: no name, a full library) answers its caller with the words and leaves the
 // library as it was; a write that THREW (no connection, or a member who may not edit the catalog —
 // the actions throw for crew, ruling L9) answers "הספרייה לא זמינה כרגע".
@@ -20,9 +22,10 @@ export interface LibraryHandle {
   items: LibraryItem[];
   /** False until the first read settles — "nothing saved" and "not read yet" are not the same. */
   ready: boolean;
-  /** Why the library could not be read; null once it was (a later write's fresh list clears it). */
+  /** Why the library could not be read; null once it was. It stays for the editor's life: nothing is
+   *  offered then, and a save is refused without a call (below). */
   error: string | null;
-  /** true once the server has it, or why not. */
+  /** true once the server has it, or why not — LIBRARY_UNAVAILABLE, with no call, after a failed read. */
   save: (name: string, data: LibraryData) => Promise<true | string>;
   rename: (id: string, name: string) => Promise<true | string>;
   /** true, or why not. An entry already gone (another tab) is no error: the fresh list simply lacks it. */
@@ -73,7 +76,10 @@ export function useLibrary(): LibraryHandle {
     [adopt],
   );
 
-  const save = useCallback((name: string, data: LibraryData) => write(() => saveLibraryItem({ name, data })), [write]);
+  const save = useCallback(
+    (name: string, data: LibraryData) => (error ? Promise.resolve(LIBRARY_UNAVAILABLE) : write(() => saveLibraryItem({ name, data }))),
+    [write, error],
+  );
   const rename = useCallback((id: string, name: string) => write(() => renameLibraryItem(id, name)), [write]);
   const remove = useCallback((id: string) => write(() => deleteLibraryItem(id)), [write]);
 

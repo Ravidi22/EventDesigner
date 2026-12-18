@@ -3,7 +3,7 @@ import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, type CustomSt
 import type { Finish } from "./finish";
 import type { ShapePart } from "./types";
 import { cutGallery, rodGallery, shellFieldsOf, shellGallery, turnedGallery, type PartForm } from "./part-forms";
-import { LIBRARY_DATA_MAX, SAVED_OUTLINE_MAX, cleanLibraryData, cleanSavedShape, shapeFromLibrary, shapeToLibrary, cleanLibraryName, finishForPart, finishToLibrary, formFamilyOf, formFromLibrary, formGeometry, formToLibrary, mapLibraryFiles, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryData } from "./library";
+import { LIBRARY_DATA_MAX, SAVED_OUTLINE_MAX, libraryDataBytes, cleanLibraryData, cleanSavedShape, shapeFromLibrary, shapeToLibrary, cleanLibraryName, finishForPart, finishToLibrary, formFamilyOf, formFromLibrary, formGeometry, formToLibrary, mapLibraryFiles, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryData } from "./library";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -213,6 +213,12 @@ assert(panel?.plane === "front" && panel.thicknessMm === 40 && panel.bendDeg ===
 const junk = cleanSavedShape({ shape: "rect", widthMm: 1200, depthMm: 600, rotation: 0, evil: "<script>", libraryId: "x", plane: "back", body: "glass", open: "yes" });
 assert(deq(junk, { shape: "rect", widthMm: 1200, depthMm: 600, rotation: 0 }), "unknown fields and unknown enum values dropped");
 assert(deq(cleanSavedShape({ shape: "rect", widthMm: 0, depthMm: 1e9, rotation: 450 }), { shape: "rect", widthMm: 1, depthMm: 100_000, rotation: 90 }), "sizes held to 1..100,000 mm, a turn to −360..360");
+
+assert(cleanSavedShape({ shape: "arc", diameterMm: 2000, arc: { sweepDeg: 340, bandMm: 600 }, rotation: 0 })?.arc?.sweepDeg === 330, "an arc's sweep held to ARC_SWEEP.max");
+assert(cleanSavedShape({ shape: "circle", diameterMm: 1200, arc: { sweepDeg: 340, bandMm: 0 }, rotation: 0 })?.arc?.sweepDeg === 340, "…a circle's slice may go past it, under the whole circle");
+const cyclic: Record<string, unknown> = {};
+cyclic.self = cyclic;
+assert(libraryDataBytes("א") === 4 && libraryDataBytes(cyclic) === Infinity, "libraryDataBytes: UTF-8 bytes of the JSON; Infinity when it is no JSON");
 
 // refusals
 const hexPart = { shape: "custom", outline: hex(500), rotation: 0 };
