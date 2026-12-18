@@ -5,7 +5,7 @@ import { fireSpecOf } from "@/lib/catalog/fire";
 import { createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
-import type { DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
@@ -18,6 +18,8 @@ import { aisleWords } from "@/lib/catalog/aisle";
 import { CompositionPieces } from "@/components/composition-drawing";
 import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
+import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { PlaceSettingLayer } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
 import { RodMarks } from "@/components/curtain-cloth";
@@ -173,6 +175,16 @@ function cachedRing(t: DesignTable): { seats: Seat[]; look: ChairLook } {
   return entry;
 }
 const cachedSeats = (t: DesignTable): Seat[] => cachedRing(t).seats;
+// A lone table's PLACES for its setting (EVE-132), carried into the room — remembered per table
+// object like its ring, so a drag frame re-lays only the table it moved.
+const settingFramesCache = new WeakMap<DesignTable, { version: number; frames: SeatFrame[] }>();
+function cachedSettingFrames(t: DesignTable): SeatFrame[] {
+  const hit = settingFramesCache.get(t);
+  if (hit && hit.version === catalogVersion) return hit.frames;
+  const frames = framesInRoom(ringFrames(tableFootprint(t), cachedSeats(t)), t);
+  settingFramesCache.set(t, { version: catalogVersion, frames });
+  return frames;
+}
 /** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
 const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
 /** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts) —
@@ -1448,6 +1460,29 @@ export function CanvasStage({
   );
   /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
    *  block stands on its chairs rather than the chairs standing on it. */
+  // A block's place settings go in over its LAST member in the stack, so no member's top paints
+  // over the settings laid on it (EVE-132); laid round the block's ring, in the room.
+  const lastOfGroup = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const entry of stack) {
+      if (entry.ref.kind !== "table") continue;
+      const g = tableById.get(entry.ref.id)?.groupId;
+      if (g) out.set(g, entry.ref.id);
+    }
+    return out;
+  }, [stack, tableById]);
+  const groupSettingById = useMemo(() => {
+    const out = new Map<string, { setting: PlaceSetting; frames: SeatFrame[] }>();
+    for (const g of tableGroups) {
+      const setting = doc.tables.find((t) => t.groupId === g.id && t.setting?.pieces.length)?.setting;
+      if (!setting || !g.seats) continue;
+      out.set(g.id, { setting, frames: framesInRoom(ringFrames(g.block.footprint, blockSeats(g.block, g.seats, g.chair)), { position: g.centre, rotation: g.rotation }) });
+    }
+    return out;
+  }, [tableGroups, doc.tables]);
+  /** Where place settings are drawn: the עיצוב שולחן plane, and the table being dressed. */
+  const settingsShown = (tableId: string) => layerVisible.table && (activeLayer === "table" || dressingIds.has(tableId));
+
   const firstOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
@@ -2469,6 +2504,7 @@ export function CanvasStage({
               // block, the way a lone table's chairs tuck under its own edge. Drawn after the tables,
               // as it used to be, the chairs sat on top of the block.
               const groupRing = t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupRingById.get(t.groupId) : undefined;
+              const groupSetting = t.groupId && lastOfGroup.get(t.groupId) === t.id ? groupSettingById.get(t.groupId) : undefined;
               return (
                 <g key={`t-${t.id}`} {...layerAttrs("tables")}>
                   {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
@@ -2492,6 +2528,8 @@ export function CanvasStage({
                     number={showTableNumbers && !t.groupId && !t.unnumbered && t.number > 0 ? t.number : null}
                     showSeats={showTableNumbers && !t.groupId}
                   />
+                  {!t.groupId && t.setting?.pieces.length && settingsShown(t.id) ? <PlaceSettingLayer setting={t.setting} frames={cachedSettingFrames(t)} /> : null}
+                  {groupSetting && settingsShown(t.id) && <PlaceSettingLayer setting={groupSetting.setting} frames={groupSetting.frames} />}
                 </g>
               );
             }

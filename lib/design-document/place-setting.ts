@@ -75,6 +75,23 @@ export function seatFrames(t: DesignTable): SeatFrame[] {
   return ringFrames(tableFootprint(t), tableSeats(t));
 }
 
+/** A ring's places carried into the room through the frame they were laid in — a table's (or a
+ *  block's) position, turn and mirror. The frame is REBUILT in the room from its origin and line of
+ *  sight, never mirrored with the table: on a mirrored table the fork is still at the diner's left. */
+export function framesInRoom(frames: readonly SeatFrame[], at: { position: Point; rotation: number; mirrored?: boolean }): SeatFrame[] {
+  const c = Math.cos(at.rotation * RAD);
+  const s = Math.sin(at.rotation * RAD);
+  const place = (p: Point): Point => {
+    const x = at.mirrored ? -p.x : p.x;
+    return { x: at.position.x + x * c - p.y * s, y: at.position.y + x * s + p.y * c };
+  };
+  return frames.map((f) => {
+    const dx = Math.cos(f.angleDeg * RAD) * (at.mirrored ? -1 : 1);
+    const dy = Math.sin(f.angleDeg * RAD);
+    return { origin: place(f.origin), angleDeg: Math.atan2(dx * s + dy * c, dx * c - dy * s) / RAD };
+  });
+}
+
 /** The seat frame's axes in the ring's frame: F into the table, R the diner's right. On the plan's
  *  y-down page a diner looking along F has their right hand at F turned a quarter clockwise. */
 function axes(f: SeatFrame): { F: Point; R: Point } {

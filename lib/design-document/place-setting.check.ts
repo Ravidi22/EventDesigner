@@ -6,6 +6,7 @@ import {
   EDGE_MM,
   carrySetting,
   cleanSetting,
+  framesInRoom,
   fromSeat,
   nearestSeat,
   presetSetting,
@@ -42,6 +43,16 @@ const rf = seatFrames(rect());
 assert(rf.length === 12, "a 240×120 of 12: twelve places");
 assert(rf.every((f) => Math.abs(Math.abs(f.origin.y) - 600) <= 1 || Math.abs(Math.abs(f.origin.x) - 1200) <= 1), "…each on a long or a short edge");
 assert(seatFrames(round({ seats: 0 })).length === 0, "no chairs, no places");
+
+// ── Into the room (a turned table, a mirrored one) ─────────────────────────────────────────────
+const local = { origin: { x: 900, y: 0 }, angleDeg: 180 };
+const [turned] = framesInRoom([local], { position: { x: 1000, y: 0 }, rotation: 90 });
+assert(near(turned.origin, { x: 1000, y: 900 }) && Math.abs(((turned.angleDeg % 360) + 360) % 360 - 270) < 1e-6, "a table turned 90°: the place and the line of sight turn with it");
+const [flipped] = framesInRoom([local], { position: { x: 0, y: 0 }, rotation: 0, mirrored: true });
+assert(near(flipped.origin, { x: -900, y: 0 }) && Math.abs(((flipped.angleDeg % 360) + 360) % 360) < 1e-6, "a mirrored table: the place is mirrored, the diner still looks at the table");
+// The fork stays at the diner's LEFT on a mirrored table — the frame is rebuilt in the room, never mirrored.
+const forkAt = fromSeat(flipped, { x: -100, y: 0 });
+assert(forkAt.y < flipped.origin.y - 50, "…and the fork is still at the diner's left (a diner at −x looking +x has their left at −y on the y-down page)");
 
 // ── Following the chairs ────────────────────────────────────────────────────────────────────────
 const S: PlaceSetting = { pieces: [{ id: "a", variantId: "plate", x: 0, y: 150, rotationDeg: 0 }] };
