@@ -42,8 +42,7 @@ import { RUG_MM, elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
 import { droopOf } from "./hung-floor";
-import { cutRequest } from "./cut-forms";
-import { storedForms } from "./part-forms";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody, RUG_BAND_MM } from "./floor-kinds";
@@ -120,8 +119,8 @@ export function buildScene(input: SceneInput): Scene {
  *  studio's default chair for its banquettes — in its look, as the chairs round the tables wear it —
  *  and the railing rule. */
 function stageOpts(input: SceneInput): StageOpts {
-  const { style, widthMm, depthMm, heightMm, tone, look, forms } = chairSpecOf({});
-  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
+  const { style, widthMm, depthMm, heightMm, tone, look, forms, sizes } = chairSpecOf({});
+  return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}), ...(sizes ? { sizes } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
 }
 
 /** What a member of `join` lays (ItemContext.joined): the first member, the union's outline in its own
@@ -149,6 +148,7 @@ function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
     (resolved?.sizing === "stretch" && product ? { kind: "rect", ...(p.sizeMm ?? catalogBox(product)) } : placementFootprint(p));
   const kind = symbolOf(product, fp);
   const ctx = itemContextOf(p, product, resolved, fp, input.author);
+  if (input.seams) ctx.seams = true;
   return { resolved, product, footprint: fp, kind, ctx };
 }
 
@@ -175,8 +175,8 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const at = roomTransform(p, z);
     // ONE chair — its look resolved and its parts built once for the whole block; only where each
     // stands differs. Every chair faces the block's front (+y, row 1): a chair body's front is +y already.
-    // Cut as the row placed alone is (./cut-forms.ts, ruling T5-b).
-    const chair = cutRequest(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id }), storedForms("chair", block.product.appearance).forms);
+    // Shaped, sized and cut as the row placed alone is (./part-forms.ts formsRequest, G10).
+    const chair = formsRequest(chairRequest(style, block.chair.widthMm, block.chair.depthMm, h, chairLookOfRow(block.product, r?.variant?.id, tone), transform(vec3(0, 0, 0), 0), { type: "chair", id: p.id }), "chair", { forms: storedForms("chair", block.product.appearance).forms, sizes: storedSizes("chair", block.product.appearance, style) });
     for (const c of layout.chairs) {
       out.instance({ ...chair, at: transform(vec3(c.x, c.y, 0), 0) }, at);
       out.contact(block.chair.widthMm, block.chair.depthMm, at, { x: c.x, y: c.y });
@@ -231,7 +231,7 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const vase = vaseId ? contextOf(input, { id: `${p.id}:vase`, variantId: vaseId, layer: "floor", quantity: 1, position: p.position, rotation: p.rotation, scale: 1 }) : null;
     if (vase?.product) {
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody(vase.kind, vase.ctx), roomTransform(p, z));
-      lift = vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      lift = vesselRimShare(vase.product, vase.ctx.resolved?.variant?.id) * (vase.product.dimensions.heightMm || 0);
       // …and a structured arrangement's stems go into its mouth (seen through glass).
       const inside = vesselInsideOf(vase.ctx);
       if (inside) ctx.vessel = inside;

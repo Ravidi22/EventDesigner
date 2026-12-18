@@ -144,7 +144,9 @@ assert(crystal.parts.some((p) => p.shape === "box" && p.material?.kind === "glas
 const chiavari = chairParts("chiavari", 420, 340, 900, "#f7f6fc");
 assert(chiavari.parts.some((p) => p.shape === "extrude" && p.at.z === 410 && p.h === 40), "chiavari: a seat slab 40 thick under 450");
 assert(Math.abs(Math.max(...chiavari.parts.map(top)) - 900) < 1e-6, "…and its posts reach 900");
-assert(chiavari.parts.filter((p) => p.shape === "cylinder").length === 4, "…on four round legs");
+// Its back legs run on up as the posts, built as two pieces split at the seat's underside (plan
+// 2026-12-16 part shapes 7, G8): four round legs, two round posts over the back two.
+assert(chiavari.parts.filter((p) => p.shape === "cylinder" && p.piece === "legs").length === 4 && chiavari.parts.filter((p) => p.shape === "cylinder" && p.piece === "frame").length === 2, "…on four round legs, the back two running on up as its posts");
 for (const style of ["dining", "crossback", "ghost", "folding", "armchair", "bench"] as const) {
   const c = chairParts(style, 450, 450, 900, "#e4dfd6");
   assert(c.parts.length > 0 && Math.max(...c.parts.map(top)) <= 900 + 1e-9, `${style} builds under 900`);
@@ -480,7 +482,8 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const pad = chairParts("pad", 500, 550, 800, chairLookOf("#6e1e2e", "velvet", looksOf({ pieces: { frame: { colour: "#c9a24a", material: "metal" } } }), { seat: "round" }));
   const bolster = pad.parts.find((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.rTop >= 60 && p.at.z > 600);
   assert(!!bolster && bolster.material?.kind === "fabric", "a pad back: a velvet bolster floating high");
-  assert(pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7).length === 2, "…on two thin posts");
+  // The posts rise from the back legs, split at the seat's underside (plan 2026-12-16 part shapes 7, G8).
+  assert(pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7 && p.piece === "frame").length === 2 && pad.parts.filter((p) => p.shape === "cylinder" && p.rTop === 7 && p.piece === "legs").length === 2, "…on two thin posts, rising from two thin back legs");
   const filled = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { pattern: "cane", backPanel: true }));
   const open = chairParts("ring", 450, 480, 950, chairLookOf("#b98c5e", "wood", undefined, { pattern: "cane" }));
   assert(filled.parts.length === open.parts.length + 1 && filled.parts.some((p) => p.shape === "cylinder" && p.tiltDeg === 90 && p.material?.pattern?.kind === "cane"), "a filled ring: one cane disc inside it");
@@ -526,7 +529,8 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const plainShade = plain.find((q) => q.piece === "shade.outside")!;
   const metalDark = { colour: darkened(TONE), kind: "metal" };
   assert(plain.length === 4 && plainShade.shape === "lathe" && JSON.stringify(plainShade.material) === JSON.stringify({ colour: TONE, kind: "fabric", twoSided: true }), `no finishes: one two-sided cloth shade in the tone (${plain.length} parts)`);
-  assert(plain.filter((q) => q.piece === "base").length === 2 && plain.filter((q) => q.piece === "base" || q.piece === "finial").every((q) => JSON.stringify(q.material) === JSON.stringify(metalDark)), "…on its base and under its finial, metal a step darker than the tone");
+  // Plan 2026-12-16 part shapes 7 (G2): the foot is `base`, the stem built apart from it `stem` — one surface.
+  assert(plain.filter((q) => q.piece === "base").length === 1 && plain.filter((q) => q.piece === "stem").length === 1 && plain.filter((q) => q.piece === "base" || q.piece === "stem" || q.piece === "finial").every((q) => JSON.stringify(q.material) === JSON.stringify(metalDark)), "…on its foot, its stem and under its finial, metal a step darker than the tone");
   assert(!plain.some((q) => q.piece === "shade.inside"), "…and no inside of its own");
   // The old fields and the new say the same thing, and build the same lamp.
   const scene = (p: Product) => normalizeScene(itemScene(p).scene);

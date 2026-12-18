@@ -149,6 +149,29 @@ const box: FitBox = { w: 600, h: 560, start: 100, end: 90, top: 110, bottom: 80 
   }
 }
 
+// ── a chair's legs (plan 2026-12-16 part shapes 7): a splay is a SHEAR — the drawn foot is the room's ──
+{
+  const chair = (style: string, appearance: Record<string, unknown>): Product =>
+    ({ id: "layout-chair", name: "x", category: "chairs", layer: "floor", dimensions: { widthMm: 450, depthMm: 500, heightMm: 900 }, categoryFields: {}, styleTags: [], variants: [], appearance: { shape: "rect", content: "none", symbolStyle: style, ...appearance } as unknown as MapAppearance }) as Product;
+  const cases: [string, Product][] = [
+    ["dining legs splayed 6 cm", chair("dining", { sizes: { legs: { reachMm: 60 } } })],
+    ["chiavari legs, sabre, splayed 4 cm", chair("chiavari", { forms: { legs: { preset: "sabre" } }, sizes: { legs: { reachMm: 40 } } })],
+    ["nairobi (built splayed) set upright (0)", chair("dining", { chair: { model: "nairobi" }, sizes: { legs: { reachMm: 0 } } })],
+  ];
+  for (const [what, p] of cases) {
+    const view = rodParts(itemScene(p).scene).runs.get("legs")!;
+    const path = rodPathOf("chair", "legs", p.appearance?.forms?.legs) ?? view.builtPath;
+    const last = path.points[path.points.length - 1];
+    const f = sizedArmFrame(view.len, view.rise, last, p.appearance?.sizes?.legs, true);
+    const drawn = f.toArm(last);
+    console.log(`  ${what}: drawn foot ${drawn.x.toFixed(1)} / ${drawn.z.toFixed(1)}, room ${view.end.x.toFixed(1)} / ${view.end.z.toFixed(1)}, turn [${f.turn.map((t) => t.toFixed(3))}]`);
+    assert(near(drawn.x, view.end.x, 0.5) && near(drawn.z, view.end.z, 0.5), `${what}: the drawn foot is the foot the room built — out to the splay, on the floor`);
+    const mid = path.points[Math.floor(path.points.length / 2)];
+    const back = f.toChord(f.toArm(mid));
+    assert(near(back.x, mid.x, 1e-9) && near(back.y, mid.y, 1e-9), "…and a pointer maps back to the stored line exactly");
+  }
+}
+
 assert(textWidth("שלוחה 12 ס״מ", 13) >= 60 && textWidth("", 13) === 0, "a text's width is estimated from its length and size");
 
 assert(wholeCm(1234) === 123 && tenthCm(1234) === 123.4 && tenthCm(-55) === -5.5, "ס״מ: whole and to one decimal");
