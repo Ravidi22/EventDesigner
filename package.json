@@ -93,6 +93,7 @@
     "check:stacking": "tsx lib/design-document/stacking.check.ts",
     "check:mirror": "tsx lib/design-document/mirror.check.ts",
     "check:dressing": "tsx lib/design-document/dressing.check.ts",
+    "check:place-setting": "tsx lib/design-document/place-setting.check.ts",
     "check:table-patterns": "tsx lib/studio/table-patterns.check.ts",
     "check:proximity": "tsx lib/studio/proximity.check.ts",
     "check:tape": "tsx lib/studio/tape.check.ts",

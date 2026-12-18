@@ -142,6 +142,7 @@ import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair } from "@/lib/catalog/chairs";
+import { carrySetting, cleanSetting } from "@/lib/design-document/place-setting";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -5323,6 +5324,9 @@ export function StudioScreen({
     const source = doc.tables.find((t) => t.id === from.ids[0]);
     const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
     if (chair) actions.push(chair);
+    // …and so is the place setting (EVE-132): the chair's rule, "add" only onto a table without one.
+    const setting = source ? carrySetting(source, to.flatMap((u) => u.ids), mode, doc.tables) : null;
+    if (setting) actions.push(setting);
     batch(actions);
     return to.length;
   };
@@ -5372,13 +5376,15 @@ export function StudioScreen({
     const frame = { widthMm: Math.round(unit.frame.widthMm), depthMm: Math.round(unit.frame.depthMm), ...(round ? { round: true } : {}) };
     // The chair the table sat in, when it named one — worn "במקום", the design brings it along.
     const chairVariantId = doc.tables.find((x) => x.id === unit.ids[0])?.chairVariantId;
+    // …and the place setting it wore (EVE-132), carried the same way.
+    const setting = doc.tables.find((x) => x.id === unit.ids[0])?.setting;
     const product: Product = {
       id: uid(),
       name,
       styleTags: [],
       ...compositeShell(frame.widthMm, frame.depthMm),
       layer: "table",
-      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}) },
+      composition: { tables: [], placements, groups: [], frame, ...(arranged ? { arranged: true } : {}), ...(chairVariantId ? { chairVariantId } : {}), ...(setting ? { setting } : {}) },
     };
     if (await saveProduct(product)) showHint(`״${name}״ נשמר בקטלוג — מלבישים בו כל שולחן מכאן, או גוררים אותו מהקטלוג`);
     else showHint("השמירה בקטלוג נכשלה — נסו שוב");
@@ -5424,6 +5430,12 @@ export function StudioScreen({
     if (set.chairVariantId) {
       const chair = carryChair({ chairVariantId: set.chairVariantId }, unit.ids, mode);
       if (chair) actions.push(chair);
+    }
+    // …and its place setting, cleaned on the way in (a catalog row is read, not trusted).
+    const setting = cleanSetting(set.setting);
+    if (setting) {
+      const carried = carrySetting({ setting }, unit.ids, mode, doc.tables);
+      if (carried) actions.push(carried);
     }
     batch(actions);
     showHint(
