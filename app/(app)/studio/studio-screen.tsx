@@ -145,7 +145,7 @@ import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
-import { carrySetting, cleanSetting, nearestSeat, PRESET_LABEL, sameSetting, SETTING_PRESETS, unitSetting } from "@/lib/design-document/place-setting";
+import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
 import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
@@ -1024,7 +1024,7 @@ export function StudioScreen({
         showHint(`בסט ״${product.name}״ אין חלקים`);
         return false;
       }
-      act({ type: "setTableSetting", ids: unit.ids, setting: { ...set, fromId: product.id } });
+      act({ type: "setTableSetting", ids: unit.ids, setting: wornFrom(set, product.id) });
       setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
       setSettingPick(null);
       showHint(`״${product.name}״ ערוך על ${tableLabel(doc, t)}, בכל המקומות`);
@@ -6177,6 +6177,15 @@ export function StudioScreen({
     const u = unitOf(units, selected[0].id);
     return u && u.ids.length === selected.length && selected.every((r) => u.ids.includes(r.id)) ? u : undefined;
   })();
+  // The set tiles' drawings (EVE-147): the studio's sets and the presets laid with its rows, ONCE per
+  // catalog — a drag frame re-renders the panel, and a fresh setting per tile would redraw every one.
+  const setTileSources = useMemo(() => {
+    const sets = catalog.filter((c) => !c.archived && c.category === "place-settings" && c.appearance?.setting?.pieces.length);
+    let i = 0;
+    const previewId = () => `preview-${i++}`;
+    const presets = SETTING_PRESETS.map((k) => ({ k, laid: laidPreset(k, catalog, previewId, defaultVariantId) })).filter((p) => p.laid.pieces.length);
+    return { sets, presets };
+  }, [catalog]);
   const placeSettingPanel = ((): PlaceSettingPanel | undefined => {
     if (!settingUnit) return undefined;
     const ids = settingUnit.ids;
@@ -6186,13 +6195,9 @@ export function StudioScreen({
     const row = piece ? resolve(piece.variantId)?.product : undefined;
     const keepSpare = (laid: PlaceSetting): PlaceSetting => (setting?.spareRate !== undefined ? { ...laid, spareRate: setting.spareRate } : laid);
     // The studio's saved sets (EVE-147, board 3), then the presets laid with its rows.
-    const sets = catalog.filter((c) => !c.archived && c.category === "place-settings" && c.appearance?.setting?.pieces.length);
-    const previewId = () => {
-      let i = 0;
-      return () => `preview-${i++}`;
-    };
-    const presets = SETTING_PRESETS.map((k) => ({ k, laid: laidPreset(k, catalog, previewId(), defaultVariantId) })).filter((p) => p.laid.pieces.length);
-    // Changed from its set: DERIVED, the pieces as laid against the set's row (DECIDE 6).
+    const { sets, presets } = setTileSources;
+    // Changed from its set: DERIVED — against the recipe it was worn with (an older copy of a set
+    // edited since is not "changed"), else against the set's row (DECIDE 6).
     const fromRow = setting?.fromId ? catalog.find((c) => c.id === setting.fromId && !c.archived) : undefined;
     const fromRecipe = fromRow?.appearance?.setting;
     return {
@@ -6206,7 +6211,7 @@ export function StudioScreen({
           on: setting?.fromId === c.id,
           onPick: () => {
             const set = cleanSetting(c.appearance?.setting);
-            if (set) write(keepSpare({ ...set, fromId: c.id }));
+            if (set) write(keepSpare(wornFrom(set, c.id)));
             setSettingPick(null);
           },
         })),
@@ -6226,20 +6231,24 @@ export function StudioScreen({
         setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
       },
       changed:
-        setting && fromRow && fromRecipe && !sameSetting(setting, fromRecipe)
+        setting && fromRow && fromRecipe && changedFromSet(setting, fromRecipe)
           ? {
               name: fromRow.name,
               onUpdate: async () => {
-                const { fromId: _f, ...recipe } = setting;
+                const { fromId: _f, fromStamp: _s, spareRate: _r, ...recipe } = setting;
                 void _f;
-                const answer = await saveCatalogRow({ ...fromRow, appearance: { ...fromRow.appearance!, setting: recipe } });
+                void _s;
+                void _r;
+                // The pieces go back to the set; its own spare % stays the set's (this table's is its own).
+                const saved = fromRecipe.spareRate === undefined ? recipe : { ...recipe, spareRate: fromRecipe.spareRate };
+                const answer = await saveCatalogRow({ ...fromRow, appearance: { ...fromRow.appearance!, setting: saved } });
                 if (answer !== true) {
                   showHint(typeof answer === "string" ? answer : "עדכון הסט נכשל — נסו שוב");
                   return;
                 }
-                const step = retarget(doc.tables, fromRow.id, fromRecipe, setting, ids);
-                if (step) act(step);
-                const others = (step?.ids.length ?? 0) - ids.length;
+                const steps = retarget(doc.tables, fromRow.id, fromRecipe, setting, ids);
+                batch(steps);
+                const others = steps.reduce((n, s) => n + s.ids.length, 0) - ids.length;
                 showHint(`״${fromRow.name}״ עודכן בקטלוג${others > 0 ? ` ובעוד ${others === 1 ? "שולחן אחד" : `${others} שולחנות`} באירוע` : ""}`);
               },
             }
@@ -7302,7 +7311,7 @@ export function StudioScreen({
     newSetFor.current = null;
     if (p.category === "place-settings" && wearer) {
       const set = cleanSetting(p.appearance?.setting);
-      if (set) act({ type: "setTableSetting", ids: wearer, setting: { ...set, fromId: p.id } });
+      if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
       showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
       return answer;
     }

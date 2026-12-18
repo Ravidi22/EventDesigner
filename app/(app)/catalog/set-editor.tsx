@@ -10,11 +10,10 @@ import { Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import type { PlaceSetting } from "@/lib/design-document/types";
 import { DEFAULT_SPARE_RATE, PRESET_LABEL, SETTING_PRESETS, settingPrice, type SettingPreset } from "@/lib/design-document/place-setting";
-import { addPiece, laidPreset, movePiece, patchPiece, removePiece, seatDelta } from "@/lib/studio/setting-edit";
+import { addPiece, laidPreset, movePiece, patchPiece, removePiece, seatDelta, setOursLine, setPieceNote } from "@/lib/studio/setting-edit";
 import { defaultVariantId, resolve } from "@/lib/studio/catalog-resolver";
 import { loadProducts } from "@/lib/catalog/storage";
 import { CATEGORY_BY_ID, isSettingPiece } from "@/lib/catalog/categories";
-import { formatPrice } from "@/lib/catalog/format";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { ONE_PLACE, SetDrawing } from "@/components/set-drawing";
 import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
@@ -40,6 +39,7 @@ export function SetEditor({
   onChange,
   onOpenPiece,
   openBlocked,
+  internal = true,
 }: {
   setting: PlaceSetting | undefined;
   onChange: (next: PlaceSetting | undefined) => void;
@@ -47,6 +47,8 @@ export function SetEditor({
   onOpenPiece?: (productId: string) => void;
   /** The set has unsaved changes: a piece's drawer would lose them, so it waits for the save. */
   openBlocked?: boolean;
+  /** False in front of a client (the meeting): no price of a piece, no sum — whose it is only. */
+  internal?: boolean;
 }) {
   const [view, setView] = useState<View>("place");
   const [picked, setPicked] = useState<string | undefined>();
@@ -171,7 +173,7 @@ export function SetEditor({
                   <SetDrawing setting={{ pieces: [{ ...p, x: 0, y: 0, rotationDeg: 0, on: undefined }] }} mode="piece" className="h-9 w-9 shrink-0 rounded-sm bg-inset" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-ink">{name}</span>
-                    <span className="block text-xs text-muted">{p.venue ? "של האולם" : r?.price ? formatPrice(r.price) : "ללא מחיר"}</span>
+                    <span className="block text-xs text-muted">{setPieceNote(p, r?.price, internal)}</span>
                   </span>
                 </button>
                 {/* Whose it is, as one press: the line under the name already reads it back. */}
@@ -245,7 +247,7 @@ export function SetEditor({
           <NumberField id="set-spare" label="רזרבה (%)" decimals={0} min={0} max={100} commitOnBlur value={setting?.spareRate ?? DEFAULT_SPARE_RATE} onChange={(v) => setting && write({ ...setting, spareRate: v })} className="w-24" />
         )}
       </div>
-      {has && <p className="text-xs text-muted">{ours > 0 ? `החלקים שלנו: ${formatPrice(ours)} למקום — המחיר כשלא נקבע אחר.` : "לחלקים שלנו אין עדיין מחיר בקטלוג."}</p>}
+      {has && internal && <p className="text-xs text-muted">{setOursLine(ours, internal)}</p>}
     </div>
   );
 }

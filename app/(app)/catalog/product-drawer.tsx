@@ -1602,7 +1602,9 @@ export function ProductDrawer({
                     })
                   }
                   onOpenPiece={onOpenProduct}
-                  openBlocked={dirty}
+                  // A set never saved has nothing to come back to: its drawer would lose it whole (review).
+                  openBlocked={dirty || !draft.id}
+                  internal={internal}
                 />
               </FoldRow>
             )}

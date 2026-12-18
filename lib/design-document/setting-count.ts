@@ -116,6 +116,23 @@ function hashOf(text: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** The stamp of a recipe: its signature, hashed — what a worn copy keeps of the set it came from. */
+export function settingStamp(s: Pick<PlaceSetting, "pieces">): string {
+  return hashOf(settingSignature(s));
+}
+
+/** A copy of a saved set, as a table wears it: named by the row and stamped with the recipe worn. */
+export function wornFrom(recipe: PlaceSetting, fromId: string): PlaceSetting {
+  return { ...recipe, fromId, fromStamp: settingStamp(recipe) };
+}
+
+/** Whether a worn copy was CHANGED where it is worn (EVE-147): against the stamp it was worn with, so
+ *  an older copy of a set edited since is not "changed"; a copy with no stamp, against `row` now. */
+export function changedFromSet(s: Pick<PlaceSetting, "pieces" | "fromStamp" | "fromId">, row: Pick<PlaceSetting, "pieces"> | undefined): boolean {
+  if (s.fromStamp) return settingStamp(s) !== s.fromStamp;
+  return !sameSetting(s, row);
+}
+
 /** The distinct settings of the event, each with the rings that wear it — the crew's cards (one per
  *  kind). Two copies are one kind when they lay the same rows at the same spots; the spare % and
  *  which saved set they came from do not split them. In the order they first appear. */
@@ -166,14 +183,16 @@ export function settingLines(
     if (!u.setting.pieces.some((p) => !p.venue)) continue;
     const sig = settingSignature(u.setting);
     const row = u.setting.fromId ? rowOf(u.setting.fromId) : undefined;
-    const asSaved = !!row?.setting && settingSignature(row.setting) === sig;
-    const key = asSaved ? `set:${u.setting.fromId}` : `set:${hashOf(sig)}`;
+    // Worn unchanged — the set's own recipe, or an older copy of it (the row edited since): either is
+    // the set, by its name and price; an older copy is a line of its own beside the new recipe.
+    const asSaved = !!row?.setting && !changedFromSet(u.setting, row.setting);
+    const key = !asSaved ? `set:${hashOf(sig)}` : settingSignature(row.setting!) === sig ? `set:${u.setting.fromId}` : `set:${u.setting.fromId}:${hashOf(sig)}`;
     const line = lines.get(key);
     if (line) {
       line.seats += u.seats;
       continue;
     }
-    const pkg = asSaved && row.unitPrice && row.unitPrice > 0 ? row.unitPrice : undefined;
+    const pkg = asSaved && row?.unitPrice && row.unitPrice > 0 ? row.unitPrice : undefined;
     lines.set(key, {
       key,
       name: asSaved ? row.name : `סט כלי שולחן${unnamed++ ? ` ${unnamed}` : ""}`,

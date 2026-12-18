@@ -4,7 +4,7 @@
 // spare share, take it all off — and the PICKED PIECE's — swap its row, של האולם or ours, a napkin's
 // fold, take it away. Both are fields over the one setting the whole unit wears: every change is a
 // new setting written to every table of the table (or block) by one setTableSetting.
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Ban, BookmarkPlus, Check, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { SetDrawing } from "@/components/set-drawing";
 import { TextField } from "@/components/text-field";
@@ -90,7 +90,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
             onClick={t.onPick}
             className={`${tileClass} ${t.on ? "border-accent bg-accent-tint font-semibold text-accent" : "border-border bg-surface text-ink hover:bg-inset"}`}
           >
-            <SetDrawing setting={t.setting} className="h-10 w-full" />
+            <TileDrawing setting={t.setting} />
             <span className="w-full truncate text-center">{t.label}</span>
           </button>
         ))}
@@ -236,3 +236,9 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
     </>
   );
 }
+
+/** A tile's drawing, redrawn only when its setting object changes — the panel re-renders on every drag
+ *  frame (review), and the studio hands each tile the same setting while the catalog stands. */
+const TileDrawing = memo(function TileDrawing({ setting }: { setting: PlaceSetting }) {
+  return <SetDrawing setting={setting} className="h-10 w-full" />;
+});

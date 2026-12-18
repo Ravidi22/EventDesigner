@@ -22,7 +22,7 @@ import { fieldLabelClassName } from "@/components/control";
 function sizeOf(product: Product): { W: number; L: number; H: number } {
   const d = product.dimensions;
   const round = !!d.diameterMm;
-  return { W: round ? d.diameterMm! : (d.widthMm ?? 100), L: round ? d.diameterMm! : (d.depthMm ?? 100), H: d.heightMm || 20 };
+  return { W: round ? d.diameterMm! : (d.widthMm || 100), L: round ? d.diameterMm! : (d.depthMm || 100), H: d.heightMm || 20 };
 }
 
 /** A plate's usual ⌀ per role, mm — the role tiles are drawn to it, so a charger reads bigger than a

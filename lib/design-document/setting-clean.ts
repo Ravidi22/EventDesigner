@@ -45,6 +45,7 @@ export function cleanSetting(v: unknown): PlaceSetting | undefined {
   return {
     pieces,
     ...(id64(raw.fromId) ? { fromId: raw.fromId } : {}),
+    ...(typeof raw.fromStamp === "string" && /^[0-9a-z]{1,13}$/.test(raw.fromStamp) ? { fromStamp: raw.fromStamp } : {}),
     ...(typeof spare === "number" && Number.isInteger(spare) && spare >= 0 && spare <= 100 ? { spareRate: spare } : {}),
   };
 }

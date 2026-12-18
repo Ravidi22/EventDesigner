@@ -6,6 +6,9 @@ import {
   settingKinds,
   settingUnits,
   settingLines,
+  changedFromSet,
+  settingStamp,
+  wornFrom,
   settingRows,
   settingTotals,
   settingPrice,
@@ -217,6 +220,22 @@ assert(settingPrice(priced, () => undefined) === 0, "…an unpriced piece counts
   const venueOnly: DesignDocumentContent = { ...two, tables: two.tables.map((t) => ({ ...t, setting: { pieces: [priced.pieces[0]] } })) };
   assert(settingLines(venueOnly, rowOf, (v) => PRICE[v]).length === 0, "…a setting of the venue's pieces only makes no line");
   assert(settingLines(block(false), rowOf, (v) => PRICE[v])[0].seats === 20, "…a block's seats once");
+
+  // A set edited in the catalog since a table wore it (EVE-147 review): the table holds an OLDER copy,
+  // not a changed one — measured against the stamp it was worn with, never against the row as it is now.
+  const wornGold = wornFrom(priced, "gold");
+  assert(wornGold.fromId === "gold" && wornGold.fromStamp === settingStamp(priced), "wornFrom: names the set and stamps the recipe worn");
+  const newer = { pieces: priced.pieces.map((p, i) => (i === 0 ? { ...p, x: p.x + 30 } : p)) };
+  assert(!changedFromSet(wornGold, newer), "changedFromSet: an older copy of an edited set is not 'changed'");
+  assert(changedFromSet({ ...wornGold, pieces: newer.pieces }, priced), "…a copy moved on its table is, whatever the row holds");
+  assert(changedFromSet({ pieces: newer.pieces, fromId: "gold" }, priced) && !changedFromSet({ pieces: priced.pieces, fromId: "gold" }, priced), "…without a stamp, against the row's recipe (as before)");
+  const older: DesignDocumentContent = { ...two, tables: two.tables.map((t) => ({ ...t, setting: wornFrom(priced, "gold") })) };
+  const edited = (id: string) => ({ ...rowOf(id)!, setting: newer });
+  const ol = settingLines(older, edited, (v) => PRICE[v]);
+  assert(ol.length === 1 && ol[0].name === "סט זהב" && ol[0].unitPrice === 9 && ol[0].fromId === "gold", `settingLines: an older copy keeps its set's name and price (${JSON.stringify(ol)})`);
+  const both: DesignDocumentContent = { ...two, tables: [{ ...two.tables[0], setting: wornFrom(priced, "gold") }, { ...two.tables[1], setting: wornFrom(newer, "gold") }] };
+  assert(new Set(settingLines(both, edited, (v) => PRICE[v]).map((l) => l.key)).size === 2, "…and is its own line beside the set's new recipe");
+  assert(cleanSetting({ pieces: priced.pieces, fromId: "gold-row-id", fromStamp: "abc123" })?.fromStamp === "abc123" && cleanSetting({ pieces: priced.pieces, fromStamp: "<x>" })?.fromStamp === undefined, "cleanSetting: keeps a stamp, drops a bad one");
 
   // The crew's cards: one per distinct setting, the rings that wear it under it.
   const kinds = settingKinds(mixed);

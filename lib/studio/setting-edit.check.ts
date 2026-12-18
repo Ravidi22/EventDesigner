@@ -2,8 +2,8 @@
 // makes to a place setting on the sketch, each a whole new setting for ONE setTableSetting.
 import type { PlaceSetting } from "../design-document/types";
 import type { Product } from "../catalog/types";
-import { addPiece, laidPreset, movePiece, patchPiece, presetRow, removePiece, retarget, seatDelta } from "./setting-edit";
-import { sameSetting } from "../design-document/place-setting";
+import { addPiece, laidPreset, movePiece, patchPiece, presetRow, removePiece, retarget, seatDelta, setOursLine, setPieceNote } from "./setting-edit";
+import { sameSetting, settingStamp, wornFrom } from "../design-document/place-setting";
 import type { DesignTable } from "../design-document/types";
 
 const assert = (c: boolean, m: string) => {
@@ -100,9 +100,24 @@ assert(presetRow([row("only", "צלחת", "plates", { diameterMm: 270 })], "char
     worn("t5", undefined),
   ];
   assert(sameSetting(recipe, structuredClone(recipe)) && !sameSetting(recipe, edited), "sameSetting: the pieces as laid, not the object");
-  const act = retarget(tables, "set-1", recipe, edited, ["t1"])!;
-  assert(act.type === "setTableSetting" && act.ids.join() === "t1,t2", `retarget: the changed table and the unchanged ones (${act.ids.join()})`);
-  assert(act.setting!.fromId === "set-1" && sameSetting(act.setting!, edited), "…all wear the new recipe, still named by the set");
-  assert(retarget([worn("t9", undefined)], "set-1", recipe, edited, []) === null, "…nothing to do: null");
+  const steps = retarget(tables, "set-1", recipe, edited, ["t1"]);
+  const ids = steps.flatMap((a) => (a.type === "setTableSetting" ? a.ids : [])).sort();
+  assert(ids.join() === "t1,t2", `retarget: the changed table and the unchanged ones (${ids.join()})`);
+  assert(steps.every((a) => a.type === "setTableSetting" && a.setting!.fromId === "set-1" && sameSetting(a.setting!, edited) && a.setting!.fromStamp === settingStamp(edited)), "…all wear the new recipe, named by the set and stamped with it");
+  assert(retarget([worn("t9", undefined)], "set-1", recipe, edited, []).length === 0, "…nothing to do: no step");
+  // Each follower keeps ITS OWN spare % (review): the head table's 0% is not the clicked table's 5%.
+  const spared = retarget([worn("t1", { ...edited, spareRate: 5 }), worn("t2", { ...structuredClone(recipe), fromId: "set-1", spareRate: 0 }), worn("t3", { ...structuredClone(recipe), fromId: "set-1" })], "set-1", recipe, { ...edited, spareRate: 5 }, ["t1"]);
+  const spareOf = (id: string) => spared.find((a) => a.type === "setTableSetting" && a.ids.includes(id)) as { setting: PlaceSetting } | undefined;
+  assert(spareOf("t1")?.setting.spareRate === 5 && spareOf("t2")?.setting.spareRate === 0 && spareOf("t3")?.setting.spareRate === undefined, "…a follower keeps its own spare %");
+  // An older copy of the set (worn before the row was edited elsewhere) still follows: it never chose to differ.
+  const newer = movePiece(recipe, "a", 0, 50);
+  const old = retarget([worn("t1", edited), worn("t2", wornFrom(recipe, "set-1"))], "set-1", newer, edited, ["t1"]);
+  assert(old.flatMap((a) => (a.type === "setTableSetting" ? a.ids : [])).sort().join() === "t1,t2", "…an older, unchanged copy follows too");
+}
+// The set editor's price words (review): never a price where the client may be looking.
+{
+  assert(setPieceNote({ venue: true }, 12, true) === "של האולם" && setPieceNote({}, 12, true) === "₪12" && setPieceNote({}, undefined, true) === "ללא מחיר", `setPieceNote: whose, or its price (${setPieceNote({}, 12, true)})`);
+  assert(setPieceNote({}, 12, false) === "שלנו" && setPieceNote({ venue: true }, 12, false) === "של האולם", "…in front of a client, whose only");
+  assert(setOursLine(30, true)!.includes("30") && setOursLine(0, true) !== null && setOursLine(30, false) === null, "setOursLine: the sum of our pieces, never in front of a client");
 }
 console.log("setting-edit: all good");

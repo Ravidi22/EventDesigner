@@ -3,7 +3,8 @@
 // of the unit by ONE setTableSetting — one undo entry — and laid again at every seat, so what is done
 // at one place is done at all of them. Pure; the studio wires them to its gestures.
 import { venueByDefault } from "../catalog/categories";
-import { presetSetting, sameSetting, toSeat, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
+import { formatPrice } from "../catalog/format";
+import { changedFromSet, presetSetting, toSeat, wornFrom, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
 import type { Action } from "../design-document/actions";
 import type { Product } from "../catalog/types";
 import type { DesignTable, PlaceSetting, Point, SettingPiece } from "../design-document/types";
@@ -134,9 +135,10 @@ export function laidPreset(kind: SettingPreset, products: readonly Product[], ne
 
 /**
  * "עדכון הסט" on the sketch (EVE-147, DECIDE 6): the set's row now holds `next`, and the tables of THIS
- * drawing that follow it are `alsoIds` (the table it was changed on, its block) and every table still
- * wearing the set's OLD recipe unchanged. A table changed on its own keeps its change; another event's
- * tables are in another document. One setTableSetting — one undo entry. Null when nothing follows.
+ * drawing that follow it are `alsoIds` (the table it was changed on, its block) and every table wearing
+ * the set unchanged — its recipe before, or an older copy (`changedFromSet`). A table changed on its own
+ * keeps its change; another event's tables are in another document. Each follower keeps ITS OWN spare %
+ * (review): one setTableSetting per spare, for ONE batch — one undo entry. Empty when nothing follows.
  */
 export function retarget(
   tables: readonly Pick<DesignTable, "id" | "setting">[],
@@ -144,7 +146,34 @@ export function retarget(
   oldRecipe: Pick<PlaceSetting, "pieces">,
   next: PlaceSetting,
   alsoIds: readonly string[],
-): Extract<Action, { type: "setTableSetting" }> | null {
-  const ids = tables.filter((t) => alsoIds.includes(t.id) || (t.setting?.fromId === fromId && sameSetting(t.setting, oldRecipe))).map((t) => t.id);
-  return ids.length ? { type: "setTableSetting", ids, setting: { ...next, fromId } } : null;
+): Extract<Action, { type: "setTableSetting" }>[] {
+  const { spareRate: _spare, fromId: _from, fromStamp: _stamp, ...recipe } = next;
+  void _spare;
+  void _from;
+  void _stamp;
+  const bySpare = new Map<number | undefined, string[]>();
+  for (const t of tables) {
+    const also = alsoIds.includes(t.id);
+    if (!also && !(t.setting?.fromId === fromId && !changedFromSet(t.setting, oldRecipe))) continue;
+    const spare = also ? next.spareRate : t.setting?.spareRate;
+    bySpare.set(spare, [...(bySpare.get(spare) ?? []), t.id]);
+  }
+  return [...bySpare].map(([spare, ids]) => ({
+    type: "setTableSetting",
+    ids,
+    setting: { ...wornFrom(recipe, fromId), ...(spare === undefined ? {} : { spareRate: spare }) },
+  }));
+}
+
+/** A piece's line in the set editor: whose it is, and — only where no client is looking — its price. */
+export function setPieceNote(piece: { venue?: boolean }, price: number | undefined, internal: boolean): string {
+  if (piece.venue) return "של האולם";
+  if (!internal) return "שלנו";
+  return price ? formatPrice(price) : "ללא מחיר";
+}
+
+/** The set editor's sum of our pieces per place — null in front of a client (the meeting). */
+export function setOursLine(ours: number, internal: boolean): string | null {
+  if (!internal) return null;
+  return ours > 0 ? `החלקים שלנו: ${formatPrice(ours)} למקום — המחיר כשלא נקבע אחר.` : "לחלקים שלנו אין עדיין מחיר בקטלוג.";
 }
