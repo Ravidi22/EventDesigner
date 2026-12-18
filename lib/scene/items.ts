@@ -24,7 +24,9 @@ import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
-import type { Resolved } from "@/lib/studio/catalog-resolver";
+import { resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { isSettingPiece } from "@/lib/catalog/categories";
+import { pieceBuild, setBuild } from "./setting-pieces";
 import { type CandleStyle, type ChairStyle, type ChuppahStyle, type SymbolKind, isCandleStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, darken, defaultFlowerForm, defaultMix, isPale, seedOf } from "@/lib/catalog/flower-draw";
 import { packCircles } from "@/components/item-symbol";
@@ -683,6 +685,18 @@ export function rootDressed(kind: SymbolKind | null, ctx: ItemContext, b: ItemBu
  *  (ItemContext.profile), and nothing is added for it. The bar keeps its recipe, which honours a back
  *  piece's own height itself (floor-kinds shapedBar). */
 export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
+  // A SETTING PIECE (EVE-147) is built from its design by the room's own builder, so a plate looks
+  // the same in the catalog's viewer, set out as dressing and laid at a place; a SET is one place on
+  // a square of cloth (./setting-pieces.ts). A row with a turned profile of its own and no design (a
+  // supplier's glass traced off its photograph, with its relief and finishes) keeps the picture it
+  // was audited in until a design is chosen for it.
+  const row = ctx.product;
+  if (row && isSettingPiece(row.category) && (row.appearance?.piece || !row.appearance?.revolve?.length)) return pieceBuild(row, ctx.resolved?.variant?.id ?? row.id, ctx.resolved?.swatch);
+  if (row?.category === "place-settings" && row.appearance?.setting?.pieces.length)
+    return setBuild(row, (v) => {
+      const r = resolve(v);
+      return r ? { product: r.product, swatch: r.swatch } : undefined;
+    });
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
   // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every

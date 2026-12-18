@@ -7,13 +7,16 @@
 // A piece's own frame: its middle at the origin, the table top at z 0, its +y toward the diner (the
 // sketch draws a piece's front toward the diner, place-setting.ts `pieceRotation`) and +x to the
 // diner's right. Pure.
+import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf } from "@/lib/catalog/glass";
 import { MATERIALS, type Material } from "@/lib/catalog/material";
+import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
+import { METAL_HEX, cutleryOutline, pieceDesignOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
 import type { Product } from "@/lib/catalog/types";
 import { fromSeat, pieceRotation, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
-import type { InstanceRequest } from "./collect";
-import { clothMaterial, glassMaterial, hexOf, materialRefOf } from "./materials";
-import { type MaterialRef, type Part, transform, vec3 } from "./types";
+import type { InstanceRequest, ItemBuild } from "./collect";
+import { clothMaterial, glassMaterial, hexOf, materialRefOf, metalMaterial } from "./materials";
+import { type LatheRelief, type MaterialRef, type Part, transform, vec3 } from "./types";
 
 type Fold = SettingPiece["fold"];
 
@@ -42,53 +45,193 @@ function materialOfPiece(product: Product, fill: string | undefined): MaterialRe
   return materialRefOf(m, fill);
 }
 
-/** A row's turned profile (fractions of radius and height) at its real size. */
-function lathe(product: Product, R: number, H: number, material: MaterialRef): Part | null {
+/** The row's own turned profile at its size, when it draws one and chose no design (a supplier's
+ *  glass traced off its photograph keeps that shape until a design is chosen for it). */
+function ownProfile(product: Product, R: number, H: number): { r: number; z: number }[] | null {
   const rv = product.appearance?.revolve;
-  if (!rv || rv.length < 2) return null;
-  return { shape: "lathe", profile: rv.map((p) => ({ r: p.r * R, z: p.z * H })), at: vec3(0, 0, 0), segments: 32, material };
+  if (product.appearance?.piece || !rv || rv.length < 2) return null;
+  return rv.map((p) => ({ r: p.r * R, z: p.z * H }));
 }
 
-/** A stemmed glass when its row draws no profile: the illustration's water glass at its size. */
-function glass(R: number, H: number, material: MaterialRef): Part {
-  const k = R / 40;
-  const h = H / 185;
-  const pts: [number, number][] = [
-    [0, 0],
-    [34, 0],
-    [34, 3],
-    [6, 8],
-    [5, 70],
-    [30, 88],
-    [40, 130],
-    [38, 185],
-    [35, 185],
-    [0, 182],
-  ];
-  return { shape: "lathe", profile: pts.map(([r, z]) => ({ r: r * k, z: z * h })), at: vec3(0, 0, 0), segments: 16, material };
+/** A turned part at its real size, its lip pressed or scalloped as asked. */
+function turned(profile: { r: number; z: number }[], material: MaterialRef, relief?: LatheRelief, square = false): Part {
+  // A square plate: the same section turned in four flat faces, its corners at R·√2.
+  const prof = square ? profile.map((q) => ({ r: q.r * Math.SQRT2, z: q.z })) : profile;
+  return {
+    shape: "lathe",
+    profile: prof,
+    at: vec3(0, 0, 0),
+    segments: square ? 4 : 48,
+    ...(square ? { phiStartDeg: 45, faceted: true } : {}),
+    ...(relief ? { relief } : {}),
+    material,
+  };
 }
 
-/** Cutlery by its kind, lying flat, its head away from the diner (−y). */
-function cutlery(style: string | undefined, W: number, L: number, material: MaterialRef): Part[] {
-  const box = (w: number, d: number, h: number, y: number): Part => ({ shape: "box", w, d, h, at: vec3(0, y, 0), material });
-  if (style === "knife") return [box(W * 0.5, L * 0.45, 6, L * 0.275), box(W * 0.8, L * 0.55, 2, -L * 0.225)];
-  if (style === "fork") {
-    const tines = [-0.36, -0.12, 0.12, 0.36].map((f) => ({ ...box(W * 0.14, L * 0.12, 2, -L * 0.44), at: vec3(W * f, -L * 0.44, 0) }) as Part);
-    return [box(W * 0.45, L * 0.55, 4, L * 0.225), box(W, L * 0.2, 3, -L * 0.28), ...tines];
-  }
-  if (style === "spoon" || style === "dessert-spoon") {
-    return [box(W * 0.3, L * 0.62, 4, L * 0.19), { shape: "cylinder", rTop: W / 2, rBottom: W * 0.35, h: 6, at: vec3(0, -L * 0.3, 0), segments: 20, material }];
-  }
-  return [box(W, L, 4, 0)];
+/** A metal ring lying at a lip `r` across, its top at `z`. */
+function lipBand(r: number, z: number, colour: string, R: number): Part {
+  const tube = Math.min(2.4, Math.max(1.1, R * 0.011));
+  return { shape: "torus", r: Math.max(tube, r - tube * 0.3), tube, at: vec3(0, 0, Math.max(0, z - tube)), segments: 64, material: metalMaterial(colour) };
 }
+
+/** Beads round a flange: as many as fit at `r`, their tops at `z`. */
+function beadRing(r: number, z: number, beadR: number, material: MaterialRef, max = 96): Part[] {
+  const n = Math.max(12, Math.min(max, Math.floor((2 * Math.PI * r) / (beadR * 2.3))));
+  return Array.from({ length: n }, (_, i) => {
+    const a = (i * 2 * Math.PI) / n;
+    return { shape: "sphere" as const, r: beadR, at: vec3(Math.cos(a) * r, Math.sin(a) * r, Math.max(beadR, z - beadR)), segments: 10, material };
+  });
+}
+
+/** The surface a plate is glazed in: its finish's shine, its pattern laid over. */
+function plateSurface(design: PlateDesign, base: MaterialRef, R: number): MaterialRef {
+  const out: MaterialRef = { ...base, shine: design.finish };
+  switch (design.pattern) {
+    case "marble":
+      return { ...out, texture: "marble" };
+    case "lines":
+      return { ...out, pattern: { kind: "stripes", colours: [PATTERN_TONE, PATTERN_DARKER], widthsMm: [6, 1.5], direction: "around" } };
+    case "floral":
+      return { ...out, pattern: { kind: "dots", colours: [PATTERN_TONE, PATTERN_DARKER], dotMm: 5, gapMm: 14 } };
+    case "image":
+      return design.patternImage ? { ...out, pattern: { kind: "image", url: design.patternImage, tileMm: Math.max(40, 2 * R), rotationDeg: 0 } } : out;
+    default:
+      return out;
+  }
+}
+
+/** A glass row's pressed relief (lib/catalog/glass.ts GlassSpec), on its bowl. */
+function glassRelief(product: Product, R: number, stemmed: boolean): LatheRelief | undefined {
+  const g = glassSpecOf(product.appearance);
+  if (!g || (!g.relief && !g.rim)) return undefined;
+  const count = glassCountOf(g);
+  return {
+    ...(g.relief && g.relief !== "smooth" ? { kind: g.relief } : {}),
+    count,
+    depthMm: g.depthMm ?? Math.min(RELIEF_MM.max, Math.max(RELIEF_MM.min * 0.5, R * RELIEF_SHARE * 0.5)),
+    ...(g.rim && g.rim !== "plain" ? { rim: g.rim, rimCount: g.rimCount ?? 12, rimDepthMm: g.rimDepthMm ?? Math.max(1.5, R * 0.05) } : {}),
+    zMin: g.zMin ?? (stemmed ? 0.5 : 0.08),
+    zMax: g.zMax ?? 0.96,
+  };
+}
+
+const STEMMED: GlassForm[] = ["water", "wine", "flute", "coupe"];
+
+/** The parts of one piece in its own frame (see the header), built from its design
+ *  (lib/catalog/piece-look.ts) — the room and the catalog viewer alike. */
+export function piecePartsOf(product: Product, variantId: string, fold?: Fold, swatch?: string): Part[] {
+  const shade = swatch ?? product.variants?.find((v) => v.id === variantId)?.swatch;
+  const fill = hexOf(shade) ?? hexOf(product.appearance?.style?.fill);
+  const material = materialOfPiece(product, fill);
+  const design = pieceDesignOf(product, hexOf(shade));
+  const d = product.dimensions ?? { heightMm: 0 };
+  const pos = (v: number | undefined) => (v && Number.isFinite(v) && v > 0 ? v : 0);
+  const R = (pos(d.diameterMm) || Math.max(pos(d.widthMm), pos(d.depthMm))) / 2 || 50;
+  const W = pos(d.widthMm) || pos(d.diameterMm) || 100;
+  const L = pos(d.depthMm) || pos(d.diameterMm) || 100;
+  const H = pos(d.heightMm);
+  switch (design?.kind) {
+    case "plate": {
+      const h = design.role === "charger" ? Math.min(Math.max(H, 6), 22) : Math.max(H, 8);
+      const surface = plateSurface(design, material, R);
+      const relief: LatheRelief | undefined =
+        design.rim === "scalloped"
+          ? { count: design.role === "charger" ? 36 : 24, depthMm: 0, rim: "scalloped", rimCount: design.role === "charger" ? 36 : 24, rimDepthMm: Math.max(2.5, R * 0.025), zMin: 0.98, zMax: 1 }
+          : undefined;
+      const out: Part[] = [turned(ownProfile(product, R, h) ?? pieceProfile(design, { R, H: h })!, surface, relief, design.shape === "square")];
+      if (design.rim === "beaded" && design.shape === "round") out.push(...beadRing(R * 0.955, h, Math.max(2, Math.min(4.5, R * 0.022)), material.kind === "glass" ? material : surface));
+      if (design.band !== "none" && design.shape === "round") out.push(lipBand(R, h, METAL_HEX[design.band], R));
+      return out;
+    }
+    case "glass": {
+      const h = Math.max(H, 60);
+      const glass = material.kind === "glass" || material.kind === "crystal" ? material : glassMaterial();
+      const prof = ownProfile(product, R, h) ?? pieceProfile(design, { R, H: h })!;
+      const out: Part[] = [turned(prof, glass, glassRelief(product, R, STEMMED.includes(design.form)))];
+      if (design.band !== "none") {
+        const lip = Math.max(...prof.filter((q) => q.z >= h - 0.5).map((q) => q.r));
+        out.push(lipBand(lip, h, METAL_HEX[design.band], R));
+      }
+      return out;
+    }
+    case "cutlery": {
+      const metal = !product.appearance?.material || product.appearance.material === "metal" || product.appearance.material === "mirror";
+      const surface: MaterialRef = metal ? { ...metalMaterial(METAL_HEX[design.finish]), shine: design.shine === "matte" ? "matte" : "gloss" } : material;
+      return [{ shape: "extrude", outline: { outline: cutleryOutline(design.piece, design.line, W, L) }, h: 2.5, at: vec3(0, 0, 0), bevelMm: 0.8, material: surface }];
+    }
+    case "napkin":
+      // Rolled into a ring it lies across the plate along the diner's line; in a pocket it is a
+      // folded sleeve; else a folded square, flat.
+      if (fold === "ring") return [{ shape: "cylinder", rTop: 22, rBottom: 22, h: L * 0.9, at: vec3(0, -L * 0.45, 22), tiltDeg: 90, segments: 16, material }];
+      if (fold === "pocket") return [{ shape: "box", w: W * 0.9, d: L * 0.7, h: 14, at: vec3(0, 0, 0), bevelMm: 3, material }];
+      return [{ shape: "box", w: W, d: L, h: Math.max(8, Math.min(H || 12, 12)), at: vec3(0, 0, 0), bevelMm: 3, material }];
+    case "ring": {
+      // Standing round the rolled napkin, its hole along the diner's line.
+      const r = R * 0.8;
+      const tube = Math.max(3, R * 0.2);
+      if (design.form === "beaded") {
+        const n = Math.max(10, Math.min(28, Math.floor((2 * Math.PI * r) / (tube * 2))));
+        return Array.from({ length: n }, (_, i) => {
+          const a = (i * 2 * Math.PI) / n;
+          return { shape: "sphere" as const, r: tube * 1.05, at: vec3(Math.cos(a) * r, 0, R + Math.sin(a) * r), segments: 10, material };
+        });
+      }
+      const band: Part = { shape: "torus", r, tube, at: vec3(0, 0, R), tiltDeg: 90, segments: 24, material };
+      if (design.form === "knot") return [band, { shape: "sphere", r: tube * 1.8, at: vec3(0, 0, R + r + tube * 0.6), segments: 14, material }];
+      if (design.form === "leaf")
+        return [band, { shape: "sphere", r: tube * 1.6, at: vec3(-tube * 1.4, 0, R + r + tube * 0.4), segments: 10, material }, { shape: "sphere", r: tube * 1.6, at: vec3(tube * 1.4, 0, R + r + tube * 0.4), segments: 10, material }];
+      return [band];
+    }
+    case "menu":
+      if (design.stand === "standing") return [{ shape: "box", w: W, d: 2, h: L, at: vec3(0, 0, 0), tiltDeg: -12, material }];
+      return [{ shape: "box", w: W, d: L, h: 2, at: vec3(0, 0, 0), material }];
+    case "placemat": {
+      const mat = design.weave === "rattan" ? materialRefOf("rattan", fill) : design.weave === "leather" ? materialRefOf("leather", fill) : clothMaterial(fill ?? "#efe9df");
+      if (design.form === "round") return [turned(pieceProfile(design, { R, H: 3 })!, mat)];
+      if (design.form === "oval") return [{ ...turned(pieceProfile({ ...design, form: "round" }, { R: W / 2, H: 3 })!, mat), scaleY: L / W } as Part];
+      return [{ shape: "box", w: W, d: L, h: 3, at: vec3(0, 0, 0), material: mat }];
+    }
+    default:
+      return [{ shape: "box", w: W, d: L, h: Math.max(H, 2), at: vec3(0, 0, 0), material }];
+  }
+}
+
+/** A piece as a body of its own (the catalog viewer, a piece set out as dressing): its parts. */
+export function pieceBuild(product: Product, variantId: string, swatch?: string): ItemBuild {
+  const parts = piecePartsOf(product, variantId, undefined, swatch);
+  return { parts, material: parts[0]?.material ?? glassMaterial(), instanced: [], emitters: [] };
+}
+
+/** A SET's 3D (EVE-147): one place on a square of white cloth, the diner at its +y edge — the pieces
+ *  as the room lays them (settingInstances), a row that cannot be read left out. */
+export function setBuild(product: Product, look: (variantId: string) => PieceLook | undefined): ItemBuild {
+  const cloth = clothMaterial("#f7f5f1");
+  const setting = product.appearance?.setting;
+  const W = 700;
+  const D = 560;
+  const parts: Part[] = [{ shape: "box", w: W, d: D, h: CLOTH_MM, at: vec3(0, 0, 0), bevelMm: 2, material: cloth }];
+  if (!setting?.pieces.length) return { parts, material: cloth, instanced: [], emitters: [] };
+  // The diner sits at +y, looking up the page (−y): the table's edge 40 mm in from the cloth's.
+  const frame: SeatFrame = { origin: { x: 0, y: D / 2 - 40 }, angleDeg: -90 };
+  const instanced = settingInstances(setting, [frame], CLOTH_MM, look).map(({ pieceId: _p, place: _q, ...req }) => req);
+  return { parts, material: cloth, instanced, emitters: [] };
+}
+
+const CLOTH_MM = 4;
 
 /** How high what stands on this piece stands above the piece's own base. */
 function standOn(product: Product, fold: Fold): number {
   const H = product.dimensions.heightMm || 0;
   switch (product.category) {
-    case "plates":
+    case "plates": {
+      // On its well's floor: the last point of its section (lib/catalog/piece-look.ts pieceProfile).
+      const design = pieceDesignOf(product);
+      const h = design?.kind === "plate" && design.role === "charger" ? Math.min(Math.max(H, 6), 22) : Math.max(H, 8);
+      const prof = design ? pieceProfile(design, { R: 100, H: h }) : null;
+      return prof ? prof[prof.length - 1].z : 3;
+    }
     case "placemats":
-      return 3; // a plate's floor is thin: what stands on it stands inside its rim
+      return 3;
     case "napkins":
       return fold === "ring" ? 44 : fold === "pocket" ? 14 : Math.max(8, Math.min(H, 12));
     default:
@@ -96,39 +239,13 @@ function standOn(product: Product, fold: Fold): number {
   }
 }
 
-/** The parts of one piece in its own frame (see the header). */
-export function piecePartsOf(product: Product, variantId: string, fold?: Fold, swatch?: string): Part[] {
-  const fill = hexOf(swatch) ?? hexOf(product.variants?.find((v) => v.id === variantId)?.swatch) ?? hexOf(product.appearance?.style?.fill);
-  const material = materialOfPiece(product, fill);
-  const d = product.dimensions;
-  const R = (d.diameterMm ?? Math.max(d.widthMm ?? 0, d.depthMm ?? 0)) / 2 || 50;
-  const W = d.widthMm ?? d.diameterMm ?? 100;
-  const L = d.depthMm ?? d.diameterMm ?? 100;
-  const H = d.heightMm || 0;
-  switch (product.category) {
-    case "plates":
-      return [lathe(product, R, Math.max(H, 6), material) ?? { shape: "cylinder", rTop: R, rBottom: R * 0.8, h: Math.max(H, 6), at: vec3(0, 0, 0), segments: 32, material }];
-    case "tableware":
-      return [lathe(product, R, Math.max(H, 60), material.kind === "glass" ? material : glassMaterial()) ?? glass(R, Math.max(H, 60), glassMaterial())];
-    case "cutlery":
-      return cutlery(product.appearance?.symbolStyle, W, L, material);
-    case "napkins":
-      // Rolled into a ring it lies across the plate along the diner's line; in a pocket it is a
-      // folded sleeve; else a folded square, flat.
-      if (fold === "ring") return [{ shape: "cylinder", rTop: 22, rBottom: 22, h: L * 0.9, at: vec3(0, -L * 0.45, 22), tiltDeg: 90, segments: 16, material }];
-      if (fold === "pocket") return [{ shape: "box", w: W * 0.9, d: L * 0.7, h: 14, at: vec3(0, 0, 0), material }];
-      return [{ shape: "box", w: W, d: L, h: Math.max(8, Math.min(H || 12, 12)), at: vec3(0, 0, 0), material }];
-    case "napkin-rings":
-      // Standing round the rolled napkin, its hole along the diner's line.
-      return [{ shape: "torus", r: R * 0.8, tube: Math.max(3, R * 0.2), at: vec3(0, 0, R), tiltDeg: 90, segments: 20, material }];
-    case "menus":
-      return [{ shape: "box", w: W, d: L, h: 2, at: vec3(0, 0, 0), material }];
-    case "placemats":
-      if (d.diameterMm) return [lathe(product, R, 3, material) ?? { shape: "cylinder", rTop: R, rBottom: R, h: 3, at: vec3(0, 0, 0), segments: 40, material }];
-      return [{ shape: "box", w: W, d: L, h: 3, at: vec3(0, 0, 0), material }];
-    default:
-      return [{ shape: "box", w: W, d: L, h: Math.max(H, 2), at: vec3(0, 0, 0), material }];
-  }
+/** A short, stable name for what a piece is built from — its design and its size. */
+function designKey(product: Product, swatch?: string): string {
+  const d = product.dimensions ?? { heightMm: 0 };
+  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch)), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, product.appearance?.material, product.appearance?.glass]);
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
 }
 
 /** One piece at one place: the request, and which piece and place it is (for the checks). */
@@ -157,7 +274,8 @@ export function settingInstances(setting: PlaceSetting, frames: readonly SeatFra
   for (const p of setting.pieces) {
     const l = look(p.variantId);
     if (!l) continue;
-    const key = `setting:${p.variantId}:${p.fold ?? "flat"}:${l.swatch ?? ""}`;
+    // The design is in the key: a row edited in the drawer is a new geometry, not the old one reused.
+    const key = `setting:${p.variantId}:${p.fold ?? "flat"}:${l.swatch ?? ""}:${designKey(l.product, l.swatch)}`;
     let kind = kinds.get(key);
     if (!kind) {
       const parts = piecePartsOf(l.product, p.variantId, p.fold, l.swatch);

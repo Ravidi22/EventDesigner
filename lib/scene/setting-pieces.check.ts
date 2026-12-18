@@ -3,7 +3,12 @@
 import type { Product } from "../catalog/types";
 import type { PlaceSetting } from "../design-document/types";
 import { fromSeat, pieceRotation, type SeatFrame } from "../design-document/place-setting";
-import { piecePartsOf, settingInstances } from "./setting-pieces";
+import { cutleryOutline, METAL_HEX } from "../catalog/piece-look";
+import { withResolved } from "../studio/catalog-resolver";
+import { hasItemScene } from "./has-item-scene";
+import { ITEM_ID, itemScene } from "./item-scene";
+import { pieceBuild, piecePartsOf, setBuild, settingInstances } from "./setting-pieces";
+import type { Part } from "./types";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -73,4 +78,57 @@ assert(Math.abs(at("f", 3).at.x - want.x) < 1e-6 && Math.abs(at("f", 3).at.y - w
 assert(Math.abs(at("f", 3).rotationDeg - pieceRotation(f0, fork)) < 1e-6, "…turned as the sketch turns it");
 assert(at("c", 0).at.z === 750 && at("d", 0).at.z > 750 && at("n", 0).at.z > at("d", 0).at.z, "the plate stands on the charger, the napkin on the plate");
 assert(reqs.every((r) => r.castShadow === false), "no piece casts a shadow");
+
+// ── round 2 (EVE-147): the pieces built from their design ──
+const designed = (p: Product, piece: Record<string, unknown>) => ({ ...p, appearance: { ...p.appearance!, piece } }) as Product;
+const beads = piecePartsOf(designed(ROWS.charger, { rim: "beaded" }), "charger").filter((q) => q.shape === "sphere");
+assert(beads.length >= 40, `a beaded charger has its bead ring (${beads.length})`);
+assert(beads.every((b) => b.shape === "sphere" && Math.hypot(b.at.x, b.at.y) > 165 * 0.85), "…round its flange");
+const banded = piecePartsOf(designed(ROWS.dinner, { band: "gold" }), "dinner");
+const torus = banded.find((q) => q.shape === "torus");
+assert(!!torus && torus.material?.kind === "metal" && torus.material.colour === METAL_HEX.gold, "a gold-banded plate has a gold metal torus");
+assert(!!torus && torus.shape === "torus" && torus.at.z + torus.tube >= 25 * 0.9 && torus.r > 135 * 0.9, "…at its lip");
+const scal = piecePartsOf(designed(ROWS.dinner, { rim: "scalloped" }), "dinner").find((q) => q.shape === "lathe");
+assert(!!scal && scal.shape === "lathe" && scal.relief?.rim === "scalloped" && (scal.relief.rimDepthMm ?? 0) >= 2, "a scalloped plate's lathe has a scalloped lip, deep enough to see");
+const forkParts = piecePartsOf(ROWS.fork, "fork");
+assert(forkParts.length === 1 && forkParts[0].shape === "extrude", "a fork is one extrude");
+const fo = forkParts[0] as Extract<Part, { shape: "extrude" }>;
+assert(JSON.stringify(fo.outline.outline) === JSON.stringify(cutleryOutline("fork", "classic", 25, 200)), "…cut from the plan's outline");
+assert(fo.material?.kind === "metal" && fo.material.colour === METAL_HEX.silver, "…in silver metal");
+const goldFork = piecePartsOf(ROWS.fork, "fork", undefined, "#c9a24a")[0];
+assert(goldFork.material?.colour === METAL_HEX.gold, "the same fork in a gold shade is gold (DECIDE 5)");
+const matte = piecePartsOf(designed(ROWS.fork, { shine: "matte" }), "fork")[0];
+assert(matte.material?.shine === "matte", "a matte fork is matte");
+const fluteRow = row("flute", "tableware", { diameterMm: 70, heightMm: 230 }, { material: "glass-clear", piece: { form: "flute" } });
+const fl = piecePartsOf(fluteRow, "flute").find((q) => q.shape === "lathe") as Extract<Part, { shape: "lathe" }>;
+assert(Math.max(...fl.profile.map((q) => q.z)) >= 0.9 * 230 && Math.max(...fl.profile.map((q) => q.r)) <= 35 + 1e-9, "a flute stands its height inside its ⌀");
+assert(fl.material?.kind === "glass" || fl.material?.kind === "crystal", "…in glass");
+const goldGlass = piecePartsOf(designed(ROWS.wine, { band: "gold" }), "wine").some((q) => q.shape === "torus" && q.material?.colour === METAL_HEX.gold);
+assert(goldGlass, "a gold-rimmed glass wears its band");
+const ribbed = piecePartsOf({ ...ROWS.water, appearance: { ...ROWS.water.appearance!, glass: { relief: "ribbed" } } } as Product, "water").find((q) => q.shape === "lathe");
+assert(!!ribbed && ribbed.shape === "lathe" && ribbed.relief?.kind === "ribbed", "a ribbed glass is pressed (GlassSpec relief)");
+const beadedRing = piecePartsOf(row("ring2", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { material: "metal", piece: { form: "beaded" } }), "ring2");
+assert(beadedRing.filter((q) => q.shape === "sphere").length >= 10, "a beaded napkin ring is a ring of beads");
+const nothing = piecePartsOf(row("p0", "plates", { diameterMm: 0, heightMm: 0 }), "p0");
+assert(JSON.stringify(nothing).indexOf("null") < 0 && !/NaN/.test(JSON.stringify(nothing)), "a plate of no size builds no NaN (Review Focus 3)");
+
+// One builder: the catalog viewer builds a piece as the room does.
+const viewerParts = (p: Product) =>
+  itemScene(p)
+    .scene.nodes.filter((n) => n.kind === "body" && n.tag?.id === ITEM_ID)
+    .flatMap((n) => (n.kind === "body" ? n.parts.filter((q) => (q.material ?? n.material).kind !== "contact") : []));
+for (const k of ["charger", "fork", "water", "napkin"]) {
+  const want = pieceBuild(ROWS[k], k).parts.map((q) => q.shape).sort().join(",");
+  const got = viewerParts({ ...ROWS[k], id: k }).map((q) => q.shape).sort().join(",");
+  assert(got === want, `the viewer builds ${k} as the room does (${got} vs ${want})`);
+}
+
+// A set has a 3D: one place on a square of cloth.
+const setRow = { id: "set", name: "set", category: "place-settings", layer: "table", dimensions: { widthMm: 600, depthMm: 450, heightMm: 0 }, appearance: { shape: "rect", content: "none", symbol: false, setting: classic }, categoryFields: {}, styleTags: [], variants: [] } as unknown as Product;
+assert(hasItemScene(setRow) === true, "a set with pieces has a 3D");
+assert(hasItemScene({ ...setRow, appearance: { ...setRow.appearance!, setting: undefined } }) === false, "…an empty one has none");
+const sb = setBuild(setRow, look);
+assert(sb.parts.length >= 1 && sb.instanced.length === 8, `a set's 3D: its cloth and one of each piece (${sb.instanced.length})`);
+const rows = Object.entries(ROWS).map(([id, p]) => ({ ...p, id, variants: [] }) as Product);
+assert(withResolved(rows, () => setBuild(setRow, (v) => (ROWS[v] ? { product: ROWS[v] } : undefined)).instanced.length) === 8, "…whoever resolves the rows");
 console.log("scene-setting-pieces: all good");

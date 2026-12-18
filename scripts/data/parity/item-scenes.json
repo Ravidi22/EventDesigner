@@ -3049,11 +3049,11 @@
  },
  "standard/setting-dessert-spoon": {
   "name": "כפית קינוח כסופה",
-  "hash": "e6d87c74eb927b3abb89879c15c1ce4f579959073df839ef5d5d34bae10d2060"
+  "hash": "a1bb729c0c9fa1f92076c306e44ee1212f7184d08af09c9c46367c780d512ccd"
  },
  "standard/setting-fork": {
   "name": "מזלג כסוף",
-  "hash": "af0b90188119ac87c38b111a8264e8e57652bfcd9da30f54b24ca0a630ae7362"
+  "hash": "a750143457901ab943f1cf8c54de6af8b56c61cf2e4d7ab11b22d1ed5a5e0835"
  },
  "standard/setting-glass-water": {
   "name": "כוס מים",
@@ -3065,19 +3065,19 @@
  },
  "standard/setting-knife": {
   "name": "סכין כסופה",
-  "hash": "bd72420a033e64ccdcd962293d7d8a622f58830de68f013de3b07a5a52db44c7"
+  "hash": "9d7b120855d730dfa9912d21dafc5643aef911cb5b68c0b4239c6656a04e9573"
  },
  "standard/setting-menu-card": {
   "name": "כרטיס תפריט",
-  "hash": "ae87f203b9bba3ace7fd98191726f5662233600692edf7921643ddc95cc6032f"
+  "hash": "adf2a604be9ed22104be6e1ba64ff3eef126e7116c1ec0ef2c907f3453c68647"
  },
  "standard/setting-napkin-white": {
   "name": "מפית בד לבנה",
-  "hash": "250fe34744b5ff298453ba42144946236e298119958432c9f274d63e71edf694"
+  "hash": "37eec842bbc4bd73caec483dbc67c5db91a286caafdfad6c1a1e062064509583"
  },
  "standard/setting-placemat-round": {
   "name": "פלייסמט קש עגול",
-  "hash": "9c6cfe5e7a15a63d4b31594d4cbf36678c0f2444a5037538743fccac4ae84efb"
+  "hash": "b0756b395feb679761ac44e472601ff41c995d4d51aa806a70efed1c59c0dd16"
  },
  "standard/setting-plate-dinner": {
   "name": "צלחת ראשית לבנה",
@@ -3089,11 +3089,11 @@
  },
  "standard/setting-ring-gold": {
   "name": "חבק זהב",
-  "hash": "3f12dedb8c33b23d0cf5d2bbbc3238675c98ff798132bbd15025ccab900aa83f"
+  "hash": "0a9e8096b51726499a66baff3c5898230ce02c5aee922e2a31d063cf9afad3c3"
  },
  "standard/setting-spoon": {
   "name": "כף כסופה",
-  "hash": "2bc94da33239a7f13d553c6b2682ef52f93629d44f6b542d0b7cd12a5cfdee80"
+  "hash": "6bc33ffbc22025080f09df5586f314627dd52e3f97c06ad7c4508cd8a33bddf3"
  },
  "standard/stage-backdrop": {
   "name": "קיר רקע לבמה",
