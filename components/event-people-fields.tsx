@@ -41,7 +41,8 @@ function RemoveRow({ onClick, label }: { onClick: () => void; label: string }) {
 }
 
 /** The clients: one row each — name · phone, and under them ת.ז · כתובת. The last row is never removed
- *  below one.
+ *  below one. The second line wears VISIBLE labels: a filled address looks like any other text, and a
+ *  placeholder is gone the moment it is typed over (the name and phone are known by their values).
  *
  *  THE ADDRESS SITS BESIDE THE FIRST CLIENT'S ת.ז (EVE-138): the two are what a הזמנה and a קבלה ask
  *  for together (lib/billing missingFields), so they are one line. The address is the EVENT's billing
@@ -68,8 +69,8 @@ export function ClientRows({
           <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
             <TextField aria-label={`שם — לקוח/ה ${i + 1}`} value={p.name} onChange={(name) => set(p.id, { name })} placeholder={i === 0 ? "נועה" : "איתי"} autoFocus={autoFocus && i === 0} />
             <TextField aria-label={`טלפון — לקוח/ה ${i + 1}`} type="tel" dir="ltr" value={p.phone ?? ""} onChange={(phone) => set(p.id, { phone })} placeholder="052-0000000" className="text-end" />
-            <TextField aria-label={`ת.ז — לקוח/ה ${i + 1}`} dir="ltr" value={p.idNumber ?? ""} onChange={(idNumber) => set(p.id, { idNumber })} placeholder="ת.ז" className="text-end" />
-            {i === 0 && address && <TextField aria-label="כתובת לחיוב" value={address.value} onChange={address.onChange} placeholder="כתובת — רחוב, עיר" />}
+            <TextField label="ת.ז" aria-label={`ת.ז — לקוח/ה ${i + 1}`} dir="ltr" value={p.idNumber ?? ""} onChange={(idNumber) => set(p.id, { idNumber })} placeholder="ת.ז" className="text-end" />
+            {i === 0 && address && <TextField label="כתובת לחיוב" aria-label="כתובת לחיוב" value={address.value} onChange={address.onChange} placeholder="כתובת — רחוב, עיר" />}
           </div>
           {value.length > 1 && <RemoveRow label={`הסרת לקוח/ה ${i + 1}`} onClick={() => onChange(value.filter((x) => x.id !== p.id))} />}
         </div>

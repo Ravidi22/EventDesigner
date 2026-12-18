@@ -129,13 +129,14 @@ export function EventDetailDrawer({
   const billingEl = useRef<HTMLDivElement | null>(null);
   const revealBilling = useRef(false);
   const id = event?.id;
-  // "מחיקת הסקיצה" (EVE-137): the event whose sketch is being asked about, and the line a failed
-  // clear leaves behind. Both are tagged with an event id, so a drawer switched to another event
-  // never shows the last one's question. The sketch is emptied here, not by the screen: it moves
+  // "מחיקת הסקיצה" (EVE-137): the event whose sketch is being asked about, and the line a clear
+  // leaves behind — done or failed. All are tagged with an event id, so a drawer switched to another
+  // event never shows the last one's question or answer. The sketch is emptied here, not by the screen: it moves
   // nothing on the screen's list, so there is nothing for the two screens that wear this drawer to
   // re-read.
   const [clearing, setClearing] = useState<string | null>(null);
   const [clearFailed, setClearFailed] = useState<string | null>(null);
+  const [cleared, setCleared] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -276,7 +277,12 @@ export function EventDetailDrawer({
         <div className="flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-4">
           {clearFailed === event.id && (
             <p role="alert" className="rounded-md border border-alert bg-alert-tint px-3.5 py-2.5 text-[13px] font-medium text-alert-ink">
-              מחיקת הסקיצה נכשלה — נסו שוב.
+              מחיקת הסקיצה נכשלה — אפשר לנסות שוב מתפריט האירוע.
+            </p>
+          )}
+          {cleared === event.id && (
+            <p role="status" className="rounded-md bg-success-tint px-3.5 py-2.5 text-[13px] font-medium text-success-ink">
+              הסקיצה נמחקה. האירוע ייפתח על תוכנית ריקה.
             </p>
           )}
           {/* Where it stands, and the way on. The meeting is the one filled button; the event's
@@ -515,9 +521,13 @@ export function EventDetailDrawer({
         const target = event.id;
         setClearing(null);
         setClearFailed(null);
-        // Closed first and not awaited, like every delete here (ConfirmDialog does not wait); a
-        // failure lands as a line in the drawer, where the designer is looking.
-        void clearDocument(target).catch(() => setClearFailed(target));
+        setCleared(null);
+        // Closed first and not awaited, like every delete here (ConfirmDialog does not wait); the
+        // answer — done or failed — lands as a line in the drawer, where the designer is looking.
+        void clearDocument(target).then(
+          () => setCleared(target),
+          () => setClearFailed(target),
+        );
       }}
       onClose={() => setClearing(null)}
     />
