@@ -3,6 +3,7 @@
 import type { DesignDocumentContent, DesignTable, PlaceSetting, Point } from "./types";
 import { apply } from "./actions";
 import {
+  settingKinds,
   settingLines,
   settingRows,
   settingTotals,
@@ -207,6 +208,13 @@ assert(settingPrice(priced, () => undefined) === 0, "…an unpriced piece counts
   const venueOnly: DesignDocumentContent = { ...two, tables: two.tables.map((t) => ({ ...t, setting: { pieces: [priced.pieces[0]] } })) };
   assert(settingLines(venueOnly, rowOf, (v) => PRICE[v]).length === 0, "…a setting of the venue's pieces only makes no line");
   assert(settingLines(block(false), rowOf, (v) => PRICE[v])[0].seats === 20, "…a block's seats once");
+
+  // The crew's cards: one per distinct setting, the rings that wear it under it.
+  const kinds = settingKinds(mixed);
+  assert(kinds.length === 2 && kinds.every((k) => k.units.length === 1 && k.seats === 12), "settingKinds: a changed copy is a kind of its own");
+  const one = settingKinds(two);
+  assert(one.length === 1 && one[0].units.map((u) => u.tableIds[0]).join() === "t1,t2" && one[0].seats === 24, "…the same setting on two tables is ONE kind, both tables under it");
+  assert(settingKinds(spareOnly).length === 1, "…a spare % does not split a kind");
 }
 
 console.log("place-setting: all good");

@@ -100,6 +100,22 @@ function hashOf(text: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** The distinct settings of the event, each with the rings that wear it — the crew's cards (one per
+ *  kind). Two copies are one kind when they lay the same rows at the same spots; the spare % and
+ *  which saved set they came from do not split them. In the order they first appear. */
+export function settingKinds(doc: Pick<DesignDocumentContent, "tables">): { key: string; setting: PlaceSetting; units: SettingUnit[]; seats: number }[] {
+  const kinds = new Map<string, { key: string; setting: PlaceSetting; units: SettingUnit[]; seats: number }>();
+  for (const u of settingUnits(doc)) {
+    const key = hashOf(settingSignature(u.setting));
+    const k = kinds.get(key);
+    if (k) {
+      k.units.push(u);
+      k.seats += u.seats;
+    } else kinds.set(key, { key, setting: u.setting, units: [u], seats: u.seats });
+  }
+  return [...kinds.values()];
+}
+
 /** A saved set (a `place-settings` row) as the quote reads it. */
 export interface SettingRowInfo {
   name: string;

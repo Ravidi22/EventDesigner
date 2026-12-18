@@ -18,7 +18,7 @@ import type { Action } from "./actions";
 import type { DesignTable, PlaceSetting, Point, SettingPiece } from "./types";
 
 // The counting (packing, procurement, the quote) is ./setting-count.ts — catalog- and geometry-free.
-export { DEFAULT_SPARE_RATE, settingLines, settingPrice, settingRows, settingTotals, settingUnits, type SettingLine, type SettingRowInfo, type SettingUnit } from "./setting-count";
+export { DEFAULT_SPARE_RATE, settingKinds, settingLines, settingPrice, settingRows, settingTotals, settingUnits, type SettingLine, type SettingRowInfo, type SettingUnit } from "./setting-count";
 
 /** How far the charger's near rim stands in from the edge, in the presets (DECIDE 13 — the user: "the
  *  current placement is a bit far from the edge"; the room's illustration stood 35 mm in). */
