@@ -11,7 +11,7 @@ paths:
 
 # The studio sketch — shell, tables, dressing, hanging
 
-A table's place setting (EVE-132) — placing, carrying, cleaning — is `.claude/rules/place-settings.md`.
+Place settings (EVE-132): `.claude/rules/place-settings.md`.
 
 The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design document's reducer (`lib/design-document/`). This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/studio-sketch.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 

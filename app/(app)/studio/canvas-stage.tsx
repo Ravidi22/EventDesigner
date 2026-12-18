@@ -1495,19 +1495,8 @@ export function CanvasStage({
     }
     return out;
   }, [tableGroups, sorted]);
-  /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
-   *  block stands on its chairs rather than the chairs standing on it. */
-  // A block's place settings go in over its LAST member in the stack, so no member's top paints
-  // over the settings laid on it (EVE-132); laid round the block's ring, in the room.
-  const lastOfGroup = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const entry of stack) {
-      if (entry.ref.kind !== "table") continue;
-      const g = tableById.get(entry.ref.id)?.groupId;
-      if (g) out.set(g, entry.ref.id);
-    }
-    return out;
-  }, [stack, tableById]);
+  // A block's place settings, laid round the block's ring in the room (EVE-132) — drawn over its LAST
+  // member in the stack (`lastOfGroup` below), so no member's top paints over the settings laid on it.
   const groupSettingById = useMemo(() => {
     const out = new Map<string, { setting: PlaceSetting; frames: SeatFrame[]; ids: string[] }>();
     for (const g of tableGroups) {
@@ -1530,6 +1519,8 @@ export function CanvasStage({
    *  its own over the scrim (DressingOverlay's `setting`), so it is skipped here. */
   const settingsShown = (tableId: string) => layerVisible.table && activeLayer === "table" && !dressingIds.has(tableId);
 
+  /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
+   *  block stands on its chairs rather than the chairs standing on it. */
   const firstOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
@@ -1541,7 +1532,8 @@ export function CanvasStage({
   }, [stack, tableById]);
   /** …and the member after which its one cloth's outer crease is drawn (BlockClothEdge): its highest
    *  table in the stack — over every top of the block, under whatever the designer stacked above it
-   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). */
+   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). The block's
+   *  place settings go in there too (EVE-132). */
   const lastOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
