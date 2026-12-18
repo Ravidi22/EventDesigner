@@ -22,7 +22,7 @@ const KIND_WORDS: Record<LibraryKind, string> = {
   finish: "גימורים",
   form: "צורות של חלקים",
   stone: "אבנים",
-  shape: "חלקים חופשיים",
+  shape: "צורות חופשיות",
 };
 
 /** "שמורות" over a card's saved entries, and the "…" that manages them. `id` names the title, for the

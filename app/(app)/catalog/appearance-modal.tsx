@@ -662,6 +662,13 @@ export function AppearanceModal({
   const setStones = (key: PartKey, input: Omit<CustomStone, "id"> & { alsoLibrary: boolean }, place: (saved: CustomStone) => Strand): string | void | Promise<string | void> => {
     const { alsoLibrary, ...stone } = input;
     const had = stonesNow();
+    // The row already holds this drawing: its own stone (and id) is reused, nothing appended (as a library pick does).
+    const same = had.find((c) => sameStone(c, stone));
+    if (same) {
+      placeStone(key, had, same, place);
+      if (!alsoLibrary) return;
+      return library.save(same.name, { kind: "stone", stone: stoneToLibrary(same) }).then((a) => (a === true ? undefined : a));
+    }
     if (had.length >= CUSTOM_STONES_MAX) return CUSTOM_STONES_FULL;
     let id = `stone-${crypto.randomUUID()}`;
     while (had.some((c) => c.id === id)) id = `stone-${crypto.randomUUID()}`;

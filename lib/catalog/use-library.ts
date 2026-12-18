@@ -11,7 +11,7 @@
 // was refused ({ error }: no name, a full library) answers its caller with the words and leaves the
 // library as it was; a write that THREW (no connection, or a member who may not edit the catalog —
 // the actions throw for crew, ruling L9) answers "הספרייה לא זמינה כרגע".
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteLibraryItem, fetchLibrary, renameLibraryItem, saveLibraryItem } from "./library-actions";
 import type { LibraryData, LibraryItem } from "./library";
 
@@ -36,9 +36,16 @@ export function useLibrary(): LibraryHandle {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The newest answer wins: every read and write takes a number when it STARTS, and an answer older than
+  // the newest one already adopted is dropped (a save made while the first read is in flight, two writes
+  // landing out of order). The ref is touched in effects and handlers only.
+  const issued = useRef(0);
+  const adoptedAt = useRef(0);
 
   // Every list from the server lands here: one answered, so the library is readable again.
-  const adopt = useCallback((list: LibraryItem[]) => {
+  const adopt = useCallback((list: LibraryItem[], seq: number) => {
+    if (seq < adoptedAt.current) return;
+    adoptedAt.current = seq;
     setItems(list);
     setError(null);
     setReady(true);
@@ -46,9 +53,10 @@ export function useLibrary(): LibraryHandle {
 
   useEffect(() => {
     let live = true;
+    const seq = ++issued.current;
     fetchLibrary()
       .then((list) => {
-        if (live) adopt(list);
+        if (live) adopt(list, seq);
       })
       .catch(() => {
         if (!live) return;
@@ -64,10 +72,11 @@ export function useLibrary(): LibraryHandle {
   /** One write: the fresh list adopted, `{ error }` answered as its words, a throw as "unavailable". */
   const write = useCallback(
     async (call: () => Promise<LibraryItem[] | { error: string }>): Promise<true | string> => {
+      const seq = ++issued.current;
       try {
         const answer = await call();
         if ("error" in answer) return answer.error;
-        adopt(answer);
+        adopt(answer, seq);
         return true;
       } catch {
         return LIBRARY_UNAVAILABLE;

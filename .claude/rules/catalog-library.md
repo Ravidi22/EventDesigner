@@ -3,10 +3,13 @@ paths:
   - "lib/catalog/library*"
   - "lib/catalog/use-library.ts"
   - "app/(app)/catalog/editor/library-*"
+  - "app/(app)/catalog/appearance-modal.tsx"
+  - "app/(app)/catalog/editor/saved-tiles.tsx"
+  - "app/(app)/catalog/editor/stone-picker.tsx"
+  - "app/(app)/catalog/editor/strand-card.tsx"
+  - "app/(app)/catalog/editor/shape-panel.tsx"
   - "lib/db/isolation/cases/studio.ts"
 ---
-
-# The library of saved shapes and finishes
 
 **THE LIBRARY — saved shapes and finishes (2026-12-18, Plan 8).** Long form: `docs/decisions/catalog-shapes-and-editor.md`.
 - Geometry, never a gallery key: a saved form is its points (fractions of the part's envelope), so it fits any part of its family.
