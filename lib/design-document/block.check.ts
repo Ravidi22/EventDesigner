@@ -3,7 +3,7 @@ import type { Point } from "./types";
 import { buildArcOutline, footprintOutlines, type BuiltOutline, type Footprint } from "../studio/footprint";
 import { CHAIR_D_MM, CHAIR_OFFSET_MM, seatsAround, type Seat } from "../studio/seating";
 import { spineLength } from "../studio/spine";
-import { blockFrame, blockLabelPoint, blockOutline, blockSeats, blockSkeleton, blockTableBox, RAD, type BlockFrame } from "./block";
+import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSeats, blockSkeleton, blockTableBox, RAD, sameCloth, type BlockFrame } from "./block";
 
 // ponytail: self-check. Run: npm run check:block
 const assert = (c: boolean, m: string) => {
@@ -245,4 +245,33 @@ const apart = blockFrame([
 ])!;
 assert(!blockSkeleton(apart).fromMembers && blockTableBox(apart).arms === undefined, "tables grouped but apart fall back, and hand the dressing no arms");
 assert(blockTableBox(ell).arms !== undefined && near(spineLength(blockTableBox(ell).spine!), 4800, 5), "…while an L hands it its run and (no) arms");
+// THE BLOCK'S ONE CLOTH (EVE-131): tables dressed alike wear one cloth over their one outline — no
+// fall, crease or hem across the seam; anything less than "the same cloth on every member" stays a
+// cloth per table, as before.
+const white = { variantId: "white" };
+const pairCloth = blockCloth(pair, [white, white]);
+assert(pairCloth?.footprint.kind === "rect" && near(pairCloth.footprint.widthMm, 4800) && near(pairCloth.footprint.depthMm, 1200), "two 240×120 dressed alike wear ONE 480×120 cloth");
+assert(near(pairCloth!.at.x, 0) && near(pairCloth!.at.y, 0), "…about the block's middle");
+assert(blockCloth(pair, [white, undefined]) === null, "one table bare: a cloth each");
+assert(blockCloth(pair, [white, { variantId: "ivory" }]) === null, "two shades: a cloth each");
+assert(blockCloth(pair, [white, { variantId: "white", border: { widthMm: 40, colour: "#c9a24a" } }]) === null, "one with this plan's own contour: a cloth each");
+assert(!sameCloth([{ variantId: "white", border: null }, { variantId: "white" }]), "the row's contour and a contour switched off are two cloths (absent = the row's, null = none)");
+assert(sameCloth([{ variantId: "white", border: null }, { variantId: "white", border: null }]), "…two switched off are one");
+assert(
+  sameCloth([{ variantId: "white", border: { widthMm: 40, colour: "#ffffff" } }, { variantId: "white", border: { colour: "#ffffff", widthMm: 40 } }]),
+  "one contour written in two key orders is one cloth (PR #75 review)",
+);
+assert(!sameCloth([{ variantId: "white", border: { widthMm: 40, colour: "#ffffff" } }, { variantId: "white", border: { widthMm: 60, colour: "#ffffff" } }]), "two widths are two cloths");
+assert(blockCloth(lone, [white]) === null, "a lone table is no block");
+assert(blockCloth(rounds, [white, white]) === null, "two rounds that only kiss make no one cloth");
+const hetCloth = blockCloth(het, [white, white, white]);
+assert(hetCloth?.footprint.kind === "custom", "a ח of three dressed alike wears one ח-shaped cloth");
+// …turned: its middle carried into the room with the block.
+const turnedPair = blockFrame([
+  { id: "a", footprint: rect(2400, 1200), position: { x: 1000, y: 1000 - 1200 }, rotation: 90 },
+  { id: "b", footprint: rect(2400, 1200), position: { x: 1000, y: 1000 + 1200 }, rotation: 90 },
+])!;
+const turnedCloth = blockCloth(turnedPair, [white, white])!;
+const mid = blockPointInRoom(turnedPair, turnedCloth.at);
+assert(turnedCloth.footprint.kind === "rect" && near(turnedCloth.footprint.widthMm, 4800) && near(mid.x, 1000) && near(mid.y, 1000), "a turned pair: one cloth along its length, centred where the block is");
 console.log("block self-check passed");

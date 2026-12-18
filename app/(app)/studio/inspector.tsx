@@ -1,7 +1,7 @@
 "use client";
 
 import { KANT_CATEGORY, kantRunMm, sideCount } from "@/lib/catalog/kant";
-import { Fragment, memo, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Minus,
   Plus,
@@ -81,7 +81,7 @@ import { coverTarget } from "@/lib/studio/cover";
 import { formatDimensions } from "@/lib/catalog/format";
 import { SearchInput } from "@/components/search-input";
 import { ProductImage } from "../catalog/product-image";
-import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, WallSpan } from "@/lib/design-document/types";
+import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
 import { ChairRowsPopover } from "@/components/chair-rows-popover";
 import { Popover } from "@/components/popover";
 import { TABLE_COPY_GAP_MM } from "@/lib/studio/clipboard";
@@ -119,6 +119,7 @@ import { NumberField } from "@/components/number-field";
 import { StyleFields } from "@/components/style-fields";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
+import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
 import { Select } from "@/components/select";
 import { TextField } from "@/components/text-field";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -140,14 +141,14 @@ import { AISLE_PITCH_MAX_MM, AISLE_PITCH_MIN_MM, AISLE_PITCH_MM, aisleWords, typ
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "../catalog/aisle-fields";
 import { Route } from "lucide-react";
 import { catalogBox } from "@/lib/studio/footprint";
-import { chairOptions, defaultChair } from "@/lib/catalog/chairs";
+import { chairNameOf, chairOf, chairOptions, defaultChair } from "@/lib/catalog/chairs";
 import { duplicateNumbers, tableLabel } from "@/lib/design-document/groups";
 import { SwitchRow } from "@/components/toggle";
 import { CANTILEVER_MAX_MM, isRodRow, railLengthMm, railOf, ROD_MIN_MM, ROD_THICK_MAX_MM, ROD_THICK_MIN_MM, rodRunMm, rodThickMm, rodWithLength, rodWithThick, sketchRailContext, type Rail } from "@/lib/studio/rail";
 import { clothKindOf, clothRuns, maxSagMm, RUN_SAG_MM, runEndHeight, runEndHeights, runLowestMm, sailSheet, withSag } from "@/lib/studio/ceiling-cloth";
 import { CeilingClothPopover } from "./ceiling-cloth-bar";
 import { arrangedStructure } from "@/lib/design-document/features";
-import { ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, ImageUp } from "lucide-react";
 import { hangHeightOf, HANG_MAX_MM } from "@/lib/studio/hang";
 import { ceilingUndersideMm } from "@/lib/scene/overhead";
 import type { Point } from "@/lib/studio/hall";
@@ -212,6 +213,9 @@ export interface StageEdgeRow {
   side: string;
   widthMm: number;
   full: boolean;
+  /** A flight on a stage whose surface is a rug (EVE-126, lib/design-document/stair-carpet.ts): whether
+   *  the carpet runs down it — false when it is set "בלי שטיח" (StageStair.bare). Null: no carpet to run. */
+  carpet: boolean | null;
   risers: number;
   riserMm: number;
   autoRisers: number;
@@ -504,6 +508,15 @@ export type InspectorProps = {
   onBows?: (id: string, bows: [number, number, number, number] | null) => void;
   /** A rug's rounded corners (Placement.corners), radius mm each; null squares them all. */
   onCorners?: (id: string, corners: [number, number, number, number] | null) => void;
+  /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
+   *  "free", which arms the area pen to draw it. */
+  onRugForm?: (id: string, form: RugForm) => void;
+  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
+  rugDrawing?: string | null;
+  /** A rug's PRINT (EVE-129, lib/studio/rug-print.ts): a picture uploaded onto it — the answer is a
+   *  Hebrew reason when it could not be — and the print moved, sized, turned or taken off (null). */
+  onRugPrintUpload?: (id: string, file: File) => Promise<string | null>;
+  onRugPrint?: (id: string, print: RugPrint | null) => void;
   /** A carpet laid over a surface or a stage (Placement.cover, lib/studio/cover.ts): how far in from
    *  its edge it stops, mm. */
   onCoverInset?: (id: string, insetMm: number) => void;
@@ -609,6 +622,8 @@ export type InspectorProps = {
       back?: BenchSidePatch;
       front?: BenchSidePatch;
       inner?: boolean;
+      /** "בלי שטיח": the stage's carpet stops at the top of this flight (StageStair.bare). */
+      bare?: boolean;
     },
   ) => void;
   /** Set when the one selected thing is a STANDALONE banquette (lib/design-document/bench.ts). */
@@ -735,6 +750,10 @@ export function Inspector({
   onResize,
   onBows,
   onCorners,
+  onRugForm,
+  rugDrawing,
+  onRugPrintUpload,
+  onRugPrint,
   onCoverInset,
   onDetachCover,
   stageCoverItems,
@@ -963,7 +982,9 @@ export function Inspector({
     const covers = members.map((m) => coverOn(doc, m.id)).filter((c): c is NonNullable<typeof c> => !!c);
     const blockCloth = covers[0];
     const blockVariant = members.length > 0 && members.every((m) => m.variantId && m.variantId === members[0].variantId) ? members[0].variantId : undefined;
-    const blockChair = members.length > 0 && members.every((m) => (m.chairVariantId ?? "") === (members[0].chairVariantId ?? "")) ? (members[0].chairVariantId ?? "") : null;
+    // Mixed only when the members SIT in different chairs — one naming the default outright and one
+    // naming none are the same chair (compared resolved, chairOf; PR #76 review).
+    const blockChair = members.length > 0 && members.every((m) => chairOf(m) === chairOf(members[0])) ? (members[0].chairVariantId ?? "") : null;
     const blockDressed = doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over)));
     const lead = members[0];
     const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
@@ -1043,7 +1064,7 @@ export function Inspector({
           "seating",
           Armchair,
           "ישיבה",
-          seatingSummary(group.seated, group.seats),
+          seatingSummary(group.seated, group.seats, blockChair === null ? null : chairNameOf({ chairVariantId: blockChair || undefined })),
           <SeatingFields
             idPrefix="group"
             seats={group.seats}
@@ -1711,6 +1732,26 @@ export function Inspector({
                   {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה — כדאי להוסיף מדרגה.</p>}
                 </>,
                 it.riserMm > 200,
+              ),
+            it.kind === "stairs" &&
+              it.carpet !== null &&
+              G(
+                "carpet",
+                Footprints,
+                "שטיח",
+                it.carpet ? "יורד במדרגות" : "בלי שטיח",
+                <>
+                  <Segmented
+                    label="שטיח במדרגות"
+                    value={it.carpet ? "on" : "bare"}
+                    options={[
+                      ["on", "יורד במדרגות"],
+                      ["bare", "בלי שטיח"],
+                    ] as const}
+                    onChange={(v) => onStairChange(it.id, { bare: v === "bare" })}
+                  />
+                  <Note>השטיח של הבמה ממשיך על המדרגות ועל הרום שלהן, לכל רוחב הגרם, ונספר באותה שורה במ״ר.</Note>
+                </>,
               ),
             it.kind === "bench" &&
               G(
@@ -2549,7 +2590,22 @@ export function Inspector({
               onSize={(size) => onResize(p.id, size)}
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
+              onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
+              drawing={rugDrawing === p.id}
             />,
+          ),
+        // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).
+        stretch &&
+          !covered &&
+          r?.product.category === "rugs" &&
+          !!onRugPrintUpload &&
+          !!onRugPrint &&
+          G(
+            "print",
+            ImageUp,
+            "הדפס",
+            p.print ? ltr(`${cm(p.print.widthMm)}×${cm(p.print.widthMm * p.print.aspect)}`) : "אין",
+            <RugPrintFields print={p.print} onUpload={(file) => onRugPrintUpload(p.id, file)} onPrint={(print) => onRugPrint(p.id, print)} />,
           ),
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
@@ -2799,7 +2855,7 @@ export function Inspector({
         "seating",
         Armchair,
         "ישיבה",
-        seatingSummary(t.seated ?? 0, seats),
+        seatingSummary(t.seated ?? 0, seats, chairNameOf(t)),
         <SeatingFields
           idPrefix="table"
           seats={seats}
@@ -2901,8 +2957,21 @@ function numberSummary(number: number, unnumbered: boolean): ReactNode {
 }
 
 /** "8/12", or "ללא כסאות" — a ״ישיבה״ group read back. */
-function seatingSummary(seated: number, seats: number): ReactNode {
-  return seats > 0 ? ltr(`${seated}/${seats}`) : "ללא כסאות";
+/** "120/120 · כיסא נפוליאון" — the occupancy, and which chair stands round it (EVE-140: the chair was
+ *  settable but said nowhere, so it read as missing). `chair` null = a block of mixed chairs. */
+function seatingSummary(seated: number, seats: number, chair?: string | null): ReactNode {
+  if (seats <= 0) return "ללא כסאות";
+  const name = chair === null ? "כיסאות שונים" : chair;
+  // FoldRow lays the summary as a flex row (gap-1.5): the name is the one part that may be cut short.
+  return name ? (
+    <>
+      {ltr(`${seated}/${seats}`)}
+      <span aria-hidden>·</span>
+      <span className="min-w-0 truncate">{name}</span>
+    </>
+  ) : (
+    ltr(`${seated}/${seats}`)
+  );
 }
 
 /** What a table (or a block, as the one table it is) is and its number: the type picker, the number
@@ -4813,6 +4882,69 @@ function CoverFields({
   );
 }
 
+/** A rug's ״הדפס״ group (EVE-129): a picture uploaded onto it (or replaced — the new one lies where the
+ *  old one did), its width on the floor (its depth follows the picture), its turn, back to the middle,
+ *  and off again. Moved on the plan by the grip at its middle. */
+function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUpload: (file: File) => Promise<string | null>; onPrint: (print: RugPrint | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    const problem = await onUpload(file);
+    setBusy(false);
+    setError(problem);
+  };
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/avif"
+        className="hidden"
+        onChange={(e) => {
+          void pick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {print ? (
+        <>
+          <PanelRow label="רוחב (ס״מ)" htmlFor="print-width">
+            <NumberField id="print-width" decimals={0} min={5} max={3000} value={cm(print.widthMm)} onChange={(v) => onPrint({ ...print, widthMm: Math.max(5, v) * 10 })} className="w-20" />
+          </PanelRow>
+          <PanelRow label="זווית (°)" htmlFor="print-turn">
+            <NumberField id="print-turn" decimals={0} min={-180} max={180} step={15} value={Math.round(print.rotation)} onChange={(v) => onPrint({ ...print, rotation: v })} className="w-20" />
+          </PanelRow>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="flex-1" disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? "מעלה…" : "החלפת תמונה"}
+            </Button>
+            <Button size="sm" variant="outline" className="flex-1" disabled={print.xMm === 0 && print.yMm === 0} onClick={() => onPrint({ ...print, xMm: 0, yMm: 0 })}>
+              למרכז
+            </Button>
+          </div>
+          <Button size="sm" variant="danger" className="w-full" disabled={busy} onClick={() => onPrint(null)}>
+            <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+            הסרת ההדפס
+          </Button>
+          <Note>את ההדפס מזיזים בגרירת העיגול שבאמצעו. הוא נחתך לצורת השטיח.</Note>
+        </>
+      ) : (
+        <>
+          <Button size="sm" variant="outline" className="w-full" disabled={busy} onClick={() => input.current?.click()}>
+            <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
+            {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
+          </Button>
+          <Note>לוגו, מונוגרמה או עיצוב מודפס — תמונה אחת לשטיח (JPG, PNG, WebP, AVIF).</Note>
+        </>
+      )}
+      {error && <p className="text-xs text-alert-ink">{error}</p>}
+    </>
+  );
+}
+
 /** A stretched rug's ״גודל ופינות״ group: its size by number (as the bar), its rounded corners — one
  *  radius for all four, and each corner on its own (a rug may be rounded on two corners only,
  *  2026-10-31) — and its bowed sides said, with the ways back to straight. The four corner fields
@@ -4825,6 +4957,8 @@ function RugSizeFields({
   onSize,
   onCorners,
   onBows,
+  onForm,
+  drawing,
 }: {
   placement: Placement;
   /** As the canvas draws it — its own size, else its row's. */
@@ -4832,15 +4966,36 @@ function RugSizeFields({
   onSize: (size: { widthMm: number; depthMm: number }) => void;
   onCorners?: (corners: [number, number, number, number] | null) => void;
   onBows?: (bows: [number, number, number, number] | null) => void;
+  /** The rug's form (EVE-127) — absent for anything that is not a rug, and for a carpet laid over a
+   *  stage or a surface (its shape is that thing's). */
+  onForm?: (form: RugForm) => void;
+  /** The area pen is drawing this rug's free shape: the picker shows ״חופשי״ until it closes. */
+  drawing?: boolean;
 }) {
   const maxRadius = Math.round(Math.min(size.widthMm, size.depthMm) / 20);
+  const form = rugFormOf(p, size);
+  const picked = drawing ? "free" : form;
   return (
     <>
-      <PanelRow label="רוחב × עומק (ס״מ)">
-        <NumberField aria-label="רוחב" decimals={0} min={30} value={cm(size.widthMm)} onChange={(v) => onSize({ widthMm: v * 10, depthMm: size.depthMm })} className="w-20" />
-        <span className="text-xs text-muted">×</span>
-        <NumberField aria-label="עומק" decimals={0} min={30} value={cm(size.depthMm)} onChange={(v) => onSize({ widthMm: size.widthMm, depthMm: v * 10 })} className="w-20" />
-      </PanelRow>
+      {onForm && (
+        <PanelRow label="צורה" stack>
+          <Segmented label="צורת השטיח" hideLabel value={picked} options={RUG_FORMS.map((f) => [f, RUG_FORM_LABEL[f]] as const)} onChange={onForm} />
+        </PanelRow>
+      )}
+      {form === "round" ? (
+        <PanelRow label="קוטר (ס״מ)" htmlFor="rug-diameter">
+          <NumberField id="rug-diameter" decimals={0} min={30} value={cm(size.widthMm)} onChange={(v) => onSize({ widthMm: v * 10, depthMm: v * 10 })} className="w-20" />
+        </PanelRow>
+      ) : (
+        <PanelRow label="רוחב × עומק (ס״מ)">
+          <NumberField aria-label="רוחב" decimals={0} min={30} value={cm(size.widthMm)} onChange={(v) => onSize({ widthMm: v * 10, depthMm: size.depthMm })} className="w-20" />
+          <span className="text-xs text-muted">×</span>
+          <NumberField aria-label="עומק" decimals={0} min={30} value={cm(size.depthMm)} onChange={(v) => onSize({ widthMm: size.widthMm, depthMm: v * 10 })} className="w-20" />
+        </PanelRow>
+      )}
+      {drawing && <Note>ציירו את השטיח על התוכנית — הצורה תתעדכן כשהקו ייסגר.</Note>}
+      {!drawing && form === "free" && onForm && <Note>גרירת הריבוע באמצע כל צד מעקמת אותו; לחיצה כפולה עליו מיישרת. שינוי הגודל מותח את הצורה. ״חופשי״ שוב — לצייר את השטיח מחדש.</Note>}
+      {!drawing && form === "oval" && onForm && <Note>שינוי הרוחב או העומק מותח את האליפסה.</Note>}
       {onCorners && !p.outline && (
         <>
           <PanelRow label="כל הפינות (ס״מ)" htmlFor="rug-corners">
@@ -4884,7 +5039,7 @@ function RugSizeFields({
           </PanelRow>
         </>
       )}
-      {p.outline && <Note>השטיח בצורה שבה הונח על המשטח — שינוי הגודל מותח את הצורה.</Note>}
+      {p.outline && !onForm && <Note>השטיח בצורה שבה הונח על המשטח — שינוי הגודל מותח את הצורה.</Note>}
       {onBows && !p.outline && (
         <>
           <Note>

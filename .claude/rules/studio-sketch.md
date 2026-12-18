@@ -54,6 +54,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
   - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers — deliberate.
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
+  - **A block dressed alike wears ONE cloth (EVE-131)** — `blockCloth`/`blockClothOf`: drawn once over `blockOutline`, members draw no fall or crease. A drawing only: covers stay per table.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`) — otherwise a press on the table under it drags the chandelier off.
@@ -74,7 +75,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
   - Arrows move the SELECTION (`arrowDelta`, lib/studio/nudge.ts, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
-  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A replaced design carries the chair (`carryChair`).
+  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
 - (Same round — the copy gap.) **150cm:** a copied table lands 150cm beside its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, lib/studio/clipboard.ts); a CUT's paste keeps the small step.
 

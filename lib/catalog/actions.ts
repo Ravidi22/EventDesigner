@@ -24,6 +24,7 @@ import { installStandardCatalog } from "./standard/install";
 import { standardProductId, uuidV5 } from "./standard/id";
 import { compositeShell, fromTableDesign } from "./composition";
 import { markBuiltIns, builtInKeyOf } from "./standard/built-ins";
+import { markDefaultChair } from "./standard/default-chair";
 import { BUILT_IN_DELETE_REFUSAL } from "./built-in";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
@@ -83,8 +84,12 @@ export async function fetchProducts(): Promise<Product[]> {
 
   // Which rows are the studio's built-ins is derived from their ids (./standard/built-ins.ts), never
   // stored. A supplier has no kit: what it sells in those categories is ordinary stock.
+  // So is which chair a table with none sits in (./standard/default-chair.ts) — by a rule, never by
+  // the order these rows came back in.
   const list = toProducts(rows, variantRows);
-  return organizationKind === "supplier" ? list : markBuiltIns(list, organizationId);
+  if (organizationKind === "supplier") return list;
+  const createdAt = new Map(rows.map((r) => [r.id, r.createdAt]));
+  return markDefaultChair(markBuiltIns(list, organizationId), organizationId, (id) => createdAt.get(id));
 }
 
 /** The studio's saved table designs from before they were catalog rows (studio_settings.table_designs)

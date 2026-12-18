@@ -11,6 +11,7 @@ import { Select } from "@/components/select";
 import { Button } from "@/components/button";
 import { Menu, type MenuItem } from "@/components/menu";
 import { SearchInput } from "@/components/search-input";
+import { Tooltip } from "@/components/tooltip";
 import { matchesSourcing, SOURCING_FILTER_LABEL, SOURCING_FILTERS, type SourcingFilter } from "./sourcing";
 import { CATALOG_SORTS, type CatalogSort } from "@/lib/catalog/order";
 import { SkeletonText } from "@/components/skeleton";
@@ -238,20 +239,20 @@ export function Filters({
                 ["grid", Grid3x3, "תצוגת רשת"],
                 ["list", List, "תצוגת רשימה"],
               ] as const).map(([m, Icon, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => onViewModeChange(m)}
-                  aria-pressed={viewMode === m}
-                  aria-label={label}
-                  title={label}
-                  className={
-                    "rounded-pill p-1.5 transition-colors " +
-                    (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
-                  }
-                >
-                  <Icon className="h-4 w-4" strokeWidth={2} />
-                </button>
+                <Tooltip key={m} label={label}>
+                  <button
+                    type="button"
+                    onClick={() => onViewModeChange(m)}
+                    aria-pressed={viewMode === m}
+                    aria-label={label}
+                    className={
+                      "rounded-pill p-1.5 transition-colors " +
+                      (viewMode === m ? "bg-surface text-accent-hover shadow-floating" : "text-ink-soft hover:text-accent-hover")
+                    }
+                  >
+                    <Icon className="h-4 w-4" strokeWidth={2} />
+                  </button>
+                </Tooltip>
               ))}
             </div>
           </div>

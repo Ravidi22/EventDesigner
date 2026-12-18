@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Bell } from "lucide-react";
 import { NotificationsSheet } from "@/components/notifications-sheet";
+import { Tooltip } from "@/components/tooltip";
 import { currentUser } from "@/lib/auth/actions";
 import { fetchNotifications, markNotificationsRead, type NotificationFeed } from "@/lib/notifications/actions";
 import { BELL_OPEN, KIND_SIDE, notificationHref, type AppNotification, type NotificationSide } from "@/lib/notifications/types";
@@ -104,12 +105,12 @@ export function NotificationBell({ side: given }: { side?: NotificationSide } = 
 
   return (
     <>
+      <Tooltip label="התראות" describe={false}>
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={feed.unread > 0 ? `התראות, ${feed.unread} חדשות` : "התראות"}
-        title="התראות"
         onClick={() => {
           setOpen(true);
           void load();
@@ -127,6 +128,7 @@ export function NotificationBell({ side: given }: { side?: NotificationSide } = 
           </span>
         )}
       </button>
+      </Tooltip>
       {open && (
         <NotificationsSheet
           feed={feed}

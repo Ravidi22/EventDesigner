@@ -7,7 +7,7 @@ import { keepTouching, typedWidth } from "@/lib/design-document/edge-touch";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { uploadFile } from "@/lib/files/upload";
 import type { SketchTemplateSummary } from "@/lib/studio/sketches";
-import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
+import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, Point as DocPoint, RugPrint, StageBuild, StageEdgeKind, StagePiece, StageStair, StageTemplate } from "@/lib/design-document/types";
 import { NEW_BLOCK, chairRowsCount, chairRowsLayout, chairRowsMove, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
@@ -135,13 +135,16 @@ import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tabl
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
+import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
+import { newPrint } from "@/lib/studio/rug-print";
+import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
-import { carryChair } from "@/lib/catalog/chairs";
+import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -170,6 +173,7 @@ import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-lis
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
 import { missingByShape } from "@/lib/design-document/stage";
+import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -3413,6 +3417,8 @@ export function StudioScreen({
     };
     const railing = railingAboveMm ? (stageRailings?.[soleStage.id] ?? []) : null;
     const wdSole = wallDistanceFor(soleStage.id);
+    // A carpet laid as the stage's surface runs down its flights (EVE-126, lib/design-document/stair-carpet.ts).
+    const surfaceCarpet = !!stage.surfaceVariant && surfaceIsCarpet(resolve(stage.surfaceVariant)?.product);
     const edges: StageEdgeRow[] = (stage.stairs ?? []).flatMap((st) => {
       const shape = edgeItemShape(stage, st, deckOf);
       if (!shape) return [];
@@ -3428,6 +3434,7 @@ export function StudioScreen({
           side: st.level ? "במפלס" : stageSide(stage, undefined, st.edge)?.curved ? "על הקשת" : side(st.edge),
           widthMm: shape.widthMm,
           full: !!st.full,
+          carpet: surfaceCarpet && edgeKind(st) === "stairs" ? flightCarpeted(stage, st, true) : null,
           risers: shape.risers,
           riserMm: shape.riserMm,
           autoRisers: autoRisers(shape.riseMm, stairStepOf(stage).riserMm),
@@ -3654,6 +3661,71 @@ export function StudioScreen({
   // Placing a flight ends the moment the stage it was for stops being the selection — adjusted
   // during render, like the area tool's reset, rather than in an effect a frame later.
   if (stageTool?.kind === "stair" && soleStage?.id !== stageTool.stageId) setStageTool(null);
+  // THE RUG PEN (EVE-127): the rug whose FREE shape is being drawn with the area pen — the stage
+  // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
+  // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
+  const [rugDraw, setRugDraw] = useState<string | null>(null);
+  // A rug deleted (or undone away) while its pen is up ends the pen — and so does another area tool
+  // (the stage fill, a level, a flight) or the selection leaving that rug: the pen is checked first
+  // where a drawn area lands, so left up it would take the stage drawn next as the rug's shape.
+  if (
+    rugDraw &&
+    (!doc.placements.some((x) => x.id === rugDraw) ||
+      stageFill ||
+      stageTool ||
+      !selected.some((r) => r.kind === "placement" && r.id === rugDraw))
+  )
+    setRugDraw(null);
+  /** A rug's form picked on its bar (lib/studio/rug-shape.ts RugForm). Round and oval are laid at its
+   *  size as drawn — round at the shorter side, so it never grows past where it stood. */
+  const setRugForm = (id: string, form: RugForm) => {
+    const p = doc.placements.find((x) => x.id === id);
+    if (!p) return;
+    if (form === "free") {
+      setStageFill(null);
+      setStageTool(null);
+      setRugDraw(id);
+      showHint("ציירו את השטיח: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול");
+      return;
+    }
+    if (form === "rect") {
+      act({ type: "setPlacementOutline", id, shape: null });
+      return;
+    }
+    const dims = resolve(p.variantId)?.product.dimensions;
+    const size = p.sizeMm ?? (dims ? { widthMm: dims.widthMm, depthMm: dims.depthMm } : null);
+    if (!size?.widthMm || !size.depthMm) return;
+    const side = Math.min(size.widthMm, size.depthMm);
+    const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
+    act({ type: "setPlacementOutline", id, shape });
+  };
+  /** A picture uploaded onto a rug as its PRINT (EVE-129, lib/studio/rug-print.ts): laid centred at 60%
+   *  of the rug the first time; a replacement lies where the old one did, at its width, with its own
+   *  proportion. The answer is a Hebrew reason when it could not be uploaded. */
+  const uploadRugPrint = async (id: string, file: File): Promise<string | null> => {
+    const p = doc.placements.find((x) => x.id === id);
+    if (!p) return null;
+    const dims = resolve(p.variantId)?.product.dimensions;
+    const size = p.sizeMm ?? (dims?.widthMm && dims.depthMm ? { widthMm: dims.widthMm, depthMm: dims.depthMm } : { widthMm: 2000, depthMm: 2000 });
+    try {
+      const aspect = await pictureAspect(file);
+      const { url } = await uploadFile(file, "product");
+      // Into the print the rug has when the upload LANDS (the reducer reads the live document) — a
+      // print moved or taken off meanwhile is not undone by a copy from before the upload.
+      act({ type: "setPlacementPrintImage", id, url, aspect, ...(p.print ? {} : { first: newPrint(url, aspect, size) }) });
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : "לא ניתן להעלות את התמונה";
+    }
+  };
+  /** The pen closed: the drawn outline (room mm) becomes the rug's, the rug standing where it was drawn. */
+  const finishRugDraw = (polygon: Point[]) => {
+    const id = rugDraw;
+    setRugDraw(null);
+    if (!id || polygon.length < 3) return;
+    act({ type: "setPlacementOutline", id, shape: { outline: polygon }, position: { x: 0, y: 0 }, rotation: 0 });
+    setSelected([{ kind: "placement", id }]);
+  };
   const toolStage = useMemo(() => {
     if (!stageTool) return null;
     const p = doc.placements.find((x) => x.id === stageTool.stageId);
@@ -3737,6 +3809,7 @@ export function StudioScreen({
         back?: BenchSidePatch;
         front?: BenchSidePatch;
         inner?: boolean;
+        bare?: boolean;
       },
     ) => {
       if (!soleStage) return;
@@ -3791,6 +3864,7 @@ export function StudioScreen({
             ...(patch.widthMm !== undefined ? { widthMm: Math.max(MIN_EDGE_ITEM_MM, Math.round(patch.widthMm)) } : {}),
             ...(patch.full !== undefined ? { full: patch.full } : {}),
             ...(patch.inner !== undefined ? { inner: patch.inner || undefined } : {}),
+            ...(patch.bare !== undefined ? { bare: patch.bare ? (true as const) : undefined } : {}),
             ...(bench ? { bench } : {}),
           };
           if (patch.risers === null) {
@@ -5161,6 +5235,9 @@ export function StudioScreen({
       ? keys.map((id) => doc.tables.find((t) => t.id === id)).filter((t): t is DesignTable => !!t).map(soloUnit)
       : keys.map(unitByKey).filter((u): u is DressUnit => !!u);
   const tablesWord = (n: number) => (n === 1 ? "שולחן אחד" : `${n} שולחנות`);
+  /** "4 שולחנות עוצבו מחדש · הכיסא: כיסא נפוליאון" — a whole design applied, and the chair it moved. */
+  const dressedHint = (n: number, mode: "add" | "replace", chair?: string) =>
+    `${mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`}${chair ? ` · הכיסא: ${chair}` : ""}`;
   /** What hangs over any table of a unit. */
   const hungOver = (u: DressUnit) => doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && u.ids.includes(p.over));
 
@@ -5299,8 +5376,9 @@ export function StudioScreen({
   /** A unit's whole dressing — what stands on every table of it and what hangs over them — onto other
    *  units (carriedDressing). "replace" makes each target match; "add" gives it what it lacks, a
    *  block judged as one: a candlestick the head table already has on either half is not added to
-   *  the other. */
-  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): number => {
+   *  the other. Answers how many units it dressed and, when it re-seated any of them, the chair's
+   *  name — for the hint, the one place "העתקת עיצוב" can say so (it has no panel). */
+  const applyUnitDressing = (from: DressUnit, targets: DressUnit[], mode: "add" | "replace"): { count: number; chair?: string } => {
     const actions: Action[] = [];
     // Never onto itself — nor onto the block its source table stands in, which holds it.
     const to = targets.filter((u) => !u.ids.some((id) => from.ids.includes(id)));
@@ -5318,13 +5396,15 @@ export function StudioScreen({
     }
     const hung = hungOver(from);
     if (hung.length) actions.push(...hangCopies(hung, from.frame, to.map((unit) => ({ unit })), mode));
-    // The chair is part of the table's design: "replace" seats every target in the source's chair
-    // (lib/catalog/chairs.ts carryChair); "add" leaves chairs alone.
+    // The chair is part of the table's design (EVE-140): "מחליפים" seats every target in the source's
+    // chair, the default included; "מוסיפים" only a chair the source NAMES (lib/catalog/chairs.ts
+    // patternChair — Ravid on PR #76's review).
     const source = doc.tables.find((t) => t.id === from.ids[0]);
-    const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
+    const chair = source ? patternChair(source, to.flatMap((u) => u.ids), mode, defaultChair() !== undefined) : null;
     if (chair) actions.push(chair);
     batch(actions);
-    return to.length;
+    const reseated = !!chair && doc.tables.some((t) => chair.ids.includes(t.id) && (t.chairVariantId ?? null) !== chair.variantId);
+    return { count: to.length, ...(reseated && source ? { chair: chairNameOf(source) ?? "כיסא ברירת המחדל" } : {}) };
   };
 
   /** A table's whole dressing onto the units a pattern picked — the source being the table's whole
@@ -5333,8 +5413,8 @@ export function StudioScreen({
     const fromTable = doc.tables.find((t) => t.id === fromTableId);
     const from = fromTable ? (inBlock ? soloUnit(fromTable) : unitOf(units, fromTableId)) : undefined;
     if (!from) return;
-    const n = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
-    if (n > 0) showHint(mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`);
+    const { count: n, chair } = applyUnitDressing(from, targetUnits(groups.flatMap((g) => g.keys), inBlock), mode);
+    if (n > 0) showHint(dressedHint(n, mode, chair));
   };
 
   // ── עיצובי שולחן: the catalog's TABLE SETS (lib/catalog/composition.ts isTableSet) ─────────────
@@ -5540,8 +5620,8 @@ export function StudioScreen({
    *  (or block) now selected. */
   const copyDressingToSelection = (mode: "add" | "replace") => {
     if (!copiedDesign || copyTargets.length === 0) return;
-    const n = applyUnitDressing(copiedDesign, targetUnits(copyTargets, false), mode);
-    if (n > 0) showHint(mode === "replace" ? `${tablesWord(n)} עוצבו מחדש` : `העיצוב הוחל על ${tablesWord(n)}`);
+    const { count: n, chair } = applyUnitDressing(copiedDesign, targetUnits(copyTargets, false), mode);
+    if (n > 0) showHint(dressedHint(n, mode, chair));
   };
 
   // --- swapping for another catalog row ------------------------------------------------------------
@@ -6055,6 +6135,10 @@ export function StudioScreen({
     onResize: (id, sizeMm) => act({ type: "resizePlacement", id, sizeMm }),
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
+    onRugForm: setRugForm,
+    rugDrawing: rugDraw,
+    onRugPrintUpload: uploadRugPrint,
+    onRugPrint: (id: string, print: RugPrint | null) => act({ type: "setPlacementPrint", id, print }),
     onCoverInset: (id, insetMm) => {
       const cover = doc.placements.find((x) => x.id === id)?.cover;
       if (cover) act({ type: "setPlacementCover", id, cover: { ...cover, insetMm } });
@@ -6295,6 +6379,8 @@ export function StudioScreen({
               drag({ type: "movePlacement", id, position });
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
+            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
+            onPrintPlacement={(id, print) => drag({ type: "setPlacementPrint", id, print })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
             onRailPlacement={(id, rail) => drag({ type: "setPlacementRail", id, rail })}
@@ -6319,7 +6405,8 @@ export function StudioScreen({
               drag({ type: "resizeTable", id, sizeMm });
               drag({ type: "moveTable", id, position });
             }}
-            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level"}
+            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw}
+            drawWhat={rugDraw ? "rug" : "stage"}
             rodDraw={
               rodDraw
                 ? {
@@ -6349,11 +6436,12 @@ export function StudioScreen({
                   : undefined
             }
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
-            areaShape={stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
-            onArea={stageTool?.kind === "level" ? addLevel : openStageFill}
+            areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
+            onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);
+              setRugDraw(null);
             }}
             // While a rectangle is rounded or bowed the canvas shows the SHAPED outline (and the decks
             // held to it); the state underneath stays the plain rectangle.
@@ -6405,7 +6493,8 @@ export function StudioScreen({
                 ? undefined
                 : (polygon, front) => setStageFill((cur) => (cur?.phase === "pick" ? { ...cur, polygon, front } : cur))
             }
-            areaLengthSnap={stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
+            // A rug is cut to any length: the decks' lengths are a stage's.
+            areaLengthSnap={rugDraw ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
             stageRailings={stageRailings}
             activeEdgeItem={activeEdge}
             stageWallDistance={wallDistanceFor}

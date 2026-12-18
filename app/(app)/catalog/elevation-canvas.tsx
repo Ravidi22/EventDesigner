@@ -19,7 +19,7 @@
 import { useCallback, useMemo, useRef, useState, type ComponentProps, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { RevolvePoint, ShapePart } from "@/lib/catalog/types";
 import type { ElementStyle } from "@/lib/element-style";
-import { ELEVATION_MIN_H_MM, boxGripSpots, boxRect, elevationBoxes, elevationFrame, handleSpots, orthoFrame, profileHandles, profilePoint, rectEdit, runsClearOf, type ElevationBox, type ElevationRect, type ElevationView } from "@/lib/element/elevation";
+import { ELEVATION_MIN_H_MM, ENVELOPE_MAX_R, boxGripSpots, boxRect, elevationBoxes, elevationFrame, envelopeEdit, handleSpots, orthoFrame, profileHandles, profilePoint, rectEdit, runsClearOf, type ElevationBox, type ElevationRect, type ElevationView } from "@/lib/element/elevation";
 import { addedPoint, movedPoint, normalisedRevolve, removedPoint, revolveSilhouette } from "@/lib/element/revolve";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { PlanCanvas, type CanvasFocus, type CanvasLayerContext, type HostSnapOptions, type MarqueeMode } from "@/components/plan-canvas";
@@ -60,8 +60,9 @@ export interface ElevationCanvasProps {
   /** The view is the plan: this canvas is kept mounted, its room held. */
   hidden?: boolean;
   /** The shapes whose body profile is an ENVELOPE (a chandelier's, an arrangement's, a chuppah's roof
-   *  - lib/scene/items.ts PROFILE_IS_PICTURE): the room reads it as shares of its widest ring, so a
-   *  profile gesture ends by rescaling it until that ring is 1 (normalisedRevolve). */
+   *  - lib/scene/items.ts PROFILE_IS_PICTURE): the room reads it as shares of its widest ring, the
+   *  plan's circle, so a profile gesture keeps it where it is drawn and re-sizes the shape to that
+   *  ring (envelopeEdit, EVE-121). */
   envelopeIds?: readonly string[];
   /** The editor's canvas frame (padding, the least extent, the grid) — the plan's own. */
   frame: { padMm: number; minExtentMm: { w: number; h: number }; gridMm: number };
@@ -203,7 +204,7 @@ export function ElevationCanvas({ view, shapes, itemHeightMm, itemStyle, selecte
                 ))}
             </g>
           )}
-          {one?.revolve && !drawing ? <ProfileHandles box={one} ctx={ctx} onEdit={onEdit} onCommit={onCommit} envelope={!!envelopeIds?.includes(one.id)} /> : null}
+          {one?.revolve && !drawing ? <ProfileHandles box={one} shape={shapes[one.index]} ctx={ctx} onEdit={onEdit} onCommit={onCommit} envelope={!!envelopeIds?.includes(one.id)} /> : null}
         </>
       )}
       overlay={(ctx) => (
@@ -316,13 +317,20 @@ export function ElevationCanvas({ view, shapes, itemHeightMm, itemStyle, selecte
  *  `topmost` layer so nothing covers them; the press stops here, so the box under never starts to
  *  move. A drag is one undo entry (live `onEdit`, `onCommit` at the release); an add or a removal
  *  is its own. */
-function ProfileHandles({ box, ctx, onEdit, onCommit, envelope }: { box: ElevationBox; ctx: CanvasLayerContext; onEdit: ElevationCanvasProps["onEdit"]; onCommit: () => void; envelope: boolean }) {
+function ProfileHandles({ box, shape, ctx, onEdit, onCommit, envelope }: { box: ElevationBox; shape: ShapePart; ctx: CanvasLayerContext; onEdit: ElevationCanvasProps["onEdit"]; onCommit: () => void; envelope: boolean }) {
   const points = box.revolve!;
   const handles = profileHandles(box);
-  const set = (revolve: RevolvePoint[]) => onEdit((list) => list.map((s) => (s.id === box.id ? { ...s, revolve } : s)));
-  // An envelope is stored as the room reads it - its widest ring is 1 (review F3). Shown raw while a
-  // handle is dragged; settled in the same undo entry when the gesture, add or removal ends.
-  const settle = (revolve: RevolvePoint[]) => set(envelope ? normalisedRevolve(revolve) : revolve);
+  // An ENVELOPE (a chandelier's silhouette…) is read by the room as a share of its widest ring, the
+  // plan's circle: it stays where it is drawn, and the shape's size follows its widest ring
+  // (envelopeEdit, EVE-121) — live, against the box and shape the gesture began on, so nothing jumps
+  // on release. An envelope that cannot be sized (an oval missing a number) keeps review F3's rule:
+  // shown raw inside its box while dragged, rescaled to widest = 1 once, when the gesture ends. Any
+  // other body is its profile inside its box, as stored.
+  const sizable = envelope && envelopeEdit(shape, box, points) !== null;
+  const set = (revolve: RevolvePoint[], final: boolean) => {
+    const patch: Partial<ShapePart> = (sizable && envelopeEdit(shape, box, revolve)) || { revolve: envelope && final ? normalisedRevolve(revolve) : revolve };
+    onEdit((list) => list.map((s) => (s.id === box.id ? { ...s, ...patch } : s)));
+  };
   const sil = revolveSilhouette(points, (box.a0 + box.a1) / 2, (box.a1 - box.a0) / 2, box.z, box.h);
   const side = (pts: { x: number; y: number }[]) => pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
   // The two sides of the body alone — the foot and the top are not the profile.
@@ -343,20 +351,21 @@ function ProfileHandles({ box, ctx, onEdit, onCommit, envelope }: { box: Elevati
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    let latest = points;
     // Drawn beside its point, the handle carries that offset: the point moves with the pointer, it
-    // does not jump to it.
+    // does not jump to it. `box` and `points` are the gesture's start: every frame is measured from
+    // them, so an envelope's size following the drag never feeds back into the drag.
     const off = { x: shown[i].x - handles[i].x, y: shown[i].y - handles[i].y };
+    let latest = points;
     startPointerGesture(e, {
       onMove: (m) => {
         const at = ctx.clientToMm(m.clientX, m.clientY);
         const q = profilePoint(box, { x: at.x - off.x, y: at.y - off.y });
-        latest = movedPoint(points, i, q.r, q.z);
-        set(latest);
+        latest = movedPoint(points, i, q.r, q.z, sizable ? ENVELOPE_MAX_R : 1);
+        set(latest, false);
       },
       onEnd: (_e, moved) => {
         if (!moved) return;
-        if (envelope) settle(latest);
+        if (envelope && !sizable) set(latest, true);
         onCommit();
       },
     });
@@ -381,7 +390,7 @@ function ProfileHandles({ box, ctx, onEdit, onCommit, envelope }: { box: Elevati
             e.stopPropagation();
             if (e.detail > 1) return;
             const q = profilePoint(box, ctx.clientToMm(e.clientX, e.clientY));
-            settle(addedPoint(points, q.r, q.z));
+            set(addedPoint(points, q.r, q.z), true);
             onCommit();
           }}
         />
@@ -403,7 +412,7 @@ function ProfileHandles({ box, ctx, onEdit, onCommit, envelope }: { box: Elevati
               e.preventDefault();
               e.stopPropagation();
               if (end) return;
-              settle(removedPoint(points, i));
+              set(removedPoint(points, i), true);
               onCommit();
             }}
             onClick={(e) => e.stopPropagation()}

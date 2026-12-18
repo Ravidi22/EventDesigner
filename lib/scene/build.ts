@@ -12,7 +12,7 @@
 // This module never reads a price: `Resolved.price`, `unitPrice`, the studio's cost and
 // `supplierId` are not read anywhere under lib/scene (`check:costs` scans the folder), and the
 // check proves the fixture's secret price never reaches the scene.
-import { resolve, aisleOf, chairBlockOf, withResolved } from "@/lib/studio/catalog-resolver";
+import { resolve, aisleOf, chairBlockOf, planRugJoins, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
 import { catalogBox, type Footprint } from "@/lib/studio/footprint";
@@ -22,6 +22,7 @@ import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { resolveSpan } from "@/lib/studio/anchor";
 import { rugShapeOf } from "@/lib/studio/rug-shape";
+import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetShape } from "@/lib/studio/cover";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
@@ -37,7 +38,7 @@ import { LED_COLOUR, isLedStrip, ledColour, ledLines, ledRail } from "@/lib/venu
 import type { RailLine } from "@/lib/studio/rail";
 import { SCREEN_FRAME, ledStripBody, screenBody, stripBaseMm } from "./led";
 import { envelopeNodes } from "./envelope";
-import { elevationOf, type Elevation } from "./elevation";
+import { RUG_MM, elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
 import { droopOf } from "./hung-floor";
@@ -45,7 +46,8 @@ import { cutRequest } from "./cut-forms";
 import { storedForms } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
-import { aisleRunnerBody, floorKindBody, rugBody } from "./floor-kinds";
+import { aisleRunnerBody, floorKindBody, rugBody, RUG_BAND_MM } from "./floor-kinds";
+import { printBody } from "./rug-print";
 import { danceFloorBody } from "./dance-floor";
 import { hexOf } from "./materials";
 import { ceilingUndersideMm, curtainBody, hungFlowersBody } from "./overhead";
@@ -122,7 +124,23 @@ function stageOpts(input: SceneInput): StageOpts {
   return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
 }
 
+/** What a member of `join` lays (ItemContext.joined): the first member, the union's outline in its own
+ *  frame — turned back and moved by its own place — the join's contour, and its narrowest arm. */
+export function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext["joined"]> {
+  if (join.members[0] !== p.id) return { lead: false };
+  const t = (-(p.rotation || 0) * Math.PI) / 180;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  const outline = join.outline.map((q) => {
+    const dx = q.x - p.position.x;
+    const dy = q.y - p.position.y;
+    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  });
+  return { lead: true, outline, narrowMm: join.narrowMm, ...(join.border ? { border: join.border } : {}) };
+}
+
 /** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
+
 function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
   const resolved = resolve(p.variantId);
   const product = resolved?.product;
@@ -188,8 +206,15 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const carpet = carpetShape(p);
     const z = elevation.rugBase(p.id) ?? elevation.floorZ(p.position);
     // A dance floor lies the same way, as its gloss panels (./dance-floor.ts).
-    const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}) };
+    // One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its plain slab; the first member also
+    // lays the join's weave or contour along the union, in its own frame.
+    const join = product.category === "rugs" ? planRugJoins(input.doc.placements).get(p.id) : undefined;
+    const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}), ...(join ? { joined: joinedFor(join, p) } : {}) };
     out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
+    // Its PRINT (EVE-129, ./rug-print.ts): a film on its top, cut to its shape — above its border
+    // bands, as the plan draws the picture over the contour.
+    const film = product.category === "rugs" ? printBody(p, { widthMm: ctx.widthMm, depthMm: ctx.depthMm }, roomTransform(p, Math.max(0, z)), RUG_MM + RUG_BAND_MM) : null;
+    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at]);
     return;
   }
   const z = floorOf(footprint);
