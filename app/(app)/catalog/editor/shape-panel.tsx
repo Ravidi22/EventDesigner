@@ -826,7 +826,7 @@ export function ShapePanel({
       )}
       {onSaveToLibrary && (
         <div className="px-4 py-3">
-          <SaveToLibrary label="שמירת החלק" defaultName={SHAPE_LABEL[part.shape]} disabled={saveRefusal(part)} onSave={onSaveToLibrary} />
+          <SaveToLibrary label="שמירת החלק" defaultName={part.shape === "custom" ? "צורה חופשית" : SHAPE_LABEL[part.shape]} disabled={saveRefusal(part)} onSave={onSaveToLibrary} />
         </div>
       )}
     </>

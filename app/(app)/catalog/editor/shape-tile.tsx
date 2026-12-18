@@ -10,6 +10,7 @@
 // do nothing here is `disabled`, its `title` saying why. A tile that is no choice of a value (a saved
 // shape, which is applied and never stays picked) is a plain button: `radio={false}`.
 import type { ReactNode } from "react";
+import { Tooltip } from "@/components/tooltip";
 
 export function ShapeTile({
   label,
@@ -35,11 +36,12 @@ export function ShapeTile({
   children: ReactNode /* the 28×36 drawing */;
 }) {
   return (
+    <Tooltip label={title ?? label} describe={false}>
     <button
       type="button"
       role={radio ? "radio" : undefined}
       aria-checked={radio ? on : undefined}
-      title={title ?? label}
+      aria-label={title ? `${label} — ${title}` : label}
       tabIndex={tabIndex}
       disabled={disabled}
       onClick={() => {
@@ -56,5 +58,6 @@ export function ShapeTile({
       {children}
       <span className="w-full truncate text-center leading-tight">{label}</span>
     </button>
+    </Tooltip>
   );
 }

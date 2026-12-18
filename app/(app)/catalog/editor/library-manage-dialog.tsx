@@ -81,8 +81,19 @@ export function LibraryManageDialog({
 
   const remove = async (id: string) => {
     setDeleteWhy(null);
+    // Where the focus goes once the row is gone: the next row's name, else the previous, else the ✕.
+    const names = [...(ref.current?.querySelectorAll<HTMLInputElement>("ul input") ?? [])];
+    const at = shown.findIndex((i) => i.id === id);
+    const target = names[at + 1] ?? names[at - 1] ?? null;
     const answer = await onDelete(id);
-    if (answer !== true) setDeleteWhy(answer);
+    if (answer !== true) return setDeleteWhy(answer);
+    // After the list has re-rendered without the row.
+    requestAnimationFrame(() => {
+      const d = ref.current;
+      if (!d) return;
+      const to = target && target.isConnected ? target : d.querySelector<HTMLElement>("button");
+      to?.focus();
+    });
   };
 
   return (

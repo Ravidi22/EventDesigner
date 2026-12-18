@@ -281,6 +281,16 @@ export function StrandCard({
   const [endDraft, setEndDraft] = useState<number | null>(null);
   // The drawing dialog, open: where its stone goes and what it starts from.
   const [drawing, setDrawing] = useState<{ target: DrawTarget; start: StoneDraft } | null>(null);
+  // The picker that opened the dialog closed with it, so nothing is left to hand the focus back to:
+  // when the dialog goes and the focus fell to <body>, it lands on the first stone chip.
+  const runsRef = useRef<HTMLDivElement>(null);
+  const wasDrawing = useRef(false);
+  useEffect(() => {
+    if (wasDrawing.current && !drawing && (!document.activeElement || document.activeElement === document.body)) {
+      runsRef.current?.querySelector<HTMLElement>("button")?.focus();
+    }
+    wasDrawing.current = !!drawing;
+  }, [drawing]);
   /** The picker's "+ אבן משלכם": the picker closed, the dialog opened from the stone it showed. */
   const drawFor = (target: DrawTarget, close: () => void) =>
     onSaveStone
@@ -373,7 +383,7 @@ export function StrandCard({
         <SavedTiles saved={saved} cols={4} onApply={onApply} onManage={onManage} draw={(s) => (s.form.strand ? <StrandTile strand={s.form.strand} custom={s.custom} /> : null)} />
 
         {/* 2 — the runs, "+ אבן", the end stone. */}
-        <div>
+        <div ref={runsRef}>
           <span className={fieldLabelClassName}>אבנים</span>
           <div className="flex flex-wrap items-center gap-1.5">
             {shown.run.map((r, i) => (
