@@ -145,8 +145,8 @@ import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
-import { carrySetting, cleanSetting, nearestSeat, presetSetting, unitSetting } from "@/lib/design-document/place-setting";
-import { addPiece, movePiece, patchPiece, presetRow, removePiece, seatDelta } from "@/lib/studio/setting-edit";
+import { carrySetting, cleanSetting, nearestSeat, unitSetting } from "@/lib/design-document/place-setting";
+import { addPiece, laidPreset, movePiece, patchPiece, removePiece, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
@@ -6186,18 +6186,7 @@ export function StudioScreen({
       setting,
       places: unitPlaces(doc, settingUnit).length,
       onPreset: (kind) => {
-        const laid = presetSetting(
-          kind,
-          (role) => {
-            const p = presetRow(
-              catalog.filter((c) => !c.archived),
-              role,
-            );
-            return p ? { variantId: defaultVariantId(p), categoryId: p.category } : undefined;
-          },
-          uid,
-          (v) => resolve(v)?.product?.dimensions.diameterMm,
-        );
+        const laid = laidPreset(kind, catalog, uid, defaultVariantId);
         if (!laid.pieces.length) {
           showHint("אין בקטלוג צלחות, כוסות או סכו״ם לסט — מוסיפים אותם בקטלוג");
           return;

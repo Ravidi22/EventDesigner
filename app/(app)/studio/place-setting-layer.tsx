@@ -11,32 +11,14 @@ import { memo } from "react";
 import type { PlaceSetting, Point } from "@/lib/design-document/types";
 import type { SeatFrame } from "@/lib/design-document/place-setting";
 import { lookDomId, settingShapes, type PieceLookSpec, type PieceShape } from "@/lib/studio/setting-draw";
-import { glyphColour, glyphTurns, pieceTopView } from "@/lib/catalog/piece-glyph";
+import { glyphTurns } from "@/lib/catalog/piece-glyph";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { movePiece, seatDelta } from "@/lib/studio/setting-edit";
-import { GlyphDefs, PieceGlyph } from "@/components/setting-glyph";
+import { GlyphDefs, LookGlyph } from "@/components/setting-glyph";
 
-const INK = "var(--color-ink)";
 
 type Press = (e: React.PointerEvent, s: PieceShape) => void;
-
-/** One distinct drawing, defined once in the canvas's <defs> (EVE-147): its design's top view, or —
- *  for a row of no setting category — its plain shape. */
-function LookDef({ id, uid, spec }: { id: string; uid: string; spec: PieceLookSpec }) {
-  const colour = glyphColour(spec.design, spec.colour);
-  if (!spec.design) {
-    const w = spec.widthMm;
-    const d = spec.depthMm;
-    return <rect id={id} x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) / 3} fill={colour} stroke={INK} strokeOpacity={0.3} strokeWidth={0.75} />;
-  }
-  const prims = pieceTopView(spec.design, spec.widthMm, spec.depthMm, spec.colour, { fold: spec.fold, material: spec.material });
-  return (
-    <g id={id}>
-      <PieceGlyph prims={prims} uid={uid} colour={colour} idBase={id} />
-    </g>
-  );
-}
 
 /** EVERY look the plan's settings need, defined ONCE for the whole canvas (review of EVE-147: a <defs>
  *  per table was 240 copies of the same handful of drawings and gradients). Each table's layer then
@@ -49,7 +31,7 @@ export const SettingLookDefs = memo(
       <defs>
         <GlyphDefs uid={prefix} />
         {[...looks].map(([k, spec]) => (
-          <LookDef key={k} id={lookDomId(prefix, k)} uid={prefix} spec={spec} />
+          <LookGlyph key={k} id={lookDomId(prefix, k)} uid={prefix} spec={spec} />
         ))}
       </defs>
     );

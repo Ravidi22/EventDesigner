@@ -104,7 +104,10 @@ import { CompositeDrawer } from "./composite-drawer";
 import { useProductViewer } from "./use-product-viewer";
 import { hasItemScene } from "@/lib/scene/has-item-scene";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
-import { SettingPieces, derivedSettingPrice } from "./setting-pieces";
+import { derivedSettingPrice } from "./setting-pieces";
+import type { PlaceSetting } from "@/lib/design-document/types";
+import { SetEditor } from "./set-editor";
+import { SetDrawing } from "@/components/set-drawing";
 
 const uid = () => crypto.randomUUID();
 /** The built-in vocabulary alone, made once — a default made per render would re-memo every row. */
@@ -575,7 +578,7 @@ function SectionDivider({ label }: { label: string }) {
 /** Whether the drawer opens on the category picker: a new row nobody has started yet. A duplicate
  *  (it carries a name), a row the studio seeded (a rug named for what it covers) and every saved row
  *  open on the form. */
-const startsAtPicker = (p: Product) => !p.id && !p.name.trim() && !p.composition;
+const startsAtPicker = (p: Product) => !p.id && !p.name.trim() && !p.composition && p.category !== "place-settings";
 
 /** What a tile in the picker says the category seeds — the shape it starts as and its height, or that
  *  it is measured on the plan. */
@@ -636,13 +639,21 @@ function pictureLine(p: Product): string | null {
   return label;
 }
 
-type RowKey = "img" | "piece" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
+/** A set read back on its fold: "9 חלקים · 2 של האולם", or that it is empty. */
+function setSummary(setting: PlaceSetting | undefined): string {
+  const n = setting?.pieces.length ?? 0;
+  if (!n) return "אין חלקים";
+  const venue = setting!.pieces.filter((p) => p.venue).length;
+  return [n === 1 ? "חלק אחד" : `${n} חלקים`, venue ? `${venue} של האולם` : ""].filter(Boolean).join(" · ");
+}
+
+type RowKey = "img" | "set" | "piece" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
 type RequiredKey = "name" | "shape" | "dims" | "height";
 
 /** The folded rows a row opens with: every one folded, but an aisle's make-up — the piece that lines
  *  it is the first thing asked of it — and a table piece's design (EVE-147), what it IS. */
 const openRowsFor = (p: Product | null): ReadonlySet<RowKey> =>
-  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : []);
+  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : p?.category === "place-settings" ? ["set"] : []);
 
 /** "מוצר חדש" / "עריכת מוצר" — the catalog's product drawer (2026-11-09, the user's redesign from
  *  claude.ai/design, "Create Product.dc.html"):
@@ -672,7 +683,11 @@ export function ProductDrawer({
   knownFlowers = NO_KNOWN_FLOWERS,
   onView3D,
   onBuildSheet,
+  onOpenProduct,
 }: {
+  /** Opens another row of the catalog in this drawer — a set's piece, "עיצוב החלק" (EVE-147). Offered
+   *  only while this draft has nothing unsaved, so nothing is lost. Absent = not offered. */
+  onOpenProduct?: (productId: string) => void;
   /** The preview's "תלת־ממד" pill: the screen's OWN product dialog (useProductViewer), so a screen
    *  that has one keeps ONE viewer and one GL context — /catalog passes its own, with no verb (the
    *  drawer IS the edit). Absent = the drawer's own dialog, let go of whenever the drawer closes. */
@@ -938,6 +953,7 @@ export function ProductDrawer({
     // An aisle's make-up is the first thing asked of it: its row opens with that fold out.
     if (id === AISLE_CATEGORY) setRows((cur) => new Set([...cur, "aisle"]));
     if (isSettingPiece(id)) setRows((cur) => new Set([...cur, "piece"]));
+    if (id === "place-settings") setRows((cur) => new Set([...cur, "set"]));
     setStage("form");
     setQuery("");
   };
@@ -1198,6 +1214,7 @@ export function ProductDrawer({
   const pieceDesign = pieceDesignOf(draft);
   const sum: Record<RowKey, string> = {
     piece: pieceDesign ? pieceSummary(pieceDesign) : "",
+    set: setSummary(setRecipe),
     img: `${draft.imageUrl ? "תמונה" : "ללא תמונה"} · ${tagCount === 0 ? "ללא תגיות" : tagCount === 1 ? "תגית אחת" : `${tagCount} תגיות`}`,
     flowers: category.flowers
       ? [flowerRows ? `${flowerRows === 1 ? "פרח אחד" : `${flowerRows} פרחים`} · ${stems} גבעולים` : stems ? `${stems} גבעולים` : "אין מפרט", vesselLabel].filter(Boolean).join(" · ")
@@ -1330,6 +1347,9 @@ export function ProductDrawer({
                   >
                     {stretch ? (
                       <AppearancePreview product={draft} className="absolute inset-0 h-full w-full p-4" />
+                    ) : setRecipe?.pieces.length ? (
+                      // A set (EVE-147) previews as one of its places laid — its box is only a cover's size.
+                      <SetDrawing setting={setRecipe} className="absolute inset-0 h-full w-full p-3" />
                     ) : (
                       <PlanPreview
                         product={draft}
@@ -1570,6 +1590,22 @@ export function ProductDrawer({
                 preview above draws it as it will land; the count is the plan's, from its length. */}
             {/* What a table piece IS (EVE-147): a plate's role and rim, a glass's form, a fork's line
                 and metal — drawn from above and from the side as the plan and the room will. */}
+            {/* A set (EVE-147): its layout, its one place, its pieces — the sketch's own edits. */}
+            {draft.category === "place-settings" && (
+              <FoldRow icon={UtensilsCrossed} title="הסט" summary={sum.set} open={rows.has("set")} onToggle={() => toggleRow("set")}>
+                <SetEditor
+                  setting={setRecipe}
+                  onChange={(setting) =>
+                    setDraft((d) => {
+                      const { setting: _old, ...rest } = d.appearance ?? { shape: "rect" as const, content: "none" as const, symbol: false };
+                      return { ...d, appearance: setting ? { ...rest, setting } : rest };
+                    })
+                  }
+                  onOpenPiece={onOpenProduct}
+                  openBlocked={dirty}
+                />
+              </FoldRow>
+            )}
             {pieceDesign && (
               <FoldRow icon={UtensilsCrossed} title="עיצוב החלק" summary={sum.piece} open={rows.has("piece")} onToggle={() => toggleRow("piece")}>
                 <PieceForm
@@ -1719,8 +1755,7 @@ export function ProductDrawer({
                 over their shoulder learns nothing from. */}
             {internal ? (
               <FoldRow icon={Banknote} title="מחיר" summary={sum.price} open={rows.has("price")} onToggle={() => toggleRow("price")}>
-                {/* A saved place setting (EVE-132): its pieces, and their sum as the price left blank. */}
-                {setRecipe && <SettingPieces setting={setRecipe} />}
+                {/* A set's price left blank is its pieces' sum (EVE-132) — the editor above says it. */}
                 <div className="grid grid-cols-2 gap-3">
                   <NumberField
                     id="p-price"

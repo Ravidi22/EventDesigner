@@ -2,7 +2,7 @@
 // makes to a place setting on the sketch, each a whole new setting for ONE setTableSetting.
 import type { PlaceSetting } from "../design-document/types";
 import type { Product } from "../catalog/types";
-import { addPiece, movePiece, patchPiece, presetRow, removePiece, seatDelta } from "./setting-edit";
+import { addPiece, laidPreset, movePiece, patchPiece, presetRow, removePiece, seatDelta } from "./setting-edit";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -71,4 +71,17 @@ assert(presetRow(rows, "spoon") === undefined, "no spoon in the catalog: that pi
 assert(presetRow(rows, "water")?.id === "water" && presetRow(rows, "wine")?.id === "wine", "glasses by name");
 assert(presetRow(rows, "napkin")?.id === "napkin" && presetRow(rows, "ring") === undefined, "the first napkin; no ring");
 assert(presetRow([row("only", "צלחת", "plates", { diameterMm: 270 })], "charger") === undefined, "a dinner plate is never taken for a charger");
+// A preset laid from the catalog's rows (laidPreset, EVE-147) — the sketch's "סט מוכן" and the catalog's
+// set editor lay it the same way: live rows only, each by the variant it is placed as, the charger
+// under the dinner plate, a napkin של האולם by its category.
+{
+  let k = 0;
+  const laid = laidPreset("classic", [...rows, { ...row("gold", "תחתית ישנה", "plates", { diameterMm: 340 }), archived: true } as Product], () => `p${k++}`, (r) => `${r.id}:v`);
+  const ids = laid.pieces.map((q) => q.variantId);
+  assert(ids.includes("charger:v") && ids.includes("dinner:v") && ids.includes("fork:v") && !ids.includes("gold:v"), "laidPreset: the live rows, by variant — never an archived one");
+  const dinner = laid.pieces.find((q) => q.variantId === "dinner:v")!;
+  const charger = laid.pieces.find((q) => q.variantId === "charger:v")!;
+  assert(dinner.on === charger.id, "…the dinner plate stands on the charger");
+  assert(laidPreset("classic", [], () => "x").pieces.length === 0, "…an empty catalog lays nothing");
+}
 console.log("setting-edit: all good");

@@ -1,7 +1,8 @@
 // A setting piece's top view (lib/catalog/piece-glyph.ts), drawn: painted on the sketch, in ink on the
 // crew card. The sketch's gradients are defined ONCE per layer (`GlyphDefs`) and named by `uid`; the
 // card needs none. No SVG filter anywhere — the shadow is a baked shape (plan-canvas rule).
-import type { GlyphPaint, GlyphPrim } from "@/lib/catalog/piece-glyph";
+import { glyphColour, pieceTopView, type GlyphPaint, type GlyphPrim } from "@/lib/catalog/piece-glyph";
+import type { PieceLookSpec } from "@/lib/studio/setting-draw";
 
 const INK = "#1b1725";
 
@@ -101,5 +102,23 @@ export function PieceGlyph({ prims, uid, colour, idBase, ink, dashed, weights }:
         return <path key={i} d={p.d} {...props} />;
       })}
     </>
+  );
+}
+
+/** One distinct look of a set's piece, as a <g id> to <use> (EVE-147): its design's top view, or —
+ *  for a row of no setting category — its plain shape. The sketch defines each once per canvas; the
+ *  catalog's set drawings define their own. */
+export function LookGlyph({ id, uid, spec }: { id: string; uid: string; spec: PieceLookSpec }) {
+  const colour = glyphColour(spec.design, spec.colour);
+  if (!spec.design) {
+    const w = spec.widthMm;
+    const d = spec.depthMm;
+    return <rect id={id} x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) / 3} fill={colour} stroke={INK} strokeOpacity={0.3} strokeWidth={0.75} />;
+  }
+  const prims = pieceTopView(spec.design, spec.widthMm, spec.depthMm, spec.colour, { fold: spec.fold, material: spec.material });
+  return (
+    <g id={id}>
+      <PieceGlyph prims={prims} uid={uid} colour={colour} idBase={id} />
+    </g>
   );
 }

@@ -3,7 +3,7 @@
 // of the unit by ONE setTableSetting — one undo entry — and laid again at every seat, so what is done
 // at one place is done at all of them. Pure; the studio wires them to its gestures.
 import { venueByDefault } from "../catalog/categories";
-import { toSeat, type PresetRole, type SeatFrame } from "../design-document/place-setting";
+import { presetSetting, toSeat, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
 import type { Product } from "../catalog/types";
 import type { PlaceSetting, Point, SettingPiece } from "../design-document/types";
 
@@ -107,4 +107,26 @@ export function presetRow(products: readonly Product[], role: PresetRole): Produ
     case "menu":
       return of("menus")[0];
   }
+}
+
+/**
+ * A preset laid with the catalog's LIVE rows (EVE-147) — what the sketch's "סט מוכן" and the catalog's
+ * set editor both lay. `variantOf` names the variant a row is placed as (the studio's
+ * defaultVariantId); a plate's size is its row's. Empty when the catalog has none of the pieces.
+ */
+export function laidPreset(kind: SettingPreset, products: readonly Product[], newId: () => string, variantOf: (p: Product) => string = (p) => p.id): PlaceSetting {
+  const live = products.filter((p) => !p.archived);
+  const byVariant = new Map<string, Product>();
+  return presetSetting(
+    kind,
+    (role) => {
+      const p = presetRow(live, role);
+      if (!p) return undefined;
+      const variantId = variantOf(p);
+      byVariant.set(variantId, p);
+      return { variantId, categoryId: p.category };
+    },
+    newId,
+    (v) => byVariant.get(v)?.dimensions.diameterMm,
+  );
 }
