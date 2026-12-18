@@ -8,7 +8,7 @@ import { builtPieces } from "@/lib/scene/pieces";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import { CHAIR_STYLES, drawStyleOf, symbolOf } from "./symbols";
 import { shellGallery } from "./part-forms";
-import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "./start-point";
+import { customisedKeys, customisedParts, NOT_KEPT, startPointLook, startPointSummary, styleLabel } from "./start-point";
 import type { MapAppearance, Product } from "./types";
 
 const assert = (ok: boolean, what: string) => {
@@ -49,10 +49,23 @@ const keptLantern = startPointLook(shaped, "candlestick", "lantern", true);
 assert(!keptLantern.forms && !keptLantern.arrange && !keptLantern.addedParts && JSON.stringify(keptLantern.finishes) === JSON.stringify({ body: gold }), "keep-mine ring → lantern: what a lantern does not build, and the levels it does not lay, dropped; the finishes kept");
 
 const fresh = startPointLook(shaped, "candlestick", "fan", false);
-assert(fresh.symbolStyle === "fan" && !fresh.forms && !fresh.sizes && !fresh.arrange && !fresh.addedParts && !fresh.stones, "replace-all: forms, sizes, levels, added parts and drawn stones cleared");
+assert(fresh.symbolStyle === "fan" && !fresh.forms && !fresh.sizes && !fresh.arrange && !fresh.addedParts, "replace-all: forms, sizes, levels and added parts cleared");
+const stone = { id: "st1", name: "עלה", outline: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 20 }], thicknessMm: 6 };
+assert(JSON.stringify(startPointLook(with_(shaped, { stones: [stone] } as Partial<MapAppearance>), "candlestick", "fan", false).stones) === JSON.stringify([stone]), "…and the drawn stones KEPT: the dialog lists none, as finishes (PR #62 review)");
 assert(JSON.stringify(fresh.finishes) === JSON.stringify({ body: gold }), "…and every finish kept");
 const auto = startPointLook(shaped, "candlestick", undefined, true);
 assert(!("symbolStyle" in auto) && !("symbol" in auto), "the first tile (אוטומטי) stores no style, and turns the picture back on");
+
+// ── The list says what keep-mine drops, by the SAME rule (PR #62 review) ────────────────────────────
+assert(toFan.every((c) => !c.lost && !c.words.includes(NOT_KEPT)), "ring → fan: everything carries over, nothing marked");
+// An arms chandelier's tiers, to a sputnik: it still builds arms, but lays none in levels.
+const chandelier = rows.find((p) => symbolOf(p, resolveFootprint(p)) === "chandelier" && drawStyleOf(p) === "arms" && !p.appearance?.lamp?.form && builtPieces(itemScene(p).scene).has("arms"))!;
+const tiered = with_(chandelier, { arrange: { arms: { levels: [{ id: "0" }, { id: "1" }, { id: "2" }] } } });
+const toSputnik = customisedParts(tiered, "chandelier", "sputnik").find((c) => c.key === "arms")!;
+assert(!toSputnik.gone && toSputnik.lost && toSputnik.words === `3 קומות ${NOT_KEPT}`, `arms → sputnik: the arms are still built, their levels marked as not kept ("${toSputnik.words}")`);
+assert(!startPointLook(tiered, "chandelier", "sputnik", true).arrange, "…and keep-mine indeed drops them");
+const toCrystal = customisedParts(tiered, "chandelier", "crystal").find((c) => c.key === "arms")!;
+assert(!toCrystal.lost && startPointLook(tiered, "chandelier", "crystal", true).arrange?.arms?.levels?.length === 3, "arms → crystal: the tiers carry over, unmarked");
 
 // ── A chair's skirt form, to a style that builds no skirt ──────────────────────────────────────────
 // Every parity chair is a bespoke model (the census): the first one, its model set aside, is parametric.

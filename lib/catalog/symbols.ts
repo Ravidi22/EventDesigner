@@ -165,11 +165,21 @@ export function symbolOf(product: Product | undefined, footprint: Footprint): Sy
   return pictureFrame(footprint) ? kind : null;
 }
 
+/** The most a picture draws: 24 — but an ARRANGED candlestick (its arms in סידור levels) counts its levels’
+ *  arms and the centre candle on the row, up to the item's copies (ITEM_COPIES_MAX, lib/catalog/arrange.ts,
+ *  `check:arrange` holds the two equal; not imported, to keep this module's graph small). Held at 24, a
+ *  row of 20 + 5 arms and a centre candle reached the recipe as 24, under Σ 25, and the centre candle was
+ *  not built (PR #60 review). */
+export const ARRANGED_COUNT_MAX = 49;
+function countMaxOf(product: Product, kind: SymbolKind): number {
+  return kind === "candlestick" && product.appearance?.arrange?.arms?.levels?.length ? ARRANGED_COUNT_MAX : 24;
+}
+
 /** How many candles / arms / bulbs the picture draws — the category's own count-multiplier when the
  *  row has one, so the plan and the packing list agree on what a "5-arm" piece is. */
 export function symbolCount(product: Product, kind: SymbolKind): number {
   const arms = Number(product.categoryFields?.arms);
-  if (Number.isFinite(arms) && arms > 0) return Math.min(24, Math.round(arms));
+  if (Number.isFinite(arms) && arms > 0) return Math.min(countMaxOf(product, kind), Math.round(arms));
   return kind === "chandelier" ? 8 : 1;
 }
 

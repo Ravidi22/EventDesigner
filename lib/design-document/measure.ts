@@ -16,6 +16,8 @@ import { standaloneBench, type BenchLookup } from "./bench";
 import { railLengthMm, railOf, rodPath } from "../studio/rail";
 import { clothAreaMm2 } from "../studio/ceiling-cloth";
 import { carpetAreaMm2 } from "../studio/cover";
+import { rugAreaMm2, rugShapeOf } from "../studio/rug-shape";
+import { stairCarpetMm2 } from "./stair-carpet";
 
 /** What a placement's amount is counted in, decided by the product's price unit. */
 export type MeasureUnit = "unit" | "m" | "m2";
@@ -41,6 +43,10 @@ export interface MeasureContext {
   /** The studio's row for a stage part, for a stage that names none — one drawn before the studio
    *  had a banquette in its catalog still bills its banquette once it does. */
   stagePart?: (kind: "stairs" | "bench" | "barrier" | "backdrop" | "ramp" | "skirt" | "chair") => string | undefined;
+  /** Is this variant a CARPET (./stair-carpet.ts surfaceIsCarpet)? A stage whose surface is one
+   *  carries it down its flights too (EVE-126). Absent = none is known to be, and the surface stays on
+   *  the deck. */
+  isCarpet?: (variantId: string) => boolean;
   /** Whether a row is a flight or a ramp (lib/studio/climb-item.ts). A ramp standing on its own and
    *  priced by the metre bills its RUN, as a stage's ramp does. Absent = everything by its width. */
   climbOf?: (variantId: string) => "stairs" | "ramp" | undefined;
@@ -143,7 +149,24 @@ export function measure(p: Placement, ctx: MeasureContext): number {
   const outlined = carpetAreaMm2(p);
   if (outlined !== null) return round2((outlined / 1e6) * p.quantity);
   if (!size?.widthMm || !size?.depthMm) return p.quantity;
+  // A rug with bowed sides or rounded corners (lib/studio/rug-shape.ts) bills its true floor too —
+  // DECIDE 1 of the rugs round (2026-12-18): the shape, not the box round it.
+  const area = shapedRugAreaMm2(p, size.widthMm, size.depthMm);
+  if (area !== null) return round2((area / 1e6) * p.quantity);
   return round2(((size.widthMm / 1000) * (size.depthMm / 1000)) * p.quantity);
+}
+
+/** A bowed or rounded rug's true floor, mm² — null for a plain rectangle. Kept per placement object
+ *  (with the size it was measured at: a rug sized by its row has no `sizeMm` of its own), as
+ *  `carpetShape` keeps a carpet's: every quote recompute measures every rug. */
+const rugAreas = new WeakMap<Placement, { w: number; d: number; area: number | null }>();
+function shapedRugAreaMm2(p: Placement, w: number, d: number): number | null {
+  const hit = rugAreas.get(p);
+  if (hit && hit.w === w && hit.d === d) return hit.area;
+  const shape = rugShapeOf(p);
+  const area = shape ? rugAreaMm2(w, d, shape) : null;
+  rugAreas.set(p, { w, d, area });
+  return area;
 }
 
 /** Billable amounts per variant across the whole document — what both the quote and the packing
@@ -211,9 +234,11 @@ export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): 
         if (c.kind === "stairs" && ctx.unitOf(variant) === "unit") add(variant, p.quantity);
         else runOf(variant, c.depthMm);
       }
-      // The surface: by the square metre of deck.
+      // The surface: by the square metre of deck — and, a rug, of every flight it runs down (EVE-126,
+      // ./stair-carpet.ts: treads and risers, one roll, one line).
       if (p.stage.surfaceVariant) {
-        const m2 = stageAreaMm2(p.stage, ctx.deckOf) / 1e6;
+        const stairs = ctx.deckOf ? stairCarpetMm2(p.stage, ctx.deckOf, !!ctx.isCarpet?.(p.stage.surfaceVariant)) : 0;
+        const m2 = (stageAreaMm2(p.stage, ctx.deckOf) + stairs) / 1e6;
         add(p.stage.surfaceVariant, (ctx.unitOf(p.stage.surfaceVariant) === "m2" ? round2(m2) : 1) * p.quantity);
       }
       const skirt = p.stage.skirtVariant ?? ctx.stagePart?.("skirt");

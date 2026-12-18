@@ -14,25 +14,54 @@ export interface GroupRef {
   id: string;
 }
 
-const memberOf = (doc: DesignDocumentContent, r: GroupRef): { groupId?: string } | undefined =>
+const memberOf = (doc: DesignDocumentContent, r: GroupRef): { groupId?: string; compositeId?: string } | undefined =>
   r.kind === "table" ? doc.tables.find((t) => t.id === r.id) : doc.placements.find((p) => p.id === r.id);
 
 /** Pull whole groups into a selection: touching one member is touching all of them.
  *
  *  Every selection on the canvas runs through this — a click, a shift-click, a rubber-band — which
  *  is what makes a group behave like one thing without a single line of the drag, delete or copy
- *  code having to know groups exist. They were already written to work on a list. */
+ *  code having to know groups exist. They were already written to work on a list.
+ *
+ *  A placed COMPOSITE (./composites.ts, EVE-125) is pulled in the same way, and the two chain: a
+ *  composite holding a block of tables brings the block, and a block one of whose tables is in a
+ *  composite brings the composite. */
 export function expandToGroups(doc: DesignDocumentContent, refs: GroupRef[]): GroupRef[] {
-  const ids = new Set<string>();
-  for (const r of refs) {
-    const g = memberOf(doc, r)?.groupId;
-    if (g) ids.add(g);
-  }
-  if (ids.size === 0) return refs;
+  const groups = new Set<string>();
+  const composites = new Set<string>();
+  const take = (x: { groupId?: string; compositeId?: string } | undefined) => {
+    let grew = false;
+    if (x?.groupId && !groups.has(x.groupId)) {
+      groups.add(x.groupId);
+      grew = true;
+    }
+    if (x?.compositeId && !composites.has(x.compositeId)) {
+      composites.add(x.compositeId);
+      grew = true;
+    }
+    return grew;
+  };
+  for (const r of refs) take(memberOf(doc, r));
+  if (groups.size === 0 && composites.size === 0) return refs;
   const out = [...refs];
-  const missing = (kind: GroupRef["kind"], id: string) => !out.some((r) => r.kind === kind && r.id === id);
-  for (const t of doc.tables) if (t.groupId && ids.has(t.groupId) && missing("table", t.id)) out.push({ kind: "table", id: t.id });
-  for (const p of doc.placements) if (p.groupId && ids.has(p.groupId) && missing("placement", p.id)) out.push({ kind: "placement", id: p.id });
+  const seen = new Set(refs.map((r) => `${r.kind}:${r.id}`));
+  const pull = (x: { groupId?: string; compositeId?: string }) => (!!x.groupId && groups.has(x.groupId)) || (!!x.compositeId && composites.has(x.compositeId));
+  // Until nothing new comes in: a thing brought in by its composite may bring its own group.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const t of doc.tables) {
+      if (seen.has(`table:${t.id}`) || !pull(t)) continue;
+      seen.add(`table:${t.id}`);
+      out.push({ kind: "table", id: t.id });
+      if (take(t)) grew = true;
+    }
+    for (const p of doc.placements) {
+      if (seen.has(`placement:${p.id}`) || !pull(p)) continue;
+      seen.add(`placement:${p.id}`);
+      out.push({ kind: "placement", id: p.id });
+      if (take(p)) grew = true;
+    }
+  }
   return out;
 }
 

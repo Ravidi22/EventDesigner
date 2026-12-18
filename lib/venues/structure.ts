@@ -104,6 +104,11 @@ export interface StructureEntrance {
    *  2026-10-17). Storage is unchanged: `distanceMm` is always from node a; this only says which
    *  way to read it (doorOffsets). Absent = node a. */
   measureFrom?: "a" | "b";
+  /** Which jamb a SINGLE leaf hangs on: node a's (absent — every door drawn before EVE-123) or node
+   *  b's. Read through `hingeOf` (./door-swing.ts); a double door hangs on both and ignores it. Like
+   *  `distanceMm` it is node-relative, so a door carried onto a wall drawn the other way flips it
+   *  (./wall-split.ts mergeNodes). */
+  hingeAt?: "a" | "b";
 }
 
 export function isDoor(e: Pick<StructureEntrance, "kind">): boolean {

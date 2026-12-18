@@ -1,0 +1,204 @@
+// npm run check:mcp-tools — what an AI app is shown and may call at /api/mcp (EVE-117 steps 3–4),
+// what it may write and how that becomes a row, and that ONLY that route can make a request act as
+// someone's AI connection.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { Product } from "@/lib/catalog/types";
+import { AI_SCOPES } from "@/lib/auth/oauth";
+import { categoriesFor, cm, searchProducts, summarize } from "./catalog-view";
+import { CHANGE_FIELDS, PRODUCT_FIELDS, TOOL_SCOPES } from "./tools";
+import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
+import { limitKey, spendInOrder } from "./rate-limit";
+
+const assert = (ok: boolean, what: string) => {
+  if (!ok) {
+    console.error(`FAIL: ${what}`);
+    process.exit(1);
+  }
+  console.log(`  ok   ${what}`);
+};
+
+// ── the registry ──
+assert(Object.values(TOOL_SCOPES).every((s) => (AI_SCOPES as readonly string[]).includes(s)), "every tool needs a scope a connection can hold");
+assert(TOOL_SCOPES.list_categories === "catalog:read" && TOOL_SCOPES.search_catalog === "catalog:read", "the read tools need catalog:read");
+assert(TOOL_SCOPES.create_products === "catalog:write" && TOOL_SCOPES.update_product === "catalog:write" && TOOL_SCOPES.attach_photo === "catalog:write", "the write tools need catalog:write");
+assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
+assert(!Object.keys(TOOL_SCOPES).some((n) => /delete|remove|archive/.test(n)), "no tool deletes or archives (DECIDE-4)");
+// What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look, a composite, a flower
+// spec, the built-in key, where it was copied from, whether it is archived.
+const NEVER = ["id", "visibility", "appearance", "composition", "flowers", "builtIn", "sourceProductId", "sourceOrgId", "archived", "imageUrl", "layer"];
+for (const [what, fields] of [["create", PRODUCT_FIELDS], ["update", CHANGE_FIELDS]] as const) {
+  const named = NEVER.filter((k) => k in fields);
+  assert(named.length === 0, `${what} takes none of ${NEVER.join("/")} (${named.join(", ") || "none"})`);
+}
+
+// ── categories ──
+const studio = categoriesFor(false);
+const supplier = categoriesFor(true);
+const tables = studio.find((c) => c.id === "tables");
+assert(!!tables && tables.creatable && tables.defaultHeightCm === 75 && tables.fields.some((f) => f.key === "seats"), "tables: creatable, 75 cm by default, a seats field");
+assert(studio.some((c) => !c.creatable), "a studio sees its built-in categories as not creatable");
+assert(supplier.length >= studio.length && supplier.every((c) => c.creatable === !EDITOR_ONLY_CATEGORIES.has(c.id)), "a supplier may create in every category but the editor's own");
+assert(studio.every((c) => c.label && c.group), "every category has a Hebrew label and group");
+
+// ── products ──
+const product = (over: Partial<Product>): Product => ({
+  id: "p1",
+  name: "כיסא נפוליאון",
+  category: "chairs",
+  layer: "floor",
+  dimensions: { widthMm: 400, depthMm: 450, heightMm: 920 },
+  categoryFields: {},
+  styleTags: [],
+  variants: [
+    { id: "v1", name: "זהב" },
+    { id: "v2", name: "לבן", archived: true },
+  ],
+  unitPrice: 25,
+  costPrice: 9,
+  ...over,
+});
+const s = summarize(product({}), true);
+assert(s.sizeCm.width === 40 && s.sizeCm.depth === 45 && s.sizeCm.height === 92 && s.sizeCm.diameter === undefined, "sizes are shown in cm, absent ones left out");
+assert(s.price === 25 && s.costPrice === 9 && s.priceUnit === "unit", "price and cost, per unit");
+assert(summarize(product({}), false).costPrice === undefined, "no cost price for a role that does not see money");
+assert(s.shades.length === 1 && s.shades[0].name === "זהב", "archived shades are left out");
+assert(cm(1234) === 123.4 && cm(undefined) === undefined, "mm → cm to one decimal");
+
+const list = [
+  product({}),
+  product({ id: "p2", name: "שולחן עגול", category: "tables", dimensions: { diameterMm: 1800, heightMm: 750 }, variants: [] }),
+  product({ id: "p3", name: "כיסא ישן", archived: true }),
+];
+assert(searchProducts(list, "כיסא", undefined).map((p) => p.id).join() === "p1", "words match the name; archived rows are left out");
+assert(searchProducts(list, "זהב", undefined).map((p) => p.id).join() === "p1", "…or a shade");
+assert(searchProducts(list, undefined, "tables").map((p) => p.id).join() === "p2", "a category narrows");
+assert(searchProducts(list, "  ", undefined).length === 2, "an empty query is everything live");
+assert(searchProducts(list, "שולחן כיסא", undefined).length === 0, "every word must match");
+
+// ── writing: what the AI sends becomes a row ──
+let n = 0;
+const ctx = (over: Partial<InputContext> = {}): InputContext => ({ isSupplier: false, seesMoney: true, suppliers: [{ id: "s-1", name: "פרחי בוקי" }], newId: () => `id-${++n}`, ...over });
+const made = (b: Built): Product => {
+  if ("error" in b) throw new Error(`FAIL: expected a product, got "${b.error}"`);
+  return b.product;
+};
+const why = (b: Built): string => ("error" in b ? b.error : "");
+
+const round = made(newProductFrom({ name: " שולחן עגול ", category: "tables", sizeCm: { diameter: 180 }, fields: { seats: 10 }, price: 120 }, ctx()));
+assert(round.name === "שולחן עגול" && round.id === `id-${n}` && round.visibility === "private", "a new row: name trimmed, id minted here, private");
+assert(round.dimensions.diameterMm === 1800 && round.dimensions.heightMm === 750 && round.dimensions.widthMm === undefined, "cm → mm; a table's height defaults to 75 cm");
+assert(round.appearance?.shape === "circle" && round.appearance.content === "none" && round.layer === "floor", "a diameter draws a circle, nothing inside, on the category's layer");
+assert(round.categoryFields.seats === 10 && round.unitPrice === 120, "count fields and the price land");
+const box = made(newProductFrom({ name: "שולחן אבירים", category: "שולחנות", sizeCm: { width: 240, depth: 100 } }, ctx()));
+assert(box.category === "tables" && box.appearance?.shape === "rect" && box.dimensions.widthMm === 2400, "a Hebrew label finds the category; width × depth draws a rect");
+assert(categoryFor("אגרטלים")?.id === "vases" && categoryFor("vases")?.id === "vases", "part of a label finds the one category that has it");
+assert(categoryFor("ש") === undefined && categoryFor(" ") === undefined, "…but not a part many have, nor nothing");
+assert(categoryFor("אג") === undefined, "…nor a fragment under three letters, even one only one label has (PR #53 review)");
+const cloth = made(newProductFrom({ name: "מפה", category: "tablecloths", sizeCm: { width: 300, depth: 300 } }, ctx()));
+assert(cloth.dimensions.heightMm === 0, "a category that asks no height takes none");
+const drape = made(newProductFrom({ name: "וילון שיפון", category: "curtains", sizeCm: { height: 320 }, priceUnit: "m" }, ctx()));
+assert(drape.dimensions.widthMm === undefined && drape.priceUnit === "m", "a stretch row has a height only; a price per metre");
+const panel = made(newProductFrom({ name: "קיר פרחים", category: "backdrops", sizeCm: { width: 300 } }, ctx()));
+assert(panel.appearance?.plane === "front" && panel.dimensions.depthMm === 20 && panel.dimensions.heightMm === 2400, "a backdrop is a front panel, its default face height");
+const shaded = made(newProductFrom({ name: "אגרטל", category: "vases", sizeCm: { diameter: 20, height: 40 }, shades: [{ name: "זהב", colour: "#C8A24A" }, { name: "לבן", price: 30 }], supplier: " פרחי  בוקי", costPrice: 12 }, ctx()));
+assert(shaded.variants.length === 2 && shaded.variants[0].swatch === "#c8a24a" && shaded.variants[1].unitPrice === 30 && !!shaded.variants[0].id, "shades get ids, colours and their own prices");
+assert(shaded.supplierId === "s-1" && shaded.costPrice === 12, "a supplier is found by its name, spaces folded");
+
+assert(/קטגוריה/.test(why(newProductFrom({ name: "x", category: "spaceships" }, ctx()))), "an unknown category is refused");
+assert(/מובנית/.test(why(newProductFrom({ name: "x", category: "stage-stairs", sizeCm: { width: 1, depth: 1, height: 1 } }, ctx()))), "a studio's built-in category is refused");
+assert(/ספקים/.test(why(newProductFrom({ name: "x", category: "flowers" }, ctx()))), "a studio is refused a supplier's category");
+assert(!("error" in newProductFrom({ name: "ורד", category: "flowers", sizeCm: { diameter: 8 } }, ctx({ isSupplier: true }))), "…a supplier is not");
+assert(/Eve/.test(why(newProductFrom({ name: "x", category: "composites" }, ctx({ isSupplier: true })))) && /Eve/.test(why(newProductFrom({ name: "x", category: "aisles" }, ctx()))), "composites and aisles are made in Eve");
+assert(/קוטר/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { width: 20, height: 30 } }, ctx()))), "a round category refuses width × depth");
+assert(/חסר קוטר/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { height: 30 } }, ctx()))), "…and needs its diameter");
+assert(/חסר גובה/.test(why(newProductFrom({ name: "x", category: "chairs", sizeCm: { width: 40, depth: 40 } }, ctx()))), "a height is needed where the category asks one");
+assert(/חסר עומק/.test(why(newProductFrom({ name: "x", category: "chairs", sizeCm: { width: 40, height: 90 } }, ctx()))), "…and a box needs both sides");
+assert(/לא שניהם/.test(why(newProductFrom({ name: "x", category: "tables", sizeCm: { diameter: 1, width: 1 } }, ctx()))), "a diameter and a width together are refused");
+assert(/שדות/.test(why(newProductFrom({ name: "x", category: "chairs", sizeCm: { width: 1, depth: 1, height: 1 }, fields: { arms: 3 } }, ctx()))), "a field the category does not own is refused");
+assert(/stems|שדות/.test(why(newProductFrom({ name: "x", category: "flower-arrangements", sizeCm: { diameter: 30, height: 30 }, fields: { stems: 40 } }, ctx()))), "an arrangement's stem count is its flower lines', not the AI's");
+assert(/פעמיים/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { diameter: 1, height: 1 }, shades: [{ name: "זהב" }, { name: " זהב" }] }, ctx()))), "a shade named twice is refused");
+assert(/hex/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { diameter: 1, height: 1 }, shades: [{ name: "זהב", colour: "gold" }] }, ctx()))), "a colour is hex");
+assert(/אין ספק/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { diameter: 1, height: 1 }, supplier: "ספק אחר" }, ctx()))), "an unknown supplier is refused, with the known ones named");
+assert(/מחירים/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { diameter: 1, height: 1 }, costPrice: 3 }, ctx({ seesMoney: false })))), "a role that sees no money sets no cost");
+assert(/שלם/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: { diameter: 1, height: 1 }, stockQty: 2.5 }, ctx()))), "the app's own value rules hold (a whole stock count)");
+
+// …and an edit changes only what it names.
+const chair = product({ id: "c1", appearance: { shape: "rect", content: "none" } });
+const priced = made(changedProduct(chair, { price: 30, spec: "  ", costPrice: null }, ctx()));
+assert(priced.unitPrice === 30 && priced.spec === undefined && priced.costPrice === undefined && priced.name === chair.name && priced.id === "c1", "an edit sets, clears, and keeps the rest");
+const reshaded = made(changedProduct(chair, { shades: [{ name: "לבן", colour: "#ffffff" }, { name: "כסף" }] }, ctx()));
+assert(reshaded.variants.length === 3 && reshaded.variants[0].id === "v1" && reshaded.variants[1].id === "v2" && !reshaded.variants[1].archived && reshaded.variants[1].swatch === "#ffffff", "a named shade keeps its id (and comes back from the archive); an unnamed one stays");
+assert(reshaded.variants[2].name === "כסף" && !!reshaded.variants[2].id, "a new shade is added");
+const taller = made(changedProduct(chair, { sizeCm: { height: 100 } }, ctx()));
+assert(taller.dimensions.heightMm === 1000 && taller.dimensions.widthMm === 400, "a height alone changes the height");
+const table = product({ id: "t1", category: "tables", dimensions: { widthMm: 2400, depthMm: 1000, heightMm: 750 }, appearance: { shape: "rect", content: "none" }, variants: [] });
+const nowRound = made(changedProduct(table, { sizeCm: { diameter: 180 } }, ctx()));
+assert(nowRound.dimensions.diameterMm === 1800 && nowRound.dimensions.widthMm === undefined && nowRound.appearance?.shape === "circle", "a table that may be either becomes round by its diameter");
+assert(/Eve/.test(why(changedProduct({ ...chair, appearance: { shape: "custom", content: "none", outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] } }, { sizeCm: { width: 50 } }, ctx()))), "a hand-drawn outline keeps its sizes (resized in Eve)");
+assert(!simpleLook({ ...chair, appearance: { shape: "rect", content: "none", plane: "front" } }), "a front panel is no simple look");
+assert(/ארכיון/.test(why(changedProduct({ ...chair, archived: true }, { price: 1 }, ctx()))), "an archived row is not edited");
+assert(/Eve/.test(why(changedProduct({ ...chair, category: "composites" }, { price: 1 }, ctx()))), "a composite is edited in Eve");
+assert(/קבועה/.test(why(changedProduct({ ...chair, builtIn: "stairs" }, { category: "tables" }, ctx()))), "a built-in keeps its category");
+assert(/אין בקטלוג קטגוריה/.test(why(changedProduct({ ...chair, builtIn: "stairs" }, { category: "no-such" }, ctx()))), "…and an unknown category is “no such category”, built-in or not (PR #53 review)");
+assert(changedKeys(meaningfulChanges({ sizeCm: {}, fields: {}, shades: [] })).length === 0, "empty sizes, fields or shades are no change");
+assert(changedKeys(meaningfulChanges({ price: null, sizeCm: { height: 90 } })).join() === "price,sizeCm", "…but null (clear) and a real size are");
+assert(/מובנית/.test(why(changedProduct(chair, { category: "stage-stairs" }, ctx()))), "a row is not moved into a built-in category");
+const moved = made(changedProduct(chair, { category: "sofas", fields: { seats: 3 } }, ctx()));
+assert(moved.category === "sofas" && moved.categoryFields.seats === 3, "a row moves category and takes the new one's fields");
+
+// ── every write tool refuses the same rows (PR #54 review: attach_photo changed a composite's photo) ──
+assert(editRefusal(chair) === null, "an ordinary row may be changed");
+const aisle = [...EDITOR_ONLY_CATEGORIES].find((c) => c !== "composites") ?? "";
+for (const [what, row] of [
+  ["archived", { ...chair, archived: true }],
+  ["in the composites category", { ...chair, category: "composites" }],
+  [`in ${aisle}`, { ...chair, category: aisle }],
+  ["built from other items", { ...chair, composition: { items: [] } as unknown as Product["composition"] }],
+] as const) {
+  assert(!!editRefusal(row), `no write tool changes a row that is ${what}`);
+}
+const photoSource = readFileSync(join(process.cwd(), "lib/mcp/photo.ts"), "utf8");
+const asked = photoSource.indexOf("editRefusal(before)");
+assert(asked > 0 && asked < photoSource.indexOf("fetchImage(input.imageUrl)"), "attach_photo asks editRefusal before anything is downloaded");
+
+// ── the limit: a connection's key names no one ──
+const key = limitKey("calls", { userId: "11111111-1111-4111-8111-111111111111", clientId: "claude" });
+assert(key.startsWith("mcp:calls:") && !key.includes("1111") && !key.includes("claude"), "a limit key holds a digest, never the person or the app");
+assert(key !== limitKey("create_products", { userId: "11111111-1111-4111-8111-111111111111", clientId: "claude" }) && key !== limitKey("calls", { userId: "11111111-1111-4111-8111-111111111111", clientId: "chatgpt" }), "one count per kind, per person AND app");
+
+// Limits are spent in order and the first refusal stops the rest (PR #54 review): a connection over
+// its own count must not use up the person's or the business's on every retry. (Async: run at the end.)
+const limitsInOrder = async () => {
+  const spent: string[] = [];
+  const step = (name: string, answer: { ok: true } | { retryAfter: number }) => async () => {
+    spent.push(name);
+    return answer;
+  };
+  const refusedFirst = await spendInOrder([step("connection", { retryAfter: 7 }), step("person", { ok: true }), step("business", { ok: true })]);
+  assert("retryAfter" in refusedFirst && refusedFirst.retryAfter === 7 && spent.join() === "connection", "a connection over its count spends nothing further");
+  spent.length = 0;
+  const refusedLast = await spendInOrder([step("connection", { ok: true }), step("person", { ok: true }), step("business", { retryAfter: 3 })]);
+  assert("retryAfter" in refusedLast && refusedLast.retryAfter === 3 && spent.join() === "connection,person,business", "…and each count is spent while the ones before it allow");
+};
+
+// ── the seam: only app/api/mcp/route.ts runs a request as an AI connection ──
+const SKIP = new Set(["node_modules", ".next", ".git", ".claude", ".superpowers"]);
+/** An import of it or a call to it — not a mention in a comment. */
+const USES = /^import\s[^;]*\brunAsAiConnection\b|\brunAsAiConnection(<[^>]*>)?\(/m;
+const callers: string[] = [];
+const walk = (dir: string) => {
+  for (const name of readdirSync(dir)) {
+    if (SKIP.has(name)) continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p);
+    else if (/\.tsx?$/.test(name) && USES.test(readFileSync(p, "utf8"))) callers.push(relative(process.cwd(), p).replace(/\\/g, "/"));
+  }
+};
+for (const dir of ["app", "lib", "components", "scripts"]) walk(join(process.cwd(), dir));
+const allowed = new Set(["lib/auth/acting-person.ts", "app/api/mcp/route.ts", "lib/mcp/tools.check.ts", "lib/ai-connections/verify.ts"]);
+const strays = callers.filter((f) => !allowed.has(f));
+assert(callers.includes("app/api/mcp/route.ts"), "/api/mcp runs its calls as the connection");
+assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`);
+
+void limitsInOrder().then(() => console.log("mcp tools self-check passed"));

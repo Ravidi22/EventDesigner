@@ -21,6 +21,7 @@ import type { Composition, CompositionLine, Product } from "./types";
 import { anchorOf } from "./categories";
 import { catalogBox } from "../studio/footprint";
 import { detachCover } from "../studio/cover";
+import { untagged } from "../design-document/composites";
 
 /** The category every composite row is filed under (lib/catalog/categories.ts). */
 export const COMPOSITE_CATEGORY = "composites";
@@ -56,6 +57,9 @@ export interface Box {
  * about that plan and not about the item.
  */
 export function fromSelection(clip: Clip, box: Box): Composition {
+  // A composite placed on the plan (EVE-125) is saved as the parts it is: a composite is never a part
+  // of another (canBePart), and a row naming a placed composite of ONE plan would mean nothing.
+  clip = untagged(clip);
   const tableIds = new Set(clip.tables.map((t) => t.id));
   const placementIds = new Set(clip.placements.map((p) => p.id));
   const cx = Math.round((box.minX + box.maxX) / 2);

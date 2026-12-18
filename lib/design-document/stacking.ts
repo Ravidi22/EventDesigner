@@ -49,6 +49,9 @@ export interface StackEntry {
   order: number;
   seq: number;
   ordered: boolean;
+  /** The key (`placement:<id>`) of the stage this carpet is LAID ON (`Placement.cover.stageId`,
+   *  lib/studio/cover.ts) — the one way a rug rises over a stage by itself (see `autoStack`). */
+  on?: string;
 }
 
 const effective = (stored: number | undefined, kind: StackKind) => stored ?? DEFAULT_ORDER[kind];
@@ -72,7 +75,8 @@ export function floorStack(
   for (const p of doc.placements) {
     const kind = classify(p);
     if (!kind) continue;
-    out.push({ ref: { kind: "placement", id: p.id }, kind, order: effective(p.order, kind), seq: seq++, ordered: p.order !== undefined });
+    const on = p.cover?.stageId ? `placement:${p.cover.stageId}` : undefined;
+    out.push({ ref: { kind: "placement", id: p.id }, kind, order: effective(p.order, kind), seq: seq++, ordered: p.order !== undefined, ...(on ? { on } : {}) });
   }
   // Ascending, so the LAST entry is painted last and is therefore the one in front. Ties go to
   // whichever was added first, which is the document order these lists always drew in.
@@ -151,22 +155,41 @@ function standsOn(small: StackBox, big: StackBox): boolean {
   return Math.abs(small.x - big.x) <= big.widthMm / 2 && Math.abs(small.y - big.y) <= big.depthMm / 2;
 }
 
+const keyOf = (e: StackEntry) => `${e.ref.kind}:${e.ref.id}`;
+
+/** Does `small` rest on `big`: it stands on it by size and place, or it is a carpet LAID on it (a
+ *  stage's carpet is the stage's own size, so the size test alone never finds it). What "to the
+ *  front" carries, and what rises with a lifted thing. */
+function restsOn(small: StackEntry, big: StackEntry, sb: StackBox, bb: StackBox): boolean {
+  return small.on === keyOf(big) || standsOn(sb, bb);
+}
+
+/** May `small` be LIFTED over `big` by the settle, without anybody asking? A rug never rises over a
+ *  stage, a table or an object by itself — a rug may run UNDER a stage (EVE-124, 2026-12-16: "a rug
+ *  cannot go under a stage, and sometimes it needs to"), and a rug dragged or dropped under one used
+ *  to come up over it whenever it was the smaller and its centre lay on it. It rises only over what
+ *  it is laid ON (`StackEntry.on`, a stage's carpet), or over another rug it stands on (a rug on a
+ *  dance floor). A rug the designer wants on a stage is brought to the front by hand. */
+function liftsOnto(small: StackEntry, big: StackEntry, sb: StackBox, bb: StackBox): boolean {
+  if (small.kind === "carpet" && big.kind !== "carpet") return small.on === keyOf(big);
+  return standsOn(sb, bb);
+}
+
 /** The keys of what stands on the given things and is ABOVE them in the stack, transitively — the
  *  head table on a stage, the candle on that table. Walked back to front, so a thing standing on
  *  something already found to be cargo is found in the same pass. */
 function cargoOf(stack: StackEntry[], boxes: Map<string, StackBox>, keys: Set<string>): Set<string> {
-  const key = (e: StackEntry) => `${e.ref.kind}:${e.ref.id}`;
   const out = new Set<string>();
   stack.forEach((e, i) => {
-    const k = key(e);
+    const k = keyOf(e);
     if (keys.has(k)) return;
     const eb = boxes.get(k);
     if (!eb) return;
     for (let j = 0; j < i; j++) {
-      const m = key(stack[j]);
+      const m = keyOf(stack[j]);
       if (!keys.has(m) && !out.has(m)) continue;
       const mb = boxes.get(m);
-      if (mb && standsOn(eb, mb)) {
+      if (mb && restsOn(e, stack[j], eb, mb)) {
         out.add(k);
         return;
       }
@@ -187,7 +210,9 @@ function cargoOf(stack: StackEntry[], boxes: Map<string, StackBox>, keys: Set<st
  *
  * Only pairs with a moved thing in them: the rest of the plan is as the designer left it, and a
  * rule that re-sorted the whole room on every drop is one they would fight. A rug is bigger than
- * what stands on it and already underneath by its band, so this never touches one.
+ * what stands on it and already underneath by its band — and a rug is never lifted over a stage, a
+ * table or an object it lies under, however small (`liftsOnto`, EVE-124): only over the stage it is
+ * laid ON, or over another rug.
  *
  * AND ONLY WHAT THE GESTURE CHANGED. `before` is the boxes as they stood when the gesture began (a
  * thing missing from it did not move). A pair that was already standing before the drag, where the
@@ -220,9 +245,9 @@ export function autoStack(
     const kb = key(big.ref);
     const sb = boxes.get(ks);
     const bb = boxes.get(kb);
-    if (!sb || !bb || !standsOn(sb, bb)) return;
+    if (!sb || !bb || !liftsOnto(small, big, sb, bb)) return;
     if (index.get(ks)! > index.get(kb)!) return; // already in front of it
-    if (before && small.ordered && standsOn(before.get(ks) ?? sb, before.get(kb) ?? bb)) return; // as the designer left it
+    if (before && small.ordered && liftsOnto(small, big, before.get(ks) ?? sb, before.get(kb) ?? bb)) return; // as the designer left it
     rise.set(ks, Math.max(rise.get(ks) ?? -Infinity, big.order + 1));
   };
   for (const m of stack) {
@@ -244,7 +269,7 @@ export function autoStack(
     for (let j = i + 1; j < stack.length; j++) {
       const ky = key(stack[j].ref);
       const yb = boxes.get(ky);
-      if (!yb || !standsOn(yb, xb)) continue;
+      if (!yb || !restsOn(stack[j], stack[i], yb, xb)) continue;
       if ((rise.get(ky) ?? stack[j].order) > ox) continue;
       rise.set(ky, ox + 1);
     }
@@ -261,7 +286,8 @@ export function autoStack(
  * goes to the FRONT of the whole floor stack, and then whatever already stands on it (smaller, its
  * centre inside the new thing — a stage drawn over a row of tables) is put back on top of it, cargo
  * and all, the way autoStack settles a drag. A new RUG keeps its band under everything — a rug is
- * what things stand on — and only comes up over what it is clearly ON (a rug laid on a stage).
+ * what things stand on — and comes up only over the stage it is laid ON (`Placement.cover`) or a
+ * rug it lies on; a rug dropped onto a stage goes UNDER it (EVE-124).
  *
  * `added` may hold several things (a pasted block): they go up together and keep their own order.
  * Returns [] when nothing needs to change.

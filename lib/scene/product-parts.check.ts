@@ -598,8 +598,9 @@ const tracedBase = (p: Product) => {
       continue;
     }
     for (const x of legs) {
-      // From its top (where it meets the seat or the frame) down to a foot on the floor.
-      if (!(x.a.z > x.b.z + 200 && x.b.z <= 12)) bad.push(`${r.key} ${x.run}: from z ${x.a.z.toFixed(1)} to ${x.b.z.toFixed(1)}`);
+      // From its top (where it meets the seat or the frame) down to a foot on the floor — at least 4 cm:
+      // standard/chair-armchair (master's base chairs, EVE-140) is an upholstered armchair on 6 cm box feet.
+      if (!(x.a.z > x.b.z + 40 && x.b.z <= 12)) bad.push(`${r.key} ${x.run}: from z ${x.a.z.toFixed(1)} to ${x.b.z.toFixed(1)}`);
       // Read along its axis: a turned leg its widest radius; a leaned timber leans.
       const first = parts[x.indices[0]];
       if (first.shape === "lathe" && x.r !== Math.max(...first.profile.map((q) => q.r))) bad.push(`${r.key} ${x.run}: a lathe leg ${x.r} thick, not its widest`);
@@ -627,7 +628,7 @@ const tracedBase = (p: Product) => {
       }
     }
   }
-  assert(chairs.length === 26 && bad.length === 0, `every chair row's legs are runs read from the seat down — one per leg (australian 2), l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
+  assert(chairs.length === 29 && bad.length === 0, `every chair row's legs are runs read from the seat down — one per leg (australian 2), l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
   assert(feet === 28 && between >= 60, `…a glide, a ferrule or a ball foot is tied to its leg at its foot (${feet}), a stretcher, a rung or a brace to every leg where it meets them (${between})`);
 
   // A `legs` primitive that does not go DOWN is no leg, however long (PR #73 review): a stretcher, a foot
@@ -775,7 +776,10 @@ const tracedBase = (p: Product) => {
         return a && b ? b[end] - a[end] : delta;
       };
       const seatDz = [moved("seat", "min"), moved("seat", "max")];
-      if (feet > 0.5 || seatDz.some((d) => Math.abs(d - delta) > 1) || Math.abs(moved("back", "max") - delta) > 1 || Math.abs(moved("cushion", "min") - delta) > 1 || Math.abs(moved(null, "max") - delta) > 2)
+      // The seat's underside stands on its legs' tops, so it moves as they do: by Δ where the legs grow, not
+      // at all on an upholstered block on fixed feet (standard/chair-armchair, 6 cm), whose top still rises by Δ.
+      const legTopDz = Math.max(...legs1.map((x) => x.a.z)) - Math.max(...legs0.map((x) => x.a.z));
+      if (feet > 0.5 || Math.abs(seatDz[0] - legTopDz) > 1 || Math.abs(seatDz[1] - delta) > 1 || Math.abs(moved("back", "max") - delta) > 1 || Math.abs(moved("cushion", "min") - delta) > 1 || Math.abs(moved(null, "max") - delta) > 2)
         bad.moved.push(`${r.key} Δ${delta}: feet ${feet.toFixed(2)}, seat ${seatDz.map((d) => d.toFixed(1)).join("/")}, back ${moved("back", "max").toFixed(1)}, top ${moved(null, "max").toFixed(1)}`);
       // A cut seat and a medallion back: still inside the seat and back the edited chair builds.
       const cut = partsOf(withA(row, { forms: { seat: { preset: "round" }, back: { preset: "medallion" } } }));
@@ -786,13 +790,18 @@ const tracedBase = (p: Product) => {
       const skirt1 = skirtOf(row);
       if (skirt0 && skirt1) {
         skirts++;
-        if (Math.abs(skirt1.max - skirt0.max - delta) > 1 || Math.abs(skirt1.min - skirt0.min - delta) > 1) bad.skirt.push(`${r.key} Δ${delta}: the skirt moved ${(skirt1.min - skirt0.min).toFixed(1)}–${(skirt1.max - skirt0.max).toFixed(1)}`);
+        // It hangs from the seat, so its top moves by Δ; its drop is the recipe's (chairs.ts: 42 % of the seat's
+        // height, at most 20 cm), so below that cap (standard/chair-dining, -napoleon) it grows with the seat.
+        const drop0 = skirt0.max - skirt0.min;
+        const drop1 = skirt1.max - skirt1.min;
+        const dropOk = drop1 <= 200 + 1 && (drop1 - drop0) * Math.sign(delta) >= -1 && Math.abs(drop1 - drop0) <= Math.abs(delta) * 0.42 + 1;
+        if (Math.abs(skirt1.max - skirt0.max - delta) > 1 || !dropOk) bad.skirt.push(`${r.key} Δ${delta}: the skirt moved ${(skirt1.min - skirt0.min).toFixed(1)}–${(skirt1.max - skirt0.max).toFixed(1)}`);
       } else if (skirt0 || skirt1) bad.skirt.push(`${r.key} Δ${delta}: a skirt on one chair, none on the other`);
     }
   }
-  assert(chairs.length === 26 && bad.moved.length === 0, `a seat 15 cm higher and 5 cm lower (legHeightEdit) on every chair row: the feet where they were, the seat, the back and the cushion moved by Δ (±1 mm), the top by Δ (±2 mm — versailles' leaning beams)`, bad.moved);
+  assert(chairs.length === 29 && bad.moved.length === 0, `a seat 15 cm higher and 5 cm lower (legHeightEdit) on every chair row: the feet where they were, the seat, the back and the cushion moved by Δ (±1 mm), the top by Δ (±2 mm — versailles' leaning beams)`, bad.moved);
   assert(bad.cut.length === 0, "…a round cut seat and a medallion back still inside the seat and the back they were cut from", bad.cut);
-  assert(bad.skirt.length === 0, `…and a skirt moves with its seat (${skirts} rows × Δ build one)`, bad.skirt);
+  assert(bad.skirt.length === 0, `…and a skirt hangs from its seat — its top by Δ, its drop the recipe's (${skirts} rows × Δ build one)`, bad.skirt);
 }
 
 console.log("check:scene-product-parts ok");

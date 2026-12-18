@@ -1,6 +1,6 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads its variables in eight groups, and every group is all-or-nothing by design
+// The app reads its variables in nine groups, and every group is all-or-nothing by design
 // (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts, lib/bot-check/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
@@ -62,7 +62,10 @@ export const KNOWN_VARIABLES = [
   ...BOT_CHECK,
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
+  "AI_CONNECTIONS_BETA",
 ];
+
+const BUSINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] {
   const out: Finding[] = [];
@@ -158,6 +161,16 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   } else if (operators.size === 0) {
     say("access", "error", "ACCESS_WAITLIST is on but OPERATOR_EMAILS names nobody — every request would wait forever");
   } else say("access", "ok", `waitlist on, ${operators.size} operator(s) — each address must already have an account there`);
+
+  // ── AI connections' beta (lib/ai-connections/rules.ts betaAllows, EVE-117) ─────────────────────
+  // Unset is NOBODY, by design — "off" is a decision, never a fault. A word that is not a business id
+  // (a name, an email) opens nothing, which is the one mistake worth stopping here.
+  const beta = (cleanEnv(env.AI_CONNECTIONS_BETA) ?? "").split(/[\s,;]+/).filter(Boolean);
+  const notIds = beta.filter((v) => v.toLowerCase() !== "all" && !BUSINESS_ID.test(v));
+  if (beta.length === 0) say("ai-beta", "off", "AI connections are closed to every business (AI_CONNECTIONS_BETA)");
+  else if (notIds.length) say("ai-beta", "error", `AI_CONNECTIONS_BETA holds ${notIds.length} value(s) that are not a business id or "all" — they open nothing`);
+  else if (beta.some((v) => v.toLowerCase() === "all")) say("ai-beta", "ok", "AI connections open to every business");
+  else say("ai-beta", "ok", `AI connections open to ${beta.length} business(es)`);
 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it

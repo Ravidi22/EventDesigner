@@ -30,7 +30,7 @@ paths:
   - `FrameGate` holds the loop at "never" until `gl.compileAsync`; the environment is set in a LAYOUT effect and tone mapping in the Canvas `gl` props so nothing recompiles after it. `gl.debug.checkShaderErrors` stays off. MaterialKind `petal` is never physical.
   - The camera's frame callback runs FIRST (`CAMERA_FIRST`).
   - A stage's platform is its OUTLINE (lib/scene/stage.ts): one slab per surface, only a sunk flight's recess cut out (`recessHole`) — never deck by deck.
-  - A thing stands on a platform when at least half its FOOTPRINT is on it, not its centre (`floorUnder`, elevation.ts, `check:elevation`).
+  - A thing stands on a platform when at least half its FOOTPRINT is on it, not its centre (`floorUnder`, elevation.ts, `check:elevation`). A RUG goes by the plan's paint order (`rugBase`; stages rule, EVE-124).
   - `Part.tiltDeg` leans about the part's own x axis at its BASE; positive = top toward plan +y.
   - `lib/scene/structures.ts` (`check:structures`) reads the venue's architecture off its drawing; never two faces at one height.
   - Scene settings go through `lib/scene/actions.ts` + `clean.ts` (`check:scene-settings`). The meeting stage `scene` is NOT in `DEFAULT_FLOW`.

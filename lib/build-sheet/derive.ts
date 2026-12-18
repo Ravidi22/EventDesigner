@@ -587,7 +587,7 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
   // סידור (plan 2026-12-16 part shapes 6, Task 9): a group of ONE level's arms, on a part laid in two or
   // more, is that level's ("זרועות · קומה 2"), numbered from the bottom by order (L10); its form is the
   // level's own where it has one. Arms of several levels built alike stay one part, unnumbered.
-  const arranged = cleanArrange(kind, style, a?.arrange, custom);
+  const arranged = cleanArrange(kind, style, a?.arrange, custom, a);
   const levelOfGroup = (g: { solids: number[] }): { no: number; form?: PartForm } | null => {
     const piece = solids[g.solids[0]].piece;
     const list = piece ? arranged?.[piece]?.levels : undefined;

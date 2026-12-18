@@ -59,4 +59,20 @@ assert(rowArc.get("b")!.x < 0 && rowArc.get("a")!.x > 0, "a row round the cresce
 const kept = dressingLayout(true, long, [{ ...candle("a"), position: { x: 700, y: 0 } }]);
 assert(close(kept.get("a")!, { x: 700, y: 0 }), "an arranged table keeps its positions");
 
+// A BLOCK is judged by the run through it (EVE-120): an L of two 240×120s is a 3.6 × 3m box — a
+// "square" table, whose items went round its middle, in the air inside the elbow — but a 4.8m run.
+const ellBox: TableBox = { widthMm: 3600, depthMm: 3000, round: false, spine: [{ x: -1800, y: -900 }, { x: 1200, y: -900 }, { x: 1200, y: 1500 }], arms: [] };
+const ellLaid = autoLayout(ellBox, ["a", "b", "c", "d"].map(candle));
+assert([...ellLaid.values()].every((p) => p.y === -900 || p.x === 1200), "an L block lays its items along both legs, none in the air of the elbow");
+assert([...ellLaid.values()].some((p) => p.y === -900 && p.x < 0) && [...ellLaid.values()].some((p) => p.x === 1200 && p.y > 0), "…reaching down both legs");
+// A T: along its arm too, and "בשורה" tidies along both.
+const teeBox: TableBox = { widthMm: 2400, depthMm: 3600, round: false, spine: [{ x: 0, y: -1800 }, { x: 0, y: 2400 }], arms: [[{ x: 0, y: 0 }, { x: 1200, y: 0 }]] };
+const teeLaid = autoLayout(teeBox, [centre, ...["p", "q", "r", "s", "t"].map(candle)]);
+assert([...teeLaid.values()].some((p) => p.y === 0 && p.x > 0), "a T block sets something on its arm");
+const teeMid = { x: 0, y: 300 };
+const nearest = [...teeLaid.values()].sort((p, q) => Math.hypot(p.x - teeMid.x, p.y - teeMid.y) - Math.hypot(q.x - teeMid.x, q.y - teeMid.y))[0];
+assert(close(teeLaid.get("c")!, nearest), "…the biggest nearest the middle of its run");
+const teeRow = arrange("row", teeBox, [candle("a"), candle("b"), candle("c")], new Map([["a", { x: 0, y: -1500 }], ["b", { x: 0, y: 2000 }], ["c", { x: 0, y: 1000 }]]));
+assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשורה keeps them on its run and arm");
+
 console.log("dressing: all checks passed");

@@ -110,8 +110,10 @@ export function turnedScales(b: ItemBuild, sizes: ReadonlyMap<PartKey, PartSize>
 function bottomOf(p: Part): number {
   switch (p.shape) {
     case "sphere":
-    case "bloom":
       return p.at.z - p.r;
+    case "bloom":
+      // A plant's stem stands up from its foot (./plant-mesh.ts); a head and a sprig are bounded by r.
+      return p.form.startsWith("plant-stem") ? p.at.z : p.at.z - p.r;
     case "blob":
       return p.at.z - p.r * (p.squash ?? 1);
     case "torus":

@@ -25,6 +25,7 @@ import { useVenues } from "@/lib/venues/use-venues";
 import { Wordmark } from "@/components/wordmark";
 import { VenueSwitcher } from "@/components/venue-switcher";
 import { NotificationBell } from "@/components/notification-bell";
+import { Tooltip } from "@/components/tooltip";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
@@ -262,10 +263,10 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
             (collapsed ? "flex-col gap-2 px-0 py-[11px]" : "gap-[11px] p-[11px]")
           }
         >
+          <Tooltip label={collapsed ? `הגדרות · ${displayName}` : null} side="end">
           <Link
             href="/settings"
             aria-current={settingsActive ? "page" : undefined}
-            title={collapsed ? `הגדרות · ${displayName}` : undefined}
             className={
               "flex min-w-0 items-center gap-[11px] " +
               (collapsed ? "justify-center" : "flex-1") +
@@ -290,17 +291,19 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
               </span>
             )}
           </Link>
+          </Tooltip>
 
-          <button
-            type="button"
-            onClick={leave}
-            disabled={leaving}
-            title="יציאה מהחשבון"
-            aria-label="יציאה מהחשבון"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
-          >
-            <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
-          </button>
+          <Tooltip label="יציאה מהחשבון" side={collapsed ? "end" : "top"}>
+            <button
+              type="button"
+              onClick={leave}
+              disabled={leaving}
+              aria-label="יציאה מהחשבון"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40"
+            >
+              <LogOut className="h-[18px] w-[18px]" strokeWidth={1.4} />
+            </button>
+          </Tooltip>
         </div>
       </SidePanel>
 
@@ -380,10 +383,10 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
     ? item.match(pathname)
     : pathname === item.href || pathname.startsWith(item.href + "/");
   return (
+    <Tooltip label={collapsed ? item.label : null} side="end">
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
-      title={collapsed ? item.label : undefined}
       className={
         "relative flex items-center gap-3 rounded-md py-[11px] text-sm transition-colors " +
         (collapsed ? "justify-center px-0" : "px-3.5") +
@@ -402,5 +405,6 @@ function NavRow({ item, pathname, collapsed }: { item: NavItem; pathname: string
       />
       {!collapsed && item.label}
     </Link>
+    </Tooltip>
   );
 }

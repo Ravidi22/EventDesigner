@@ -59,6 +59,8 @@ export type Actor = "studioB" | "supplierB" | "venueB" | "clientB";
 
 export interface Fixture {
   // ── A's side ──
+  /** An AI app A's owner connected to A (Settings › חיבורי AI). */
+  aiClientId: string;
   orgA: string;
   orgS: string;
   orgV: string;
@@ -230,6 +232,12 @@ export async function seed(): Promise<Fixture> {
     person(supplierUserB, orgB2, "supplier-b", "owner"),
     person(venueUserB, orgB3, "venue-b", "owner"),
   ]);
+  // A's owner approved an AI app for A (the owner: an earlier control removes A's member, and the
+  // consent would go with them) (EVE-117 step 6): the connection Settings › חיבורי AI lists
+  // and ends. Written as Better Auth writes it — the consent's reference is the business.
+  const aiClientId = `isolation-ai-${stamp}`;
+  await database.insert(schema.oauthClients).values({ clientId: aiClientId, name: "Isolation AI", redirectUris: ["https://ai.example.test/cb"], tokenEndpointAuthMethod: "none" });
+  await database.insert(schema.oauthConsents).values({ clientId: aiClientId, userId: ownerA, referenceId: orgA, scopes: ["catalog:read", "catalog:write"] });
 
   step("supplier catalog");
   // ── the supplier's catalog: one published row, one private ──
@@ -464,6 +472,7 @@ export async function seed(): Promise<Fixture> {
   ];
 
   return {
+    aiClientId,
     orgA, orgS, orgV, ownerA, ownerAEmail: mail("owner-a"), memberA, pendingMemberA: pendingMemberA!, supplierUserS, venueUserV, clientC,
     venueId, zoneId: zone.id, grantId, eventId, event, linkedEventId, bookingEventId, booking, linkId,
     product, productId: product.id, variantId, publicProductS: publicS.id, publicVariantS: publicS.variants![0].id, marker, privateProductS: privateS.id,
@@ -489,6 +498,10 @@ const OWNED_BY: Record<string, string[]> = {
   order_lines: ["order_id"],
   event_links: ["id", "venue_event_id", "studio_event_id"],
   organizations: ["id"],
+  // An AI connection is its person's and its business's (reference_id) — lib/ai-connections/list.ts.
+  oauth_consents: ["user_id", "reference_id"],
+  oauth_access_tokens: ["user_id", "reference_id"],
+  oauth_refresh_tokens: ["user_id", "reference_id"],
 };
 
 /**
@@ -591,6 +604,11 @@ async function purge(database: ReturnType<typeof db>, orgIds: string[], extraUse
       `delete from order_lines where order_id in (select id from orders where organization_id in (${list(orgIds)}))`,
       `delete from presentation_images where presentation_id in (select id from presentations where organization_id in (${list(orgIds)}))`,
       `delete from auth_sessions where user_id in (${list(users)})`,
+      // Replica mode switches the foreign keys' cascades off with their checks: AI connections by hand.
+      `delete from oauth_access_tokens where user_id in (${list(users)})`,
+      `delete from oauth_refresh_tokens where user_id in (${list(users)})`,
+      `delete from oauth_consents where user_id in (${list(users)})`,
+      `delete from oauth_clients where client_id like 'isolation-ai-%'`,
       `delete from auth_accounts where user_id in (${list(users)})`,
     ]) await database.execute(sql.raw(stmt));
     for (const { table_name } of tables) {
