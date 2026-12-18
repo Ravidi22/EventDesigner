@@ -489,7 +489,7 @@ function forkHead(n: number, len: number): UV[] {
   const g = -0.5 + len; // a gap's floor
   // Each tine's [left, right] edge, left to right across [-0.5, 0.5].
   const tines = Array.from({ length: n }, (_, i) => -0.5 + i * (t + s)).map((a): [number, number] => [a, a + t]);
-  const right = tines.filter(([a, b]) => b > 1e-9);
+  const right = tines.filter(([, b]) => b > 1e-9);
   if (n % 2 === 0) out.push([0, g]);
   for (const [a, b] of right) {
     const lo = Math.max(a, 0);

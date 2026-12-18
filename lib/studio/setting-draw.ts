@@ -3,6 +3,7 @@
 // card. Pure: the caller hands the places (lib/design-document/place-setting.ts) and a way to read a
 // row; a piece whose row cannot be read is left out, never drawn as a guess.
 import type { Product } from "../catalog/types";
+import { pieceDesignOf, type PieceDesign } from "../catalog/piece-look";
 import type { DesignTable, PlaceSetting, SettingPiece } from "../design-document/types";
 import { fromSeat, pieceRotation, unitSetting, type SeatFrame } from "../design-document/place-setting";
 
@@ -26,6 +27,28 @@ export interface PieceShape {
   depthMm: number;
   fill?: string;
   category: string;
+  /** Which drawing it is (EVE-147): one per row × shade × fold × design — the sketch draws each once
+   *  and `<use>`s it at every place. A venue piece and ours share it. */
+  lookKey: string;
+  look: PieceLookSpec;
+}
+
+/** What one distinct drawing is made from (lib/catalog/piece-glyph.ts pieceTopView). `design` null =
+ *  a row of no setting category: drawn as its plain shape. */
+export interface PieceLookSpec {
+  design: PieceDesign | null;
+  widthMm: number;
+  depthMm: number;
+  colour?: string;
+  fold?: string;
+  material?: string;
+}
+
+/** The distinct drawings of `shapes`, by their key. */
+export function settingLooks(shapes: readonly PieceShape[]): Map<string, PieceLookSpec> {
+  const out = new Map<string, PieceLookSpec>();
+  for (const s of shapes) if (!out.has(s.lookKey)) out.set(s.lookKey, s.look);
+  return out;
 }
 
 /** Bottom to top: a placemat under everything, then plates, the napkin, cutlery, the ring and the
@@ -51,13 +74,33 @@ export function settingShapes(setting: PlaceSetting, frames: readonly SeatFrame[
     .map((p, i) => ({ p, i, look: lookOf(p.variantId) }))
     .filter((e): e is { p: SettingPiece; i: number; look: PieceLook } => !!e.look)
     .sort((a, b) => (RANK[a.look.product.category] ?? 3) - (RANK[b.look.product.category] ?? 3) || depthOf(a.p, byId) - depthOf(b.p, byId) || a.i - b.i);
+  // Each piece's drawing, worked out once — not once per place.
+  const drawn = new Map(
+    pieces.map(({ p, look }) => {
+      const d = look.product.dimensions;
+      const round = !!d.diameterMm;
+      const fill = look.swatch ?? look.product.appearance?.style?.fill;
+      const spec: PieceLookSpec = {
+        design: pieceDesignOf(look.product, look.swatch),
+        widthMm: round ? d.diameterMm! : (d.widthMm ?? 100),
+        depthMm: round ? d.diameterMm! : (d.depthMm ?? 100),
+        ...(fill ? { colour: fill } : {}),
+        ...(p.fold ? { fold: p.fold } : {}),
+        ...(look.product.appearance?.material ? { material: look.product.appearance.material } : {}),
+      };
+      return [p.id, { spec, key: `${p.variantId}|${JSON.stringify(spec)}` }] as const;
+    }),
+  );
   const out: PieceShape[] = [];
   frames.forEach((f, place) => {
     for (const { p, look } of pieces) {
       const d = look.product.dimensions;
       const round = !!d.diameterMm;
       const at = fromSeat(f, { x: p.x, y: p.y });
+      const { spec, key } = drawn.get(p.id)!;
       out.push({
+        lookKey: key,
+        look: spec,
         key: `${place}:${p.id}`,
         pieceId: p.id,
         place,

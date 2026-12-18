@@ -2,7 +2,10 @@
 // draws as on the plan and the crew's card.
 import type { Product } from "../catalog/types";
 import type { DesignTable, PlaceSetting } from "../design-document/types";
-import { blockSettingCache, settingShapes, type PieceLook } from "./setting-draw";
+import { STANDARD_SETTING } from "../catalog/standard/items";
+import { pieceDesignOf, type PieceDesign } from "../catalog/piece-look";
+import { pieceTopView } from "../catalog/piece-glyph";
+import { blockSettingCache, settingLooks, settingShapes, type PieceLook } from "./setting-draw";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -60,4 +63,32 @@ assert(settingShapes({ pieces: [] }, frames, lookOf).length === 0 && settingShap
   assert(viewOf([a, moved], 18, "chair", 2) !== null && lays === 4, "…and a new catalog");
   assert(viewOf([b, { id: "c" } as DesignTable], 20, "chair", 1) === null, "…a block that wears no setting has none");
 }
+
+// ── round 2 (EVE-147): one drawing per distinct look ──
+{
+  const many = Array.from({ length: 240 * 10 }, (_, i) => ({ origin: { x: i * 10, y: 0 }, angleDeg: (i * 36) % 360 }));
+  const all = settingShapes(setting, many, lookOf);
+  const looks = settingLooks(all);
+  assert(looks.size === 4, `240 tables × 10 places draw 4 looks, not ${all.length} drawings (${looks.size})`);
+  assert(all.every((s) => looks.has(s.lookKey)), "…every place's piece names one of them");
+  const shaded: PlaceSetting = { pieces: [{ id: "a", variantId: "plate", x: 0, y: 0, rotationDeg: 0 }, { id: "b", variantId: "plate2", x: 0, y: 0, rotationDeg: 0 }, { id: "v", variantId: "plate", x: 9, y: 0, rotationDeg: 0, venue: true }] };
+  const two = settingShapes(shaded, frames.slice(0, 1), (v) => (v === "plate2" ? { ...ROWS.plate, swatch: "#222222" } : ROWS[v]));
+  const keyOf = (id: string) => two.find((s) => s.pieceId === id)!.lookKey;
+  assert(keyOf("a") !== keyOf("b"), "another shade is another look");
+  assert(keyOf("a") === keyOf("v"), "a venue piece and ours draw the same picture");
+}
+const starterLooks = STANDARD_SETTING.map((i) => ({ key: i.key, design: pieceDesignOf({ id: i.key, variants: [], ...i.product } as Product)!, d: i.product.dimensions }));
+for (const { key, design, d } of starterLooks) {
+  const prims = pieceTopView(design, d.widthMm ?? d.diameterMm ?? 0, d.depthMm ?? d.diameterMm ?? 0, undefined, undefined);
+  assert(prims.length > 0 && !JSON.stringify(prims).includes("NaN") && !JSON.stringify(prims).includes("null"), `${key}: drawn, with no NaN`);
+  assert(prims.some((p) => p.role === "body"), `${key}: has a body the crew card outlines`);
+}
+const plateD = (piece: Partial<PieceDesign>) => ({ kind: "plate", role: "charger", shape: "round", rim: "plain", band: "none", pattern: "none", finish: "gloss", ...piece }) as PieceDesign;
+assert(pieceTopView(plateD({ rim: "beaded" }), 330, 330).filter((p) => p.role === "dot").length >= 40, "a beaded charger shows its beads");
+assert(pieceTopView(plateD({ band: "gold" }), 270, 270).some((p) => p.role === "line" && p.stroke === "metal-gold"), "a gold band is a gold line");
+assert(pieceTopView(plateD({}), 0, 0).every((p) => !JSON.stringify(p).includes("NaN")), "a plate of no size draws no NaN (Review Focus 3)");
+const forkD = pieceDesignOf(row("f2", "cutlery", { widthMm: 25, depthMm: 200, heightMm: 15 }, { appearance: { shape: "rect", content: "none", symbolStyle: "fork" } }), "#c9a24a")!;
+const forkPrims = pieceTopView(forkD, 25, 200);
+assert(forkPrims.some((p) => p.role === "body" && p.paint === "metal-gold" && !!p.d), "a gold fork is a gold silhouette");
+assert(forkPrims.some((p) => p.role === "shadow"), "…with its shadow baked under it (no filter)");
 console.log("setting-draw: all good");

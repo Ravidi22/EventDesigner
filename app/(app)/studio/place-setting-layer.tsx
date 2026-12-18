@@ -7,52 +7,58 @@
 //
 // Drawn in ROOM coordinates from frames already carried into the room (framesInRoom), never inside
 // the table's mirrored <g>: on a mirrored table the fork must stay at the diner's left.
-import { memo } from "react";
+import { memo, useId } from "react";
 import type { PlaceSetting, Point } from "@/lib/design-document/types";
 import type { SeatFrame } from "@/lib/design-document/place-setting";
-import { settingShapes, type PieceShape } from "@/lib/studio/setting-draw";
+import { settingLooks, settingShapes, type PieceLookSpec, type PieceShape } from "@/lib/studio/setting-draw";
+import { glyphColour, glyphTurns, pieceTopView } from "@/lib/catalog/piece-glyph";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { movePiece, seatDelta } from "@/lib/studio/setting-edit";
+import { GlyphDefs, PieceGlyph } from "@/components/setting-glyph";
 
 const INK = "var(--color-ink)";
 
 type Press = (e: React.PointerEvent, s: PieceShape) => void;
 
-function Piece({ s, selected, onPress }: { s: PieceShape; selected: boolean; onPress?: Press }) {
+/** One distinct drawing, defined once in the layer's <defs> (EVE-147): its design's top view, or —
+ *  for a row of no setting category — its plain shape. */
+function LookDef({ id, uid, spec }: { id: string; uid: string; spec: PieceLookSpec }) {
+  const colour = glyphColour(spec.design, spec.colour);
+  if (!spec.design) {
+    const w = spec.widthMm;
+    const d = spec.depthMm;
+    return <rect id={id} x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) / 3} fill={colour} stroke={INK} strokeOpacity={0.3} strokeWidth={0.75} />;
+  }
+  const prims = pieceTopView(spec.design, spec.widthMm, spec.depthMm, spec.colour, { fold: spec.fold, material: spec.material });
+  return (
+    <g id={id}>
+      <PieceGlyph prims={prims} uid={uid} colour={colour} idBase={id} />
+    </g>
+  );
+}
+
+function Piece({ s, href, selected, onPress }: { s: PieceShape; href: string; selected: boolean; onPress?: Press }) {
   // A click that never travelled still reaches the svg, whose empty-canvas click clears the
   // selection — stopped here, so picking a piece keeps its table selected.
   const grab = onPress
     ? { onPointerDown: (e: React.PointerEvent) => onPress(e, s), onClick: (e: React.MouseEvent) => e.stopPropagation(), style: { cursor: "move" } }
     : {};
-  const glass = s.category === "tableware";
-  const stroke = selected ? "var(--color-accent)" : INK;
-  const common = {
-    stroke,
-    strokeOpacity: selected ? 1 : glass ? 0.55 : 0.3,
-    strokeWidth: selected ? 2 : 0.75,
-    vectorEffect: "non-scaling-stroke" as const,
-  };
-  if (s.kind === "circle") {
-    const r = s.widthMm / 2;
-    // A glass is its rim seen from above — a ring, the cloth showing through — yet takes the pointer
-    // by its whole disc.
-    return <circle cx={s.x} cy={s.y} r={r} fill={glass ? "transparent" : (s.fill ?? "var(--color-surface)")} {...common} {...grab} />;
-  }
+  // A round piece's light falls the same way at every place: it is drawn unturned.
+  const turn = glyphTurns(s.look.design) ? ` rotate(${s.rotationDeg})` : "";
+  const transform = `translate(${s.x} ${s.y})${turn}`;
   const w = s.widthMm;
   const d = s.depthMm;
   return (
-    <rect
-      x={-w / 2}
-      y={-d / 2}
-      width={w}
-      height={d}
-      rx={Math.min(w, d) / 3}
-      transform={`translate(${s.x} ${s.y}) rotate(${s.rotationDeg})`}
-      fill={s.fill ?? "var(--color-surface)"}
-      {...common}
-      {...grab}
-    />
+    <>
+      <use href={href} transform={transform} {...grab} />
+      {selected &&
+        (s.kind === "circle" ? (
+          <circle cx={s.x} cy={s.y} r={w / 2 + 2} fill="none" stroke="var(--color-accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        ) : (
+          <rect x={-w / 2 - 2} y={-d / 2 - 2} width={w + 4} height={d + 4} rx={Math.min(w, d) / 3} transform={`translate(${s.x} ${s.y}) rotate(${s.rotationDeg})`} fill="none" stroke="var(--color-accent)" strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+        ))}
+    </>
   );
 }
 
@@ -80,8 +86,13 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
   onDrag?: (tableIds: string[], setting: PlaceSetting) => void;
   onEnd?: () => void;
 }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const shapes = settingShapes(setting, frames, (v) => resolve(v));
   if (!shapes.length) return null;
+  // Each distinct look drawn once, <use>d at every place: 240 tables × 10 places are uses of a
+  // handful of drawings, not thousands of drawings (spec DECIDE 3).
+  const looks = [...settingLooks(shapes)];
+  const idOf = new Map(looks.map(([k], i) => [k, `${uid}-l${i}`]));
   const interactive = !!(clientToMm && onPress && onDrag && onEnd);
   const press: Press | undefined = interactive
     ? (e, s) => {
@@ -106,8 +117,14 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
     : undefined;
   return (
     <g className={interactive ? "lod-near" : "lod-near pointer-events-none"} aria-hidden="true">
+      <defs>
+        <GlyphDefs uid={uid} />
+        {looks.map(([k, spec]) => (
+          <LookDef key={k} id={idOf.get(k)!} uid={uid} spec={spec} />
+        ))}
+      </defs>
       {shapes.map((s) => (
-        <Piece key={s.key} s={s} selected={s.pieceId === selectedPieceId} onPress={press} />
+        <Piece key={s.key} s={s} href={`#${idOf.get(s.lookKey)}`} selected={s.pieceId === selectedPieceId} onPress={press} />
       ))}
     </g>
   );
