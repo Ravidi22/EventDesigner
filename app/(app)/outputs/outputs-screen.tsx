@@ -790,7 +790,6 @@ export function OutputsScreen({
         <EndPanel
           screen="outputs"
           collapsible
-          puck="top"
           forcedClosed={client ? leaveClient : undefined}
           foot={parts ? <PanelFoot {...parts.foot} /> : idleFoot(view, loading ? "טוען…" : "אין מה להפיק")}
           collapsedFoot={parts?.foot.action ? <CollapsedAction action={parts.foot.action} /> : undefined}

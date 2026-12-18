@@ -68,10 +68,11 @@ export function openEndPanel(screen: string) {
 }
 
 /** Where an open drawer's round "put away" button stands on its inner edge. "middle" — half-way down,
- *  quiet at rest (60%) until the drawer is hovered: the canvases (/studio, /halls, /scene), whose
- *  top-end corner is PlanCanvas's strip. "top" — level with the light table's floating strip and
- *  solid at rest: /outputs (EVE-122, 2026-12-16, the user: half-way down a document and see-through
- *  it read as something lost in the middle of the page). */
+ *  quiet at rest (60%) until the drawer is hovered: /studio and /halls, whose top-end corner is
+ *  PlanCanvas's strip, and /scene (its strip is the centred `FloatStrip`, so "top" would fit there
+ *  too — left as it was because only /outputs was reported). "top" — level with the light table's
+ *  floating strip and solid at rest: /outputs (EVE-122, 2026-12-16, the user: half-way down a
+ *  document and see-through it read as something lost in the middle of the page). */
 export type PuckAt = "middle" | "top";
 
 /** The open drawer's put-away button, straddling the drawer's inner edge by half its width — the end
@@ -91,15 +92,16 @@ export function PanelPuck({
   icon: LucideIcon;
   onClick: () => void;
   expanded: boolean;
-  /** The drawer's Tailwind group: hovering the drawer lifts a "middle" puck to full strength. */
-  hoverGroup: "panel" | "rail";
+  /** The drawer's Tailwind group: hovering the drawer lifts a "middle" puck to full strength. A
+   *  "top" puck is full strength already and needs none. */
+  hoverGroup?: "panel" | "rail";
 }) {
   const place = at === "top" ? "top-[18px]" : "top-1/2 -translate-y-1/2";
   const look =
     at === "top"
       ? "border-border bg-surface text-ink-soft hover:text-accent"
       : "border-white/60 bg-white/70 text-ink-soft opacity-60 backdrop-blur-md hover:bg-white hover:text-accent hover:opacity-100 focus-visible:opacity-100 " +
-        (hoverGroup === "panel" ? "group-hover/panel:opacity-100" : "group-hover/rail:opacity-100");
+        (hoverGroup === "panel" ? "group-hover/panel:opacity-100" : hoverGroup === "rail" ? "group-hover/rail:opacity-100" : "");
   return (
     <button
       type="button"
@@ -108,7 +110,7 @@ export function PanelPuck({
       aria-expanded={expanded}
       title={label}
       style={edge === "start" ? { insetInlineStart: "-14px" } : { insetInlineEnd: "-14px" }}
-      className={`absolute ${place} z-30 flex h-7 w-7 items-center justify-center rounded-full border shadow-puck transition-all duration-150 ${look}`}
+      className={`absolute ${place} z-30 flex h-7 w-7 items-center justify-center rounded-full border shadow-puck transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent ${look}`}
     >
       <Icon className="h-4 w-4" strokeWidth={2} />
     </button>
@@ -122,13 +124,10 @@ export function EndPanel({
   collapsedTools,
   collapsedFoot,
   forcedClosed,
-  puck = "middle",
   children,
 }: {
   screen: "studio" | "halls" | "outputs" | "scene";
   collapsible?: boolean;
-  /** Where the open panel's put-away button stands (`PanelPuck`). */
-  puck?: PuckAt;
   /** Pinned under the scrolling groups, never scrolled away (the outputs and 3D board, 2026-11-11:
    *  "the foot never scrolls") — the screen's one outward action and its count. */
   foot?: ReactNode;
@@ -150,12 +149,16 @@ export function EndPanel({
   );
   const open = !forcedClosed && (!collapsible || stored !== false);
   const toggle = () => (forcedClosed ? forcedClosed.onOpen() : setPanelOpen(screen, !open));
+  // Where the open panel's put-away button stands is the SCREEN's, not the caller's: the skeleton and
+  // the screen render the same EndPanel, so the button cannot jump when the page loads (EVE-122).
+  const puck: PuckAt = screen === "outputs" ? "top" : "middle";
   // Put away, it is a 48px column with a full-size button at its top (2026-11-09, the user: folded
   // to nothing it was a sliver with half a puck — "the compact is too much"). The column is the
   // button's well, so the canvas never loses the panel's edge.
   return (
     <aside
       data-end-panel
+      data-puck={puck}
       className={
         "no-print group/panel relative flex min-h-0 shrink-0 flex-col border-s border-border bg-surface transition-[width] duration-200 ease-fluid " +
         (open ? "w-[296px]" : "w-12 overflow-hidden")
@@ -381,7 +384,8 @@ export function PickRow({
 export function PanelGroupsHeader({ title, sub, note }: { title: string; sub?: string; note?: string }) {
   return (
     <>
-      <div className="flex min-w-0 items-baseline gap-2 px-4 pb-2 pt-3">
+      {/* A "top" puck straddles the panel's start edge on this row: the title steps clear of it. */}
+      <div className="flex min-w-0 items-baseline gap-2 px-4 pb-2 pt-3 group-data-[puck=top]/panel:ps-8">
         <span className="whitespace-nowrap text-[13px] font-bold text-ink">{title}</span>
         {sub && <span className="truncate text-xs text-muted">{sub}</span>}
       </div>

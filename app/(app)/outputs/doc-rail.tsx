@@ -50,7 +50,7 @@ export function DocRail<Id extends string>({
   // document).
   if (!open)
     return (
-      <aside className="no-print group/rail relative flex w-14 shrink-0 flex-col items-center gap-1 border-e border-border bg-surface pt-3" aria-label="מסמכי האירוע">
+      <aside className="no-print flex w-14 shrink-0 flex-col items-center gap-1 border-e border-border bg-surface pt-3" aria-label="מסמכי האירוע">
         <button
           type="button"
           onClick={toggle}
@@ -73,8 +73,8 @@ export function DocRail<Id extends string>({
     );
 
   return (
-    <aside className="no-print group/rail relative flex w-[220px] shrink-0 flex-col border-e border-border bg-surface" aria-label="מסמכי האירוע">
-      <PanelPuck at="top" edge="end" label="כיווץ רשימת המסמכים" icon={ChevronsRight} onClick={toggle} expanded hoverGroup="rail" />
+    <aside className="no-print relative flex w-[220px] shrink-0 flex-col border-e border-border bg-surface" aria-label="מסמכי האירוע">
+      <PanelPuck at="top" edge="end" label="כיווץ רשימת המסמכים" icon={ChevronsRight} onClick={toggle} expanded />
       <nav className="scroll-slim flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pt-3.5">
         {client.length > 0 && <Heading first>ללקוח</Heading>}
         {client.map((d) => (
