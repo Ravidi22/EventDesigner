@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import { CloseButton } from "./close-button";
+import { Tooltip } from "./tooltip";
 
 // One button, and a small panel of CONTROLS hung off it.
 //
@@ -244,79 +245,84 @@ export function Popover({
       {triggerKind === "pill" ? (
         // The pick row's "החלפה" and a quick bar's menu-like verb: the outline pill of ModeVerb
         // (components/inspector-bar.tsx), its own words on it, the panel's title as its name.
-        <button
-          ref={triggerRef}
-          id={triggerId}
-          type="button"
-          disabled={disabled}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          aria-label={triggerLabel ?? label}
-          title={triggerLabel ?? label}
-          onClick={toggle}
-          className={
-            (pillClassName ??
-              "inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border-[1.5px] border-accent-line px-3 text-xs font-bold text-accent transition-colors hover:bg-accent-tint disabled:cursor-not-allowed disabled:opacity-40") +
-            " " +
-            (open ? "bg-accent-wash" : "bg-surface")
-          }
-        >
-          {Icon && triggerIcon && (!triggerText || pillClassName) && <Icon className="h-3.5 w-3.5" strokeWidth={2} />}
-          {triggerText ?? value ?? label}
-        </button>
+        <Tooltip label={triggerLabel ?? label}>
+          <button
+            ref={triggerRef}
+            id={triggerId}
+            type="button"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+            aria-label={triggerLabel ?? label}
+            onClick={toggle}
+            className={
+              (pillClassName ??
+                "inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill border-[1.5px] border-accent-line px-3 text-xs font-bold text-accent transition-colors hover:bg-accent-tint disabled:cursor-not-allowed disabled:opacity-40") +
+              " " +
+              (open ? "bg-accent-wash" : "bg-surface")
+            }
+          >
+            {Icon && triggerIcon && (!triggerText || pillClassName) && <Icon className="h-3.5 w-3.5" strokeWidth={2} />}
+            {triggerText ?? value ?? label}
+          </button>
+        </Tooltip>
       ) : triggerKind === "icon" ? (
-        <button
-          ref={triggerRef}
-          id={triggerId}
-          type="button"
-          disabled={disabled}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          aria-label={label}
-          title={label}
-          onClick={toggle}
-          className={
-            "relative rounded-pill p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-35 " +
-            (open ? "bg-accent-tint text-accent hover:bg-accent-wash" : "text-muted hover:bg-accent-tint hover:text-accent-hover")
-          }
-        >
-          {Icon && <Icon className="h-4 w-4" strokeWidth={2} />}
-          {!!badge && badge > 0 && (
-            <span className="nums absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-alert px-1 text-[10px] font-bold leading-none text-canvas">
-              {badge > 99 ? "99+" : badge}
-            </span>
-          )}
-        </button>
+        <Tooltip label={label}>
+          <button
+            ref={triggerRef}
+            id={triggerId}
+            type="button"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+            aria-label={label}
+            onClick={toggle}
+            className={
+              "relative rounded-pill p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-35 " +
+              (open ? "bg-accent-tint text-accent hover:bg-accent-wash" : "text-muted hover:bg-accent-tint hover:text-accent-hover")
+            }
+          >
+            {Icon && <Icon className="h-4 w-4" strokeWidth={2} />}
+            {!!badge && badge > 0 && (
+              <span className="nums absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-alert px-1 text-[10px] font-bold leading-none text-canvas">
+                {badge > 99 ? "99+" : badge}
+              </span>
+            )}
+          </button>
+        </Tooltip>
       ) : (
-        <button
-          ref={triggerRef}
-          id={triggerId}
-          type="button"
-          disabled={disabled}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-          title={label}
-          onClick={toggle}
-          className={
-            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " +
-            (open
-              ? "bg-accent-tint text-accent"
-              : tone === "warn"
-                ? "text-warn-ink hover:bg-warn-tint"
-                : "text-ink-soft hover:bg-accent-tint hover:text-accent-hover")
-          }
-        >
-          {leading}
-          {Icon && <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />}
-          {/* The label is carried by the tooltip and the accessible name; on the chip only the value
-              is spelled out, which is what keeps a bar of eight subjects to the width of a toolbar. */}
-          <span className="sr-only">{label}</span>
-          {value != null && <span className="nums max-w-28 truncate">{value}</span>}
-          {chevron && <ChevronDown className="h-3 w-3 shrink-0 opacity-60" strokeWidth={2.5} />}
-        </button>
+        // The chip's accessible name is its hidden label plus the value, so the tooltip does not
+        // also DESCRIBE it (`describe={false}`).
+        <Tooltip label={label} describe={false}>
+          <button
+            ref={triggerRef}
+            id={triggerId}
+            type="button"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+            onClick={toggle}
+            className={
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 " +
+              (open
+                ? "bg-accent-tint text-accent"
+                : tone === "warn"
+                  ? "text-warn-ink hover:bg-warn-tint"
+                  : "text-ink-soft hover:bg-accent-tint hover:text-accent-hover")
+            }
+          >
+            {leading}
+            {Icon && <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />}
+            {/* The label is carried by the tooltip and the accessible name; on the chip only the value
+                is spelled out, which is what keeps a bar of eight subjects to the width of a toolbar. */}
+            <span className="sr-only">{label}</span>
+            {value != null && <span className="nums max-w-28 truncate">{value}</span>}
+            {chevron && <ChevronDown className="h-3 w-3 shrink-0 opacity-60" strokeWidth={2.5} />}
+          </button>
+        </Tooltip>
       )}
 
       {open && (

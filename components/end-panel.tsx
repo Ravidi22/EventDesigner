@@ -4,6 +4,7 @@ import { useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronsLeft, Eye, EyeOff, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { FoldRow } from "@/components/fold-row";
 import { Popover } from "@/components/popover";
+import { Tooltip } from "@/components/tooltip";
 import { groupMemory, orderGroups } from "@/lib/studio/panel-groups";
 import { loadEndPanelOpen, saveEndPanelOpen } from "@/lib/studio/storage";
 
@@ -103,17 +104,18 @@ export function PanelPuck({
       : "border-white/60 bg-white/70 text-ink-soft opacity-60 backdrop-blur-md hover:bg-white hover:text-accent hover:opacity-100 focus-visible:opacity-100 " +
         (hoverGroup === "panel" ? "group-hover/panel:opacity-100" : hoverGroup === "rail" ? "group-hover/rail:opacity-100" : "");
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-expanded={expanded}
-      title={label}
-      style={edge === "start" ? { insetInlineStart: "-14px" } : { insetInlineEnd: "-14px" }}
-      className={`absolute ${place} z-30 flex h-7 w-7 items-center justify-center rounded-full border shadow-puck transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent ${look}`}
-    >
-      <Icon className="h-4 w-4" strokeWidth={2} />
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        aria-expanded={expanded}
+        style={edge === "start" ? { insetInlineStart: "-14px" } : { insetInlineEnd: "-14px" }}
+        className={`absolute ${place} z-30 flex h-7 w-7 items-center justify-center rounded-full border shadow-puck transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent ${look}`}
+      >
+        <Icon className="h-4 w-4" strokeWidth={2} />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -167,16 +169,17 @@ export function EndPanel({
       {collapsible && open && <PanelPuck at={puck} edge="start" label="כיווץ הלוח" icon={ChevronsLeft} onClick={toggle} expanded hoverGroup="panel" />}
       {(collapsible || forcedClosed) && !open && (
         <div className="flex min-h-0 flex-1 flex-col items-center gap-1 py-3">
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label="הרחבת הלוח"
-            aria-expanded={false}
-            title="הרחבת הלוח"
-            className="flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:bg-accent-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.6} />
-          </button>
+          <Tooltip label="הרחבת הלוח" side="start">
+            <button
+              type="button"
+              onClick={toggle}
+              aria-label="הרחבת הלוח"
+              aria-expanded={false}
+              className="flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:bg-accent-tint hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.6} />
+            </button>
+          </Tooltip>
           {collapsedTools && (
             <>
               <div className="my-1 h-px w-6 bg-border" aria-hidden />
@@ -240,19 +243,20 @@ export function PanelListHeading({
       {count !== undefined && <span className="nums text-xs text-quiet">{count}</span>}
       <div className="h-px flex-1 bg-border-soft" aria-hidden />
       {onToggleVisible && (
-        <button
-          type="button"
-          onClick={onToggleVisible}
-          aria-pressed={!visible}
-          aria-label={visible ? `הסתרת שכבת ${label}` : `הצגת שכבת ${label}`}
-          title={visible ? "הסתרה" : "הצגה"}
-          className={
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm transition-colors " +
-            (visible ? "text-muted hover:bg-accent-tint hover:text-accent" : "bg-accent-tint text-accent hover:bg-accent-wash")
-          }
-        >
-          <EyeIcon className="h-4 w-4" strokeWidth={1.9} />
-        </button>
+        <Tooltip label={visible ? "הסתרה" : "הצגה"} describe={false}>
+          <button
+            type="button"
+            onClick={onToggleVisible}
+            aria-pressed={!visible}
+            aria-label={visible ? `הסתרת שכבת ${label}` : `הצגת שכבת ${label}`}
+            className={
+              "flex h-6 w-6 shrink-0 items-center justify-center rounded-sm transition-colors " +
+              (visible ? "text-muted hover:bg-accent-tint hover:text-accent" : "bg-accent-tint text-accent hover:bg-accent-wash")
+            }
+          >
+            <EyeIcon className="h-4 w-4" strokeWidth={1.9} />
+          </button>
+        </Tooltip>
       )}
     </div>
   );
