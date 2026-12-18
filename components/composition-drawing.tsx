@@ -65,9 +65,11 @@ export function CompositionPieces({
   // Chairs: a block's round the block, a lone table's round itself (the canvas's two passes).
   // Each in the chair its table names (chairLookOf; a block's first member's), at its real size.
   const rings: { key: string; transform: string; seats: Seat[]; look: ChairLook }[] = [];
+  const frames = new Map<string, ReturnType<typeof tableBlock>>();
   for (const g of composition.groups) {
     const members = composition.tables.filter((t) => t.groupId === g.id);
     const blk = tableBlock(members);
+    frames.set(g.id, blk);
     const seats = groupSeats(doc, g.id);
     const look = chairLookOf(members[0] ?? {});
     if (blk && seats > 0) rings.push({ key: `g-${g.id}`, transform: `translate(${blk.centre.x} ${blk.centre.y})${blk.rotation ? ` rotate(${blk.rotation})` : ""}`, seats: blockSeats(blk, seats, look), look });
@@ -88,7 +90,7 @@ export function CompositionPieces({
   const ghostColour = ghostCloth ? (resolve(ghostCloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
   // A block dressed alike wears ONE cloth (blockClothOf, EVE-131): no fall, crease or hem on a seam.
   const blockCloths = composition.groups.flatMap((g) => {
-    const view = blockClothOf(composition.tables.filter((t) => t.groupId === g.id), coverOf);
+    const view = blockClothOf(composition.tables.filter((t) => t.groupId === g.id), coverOf, frames.get(g.id) ?? null);
     return view ? [{ id: g.id, view, transform: `translate(${view.centre.x} ${view.centre.y})${view.rotation ? ` rotate(${view.rotation})` : ""}` }] : [];
   });
   const inBlockCloth = new Set(blockCloths.map((c) => c.id));

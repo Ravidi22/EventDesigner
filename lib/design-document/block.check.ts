@@ -255,7 +255,13 @@ assert(near(pairCloth!.at.x, 0) && near(pairCloth!.at.y, 0), "…about the block
 assert(blockCloth(pair, [white, undefined]) === null, "one table bare: a cloth each");
 assert(blockCloth(pair, [white, { variantId: "ivory" }]) === null, "two shades: a cloth each");
 assert(blockCloth(pair, [white, { variantId: "white", border: { widthMm: 40, colour: "#c9a24a" } }]) === null, "one with this plan's own contour: a cloth each");
-assert(sameCloth([{ variantId: "white", border: null }, { variantId: "white" }]), "no contour and a contour switched off are the same cloth");
+assert(!sameCloth([{ variantId: "white", border: null }, { variantId: "white" }]), "the row's contour and a contour switched off are two cloths (absent = the row's, null = none)");
+assert(sameCloth([{ variantId: "white", border: null }, { variantId: "white", border: null }]), "…two switched off are one");
+assert(
+  sameCloth([{ variantId: "white", border: { widthMm: 40, colour: "#ffffff" } }, { variantId: "white", border: { colour: "#ffffff", widthMm: 40 } }]),
+  "one contour written in two key orders is one cloth (PR #75 review)",
+);
+assert(!sameCloth([{ variantId: "white", border: { widthMm: 40, colour: "#ffffff" } }, { variantId: "white", border: { widthMm: 60, colour: "#ffffff" } }]), "two widths are two cloths");
 assert(blockCloth(lone, [white]) === null, "a lone table is no block");
 assert(blockCloth(rounds, [white, white]) === null, "two rounds that only kiss make no one cloth");
 const hetCloth = blockCloth(het, [white, white, white]);

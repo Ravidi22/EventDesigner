@@ -647,10 +647,35 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
   };
   const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
     tableware ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+  // Each table's top, worked out once (the block's cloth asks before the loop builds it). The top on
+  // its legs — timber when the row says nothing — and the cloth over it. A shape of the row that said
+  // something about its own body (a shelf a metre up, a raised tier — lib/element) is the element
+  // model's, built beside the top; the top, its legs and the cloth are the rest. A shape that is an
+  // outline only is no top (the rest leaves it out); a shape with its own colour or surface is a top
+  // in it, piece by piece (SH-2) — the top's first parts are its pieces, in order.
+  const topCache = new Map<string, ReturnType<typeof topOf>>();
+  const topOf = (t: DesignTable) => {
+    const resolved = t.variantId ? resolve(t.variantId) : undefined;
+    const product = resolved?.product;
+    const footprint = tableFootprint(t);
+    const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
+    if (!material.texture && !material.image) material.texture = "wood";
+    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
+    return { resolved, product, footprint, material, own, top: own && !own.whole ? own.rest : footprint };
+  };
+  const topFor = (t: DesignTable) => {
+    let hit = topCache.get(t.id);
+    if (!hit) topCache.set(t.id, (hit = topOf(t)));
+    return hit;
+  };
+
   // A block dressed alike wears ONE cloth over the outline its tables make (blockClothOf, EVE-131) —
   // one sheet over the lot, one fall round the outside — where a cloth per table hung a fall down
-  // every seam. Only when its tables stand at one height on one floor: a sheet at one height would
-  // float over a lower table. Each table's cover is still its own (packing, the quote): a drawing.
+  // every seam. Only when its tables stand at one height on one floor (a sheet at one height would
+  // float over a lower table), and when each top is its whole footprint: a row whose own shapes leave
+  // part of it out of the top (a raised tier, a shelf) is draped as `top` alone, and one sheet over the
+  // whole outline would run through those parts. Each table's cover is still its own (packing, the
+  // quote): a drawing.
   const blockCloths = new Map<string, { view: BlockClothView; z: number; heightMm: number }>();
   for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
     const members = doc.tables.filter((t) => t.groupId === g);
@@ -659,28 +684,18 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     const heights = members.map(tableHeightOf);
     const zs = members.map((m) => floorZ(m.id));
     if (heights.some((h) => Math.abs(h - heights[0]) > 1) || zs.some((z) => Math.abs(z - zs[0]) > 1)) continue;
+    if (members.some((m) => topFor(m).top !== topFor(m).footprint)) continue;
     blockCloths.set(g, { view, z: zs[0], heightMm: heights[0] });
   }
   const draped = new Set<string>();
 
   for (const t of doc.tables) {
-    const resolved = t.variantId ? resolve(t.variantId) : undefined;
-    const product = resolved?.product;
-    const footprint = tableFootprint(t);
+    const { product, footprint, material, own, top } = topFor(t);
     const heightMm = tableHeightOf(t);
     const z = floorZ(t.id);
     const frame = roomTransform(t, z);
     const cover = coverOn(doc, t.id);
 
-    // The top on its legs — timber when the row says nothing — and the cloth over it. A shape of the
-    // row that said something about its own body (a shelf a metre up, a raised tier — lib/element)
-    // is the element model's, built beside the top; the top, its legs and the cloth are the rest.
-    const material = swatchMaterial(resolved, product, BARE_TABLE_TONE, "matte", true);
-    if (!material.texture && !material.image) material.texture = "wood";
-    const own = ownBodyParts(product, footprint, material, { variantId: resolved?.variant?.id });
-    // A shape that is an outline only is no top (the rest leaves it out); a shape with its own colour
-    // or surface is a top in it, piece by piece (SH-2) — the top's first parts are its pieces, in order.
-    const top = own && !own.whole ? own.rest : footprint;
     const topParts = tableTop(top, heightMm, !!cover).map((q, i) => (own?.materials[i] && q.shape === "extrude" ? { ...q, material: own.materials[i] } : q));
     out.body(`table:${t.id}`, { type: "table", id: t.id, label: product?.name }, material, [...topParts, ...(own?.parts ?? [])], [frame]);
     // Its contact shadow on the floor it stands on (./contact.ts) — under the cloth's fall too.

@@ -24,6 +24,7 @@ import { flatRing, inradiusOf, labelAnchor, signedDistance } from "../studio/lab
 import { polysGap } from "../studio/proximity";
 import { footprintSpine, pointAlong, spineLength, spineParam } from "../studio/spine";
 import { unionShapes } from "../studio/stage-draw";
+import { cleanBorder, sameBorder } from "../catalog/border";
 
 export interface BlockMember {
   id: string;
@@ -224,8 +225,17 @@ export function blockCloth(block: BlockFrame, covers: readonly (ClothLook | unde
 export function sameCloth(covers: readonly (ClothLook | undefined)[]): boolean {
   const first = covers[0];
   if (!first) return false;
-  const border = JSON.stringify(first.border ?? null);
-  return covers.every((c) => !!c && c.variantId === first.variantId && JSON.stringify(c.border ?? null) === border);
+  return covers.every((c) => !!c && c.variantId === first.variantId && sameContour(c.border, first.border));
+}
+
+/** Two covers' own contours (`Placement.border`) draw alike. Absent is the ROW's contour and `null`
+ *  is none (lib/catalog/border.ts borderOf) — on a row with a contour those two differ, so they are
+ *  never taken for each other; two contours of the plan's own are compared field by field
+ *  (`sameBorder`), never by their key order. */
+function sameContour(a: unknown, b: unknown): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  if (a === null || b === null) return a === b;
+  return sameBorder(cleanBorder(a), cleanBorder(b));
 }
 
 /** A point of the block's frame (`blockCloth`'s `at`) in the room. */

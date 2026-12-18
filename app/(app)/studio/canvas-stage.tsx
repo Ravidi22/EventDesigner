@@ -10,7 +10,7 @@ import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
-import { blockSeats } from "@/lib/design-document/block";
+import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
 import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
@@ -177,13 +177,13 @@ const cachedSeats = (t: DesignTable): Seat[] => cachedRing(t).seats;
 // one of its tables or covers is a new object, so a drag frame re-drapes the block it moved and the
 // memo'd BlockClothNode of every other block skips the frame.
 const clothCache = new WeakMap<DesignTable, { version: number; members: DesignTable[]; covers: (Placement | undefined)[]; view: BlockClothView | null }>();
-function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => Placement | undefined): BlockClothView | null {
+function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => Placement | undefined, block: BlockFrame | null): BlockClothView | null {
   const first = members[0];
   if (!first) return null;
   const covers = members.map((m) => coverOf(m.id));
   const hit = clothCache.get(first);
   if (hit && hit.version === catalogVersion && sameItems(hit.members, members) && sameItems(hit.covers, covers)) return hit.view;
-  const view = blockClothOf(members, coverOf);
+  const view = blockClothOf(members, coverOf, block);
   clothCache.set(first, { version: catalogVersion, members, covers, view });
   return view;
 }
@@ -1401,6 +1401,7 @@ export function CanvasStage({
           widthMm: block.widthMm,
           depthMm: block.depthMm,
           block,
+          tables,
           /** The chair its ring is laid in — its first member's, as its frame is. */
           chair: blockChair(tables[0]),
           seats: groupSeats(doc, g.id),
@@ -1461,21 +1462,15 @@ export function CanvasStage({
     [seating],
   );
   /** Each block's ONE cloth, by group id — only the blocks dressed alike (blockClothOf). */
+  // Read off tableGroups, whose frame each block already has (PR #75 review: no second blockFrame).
   const blockClothById = useMemo(() => {
-    const byGroup = new Map<string, DesignTable[]>();
-    for (const t of doc.tables) {
-      if (!t.groupId) continue;
-      const list = byGroup.get(t.groupId);
-      if (list) list.push(t);
-      else byGroup.set(t.groupId, [t]);
-    }
     const out = new Map<string, BlockClothView>();
-    for (const [g, members] of byGroup) {
-      const view = cachedBlockCloth(members, (id) => sorted.coverByTable.get(id));
-      if (view) out.set(g, view);
+    for (const g of tableGroups) {
+      const view = cachedBlockCloth(g.tables, (id) => sorted.coverByTable.get(id), g.block);
+      if (view) out.set(g.id, view);
     }
     return out;
-  }, [doc.tables, sorted]);
+  }, [tableGroups, sorted]);
   /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
    *  block stands on its chairs rather than the chairs standing on it. */
   const firstOfGroup = useMemo(() => {
@@ -1484,6 +1479,18 @@ export function CanvasStage({
       if (entry.ref.kind !== "table") continue;
       const g = tableById.get(entry.ref.id)?.groupId;
       if (g && !out.has(g)) out.set(g, entry.ref.id);
+    }
+    return out;
+  }, [stack, tableById]);
+  /** …and the member after which its one cloth's outer crease is drawn (BlockClothEdge): its highest
+   *  table in the stack — over every top of the block, under whatever the designer stacked above it
+   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). */
+  const lastOfGroup = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const entry of stack) {
+      if (entry.ref.kind !== "table") continue;
+      const g = tableById.get(entry.ref.id)?.groupId;
+      if (g) out.set(g, entry.ref.id);
     }
     return out;
   }, [stack, tableById]);
@@ -2526,6 +2533,11 @@ export function CanvasStage({
                     number={showTableNumbers && !t.groupId && !t.unnumbered && t.number > 0 ? t.number : null}
                     showSeats={showTableNumbers && !t.groupId}
                   />
+                  {groupCloth && lastOfGroup.get(t.groupId!) === t.id && (
+                    <g className="pointer-events-none">
+                      <BlockClothEdge cloth={groupCloth} />
+                    </g>
+                  )}
                 </g>
               );
             }
@@ -2581,8 +2593,6 @@ export function CanvasStage({
               (The block's CHAIRS are drawn in the stack, under its first table.) */}
           {layerVisible.tables && tableGroups.map((g) => (
             <g key={`group-${g.id}`} className="pointer-events-none" {...layerAttrs("tables")}>
-              {/* The block's one cloth's edge (EVE-131) — round the outside, never across a seam. */}
-              {blockClothById.has(g.id) && <BlockClothEdge cloth={blockClothById.get(g.id)!} />}
               {/* The block's ONE number over its ONE occupancy — what its tables hold between them
                   (groupSeated): nobody seated at a block of four thinks of themselves as being at the
                   second table of it. Haloed, because the middle of a block is exactly where two of its
@@ -4590,7 +4600,7 @@ function DressingOverlay({
   const blk = grouped ? tableBlock(members.map((m) => m.table)) : null;
   const bf = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : null;
   // Dressed alike, the block wears its ONE cloth here too (EVE-131).
-  const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth) : null;
+  const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth, blk) : null;
   const gesture = useRef<{ pressed: string; origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>; moving: Set<string> } | null>(null);
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   const snapMm = ctx.mm(8);

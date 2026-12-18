@@ -567,6 +567,14 @@ export function PlacementMap({
     const g = tableById.get(e.ref.id)?.groupId;
     if (g && !firstOfGroup.has(g)) firstOfGroup.set(g, e.ref.id);
   }
+  // …and its highest: a block's one cloth's outer crease is drawn after it, over every top of the
+  // block and under whatever stands above it in the stack (PR #75 review).
+  const lastOfGroup = new Map<string, string>();
+  for (const e of stackOrder) {
+    if (e.ref.kind !== "table") continue;
+    const g = tableById.get(e.ref.id)?.groupId;
+    if (g) lastOfGroup.set(g, e.ref.id);
+  }
   const placementById = new Map(floorItems.map((p) => [p.id, p]));
 
   // THE MEASURED THINGS, as world polygons (lib/outputs/measurements.ts): every table without its
@@ -883,18 +891,16 @@ export function PlacementMap({
                   </g>
                 )}
                 {sheet.tables === "ghost" ? <GhostTable t={t} /> : <TableGlyph t={t} colour={colour} mono={flat ?? false} cloth={clothOf.get(t.id)} clothBorder={clothBorderOf.get(t.id)} blockCloth={!!groupCloth} />}
+                {/* The block's one cloth's edge, round the outside only (EVE-131). */}
+                {groupCloth && sheet.tables !== "ghost" && lastOfGroup.get(t.groupId!) === t.id && (
+                  <g transform={`translate(${groupCloth.centre.x} ${groupCloth.centre.y})${groupCloth.rotation ? ` rotate(${groupCloth.rotation})` : ""}`}>
+                    <FootprintShape footprint={groupCloth.footprint} fill="none" stroke={INK} strokeOpacity={0.25} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+                  </g>
+                )}
               </Fragment>
             );
           })}
 
-          {/* A block's one cloth's edge, over its tops — round the outside only (EVE-131). */}
-          {sheet.tables !== "none" &&
-            sheet.tables !== "ghost" &&
-            [...blockClothById.values()].map((c) => (
-              <g key={`cloth-${c.cover.id}`} transform={`translate(${c.centre.x} ${c.centre.y})${c.rotation ? ` rotate(${c.rotation})` : ""}`}>
-                <FootprintShape footprint={c.footprint} fill="none" stroke={INK} strokeOpacity={0.25} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
-              </g>
-            ))}
 
           {/* Numbers are drawn per NUMBERED UNIT, not per table: a block of four pushed together
               carries one number, in the middle of the block, exactly as it does on the studio plan.
