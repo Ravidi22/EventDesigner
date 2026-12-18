@@ -263,6 +263,7 @@ Each is a call made for Ravid; he can overturn any. They are numbered **G**: Pla
     - the body from the floor (or the bottom, with no foot) to the lip, r 1 = its widest as built;
     - the foot from the bottom to the floor.
   - It then builds exactly as today: the closed bottom, the inward lip point, `openBottom`, `vesselInside` with the row's own wall share and floor, `scaleY`, the materials.
+  - The floor is held where it was built — never lower, so the foot is cut at it and a reshaped foot or a body with no stem moves nothing — and rises only over a solid STEM the body's new line draws (`stemFloor`, over the body's envelope): the trumpet's and the pedestal's stems are solid, as the room's own (PR #74 review; before, they were a glass tube down to the old floor). The flowers' depth is `vesselRimShare`'s, never the floor's.
   - `withGlass` presses the relief afterwards. Its zones are fractions of each lathe's height, so they follow the new outline. The relief, bands and beads are unchanged in kind.
   - `withForms` leaves the recipe's keys alone (`recipeLaid(kind)`, vase → `body`, `foot`, `rim`), so a split foot (a real stack) is never reshaped twice.
   - `Part.vesselAsBuilt` (non-visual, on `body.outside`) records the clean outer line, the floor and the wall. Part mode draws the vessel's outline from it, not the lathe's construction points.

@@ -109,4 +109,4 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 - **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
   - Lamp (7a): stem (גבעול) under בסיס; arm a rod. Only the editor's own 3D asks `seams`. An arm's end lists the head TIED to it (`RodView.ends`; `heads` draws a ring, not a cup).
   - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat and item height, one `hist.set`), then פישוק (the longest leg, ≥ 0, grows nothing). Part mode shears the leg; its end writes the splay.
-  - Vase (7c): rim a SECTION (`takesSection`: no משלכם, no part mode). The foot's height moves the item's by Δ (`footMoved`, one step); its ⌀ grows nothing; no body size. Readouts < ½ ס״מ: one decimal.
+  - Vase (7c): rim a SECTION (`takesSection`: no משלכם, no part mode). Foot height moves the item by Δ (`footMoved`, one step, ≤ 9 × body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: one decimal.

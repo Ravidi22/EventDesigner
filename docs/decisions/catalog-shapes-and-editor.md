@@ -151,7 +151,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - cleared: (h − F) / (1 − share), the height that builds the kept body on the foot as built.
   The card says "גובה הפריט השתנה ל־N ס״מ: הגוף נשאר בגובהו".
   **DEVIATION from G13: the foot's ⌀ grows nothing.** G13 said part-fit grows the item where the foot passes the body. But the traced line is shares of the box's radius, so a wider box re-lays the WHOLE vessel wider, the body with it (R12's loop). A wide foot stands past the box, as a splayed chair's feet do (G9). Nothing of a vase goes through part-fit: `sizedDraft` returns before it. Raised for Ravid in the 7c PR.
-  **A readout under half a centimetre reads to one decimal** (size-fields.tsx `cmOf`). The rim's bead, 2.2 mm, had read "גובה 0 ס״מ · מחושב": a part that is there must not read 0. What is TYPED stays whole ס״מ (CLAUDE.md), so the finest rim that can be typed is 1 cm. A finer one is the bead's own height, with no height typed.
+  **A readout under half a centimetre reads to one decimal** (size-fields.tsx `cmOf`) — for EVERY kind's size fields, not the rim alone: a candlestick's or a lamp's part under 5 mm now reads "0.3" where it read "0". The rim's bead, 2.2 mm, had read "גובה 0 ס״מ · מחושב": a part that is there must not read 0. What is TYPED stays whole ס״מ (CLAUDE.md), so the finest rim that can be typed is 1 cm. A finer one is the bead's own height, with no height typed.
   **The build sheet** (`derive.ts`):
   - the outside takes the BODY's form words and states its wall ("אמפורה · דופן 2.2 מ״מ", `vesselAsBuilt.wallMm`);
   - the foot is "רגל" with its form;
