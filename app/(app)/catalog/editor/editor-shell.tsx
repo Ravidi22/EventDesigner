@@ -74,7 +74,7 @@ export function EditorShell({
                 trigger="pill"
                 triggerText="חלק"
                 pillClassName="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-accent/40 px-3.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
-                panelClassName="w-[268px]"
+                panelClassName="w-[304px]"
               >
                 {(close) => addPart(close)}
               </Popover>

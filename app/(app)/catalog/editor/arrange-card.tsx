@@ -14,7 +14,7 @@
 // A part whose levels are another's (a chandelier's crystal, a candlestick's drops: `mirrors`) lists that
 // part's levels with the switch alone.
 import { Layers, Plus } from "lucide-react";
-import { ARRANGE_LEVELS_MAX, LAYOUT_LABEL, LEVEL_COUNT_MAX, arrangeSummary, copiesWord, levelFieldsOf, levelLine, styleLayout, type ArrangeablePart, type Arrangement, type Layout, type LevelSpec } from "@/lib/catalog/arrange";
+import { ARRANGE_LEVELS_MAX, LAYOUT_LABEL, LEVEL_COUNT_MAX, arrangeSummary, nextLevelId, copiesWord, levelFieldsOf, levelLine, styleLayout, type ArrangeablePart, type Arrangement, type Layout, type LevelSpec } from "@/lib/catalog/arrange";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { LevelView } from "@/lib/scene/pieces";
 import { FoldRow } from "@/components/fold-row";
@@ -99,7 +99,7 @@ export function ArrangeCard({
     if (openId === id) onOpen(null);
   };
   const add = () => {
-    const id = String(Math.max(-1, ...list.map((l) => Number(l.id))) + 1);
+    const id = nextLevelId(list);
     write([...list, { id }]);
     onOpen(id);
   };

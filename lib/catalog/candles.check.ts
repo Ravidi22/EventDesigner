@@ -26,6 +26,7 @@ assert(candlePatch(undefined, { kind: "pillar", diameterMm: 70 })?.diameterMm ==
 assert(candlePatch({ guard: "tulip", guardHeightMm: 300 }, { guard: "none" })?.guardHeightMm === undefined, "no guard drops its sizes");
 assert(candlePatch({ heights: "typed", stepHeightsMm: [1, 2] }, { heights: "equal" }) === undefined, "back to equal heights stores nothing");
 assert(candlePatch({ drops: "some" }, { drops: "none" }) === undefined && candlePatch({ armShape: "s" }, { armShape: "straight" }) === undefined, "the defaults are not stored");
+assert(candlePatch({ drops: "some" }, { drops: "none" }, "ring") === undefined && candlePatch(undefined, { drops: "none" }, "tiered")?.drops === "none", "a tiered piece hangs drops unasked: its \"none\" is stored, a ring's is not (PR #62 review)");
 assert(candlePatch(undefined, { shades: true })?.shades === true && candlePatch({ shades: true }, { shades: false }) === undefined, "shades on the candles are kept; off stores nothing");
 assert(candlePatch(undefined, { holderSet: true })?.holderSet === true && candlePatch({ holderSet: true }, { holderSet: null }) === undefined && candlePatch({ holderSet: true }, { holderSet: false }) === undefined, "a set of holders is kept; off stores nothing");
 const step = armLevels(5, "stepped", 100, 400);

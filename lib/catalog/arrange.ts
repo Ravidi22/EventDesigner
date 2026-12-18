@@ -186,6 +186,13 @@ export function cleanArrange(
   return Object.keys(out).length ? out : undefined;
 }
 
+/** The id a level added over `list` takes — one past the highest — the ONE minting the סידור card's
+ *  "+ קומה" and "+ חלק"'s "קומת …" share (PR #62 review). An id that is not a whole number is passed
+ *  over, so the answer is never "NaN". */
+export function nextLevelId(list: readonly { id: string }[]): string {
+  return String(Math.max(-1, ...list.map((l) => Number(l.id)).filter((n) => Number.isInteger(n) && n >= 0)) + 1);
+}
+
 /** `levels` with their typed counts summing to at most `max`, taken off the top levels first (never below
  *  one a level). An untyped count is not counted. The SAME array when nothing is cut. */
 export function cappedCopies(levels: LevelSpec[], max: number): LevelSpec[] {

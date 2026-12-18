@@ -96,7 +96,9 @@ import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/
 import { dropPlaces } from "@/lib/catalog/strand-layout";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { chairPatternOf, resolveIn, statedFinish, type Finish } from "@/lib/catalog/finish";
-import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { ROOT, cleanAddedParts, type PartKey } from "@/lib/catalog/part-registry";
+import { FINIAL_PRESET } from "@/lib/catalog/part-forms";
+import { partBox } from "@/lib/build-sheet/solids";
 import { finishFieldsOf, isUnconverted, ROOT_MATERIAL_ELSEWHERE } from "@/lib/catalog/part-fields";
 import { shineApplies } from "@/components/scene/scene-rules";
 
@@ -703,7 +705,10 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   const arrange = appearance?.arrange ? storedArrange(kind, ctx.drawStyle, appearance, forms ? stones : (cleanCustomStones(appearance.stones) ?? [])) : undefined;
   const named = [...(strand ? [strand] : []), ...levelStrands(arrange).map((l) => l.strand)];
   const used = named.length ? (forms ? stones : (cleanCustomStones(appearance?.stones) ?? [])).filter((c) => named.some((s) => [...s.run.map((r) => r.stone), ...(s.end ? [s.end] : [])].some((st) => st.shape === "custom" && st.customId === c.id))) : [];
-  const actx = arrange ? { ...ctx, arrange, ...(used.length ? { customStones: used } : {}) } : ctx;
+  // "+ חלק" (plan 6b): the parts the row adds that no switch builds. None = the same context.
+  const added = appearance?.addedParts ? cleanAddedParts(kind ?? undefined, appearance.addedParts) : undefined;
+  const lctx = arrange ? { ...ctx, arrange, ...(used.length ? { customStones: used } : {}) } : ctx;
+  const actx = added ? { ...lctx, added } : lctx;
   const built = arrangedKeys(strand ? strungKeys(itemBuild(kind, { ...actx, strand, customStones: used }, finishes), strand, used) : itemBuild(kind, actx, finishes), arrange);
   // A level's own arm form (סידור) goes to the rod pass, by its runs' prefix.
   const b = withForms(built, kind, forms, storedSizes ? cleanSizes(kind ?? undefined, storedSizes, ctx.drawStyle) : undefined, levelRods(kind, arrange));
@@ -994,9 +999,59 @@ import { lampBody } from "./lamps";
 function candlestickBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "candlestick"), look = candlestickLookOf(ctx.tone, ctx.material, finishes)): ItemBuild {
   // What the picture did not name is its frame: a foot, a stem, a hub, a bar, a tray, a lantern's
   // posts and roof, a trough.
-  const picture = candlestickPicture(ctx, look);
-  tagRest(picture.parts, "frame");
+  const drawn = candlestickPicture(ctx, look);
+  tagRest(drawn.parts, "frame");
+  // "+ חלק" (plan 6b, L13): a finial on the axis's top, what stood there standing on it.
+  const picture = ctx.added?.includes("finial") ? withFinial(drawn) : drawn;
   return candlesIn(ctx.candles?.shades ? candleShadesOn(picture, look) : picture, look);
+}
+
+/** How far off the item's axis (mm) a part's box centre may sit and still stand ON it. */
+const ON_AXIS_MM = 1;
+
+/** A candlestick's added FINIAL (plan 2026-12-16 part shapes 6b, L13): a turned knop — the FINIAL gallery's
+ *  first tile, as wide as the axis's top (1.1×, 10–45 mm) and twice that tall — standing on the top of
+ *  its turned axis (the highest body or neck centred on it), in that part's material. The COLUMN that
+ *  stood on that top (the centre candle, its cup and guard — every part on the axis from the top up, while
+ *  each starts within the one below — and their flames) is lifted by the finial's height, so it stands on
+ *  it; a part that passes through the top (a fan's upright centre arm) stays, through the knop. A build with no turned axis (a tray, a lantern, a bowl) is returned as it
+ *  is: "+ חלק" offers the finial only where a probe build shows it (lib/catalog/added-parts.ts). Exported
+ *  for its check. */
+export function withFinial(b: ItemBuild): ItemBuild {
+  let top = -Infinity;
+  let r = 0;
+  let material: MaterialRef | undefined;
+  for (const p of b.parts) {
+    if (p.piece !== "body" && p.piece !== "neck") continue;
+    const box = partBox(p);
+    if (!box || Math.abs(box.min.x + box.max.x) / 2 > ON_AXIS_MM || Math.abs(box.min.y + box.max.y) / 2 > ON_AXIS_MM) continue;
+    const pr = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) / 2;
+    if (box.max.z > top + ON_AXIS_MM) {
+      top = box.max.z;
+      r = pr;
+      material = p.material;
+    } else if (box.max.z > top - ON_AXIS_MM && pr > r) r = pr;
+  }
+  if (!Number.isFinite(top)) return b;
+  const fr = Math.min(45, Math.max(10, r * 1.1));
+  const fh = fr * 2;
+  // The column on the top: from the top up, each part starting within the reach of those below it.
+  const axial = b.parts
+    .map((p, i) => ({ i, p, box: p.piece === "body" || p.piece === "neck" || p.piece === "base" ? null : partBox(p) }))
+    .filter((c) => !!c.box && Math.abs(c.box.min.x + c.box.max.x) / 2 <= ON_AXIS_MM && Math.abs(c.box.min.y + c.box.max.y) / 2 <= ON_AXIS_MM && c.box.min.z >= top - ON_AXIS_MM)
+    .sort((a, c) => a.box!.min.z - c.box!.min.z);
+  const lifted = new Set<number>();
+  let reach = top;
+  for (const c of axial) {
+    if (c.box!.min.z > reach + ON_AXIS_MM) break;
+    lifted.add(c.i);
+    reach = Math.max(reach, c.box!.max.z);
+  }
+  const parts = b.parts.map((p, i) => (lifted.has(i) ? { ...p, at: vec3(p.at.x, p.at.y, p.at.z + fh) } : p));
+  const lit = (e: { at: Vec3 }) => lifted.size > 0 && Math.abs(e.at.x) <= ON_AXIS_MM && Math.abs(e.at.y) <= ON_AXIS_MM && e.at.z >= top - ON_AXIS_MM && e.at.z <= reach + ON_AXIS_MM;
+  const emitters = b.emitters.map((e) => (lit(e) ? { ...e, at: vec3(e.at.x, e.at.y, e.at.z + fh) } : e));
+  const knop = lathe(FINIAL_PRESET.points.map((q) => ({ r: q.r * fr, z: q.z * fh })), vec3(0, 0, top), material);
+  return { ...b, parts: [...parts, tagged("finial", knop)], emitters };
 }
 
 /** A candle piece's build in its look: every candle, guard and drop in its own finish (candleDress)
@@ -1039,9 +1094,10 @@ function strungDrop(look: CandlestickLook, p: Part, m: MaterialRef): MaterialRef
 }
 
 /** The parts of a candlestick's frame (spec 2026-12-08 §2): its foot, its collar, its stem or turned
- *  body, the cup under each candle — the frame's until one says something of its own. */
-export type CandleFramePart = "base" | "neck" | "body" | "cup";
-const FRAME_PARTS: readonly PartKey[] = ["base", "neck", "body", "cup"];
+ *  body, the finial it may add (plan 6b, L13), the cup under each candle — the frame's until one says
+ *  something of its own. */
+export type CandleFramePart = "base" | "neck" | "body" | "finial" | "cup";
+const FRAME_PARTS: readonly PartKey[] = ["base", "neck", "body", "finial", "cup"];
 const isFramePart = (piece: PartKey | undefined): piece is CandleFramePart => !!piece && FRAME_PARTS.includes(piece);
 
 /** A candlestick's finishes (./item-context.ts PartFinishes) — BOTH records: the resolved one alone
