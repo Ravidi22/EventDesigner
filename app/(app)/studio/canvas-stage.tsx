@@ -19,6 +19,7 @@ import { CompositionPieces } from "@/components/composition-drawing";
 import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
 import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { blockSettingCache, type BlockSettingView } from "@/lib/studio/setting-draw";
 import { PlaceSettingLayer } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
@@ -199,6 +200,12 @@ function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => 
   clothCache.set(first, { version: catalogVersion, members, covers, view });
   return view;
 }
+// A block's place setting on the plan (EVE-132): its ring in the room, laid again only when one of
+// its tables, its seats, its chair or the catalog changed (lib/studio/setting-draw.ts).
+const blockSettingView = blockSettingCache<ChairLook | undefined>((members, seats, chair) => {
+  const block = tableBlock(members);
+  return block ? framesInRoom(ringFrames(block.footprint, blockSeats(block, seats, chair)), { position: block.centre, rotation: block.rotation }) : [];
+});
 /** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
 const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
 /** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts) —
@@ -1497,16 +1504,16 @@ export function CanvasStage({
   }, [tableGroups, sorted]);
   // A block's place settings, laid round the block's ring in the room (EVE-132) — drawn over its LAST
   // member in the stack (`lastOfGroup` below), so no member's top paints over the settings laid on it.
+  // Each view is remembered under its block's first member (blockSettingView): a drag frame hands
+  // every other block's memo'd layer the same one.
   const groupSettingById = useMemo(() => {
-    const out = new Map<string, { setting: PlaceSetting; frames: SeatFrame[]; ids: string[] }>();
+    const out = new Map<string, BlockSettingView>();
     for (const g of tableGroups) {
-      const members = doc.tables.filter((t) => t.groupId === g.id);
-      const setting = members.find((t) => t.setting?.pieces.length)?.setting;
-      if (!setting || !g.seats) continue;
-      out.set(g.id, { setting, ids: members.map((t) => t.id), frames: framesInRoom(ringFrames(g.block.footprint, blockSeats(g.block, g.seats, g.chair)), { position: g.centre, rotation: g.rotation }) });
+      const view = blockSettingView(g.tables, g.seats, g.chair, catalogVersion);
+      if (view) out.set(g.id, view);
     }
     return out;
-  }, [tableGroups, doc.tables]);
+  }, [tableGroups]);
   // A lone table's id as the one-element list its setting layer is handed — one array per id, so the
   // memo'd layer is not re-rendered by a fresh one every pass.
   const soloIdsCache = useRef(new Map<string, readonly string[]>());

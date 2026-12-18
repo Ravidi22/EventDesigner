@@ -3,8 +3,8 @@
 // card. Pure: the caller hands the places (lib/design-document/place-setting.ts) and a way to read a
 // row; a piece whose row cannot be read is left out, never drawn as a guess.
 import type { Product } from "../catalog/types";
-import type { PlaceSetting, SettingPiece } from "../design-document/types";
-import { fromSeat, pieceRotation, type SeatFrame } from "../design-document/place-setting";
+import type { DesignTable, PlaceSetting, SettingPiece } from "../design-document/types";
+import { fromSeat, pieceRotation, unitSetting, type SeatFrame } from "../design-document/place-setting";
 
 /** A piece's row as the drawing needs it — the catalog resolver's `product` and `swatch`. */
 export interface PieceLook {
@@ -73,4 +73,33 @@ export function settingShapes(setting: PlaceSetting, frames: readonly SeatFrame[
     }
   });
   return out;
+}
+
+/** A block's setting as the sketch lays it: the setting (unitSetting), its places in the room, and
+ *  the tables it is written to. */
+export interface BlockSettingView {
+  setting: PlaceSetting;
+  frames: SeatFrame[];
+  ids: string[];
+}
+
+/** Each block's setting view remembered under its FIRST member, as the block's cloth is
+ *  (canvas-stage.tsx cachedBlockCloth): laid again only when one of its tables is a new object, or
+ *  its seats, its chair or the catalog changed — so a drag frame hands every other block's memo'd
+ *  layer the same view and re-renders none of it (plan-canvas rule; review, EVE-132). `lay` places
+ *  the ring; null = the block wears no setting. */
+export function blockSettingCache<Chair>(lay: (members: readonly DesignTable[], seats: number, chair: Chair) => SeatFrame[]) {
+  const cache = new WeakMap<DesignTable, { version: number; members: readonly DesignTable[]; seats: number; chair: Chair; view: BlockSettingView | null }>();
+  const same = (a: readonly DesignTable[], b: readonly DesignTable[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
+  return (members: readonly DesignTable[], seats: number, chair: Chair, version: number): BlockSettingView | null => {
+    const first = members[0];
+    if (!first) return null;
+    const hit = cache.get(first);
+    if (hit && hit.version === version && hit.seats === seats && hit.chair === chair && same(hit.members, members)) return hit.view;
+    const ids = members.map((t) => t.id);
+    const setting = unitSetting(members, ids)?.setting;
+    const view = setting && seats > 0 ? { setting, ids, frames: lay(members, seats, chair) } : null;
+    cache.set(first, { version, members: [...members], seats, chair, view });
+    return view;
+  };
 }

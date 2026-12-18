@@ -4,10 +4,12 @@ import type { DesignDocumentContent, DesignTable, PlaceSetting, Point } from "./
 import { apply } from "./actions";
 import {
   settingKinds,
+  settingUnits,
   settingLines,
   settingRows,
   settingTotals,
   settingPrice,
+  unitSetting,
   EDGE_MM,
   carrySetting,
   cleanSetting,
@@ -191,6 +193,13 @@ assert(settingPrice(priced, () => undefined) === 0, "…an unpriced piece counts
   });
   assert(settingTotals(block(true)).pieces.get("napkin") === 20, "a block of two seating 20 counts 20, not 40");
   assert(settingTotals(block(false)).pieces.get("napkin") === 20, "…and still 20 when one member carries the copy");
+  // The block's setting is read ONE way everywhere — the drawing, the count and every editor (review,
+  // EVE-132): the first member, in document order, with a piece. A bare first member must not hide it.
+  const bareFirst: DesignDocumentContent = { ...block(false), tables: [{ ...block(false).tables[0], setting: undefined }, { ...block(false).tables[1], setting: worn }] };
+  const shared = unitSetting(bareFirst.tables, ["a", "b"]);
+  assert(shared?.setting === worn && shared.carrierId === "b", "unitSetting: a block's bare first member does not hide the setting its second carries");
+  assert(unitSetting(bareFirst.tables, ["b", "a"])?.carrierId === "b" && unitSetting(bareFirst.tables, ["a"]) === undefined, "…read in document order, and a bare table alone has none");
+  assert(settingUnits(bareFirst)[0]?.setting === shared?.setting, "…the same setting the count reads");
 
   // The quote: one line per DISTINCT setting.
   const ROW = { gold: { name: "סט זהב", unitPrice: 9, setting: { pieces: priced.pieces } } };

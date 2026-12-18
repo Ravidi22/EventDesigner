@@ -18,7 +18,8 @@ import type { Action } from "./actions";
 import type { DesignTable, PlaceSetting, Point, SettingPiece } from "./types";
 
 // The counting (packing, procurement, the quote) is ./setting-count.ts — catalog- and geometry-free.
-export { DEFAULT_SPARE_RATE, settingKinds, settingLines, settingPrice, settingRows, settingTotals, settingUnits, type SettingLine, type SettingRowInfo, type SettingUnit } from "./setting-count";
+export { cleanSetting } from "./setting-clean";
+export { DEFAULT_SPARE_RATE, settingKinds, settingLines, settingPrice, settingRows, settingTotals, settingUnits, unitSetting, type SettingLine, type SettingRowInfo, type SettingUnit } from "./setting-count";
 
 /** How far the charger's near rim stands in from the edge, in the presets (DECIDE 13 — the user: "the
  *  current placement is a bit far from the edge"; the room's illustration stood 35 mm in). */
@@ -237,50 +238,7 @@ export function presetSetting(
 }
 
 
-// ── The cleaner — a setting reaches the server from a browser ─────────────────────────────────
-
-const MAX_PIECES = 40;
-const MAX_MM = 1500;
-const FOLDS = new Set(["flat", "ring", "pocket"]);
-const id64 = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 64;
-const clampMm = (v: number) => Math.max(-MAX_MM, Math.min(MAX_MM, Math.round(v)));
-
-/** A setting as a browser may have sent it, made safe: pieces with a string id and row, finite
- *  numbers held to ±1.5 m, at most 40 of them; anything unknown dropped. None left = no setting. */
-export function cleanSetting(v: unknown): PlaceSetting | undefined {
-  if (!v || typeof v !== "object" || !Array.isArray((v as PlaceSetting).pieces)) return undefined;
-  const raw = v as Record<string, unknown> & { pieces: unknown[] };
-  const pieces: SettingPiece[] = [];
-  for (const q of raw.pieces) {
-    if (pieces.length >= MAX_PIECES) break;
-    if (!q || typeof q !== "object") continue;
-    const p = q as Record<string, unknown>;
-    if (!id64(p.id) || !id64(p.variantId)) continue;
-    const x = Number(p.x);
-    const y = Number(p.y);
-    const rot = Number(p.rotationDeg ?? 0);
-    if (typeof p.x !== "number" || typeof p.y !== "number" || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(rot)) continue;
-    pieces.push({
-      id: p.id,
-      variantId: p.variantId,
-      x: clampMm(x),
-      y: clampMm(y),
-      rotationDeg: (((Math.round(rot) % 360) + 360) % 360),
-      ...(p.venue === true ? { venue: true } : {}),
-      ...(typeof p.fold === "string" && FOLDS.has(p.fold) && p.fold !== "flat" ? { fold: p.fold as SettingPiece["fold"] } : {}),
-      ...(id64(p.on) ? { on: p.on } : {}),
-    });
-  }
-  if (!pieces.length) return undefined;
-  const ids = new Set(pieces.map((p) => p.id));
-  for (const p of pieces) if (p.on && !ids.has(p.on)) delete p.on;
-  const spare = raw.spareRate;
-  return {
-    pieces,
-    ...(id64(raw.fromId) ? { fromId: raw.fromId } : {}),
-    ...(typeof spare === "number" && Number.isInteger(spare) && spare >= 0 && spare <= 100 ? { spareRate: spare } : {}),
-  };
-}
+// ── The cleaner is ./setting-clean.ts (pure, so the proposal merge in ./delta.ts uses it too) ──
 
 // ── Carrying a setting from one table to others ────────────────────────────────────────────────
 

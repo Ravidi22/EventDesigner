@@ -1,8 +1,8 @@
 // npm run check:setting-draw — the self-check of ./setting-draw.ts (EVE-132): what a place setting
 // draws as on the plan and the crew's card.
 import type { Product } from "../catalog/types";
-import type { PlaceSetting } from "../design-document/types";
-import { settingShapes, type PieceLook } from "./setting-draw";
+import type { DesignTable, PlaceSetting } from "../design-document/types";
+import { blockSettingCache, settingShapes, type PieceLook } from "./setting-draw";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -41,4 +41,23 @@ assert(fork.kind === "rect" && fork.widthMm === 25 && fork.depthMm === 200, "cut
 // The diner at y=+900 looks up the page (−y): their left is −x.
 assert(fork.x < -150, "…the fork at the diner's left");
 assert(settingShapes({ pieces: [] }, frames, lookOf).length === 0 && settingShapes(setting, [], lookOf).length === 0, "nothing to lay, nothing drawn");
+// A block's setting on the plan is remembered under its first member (review, EVE-132): a drag frame
+// of anything else hands the memo'd layer the SAME view, so no other block's pieces re-render.
+{
+  let lays = 0;
+  const viewOf = blockSettingCache<string>(() => {
+    lays++;
+    return frames;
+  });
+  const a = { id: "a", setting } as DesignTable;
+  const b = { id: "b" } as DesignTable;
+  const first = viewOf([a, b], 20, "chair", 1);
+  assert(!!first && first.setting === setting && first.ids.join() === "a,b" && lays === 1, "blockSettingCache: the block's view, laid once");
+  assert(viewOf([a, b], 20, "chair", 1) === first && lays === 1, "…a new list of the SAME members is the same view, not laid again");
+  const moved = { ...b, position: { x: 1, y: 1 } } as DesignTable;
+  assert(viewOf([a, moved], 20, "chair", 1) !== first && lays === 2, "…a member that moved lays it again");
+  assert(viewOf([a, moved], 18, "chair", 1)?.frames === frames && lays === 3, "…so does a new seat count");
+  assert(viewOf([a, moved], 18, "chair", 2) !== null && lays === 4, "…and a new catalog");
+  assert(viewOf([b, { id: "c" } as DesignTable], 20, "chair", 1) === null, "…a block that wears no setting has none");
+}
 console.log("setting-draw: all good");

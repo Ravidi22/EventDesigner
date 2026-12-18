@@ -40,7 +40,7 @@ import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } fro
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
 import { settingInstances, type PieceLook } from "./setting-pieces";
-import { framesInRoom, ringFrames, seatFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { framesInRoom, ringFrames, seatFrames, unitSetting, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
@@ -447,7 +447,7 @@ export function layPlaceSetting(setting: PlaceSetting, frames: readonly SeatFram
 
 /** The setting a block's members share: the first member that has one (as the plan reads it). */
 export function blockSetting(members: readonly DesignTable[]): PlaceSetting | undefined {
-  return members.find((t) => t.setting?.pieces.length)?.setting;
+  return unitSetting(members, members.map((t) => t.id))?.setting;
 }
 
 /** The ring round a BLOCK: `blockSeats` in the block's frame — its centre and rotation only, never

@@ -142,7 +142,7 @@ import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair } from "@/lib/catalog/chairs";
-import { carrySetting, cleanSetting, nearestSeat, presetSetting } from "@/lib/design-document/place-setting";
+import { carrySetting, cleanSetting, nearestSeat, presetSetting, unitSetting } from "@/lib/design-document/place-setting";
 import { addPiece, movePiece, patchPiece, presetRow, removePiece, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
@@ -1034,11 +1034,10 @@ export function StudioScreen({
       if (t && unit && places.length > 0) {
         const place = nearestSeat(places, { x, y });
         const pieceId = uid();
-        const lead = doc.tables.find((m) => m.id === unit.ids[0]) ?? t;
         act({
           type: "setTableSetting",
           ids: unit.ids,
-          setting: addPiece(lead.setting, places[place], { x, y }, defaultVariantId(product), product.category, () => pieceId),
+          setting: addPiece(unitSetting(doc.tables, unit.ids)?.setting, places[place], { x, y }, defaultVariantId(product), product.category, () => pieceId),
         });
         setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
         setSettingPick({ tableId: unit.ids[0], pieceId, place });
@@ -1613,10 +1612,11 @@ export function StudioScreen({
   const settingPiece = useMemo(() => {
     if (!settingPick || !selected.some((r) => r.kind === "table" && r.id === settingPick.tableId)) return null;
     const t = doc.tables.find((x) => x.id === settingPick.tableId);
-    const piece = t?.setting?.pieces.find((p) => p.id === settingPick.pieceId);
-    if (!t?.setting || !piece) return null;
-    const unit = unitOf(units, t.id);
-    return unit ? { ...settingPick, table: t, setting: t.setting, piece, unit } : null;
+    const unit = t ? unitOf(units, t.id) : undefined;
+    // The unit's setting, read as the sketch draws it (unitSetting) — never only the picked member's.
+    const setting = unit ? unitSetting(doc.tables, unit.ids)?.setting : undefined;
+    const piece = setting?.pieces.find((p) => p.id === settingPick.pieceId);
+    return t && unit && setting && piece ? { ...settingPick, table: t, setting, piece, unit } : null;
   }, [settingPick, selected, doc.tables, units]);
   /** Every CLOTH in the catalog, every shade — what an incoming cloth recolours in place of adding a
    *  second one. A table wears one cloth, whatever product it is: spreading cream over a room where
@@ -5400,8 +5400,9 @@ export function StudioScreen({
     const source = doc.tables.find((t) => t.id === from.ids[0]);
     const chair = source ? carryChair(source, to.flatMap((u) => u.ids), mode) : null;
     if (chair) actions.push(chair);
-    // …and so is the place setting (EVE-132): the chair's rule, "add" only onto a table without one.
-    const setting = source ? carrySetting(source, to.flatMap((u) => u.ids), mode, doc.tables) : null;
+    // …and so is the place setting (EVE-132): the chair's rule, "add" only onto a table without one —
+    // the unit's setting as the sketch draws it (unitSetting), not only its first member's.
+    const setting = source ? carrySetting({ setting: unitSetting(doc.tables, from.ids)?.setting }, to.flatMap((u) => u.ids), mode, doc.tables) : null;
     if (setting) actions.push(setting);
     batch(actions);
     return to.length;
@@ -5446,7 +5447,7 @@ export function StudioScreen({
     // What hangs over it, by its place and facing in the same frame — hangCopies carries it back out.
     for (const p of hungOver(unit)) keep(p, toTableFrame(frameTable, p.position), p.rotation - (unit.frame.rotation ?? 0));
     // …and the place setting it wore (EVE-132) — a table dressed with a setting alone is a design too.
-    const setting = doc.tables.find((x) => x.id === unit.ids[0])?.setting;
+    const setting = unitSetting(doc.tables, unit.ids)?.setting;
     if (!placements.some((p) => p.layer === "table") && !setting?.pieces.length) return;
     const arranged = unit.ids.some((id) => doc.tables.find((x) => x.id === id)?.arranged);
     const lone = !isBlock(unit) ? doc.tables.find((x) => x.id === unit.ids[0]) : undefined;
@@ -5527,7 +5528,7 @@ export function StudioScreen({
     return (
       <TableDesignsPanel
         sets={tableSets}
-        canSave={!!unit && (doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId)) || !!doc.tables.find((t) => t.id === unit.ids[0])?.setting?.pieces.length)}
+        canSave={!!unit && (doc.placements.some((p) => p.layer === "table" && !!p.tableId && unit.ids.includes(p.tableId)) || !!unitSetting(doc.tables, unit.ids))}
         onSave={(name) => void saveDesign(tableId, name)}
         onApply={(id, mode) => {
           const set = tableSets.find((x) => x.id === id);
@@ -6097,7 +6098,7 @@ export function StudioScreen({
   const placeSettingPanel = ((): PlaceSettingPanel | undefined => {
     if (!settingUnit) return undefined;
     const ids = settingUnit.ids;
-    const setting = doc.tables.find((t) => t.id === ids[0])?.setting;
+    const setting = unitSetting(doc.tables, ids)?.setting;
     const write = (next: PlaceSetting | null) => act({ type: "setTableSetting", ids, setting: next });
     const piece = settingPiece && ids.includes(settingPiece.tableId) ? settingPiece.piece : undefined;
     const row = piece ? resolve(piece.variantId)?.product : undefined;

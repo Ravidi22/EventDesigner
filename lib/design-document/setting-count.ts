@@ -30,6 +30,15 @@ export interface SettingUnit {
 /** By the seats the table is set for (DECIDE 10, 8a) — the chairs drawn, as the chairs are packed. */
 const seatsOfTable = (t: DesignTable): number => Math.max(0, t.seats ?? 0);
 
+/** The setting a ring wears and the member that carries it: the FIRST of its tables, in document
+ *  order, with a piece. ONE rule for the sketch, the room, the count and every editor — an editor
+ *  that read the unit's first id instead found nothing on a block whose first member was bare, and
+ *  a piece dropped there wrote a setting of one piece over the one drawn (review, EVE-132). */
+export function unitSetting(tables: readonly DesignTable[], ids: readonly string[]): { setting: PlaceSetting; carrierId: string } | undefined {
+  const t = tables.find((x) => ids.includes(x.id) && !!x.setting?.pieces.length);
+  return t?.setting ? { setting: t.setting, carrierId: t.id } : undefined;
+}
+
 /** Every ring that wears a setting with any piece and seats anyone. */
 export function settingUnits(doc: Pick<DesignDocumentContent, "tables">, seatsOf: (t: DesignTable) => number = seatsOfTable): SettingUnit[] {
   const out: SettingUnit[] = [];
@@ -45,7 +54,7 @@ export function settingUnits(doc: Pick<DesignDocumentContent, "tables">, seatsOf
     else blocks.set(t.groupId, [t]);
   }
   for (const members of blocks.values()) {
-    const setting = members.find((t) => t.setting?.pieces.length)?.setting;
+    const setting = unitSetting(members, members.map((t) => t.id))?.setting;
     const seats = members.reduce((n, t) => n + seatsOf(t), 0);
     if (setting && seats > 0) out.push({ setting, seats, tableIds: members.map((t) => t.id) });
   }
