@@ -86,4 +86,25 @@ const blocked = placementLegend(
 );
 assert(blocked.length === 1 && blocked[0].tableNumbers.join(",") === "1", "a group is one numbered unit on the legend");
 assert(blocked[0].items.join("|") === "מפה ×3", "…carrying what the whole block wears");
+// Place settings (EVE-132): each studio piece × the seats, its spare beside it; the venue's never.
+{
+  const setting = {
+    pieces: [
+      { id: "c", variantId: "charger", x: 0, y: 180, rotationDeg: 0, venue: true },
+      { id: "n", variantId: "napkin", x: 0, y: 180, rotationDeg: 0 },
+      { id: "r", variantId: "ring", x: 0, y: 180, rotationDeg: 0 },
+    ],
+  };
+  const laid: DesignDocumentContent = { ...doc, tables: [{ ...doc.tables[0], seats: 12, setting }, { ...doc.tables[1], seats: 12, setting }, doc.tables[2]] };
+  const ware: ItemLookup = (id) =>
+    id === "napkin" || id === "ring" || id === "charger"
+      ? { productName: id, variantLabel: id, categoryId: id === "napkin" ? "napkins" : "tableware", categoryLabel: id, categoryOrder: 4 }
+      : lookup(id);
+  const rows = packingList(laid, ware).flatMap((g) => g.rows);
+  const napkin = rows.find((r) => r.variantId === "napkin");
+  assert(napkin?.quantity === 24 && napkin.settingSpare === 2, "a napkin at each of 24 seats, +2 spare beside it");
+  assert(rows.find((r) => r.variantId === "ring")?.quantity === 24, "…a ring at each");
+  assert(!rows.some((r) => r.variantId === "charger"), "…the venue's charger is not packed");
+  assert(rows.find((r) => r.variantId === "cloth")?.settingSpare === undefined, "…and a row no setting brings has no setting spare");
+}
 console.log("aggregate self-check passed");

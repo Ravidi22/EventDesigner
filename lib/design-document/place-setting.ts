@@ -17,11 +17,12 @@ import { tableFootprint, tableSeats } from "@/components/footprint-shape";
 import type { Action } from "./actions";
 import type { DesignTable, PlaceSetting, Point, SettingPiece } from "./types";
 
+// The counting (packing, procurement, the quote) is ./setting-count.ts — catalog- and geometry-free.
+export { DEFAULT_SPARE_RATE, settingLines, settingPrice, settingRows, settingTotals, settingUnits, type SettingLine, type SettingRowInfo, type SettingUnit } from "./setting-count";
+
 /** How far the charger's near rim stands in from the edge, in the presets (DECIDE 13 — the user: "the
  *  current placement is a bit far from the edge"; the room's illustration stood 35 mm in). */
 export const EDGE_MM = 15;
-/** The packing list's פחת for a setting that names none (DECIDE 8). */
-export const DEFAULT_SPARE_RATE = 5;
 
 /** One place: where it starts (the edge in front of the chair) and which way the diner looks, both
  *  in the frame the ring was laid in (a lone table's own frame, or a block's). */
@@ -235,14 +236,6 @@ export function presetSetting(
   return { pieces };
 }
 
-/** One place's worth of the set at the studio's prices — the pieces it brings, never the venue's
- *  (SettingPiece.venue). A piece with no price counts nothing. A saved set's own price, when it has
- *  none typed (spec DECIDE 6). */
-export function settingPrice(setting: PlaceSetting, priceOf: (variantId: string) => number | undefined): number {
-  let sum = 0;
-  for (const p of setting.pieces) if (!p.venue) sum += priceOf(p.variantId) ?? 0;
-  return sum;
-}
 
 // ── The cleaner — a setting reaches the server from a browser ─────────────────────────────────
 

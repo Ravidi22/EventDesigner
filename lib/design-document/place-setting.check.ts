@@ -3,6 +3,9 @@
 import type { DesignDocumentContent, DesignTable, PlaceSetting, Point } from "./types";
 import { apply } from "./actions";
 import {
+  settingLines,
+  settingRows,
+  settingTotals,
   settingPrice,
   EDGE_MM,
   carrySetting,
@@ -154,5 +157,56 @@ const priced: PlaceSetting = {
 const PRICE: Record<string, number> = { charger: 12, napkin: 4, ring: 3 };
 assert(settingPrice(priced, (v) => PRICE[v]) === 7, "settingPrice: the napkin and the ring, not the venue's charger");
 assert(settingPrice(priced, () => undefined) === 0, "…an unpriced piece counts nothing");
+
+// ── Counting (Task 9): packing, procurement, the quote ──────────────────────────────────────────
+{
+  const worn = { ...priced, fromId: "gold" };
+  const two: DesignDocumentContent = {
+    calibration: { mmPerUnit: 1 },
+    tables: [round({ id: "t1", seats: 12, setting: worn }), round({ id: "t2", number: 2, position: { x: 3000, y: 0 }, seats: 12, setting: worn })],
+    placements: [],
+  };
+  const tot = settingTotals(two);
+  assert(tot.pieces.get("napkin") === 24 && tot.pieces.get("ring") === 24, "settingTotals: a napkin and a ring at each of the 24 seats");
+  assert(!tot.pieces.has("charger") && tot.venue.get("charger") === 24, "…the venue's charger never packed, listed apart as the venue's");
+  assert(tot.spares.get("napkin") === 2 && tot.spares.get("ring") === 2, "…5% spare per row per table, rounded up: 1 + 1");
+  const rows = settingRows(two);
+  assert(rows.find((r) => r.variantId === "napkin")?.quantity === 26 && !rows.some((r) => r.variantId === "charger"), "settingRows (procurement): pieces + spares, never the venue's");
+  const custom: DesignDocumentContent = { ...two, tables: [two.tables[0], { ...two.tables[1], setting: { ...worn, spareRate: 20 } }] };
+  assert(settingTotals(custom).spares.get("napkin") === 1 + 3, "…a table's own spare % (20% of 12 → 3)");
+  const none: DesignDocumentContent = { ...two, tables: [round({ id: "t0", seats: 0, setting: worn })] };
+  assert(settingTotals(none).pieces.size === 0, "…a table with no seats lays nothing");
+
+  // A block: its members carry the same copy (or only one of them does) — counted ONCE, by the seats
+  // the block has between them.
+  const block = (both: boolean): DesignDocumentContent => ({
+    calibration: { mmPerUnit: 1 },
+    tables: [
+      rect({ id: "a", seats: 10, groupId: "g", setting: worn }),
+      rect({ id: "b", number: 3, position: { x: 7400, y: 0 }, seats: 10, groupId: "g", ...(both ? { setting: worn } : {}) }),
+    ],
+    placements: [],
+    groups: [{ id: "g", number: 2 }],
+  });
+  assert(settingTotals(block(true)).pieces.get("napkin") === 20, "a block of two seating 20 counts 20, not 40");
+  assert(settingTotals(block(false)).pieces.get("napkin") === 20, "…and still 20 when one member carries the copy");
+
+  // The quote: one line per DISTINCT setting.
+  const ROW = { gold: { name: "סט זהב", unitPrice: 9, setting: { pieces: priced.pieces } } };
+  const rowOf = (id: string) => ROW[id as keyof typeof ROW];
+  const lines = settingLines(two, rowOf, (v) => PRICE[v]);
+  assert(lines.length === 1 && lines[0].name === "סט זהב" && lines[0].seats === 24 && lines[0].unitPrice === 9 && lines[0].fromId === "gold", "settingLines: ONE line 'סט זהב × 24' at the row's package price");
+  const noPkg = settingLines(two, (id) => ({ ...rowOf(id)!, unitPrice: undefined }), (v) => PRICE[v]);
+  assert(noPkg[0].unitPrice === 7, "…no package price → the derived sum of the studio's pieces");
+  const moved = { ...worn, pieces: worn.pieces.map((p) => (p.id === "r" ? { ...p, x: 40 } : p)) };
+  const mixed: DesignDocumentContent = { ...two, tables: [two.tables[0], { ...two.tables[1], setting: moved }] };
+  const ml = settingLines(mixed, rowOf, (v) => PRICE[v]);
+  assert(ml.length === 2 && ml.some((l) => l.name === "סט זהב" && l.seats === 12) && ml.some((l) => l.name === "סט כלי שולחן" && l.seats === 12 && l.unitPrice === 7), "…a changed copy is its own line, unnamed, at the derived price");
+  const spareOnly: DesignDocumentContent = { ...two, tables: two.tables.map((t) => ({ ...t, setting: { ...worn, spareRate: 10 } })) };
+  assert(settingLines(spareOnly, rowOf, (v) => PRICE[v])[0].name === "סט זהב", "…a changed spare % is not a changed set");
+  const venueOnly: DesignDocumentContent = { ...two, tables: two.tables.map((t) => ({ ...t, setting: { pieces: [priced.pieces[0]] } })) };
+  assert(settingLines(venueOnly, rowOf, (v) => PRICE[v]).length === 0, "…a setting of the venue's pieces only makes no line");
+  assert(settingLines(block(false), rowOf, (v) => PRICE[v])[0].seats === 20, "…a block's seats once");
+}
 
 console.log("place-setting: all good");

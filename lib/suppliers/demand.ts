@@ -28,6 +28,7 @@ import { cleanFlowers } from "@/lib/catalog/flowers";
 import { flowerLineLabel } from "@/lib/catalog/flower-library";
 import { toProducts } from "@/lib/catalog/db-mapping";
 import { measureTotals, type MeasureContext, type MeasureUnit } from "@/lib/design-document/measure";
+import { settingRows } from "@/lib/design-document/setting-count";
 import { nearestWall, wallTrack } from "@/lib/studio/anchor";
 import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
@@ -339,6 +340,9 @@ export async function assembleDemands(
       if (doc) {
         const ctx = serverMeasureContext(byVariant, structure, doc);
         const totals = measureTotals(doc, ctx);
+        // The place settings' studio pieces, their spares included — what the packing list loads
+        // (EVE-132); the venue's pieces are never bought.
+        for (const { variantId, quantity } of settingRows(doc)) totals.set(variantId, (totals.get(variantId) ?? 0) + quantity);
         for (const [variantId, quantity] of totals) rows.push({ variantId, quantity });
       }
 

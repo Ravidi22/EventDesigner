@@ -385,7 +385,7 @@ export function OutputsScreen({
     [loading, doc, plan.structure, catalog.products],
   );
   const [spares, setSpares] = useState<Spares>({});
-  const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (spares[r.variantId] ?? 0) : n), 0), 0);
+  const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
   const [loadFacts, setLoadFacts] = useState<LoadInFacts | null>(null);
 
   const railDocs: RailDoc<View>[] = VIEWS.filter(({ id }) => !meeting || id !== "loadin").map(({ id, icon }) => ({
