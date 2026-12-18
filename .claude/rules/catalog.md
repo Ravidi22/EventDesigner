@@ -24,6 +24,7 @@ The catalog's data rules: what a row is, which rows a studio may make, composite
   - Ids are UUIDv5 over (organisation, item key): a re-run adds only what is new and never overwrites a row.
   - Add items in `items.ts` (+ `npm run check:standard`); never rename a `key` — it mints a second copy in every catalog.
   - A changed DRAWING reaches existing rows only by `npm run catalog:standard -- --redraw` (overwrites `appearance` alone).
+  - The base chairs skip a studio with live chairs of its own (`standardItemsOf`, EVE-140).
 
 - **A flower arrangement's spec is rows, not a note (`Product.flowers`, `lib/catalog/flowers.ts`, `check:flowers`).**
   - The stem count is derived from the `FlowerLine[]` rows: the drawer writes their sum into `categoryFields.stems`; read it through `stemsOf`.

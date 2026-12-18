@@ -1,6 +1,6 @@
 // npm run check:chairs — the self-check of ./chairs.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Product } from "./types";
-import { carryChair, chairLookFrom } from "./chairs";
+import { carryChair, chairLookFrom, patternChair } from "./chairs";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -42,5 +42,15 @@ const toDefault = carryChair({}, ["t2"], "replace");
 assert(toDefault?.type === "setTableChair" && toDefault.variantId === null, "a source on the default chair puts the targets back on the default");
 assert(carryChair({ chairVariantId: "c1" }, ["t2"], "add") === null, "add leaves chairs alone");
 assert(carryChair({ chairVariantId: "c1" }, [], "replace") === null, "no targets, no action");
+// A דפוס / "העתקת עיצוב" (patternChair — EVE-140, Ravid on PR #76's review): "מחליפים" carries the
+// source's chair, the default included; "מוסיפים" only a chair the source NAMES; nothing to name, nothing sent.
+const named = { chairVariantId: "c1" };
+assert(patternChair(named, ["t2"], "replace", true)?.variantId === "c1", "replace carries a named chair");
+assert(patternChair({}, ["t2"], "replace", true)?.variantId === null, "replace carries the default too (null)");
+assert(patternChair(named, ["t2", "t3"], "add", true)?.ids.join() === "t2,t3", "add carries a NAMED chair");
+assert(patternChair({}, ["t2"], "add", true) === null, "add from a table on the default leaves the targets' chairs alone");
+assert(patternChair({}, ["t2"], "replace", false) === null, "no chair in the catalog and none named: nothing is sent");
+assert(patternChair(named, ["t2"], "replace", false)?.variantId === "c1", "…but a named chair is still carried");
+assert(patternChair(named, [], "replace", true) === null, "no targets, no action");
 
 console.log("chairs: ok");
