@@ -64,9 +64,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
-      # Where the dump is restored. The same major version as Neon runs.
+      # Where the dump is restored. The same major version as Neon runs — Docker's official image
+      # through Amazon's public mirror, as in ci.yml: Docker Hub rate-limits GitHub's runners.
       postgres:
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18
         env:
           POSTGRES_USER: eve
           POSTGRES_PASSWORD: eve

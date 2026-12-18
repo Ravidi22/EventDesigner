@@ -290,12 +290,68 @@ assert(restackTo(stack, [{ kind: "placement", id: "chandelier" }], "front").leng
   // Already at the front: nothing to write.
   const lamp2: DesignDocumentContent = { ...d, placements: [...d.placements, place("lamp2")] };
   assert(landOnTop(floorStack(lamp2, cls), boxes, [{ kind: "placement", id: "lamp2" }]).length === 0, "a new object on open floor, already in front, costs nothing");
-  // A rug keeps its band — and is lifted only onto what it lies on.
+  // A rug keeps its band: dropped onto a stage, smaller than it and its centre on it, it goes UNDER
+  // the stage (EVE-124 — it used to come up over it, and a rug could not be put under a stage).
   const rug2: DesignDocumentContent = { ...d, placements: [...d.placements, place("rug2")] };
   const r = landOnTop(floorStack(rug2, cls), boxes, [{ kind: "placement", id: "rug2" }]);
-  const rugNames = names(floorStack(withOrders(rug2, r), cls));
-  assert(rugNames.indexOf("rug2") > rugNames.indexOf("stage"), "a rug laid on a stage lies on it");
-  assert(rugNames.indexOf("rug2") < rugNames.indexOf("t1") || !r.some((x) => x.id === "t1"), "…under the table that stands there");
+  assert(r.length === 0, "a rug dropped onto a stage keeps its band, under the stage");
+  // …and is lifted only onto the stage it is LAID ON (Placement.cover) — even the stage's own size,
+  // which the size test alone never lifted — and under the table that stands there.
+  const laid: DesignDocumentContent = { ...d, placements: [...d.placements, place("rug2", { cover: { stageId: "stage" } })] };
+  const onT1 = withOrders(laid, landOnTop(floorStack(laid, cls), boxes, [{ kind: "table", id: "t1" }]));
+  const sameSize = new Map(boxes).set("placement:rug2", { x: 0, y: 0, widthMm: 6000, depthMm: 4000 });
+  for (const bx of [boxes, sameSize]) {
+    const c = landOnTop(floorStack(onT1, cls), bx, [{ kind: "placement", id: "rug2" }]);
+    const laidNames = names(floorStack(withOrders(onT1, c), cls));
+    assert(laidNames.indexOf("rug2") > laidNames.indexOf("stage"), "a rug laid on a stage lies on it");
+    assert(laidNames.indexOf("rug2") < laidNames.indexOf("t1"), "…under the table that stands there");
+    const lampFront = withOrders(withOrders(onT1, c), [{ kind: "placement", id: "lamp", order: 9_000_000 }]);
+    const fwd = restackTo(floorStack(lampFront, cls), [{ kind: "placement", id: "stage" }], "front", bx);
+    assert(fwd.some((x) => x.id === "rug2"), "…and comes along when its stage is brought to the front");
+  }
+}
+
+// A RUG MAY RUN UNDER A STAGE (EVE-124). Dragged under one, partly or wholly, a rug stays under it;
+// the printed map's whole-floor settle (placement-map.tsx) does not lift it either; a rug the
+// designer brought to the front of a stage is cargo when the stage comes forward; a rug on a dance
+// floor still lies on it; and a stage dragged onto a rug is on top of it.
+{
+  const k2: Record<string, StackKind | undefined> = { ...kinds, stage: "item", floor: "carpet" };
+  const cls = (p: Placement) => k2[p.id];
+  const d: DesignDocumentContent = { ...doc, placements: [...doc.placements, place("stage"), place("floor")] };
+  const rugRef = { kind: "placement" as const, id: "rug" };
+  const stageRef = { kind: "placement" as const, id: "stage" };
+  const boxes = (rug: StackBox) =>
+    new Map<string, StackBox>([
+      ["table:t1", { x: 20000, y: 0, widthMm: 1800, depthMm: 1800 }],
+      ["table:t2", { x: 30000, y: 0, widthMm: 1800, depthMm: 1800 }],
+      ["placement:lamp", { x: 40000, y: 0, widthMm: 400, depthMm: 400 }],
+      ["placement:stage", { x: 0, y: 0, widthMm: 6000, depthMm: 4000 }],
+      ["placement:floor", { x: 0, y: 20000, widthMm: 8000, depthMm: 8000 }],
+      ["placement:rug", rug],
+    ]);
+  const away = boxes({ x: 0, y: -10000, widthMm: 3000, depthMm: 2000 });
+  const s = floorStack(d, cls);
+  for (const [what, rug] of [
+    ["wholly", { x: 0, y: 0, widthMm: 3000, depthMm: 2000 }],
+    ["partly", { x: 2500, y: 0, widthMm: 3000, depthMm: 2000 }],
+  ] as const) {
+    assert(autoStack(s, boxes(rug), [rugRef], away).length === 0, `a rug dragged ${what} under a stage stays under it`);
+    assert(autoStack(s, boxes(rug), [stageRef], away).length === 0, `…and a stage dragged over it ${what} stays on top of it`);
+    assert(!autoStack(s, boxes(rug), s.map((e) => e.ref)).some((a) => a.id === "rug"), `…and the printed map's whole-floor settle leaves it ${what} under`);
+  }
+  // The designer put the rug ON the stage by hand: it is the stage's cargo to the front.
+  const onStage = boxes({ x: 0, y: 0, widthMm: 3000, depthMm: 2000 });
+  const fronted: DesignDocumentContent = { ...d, placements: d.placements.map((p) => (p.id === "rug" ? { ...p, order: DEFAULT_ORDER.item + 1 } : p)) };
+  const fs = floorStack(fronted, cls);
+  assert(autoStack(fs, onStage, [rugRef], onStage).length === 0, "a rug brought to the front of a stage stays there when nudged");
+  const carried = restackTo(fs, [{ kind: "table", id: "t1" }, stageRef], "front", onStage);
+  assert(carried.some((a) => a.id === "rug"), "…and comes along when the stage is brought to the front");
+  // Rug over rug: a rug dragged onto a dance floor lies on it, as before.
+  const onFloor = boxes({ x: 0, y: 20000, widthMm: 3000, depthMm: 2000 });
+  const rugLater: DesignDocumentContent = { ...d, placements: [...d.placements.filter((p) => p.id !== "rug"), place("rug")] };
+  assert(autoStack(floorStack(rugLater, cls), onFloor, [rugRef], away).length === 0, "a rug added after a dance floor is already on it");
+  assert(autoStack(s, onFloor, [rugRef], away).some((a) => a.id === "rug"), "a rug dragged onto a dance floor laid after it comes up onto it");
 }
 
 console.log("stacking self-check passed");

@@ -33,12 +33,11 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
-- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1).**
-  - חזית looks across the box from the front; צד is plan y seen from the item's −x end.
-  - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base never leaves the floor and its top edge IS the item's height.
-  - `elevation-canvas.tsx` is a `PlanCanvas` whose world is (across, −z).
-  - The room under the drawing (`ortho-underlay.tsx`) is HIDDEN (`invisible`), never unmounted.
-  - A chandelier's body is its silhouette, never a solid.
+- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md).**
+  - חזית: from the front; צד: plan y seen from the item's −x end.
+  - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base stays on the floor, its top edge the item's height.
+  - `elevation-canvas.tsx`: a `PlanCanvas`, world (across, −z); the room under it (`ortho-underlay.tsx`) HIDDEN, never unmounted.
+  - A chandelier's body is its silhouette, never a solid; an envelope stays as drawn, ⌀ = widest ring (`envelopeEdit`, EVE-121).
 
 - **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2).**
   - `ShapePart.plane`/`MapAppearance.plane` = `"front"`: its fields are its FACE — `depthMm` its height on it, outline y = −up, `heightMm` unread; `x`/`y` its plan band's centre; `bendDeg` + = concave toward +y.
@@ -107,6 +106,6 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - A style switch over shaped parts asks (`StartPointDialog`): keep what the new style builds, or replace all. Finishes kept; one `hist.set`.
 
 - **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
-  - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. Only the editor's 3D: `seams`. An arm's end lists its TIED head (`RodView.ends`; `heads` = a ring).
-  - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat + item height, one step), פישוק (longest leg, ≥0, no growth). Part mode shears it; the end sets the splay.
-  - Vase (7c): rim a SECTION (`takesSection`: no משלכם, no part mode). Foot height moves the item by Δ (`footMoved`, one step, ≤ 9×body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: one decimal.
+  - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. `seams`: editor's 3D only. An arm's end lists its TIED head (`RodView.ends`; `heads` = a ring).
+  - Chair (7b): `legs` read from the TOP; מידות: גובה המושב (`seatDraft`: seat + item height), פישוק (longest leg, ≥0, grows 0).
+  - Vase (7c): rim a SECTION (`takesSection`; no משלכם/part mode). Foot height moves item Δ (`footMoved`, ≤ 9×body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: 1 decimal.

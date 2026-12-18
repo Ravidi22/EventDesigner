@@ -42,9 +42,11 @@ import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { ChairDesign } from "@/lib/catalog/chair";
 import type { GlassSpec } from "@/lib/catalog/glass";
+import type { VesselInside } from "./flowers";
 import type { LampSpec } from "@/lib/catalog/lamp";
 import type { FireSpec } from "@/lib/catalog/fire";
 import type { Footprint } from "@/lib/studio/footprint";
+import type { Point } from "@/lib/design-document/types";
 import { buildHollow, footprintOutlines } from "@/lib/studio/footprint";
 import type { MapAppearance, Product, RevolvePoint } from "@/lib/catalog/types";
 import type { ChandelierDraw } from "@/lib/catalog/chandelier";
@@ -107,6 +109,9 @@ export interface ItemContext {
   /** How high above the floor the item's own foot stands — a table's top under what is on it: how
    *  far a flower runner's fall hangs (lib/scene/flowers.ts). Absent = unknown (a table's height). */
   standMm?: number;
+  /** The vessel an arrangement stands in, from its mouth down (lib/scene/items.ts vesselInsideOf): where
+   *  a structured arrangement's stems go, seen through it when it is glass. Absent = none. */
+  vessel?: VesselInside;
   climb?: PlacementClimb & { heightMm: number };
   bench?: BenchLayout;
   author: boolean;
@@ -122,6 +127,10 @@ export interface ItemContext {
    *  the slab is that outline extruded with its holes cut, the weave or contour laid along it. Wins
    *  over `rug`. */
   carpet?: CarpetShape;
+  /** One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its slab only — no weave, contour or
+   *  fringe of its own; the LEAD member also lays the join's weave or contour along `outline` (the
+   *  union, in this rug's own frame). */
+  joined?: { lead: boolean; outline?: Point[]; border?: Border; narrowMm?: number };
   /** A rug's or a runner's contour (lib/catalog/border.ts, borderOf — this plan's, else its row's):
    *  its bands laid on top in their colours, its fringe in the fringe's. Absent = the woven band. */
   border?: Border;

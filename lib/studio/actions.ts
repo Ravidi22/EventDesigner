@@ -29,6 +29,7 @@ import { currentOrg } from "@/lib/db/org";
 import { designDocuments } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import type { DesignDocumentContent, StoredDocument } from "@/lib/design-document/types";
+import { clearedContent, hasDrawing } from "./cleared";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -201,6 +202,37 @@ export async function saveDocument(
   // Three passes, nothing written. Throwing is the point: the studio shows its save indicator in
   // error and offers a retry, which is the truth. Returning a version here would be a lie.
   throw new Error("could not save the drawing");
+}
+
+/**
+ * Empty an event's drawing and keep the event (EVE-137: "delete the sketch, keep the details").
+ *
+ * It WRITES an empty document through saveDocument rather than deleting rows, which is the whole
+ * answer to "what happens to a sealed version?": a sealed row is what a quote or an export points at
+ * and is never touched, so the drawing a quote was made from stays on disk. When the current row is
+ * sealed the empty drawing opens the NEXT version on top of it (the same step the first edit after a
+ * quote takes). Either way the event opens on an empty plan, and "העיצוב השתנה מאז ההצעה" correctly
+ * says the drawing changed.
+ *
+ * What it leaves is `clearedContent` (./cleared.ts): the scale kept, `layoutAdopted` SET so a venue's
+ * default table layout is not offered again onto the sketch just deleted, and `features` (this event's
+ * moves of the venue's movable features) dropped with the rest.
+ *
+ * A WORKING drawing that has anything on it is SEALED first (so the empty one opens the next version),
+ * and what is deleted stays one version back on disk instead of being overwritten for good — a one-click destructive action with no undo. There is
+ * no screen for opening it again; it is the way back for whoever has to restore it. A blank drawing is
+ * emptied in place, not sealed (clearing twice burns no version).
+ *
+ * NOT HANDLED: a studio or a meeting open on another device autosaves its in-memory drawing over the
+ * empty one, and the clear is undone. See the decision note.
+ */
+export async function clearDocument(eventId: string): Promise<StoredDocument> {
+  assertId(eventId, "eventId");
+  const organizationId = await currentOrg();
+  const current = await currentRow(organizationId, eventId);
+  if (current && !current.sealed && hasDrawing(current.content)) await sealDocument(eventId);
+  // saveDocument proves the event is ours when there is no row yet, and scopes every write by it.
+  return saveDocument(eventId, clearedContent(current?.content));
 }
 
 /**

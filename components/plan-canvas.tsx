@@ -3232,7 +3232,7 @@ export function EntranceDoor({
 }: {
   /** A window (a venue's StructureEntrance.kind) is the same handle over the same gap, with the
    *  glazing drawn across it instead of a leaf and its swing. */
-  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window" };
+  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b" };
   a: Point;
   b: Point;
   /** The wall's own bow, if any — absent/null for a straight wall. Without this, every point below
@@ -3249,7 +3249,7 @@ export function EntranceDoor({
 }) {
   const half = entrance.widthMm / 2;
   const window = entrance.kind === "window";
-  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve);
+  const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   // The hitbox/handle and the keyboard nudge still reason in the door's own local jamb-to-jamb
   // frame (gapStart/gapEnd/center), now sourced from the same curve-aware geometry as the leaves —
   // a separate straight-chord copy of these here is exactly how the handle and the symbol it is

@@ -345,6 +345,42 @@ export interface ArrangementSpec {
   /** A TABLE GARDEN (lib/catalog/table-bed.ts): set on a table, the arrangement takes the table's
    *  shape, smaller — a band down a long table, a disc on a round one; `widthMm` a typed width. */
   bed?: { widthMm?: number };
+  /** A STRUCTURED arrangement (lib/catalog/flower-structure.ts, spec 2026-12-15-flower-library §2):
+   *  stems put into a base, one by one. Absent = the automatic layout of the form, exactly as before.
+   *  Per ROW, never per shade; its lines' counts and the row's size are derived from it on save. */
+  structure?: FlowerStructure;
+}
+
+/** What a structured arrangement's stems go into: a foam block (hidden in 3D, dressed in leaves), the
+ *  vessel's mouth, or a hanging ball. mm. */
+export interface StemBase {
+  kind: "foam" | "vessel" | "ball";
+  shape?: "dome" | "brick" | "cylinder";
+  wMm: number;
+  dMm: number;
+  hMm: number;
+}
+
+/** One stem of a structured arrangement, in the item's frame (z = 0 where it stands: the vessel's
+ *  mouth, else the table). It leaves `at` along `az` (degrees on the plan, from +x) leaning `tilt` from
+ *  upright (0 = straight up, 180 = straight down); its head's top is `cutMm` from `at`; `spin` turns it
+ *  about its own axis; `bend` droops it along its length (an orchid's arch). `line` is its FlowerLine's
+ *  id. */
+export interface PlacedStem {
+  id: string;
+  line: string;
+  at: [number, number, number];
+  az: number;
+  tilt: number;
+  cutMm: number;
+  spin: number;
+  bend?: number;
+  group?: string;
+}
+
+export interface FlowerStructure {
+  base: StemBase;
+  stems: PlacedStem[];
 }
 
 /** A shape added to an item beside its base shape — a bar that is a counter with a round end, a
@@ -721,9 +757,18 @@ export interface FlowerLine {
   id: string;
   name: string; // "ורד", "פיאוני", "אקליפטוס" — singular, as a spec lists them
   qty: number; // stems of it in ONE arrangement; whole and positive
-  /** What the plan draws it as (a FlowerKindId, lib/catalog/flower-kinds.ts) — set when the
-   *  designer picked a known flower in the drawer. Absent = read from the name. */
+  /** What the plan draws it as (a FlowerKindId, lib/catalog/flower-kinds.ts) — written by the drawer
+   *  before the flower library (2026-12-15); still READ, no longer written. Absent = read from the
+   *  plant, else the name. */
   kind?: string;
+  /** The PLANT it is (a PlantId of lib/catalog/flower-library/) — set when the designer picks one.
+   *  Absent = read from the name (`plantOfName`). Spec 2026-12-15-flower-library §2. */
+  plant?: string;
+  /** The variety within the plant ("avalanche" of a rose) — kept only beside a stored `plant`. */
+  variety?: string;
+  /** The stem's length, whole ס״מ (5–250). A field of the line only: it picks no supplier's product
+   *  (DECIDE 11). Absent = the plant's typical length. */
+  lengthCm?: number;
   /** This flower's OWN colour on the plan (hex). Absent = it follows the arrangement's shade — or
    *  its kind's own colour, for a green or gypsophila. Pinned once, it is this colour in every shade
    *  the arrangement is stocked in; the flowers that change with the shade are the ones left
@@ -761,6 +806,10 @@ export interface Product {
    *  the server — the row's id is the built-in's id for this organisation (lib/catalog/standard/
    *  built-ins.ts) — never stored and never trusted from a request. Absent on every other row. */
   builtIn?: string;
+  /** The studio's DEFAULT chair — what a table that names no chair sits in (lib/catalog/chairs.ts).
+   *  DERIVED on read by the server (lib/catalog/standard/default-chair.ts), on exactly one live
+   *  chairs row; never stored (toProductRow has no column for it) and never trusted from a request. */
+  defaultChair?: true;
   /** Absent = a thing of one size (see ResizeSpec). */
   resize?: ResizeSpec;
   /** SAFETY DISTANCE — the clear floor this item needs around it, in mm, and the one number the
@@ -812,12 +861,12 @@ export interface CompositionLine {
  *
  *  It is a fragment of a design document in the item's own frame (its middle at 0,0), the same shape
  *  as the studio's clipboard (lib/studio/clipboard.ts Clip). Putting one on a plan is a PASTE: the
- *  pieces are re-id'd, renumbered and regrouped into real tables and placements (pasteInto), so from
- *  that moment the plan holds ordinary tables and items — the quote, the packing list and procurement
- *  count what is on the plan exactly as they always did, and the composite row itself is never placed,
- *  priced or counted. That is the whole reason it is not a "bundle" with a price of its own: two
- *  places to keep a price true is one too many (the same argument procurement makes for deriving
- *  usage from drawings).
+ *  pieces are re-id'd, renumbered and regrouped into real tables and placements (pasteInto) — and,
+ *  since EVE-125 (2026-12-16), TAGGED as one placed composite (lib/design-document/composites.ts):
+ *  selected, moved and turned as one, and packed and quoted as THIS row — at its package price
+ *  (`Product.unitPrice`, optional; without one, its parts' sum), plus or minus what was changed on
+ *  the copy. Procurement and stock still count the parts: they are what is ordered and loaded. Broken
+ *  apart on the plan (״פירוק״), the pieces are ordinary tables and items, counted one by one.
  *
  *  `recipe` is set when the item was put together in the catalog from a list of parts rather than
  *  saved off a sketch: the list is what the designer edits, and the tables and placements are laid

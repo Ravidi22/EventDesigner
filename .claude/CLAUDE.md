@@ -28,6 +28,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `venue-owners` | venue-owner organisations, bookings, menus, linked events |
   | `client-side` | client proposals, sharing, notifications |
   | `auth-accounts` | Better Auth, two-step sign-in, account lifecycle, audit log |
+  | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |
   | `platform` | nightly backups, file URL bases, environment variables |
 
 - **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.

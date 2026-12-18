@@ -146,9 +146,23 @@ export function wholeCandleMm(waxMm: number): number {
   return waxMm >= 25 / 0.12 - 25 ? waxMm + 25 : waxMm / 0.88;
 }
 
+/** A candlestick style's own wind guard when its spec says none — what the candle panel shows and "+ חלק"
+ *  turns off against: a "שרוולי זכוכית" or rods candle stands in a glass. */
+export function styleGuard(style: string | undefined): CandleGuard {
+  return style === "sleeves" || style === "rods" ? "cylinder" : "none";
+}
+/** A candlestick style's own crystal drops when its spec says none: a tiered candelabrum hangs some
+ *  (lib/scene/items.ts candleTiers: `drops ?? "some"`). */
+export function styleDrops(style: string | undefined): CandleDrops {
+  return style === "tiered" ? "some" : "none";
+}
+
 /** The spec with `patch` applied — a field given as undefined/null is cleared, a size equal to its
- *  kind's or its guard's default is not stored; nothing left = undefined. */
-export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof CandleSpec]?: CandleSpec[K] | null }): CandleSpec | undefined {
+ *  kind's or its guard's default is not stored; nothing left = undefined. `drops: "none"` is dropped as
+ *  the default only where the style's own drops are none (`styleDrops`): on a tiered piece, which hangs
+ *  some unasked, an explicit "none" IS stored and turns them off (PR #62 review: it used to be dropped,
+ *  and the drops stayed). Without a style, as before. */
+export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof CandleSpec]?: CandleSpec[K] | null }, style?: string): CandleSpec | undefined {
   const next: CandleSpec = { ...cur };
   for (const [k, v] of Object.entries(patch) as [keyof CandleSpec, unknown][]) {
     if (v === null || v === undefined) delete next[k];
@@ -166,7 +180,7 @@ export function candlePatch(cur: CandleSpec | undefined, patch: { [K in keyof Ca
   }
   if (next.heights !== "typed") delete next.stepHeightsMm;
   if (next.heights === "equal") delete next.heights;
-  if (next.drops === "none") delete next.drops;
+  if (next.drops === "none" && styleDrops(style) === "none") delete next.drops;
   if (next.armShape === "straight") delete next.armShape;
   if (!next.holderOnly) delete next.holderOnly;
   if (!next.shades) delete next.shades;

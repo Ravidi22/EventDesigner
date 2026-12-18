@@ -362,25 +362,23 @@ export function EventForm({
       <div className={`flex flex-col px-5 pt-1 ${bodyClassName}`}>
         <Group label="מי">
           {/* The clients, each with their own phone and ת.ז (the ת.ז is needed only for a הזמנה and a
-              קבלה — never here); the event's display name is made of their names until typed. */}
+              קבלה — never here); the event's billing address is on the first client's ת.ז row
+              (EVE-138); the event's display name is made of their names until typed. */}
           <div>
             <span className={fieldLabelClassName}>הלקוחות</span>
-            <ClientRows value={clients} onChange={setClients} autoFocus={!event} />
+            <ClientRows value={clients} onChange={setClients} autoFocus={!event} address={{ value: address, onChange: setAddress }} />
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <TextField
-              label="שם לתצוגה"
-              required
-              value={shownName}
-              onChange={(v) => {
-                // Typed, it is the designer's; emptied, it goes back to the clients' names.
-                setNameTyped(v.trim() !== "");
-                setClientName(v);
-              }}
-              placeholder="נועה ואיתי"
-            />
-            <TextField label="כתובת" value={address} onChange={setAddress} placeholder="רחוב, עיר" />
-          </div>
+          <TextField
+            label="שם לתצוגה"
+            required
+            value={shownName}
+            onChange={(v) => {
+              // Typed, it is the designer's; emptied, it goes back to the clients' names.
+              setNameTyped(v.trim() !== "");
+              setClientName(v);
+            }}
+            placeholder="נועה ואיתי"
+          />
           {/* סוג האירוע: what the quote's title and cover say ("הצעת מחיר לעיצוב חתונה"). Pressing
               the chosen one again says "not said". */}
           <div role="group" aria-label="סוג האירוע" className="flex flex-wrap gap-1.5">

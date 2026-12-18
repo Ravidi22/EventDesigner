@@ -18,7 +18,7 @@ import type { RevolvePoint } from "@/lib/catalog/types";
 import type { PartInset } from "@/lib/build-sheet/inset";
 import { addedFormPoint, movedFormPoint, PROFILE_MAX_R, removedFormPoint } from "@/lib/catalog/part-forms";
 import { startPointerGesture } from "@/lib/studio/gesture";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Sprout } from "lucide-react";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { Segmented } from "@/components/segmented";
@@ -318,11 +318,12 @@ export function PartInsetFigure({ inset, title }: { inset: PartInset | null | un
 export type PartModeView = "front" | "3d";
 
 /** The kind chip's words: how a part of each kind is drawn in part mode. */
-const KIND_CHIP: Record<"turned" | "rod" | "cut" | "shell", string> = {
+const KIND_CHIP: Record<"turned" | "rod" | "cut" | "shell" | "stems", string> = {
   turned: "מסובב — מציירים חצי, הוא מסתובב סביב הציר",
   rod: "מסלול — קו, חתך ועובי",
   cut: "חיתוך — קו מתאר, עובי ופתחים",
   shell: "מעטפת — קו מתאר, צדדים, קפלים ודופן",
+  stems: "גבעולים — נעוצים בבסיס, אחד אחד",
 };
 
 /** Part mode's strip across the view's top (boards S2, S3, S4): the way back, what is edited, its kind,
@@ -337,7 +338,7 @@ export function PartModeBanner({
   drawn = "חזית",
 }: {
   title: string;
-  kind: "turned" | "rod" | "cut" | "shell";
+  kind: "turned" | "rod" | "cut" | "shell" | "stems";
   view: PartModeView;
   onView: (v: PartModeView) => void;
   onBack: () => void;
@@ -353,9 +354,9 @@ export function PartModeBanner({
         <ChevronRight className="h-4 w-4" strokeWidth={2} aria-hidden />
         חזרה לפריט
       </Button>
-      <span className="truncate text-[15px] font-bold text-ink">{`עריכת צורה · ${title}`}</span>
+      <span className="truncate text-[15px] font-bold text-ink">{kind === "stems" ? `עריכת הסידור · ${title}` : `עריכת צורה · ${title}`}</span>
       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-badge-line bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-accent-deep">
-        <FormGlyph form={kind} size={13} />
+        {kind === "stems" ? <Sprout className="h-[13px] w-[13px]" strokeWidth={1.8} aria-hidden /> : <FormGlyph form={kind} size={13} />}
         {KIND_CHIP[kind]}
       </span>
       <div className="ms-auto w-[168px] shrink-0">

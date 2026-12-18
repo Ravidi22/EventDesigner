@@ -10,7 +10,7 @@ import { itemScene } from "@/lib/scene/item-scene";
 import { sceneHash } from "@/lib/scene/parity";
 import { builtPieces } from "@/lib/scene/pieces";
 import { resolveFootprint } from "@/lib/studio/footprint";
-import { addablePartsOf, addPart, addsPart, cleanAddedParts, removePart } from "./added-parts";
+import { addablePartsOf, addPart, addsPart, cleanAddedParts, removable, removePart, removesPart } from "./added-parts";
 import { turnedGallery } from "./part-forms";
 import { formOf } from "./part-registry";
 import { candlePatch, candleSpecOf } from "./candles";
@@ -66,6 +66,9 @@ let rows = 0;
 let offered = 0;
 let had = 0;
 const byPart = new Map<string, number>();
+// Parts a row builds itself that "הסרת החלק" offers (removable): taken out, or withheld by the probe.
+let removed = 0;
+const withheld: string[] = [];
 for (const { product } of parityRows()) {
   const kind = symbolOf(product, resolveFootprint(product));
   if (!kind || !KINDS.includes(kind) || !product.appearance) continue;
@@ -76,6 +79,15 @@ for (const { product } of parityRows()) {
   for (const part of addablePartsOf(kind, style, built, product)) {
     if (part.has) {
       had++;
+      // A part the row builds ITSELF (PR #62 review): the button is offered only where the probe shows it
+      // gone, and what it offers really takes the part out.
+      if (!removable(product.appearance, kind, part.key)) continue;
+      const tag = `${kind}/${style ?? "-"}/${part.key} on ${product.id.slice(0, 8)}`;
+      if (removesPart(product, kind, part.key, style)) {
+        removed++;
+        const gone = builtPieces(itemScene({ ...product, appearance: removePart(product.appearance, kind, part.key, style) }).scene);
+        if (gone.has(part.key)) fail(`${tag}: offered for removal, but still built`);
+      } else withheld.push(tag);
       continue;
     }
     offered++;
@@ -91,8 +103,26 @@ for (const { product } of parityRows()) {
     if (hashOf({ ...product, appearance: back }) !== before) fail(`${tag}: add then remove is not the build it started from`);
   }
 }
+console.log(`  ..   built parts: ${removed} come off, ${withheld.length} withheld by the probe${withheld.length ? ` (${withheld.slice(0, 6).join("; ")}${withheld.length > 6 ? "; …" : ""})` : ""}`);
 console.log(`  ..   ${rows} rows: ${offered} parts offered, ${had} listed as had — ${[...byPart].map(([k, n]) => `${k} ${n}`).join(", ")}`);
 assert(offered > 0 && (byPart.get("candlestick.finial") ?? 0) > 0 && (byPart.get("candlestick.guards") ?? 0) > 0 && (byPart.get("chandelier.armShades") ?? 0) > 0, "the census's parts are offered: a finial, guards, arm shades");
+
+// ── A tiered candelabrum's own drops come off (PR #62 review): its style hangs some unasked, so the
+// off-switch stores an explicit "none" — it used to be dropped as the default, and the drops stayed.
+{
+  // A row laid by candleTiers (a turned ring lays its own tiers, and hangs no drops unasked).
+  const asTiered = (p: Product): Product => {
+    const own = { ...p.appearance!, symbolStyle: "tiered" } as MapAppearance;
+    return { ...p, appearance: { ...own, candles: candlePatch(candleSpecOf(own), { drops: null }) as MapAppearance["candles"] } };
+  };
+  const tiered = parityRows()
+    .map((r) => r.product)
+    .filter((p) => symbolOf(p, resolveFootprint(p)) === "candlestick")
+    .map(asTiered)
+    .find((p) => builtPieces(itemScene(p).scene).has("drops"))!;
+  assert(!!tiered, "a tiered candelabrum hangs drops unasked");
+  assert(removesPart(tiered, "candlestick", "drops", "tiered") && removePart(tiered.appearance!, "candlestick", "drops", "tiered").candles?.drops === "none", "…\"הסרת החלק\" takes them off, storing drops: none");
+}
 
 // ── The finial: on the axis's top, the centre candle on it, shaped and sized as a turned part ─────────
 const axial = (p: Product, piece: string): Solid[] =>
@@ -110,6 +140,9 @@ const lift = finial[0].box.max.z - finial[0].box.min.z;
 const candleZ = (p: Product) => Math.min(...axial(p, "candles").map((s) => s.box.min.z));
 assert(Math.abs(candleZ(crowned) - candleZ(ring!) - lift) < 1, `the centre candle stands on it — lifted ${Math.round(lift)} mm`);
 assert(Math.abs(Math.min(...axial(crowned, "cup").map((s) => s.box.min.z)) - finial[0].box.max.z) < 1, "its cup sits on the finial's top");
+// …and its flame with it (PR #62 review): the centre emitter, on the axis, is lifted by the finial too.
+const centreFlameZ = (p: Product) => Math.max(...itemScene(p).scene.nodes.flatMap((n) => (n.kind === "emitter" && Math.hypot(n.at.x, n.at.y) < 4 ? [n.at.z] : [])));
+assert(Math.abs(centreFlameZ(crowned) - centreFlameZ(ring!) - lift) < 1, `the centre flame rises with it (${Math.round(centreFlameZ(ring!))} → ${Math.round(centreFlameZ(crowned))} mm)`);
 const hc = hashOf(crowned);
 assert(hashOf(look({ addedParts: ["finial"], forms: { finial: { preset: "spire" } } })) !== hc, "the finial takes the turned pass (חוד)");
 const sized = look({ addedParts: ["finial"], sizes: { finial: { heightMm: 120, diameterMm: 80 } } });

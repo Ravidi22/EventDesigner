@@ -14,6 +14,7 @@ import type { SeriesCounter } from "@/lib/billing/actions";
 import { AccountSection, TwoStepPanel } from "./account-section";
 import type { TwoStepFacts } from "./two-step-section";
 import { MeetingSection } from "./meeting-section";
+import { NotificationsSection } from "./notifications-section";
 import { CheckpointsSection } from "./checkpoints-section";
 import { SetupSection } from "./setup-section";
 import { QuoteSection } from "./quote-section";
@@ -27,6 +28,7 @@ import { CalendarSection } from "./calendar-section";
 import { ExportSection } from "./export-section";
 import { AuditSection } from "./audit-section";
 import { CloseSection } from "./close-section";
+import { AiSection } from "./ai-section";
 import { useAccountExport } from "@/components/account-export";
 import { Button } from "@/components/button";
 import { useResolved } from "@/components/use-resolved";
@@ -61,6 +63,7 @@ export function SettingsScreen({
   emailEnabled,
   twoFactor,
   googleSignIn,
+  aiConnections = false,
 }: {
   data: SettingsData | Promise<SettingsData>;
   /** Whether this deployment can send mail — the team section offers "send by email" only then. */
@@ -69,6 +72,8 @@ export function SettingsScreen({
   twoFactor: boolean;
   /** Google sign-in is offered on this deployment — the two-step note says it asks for no code. */
   googleSignIn: boolean;
+  /** This person may connect an AI app (connectRefusal, the beta list included) — חיבורי AI is shown. */
+  aiConnections?: boolean;
 }) {
   const { value: read, error, retry } = useResolved(data);
   const [over, setOver] = useState<Partial<SettingsData>>({});
@@ -80,7 +85,7 @@ export function SettingsScreen({
   // useSearchParams / Suspense dance for one string. Read in render after mount; a click wins.
   const mounted = useMounted();
   const owner = value?.me?.role === "owner";
-  const sections = useSettingsSections(owner);
+  const sections = useSettingsSections(owner, aiConnections);
   // Held here, not in the export section: switching sections must not stop a download.
   const exporter = useAccountExport();
   const fromHash = mounted ? hashSection(window.location.hash.slice(1), window.location.search) : "";
@@ -102,6 +107,7 @@ export function SettingsScreen({
     meta.team = { text: String(value.members.length) };
     if (value.google.connection) meta.calendar = { text: "מחובר", tone: "ok" };
     if (!twoFactor && value.needsPassword) meta.twostep = { text: "כבוי", tone: "warn" };
+    if (aiConnections) meta.ai = { text: "בטא" };
   }
 
   return (
@@ -222,6 +228,7 @@ function SettingsSection({
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
       )}
       {section === "twostep" && <TwoStepPanel me={me} twoFactor={twoFactor} twoStepFacts={twoStep} needsPassword={needsPassword} googleSignIn={googleSignIn} />}
+      {section === "notifications" && <NotificationsSection />}
       {section === "meeting" && <MeetingSection />}
       {section === "checkpoints" && (
         <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} />
@@ -236,6 +243,7 @@ function SettingsSection({
       {section === "export" && <ExportSection exporter={exporter} />}
       {section === "audit" && <AuditSection />}
       {section === "close" && <CloseSection exporter={exporter} />}
+      {section === "ai" && <AiSection />}
     </>
   );
 }

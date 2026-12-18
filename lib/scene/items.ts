@@ -46,7 +46,7 @@ import { screenBody } from "./led";
 import { danceFloorBody } from "./dance-floor";
 
 export { type ItemContext, fallbackBody } from "./item-context";
-import { FALL_DROP_MM, flowerBuild } from "./flowers";
+import { FALL_DROP_MM, flowerBuild, type VesselInside } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
 import { applyTransform, compose, turn } from "./frame";
 import { turnSweep } from "./sweep";
@@ -1996,6 +1996,37 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Pr
   return 0.9;
 }
 
+/** The inside of the vessel `vctx` builds, as the arrangement standing in it reads it — its mouth (the
+ *  rim share flowers are lifted to, vesselRimShare) at z = 0: how deep its floor is and how wide there,
+ *  where its water stands (0.6 of its height, spec DECIDE 18) and how wide, and whether its outside is
+ *  glass. Read off the same profile and finishes vaseBody builds. A plinth holds nothing: undefined. */
+export function vesselInsideOf(vctx: ItemContext): VesselInside | undefined {
+  const { widthMm: w, depthMm: d, heightMm: h } = vctx;
+  if (!(h > 0) || !(w > 0)) return undefined;
+  const form = vesselFormOf(vctx.drawStyle, vctx.product?.name, w, d, h);
+  if (form === "plinth") return undefined;
+  // In the shade the vase is built in, as the room cut its foot (vesselGlassOf — PR #74 review #2).
+  const rim = vctx.product ? vesselRimShare(vctx.product, vctx.resolved?.variant?.id) : 0.9;
+  if (rim >= 1) return undefined;
+  const R = w / 2;
+  // The inside, from the opening down, as (radius share, height share) — a turned profile's own
+  // outline a wall in from it.
+  const own = vctx.profile && vctx.profile.length >= 2 ? vctx.profile : undefined;
+  const inner: [number, number][] = own ? [...own].sort((a, b) => b.z - a.z).map((q) => [q.r * 0.9, q.z] as [number, number]) : VESSEL_PROFILES[form].inner;
+  const floor = own ? 0.03 : inner[inner.length - 1][1];
+  const rAt = (z: number): number => {
+    for (let i = 0; i + 1 < inner.length; i++) {
+      const [r0, z0] = inner[i];
+      const [r1, z1] = inner[i + 1];
+      if (z <= z0 && z >= z1 && z0 > z1) return r0 + ((r1 - r0) * (z0 - z)) / (z0 - z1);
+    }
+    return inner[0][0];
+  };
+  const look = vesselLookOf(vctx.tone, vctx.material, ctxFinishes(vctx, "vase"), { shade: vctx.resolved?.variant?.name });
+  const glass = look.outside.kind === "glass" || look.outside.kind === "crystal";
+  return { depthMm: Math.max(0, (rim - floor) * h), floorR: rAt(Math.min(rim, floor + 0.04)) * R, waterZ: (0.6 - rim) * h, waterR: rAt(0.6) * R, glass };
+}
+
 /** A vessel's finishes (./item-context.ts PartFinishes) — both records, as every converted picture's;
  *  the look reads the resolved one (every part of a vessel follows the tree). */
 export type VesselFinishes = PartFinishes<"vase">;
@@ -2374,7 +2405,7 @@ function flowersBody(ctx: ItemContext, plated: boolean): ItemBuild {
   // height (ctx.standMm, ./tables.ts); set down anywhere else — the catalog's own 3D pane, the floor —
   // it is shown at a table's height, so the fall is seen and not buried.
   const afloat = spec.fall && spec.form === "runner" && ctx.standMm === undefined ? FALL_DROP_MM : 0;
-  if (!plated) return afloat ? raise(flowerBuild(spec, h, tag, { dropMm: afloat }), afloat) : flowerBuild(spec, h, tag, { dropMm: ctx.standMm });
+  if (!plated) return afloat ? raise(flowerBuild(spec, h, tag, { dropMm: afloat }), afloat) : flowerBuild(spec, h, tag, { dropMm: ctx.standMm, ...(ctx.vessel ? { vessel: ctx.vessel } : {}) });
   const plate = make(glossMaterial(PLATE));
   if (isRound(ctx.footprint) && Math.abs(w - d) <= 1) plate.parts.push(cyl(w / 2, PLATE_MM, vec3(0, 0, 0)));
   else for (const outline of footprintOutlines(ctx.footprint)) plate.parts.push({ shape: "extrude", outline, h: PLATE_MM, at: vec3(0, 0, 0) });

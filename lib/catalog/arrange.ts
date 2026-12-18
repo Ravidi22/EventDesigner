@@ -10,7 +10,7 @@
 //
 // Levels are laid by the RECIPE (L1), never by a pass: a level added is more arms and everything that
 // rides them, which the recipe already builds. A browser chose what a saved row holds, so it is cleaned
-// on save (lib/catalog/actions.ts) and on read (lib/scene/items.ts): `cleanArrange`.
+// on save (lib/catalog/product-write.ts) and on read (lib/scene/items.ts): `cleanArrange`.
 //
 // Pure: no React, no three, no price. Run: npm run check:arrange
 import { cleanForms, type PartForm } from "./part-forms";
@@ -131,23 +131,39 @@ function cleanLevelForm(kind: SymbolKind | undefined, key: PartKey, raw: unknown
  * (a duplicate dropped) and only its part's fields, each in bounds (a count whole 1..LEVEL_COUNT_MAX, a
  * height whole mm, a ⌀ whole mm, a form cleaned by the part's kind); copies past ITEM_COPIES_MAX taken off
  * the top levels' counts. An empty list is dropped (a part always has a level); nothing left = undefined.
+ *
+ * `look` is the row's appearance, read for what the card reads (a DENSE prism cascade types no count —
+ * `arrangeableParts`), so the card and the cleaner never disagree. A mirrored part (a chandelier's
+ * crystal, a candlestick's drops) keeps a level only while the part it mirrors lists that id: a level
+ * removed from the arms takes its crystal's own strand with it, and the next "+ קומה", which reuses the
+ * id, starts clean (PR #60 review). With no stored arms the ids are the style's own and are kept.
  */
-export function cleanArrange(kind: SymbolKind | undefined, style: string | undefined, raw: unknown, stones: readonly CustomStone[] = []): Record<PartKey, Arrangement> | undefined {
+export function cleanArrange(
+  kind: SymbolKind | undefined,
+  style: string | undefined,
+  raw: unknown,
+  stones: readonly CustomStone[] = [],
+  look?: { lamp?: Record<string, unknown> },
+): Record<PartKey, Arrangement> | undefined {
   if (!isRecord(raw)) return undefined;
   const out: Record<PartKey, Arrangement> = {};
-  for (const part of arrangeableParts(kind, style)) {
+  // arrangeableParts lists a mirrored part AFTER the part it mirrors, so that part is cleaned first.
+  for (const part of arrangeableParts(kind, style, look)) {
     const a = raw[part.key];
     if (!isRecord(a)) continue;
     const next: Arrangement = {};
     const layout = part.layouts.find((l) => l === a.layout);
     if (layout) next.layout = layout;
     const fields = levelFieldsOf(part, layout ?? styleLayout(kind, style));
+    const master = part.mirrors ? out[part.mirrors]?.levels : undefined;
+    const mirrored = master ? new Set(master.map((l) => l.id)) : null;
     if (Array.isArray(a.levels)) {
       const seen = new Set<string>();
       const levels: LevelSpec[] = [];
       for (const l of a.levels) {
         if (levels.length >= ARRANGE_LEVELS_MAX) break;
         if (!isRecord(l) || typeof l.id !== "string" || !ID.test(l.id) || seen.has(l.id)) continue;
+        if (mirrored && !mirrored.has(l.id)) continue;
         seen.add(l.id);
         const level: LevelSpec = { id: l.id };
         if (fields.includes("count") && finite(l.count) && l.count >= 0.5) level.count = Math.round(clamp(l.count, 1, LEVEL_COUNT_MAX));
@@ -160,21 +176,37 @@ export function cleanArrange(kind: SymbolKind | undefined, style: string | undef
         }
         levels.push(level);
       }
-      // The item's copies held to ITEM_COPIES_MAX, taken off the top levels first. An untyped count
-      // follows the formula and is not counted here — the recipe holds that one (resolvedLevels, below).
-      let total = levels.reduce((s, l) => s + (l.count ?? 0), 0);
-      for (let i = levels.length - 1; i >= 0 && total > ITEM_COPIES_MAX; i--) {
-        const c = levels[i].count;
-        if (c === undefined) continue;
-        const cut = Math.min(c - 1, total - ITEM_COPIES_MAX);
-        levels[i] = { ...levels[i], count: c - cut };
-        total -= cut;
-      }
-      if (levels.length) next.levels = levels;
+      // The item's copies held to ITEM_COPIES_MAX. An untyped count follows the formula and is not
+      // counted here — the recipe holds that one (resolvedLevels, below).
+      const held = cappedCopies(levels, ITEM_COPIES_MAX);
+      if (held.length) next.levels = held;
     }
     if (Object.keys(next).length) out[part.key] = next;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** The id a level added over `list` takes — one past the highest — the ONE minting the סידור card's
+ *  "+ קומה" and "+ חלק"'s "קומת …" share (PR #62 review). An id that is not a whole number is passed
+ *  over, so the answer is never "NaN". */
+export function nextLevelId(list: readonly { id: string }[]): string {
+  return String(Math.max(-1, ...list.map((l) => Number(l.id)).filter((n) => Number.isInteger(n) && n >= 0)) + 1);
+}
+
+/** `levels` with their typed counts summing to at most `max`, taken off the top levels first (never below
+ *  one a level). An untyped count is not counted. The SAME array when nothing is cut. */
+export function cappedCopies(levels: LevelSpec[], max: number): LevelSpec[] {
+  let total = levels.reduce((s, l) => s + (l.count ?? 0), 0);
+  if (total <= max) return levels;
+  const out = levels.slice();
+  for (let i = out.length - 1; i >= 0 && total > max; i--) {
+    const c = out[i].count;
+    if (c === undefined) continue;
+    const cut = Math.min(c - 1, total - max);
+    out[i] = { ...out[i], count: c - cut };
+    total -= cut;
+  }
+  return out;
 }
 
 /** The arrangement of part `key`, as a reader should take it: undefined when the row says none. */

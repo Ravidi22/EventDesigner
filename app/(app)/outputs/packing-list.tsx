@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
-import { packingList, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
+import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
 import { itemLookup, measureContext } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
@@ -189,6 +189,19 @@ export function PackingList({
                               ))}
                             </span>
                           )}
+                        </span>
+                      )}
+                      {/* A placed COMPOSITE (EVE-125): one row for it, and what its copies hold under
+                          it — what the crew loads — spares included, as the multiplier is. */}
+                      {r.parts && (
+                        <span className="mt-0.5 block" style={{ ...crewNums(t), fontSize: 11, color: t.muted }}>
+                          כולל{" "}
+                          {partsWithSpare(r, spare).map((b, i) => (
+                            <span key={`${b.label}-${i}`}>
+                              {i > 0 && " · "}
+                              {b.label} {b.unit === "unit" ? `×${b.quantity}` : formatAmount(b.quantity, b.unit)}
+                            </span>
+                          ))}
                         </span>
                       )}
                     </td>

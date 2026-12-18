@@ -96,6 +96,27 @@ function FrontPresetIcon({ id }: { id: FrontPreset }) {
   );
 }
 
+/** The probes' answer per draft (one build, then one per part it lacks), kept while the draft lives: the
+ *  popover remounts on every open, and a heavy crystal chandelier should not be probed again for the same
+ *  draft (PR #62 review). Keyed by the draft object, which the history replaces on every edit. */
+const ADDABLE = new WeakMap<PartDraft, Map<string, AddablePart[]>>();
+function addableFor(draft: PartDraft, kind: SymbolKind | undefined, style: string | undefined): AddablePart[] {
+  let byKind = ADDABLE.get(draft);
+  if (!byKind) ADDABLE.set(draft, (byKind = new Map()));
+  const k = `${kind ?? ""}|${style ?? ""}`;
+  const hit = byKind.get(k);
+  if (hit) return hit;
+  const product = previewOf(draft);
+  let parts: AddablePart[];
+  try {
+    parts = addablePartsOf(kind, style, builtPieces(itemScene(product).scene), product);
+  } catch {
+    parts = [];
+  }
+  byKind.set(k, parts);
+  return parts;
+}
+
 /** "+ חלק" (plan 2026-12-16 part shapes 6b, L12, board S5b) — the popover's body for a kind with parts:
  *  "חלקים ל<פריט>" first — every part the row's build lacks that adding builds (lib/catalog/added-parts.ts,
  *  probed once per draft while the popover is open), then the levels a part arranged in levels may take
@@ -122,16 +143,7 @@ export function AddPartMenu({
   tiles: ReactNode;
 }) {
   const [free, setFree] = useState(false);
-  const parts = useMemo(() => {
-    const product = previewOf(draft);
-    let built: ReadonlySet<PartKey>;
-    try {
-      built = builtPieces(itemScene(product).scene);
-    } catch {
-      return [];
-    }
-    return addablePartsOf(kind, style, built, product);
-  }, [draft, kind, style]);
+  const parts = useMemo(() => addableFor(draft, kind, style), [draft, kind, style]);
   const toAdd = parts.filter((p) => !p.has);
   const had = parts.filter((p) => p.has);
   if (!noun || (!toAdd.length && !levels.length && !had.length)) return <>{tiles}</>;

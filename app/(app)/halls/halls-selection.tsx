@@ -66,7 +66,7 @@ import { Switch } from "@/components/toggle";
 import { TextField } from "@/components/text-field";
 import { SegmentedToggle } from "@/components/plan-canvas";
 import { ALIGN_LABEL, needsThree, type AlignOp } from "@/lib/studio/align";
-import { bulgeDepthMm, maxBulgeDepthMm, polygonAreaMm2, wallAngleDeg, wallLengthMm } from "@/lib/studio/geometry";
+import { bulgeDepthMm, doorFrame, maxBulgeDepthMm, polygonAreaMm2, wallAngleDeg, wallLengthMm } from "@/lib/studio/geometry";
 import { ringSpecOf, uShapeBandOf } from "@/lib/studio/footprint";
 import type { ElementStyle } from "@/lib/element-style";
 import { MAP_SHAPES, SHAPE_LABEL } from "@/lib/catalog/types";
@@ -74,6 +74,7 @@ import { climbRunMm, isClimb } from "@/lib/venues/climb";
 import { seatingChair, seatingCount, seatingOf, seatingPatch } from "@/lib/venues/seating";
 import { canDefineColumns, columnOf, columnPatch } from "@/lib/venues/column";
 import { joinable, openingsAlong } from "@/lib/venues/wall-split";
+import { hingeOf } from "@/lib/venues/door-swing";
 import { CURTAIN_FILL, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch } from "@/lib/venues/curtain";
 import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
@@ -180,6 +181,14 @@ function cornerWord(door: { x: number; y: number }, corner: { x: number; y: numb
   const dx = corner.x - door.x;
   const dy = corner.y - door.y;
   return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "מהפינה הימנית" : "מהפינה השמאלית") : dy > 0 ? "מהפינה התחתונה" : "מהפינה העליונה";
+}
+/** Which side of a door, on the plan as drawn, its `jamb` lies — the hinge's words. Read from the
+ *  door's own frame (`doorFrame`), never toward the wall's corner: on a bowed wall the corner can lie
+ *  in another screen direction than the jamb beside it. */
+function jambWord(door: { x: number; y: number }, jamb: { x: number; y: number }): string {
+  const dx = jamb.x - door.x;
+  const dy = jamb.y - door.y;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "מימין" : "משמאל") : dy > 0 ? "למטה" : "למעלה";
 }
 const m = (mm: number) => (mm / 1000).toFixed(2);
 const cmOf = (mm: number) => Math.round(mm / 10);
@@ -820,6 +829,9 @@ export function HallsSelection({
     // The two corners the distance can run from, named by where they lie on the plan as it is drawn.
     const centre = { x: pts.a.x + ((pts.b.x - pts.a.x) * door.distanceMm) / (len || 1), y: pts.a.y + ((pts.b.y - pts.a.y) * door.distanceMm) / (len || 1) };
     const from = door.measureFrom === "b" ? "b" : "a";
+    // The two jambs as drawn (bow included): hinge a is the gap's start, hinge b its end.
+    const frame = doorFrame(pts.a, pts.b, door.distanceMm, door.widthMm, wall?.curve ?? null);
+    const jamb = { a: frame.gapStart, b: frame.gapEnd };
     const setCentre = (centreMm: number) => apply((s) => updateEntrance(s, door.id, { distanceMm: doorDistanceFrom(door, len, centreMm) }));
     const setWidth = (cm: number) =>
       apply((s) => {
@@ -923,7 +935,7 @@ export function HallsSelection({
               "swing",
               DoorOpen,
               "פתיחה",
-              `${door.doubleDoor ? "כנף כפולה" : "כנף יחידה"} · ${door.swingInward ? "פנימה" : "החוצה"}`,
+              `${door.doubleDoor ? "כנף כפולה" : "כנף יחידה"} · ${door.swingInward ? "פנימה" : "החוצה"}${door.doubleDoor ? "" : ` · ציר ${jambWord(frame.center, jamb[hingeOf(door)])}`}`,
               <div className="flex flex-col gap-2">
                 <SegmentedToggle
                   value={door.doubleDoor}
@@ -943,6 +955,19 @@ export function HallsSelection({
                   onChange={(swingInward) => apply((s) => updateEntrance(s, door.id, { swingInward }))}
                   ariaLabel="כיוון פתיחה" fill
                 />
+                {/* A single leaf's hinge (EVE-123): its jamb, named by where it lies on the plan as
+                    drawn — as "מדידה מ־" names the corners. A double door hangs on both. */}
+                {!door.doubleDoor && (
+                  <SegmentedToggle
+                    value={hingeOf(door)}
+                    options={[
+                      { value: "a" as const, label: `ציר ${jambWord(frame.center, jamb.a)}` },
+                      { value: "b" as const, label: `ציר ${jambWord(frame.center, jamb.b)}` },
+                    ]}
+                    onChange={(hinge) => apply((s) => updateEntrance(s, door.id, { hingeAt: hinge === "b" ? "b" : undefined }))}
+                    ariaLabel="צד הציר" fill
+                  />
+                )}
               </div>,
             ),
         G(

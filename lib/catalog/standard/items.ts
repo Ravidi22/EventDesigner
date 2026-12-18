@@ -384,6 +384,49 @@ export const STANDARD_KIT: StandardItem[] = [
   kit("builtin-curtain", { name: "וילון", category: "curtains", layer: "ceiling", dimensions: { heightMm: 3000 }, spec: "נפילה 3.0 מ׳ — נמתח לאורך הקיר, הצד או המוט", priceUnit: "m" }),
 ];
 
+// ── כיסאות ──────────────────────────────────────────────────────────────────
+
+// EVE-140 (Ravid, 2026-12-18): a table's chair is picked in its ישיבה group from the studio's chairs
+// (lib/catalog/chairs.ts) — and a studio with NONE saw no chair question at all, because there was
+// nothing to pick. So the base library seats one: three ordinary event chairs, no price, no shades.
+//
+// The dining chair (DEFAULT_CHAIR_KEY) is the studio's default chair by NAME, not by position
+// (./default-chair.ts — the catalog read has no ORDER BY, so "the first chairs row" moved whenever a
+// row was updated), and it is drawn exactly as a table with no chair row always drew: 42×34, dining,
+// untinted — a studio that had no chair and is backfilled sees the same plan. The other two are what
+// a designer reaches for at a head table and a gala.
+//
+// Never given to a studio that already sits its tables in chairs of its own (installStandardCatalog
+// asks first): with no ORDER BY on the catalog read, a new chair row could take the default from
+// the studio's own and re-seat every table that names none.
+function chair(key: string, name: string, dimensions: { widthMm: number; depthMm: number; heightMm: number }, symbolStyle?: string): StandardItem {
+  return {
+    key,
+    product: {
+      name,
+      category: "chairs",
+      layer: "floor",
+      dimensions,
+      categoryFields: {},
+      styleTags: [],
+      visibility: "public",
+      appearance: { shape: "rect", content: "none", ...(symbolStyle ? { symbolStyle } : {}) },
+    },
+  };
+}
+
+/** The base chair that is the studio's default while it is live (./default-chair.ts). Never rename. */
+export const DEFAULT_CHAIR_KEY = "chair-dining";
+
+export const STANDARD_CHAIRS: StandardItem[] = [
+  // The plan's own chair (lib/studio/seating.ts STANDARD_CHAIR, 42×34) at the room's chair height
+  // (lib/scene/tables.ts DEFAULT_CHAIR_HEIGHT_MM, 90cm). No symbolStyle = dining.
+  chair(DEFAULT_CHAIR_KEY, "כיסא אוכל", { widthMm: 420, depthMm: 340, heightMm: 900 }),
+  chair("chair-napoleon", "כיסא נפוליאון", { widthMm: 420, depthMm: 450, heightMm: 920 }, "napoleon"),
+  chair("chair-armchair", "כורסה", { widthMm: 600, depthMm: 600, heightMm: 800 }, "armchair"),
+];
+export const STANDARD_CHAIR_KEYS: string[] = STANDARD_CHAIRS.map((i) => i.key);
+
 /** The base items a stage is built and finished with — what the studio installs on its own the
  *  first time the stage tool finds none of them (installStageBasics, lib/catalog/actions.ts). */
 export const STANDARD_STAGE_KEYS: string[] = [...STANDARD_DECKS, ...STANDARD_STAGE_PARTS].map((i) => i.key);
@@ -392,4 +435,10 @@ export const STANDARD_STAGE_KEYS: string[] = [...STANDARD_DECKS, ...STANDARD_STA
 export const STANDARD_STAGE_PART_KEYS: string[] = STANDARD_STAGE_PARTS.map((i) => i.key);
 
 /** Everything the install writes. Concatenate the next department here. */
-export const STANDARD_ITEMS: StandardItem[] = [...STANDARD_TABLES, ...STANDARD_DECKS, ...STANDARD_STAGE_PARTS, ...STANDARD_BARS, ...STANDARD_KIT];
+export const STANDARD_ITEMS: StandardItem[] = [...STANDARD_TABLES, ...STANDARD_CHAIRS, ...STANDARD_DECKS, ...STANDARD_STAGE_PARTS, ...STANDARD_BARS, ...STANDARD_KIT];
+
+/** What a studio is given of `items`: all of it, less the base chairs when it already has live
+ *  chairs of its own (see STANDARD_CHAIRS — they would compete for its default chair). */
+export function standardItemsFor(items: readonly StandardItem[], hasOwnChairs: boolean): StandardItem[] {
+  return hasOwnChairs ? items.filter((i) => !STANDARD_CHAIR_KEYS.includes(i.key)) : [...items];
+}

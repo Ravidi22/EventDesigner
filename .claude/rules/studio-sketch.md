@@ -26,7 +26,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **Saved sketches are rows, not a settings list (`sketch_templates`, `lib/studio/sketch-actions.ts`).** `adoptSketch` (`lib/studio/sketches.ts`, `check:sketches`) drops drapes and feature arrangements in another venue. The meeting's `app/meeting/sketch-pick-stage.tsx` draws AND writes the filtered document.
 
-- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's own undo entry. Only a NEW landing lifts; a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. What is NEW lands on top (`landOnTop`). `check:stacking`.
+- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's own undo entry. Only a NEW landing lifts; a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. What is NEW lands on top (`landOnTop`). `check:stacking`. A rug never rises over a stage by itself (`liftsOnto`; stages rule, EVE-124).
   - `restackTo(…, boxes)` brings along what stands on the moved things ("לחזית"); "לאחור" carries nothing, and a thing deliberately sent behind is never cargo.
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
@@ -54,6 +54,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
   - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers — deliberate.
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
+  - **A block dressed alike wears ONE cloth (EVE-131)** — `blockCloth`/`blockClothOf`: drawn once over `blockOutline`, members draw no fall or crease. A drawing only: covers stay per table.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`) — otherwise a press on the table under it drags the chandelier off.
@@ -66,6 +67,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling with it and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing — never add a second spine field on a row. Every run of pendants goes through `layHung`.
+  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS (a T, a cross — Ravid: "every arm"), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
 
 - **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed features take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
 
@@ -73,6 +75,10 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
   - Arrows move the SELECTION (`arrowDelta`, lib/studio/nudge.ts, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
-  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A replaced design carries the chair (`carryChair`).
+  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
 - (Same round — the copy gap.) **150cm:** a copied table lands 150cm beside its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, lib/studio/clipboard.ts); a CUT's paste keeps the small step.
+
+- **A composite placed on the sketch is ONE thing until ״פירוק״ (EVE-125; `lib/design-document/composites.ts`, `check:composites`).**
+  - `doc.composites` + `compositeId` on the members — never a `DesignGroup` (a member keeps its block's `groupId`). An item on a table is never tagged; it rides its table.
+  - `expandToGroups` pulls composites; `soleCompositeId`'s bar comes before a group's; `uncomposite` is one undo entry; `apply` prunes an emptied one. Never regrouped (`regroupsComposite` in the reducer; `groupAny` hints). Table sets are never tagged.

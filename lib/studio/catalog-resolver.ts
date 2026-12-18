@@ -11,7 +11,9 @@ import type { Anchor } from "@/lib/catalog/categories";
 import { variantPrice } from "@/lib/catalog/format";
 import { shadeVariant } from "@/lib/catalog/shades";
 import { tableAreaMm2 } from "./geometry";
-import { catalogBox, sizedFootprint } from "./footprint";
+import { catalogBox, footprintBounds, resolveFootprint, sizedFootprint } from "./footprint";
+import { rugJoins, type JoinMember, type RugJoin } from "./rug-join";
+import { borderOf } from "@/lib/catalog/border";
 import { deckTypeOf, type DeckLookup } from "@/lib/design-document/stage";
 import type { BenchLookup } from "@/lib/design-document/bench";
 import type { SeatLookups } from "@/lib/design-document/seat-count";
@@ -284,6 +286,33 @@ export function withResolved<T>(products: readonly Product[], fn: () => T): T {
 
 export function resolve(variantId: string): Resolved | undefined {
   return overlay?.get(variantId) ?? ensureIndex().get(variantId);
+}
+
+/** A placement as a rug JOIN sees it (lib/studio/rug-join.ts, EVE-128) — the ONE rule the plan, the
+ *  map and the room share: a stretch rug (DECIDE 5 — not a dance floor; a carpet laid on a stage is
+ *  refused by the join itself), its size as drawn (its own, else its row's footprint, else the
+ *  canvas's 2×1.4m), and its contour on this plan. Null for anything that may not join. */
+export function rugJoinMember(p: Placement): JoinMember | null {
+  const r = resolve(p.variantId);
+  if (r?.product.category !== "rugs" || r.sizing !== "stretch") return null;
+  const border = borderOf(p, r.product);
+  if (p.sizeMm) return { size: p.sizeMm, ...(border ? { border } : {}) };
+  const b = footprintBounds(resolveFootprint(r.product));
+  return { size: { widthMm: b.w || 2000, depthMm: b.h || 1400 }, ...(border ? { border } : {}) };
+}
+
+// The plan's joins, once per placements array while the catalog stands still.
+const planJoins = new WeakMap<readonly Placement[], { version: number; joins: Map<string, RugJoin> }>();
+
+/** Every rug join on this plan, by member id — what the canvas, the placement map and the 3D room all
+ *  draw. A draft resolving over the catalog (withResolved) is asked afresh and never kept. */
+export function planRugJoins(placements: readonly Placement[]): Map<string, RugJoin> {
+  if (overlay) return rugJoins(placements, rugJoinMember, null);
+  const hit = planJoins.get(placements);
+  if (hit && hit.version === catalogVersion) return hit.joins;
+  const joins = rugJoins(placements, rugJoinMember, catalogVersion);
+  planJoins.set(placements, { version: catalogVersion, joins });
+  return joins;
 }
 
 /** The cover a table is wearing — one per table by definition, since a cover IS the table's

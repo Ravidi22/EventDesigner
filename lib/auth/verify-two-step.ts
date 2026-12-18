@@ -211,7 +211,9 @@ async function main() {
     const asked = await post(a, browser, "/change-email", { newEmail, callbackURL: "/settings" });
     const [before] = await database.select({ email: users.email }).from(users).where(eq(users.id, userId));
     check(asked.status === 200 && before.email === email, `9. change-email answers ${asked.status} and the address is unchanged`);
-    const token = await signJWT({ email, updateTo: newEmail, requestType: "change-email-verification" }, secret, 3600);
+    // The link as Better Auth mails it: since 1.7.x (seen on 1.7.30) the token also names the person
+    // (`userId`), and /verify-email refuses a change link without one (INVALID_TOKEN).
+    const token = await signJWT({ email, updateTo: newEmail, requestType: "change-email-verification", userId }, secret, 3600);
     const opened = await authRouteGet(
       new Request(`${authOrigin()}${AUTH_BASE_PATH}/verify-email?token=${token}&callbackURL=%2Fsettings`, { headers: { "x-forwarded-for": "10.0.0.9" } }),
     );

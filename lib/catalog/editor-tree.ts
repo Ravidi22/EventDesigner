@@ -18,6 +18,8 @@ import { formWords } from "./part-forms";
 import { treeLevelsWords } from "./arrange";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
+import { flowerLineLabel } from "./flower-library";
+import { STEMS_PIECE, stemsLineKey } from "./stem-tools";
 
 /** The editor's view tabs: the item in its room, its plan, its front, its side. */
 export type EditorView = "3d" | "plan" | "front" | "side";
@@ -179,6 +181,21 @@ export function editorTree(input: {
     },
   ];
   if (!rootOpen) return rows;
+
+  // A STRUCTURED arrangement (spec 2026-12-15-flower-library, step 4): "סידור הפרחים" — the stems, what
+  // a click on them in the room picks — and under it a row per line with its count of stems; each opens
+  // part mode on its stems. A flower line carries no finish: the swatch is the line's colour.
+  const st = appearance?.arrangement?.structure;
+  if (st && (kind === "flowers" || kind === "centerpiece")) {
+    const counts = new Map<string, number>();
+    for (const s of st.stems) counts.set(s.line, (counts.get(s.line) ?? 0) + 1);
+    rows.push({ id: STEMS_PIECE, kind: "part", key: STEMS_PIECE, label: "סידור הפרחים", definite: "סידור הפרחים", depth: 1, look: tone ? { colour: tone } : null, note: String(st.stems.length) });
+    for (const l of product.flowers ?? []) {
+      if (!l.name.trim()) continue;
+      const n = counts.get(l.id) ?? 0;
+      rows.push({ id: stemsLineKey(l.id), kind: "part", key: stemsLineKey(l.id), label: flowerLineLabel(l), depth: 2, look: { colour: l.colour ?? tone }, note: `×${n}`, ...(n ? {} : { absent: true }) });
+    }
+  }
 
   const under = (kind && UNDER[kind]) ?? {};
   for (const p of parts) {
