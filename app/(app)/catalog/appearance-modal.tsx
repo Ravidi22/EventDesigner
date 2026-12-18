@@ -94,8 +94,8 @@ import type { PieceHit, RodView } from "@/lib/scene/pieces";
 import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, nextLevelId, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
-import { useLibrary } from "@/lib/catalog/use-library";
-import { LIBRARY_NAME_MAX, finishForPart, formFamilyOf, formFromLibrary, formToLibrary, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
+import { LIBRARY_UNAVAILABLE, useLibrary } from "@/lib/catalog/use-library";
+import { LIBRARY_NAME_MAX, finishForPart, formFamilyOf, formFromLibrary, formToLibrary, sameStone, shapeFromLibrary, shapeToLibrary, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
 import { LibraryManageDialog } from "./editor/library-manage-dialog";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
@@ -1047,6 +1047,28 @@ export function AppearanceModal({
     const { kind, style } = drawnAs(p);
     return removable(p.appearance, kind, shownPart) && removesPart(p, kind, shownPart, style);
   }, [hist.present, shownPart, pieces]);
+  // ── The library's free shapes (part shapes Plan 8, Task 7, ruling L6) ──────────────────────────────
+  // "+ חלק" offers them under "מהספרייה שלכם"; a pick adds a COPY as the last shape, centred on the box
+  // of what is drawn (the item's own centre on the canvas), selected — ONE hist.set. "שמירת החלק" on the
+  // shape's panel keeps the selected shape without what is placed or per shade (shapeToLibrary). A
+  // library that could not be read offers nothing, and its save answers "הספרייה לא זמינה כרגע" (L8).
+  const savedShapes = library.error ? [] : library.items.flatMap((i) => (i.kind === "shape" ? [{ id: i.id, name: i.name, shape: i.shape }] : []));
+  const addSavedShape = (id: string) => {
+    const item = library.items.find((i) => i.id === id);
+    if (item?.kind !== "shape") return;
+    const partId = crypto.randomUUID();
+    hist.set((d) => {
+      const b = d.shapes.length ? drawnBounds(d.shapes) : null;
+      return withShapes(d, [...d.shapes, shapeFromLibrary(item.shape, b ? { x: b.cx, y: b.cy } : { x: 0, y: 0 }, partId)]);
+    });
+    setSel([partId]);
+    setArmedShape(null);
+  };
+  const saveShape = (part: ShapePart) => (name: string): Promise<true | string> => {
+    if (library.error) return Promise.resolve(LIBRARY_UNAVAILABLE);
+    const shape = shapeToLibrary(part);
+    return shape ? library.save(name, { kind: "shape", shape }) : Promise.resolve("אי אפשר לשמור את הצורה הזו בספרייה");
+  };
   /** "קומת <part>" — for every part arranged in levels (not a mirror) whose card shows and may take one
    *  more level. Read when the popover opens. */
   const levelChoices = (): AddablePart[] => {
@@ -1681,6 +1703,7 @@ export function AppearanceModal({
           groups={groups}
           onOpenElevation={() => showView("front")}
           finish={shapeCard(one)}
+          onSaveToLibrary={saveShape(one)}
           bodyTiles={(() => {
             if (shapes[0]?.id !== one.id) return undefined;
             if (previewSymbol === "flowers" || previewSymbol === "centerpiece") return FLOWER_ENVELOPES;
@@ -2099,6 +2122,15 @@ export function AppearanceModal({
                   }}
                   onAddLevel={(key) => {
                     addLevelFromMenu(key);
+                    close();
+                  }}
+                  saved={savedShapes}
+                  onAddSaved={(id) => {
+                    addSavedShape(id);
+                    close();
+                  }}
+                  onManageSaved={() => {
+                    setManaging({ kind: "shape" });
                     close();
                   }}
                   tiles={

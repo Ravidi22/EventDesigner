@@ -47,6 +47,7 @@ export function SavedTiles<T extends { id: string; name: string }>({
   onApply,
   onManage,
   arrows = false,
+  title = "שמורות",
 }: {
   saved: readonly T[] | undefined;
   /** The gallery's columns. */
@@ -57,6 +58,8 @@ export function SavedTiles<T extends { id: string; name: string }>({
   onManage?: () => void;
   /** The arrow keys move between the tiles, as in the card's gallery. */
   arrows?: boolean;
+  /** The heading: "שמורות" on a card, "מהספרייה שלכם" in "+ חלק". */
+  title?: string;
 }) {
   const headingId = useId();
   // Said of THIS list: once the list is another (another part, the row's stones, the library), it goes.
@@ -74,7 +77,7 @@ export function SavedTiles<T extends { id: string; name: string }>({
   };
   return (
     <div>
-      {onManage ? <SavedHeading id={headingId} title="שמורות" onManage={onManage} /> : <div id={headingId} className={`mb-1 ${inlineLabelClassName}`}>שמורות</div>}
+      {onManage ? <SavedHeading id={headingId} title={title} onManage={onManage} /> : <div id={headingId} className={`mb-1 ${inlineLabelClassName}`}>{title}</div>}
       <div className={`grid gap-1.5 ${cols === 3 ? "grid-cols-3" : "grid-cols-4"}`} role="group" aria-labelledby={headingId} onKeyDown={arrows ? onKeys : undefined}>
         {saved.map((s, i) => (
           <ShapeTile

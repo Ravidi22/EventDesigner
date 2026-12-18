@@ -11,13 +11,15 @@ import { builtPieces } from "@/lib/scene/pieces";
 import { FORM_NAME, FormGlyph } from "./form-glyph";
 import { type MapShape, PICKER_SHAPES, SHAPE_LABEL, type ShapePart, usesDiameter } from "@/lib/catalog/types";
 import { spiralOutline } from "@/lib/catalog/flower-cover";
-import { customShapeBounds } from "@/lib/studio/footprint";
+import { customShapeBounds, frontFace, placedPartOutlines, sampledBounds, type BuiltOutline } from "@/lib/studio/footprint";
 import { petalOutline, waveOutline } from "@/lib/element/front";
 import { outlinePathD } from "@/lib/studio/geometry";
 import type { EditorView } from "@/lib/catalog/editor-tree";
 import { LINE_MM } from "@/lib/catalog/shape-list";
 import { ToolGrid, ToolTile } from "@/components/tool-tile";
 import { ShapeIcon } from "@/components/shape-grid";
+import { shapeFromLibrary, type SavedShape } from "@/lib/catalog/library";
+import { SavedTiles } from "./saved-tiles";
 
 // ── The shapes drawer ──────────────────────────────────────────────────────────────────────────
 //
@@ -117,11 +119,59 @@ function addableFor(draft: PartDraft, kind: SymbolKind | undefined, style: strin
   return parts;
 }
 
+/** The tile's drawing of a saved free shape (part shapes Plan 8, Task 7): its outline as placed — a front
+ *  shape its FACE, as the חזית view draws it — fitted into a 28-unit box with `outlinePathD`. */
+const SAVED_BOX = 28;
+function SavedShapeGlyph({ shape }: { shape: SavedShape }) {
+  const part = shapeFromLibrary(shape, { x: 0, y: 0 }, "tile");
+  let pieces: BuiltOutline[];
+  try {
+    pieces = part.plane === "front" ? frontFace(part.shape, part).pieces : placedPartOutlines(part);
+  } catch {
+    pieces = [];
+  }
+  const b = pieces.length ? sampledBounds(pieces) : null;
+  const k = b && Math.max(b.w, b.h) > 0 ? (SAVED_BOX - 4) / Math.max(b.w, b.h) : 0;
+  // Points scale about the box's centre; a curve's control points are offsets from their vertex, so
+  // they only scale.
+  const at = (p: { x: number; y: number }) => ({ x: SAVED_BOX / 2 + (p.x - (b?.cx ?? 0)) * k, y: SAVED_BOX / 2 + (p.y - (b?.cy ?? 0)) * k });
+  const by = (p: { x: number; y: number }) => ({ x: p.x * k, y: p.y * k });
+  const open = part.shape === "custom" && !!part.open;
+  const d = k ? pieces.map((o) => outlinePathD(o.outline.map(at), o.edgeCurves?.map((c) => c && { c1: by(c.c1), c2: by(c.c2) }), open)).join(" ") : "";
+  return (
+    <svg width={SAVED_BOX} height={SAVED_BOX} viewBox={`0 0 ${SAVED_BOX} ${SAVED_BOX}`} aria-hidden>
+      <path d={d} fillRule="evenodd" strokeWidth={1.4} strokeLinejoin="round" style={open ? { fill: "none" } : undefined} />
+    </svg>
+  );
+}
+
+/** A saved free shape as "+ חלק" offers it: the library entry's id and name, and the shape. */
+export interface SavedShapeChoice {
+  id: string;
+  name: string;
+  shape: SavedShape;
+}
+
+/** "מהספרייה שלכם" — the business's saved free shapes as tiles (./saved-tiles.tsx); a pick adds it. */
+function SavedShapes({ saved, onAddSaved, onManage }: { saved?: readonly SavedShapeChoice[]; onAddSaved?: (id: string) => void; onManage?: () => void }) {
+  return (
+    <SavedTiles
+      title="מהספרייה שלכם"
+      saved={saved}
+      cols={4}
+      draw={(s) => <SavedShapeGlyph shape={s.shape} />}
+      onApply={onAddSaved ? (id) => onAddSaved(id) : undefined}
+      onManage={onManage}
+    />
+  );
+}
+
 /** "+ חלק" (plan 2026-12-16 part shapes 6b, L12, board S5b) — the popover's body for a kind with parts:
  *  "חלקים ל<פריט>" first — every part the row's build lacks that adding builds (lib/catalog/added-parts.ts,
  *  probed once per draft while the popover is open), then the levels a part arranged in levels may take
- *  ("קומת זרועות"), then the parts it already has, dimmed ("כבר בפמוט") — and "צורה חופשית" at the foot,
- *  which opens today's tiles unchanged. A kind with nothing to add shows the tiles alone, as before. */
+ *  ("קומת זרועות"), then the parts it already has, dimmed ("כבר בפמוט") — then "מהספרייה שלכם", the
+ *  business's saved free shapes (part shapes Plan 8, Task 7) — and "צורה חופשית" at the foot, which opens
+ *  today's tiles unchanged. A kind with nothing to add shows the saved shapes and the tiles alone. */
 export function AddPartMenu({
   draft,
   kind,
@@ -131,6 +181,9 @@ export function AddPartMenu({
   onAdd,
   onAddLevel,
   tiles,
+  saved,
+  onAddSaved,
+  onManageSaved,
 }: {
   draft: PartDraft;
   kind: SymbolKind | undefined;
@@ -141,12 +194,27 @@ export function AddPartMenu({
   onAdd: (key: PartKey) => void;
   onAddLevel: (key: PartKey) => void;
   tiles: ReactNode;
+  /** The library's saved free shapes ("מהספרייה שלכם"); none, or a library that could not be read: no section. */
+  saved?: readonly SavedShapeChoice[];
+  /** A saved shape picked: added to the item, selected, the menu closed — by the host. */
+  onAddSaved?: (id: string) => void;
+  /** The section's "ניהול הספרייה". */
+  onManageSaved?: () => void;
 }) {
   const [free, setFree] = useState(false);
   const parts = useMemo(() => addableFor(draft, kind, style), [draft, kind, style]);
   const toAdd = parts.filter((p) => !p.has);
   const had = parts.filter((p) => p.has);
-  if (!noun || (!toAdd.length && !levels.length && !had.length)) return <>{tiles}</>;
+  const library = saved?.length && onAddSaved ? <SavedShapes saved={saved} onAddSaved={onAddSaved} onManage={onManageSaved} /> : null;
+  if (!noun || (!toAdd.length && !levels.length && !had.length)) {
+    if (!library) return <>{tiles}</>;
+    return (
+      <div className="flex flex-col gap-2.5">
+        {library}
+        <div className="border-t border-border-soft pt-2.5">{tiles}</div>
+      </div>
+    );
+  }
   const row = (p: AddablePart, hint: string) => (
     <>
       <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-sm bg-accent-tint text-accent">{p.form ? <FormGlyph form={p.form} size={18} /> : <PenLine className="h-4 w-4" strokeWidth={1.75} />}</span>
@@ -182,6 +250,7 @@ export function AddPartMenu({
           </li>
         ))}
       </ul>
+      {library && <div className="mt-1.5 border-t border-border-soft px-1.5 pb-1 pt-2">{library}</div>}
       <div className="mt-1.5 border-t border-border-soft pt-1.5">
         <button type="button" className={button} aria-expanded={free} onClick={() => setFree((f) => !f)}>
           <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-sm border border-dashed border-muted text-ink-soft">

@@ -1,8 +1,9 @@
 // npm run check:library — the self-check of ./library.ts, kept beside it so it never ships in the browser bundle.
 import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, type CustomStone } from "./stones";
 import type { Finish } from "./finish";
+import type { ShapePart } from "./types";
 import { cutGallery, rodGallery, shellFieldsOf, shellGallery, turnedGallery, type PartForm } from "./part-forms";
-import { LIBRARY_DATA_MAX, cleanLibraryData, cleanLibraryName, finishForPart, finishToLibrary, formFamilyOf, formFromLibrary, formGeometry, formToLibrary, mapLibraryFiles, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryData } from "./library";
+import { LIBRARY_DATA_MAX, SAVED_OUTLINE_MAX, cleanLibraryData, cleanSavedShape, shapeFromLibrary, shapeToLibrary, cleanLibraryName, finishForPart, finishToLibrary, formFamilyOf, formFromLibrary, formGeometry, formToLibrary, mapLibraryFiles, sameStone, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryData } from "./library";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -23,7 +24,7 @@ assert(cleanLibraryData({ kind: "finish", finish: { colour: "#111111" }, pad: "x
 // is under the limit in UTF-16 units (what `.length` counts) and over it in bytes.
 assert(cleanLibraryData({ kind: "finish", finish: { colour: "#111111" }, pad: "א".repeat(LIBRARY_DATA_MAX / 2 + 16) }) === null, "oversize measured in UTF-8 bytes, not UTF-16 units");
 assert(cleanLibraryData({ kind: "finish", finish: { colour: "#111111" }, pad: "א".repeat(LIBRARY_DATA_MAX / 2 - 64) }) !== null, "…and a pad just under the byte limit is kept");
-assert(cleanLibraryData({ kind: "form" }) === null && cleanLibraryData({ kind: "shape" }) === null, "a form with no family refused; shape waits for its task");
+assert(cleanLibraryData({ kind: "form" }) === null && cleanLibraryData({ kind: "shape" }) === null, "a form with no family, a shape with no shape: refused");
 
 const R = { lip: true } as unknown as Finish["relief"];
 const offered = finishForPart({ colour: "#111111", relief: R, open: true }, ["colour", "material"]);
@@ -171,4 +172,76 @@ const stripped = cleanLibraryData({ kind: "form", family: "turned", form: { pres
 assert(!!stripped && stripped.kind === "form" && !("preset" in stripped.form) && stripped.stones === undefined, "stored: a gallery key and stones on a non-strand are dropped");
 const pruned = cleanLibraryData({ kind: "form", family: "strand", form: one, stones: [stoneX, stoneA, stoneB] });
 assert(pruned?.kind === "form" && pruned.stones?.length === 1 && pruned.stones[0].id === "a", "stored: a strand keeps only the stones it hangs");
+// ── a free shape (Task 7, ruling L6) ─────────────────────────────────────────────────────────────────
+const hex = (r: number) => Array.from({ length: 6 }, (_, i) => ({ x: Math.round(r * Math.cos((i * Math.PI) / 3)), y: Math.round(r * Math.sin((i * Math.PI) / 3)) }));
+const drawnHex: ShapePart = {
+  id: "p1",
+  shape: "custom",
+  outline: hex(500),
+  edgeCurves: [{ c1: { x: 10, y: -40 }, c2: { x: -10, y: -40 } }, null, null, { c1: { x: 0, y: 30 }, c2: { x: 0, y: 30 } }, null, null],
+  widthMm: 1000,
+  depthMm: 866,
+  x: 1200,
+  y: -300,
+  rotation: 30,
+  zMm: 400,
+  heightMm: 750,
+  body: "none",
+  pin: { x: "start" },
+  repeat: { along: "grid", spacingMm: 300, spacingYMm: 400 },
+  hollow: { bandMm: 120, openSides: [0, 3], gapAt: "center" },
+  style: { fill: "#112233", fillOpacity: 0.5, stroke: "#445566", strokeWidthPx: 2, dash: "dashed" },
+  material: "marble",
+  texture: "wood",
+  textureImage: { url: "https://x/t.jpg", fit: "tile", tileMm: 400 },
+  finish: { colour: "#c9a227", material: "metal", shine: "satin" },
+  shadeFinishes: { v1: { colour: "#111111" } },
+};
+const savedHex = shapeToLibrary(drawnHex);
+const { id: _i, x: _x, y: _y, pin: _p, shadeFinishes: _sf, ...rest } = drawnHex;
+assert(!!savedHex && !("id" in savedHex) && !("x" in savedHex) && !("y" in savedHex) && !("pin" in savedHex) && !("shadeFinishes" in savedHex), "shapeToLibrary: no id, x, y, pin, shadeFinishes");
+assert(deq(savedHex, rest), "shapeToLibrary: a curved custom outline, its body, finish and look kept as they are");
+assert(deq(cleanLibraryData({ kind: "shape", shape: savedHex }), { kind: "shape", shape: rest }), "stored shape: cleanLibraryData keeps it unchanged");
+const placedHex = shapeFromLibrary(savedHex!, { x: 5, y: 7 }, "n1");
+assert(placedHex.id === "n1" && placedHex.x === 5 && placedHex.y === 7 && placedHex.rotation === 30 && deq({ ...placedHex, id: "p1", x: 1200, y: -300, pin: drawnHex.pin, shadeFinishes: drawnHex.shadeFinishes }, drawnHex), "shapeFromLibrary: placed at the point under the id, the rest as saved");
+
+const bowl: ShapePart = { id: "b", shape: "circle", diameterMm: 600, x: 0, y: 0, rotation: 0, revolve: [{ r: 0.4, z: 0.1 }, { r: 1.4, z: 0.5 }, { r: 0.7, z: 0.95 }] };
+const savedBowl = cleanSavedShape({ ...bowl, id: undefined });
+assert(!!savedBowl && deq(savedBowl.revolve, [{ r: 0.4, z: 0 }, { r: 1, z: 0.5 }, { r: 0.7, z: 1 }]), "revolve passes through cleanRevolve (held to 0..1, ends at the bottom and the top)");
+const panel = cleanSavedShape({ shape: "rect", plane: "front", widthMm: 1600, depthMm: 900, thicknessMm: 40, bendDeg: 60, faceTurnDeg: -15, rotation: 0 });
+assert(panel?.plane === "front" && panel.thicknessMm === 40 && panel.bendDeg === 60 && panel.faceTurnDeg === -15, "a front shape keeps its plane, thickness, bend and face turn");
+const junk = cleanSavedShape({ shape: "rect", widthMm: 1200, depthMm: 600, rotation: 0, evil: "<script>", libraryId: "x", plane: "back", body: "glass", open: "yes" });
+assert(deq(junk, { shape: "rect", widthMm: 1200, depthMm: 600, rotation: 0 }), "unknown fields and unknown enum values dropped");
+assert(deq(cleanSavedShape({ shape: "rect", widthMm: 0, depthMm: 1e9, rotation: 450 }), { shape: "rect", widthMm: 1, depthMm: 100_000, rotation: 90 }), "sizes held to 1..100,000 mm, a turn to −360..360");
+
+// refusals
+const hexPart = { shape: "custom", outline: hex(500), rotation: 0 };
+assert(cleanSavedShape(hexPart) !== null, "(the refusals' control: a bare custom hexagon is kept)");
+assert(cleanSavedShape({ ...hexPart, shape: "blob" }) === null && cleanSavedShape({ ...hexPart, shape: undefined }) === null, "a shape not in MAP_SHAPES refused");
+assert(cleanSavedShape({ shape: "custom", rotation: 0 }) === null && cleanSavedShape({ ...hexPart, outline: hex(500).slice(0, 2) }) === null && cleanSavedShape({ ...hexPart, outline: "M0 0" }) === null, "custom without an outline of ≥ 3 points refused");
+assert(cleanSavedShape({ ...hexPart, outline: Array.from({ length: SAVED_OUTLINE_MAX + 1 }, (_, i) => ({ x: Math.cos(i / 70) * 500, y: Math.sin(i / 70) * 500 })) }) === null, "an outline over SAVED_OUTLINE_MAX refused");
+assert(cleanSavedShape({ ...hexPart, outline: Array.from({ length: SAVED_OUTLINE_MAX }, (_, i) => ({ x: Math.cos(i / 70) * 500, y: Math.sin(i / 70) * 500 })) }) !== null, "…and one of exactly SAVED_OUTLINE_MAX kept");
+const NaNs: [string, unknown][] = [
+  ["widthMm", { shape: "rect", widthMm: NaN, depthMm: 600, rotation: 0 }],
+  ["rotation", { shape: "rect", widthMm: 1200, depthMm: 600, rotation: Infinity }],
+  ["a point", { ...hexPart, outline: [...hex(500).slice(0, 5), { x: NaN, y: 0 }] }],
+  ["a curve", { ...hexPart, edgeCurves: [{ c1: { x: 0, y: NaN }, c2: { x: 0, y: 0 } }] }],
+  ["zMm", { ...hexPart, zMm: NaN }],
+  ["a size typed as text", { shape: "rect", widthMm: "1200", depthMm: 600, rotation: 0 }],
+  ["arc", { shape: "arc", diameterMm: 2000, arc: { sweepDeg: NaN, bandMm: 600 }, rotation: 0 }],
+  ["ring", { shape: "oval-ring", widthMm: 2400, depthMm: 1200, ring: { bandMm: 600, gapMm: NaN }, rotation: 0 }],
+  ["hollow", { shape: "rect", widthMm: 1200, depthMm: 600, hollow: { bandMm: 100, openSides: [NaN] }, rotation: 0 }],
+  ["repeat", { ...hexPart, repeat: { along: "row", spacingMm: NaN } }],
+  ["revolve", { shape: "circle", diameterMm: 600, revolve: [{ r: NaN, z: 0 }, { r: 1, z: 1 }], rotation: 0 }],
+  ["style", { ...hexPart, style: { fill: "#111111", fillOpacity: NaN } }],
+  ["textureImage", { ...hexPart, textureImage: { url: "https://x/t.jpg", fit: "tile", tileMm: NaN } }],
+];
+for (const [what, raw] of NaNs) assert(cleanSavedShape(raw) === null, `NaN (or not a number) in ${what} refused`);
+assert(cleanSavedShape(null) === null && cleanSavedShape([hexPart]) === null && cleanSavedShape("custom") === null, "not an object refused");
+assert(cleanLibraryData({ kind: "shape", shape: { ...hexPart, shape: "blob" } }) === null, "cleanLibraryData's shape branch refuses what cleanSavedShape refuses");
+
+// files: a shape's texture picture and its finish's image pattern
+const pictured = cleanLibraryData({ kind: "shape", shape: { ...hexPart, textureImage: { url: "https://x/t.jpg", fit: "stretch" }, finish: { pattern: { kind: "image", url: "https://x/f.jpg", tileMm: 300, rotationDeg: 0 } } } })!;
+const unpictured = mapLibraryFiles(pictured, () => null);
+assert(unpictured.kind === "shape" && !("textureImage" in unpictured.shape) && !unpictured.shape.finish?.pattern, "a shape's files mapped away drop its texture picture and its image pattern");
 console.log("library: all ok");

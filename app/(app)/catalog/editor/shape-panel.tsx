@@ -20,6 +20,8 @@ import { cmOf, mmToCm, PaintSummary } from "./shape-bars";
 import { RevolveFields, type RevolveTiles } from "../revolve-editor";
 import { ElevationView } from "../elevation-view";
 import { surfaceLabel, SurfacePicker } from "../surface-picker";
+import { SAVED_OUTLINE_MAX, shapeToLibrary } from "@/lib/catalog/library";
+import { SaveToLibrary } from "./library-save";
 
 const DEFAULT_PRESET_MM = { w: 1600, h: 900 };
 
@@ -463,9 +465,13 @@ export function ShapePanel({
   outlineOnlyRead,
   onOpenElevation,
   finish,
+  onSaveToLibrary,
 }: {
   /** The shape's "גימור" card, in place of the old "חומר" group. */
   finish?: ReactNode;
+  /** "שמירת החלק" (part shapes Plan 8, Task 7, ruling L6): the shape kept in the business's library —
+   *  true once kept, or why not. Absent: no button. */
+  onSaveToLibrary?: (name: string) => Promise<true | string>;
   /** The first shape of a picture nothing of which a profile would change (a bar, a runner, a rotunda):
    *  the body group is not offered. */
   bodyOff?: boolean;
@@ -818,6 +824,17 @@ export function ShapePanel({
           />
         </FoldRow>
       )}
+      {onSaveToLibrary && (
+        <div className="px-4 py-3">
+          <SaveToLibrary label="שמירת החלק" defaultName={SHAPE_LABEL[part.shape]} disabled={saveRefusal(part)} onSave={onSaveToLibrary} />
+        </div>
+      )}
     </>
   );
+}
+
+/** Why a shape cannot be kept in the library (the cleaner refuses it), or undefined when it can. */
+function saveRefusal(part: ShapePart): string | undefined {
+  if (shapeToLibrary(part)) return undefined;
+  return (part.outline?.length ?? 0) > SAVED_OUTLINE_MAX ? `בספרייה נשמרת צורה של עד ${SAVED_OUTLINE_MAX} נקודות` : "אי אפשר לשמור את הצורה הזו בספרייה";
 }

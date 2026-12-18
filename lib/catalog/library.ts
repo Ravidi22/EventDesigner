@@ -24,7 +24,12 @@ import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, type CustomSt
 import { cleanForms, cutGallery, rodOrnamentOf, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesSection, takesStrand, turnedProfileOf, type PartForm } from "./part-forms";
 import { formOf, type PartKey } from "./part-registry";
 import type { SymbolKind } from "./symbols";
-import type { ShapePart } from "./types";
+import { ARC_SWEEP, FRONT_BEND_MAX_DEG, MAP_SHAPES, type MapShape, type RepeatAlong, type ShapePart } from "./types";
+import { isTexture, TEXTURE_TILE_RANGE } from "./textures";
+import { isMaterial } from "./material";
+import { cleanRevolve } from "@/lib/element/revolve";
+import type { ElementStyle } from "@/lib/element-style";
+import type { EdgeCurve, Point } from "@/lib/studio/hall";
 
 export type LibraryKind = "finish" | "form" | "stone" | "shape";
 /** The part families a saved form belongs to: a form only goes onto a part of its own family. */
@@ -53,8 +58,7 @@ export function cleanLibraryName(raw: unknown): string | null {
 
 const utf8 = new TextEncoder();
 
-/** A stored `data`, cleaned by kind; null when it is nothing the library can hold. The shape branch
- *  arrives with its task (7). */
+/** A stored `data`, cleaned by kind; null when it is nothing the library can hold. */
 export function cleanLibraryData(raw: unknown): LibraryData | null {
   if (!raw || typeof raw !== "object") return null;
   let size: number;
@@ -87,6 +91,10 @@ export function cleanLibraryData(raw: unknown): LibraryData | null {
       if (!form || !formGeometry(form, family)) return null;
       const held = form.strand ? hung(form.strand, stones) : [];
       return held.length ? { kind: "form", family, form, stones: held } : { kind: "form", family, form };
+    }
+    case "shape": {
+      const shape = cleanSavedShape(r.shape);
+      return shape ? { kind: "shape", shape } : null;
     }
     default:
       return null;
@@ -309,4 +317,197 @@ export function formFromLibrary(
   const kept = cleanForms(kind, { [key]: form }, stones)?.[key];
   if (!kept || !formGeometry(kept, family)) return null;
   return { form: kept, stones };
+}
+
+// ── a free shape (Task 7, ruling L6) ─────────────────────────────────────────────────────────────────
+//
+// A ShapePart has no cleaner on a row's save (rows store `appearance.parts` as sent), so a saved one is
+// cleaned here, STRUCTURALLY — like sketch-actions.ts `cleanContent`: it runs on the server (through
+// cleanLibraryData) on what a browser chose to send, so no field's type is trusted.
+//   · refused (null): not an object; a `shape` not in MAP_SHAPES; a number field that is not a finite
+//     number (NaN, Infinity, a string); a custom shape without 3..SAVED_OUTLINE_MAX points; an outline
+//     point beyond ±COORD_MAX; an outline, curve list, revolve or open-side list that is not an array.
+//   · held: sizes to 1..SIZE_MAX mm, turns to −360..360 (as the same angle), opacities to 0..1, a bend
+//     to ±FRONT_BEND_MAX_DEG, a texture tile to TEXTURE_TILE_RANGE; a revolve through `cleanRevolve`;
+//     a finish through `cleanFinish`.
+//   · dropped: any field ShapePart does not have; what is placed (id, x, y, pin) and per shade
+//     (shadeFinishes — L6); an enum or flag of an unknown value; a sub-spec missing its one required
+//     number; an outline, its curves and `open` on a shape that is not hand-drawn.
+// Files (`textureImage`, a finish's image pattern) are kept as URLs here; the actions keep only the
+// org's own (mapLibraryFiles, ruling L7).
+
+/** The most points a saved free outline holds — a spiral is ~140, a hand drawing a few dozen. */
+export const SAVED_OUTLINE_MAX = 400;
+const SIZE_MAX = 100_000;
+const COORD_MAX = 100_000;
+const URL_MAX = 2048;
+
+/** Thrown inside the cleaner by a field that refuses the whole shape. */
+class Refused extends Error {}
+const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const absent = (v: unknown) => v === undefined || v === null;
+const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** A number field: undefined when absent; refused when it is anything but a finite number; else held. */
+function numOf(v: unknown, lo: number, hi: number): number | undefined {
+  if (absent(v)) return undefined;
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new Refused();
+  return clampTo(v, lo, hi);
+}
+/** A turn, kept as the same angle within −360..360. */
+const turnOf = (v: unknown): number | undefined => {
+  const n = numOf(v, -Infinity, Infinity);
+  return n === undefined ? undefined : n % 360 || 0;
+};
+const oneOf = <T extends string>(v: unknown, all: readonly T[]): T | undefined => (all.includes(v as T) ? (v as T) : undefined);
+function pointOf(v: unknown): Point {
+  if (!isRec(v)) throw new Refused();
+  const x = numOf(v.x, -Infinity, Infinity);
+  const y = numOf(v.y, -Infinity, Infinity);
+  if (x === undefined || y === undefined || Math.abs(x) > COORD_MAX || Math.abs(y) > COORD_MAX) throw new Refused();
+  return { x, y };
+}
+/** An array field: undefined when absent; refused when it is not an array. */
+function listOf(v: unknown): unknown[] | undefined {
+  if (absent(v)) return undefined;
+  if (!Array.isArray(v)) throw new Refused();
+  return v;
+}
+/** Only the keys that hold something: a cleaned sub-spec never carries an `undefined`. */
+const defined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const REPEAT_ALONG: readonly RepeatAlong[] = ["corners", "edges", "row", "grid"];
+
+function styleOf(v: unknown): ElementStyle | undefined {
+  if (!isRec(v)) return undefined;
+  const colour = (c: unknown) => (typeof c === "string" && HEX_COLOUR.test(c) ? c : undefined);
+  const out = defined<ElementStyle>({
+    fill: colour(v.fill),
+    fillOpacity: numOf(v.fillOpacity, 0, 1),
+    stroke: colour(v.stroke),
+    strokeOpacity: numOf(v.strokeOpacity, 0, 1),
+    strokeWidthPx: numOf(v.strokeWidthPx, 0, 100),
+    dash: oneOf(v.dash, ["solid", "dashed", "dotted"] as const),
+  });
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A free shape as the library may hold it (the block above); null when it refuses. */
+export function cleanSavedShape(raw: unknown): SavedShape | null {
+  if (!isRec(raw)) return null;
+  const shape = oneOf<MapShape>(raw.shape, MAP_SHAPES);
+  if (!shape) return null;
+  try {
+    const out: SavedShape = { shape, rotation: turnOf(raw.rotation) ?? 0 };
+    const size = (k: "widthMm" | "depthMm" | "diameterMm" | "heightMm" | "thicknessMm") => {
+      const n = numOf(raw[k], 1, SIZE_MAX);
+      if (n !== undefined) out[k] = n;
+    };
+    size("widthMm");
+    size("depthMm");
+    size("diameterMm");
+    size("heightMm");
+    size("thicknessMm");
+    const z = numOf(raw.zMm, -SIZE_MAX, SIZE_MAX);
+    if (z !== undefined) out.zMm = z;
+    if (raw.plane === "front") out.plane = "front";
+    const bend = numOf(raw.bendDeg, -FRONT_BEND_MAX_DEG, FRONT_BEND_MAX_DEG);
+    if (bend !== undefined) out.bendDeg = bend;
+    const faceTurn = turnOf(raw.faceTurnDeg);
+    if (faceTurn !== undefined) out.faceTurnDeg = faceTurn;
+
+    // The hand-drawn outline: only on a custom shape, which cannot be without one.
+    if (shape === "custom") {
+      const pts = listOf(raw.outline);
+      if (!pts || pts.length < 3 || pts.length > SAVED_OUTLINE_MAX) return null;
+      out.outline = pts.map(pointOf);
+      const curves = listOf(raw.edgeCurves);
+      if (curves) {
+        // One per edge at most (a shorter list leaves the rest straight, as padCurves reads it).
+        out.edgeCurves = curves.slice(0, pts.length).map((c): EdgeCurve | null => (isRec(c) ? { c1: pointOf(c.c1), c2: pointOf(c.c2) } : null));
+      }
+      if (raw.open === true) out.open = true;
+    }
+
+    if (isRec(raw.arc)) {
+      const sweepDeg = numOf(raw.arc.sweepDeg, ARC_SWEEP.min, 360);
+      const bandMm = numOf(raw.arc.bandMm, 0, SIZE_MAX);
+      if (sweepDeg !== undefined && bandMm !== undefined) out.arc = { sweepDeg, bandMm };
+    }
+    if (isRec(raw.ring)) {
+      const bandMm = numOf(raw.ring.bandMm, 1, SIZE_MAX);
+      const gapMm = numOf(raw.ring.gapMm, 0, SIZE_MAX);
+      if (bandMm !== undefined) out.ring = defined({ bandMm, gapMm, gapAt: oneOf(raw.ring.gapAt, ["left", "center", "right"] as const) });
+    }
+    if (isRec(raw.hollow)) {
+      const h = raw.hollow;
+      const bandMm = numOf(h.bandMm, 1, SIZE_MAX);
+      // Edge indices: whole numbers, each once (a NaN among them refuses, like any number).
+      const openSides = [...new Set((listOf(h.openSides) ?? []).flatMap((v) => {
+        const n = numOf(v, 0, 999);
+        return n !== undefined && Number.isInteger(n) ? [n] : [];
+      }))];
+      const gapMm = numOf(h.gapMm, 0, SIZE_MAX);
+      const gapSide = numOf(h.gapSide, 0, 999);
+      if (bandMm !== undefined) {
+        out.hollow = defined({
+          bandMm,
+          openSides: openSides.length ? openSides : undefined,
+          gapMm,
+          gapSide: gapSide !== undefined && Number.isInteger(gapSide) ? gapSide : undefined,
+          gapAt: oneOf(h.gapAt, ["start", "center", "end"] as const),
+        });
+      }
+    }
+    const revolve = listOf(raw.revolve);
+    if (revolve?.length) {
+      out.revolve = cleanRevolve(
+        revolve.map((p) => {
+          if (!isRec(p)) throw new Refused();
+          const r = numOf(p.r, -Infinity, Infinity);
+          const zz = numOf(p.z, -Infinity, Infinity);
+          if (r === undefined || zz === undefined) throw new Refused();
+          return { r, z: zz };
+        }).slice(0, SAVED_OUTLINE_MAX),
+      );
+    }
+    if (isRec(raw.repeat)) {
+      const along = oneOf(raw.repeat.along, REPEAT_ALONG);
+      const spacingMm = numOf(raw.repeat.spacingMm, 1, SIZE_MAX);
+      const spacingYMm = numOf(raw.repeat.spacingYMm, 1, SIZE_MAX);
+      const marginMm = numOf(raw.repeat.marginMm, 0, SIZE_MAX);
+      if (along) out.repeat = defined({ along, spacingMm, spacingYMm, marginMm, axis: oneOf(raw.repeat.axis, ["x", "y"] as const) });
+    }
+    if (raw.body === "none") out.body = "none";
+
+    // The look: its own surface, colours, material and finish.
+    if (isTexture(raw.texture)) out.texture = raw.texture;
+    if (isRec(raw.textureImage)) {
+      const t = raw.textureImage;
+      const fit = oneOf(t.fit, ["tile", "stretch"] as const);
+      const tileMm = numOf(t.tileMm, TEXTURE_TILE_RANGE.min, TEXTURE_TILE_RANGE.max);
+      if (typeof t.url === "string" && t.url && t.url.length <= URL_MAX && fit) out.textureImage = defined({ url: t.url, fit, tileMm: fit === "tile" ? tileMm : undefined });
+    }
+    const style = styleOf(raw.style);
+    if (style) out.style = style;
+    if (isMaterial(raw.material)) out.material = raw.material;
+    const finish = cleanFinish(raw.finish);
+    if (finish) out.finish = finish as SavedShape["finish"];
+    return out;
+  } catch (e) {
+    if (e instanceof Refused) return null;
+    throw e;
+  }
+}
+
+/** A drawn shape as the library keeps it (L6): without what is placed (id, x, y, pin) or per shade
+ *  (shadeFinishes — those shade ids are this row's), cleaned; null when the cleaner refuses it. */
+export function shapeToLibrary(part: ShapePart): SavedShape | null {
+  const { id: _id, x: _x, y: _y, pin: _pin, shadeFinishes: _shades, ...rest } = part;
+  return cleanSavedShape(rest);
+}
+
+/** A saved shape placed on an item: under `id`, its centre at `at`. */
+export function shapeFromLibrary(saved: SavedShape, at: Point, id: string): ShapePart {
+  return { ...saved, id, x: Math.round(at.x), y: Math.round(at.y) };
 }
