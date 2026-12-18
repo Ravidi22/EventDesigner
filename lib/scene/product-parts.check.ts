@@ -33,7 +33,7 @@ import { resolveFootprint } from "@/lib/studio/footprint";
 import type { Product } from "@/lib/catalog/types";
 import { fitDimensions } from "@/lib/catalog/part-fit";
 import { itemScene } from "./item-scene";
-import { turnedStacks } from "./part-forms";
+import { radiusAt as primRadiusAt, turnedStacks } from "./part-forms";
 import { turnableParts } from "./pieces";
 import { pointAlong, rodRuns } from "./rod-forms";
 import { sceneHash } from "./parity";
@@ -96,6 +96,8 @@ const tracedBase = (p: Product) => {
 {
   const bad: string[] = [];
   const joinedTwice: string[] = [];
+  const pressed: string[] = [];
+  let reliefRows = 0;
   let traced = 0;
   let seamed = 0;
   let parametricSeamed: Product | null = null;
@@ -134,10 +136,27 @@ const tracedBase = (p: Product) => {
         break;
       }
     }
+    // A pressed base (spiral, hammered, faceted, fluted): both halves press it in the JOINED lathe's frame
+    // (LatheRelief.whole — PR #70 review, #4), so the editor shows the pattern the room does, unbroken at
+    // the seam (the geometry side: check:scene-geometry).
+    const joined = before.length === 1 ? before[0] : undefined;
+    if (joined?.relief) {
+      reliefRows++;
+      const zs = joined.profile.map((q) => q.z);
+      const want = { z0: Math.min(...zs), height: Math.max(...zs) - Math.min(...zs), rMax: Math.max(...joined.profile.map((q) => q.r)) };
+      for (const half of after) {
+        const { whole, ...rest } = half.relief ?? {};
+        const { whole: _none, ...plain } = joined.relief;
+        const sameFrame = !!whole && Math.abs(whole.z0 - want.z0) < 1e-9 && Math.abs(whole.height - want.height) < 1e-9 && Math.abs(whole.rMax - want.rMax) < 1e-9;
+        if (!sameFrame || JSON.stringify({ ...rest, rim: undefined, rimCount: undefined, rimDepthMm: undefined }) !== JSON.stringify({ ...plain, rim: undefined, rimCount: undefined, rimDepthMm: undefined }) || half.at.z !== joined.at.z)
+          pressed.push(`${key}: its ${half.piece} is pressed ${JSON.stringify(half.relief)}, the joined base ${JSON.stringify(joined.relief)} in the frame ${JSON.stringify(want)}`);
+      }
+    }
   }
   console.log(`  ..   ${traced} traced lamps, ${seamed} parametric with a stem to split`);
   assert(joinedTwice.length === 0, "without seams and with nothing asked of the stem, a traced lamp's base is ONE lathe, as it always was", joinedTwice);
   assert(seamed > 0 && bad.length === 0, "in the editor's view every traced stem is built apart at its seam, and the joined and the split base have the same outer radius at every height (≤ 0.1 mm)", bad);
+  assert(reliefRows >= 5 && pressed.length === 0, `a pressed base split at its seam presses both halves with the joined base's relief, in the joined base's frame (${reliefRows} rows)`, pressed);
 
   // ── the stem's own finish ────────────────────────────────────────────────────────────────────────
   const p = parametricSeamed!;
@@ -196,24 +215,69 @@ const tracedBase = (p: Product) => {
   assert(TURNED.join() === "base,stem,bulb,finial" && TURNED.every((k) => reshapeable("lamp", k) && turnedGallery("lamp", k).length > 0), "the lamp's turned parts — base, stem, bulb, finial — each offered, each with its gallery");
   const DRAWN = [{ r: 1, z: 0 }, { r: 0.45, z: 0.4 }, { r: 0.8, z: 0.7 }, { r: 0.3, z: 1 }];
   const hashOf = (p: Product) => sceneHash(itemScene(p, undefined, { seams: true }).scene);
+  /** The editor's build with the item's own bodies' parts as canonical strings. */
+  const keyed = (p: Product) => partsOf(p, true).map((q) => JSON.stringify(q));
+  /** What a form on `k` touched (PR #70 review, #6): the parts gone from the plain build and the parts new
+   *  in the formed one, as a multiset difference — a form on a turned part may replace ITS stacks alone. */
+  const touched = (plain: string[], formed: string[]): { gone: Part[]; made: Part[] } => {
+    const left = new Map<string, number>();
+    for (const s of formed) left.set(s, (left.get(s) ?? 0) + 1);
+    const gone: Part[] = [];
+    for (const s of plain) {
+      const n = left.get(s) ?? 0;
+      if (n > 0) left.set(s, n - 1);
+      else gone.push(JSON.parse(s) as Part);
+    }
+    const made = [...left].flatMap(([s, n]) => Array.from({ length: n }, () => JSON.parse(s) as Part));
+    return { gone, made };
+  };
+  /** The lamp's spine: its base and stem stand it, so neither is ever a head's hardware on an arm. */
+  const SPINE = new Set(["base", "stem"]);
   const dead: string[] = [];
   const live: string[] = [];
+  const stray: string[] = [];
   const offered: Record<string, number> = {};
   for (const { key, product } of lamps) {
     const { turnable } = turnableParts(itemScene(product, undefined, { seams: true }).scene);
     const plain = hashOf(product);
+    const plainParts = keyed(product);
     for (const k of TURNED) {
       const forms = [...turnedGallery("lamp", k).map((t) => ({ preset: t.key })), { profile: DRAWN }];
       if (turnable.has(k)) {
         offered[k] = (offered[k] ?? 0) + 1;
         for (const form of forms) if (hashOf(withA(product, { forms: { [k]: form } })) === plain) dead.push(`${key}: ${k} ${JSON.stringify(form).slice(0, 40)} changed nothing`);
+        // WHICH primitives the first tile touched: only k's, and for the spine never a part a head carries.
+        const { gone, made } = touched(plainParts, keyed(withA(product, { forms: { [k]: forms[0] } })));
+        const other = [...gone, ...made].filter((q) => q.piece !== k);
+        if (other.length) stray.push(`${key} (${product.appearance?.lamp?.form ?? "parametric"}): a ${k} form touched ${other.map((q) => `${q.piece ?? "—"} ${q.shape}`).join(", ")}`);
+        const head = SPINE.has(k) ? gone.filter((q) => !!q.tie) : [];
+        if (head.length) stray.push(`${key} (${product.appearance?.lamp?.form ?? "parametric"}): a ${k} form reshaped ${head.length} primitive(s) a head carries on arm ${head[0].tie!.runs} (${head.map((q) => `${q.shape} at (${q.at.x.toFixed(0)}, ${q.at.y.toFixed(0)}, ${q.at.z.toFixed(0)})`).join(", ")})`);
       } else if (hashOf(withA(product, { forms: { [k]: forms[0] } })) !== plain) live.push(`${key}: ${k} is not built as a stack, yet a form changed it`);
     }
   }
   console.log(`  ..   offered (rows): ${TURNED.map((k) => `${k} ${offered[k] ?? 0}`).join(" · ")}`);
   assert((offered.finial ?? 0) >= 89 && (offered.stem ?? 0) >= 35 && (offered.base ?? 0) > 0 && (offered.bulb ?? 0) > 0, "every lamp part is offered somewhere: the 89 parametric finials (a lone ball), every split stem, bases and bulbs");
   assert(dead.length === 0, "every turned part the editor's view builds as a stack takes every tile and a drawn outline, and the build changes", dead);
+  assert(stray.length === 0, "a form on a turned part replaces that part's own primitives alone — and a base or stem form never a socket, a rod or a mini-chandelier's stem a head carries on an arm", stray);
   assert(live.length === 0, "a turned part the editor's view does not build as a stack is not offered, and a form on it changes nothing (G3)", live);
+
+  // The Tiffany twin's pierced ball and its eight red jewels are ONE ornament on the post (PR #70 review,
+  // #3): no stem tile folds the ball into its lathe and leaves the jewels in the air. A jewel holds when a
+  // part on the post's axis reaches out to it at its own height (within its radius).
+  const tiffany = lamps.find((r) => r.product.appearance?.lamp?.form === "shepherd-twin" && r.product.appearance?.lamp?.variant === "tiffany");
+  assert(!!tiffany, "the Tiffany twin is in the parity rows");
+  const floating: string[] = [];
+  for (const form of [...turnedGallery("lamp", "stem").map((t) => ({ preset: t.key })), { profile: DRAWN }]) {
+    const parts = partsOf(withA(tiffany!.product, { forms: { stem: form } }));
+    const jewels = parts.filter((q): q is Extract<Part, { shape: "sphere" }> => q.piece === "trim" && q.shape === "sphere" && Math.hypot(q.at.x, q.at.y) > 1);
+    const post = parts.filter((q) => Math.hypot(q.at.x, q.at.y) <= 0.5 && !jewels.includes(q as Extract<Part, { shape: "sphere" }>));
+    for (const j of jewels) {
+      const out = Math.hypot(j.at.x, j.at.y);
+      const reach = Math.max(0, ...post.map((q) => primRadiusAt(q, j.at.z)));
+      if (out - reach > j.r + 1) floating.push(`stem ${JSON.stringify(form).slice(0, 30)}: a jewel ${out.toFixed(0)} mm out at z ${j.at.z.toFixed(0)}, the post reaches ${reach.toFixed(0)} mm there`);
+    }
+  }
+  assert(floating.length === 0, "on the Tiffany twin no stem tile or drawn outline leaves the ball's jewels in the air: the ball is the jewels' ornament, not the stem", floating);
 }
 
 // ── lamp sizes ─────────────────────────────────────────────────────────────────────────────────────
@@ -427,6 +491,50 @@ const tracedBase = (p: Product) => {
   }
   assert(still.length === 0, "every ARM tile, a drawn line, a section, a thickness, a reach and a rise reshape every arm a lamp builds", still);
   assert(bad.length === 0, "the head on each arm moves as ONE body with its point of the arm (within 1 mm), translated — a shade stays plumb; every light moves with what it sits in; nothing untied off the arms moves (the stem, the wall plate)", bad);
+
+  // Two passes on one row (PR #70 review, #1): a turned part the head carries (a bulb, a finial) given a
+  // tile — so the turned pass rebuilds it as one lathe — AND the arm reshaped. The lathe keeps its tie and
+  // goes with the arm's end, as the shade does; untied it would stay where the recipe built it.
+  const TURNED_HEAD = ["bulb", "finial"];
+  const both: string[] = [];
+  let pairs = 0;
+  for (const r of armed.filter((x) => x.runs > 0)) {
+    const plain = built(r.product);
+    const stacks = turnedStacks(plain.parts).filter((s) => TURNED_HEAD.includes(s.piece) && !!plain.parts[s.indices[0]].tie);
+    for (const k of new Set(stacks.map((s) => s.piece))) {
+      const tile = { preset: turnedGallery("lamp", k)[1].key };
+      const alone = built(withA(r.product, { forms: { [k]: tile } }));
+      // An S arm keeps its end, so its reach is typed longer too: the end moves.
+      const E = longest(plain.parts);
+      const reachMm = Math.round(Math.hypot(E.b.x - E.a.x, E.b.y - E.a.y) * 1.3);
+      const withArm = built(withA(r.product, { forms: { [k]: tile, arm: { preset: "s" } }, sizes: { arm: { reachMm } } }));
+      const mine = (b: Built) => b.parts.filter((q) => q.piece === k);
+      const k0 = mine(alone);
+      const k1 = mine(withArm);
+      if (k0.length !== k1.length) {
+        both.push(`${r.key}: ${k0.length} ${k} parts with its tile, ${k1.length} with the arm reshaped too`);
+        continue;
+      }
+      for (const s of stacks.filter((q) => q.piece === k)) {
+        const tie = plain.parts[s.indices[0]].tie!;
+        const p0 = pathOf(alone.parts, tie.runs);
+        const p1 = pathOf(withArm.parts, tie.runs);
+        if (!p0 || !p1) continue;
+        const want = minus(pointAlong(p1, tie.f), pointAlong(p0, tie.f));
+        // A head at an arm's start (double-empire's crossbar holds one at each end) is where a longer reach
+        // is measured from: it does not move, and says nothing here.
+        if (len(want) <= 1) continue;
+        pairs++;
+        // The k part on this stack's axis, in each build.
+        const near = (list: Part[]) => list.reduce((a, q) => (Math.hypot(q.at.x - s.x, q.at.y - s.y) < Math.hypot(a.at.x - s.x, a.at.y - s.y) ? q : a));
+        const i = k0.indexOf(near(k0));
+        const moved = minus(k1[i].at, k0[i].at);
+        if (len(minus(moved, want)) > 1) both.push(`${r.key} (${r.product.appearance?.lamp?.form}): ${k} ${k1[i].shape} with a tile moved ${fmt(moved)} when the arm became an S, its arm's end ${fmt(want)}`);
+        if (!k1[i].tie) both.push(`${r.key} (${r.product.appearance?.lamp?.form}): the ${k} lathe the turned pass made lost its tie to arm ${tie.runs}`);
+      }
+    }
+  }
+  assert(pairs >= 5 && both.length === 0, `a tied bulb or finial given a tile AND its arm reshaped (an S, its reach typed 1.3×): the new lathe keeps its tie and moves with the arm's end, as the shade does (${pairs} heads)`, both);
 
   // A stem typed taller under the arms (rule 2 of the size pass): each arm goes up as its start does, and
   // its head — every tied part and light — with it.

@@ -1369,8 +1369,10 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const footR = R * 0.48;
         b.parts.push(tagged("base", lathe([{ r: footR, z: 0 }, { r: footR * 0.96, z: 22 }, { r: footR * 0.4, z: 58 }, { r: 16, z: 90 }], vec3(0, 0, 0), pm)));
         if (isTiffany) {
-          // Pierced brass ball with red jewel cabochons on stem
-          b.parts.push(tagged("stem", sphere(R * 0.24, vec3(0, 0, h * 0.32), pm)));
+          // Pierced brass ball with red jewel cabochons on stem. The ball is `trim` with its jewels — ONE
+          // ornament threaded on the post, never the stem: as `stem` it joined the post's turned stack, and a
+          // stem tile folded it into the lathe and left the jewels in the air (PR #70 review, #3).
+          b.parts.push(tagged("trim", sphere(R * 0.24, vec3(0, 0, h * 0.32), pm)));
           for (let i = 0; i < 8; i++) {
             const p = polar(R * 0.24, i * 45);
             b.parts.push(tagged("trim", sphere(8, vec3(p.x, p.y, h * 0.32), { colour: "#b81c2c", kind: "gloss" })));
@@ -2608,13 +2610,20 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   // where they meet; else the one lathe it always was.
   type Lathe = Extract<Part, { shape: "lathe" }>;
   const seam = own && (ctx.seams || wants(ctx, "lamp", "stem") || wantsShape(ctx, "lamp", "base")) ? stemSeam(own.base) : null;
-  const stemApart = (whole: Lathe): Part[] =>
-    seam === null
-      ? [whole]
-      : [
-          { ...whole, profile: whole.profile.slice(0, seam + 1), ...(whole.relief ? { relief: { ...whole.relief } } : {}) },
-          { ...whole, profile: whole.profile.slice(seam), piece: "stem", material: look.stem, ...(whole.relief ? { relief: { ...whole.relief } } : {}) },
-        ];
+  // A pressed base (spec.baseRelief) presses both halves in the WHOLE lathe's frame (LatheRelief.whole),
+  // so the pattern — a swirl's turn, a hobnail's rows, the fades at the foot and the lip — runs on across
+  // the seam as the one lathe pressed it; the lip's rim (none today) stays on the top half (PR #70 review, #4).
+  const stemApart = (whole: Lathe): Part[] => {
+    if (seam === null) return [whole];
+    const zs = whole.profile.map((q) => q.z);
+    const frame = { z0: Math.min(...zs), height: Math.max(...zs) - Math.min(...zs), rMax: Math.max(...whole.profile.map((q) => q.r)) };
+    const relief = whole.relief;
+    const foot = relief ? (({ rim: _rim, rimCount: _rimCount, rimDepthMm: _rimDepth, ...rest }) => ({ ...rest, whole: frame }))(relief) : undefined;
+    return [
+      { ...whole, profile: whole.profile.slice(0, seam + 1), ...(foot ? { relief: foot } : {}) },
+      { ...whole, profile: whole.profile.slice(seam), piece: "stem", material: look.stem, ...(relief ? { relief: { ...relief, whole: frame } } : {}) },
+    ];
+  };
 
   const onItsBase = () => {
     if (spec?.base === "tripod") {

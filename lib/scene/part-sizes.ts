@@ -178,7 +178,14 @@ function scaledPrim(p: Part, z0: number, kr: number, kz: number): Part {
     case "cylinder":
       return { ...p, rTop: p.rTop * kr, rBottom: p.rBottom * kr, h: p.h * kz, at };
     case "lathe":
-      return { ...p, profile: p.profile.map((q) => ({ r: q.r * kr, z: q.z * kz })), at, ...(p.stackR !== undefined ? { stackR: p.stackR * kr } : {}) };
+      return {
+        ...p,
+        profile: p.profile.map((q) => ({ r: q.r * kr, z: q.z * kz })),
+        at,
+        ...(p.stackR !== undefined ? { stackR: p.stackR * kr } : {}),
+        // A half pressed in its whole body's frame (LatheRelief.whole) scales that frame with its profile.
+        ...(p.relief?.whole ? { relief: { ...p.relief, whole: { z0: p.relief.whole.z0 * kz, height: p.relief.whole.height * kz, rMax: p.relief.whole.rMax * kr } } } : {}),
+      };
     case "torus":
       return { ...p, r: p.r * kr, tube: p.tube * k, at };
     case "sphere":

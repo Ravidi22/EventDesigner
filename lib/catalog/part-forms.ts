@@ -458,7 +458,10 @@ export function takesStrand(kind: SymbolKind | undefined, key: PartKey): boolean
   return !!kind && !!STRAND_PARTS[kind]?.includes(key);
 }
 
-/** The kinds whose EVERY part is offered a shape (Plan 1's candlestick and chandelier, Plan 4's chair). */
+/** The kinds whose EVERY part is offered a shape (Plan 1's candlestick and chandelier, Plan 4's chair).
+ *  A kind NOT listed here is offered part by part — only where a gallery of its own says so (the lamp,
+ *  Plan 7: never its trim or fringe). A new kind whose every part should take a shape is added HERE by
+ *  hand; nothing derives it (PR #70 review, #8). */
 const WHOLE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["candlestick", "chandelier", "chair"]);
 /** Whether a product of this kind offers part `key` a shape — the "צורה" card and part mode (with no key:
  *  whether it offers any part one). Plan 1 shapes the candlestick and the chandelier; Plan 4 the chair's
