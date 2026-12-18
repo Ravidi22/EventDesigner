@@ -28,14 +28,14 @@ import { CeilingClothNode, TIE_SNAP_PX, useClothTies } from "./ceiling-cloth-nod
 import { clothView, isCeilingClothCategory, SAIL_MAX_TIES } from "@/lib/studio/ceiling-cloth";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { curtainStyleOf } from "@/lib/catalog/symbols";
-import { toLocalFrame, fromLocalFrame, outlinePathD, rotatedExtent } from "@/lib/studio/geometry";
-import { bowFromPoint, bowHandle, cornerFromPoint, cornerHandle, inwardOf, rugOutline, rugShapeOf, withBow, withCorner, type RugBows, type RugCorners } from "@/lib/studio/rug-shape";
+import { bulgeToCurve, edgeMidpoint, toLocalFrame, fromLocalFrame, outlinePathD, rotatedExtent } from "@/lib/studio/geometry";
+import { bowFromPoint, bowHandle, cornerFromPoint, cornerHandle, inwardOf, rugFormOf, rugOutline, rugShapeOf, withBow, withCorner, type RugBows, type RugCorners } from "@/lib/studio/rug-shape";
 import { carpetFootprint, carpetPathD, carpetShape } from "@/lib/studio/cover";
 import { FLOOR_COVER, mayOverlap, nudgeApart, overlappingAtStart, pushApart, wallSolids, type SolidBox } from "@/lib/studio/collide";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
 import { featureFootprint, featureMovable, type VenueStructure } from "@/lib/venues/structure";
 import { resolveFootprint, resolveContent, footprintBounds, catalogBox, clampSize, resizeAxes, type Footprint } from "@/lib/studio/footprint";
-import type { Point } from "@/lib/studio/hall";
+import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
@@ -109,6 +109,13 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
+
+/** What the area pen draws, as its messages name it. */
+export type AreaSubject = "stage" | "rug";
+const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
+  stage: { the: "הבמה", she: "ת", around: "לבמה" },
+  rug: { the: "השטיח", she: "", around: "לשטיח" },
+};
 
 // The studio's design surface — the app's one canvas (components/plan-canvas.tsx) with the design
 // document drawn into its layers.
@@ -294,6 +301,7 @@ export function CanvasStage({
   alignGuide,
   onResizePlacement,
   onBowPlacement,
+  onOutlinePlacement,
   onCornerPlacement,
   onSpanPlacement,
   onRailPlacement,
@@ -311,6 +319,7 @@ export function CanvasStage({
   onArea,
   onCancelArea,
   onAreaRefused,
+  drawWhat = "stage",
   areaRefDeg,
   areaPreview,
   onDeckPick,
@@ -401,6 +410,9 @@ export function CanvasStage({
   onBowPlacement?: (id: string, bows: RugBows | null) => void;
   /** A rug's corner rounded by its grip; null squares them all. */
   onCornerPlacement?: (id: string, corners: RugCorners | null) => void;
+  /** A FREE rug's side bent by its middle grip (EVE-127): the whole outline, in the rug's frame about
+   *  `position` (the centre the gesture began at) turned `rotation`. */
+  onOutlinePlacement?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
   /** A drape's run along its wall, after dragging one of its ends. */
   onSpanPlacement: (id: string, span: WallSpan) => void;
   /** A drape's RAIL after dragging one of its grips (lib/studio/rail.ts) — a wall's or a side's
@@ -442,6 +454,9 @@ export function CanvasStage({
   onCancelArea: () => void;
   /** An outline that could not be a stage (it crosses itself) — the screen says so. */
   onAreaRefused?: (message: string) => void;
+  /** What the area pen is drawing — a stage (the fill, a level) or a rug's free shape (EVE-127) — for
+   *  the words of its refusals. Absent = a stage. */
+  drawWhat?: AreaSubject;
   /** The angle the area tool squares its sides to — a level is square to its stage. Absent = square
    *  to the wall nearest the first corner (a stage along an angled wall is square to THAT wall). */
   areaRefDeg?: number;
@@ -976,14 +991,14 @@ export function CanvasStage({
       });
       if (clean.length < 3) return;
       if (selfIntersects(clean)) {
-        onAreaRefused?.("הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב לבמה");
+        onAreaRefused?.(`הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       // The closed area is judged against the walls as a whole (lib/studio/wall-clip.ts): the closing
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
       if (walls.length && crossesWalls(clean, walls)) {
-        onAreaRefused?.("הבמה עוברת דרך קיר — Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ לבמה");
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר — Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       areaCtx.current?.endSnap();
@@ -992,7 +1007,7 @@ export function CanvasStage({
       setAreaTyped("");
       onArea(clean);
     },
-    [onArea, onAreaRefused, walls],
+    [onArea, onAreaRefused, walls, drawWhat],
   );
   /** The round shape the pointer is drawing (areaShape other than corners), and its size in words. */
   const [roundDraft, setRoundDraft] = useState<{ outline: Point[]; smooth: number[]; label: string } | null>(null);
@@ -1131,7 +1146,7 @@ export function CanvasStage({
     if (finishing) {
       if (!r.shape) return;
       if (walls.length && crossesWalls(r.shape.outline, walls)) {
-        onAreaRefused?.("הבמה עוברת דרך קיר — הקיר צריך להישאר מחוץ לבמה");
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר — הקיר צריך להישאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       ctx.endSnap();
@@ -2092,6 +2107,7 @@ export function CanvasStage({
     resizePlacement: (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => onResizePlacement(id, sizeMm, position),
     bowPlacement: (id: string, bows: RugBows | null) => onBowPlacement?.(id, bows),
     cornerPlacement: (id: string, corners: RugCorners | null) => onCornerPlacement?.(id, corners),
+    outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => onOutlinePlacement?.(id, shape, position, rotation),
     selectPlacement: (id: string, additive: boolean) => onSelect({ kind: "placement", id }, additive),
     spanPlacement: (id: string, span: WallSpan) => onSpanPlacement(id, span),
     railPlacement: (id: string, rail: Rail) => {
@@ -2112,6 +2128,7 @@ export function CanvasStage({
       resizePlacement: (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => hostRef.current.resizePlacement(id, sizeMm, position),
       bowPlacement: (id: string, bows: RugBows | null) => hostRef.current.bowPlacement(id, bows),
       cornerPlacement: (id: string, corners: RugCorners | null) => hostRef.current.cornerPlacement(id, corners),
+      outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => hostRef.current.outlinePlacement(id, shape, position, rotation),
       selectPlacement: (id: string, additive: boolean) => hostRef.current.selectPlacement(id, additive),
       spanPlacement: (id: string, span: WallSpan) => hostRef.current.spanPlacement(id, span),
       railPlacement: (id: string, rail: Rail) => hostRef.current.railPlacement(id, rail),
@@ -2557,6 +2574,7 @@ export function CanvasStage({
                   onResize={stable.resizePlacement}
                   onBow={onBowPlacement ? stable.bowPlacement : undefined}
                   onCorner={onCornerPlacement ? stable.cornerPlacement : undefined}
+                  onOutline={onOutlinePlacement ? stable.outlinePlacement : undefined}
                   onEndResize={stable.endGesture}
                 />
               </g>
@@ -3676,6 +3694,7 @@ const CarpetNode = memo(function CarpetNode({
   onResize,
   onBow,
   onCorner,
+  onOutline,
   onEndResize,
 }: {
   placement: Placement;
@@ -3689,6 +3708,8 @@ const CarpetNode = memo(function CarpetNode({
   onBow?: (id: string, bows: RugBows | null) => void;
   /** A corner rounded; null = every corner square again. */
   onCorner?: (id: string, corners: RugCorners | null) => void;
+  /** A FREE rug's side bent (EVE-127): its whole outline, about the centre the gesture began at. */
+  onOutline?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
   onEndResize: () => void;
 }) {
   const r = resolve(placement.variantId);
@@ -3709,6 +3730,9 @@ const CarpetNode = memo(function CarpetNode({
   const bows = rugShape?.bows;
   const corners = rugShape?.corners;
   const bowed = rugShape ? rugOutline(size.widthMm, size.depthMm, rugShape) : null;
+  // Its form (EVE-127): a ROUND rug stays round when a corner is dragged; a FREE one (drawn with the
+  // area pen) bends a side by its middle grip, as a rectangle's bows do.
+  const form = r?.product.category === "rugs" ? rugFormOf(placement, size) : "rect";
   // Its shade, else the fill its catalog row was given in the appearance editor, else the neutral
   // inset — translucent by default, so whatever stands on the rug still reads through it.
   const style = resolveStyle(productStyle(r?.product), "screen", {
@@ -3819,6 +3843,67 @@ const CarpetNode = memo(function CarpetNode({
             </g>
           );
         })}
+      {/* A FREE rug's sides (EVE-127): the middle of each, pulled, bends it — the rectangle's bow grip
+          on any outline; a double-click straightens it. Never on a carpet laid over a stage or a
+          surface: that one is `locked`, its shape the thing's. */}
+      {selected && !locked &&
+        onOutline && carpet && form === "free" &&
+        carpet.outline.map((a, side) => {
+          const n = carpet.outline.length;
+          const b = carpet.outline[(side + 1) % n];
+          const curve = carpet.edgeCurves?.[side] ?? null;
+          const h = edgeMidpoint(a, b, curve);
+          const at = { x: x + h.x, y: y + h.y };
+          const write = (next: EdgeCurve | null) => {
+            const edgeCurves = carpet.outline.map((_, i) => (i === side ? next : (carpet.edgeCurves?.[i] ?? null)));
+            onOutline(placement.id, { outline: carpet.outline, edgeCurves, ...(carpet.holes.length ? { holes: carpet.holes } : {}) }, { x, y }, rot);
+          };
+          return (
+            <g
+              key={`side-${side}`}
+              transform={`rotate(45 ${at.x} ${at.y})`}
+              className="cursor-move touch-none focus:outline-none"
+              tabIndex={0}
+              role="button"
+              aria-label="צד השטיח — גרירה לעיקום, לחיצה כפולה ליישור"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                drag.onPress(false);
+                const centre = { x, y };
+                startPointerGesture(e, {
+                  onMove: (ev) => {
+                    const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
+                    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                    write(Math.hypot(local.x - mid.x, local.y - mid.y) < ctx.mm(4) ? null : bulgeToCurve(a, b, local));
+                  },
+                  onEnd: (_ev, moved) => {
+                    if (moved) onEndResize();
+                  },
+                });
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                if (curve) {
+                  write(null);
+                  onEndResize();
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <rect
+                x={at.x - ctx.mm(5)}
+                y={at.y - ctx.mm(5)}
+                width={ctx.mm(10)}
+                height={ctx.mm(10)}
+                rx={ctx.mm(2)}
+                fill={curve ? "var(--color-accent)" : "var(--color-canvas)"}
+                stroke="var(--color-accent)"
+                strokeWidth={2.5}
+                vectorEffect="non-scaling-stroke"
+              />
+            </g>
+          );
+        })}
       {/* Inside each corner, on its diagonal: a round grip that pulls THAT corner's radius — a rug
           may be rounded on two corners and square on the other two (2026-10-31, the user: "dragging
           one should not do all of them") — and every corner's at once with Alt. A double-click
@@ -3902,8 +3987,9 @@ const CarpetNode = memo(function CarpetNode({
                     // Work in the carpet's own frame so a rotated one still stretches along its edges
                     // rather than along the world axes.
                     const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
-                    const widthMm = Math.max(MIN_CARPET_MM, Math.abs(local.x - fixed.x));
-                    const depthMm = Math.max(MIN_CARPET_MM, Math.abs(local.y - fixed.y));
+                    let widthMm = Math.max(MIN_CARPET_MM, Math.abs(local.x - fixed.x));
+                    let depthMm = Math.max(MIN_CARPET_MM, Math.abs(local.y - fixed.y));
+                    if (form === "round") widthMm = depthMm = Math.max(widthMm, depthMm);
                     const centreLocal = { x: fixed.x + (sx * widthMm) / 2, y: fixed.y + (sy * depthMm) / 2 };
                     onResize(placement.id, { widthMm: Math.round(widthMm), depthMm: Math.round(depthMm) }, fromLocalFrame(centreLocal, centre, rot));
                   },
