@@ -95,6 +95,6 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
 
 - **The rugs round (2026-12-18, EVE-126–129; spec docs/superpowers/specs/2026-12-18-rugs-round-design.md).**
   - A rug's FORM is read off its outline (`rugFormOf`): מלבן has none; עיגול/אליפסה = `ellipseOutline`; חופשי = the area pen. Billed by TRUE area (`rugAreaMm2`).
-  - A JOIN is derived, never stored (`rugJoins`, lib/studio/rug-join.ts): a Ctrl+G group of touching `rugs` rows draws ONE outline; each member stays its own line on the quote.
-  - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `appearance.texture`), never the category alone. `StageStair.bare` opts out. The m² goes through `MeasureContext.isCarpet` — every caller passes it.
-  - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, offset in the rug's frame, always through `cleanPrint`, kept on a reshape by `holdOnRug`, clipped wherever drawn.
+  - A JOIN is derived, never stored (`planRugJoins` in catalog-resolver, the ONE member rule): a Ctrl+G group of touching `rugs` rows draws ONE outline; each member stays its own quote line.
+  - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`/`cornerCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `texture`/`textureImage`), never the category alone. `StageStair.bare` opts out; a corner only when both flights are carpeted. Drawings and the m² (`MeasureContext.isCarpet`) ask the same functions.
+  - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, through `cleanPrint` (our own file URLs only, `printUrlOk`), held on the rug by EVERY size/shape edit (`withPrintHeld`); an upload lands by `setPlacementPrintImage`.

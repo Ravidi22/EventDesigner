@@ -3710,7 +3710,9 @@ export function StudioScreen({
     try {
       const aspect = await pictureAspect(file);
       const { url } = await uploadFile(file, "product");
-      act({ type: "setPlacementPrint", id, print: p.print ? { ...p.print, url, aspect } : newPrint(url, aspect, size) });
+      // Into the print the rug has when the upload LANDS (the reducer reads the live document) — a
+      // print moved or taken off meanwhile is not undone by a copy from before the upload.
+      act({ type: "setPlacementPrintImage", id, url, aspect, ...(p.print ? {} : { first: newPrint(url, aspect, size) }) });
       return null;
     } catch (err) {
       return err instanceof Error ? err.message : "לא ניתן להעלות את התמונה";

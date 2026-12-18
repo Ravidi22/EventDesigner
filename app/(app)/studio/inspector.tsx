@@ -4925,7 +4925,7 @@ function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUplo
               למרכז
             </Button>
           </div>
-          <Button size="sm" variant="danger" className="w-full" onClick={() => onPrint(null)}>
+          <Button size="sm" variant="danger" className="w-full" disabled={busy} onClick={() => onPrint(null)}>
             <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
             הסרת ההדפס
           </Button>
@@ -4937,7 +4937,7 @@ function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUplo
             <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
             {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
           </Button>
-          <Note>לוגו, מונוגרמה או עיצוב מודפס — תמונה אחת לשטיח (JPG, PNG, WebP).</Note>
+          <Note>לוגו, מונוגרמה או עיצוב מודפס — תמונה אחת לשטיח (JPG, PNG, WebP, AVIF).</Note>
         </>
       )}
       {error && <p className="text-xs text-alert-ink">{error}</p>}

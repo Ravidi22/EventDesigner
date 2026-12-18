@@ -9,6 +9,10 @@ const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
 };
 const near = (a: number, b: number, tol = 1) => Math.abs(a - b) <= tol;
+// One of this app's own files, as uploadFile names it: <org>/<kind>/<uuid>.<ext>.
+const KEY = "0b6f3a52-1c1e-4b52-9f53-1e0c7a1d2b3c/product/7d2a9e14-5b6c-4f1a-8e3d-2c1b0a9f8e7d.png";
+const OWN = `/api/files/${KEY}`;
+process.env.NEXT_PUBLIC_R2_PUBLIC_URL = "https://media.example.com";
 const area = (poly: readonly { x: number; y: number }[]) => {
   let a = 0;
   for (let i = 0; i < poly.length; i++) {
@@ -20,25 +24,37 @@ const area = (poly: readonly { x: number; y: number }[]) => {
 };
 
 // A first print: centred, upright, its proportion kept, 60% of what fits.
-const wide = newPrint("/api/files/o/product/a.png", 0.5, { widthMm: 3000, depthMm: 2000 });
+const wide = newPrint(OWN, 0.5, { widthMm: 3000, depthMm: 2000 });
 assert(wide.xMm === 0 && wide.yMm === 0 && wide.rotation === 0, "centred and upright");
 assert(wide.widthMm === 1800 && printDepthMm(wide) === 900, `60% of the rug's width (${wide.widthMm})`);
-const tall = newPrint("/api/files/o/product/a.png", 2, { widthMm: 3000, depthMm: 2000 });
+const tall = newPrint(OWN, 2, { widthMm: 3000, depthMm: 2000 });
 assert(tall.widthMm === 600 && printDepthMm(tall) === 1200, `a tall picture fits the rug's depth (${tall.widthMm})`);
 
 // Corners turn with it.
 const turned = printCorners({ ...wide, rotation: 90 });
 assert(near(turned[0].x, 450) && near(turned[0].y, -900), `turned a quarter (${JSON.stringify(turned[0])})`);
 
-// Held on the rug.
-const off = holdOnRug({ ...wide, xMm: 5000, yMm: -40 }, { widthMm: 3000, depthMm: 2000 });
+// Held on the rug's SHAPE: a centre off it comes to the nearest point of its edge.
+const box3x2 = rugLocalOutline({ id: "b", variantId: "rug", layer: "floor", quantity: 1, scale: 1, position: { x: 0, y: 0 }, rotation: 0 } as Placement, { widthMm: 3000, depthMm: 2000 });
+const off = holdOnRug({ ...wide, xMm: 5000, yMm: -40 }, box3x2);
 assert(off.xMm === 1500 && off.yMm === -40, "its centre never leaves the rug");
 const on = { ...wide, xMm: 10 };
-assert(holdOnRug(on, { widthMm: 3000, depthMm: 2000 }) === on, "a print on the rug is the same object");
+assert(holdOnRug(on, box3x2) === on, "a print on the rug is the same object");
+{
+  // On a round rug the box's corner is off the rug: held on the circle (PR #83 review).
+  const ov = ellipseOutline(2000, 2000);
+  const discLocal = rugLocalOutline({ id: "d", variantId: "rug", layer: "floor", quantity: 1, scale: 1, position: { x: 0, y: 0 }, rotation: 0, outline: ov.outline, edgeCurves: ov.edgeCurves, sizeMm: { widthMm: 2000, depthMm: 2000 } } as Placement, { widthMm: 2000, depthMm: 2000 });
+  const held = holdOnRug({ ...wide, xMm: 950, yMm: 950 }, discLocal);
+  assert(near(Math.hypot(held.xMm, held.yMm), 1000, 15), `a print in the box's corner comes onto the circle (${held.xMm}, ${held.yMm})`);
+}
 
 // Only a picture this app serves, numbers finite, a turn folded into (−180, 180].
-assert(printUrlOk("/api/files/x/product/y.png") && printUrlOk("https://files.example/y.webp"), "own route and https");
+assert(printUrlOk(OWN) && printUrlOk(`https://media.example.com/${KEY}`), "our own route and our own file store");
 assert(!printUrlOk("javascript:alert(1)") && !printUrlOk("data:image/png;base64,AA") && !printUrlOk("//evil/x.png") && !printUrlOk("http://x/y.png"), "never script, data, protocol-relative or http");
+// PR #83 review: a backslash is a slash to a browser; and no host but ours, however it is dressed.
+assert(!printUrlOk("/\\evil.com/x.png") && !printUrlOk(`/\\evil.com/api/files/${KEY}`), "never /\\host (protocol-relative to a browser)");
+assert(!printUrlOk("https://files.example/y.webp") && !printUrlOk(`https://evil.com/api/files/${KEY}`) && !printUrlOk(`https://media.example.com.evil.test/${KEY}`), "never another https host");
+assert(!printUrlOk("/api/files/../../etc/passwd") && !printUrlOk("/api/files/x/product/y.png") && !printUrlOk(`${OWN}?x=1`), "only a key this app could have minted");
 assert(cleanPrint({ ...wide, url: "javascript:1" }) === null, "a bad url is no print");
 assert(cleanPrint({ ...wide, aspect: 0 }) === null && cleanPrint({ ...wide, xMm: Number.NaN }) === null, "bad numbers are no print");
 const c = cleanPrint({ ...wide, widthMm: 1, rotation: 270 })!;
@@ -49,7 +65,7 @@ const rect = { id: "r", variantId: "rug", layer: "floor", quantity: 1, scale: 1,
 const inside = printClip(wide, rugLocalOutline(rect, { widthMm: 3000, depthMm: 2000 }));
 assert(near(area(inside), 1800 * 900, 10), `wholly on the rug (${area(inside)})`);
 const disc = { ...rect, outline: ellipseOutline(2000, 2000).outline, edgeCurves: ellipseOutline(2000, 2000).edgeCurves } as Placement;
-const square = { url: "/x.png", xMm: 0, yMm: 0, widthMm: 2000, aspect: 1, rotation: 0 };
+const square = { url: OWN, xMm: 0, yMm: 0, widthMm: 2000, aspect: 1, rotation: 0 };
 const cut = printClip(square, rugLocalOutline(disc, { widthMm: 2000, depthMm: 2000 }));
 assert(near(area(cut), Math.PI * 1000 * 1000, 2e4), `a square print on a round rug is the disc (${area(cut)})`);
 const away = printClip({ ...square, xMm: 5000 }, rugLocalOutline(rect, { widthMm: 3000, depthMm: 2000 }));
@@ -63,6 +79,31 @@ const bad = applyAction(doc, { type: "setPlacementPrint", id: "r", print: { ...w
 assert(bad === doc, "a bad print changes nothing");
 const off2 = applyAction(laid as never, { type: "setPlacementPrint", id: "r", print: null }) as { placements: Placement[] };
 assert(!("print" in off2.placements[0]), "null takes it off");
+assert(applyAction(laid as never, { type: "setPlacementPrint", id: "r", print: { ...laid.placements[0].print! } }) === laid, "the same print again changes nothing");
+
+// A rug made smaller keeps its print on it (PR #83 review): every edit of size or shape holds it.
+{
+  const big = { ...rect, sizeMm: { widthMm: 3000, depthMm: 2000 }, print: { ...wide, xMm: 1200, yMm: 0 } } as Placement;
+  const d0 = { tables: [], placements: [big] } as never;
+  const small = (applyAction(d0, { type: "resizePlacement", id: "r", sizeMm: { widthMm: 1000, depthMm: 1000 } }) as { placements: Placement[] }).placements[0];
+  assert(small.print!.xMm === 500 && small.print!.yMm === 0, `shrunk under an off-centre print: held on its edge (${small.print!.xMm})`);
+  const rounded = (applyAction(d0, { type: "setPlacementCorners", id: "r", corners: [0, 900, 900, 0] }) as { placements: Placement[] }).placements[0];
+  assert(!!rounded.print, "corners rounded: the print stays");
+}
+
+// An upload landing (PR #83 review): only its picture goes into the print the rug has NOW.
+{
+  const moved = { ...rect, print: { ...wide, xMm: 300, rotation: 30 } } as Placement;
+  const d1 = { tables: [], placements: [moved] } as never;
+  const NEW = OWN.replace(".png", ".webp");
+  const swapped = (applyAction(d1, { type: "setPlacementPrintImage", id: "r", url: NEW, aspect: 1 }) as { placements: Placement[] }).placements[0].print!;
+  assert(swapped.url === NEW && swapped.aspect === 1 && swapped.xMm === 300 && swapped.rotation === 30, "the picture changes; where it was moved and turned to stays");
+  const removed = { tables: [], placements: [rect] } as never;
+  assert(applyAction(removed, { type: "setPlacementPrintImage", id: "r", url: NEW, aspect: 1 }) === removed, "taken off while a replace uploaded: it stays off");
+  const first = (applyAction(removed, { type: "setPlacementPrintImage", id: "r", url: NEW, aspect: 1, first: { ...wide, url: NEW } }) as { placements: Placement[] }).placements[0].print;
+  assert(first?.url === NEW, "a first upload lays its new print");
+  assert(applyAction(d1, { type: "setPlacementPrintImage", id: "r", url: "https://evil.com/x.png", aspect: 1 }) === d1, "a picture not ours lays nothing");
+}
 console.log("rug-print: ok");
 
 // The room: a film in the print's frame, the picture over the print's whole box even where the rug cuts it.

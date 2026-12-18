@@ -10,7 +10,7 @@ import { freeNumbers, numberedUnits } from "./groups";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
 import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
-import { cleanPrint, holdOnRug } from "../studio/rug-print";
+import { cleanPrint, samePrint, withPrintHeld } from "../studio/rug-print";
 import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
@@ -144,6 +144,9 @@ export type Action =
   | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number }
   // A rug's PRINT laid, moved, sized or turned — or, with null, taken off (EVE-129; lib/studio/rug-print.ts).
   | { type: "setPlacementPrint"; id: string; print: RugPrint | null }
+  // An uploaded picture put into the rug's CURRENT print (url and proportion only), or `first` laid
+  // when it has none and this was its first upload — never a stale copy of the print from before.
+  | { type: "setPlacementPrintImage"; id: string; url: string; aspect: number; first?: RugPrint }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   | { type: "removePlacement"; id: string }
@@ -715,7 +718,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
-          if (action.sizeMm) return { ...p, sizeMm: action.sizeMm };
+          // A rug made smaller keeps its print on it (lib/studio/rug-print.ts withPrintHeld).
+          if (action.sizeMm) return withPrintHeld({ ...p, sizeMm: action.sizeMm });
           const { sizeMm: _catalog, ...rest } = p;
           return rest;
         }),
@@ -727,7 +731,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (p.id !== action.id) return p;
           const bows = action.bows ? cleanBows(action.bows) : undefined;
           const { bows: _old, ...rest } = p;
-          return bows ? { ...rest, bows } : rest;
+          return withPrintHeld(bows ? { ...rest, bows } : rest);
         }),
       };
     case "setPlacementCover": {
@@ -755,8 +759,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       const placements = doc.placements.map((p) => {
         if (p.id !== action.id) return p;
         const laid = layRugOutline(p, action.shape, action.position, action.rotation);
-        // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts holdOnRug).
-        const next = laid !== p && laid.print && laid.sizeMm ? { ...laid, print: holdOnRug(laid.print, laid.sizeMm) } : laid;
+        // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
+        const next = laid !== p ? withPrintHeld(laid) : laid;
         if (next !== p) changed = true;
         return next;
       });
@@ -774,8 +778,24 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           const { print: _gone, ...rest } = p;
           return rest;
         }
+        if (samePrint(p.print, print)) return p;
         changed = true;
         return { ...p, print };
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementPrintImage": {
+      // An upload finished: its picture goes into the print the rug has NOW — whatever was moved,
+      // sized or turned while it was on its way stays. A rug whose print was taken off meanwhile keeps
+      // none (a replace never brings a removed print back); a first upload lays `first`.
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        const want = p.print ? { ...p.print, url: action.url, aspect: action.aspect } : action.first;
+        const print = want ? cleanPrint(want) : null;
+        if (!print || samePrint(p.print, print)) return p;
+        changed = true;
+        return withPrintHeld({ ...p, print });
       });
       return changed ? { ...doc, placements } : doc;
     }
@@ -786,7 +806,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (p.id !== action.id) return p;
           const corners = action.corners ? cleanCorners(action.corners) : undefined;
           const { corners: _old, ...rest } = p;
-          return corners ? { ...rest, corners } : rest;
+          return withPrintHeld(corners ? { ...rest, corners } : rest);
         }),
       };
     case "removePlacement": {

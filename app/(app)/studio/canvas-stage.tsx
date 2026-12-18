@@ -3732,13 +3732,14 @@ const RugJoinNode = memo(function RugJoinNode({ join, selected }: { join: RugJoi
 // grabbing a corner of a rug means, and why the resize reports a new centre alongside a new size.
 /** A printed rug's outline in its own frame (EVE-129), cached per placement object: a pan or a zoom
  *  re-renders the node without sampling its curves again. */
-const printClips = new WeakMap<Placement, Point[]>();
+// Kept per placement object WITH the size it was laid at: a rug sized by its row (no sizeMm of its
+// own) changes size when the row does, and the same placement must not keep the old outline.
+const printClips = new WeakMap<Placement, { w: number; d: number; clip: Point[] }>();
 function printClipOf(p: Placement, size: { widthMm: number; depthMm: number }): Point[] {
-  let clip = printClips.get(p);
-  if (!clip) {
-    clip = rugLocalOutline(p, size);
-    printClips.set(p, clip);
-  }
+  const hit = printClips.get(p);
+  if (hit && hit.w === size.widthMm && hit.d === size.depthMm) return hit.clip;
+  const clip = rugLocalOutline(p, size);
+  printClips.set(p, { w: size.widthMm, d: size.depthMm, clip });
   return clip;
 }
 
@@ -3871,7 +3872,7 @@ const CarpetNode = memo(function CarpetNode({
           className="cursor-move touch-none focus:outline-none"
           tabIndex={0}
           role="button"
-          aria-label="ההדפס — גרירה להזזה על השטיח"
+          aria-label="ההדפס — גרירה או חיצים להזזה על השטיח"
           onPointerDown={(e) => {
             e.stopPropagation();
             drag.onPress(false);
@@ -3880,12 +3881,25 @@ const CarpetNode = memo(function CarpetNode({
             startPointerGesture(e, {
               onMove: (ev) => {
                 const local = toLocalFrame(ctx.clientToMm(ev.clientX, ev.clientY), centre, rot);
-                onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + local.x - from.x), yMm: Math.round(print.yMm + local.y - from.y) }, size));
+                onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + local.x - from.x), yMm: Math.round(print.yMm + local.y - from.y) }, printClipOf(placement, size)));
               },
               onEnd: (_ev, moved) => {
                 if (moved) onEndResize();
               },
             });
+          }}
+          onKeyDown={(e) => {
+            // The sketch's own arrow step (lib/studio/nudge.ts: 10cm, Shift 50cm, Alt 1cm) in SCREEN
+            // direction, turned into the rug's frame — the print moves, not the rug.
+            const d = arrowDelta(e);
+            if (!d) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const t = (-rot * Math.PI) / 180;
+            const dx = d.dx * Math.cos(t) - d.dy * Math.sin(t);
+            const dy = d.dx * Math.sin(t) + d.dy * Math.cos(t);
+            onPrint(placement.id, holdOnRug({ ...print, xMm: Math.round(print.xMm + dx), yMm: Math.round(print.yMm + dy) }, printClipOf(placement, size)));
+            onEndResize();
           }}
           onClick={(e) => e.stopPropagation()}
         />

@@ -13,6 +13,7 @@ import type { Placement, Point, RugPrint } from "@/lib/design-document/types";
 import { carpetPolygon, carpetShape } from "./cover";
 import { rugPolygon, rugShapeOf } from "./rug-shape";
 import { clipToBox } from "./stage-rim";
+import { isSafeKey, keyFromUrl } from "@/lib/files/keys";
 
 /** The smallest print, mm on the floor. */
 export const PRINT_MIN_MM = 50;
@@ -52,13 +53,58 @@ export function printCorners(p: RugPrint): Point[] {
   ].map((q) => ({ x: p.xMm + q.x * c - q.y * s, y: p.yMm + q.x * s + q.y * c }));
 }
 
-/** Its centre held on the rug: never past the rug's box, so a print dragged off is never lost. */
-export function holdOnRug(p: RugPrint, size: { widthMm: number; depthMm: number }): RugPrint {
-  const hx = size.widthMm / 2;
-  const hy = size.depthMm / 2;
-  const xMm = Math.round(Math.max(-hx, Math.min(hx, p.xMm)));
-  const yMm = Math.round(Math.max(-hy, Math.min(hy, p.yMm)));
+function inside(q: Point, poly: readonly Point[]): boolean {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+
+/** Its centre held on the rug's SHAPE (`rugLocal`, its outline in its own frame — rugLocalOutline):
+ *  a centre off the rug is brought to the nearest point of its edge, so a print dragged off — or
+ *  left outside by a rug made smaller, rounder or reshaped — is never lost: at least a quarter of it
+ *  still shows, and its grip is on the rug. The same object when it is on already. */
+export function holdOnRug(p: RugPrint, rugLocal: readonly Point[]): RugPrint {
+  if (rugLocal.length < 3) return p;
+  const c = { x: p.xMm, y: p.yMm };
+  if (inside(c, rugLocal)) return p;
+  let best = rugLocal[0];
+  let bestD = Infinity;
+  for (let i = 0; i < rugLocal.length; i++) {
+    const a = rugLocal[i];
+    const b = rugLocal[(i + 1) % rugLocal.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const L = dx * dx + dy * dy;
+    const t = L > 0 ? Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy) / L)) : 0;
+    const q = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = (q.x - c.x) ** 2 + (q.y - c.y) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  const xMm = Math.round(best.x);
+  const yMm = Math.round(best.y);
   return xMm === p.xMm && yMm === p.yMm ? p : { ...p, xMm, yMm };
+}
+
+/** A rug as an edit leaves it, its print (if any) held on its new shape — for every edit that changes
+ *  the rug's size or outline (a resize, bows, corners, a new form). A rug sized by its row (no
+ *  `sizeMm`) is left as it is: its size is the catalog's, not known here. */
+export function withPrintHeld(p: Placement): Placement {
+  if (!p.print || !p.sizeMm) return p;
+  const print = holdOnRug(p.print, rugLocalOutline(p, p.sizeMm));
+  return print === p.print ? p : { ...p, print };
+}
+
+/** Two prints alike, field by field — a drag frame that moved nothing changes no document. */
+export function samePrint(a: RugPrint | undefined, b: RugPrint | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.url === b.url && a.xMm === b.xMm && a.yMm === b.yMm && a.widthMm === b.widthMm && a.aspect === b.aspect && a.rotation === b.rotation;
 }
 
 /** A print as stored, from whatever a browser handed in: a picture this app serves (a path of its own,
@@ -87,10 +133,16 @@ export function cleanPrint(x: unknown): RugPrint | null {
   };
 }
 
-/** A picture's address a print may hold: this app's own file route, or https. Never a data: or a
- *  javascript: URL. */
+/** A picture's address a print may hold: one of THIS app's own files, and nothing else — the
+ *  `/api/files/<key>` route exactly, or the file store's public base (keyFromUrl: the current one or a
+ *  retired one), the key one this app could have minted (isSafeKey). Never another host: a print is
+ *  shown to the client, and a third-party address would be a tracking pixel in their design (and a
+ *  CORS failure in 3D). Never a data:, javascript: or protocol-relative URL (`/\\host` included). */
 export function printUrlOk(url: string): boolean {
-  return url.length > 0 && url.length < 2048 && (/^\/(?!\/)/.test(url) || /^https:\/\//i.test(url));
+  if (url.length === 0 || url.length >= 2048) return false;
+  const key = keyFromUrl(url);
+  if (!key || !isSafeKey(key)) return false;
+  return url === `/api/files/${key}` || (url.startsWith("https://") && !url.includes("/api/files/"));
 }
 
 /** The rug's outline in its OWN frame (about its position, before its turn), curves sampled. */

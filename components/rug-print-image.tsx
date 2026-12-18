@@ -29,10 +29,17 @@ function RugPrintImageView({ print, clip, mono = false, frameInk = "#000000", fr
         <clipPath id={id}>
           <polygon points={clip.map((q) => `${q.x},${q.y}`).join(" ")} />
         </clipPath>
+        {/* The B&W sheet's grey as an SVG filter, not a CSS one: it survives an SVG rendered outside
+            a browser (a rasteriser that ignores CSS `filter`). */}
+        {mono && (
+          <filter id={`${id}g`} colorInterpolationFilters="sRGB">
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+        )}
       </defs>
       <g clipPath={`url(#${id})`}>
         <g transform={`translate(${print.xMm} ${print.yMm}) rotate(${print.rotation})`}>
-          <image href={print.url} x={-w / 2} y={-d / 2} width={w} height={d} preserveAspectRatio="none" opacity={mono ? 0.45 : 1} style={mono ? { filter: "grayscale(1)" } : undefined} />
+          <image href={print.url} x={-w / 2} y={-d / 2} width={w} height={d} preserveAspectRatio="none" opacity={mono ? 0.45 : 1} filter={mono ? `url(#${id}g)` : undefined} />
           {mono && <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="none" stroke={frameInk} strokeWidth={frameWidth} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
         </g>
       </g>
