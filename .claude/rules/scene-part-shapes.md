@@ -8,6 +8,10 @@ paths:
   - "lib/scene/stone-parts*"
   - "lib/scene/shell-*"
   - "lib/scene/pieces*"
+  - "lib/scene/candle-levels*"
+  - "lib/scene/level-heights*"
+  - "lib/catalog/chandelier-levels*"
+  - "lib/catalog/arrange*"
   - "components/scene/scene-geometry.ts"
   - "lib/build-sheet/solids.ts"
   - "lib/build-sheet/derive.ts"
@@ -35,3 +39,7 @@ How a catalog part's own shape and typed size reach the 3D builder: the rod pass
   - A size holds each COPY at its anchor: a kind that stands (a shade, an arm shade) is sized about its TOP where its copy hangs from an arm (`hangs` — reached from outside at its top, nothing holding it from below); a standing copy lifts only what sits on its old top, and what sits on that (`liftedOver`). The wall's inside face is offset along the normal (`innerFace`).
   - The editor reads a redrawn copy AS BUILT off `Part.shellAsBuilt` ("לפי הציור", the grey values) — never the build the form made.
   - Sides and pleats are alternatives (sides → no pleats; pleats → round). `notShell`, `copy`, `shellR` and `shellAsBuilt` are `NON_VISUAL_PART_KEYS`.
+- **סידור — levels laid by the RECIPE, never a pass (2026-12-16, part shapes Plan 6a; lib/scene/candle-levels.ts, lib/catalog/chandelier-levels.ts; `check:scene-arrange`, `check:scene-arrange-rows`):** each arm recipe and the empire / prisms crystal lay `arrangedArms` / `arrangedTiers` over their own levels; no `arrange` = the SAME array, so `check:item-parity` holds 773 / 0 moved.
+  - Arranged runs are `${levelId}:${i}` (legacy `String(i)`, `o${i}`, `i${i}` kept); a level's own arm form reaches the rod pass as `levelRods` by run prefix; a level's own strand is read where the recipe lays that tier. Keys gain `:a:${hash}`.
+  - A bespoke chandelier with `arrange` yields to its style's recipe (the Bridge Rule, L7).
+  - `levelViews` reads a level off the build (arm roots; an empire's ring, a prism band's foot); `typedLevelHeights` (level-heights.ts) puts it in the frame a height is TYPED in — each recipe places a typed height elsewhere (a candlestick's cups, a chandelier's tier). The sweep types every level back as read and asserts nothing moves.
