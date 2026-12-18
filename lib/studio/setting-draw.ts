@@ -3,7 +3,7 @@
 // card. Pure: the caller hands the places (lib/design-document/place-setting.ts) and a way to read a
 // row; a piece whose row cannot be read is left out, never drawn as a guess.
 import type { Product } from "../catalog/types";
-import { pieceDesignOf, type PieceDesign } from "../catalog/piece-look";
+import { pieceDesignOf, pieceMaterialOf, type PieceDesign } from "../catalog/piece-look";
 import type { DesignTable, PlaceSetting, SettingPiece } from "../design-document/types";
 import { fromSeat, pieceRotation, unitSetting, type SeatFrame } from "../design-document/place-setting";
 
@@ -80,13 +80,14 @@ export function settingShapes(setting: PlaceSetting, frames: readonly SeatFrame[
       const d = look.product.dimensions;
       const round = !!d.diameterMm;
       const fill = look.swatch ?? look.product.appearance?.style?.fill;
+      const material = pieceMaterialOf(look.product, p.variantId);
       const spec: PieceLookSpec = {
         design: pieceDesignOf(look.product, look.swatch),
         widthMm: round ? d.diameterMm! : (d.widthMm ?? 100),
         depthMm: round ? d.diameterMm! : (d.depthMm ?? 100),
         ...(fill ? { colour: fill } : {}),
         ...(p.fold ? { fold: p.fold } : {}),
-        ...(look.product.appearance?.material ? { material: look.product.appearance.material } : {}),
+        ...(material ? { material } : {}),
       };
       return [p.id, { spec, key: `${p.variantId}|${JSON.stringify(spec)}` }] as const;
     }),

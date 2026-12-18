@@ -3043,9 +3043,13 @@
   "name": "פלטת במה 244×80",
   "hash": "f6a3ca9897d010342009ece4cffaa2103655df0faca35597fa46e05bd5feb1e3"
  },
+ "standard/setting-charger-glass": {
+  "name": "תחתית זכוכית שפת זהב",
+  "hash": "a5655ca66f03b9697f506e81f2628ba570b5c6416ff39e6433fe8a324948c110"
+ },
  "standard/setting-charger-gold": {
   "name": "תחתית זהב",
-  "hash": "9dc883be782de7ce28e31cc75cbbf6bf841fe0ac33029be6cc90e8fb2457b8ea"
+  "hash": "1197120a9e6421d109eea2dd64b9e612f3dd45bce9188a07614efccd4801d8b9"
  },
  "standard/setting-dessert-spoon": {
   "name": "כפית קינוח כסופה",
@@ -3055,17 +3059,29 @@
   "name": "מזלג כסוף",
   "hash": "a750143457901ab943f1cf8c54de6af8b56c61cf2e4d7ab11b22d1ed5a5e0835"
  },
+ "standard/setting-fork-gold": {
+  "name": "מזלג זהב",
+  "hash": "e71a5b4947194156c1882e43c8b66793f0452ea0721095ae7026b410d4f1c329"
+ },
+ "standard/setting-glass-flute": {
+  "name": "כוס שמפניה",
+  "hash": "3b7df85abd5a8e59ce2503d8923af31cde9c2ba441b63af6683fd5e9e98dc84e"
+ },
  "standard/setting-glass-water": {
   "name": "כוס מים",
-  "hash": "3fae1dcf37e14ab880550eefe077935b29aef79ce0b13b7a87ee76bdda772b2e"
+  "hash": "67b74cb8df345092749bf1fe6fa7441faebbde2e79b2974f92deadcf74675dee"
  },
  "standard/setting-glass-wine": {
   "name": "כוס יין",
-  "hash": "d1d73ade26529324556241718742f69b7b01916985dfab613889cdc3067a84f9"
+  "hash": "f8d6edecb0f572e838461bbd5e863d238215f8ade19d43d93295f8ce2e7363c8"
  },
  "standard/setting-knife": {
   "name": "סכין כסופה",
   "hash": "9d7b120855d730dfa9912d21dafc5643aef911cb5b68c0b4239c6656a04e9573"
+ },
+ "standard/setting-knife-gold": {
+  "name": "סכין זהב",
+  "hash": "db1a4ecafd8ae1fbba9fa836d7e1bd8aa922e6ff1eb1b265fa3ac18d3647947e"
  },
  "standard/setting-menu-card": {
   "name": "כרטיס תפריט",
@@ -3081,11 +3097,15 @@
  },
  "standard/setting-plate-dinner": {
   "name": "צלחת ראשית לבנה",
-  "hash": "f07f2ea10cd8839b90e544743650d7cc453ae665304d05db696b911ab498e313"
+  "hash": "5e6ee77aeb2d60ffacea7f0e4a32c74747cfd7ef09f597897c03631bd98203f6"
  },
  "standard/setting-plate-side": {
   "name": "צלחת פתיחה לבנה",
-  "hash": "815fa982aa5fd7f5d16b6c0ef885c39af07ed105ef7db41c9f363148d2010371"
+  "hash": "90843969a2c374ffa95a04433a9956502bea5956ab8cefc31a1d0a570a6f817d"
+ },
+ "standard/setting-ring-beaded": {
+  "name": "חבק חרוזים",
+  "hash": "caddd84288aedc99a56ec9cc17ec26761c1ad129d6c5706077012c5071395453"
  },
  "standard/setting-ring-gold": {
   "name": "חבק זהב",
@@ -3094,6 +3114,10 @@
  "standard/setting-spoon": {
   "name": "כף כסופה",
   "hash": "6bc33ffbc22025080f09df5586f314627dd52e3f97c06ad7c4508cd8a33bddf3"
+ },
+ "standard/setting-spoon-gold": {
+  "name": "כף זהב",
+  "hash": "f119ca1fe365e2d72b9c8bcf13ef877b5052fdab9ed3a27bd6785d21fda1cd11"
  },
  "standard/stage-backdrop": {
   "name": "קיר רקע לבמה",

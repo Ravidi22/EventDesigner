@@ -1,7 +1,9 @@
 // npm run check:setting-categories — the place-setting categories (EVE-132): what a diner's place is
 // made of, one category per kind of piece, and the base library's starter rows for each.
 import { CATEGORY_BY_ID, SETTING_PIECE_CATEGORIES, categoryNamed, isSettingPiece, venueByDefault } from "./categories";
-import { STANDARD_ITEMS } from "./standard/items";
+import { STANDARD_ITEMS, STANDARD_SETTING } from "./standard/items";
+import { cleanPieceDesign, pieceDesignOf } from "./piece-look";
+import type { Product } from "./types";
 
 const failures: string[] = [];
 const check = (ok: boolean, what: string) => {
@@ -58,6 +60,22 @@ for (const [key, category] of Object.entries(STARTER)) {
 }
 const cutleryKinds = STANDARD_ITEMS.filter((i) => i.product.category === "cutlery").map((i) => i.product.appearance?.symbolStyle);
 check(["fork", "knife", "spoon", "dessert-spoon"].every((k) => cutleryKinds.includes(k)), "cutlery says its kind as its picture style");
+
+// Round 2 (EVE-147): every starter piece says its design, whole — and the looks board 6 shows exist.
+for (const item of STANDARD_SETTING) {
+  const piece = item.product.appearance?.piece;
+  check(!!piece && JSON.stringify(cleanPieceDesign(item.product.category, piece)) === JSON.stringify(piece), `${item.key}: carries a design the cleaner keeps whole`);
+  check(!item.product.appearance?.revolve, `${item.key}: its shape is its design's, no hand-drawn profile beside it`);
+}
+const designOf = (key: string) => {
+  const item = STANDARD_SETTING.find((i) => i.key === key);
+  return item ? (pieceDesignOf({ id: key, variants: [], ...item.product } as Product) as unknown as Record<string, string>) : undefined;
+};
+check(designOf("setting-charger-glass")?.role === "charger" && designOf("setting-charger-glass")?.band === "gold" && STANDARD_SETTING.find((i) => i.key === "setting-charger-glass")?.product.appearance?.material === "glass-clear", "a clear glass charger with a gold rim");
+check(designOf("setting-glass-flute")?.form === "flute", "a champagne flute");
+for (const [key, piece] of [["setting-fork-gold", "fork"], ["setting-knife-gold", "knife"], ["setting-spoon-gold", "spoon"]] as const)
+  check(designOf(key)?.piece === piece && designOf(key)?.finish === "gold", `${key}: gold cutlery`);
+check(designOf("setting-ring-beaded")?.form === "beaded", "a beaded napkin ring");
 
 if (failures.length) {
   console.error(`\n${failures.length} failure(s)`);

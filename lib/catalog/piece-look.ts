@@ -9,6 +9,8 @@
 // every row keeps its look until it is edited. Pure: no scene, no React, no suppliers.
 import type { Point } from "../design-document/types";
 import type { Product } from "./types";
+import { resolveFinish } from "./finish";
+import { ROOT } from "./part-registry";
 
 export type PieceKind = "plate" | "glass" | "cutlery" | "napkin" | "ring" | "menu" | "placemat";
 
@@ -153,6 +155,12 @@ export function metalOf(hex: string | undefined): MetalFinish | undefined {
   return best;
 }
 
+/** What a piece is made of: the item's finish (the new vocabulary the item editor writes, the old
+ *  `material` read under it — lib/catalog/finish.ts resolveFinish), in the shade `variantId`. */
+export function pieceMaterialOf(product: Product, variantId?: string): string | undefined {
+  return resolveFinish(product.appearance, undefined, ROOT, variantId).material ?? product.appearance?.material;
+}
+
 // ── cleaning ────────────────────────────────────────────────────────────────────────────────────────
 
 const PICTURE_URL = /^(https:\/\/|http:\/\/localhost[:/]|\/api\/files\/)[^\s"'<>]{1,2000}$/;
@@ -189,7 +197,7 @@ const has = (name: string, ...words: string[]) => words.some((w) => name.include
 function derived(kind: PieceKind, product: Product): PieceDesign {
   const d = product.dimensions ?? { heightMm: 0 };
   const name = product.name ?? "";
-  const material = product.appearance?.material;
+  const material = pieceMaterialOf(product);
   const fill = product.appearance?.style?.fill;
   switch (kind) {
     case "plate": {

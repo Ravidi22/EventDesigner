@@ -9,8 +9,9 @@
 // diner's right. Pure.
 import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf } from "@/lib/catalog/glass";
 import { MATERIALS, type Material } from "@/lib/catalog/material";
-import { PATTERN_DARKER, PATTERN_TONE } from "@/lib/catalog/finish";
-import { METAL_HEX, cutleryOutline, pieceDesignOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
+import { PATTERN_DARKER, PATTERN_TONE, resolveFinish } from "@/lib/catalog/finish";
+import { ROOT } from "@/lib/catalog/part-registry";
+import { METAL_HEX, cutleryOutline, pieceDesignOf, pieceMaterialOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
 import type { Product } from "@/lib/catalog/types";
 import { fromSeat, pieceRotation, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
@@ -37,8 +38,8 @@ const DEFAULT_MATERIAL: Record<string, Material> = {
   placemats: "rattan",
 };
 
-function materialOfPiece(product: Product, fill: string | undefined): MaterialRef {
-  const named = product.appearance?.material;
+function materialOfPiece(product: Product, fill: string | undefined, variantId?: string): MaterialRef {
+  const named = pieceMaterialOf(product, variantId);
   const m = named && (MATERIALS as string[]).includes(named) ? (named as Material) : DEFAULT_MATERIAL[product.category] ?? "ceramic";
   // Cloth is cloth, whatever its fibre: the room's fabric (a weave, no sheen).
   if (m === "linen" || m === "velvet") return clothMaterial(fill ?? "#f6f3ee");
@@ -121,8 +122,11 @@ const STEMMED: GlassForm[] = ["water", "wine", "flute", "coupe"];
  *  (lib/catalog/piece-look.ts) — the room and the catalog viewer alike. */
 export function piecePartsOf(product: Product, variantId: string, fold?: Fold, swatch?: string): Part[] {
   const shade = swatch ?? product.variants?.find((v) => v.id === variantId)?.swatch;
-  const fill = hexOf(shade) ?? hexOf(product.appearance?.style?.fill);
-  const material = materialOfPiece(product, fill);
+  // The item's finish (what the item editor writes) — its colour and shine — under the shade's swatch.
+  const said = resolveFinish(product.appearance, undefined, ROOT, variantId);
+  const fill = hexOf(shade) ?? hexOf(said.colour) ?? hexOf(product.appearance?.style?.fill);
+  const base = materialOfPiece(product, fill, variantId);
+  const material: MaterialRef = said.shine ? { ...base, shine: said.shine } : base;
   const design = pieceDesignOf(product, hexOf(shade));
   const d = product.dimensions ?? { heightMm: 0 };
   const pos = (v: number | undefined) => (v && Number.isFinite(v) && v > 0 ? v : 0);
@@ -155,7 +159,8 @@ export function piecePartsOf(product: Product, variantId: string, fold?: Fold, s
       return out;
     }
     case "cutlery": {
-      const metal = !product.appearance?.material || product.appearance.material === "metal" || product.appearance.material === "mirror";
+      const made = pieceMaterialOf(product, variantId);
+      const metal = !made || made === "metal" || made === "mirror";
       const surface: MaterialRef = metal ? { ...metalMaterial(METAL_HEX[design.finish]), shine: design.shine === "matte" ? "matte" : "gloss" } : material;
       return [{ shape: "extrude", outline: { outline: cutleryOutline(design.piece, design.line, W, L) }, h: 2.5, at: vec3(0, 0, 0), bevelMm: 0.8, material: surface }];
     }
@@ -242,7 +247,7 @@ function standOn(product: Product, fold: Fold): number {
 /** A short, stable name for what a piece is built from — its design and its size. */
 function designKey(product: Product, swatch?: string): string {
   const d = product.dimensions ?? { heightMm: 0 };
-  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch)), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, product.appearance?.material, product.appearance?.glass]);
+  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch)), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, product.appearance?.material, product.appearance?.glass, product.appearance?.finishes?.[ROOT]]);
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
