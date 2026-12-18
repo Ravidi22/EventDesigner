@@ -22,6 +22,10 @@ import { relativeSpot, type OverFrame } from "@/lib/studio/hang-over";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { dressBlockOf, dressingSpots, pointOnTable, tableBlock, tableBox } from "@/components/footprint-shape";
 import type { PatternTable } from "@/lib/studio/table-patterns";
+import { framesInRoom, ringFrames, seatFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { blockSeats } from "@/lib/design-document/block";
+import { groupSeats } from "@/lib/design-document/groups";
+import { chairLookOf } from "@/lib/catalog/chairs";
 
 export interface DressUnit {
   /** `g:<groupId>` for a block, the table's own id for a lone table. */
@@ -70,6 +74,19 @@ export function unitsOf(doc: DesignDocumentContent): DressUnit[] {
     });
   }
   return out;
+}
+
+/** A unit's PLACES for its place setting (EVE-132), in the ROOM: a lone table's ring, or a block's
+ *  ring round the block — the same rings the canvas lays the settings on (canvas-stage.tsx
+ *  cachedSettingFrames / groupSettingById), so a drop lands where the setting is drawn. */
+export function unitPlaces(doc: DesignDocumentContent, unit: DressUnit): SeatFrame[] {
+  const members = unit.ids.map((id) => doc.tables.find((t) => t.id === id)).filter((t): t is DesignTable => !!t);
+  if (!members.length) return [];
+  if (members.length === 1) return framesInRoom(seatFrames(members[0]), members[0]);
+  const blk = tableBlock(members);
+  const gid = members[0].groupId;
+  if (!blk || !gid) return [];
+  return framesInRoom(ringFrames(blk.footprint, blockSeats(blk, groupSeats(doc, gid), chairLookOf(members[0]))), { position: blk.centre, rotation: blk.rotation });
 }
 
 /** The unit a table belongs to. */
