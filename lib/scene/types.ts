@@ -67,10 +67,12 @@ export interface LatheRelief {
   /** Optional vertical zone [0..1] where relief applies (defaults to 0.1..0.985). */
   zMin?: number;
   zMax?: number;
-  /** The frame the relief is pressed in — the lowest z, the height and the widest r (mm) of the ONE lathe
-   *  this one was split from (Part.whole): its zones, its pattern and its lip read as they did on the whole,
-   *  and only the half that holds the whole's lip has one. Absent = this lathe's own. */
-  frame?: { z0: number; h: number; r: number };
+  /** The WHOLE body's frame when this lathe is one part of a body split at a seam — a lamp's traced
+   *  foot and stem (lamps.ts stemApart, PR #70 review #4), a vase's foot and its outside (Part.whole):
+   *  its lowest z and its height in the profile's own coordinates, and its widest r (mm). The pattern, its
+   *  fades and its rows are laid in it, so the halves press the one pattern the joined lathe did; only the
+   *  half that holds the whole's lip has a rim. Absent = the lathe's own. */
+  whole?: { z0: number; height: number; rMax: number };
 }
 
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal" | "contact";
@@ -311,7 +313,7 @@ export type Part = PartShape & {
   copy?: number;
   /** On a lathe split out of ONE lathe (a vase's foot and its outside — ./items.ts vaseBody, plan 2026-12-16
    *  part shapes 7, G11): that lathe's frame — its lowest z, its height, its widest r (mm). withGlass presses
-   *  each half in it (`LatheRelief.frame`) and lays its bands and its rim once, where the one lathe had them,
+   *  each half in it (`LatheRelief.whole`) and lays its bands and its rim once, where the one lathe had them,
    *  so the split cannot be seen. Never geometry; the parity guard strips it. */
   whole?: { z0: number; h: number; r: number };
   /** On a vessel's outside (./items.ts vaseBody, plan 2026-12-16 part shapes 7, G12): its BODY as built — the

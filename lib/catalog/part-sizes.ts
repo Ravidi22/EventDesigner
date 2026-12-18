@@ -9,7 +9,7 @@
 //
 // A browser chose what a saved row holds, so it is cleaned on save (lib/catalog/actions.ts) and on read:
 // `cleanSizes`. Pure: no React, no three, no price. Run: npm run check:part-sizes
-import { formOf, fromTopAny, type PartKey } from "./part-registry";
+import { formOf, fromTopOf, type PartKey } from "./part-registry";
 import type { SymbolKind } from "./symbols";
 import type { MapAppearance } from "./types";
 
@@ -72,7 +72,7 @@ export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?:
     if (kind === "chandelier" && style === "crystal") return [];
     // A part read from the top (a chair's legs — plan 2026-12-16 part shapes 7, G8) takes its reach alone,
     // the splay (פישוק): a rise would lift its feet off the floor; its height is the seat's (G9).
-    return fromTopAny(key) ? ["reachMm"] : ["reachMm", "riseMm"];
+    return fromTopOf(kind, key, style) ? ["reachMm"] : ["reachMm", "riseMm"];
   }
   if (part === "shell") {
     if (kind === "candlestick" && key === "guards") return [];
@@ -111,7 +111,7 @@ export function cleanSizes(kind: SymbolKind | undefined, raw: unknown, style?: s
     if (fields.includes("reachMm")) {
       // A splay (a part read from the top — a chair's legs) may be 0: straight down, splayed legs set
       // upright (plan 2026-12-16 part shapes 7). An arm's reach is 1 cm at least.
-      const reach = fromTopAny(key) && finite(value.reachMm) && value.reachMm >= 0 && value.reachMm < SIZE_REACH_MM[0] ? Math.round(value.reachMm) : positive(value.reachMm, SIZE_REACH_MM, 1);
+      const reach = fromTopOf(kind, key, style) && finite(value.reachMm) && value.reachMm >= 0 && value.reachMm < SIZE_REACH_MM[0] ? Math.round(value.reachMm) : positive(value.reachMm, SIZE_REACH_MM, 1);
       if (reach !== undefined) size.reachMm = reach;
     }
     for (const k of ["topDiameterMm", "bottomDiameterMm"] as const) {

@@ -23,7 +23,7 @@ paths:
 How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
 - **The element model — one definition under every drawing (2026-11-07).**
-  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored); `check:element-parity` green.
+  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` in footprint.ts; `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
   - `elementOf` (lib/scene/element-body.ts, `check:scene-element`) ROUNDS the footprint's box before re-sizing.
@@ -107,6 +107,6 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - A style switch over shaped parts asks (`StartPointDialog`): keep what the new style builds, or replace all. Finishes kept; one `hist.set`.
 
 - **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
-  - Lamp (7a): stem (גבעול) under בסיס; arm a rod. Only the editor's own 3D asks `seams`. An arm's end lists the head TIED to it (`RodView.ends`; `heads` draws a ring, not a cup).
-  - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat and item height, one `hist.set`), then פישוק (the longest leg, ≥ 0, grows nothing). Part mode shears the leg; its end writes the splay.
-  - Vase (7c): rim a SECTION (`takesSection`: no משלכם, no part mode). Foot height moves the item by Δ (`footMoved`, one step, ≤ 9 × body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: one decimal.
+  - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. Only the editor's 3D: `seams`. An arm's end lists its TIED head (`RodView.ends`; `heads` = a ring).
+  - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat + item height, one step), פישוק (longest leg, ≥0, no growth). Part mode shears it; the end sets the splay.
+  - Vase (7c): rim a SECTION (`takesSection`: no משלכם, no part mode). Foot height moves the item by Δ (`footMoved`, one step, ≤ 9×body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: one decimal.

@@ -12,7 +12,7 @@
 import type { CandleSpec } from "./candles";
 import { CANDLE_SIZE, candleLook, candleSpecOf, wholeCandleMm } from "./candles";
 import { fitDimensions } from "./part-fit";
-import { fromTopAny, type PartKey } from "./part-registry";
+import { fromTopOf, type PartKey } from "./part-registry";
 import { legHeightEdit } from "./chair";
 import { cleanSizes, growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
 import { vesselHeightEdit } from "./vessel-edit";
@@ -180,7 +180,7 @@ export function sizedDraft(
   // A chair's splay (its legs, read from the top) never grows the item: the box is the seat and what
   // stands on it (plan 2026-12-16 part shapes 7, G9), and a wider box would re-lay a wider seat and push
   // the feet out again. The feet stand past it as a real splayed chair's do.
-  if (fromTopAny(key)) return { draft: next, words: null };
+  if (fromTopOf(opts.kind, key)) return { draft: next, words: null };
   // A vase (plan 2026-12-16 part shapes 7, G13) grows nothing: its body has no size of its own, its rim grows
   // down from the lip, and its foot's ⌀ stands past the box as a splayed chair's feet do — a wider box would
   // re-lay its whole traced line wider, the body with it (R12). Its foot's HEIGHT moves the item's by the

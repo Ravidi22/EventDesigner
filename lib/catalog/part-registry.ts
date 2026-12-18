@@ -206,14 +206,27 @@ export function ridesOf(kind: SymbolKind | undefined, key: PartKey, style?: stri
 /** The kinds whose pictures list parts (`partsOf`'s cases) — every one `fromTopAny` asks. */
 export const PARTED_KINDS: readonly SymbolKind[] = ["chair", "lamp", "chandelier", "candlestick", "vase"];
 
+/** Every part the picture of `kind` may list, whatever its style — what `fromTopAny` and its check read. */
+export const everyPartOf = (kind: SymbolKind): PartDef[] => (kind === "chandelier" ? [...partsOf(kind), ...EVERY_CHANDELIER_PART] : partsOf(kind));
+
+/** Whether a run of part `key` of a picture of `kind` is read from its higher end (PartDef.from — a
+ *  chair's legs), read as `formOf` reads a part's kind. Where the kind is in hand (the sizes, the editor,
+ *  the rod pass's turn and line) ask this; `fromTopAny` is for the scene's readers that lack it. */
+export function fromTopOf(kind: SymbolKind | undefined, key: PartKey, style?: string): boolean {
+  const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
+  return defs.find((p) => p.key === key)?.from === "top";
+}
+
 const fromTop = new Map<PartKey, boolean>();
 /** Whether a run of part `key` is read from its higher end (PartDef.from) in any picture that names it.
  *  A scene does not say what it is a picture of, and a part key means one thing in every picture that
- *  names it, so every parted kind is asked, once per key (as lib/scene/pieces.ts `ridesAny` asks). */
+ *  names it, so every parted kind is asked, once per key (as lib/scene/pieces.ts `ridesAny` asks).
+ *  `check:part-registry` holds that true: a key read from the top in one kind is read so in every kind
+ *  that names it (today `legs`, a chair's alone). */
 export function fromTopAny(key: PartKey): boolean {
   let top = fromTop.get(key);
   if (top === undefined) {
-    top = PARTED_KINDS.some((kind) => (kind === "chandelier" ? [...partsOf(kind), ...EVERY_CHANDELIER_PART] : partsOf(kind)).some((p) => p.key === key && p.from === "top"));
+    top = PARTED_KINDS.some((kind) => everyPartOf(kind).some((p) => p.key === key && p.from === "top"));
     fromTop.set(key, top);
   }
   return top;

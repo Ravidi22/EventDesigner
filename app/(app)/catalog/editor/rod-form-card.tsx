@@ -11,7 +11,7 @@
 // at the foot.
 import { useState } from "react";
 import { CircleDot, Link2, Shapes } from "lucide-react";
-import { fromTopAny, type PartKey } from "@/lib/catalog/part-registry";
+import { fromTopOf, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, ROD_THICK_MM, rodGallery, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
 import { sampledPath } from "@/lib/catalog/rod-path";
@@ -103,7 +103,7 @@ export function RodFormCard({
   const [open, setOpen] = useState({ shape: true, section: true, joins: true });
   const toggle = (k: keyof typeof open) => () => setOpen((o) => ({ ...o, [k]: !o[k] }));
   // A leg (read from the top, its start where it meets the seat) or an arm.
-  const leg = fromTopAny(partKey);
+  const leg = fromTopOf(kind, partKey);
   const noun = leg ? "הרגל" : "הזרוע";
 
   /** A form as a save would keep it (cleanForms: thickness held to 2–60 whole mm), or null when empty —

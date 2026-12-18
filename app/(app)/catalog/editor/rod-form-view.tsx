@@ -190,7 +190,10 @@ export function RodFormView({
   };
 
   // ── what it starts from, what rides its end, the measures ──
-  const from = (view.from !== undefined && labelOf(view.from)) || "הגוף";
+  // What it starts from, named once: the stub reads "הגוף" when it has no name, its words "מתחילה בגוף"
+  // (the bare fallback joined to its ב, never "בהגוף").
+  const fromLabel = (view.from !== undefined && labelOf(view.from)) || "";
+  const from = fromLabel || "הגוף";
   const riders = view.ends.map(labelOf).filter((l) => !!l);
   const cupW = Math.min(40, Math.max(16, 50 * layout.k));
   const cupH = cupW * 0.35;
@@ -204,11 +207,11 @@ export function RodFormView({
   const riseX = leftmost - 30;
   // The start's words beside the start, away from the arm (the way its end lies on screen; an upright
   // arm counts as reaching left, as a Hebrew one does), held inside the drawing.
-  // "מתחילה בגוף", never "בהגוף": the bare fallback is joined to its ב without the ה.
-  const startWords = `מתחילה ב${(view.from !== undefined && labelOf(view.from)) || "גוף"} · ${wholeCm(view.startZ)} ס״מ מלמטה`;
+  const startWords = `מתחילה ב${fromLabel || "גוף"} · ${wholeCm(view.startZ)} ס״מ מלמטה`;
   const startAt = startLabelAt({ x: start.x, y: lowest + 14 }, end.x > start.x + 1 ? 1 : -1, { w: W, h: H }, textWidth(startWords, MEASURE_PX));
   // The reach's figure on its line, else beyond the end on the line's own height, running away from it.
-  const reachWords = `${splay ? "פישוק" : "שלוחה"} ${wholeCm(endArm.x)} ס״מ`;
+  // A splay to the tenth of a ס״מ, as its field takes it; an arm's reach whole.
+  const reachWords = splay ? `פישוק ${tenthCm(endArm.x)} ס״מ` : `שלוחה ${wholeCm(endArm.x)} ס״מ`;
   const reachAt = reachTextAt(start.x, end.x, textWidth(reachWords, MEASURE_PX));
   const reachRunsRight = end.x > start.x;
 

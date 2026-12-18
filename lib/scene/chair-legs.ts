@@ -3,8 +3,9 @@
 // recipes (./chairs.ts — ten parametric styles and twenty-six bespoke models) build their legs as
 // tubes, cylinders, posts, leaned timber and turned lathes, so rather than name each in each recipe,
 // `namedLegs` reads the finished build once:
-//   - a LEG is a `legs` primitive that lays a line at least LEG_SHARE of the longest one's length (a
-//     ferrule, a ball atop a leg, a glide are shorter: they stand ON a leg);
+//   - a LEG is a `legs` primitive that lays a line going DOWN (falling DOWN_SHARE of its length or more —
+//     a stretcher, a ring or a brace added as `legs` does not) at least LEG_SHARE of the longest such
+//     line's length (a ferrule, a ball atop a leg, a glide are shorter: they stand ON a leg);
 //   - its run is `l:<i>`, the legs in a fixed order round the centre of their feet — front −x, front +x,
 //     back +x, back −x (front = +y) — so `l` names them all;
 //   - what meets the legs below their tops is TIED to them (Part.tie, ruling R17): a part on one leg —
@@ -24,6 +25,9 @@ export const LEGS: PartKey = "legs";
 export const LEG_RUNS = "l";
 /** A `legs` primitive this share of the longest one's length or more is a leg. */
 const LEG_SHARE = 0.4;
+/** A `legs` primitive falls at least this share of its length end to end, or it is no leg (a leg leaning
+ *  60° from upright still falls half its length; a stretcher or a brace barely falls). */
+const DOWN_SHARE = 0.5;
 /** A part meets a leg when it comes this close to the leg's surface (mm). */
 const MEET_MM = 15;
 /** A part that meets the legs no lower than this fraction down them hangs on the seat, not on them. */
@@ -34,6 +38,8 @@ const EPS = 1e-6;
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const lengthOf = (pts: readonly Vec3[]) => pts.reduce((s, q, i) => (i ? s + dist(pts[i - 1], q) : 0), 0);
+/** How far a line falls from one end to the other (mm). */
+const drop = (pts: readonly Vec3[]) => Math.abs(pts[0].z - pts[pts.length - 1].z);
 
 /** The nearest point of a polyline to `q`: how far it is, and its length fraction from the start. */
 function nearestOn(path: readonly Vec3[], q: Vec3): { d: number; f: number } {
@@ -71,9 +77,12 @@ export function namedLegs(parts: Part[]): Part[] {
   const lines = parts
     .map((p, i) => ({ p, i, pts: p.piece === LEGS && p.run === undefined && !p.tie ? primitivePoints(p) : [] }))
     .filter((c) => c.pts.length > 1 && dist(c.pts[0], c.pts[c.pts.length - 1]) > 1);
-  if (!lines.length) return parts;
-  const longest = Math.max(...lines.map((c) => lengthOf(c.pts)));
-  const legs = lines.filter((c) => lengthOf(c.pts) >= LEG_SHARE * longest);
+  // Only a line that goes DOWN may be a leg: a stretcher, a foot ring or an X brace a recipe adds as
+  // `legs` stays a part on the legs, however long (PR #73 review).
+  const down = lines.filter((c) => drop(c.pts) >= DOWN_SHARE * lengthOf(c.pts));
+  if (!down.length) return parts;
+  const longest = Math.max(...down.map((c) => lengthOf(c.pts)));
+  const legs = down.filter((c) => lengthOf(c.pts) >= LEG_SHARE * longest);
   const feet = legs.map((c) => (c.pts[0].z <= c.pts[c.pts.length - 1].z ? c.pts[0] : c.pts[c.pts.length - 1]));
   const cx = feet.reduce((s, q) => s + q.x, 0) / feet.length;
   const cy = feet.reduce((s, q) => s + q.y, 0) / feet.length;

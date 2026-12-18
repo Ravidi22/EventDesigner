@@ -77,10 +77,18 @@ function envelope(p: Part): { x: number; y: number; z0: number; z1: number; r: n
  *  of S-arm beads (`arms`) — is no turned part (Plan 1). */
 export const LONE_BALL = (piece: PartKey): boolean => piece === "finial";
 
+/** The parts that STAND an item — its base and its stem. A primitive of one of them tied to an arm
+ *  (Part.tie) is hardware the head carries — a wall lamp's socket, the rod a wall globe sits on, a
+ *  double-empire's mini-chandelier stem — never the item's base: it is in no stack, so no base form or
+ *  size reaches it and the base card is not offered for it (PR #70 review, #2). Only a lamp ties a
+ *  turned primitive today. */
+const STANDS = (piece: PartKey): boolean => piece === "base" || piece === "stem";
+
 /** Every stack the build has, per part: primitives tagged with the same key, upright, centred on the
  *  same (x, y) to 0.5 mm. An axis with any primitive of the part on it that is not turned (a box, a
  *  tilted cylinder) has no stack; nor has an axis holding only balls, unless `ball` says the part's balls
- *  are one (LONE_BALL, the default: a finial). Lights are left out. */
+ *  are one (LONE_BALL, the default: a finial). Lights are left out, and so is a base or stem primitive
+ *  tied to an arm (STANDS — a head's hardware). */
 export function turnedStacks(parts: readonly Part[], opts: { ball?: (piece: PartKey) => boolean } = {}): TurnedStack[] {
   const ball = opts.ball ?? LONE_BALL;
   type Group = { piece: PartKey; x: number; y: number; z0: number; z1: number; r: number; unitR: number; indices: number[]; broken: boolean; solid: boolean };
@@ -88,6 +96,7 @@ export function turnedStacks(parts: readonly Part[], opts: { ball?: (piece: Part
   parts.forEach((p, i) => {
     if (p.piece === undefined) return;
     if (p.material?.kind === "emissive" || p.material?.kind === "glow") return;
+    if (p.tie && STANDS(p.piece)) return;
     const e = envelope(p);
     const g = groups.find((q) => q.piece === p.piece && Math.abs(q.x - p.at.x) <= AXIS_MM && Math.abs(q.y - p.at.y) <= AXIS_MM);
     if (!g) {
@@ -307,8 +316,9 @@ export function levelRods(kind: SymbolKind | null, arrange: Record<PartKey, Arra
 
 /** `parts` with every stack of a reshaped part replaced by one lathe — the outline scaled to the stack
  *  (r × stack.r, z0 + z × (z1 − z0)), at (x, y, z0), in the stack's first primitive's material, its
- *  segments the replaced lathe's when there was one, else 32 — laid where that first primitive was.
- *  The same array when nothing changed; `used` gathers the parts reshaped. */
+ *  segments the replaced lathe's when there was one, else 32, its tie to an arm (Part.tie) that
+ *  primitive's — laid where that first primitive was. The same array when nothing changed; `used`
+ *  gathers the parts reshaped. */
 function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>, used: Set<PartKey>): Part[] {
   const stacks = turnedStacks(parts).filter((s) => outlines.has(s.piece));
   if (!stacks.length) return parts;
@@ -326,6 +336,11 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
       ...(first.material ? { material: first.material } : {}),
       piece: s.piece,
       stackR: s.unitR,
+      // A head's turned part (a bulb, a finial) keeps the tie its stack had to its arm (Part.tie — every
+      // primitive of a head shares one: lamps.ts onArm), so the rod pass after this one still carries it
+      // with the arm's end; untied it would stay behind (PR #70 review, #1). `namedTies` stops any
+      // fallback by position, so nothing else would catch it.
+      ...(first.tie ? { tie: first.tie } : {}),
     };
     replace.set(s.indices[0], next);
     for (const i of s.indices.slice(1)) drop.add(i);

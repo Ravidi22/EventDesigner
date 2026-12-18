@@ -816,7 +816,7 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
           : {}),
         ...(g.zMin !== undefined ? { zMin: g.zMin } : {}),
         ...(g.zMax !== undefined ? { zMax: g.zMax } : {}),
-        ...(fr ? { frame: { ...fr } } : {}),
+        ...(fr ? { whole: { z0: fr.z0, height: fr.h, rMax: fr.r } } : {}),
       };
     if (p.piece === "shade.inside") return next;
     // Pressed CLEAR glass catches the light like cut crystal — crisp facets without milky haze.

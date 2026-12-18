@@ -358,7 +358,7 @@ const assert = (ok: boolean, what: string) => {
   assert(lathesOf(dsjShaped, "foot").length === 1 && lathesOf(dsjShaped, "body.outside").length === 1 && lathesOf(dsjShaped, "body.inside").length === 1, "…an amphora body on a stepped foot: the foot, the outside and the inside, in the room");
   // VZ1441: fluted between 6 % and 90 % of it — the relief kept, zones and all, on a reshaped body.
   const vz = get("decor/VZ1441");
-  const relief = (parts: readonly Part[]) => JSON.stringify(lathesOf(parts, "body.outside").map((l) => { const { frame: _f, ...r } = l.relief ?? {}; return r; }));
+  const relief = (parts: readonly Part[]) => JSON.stringify(lathesOf(parts, "body.outside").map((l) => { const { whole: _w, ...r } = l.relief ?? {}; return r; }));
   const vzShaped = partsOf(shaped(vz, { body: { preset: "cylinder" } }));
   assert(turnableParts(viewOf(vz)).turnable.has("body") && relief(vzShaped) === relief(partsOf(vz)) && relief(vzShaped).includes('"zMin":0.06') && relief(vzShaped).includes('"zMax":0.9'), "decor/VZ1441 (zoned relief): a cylinder body keeps its fluting, from 6 % to 90 % of it");
   // J251008: an oval footed bowl — no card for an oval body; a form stored still builds, and stays oval.
