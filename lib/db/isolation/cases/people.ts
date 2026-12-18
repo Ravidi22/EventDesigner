@@ -28,6 +28,7 @@ import {
   saveStageTemplate,
 } from "@/lib/settings/actions";
 import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
+import { fetchSavedColours, saveSavedColours } from "@/lib/colour/actions";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { oauthConsents } from "@/lib/db/schema";
@@ -160,6 +161,9 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#fetchStageTemplates": { call: () => fetchStageTemplates(), control: `${OWN_SETTINGS}; neither A nor B has a stage template` },
   "lib/settings/actions.ts#saveStageTemplate": { call: () => saveStageTemplate({ name: "B" }), control: `${OWN_SETTINGS}; a template with no stage is refused to everyone` },
   "lib/settings/actions.ts#deleteStageTemplate": { call: () => deleteStageTemplate("00000000-0000-4000-8000-000000000000") },
+  // A saved #a1b2c3 among its colours (EVE-142); nobody else has.
+  "lib/colour/actions.ts#fetchSavedColours": { call: () => fetchSavedColours(), expect: (r) => isErr(r) || !JSON.stringify(r).includes("#a1b2c3") },
+  "lib/colour/actions.ts#saveSavedColours": { call: () => saveSavedColours([{ hex: "#0b0c0d", name: "B" }]) },
 
   // ── files: a key's first segment is its organisation; A's file must survive B's delete ──
   "lib/files/actions.ts#requestUpload": { call: () => requestUpload({ kind: "gallery", contentType: "image/jpeg", size: 10 }) },
