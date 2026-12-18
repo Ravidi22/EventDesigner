@@ -75,9 +75,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **The evaluation notes round (2026-11-30; spec docs/superpowers/specs/2026-11-30-eval-notes-design.md, plan …/plans/2026-11-30-eval-notes.md; Ravid's five notes after a test evaluation).**
   - Arrows move the SELECTION (`arrowDelta`, lib/studio/nudge.ts, `check:nudge`: 10cm, Shift 50cm, Alt 1cm, screen direction).
-  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A replaced design carries the chair (`carryChair`).
-
-- **A table's chair is SEEN and CARRIED (EVE-140, 2026-12-18).** Base chairs skip a studio with its own (`standardItemsOf`); the default is `markDefaultChair`'s rule; a דפוס carries it by `patternChair`.
+  - `chairLookOf(table)` (lib/catalog/chairs.ts, `check:chairs`) is the ONE reader of a table's chair — never call `seatsAround` on a table without it; surfaces read `tableSeats`/`tableHold`. A table set carries the chair by `carryChair`, a דפוס by `patternChair`; the default is `markDefaultChair`'s (EVE-140).
 
 - (Same round — the copy gap.) **150cm:** a copied table lands 150cm beside its original, edge to edge (`pasteOffset`, `TABLE_COPY_GAP_MM`, lib/studio/clipboard.ts); a CUT's paste keeps the small step.
 
