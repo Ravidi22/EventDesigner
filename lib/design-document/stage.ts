@@ -2061,6 +2061,11 @@ export interface CornerPiece {
   treadMm: number;
   /** A level's corner on the stage's own edge: its runs climb from the floor (itemOuter). */
   outer?: boolean;
+  /** The two runs it joins, as indices into `stage.stairs` — the one ending into it, the one starting
+   *  from it (a corner carries the carpet only when both its flights do — stair-carpet.ts). */
+  flights: [number, number];
+  /** How high its runs climb, mm. */
+  riseMm: number;
 }
 
 /** The item on `edge` (of the stage, or of `level`) that runs into its END (atEnd) or its START. */
@@ -2134,7 +2139,8 @@ export function stageCorners(stage: StageBuild, deckOf: DeckLookup): CornerPiece
       // depth — so two of different depths leave no notch (QA BQ-10). `depthMm` stays the lesser, the
       // figure the quote adds.
       const [d1, d2] = kind === "bench" ? [s1.depthMm, s2.depthMm] : [d, d];
-      out.push({ kind, level, polygon: [c, at(d1, 0), at(d1, d2), at(0, d2)], treads, depthMm: d, treadMm, ...(s1.outer ? { outer: true } : {}) });
+      const all = stage.stairs ?? [];
+      out.push({ kind, level, polygon: [c, at(d1, 0), at(d1, d2), at(0, d2)], treads, depthMm: d, treadMm, flights: [all.indexOf(ending), all.indexOf(starting)], riseMm: s1.riseMm, ...(s1.outer ? { outer: true } : {}) });
     }
   }
   return out;

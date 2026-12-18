@@ -1,8 +1,8 @@
 // npm run check:stair-carpet — the self-check of ./stair-carpet.ts (EVE-126), kept beside it so it never ships in the browser bundle.
 import type { Point, StageBuild, StageStair } from "./types";
 import type { DeckType } from "../studio/stage-fill";
-import { edgeItemShape, stageAreaMm2, stageFromArea, type DeckLookup } from "./stage";
-import { flightCarpeted, flightCarpetMm2, stairCarpetMm2, surfaceIsCarpet } from "./stair-carpet";
+import { edgeItemShape, stageAreaMm2, stageCorners, stageFromArea, type DeckLookup } from "./stage";
+import { cornerCarpeted, cornerCarpetMm2, flightCarpeted, flightCarpetMm2, stairCarpetMm2, surfaceIsCarpet } from "./stair-carpet";
 import { measureTotals } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
 
@@ -51,4 +51,33 @@ assert(near(deckOnly, stageAreaMm2(stage, deckOf) / 1e6, 0.01), `the deck's m² 
 assert(near(withStairs - deckOnly, mm2 / 1e6, 0.02), `…and the flight's on top (${withStairs} − ${deckOnly})`);
 const bare = measureTotals({ ...doc, placements: [{ ...p, stage: { ...stage, stairs: [{ ...flight, bare: true }] } }] }, { ...base, isCarpet: () => true }).get("rug")!;
 assert(near(bare, deckOnly, 0.001), "a bare flight bills no carpet");
+// A surface that is a picture of its own (a printed dance floor) is no carpet (PR #82 review).
+assert(!surfaceIsCarpet({ category: "stage-surfaces", appearance: { textureImage: { url: "/api/files/x.png" } } }), "a printed surface stays on the deck");
+
+// CORNERS (PR #82 review): two full-width flights meeting outside a corner leave a corner piece of
+// steps — carpeted and billed when both flights are, bare when either is set בלי שטיח.
+{
+  const o = s.outline;
+  const side = (i: number) => Math.hypot(o[(i + 1) % o.length].x - o[i].x, o[(i + 1) % o.length].y - o[i].y);
+  const f0: StageStair = { id: "f0", edge: 0, t: 0.5, widthMm: side(0) };
+  const f1: StageStair = { id: "f1", edge: 1, t: 0.5, widthMm: side(1) };
+  const turned: StageBuild = { ...stage, stairs: [f0, f1] };
+  const corners = stageCorners(turned, deckOf);
+  assert(corners.length === 1 && corners[0].kind === "stairs", `the two flights meet at one corner piece (${corners.length})`);
+  const c = corners[0];
+  assert(c.flights[0] === 0 && c.flights[1] === 1 && c.riseMm === 600, `it knows its two flights and their climb (${c.flights}, ${c.riseMm})`);
+  assert(cornerCarpeted(turned, c, true), "both flights carpeted: so is the corner");
+  assert(!cornerCarpeted(turned, c, false), "a hard surface: no carpet on the corner");
+  const half: StageBuild = { ...turned, stairs: [f0, { ...f1, bare: true }] };
+  assert(!cornerCarpeted(half, stageCorners(half, deckOf)[0], true), "one flight בלי שטיח: the corner is bare too");
+  const d = c.depthMm;
+  const cm2 = cornerCarpetMm2(turned, c, true);
+  assert(cm2 > d * d && cm2 < d * d + 2 * d * 600, `the corner bills its square and its L risers (${cm2}, d=${d})`);
+  const flights = flightCarpetMm2(turned, f0, deckOf, true) + flightCarpetMm2(turned, f1, deckOf, true);
+  assert(near(stairCarpetMm2(turned, deckOf, true), flights + cm2, 1), "the stage's stairs: both flights and the corner between them");
+  assert(near(stairCarpetMm2(half, deckOf, true), flightCarpetMm2(half, f0, deckOf, true), 1), "one bare flight: only the other flight, no corner");
+  const benches: StageBuild = { ...stage, stairs: [{ ...f0, kind: "bench" }, { ...f1, kind: "bench" }] };
+  const bc = stageCorners(benches, deckOf);
+  assert(bc.length === 1 && !cornerCarpeted(benches, bc[0], true) && stairCarpetMm2(benches, deckOf, true) === 0, "a banquette corner takes no carpet");
+}
 console.log("stair-carpet: ok");

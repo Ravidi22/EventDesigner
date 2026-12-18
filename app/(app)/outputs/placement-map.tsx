@@ -55,7 +55,7 @@ import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetSh
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
 import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
-import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
+import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { AisleDrawing } from "@/components/placed-piece";
 import { ChairBlock, SeatingGlyph } from "@/components/chair-block";
 import { ColumnGlyph } from "@/components/column-glyph";
@@ -451,7 +451,7 @@ export function PlacementMap({
   const carpetOf = (variantId: string | undefined): string | undefined => {
     const r = variantId ? resolve(variantId) : undefined;
     if (!r || !surfaceIsCarpet(r.product)) return undefined;
-    return colour ? (r.swatch ?? KEY.rug) : flat ? flat.rug : MONO.rug;
+    return colour ? (r.swatch ?? productStyle(r.product)?.fill ?? KEY.rug) : flat ? flat.rug : MONO.rug;
   };
   const kindKey: LegendRow[] = [];
   if (flat) {
@@ -1413,7 +1413,7 @@ function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false
       {/* Corner pieces where two runs meet outside a corner. */}
       {stageCorners(stage, deckOf).map((c, i) => (
         <g key={`corner-${i}`}>
-          <polygon points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={c.kind === "stairs" && carpet ? carpet : "#ffffff"} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+          <polygon points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={carpet && cornerCarpeted(stage, c, true) ? carpet : "#ffffff"} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
           {c.treads.map(([u, v], k) => (
             <line key={k} x1={u.x} y1={u.y} x2={v.x} y2={v.y} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} vectorEffect="non-scaling-stroke" />
           ))}

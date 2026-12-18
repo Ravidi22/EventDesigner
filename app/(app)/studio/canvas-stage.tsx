@@ -70,7 +70,7 @@ import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/w
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
-import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
+import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { STAGE_SETTLE_MS, useSettled } from "./use-settled";
 import { constrainNext, cornerAngle, DRAW_ANGLE_STEP_DEG, ellipseArea, firstSideAngles, halfRoundArea, laterSideAngles, moveVertex, pushSide, removeVertex, selfIntersects, setCornerAngle, setSideLength, splitSide, squareUp, typedSideLength, wallFrameDeg, type AreaShape, type DrawAngles } from "@/lib/studio/stage-draw";
 import {
@@ -5077,9 +5077,10 @@ function PlacementNodeView({
 }) {
   const r = resolve(placement.variantId);
   const product = r?.product;
-  // A stage whose surface is a CARPET runs it down its flights (EVE-126): their treads wear its colour.
-  const surfaceRow = placement.stage?.surfaceVariant ? resolve(placement.stage.surfaceVariant)?.product : undefined;
-  const carpetFill = surfaceIsCarpet(surfaceRow) ? (productStyle(surfaceRow)?.fill ?? "var(--color-accent-tint)") : undefined;
+  // A stage whose surface is a CARPET runs it down its flights (EVE-126): their treads wear its colour —
+  // the shade picked for the surface first, as the placement map paints it, then the row's fill.
+  const surface = placement.stage?.surfaceVariant ? resolve(placement.stage.surfaceVariant) : undefined;
+  const carpetFill = surfaceIsCarpet(surface?.product) ? (surface?.swatch ?? productStyle(surface?.product)?.fill ?? "var(--color-accent-tint)") : undefined;
   // The item's own look, from the catalog's appearance editor. The shade picked for THIS placement
   // wins over the row's fill, the way a cloth wins over a table's style — and both show through
   // selection, which says "selected" in the stroke alone, so an item does not lose its colour the
@@ -5596,8 +5597,8 @@ function StageMarks({
         <g key={`corner-${i}`}>
           <polygon
             points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")}
-            fill={c.kind === "bench" ? "var(--color-accent-tint)" : (carpetFill ?? "var(--color-surface)")}
-            fillOpacity={c.kind === "bench" ? 0.7 : carpetFill ? 0.85 : 1}
+            fill={c.kind === "bench" ? "var(--color-accent-tint)" : carpetFill && cornerCarpeted(stage, c, true) ? carpetFill : "var(--color-surface)"}
+            fillOpacity={c.kind === "bench" ? 0.7 : carpetFill && cornerCarpeted(stage, c, true) ? 0.85 : 1}
             stroke="var(--color-border)"
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
