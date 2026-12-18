@@ -82,7 +82,7 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   if (sizes) next.sizes = sizes;
   else delete next.sizes;
   // Its levels (`arrange`, lib/catalog/arrange.ts) by the row's style, as its sizes.
-  const arrange = cleanArrange(kind, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined, owned.arrange, stones ?? []);
+  const arrange = cleanArrange(kind, typeof owned.symbolStyle === "string" ? owned.symbolStyle : undefined, owned.arrange, stones ?? [], owned);
   if (arrange) next.arrange = arrange;
   else delete next.arrange;
   return next;

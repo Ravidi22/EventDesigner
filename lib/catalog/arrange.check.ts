@@ -1,8 +1,9 @@
 // npm run check:arrange — the self-check of ./arrange.ts (סידור in levels, plan
 // docs/superpowers/plans/2026-12-16-part-shapes-6-arrange.md Tasks 1–3), kept beside it so it never ships
 // in the browser bundle (EVE-54).
-import { ARRANGE_LEVELS_MAX, ITEM_COPIES_MAX, LEVEL_COUNT_MAX, LEVEL_DIAMETER_MM, arrangeSummary, arrangeableParts, cleanArrange, levelFieldsOf, levelFormAt, levelLine, levelsWord, styleLayout, treeLevelsWords, withLevelForm } from "./arrange";
+import { ARRANGE_LEVELS_MAX, ITEM_COPIES_MAX, cappedCopies, LEVEL_COUNT_MAX, LEVEL_DIAMETER_MM, arrangeSummary, arrangeableParts, cleanArrange, levelFieldsOf, levelFormAt, levelLine, levelsWord, styleLayout, treeLevelsWords, withLevelForm } from "./arrange";
 import type { CustomStone } from "./stones";
+import { ARRANGED_COUNT_MAX } from "./symbols";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -57,6 +58,32 @@ assert(cleanArrange("chandelier", "empire", { arms: { levels: [{ id: "0" }] } })
 // ── the item's copies (L4) ─────────────────────────────────────────────────────────────────────────
 const crowded = cleanArrange("candlestick", "ring", { arms: { levels: [{ id: "0", count: 24 }, { id: "1", count: 24 }, { id: "2", count: 24 }] } })!.arms.levels!;
 assert(crowded.reduce((s, l) => s + (l.count ?? 0), 0) === ITEM_COPIES_MAX && crowded[0].count === 24 && crowded[2].count === 1, `the item's copies held to ${ITEM_COPIES_MAX}, taken off the top levels`);
+assert(ARRANGED_COUNT_MAX === ITEM_COPIES_MAX, "an arranged candlestick's picture counts up to the item's copies (symbols.ts ARRANGED_COUNT_MAX)");
+{
+  const few = [{ id: "0", count: 4 }, { id: "1" }];
+  assert(cappedCopies(few, 10) === few, "cappedCopies: nothing over the cap = the same array");
+  const held = cappedCopies([{ id: "0", count: 24 }, { id: "1", count: 24 }, { id: "2", count: 1 }], ITEM_COPIES_MAX - 1);
+  assert(held.reduce((s, l) => s + (l.count ?? 0), 0) === ITEM_COPIES_MAX - 1 && held[2].count === 1 && held[1].count === 23, "…held under a lower cap (room for a centre candle), no level below one");
+}
+
+// ── a mirrored part keeps only the levels its part lists (PR #60 review) ─────────────────────────────
+{
+  const two = { arms: { levels: [{ id: "0" }, { id: "1" }] }, crystal: { levels: [{ id: "1", form: { strand } }, { id: "2", form: { strand } }] } };
+  const kept = cleanArrange("chandelier", "arms", two);
+  assert(same(kept?.crystal.levels?.map((l) => l.id), ["1"]), "a crystal level whose arms level was removed goes with it");
+  const reused = cleanArrange("chandelier", "arms", { ...two, arms: { levels: [{ id: "0" }, { id: "1" }, { id: "2" }] } });
+  assert(same(cleanArrange("chandelier", "arms", { arms: { levels: [{ id: "0" }, { id: "1" }, { id: "2" }] }, crystal: kept!.crystal })?.crystal.levels?.map((l) => l.id), ["1"]) && reused?.crystal.levels?.length === 2, "…so the next level added under that id starts without the old strand");
+  assert(same(cleanArrange("chandelier", "arms", { crystal: { levels: [{ id: "4", form: { strand } }] } })?.crystal.levels?.map((l) => l.id), ["4"]), "with no stored arms the ids are the style's own: kept");
+  const drops = cleanArrange("candlestick", "ring", { arms: { levels: [{ id: "0", count: 4 }] }, drops: { levels: [{ id: "1", form: { strand } }] } });
+  assert(drops?.drops === undefined, "a candlestick's drops level goes with its arms level");
+}
+
+// ── a DENSE prism cascade types no count, on save as on the card (PR #60 review) ─────────────────────
+{
+  const band = { crystal: { levels: [{ id: "0", count: 7, heightMm: 300 }] } };
+  assert(same(cleanArrange("chandelier", "prisms", band, [], { lamp: { dense: true } }), { crystal: { levels: [{ id: "0", heightMm: 300 }] } }), "a dense cascade's level drops its count, keeps its height");
+  assert(cleanArrange("chandelier", "prisms", band, [], { lamp: {} })?.crystal.levels?.[0].count === 7, "…a cascade of rods keeps it");
+}
 
 // ── a level's own form, cleaned by the PART's kind ───────────────────────────────────────────────────
 const sArm = cleanArrange("chandelier", "arms", { arms: { levels: [{ id: "1", form: { preset: "s", thickMm: [14, 8] } }] } });

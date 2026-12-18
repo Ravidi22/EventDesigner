@@ -513,7 +513,7 @@ export function AppearanceModal({
   const patchFormFor = (app: MapAppearance, key: PartKey, form: PartForm | null): MapAppearance => {
     const id = levelOf(key);
     if (id === null) return patchForm(app, key, form);
-    const arrange = cleanArrange(kindU, app.symbolStyle, withLevelForm(app.arrange, key, id, form), cleanCustomStones(app.stones) ?? []);
+    const arrange = cleanArrange(kindU, app.symbolStyle, withLevelForm(app.arrange, key, id, form), cleanCustomStones(app.stones) ?? [], app);
     const out: MapAppearance = { ...app, arrange };
     if (!arrange) delete out.arrange;
     return out;
