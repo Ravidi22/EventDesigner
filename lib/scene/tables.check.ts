@@ -128,6 +128,30 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   const candle3 = bodies2.find((n) => n.id === "p-c3");
   assert(!!candle3 && near(candle3.instances[0].at.z, 750) && near(candle3.instances[0].at.x, 11200, 1), "a lone item on an auto-laid block stands on the block's middle — the seam — at the top height");
 
+  // THE BLOCK'S ONE CLOTH (EVE-131): the same head table dressed alike wears ONE cloth over its
+  // 480×120 outline — one sheet, one fall round the outside, none down the seam — tagged by the first
+  // member's cover; each table keeps its own cover (packing, the quote).
+  const dressedBlock: DesignDocumentContent = { ...block, placements: [onTable("p-ca", "cloth-plum", "a"), onTable("p-cb", "cloth-plum", "b")] };
+  const out3 = new SceneCollector();
+  tableNodes({ doc: dressedBlock, author: true }, out3, () => 0);
+  const cloths3 = out3.nodes().filter(isBody).filter((n) => n.tag.type === "cloth");
+  assert(cloths3.length === 1 && cloths3[0].id === "cloth:block:g1" && cloths3[0].tag.id === "p-ca", `a block dressed alike wears ONE cloth (got ${cloths3.map((c) => c.id).join(", ")})`);
+  const blockFall = cloths3[0].parts.find((q) => q.shape === "drape");
+  const blockRim = blockFall?.shape === "drape" ? polySize(blockFall.outline) : { w: 0, h: 0 };
+  assert(near(blockRim.w, 4800 + 2 * CLOTH_DROP_MM, 1) && near(blockRim.h, 1200 + 2 * CLOTH_DROP_MM, 1), `…its fall round the block's outside only (${blockRim.w.toFixed(0)}×${blockRim.h.toFixed(0)})`);
+  const blockAt = cloths3[0].instances[0].at;
+  assert(near(blockAt.x, 11200, 1) && near(blockAt.y, 5000, 1) && near(blockAt.z, 0), "…centred on the block");
+  // Two shades on one block: a cloth each, as before.
+  const mixed: DesignDocumentContent = { ...block, placements: [onTable("p-ca", "cloth-plum", "a"), onTable("p-cb", "cloth", "b")] };
+  const out4 = new SceneCollector();
+  tableNodes({ doc: mixed, author: true }, out4, () => 0);
+  const cloths4 = out4.nodes().filter(isBody).filter((n) => n.tag.type === "cloth");
+  assert(cloths4.length === 2 && cloths4.every((c) => !c.id.startsWith("cloth:block:")), "a block in two cloths wears a cloth per table");
+  // On two floors (one table on a stage): a cloth each — one sheet would float over the lower one.
+  const out5 = new SceneCollector();
+  tableNodes({ doc: dressedBlock, author: true }, out5, (id) => (id === "a" ? 400 : 0));
+  assert(out5.nodes().filter(isBody).filter((n) => n.tag.type === "cloth").length === 2, "a block on two floors wears a cloth per table");
+
   // A cloth's contour in the room (lib/catalog/border.ts): the band at its edge is the bottom of the
   // fall, the second band above it past the gap, never above the table; each the same fall cut.
   const hemmed = hemBands({ widthMm: 80, colour: "#c9a24a", inner: { widthMm: 40, gapMm: 50, colour: "#ffffff" } }, 750);

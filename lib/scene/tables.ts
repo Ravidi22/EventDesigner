@@ -35,7 +35,7 @@ import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { ownBodyParts } from "./element-body";
 import { baseProfileOf } from "@/lib/element/adapter";
-import { type DressingSpot, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
+import { type BlockClothView, type DressingSpot, blockClothOf, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
@@ -647,6 +647,21 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
   };
   const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
     tableware ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+  // A block dressed alike wears ONE cloth over the outline its tables make (blockClothOf, EVE-131) —
+  // one sheet over the lot, one fall round the outside — where a cloth per table hung a fall down
+  // every seam. Only when its tables stand at one height on one floor: a sheet at one height would
+  // float over a lower table. Each table's cover is still its own (packing, the quote): a drawing.
+  const blockCloths = new Map<string, { view: BlockClothView; z: number; heightMm: number }>();
+  for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
+    const members = doc.tables.filter((t) => t.groupId === g);
+    const view = blockClothOf(members, (id) => coverOn(doc, id));
+    if (!view) continue;
+    const heights = members.map(tableHeightOf);
+    const zs = members.map((m) => floorZ(m.id));
+    if (heights.some((h) => Math.abs(h - heights[0]) > 1) || zs.some((z) => Math.abs(z - zs[0]) > 1)) continue;
+    blockCloths.set(g, { view, z: zs[0], heightMm: heights[0] });
+  }
+  const draped = new Set<string>();
 
   for (const t of doc.tables) {
     const resolved = t.variantId ? resolve(t.variantId) : undefined;
@@ -670,7 +685,22 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     out.body(`table:${t.id}`, { type: "table", id: t.id, label: product?.name }, material, [...topParts, ...(own?.parts ?? [])], [frame]);
     // Its contact shadow on the floor it stands on (./contact.ts) — under the cloth's fall too.
     out.contactUnder(footprint, frame);
-    if (cover) {
+    const blockCloth = t.groupId ? blockCloths.get(t.groupId) : undefined;
+    if (blockCloth && t.groupId && !draped.has(t.groupId)) {
+      draped.add(t.groupId);
+      const { view } = blockCloth;
+      const c = resolve(view.cover.variantId);
+      const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;
+      const at = transform(vec3(view.centre.x, view.centre.y, blockCloth.z), view.rotation);
+      out.body(`cloth:block:${t.groupId}`, { type: "cloth", id: view.cover.id, label: c?.product.name }, clothMaterial(colour), clothParts(view.footprint, blockCloth.heightMm), [at]);
+      const hem = borderOf(view.cover, c?.product);
+      if (hem) {
+        hemBands(hem, blockCloth.heightMm).forEach((band, k) => {
+          out.body(`cloth-hem:block:${t.groupId}:${k}`, { type: "cloth", id: view.cover.id, label: c?.product.name }, clothMaterial(hexOf(band.colour) ?? colour), clothHemParts(view.footprint, blockCloth.heightMm, band.range), [at]);
+        });
+      }
+    }
+    if (cover && !blockCloth) {
       const c = resolve(cover.variantId);
       const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;
       out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterial(colour), clothParts(top, heightMm), [frame]);

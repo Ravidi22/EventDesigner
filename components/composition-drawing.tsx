@@ -12,7 +12,7 @@ import { blockSeats } from "@/lib/design-document/block";
 import { groupSeats } from "@/lib/design-document/groups";
 import { CHAIR_D_MM, seatTransform, type Seat } from "@/lib/studio/seating";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
-import { FootprintShape, dressBlockOf, dressingSpots, placementFootprint, productStyle, tableBlock, tableFootprint, tableSeats } from "./footprint-shape";
+import { FootprintShape, blockClothOf, dressBlockOf, dressingSpots, placementFootprint, productStyle, tableBlock, tableFootprint, tableSeats } from "./footprint-shape";
 import { ClothDrape, SeatChair } from "./item-symbol";
 import { PlacedPiece as Piece } from "./placed-piece";
 import { borderOf } from "@/lib/catalog/border";
@@ -86,6 +86,12 @@ export function CompositionPieces({
   const ghost = setTable(composition);
   const ghostCloth = ghost ? composition.placements.find((p) => !p.tableId && p.layer === "table" && resolve(p.variantId)?.anchor === "table") : undefined;
   const ghostColour = ghostCloth ? (resolve(ghostCloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
+  // A block dressed alike wears ONE cloth (blockClothOf, EVE-131): no fall, crease or hem on a seam.
+  const blockCloths = composition.groups.flatMap((g) => {
+    const view = blockClothOf(composition.tables.filter((t) => t.groupId === g.id), coverOf);
+    return view ? [{ id: g.id, view, transform: `translate(${view.centre.x} ${view.centre.y})${view.rotation ? ` rotate(${view.rotation})` : ""}` }] : [];
+  });
+  const inBlockCloth = new Set(blockCloths.map((c) => c.id));
   const floor = composition.placements.filter((p) => !p.tableId && p.layer !== "ceiling" && resolve(p.variantId)?.anchor !== "wall" && p !== ghostCloth);
   const overhead = composition.placements.filter((p) => !p.tableId && p.layer === "ceiling");
 
@@ -117,8 +123,14 @@ export function CompositionPieces({
       {floor.map((p) => (
         <Piece key={p.id} placement={p} at={p.position} rotation={p.rotation} />
       ))}
+      {blockCloths.map((c) => (
+        <g key={`cloth-${c.id}`} transform={c.transform}>
+          <ClothDrape footprint={c.view.footprint} colour={resolve(c.view.cover.variantId)?.swatch ?? "var(--color-accent-tint)"} border={borderOf(c.view.cover, resolve(c.view.cover.variantId)?.product)} />
+        </g>
+      ))}
       {composition.tables.map((t) => {
         const cloth = coverOf(t.id);
+        const seamless = !!t.groupId && inBlockCloth.has(t.groupId);
         const clothColour = cloth ? (resolve(cloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
         const style = resolveStyle(productStyle(t.variantId ? resolve(t.variantId)?.product : undefined, t.style), "screen", {
           fill: "var(--color-surface)",
@@ -128,12 +140,12 @@ export function CompositionPieces({
         const f = tableFootprint(t);
         return (
           <g key={t.id} transform={tableTransform(t.position, t.rotation, t.mirrored)}>
-            {clothColour && <ClothDrape footprint={f} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
+            {clothColour && !seamless && <ClothDrape footprint={f} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
             <FootprintShape
               footprint={f}
               fill={clothColour ?? style.fill}
               fillOpacity={clothColour ? 1 : style.fillOpacity}
-              stroke={clothColour ? "var(--color-ink)" : style.stroke}
+              stroke={clothColour ? (seamless ? "none" : "var(--color-ink)") : style.stroke}
               strokeOpacity={clothColour ? 0.22 : style.strokeOpacity}
               strokeWidth={clothColour ? 1 : style.strokeWidth}
               vectorEffect="non-scaling-stroke"
@@ -141,6 +153,11 @@ export function CompositionPieces({
           </g>
         );
       })}
+      {blockCloths.map((c) => (
+        <g key={`cloth-edge-${c.id}`} transform={c.transform}>
+          <FootprintShape footprint={c.view.footprint} fill="none" stroke="var(--color-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        </g>
+      ))}
       {composition.tables.flatMap((t) =>
         dressingSpots(t, onTable(t.id), dressBlockOf(composition.tables, t, onTable)).map((sp) => <Piece key={sp.p.id} placement={sp.p} at={sp.at} rotation={sp.rotation} footprint={sp.footprint} />),
       )}
