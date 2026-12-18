@@ -94,6 +94,9 @@ import type { PieceHit, RodView } from "@/lib/scene/pieces";
 import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, nextLevelId, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
+import { useLibrary } from "@/lib/catalog/use-library";
+import type { FormFamily, LibraryKind } from "@/lib/catalog/library";
+import { LibraryManageDialog } from "./editor/library-manage-dialog";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
 const ALL_OPEN: ReadonlySet<string> = new Set([ROOT, SHAPES_ROW]);
@@ -163,6 +166,10 @@ export function AppearanceModal({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // The business's library (part shapes Plan 8), read once as the editor opens and never waited on
+  // (ruling L8). The cards take `library` and open ONE manage dialog through `setManaging`.
+  const library = useLibrary();
+  const [managing, setManaging] = useState<{ kind: LibraryKind; family?: FormFamily } | null>(null);
   const category = CATEGORY_BY_ID[product.category];
   // A stretch category (a drape, a rug) is cut or laid to whatever it has to cover, so it has no
   // shape here — its size is drawn per placement in the studio.
@@ -1993,6 +2000,16 @@ export function AppearanceModal({
         onReplace={() => answerStart(false)}
         onClose={() => setStartPick(null)}
       />
+      {managing && (
+        <LibraryManageDialog
+          kind={managing.kind}
+          family={managing.family}
+          items={library.items}
+          onRename={library.rename}
+          onDelete={library.remove}
+          onClose={() => setManaging(null)}
+        />
+      )}
       <ConfirmDialog
         open={confirmDiscard}
         title="לסגור בלי לשמור?"
