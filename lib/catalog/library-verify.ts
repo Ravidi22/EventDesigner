@@ -3,8 +3,10 @@
 // entry may name. The isolation test (npm run db:verify:isolation) only acts as OTHER businesses, so
 // A's own crew needs this.
 //
-//   DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test npm run db:verify:library
+//   DATABASE_URL=postgres://eve:eve@127.0.0.1:<port>/<db> npm run db:verify:library
 //
+// The host, port and database are whatever DATABASE_URL names — a throwaway local Postgres (the
+// `local-postgres` skill), never the one in .env.local.
 // Local databases only (lib/db/isolation/env.ts): it creates a business with an owner and a crew
 // member, and deletes them at the end whatever happened.
 import { refusal } from "@/lib/db/isolation/env";
@@ -115,7 +117,18 @@ async function run(): Promise<void> {
   const junk = randomUUID();
   await db().insert(libraryItems).values({ id: junk, organizationId: org, kind: "finish", name: "זבל", data: { kind: "nope" } as never });
   check(!(await fetchLibrary()).some((i) => i.id === junk), "a row that cleans to nothing is left out of the list");
-  await db().delete(libraryItems).where(inArray(libraryItems.id, [planted, junk]));
+  // A finish that is ONLY another business's photo is nothing once the photo goes: refused on save,
+  // left out on read — never an invisible row that takes a slot under the limit.
+  const onlyForeign = { kind: "finish", finish: { pattern: { kind: "image", url: foreignUrl, tileMm: 300, rotationDeg: 0 } } };
+  const rowsBefore = (await db().select({ id: libraryItems.id }).from(libraryItems).where(eq(libraryItems.organizationId, org))).length;
+  const onlyPhoto = await attempt(() => saveLibraryItem({ name: "רק בד של אחרים", data: onlyForeign }));
+  check(!isList(onlyPhoto) && !(onlyPhoto instanceof Error) && onlyPhoto.error === "אי אפשר לשמור את זה בספרייה", "a finish that is only another business's photo answers { error }", show(onlyPhoto));
+  const rowsAfter = (await db().select({ id: libraryItems.id }).from(libraryItems).where(eq(libraryItems.organizationId, org))).length;
+  check(rowsAfter === rowsBefore, "…and stores no row", `${rowsBefore} → ${rowsAfter}`);
+  const plantedPhoto = randomUUID();
+  await db().insert(libraryItems).values({ id: plantedPhoto, organizationId: org, kind: "finish", name: "שתול רק בד", data: onlyForeign as never });
+  check(!(await fetchLibrary()).some((i) => i.id === plantedPhoto), "a stored finish that is only another business's photo is left out on read");
+  await db().delete(libraryItems).where(inArray(libraryItems.id, [planted, junk, plantedPhoto]));
 
   // ── rename and delete: the owner's work, and a stale id answers the list (Review Focus 3) ──
   const renamed = await attempt(() => renameLibraryItem(itemId, "זהב ישן"));

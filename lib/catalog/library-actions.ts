@@ -34,8 +34,14 @@ async function editorOrg(): Promise<string> {
   return organizationId;
 }
 
-/** The entry with every file it names kept only when this business owns it. */
-const ownedData = (data: LibraryData, organizationId: string): LibraryData => mapLibraryFiles(data, (url) => ownedFileUrl(url, organizationId));
+/** The entry as it may be stored or returned: clean AND naming only this business's files; null when
+ *  nothing is left. Cleaned again after the files are mapped — a finish that was only another
+ *  business's photo is empty once the photo goes, and an empty entry is no entry (it would take a
+ *  slot under LIBRARY_MAX and never be listed). */
+function ownedData(raw: unknown, organizationId: string): LibraryData | null {
+  const cleaned = cleanLibraryData(raw);
+  return cleaned && cleanLibraryData(mapLibraryFiles(cleaned, (url) => ownedFileUrl(url, organizationId)));
+}
 
 /** The business's whole library, newest first. Each `data` is cleaned again on the way out: a row
  *  that no longer cleans (a kind this build does not know, a hand-edited jsonb) is left out. */
@@ -47,9 +53,10 @@ async function libraryOf(organizationId: string): Promise<LibraryItem[]> {
     .orderBy(desc(libraryItems.createdAt));
   const out: LibraryItem[] = [];
   for (const r of rows) {
-    const data = cleanLibraryData(r.data);
+    const data = ownedData(r.data, organizationId);
     if (!data) continue;
-    out.push({ ...ownedData(data, organizationId), id: r.id, name: r.name, createdAt: r.createdAt.getTime() });
+    // `data.kind` is the truth; the `kind` column is a copy of it for the index.
+    out.push({ ...data, id: r.id, name: r.name, createdAt: r.createdAt.getTime() });
   }
   return out;
 }
@@ -64,9 +71,8 @@ export async function saveLibraryItem(input: { name: unknown; data: unknown }): 
   const organizationId = await editorOrg();
   const name = cleanLibraryName(input?.name);
   if (!name) return { error: NO_NAME };
-  const cleaned = cleanLibraryData(input?.data);
-  if (!cleaned) return { error: NOT_STORABLE };
-  const data = ownedData(cleaned, organizationId);
+  const data = ownedData(input?.data, organizationId);
+  if (!data) return { error: NOT_STORABLE };
   const [{ n }] = await db()
     .select({ n: sql<number>`count(*)` })
     .from(libraryItems)
