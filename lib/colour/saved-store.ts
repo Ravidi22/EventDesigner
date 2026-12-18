@@ -65,22 +65,46 @@ export function removeSaved(hex: string): void {
   change(withoutSaved(saved, hex), () => removeSavedColour(hex));
 }
 
-/** Shown at once; the server's answer replaces it; a failed write puts the list before it back.
- *  Refused until the list has been read. */
+/** Writes started, numbered: an answer or a rollback is applied only by the NEWEST write (PR #79 review)
+ *  — an older answer arriving late would drop a newer swatch, an older failure's rollback would undo
+ *  a newer one. */
+let seq = 0;
+
+/** Shown at once; the NEWEST write's answer replaces it. A failure puts back the list from before that
+ *  write when it is the newest, and in every case reads the list again — what other writes left on the
+ *  server is the truth — applied only if no write began meanwhile. Refused until the list has been read. */
 function change(shown: SavedColour[], write: () => Promise<SavedColour[]>): void {
   if (!loaded) return;
+  const mine = ++seq;
   const before = saved;
   saved = shown;
   tell();
   write().then(
     (stored) => {
+      if (mine !== seq) return;
       saved = stored;
       tell();
     },
     () => {
-      saved = before;
+      if (mine === seq) {
+        saved = before;
+        tell();
+      }
+      resync();
+    },
+  );
+}
+
+/** The server's list again, taken only if no write began while it was asked for. */
+function resync(): void {
+  const at = seq;
+  fetchSavedColours().then(
+    (list) => {
+      if (at !== seq) return;
+      saved = list;
       tell();
     },
+    () => {},
   );
 }
 

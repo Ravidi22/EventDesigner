@@ -89,6 +89,7 @@ import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
 import { arrangedKeys, levelRods, storedArrange, storedForms, strungKeys, withForms } from "./part-forms";
+import { addedDroopMm, noteDroop } from "./hung-floor";
 import { levelStrands, type Arrangement } from "@/lib/catalog/arrange";
 import { fractionAtReach } from "./rod-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
@@ -718,9 +719,11 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // fields alone — ruling R17: an old `glass.rimBand` keeps its colour against an old lamp trim).
   const relief = ctx.finishes?.[ROOT]?.relief ?? ctx.glass;
   const ownRelief = !!finishes && Object.values(finishes.own).some((f) => f.relief);
-  if (!relief && !ownRelief) return b;
+  // A hung row's arm drooped below its floor by these passes (./hung-floor.ts): noted for the hang.
+  const droop = ctx.product?.layer === "ceiling" ? addedDroopMm(built, b) : 0;
+  if (!relief && !ownRelief) return noteDroop(b, droop);
   const variantId = ctx.resolved?.variant?.id ?? ctx.product?.id;
-  return withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId) });
+  return noteDroop(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId) }), droop);
 }
 
 /**

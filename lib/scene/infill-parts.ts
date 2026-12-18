@@ -21,7 +21,7 @@ import { DRIP_DROP_MM, diamondRelief } from "@/lib/catalog/infill";
 import type { ShapeInfill } from "@/lib/catalog/types";
 import { frontBand, frontFace } from "@/lib/studio/footprint";
 import { panelPoint } from "@/lib/element/front";
-import { DROP_PITCH, diamondLattice, dripBudget, dripColumns, dripGrid, dropsOn, polygonsOf, type Lattice } from "@/lib/element/infill";
+import { DRIP_RAIL_MM, DROP_PITCH, diamondLattice, dripColumns, dropsOn, faceDrips, planDrips, polygonsOf, type Lattice } from "@/lib/element/infill";
 import type { ResolvedPart } from "@/lib/element/geometry";
 import type { PartOp } from "@/lib/element/types";
 import { crystalMaterial } from "./materials";
@@ -35,8 +35,8 @@ export interface InfillBudget {
 /** A fresh budget: STONES_MAX less the stones the item already hangs (`used` — its picture's strands). */
 export const newInfillBudget = (used = 0): InfillBudget => ({ stones: Math.max(0, STONES_MAX - Math.max(0, Math.floor(used) || 0)) });
 
-/** A drip fill's plate (plan) or rail (front): 2 cm. */
-export const DRIP_RAIL_MM = 20;
+/** A drip fill's plate (plan) or rail (front): lib/element/infill.ts's, shared with the drawing. */
+export { DRIP_RAIL_MM };
 /** A run of piping on a bent face is sampled at least this often (mm). */
 const BENT_STEP_MM = 60;
 /** The least a part rises (./element-body.ts MIN_PART_MM). */
@@ -115,7 +115,7 @@ function planInfill(p: ResolvedPart, infill: ShapeInfill, material: MaterialRef 
   const from = top - plate;
   const length = from - p.zMm;
   const dropMm = infill.dropMm || DRIP_DROP_MM.default;
-  const lay = dripBudget((s) => dripGrid(polys, s, turn), () => length, infill.spacingMm, dropMm, budget.stones);
+  const lay = planDrips(polys, infill.spacingMm, dropMm, length, budget.stones, turn);
   const places: StonePlace[] = [];
   lay.strands.forEach((q, i) => {
     const n = Math.min(lay.perStrand ?? Infinity, dropsOn(length, dropMm));
@@ -177,9 +177,7 @@ function panelInfill(p: ResolvedPart, op: Extract<PartOp, { kind: "panel" }>, in
   }
   for (const ch of chains) if (ch.length >= 2) parts.push(tubeThrough(ch.map((q) => at(q.x, q.y, 0)), DRIP_RAIL_MM / 2, material));
   // The strands: one per column and span, from under the rail to the span's foot.
-  type Strand = { x: number; top: number; bottom: number };
-  const strandsAt = (s: number): Strand[] => dripColumns(polys, s).flatMap((col) => col.spans.map(([a, b]) => ({ x: col.x, top: a + DRIP_RAIL_MM, bottom: b })));
-  const lay = dripBudget(strandsAt, (s) => s.bottom - s.top, infill.spacingMm, dropMm, budget.stones);
+  const lay = faceDrips(polys, infill.spacingMm, dropMm, budget.stones);
   const places: StonePlace[] = [];
   lay.strands.forEach((s, i) => {
     const n = Math.min(lay.perStrand ?? Infinity, dropsOn(s.bottom - s.top, dropMm));

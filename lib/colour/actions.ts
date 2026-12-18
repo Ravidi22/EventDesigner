@@ -24,14 +24,12 @@ export async function fetchSavedColours(): Promise<SavedColour[]> {
  *  or had not come back yet held an empty copy, and writing it whole wiped every saved swatch.
  *  Answers the list as stored. */
 export async function addSavedColour(entry: unknown): Promise<SavedColour[]> {
-  const organizationId = await currentOrg();
-  return writeList(organizationId, withSaved(await readList(organizationId), entry));
+  return changeList(await currentOrg(), (list) => withSaved(list, entry));
 }
 
 /** ONE colour taken off the studio's list, by its hex. Answers the list as stored. */
 export async function removeSavedColour(hex: unknown): Promise<SavedColour[]> {
-  const organizationId = await currentOrg();
-  return writeList(organizationId, withoutSaved(await readList(organizationId), hex));
+  return changeList(await currentOrg(), (list) => withoutSaved(list, hex));
 }
 
 async function readList(organizationId: string): Promise<SavedColour[]> {
@@ -43,13 +41,25 @@ async function readList(organizationId: string): Promise<SavedColour[]> {
   return cleanSavedColours(row?.savedColours);
 }
 
-/** The list stored (an empty one as NULL, "none saved") and answered as stored. */
-async function writeList(organizationId: string, list: SavedColour[]): Promise<SavedColour[]> {
-  const next = cleanSavedColours(list);
-  const stored = next.length ? next : null;
-  await db()
-    .insert(studioSettings)
-    .values({ organizationId, savedColours: stored, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: studioSettings.organizationId, set: { savedColours: stored, updatedAt: new Date() } });
-  return next;
+/** `change` applied to the list as stored, in ONE transaction with the row LOCKED between the read and
+ *  the write (PR #79 review): two members, or two tabs, adding at once each wait for the other, so
+ *  neither answer overwrites the other's swatch. A studio with no settings row yet gets an empty one
+ *  first, so there is always a row to lock (two first saves would otherwise both read "none"). An
+ *  empty list is stored as NULL ("none saved"); answers the list as stored. */
+async function changeList(organizationId: string, change: (list: SavedColour[]) => SavedColour[]): Promise<SavedColour[]> {
+  return db().transaction(async (tx) => {
+    await tx.insert(studioSettings).values({ organizationId, updatedAt: new Date() }).onConflictDoNothing({ target: studioSettings.organizationId });
+    const [row] = await tx
+      .select({ savedColours: studioSettings.savedColours })
+      .from(studioSettings)
+      .where(eq(studioSettings.organizationId, organizationId))
+      .limit(1)
+      .for("update");
+    const next = cleanSavedColours(change(cleanSavedColours(row?.savedColours)));
+    await tx
+      .update(studioSettings)
+      .set({ savedColours: next.length ? next : null, updatedAt: new Date() })
+      .where(eq(studioSettings.organizationId, organizationId));
+    return next;
+  });
 }

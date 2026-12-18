@@ -5,6 +5,7 @@ import { STONES_MAX } from "@/lib/catalog/strand-layout";
 import { definitionOf, hasOwnBody } from "@/lib/element/adapter";
 import { elementGeometry } from "@/lib/element/geometry";
 import { panelPoint } from "@/lib/element/front";
+import { dripBudget, dripGrid, faceDrips, planDrips, type Poly } from "@/lib/element/infill";
 import { type MaterialRef, type Part } from "./types";
 import { elementOf, elementParts, ownBodyParts } from "./element-body";
 
@@ -106,5 +107,23 @@ const drips: ShapeInfill = { kind: "drips", spacingMm: 60, dropMm: 20 };
   const some = stones(ownBodyParts(table, fp, body, { stonesUsed: STONES_MAX - 50 })?.parts);
   const none = stones(ownBodyParts(table, fp, body, { stonesUsed: STONES_MAX })?.parts);
   assert(free > 50 && some <= 50 && none === 0, `drips take what the picture left: ${free} free, ${some} of 50 left, ${none} of none`);
+}
+// THE WORST CASE (PR #79 review): a 4 m plate of the finest drips (2 cm, ~40 000 strands) settles in a
+// few lays, not the 25 a 10 % walk took — and on the same spacing the walk would have reached.
+{
+  const plate: Poly[] = [[{ x: -2000, y: -2000 }, { x: 2000, y: -2000 }, { x: 2000, y: 2000 }, { x: -2000, y: 2000 }]];
+  let lays = 0;
+  const t0 = performance.now();
+  const fast = dripBudget((sp) => (lays++, dripGrid(plate, sp)), () => 880, 20, 8, STONES_MAX);
+  const ms = performance.now() - t0;
+  // The old walk, for the answer it reached: every 10 % from the typed spacing.
+  let sp = 20;
+  while (dripGrid(plate, sp).length * 3 > STONES_MAX) sp *= 1.1;
+  assert(lays <= 6 && ms < 1500 && fast.strands.length * 3 <= STONES_MAX, `a 4 m plate of 2 cm drips: ${lays} lays, ${ms.toFixed(0)} ms, ${fast.strands.length} strands at ${fast.spacingMm.toFixed(0)} mm`);
+  assert(Math.abs(fast.spacingMm - sp) < 1e-6, `…the spacing the 10 % walk lands on (${sp.toFixed(1)} mm)`);
+  // The drawing and the room lay drips through one function each — the same answer for the same input.
+  const face: Poly[] = [[{ x: -600, y: 0 }, { x: 600, y: 0 }, { x: 600, y: 900 }, { x: -600, y: 900 }]];
+  const lay = faceDrips(face, 20, 8, STONES_MAX);
+  assert(lay.total <= STONES_MAX && JSON.stringify(planDrips(plate, 20, 8, 880, STONES_MAX).strands.slice(0, 3)) === JSON.stringify(fast.strands.slice(0, 3)), `faceDrips / planDrips: within ${STONES_MAX} (${lay.total}), the same lay as the room's`);
 }
 console.log("check:scene-infill — all good");

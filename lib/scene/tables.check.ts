@@ -165,7 +165,10 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     const cloth = clothMaterialOf("#eeeeee", { appearance: { textureImage: pic } } as unknown as Product);
     assert(cloth.kind === "fabric" && cloth.colour === "#eeeeee" && cloth.image?.url === pic.url && cloth.image.tileMm === 400, "a cloth row's picture: laid on the fabric at its repeat");
     const plain = clothMaterialOf("#eeeeee", undefined);
-    assert(plain.image === undefined && plain.kind === "fabric", "a cloth with no picture: its colour, as before");
+    assert(plain.image === undefined && plain.texture === undefined && plain.kind === "fabric", "a cloth with no picture: its colour, as before");
+    const marble = clothMaterialOf("#eeeeee", { appearance: { texture: "marble" } } as unknown as Product);
+    const both = clothMaterialOf("#eeeeee", { appearance: { texture: "marble", textureImage: pic } } as unknown as Product);
+    assert(marble.texture === "marble" && !marble.image && both.image?.url === pic.url && !both.texture, "…a built-in texture is laid as a rug's is, and a picture wins over it (PR #79 review)");
   }
 
   console.log("scene tables ok");

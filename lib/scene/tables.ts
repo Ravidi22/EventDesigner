@@ -269,14 +269,17 @@ export function tableTop(footprint: Footprint, heightMm: number, covered = false
  *  and lower, then straight down to z 0. A round table's is a lathe; any other shape's is the
  *  outline grown by `offsetOutline`, extruded from the floor, with the hem as a lip under a thinner
  *  top band — the same profile, as a polygon. */
-/** A cloth row's fabric in the room: its colour, and its own picture (EVE-133 — a damask, a linen, a
- *  print uploaded as the row's surface, MapAppearance.textureImage) laid on it at the picture's repeat,
- *  as a rug's is. The plan and the printed map keep drawing the cloth in its colour — a picture's
- *  readable stand-in, in black and white too. The hem's bands stay their own colours. */
+/** A cloth row's fabric in the room: its colour, and its own surface laid on it as a rug's is
+ *  (./materials.ts swatchMaterial) — its picture (EVE-133 — a damask, a linen, a print uploaded as the
+ *  row's surface, MapAppearance.textureImage) at the picture's repeat, else the built-in texture picked
+ *  from the same SurfacePicker (PR #79 review). The plan and the printed map keep drawing the cloth in
+ *  its colour — the surface's readable stand-in, in black and white too. The hem's bands stay their
+ *  own colours. */
 export function clothMaterialOf(colour: string, product: Product | undefined): MaterialRef {
   const m = clothMaterial(colour);
-  const image = product?.appearance?.textureImage;
-  if (image?.url) m.image = image;
+  const a = product?.appearance;
+  if (a?.textureImage?.url) m.image = a.textureImage;
+  else if (a?.texture) m.texture = a.texture;
   return m;
 }
 

@@ -14,6 +14,9 @@ import type { ItemContext } from "./item-context";
 import { itemBody } from "./items";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { hashOf, withForms } from "./part-forms";
+import { addedDroopMm, lowestZ } from "./hung-floor";
+import { itemScene } from "./item-scene";
+import { solidsOf } from "@/lib/build-sheet/solids";
 import { RIDE_MM, pointAlong, reshapedRods, rodRuns, rodTurns, type RodRun } from "./rod-forms";
 import { transform, vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
@@ -670,6 +673,33 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(sizedReqs.instanced[0].key !== reqShaped.instanced[0].key && withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 160 } }).instanced[0].key !== sizedReqs.instanced[0].key, "…another turn, another key");
   assert(reqShaped.instanced[0].key === `arm:r:${hashOf(json([["arms", { preset: "s" }]]))}`, "…and a form with no size keeps Plan 2's key, to the character");
   assert(withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 100 } }) === withReqs, "…a request arm typed to its own reach: the same build object");
+}
+
+// A HUNG ROW'S DROOPED ARM NEVER HANGS BELOW ITS FLOOR (./hung-floor.ts, PR #79): the whole build rises
+// by what the forms pushed below z 0, so the front view's base line is under the lowest point.
+{
+  const hung = (forms?: Record<string, PartForm>): Product =>
+    ({
+      id: "hung", name: "נברשת", category: "chandeliers", layer: "ceiling", dimensions: { diameterMm: 1600 }, categoryFields: { arms: 6 }, styleTags: [], variants: [],
+      appearance: { shape: "circle", content: "none", symbolStyle: "arms", ...(forms ? { forms } : {}) } as unknown as MapAppearance,
+    }) as unknown as Product;
+  const span = (p: Product) => {
+    let lo = Infinity, hi = -Infinity;
+    for (const s of solidsOf(itemScene(p).scene)) { lo = Math.min(lo, s.box.min.z); hi = Math.max(hi, s.box.max.z); }
+    return [lo, hi] as const;
+  };
+  const [floor, top] = span(hung());
+  for (const [name, forms] of [["מעוגל 45% down", { arms: { preset: "round", bow: -0.45 } }], ["C", { arms: { preset: "c" } }]] as const) {
+    const [lo, hi] = span(hung(forms as Record<string, PartForm>));
+    assert(Math.abs(lo - floor) < 1 && hi > top + 20, `a hung chandelier, arms ${name}: its lowest point stays on its floor (${lo.toFixed(0)} vs ${floor.toFixed(0)}), the body rises (top ${hi.toFixed(0)} > ${top.toFixed(0)})`);
+  }
+  const [upLo, upHi] = span(hung({ arms: { preset: "round", bow: 0.45 } }));
+  assert(Math.abs(upLo - floor) < 1 && Math.abs(upHi - top) < 1, "…arms bowed UP never went below: nothing moves");
+  const ball = (z: number): ItemBuild => ({ parts: [{ shape: "sphere", r: 10, at: vec3(0, 0, z) } as Part], material: { colour: "#000", kind: "metal" }, instanced: [], emitters: [] });
+  assert(lowestZ(ball(-50)) === -60 && addedDroopMm(ball(100), ball(-50)) === 60, "…addedDroopMm: below z 0 by the passes, a ball's radius included");
+  assert(addedDroopMm(ball(-50), ball(-80)) === 30 && addedDroopMm(ball(-50), ball(-50)) === 0, "…a recipe already below its floor (drops) keeps that: only what the passes ADDED");
+  const same = ball(-50);
+  assert(addedDroopMm(same, same) === 0, "…no pass ran: 0");
 }
 
 console.log("check:scene-rod-forms ok");

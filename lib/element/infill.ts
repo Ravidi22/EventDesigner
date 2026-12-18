@@ -240,6 +240,18 @@ export function dripBudget<T>(lay: (spacingMm: number) => T[], lengthOf: (s: T) 
   let spacing = spacingMm;
   let strands = lay(spacing);
   let total = count(strands);
+  // Far too many strands (a 4 m plate of 2 cm drips is ~40 000): jump most of the way in one lay rather
+  // than re-laying the whole grid at every 10 % (PR #79 review). A grid's strands fall as 1/spacing²,
+  // so √(strands · MIN_PER_STRAND / cap) is about the factor that uncrowds it; take the whole 10 % steps
+  // below it, one short, so the walk below still lands on the first spacing that fits.
+  if (total > cap && strands.length * MIN_PER_STRAND > cap) {
+    const steps = Math.floor(Math.log(Math.sqrt((strands.length * MIN_PER_STRAND) / cap)) / Math.log(1.1)) - 1;
+    if (steps > 0) {
+      spacing = spacingMm * 1.1 ** steps;
+      strands = lay(spacing);
+      total = count(strands);
+    }
+  }
   // Wider up to WIDEN_MAX of the typed spacing — and past it while there are so many strands that each
   // would keep fewer than MIN_PER_STRAND drops (a vast fill of fine drips would otherwise keep none).
   const crowded = () => strands.length * MIN_PER_STRAND > cap;
@@ -252,4 +264,28 @@ export function dripBudget<T>(lay: (spacingMm: number) => T[], lengthOf: (s: T) 
   const per = Math.max(0, Math.floor(Math.max(0, cap) / Math.max(1, strands.length)));
   const kept = strands.reduce((n, s) => n + Math.min(per, dropsOn(lengthOf(s), dropMm)), 0);
   return { strands, spacingMm: spacing, perStrand: per, trimmed: true, total: kept };
+}
+
+/** The rail a hanging fill's strands start under (mm): the plate on a plan shape, the tube along a
+ *  face's top edge — 2 cm. */
+export const DRIP_RAIL_MM = 20;
+
+/** One strand on a face (its frame's y DOWN): its column, from under the rail to its span's foot. */
+export interface FaceStrand {
+  x: number;
+  top: number;
+  bottom: number;
+}
+
+/** A face's drips within `cap` drops — the room's (lib/scene/infill-parts.ts) and the editor's drawing's
+ *  ONE layout, so the חזית view shows what is built (PR #79 review). */
+export function faceDrips(polys: readonly Poly[], spacingMm: number, dropMm: number, cap: number): DripLay<FaceStrand> {
+  const at = (s: number): FaceStrand[] => dripColumns(polys, s).flatMap((col) => col.spans.map(([a, b]) => ({ x: col.x, top: a + DRIP_RAIL_MM, bottom: b })));
+  return dripBudget(at, (st) => st.bottom - st.top, spacingMm, dropMm, cap);
+}
+
+/** A plan shape's drips within `cap` drops, every strand `lengthMm` long — the room's and the תוכנית
+ *  drawing's ONE layout. */
+export function planDrips(polys: readonly Poly[], spacingMm: number, dropMm: number, lengthMm: number, cap: number, angleDeg = 0): DripLay<Point> {
+  return dripBudget((s) => dripGrid(polys, s, angleDeg), () => lengthMm, spacingMm, dropMm, cap);
 }

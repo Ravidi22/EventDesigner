@@ -4,6 +4,7 @@ paths:
   - "lib/scene/part-forms*"
   - "lib/scene/part-sizes*"
   - "lib/scene/rod-forms*"
+  - "lib/scene/hung-floor*"
   - "lib/scene/cut-forms*"
   - "lib/scene/stone-parts*"
   - "lib/scene/shell-*"
@@ -49,4 +50,5 @@ How a catalog part's own shape and typed size reach the 3D builder: the rod pass
   - `levelViews` reads a level off the build (arm roots; an empire's ring, a prism band's foot); `typedLevelHeights` (level-heights.ts) puts it in the frame a height is TYPED in — each recipe places a typed height elsewhere (a candlestick's cups, a chandelier's tier). The sweep types every level back as read and asserts nothing moves.
 - **A candlestick's finial (2026-12-16, Plan 6b, L13):** built only from `ctx.added` (`addedParts`, cleaned in `itemBody`) by `withFinial`: on the highest body/neck on the axis, r = clamp(1.1 × its top r, 10–45 mm), h = 2r; lifts only the CONTIGUOUS column on that top. In `FRAME_PARTS`; takes the turned pass and a size.
 - **The round arm — "מעוגל" with its curve typed (2026-12-18, EVE-139).** A gallery preset (`ROUND_ARM`) whose line is `roundArmPath(PartForm.bow)` — one arc, its middle `bow` chord lengths off (+ up), |0.05–0.6|, the default 0.25 stored as nothing; read ONLY through `rodPathOf`. `cleanForms` keeps a bow beside that preset alone.
+- **A hung item never hangs below its floor (2026-12-18, PR #79).** What the shape passes push below z 0 (a drooped arm: מעוגל down, C, a drawn line) is measured in `itemBody` against the build BEFORE them (`addedDroopMm`, lib/scene/hung-floor.ts) and noted on the returned build (`noteDroop`, a WeakMap — no part moves, no JSON changes); `ceilingPlacement` hangs it that much higher (`droopOf`), its chain that much shorter. A recipe already below its floor (drops) keeps that; no passes = no lift (`check:item-parity` 0 moved). Hung rows only.
 - **A shape's מילוי — a quilted diamond or hanging נטיפים (2026-12-18, EVE-134).** `ShapePart.infill`/`MapAppearance.infill` only via `cleanInfill`, carried by shape-list.ts wherever `hollow` is; ABSENT = the same build (`check:item-parity`). Pure geometry in lib/element/infill.ts (clipped even-odd, ≤1500 diamond parts), the room in lib/scene/infill-parts.ts (`check:scene-infill`): diamond lays piping + buttons on the face; drips REPLACE the solid (rail + crystal strands, ≤ STONES_MAX per item). A base under a category picture keeps the picture, the fill laid over.

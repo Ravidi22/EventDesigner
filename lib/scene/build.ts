@@ -40,6 +40,7 @@ import { envelopeNodes } from "./envelope";
 import { elevationOf, type Elevation } from "./elevation";
 import { roomTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, rootDressed, vesselInsideOf, vesselRimShare } from "./items";
+import { droopOf } from "./hung-floor";
 import { cutRequest } from "./cut-forms";
 import { storedForms } from "./part-forms";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -233,8 +234,16 @@ function ceilingPlacement(input: SceneInput, out: SceneCollector, p: Placement, 
   // The chain reaches from the item's top to the ceiling; open sky hangs from nothing.
   const top = z + ctx.heightMm;
   if (roofedMm && roofedMm > top) ctx.chainMm = roofedMm - top;
-  const build = kind === "flowers" || kind === "centerpiece" ? hungFlowersBody(ctx) : itemBody(kind, ctx);
-  out.item(p.id, tagOf(kind, p, product?.name), build, roomTransform(p, z));
+  const flowers = kind === "flowers" || kind === "centerpiece";
+  let build = flowers ? hungFlowersBody(ctx) : itemBody(kind, ctx);
+  // A drooped arm never hangs below the hang height (./hung-floor.ts): the item hangs that much higher,
+  // and its chain is that much shorter.
+  const lift = flowers ? 0 : droopOf(build);
+  if (lift > 0 && ctx.chainMm !== undefined) {
+    ctx.chainMm = Math.max(0, ctx.chainMm - lift);
+    build = itemBody(kind, ctx);
+  }
+  out.item(p.id, tagOf(kind, p, product?.name), build, roomTransform(p, z + lift));
 }
 
 /** A curtain on its RAIL (lib/studio/rail.ts — the canvas's own reading), as a pleated ribbon in the

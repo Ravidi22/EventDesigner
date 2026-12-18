@@ -159,7 +159,11 @@ function NameSearch({ label, onPick }: { label: string; onPick: (hex: string) =>
   const listId = useId();
   const list = useRef<HTMLDivElement>(null);
   const extra: NamedColour[] = [...saved.flatMap((s) => (s.name ? [{ name: s.name, hex: s.hex }] : [])), ...catalog];
-  const typed = parseColourText(query);
+  // A code typed into the NAME box: "#abc", "#a1b2c3", "a1b2c3" or "120, 80, 200". A bare run of a–f
+  // letters is a word, not a colour — "bad", "fed", "facade" (PR #79 review) — so without "#" a hex
+  // counts only when it has a digit in it.
+  const bare = query.trim();
+  const typed = /^[0-9a-f]+$/i.test(bare) && !/\d/.test(bare) ? null : parseColourText(query);
   const hits: NamedColour[] = [...(typed ? [{ name: typed, hex: typed }] : []), ...searchColourNames(query, extra)];
   const rows = () => Array.from(list.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
   const choose = (c: NamedColour) => {
@@ -261,7 +265,7 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
             onClick={() => removeSaved(current)}
             aria-label={`הסרת ${saved.find((s) => s.hex === current)?.name ?? current} מהשמורים`}
             title="הסרה מהשמורים"
-            className="flex h-6 w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
+            className="flex h-6 w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
           </button>

@@ -187,7 +187,7 @@ export function PlanView({
               {shown
                 .filter((p) => p.infill)
                 .map((p) => (
-                  <PlanInfill key={`infill-${p.id}`} part={p} />
+                  <PlanInfill key={`infill-${p.id}`} part={p} itemHeightMm={preview.dimensions.heightMm ?? 0} />
                 ))}
             </g>
           )}

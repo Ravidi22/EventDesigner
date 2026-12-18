@@ -225,8 +225,17 @@ export function Popover({
         const above = tr.top - 8 - (outer.top + M);
         const down = natural <= below || below >= above;
         const room = down ? below : above;
-        const maxH = natural > room ? Math.max(160, Math.floor(room)) : undefined;
-        const fixed = down ? { left, top: tr.bottom + 8 } : { left, bottom: window.innerHeight - (tr.top - 8) };
+        let maxH = natural > room ? Math.floor(room) : undefined;
+        let fixed: { left: number; top?: number; bottom?: number } = down ? { left, top: tr.bottom + 8 } : { left, bottom: window.innerHeight - (tr.top - 8) };
+        // Neither side holds even 160 px of it (a short dialog, a trigger at the screen's edge): it
+        // slides over the trigger instead, held inside the bounds, rather than run past them (PR #79
+        // review) — the end panel's rule above.
+        if (room < Math.min(natural, 160)) {
+          const roomAll = outer.bottom - outer.top - 2 * M;
+          const height = Math.min(natural, roomAll);
+          maxH = natural > roomAll ? Math.floor(roomAll) : undefined;
+          fixed = { left, top: Math.max(outer.top + M, Math.min(tr.bottom + 8, outer.bottom - M - height)) };
+        }
         placed.current = 0;
         setPlace((p) =>
           p.fixed && p.fixed.left === fixed.left && p.fixed.top === fixed.top && p.fixed.bottom === fixed.bottom && p.maxH === maxH ? p : { dx: 0, maxH, fixed },
