@@ -23,7 +23,7 @@ paths:
 How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
 - **The element model — one definition under every drawing (2026-11-07).**
-  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored); `check:element-parity` green.
+  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` in footprint.ts; `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
   - `elementOf` (lib/scene/element-body.ts, `check:scene-element`) ROUNDS the footprint's box before re-sizing.
@@ -49,7 +49,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **Shapes are derived from width × depth (`lib/studio/footprint.ts`, `check:footprint`), and parts ADD, never subtract.**
   - A circle inside a bigger circle cuts no hole. The hollow shapes are their own `MapShape` members: `arc` (≤330°, never closes), `oval-ring`, `horseshoe`, `rounded-u`.
-  - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`), the user asked.
+  - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`).
 
 - **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17).**
   - The band (`bandMm`) is cut INSIDE the shape's own outline: the box stays width × depth and a stretched row keeps its band depth.
@@ -108,4 +108,4 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
   - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. Only the editor's own 3D asks `seams`. An arm's end lists the head TIED to it (`RodView.ends`; `heads` draws a ring, not a cup).
-  - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat and item height, one `hist.set`), then פישוק (the longest leg, ≥ 0, grows nothing). Part mode shears the leg; its end writes the splay.
+  - Chair (7b): `legs` read from the TOP. מידות: גובה המושב (`seatDraft`: seat + item height, one `hist.set`), פישוק (longest leg, ≥ 0, grows nothing). Part mode shears it; its end writes the splay.

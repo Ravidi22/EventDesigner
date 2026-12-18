@@ -710,6 +710,16 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
       return leg.shape === "box" && above.shape === "box" && leg.w === above.w && leg.d === above.d;
     });
     assert(split.length === 2, `…its two back legs run on up as posts, the post its own frame piece from where the leg ends, the one post (the same section at the joint)`);
+    // A row whose legs finish is not its frame's (PR #73 review): the split back leg is a LEG below the
+    // seat — in the legs' finish, as the front legs are — and the post above stays the frame's. Before
+    // 7b the whole post was the frame's; this pins the change on purpose.
+    const base = chairLookOf("#c9a24a", "metal");
+    const legsM: MaterialRef = { ...base.frame, colour: "#2b6cb0" };
+    const two = chairParts(style, 450, 480, 900, { ...base, legs: legsM, key: `${base.key}|legs` }).parts;
+    const tone = (m: MaterialRef | undefined) => m?.colour;
+    const legRuns = rodRuns(two).filter((r) => r.piece === "legs");
+    const posts = two.filter((p) => p.piece === "frame" && legRuns.some((r) => { const leg = two[r.indices[0]]; return p.shape === leg.shape && Math.hypot(p.at.x - leg.at.x, p.at.y - leg.at.y) < 1e-9 && Math.abs(p.at.z - legTop) < 1e-9; }));
+    assert(legRuns.every((r) => tone(two[r.indices[0]].material) === "#2b6cb0") && posts.length === 2 && tone(base.frame) !== "#2b6cb0" && posts.every((p) => tone(p.material) === tone(base.frame)), `…and on a row whose legs finish differs from its frame's, every leg — the back legs' lower half too — is in the legs' finish, the two posts above the seat in the frame's (two-tone at the seat, on purpose)`);
   }
 
   // Four straight legs read their planes OUT from the item's axis (G8) — never +x for all four.
@@ -723,6 +733,18 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(splay.get("legs")?.[0] === 1 && Math.abs(splay.get("legs")![1] - 60 / 410) < 1e-12, "…a splay of 60 is a shear [1, 60/410] (a rise is never read)");
   const swung = reshapedRods(four.slice(), "chair", new Map(), undefined, splay).parts.filter((p): p is Sweep & Part => p.shape === "sweep");
   assert(swung.length === 4 && swung.every((sw) => Math.abs(lastOf(sw).z) < 1e-9 && Math.abs(Math.hypot(lastOf(sw).x - sw.at.x, lastOf(sw).y - sw.at.y) - 60) < 1e-9 && Math.hypot(lastOf(sw).x, lastOf(sw).y) > Math.hypot(sw.at.x, sw.at.y)), "…every foot swung 60 out from its top, ON the floor, away from the axis — an upright leg turns by s, not |s| (R11 is not a leg's)");
+  // A drawn leg whose end does not go down (its last point dragged up past its top, or level with it —
+  // ROD_X lets it reach −0.5×) still stands on the floor: its foot pulled down to where it was built,
+  // the top where it was, nothing under the floor (PR #73 review).
+  for (const [name, path] of [
+    ["up past its top", [{ x: 0, y: 0 }, { x: 0.4, y: 0.2 }, { x: -0.3, y: 0.3 }]],
+    ["level with its top", [{ x: 0, y: 0 }, { x: 0.5, y: -0.4 }, { x: 0, y: 0.6 }]],
+    ["straight up", [{ x: 0, y: 0 }, { x: -0.5, y: 0 }]],
+  ] as const) {
+    const drawn = reshapedRods([upright(-195, 210, 0)], "chair", new Map([["legs", { path: path.map((q) => ({ ...q })) }]])).parts.filter((p): p is Sweep & Part => p.shape === "sweep");
+    const low = drawn.length === 1 ? Math.min(...drawn[0].path.map((q) => drawn[0].at.z + q.z)) : NaN;
+    assert(drawn.length === 1 && Math.abs(drawn[0].at.z - 410) < 1e-9 && Math.abs(lastOf(drawn[0]).z) < 1e-9 && low >= -1e-9, `a leg drawn ${name}: its top where it was, its foot ON the floor (${drawn.length ? lastOf(drawn[0]).z.toFixed(1) : "none"}), nothing under it`);
+  }
   // A candlestick's upright run still takes |s| alone (R11).
   const column = (h: number): Part => ({ shape: "cylinder", rTop: 5, rBottom: 5, h, at: vec3(0, 0, 100), piece: "arms", run: "0" });
   const upArm = reshapedRods([column(200)], "candlestick", new Map(), undefined, new Map([["arms", [1, 0.5] as [number, number]]])).parts[0] as Sweep;

@@ -125,6 +125,8 @@ export function SizeFields({
             onChange={(v) => seat.onChange(Math.round(v) * 10)}
           />
         )}
+        {/* The picture's own "גובה המושב" keeps the item's height; this one moves it (PR #73 review). */}
+        {seat && <p className="text-[13px] text-muted">משנה גם את אורך הרגליים ואת גובה הפריט</p>}
         {fields.map((f) => {
           const stored = size?.[f.key];
           const builtCm = f.decimals ? Math.round(f.built) / 10 : Math.round(f.built / 10);

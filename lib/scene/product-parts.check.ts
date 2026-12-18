@@ -41,12 +41,13 @@ import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { Product } from "@/lib/catalog/types";
 import { fitDimensions } from "@/lib/catalog/part-fit";
-import { legHeightEdit, seatHeightOf } from "@/lib/catalog/chair";
+import { chairDesignOf, legHeightEdit, rearLegsInFrame, seatHeightOf } from "@/lib/catalog/chair";
 import { itemScene } from "./item-scene";
 import { turnedStacks, withForms } from "./part-forms";
 import { chairLookOf, chairParts } from "./items";
 import { turnableParts } from "./pieces";
 import { pointAlong, rodRuns, type RodRun } from "./rod-forms";
+import { namedLegs } from "./chair-legs";
 import { sceneHash } from "./parity";
 import type { Part, Vec3 } from "./types";
 import { partBox } from "@/lib/build-sheet/solids";
@@ -480,9 +481,9 @@ const tracedBase = (p: Product) => {
   let between = 0;
   for (const r of chairs) {
     const parts = partsOf(r.product);
-    const model = r.product.appearance?.chair?.model;
     const legs = rodRuns(parts).filter((x) => x.piece === "legs");
-    const want = model === "australian" ? 2 : 4;
+    // A model whose rear legs are its frame (REAR_LEGS_IN_FRAME — the editor's note reads the same set).
+    const want = rearLegsInFrame(chairDesignOf(r.product.appearance)) ? 2 : 4;
     const ids = legs.map((x) => x.run).sort();
     if (legs.length !== want || ids.join() !== Array.from({ length: want }, (_, i) => `l:${i}`).join()) {
       bad.push(`${r.key}: legs ${ids.join(" ")} — want l:0…l:${want - 1}`);
@@ -520,6 +521,16 @@ const tracedBase = (p: Product) => {
   }
   assert(chairs.length === 26 && bad.length === 0, `every chair row's legs are runs read from the seat down — one per leg (australian 2), l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
   assert(feet === 28 && between >= 60, `…a glide, a ferrule or a ball foot is tied to its leg at its foot (${feet}), a stretcher, a rung or a brace to every leg where it meets them (${between})`);
+
+  // A `legs` primitive that does not go DOWN is no leg, however long (PR #73 review): a stretcher, a foot
+  // ring or an X brace a recipe adds as `legs` is tied to the legs, never a run of its own — no gallery
+  // line, no ×N, no leg card.
+  const post = (x: number, y: number): Part => ({ shape: "cylinder", rTop: 12, rBottom: 12, h: 410, at: { x, y, z: 0 }, piece: "legs" });
+  const across: Part = { shape: "tube", points: [{ x: -195, y: 210, z: 150 }, { x: 195, y: 210, z: 150 }], r: 8, at: { x: 0, y: 0, z: 0 }, piece: "legs" };
+  const brace: Part = { shape: "tube", points: [{ x: -195, y: 210, z: 120 }, { x: 195, y: -210, z: 220 }], r: 8, at: { x: 0, y: 0, z: 0 }, piece: "legs" };
+  const named = namedLegs([post(-195, 210), post(195, 210), post(195, -210), post(-195, -210), across, brace]);
+  const runsOf = named.map((p) => p.run ?? "").join();
+  assert(runsOf === "l:0,l:1,l:2,l:3,," && named[4].tie?.runs === "l" && named[5].tie?.runs === "l", `a long horizontal \`legs\` bar and a long X brace are no leg runs — tied to the legs between them (runs ${runsOf}; ties ${named[4].tie?.runs ?? "none"}, ${named[5].tie?.runs ?? "none"})`);
 }
 
 // ── CHAIR LEGS RESHAPED (Task 8, G8): a line, a section, a thickness and a splay ─────────────────────
