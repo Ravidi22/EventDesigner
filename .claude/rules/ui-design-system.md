@@ -30,7 +30,7 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **Card actions go behind a “…”, never a hover reveal.** `components/menu.tsx` is the shared trigger + panel; the dot is always visible in the card's title row. Destructive rows are `danger: true` and go through `components/confirm-dialog.tsx` (ביטול first, so focus never lands on the destructive button); a surface's deletes share one dialog, owned by the screen. A card whose menu is open is lifted (`z-30`).
 
-- **Every popup has a ✕, and it is `components/close-button.tsx`.** Visible at rest; never a hand-rolled `IconButton` + `X` in a popup header. In `ConfirmDialog` the ✕ is `tabIndex={-1}`. Destructive confirmations: ביטול is the filled `primary` button, the destructive action borderless alert-ink text.
+- **Every popup has a ✕, and it is `components/close-button.tsx`.** Visible at rest; never a hand-rolled `IconButton` + `X` in a popup header. In `ConfirmDialog` the ✕ is `tabIndex={-1}`. Destructive confirmations: ביטול is the filled `primary` button, the destructive action borderless alert-ink text. Two answers that destroy nothing: `secondaryLabel` + `confirmFilled` (ביטול still first).
 
 - **`components/side-panel.tsx` is the app nav's collapsible card** (and /scene's panel) — it brings its own card; /halls no longer uses it. Callers pass size, padding and grid placement only — never a background or shadow, never a second card inside it. Sections inside are hairline `bg-inset` wells.
 

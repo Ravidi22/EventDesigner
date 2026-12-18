@@ -593,6 +593,11 @@ export interface MapAppearance {
    *  the recipe's own levels, to the digit. Per row. Cleaned on save and on read (cleanArrange). NOT
    *  `arrangement` below — that one is the flowers'. */
   arrange?: Record<string, Arrangement>;
+  /** "+ חלק" (plan 2026-12-16 part shapes 6b): the parts this row ADDS that no panel switch builds — a
+   *  candlestick's finial (lib/catalog/part-registry.ts ADDED_ONLY). A part a switch builds (guards,
+   *  shades, a cushion) is stored by its switch, never here. Absent = the style's own parts, to the
+   *  digit. Per row. Cleaned on save and on read (cleanAddedParts). */
+  addedParts?: string[];
   /** A chandelier's tiers and crystal — see ChandelierSpec. Read for the `chandeliers` picture only. */
   chandelier?: ChandelierSpec;
   /** A chuppah's posts, roof and flowers — see ChuppahSpec. Read for the `chuppahs` picture only. */

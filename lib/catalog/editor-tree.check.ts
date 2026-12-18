@@ -65,7 +65,7 @@ assert(!!arms, "a candlestick lists its arms");
 {
   assert(arms.inheritsFromDefinite === "הגוף והרגל", "a candlestick's arms are \"כמו הגוף והרגל\", never \"הגוף ורגל\"");
   const frameCrumb = breadcrumb(candle, { kind: "part", key: "frame" });
-  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body and cup (2026-12-08) and its arms");
+  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, הקישוט העליון, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body, finial (plan 6b) and cup (2026-12-08) and its arms");
   // A frame whose every piece is one of its named parts (a ring candlestick) is still built: its parts are.
   const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
   const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
@@ -77,9 +77,9 @@ assert(!!arms, "a candlestick lists its arms");
   assert(ringLooked.find((r) => r.key === "frame")?.look?.colour === "#c8a24a", `a frame built only as its parts takes the first one's swatch (${ringLooked.find((r) => r.key === "frame")?.look?.colour})`);
   // Each part says what KIND of shape it is; the shape it was given only once one is stored (Plan 1 Task 5).
   const order = candle.map((r) => r.key ?? r.label).join(" · ");
-  assert(order === "item · frame · base · neck · body · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
+  assert(order === "item · frame · base · neck · body · finial · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
   const kinds = (rows: TreeRow[]) => rows.filter((r) => r.kind === "part").map((r) => `${r.key}:${r.form ?? "-"}`).join(" ");
-  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
+  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned finial:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
   assert(candle.every((r) => r.formWords === undefined), "no row has a form's words before a form is stored");
   const shaped = editorTree({
     product: row("פמוט", "candlesticks", { shape: "circle", content: "none", forms: { body: { preset: "baluster" }, cup: { profile: [{ r: 0.5, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }] } } } as MapAppearance),
