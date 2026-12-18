@@ -55,7 +55,7 @@ import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetSh
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
 import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
-import { flightCarpeted } from "@/lib/design-document/stair-carpet";
+import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { AisleDrawing } from "@/components/placed-piece";
 import { ChairBlock, SeatingGlyph } from "@/components/chair-block";
 import { ColumnGlyph } from "@/components/column-glyph";
@@ -447,10 +447,10 @@ export function PlacementMap({
   // name each kind THIS sheet draws, in the colour it is drawn in. A kind the sheet does not draw is
   // not in its key (the symbol key's own rule, above).
   const flat: Flat | null = mono ? MONO : keyed && !colour ? KEY : null;
-  // A stage whose surface is a rug row runs it down its flights (EVE-126): filled as this sheet fills a rug.
+  // A stage whose surface is a CARPET runs it down its flights (EVE-126): filled as this sheet fills a rug.
   const carpetOf = (variantId: string | undefined): string | undefined => {
     const r = variantId ? resolve(variantId) : undefined;
-    if (r?.product.category !== "rugs") return undefined;
+    if (!r || !surfaceIsCarpet(r.product)) return undefined;
     return colour ? (r.swatch ?? KEY.rug) : flat ? flat.rug : MONO.rug;
   };
   const kindKey: LegendRow[] = [];

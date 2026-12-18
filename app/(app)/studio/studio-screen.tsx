@@ -171,7 +171,7 @@ import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-lis
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
 import { missingByShape } from "@/lib/design-document/stage";
-import { flightCarpeted } from "@/lib/design-document/stair-carpet";
+import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -3415,8 +3415,8 @@ export function StudioScreen({
     };
     const railing = railingAboveMm ? (stageRailings?.[soleStage.id] ?? []) : null;
     const wdSole = wallDistanceFor(soleStage.id);
-    // A rug laid as the stage's surface runs down its flights (EVE-126, lib/design-document/stair-carpet.ts).
-    const surfaceIsRug = !!stage.surfaceVariant && resolve(stage.surfaceVariant)?.product.category === "rugs";
+    // A carpet laid as the stage's surface runs down its flights (EVE-126, lib/design-document/stair-carpet.ts).
+    const surfaceCarpet = !!stage.surfaceVariant && surfaceIsCarpet(resolve(stage.surfaceVariant)?.product);
     const edges: StageEdgeRow[] = (stage.stairs ?? []).flatMap((st) => {
       const shape = edgeItemShape(stage, st, deckOf);
       if (!shape) return [];
@@ -3432,7 +3432,7 @@ export function StudioScreen({
           side: st.level ? "במפלס" : stageSide(stage, undefined, st.edge)?.curved ? "על הקשת" : side(st.edge),
           widthMm: shape.widthMm,
           full: !!st.full,
-          carpet: surfaceIsRug && edgeKind(st) === "stairs" ? flightCarpeted(stage, st, true) : null,
+          carpet: surfaceCarpet && edgeKind(st) === "stairs" ? flightCarpeted(stage, st, true) : null,
           risers: shape.risers,
           riserMm: shape.riserMm,
           autoRisers: autoRisers(shape.riseMm, stairStepOf(stage).riserMm),

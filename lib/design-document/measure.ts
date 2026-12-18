@@ -43,10 +43,10 @@ export interface MeasureContext {
   /** The studio's row for a stage part, for a stage that names none — one drawn before the studio
    *  had a banquette in its catalog still bills its banquette once it does. */
   stagePart?: (kind: "stairs" | "bench" | "barrier" | "backdrop" | "ramp" | "skirt" | "chair") => string | undefined;
-  /** Is this variant a RUG's row (category `rugs`)? A stage whose surface is one carries it down its
-   *  flights too (./stair-carpet.ts, EVE-126). Absent = none is known to be, and the surface stays on
+  /** Is this variant a CARPET (./stair-carpet.ts surfaceIsCarpet)? A stage whose surface is one
+   *  carries it down its flights too (EVE-126). Absent = none is known to be, and the surface stays on
    *  the deck. */
-  isRug?: (variantId: string) => boolean;
+  isCarpet?: (variantId: string) => boolean;
   /** Whether a row is a flight or a ramp (lib/studio/climb-item.ts). A ramp standing on its own and
    *  priced by the metre bills its RUN, as a stage's ramp does. Absent = everything by its width. */
   climbOf?: (variantId: string) => "stairs" | "ramp" | undefined;
@@ -237,7 +237,7 @@ export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): 
       // The surface: by the square metre of deck — and, a rug, of every flight it runs down (EVE-126,
       // ./stair-carpet.ts: treads and risers, one roll, one line).
       if (p.stage.surfaceVariant) {
-        const stairs = ctx.deckOf ? stairCarpetMm2(p.stage, ctx.deckOf, !!ctx.isRug?.(p.stage.surfaceVariant)) : 0;
+        const stairs = ctx.deckOf ? stairCarpetMm2(p.stage, ctx.deckOf, !!ctx.isCarpet?.(p.stage.surfaceVariant)) : 0;
         const m2 = (stageAreaMm2(p.stage, ctx.deckOf) + stairs) / 1e6;
         add(p.stage.surfaceVariant, (ctx.unitOf(p.stage.surfaceVariant) === "m2" ? round2(m2) : 1) * p.quantity);
       }

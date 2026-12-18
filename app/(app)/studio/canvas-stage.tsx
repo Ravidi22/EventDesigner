@@ -70,7 +70,7 @@ import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/w
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
-import { flightCarpeted } from "@/lib/design-document/stair-carpet";
+import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { STAGE_SETTLE_MS, useSettled } from "./use-settled";
 import { constrainNext, cornerAngle, DRAW_ANGLE_STEP_DEG, ellipseArea, firstSideAngles, halfRoundArea, laterSideAngles, moveVertex, pushSide, removeVertex, selfIntersects, setCornerAngle, setSideLength, splitSide, squareUp, typedSideLength, wallFrameDeg, type AreaShape, type DrawAngles } from "@/lib/studio/stage-draw";
 import {
@@ -5077,9 +5077,9 @@ function PlacementNodeView({
 }) {
   const r = resolve(placement.variantId);
   const product = r?.product;
-  // A stage whose surface is a RUG row runs it down its flights (EVE-126): their treads wear its colour.
+  // A stage whose surface is a CARPET runs it down its flights (EVE-126): their treads wear its colour.
   const surfaceRow = placement.stage?.surfaceVariant ? resolve(placement.stage.surfaceVariant)?.product : undefined;
-  const carpetFill = surfaceRow?.category === "rugs" ? (productStyle(surfaceRow)?.fill ?? "var(--color-accent-tint)") : undefined;
+  const carpetFill = surfaceIsCarpet(surfaceRow) ? (productStyle(surfaceRow)?.fill ?? "var(--color-accent-tint)") : undefined;
   // The item's own look, from the catalog's appearance editor. The shade picked for THIS placement
   // wins over the row's fill, the way a cloth wins over a table's style — and both show through
   // selection, which says "selected" in the stroke alone, so an item does not lose its colour the
