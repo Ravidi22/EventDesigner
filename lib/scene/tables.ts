@@ -593,7 +593,7 @@ export function dressingOf(
     if (vase) {
       const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
-      z += vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
     } else if (kind === "flowers" || kind === "centerpiece") {
       const under = vaseUnder(spot, spots);
       if (under) z += VASE_RIM_SHARE * (resolve(under.p.variantId)?.product.dimensions.heightMm || 0);

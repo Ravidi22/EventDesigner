@@ -41,7 +41,21 @@ export function vesselFloor(outer: readonly (readonly [number, number])[], opts:
   const zTop = top[1];
   const span = Math.max(1e-6, zTop - zLow);
   if (opts.floorZ !== undefined) return zLow + span * Math.max(0.02, Math.min(0.95, opts.floorZ));
-  const minStemR = Math.max(WALL * 2.2, 0.22);
+  return stemFloor(outer, WALL) ?? zLow + Math.max(0.03, span * 0.08);
+}
+
+/**
+ * The floor over a solid STEM in `outer` (vesselFloor's stem rule, alone): its highest pinch no wider than
+ * max(2.2 walls, 0.22) between 14 % up and 12 % under the top with a foot at least 1.45 × as wide below it,
+ * and 2 % of the height over it — or null where the line draws no stem. What a body's new line lifts its
+ * held floor by (G12, lib/scene/items.ts vaseBody): a stem it draws stays solid.
+ */
+export function stemFloor(outer: readonly (readonly [number, number])[], wallShare = DEFAULT_WALL_SHARE): number | null {
+  if (outer.length < 2) return null;
+  const zLow = outer[0][1];
+  const zTop = outer[outer.length - 1][1];
+  const span = Math.max(1e-6, zTop - zLow);
+  const minStemR = Math.max(wallShare * 2.2, 0.22);
   for (let i = outer.length - 1; i >= 1; i--) {
     const [r, z] = outer[i];
     if (r <= minStemR && z > zLow + span * 0.14 && z < zTop - span * 0.12) {
@@ -49,7 +63,7 @@ export function vesselFloor(outer: readonly (readonly [number, number])[], opts:
       if (outer.slice(0, i).some(([rb]) => rb > r * 1.45)) return z + span * 0.02;
     }
   }
-  return zLow + Math.max(0.03, span * 0.08);
+  return null;
 }
 
 /** Where a vessel's foot ends and its body begins (G11): the floor's height, where it stands at least
@@ -109,7 +123,8 @@ export function splitAtSeam(pts: readonly (readonly [number, number])[], seam: n
 }
 
 /** The share of the height a vessel's floor stands at (vesselFloor), or undefined where it has none — what a
- *  vessel reshaped by a form is HELD to (G12): its floor stays where it was built, whatever the new line. */
+ *  vessel reshaped by a form is HELD to (G12): its floor never drops under where it was built, and rises only
+ *  over a stem the body's new line draws (stemFloor). */
 export function floorShare(outer: readonly (readonly [number, number])[], opts: FloorOpts = {}): number | undefined {
   const floor = vesselFloor(outer, opts);
   if (floor === null) return undefined;
@@ -182,10 +197,13 @@ export function sizedVessel(line: readonly (readonly [number, number])[], seam: 
  * own height, so the item moves by what the foot does — up or down. `heightMm` is the item's height now,
  * `curFootMm` the foot's typed height now (undefined = as built: `share` of the item's height), `nextFootMm`
  * the one typed (undefined = back to as built, the item to the height that builds the kept body on it).
+ * A foot is read as the build lays it — never past FOOT_SHARE_MAX of the item (sizedVessel) — so one typed
+ * taller than 9 × the body stops the item at the body + 9 × it, and the body still keeps its height.
  * Whole mm.
  */
 export function vesselHeightEdit(heightMm: number, curFootMm: number | undefined, nextFootMm: number | undefined, share: number): number {
   const s = Math.max(0, Math.min(FOOT_SHARE_MAX, share));
-  const body = heightMm - (curFootMm ?? s * heightMm);
-  return Math.round(nextFootMm !== undefined ? body + nextFootMm : body / (1 - s));
+  const body = heightMm - (curFootMm !== undefined ? Math.min(curFootMm, FOOT_SHARE_MAX * heightMm) : s * heightMm);
+  const most = (FOOT_SHARE_MAX / (1 - FOOT_SHARE_MAX)) * body;
+  return Math.round(nextFootMm !== undefined ? body + Math.min(nextFootMm, most) : body / (1 - s));
 }

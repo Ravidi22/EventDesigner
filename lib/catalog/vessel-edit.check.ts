@@ -81,3 +81,9 @@ assert(vesselHeightEdit(300, undefined, 150, 0.37) === 339 && vesselHeightEdit(3
 assert(vesselHeightEdit(339, 150, 190, 0.37) === 379, "…from a foot already typed, by what it moved");
 assert(vesselHeightEdit(339, 150, undefined, 0.37) === 300 && vesselHeightEdit(279, 90, undefined, 0.37) === 300, "cleared: back to the height that builds the kept body on the foot as built");
 assert(vesselHeightEdit(300, undefined, undefined, 0.37) === 300, "nothing typed, nothing moved");
+// A foot typed past FOOT_SHARE_MAX of the item (more than 9 × the 189 mm body): the build holds the body a tenth
+// of the item (sizedVessel), so the item stops at the body + 9 × it — the body still 189 mm, as the card says.
+assert(vesselHeightEdit(300, undefined, 5000, 0.37) === 1890 && vesselHeightEdit(1890, 5000, 6000, 0.37) === 1890, "a foot typed taller than FOOT_SHARE_MAX of the item: the item the body + 9 × it, the body kept");
+assert(vesselHeightEdit(1890, 5000, undefined, 0.37) === 300, "…and cleared from there, back to the height as built");
+
+console.log("check:vessel-edit: all ok");

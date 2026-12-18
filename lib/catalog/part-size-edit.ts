@@ -17,6 +17,7 @@ import { legHeightEdit } from "./chair";
 import { cleanSizes, growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
 import { vesselHeightEdit } from "./vessel-edit";
 import { vesselFootShare } from "@/lib/scene/items";
+import { defaultVariantId } from "@/lib/studio/catalog-resolver";
 import { lookOf, patchedPart, squareSide } from "./shape-list";
 import type { SymbolKind } from "./symbols";
 import { usesDiameter, type MapAppearance, type Product, type ShapePart } from "./types";
@@ -134,12 +135,14 @@ export function armEndSize(cur: PartSize | undefined, end: { x: number; z: numbe
 /** `next` (the draft with a vase's foot typed to `size`) with the item's height moved by what the foot's
  *  height moved (G13): the body kept — and the words that say so where it moved. As it was where the height
  *  did not change, or the vase has no foot. */
-function footMoved(d: PartDraft, next: PartDraft, app: MapAppearance, size: PartSize | null): { draft: PartDraft; words: string | null } {
+function footMoved(d: PartDraft, next: PartDraft, app: MapAppearance, size: PartSize | null, shadeId?: string): { draft: PartDraft; words: string | null } {
   const cur = sizeAt(app, "foot")?.heightMm;
   // As the room will read it: whole cm.
   const to = size ? cleanSizes("vase", { foot: size })?.foot?.heightMm : undefined;
   const now = previewOf(d).dimensions.heightMm;
-  const share = cur === to ? undefined : vesselFootShare(previewOf(d));
+  // In the shade the editor's room is built in (itemScene: the one picked, else the one a drop takes).
+  const preview = previewOf(d);
+  const share = cur === to ? undefined : vesselFootShare(preview, shadeId ?? defaultVariantId(preview));
   if (share === undefined) return { draft: next, words: null };
   const heightMm = vesselHeightEdit(now, cur, to, share);
   const draft = { ...next, look: { ...next.look, dimensions: { ...next.look.dimensions, heightMm } } };
@@ -183,7 +186,7 @@ export function sizedDraft(
   // re-lay its whole traced line wider, the body with it (R12). Its foot's HEIGHT moves the item's by the
   // same Δ, up or down, in this one step: the body keeps its own height, so flowers stood in it stay on
   // its rim (./vessel-edit.ts vesselHeightEdit).
-  if (opts.kind === "vase") return key === "foot" ? footMoved(d, next, app, size) : { draft: next, words: null };
+  if (opts.kind === "vase") return key === "foot" ? footMoved(d, next, app, size, opts.shadeId) : { draft: next, words: null };
   const sized = previewOf(next);
   const fit = fitDimensions(sized, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: next, words: null };

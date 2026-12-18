@@ -818,7 +818,14 @@ const tracedBase = (p: Product) => {
     for (const l of ins) for (const q of l.profile) if (q.r > 1e-6) min = Math.min(min, radiusAt(out, q.z + l.at.z) - q.r);
     return min;
   };
-  const bad = { follow: [] as string[], wall: [] as string[], vessel: [] as string[], relief: [] as string[], look: [] as string[], bands: [] as string[] };
+  const bad = { follow: [] as string[], wall: [] as string[], vessel: [] as string[], relief: [] as string[], look: [] as string[], bands: [] as string[], stem: [] as string[] };
+  // Two VESSEL tiles draw a solid STEM (PR #74 review): the trumpet's slim stem tops out at 0.47 of the body
+  // (r 0.08 of its widest), the pedestal's at 0.34 (r 0.11). A floored vessel given either keeps its stem
+  // solid — its inside never below that pinch — as the room's own trumpet and pedestal do; the floor rises
+  // over it, never under where it was built.
+  const STEM_TOP: Record<string, number> = { trumpet: 0.47, pedestal: 0.34 };
+  assert(Object.keys(STEM_TOP).every((k) => turnedGallery("vase", "body").some((t) => t.key === k)), "the trumpet and the pedestal are VESSEL tiles");
+  let stems = 0;
   let builds = 0;
   for (const r of vases) {
     const room0 = partsOf(r.product);
@@ -855,7 +862,13 @@ const tracedBase = (p: Product) => {
       // The lip open, the floor at its share, an open bottom open, an oval oval.
       const inZ = ins.length ? Math.min(...ins[0].profile.map((q) => q.z)) + ins[0].at.z : NaN;
       const lipOpen = !in0 || (ins.length === 1 && ins[0].profile[0].r > 0 && Math.abs(ins[0].profile[0].z + ins[0].at.z - z1) < 1e-6);
-      const floorKept = !floored || Math.abs(inZ - inZ0) < 1e-6;
+      const stemTop = key === "body" ? STEM_TOP[what] : undefined;
+      const floorKept = !floored || (stemTop === undefined ? Math.abs(inZ - inZ0) < 1e-6 : inZ >= inZ0 - 1e-6);
+      if (floored && stemTop !== undefined) {
+        stems++;
+        const pinch = env.a + stemTop * (env.b - env.a);
+        if (!(inZ >= pinch - 1e-6)) bad.stem.push(`${r.key} ${what}: the inside down to ${inZ.toFixed(1)} mm, the stem's pinch at ${pinch.toFixed(1)}`);
+      }
       const openKept = !open || inZ <= z0 + 1e-6;
       const ovalKept = outs.every((l) => l.scaleY === out0.scaleY) && ins.every((l) => l.scaleY === in0?.scaleY);
       if (!lipOpen || !floorKept || !openKept || !ovalKept || Math.abs(span(outs).z0 - z0) > 1e-6 || Math.abs(span(outs).z1 - z1) > 1e-6)
@@ -871,7 +884,8 @@ const tracedBase = (p: Product) => {
   }
   assert(bad.follow.length === 0, `every VESSEL tile and a drawn outline on all 78 bodies, every FOOT tile and a drawn outline on the 44 feet: the outside follows the form in its part's envelope as built (≤ 0.05 mm; ${builds} builds)`, bad.follow);
   assert(bad.wall.length === 0, "…the inside stands in from the new line by at least half the wall at every height", bad.wall);
-  assert(bad.vessel.length === 0, "…the lip open, the floor where it was built, an open bottom open, an oval oval, the vessel's height kept", bad.vessel);
+  assert(bad.vessel.length === 0, "…the lip open, the floor where it was built (or over a stem the body draws), an open bottom open, an oval oval, the vessel's height kept", bad.vessel);
+  assert(stems >= 100 && bad.stem.length === 0, `…the trumpet and pedestal tiles on every floored vase, flat or footed (${stems}): the stem solid, the inside never below its pinch`, bad.stem);
   assert(bad.relief.length === 0, "…every relief field as before", bad.relief);
   assert(bad.look.length === 0, "…the outside and the inside in the surfaces they were", bad.look);
   assert(bad.bands.length === 0, "…its bands, its rim band and its beads all still built", bad.bands);
@@ -916,6 +930,31 @@ const tracedBase = (p: Product) => {
     }
   }
   assert(footed === 44 && shareOff.length === 0, `vesselFootShare is the room's own foot on all ${footed} footed rows, and none on the 34 others`, shareOff);
+  // …read off the SAME glass the room cut at (PR #74 review): a floor that only a SHADE's glass says, and one
+  // only the row's old `glass` says, on a flat-bottomed row (decor/ES8040A, its floor 0.08 on its outside).
+  {
+    const ES = vases.find((v) => v.key === "decor/ES8040A")!.product;
+    const own = (ES.appearance?.finishes as Record<string, { relief?: object }> | undefined)?.["body.outside"]?.relief ?? {};
+    const vid = ES.variants[0].id;
+    const roomFoot = (p: Product, variantId?: string) => {
+      const foot = itemScene(p, variantId, { seams: true }).scene.nodes.flatMap((n) => (n.kind === "body" ? n.parts : [])).filter((q): q is Lathe => q.shape === "lathe" && q.piece === "foot");
+      return foot.length ? spanOf(foot).z1 / H(p) : undefined;
+    };
+    // A second shade, so the row's first (what it is built in when none is picked) says nothing of its own.
+    const two = { ...ES, variants: [...ES.variants, { ...ES.variants[0], id: `${vid}-2` }] };
+    const shaded = withA(two, { shadeFinishes: { [`${vid}-2`]: { "body.outside": { relief: { ...own, floorZ: 0.3 } } } } });
+    const { finishes: _finishes, ...rest } = ES.appearance!;
+    const legacy: Product = { ...ES, appearance: { ...rest, glass: { ...own, floorZ: 0.3 } as MapAppearance["glass"] } };
+    const pairs: [string, number | undefined, number | undefined][] = [
+      ["a shade's glass, in that shade", vesselFootShare(shaded, `${vid}-2`), roomFoot(shaded, `${vid}-2`)],
+      ["a shade's glass, in the row's first", vesselFootShare(shaded), roomFoot(shaded)],
+      ["the row's old glass alone", vesselFootShare(legacy), roomFoot(legacy)],
+    ];
+    // Each pair agrees — and in the row's first shade ES8040A has no foot (its floor 0.08), the others one at 0.3.
+    const off = pairs.filter(([, a, b]) => a !== b && !(a !== undefined && b !== undefined && Math.abs(a - b) < 1e-9)).map(([what, a, b]) => `${what}: share ${a}, the room's foot ${b}`);
+    const footed = [pairs[0][2], pairs[2][2]].every((z) => z !== undefined && Math.abs(z - 0.3) < 1e-6) && pairs[1][2] === undefined;
+    assert(footed && off.length === 0, "vesselFootShare reads the glass the room cut at: a floor only a shade's glass says (in that shade, and not in the row's first), and one only the row's old spec says", off);
+  }
 
   // A foot typed 4 cm taller and 2 cm shorter (whole cm, as the field stores it), on every footed row.
   const bad = { edit: [] as string[], foot: [] as string[], body: [] as string[], inside: [] as string[], flowers: [] as string[], clear: [] as string[] };

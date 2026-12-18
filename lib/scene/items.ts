@@ -25,7 +25,7 @@ import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
-import { type CandleStyle, type ChairStyle, type ChuppahStyle, type SymbolKind, isCandleStyle } from "@/lib/catalog/symbols";
+import { type CandleStyle, type ChairStyle, type ChuppahStyle, type SymbolKind, drawStyleOf, isCandleStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, darken, defaultFlowerForm, defaultMix, isPale, seedOf } from "@/lib/catalog/flower-draw";
 import { packCircles } from "@/components/item-symbol";
 import type { PlacementClimb } from "@/lib/design-document/types";
@@ -36,7 +36,7 @@ import { baseProfileOf, hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
 import { lampParts, lampShadeOf } from "@/lib/catalog/body-profiles";
-import { FOOT_SHARE_MAX, floorShare, footSeam, laidVessel, sizedVessel, splitAtSeam, vesselFloor, type FloorOpts, type FootSize } from "@/lib/catalog/vessel-edit";
+import { FOOT_SHARE_MAX, floorShare, footSeam, laidVessel, sizedVessel, splitAtSeam, stemFloor, vesselFloor, type FloorOpts, type FootSize } from "@/lib/catalog/vessel-edit";
 import { cleanRevolve } from "@/lib/element/revolve";
 import { hasFront } from "@/lib/element/front";
 import { ownBodyParts } from "./element-body";
@@ -55,7 +55,7 @@ import type { Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
 import { fireLayout } from "@/lib/catalog/fire";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
-import { RELIEF_MM, RELIEF_SHARE, glassCountOf, type GlassSpec } from "@/lib/catalog/glass";
+import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf, type GlassSpec } from "@/lib/catalog/glass";
 import { cageParts, rod, wireOf } from "./cage";
 import { fittedIn, fittedPart } from "./pattern";
 import { WALL_MOUNT_MM, mountOf, type LampSpec } from "@/lib/catalog/lamp";
@@ -1979,7 +1979,7 @@ export const VESSEL_PROFILES: Record<VesselForm, { outer: [number, number][]; in
 /** How far up a vessel the flowers set in it start, as a share of its height: just under the rim of
  *  a vase, and the very TOP of a plinth — they stand on it. The one number the table's dressing
  *  (./tables.ts) and a floor arrangement (./build.ts) both raise the flowers by. */
-export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Product | undefined): number {
+export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Product | undefined, variantId?: string): number {
   if (!vessel) return 0;
   const d = vessel.dimensions;
   const w = d.diameterMm ?? d.widthMm ?? 0;
@@ -1990,7 +1990,7 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Pr
   const foot = raw ? cleanSizes("vase", raw)?.foot?.heightMm : undefined;
   const h = d.heightMm ?? 0;
   if (foot !== undefined && h > 0) {
-    const share = vesselFootShare(vessel as Product);
+    const share = vesselFootShare(vessel as Product, variantId);
     if (share !== undefined) return 1 - (0.1 * (h - Math.min(foot, FOOT_SHARE_MAX * h))) / ((1 - share) * h);
   }
   return 0.9;
@@ -2084,14 +2084,14 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
   if (ctx.profile) {
     // Its line as traced — what its body and foot are AS BUILT.
     const built = revolveProfileMm(ctx.profile, 1, 1).map((p): [number, number] => [p.r, p.z]);
-    const gSpec = finishes?.own["body.outside"]?.relief ?? finishes?.own.body?.relief ?? ctx.finishes?.[ROOT]?.relief ?? ctx.glass;
+    const gSpec = vesselGlassOf(finishes?.own, ctx.finishes?.[ROOT], ctx.glass);
     const floorOpts = vesselFloorOpts(gSpec, R);
     const { openBottom, wallShare } = floorOpts;
     // Its body's and its foot's own forms (plan 2026-12-16 part shapes 7, G12), laid HERE — never by a pass
     // (lib/catalog/part-forms.ts recipeLaid): each drawn in its part's envelope as built (laidVessel), then
     // built as the vessel always was — its closed bottom, its lip, its inside a wall in from the new line, its
-    // relief pressed by withGlass. The floor is HELD where it was built, so a narrow waist drawn into the body
-    // never lifts it. No form = the traced line itself, and the same build.
+    // relief pressed by withGlass. The floor is HELD where it was built — never under it — and rises only over
+    // a solid stem the body's new line draws. No form = the traced line itself, and the same build.
     const { forms } = storedForms("vase", ctx.product?.appearance);
     const builtSeam = footSeam(built, floorOpts);
     const bodyForm = forms?.body ? turnedProfileOf("vase", "body", forms.body) : null;
@@ -2107,9 +2107,16 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
     // Where the foot ends in that line: where it was built, or its typed height.
     const span = built[built.length - 1][1] - built[0][1];
     const heldSeam = builtSeam === null ? null : footSize?.heightShare !== undefined ? built[0][1] + span * Math.max(0.02, Math.min(FOOT_SHARE_MAX, footSize.heightShare)) : builtSeam;
-    // The floor is HELD on the foot whenever a form or a size is laid: a narrow waist drawn into the body, a
-    // foot made wider, never moves it.
-    const floorZ = footSize?.heightShare !== undefined && heldSeam !== null ? (heldSeam - built[0][1]) / span : laid || footSize ? floorShare(built, floorOpts) : gSpec?.floorZ;
+    // The floor is HELD where it was built whenever a form or a size is laid — on the foot, at its typed
+    // height — so a foot reshaped or made wider, or a body that draws no stem, never moves it (the foot is cut
+    // at it, G11). The ONE thing that lifts it: a solid STEM the body's new line draws (the trumpet's, the
+    // pedestal's, or a drawn one — lib/catalog/vessel-edit.ts stemFloor, read over the body's own envelope),
+    // the floor laid over it as the room's own trumpet and pedestal lay theirs — never a glass tube down
+    // through the stem to the old floor (PR #74 review). Flowers stand by vesselRimShare, never by the floor.
+    const heldFloor = footSize?.heightShare !== undefined && heldSeam !== null ? (heldSeam - built[0][1]) / span : laid || footSize ? floorShare(built, floorOpts) : gSpec?.floorZ;
+    const bodyStem = bodyForm && !openBottom ? stemFloor((heldSeam !== null ? splitAtSeam(outer, heldSeam)?.body : null) ?? outer, wallShare) : null;
+    const outSpan = outer[outer.length - 1][1] - outer[0][1];
+    const floorZ = bodyStem !== null && heldFloor !== undefined && outSpan > 0 ? Math.max(heldFloor, (bodyStem - outer[0][1]) / outSpan) : heldFloor;
     const inside = vesselInside(outer, { openBottom, floorZ, wallShare });
     let outerPts: [number, number][] = outer;
     if (openBottom) {
@@ -2173,6 +2180,14 @@ function vesselAsBuiltOf(line: readonly (readonly [number, number])[], R: number
   return { outline: line.map(([r, z]) => ({ r: at3(r / widest), z: at3((z - z0) / span) })), r: R * widest, wallMm: Math.round(wallMm * 10) / 10 };
 }
 
+/** The glass a traced vessel's floor, open bottom and wall are read off — vaseBody's and vesselFootShare's ONE
+ *  read, so the foot the editor measures is the seam the room cut (PR #74 review): what the body's outside
+ *  says of its own, else the body's, else the whole item's (the resolved root — the row's old `glass` is read
+ *  there too), else the row's old spec itself. */
+function vesselGlassOf(own: Record<PartKey, Finish> | undefined, root: Finish | undefined, legacy: GlassSpec | undefined): GlassSpec | undefined {
+  return own?.["body.outside"]?.relief ?? own?.body?.relief ?? root?.relief ?? legacy;
+}
+
 /** What decides a traced vessel's floor (vaseBody): its glass's open bottom and explicit floor, and its wall
  *  as a share of its radius — the glass's own thickness, else ~2.8 mm. */
 function vesselFloorOpts(gSpec: GlassSpec | undefined, R: number): FloorOpts & { openBottom: boolean; wallShare: number } {
@@ -2195,21 +2210,38 @@ function vaseFootSizeOf(ctx: ItemContext, line: readonly (readonly [number, numb
   return size.heightShare !== undefined || size.rScale !== undefined ? size : undefined;
 }
 
+/** vesselFootShare's answers, ONCE per row object and shade: the flowers in a vase read it on every scene build,
+ *  for every table carrying the row. A row is never changed in place — an edit (a draft, a save) is a new object,
+ *  so it is read anew. */
+const FOOT_SHARES = new WeakMap<Product, Map<string, number | undefined>>();
+
 /**
  * The share of its height a traced vase's FOOT stands as built (G11 — its floor, where that is at least
- * FOOT_SHARE up), read off the row in its own shade as vaseBody reads it; undefined where it has none (no
+ * FOOT_SHARE up), read off the row in shade `variantId` (else its first, as a row with no shade picked is
+ * built — lib/studio/catalog-resolver.ts firstVariantId) as vaseBody reads it — the same
+ * glass (vesselGlassOf), the same finishes in the same shade and style; undefined where it has none (no
  * traced line, a flat bottom, an open sleeve). What a typed foot's height is measured from: the editor's
  * vesselHeightEdit, and the flowers stood in it (vesselRimShare).
  */
-export function vesselFootShare(product: Product | undefined): number | undefined {
+export function vesselFootShare(product: Product | undefined, variantId?: string): number | undefined {
+  if (!product) return undefined;
+  let byShade = FOOT_SHARES.get(product);
+  if (!byShade) FOOT_SHARES.set(product, (byShade = new Map()));
+  const shade = variantId ?? product.variants?.[0]?.id ?? product.id;
+  if (!byShade.has(shade)) byShade.set(shade, footShareOf(product, shade));
+  return byShade.get(shade);
+}
+
+function footShareOf(product: Product, shade: string): number | undefined {
   const profile = baseProfileOf(product);
-  if (!product || !profile) return undefined;
+  if (!profile) return undefined;
   const line = revolveProfileMm(profile, 1, 1).map((p): [number, number] => [p.r, p.z]);
   if (line.length < 2) return undefined;
   const d = product.dimensions;
   const R = (d.diameterMm ?? d.widthMm ?? 0) / 2;
-  const f = vesselFinishesOf(product.appearance, product.id);
-  const gSpec = f.own["body.outside"]?.relief ?? f.own.body?.relief ?? f.resolved[ROOT]?.relief;
+  // As ./tables.ts contextFor hands vaseBody its finishes: the shade's over the row's, in the row's style.
+  const f = partFinishesOf(product.appearance, "vase", shade, undefined, drawStyleOf(product));
+  const gSpec = vesselGlassOf(f.own, f.resolved[ROOT], glassSpecOf(product.appearance));
   const seam = footSeam(line, vesselFloorOpts(gSpec, R));
   const span = line[line.length - 1][1] - line[0][1];
   return seam === null || span <= 0 ? undefined : (seam - line[0][1]) / span;
