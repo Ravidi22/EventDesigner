@@ -88,6 +88,8 @@
 
 ## Questions for Ravid
 
+**Answered 2026-12-18: Ravid took every recommended answer — 1a 2a 3a 4a 5a 6a — and subagent-driven execution.**
+
 Each question has a recommended answer (a). Answer like "1a 2a 3a 4a 5a 6a", or pick another letter.
 
 **Q1. What goes in the library?**
