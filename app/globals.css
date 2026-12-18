@@ -606,6 +606,31 @@ input:-webkit-autofill:focus {
   }
 }
 
+/* The tooltip (components/tooltip.tsx): fades in from the side it is on, a few px. `data-side` is
+   written by the placement (components/tooltip-place.ts) after the box is measured. The global
+   reduced-motion block below collapses the animation to instant. */
+.tooltip {
+  animation: tooltip-in 120ms var(--ease-fluid);
+}
+.tooltip[data-side="top"] {
+  --tip-y: 3px;
+}
+.tooltip[data-side="bottom"] {
+  --tip-y: -3px;
+}
+.tooltip[data-side="left"] {
+  --tip-x: 3px;
+}
+.tooltip[data-side="right"] {
+  --tip-x: -3px;
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--tip-x, 0), var(--tip-y, 0));
+  }
+}
+
 /* Centered modal (e.g. the custom-shape editor) — the shared backdrop above, middle-of-screen. */
 .modal[open] {
   animation: modal-in 180ms var(--ease-fluid);

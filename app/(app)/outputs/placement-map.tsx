@@ -38,7 +38,7 @@ import { isDark, resolveStyle } from "@/lib/element-style";
 import { anySurface } from "@/lib/catalog/textures";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
-import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
 import { blockSeats } from "@/lib/design-document/block";
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
@@ -470,13 +470,24 @@ export function PlacementMap({
   const clothOf = new Map<string, string>();
   // …and its contour (lib/catalog/border.ts), the hem the studio draws round it.
   const clothBorderOf = new Map<string, Border>();
+  // …and a block dressed alike wears ONE cloth over all its tables (blockClothOf, EVE-131), as the
+  // studio draws it: no fall, crease or hem across the seams.
+  const coverOf = new Map<string, Placement>();
+  const blockClothById = new Map<string, BlockClothView>();
   if (colour) {
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId) continue;
       const r = resolve(p.variantId);
-      if (r?.anchor === "table") clothOf.set(p.tableId, r.swatch ?? "#f2eefb");
+      if (r?.anchor === "table") {
+        clothOf.set(p.tableId, r.swatch ?? "#f2eefb");
+        coverOf.set(p.tableId, p);
+      }
       const hem = r?.anchor === "table" ? borderOf(p, r.product) : undefined;
       if (hem) clothBorderOf.set(p.tableId, hem);
+    }
+    for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
+      const view = blockClothOf(doc.tables.filter((t) => t.groupId === g), (id) => coverOf.get(id));
+      if (view) blockClothById.set(g, view);
     }
   }
 
@@ -555,6 +566,14 @@ export function PlacementMap({
     if (e.ref.kind !== "table") continue;
     const g = tableById.get(e.ref.id)?.groupId;
     if (g && !firstOfGroup.has(g)) firstOfGroup.set(g, e.ref.id);
+  }
+  // …and its highest: a block's one cloth's outer crease is drawn after it, over every top of the
+  // block and under whatever stands above it in the stack (PR #75 review).
+  const lastOfGroup = new Map<string, string>();
+  for (const e of stackOrder) {
+    if (e.ref.kind !== "table") continue;
+    const g = tableById.get(e.ref.id)?.groupId;
+    if (g) lastOfGroup.set(g, e.ref.id);
   }
   const placementById = new Map(floorItems.map((p) => [p.id, p]));
 
@@ -849,6 +868,7 @@ export function PlacementMap({
             const t = tableById.get(entry.ref.id);
             if (!t) return null;
             const ring = sheet.chairs && t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupBox.get(t.groupId) : undefined;
+            const groupCloth = t.groupId ? blockClothById.get(t.groupId) : undefined;
             return (
               <Fragment key={t.id}>
                 {ring && ring.seats > 0 && (
@@ -865,10 +885,22 @@ export function PlacementMap({
                     ))}
                   </g>
                 ) : null}
-                {sheet.tables === "ghost" ? <GhostTable t={t} /> : <TableGlyph t={t} colour={colour} mono={flat ?? false} cloth={clothOf.get(t.id)} clothBorder={clothBorderOf.get(t.id)} />}
+                {groupCloth && sheet.tables !== "ghost" && firstOfGroup.get(t.groupId!) === t.id && (
+                  <g transform={`translate(${groupCloth.centre.x} ${groupCloth.centre.y})${groupCloth.rotation ? ` rotate(${groupCloth.rotation})` : ""}`}>
+                    <ClothDrape footprint={groupCloth.footprint} colour={clothOf.get(t.id) ?? "#f2eefb"} border={clothBorderOf.get(t.id)} />
+                  </g>
+                )}
+                {sheet.tables === "ghost" ? <GhostTable t={t} /> : <TableGlyph t={t} colour={colour} mono={flat ?? false} cloth={clothOf.get(t.id)} clothBorder={clothBorderOf.get(t.id)} blockCloth={!!groupCloth} />}
+                {/* The block's one cloth's edge, round the outside only (EVE-131). */}
+                {groupCloth && sheet.tables !== "ghost" && lastOfGroup.get(t.groupId!) === t.id && (
+                  <g transform={`translate(${groupCloth.centre.x} ${groupCloth.centre.y})${groupCloth.rotation ? ` rotate(${groupCloth.rotation})` : ""}`}>
+                    <FootprintShape footprint={groupCloth.footprint} fill="none" stroke={INK} strokeOpacity={0.25} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+                  </g>
+                )}
               </Fragment>
             );
           })}
+
 
           {/* Numbers are drawn per NUMBERED UNIT, not per table: a block of four pushed together
               carries one number, in the middle of the block, exactly as it does on the studio plan.
@@ -1513,7 +1545,22 @@ export function StageSchedule({
   );
 }
 
-export function TableGlyph({ t, colour = false, mono = false, cloth, clothBorder }: { t: DesignTable; colour?: boolean; mono?: boolean | Flat; cloth?: string; clothBorder?: Border }) {
+export function TableGlyph({
+  t,
+  colour = false,
+  mono = false,
+  cloth,
+  clothBorder,
+  blockCloth = false,
+}: {
+  t: DesignTable;
+  colour?: boolean;
+  mono?: boolean | Flat;
+  cloth?: string;
+  clothBorder?: Border;
+  /** Its block wears ONE cloth, drawn under the block (blockClothOf): no fall and no crease of its own. */
+  blockCloth?: boolean;
+}) {
   const fl = flatOf(mono);
   // The catalog row's look under the table's own — the studio's merge (productStyle). Colour never
   // survives to print, but a dash or a weight chosen for the row has to: on paper they are what
@@ -1530,12 +1577,12 @@ export function TableGlyph({ t, colour = false, mono = false, cloth, clothBorder
     const surfaced = !cloth && anySurface(product?.appearance);
     return (
       <g transform={placed(t.position, t.rotation, t.mirrored)}>
-        {cloth && <ClothDrape footprint={footprint} colour={cloth} border={clothBorder} />}
+        {cloth && !blockCloth && <ClothDrape footprint={footprint} colour={cloth} border={clothBorder} />}
         <FootprintShape
           footprint={footprint}
           fill={cloth ?? screen.fill}
           fillOpacity={cloth ? 1 : screen.fillOpacity}
-          stroke={INK}
+          stroke={cloth && blockCloth ? "none" : INK}
           strokeOpacity={cloth ? 0.25 : 1}
           strokeWidth={LINE_WEIGHTS.furniture}
           strokeDasharray={dash}

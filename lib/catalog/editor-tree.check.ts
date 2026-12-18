@@ -65,7 +65,7 @@ assert(!!arms, "a candlestick lists its arms");
 {
   assert(arms.inheritsFromDefinite === "הגוף והרגל", "a candlestick's arms are \"כמו הגוף והרגל\", never \"הגוף ורגל\"");
   const frameCrumb = breadcrumb(candle, { kind: "part", key: "frame" });
-  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body and cup (2026-12-08) and its arms");
+  assert(frameCrumb.sub === "הגימור עובר גם אל: הבסיס, הצוואר, הגוף, הקישוט העליון, כוס הנר, הזרועות", "a candlestick frame's heirs, gender-free — its base, neck, body, finial (plan 6b) and cup (2026-12-08) and its arms");
   // A frame whose every piece is one of its named parts (a ring candlestick) is still built: its parts are.
   const ringBuilt = new Set(["base", "neck", "body", "cup", "arms", "candles"]);
   const ring = editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none" } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: ringBuilt, looks: null, open });
@@ -77,9 +77,9 @@ assert(!!arms, "a candlestick lists its arms");
   assert(ringLooked.find((r) => r.key === "frame")?.look?.colour === "#c8a24a", `a frame built only as its parts takes the first one's swatch (${ringLooked.find((r) => r.key === "frame")?.look?.colour})`);
   // Each part says what KIND of shape it is; the shape it was given only once one is stored (Plan 1 Task 5).
   const order = candle.map((r) => r.key ?? r.label).join(" · ");
-  assert(order === "item · frame · base · neck · body · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
+  assert(order === "item · frame · base · neck · body · finial · cup · arms · candles · guards · drops · shades · צורות · מלבן", `a candlestick's rows, in order (${order})`);
   const kinds = (rows: TreeRow[]) => rows.filter((r) => r.kind === "part").map((r) => `${r.key}:${r.form ?? "-"}`).join(" ");
-  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
+  assert(kinds(candle) === "frame:- base:turned neck:turned body:turned finial:turned cup:turned arms:rod candles:turned guards:shell drops:cut shades:shell", `every part's kind (${kinds(candle)})`);
   assert(candle.every((r) => r.formWords === undefined), "no row has a form's words before a form is stored");
   const shaped = editorTree({
     product: row("פמוט", "candlesticks", { shape: "circle", content: "none", forms: { body: { preset: "baluster" }, cup: { profile: [{ r: 0.5, z: 0 }, { r: 1, z: 0.6 }, { r: 0.8, z: 1 }] } } } as MapAppearance),
@@ -99,6 +99,10 @@ assert(!!arms, "a candlestick lists its arms");
   assert(armsRow({ arms: { preset: "s" } }).formWords === "S", `…then "S" (${armsRow({ arms: { preset: "s" } }).formWords})`);
   const drawnArms = armsRow({ arms: { path: [{ x: 0, y: 0 }, { x: 0.5, y: 0.2 }, { x: 1, y: 0 }], section: "rope", thickMm: [14, 8] } }).formWords;
   assert(drawnArms === "משלכם · 3 נקודות · חבל · \u206714 ← 8 מ״מ\u2069", `…and a drawn line its points, section and thickness (${drawnArms})`);
+  // Arranged (סידור, plan 2026-12-16 L11): the levels after the line — and alone with no line.
+  const levelled = (forms?: Record<string, unknown>) =>
+    editorTree({ product: row("פמוט", "candlesticks", { shape: "circle", content: "none", ...(forms ? { forms } : {}), arrange: { arms: { levels: [{ id: "0", count: 4 }, { id: "1", count: 4 }] } } } as MapAppearance), symbol: "candlestick", shapes: [base], shade: null, built: null, looks: null, open }).find((r) => r.key === "arms")!.formWords;
+  assert(levelled({ arms: { preset: "s" } }) === "S · שתי קומות" && levelled() === "שתי קומות", `an arranged part says its levels after its shape (${levelled({ arms: { preset: "s" } })})`);
 }
 const allHeirs = breadcrumb(chair.map((r) => (r.key === "cushion" ? { ...r, absent: false, inheritsFrom: "מושב" } : r)), { kind: "part", key: "seat" });
 assert(allHeirs.sub === "הגימור עובר גם אל: הגב, הכרית", "several heirs are listed with commas");

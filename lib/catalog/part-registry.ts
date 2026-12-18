@@ -86,6 +86,9 @@ const CANDLESTICK: PartDef[] = [
   { key: "base", label: "בסיס", parent: "frame", form: "turned" },
   { key: "neck", label: "צוואר", parent: "frame", form: "turned" },
   { key: "body", label: "גוף", parent: "frame", form: "turned" },
+  // Built only when the row ADDS it (plan 2026-12-16 part shapes 6b, L13 — ADDED_ONLY): a knop on top of
+  // the turned axis, the centre candle standing on it.
+  { key: "finial", label: "קישוט עליון", definite: "הקישוט העליון", parent: "frame", form: "turned" },
   { key: "cup", label: "כוס נר", definite: "כוס הנר", parent: "frame", form: "turned", repeats: true, rides: "arms" },
   { key: "arms", label: "זרועות", parent: "frame", form: "rod", repeats: true },
   { key: "candles", label: "נרות", form: "turned", repeats: true, rides: "arms" },
@@ -194,6 +197,25 @@ export function ridesOf(kind: SymbolKind | undefined, key: PartKey, style?: stri
 export function repeatsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): boolean {
   const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
   return !!defs.find((p) => p.key === key)?.repeats;
+}
+
+/** The parts a picture builds ONLY when the row adds them (plan 2026-12-16 part shapes 6b, L13 —
+ *  `MapAppearance.addedParts`): no panel's switch builds them. Every other part a style lacks is added by
+ *  its switch (lib/catalog/added-parts.ts). */
+const ADDED_ONLY: Partial<Record<SymbolKind, readonly PartKey[]>> = { candlestick: ["finial"] };
+
+/** The parts of `kind` a row may list in `addedParts` — [] for a kind with none. */
+export function addedOnlyOf(kind: SymbolKind | undefined): readonly PartKey[] {
+  return (kind && ADDED_ONLY[kind]) || [];
+}
+
+/** `addedParts` as a browser sent it, cleaned (plan 6b): only the parts `kind` builds when added, each
+ *  once, in the registry's order; nothing = undefined. A part a switch adds (a guard, a cushion) is the
+ *  switch's to store, never this list's. */
+export function cleanAddedParts(kind: SymbolKind | undefined, raw: unknown): PartKey[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = addedOnlyOf(kind).filter((k) => raw.includes(k));
+  return out.length ? out : undefined;
 }
 
 /** Every part a chandelier of some style has. */

@@ -10,7 +10,7 @@ import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
-import { blockSeats } from "@/lib/design-document/block";
+import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
 import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
@@ -43,7 +43,7 @@ import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
-import { FootprintShape, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
+import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { vesselOf } from "@/lib/catalog/vessel";
@@ -184,6 +184,20 @@ function cachedSettingFrames(t: DesignTable): SeatFrame[] {
   const frames = framesInRoom(ringFrames(tableFootprint(t), cachedSeats(t)), t);
   settingFramesCache.set(t, { version: catalogVersion, frames });
   return frames;
+}
+// A block's ONE cloth (blockClothOf, EVE-131), remembered under its first member: re-derived only when
+// one of its tables or covers is a new object, so a drag frame re-drapes the block it moved and the
+// memo'd BlockClothNode of every other block skips the frame.
+const clothCache = new WeakMap<DesignTable, { version: number; members: DesignTable[]; covers: (Placement | undefined)[]; view: BlockClothView | null }>();
+function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => Placement | undefined, block: BlockFrame | null): BlockClothView | null {
+  const first = members[0];
+  if (!first) return null;
+  const covers = members.map((m) => coverOf(m.id));
+  const hit = clothCache.get(first);
+  if (hit && hit.version === catalogVersion && sameItems(hit.members, members) && sameItems(hit.covers, covers)) return hit.view;
+  const view = blockClothOf(members, coverOf, block);
+  clothCache.set(first, { version: catalogVersion, members, covers, view });
+  return view;
 }
 /** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
 const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
@@ -1411,6 +1425,7 @@ export function CanvasStage({
           widthMm: block.widthMm,
           depthMm: block.depthMm,
           block,
+          tables,
           /** The chair its ring is laid in — its first member's, as its frame is. */
           chair: blockChair(tables[0]),
           seats: groupSeats(doc, g.id),
@@ -1470,6 +1485,16 @@ export function CanvasStage({
     () => new Map(seating.filter((r) => !r.forTable).map((r) => [r.key, r])),
     [seating],
   );
+  /** Each block's ONE cloth, by group id — only the blocks dressed alike (blockClothOf). */
+  // Read off tableGroups, whose frame each block already has (PR #75 review: no second blockFrame).
+  const blockClothById = useMemo(() => {
+    const out = new Map<string, BlockClothView>();
+    for (const g of tableGroups) {
+      const view = cachedBlockCloth(g.tables, (id) => sorted.coverByTable.get(id), g.block);
+      if (view) out.set(g.id, view);
+    }
+    return out;
+  }, [tableGroups, sorted]);
   /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
    *  block stands on its chairs rather than the chairs standing on it. */
   // A block's place settings go in over its LAST member in the stack, so no member's top paints
@@ -1511,6 +1536,18 @@ export function CanvasStage({
       if (entry.ref.kind !== "table") continue;
       const g = tableById.get(entry.ref.id)?.groupId;
       if (g && !out.has(g)) out.set(g, entry.ref.id);
+    }
+    return out;
+  }, [stack, tableById]);
+  /** …and the member after which its one cloth's outer crease is drawn (BlockClothEdge): its highest
+   *  table in the stack — over every top of the block, under whatever the designer stacked above it
+   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). */
+  const lastOfGroup = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const entry of stack) {
+      if (entry.ref.kind !== "table") continue;
+      const g = tableById.get(entry.ref.id)?.groupId;
+      if (g) out.set(g, entry.ref.id);
     }
     return out;
   }, [stack, tableById]);
@@ -2536,6 +2573,8 @@ export function CanvasStage({
               // block, the way a lone table's chairs tuck under its own edge. Drawn after the tables,
               // as it used to be, the chairs sat on top of the block.
               const groupRing = t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupRingById.get(t.groupId) : undefined;
+              // …and its ONE cloth over it, under the same first member: on the chairs, under every top.
+              const groupCloth = t.groupId ? blockClothById.get(t.groupId) : undefined;
               const groupSetting = t.groupId && lastOfGroup.get(t.groupId) === t.id ? groupSettingById.get(t.groupId) : undefined;
               // The table (its plane, dimmed outside it) and then its place setting — the עיצוב שולחן
               // plane's, so OUTSIDE the table's <g>: at full strength and taking the pointer there.
@@ -2543,6 +2582,7 @@ export function CanvasStage({
                 <Fragment key={`t-${t.id}`}>
                 <g {...layerAttrs("tables")}>
                   {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
+                  {groupCloth && firstOfGroup.get(t.groupId!) === t.id && <BlockClothNode cloth={groupCloth} />}
                   {ring && <SeatRing transform={ring.transform} seats={ring.seats} look={ring.look} />}
                   <TableNode
                     table={t}
@@ -2553,6 +2593,7 @@ export function CanvasStage({
                     // selected from the table's inspector. (catalog-resolver gives tablecloths zero
                     // footprint for the same reason: a cover consumes no room on the table it covers.)
                     cloth={sorted.coverByTable.get(t.id)}
+                    blockCloth={!!groupCloth}
                     ctx={ctx}
                     // A locked table (DesignTable.locked) still presses, clicks and opens — it
                     // just does not go anywhere.
@@ -2563,6 +2604,11 @@ export function CanvasStage({
                     number={showTableNumbers && !t.groupId && !t.unnumbered && t.number > 0 ? t.number : null}
                     showSeats={showTableNumbers && !t.groupId}
                   />
+                  {groupCloth && lastOfGroup.get(t.groupId!) === t.id && (
+                    <g className="pointer-events-none">
+                      <BlockClothEdge cloth={groupCloth} />
+                    </g>
+                  )}
                 </g>
                 {!t.groupId && t.setting?.pieces.length && settingsShown(t.id) ? (
                   <PlaceSettingLayer
@@ -4259,12 +4305,17 @@ const TableNode = memo(function TableNode({
   onOpen,
   number = null,
   showSeats = false,
+  blockCloth = false,
 }: {
   table: DesignTable;
   selected: boolean;
   util: number;
   /** The cover this table wears, if any — drawn as fabric round and over the table (ClothDrape). */
   cloth?: Placement;
+  /** Its block wears ONE cloth over all its tables (blockClothOf, EVE-131), drawn under the block:
+   *  this table draws no fall of its own and no crease at its edge — a seam where it meets the next
+   *  table is exactly what the one cloth is for. Selection and the overflow warning still show. */
+  blockCloth?: boolean;
   ctx: CanvasLayerContext;
   drag: DragProps;
   /** Double-click: dress this table (its focus mode). Given the table's id. */
@@ -4295,7 +4346,7 @@ const TableNode = memo(function TableNode({
     fillOpacity: overflow || !clothColour ? style.fillOpacity : 1,
     // Under a cloth the table's own edge is only a crease in the fabric — still there, so the
     // tabletop reads, but quiet. Selection and overflow keep their full weight.
-    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? "var(--color-ink)" : style.stroke,
+    stroke: selected ? "var(--color-accent)" : overflow ? "var(--color-warn)" : clothColour ? (blockCloth ? "none" : "var(--color-ink)") : style.stroke,
     strokeOpacity: selected || overflow || !clothColour ? style.strokeOpacity : 0.22,
     strokeWidth: selected ? 4 : clothColour && !overflow ? 1 : style.strokeWidth,
     strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
@@ -4336,7 +4387,7 @@ const TableNode = memo(function TableNode({
         e.preventDefault();
       }}
     >
-      {clothColour && !overflow && <ClothDrape footprint={footprint} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
+      {clothColour && !overflow && !blockCloth && <ClothDrape footprint={footprint} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
       <FootprintShape footprint={footprint} {...shape} />
       {/* Bare (no cloth, no overflow warning) a table shows what it is made of — a farm table's
           planks, a marble top, each of its shapes in its own — over its fill, and its edge drawn
@@ -4379,6 +4430,30 @@ const TableNode = memo(function TableNode({
     </g>
   );
 });
+
+/** A block's ONE cloth (blockClothOf, EVE-131): the fabric, its fall, folds and contour round the
+ *  outline its tables make together — drawn once, under every top of the block, where a lone table
+ *  draws its own (TableNode). The members wear it as their fill, with no crease of their own. */
+const BlockClothNode = memo(function BlockClothNode({ cloth }: { cloth: BlockClothView }) {
+  const r = resolve(cloth.cover.variantId);
+  return (
+    <g transform={blockClothTransform(cloth)} className="pointer-events-none">
+      <ClothDrape footprint={cloth.footprint} colour={r?.swatch ?? "var(--color-accent-tint)"} border={borderOf(cloth.cover, r?.product)} />
+    </g>
+  );
+});
+
+/** The one cloth's edge, over the tops — the crease a lone table's cloth shows at its own edge
+ *  (TableNode), here only round the OUTSIDE of the block: where its tables meet there is none. */
+function BlockClothEdge({ cloth }: { cloth: BlockClothView }) {
+  return (
+    <g transform={blockClothTransform(cloth)}>
+      <FootprintShape footprint={cloth.footprint} fill="none" stroke="var(--color-ink)" strokeOpacity={0.22} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+const blockClothTransform = (cloth: BlockClothView) => `translate(${cloth.centre.x} ${cloth.centre.y})${cloth.rotation ? ` rotate(${cloth.rotation})` : ""}`;
 
 /** A table's label — its NUMBER over its `seated/seats` — centred together as ONE label on the point
  *  it is given: the shape's visual centre (labelAnchor) for a table, the block's centre for a group.
@@ -4627,6 +4702,8 @@ function DressingOverlay({
   // table, and a candlestick could not be slid from one half to the other.
   const blk = grouped ? tableBlock(members.map((m) => m.table)) : null;
   const bf = blk ? { position: blk.centre, rotation: blk.rotation, mirrored: false } : null;
+  // Dressed alike, the block wears its ONE cloth here too (EVE-131).
+  const blockCloth = blk ? cachedBlockCloth(members.map((m) => m.table), (id) => members.find((m) => m.table.id === id)?.cloth, blk) : null;
   const gesture = useRef<{ pressed: string; origins: Map<string, { local: Point; own: Point; box: { widthMm: number; depthMm: number }; tableId: string }>; moving: Set<string> } | null>(null);
   const [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null);
   const snapMm = ctx.mm(8);
@@ -4701,12 +4778,18 @@ function DressingOverlay({
       />
       {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
       {members.map((m) => m.ring && <SeatRing key={`ring-${m.table.id}`} transform={m.ring.transform} seats={m.ring.seats} look={m.ring.look} />)}
+      {blockCloth && <BlockClothNode cloth={blockCloth} />}
       {/* The tables take the press first (a click picks one), and a drag from their top draws the band. */}
       <g onPointerDownCapture={startBand}>
         {members.map((m) => (
-          <TableNode key={`table-${m.table.id}`} table={m.table} selected={false} util={m.util} cloth={m.cloth} ctx={ctx} drag={m.drag} />
+          <TableNode key={`table-${m.table.id}`} table={m.table} selected={false} util={m.util} cloth={m.cloth} blockCloth={!!blockCloth} ctx={ctx} drag={m.drag} />
         ))}
       </g>
+      {blockCloth && (
+        <g className="pointer-events-none">
+          <BlockClothEdge cloth={blockCloth} />
+        </g>
+      )}
       {setting}
       {/* The BLOCK's centre lines, and what the held item snapped to — in the block's frame. */}
       {blk && bf && (

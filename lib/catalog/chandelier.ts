@@ -478,6 +478,12 @@ export interface ChandelierTier {
    *  ellipse, its long axis along `turnDeg`, its short one cos(tilt) of it). Level when absent. */
   tiltDeg?: number;
   turnDeg?: number;
+  /** An ARRANGED tier's id (MapAppearance.arrange, ./chandelier-levels.ts arrangedTiers): its finish key
+   *  `tier:<id>` and its arms' run names `<id>:<i>`. Absent = its index, as every tier always was. */
+  id?: string;
+  /** An arranged basket ring's or cascade band's own strands (a level's typed count). Absent = the
+   *  style's (the bag's `strands`, a ring's share of it, a band's six a light). */
+  strands?: number;
 }
 
 /** A point of a tier's ring at plan angle `angleDeg`, its lean applied: `x`/`y` of R, `z` of h —
@@ -628,7 +634,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
   let sid = 0;
   if (c.style === "prisms") {
     tiers.forEach((t, tier) => {
-      const m = c.strands || t.count * 6;
+      const m = t.strands ?? (c.strands || t.count * 6);
       const step = 360 / m;
       for (let i = 0; i < m; i++) {
         const p = polar(t.r, t.angles[0] + step / 2 + i * step);
@@ -653,7 +659,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
     return out;
   }
   if (c.style === "empire") {
-    const m = c.strands || EMPIRE.strands;
+    const m = tiers[0]?.strands ?? (c.strands || EMPIRE.strands);
     const step = 360 / m;
     const t0 = tiers[0];
     const bagH = t0.z - EMPIRE.bottomZ;
@@ -670,7 +676,7 @@ export function crystalBeads(c: ResolvedChandelier, tiers: readonly ChandelierTi
     // Every ring's fringe; every ring over the lowest hangs a curtain down to just over the ring
     // under it, bellied a little, fewer strands the smaller it is.
     tiers.forEach((t, k) => {
-      const mk = k === 0 ? m : Math.max(8, Math.round((m * t.r) / t0.r));
+      const mk = k === 0 ? m : (t.strands ?? Math.max(8, Math.round((m * t.r) / t0.r)));
       const sk = 360 / mk;
       for (let i = 0; i < mk; i++) {
         const a = -90 + i * sk + (k % 2 ? sk / 2 : 0);

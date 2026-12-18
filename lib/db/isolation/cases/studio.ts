@@ -3,7 +3,7 @@
 import { fetchActiveEvent, fetchEvent, fetchEventFootprint, fetchEvents, confirmEvent, deleteEvent, markEventLost, patchEvent, saveSetupDay, reachStep, reopenEvent, saveEvent } from "@/lib/events/actions";
 import { canEmailClients, emailClientInvite, fetchEventClients, regenerateClientInvite, setEventClientRole, shareEventWithClient, unshareEventClient } from "@/lib/events/client-actions";
 import { fetchEventWorkspace } from "@/lib/events/workspace";
-import { fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
+import { clearDocument, fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, seedEventDocument, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
@@ -65,6 +65,9 @@ export const STUDIO_CASES: Cases = {
   "lib/studio/actions.ts#fetchDocument": { call: (a) => fetchDocument(a.eventId) },
   "lib/studio/actions.ts#saveDocument": { call: (a) => saveDocument(a.eventId, EMPTY) },
   "lib/studio/actions.ts#sealDocument": { call: (a) => sealDocument(a.eventId) },
+  // Empties the drawing it is given, so it runs LAST in the control pass (`ENDS`, verify-isolation.ts):
+  // A's drawing is what fetchDocument's positive control has to get back.
+  "lib/studio/actions.ts#clearDocument": { call: (a) => clearDocument(a.eventId) },
   "lib/studio/sketch-actions.ts#fetchSketchTemplates": { call: () => fetchSketchTemplates() },
   "lib/studio/sketch-actions.ts#saveSketchTemplate": {
     call: (a) => saveSketchTemplate({ name: "B", venueId: a.venueId, content: SOMETHING }),

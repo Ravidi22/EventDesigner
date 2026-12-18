@@ -15,6 +15,7 @@ import { differsInShade, shapeFinishAt } from "./finish-edit";
 import { offeredParts } from "./part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type FormKind, type PartKey } from "./part-registry";
 import { formWords } from "./part-forms";
+import { treeLevelsWords } from "./arrange";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
 import { flowerLineLabel } from "./flower-library";
@@ -143,7 +144,10 @@ export function editorTree(input: {
     const ref = looks?.get(key) ?? (looks ? [...looks].find(([b]) => under(b))?.[1] : undefined);
     const form = formOf(kind, key, style);
     // A chair's cushion has no shape of its own: it takes the seat's (C10).
-    const words = kind === "chair" && key === "cushion" ? (appearance?.forms?.seat ? "כצורת המושב" : null) : formWords(kind, key, appearance?.forms?.[key]);
+    const shapeWords = kind === "chair" && key === "cushion" ? (appearance?.forms?.seat ? "כצורת המושב" : null) : formWords(kind, key, appearance?.forms?.[key]);
+    // An arranged part says its levels after its shape (סידור, plan 2026-12-16 L11): "S · שתי קומות".
+    const levelWords = treeLevelsWords(appearance?.arrange, key, kind, style, appearance);
+    const words = [shapeWords, levelWords].filter((w): w is string => !!w).join(" · ") || null;
     const absent = !!built && !built.has(key) && !(slotOf && built.has(slotOf)) && ![...built].some((b) => b.startsWith(`${key}.`) || under(b));
     return {
       id: key,
