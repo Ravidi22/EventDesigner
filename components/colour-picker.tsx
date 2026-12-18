@@ -583,7 +583,7 @@ function ExactFields({
       commitOnBlur
       value={rgb[k]}
       onChange={(n) => onPick(rgbToHex({ ...rgb, [k]: n }))}
-      className="w-12"
+      className="w-11"
     />
   );
   const drop = async () => {
@@ -616,7 +616,7 @@ function ExactFields({
               take();
             }
           }}
-          aria-label={`${label} — קוד צבע`}
+          aria-label={`${label} — קוד hex`}
           className={`${controlClassName} h-7 w-full px-2 text-start text-xs nums`}
         />
       </label>
@@ -677,7 +677,7 @@ export function ColourPopover({
       side="auto"
       disabled={disabled}
       triggerLabel={triggerLabel}
-      panelClassName="w-[272px]"
+      panelClassName="w-[296px]"
       pillClassName={
         triggerClassName ??
         "shrink-0 rounded-sm transition-shadow hover:ring-2 hover:ring-accent-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 aria-expanded:ring-2 aria-expanded:ring-accent"
