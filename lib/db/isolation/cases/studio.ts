@@ -82,7 +82,7 @@ export const STUDIO_CASES: Cases = {
   "lib/studio/sketch-actions.ts#seedEventDocument": { call: (a) => seedEventDocument(a.bareEventId, a.sketchTemplateId, 1) },
 
   // ── the library ──
-  "lib/catalog/library-actions.ts#fetchLibrary": { call: () => fetchLibrary(), control: "takes no id: B's list must not hold A's item" },
+  "lib/catalog/library-actions.ts#fetchLibrary": { call: () => fetchLibrary() },
   // B saves its OWN entry: nothing of A's is named, so nothing is allowed — the scan proves A's id is absent.
   "lib/catalog/library-actions.ts#saveLibraryItem": { call: () => saveLibraryItem({ name: "B", data: { kind: "finish", finish: { colour: "#112233" } } }) },
   "lib/catalog/library-actions.ts#renameLibraryItem": { call: (a) => renameLibraryItem(a.libraryItemId, "B") },
