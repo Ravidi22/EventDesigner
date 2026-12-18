@@ -65,6 +65,7 @@ import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { SetupRules } from "@/lib/production/setup-rules";
+import type { SavedColour } from "@/lib/colour/saved";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
 import type { EmailGroup } from "@/lib/notifications/email-groups";
 import type { SceneSettings } from "@/lib/scene/types";
@@ -686,6 +687,10 @@ export const studioSettings = pgTable("studio_settings", {
    *  (lib/catalog/actions.ts adoptTableDesigns); nothing writes it any more. The column can be
    *  dropped once every environment has been read past that point. */
   tableDesigns: jsonb("table_designs").$type<TableDesign[]>(),
+  /** The studio's SAVED colours (SavedColour[], lib/colour/saved.ts) — the colour picker's "שמורים"
+   *  row, shared by everyone in the business (EVE-142). jsonb for checkpointOffsets' reason: a short
+   *  list (≤40) rewritten whole by lib/colour/actions.ts, never queried into. Null = none saved. */
+  savedColours: jsonb("saved_colours").$type<SavedColour[]>(),
   updatedAt: updated(),
 });
 

@@ -150,7 +150,7 @@ export function ShapeQuickBar({
           icon={Route}
           label={part.open ? "סגירת הצורה — מילוי והצלע הסוגרת" : "קווים בלבד — בלי מילוי ובלי הצלע הסוגרת"}
           active={!!part.open}
-          onClick={() => onChange(part.open ? { open: undefined } : { open: true, hollow: undefined, texture: undefined, textureImage: undefined })}
+          onClick={() => onChange(part.open ? { open: undefined } : { open: true, hollow: undefined, infill: undefined, texture: undefined, textureImage: undefined })}
         />
       )}
       <QuickTail onCopy={onDuplicate} copyLabel="שכפול הצורה · Ctrl+D" onDelete={onRemove} deleteLabel="מחיקת הצורה" more={more} moreLabel="עוד פעולות לצורה" />

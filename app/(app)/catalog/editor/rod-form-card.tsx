@@ -13,7 +13,7 @@ import { useState } from "react";
 import { CircleDot, Link2, Shapes } from "lucide-react";
 import { fromTopOf, type PartKey } from "@/lib/catalog/part-registry";
 import type { SymbolKind } from "@/lib/catalog/symbols";
-import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, ROD_THICK_MM, rodGallery, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
+import { cleanForms, formWords, ORNAMENT_LABEL, ROD_SECTIONS, ROD_THICK_MM, ROUND_ARM, ROUND_BOW, ROUND_BOW_MAX, ROUND_BOW_MIN, rodGallery, rodPathOf, roundArmPath, SECTION_LABEL, thickWords, type PartForm, type RodCurve, type RodOrnament, type RodPath, type RodSection } from "@/lib/catalog/part-forms";
 import { sampledPath } from "@/lib/catalog/rod-path";
 import type { RodView } from "@/lib/scene/pieces";
 import { FoldRow } from "@/components/fold-row";
@@ -54,6 +54,7 @@ function withoutLine(form: PartForm | undefined): PartForm {
   delete rest.path;
   delete rest.edgeCurves;
   delete rest.preset;
+  delete rest.bow;
   return rest;
 }
 
@@ -119,7 +120,10 @@ export function RodFormCard({
   const gallery = rodGallery(kind, partKey);
   const drawn = (form?.path?.length ?? 0) >= 2;
   const preset = gallery.find((p) => p.key === form?.preset);
-  const seed: RodPath = preset ? { points: preset.path, curves: preset.edgeCurves } : view.builtPath;
+  // The round arm's line is the one its bow makes (rodPathOf), never the tile's default.
+  const seed: RodPath = (preset && rodPathOf(kind, partKey, { preset: preset.key, ...(form?.bow !== undefined ? { bow: form.bow } : {}) })) || view.builtPath;
+  const round = !drawn && form?.preset === ROUND_ARM;
+  const bowNow = form?.bow ?? ROUND_BOW;
   const ownLine: RodPath = drawn ? { points: form!.path!, curves: form!.edgeCurves ?? form!.path!.slice(1).map(() => null) } : seed;
   // The thickness the tiles draw: the arm's mean diameter now, at each tile's own scale.
   const built = view.thickMm;
@@ -130,7 +134,13 @@ export function RodFormCard({
   const meanFrac = (thick[0] + thick[1]) / 2 / Math.max(Math.hypot(view.len, view.rise), 1);
   const tiles: { key: string; label: string; line: RodPath; on: boolean; dashed?: boolean; pick: () => void }[] = [
     { key: "__none", label: "לפי הציור", line: view.builtPath, on: !drawn && !preset, dashed: true, pick: () => pick(withoutLine(form)) },
-    ...gallery.map((p) => ({ key: p.key, label: p.label, line: { points: p.path, curves: p.edgeCurves }, on: !drawn && form?.preset === p.key, pick: () => pick({ ...withoutLine(form), preset: p.key }) })),
+    ...gallery.map((p) => ({
+      key: p.key,
+      label: p.label,
+      line: p.key === ROUND_ARM && round ? roundArmPath(bowNow) : { points: p.path, curves: p.edgeCurves },
+      on: !drawn && form?.preset === p.key,
+      pick: () => pick({ ...withoutLine(form), preset: p.key }),
+    })),
     {
       key: "__own",
       label: "משלכם",
@@ -140,6 +150,12 @@ export function RodFormCard({
       pick: () => pick({ ...withoutLine(form), ...(preset ? { preset: preset.key } : {}), ...copied(seed) }),
     },
   ];
+
+  /** The round arm's bow, held to its range; the default is stored as nothing (cleanForms drops it). */
+  const setBow = (b: number) => {
+    if (!Number.isFinite(b) || b === 0) return;
+    pick({ ...form, preset: ROUND_ARM, bow: b });
+  };
 
   // ── חתך ועובי ──
   const section = form?.section ?? view.section;
@@ -197,6 +213,31 @@ export function RodFormCard({
               );
             })}
           </div>
+          {round && (
+            // The round arm's curve (EVE-139): which way it bows and how far, as a share of its reach.
+            <div className="space-y-2 rounded-md bg-inset p-3">
+              <Segmented<"up" | "down">
+                label="כיוון הקימור"
+                value={bowNow < 0 ? "down" : "up"}
+                options={[
+                  ["up", "למעלה"],
+                  ["down", "למטה"],
+                ]}
+                onChange={(dir) => setBow(dir === "down" ? -Math.abs(bowNow) : Math.abs(bowNow))}
+              />
+              <NumberField
+                layout="inline"
+                label="קימור (% מהאורך)"
+                wrapperClassName="justify-between"
+                className="w-16"
+                min={Math.round(ROUND_BOW_MIN * 100)}
+                max={Math.round(ROUND_BOW_MAX * 100)}
+                commitOnBlur
+                value={Math.round(Math.abs(bowNow) * 100)}
+                onChange={(v) => setBow((bowNow < 0 ? -1 : 1) * (v / 100))}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onEdit}>
               עריכת הצורה
