@@ -22,6 +22,8 @@ import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { resolveSpan } from "@/lib/studio/anchor";
 import { rugShapeOf } from "@/lib/studio/rug-shape";
+import { borderOf } from "@/lib/catalog/border";
+import { rugJoins, type RugJoin } from "@/lib/studio/rug-join";
 import { carpetShape } from "@/lib/studio/cover";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
@@ -122,6 +124,37 @@ function stageOpts(input: SceneInput): StageOpts {
 }
 
 /** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
+/** The plan's rug joins, once per document (lib/studio/rug-join.ts caches per group as well). */
+const joinCache = new WeakMap<readonly Placement[], Map<string, RugJoin>>();
+function joinsOf(placements: readonly Placement[]): Map<string, RugJoin> {
+  let j = joinCache.get(placements);
+  if (!j) {
+    j = rugJoins(placements, (q) => {
+      const r = resolve(q.variantId);
+      if (r?.product.category !== "rugs" || r.sizing !== "stretch") return null;
+      const border = borderOf(q, r.product);
+      return { size: q.sizeMm ?? catalogBox(r.product), ...(border ? { border } : {}) };
+    });
+    joinCache.set(placements, j);
+  }
+  return j;
+}
+
+/** What a member of `join` lays (ItemContext.joined): the first member, the union's outline in its own
+ *  frame — turned back and moved by its own place — and the join's contour. */
+function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext["joined"]> {
+  if (join.members[0] !== p.id) return { lead: false };
+  const t = (-(p.rotation || 0) * Math.PI) / 180;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  const outline = join.outline.map((q) => {
+    const dx = q.x - p.position.x;
+    const dy = q.y - p.position.y;
+    return { x: dx * c - dy * s, y: dx * s + dy * c };
+  });
+  return { lead: true, outline, ...(join.border ? { border: join.border } : {}) };
+}
+
 function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
   const resolved = resolve(p.variantId);
   const product = resolved?.product;
@@ -187,7 +220,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const carpet = carpetShape(p);
     const z = elevation.rugBase(p.id) ?? elevation.floorZ(p.position);
     // A dance floor lies the same way, as its gloss panels (./dance-floor.ts).
-    const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}) };
+    // One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its plain slab; the first member also
+    // lays the join's weave or contour along the union, in its own frame.
+    const join = product.category === "rugs" ? joinsOf(input.doc.placements).get(p.id) : undefined;
+    const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}), ...(join ? { joined: joinedFor(join, p) } : {}) };
     out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
     return;
   }

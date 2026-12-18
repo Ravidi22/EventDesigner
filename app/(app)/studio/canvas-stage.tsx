@@ -51,6 +51,7 @@ import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-documen
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
 import { borderOf } from "@/lib/catalog/border";
+import { rugJoins, type JoinMember, type RugJoin } from "@/lib/studio/rug-join";
 import { DrapePleatsAlong } from "@/components/curtain-cloth";
 import { WalkingLine, slopeTextSize } from "@/components/climb-glyph";
 import { EdgeItemHandles } from "@/components/stage-edge-handles";
@@ -1488,6 +1489,20 @@ export function CanvasStage({
   }, [tableGroups, sorted]);
   /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
    *  block stands on its chairs rather than the chairs standing on it. */
+  // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
+  // member drawn as its plain fill, the join once over the LAST of them in the stack (lastOfJoin).
+  // Cached per group by its members' identity, so a drag frame re-derives one join, not every one.
+  const joins = useMemo(() => rugJoins(doc.placements, joinMemberOf), [doc.placements]);
+  const lastOfJoin = useMemo(() => {
+    const out = new Map<string, string>();
+    if (!joins.size) return out;
+    for (const entry of stack) {
+      if (entry.ref.kind !== "placement") continue;
+      const j = joins.get(entry.ref.id);
+      if (j) out.set(j.groupId, entry.ref.id);
+    }
+    return out;
+  }, [stack, joins]);
   const firstOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
@@ -2576,7 +2591,12 @@ export function CanvasStage({
                   onCorner={onCornerPlacement ? stable.cornerPlacement : undefined}
                   onOutline={onOutlinePlacement ? stable.outlinePlacement : undefined}
                   onEndResize={stable.endGesture}
+                  joined={joins.has(p.id)}
                 />
+                {(() => {
+                  const j = joins.get(p.id);
+                  return j && lastOfJoin.get(j.groupId) === p.id ? <RugJoinNode join={j} selected={j.members.some((id) => isSel("placement", id))} /> : null;
+                })()}
               </g>
             ) : (
               <g key={`p-${p.id}`} {...layerAttrs(plane)}>
@@ -3682,6 +3702,34 @@ const DrapeNode = memo(function DrapeNode({
   );
 });
 
+// A JOIN of rugs (EVE-128, lib/studio/rug-join.ts): its union outline stroked once, and the weave or
+// its largest member's contour along that outline — over the members, which draw only their fills.
+// Takes no pointer: a press goes through to the member under it, which drags the whole group.
+const RugJoinNode = memo(function RugJoinNode({ join, selected }: { join: RugJoin; selected: boolean }) {
+  const footprint = useMemo<Footprint>(() => ({ kind: "custom", outline: join.local }), [join]);
+  return (
+    <g transform={`translate(${join.centre.x} ${join.centre.y})`} className="pointer-events-none">
+      <RugPattern w={join.widthMm} h={join.depthMm} border={join.border} footprint={footprint} />
+      <path
+        d={outlinePathD(join.local)}
+        fill="none"
+        stroke={selected ? "var(--color-accent)" : "var(--color-border)"}
+        strokeWidth={selected ? 3 : 1.5}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
+});
+
+/** A placement as a JOIN sees it (rug-join.ts JoinMember): a rug's size as drawn and its contour; null
+ *  for anything that may not join. */
+function joinMemberOf(p: Placement): JoinMember | null {
+  const r = resolve(p.variantId);
+  if (r?.product.category !== "rugs" || r.sizing !== "stretch") return null;
+  const border = borderOf(p, r.product);
+  return { size: p.sizeMm ?? fallbackSize(r), ...(border ? { border } : {}) };
+}
+
 // A carpet laid on the floor: a rectangle in its own colour, sized on the plan rather than in the
 // catalog. Dragging a corner stretches it, keeping the opposite corner where it is — which is what
 // grabbing a corner of a rug means, and why the resize reports a new centre alongside a new size.
@@ -3696,6 +3744,7 @@ const CarpetNode = memo(function CarpetNode({
   onCorner,
   onOutline,
   onEndResize,
+  joined,
 }: {
   placement: Placement;
   selected: boolean;
@@ -3711,6 +3760,9 @@ const CarpetNode = memo(function CarpetNode({
   /** A FREE rug's side bent (EVE-127): its whole outline, about the centre the gesture began at. */
   onOutline?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
   onEndResize: () => void;
+  /** One of a JOIN's rugs (EVE-128): drawn as its plain fill — no stroke, weave, contour or fringe;
+   *  the join draws those once round the outside (RugJoinNode). */
+  joined?: boolean;
 }) {
   const r = resolve(placement.variantId);
   const size = placement.sizeMm ?? fallbackSize(r);
@@ -3746,7 +3798,7 @@ const CarpetNode = memo(function CarpetNode({
     ...draggable(placement.position, ctx, drag),
     fill: swatchOf(r, style.fill),
     fillOpacity: style.fillOpacity,
-    stroke: selected ? "var(--color-accent)" : style.stroke,
+    stroke: joined ? "none" : selected ? "var(--color-accent)" : style.stroke,
     strokeOpacity: selected ? 1 : style.strokeOpacity,
     strokeWidth: selected ? 3 : style.strokeWidth,
     strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
@@ -3776,7 +3828,7 @@ const CarpetNode = memo(function CarpetNode({
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
           rug with curved sides they follow the curves. */}
-      {r?.product.category === "rugs" && (
+      {r?.product.category === "rugs" && !joined && (
         <g transform={`translate(${x} ${y})`}>
           {/* Its contour (lib/catalog/border.ts) — this plan's, else its row's — in place of the woven
               line; on a plain rug laid inside the rectangle's own rounded corners. */}
