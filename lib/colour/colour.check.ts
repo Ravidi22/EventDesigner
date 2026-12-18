@@ -2,7 +2,7 @@
 // beside them so it never ships in the browser bundle (EVE-54).
 import { COLOUR_NAMES, normaliseColourWords, searchColourNames } from "./names";
 import { hexToHsv, hexToRgb, hsvToHex, normaliseHex, parseColourText, rgbToHex } from "./convert";
-import { cleanRecent, cleanSavedColours, recentWith, RECENT_MAX, SAVED_MAX } from "./saved";
+import { cleanRecent, cleanSavedColours, recentWith, RECENT_MAX, SAVED_MAX, withoutSaved, withSaved } from "./saved";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -99,6 +99,17 @@ assert(parseColourText("") === null && parseColourText("זהב") === null && par
   for (let i = 0; i < 20; i++) r = recentWith(r, rgbToHex({ r: i, g: i, b: 1 }));
   assert(r.length === RECENT_MAX, "at most twelve recent");
   assert(JSON.stringify(cleanRecent(["#ABC", "#aabbcc", 4, "x", "#010203"])) === JSON.stringify(["#aabbcc", "#010203"]), "a stored recent list is cleaned");
+}
+
+// ONE change at a time (review fix): the server adds or removes one entry on the list it holds.
+{
+  const held = [{ hex: "#111111", name: "שחור שלנו" }, { hex: "#222222" }];
+  assert(JSON.stringify(withSaved(held, { hex: "#ABCDEF", name: " זהב " })) === JSON.stringify([...held, { hex: "#abcdef", name: "זהב" }]), "add: one cleaned entry at the end, the rest kept");
+  assert(withSaved(held, { hex: "#111111", name: "x" }).length === 2 && withSaved(held, { hex: "nope" }).length === 2, "add: a colour already saved, or no colour, changes nothing");
+  const full = Array.from({ length: SAVED_MAX }, (_, i) => ({ hex: rgbToHex({ r: i, g: 0, b: 0 }) }));
+  assert(withSaved(full, { hex: "#fefefe" }).length === SAVED_MAX, "add: a full list stays full");
+  assert(JSON.stringify(withoutSaved(held, "#111111")) === JSON.stringify([{ hex: "#222222" }]) && withoutSaved(held, "#333333").length === 2 && withoutSaved(held, 5).length === 2, "remove: only that colour, nothing for an unknown one");
+  assert(withSaved([], { hex: "#123456" }).length === 1, "add to an empty list");
 }
 
 console.log("check:colour ok");

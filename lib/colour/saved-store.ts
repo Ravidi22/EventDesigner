@@ -5,19 +5,23 @@
 //
 // FETCHED ONCE PER PAGE LOAD, shared by every picker on it: a screen with twenty colour fields opens
 // one request, not twenty, and a swatch saved in one picker shows in all the others at once. A write
-// goes to the server and the list it answers replaces this one (the same single-assignment rule as
-// lib/catalog/storage.ts). A failed read leaves the row empty rather than breaking the picker: the
-// picker still picks.
+// is ONE add or ONE remove, applied by the server to the list IT holds, and the list it answers
+// replaces this one (the same single-assignment rule as lib/catalog/storage.ts) — never this copy
+// sent whole: a copy that was still empty (its read failed, or had not come back) wiped the studio's
+// list. Until the read has come back nothing may be added or removed (`savedLoaded`); a failed read
+// leaves the row empty, the picker still picks, and the next picker to open reads again.
 import { catalogShades } from "@/lib/catalog/shades";
 import { loadProducts } from "@/lib/catalog/storage";
 import { fetchCatalogShades } from "@/lib/catalog/actions";
 import type { NamedColour } from "./names";
-import { fetchSavedColours, saveSavedColours } from "./actions";
-import type { SavedColour } from "./saved";
+import { addSavedColour, fetchSavedColours, removeSavedColour } from "./actions";
+import { withoutSaved, withSaved, type SavedColour } from "./saved";
 
 const EMPTY: SavedColour[] = [];
 let saved: SavedColour[] = EMPTY;
 let loading: Promise<void> | null = null;
+/** The server's list has come back: only then may a swatch be added or removed. */
+let loaded = false;
 const listeners = new Set<() => void>();
 const tell = () => {
   for (const l of listeners) l();
@@ -29,6 +33,7 @@ export function savedSnapshot(): SavedColour[] {
 export function serverSaved(): SavedColour[] {
   return EMPTY;
 }
+export const savedLoaded = (): boolean => loaded;
 
 /** Subscribing starts the one read, if no picker on the page has started it yet. */
 export function subscribeSaved(listener: () => void): () => void {
@@ -37,24 +42,37 @@ export function subscribeSaved(listener: () => void): () => void {
     loading = fetchSavedColours().then(
       (list) => {
         saved = list;
+        loaded = true;
         tell();
       },
       () => {
-        // Not a studio (a crew member's screen, a signed-out preview): no saved row. Left as loaded so
-        // nothing retries on every mount.
+        // A blip, or no studio row to read (a signed-out preview): the row stays empty and NOT
+        // loaded — nothing can be added over a list never read — and the next picker reads again.
+        loading = null;
       },
     );
   }
   return () => listeners.delete(listener);
 }
 
-/** Write the whole list; the screen shows it at once and takes the server's answer when it comes.
- *  A failed write puts the previous list back. */
-export function writeSaved(next: SavedColour[]): void {
+/** Add one colour; the screen shows it at once and takes the server's answer when it comes. */
+export function addSaved(entry: SavedColour): void {
+  change(withSaved(saved, entry), () => addSavedColour(entry));
+}
+
+/** Take one colour off; the same way. */
+export function removeSaved(hex: string): void {
+  change(withoutSaved(saved, hex), () => removeSavedColour(hex));
+}
+
+/** Shown at once; the server's answer replaces it; a failed write puts the list before it back.
+ *  Refused until the list has been read. */
+function change(shown: SavedColour[], write: () => Promise<SavedColour[]>): void {
+  if (!loaded) return;
   const before = saved;
-  saved = next;
+  saved = shown;
   tell();
-  saveSavedColours(next).then(
+  write().then(
     (stored) => {
       saved = stored;
       tell();

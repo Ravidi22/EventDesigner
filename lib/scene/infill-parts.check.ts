@@ -97,4 +97,14 @@ const drips: ShapeInfill = { kind: "drips", spacingMm: 60, dropMm: 20 };
   const own = ownBodyParts(table, fp, body);
   assert(!!own && own.whole && own.parts.some((p) => p.shape === "sphere") && !own.parts.some((p) => p.shape === "extrude"), "a picture's base keeps the picture; its lattice is the model's alone");
 }
+// ONE budget per item (review fix): the stones a picture already hangs count first.
+{
+  const table = row({ category: "tables", appearance: { shape: "rect", content: "none", infill: drips } });
+  const fp = elementGeometry(definitionOf(table)).footprint;
+  const stones = (ps: Part[] | undefined) => (ps ?? []).filter((p) => p.stone).length;
+  const free = stones(ownBodyParts(table, fp, body)?.parts);
+  const some = stones(ownBodyParts(table, fp, body, { stonesUsed: STONES_MAX - 50 })?.parts);
+  const none = stones(ownBodyParts(table, fp, body, { stonesUsed: STONES_MAX })?.parts);
+  assert(free > 50 && some <= 50 && none === 0, `drips take what the picture left: ${free} free, ${some} of 50 left, ${none} of none`);
+}
 console.log("check:scene-infill — all good");

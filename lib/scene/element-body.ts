@@ -163,7 +163,7 @@ export function ownBodyParts(
   product: Product | undefined,
   footprint: Footprint,
   body: MaterialRef,
-  opts: { /** The shade the room shows: a shape's finish is read in it. */ variantId?: string; baseProfileIsPicture?: boolean; only?: (p: ResolvedPart) => boolean; /** Every shape but the first is the model's — the picture stands on the first alone (lib/catalog/picture-frame.ts). */ others?: boolean } = {},
+  opts: { /** The shade the room shows: a shape's finish is read in it. */ variantId?: string; baseProfileIsPicture?: boolean; only?: (p: ResolvedPart) => boolean; /** Every shape but the first is the model's — the picture stands on the first alone (lib/catalog/picture-frame.ts). */ others?: boolean; /** Stones the item's PICTURE already hangs (a chandelier's strands): a drip fill gets what is left of STONES_MAX — one budget per item (review fix). */ stonesUsed?: number } = {},
 ): { parts: Part[]; rest: Footprint; materials: (MaterialRef | undefined)[]; whole: boolean } | null {
   const el = elementOf(product, footprint);
   if (!el) return null;
@@ -183,7 +183,7 @@ export function ownBodyParts(
   const ownParts = el.geometry.parts.filter(isOwn);
   // A fill pattern on a shape the RECIPE draws (the base, under its category's picture — EVE-134): laid
   // over the picture by the model, the picture kept.
-  const budget = newInfillBudget();
+  const budget = newInfillBudget(opts.stonesUsed);
   const laid = recipe.filter((p) => p.part.infill && !ownParts.includes(p)).flatMap((p) => infillParts(p, partMaterial(p, body, opts.variantId), budget).parts);
   // Nothing taken for the model and nothing left out: the recipe's own footprint is the rest.
   const whole = !ownParts.length && kept.length === el.geometry.parts.length;

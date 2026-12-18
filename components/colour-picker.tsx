@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Pipette, Palette, Plus, Trash2 } from "lucide-react";
 import { searchColourNames, nameOfHex, type NamedColour } from "@/lib/colour/names";
 import { hexToHsv, hexToRgb, hsvToHex, normaliseHex, parseColourText, rgbToHex, type Hsv } from "@/lib/colour/convert";
 import { SAVED_MAX, SAVED_NAME_MAX, type SavedColour } from "@/lib/colour/saved";
 import { loadRecent, pushRecent, serverRecent, subscribeRecent } from "@/lib/colour/storage";
-import { catalogNames, savedSnapshot, serverSaved, subscribeSaved, writeSaved } from "@/lib/colour/saved-store";
+import { addSaved, catalogNames, removeSaved, savedLoaded, savedSnapshot, serverSaved, subscribeSaved } from "@/lib/colour/saved-store";
 import { Button } from "./button";
 import { controlClassName } from "./control";
 import { NumberField } from "./number-field";
@@ -69,9 +69,12 @@ export interface ColourPickerProps {
 const noopSubscribe = () => () => {};
 const hasEyeDropper = () => typeof window !== "undefined" && "EyeDropper" in window;
 
-/** The business's saved colours, shared by every picker on the page (lib/colour/saved-store.ts). */
-export function useSavedColours(): [SavedColour[], (next: SavedColour[]) => void] {
-  return [useSyncExternalStore(subscribeSaved, savedSnapshot, serverSaved), writeSaved];
+/** The business's saved colours, shared by every picker on the page (lib/colour/saved-store.ts), and
+ *  whether they have been read — nothing is added or removed before then. */
+export function useSavedColours(): [SavedColour[], boolean] {
+  const list = useSyncExternalStore(subscribeSaved, savedSnapshot, serverSaved);
+  const loaded = useSyncExternalStore(subscribeSaved, savedLoaded, () => false);
+  return [list, loaded];
 }
 
 /** This device's recent colours, most recent first (lib/colour/storage.ts). */
@@ -141,7 +144,7 @@ function ColourBody({ value, label, onChange, onLive, onCommit }: Omit<ColourPic
       <div className="flex flex-col gap-2.5 border-t border-border-soft pt-3">
         <SvSquare hsv={hsv} label={label} onLive={live} onSettle={settle} />
         <HueBar hsv={hsv} label={label} onLive={live} onSettle={settle} />
-        <ExactFields hex={current} label={label} onPick={pick} />
+        <ExactFields hex={current} committed={shown} label={label} onPick={pick} />
       </div>
     </div>
   );
@@ -228,7 +231,7 @@ function NameSearch({ label, onPick }: { label: string; onPick: (hex: string) =>
 // ── 2. Saved and recent ─────────────────────────────────────────────────────────────────────────
 
 function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: string) => void }) {
-  const [saved, setSaved] = useSavedColours();
+  const [saved, loaded] = useSavedColours();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const isSaved = !!current && saved.some((s) => s.hex === current);
@@ -237,7 +240,7 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
   const save = () => {
     if (!current || isSaved) return;
     const n = name.trim().slice(0, SAVED_NAME_MAX);
-    setSaved([...saved, n ? { hex: current, name: n } : { hex: current }]);
+    addSaved(n ? { hex: current, name: n } : { hex: current });
     setNaming(false);
     setName("");
   };
@@ -254,7 +257,8 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
         {isSaved ? (
           <button
             type="button"
-            onClick={() => setSaved(saved.filter((s) => s.hex !== current))}
+            disabled={!loaded}
+            onClick={() => removeSaved(current)}
             aria-label={`הסרת ${saved.find((s) => s.hex === current)?.name ?? current} מהשמורים`}
             title="הסרה מהשמורים"
             className="flex h-6 w-6 items-center justify-center rounded-sm text-muted transition-colors hover:bg-alert-tint hover:text-alert-ink"
@@ -266,7 +270,7 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
           !naming && (
             <button
               type="button"
-              disabled={full}
+              disabled={full || !loaded}
               onClick={() => setNaming(true)}
               aria-label={`שמירת הצבע ${current} בשמורים`}
               title={full ? `אפשר לשמור עד ${SAVED_MAX} צבעים` : "שמירת הצבע הנוכחי"}
@@ -373,8 +377,26 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 /** A press-drag over an element, captured: `at(x, y)` with x, y as 0–1 fractions of its box (physical,
  *  left/top origin) on the press and every move; `end()` once when it lets go. */
+/** Calls the newest `end` when the slider unmounts mid-gesture (Escape closes the popover while a
+ *  pointer or a key is still down): the live colour is committed, so the next gesture is its own undo step. */
+function useEndOnUnmount(active: { current: boolean }, end: () => void) {
+  const endRef = useRef(end);
+  useEffect(() => {
+    endRef.current = end;
+  });
+  useEffect(
+    () => () => {
+      if (!active.current) return;
+      active.current = false;
+      endRef.current();
+    },
+    [active],
+  );
+}
+
 function useDrag(at: (x: number, y: number) => void, end: () => void) {
   const dragging = useRef(false);
+  useEndOnUnmount(dragging, end);
   const read = (e: ReactPointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     at(clamp01((e.clientX - r.left) / r.width), clamp01((e.clientY - r.top) / r.height));
@@ -401,12 +423,18 @@ function useDrag(at: (x: number, y: number) => void, end: () => void) {
       dragging.current = false;
       end();
     },
+    onLostPointerCapture: () => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      end();
+    },
   };
 }
 
 /** Arrow keys step a slider live; letting go of the key commits the run — one undo step per run. */
 function useKeySteps(step: (key: string, big: boolean) => boolean, end: () => void) {
   const stepping = useRef(false);
+  useEndOnUnmount(stepping, end);
   return {
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       if (!step(e.key, e.shiftKey)) return;
@@ -522,7 +550,19 @@ function HueBar({ hsv, label, onLive, onSettle }: SliderProps) {
 }
 
 /** The exact colour: the hex (also takes "rgb(…)" or "1,2,3" pasted in), R/G/B, and the eyedropper. */
-function ExactFields({ hex, label, onPick }: { hex: string; label: string; onPick: (hex: string) => void }) {
+/** `hex` is what the fields show; `committed` the host's own value (undefined while nothing is set, when
+ *  `hex` is only the placeholder colour) — typing the placeholder itself must still pick it. */
+function ExactFields({
+  hex,
+  committed,
+  label,
+  onPick,
+}: {
+  hex: string;
+  committed: string | null | undefined;
+  label: string;
+  onPick: (hex: string) => void;
+}) {
   const [text, setText] = useState<string | null>(null); // null = not being typed in: show `hex`
   const rgb = hexToRgb(hex)!;
   const canDrop = useSyncExternalStore(noopSubscribe, hasEyeDropper, () => false);
@@ -530,7 +570,7 @@ function ExactFields({ hex, label, onPick }: { hex: string; label: string; onPic
     if (text === null) return;
     const parsed = parseColourText(text);
     setText(null);
-    if (parsed && parsed !== hex) onPick(parsed);
+    if (parsed && parsed !== committed) onPick(parsed);
   };
   const channel = (k: "r" | "g" | "b", name: string) => (
     <NumberField

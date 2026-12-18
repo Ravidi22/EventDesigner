@@ -902,7 +902,10 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFin
   const picture = rootDressed(kind, ctx, framed ? shifted(pictureBody(kind, pctx, finishes, candles), framed.x, framed.y) : pictureBody(kind, pctx, finishes, candles));
   // What the shapes said about their own bodies (a shelf a metre up, a raised tier), every shape added
   // beside the first — and the first shape's own profile, unless the picture reads it itself.
-  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
+  // The picture's own stones (a chandelier's strands) count against the item's STONES_MAX before a
+  // shape's drip fill hangs any — counted by their tagged parts, so never under the real number.
+  const stonesUsed = picture.parts.reduce((n, p) => n + (p.stone ? 1 : 0), 0);
+  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi", stonesUsed });
   if (!own) return picture;
   if (!candles || !ctx.candles?.holderSet) {
     // A shape of the element model's with no surface of its own is drawn in the picture's — the

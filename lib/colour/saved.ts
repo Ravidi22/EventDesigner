@@ -35,6 +35,21 @@ export function cleanSavedColours(input: unknown): SavedColour[] {
   return out;
 }
 
+/** The saved list with ONE colour added at its end (EVE-142 review: the server applies one change to
+ *  the list it holds, so a browser's stale or empty copy can never overwrite the studio's list). A
+ *  colour already saved, a full list or a hex that is no colour: the list as it was. */
+export function withSaved(list: readonly SavedColour[], entry: unknown): SavedColour[] {
+  const [one] = cleanSavedColours([entry]);
+  if (!one || list.length >= SAVED_MAX || list.some((s) => s.hex === one.hex)) return [...list];
+  return [...list, one];
+}
+
+/** The saved list without `hex` (normalised); the list as it was when it holds no such colour. */
+export function withoutSaved(list: readonly SavedColour[], hex: unknown): SavedColour[] {
+  const h = normaliseHex(typeof hex === "string" ? hex : null);
+  return h ? list.filter((s) => s.hex !== h) : [...list];
+}
+
 /** The recent list with `hex` put first: most recent first, no repeats, at most `max`. A hex that is
  *  not a colour leaves the list as it was (the same array). */
 export function recentWith(list: readonly string[], hex: string, max = RECENT_MAX): string[] {

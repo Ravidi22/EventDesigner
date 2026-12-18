@@ -28,10 +28,10 @@ import {
   saveStageTemplate,
 } from "@/lib/settings/actions";
 import { deleteFile, fileStorageBackend, requestUpload } from "@/lib/files/actions";
-import { fetchSavedColours, saveSavedColours } from "@/lib/colour/actions";
+import { addSavedColour, fetchSavedColours, removeSavedColour } from "@/lib/colour/actions";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { oauthConsents } from "@/lib/db/schema";
+import { oauthConsents, studioSettings } from "@/lib/db/schema";
 import type { Cases } from "./types";
 
 const stray = (who: string) => `isolation-stray-${who}-${Date.now()}@example.test`;
@@ -163,7 +163,12 @@ export const PEOPLE_CASES: Cases = {
   "lib/settings/actions.ts#deleteStageTemplate": { call: () => deleteStageTemplate("00000000-0000-4000-8000-000000000000") },
   // A saved #a1b2c3 among its colours (EVE-142); nobody else has.
   "lib/colour/actions.ts#fetchSavedColours": { call: () => fetchSavedColours(), expect: (r) => isErr(r) || !JSON.stringify(r).includes("#a1b2c3") },
-  "lib/colour/actions.ts#saveSavedColours": { call: () => saveSavedColours([{ hex: "#0b0c0d", name: "B" }]) },
+  "lib/colour/actions.ts#addSavedColour": { call: () => addSavedColour({ hex: "#0b0c0d", name: "B" }) },
+  // B taking #a1b2c3 off ITS list must leave A's list holding it.
+  "lib/colour/actions.ts#removeSavedColour": {
+    call: () => removeSavedColour("#a1b2c3"),
+    verify: async (a) => JSON.stringify((await db().select({ c: studioSettings.savedColours }).from(studioSettings).where(eq(studioSettings.organizationId, a.orgA)))[0]?.c ?? null).includes("#a1b2c3"),
+  },
 
   // ── files: a key's first segment is its organisation; A's file must survive B's delete ──
   "lib/files/actions.ts#requestUpload": { call: () => requestUpload({ kind: "gallery", contentType: "image/jpeg", size: 10 }) },

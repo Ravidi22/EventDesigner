@@ -32,7 +32,8 @@ import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
 export interface InfillBudget {
   stones: number;
 }
-export const newInfillBudget = (): InfillBudget => ({ stones: STONES_MAX });
+/** A fresh budget: STONES_MAX less the stones the item already hangs (`used` — its picture's strands). */
+export const newInfillBudget = (used = 0): InfillBudget => ({ stones: Math.max(0, STONES_MAX - Math.max(0, Math.floor(used) || 0)) });
 
 /** A drip fill's plate (plan) or rail (front): 2 cm. */
 export const DRIP_RAIL_MM = 20;

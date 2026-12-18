@@ -16,17 +16,27 @@ const INK = "var(--color-ink-soft)";
 /** The fill over `polys` (their frame's y DOWN — a face, or the plan): a face's drips hang as strands
  *  (`hang`), a plan's are seen from above as a grid of drops. */
 function InfillMarks({ polys, infill, hang }: { polys: readonly Poly[]; infill: ShapeInfill; hang: boolean }) {
+  // Keyed on the fill's NUMBERS: cleanInfill hands back a new object every render (review fix).
+  const kind = infill.kind;
+  const a = infill.kind === "diamond" ? infill.sizeMm : infill.spacingMm;
+  const b = infill.kind === "diamond" ? diamondRelief(infill) : infill.dropMm;
   const marks = useMemo(() => {
-    if (infill.kind === "diamond") {
-      const l = diamondLattice(polys, infill.sizeMm);
-      return { kind: "diamond" as const, l, r: Math.max(4, diamondRelief(infill)) };
+    if (kind === "diamond") {
+      const l = diamondLattice(polys, a);
+      return { kind: "diamond" as const, l, r: Math.max(4, b) };
     }
-    if (!hang) return { kind: "grid" as const, dots: dripGrid(polys, infill.spacingMm), r: infill.dropMm / 2 };
-    const cols = dripColumns(polys, infill.spacingMm);
+    if (!hang) {
+      // Seen from above, a grid of drops — every k-th past MARKS_MAX (a 4 m plate of 2 cm drips is
+      // 40 000 circles otherwise, review fix).
+      const all = dripGrid(polys, a);
+      const stride = Math.max(1, Math.ceil(all.length / MARKS_MAX));
+      return { kind: "grid" as const, dots: stride > 1 ? all.filter((_, i) => i % stride === 0) : all, r: b / 2 };
+    }
+    const cols = dripColumns(polys, a);
     const strands = cols.flatMap((c) => c.spans.map(([top, bottom]) => ({ x: c.x, top, bottom })));
-    const total = strands.reduce((n, s) => n + dropsOn(s.bottom - s.top, infill.dropMm), 0);
-    return { kind: "strands" as const, strands, stride: Math.max(1, Math.ceil(total / MARKS_MAX)), drop: infill.dropMm };
-  }, [polys, infill, hang]);
+    const total = strands.reduce((n, s) => n + dropsOn(s.bottom - s.top, b), 0);
+    return { kind: "strands" as const, strands, stride: Math.max(1, Math.ceil(total / MARKS_MAX)), drop: b };
+  }, [polys, kind, a, b, hang]);
 
   if (marks.kind === "diamond") {
     const d = marks.l.segments.map(([a, b]) => `M${a.x.toFixed(1)} ${a.y.toFixed(1)}L${b.x.toFixed(1)} ${b.y.toFixed(1)}`).join("");

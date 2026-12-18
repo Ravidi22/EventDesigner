@@ -234,6 +234,9 @@ export interface DripLay<T> {
  *  than MIN_PER_STRAND drops), then every strand is cut from the bottom to the same most drops. */
 export function dripBudget<T>(lay: (spacingMm: number) => T[], lengthOf: (s: T) => number, spacingMm: number, dropMm: number, cap: number): DripLay<T> {
   const count = (strands: T[]) => strands.reduce((n, s) => n + dropsOn(lengthOf(s), dropMm), 0);
+  // Room for less than one strand's worth: nothing hangs (widening could never help — it would grow
+  // the spacing towards Infinity first, review fix).
+  if (!(cap >= MIN_PER_STRAND)) return { strands: [], spacingMm, perStrand: 0, trimmed: true, total: 0 };
   let spacing = spacingMm;
   let strands = lay(spacing);
   let total = count(strands);
