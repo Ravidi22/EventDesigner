@@ -135,6 +135,7 @@ import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tabl
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
+import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
 import { Frame as RugIcon, Plus } from "lucide-react";
 import { centreOver, hangHeightOf } from "@/lib/studio/hang";
@@ -3654,6 +3655,43 @@ export function StudioScreen({
   // Placing a flight ends the moment the stage it was for stops being the selection — adjusted
   // during render, like the area tool's reset, rather than in an effect a frame later.
   if (stageTool?.kind === "stair" && soleStage?.id !== stageTool.stageId) setStageTool(null);
+  // THE RUG PEN (EVE-127): the rug whose FREE shape is being drawn with the area pen — the stage
+  // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
+  // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
+  const [rugDraw, setRugDraw] = useState<string | null>(null);
+  // A rug deleted (or undone away) while its pen is up ends the pen.
+  if (rugDraw && !doc.placements.some((x) => x.id === rugDraw)) setRugDraw(null);
+  /** A rug's form picked on its bar (lib/studio/rug-shape.ts RugForm). Round and oval are laid at its
+   *  size as drawn — round at the shorter side, so it never grows past where it stood. */
+  const setRugForm = (id: string, form: RugForm) => {
+    const p = doc.placements.find((x) => x.id === id);
+    if (!p) return;
+    if (form === "free") {
+      setStageFill(null);
+      setStageTool(null);
+      setRugDraw(id);
+      showHint("ציירו את השטיח: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול");
+      return;
+    }
+    if (form === "rect") {
+      act({ type: "setPlacementOutline", id, shape: null });
+      return;
+    }
+    const dims = resolve(p.variantId)?.product.dimensions;
+    const size = p.sizeMm ?? (dims ? { widthMm: dims.widthMm, depthMm: dims.depthMm } : null);
+    if (!size?.widthMm || !size.depthMm) return;
+    const side = Math.min(size.widthMm, size.depthMm);
+    const shape = form === "round" ? ellipseOutline(side, side) : ellipseOutline(size.widthMm, size.depthMm);
+    act({ type: "setPlacementOutline", id, shape });
+  };
+  /** The pen closed: the drawn outline (room mm) becomes the rug's, the rug standing where it was drawn. */
+  const finishRugDraw = (polygon: Point[]) => {
+    const id = rugDraw;
+    setRugDraw(null);
+    if (!id || polygon.length < 3) return;
+    act({ type: "setPlacementOutline", id, shape: { outline: polygon }, position: { x: 0, y: 0 }, rotation: 0 });
+    setSelected([{ kind: "placement", id }]);
+  };
   const toolStage = useMemo(() => {
     if (!stageTool) return null;
     const p = doc.placements.find((x) => x.id === stageTool.stageId);
@@ -6061,6 +6099,7 @@ export function StudioScreen({
     onResize: (id, sizeMm) => act({ type: "resizePlacement", id, sizeMm }),
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
+    onRugForm: setRugForm,
     onCoverInset: (id, insetMm) => {
       const cover = doc.placements.find((x) => x.id === id)?.cover;
       if (cover) act({ type: "setPlacementCover", id, cover: { ...cover, insetMm } });
@@ -6301,6 +6340,7 @@ export function StudioScreen({
               drag({ type: "movePlacement", id, position });
             }}
             onBowPlacement={(id, bows) => drag({ type: "setPlacementBows", id, bows })}
+            onOutlinePlacement={(id, shape, position, rotation) => drag({ type: "setPlacementOutline", id, shape, position, rotation })}
             onCornerPlacement={(id, corners) => drag({ type: "setPlacementCorners", id, corners })}
             onSpanPlacement={(id, span) => drag({ type: "setPlacementSpan", id, span })}
             onRailPlacement={(id, rail) => drag({ type: "setPlacementRail", id, rail })}
@@ -6325,7 +6365,8 @@ export function StudioScreen({
               drag({ type: "resizeTable", id, sizeMm });
               drag({ type: "moveTable", id, position });
             }}
-            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level"}
+            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw}
+            drawWhat={rugDraw ? "rug" : "stage"}
             rodDraw={
               rodDraw
                 ? {
@@ -6355,11 +6396,12 @@ export function StudioScreen({
                   : undefined
             }
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
-            areaShape={stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
-            onArea={stageTool?.kind === "level" ? addLevel : openStageFill}
+            areaShape={!rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
+            onArea={rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);
+              setRugDraw(null);
             }}
             // While a rectangle is rounded or bowed the canvas shows the SHAPED outline (and the decks
             // held to it); the state underneath stays the plain rectangle.
@@ -6411,7 +6453,8 @@ export function StudioScreen({
                 ? undefined
                 : (polygon, front) => setStageFill((cur) => (cur?.phase === "pick" ? { ...cur, polygon, front } : cur))
             }
-            areaLengthSnap={stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
+            // A rug is cut to any length: the decks' lengths are a stage's.
+            areaLengthSnap={rugDraw ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
             stageRailings={stageRailings}
             activeEdgeItem={activeEdge}
             stageWallDistance={wallDistanceFor}

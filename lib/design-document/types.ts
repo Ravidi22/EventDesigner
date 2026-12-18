@@ -150,13 +150,13 @@ export interface Placement {
   sizeMm?: { widthMm: number; depthMm: number };
   /** A RUG with curved sides (lib/studio/rug-shape.ts): top, right, bottom, left — how far each side
    *  is pulled out (+) or pushed in (−), as a fraction of that side's length, so stretching the rug
-   *  scales its curves with it. Absent = the plain rectangle. A drawing fact like `scale`: the quote,
-   *  the packing list and orders still count the rug by its box. */
+   *  scales its curves with it. Absent = the plain rectangle. A rug priced by the m² bills its TRUE
+   *  floor, bows and corners counted (rugAreaMm2 — the rugs round, 2026-12-18, DECIDE 1). */
   bows?: [number, number, number, number];
   /** A RUG with rounded corners (lib/studio/rug-shape.ts): top-left, top-right, bottom-right,
    *  bottom-left — each corner's radius in mm, as a stage's rounded corners are (a radius is a
    *  measurement, kept when the rug is stretched; held to the rug's size when drawn). Absent = square
-   *  corners. A drawing fact like `bows`. */
+   *  corners. Billed like `bows`: the true floor. */
   corners?: [number, number, number, number];
   /** A קאנט (lib/catalog/kant.ts): the table's sides it runs on, by index round the table's outline
    *  (a round table has one). Absent = every side (DECIDE 14). Read only on a `table-edges` item. */
@@ -171,7 +171,8 @@ export interface Placement {
    *  by `settleCovers` (in the reducer, and on opening a sketch), so the stage moved or the surface
    *  reshaped at /halls carries its carpet. Absent = a rug laid by hand, exactly as before. */
   cover?: PlacementCover;
-  /** A carpet laid to an OUTLINE rather than a rectangle (lib/studio/cover.ts): in the placement's
+  /** A carpet laid to an OUTLINE rather than a rectangle (lib/studio/cover.ts) — and a ROUND, OVAL or
+   *  FREE rug, whose form is read back off this shape (rugFormOf, lib/studio/rug-shape.ts): in the placement's
    *  own frame, centred on its box, before its turn — the shape `sizeMm` stretches. Written by a
    *  cover and kept when the cover is let go ("ניתוק מהמשטח"), so a detached carpet stays the shape
    *  it was laid in. Read by `placementFootprint`, the quote (its true area) and every rug drawing;

@@ -16,6 +16,7 @@ import { standaloneBench, type BenchLookup } from "./bench";
 import { railLengthMm, railOf, rodPath } from "../studio/rail";
 import { clothAreaMm2 } from "../studio/ceiling-cloth";
 import { carpetAreaMm2 } from "../studio/cover";
+import { rugAreaMm2, rugShapeOf } from "../studio/rug-shape";
 
 /** What a placement's amount is counted in, decided by the product's price unit. */
 export type MeasureUnit = "unit" | "m" | "m2";
@@ -143,6 +144,10 @@ export function measure(p: Placement, ctx: MeasureContext): number {
   const outlined = carpetAreaMm2(p);
   if (outlined !== null) return round2((outlined / 1e6) * p.quantity);
   if (!size?.widthMm || !size?.depthMm) return p.quantity;
+  // A rug with bowed sides or rounded corners (lib/studio/rug-shape.ts) bills its true floor too —
+  // DECIDE 1 of the rugs round (2026-12-18): the shape, not the box round it.
+  const shape = rugShapeOf(p);
+  if (shape) return round2((rugAreaMm2(size.widthMm, size.depthMm, shape) / 1e6) * p.quantity);
   return round2(((size.widthMm / 1000) * (size.depthMm / 1000)) * p.quantity);
 }
 

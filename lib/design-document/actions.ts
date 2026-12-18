@@ -2,12 +2,13 @@
 // change is an action applied here. That constraint is what makes undo/redo nearly free.
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
 import type { PlacementCover } from "./types";
+import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import type { ElementStyle } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
-import { cleanBows, cleanCorners } from "../studio/rug-shape";
+import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
 import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
@@ -134,6 +135,11 @@ export type Action =
   | { type: "setPlacementBows"; id: string; bows: [number, number, number, number] | null }
   // A rug's corners rounded (Placement.corners). null, or every corner square, takes the field away.
   | { type: "setPlacementCorners"; id: string; corners: [number, number, number, number] | null }
+  // A rug given an OUTLINE — made round or oval, drawn free with the area pen, a free rug's side bent
+  // (EVE-127; lib/studio/rug-shape.ts layRugOutline) — or, with null, made the rectangle again. The
+  // outline is in the rug's own frame about `position` (which it may move, with `rotation`, for a
+  // shape drawn in the room); it is recentred on its box, and the rug stands where it was drawn.
+  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[] } | null; position?: Point; rotation?: number }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   | { type: "removePlacement"; id: string }
@@ -740,6 +746,16 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
+    case "setPlacementOutline": {
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        const next = layRugOutline(p, action.shape, action.position, action.rotation);
+        if (next !== p) changed = true;
+        return next;
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
     case "setPlacementCorners":
       return {
         ...doc,

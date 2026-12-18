@@ -2,6 +2,9 @@
 import type { EdgeCurve, Point } from "./hall";
 import { flattenEdge } from "./footprint";
 import { type Border } from "../catalog/border";
+import { ellipseOutline, isEllipseOutline, layRugOutline, rugAreaMm2, rugFormOf } from "./rug-shape";
+import { outlineAreaMm2 } from "./shaped-outline";
+import type { Placement } from "../design-document/types";
 import { bowFromPoint, bowHandle, cleanBows, cornerFromPoint, cornerHandle, DIAG, fitCorners, MAX_RUG_BOW, rugBorderBands, rugFringe, rugInset, rugOutline, rugPolygon, rugShapeOf, withBow, withCorner, type RugShape } from "./rug-shape";
 
 // ponytail: self-check. Run: npm run check:rug-shape
@@ -125,5 +128,38 @@ assert(both.outline.length === 8 && both.edgeCurves.every(Boolean) === false && 
   // A plain rug the canvas draws with rounded corners: the band follows them.
   const plain = rugBorderBands(2000, 1000, undefined, { widthMm: 100, colour: "#000" }, 30);
   assert(plain[0].outer.edgeCurves?.filter(Boolean).length === 4, "a plain rug's band follows the canvas's rounded corners");
+}
+
+// ── forms (EVE-127) ──
+{
+  const ov = ellipseOutline(3000, 2000);
+  assert(isEllipseOutline(ov.outline, ov.edgeCurves), "an oval reads back as an oval");
+  const area = Math.abs(outlineAreaMm2(ov.outline, ov.edgeCurves));
+  assert(Math.abs(area - Math.PI * 1500 * 1000) / (Math.PI * 1500 * 1000) < 0.001, `an oval's area is πab to a hair (${area})`);
+  assert(!isEllipseOutline([{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }], undefined), "a diamond is not an oval");
+  assert(rugFormOf({}, { widthMm: 2000, depthMm: 2000 }) === "rect", "no outline is the rectangle");
+  assert(rugFormOf(ov, { widthMm: 3000, depthMm: 2000 }) === "oval", "an oval");
+  const ci = ellipseOutline(2000, 2000);
+  assert(rugFormOf(ci, { widthMm: 2000, depthMm: 2000 }) === "round", "an oval as deep as wide is round");
+  const tri = { outline: [{ x: 0, y: -500 }, { x: 500, y: 500 }, { x: -500, y: 500 }] };
+  assert(rugFormOf(tri, { widthMm: 1000, depthMm: 1000 }) === "free", "any other outline is free");
+  // The true floor of a bent rectangle (DECIDE 1): all four corners at half the short side make a
+  // stadium, 2×1m → 1×1 square + a 1m disc.
+  const stadium = rugAreaMm2(2000, 1000, { corners: [500, 500, 500, 500] });
+  assert(near(stadium, 1000 * 1000 + Math.PI * 500 * 500, 2000), `a stadium's floor (${stadium})`);
+  assert(rugAreaMm2(2000, 1000, undefined) === 2e6, "a plain rug is its box");
+  assert(rugAreaMm2(2000, 1000, { bows: [0.2, 0, 0, 0] }) > 2e6, "a side bowed out adds floor");
+  // Laying an outline: recentred on its box, the rug carried to stand where it was drawn.
+  const rug = { id: "r", variantId: "v", layer: "floor", quantity: 1, position: { x: 100, y: 100 }, rotation: 90, scale: 1, bows: [0.1, 0, 0, 0], corners: [50, 0, 0, 0] } as Placement;
+  const laid = layRugOutline(rug, { outline: [{ x: 0, y: 0 }, { x: 2000, y: 0 }, { x: 2000, y: 1000 }, { x: 0, y: 1000 }] }, { x: 0, y: 0 }, 0);
+  assert(laid.position.x === 1000 && laid.position.y === 500 && laid.rotation === 0, `a drawn outline stands where it was drawn (${laid.position.x}, ${laid.position.y})`);
+  assert(laid.sizeMm?.widthMm === 2000 && laid.sizeMm.depthMm === 1000 && laid.outline![0].x === -1000, "its box is its size, its outline about its centre");
+  assert(!laid.bows && !laid.corners, "a rectangle's bows and corners go with an outline");
+  // Turned 90°: an outline whose box sits 100mm right of the rug's centre moves the rug 100mm DOWN.
+  const turned = layRugOutline({ ...rug }, { outline: [{ x: 0, y: -50 }, { x: 200, y: -50 }, { x: 200, y: 50 }, { x: 0, y: 50 }] });
+  assert(near(turned.position.x, 100) && near(turned.position.y, 200), `the shift is turned with the rug (${turned.position.x}, ${turned.position.y})`);
+  const back = layRugOutline(laid, null);
+  assert(!back.outline && back.sizeMm?.widthMm === 2000, "null makes it the rectangle again, its size kept");
+  assert(layRugOutline(back, null) === back, "a rectangle made a rectangle is itself");
 }
 console.log("rug-shape: ok");

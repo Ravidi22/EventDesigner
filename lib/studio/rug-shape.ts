@@ -23,6 +23,7 @@ import type { Placement } from "@/lib/design-document/types";
 import type { EdgeCurve, Point } from "./hall";
 import { customShapeBounds, flattenEdge, type Footprint } from "./footprint";
 import { bulgeToCurve, edgeMidpoint } from "./geometry";
+import { outlineAreaMm2 } from "./shaped-outline";
 import { borderBands, type Border, type BorderBand } from "../catalog/border";
 
 /** Top, right, bottom, left — each side's bow as a fraction of its length; + is outward. */
@@ -337,3 +338,120 @@ export function rugBorderBands(widthMm: number, depthMm: number, shape: RugShape
   return bands;
 }
 const BAND_CACHE = new Map<string, BorderBand[]>();
+
+// ── A rug's FORM (EVE-127, 2026-12-18; spec docs/superpowers/specs/2026-12-18-rugs-round-design.md §1) ──
+//
+// A rug is one of four forms, picked on its bar: the RECTANGLE (bows and corners, above), a ROUND
+// one, an OVAL, or a FREE shape drawn with the area pen. Nothing new is stored: the oval is an
+// `outline` (Placement.outline, the carpet's field — lib/studio/cover.ts) of four quarter arcs, which
+// `sizeMm` stretches like any carpet's outline; a round rug is that oval with its width equal to its
+// depth; a free rug is any other outline. So every reader that already draws, stacks, prints, builds
+// and bills a carpet laid to an outline draws these too, and the form is read back off the shape.
+
+export type RugForm = "rect" | "round" | "oval" | "free";
+
+export const RUG_FORMS: readonly RugForm[] = ["rect", "round", "oval", "free"];
+export const RUG_FORM_LABEL: Record<RugForm, string> = { rect: "מלבן", round: "עיגול", oval: "אליפסה", free: "חופשי" };
+
+/** An oval `w` × `d` about its centre: four points on its axes — right, bottom, left, top, clockwise
+ *  on screen as every outline here is — each side a quarter arc (KAPPA handles, a hair off a true
+ *  ellipse). */
+export function ellipseOutline(widthMm: number, depthMm: number): { outline: Point[]; edgeCurves: EdgeCurve[] } {
+  const a = widthMm / 2;
+  const b = depthMm / 2;
+  const kx = KAPPA * a;
+  const ky = KAPPA * b;
+  const outline: Point[] = [
+    { x: a, y: 0 },
+    { x: 0, y: b },
+    { x: -a, y: 0 },
+    { x: 0, y: -b },
+  ];
+  // Each handle leaves its point along the tangent there: c1 from the side's start, c2 from its end.
+  const edgeCurves: EdgeCurve[] = [
+    { c1: { x: 0, y: ky }, c2: { x: kx, y: 0 } },
+    { c1: { x: -kx, y: 0 }, c2: { x: 0, y: ky } },
+    { c1: { x: 0, y: -ky }, c2: { x: -kx, y: 0 } },
+    { c1: { x: kx, y: 0 }, c2: { x: 0, y: -ky } },
+  ];
+  return { outline, edgeCurves };
+}
+
+/** Is this outline an oval — four points on its own axes, each side a quarter arc with its handles
+ *  along the axes? (What ellipseOutline writes, at any stretch.) */
+export function isEllipseOutline(outline: readonly Point[] | undefined, edgeCurves: readonly (EdgeCurve | null)[] | undefined): boolean {
+  if (!outline || outline.length !== 4 || !edgeCurves || edgeCurves.length !== 4 || edgeCurves.some((c) => !c)) return false;
+  const tol = 0.5;
+  const [r, bo, l, t] = outline;
+  const onAxes = Math.abs(r.y) < tol && Math.abs(l.y) < tol && Math.abs(bo.x) < tol && Math.abs(t.x) < tol && r.x > 0 && l.x < 0 && bo.y > 0 && t.y < 0;
+  if (!onAxes) return false;
+  const a = (r.x - l.x) / 2;
+  const b = (bo.y - t.y) / 2;
+  const want = ellipseOutline(a * 2, b * 2).edgeCurves;
+  const close = (p: Point, q: Point) => Math.abs(p.x - q.x) <= Math.max(1, a * 0.01) && Math.abs(p.y - q.y) <= Math.max(1, b * 0.01);
+  return edgeCurves.every((c, i) => close(c!.c1, want[i].c1) && close(c!.c2, want[i].c2));
+}
+
+/** Which form a rug is: no outline is the rectangle; an oval outline is round when the rug is as deep
+ *  as it is wide (`size` — as drawn: its own, else its row's), else an oval; any other outline is free. */
+export function rugFormOf(p: Pick<Placement, "outline" | "edgeCurves">, size: { widthMm: number; depthMm: number } | undefined): RugForm {
+  if (!p.outline || p.outline.length < 3) return "rect";
+  if (!isEllipseOutline(p.outline, p.edgeCurves)) return "free";
+  return size && Math.abs(size.widthMm - size.depthMm) < 1 ? "round" : "oval";
+}
+
+/** A rectangle rug's TRUE floor, mm² — its bows and rounded corners counted, not the box round it
+ *  (DECIDE 1: a rug priced by the m² bills its shape). The plain rectangle is width × depth. */
+export function rugAreaMm2(widthMm: number, depthMm: number, shape: RugShape | undefined): number {
+  if (!shape) return widthMm * depthMm;
+  const { outline, edgeCurves } = rugOutline(widthMm, depthMm, shape);
+  return Math.abs(outlineAreaMm2(outline, edgeCurves));
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** `p` given the outline `shape` — in its own frame about `position` (or about `at`, with `rotation`,
+ *  for a shape drawn in the room), before its turn — or, with null, made the rectangle again.
+ *  The outline is recentred on its box (curves included) and the rug carried so it stands where it
+ *  was drawn; its `sizeMm` becomes that box, so `carpetShape` draws it at scale 1. Bows, rounded
+ *  corners, a stage hole, a cover link and a mirror go: they are a rectangle's, or a laid carpet's.
+ *  The same object when nothing would change. */
+export function layRugOutline(
+  p: Placement,
+  shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[] } | null,
+  at?: Point,
+  rotation?: number,
+): Placement {
+  if (!shape) {
+    if (!p.outline && !p.edgeCurves && !p.holes && !p.cover) return p;
+    const { outline: _o, edgeCurves: _e, holes: _h, cover: _c, ...rest } = p;
+    void _o;
+    void _e;
+    void _h;
+    void _c;
+    return rest;
+  }
+  if (shape.outline.length < 3) return p;
+  const curves = shape.edgeCurves?.some(Boolean) ? shape.edgeCurves.slice(0, shape.outline.length).map((c) => c ?? null) : undefined;
+  const b = customShapeBounds(shape.outline, curves);
+  if (!(b.w > 1 && b.h > 1)) return p;
+  const deg = rotation ?? p.rotation ?? 0;
+  const t = (deg * Math.PI) / 180;
+  const base = at ?? p.position;
+  const shift = { x: b.cx * Math.cos(t) - b.cy * Math.sin(t), y: b.cx * Math.sin(t) + b.cy * Math.cos(t) };
+  const { bows: _b, corners: _k, holes: _h, cover: _c, mirrored: _m, edgeCurves: _e, ...rest } = p;
+  void _b;
+  void _k;
+  void _h;
+  void _c;
+  void _m;
+  void _e;
+  return {
+    ...rest,
+    position: { x: r1(base.x + shift.x), y: r1(base.y + shift.y) },
+    rotation: deg,
+    sizeMm: { widthMm: Math.round(b.w), depthMm: Math.round(b.h) },
+    outline: shape.outline.map((q) => ({ x: r1(q.x - b.cx), y: r1(q.y - b.cy) })),
+    ...(curves ? { edgeCurves: curves.map((c) => (c ? { c1: { x: r1(c.c1.x), y: r1(c.c1.y) }, c2: { x: r1(c.c2.x), y: r1(c.c2.y) } } : null)) } : {}),
+  };
+}
