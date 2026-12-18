@@ -64,4 +64,13 @@ for (const parts of [{ a: 1 }, "x", 7, [null, 3, "y"]]) {
   assert(JSON.stringify(out) === JSON.stringify(corrupt) && appearanceFileUrls(corrupt).length === 0, `a corrupt parts (${JSON.stringify(parts)}) is kept as it is`);
 }
 
+// A plate's own pattern picture (EVE-147, review Important 3): listed, moved, and taken away with
+// its "image" pattern — the plate falls back to no pattern, its other fields kept.
+const plate = { shape: "circle", content: "none", piece: { role: "dinner", pattern: "image", patternImage: "u:plate", band: "gold" } } as unknown as MapAppearance;
+assert(JSON.stringify(appearanceFileUrls(plate)) === JSON.stringify(["u:plate"]), "a plate's pattern picture is listed");
+assert((mapAppearanceFiles(plate, (u) => "x" + u)!.piece as Record<string, unknown>).patternImage === "xu:plate", "…and moved");
+const gone = mapAppearanceFiles(plate, () => null)!.piece as Record<string, unknown>;
+assert(gone.patternImage === undefined && gone.pattern === undefined && gone.band === "gold" && gone.role === "dinner", "…and taken away with its pattern, the rest kept");
+assert(appearanceFileUrls({ shape: "circle", content: "none", piece: "x" } as unknown as MapAppearance).length === 0, "a corrupt piece is no file");
+
 console.log("appearance-files: ok");

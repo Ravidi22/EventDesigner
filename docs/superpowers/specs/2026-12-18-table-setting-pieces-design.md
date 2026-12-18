@@ -141,7 +141,8 @@ venue's dashed, as today — it must survive black-and-white printing, so no gra
 
 The 13 rows get designs (`piece`), and four looks join them so the library of board 6 exists from
 day one: a clear glass charger with a gold rim, a champagne flute, gold cutlery (fork / knife /
-spoon) as shades of the silver rows (not new rows), a napkin ring "חרוזים". Keys are forever;
+spoon) as three rows of their own (amended in the build: a base-library item carries no shades —
+its install is one statement), a napkin ring "חרוזים". Keys are forever;
 `npm run catalog:standard -- --redraw` reaches existing studios (Ravid's call on production).
 
 ## 4. Checks

@@ -7,10 +7,10 @@
 //
 // Drawn in ROOM coordinates from frames already carried into the room (framesInRoom), never inside
 // the table's mirrored <g>: on a mirrored table the fork must stay at the diner's left.
-import { memo, useId } from "react";
+import { memo } from "react";
 import type { PlaceSetting, Point } from "@/lib/design-document/types";
 import type { SeatFrame } from "@/lib/design-document/place-setting";
-import { settingLooks, settingShapes, type PieceLookSpec, type PieceShape } from "@/lib/studio/setting-draw";
+import { lookDomId, settingShapes, type PieceLookSpec, type PieceShape } from "@/lib/studio/setting-draw";
 import { glyphColour, glyphTurns, pieceTopView } from "@/lib/catalog/piece-glyph";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -21,7 +21,7 @@ const INK = "var(--color-ink)";
 
 type Press = (e: React.PointerEvent, s: PieceShape) => void;
 
-/** One distinct drawing, defined once in the layer's <defs> (EVE-147): its design's top view, or —
+/** One distinct drawing, defined once in the canvas's <defs> (EVE-147): its design's top view, or —
  *  for a row of no setting category — its plain shape. */
 function LookDef({ id, uid, spec }: { id: string; uid: string; spec: PieceLookSpec }) {
   const colour = glyphColour(spec.design, spec.colour);
@@ -37,6 +37,25 @@ function LookDef({ id, uid, spec }: { id: string; uid: string; spec: PieceLookSp
     </g>
   );
 }
+
+/** EVERY look the plan's settings need, defined ONCE for the whole canvas (review of EVE-147: a <defs>
+ *  per table was 240 copies of the same handful of drawings and gradients). Each table's layer then
+ *  only <use>s them, by `lookDomId(prefix, key)`. Re-rendered only when the set of looks changes —
+ *  `looksKey` is their keys joined — so a drag frame that changes no look redraws nothing here. */
+export const SettingLookDefs = memo(
+  function SettingLookDefs({ prefix, looks }: { prefix: string; looks: ReadonlyMap<string, PieceLookSpec>; looksKey: string }) {
+    if (!looks.size) return null;
+    return (
+      <defs>
+        <GlyphDefs uid={prefix} />
+        {[...looks].map(([k, spec]) => (
+          <LookDef key={k} id={lookDomId(prefix, k)} uid={prefix} spec={spec} />
+        ))}
+      </defs>
+    );
+  },
+  (a, b) => a.prefix === b.prefix && a.looksKey === b.looksKey,
+);
 
 function Piece({ s, href, selected, onPress }: { s: PieceShape; href: string; selected: boolean; onPress?: Press }) {
   // A click that never travelled still reaches the svg, whose empty-canvas click clears the
@@ -65,6 +84,7 @@ function Piece({ s, href, selected, onPress }: { s: PieceShape; href: string; se
 export const PlaceSettingLayer = memo(function PlaceSettingLayer({
   setting,
   frames,
+  defsPrefix,
   selectedPieceId,
   tableIds,
   clientToMm,
@@ -75,6 +95,8 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
   setting: PlaceSetting;
   /** The places, in the room (lib/design-document/place-setting.ts framesInRoom). */
   frames: readonly SeatFrame[];
+  /** The prefix of the canvas's ONE <defs> of looks (SettingLookDefs) — this layer defines none. */
+  defsPrefix: string;
   /** The piece selected on the sketch — drawn in accent at every seat. */
   selectedPieceId?: string;
   /** The tables that wear this setting — one, or a block's members. */
@@ -86,13 +108,10 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
   onDrag?: (tableIds: string[], setting: PlaceSetting) => void;
   onEnd?: () => void;
 }) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const shapes = settingShapes(setting, frames, (v) => resolve(v));
   if (!shapes.length) return null;
-  // Each distinct look drawn once, <use>d at every place: 240 tables × 10 places are uses of a
-  // handful of drawings, not thousands of drawings (spec DECIDE 3).
-  const looks = [...settingLooks(shapes)];
-  const idOf = new Map(looks.map(([k], i) => [k, `${uid}-l${i}`]));
+  // Each distinct look is drawn once for the whole canvas and <use>d at every place: 240 tables × 10
+  // places are uses of a handful of drawings, not thousands of drawings (spec DECIDE 3).
   const interactive = !!(clientToMm && onPress && onDrag && onEnd);
   const press: Press | undefined = interactive
     ? (e, s) => {
@@ -117,14 +136,8 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
     : undefined;
   return (
     <g className={interactive ? "lod-near" : "lod-near pointer-events-none"} aria-hidden="true">
-      <defs>
-        <GlyphDefs uid={uid} />
-        {looks.map(([k, spec]) => (
-          <LookDef key={k} id={idOf.get(k)!} uid={uid} spec={spec} />
-        ))}
-      </defs>
       {shapes.map((s) => (
-        <Piece key={s.key} s={s} href={`#${idOf.get(s.lookKey)}`} selected={s.pieceId === selectedPieceId} onPress={press} />
+        <Piece key={s.key} s={s} href={`#${lookDomId(defsPrefix, s.lookKey)}`} selected={s.pieceId === selectedPieceId} onPress={press} />
       ))}
     </g>
   );

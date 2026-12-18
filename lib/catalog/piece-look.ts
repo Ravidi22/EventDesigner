@@ -177,7 +177,8 @@ export function cleanPieceDesign(category: string | undefined, v: unknown): Reco
       if (kind === "plate" && typeof value === "string" && PICTURE_URL.test(value)) out[k] = value;
       continue;
     }
-    if (fields[k]?.includes(value as string)) out[k] = value;
+    // Own keys only: "constructor" or "__proto__" names a built-in of every object, never a field.
+    if (Object.hasOwn(fields, k) && fields[k].includes(value as string)) out[k] = value;
   }
   return Object.keys(out).length ? out : undefined;
 }

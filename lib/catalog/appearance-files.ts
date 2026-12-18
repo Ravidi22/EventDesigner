@@ -1,5 +1,5 @@
 // THE FILES AN APPEARANCE HOLDS (2026-11-30, the item editor round). A row's look can name uploaded
-// pictures in two places: a surface's `textureImage` (the base's and every part's) and a finish's
+// pictures in three places: a surface's `textureImage` (the base's and every part's), a plate's `piece.patternImage` (EVE-147), and a finish's
 // IMAGE pattern (a fabric photo — lib/catalog/finish.ts), which lives in any of `finishes`,
 // `shadeFinishes`, `baseFinish`, `baseShadeFinishes` and each part's `finish` / `shadeFinishes`.
 // They sit inside `products.appearance` (jsonb), so nothing in the schema says they are files; this
@@ -79,6 +79,16 @@ export function mapAppearanceFiles(appearance: MapAppearance | undefined, f: Map
       if (part.shadeFinishes) mapped.shadeFinishes = mapShapeShadeFinishes(part.shadeFinishes, f) as typeof part.shadeFinishes;
       return mapped;
     });
+  // A plate's own pattern picture (EVE-147, ./piece-look.ts): taken away, its "image" pattern goes too.
+  const piece = appearance.piece;
+  if (isObject(piece) && typeof piece.patternImage === "string") {
+    const url = f(piece.patternImage);
+    if (url) next.piece = { ...piece, patternImage: url };
+    else {
+      const { patternImage: _gone, pattern, ...rest } = piece;
+      next.piece = pattern === "image" ? rest : { ...rest, pattern };
+    }
+  }
   return next;
 }
 

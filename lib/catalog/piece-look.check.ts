@@ -92,6 +92,16 @@ check(cleanPieceDesign("vases", { rim: "plain" }) === undefined, "clean: a vase 
 check(cleanPieceDesign("plates", { pattern: "image", patternImage: "javascript:alert(1)" })?.patternImage === undefined, "clean: a script url is no picture");
 check(cleanPieceDesign("plates", { pattern: "image", patternImage: "https://cdn.example.com/a.png" })?.patternImage === "https://cdn.example.com/a.png", "clean: an https picture is kept");
 check(cleanPieceDesign("plates", { patternImage: "/api/files/org/pattern/x.png" })?.patternImage === "/api/files/org/pattern/x.png", "clean: a local upload is kept");
+// A key that names a built-in of every object is no field (review, Critical 1): it must not throw.
+for (const k of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+  let ok = true;
+  try {
+    ok = cleanPieceDesign("plates", JSON.parse(`{"${k}":"x","rim":"beaded"}`))?.rim === "beaded" && pieceDesignOf(row("plates", { diameterMm: 270, heightMm: 25 }, { piece: JSON.parse(`{"${k}":"x"}`) }))?.kind === "plate";
+  } catch {
+    ok = false;
+  }
+  check(ok, `clean: a "${k}" key is dropped, not thrown on`);
+}
 check(JSON.stringify(cleanPieceDesign("cutlery", { piece: "spork", finish: "gold", line: "modern", shine: "matte" })) === JSON.stringify({ finish: "gold", line: "modern", shine: "matte" }), "clean: cutlery keeps its own fields");
 check(JSON.stringify(cleanPieceDesign("plates", { finish: "gold" })) === "{}" || cleanPieceDesign("plates", { finish: "gold" }) === undefined, "clean: a metal finish is not a plate's surface");
 const sent = { ...bare("setting-plate-dinner"), appearance: { ...bare("setting-plate-dinner").appearance!, piece: { rim: "zigzag", band: "gold" } } } as Product;

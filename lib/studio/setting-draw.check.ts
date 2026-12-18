@@ -5,7 +5,7 @@ import type { DesignTable, PlaceSetting } from "../design-document/types";
 import { STANDARD_SETTING } from "../catalog/standard/items";
 import { pieceDesignOf, type PieceDesign } from "../catalog/piece-look";
 import { pieceTopView } from "../catalog/piece-glyph";
-import { blockSettingCache, settingLooks, settingShapes, type PieceLook } from "./setting-draw";
+import { blockSettingCache, lookDomId, settingLookUnion, settingLooks, settingShapes, type PieceLook } from "./setting-draw";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -76,6 +76,19 @@ assert(settingShapes({ pieces: [] }, frames, lookOf).length === 0 && settingShap
   const keyOf = (id: string) => two.find((s) => s.pieceId === id)!.lookKey;
   assert(keyOf("a") !== keyOf("b"), "another shade is another look");
   assert(keyOf("a") === keyOf("v"), "a venue piece and ours draw the same picture");
+}
+// …AS THE CANVAS DRAWS THEM (review, Important 2): one layer per table, each its own copy of the
+// setting and its own settingShapes call. The canvas defines the union of their looks ONCE, under ids
+// every layer can name by itself (lookDomId), and no layer defines any.
+{
+  const tables = Array.from({ length: 240 }, () => structuredClone(setting));
+  const union = settingLookUnion(tables, lookOf);
+  assert(union.size === 4, `240 tables, one <defs>: 4 looks, not ${union.size}`);
+  const ten = frames.slice(0, 1);
+  const hrefs = new Set(tables.flatMap((t) => settingShapes(t, ten, lookOf).map((sh) => lookDomId("c", sh.lookKey))));
+  const defined = new Set([...union.keys()].map((k) => lookDomId("c", k)));
+  assert([...hrefs].every((h) => defined.has(h)), "…every table's pieces name a look the one <defs> holds");
+  assert(lookDomId("c", "a|b") === lookDomId("c", "a|b") && lookDomId("c", "a|b") !== lookDomId("c", "a|c") && /^[A-Za-z][\w-]*$/.test(lookDomId("c", "x|{\"a\":1}")), "…ids are stable, distinct and safe in an href");
 }
 const starterLooks = STANDARD_SETTING.map((i) => ({ key: i.key, design: pieceDesignOf({ id: i.key, variants: [], ...i.product } as Product)!, d: i.product.dimensions }));
 for (const { key, design, d } of starterLooks) {

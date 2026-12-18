@@ -229,9 +229,11 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
 
   // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
   // sheet names none, a request may name anybody's.
+  // A setting piece's design kept to what its kind knows (EVE-147) — the same cleaning a save gets.
+  const clean = list.map(withCleanPieceDesign);
   await db().transaction(async (tx) => {
-    await tx.insert(products).values(list.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));
-    const variantRows = list.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
+    await tx.insert(products).values(clean.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));
+    const variantRows = clean.flatMap((p) => toVariantRows(p, organizationId)).map((v) => ({ ...v, imageUrl: ownedFileUrl(v.imageUrl, organizationId) }));
     if (variantRows.length) await tx.insert(productVariants).values(variantRows);
     if (afterWrite) await afterWrite(tx);
   });
