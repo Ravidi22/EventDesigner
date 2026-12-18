@@ -27,6 +27,8 @@ paths:
   - The foot never scrolls (`EndPanel foot`, `PanelFoot`): ONE gradient action.
   - /scene: the drawer only configures; `useSceneLink` (share-panel.tsx) is ONE state for the group and the foot.
 
+- **The drawers' put-away pucks stand at the TOP on /outputs, solid (EVE-122, 2026-12-16).** Both go through `PanelPuck` (components/end-panel.tsx) with `at="top"` (`top-[18px]`, level with `FloatStrip`); canvases keep `at="middle"` — PlanCanvas's strip holds their top-end corner. The rail put away has the end panel's top expand button, not a puck. `EndPanel` derives `at` from `screen` (no prop), so skeleton and screen cannot differ; /scene keeps "middle" only because it was not reported.
+
 - **The placement map prints as a production SET, not one drawing**
   - One sheet per zone (`lib/outputs/zone-sheets.ts`, `check:zone-sheets`): each item on exactly one sheet; the doc is filtered, never renumbered.
   - Kit letters (`lib/outputs/table-kits.ts`, `check:table-kits`) are figured over the WHOLE event.

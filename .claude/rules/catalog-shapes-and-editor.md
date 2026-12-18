@@ -7,6 +7,8 @@ paths:
   - "lib/catalog/shape-list.ts"
   - "lib/catalog/finish*"
   - "lib/catalog/part*"
+  - "lib/catalog/added-parts*"
+  - "lib/catalog/start-point*"
   - "lib/catalog/editor-tree.ts"
   - "lib/catalog/stones.ts"
   - "lib/catalog/strand-*"
@@ -18,9 +20,9 @@ paths:
 
 # Shapes, the element model and the item editor
 
-How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the catalog's item editor). Short form: each rule's reasoning and history is in `docs/decisions/catalog-shapes-and-editor.md` under the same bold title — read it before changing the code it covers.
+How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
-- **The element model — one definition under every drawing (2026-11-07, spec docs/superpowers/specs/2026-11-07-element-model-design.md; the user: "my goal is to create any structure that can be in real life… more generic and customisable… complex products", then "do your recommendations — create a branch": `feat/2026-11-07-element-model`).**
+- **The element model — one definition under every drawing (2026-11-07, spec docs/superpowers/specs/2026-11-07-element-model-design.md).**
   - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` exported from footprint.ts; `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
@@ -31,14 +33,14 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
-- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md; Ravid: "some of the top view look nice but sideways it look bad, and then in the 3D it looks bad also").**
+- **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md).**
   - חזית looks across the box from the front; צד is plan y seen from the item's −x end.
   - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base never leaves the floor and its top edge IS the item's height.
   - `elevation-canvas.tsx` is a `PlanCanvas` whose world is (across, −z).
   - The room under the drawing (`ortho-underlay.tsx`) is HIDDEN (`invisible`), never unmounted.
   - A chandelier's body is its silhouette, never a solid.
 
-- **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2, plan docs/superpowers/plans/2026-11-10-backdrops-s2-front-shapes.md; Ravid: "can I create a קיר רקע already?").**
+- **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2; Ravid: "can I create a קיר רקע already?").**
   - `ShapePart.plane`/`MapAppearance.plane` = `"front"`: its fields are its FACE — `depthMm` its height on it, outline y = −up, `heightMm` unread; `x`/`y` its plan band's centre; `bendDeg` + = concave toward +y.
   - Plan readers get its PLAN BAND at one seam: `shapeFootprint`/`shapePieces`/`hollowOuter` → `frontBand`.
   - A FRONT BASE stores its face height as `dimensions.heightMm`, its thickness as `.depthMm`; only `rowShapeDims` reads that swap — never a front row's `depthMm` as a depth.
@@ -49,7 +51,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - A circle inside a bigger circle cuts no hole. The hollow shapes are their own `MapShape` members: `arc` (≤330°, never closes), `oval-ring`, `horseshoe`, `rounded-u`.
   - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`), the user asked.
 
-- **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17, the user: "instead of קשת חלולה & צורת ח, define a shape as מלא or חלול and its עומק — more shapes").**
+- **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17).**
   - The band (`bandMm`) is cut INSIDE the shape's own outline: the box stays width × depth and a stretched row keeps its band depth.
   - `openSides` are edge indices of the solid outline (`hollowOuter`); a band open in two places is a `multi`, read through `pieceOf`.
   - Curves stay curves: seating joins edges smoother than 3° into one side.
@@ -78,17 +80,17 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - `MapAppearance.forms` per ROW, only via `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity` must not move (`NON_VISUAL_PART_KEYS`).
   - Card and part mode where `reshapeable` (candlestick, chandelier, chair). One drag = one Ctrl+Z.
 
-- **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, plan docs/superpowers/plans/2026-12-10-part-shapes-2-rods.md, board S3).**
+- **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, board S3).**
   - Recipes NAME each arm (`Part.run`); `withForms`' SECOND pass (lib/scene/rod-forms.ts) sweeps every run of a reshaped key into a `sweep`. Paths in the run's CHORD frame (rod-path.ts), `cleanRodPath`.
   - What rides an end is FOUND (`PartDef.rides`, `RIDE_MM`; any part off the start at an end, R10); what hangs along is TIED (`Part.tie`); the rest stays (P7). `run`, `asBuilt`, `tie`: `NON_VISUAL_PART_KEYS`. The editor reads the LONGEST run (`rodParts`); thickness reads START ← END (`thickWords`).
 
-- **SIZES — a part takes its typed height, ⌀, reach and rise (2026-12-11, Plan 3, plan docs/superpowers/plans/2026-12-11-part-shapes-3-sizes.md).**
+- **SIZES — a part takes its typed height, ⌀, reach and rise (2026-12-11, Plan 3).**
   - `MapAppearance.sizes` (mm) only through `cleanSizes` (part-sizes.ts): the fields `sizeFieldsOf` gives the style (a lantern's cup ⌀ only, R24; crystal-style arms none, R23). ABSENT = the same object.
   - Turned sizes (lib/scene/part-sizes.ts): one kz/kr per key; a SPINE (one stack on the axis or stacks of one span, R21) remaps height by `liftAt`, parts move with what carries them (R3–R9), a strand whole. Arms: one `s = T/E` per run (`rodTurns`; upright |s|, R11).
   - `fitDimensions` (part-fit.ts) grows by what THIS edit added (R12, R19), whole cm, never shrinks; edit + growth = ONE `hist.set`.
   - A candlestick's candles stay CandleSpec, raw, in its terms (S6, R13, R14, R20), never grow it (R1). Part mode draws the SIZED arm, its end writes the size (R22); inset: `partInset`.
 
-- **CUT PARTS — stones on a strand, a stone of your own, a chair's seat and back (2026-12-11, Plan 4, docs/superpowers/plans/2026-12-11-part-shapes-4-cut.md).**
+- **CUT PARTS — stones on a strand, a stone of your own, a chair's seat and back (2026-12-11, Plan 4).**
   - Stones are laid by the RECIPE, never a pass (C1): `forms.crystal`/`.drops` `.strand` → `strandPlaces`/`dropPlaces` → `stoneParts`; one strand per part (C2); sizes whole מ״מ in it, not `PartSize` (C9). `cleanStrand`/`cleanCustomStones` on save and read; drawn stones are the ROW's.
   - The build sheet counts the BUILT `Part.stone` tags (`tier`, `hang`; T9-b), never re-derives. ≤ `STONES_MAX` 2000 stones an item (F-a).
   - A drawn stone: hung from point 0, ≥2 mm high, ≤6:1 (`stoneOutline`); dialog moves held in `STONE_FRAME` (`framedAt`).
@@ -96,3 +98,10 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **SHELLS — a shell part takes an outline, sides, pleats, ends and a wall (2026-12-15, Plan 5, board S4).**
   - `forms.<key>`: a tile or a drawn `profile`; `sides` 0/4/6/8 OR `pleats`; `topOpen`/`bottomOpen`; `wallMm` 1–20. Sizes: height + ⌀ top/bottom (globe ⌀, skirt length, guards none). The card offers what the BUILD takes (`ShellView.offered`).
+
+- **סידור — a part laid in LEVELS (2026-12-16, Plan 6a, board S5a).**
+  - `arrange[key].levels` (ids, only what was typed, `cleanArrange`), laid by the RECIPE; absent = the SAME object. Candlestick levels store their counts (L8). Card heights are in the TYPED frame (`typedLevelHeights`); growing to fit stamps the other levels.
+
+- **+ חלק and the starting point (2026-12-16, Plan 6b, boards S5b · S5c).**
+  - "+ חלק" (added-parts.ts) writes the part's PANEL switch, offered only where a probe build shows it; `addedParts` = what no switch builds (a candlestick's finial).
+  - A style switch over shaped parts asks (`StartPointDialog`): keep what the new style builds, or replace all. Finishes kept; one `hist.set`.

@@ -426,3 +426,98 @@ export function shellParts(scene: Scene): Map<PartKey, ShellView> {
   }
   return out;
 }
+
+/** One level of a part as the build laid it (סידור, plan 2026-12-16 part shapes 6 Task 7) — what the
+ *  סידור card shows grey where a level typed nothing: its arms (a ring's or a band's strands), where they
+ *  end (mm above the item's bottom, and out from its axis — the mean over them), the bearing its first
+ *  one ends at, and its runs. */
+export interface LevelView {
+  id: string;
+  /** Absent on a crystal's ring or band: its strands are the style's, not read off the build. */
+  count?: number;
+  z: number;
+  r: number;
+  turnDeg: number;
+  runs: string[];
+}
+
+/** A run's level: `${id}:${i}` is level id's (a chandelier's tiers; any arranged arm); a candlestick's
+ *  legacy runs — `i` its one ring, `o<i>` / `i<i>` a tiered piece's outer and inner rings — levels 0, 0, 1. */
+function levelOfRun(run: string): string | null {
+  const c = run.indexOf(":");
+  if (c > 0) return run.slice(0, c);
+  if (/^\d+$/.test(run) || /^o\d+$/.test(run)) return "0";
+  if (/^i\d+$/.test(run)) return "1";
+  return null;
+}
+
+/**
+ * The levels part `key` is laid in, as built, bottom first: an arm's (a chandelier's tiers, a
+ * candlestick's rings or fans) from its runs' names (`levelOfRun`); a crystal's on an empire or a prism
+ * cascade from its tiers' pieces (`tier:<id>`, `tier:<id>.stones`), with no count — `style`, the
+ * chandelier's, says where such a tier stands (below). Empty when the build lays none.
+ */
+export function levelViews(scene: Scene, key: PartKey, style?: string): LevelView[] {
+  const groups = new Map<string, { ends: Vec3[]; roots: Vec3[]; runs: string[]; first?: Vec3; firstI: number }>();
+  const add = (id: string) => {
+    let g = groups.get(id);
+    if (!g) groups.set(id, (g = { ends: [], roots: [], runs: [], firstI: Infinity }));
+    return g;
+  };
+  for (const b of drawn(scene)) {
+    for (const run of rodRuns(b.parts)) {
+      if (run.piece !== key) continue;
+      const id = levelOfRun(run.run);
+      if (id === null) continue;
+      const g = add(id);
+      g.ends.push(run.end);
+      g.roots.push(run.a);
+      g.runs.push(run.run);
+      const i = Number(run.run.slice(run.run.search(/\d+$/)));
+      if (Number.isFinite(i) && i < g.firstI) {
+        g.firstI = i;
+        g.first = run.end;
+      }
+    }
+  }
+  if (!groups.size && key === "crystal") {
+    // A tier's height is where its level's typed height puts it (arrangedTiers' `z`): an empire's RING
+    // (`tier:<id>`, on the axis — its lowest part, the top tier's band sitting over it), a prism band's
+    // FOOT (its rods' lowest, the ring crowning the band) — never the stones' mean, which a strand hung
+    // longer or shorter would move with the ring standing still. Its ⌀ is its outermost stone's (the
+    // stones hang on the ring, swags and fringes falling inward).
+    const rings = new Map<string, Vec3[]>();
+    const stones = new Map<string, Vec3[]>();
+    for (const b of drawn(scene))
+      for (const p of b.parts) {
+        const m = /^tier:(\d+)(\.stones)?$/.exec(p.piece ?? "");
+        if (!m) continue;
+        const into = m[2] ? stones : rings;
+        into.set(m[1], [...(into.get(m[1]) ?? []), p.at]);
+      }
+    const ids = [...new Set([...rings.keys(), ...stones.keys()])];
+    // Its strands hang in swags and fringes, never plumb: their number is the style's, not read here.
+    return ids
+      .map((id): LevelView => {
+        const at = (style === "prisms" ? stones.get(id) : rings.get(id)) ?? rings.get(id) ?? stones.get(id) ?? [];
+        const hung = stones.get(id) ?? at;
+        return { id, z: at.length ? Math.min(...at.map((e) => e.z)) : 0, r: hung.reduce((m, e) => Math.max(m, Math.hypot(e.x, e.y)), 0), turnDeg: 0, runs: [] };
+      })
+      .sort((a, b) => a.z - b.z);
+  }
+  return [...groups].map(([id, g]) => levelViewOf(id, g.ends, g.roots, g.runs, g.runs.length, g.first ?? g.ends[0])).sort((a, b) => a.z - b.z);
+}
+
+/** A level read off its runs: its height where its arms LEAVE the stem (`roots` — what a typed height
+ *  places; an arm's rise and its form move its end, never its root), its ⌀ and turn where they END. */
+function levelViewOf(id: string, ends: Vec3[], roots: Vec3[], runs: string[], count: number | undefined, first: Vec3 | undefined): LevelView {
+  const n = Math.max(1, ends.length);
+  return {
+    id,
+    ...(count === undefined ? {} : { count }),
+    z: roots.reduce((s, e) => s + e.z, 0) / Math.max(1, roots.length),
+    r: ends.reduce((s, e) => s + Math.hypot(e.x, e.y), 0) / n,
+    turnDeg: first ? Math.atan2(first.y, first.x) / RAD : 0,
+    runs: runs.sort(),
+  };
+}

@@ -4,7 +4,7 @@ import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, type Footprint } from "@/lib/studio/footprint";
-import { blockFrame, blockLabelPoint, blockOutline, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
+import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
 import { autoLayout, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "@/lib/design-document/dressing";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { pointInPolygon } from "@/lib/venues/faces";
@@ -187,6 +187,28 @@ export function tableBlock(tables: readonly DesignTable[]): BlockFrame | null {
   return blockFrame(
     tables.map((t) => ({ id: t.id, footprint: tableFootprint(t), position: t.position, rotation: t.rotation || 0, mirrored: t.mirrored, blockedSides: tableBlockedSides(t) })),
   );
+}
+
+/** A block's ONE cloth (EVE-131, lib/design-document/block.ts blockCloth) where it is drawn: the
+ *  outline its tables make together, its middle in the room and the block's turn — drawn under
+ *  `translate(centre) rotate(rotation)`, never mirrored. `cover` is the first member's: the shade and
+ *  contour every member shares. Null — a cloth per table, as before — for a lone table, a member
+ *  bare or in another cloth, or tables that make no one outline. The studio canvas, its focus mode,
+ *  the printed map, a composite's drawing and the 3D room all read it here, so none of them can drape
+ *  a block differently. */
+export interface BlockClothView {
+  cover: Placement;
+  footprint: Footprint;
+  centre: Point;
+  rotation: number;
+}
+
+export function blockClothOf(members: readonly DesignTable[], coverOf: (tableId: string) => Placement | undefined, block: BlockFrame | null = tableBlock(members)): BlockClothView | null {
+  if (members.length < 2 || !block) return null;
+  const covers = members.map((m) => coverOf(m.id));
+  const one = blockCloth(block, covers);
+  if (!one || !covers[0]) return null;
+  return { cover: covers[0], footprint: one.footprint, centre: blockPointInRoom(block, one.at), rotation: block.rotation };
 }
 
 /** Where a table's number is written, in plan millimetres: the shape's own label point
