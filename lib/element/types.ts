@@ -16,7 +16,7 @@
 // are simply absent.
 //
 // PURE: no React, no DB, no three. Imports only types and lib/studio/footprint.ts (the profile engine).
-import type { ArcSpec, HollowSpec, MapShape, Pin, Repeat, RevolvePoint, RingSpec } from "@/lib/catalog/types";
+import type { ArcSpec, HollowSpec, MapShape, Pin, Repeat, RevolvePoint, RingSpec, ShapeInfill } from "@/lib/catalog/types";
 import type { Surface } from "@/lib/catalog/textures";
 import type { Finish } from "@/lib/catalog/finish";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
@@ -98,6 +98,10 @@ export interface ElementPart {
    *  never reads it. `shadeFinishes` are the same per shade (variant id), over the row's. */
   finish?: Finish;
   shadeFinishes?: Record<string, Finish>;
+  /** Its FILL PATTERN (EVE-134, lib/catalog/infill.ts cleanInfill — cleaned here): a quilted diamond
+   *  over its visible face, or hanging drips in place of its solid (lib/scene/infill-parts.ts). Not a
+   *  plan thing: the profile, the footprint and every plan reader are as without it. */
+  infill?: ShapeInfill;
 }
 
 export type ParamUnit = "mm" | "count" | "deg" | "choice" | "colour" | "bool" | "percent";

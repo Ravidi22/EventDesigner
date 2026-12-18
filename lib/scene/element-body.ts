@@ -17,6 +17,7 @@ import { type MaterialRef, type Part, vec3 } from "./types";
 import { dressedIn, materialRefOf } from "./materials";
 import { isMaterial } from "@/lib/catalog/material";
 import { fillFrom, withTone, type Finish } from "@/lib/catalog/finish";
+import { infillParts, newInfillBudget, type InfillBudget } from "./infill-parts";
 
 /** How thick a shape drawn as lines only stands in the room — a rope, a rail, a hedge-line. */
 export const LINE_WALL_MM = 40;
@@ -63,14 +64,19 @@ function solids(p: ResolvedPart) {
   return p.pieces.flatMap((o) => (o.open ? buildHollow(o, { bandMm: LINE_WALL_MM, openSides: [o.outline.length - 1] }) : [o]));
 }
 
-/** The parts of `geometry` as 3D parts in the element's frame, bottom at each part's z. */
-export function elementParts(geometry: ElementGeometry, body: MaterialRef, variantId?: string): Part[] {
+/** The parts of `geometry` as 3D parts in the element's frame, bottom at each part's z. A part with a
+ *  fill pattern (ElementPart.infill, ./infill-parts.ts) takes it — its drips in place of its solid —
+ *  the drops of the whole item held to `budget`. */
+export function elementParts(geometry: ElementGeometry, body: MaterialRef, variantId?: string, budget: InfillBudget = newInfillBudget()): Part[] {
   const out: Part[] = [];
   for (const p of geometry.parts) {
     const op = p.part.op;
     // An outline only (a pergola's roof line): the plan's, never the room's.
     if (op.kind === "none") continue;
     const material = partMaterial(p, body, variantId);
+    const fill = p.part.infill ? infillParts(p, material, budget) : null;
+    if (fill) out.push(...fill.parts);
+    if (fill?.replacesSolid) continue;
     if (op.kind === "panel") {
       out.push(...panelParts(p, op, material));
       continue;
@@ -175,11 +181,15 @@ export function ownBodyParts(
   const kept = recipe.filter((p) => p.part.op.kind !== "none");
   const materials = kept.flatMap((p) => p.pieces.map(() => partMaterial(p, body, opts.variantId)));
   const ownParts = el.geometry.parts.filter(isOwn);
+  // A fill pattern on a shape the RECIPE draws (the base, under its category's picture — EVE-134): laid
+  // over the picture by the model, the picture kept.
+  const budget = newInfillBudget();
+  const laid = recipe.filter((p) => p.part.infill && !ownParts.includes(p)).flatMap((p) => infillParts(p, partMaterial(p, body, opts.variantId), budget).parts);
   // Nothing taken for the model and nothing left out: the recipe's own footprint is the rest.
   const whole = !ownParts.length && kept.length === el.geometry.parts.length;
-  if (whole && !materials.some(Boolean)) return null;
+  if (whole && !materials.some(Boolean) && !laid.length) return null;
   const own = { ...el.geometry, parts: ownParts };
-  return { parts: elementParts(own, body, opts.variantId), rest: { kind: "multi", parts: kept.flatMap((p) => p.pieces) }, materials, whole };
+  return { parts: [...elementParts(own, body, opts.variantId, budget), ...laid], rest: { kind: "multi", parts: kept.flatMap((p) => p.pieces) }, materials, whole };
 }
 
 /** The fallback body through the element model: the item's parts, each in its own surface, on the

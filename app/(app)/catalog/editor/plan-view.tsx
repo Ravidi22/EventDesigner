@@ -33,6 +33,7 @@ import { partBox, type ShapeEditor } from "./use-shape-editor";
 import { isRailShape, SPIRAL } from "./add-part";
 import { mmToCm } from "./shape-bars";
 import { PlanContent } from "../appearance-preview";
+import { PlanInfill } from "./infill-drawing";
 
 // Product footprints are cm-scale — feed the shared canvas a small frame + fine grid so a ~1.6m
 // table doesn't render as a speck inside the hall-scale (22m) default.
@@ -178,10 +179,22 @@ export function PlanView({
         )
       }
       topmost={
-        // A repeated shape's copies, dashed, OVER the shapes (the first shape's fill would
-        // hide them underneath) and taking no pointer — the posts seen in the corners while
-        // their prototype is dragged.
-        copies.length > 0 && (
+        <>
+          {/* Each shape's fill pattern (EVE-134) — a quilted diamond's lattice, drips as their grid —
+              over the shapes (their fills would hide it underneath), taking no pointer. */}
+          {shown.some((p) => p.infill) && (
+            <g className="pointer-events-none">
+              {shown
+                .filter((p) => p.infill)
+                .map((p) => (
+                  <PlanInfill key={`infill-${p.id}`} part={p} />
+                ))}
+            </g>
+          )}
+        {/* A repeated shape's copies, dashed, OVER the shapes (the first shape's fill would
+            hide them underneath) and taking no pointer — the posts seen in the corners while
+            their prototype is dragged. */}
+        {copies.length > 0 && (
           <g className="pointer-events-none">
             {copies.map((o, i) => (
               <OutlinePath
@@ -198,7 +211,8 @@ export function PlanView({
               />
             ))}
           </g>
-        )
+        )}
+        </>
       }
       defaultDims
       padMm={PRODUCT_FRAME.padMm}
