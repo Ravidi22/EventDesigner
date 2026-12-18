@@ -230,7 +230,7 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     const vase = vaseId ? contextOf(input, { id: `${p.id}:vase`, variantId: vaseId, layer: "floor", quantity: 1, position: p.position, rotation: p.rotation, scale: 1 }) : null;
     if (vase?.product) {
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody(vase.kind, vase.ctx), roomTransform(p, z));
-      lift = vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      lift = vesselRimShare(vase.product, vase.ctx.resolved?.variant?.id) * (vase.product.dimensions.heightMm || 0);
       // …and a structured arrangement's stems go into its mouth (seen through glass).
       const inside = vesselInsideOf(vase.ctx);
       if (inside) ctx.vessel = inside;

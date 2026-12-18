@@ -135,3 +135,38 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - No console errors.
   **For Ravid's eye.** A splayed chair's plan footprint stays its seat's box. Only saint-tropez (2 rows) builds a skirt from `chair.skirt`; the other 24 models ignore it, as before.
   **Known.** A hand-drawn leg whose end is off its chord keeps its foot on the floor in the room (`footHeld`), but part mode draws the line as drawn.
+  **7c — the vase.** Its parts: גוף (its outside and inside), רגל, שפה, ידיות. The passes' side is docs/decisions/scene-part-shapes.md, "The vase's body, foot, rim and handles in the passes".
+  `reshapeable("vase", k)` is per part:
+  - the body and the foot are turned (VESSEL: כד · חצוצרה · גליל · רגל גבוהה · אמפורה · קערה; FOOT: דיסק · מדרגה · חצוצרה · כפתור);
+  - the rim is a SECTION (RIM: מגולגלת · שטוחה · חרוזים);
+  - the handles are a rod (HANDLE: C · אוזן · S · לולאה);
+  - never the inside, which follows the outside at the row's wall.
+  **The rim's card draws sections** (`PartFormCard section`, `takesSection`). Each tile is the cut through the ring, drawn twice, mirrored across the opening; "לפי הציור" is the bead. It offers no "משלכם" and no part mode, since both draw a line from the axis, and `cleanForms` drops a drawn `profile` on the rim.
+  **מידות (`sizeFieldsOf`):**
+  - The body has none: the item's ⌀ × height IS its size, and the item card edits it.
+  - The foot takes its height and ⌀.
+  - The rim takes its height, read off the lip band (2.2 mm on J23343-A), never off the `rim` stack, which spans from the foot's rings to the lip.
+  - A stored body size or rim ⌀ is dropped (`cleanSizes`).
+  **The foot moves the item (G13, the chair's reason).** A typed foot keeps the body's height in mm, so the item's height moves by the same Δ, in ONE `hist.set` (`sizedDraft` → `footMoved`, over `vesselHeightEdit`):
+  - typed: the height + Δ;
+  - cleared: (h − F) / (1 − share), the height that builds the kept body on the foot as built.
+  The card says "גובה הפריט השתנה ל־N ס״מ: הגוף נשאר בגובהו".
+  **DEVIATION from G13: the foot's ⌀ grows nothing.** G13 said part-fit grows the item where the foot passes the body. But the traced line is shares of the box's radius, so a wider box re-lays the WHOLE vessel wider, the body with it (R12's loop). A wide foot stands past the box, as a splayed chair's feet do (G9). Nothing of a vase goes through part-fit: `sizedDraft` returns before it. Raised for Ravid in the 7c PR.
+  **A readout under half a centimetre reads to one decimal** (size-fields.tsx `cmOf`) — for EVERY kind's size fields, not the rim alone: a candlestick's or a lamp's part under 5 mm now reads "0.3" where it read "0". The rim's bead, 2.2 mm, had read "גובה 0 ס״מ · מחושב": a part that is there must not read 0. What is TYPED stays whole ס״מ (CLAUDE.md), so the finest rim that can be typed is 1 cm. A finer one is the bead's own height, with no height typed.
+  **The build sheet** (`derive.ts`):
+  - the outside takes the BODY's form words and states its wall ("אמפורה · דופן 2.2 מ״מ", `vesselAsBuilt.wallMm`);
+  - the foot is "רגל" with its form;
+  - reshaped handles are one rod ×2 ("אוזן ×2"). Handles as built stay the urn's beads.
+  **The Bridge Rule** (`check:scene-pieces`):
+  - decor/DSJ0231: footed, floor 0.64; urn + step builds;
+  - decor/VZ1441: relief zoned 0.06–0.9, kept under a cylinder;
+  - decor/J251008, the oval: no body card; a bowl stays oval;
+  - decor/J23343-A: the rim band, 2.2 mm, at the item's top; beads make one lathe;
+  - decor/YZ100-8-30, a hurricane open both ways: a body and no foot; a trumpet stays open to the floor;
+  - the parametric urn: two handle copies.
+  **Seen** (headless, 2026-12-17; docs/qa/2026-12-16-part-shapes-7/*t16-*). Decor's 100 rows were seeded `--no-photos` into the throwaway LOCAL Postgres; nothing was saved and develop was not touched.
+  - decor/DSJ0231: body → אמפורה, with part mode on its 5.9 × ⌀10 cm. Foot → מדרגה, then 11 → 14 cm: the item 17 → 20 and the words. Ctrl+Z ×3 takes back the foot's height, the foot's tile and the body's tile, to 17.
+  - decor/VZ1441: → גליל, its flutes where they were.
+  - decor/J23343-A: the rim's sections; חרוזים at the bead's height and at 2 cm, three gold bands down the wall from the lip.
+  - No console errors.
+  **Known.** No decor row builds handles (only the parametric urn), so the HANDLE card was checked, not seen. An absent part (שפה, ידיות on a plain glass) says "החלק לא נבנה בעיצוב הזה" and offers its finish alone, as any absent part does.

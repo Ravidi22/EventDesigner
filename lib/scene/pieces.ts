@@ -84,10 +84,14 @@ export function turnableParts(scene: Scene): { turnable: Set<PartKey>; envelopes
   const envelopes = new Map<PartKey, PartEnvelope>();
   for (const b of drawn(scene))
     for (const s of turnedStacks(b.parts)) {
-      turnable.add(s.piece);
-      const e = envelopes.get(s.piece);
+      // A vessel's outside IS its body (plan 2026-12-16 part shapes 7, G12): read off the vessel as built —
+      // its clean line and its widest (Part.vesselAsBuilt) — never off the lathe's closed bottom and lip.
+      const vessel = s.indices.map((i) => b.parts[i]).find((p) => p.vesselAsBuilt)?.vesselAsBuilt;
+      const piece = vessel ? "body" : s.piece;
+      turnable.add(piece);
+      const e = envelopes.get(piece);
       if (e) e.copies += b.instances.length;
-      else envelopes.set(s.piece, { r: s.r, h: s.z1 - s.z0, z0: s.z0, unitR: s.unitR, x: s.x, y: s.y, outline: stackOutline(b.parts, s), copies: b.instances.length });
+      else envelopes.set(piece, { r: s.r, h: s.z1 - s.z0, z0: s.z0, unitR: vessel ? vessel.r : s.unitR, x: s.x, y: s.y, outline: vessel ? vessel.outline : stackOutline(b.parts, s), copies: b.instances.length });
     }
   return { turnable, envelopes };
 }

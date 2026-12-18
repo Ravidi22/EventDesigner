@@ -109,6 +109,10 @@ const CANDLESTICK: PartDef[] = [
 
 const VASE: PartDef[] = [
   { key: "body", label: "גוף", slots: slots("body", ["outside", "חוץ"], ["inside", "פנים"]), form: "turned" },
+  // The solid under the inner floor (plan 2026-12-16 part shapes 7, G11): built where the vessel has one
+  // and the row asks something of it (lib/scene/items.ts vaseBody). It is cut out of the body's OUTSIDE,
+  // so that is its parent — a finish on the outside reaches it, as it did while they were one lathe.
+  { key: "foot", label: "רגל", parent: "body.outside", form: "turned" },
   { key: "rim", label: "שפה", form: "turned" },
   // A jar's handles are its body's: the body's finish reaches them, an outside's stays on its wall.
   { key: "handles", label: "ידיות", parent: "body", form: "rod", repeats: true },
