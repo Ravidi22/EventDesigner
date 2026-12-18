@@ -49,13 +49,13 @@ export function resolvedOf(value: Finish, inherited: Finish): Finish {
  *  the order the room builds it in. */
 export const lookOfFinish = (f: Finish, tone: string | undefined): TreeRow["look"] => ({ colour: f.colour ?? tone ?? (f.material ? MATERIAL_TONE[f.material] : undefined), pattern: f.pattern, material: f.material });
 
-/** What "שמירת הגימור" keeps (Q3a): what the sample shows — the finish as resolved, inherited fields
- *  included; on the ROOT, whose colour is the shade's swatch and never a finish field, that swatch
- *  (`rootTone`) as its colour. Null when it says nothing. The card's button and the editor's save
- *  both ask it, so the button is never enabled for a save that would be refused. */
-export function finishToSave(value: Finish, inherited: Finish, rootTone?: string): Finish | null {
-  const resolved = resolvedOf(value, inherited);
-  return finishToLibrary(rootTone && !resolved.colour ? { ...resolved, colour: rootTone as `#${string}` } : resolved);
+/** What "שמירת הגימור" keeps (Q3a): what the sample SHOWS, so it looks the same on the next part —
+ *  the finish as resolved, inherited fields included, and the card's `tone` (the shade's swatch; a
+ *  drawn shape's fill) as its colour when it has none of its own: the root's, whose colour is the
+ *  swatch, included. Null when it says nothing. Computed ONCE, in the card: the button's state and
+ *  the finish handed to `onSave` are the same value. */
+export function finishToSave(resolved: Finish, tone: string | undefined): Finish | null {
+  return finishToLibrary(tone && !resolved.colour ? { ...resolved, colour: tone as `#${string}` } : resolved);
 }
 
 const isGlass = (m: Material | undefined) => !!m && (m.startsWith("glass-") || m === "crystal");
@@ -135,8 +135,9 @@ export function FinishCard({
   saved?: { id: string; name: string; finish: Finish }[];
   /** A saved finish picked: it REPLACES this level's own finish — one undo step (Q3a). */
   onApply?: (finish: Finish) => void;
-  /** "שמירת הגימור" — the editor saves `finishToSave` under `name`; true, or why not. */
-  onSave?: (name: string) => Promise<true | string>;
+  /** "שמירת הגימור" — the editor saves `finish` (the card's `finishToSave`) under `name`; true, or
+   *  why not. Called only with a finish that says something. */
+  onSave?: (name: string, finish: Finish) => Promise<true | string>;
   /** "ניהול הספרייה" from the "…" over "שמורות". */
   onManage?: () => void;
 }) {
@@ -146,8 +147,8 @@ export function FinishCard({
   const reset = (field: keyof Finish) => () => onChange({ [field]: undefined });
   const repeat = repeatLine(resolved.pattern);
   const rest = finishWords({ ...resolved, pattern: undefined });
-  // The root's colour is the swatch (`colourField` stands for it): saved along as its colour.
-  const toSave = onSave ? finishToSave(value, inherited, colourField ? tone : undefined) : null;
+  // What the sample shows, as the library keeps it — the ONE answer to both "may it save" and "what".
+  const toSave = onSave ? finishToSave(resolved, tone) : null;
   const summary = (
     <>
       <FinishSwatch look={lookOfFinish(resolved, tone)} size={14} shape="circle" />
@@ -258,7 +259,7 @@ export function FinishCard({
             label="שמירת הגימור"
             defaultName={finishWords(resolved) || "גימור"}
             disabled={toSave ? undefined : "אין גימור לשמור"}
-            onSave={onSave}
+            onSave={(name) => (toSave ? onSave(name, toSave) : Promise.resolve("אין גימור לשמור"))}
           />
         )}
       </div>

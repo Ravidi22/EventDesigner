@@ -87,7 +87,7 @@ import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView }
 import { RodFormView } from "./editor/rod-form-view";
 import { STEM_TOOL_HINT, StemsCard, StemView, stemLinesOf, type StemGesture, type StemTool } from "./editor/stem-view";
 import type { ShapePart } from "@/lib/catalog/types";
-import { FinishCard, finishToSave, type FinishGesture } from "./editor/finish-card";
+import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit, RodView } from "@/lib/scene/pieces";
@@ -472,13 +472,13 @@ export function AppearanceModal({
   // ── The library's finishes (part shapes Plan 8, Q3a) ──────────────────────────────────────────
   // A card offers each saved finish narrowed to the fields its part takes (one left with none is not
   // offered); a swatch REPLACES the level's own finish — the level cleared, then the saved one
-  // written, in ONE hist.set — and "שמירת הגימור" keeps what the sample shows (finishToSave). A library
-  // that could not be read offers nothing (ruling L8); its save answers for itself.
+  // written, in ONE hist.set — and "שמירת הגימור" saves the finish the card hands it (finish-card.tsx
+  // finishToSave: what the sample shows, its tone included). A library that could not be read offers
+  // nothing (ruling L8); its save answers for itself.
   const savedFinishes = library.error ? [] : library.items.flatMap((i) => (i.kind === "finish" ? [i] : []));
   const savedFor = (fields: readonly FinishField[]) =>
     savedFinishes.map((i) => ({ id: i.id, name: i.name, finish: finishForPart(i.finish, fields) })).filter((s) => Object.keys(s.finish).length > 0);
-  const saveFinish = (finish: Finish | null) => (name: string): Promise<true | string> =>
-    finish ? library.save(name, { kind: "finish", finish }) : Promise.resolve("אין גימור לשמור");
+  const saveFinish = (name: string, finish: Finish) => library.save(name, { kind: "finish", finish });
   const manageFinishes = () => setManaging({ kind: "finish" });
   /** The finish card of part `key` (the root included) at the level edited. */
   const partCard = (key: PartKey) => {
@@ -514,7 +514,7 @@ export function AppearanceModal({
         onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
         saved={savedFor(rootColour ? [...fields, "colour"] : fields)}
         onApply={apply}
-        onSave={saveFinish(finishToSave(value, inherited, key === ROOT ? shadeTone : undefined))}
+        onSave={saveFinish}
         onManage={manageFinishes}
       />
     );
@@ -1228,7 +1228,7 @@ export function AppearanceModal({
           saved={savedFor(fields)}
           // The level cleared (its old material with it, on "כל הגוונים"), then the saved one: ONE set.
           onApply={(saved) => hist.set((d) => withShapeFinish(part.id, level, saved)(withShapeFinish(part.id, level, null)(d)))}
-          onSave={saveFinish(finishToSave(value, inherited))}
+          onSave={saveFinish}
           onManage={manageFinishes}
         />
       </>
