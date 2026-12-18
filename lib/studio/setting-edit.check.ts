@@ -2,7 +2,9 @@
 // makes to a place setting on the sketch, each a whole new setting for ONE setTableSetting.
 import type { PlaceSetting } from "../design-document/types";
 import type { Product } from "../catalog/types";
-import { addPiece, laidPreset, movePiece, patchPiece, presetRow, removePiece, seatDelta } from "./setting-edit";
+import { addPiece, laidPreset, movePiece, patchPiece, presetRow, removePiece, retarget, seatDelta } from "./setting-edit";
+import { sameSetting } from "../design-document/place-setting";
+import type { DesignTable } from "../design-document/types";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -83,5 +85,24 @@ assert(presetRow([row("only", "צלחת", "plates", { diameterMm: 270 })], "char
   const charger = laid.pieces.find((q) => q.variantId === "charger:v")!;
   assert(dinner.on === charger.id, "…the dinner plate stands on the charger");
   assert(laidPreset("classic", [], () => "x").pieces.length === 0, "…an empty catalog lays nothing");
+}
+// "עדכון הסט" (retarget, EVE-147 DECIDE 6): the set's row takes this table's setting, and every table
+// of THIS event still wearing the old recipe unchanged follows; a table moved on its own does not.
+{
+  const recipe: PlaceSetting = { pieces: [{ id: "a", variantId: "plate", x: 0, y: 200, rotationDeg: 0 }, { id: "b", variantId: "fork", x: -200, y: 200, rotationDeg: 0 }] };
+  const worn = (id: string, setting: PlaceSetting | undefined): DesignTable => ({ id, setting }) as unknown as DesignTable;
+  const edited = movePiece({ ...recipe, fromId: "set-1" }, "b", 0, 30);
+  const tables = [
+    worn("t1", edited), // the table the designer changed
+    worn("t2", { ...structuredClone(recipe), fromId: "set-1" }), // unchanged — follows
+    worn("t3", movePiece({ ...recipe, fromId: "set-1" }, "a", 10, 0)), // changed on its own — stays
+    worn("t4", { ...structuredClone(recipe), fromId: "set-2" }), // another set — stays
+    worn("t5", undefined),
+  ];
+  assert(sameSetting(recipe, structuredClone(recipe)) && !sameSetting(recipe, edited), "sameSetting: the pieces as laid, not the object");
+  const act = retarget(tables, "set-1", recipe, edited, ["t1"])!;
+  assert(act.type === "setTableSetting" && act.ids.join() === "t1,t2", `retarget: the changed table and the unchanged ones (${act.ids.join()})`);
+  assert(act.setting!.fromId === "set-1" && sameSetting(act.setting!, edited), "…all wear the new recipe, still named by the set");
+  assert(retarget([worn("t9", undefined)], "set-1", recipe, edited, []) === null, "…nothing to do: null");
 }
 console.log("setting-edit: all good");

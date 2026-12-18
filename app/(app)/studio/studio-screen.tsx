@@ -145,8 +145,8 @@ import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
-import { carrySetting, cleanSetting, nearestSeat, unitSetting } from "@/lib/design-document/place-setting";
-import { addPiece, laidPreset, movePiece, patchPiece, removePiece, seatDelta } from "@/lib/studio/setting-edit";
+import { carrySetting, cleanSetting, nearestSeat, PRESET_LABEL, sameSetting, SETTING_PRESETS, unitSetting } from "@/lib/design-document/place-setting";
+import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
@@ -405,6 +405,8 @@ export function StudioScreen({
   // drawer offers no delete from here (a row placed on this very plan is archived, not deleted — that
   // question belongs to /catalog).
   const [drawer, setDrawer] = useState<{ product: Product; mode: "new" | "edit" | "composite" } | null>(null);
+  // The tables a set opened from their "סט חדש" is for (EVE-147): worn once it is saved.
+  const newSetFor = useRef<string[] | null>(null);
   const [addedIds, setAddedIds] = useState<string[]>([]);
   const railCategories = useMemo(() => (mode === "hall" || mode === "design" ? CATEGORIES.filter((c) => categoryInPass(c.id, mode)) : CATEGORIES), [mode]);
   /** The categories the drawer offers: the pass's own, plus whatever the row being edited already is —
@@ -6182,18 +6184,66 @@ export function StudioScreen({
     const write = (next: PlaceSetting | null) => act({ type: "setTableSetting", ids, setting: next });
     const piece = settingPiece && ids.includes(settingPiece.tableId) ? settingPiece.piece : undefined;
     const row = piece ? resolve(piece.variantId)?.product : undefined;
+    const keepSpare = (laid: PlaceSetting): PlaceSetting => (setting?.spareRate !== undefined ? { ...laid, spareRate: setting.spareRate } : laid);
+    // The studio's saved sets (EVE-147, board 3), then the presets laid with its rows.
+    const sets = catalog.filter((c) => !c.archived && c.category === "place-settings" && c.appearance?.setting?.pieces.length);
+    const previewId = () => {
+      let i = 0;
+      return () => `preview-${i++}`;
+    };
+    const presets = SETTING_PRESETS.map((k) => ({ k, laid: laidPreset(k, catalog, previewId(), defaultVariantId) })).filter((p) => p.laid.pieces.length);
+    // Changed from its set: DERIVED, the pieces as laid against the set's row (DECIDE 6).
+    const fromRow = setting?.fromId ? catalog.find((c) => c.id === setting.fromId && !c.archived) : undefined;
+    const fromRecipe = fromRow?.appearance?.setting;
     return {
       setting,
       places: unitPlaces(doc, settingUnit).length,
-      onPreset: (kind) => {
-        const laid = laidPreset(kind, catalog, uid, defaultVariantId);
-        if (!laid.pieces.length) {
-          showHint("אין בקטלוג צלחות, כוסות או סכו״ם לסט — מוסיפים אותם בקטלוג");
-          return;
-        }
-        write(setting?.spareRate !== undefined ? { ...laid, spareRate: setting.spareRate } : laid);
-        setSettingPick(null);
+      tiles: [
+        ...sets.map((c) => ({
+          key: c.id,
+          label: c.name,
+          setting: c.appearance!.setting!,
+          on: setting?.fromId === c.id,
+          onPick: () => {
+            const set = cleanSetting(c.appearance?.setting);
+            if (set) write(keepSpare({ ...set, fromId: c.id }));
+            setSettingPick(null);
+          },
+        })),
+        ...presets.map(({ k, laid }) => ({
+          key: `preset:${k}`,
+          label: PRESET_LABEL[k],
+          setting: laid,
+          onPick: () => {
+            write(keepSpare(laidPreset(k, catalog, uid, defaultVariantId)));
+            setSettingPick(null);
+          },
+        })),
+      ],
+      onNewSet: () => {
+        // The catalog's set editor, on this table's setting (or קלאסי): saved, the table wears it.
+        newSetFor.current = ids;
+        setDrawer({ product: settingRow("", "", setting ?? laidPreset("classic", catalog, uid, defaultVariantId)), mode: "new" });
       },
+      changed:
+        setting && fromRow && fromRecipe && !sameSetting(setting, fromRecipe)
+          ? {
+              name: fromRow.name,
+              onUpdate: async () => {
+                const { fromId: _f, ...recipe } = setting;
+                void _f;
+                const answer = await saveCatalogRow({ ...fromRow, appearance: { ...fromRow.appearance!, setting: recipe } });
+                if (answer !== true) {
+                  showHint(typeof answer === "string" ? answer : "עדכון הסט נכשל — נסו שוב");
+                  return;
+                }
+                const step = retarget(doc.tables, fromRow.id, fromRecipe, setting, ids);
+                if (step) act(step);
+                const others = (step?.ids.length ?? 0) - ids.length;
+                showHint(`״${fromRow.name}״ עודכן בקטלוג${others > 0 ? ` ובעוד ${others === 1 ? "שולחן אחד" : `${others} שולחנות`} באירוע` : ""}`);
+              },
+            }
+          : undefined,
       onRemove: () => {
         write(null);
         setSettingPick(null);
@@ -7207,6 +7257,7 @@ export function StudioScreen({
         // No onDelete: the drawer shows no delete from the studio (see `drawer`).
         onClose={() => {
           setDrawer(null);
+          newSetFor.current = null;
           // A "שטיח מותאם…" let go unsaved lays nothing (a save has already taken it — addProduct).
           coverPending.current = null;
         }}
@@ -7246,6 +7297,15 @@ export function StudioScreen({
       return answer;
     }
     setAddedIds((ids) => [p.id, ...ids]);
+    // A set made from a table's "סט חדש" (EVE-147): that table — its block — wears it at once.
+    const wearer = newSetFor.current;
+    newSetFor.current = null;
+    if (p.category === "place-settings" && wearer) {
+      const set = cleanSetting(p.appearance?.setting);
+      if (set) act({ type: "setTableSetting", ids: wearer, setting: { ...set, fromId: p.id } });
+      showHint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
+      return answer;
+    }
     if (aim) {
       layCarpet(aim, defaultVariantId(p));
       showHint(`${p.name} נוסף לקטלוג והונח ${aim.kind === "stage" ? "על הבמה" : `על ${aim.name}`} — המחיר נקבע בקטלוג`);

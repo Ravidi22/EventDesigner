@@ -3,9 +3,10 @@
 // of the unit by ONE setTableSetting — one undo entry — and laid again at every seat, so what is done
 // at one place is done at all of them. Pure; the studio wires them to its gestures.
 import { venueByDefault } from "../catalog/categories";
-import { presetSetting, toSeat, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
+import { presetSetting, sameSetting, toSeat, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
+import type { Action } from "../design-document/actions";
 import type { Product } from "../catalog/types";
-import type { PlaceSetting, Point, SettingPiece } from "../design-document/types";
+import type { DesignTable, PlaceSetting, Point, SettingPiece } from "../design-document/types";
 
 /** A step in the ring's frame as a step in the seat frame (no origin: a delta). */
 export function seatDelta(f: SeatFrame, d: Point): Point {
@@ -129,4 +130,21 @@ export function laidPreset(kind: SettingPreset, products: readonly Product[], ne
     newId,
     (v) => byVariant.get(v)?.dimensions.diameterMm,
   );
+}
+
+/**
+ * "עדכון הסט" on the sketch (EVE-147, DECIDE 6): the set's row now holds `next`, and the tables of THIS
+ * drawing that follow it are `alsoIds` (the table it was changed on, its block) and every table still
+ * wearing the set's OLD recipe unchanged. A table changed on its own keeps its change; another event's
+ * tables are in another document. One setTableSetting — one undo entry. Null when nothing follows.
+ */
+export function retarget(
+  tables: readonly Pick<DesignTable, "id" | "setting">[],
+  fromId: string,
+  oldRecipe: Pick<PlaceSetting, "pieces">,
+  next: PlaceSetting,
+  alsoIds: readonly string[],
+): Extract<Action, { type: "setTableSetting" }> | null {
+  const ids = tables.filter((t) => alsoIds.includes(t.id) || (t.setting?.fromId === fromId && sameSetting(t.setting, oldRecipe))).map((t) => t.id);
+  return ids.length ? { type: "setTableSetting", ids, setting: { ...next, fromId } } : null;
 }

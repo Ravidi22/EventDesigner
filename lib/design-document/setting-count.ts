@@ -102,6 +102,13 @@ function settingSignature(s: Pick<PlaceSetting, "pieces">): string {
     .join(";");
 }
 
+/** Two settings laid the same: the same rows at the same spots, turned, flagged and folded alike — ids,
+ *  stacking, the spare share and where it came from aside. The quote's own test of "as saved". */
+export function sameSetting(a: Pick<PlaceSetting, "pieces"> | undefined, b: Pick<PlaceSetting, "pieces"> | undefined): boolean {
+  if (!a || !b) return a === b;
+  return settingSignature(a) === settingSignature(b);
+}
+
 /** A short stable name for a signature (FNV-1a), for a line's key. */
 function hashOf(text: string): string {
   let h = 0x811c9dc5;
