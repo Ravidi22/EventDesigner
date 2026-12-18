@@ -117,3 +117,56 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Three arms name no run, so they get no card: fortuny-tripod's U-yoke, table-birdcage's cord, wall-frame's boxes.
   - A finial's part view labels its height 4.6 ס״מ while its מידות field, in whole centimetres, reads 5. Every turned part's view has done this since Plan 1.
   **Known.** Ctrl+Z pressed while a number field has focus is the field's own undo (the editor's rule: no shortcut in a field). A tied head is translated, never turned (Plan 2's R17).
+  **7b — the chair's legs.** `CHAIR.legs` is a rod part read from the TOP (`PartDef.from: "top"`): a leg's run starts where it meets the seat and ends at its foot. The passes' side is docs/decisions/scene-part-shapes.md, "The chair's legs in the passes".
+  **The legs' card** is the rod card in a leg's words (צורת הרגל, "הרגל נפתחת לבד, בחזית", עובי למעלה / למטה) with the LEGS gallery: ישרה · סייבר · קבריולה · חרב · מסובבת (a straight tile carrying beads, `RodPreset.ornament`). On australian it says "הרגליים האחוריות הן חלק מהמסגרת": its rear legs are its hoop, one tube with the back, so the card reaches the front two. The note reads `REAR_LEGS_IN_FRAME` (lib/catalog/chair.ts), never a model's name in the modal, and `check:scene-product-parts` holds the set to the build (two leg runs in it, four out of it — viking's rear legs are runs: they rise to the arm as legs). The frame shows its finish alone: no run is named on it.
+  **מידות: "גובה המושב (ס״מ)", then "פישוק (ס״מ)" (G9).**
+  - The seat height IS the legs' height. Blank over the seat as built (`seatHeightOf` ← `seatZOf`). Typed, `seatDraft` (part-size-edit.ts, over chair.ts `legHeightEdit`) writes `chair.seatMm` and moves the item's height by the same Δ in ONE `hist.set`: the feet stay, the seat, the back and the top move. Deliberately not part-fit's "never shrinks": a lower seat in the old box would draw a taller back. Emptied, the box keeps the seat it has: the height moved with it is the row's, so only Ctrl+Z goes back. The picture fields' own "גובה המושב" still keeps the item's height (the bar and counter presets); the legs' field says so under it: "משנה גם את אורך הרגליים ואת גובה הפריט" (PR #73 review). Part mode's פישוק reads to the tenth of a ס״מ, as its field takes it.
+  - The splay is the reach of the LONGEST leg, absolute, whole mm, 0 allowed (`cleanSizes`): splayed legs set upright (nairobi's 47 mm to 0). Rise and height are never offered.
+  - **A splay grows nothing** (`sizedDraft`). Part-fit measured the splayed feet past the box and widened it (6 cm grew a 45 × 50 chair to 50 × 56), and the recipe lays the seat from the box, so the seat widened and the feet went out again. The box is the seat and what stands on it, as G9 reasons; the feet stand past it as a real splayed chair's do.
+  **Part mode** draws a splayed leg SHEARED as the rod pass shears it (`sizedArmFrame(…, shear)`, turn [1, k]): its foot is the room's (`check:rod-form-layout`). Its end drag writes the splay alone (`armEndSize(…, splay)`), the foot on the floor, and its figures are a leg's: פישוק and גובה. Its start reads "מתחילה בגוף" (since Plan 2 the fallback had read "בהגוף").
+  **Every placed chair takes every pass (G10)** — round a table, in a rows block, on a banquette: `formsRequest`, the scene side.
+  **The build sheet.** A sweep's two ends are closed FLAT across its line, as the room closes them (lib/build-sheet/solids.ts): a capsule's ball put an upright leg's foot 12.5 mm under the floor, which read 912 on a 900 chair and grew its height 2 cm on any size edit. A reshaped leg is ONE bent rod: ×4 on a dining chair ("רגליים · סייבר · מרובע צלע 25 × 423.8"); kiss/chiavari is ×2 + ×2, truly — its rear legs rake back 27 mm against its front legs' 14 as built. The figure reads along the line, top → foot.
+  **The Bridge Rule** (`check:scene-pieces`): kiss/chiavari (four tubes), kiss/versailles (four tilted beams), kiss/napoleon (lathe front legs, tube rear ones), kiss/australian (two). Sabre and splayed 4 cm past their own reach: every foot on the floor, and only what the legs carry (tied) moves with them.
+  **Seen** (headless, 2026-12-17; docs/qa/2026-12-16-part-shapes-7/t11-*). Kiss's 26 rows were seeded `--no-photos` into the throwaway LOCAL Postgres, with a throwaway studio beside them; nothing was saved and develop was not touched.
+  - kiss/chiavari: legs → סייבר, פישוק 2.7 → 4, seat 45 → 60 (the item 92 → 107 cm). Ctrl+Z ×3 takes back the seat, then the splay, then the line. Part mode draws the sheared sabre leg, "פישוק 4 ס״מ", ×4. The frame: its finish alone.
+  - kiss/belmond: a round seat, cabriole legs, a 5 cm splay.
+  - kiss/australian: the note, and חרב reaching its front legs only.
+  - /studio: a round table of a reshaped chiavari (sabre, 6 cm, a round seat) in the 3D card, its twelve chairs splayed.
+  - No console errors.
+  **For Ravid's eye.** A splayed chair's plan footprint stays its seat's box. Only saint-tropez (2 rows) builds a skirt from `chair.skirt`; the other 24 models ignore it, as before.
+  **Known.** A hand-drawn leg whose end is off its chord keeps its foot on the floor in the room (`footHeld`), but part mode draws the line as drawn.
+  **7c — the vase.** Its parts: גוף (its outside and inside), רגל, שפה, ידיות. The passes' side is docs/decisions/scene-part-shapes.md, "The vase's body, foot, rim and handles in the passes".
+  `reshapeable("vase", k)` is per part:
+  - the body and the foot are turned (VESSEL: כד · חצוצרה · גליל · רגל גבוהה · אמפורה · קערה; FOOT: דיסק · מדרגה · חצוצרה · כפתור);
+  - the rim is a SECTION (RIM: מגולגלת · שטוחה · חרוזים);
+  - the handles are a rod (HANDLE: C · אוזן · S · לולאה);
+  - never the inside, which follows the outside at the row's wall.
+  **The rim's card draws sections** (`PartFormCard section`, `takesSection`). Each tile is the cut through the ring, drawn twice, mirrored across the opening; "לפי הציור" is the bead. It offers no "משלכם" and no part mode, since both draw a line from the axis, and `cleanForms` drops a drawn `profile` on the rim.
+  **מידות (`sizeFieldsOf`):**
+  - The body has none: the item's ⌀ × height IS its size, and the item card edits it.
+  - The foot takes its height and ⌀.
+  - The rim takes its height, read off the lip band (2.2 mm on J23343-A), never off the `rim` stack, which spans from the foot's rings to the lip.
+  - A stored body size or rim ⌀ is dropped (`cleanSizes`).
+  **The foot moves the item (G13, the chair's reason).** A typed foot keeps the body's height in mm, so the item's height moves by the same Δ, in ONE `hist.set` (`sizedDraft` → `footMoved`, over `vesselHeightEdit`):
+  - typed: the height + Δ;
+  - cleared: (h − F) / (1 − share), the height that builds the kept body on the foot as built.
+  The card says "גובה הפריט השתנה ל־N ס״מ: הגוף נשאר בגובהו".
+  **DEVIATION from G13: the foot's ⌀ grows nothing.** G13 said part-fit grows the item where the foot passes the body. But the traced line is shares of the box's radius, so a wider box re-lays the WHOLE vessel wider, the body with it (R12's loop). A wide foot stands past the box, as a splayed chair's feet do (G9). Nothing of a vase goes through part-fit: `sizedDraft` returns before it. Raised for Ravid in the 7c PR.
+  **A readout under half a centimetre reads to one decimal** (size-fields.tsx `cmOf`) — for EVERY kind's size fields, not the rim alone: a candlestick's or a lamp's part under 5 mm now reads "0.3" where it read "0". The rim's bead, 2.2 mm, had read "גובה 0 ס״מ · מחושב": a part that is there must not read 0. What is TYPED stays whole ס״מ (CLAUDE.md), so the finest rim that can be typed is 1 cm. A finer one is the bead's own height, with no height typed.
+  **The build sheet** (`derive.ts`):
+  - the outside takes the BODY's form words and states its wall ("אמפורה · דופן 2.2 מ״מ", `vesselAsBuilt.wallMm`);
+  - the foot is "רגל" with its form;
+  - reshaped handles are one rod ×2 ("אוזן ×2"). Handles as built stay the urn's beads.
+  **The Bridge Rule** (`check:scene-pieces`):
+  - decor/DSJ0231: footed, floor 0.64; urn + step builds;
+  - decor/VZ1441: relief zoned 0.06–0.9, kept under a cylinder;
+  - decor/J251008, the oval: no body card; a bowl stays oval;
+  - decor/J23343-A: the rim band, 2.2 mm, at the item's top; beads make one lathe;
+  - decor/YZ100-8-30, a hurricane open both ways: a body and no foot; a trumpet stays open to the floor;
+  - the parametric urn: two handle copies.
+  **Seen** (headless, 2026-12-17; docs/qa/2026-12-16-part-shapes-7/*t16-*). Decor's 100 rows were seeded `--no-photos` into the throwaway LOCAL Postgres; nothing was saved and develop was not touched.
+  - decor/DSJ0231: body → אמפורה, with part mode on its 5.9 × ⌀10 cm. Foot → מדרגה, then 11 → 14 cm: the item 17 → 20 and the words. Ctrl+Z ×3 takes back the foot's height, the foot's tile and the body's tile, to 17.
+  - decor/VZ1441: → גליל, its flutes where they were.
+  - decor/J23343-A: the rim's sections; חרוזים at the bead's height and at 2 cm, three gold bands down the wall from the lip.
+  - No console errors.
+  **Known.** No decor row builds handles (only the parametric urn), so the HANDLE card was checked, not seen. An absent part (שפה, ידיות on a plain glass) says "החלק לא נבנה בעיצוב הזה" and offers its finish alone, as any absent part does.

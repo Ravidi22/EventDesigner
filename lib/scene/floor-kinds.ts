@@ -188,10 +188,13 @@ function shifted(b: ItemBuild, dx: number, dy: number, dz: number): ItemBuild {
 }
 
 /** `p` turned by `t` (`deg` on the plan) about the item's origin. A part TIED along an arm (`Part.tie`)
- *  carries `from`, where the recipe put its `at`, in the item frame: it turns exactly as `at` does. */
+ *  carries `from`, where the recipe put its `at`, and maybe `near`, where it meets its runs, in the item
+ *  frame: they turn exactly as `at` does. */
 export function turnPart(p: Part, t: Transform, deg: number): Part {
   const q = turnShape(p, t, deg);
-  return p.tie?.from ? { ...q, tie: { ...p.tie, from: applyTransform(t, p.tie.from) } } : q;
+  const tie = p.tie;
+  if (!tie || (!tie.from && !tie.near)) return q;
+  return { ...q, tie: { ...tie, ...(tie.from ? { from: applyTransform(t, tie.from) } : {}), ...(tie.near ? { near: applyTransform(t, tie.near) } : {}) } };
 }
 
 function turnShape(p: Part, t: Transform, deg: number): Part {

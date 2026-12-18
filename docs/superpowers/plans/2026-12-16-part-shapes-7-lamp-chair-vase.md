@@ -263,6 +263,7 @@ Each is a call made for Ravid; he can overturn any. They are numbered **G**: Pla
     - the body from the floor (or the bottom, with no foot) to the lip, r 1 = its widest as built;
     - the foot from the bottom to the floor.
   - It then builds exactly as today: the closed bottom, the inward lip point, `openBottom`, `vesselInside` with the row's own wall share and floor, `scaleY`, the materials.
+  - The floor is held where it was built — never lower, so the foot is cut at it and a reshaped foot or a body with no stem moves nothing — and rises only over a solid STEM the body's new line draws (`stemFloor`, over the body's envelope): the trumpet's and the pedestal's stems are solid, as the room's own (PR #74 review; before, they were a glass tube down to the old floor). The flowers' depth is `vesselRimShare`'s, never the floor's.
   - `withGlass` presses the relief afterwards. Its zones are fractions of each lathe's height, so they follow the new outline. The relief, bands and beads are unchanged in kind.
   - `withForms` leaves the recipe's keys alone (`recipeLaid(kind)`, vase → `body`, `foot`, `rim`), so a split foot (a real stack) is never reshaped twice.
   - `Part.vesselAsBuilt` (non-visual, on `body.outside`) records the clean outer line, the floor and the wall. Part mode draws the vessel's outline from it, not the lathe's construction points.
@@ -601,35 +602,53 @@ export function itemScene(draft: Product, variantId?: string, opts?: { seams?: b
 
 **Files:** Modify `lib/catalog/part-registry.ts` (`PartDef.from`), `lib/scene/rod-forms.ts` (`fromTopAny`, `endsOf` / `radiusOf` for boxes and lathes), `lib/scene/chairs.ts`, `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `rodRuns` on every Kiss row finds one run per leg — australian 2 (front) — each starting at its top (z > its end's).
   - An upright box reads its height, a `timberBeam` its tilted axis, napoleon's and madonna's lathe legs their axes.
   - Every candlestick and chandelier run reads as before (`check:scene-rod-forms`, parity).
   - On the parametric chiavari / crossback / folding / `posts()` / wishbone, the rear leg is its own `legs` primitive to `seatBottom` and the post above is `frame`.
-- [ ] **Step 2: The registry.** `legs: { …, from: "top" }`; `fromTopAny(piece)` is cached per key.
-- [ ] **Step 3: The ends.** `endsOf` for a box whose `tiltDeg` is set or whose `h` exceeds its `w` and `d`: along its height, the `rod()` convention. `radiusOf` gives such a box half its thinner plan side, and an upright lathe its widest. Horizontal box arms are unchanged.
-- [ ] **Step 4: Runs** — `run: String(i)`, legs in a fixed order (front-start, front-end, back-end, back-start), on:
+- [x] **Step 2: The registry.** `legs: { …, from: "top" }`; `fromTopAny(piece)` is cached per key.
+- [x] **Step 3: The ends.** `endsOf` for a box whose `tiltDeg` is set or whose `h` exceeds its `w` and `d`: along its height, the `rod()` convention. `radiusOf` gives such a box half its thinner plan side, and an upright lathe its widest. Horizontal box arms are unchanged.
+- [x] **Step 4: Runs** — `run: String(i)`, legs in a fixed order (front-start, front-end, back-end, back-start), on:
   - `legs()` (both branches) and every style's front legs;
   - the split rear posts;
   - `chiavariBase`, napoleon, art-deco, australian's front legs, `bentwoodUnderSeat`, viking, vegas, belmond, madonna, romeo, saint-tropez, bamboo-folding, versailles.
-- [ ] **Step 5: Ties.**
+- [x] **Step 5: Ties.**
   - A leg's glide, ferrule or ball foot `tie { piece: "legs", runs: id, at: 1 }`.
   - Bistro-paris's ferrules move OFF the run into a tie.
   - Stretchers and rungs tie at their fraction to the legs they join.
-- [ ] **Step 6:** Run `npm run check:scene-rod-forms && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. If any check hashes a parametric chiavari-family chair (`check:tableware`, `check:scene`), say which and why the split is invisible before re-baselining THAT check, never `check:item-parity`. Commit — `feat(scene): a chair's legs are runs, read from the seat down`.
+- [x] **Step 6:** Run `npm run check:scene-rod-forms && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. If any check hashes a parametric chiavari-family chair (`check:tableware`, `check:scene`), say which and why the split is invisible before re-baselining THAT check, never `check:item-parity`. Commit — `feat(scene): a chair's legs are runs, read from the seat down`.
+
+**Built (2026-12-17):**
+- **Runs and ties are FOUND, not named per recipe.** `namedLegs` (lib/scene/chair-legs.ts) reads each finished chair build once: a `legs` primitive at least 0.4 of the longest one's length is a leg; its run is `l:<i>`, clockwise from the −x side (front −x, front +x, back +x, back −x — an angle key from the left, so a wide chair cannot start on its front +x). The parts it meets below the top are tied: on one leg exactly (a glide, a ferrule, a ball foot at f 1 — 28 on the Kiss rows); between legs to `l`, all of them. Reason: 36 recipes build legs six ways, and a per-recipe `run` would have meant touching each; one reader holds them to one rule, and `check:scene-product-parts` asserts it on all 26 rows.
+- **`Part.tie.near`** (new, non-visual): a stretcher is a tube laid about the body's origin, so its `at` is no point of it and the angle round the legs' centre was read at the centre itself. `near` is where it meets the legs; `turnPart` (items.ts, floor-kinds.ts), `flipPart` and part-sizes' `raised` move it as they move `from`.
+- The run ids are `l:<i>`, not `String(i)`, so the legs share a prefix for the stretchers' ties. `levelOfRun` would read `l` as a level; a chair has no `arrange`, so nothing asks.
+- Split posts: `rearLeg` in chairParts (chiavari, crossback, folding — at `seatZ − 24`, where its slats start — `posts()` for ring / loops / scroll / pad / napoleon / lattice, and wishbone's two side posts, which makes six legs). A tapered post keeps its taper across the joint (`roundPost`). `check:tableware` and `check:scene` did not move; `check:items` counted the chiavari's cylinders and the pad's thin posts, restated by part. `check:scene-pieces` said "a chair has no arms to reshape"; now its one rod part is its legs.
+- Known: a stretcher between legs of different lengths (viking's rear leg rises to the arm) is read at ONE fraction of each. A stretcher moves whole, so it does not stretch when the legs splay. A foot ring round all four stays.
+- From this commit the editor finds the legs' runs and shows their rod card (`rodable`); Task 8 gives it its gallery and its plane.
+
 
 ### Task 8: Legs take a line, a section, a thickness and a splay
 
 **Files:** Modify `lib/scene/rod-forms.ts` (the outward plane; R11 for `from: "top"`), `lib/catalog/part-forms.ts` (LEGS, `reshapeable("chair", "legs")`), `lib/catalog/part-sizes.ts` (legs: `reachMm`), `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On all 26 rows and on the parametric styles, for every LEGS tile, a drawn line, `square` and `round` sections, a 25 → 15 mm taper and a 6 cm splay:
+- [x] **Step 1: The checks first.** On all 26 rows and on the parametric styles, for every LEGS tile, a drawn line, `square` and `round` sections, a 25 → 15 mm taper and a 6 cm splay:
   - every foot stays within 2 mm of its height as built;
   - every glide stays on its foot (≤ 1 mm);
   - every stretcher stays on its tie;
   - the seat's, the back's, the cushion's and the skirt's envelopes are unchanged;
   - four splayed legs point OUT, each in its own plane.
-- [ ] **Step 2:** The outward plane for an upright run whose siblings are all upright (G8). `turnOf` turns a `from: "top"` part's upright run by s, not |s|. The LEGS gallery. `sizeFieldsOf("chair", "legs")` = `["reachMm"]`.
-- [ ] **Step 3:** Run `npm run check:scene-rod-forms && npm run check:part-sizes && npm run check:scene-part-sizes && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a chair's legs take a line, a section, a thickness and a splay`.
+- [x] **Step 2:** The outward plane for an upright run whose siblings are all upright (G8). `turnOf` turns a `from: "top"` part's upright run by s, not |s|. The LEGS gallery. `sizeFieldsOf("chair", "legs")` = `["reachMm"]`.
+- [x] **Step 3:** Run `npm run check:scene-rod-forms && npm run check:part-sizes && npm run check:scene-part-sizes && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a chair's legs take a line, a section, a thickness and a splay`.
+
+**Built (2026-12-17):**
+- **A splay is a SHEAR, not a turn.** A similarity (Plan 3's s) lifts a foot that is already out by k × its reach: bentwood's ~25 mm reach would rise 3.5 mm. For a part read from the top, `rodTurns` gives s = [1, k], k = (typed − Eh) / −Ez off the longest leg, and `turnedLine` moves each point h − k·z at its own height. Every foot of every leg stays on the floor exactly, and the longest leg reaches the typed value.
+- **The splay is the LONGEST leg's reach** (R13, as for arms), absolute: a row whose legs already splay 47 mm (nairobi, safari) typed to 60 comes out 13 mm. The check types "its reach as built + 60".
+- **An upright leg always reads its plane out from the axis**, not only when every sibling stands upright as G8 had it. Under R18 an upright front leg would borrow a raked rear leg's plane and splay backwards. Arms keep R18.
+- **A drawn line keeps the foot on the floor** (`footHeld`): its height is scaled about the leg's top so its end lands at the built foot's height. Gallery tiles end on the foot already.
+- **מסובבת is a straight tile that carries beads** (`RodPreset.ornament`, read through `rodOrnamentOf`; the form's own ornament wins, a drawn line has none of the tile's). Without them it would be ישרה twice.
+- Checked on 26 rows + 16 parametric styles × 11 shapes (5 tiles, a drawn line ending off the foot, square, round, 25 → 15, a 6 cm splay, sabre + splay): every top where it was, every foot within 2 mm of its height (it is exact), every glide on its foot, every stretcher among its legs' moves, the seat, back, back fill, cushion and skirt byte-equal, every foot out along its own plane. X-frames (versailles, bamboo-folding) splay front and back in their side frames.
+
 
 ### Task 9: The legs' height is the seat height
 
@@ -643,39 +662,59 @@ export function legHeightEdit(product: Product, seatMm: number): { appearance: M
 export function seatHeightOf(product: Product): number;
 ```
 
-- [ ] **Step 1: The checks first.** On all 26 rows, +15 cm and −5 cm:
+- [x] **Step 1: The checks first.** On all 26 rows, +15 cm and −5 cm:
   - the feet unmoved;
   - the seat, the back and the top moved by Δ (±1 mm on the seat);
   - a cut seat and a medallion back still inside their envelopes;
   - the skirt on its seat;
   - a seat under 20 cm, or a height under seat + 12 cm, clamped;
   - the same seat height → null.
-- [ ] **Step 2:** Write it.
-- [ ] **Step 3:** Run `npm run check:chair && npm run check:scene-product-parts` — PASS. Commit — `feat(catalog): a chair's legs are as tall as its seat — the height moves with it`.
+- [x] **Step 2:** Write it.
+- [x] **Step 3:** Run `npm run check:chair && npm run check:scene-product-parts` — PASS. Commit — `feat(catalog): a chair's legs are as tall as its seat — the height moves with it`.
+
+**Built (2026-12-17):**
+- The recipe's seat rule moved to `seatZOf(h, design)` in lib/catalog/chair.ts (lib/catalog never imports the builder); chairParts reads it, so the grey value and the build cannot drift apart. Same expression, parity 0 moved.
+- A seat stored past its chair's room (seatMm > h − 12 cm) moves from where it STANDS (h − 12 cm), so the edited row's seat is the typed one.
+- The new height is rounded to whole mm, so the top moves by Δ ± 0.5 when the old seat was a half (h · 0.5 of an odd height).
+- On all 26 rows, +15 and −5 cm: feet unmoved (≤ 0.2 mm, saint-tropez), seat, back and cushion by Δ exactly, the top by Δ (versailles 148.8 / −49.5 — its scissor beams lean further), a cut seat and a medallion back inside what they were cut from.
+- Known: only saint-tropez (2 rows) builds a skirt from `chair.skirt`; the other 24 models ignore it. That is so before this plan too.
+
 
 ### Task 10: Every placed chair takes every pass
 
 **Files:** Modify `lib/scene/part-forms.ts` (`formsRequest`), `lib/scene/cut-forms.ts`, `lib/scene/tables.ts`, `lib/scene/build.ts`, `lib/scene/stage.ts`, and their checks (`check:tableware`, `check:scene-cut-forms`).
 
-- [ ] **Step 1: The checks first.** A chair with sabre legs, a 6 cm splay, a medallion back, a round seat and a straight skirt:
+- [x] **Step 1: The checks first.** A chair with sabre legs, a 6 cm splay, a medallion back, a round seat and a straight skirt:
   - round a table, in rows and on a banquette, it builds the SAME parts as alone (its body's parts, compared after placing);
   - no forms → the SAME request object.
-- [ ] **Step 2:** `formsRequest` replaces `cutRequest` at the three call sites (tables.ts 373, build.ts 160, stage.ts 212).
-- [ ] **Step 3:** Run `npm run check:tableware && npm run check:scene && npm run check:scene-cut-forms && npm run check:item-parity && npm run typecheck` — PASS. Commit — `fix(scene): chairs round a table, in rows and on a banquette take every pass — legs, sizes, the skirt on a cut seat`.
+- [x] **Step 2:** `formsRequest` replaces `cutRequest` at the three call sites (tables.ts 373, build.ts 160, stage.ts 212).
+- [x] **Step 3:** Run `npm run check:tableware && npm run check:scene && npm run check:scene-cut-forms && npm run check:item-parity && npm run typecheck` — PASS. Commit — `fix(scene): chairs round a table, in rows and on a banquette take every pass — legs, sizes, the skirt on a cut seat`.
+
+**Built (2026-12-17).** `formsRequest(r, kind, { forms, sizes })` (lib/scene/part-forms.ts) runs `withForms` over one request and hands back the SAME object when nothing is stored; `cutRequest` is gone. `ChairSpec`, `StageChair` and `stageOpts` carry `sizes` (`storedSizes`, memoised per appearance and style). The check (`check:scene-cut-forms`, G10) builds the fixture with its chair row reshaped (dining: a chiavari has no `back` piece, its back is frame), each placing in a scene of its own — the collector merges chairs of one key into one body, tagged as the first — and asks for the SAME key, parts and material as the row alone: 26 chairs round the tables, 10 in the rows block, 5 on the banquette. Dropping `sizes` from the ring fails it.
 
 ### Task 11: The chair in the editor; 7b recorded, seen, opened
 
-- [ ] **Step 1: The editor.**
+- [x] **Step 1: The editor.**
   - The legs card: the LEGS gallery, section, thickness, "פישוק (ס״מ)", and in מידות "גובה המושב (ס״מ)" (`legHeightEdit`, ONE `hist.set`).
   - On australian, the line "הרגליים האחוריות הן חלק מהמסגרת".
   - `frame` shows its finish only (G8).
-- [ ] **Step 2: The build sheet.** The legs as one bent rod, ×4. The check builds kiss/chiavari with sabre legs.
-- [ ] **Step 3: Bridge Rule cases** in `pieces.check.ts`: kiss/chiavari (4 tube legs), kiss/versailles (tilted beams), kiss/napoleon (lathe front legs), kiss/australian (2).
-- [ ] **Step 4: Headless.**
+- [x] **Step 2: The build sheet.** The legs as one bent rod, ×4. The check builds kiss/chiavari with sabre legs.
+- [x] **Step 3: Bridge Rule cases** in `pieces.check.ts`: kiss/chiavari (4 tube legs), kiss/versailles (tilted beams), kiss/napoleon (lathe front legs), kiss/australian (2).
+- [x] **Step 4: Headless.**
   - kiss/chiavari: legs → סייבר, splay 4 cm, seat height 60, undo ×3;
   - kiss/belmond: a round seat with the legs reshaped;
   - a table of the reshaped chair in /studio's 3D card (a throwaway studio — ask first, as in Task 6).
-- [ ] **Step 5:** Record (as Task 6 Step 2). `npm run checks`. ASK before pushing 7b (base: 7a's branch).
+- [x] **Step 5:** Record (as Task 6 Step 2). `npm run checks`. ASK before pushing 7b (base: 7a's branch).
+
+**Built (2026-12-17).**
+- **The editor.** The legs card speaks a leg's words (`fromTopAny`: צורת הרגל, עובי למעלה / למטה). מידות gives "גובה המושב (ס״מ)" first: `seatDraft` (part-size-edit.ts) writes `chair.seatMm` and the item's height in ONE `hist.set`. Then "פישוק (ס״מ)", the longest leg's absolute reach, 0 allowed (`cleanSizes`).
+- **A splay grows nothing.** `sizedDraft` skips part-fit for a part read from the top. Part-fit grew a 45 × 50 chair to 50 × 56 for a 6 cm splay, and the recipe re-laid a wider seat from that box.
+- **Part mode draws the leg SHEARED** as the rod pass shears it (`sizedArmFrame(…, shear)`); its end drag writes the splay alone. The start line read "מתחילה בהגוף" since Plan 2; it now reads "בגוף".
+- **The build sheet.** A sweep's ends are closed FLAT (lib/build-sheet/solids.ts). The capsule balls had put an upright leg 12.5 mm under the floor: a 900 chair read 912, and any size edit grew it 2 cm.
+- **Legs on the sheet.** Dining legs are ONE rod ×4. kiss/chiavari is ×2 + ×2, which is true to the build: its rear legs rake back 27 mm against its front legs' 14.
+- **Bridge Rule.** In `pieces.check.ts` (chiavari, versailles, napoleon, australian), every foot is on the floor after sabre + 40 mm.
+- **Seen.** See docs/decisions/catalog-shapes-and-editor.md (7b) and docs/qa/2026-12-16-part-shapes-7/t11-*. Kiss rows were seeded into the throwaway LOCAL Postgres with a throwaway studio, so develop was untouched. No console errors.
+- **Parity:** 773 scenes, 0 moved.
 
 # 7c — Vase
 
@@ -683,84 +722,213 @@ export function seatHeightOf(product: Product): number;
 
 **Files:** Modify `lib/catalog/part-registry.ts`, `lib/catalog/part-fields.ts`, `lib/catalog/part-forms.ts` (`recipeLaid`), `lib/scene/part-forms.ts`, `lib/scene/items.ts`, `lib/scene/parity.ts` (`vesselAsBuilt`), `scripts/part-fields.check.ts`, `lib/scene/product-parts.check.ts`. Create `lib/catalog/vessel-edit.ts`, `lib/catalog/vessel-edit.check.ts` (`check:vessel-edit`).
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `footSeam` finds a foot on the 44 rows with the floor ≥ 0.12 and none on the 34 flat ones.
   - With `seams`, the joined and split outsides give the same radius at every height (≤ 0.1 mm), and the inside is the SAME lathe.
   - Without, the SAME build.
   - `withForms` leaves `body`, `foot`, `rim` to the recipe: a `foot` stack is never reshaped by the turned pass.
   - `foot` GLASSY, proven by its own finish.
-- [ ] **Step 2:**
+- [x] **Step 2:**
   - The registry (`foot`, parent `body`), the finishes, `recipeLaid`.
   - The split in `vaseBody` (G1, G11).
   - `vesselAsBuilt` on `body.outside`: the clean outer line in fractions, the floor share, the wall share, the open bottom, the foot seam.
-- [ ] **Step 3:** Run `npm run check:part-registry && npm run check:part-fields && npm run check:vessel-edit && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. Commit — `feat(scene): a vase's foot — split out of its body where the row asks for it`.
+- [x] **Step 3:** Run `npm run check:part-registry && npm run check:part-fields && npm run check:vessel-edit && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS, 0 moved. Commit — `feat(scene): a vase's foot — split out of its body where the row asks for it`.
+
+**Built (2026-12-17).**
+- **The foot's parent is the body's OUTSIDE, not `body`** (`{ key: "foot", parent: "body.outside" }`).
+  - Decor's footed rows keep their relief on `body.outside`: DSJ0231's ribs are `finishes["body.outside"].relief`.
+  - Under `body`, a split foot would have lost that relief and the outside's colour, and the editor's view would differ from the room on every such row.
+  - Cut from the outside, the foot IS the outside (`VesselLook.foot`, the same object) until it says something of its own.
+  - The tree still draws רגל under גוף (`UNDER.vase`).
+- **The split cannot be seen, relief included** (`Part.whole` → `LatheRelief.frame`). 39 of the 44 footed rows are pressed, so a plain split would have moved every rib.
+  - Each half carries the one lathe's frame (lowest z, height, widest r).
+  - `withGlass` presses each half in that frame, judges `GLASS_MIN_SHARE` by it, and lays each band and the bead ring once, by the half it falls on.
+  - The rim band and the lip's scallop go to the upper half alone.
+  - The geometry reads the frame (`reliefLathe`; it is in the geometry key).
+  - `check:scene-geometry` proves two halves are EXACTLY the whole with the seam's ring: 0 points missing or extra, for ribbed with a scalloped lip, cut and hobnail.
+  - A foot's own relief is pressed in the whole's frame too, so its zones are fractions of the vessel, as the rows author them.
+- **The floor is one rule.** `vesselFloor` (lib/catalog/vessel-edit.ts) is `vesselInside`'s floor, moved verbatim. `footSeam` and `splitAtSeam` cut there.
+- **A foot only on a TRACED vessel.** A parametric bowl's floor (0.15) and urn's (0.18) are a thick bottom, not a foot.
+- **`recipeLaid` keeps forms AND sizes off the passes.**
+- **Moved to Task 13:** `vesselAsBuilt`, with the body's view that reads it.
+- **Checks:** `check:scene-product-parts` covers 44 split / 34 not, the room unsplit, radius ≤ 0.1 mm, the inside the SAME, relief and frame per half, and a constructed DSJ0231 with a rim band, two bands and a bead ring (15 parts, each once). `check:vessel-edit` covers the rules.
+- **Parity:** 773 / 0 moved.
 
 ### Task 13: Body and foot forms, laid by the recipe
 
 **Files:** Modify `lib/scene/items.ts` (`vaseBody`), `lib/catalog/part-forms.ts` (VESSEL, FOOT; `reshapeable("vase", …)`), `lib/scene/pieces.ts` (the body's view: `turnableParts` reads `body.outside` as `body`, its outline from `vesselAsBuilt`), `lib/scene/items.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On all 78 rows, for every VESSEL tile and a drawn outline (and every FOOT tile on the 44):
+- [x] **Step 1: The checks first.** On all 78 rows, for every VESSEL tile and a drawn outline (and every FOOT tile on the 44):
   - the outside follows the form in the body's envelope;
   - the inside stands inside it by at least half the wall at every height;
   - the lip is open, the floor at its share, an open bottom open, the oval oval;
   - every lathe's `relief` (kind, count, depth, rim, zMin, zMax) equal to before;
   - a rim band and beads still on the lip;
   - the materials unchanged.
-- [ ] **Step 2:**
+- [x] **Step 2:**
   - `vaseBody` lays `turnedProfileOf("vase", "body" | "foot", form)` in place of the traced line's part, then builds as today.
   - VESSEL tiles from `VESSEL_PROFILES`' outer lines as unit profiles; FOOT tiles.
   - The editor's view of the body from `vesselAsBuilt`.
-- [ ] **Step 3:** Run `npm run check:item-scene && npm run check:glass && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS. Commit — `feat(scene): a vase's body and foot take a turned shape — the walls, the lip and the relief kept`.
+- [x] **Step 3:** Run `npm run check:item-scene && npm run check:glass && npm run check:scene-product-parts && npm run check:item-parity && npm run typecheck` — PASS. Commit — `feat(scene): a vase's body and foot take a turned shape — the walls, the lip and the relief kept`.
+
+**Built (2026-12-17).**
+- **The recipe lays the forms.** `laidVessel` (lib/catalog/vessel-edit.ts) draws each form in its part's envelope AS BUILT:
+  - the body from the seam (or the bottom) to the lip;
+  - the foot from the bottom to the seam;
+  - r 1 = that part's widest as built.
+
+  The two meet on one ring, or on a ledge between their rings. `vaseBody` then builds the vessel exactly as before.
+- **The floor is HELD at its as-built share** (`floorShare`) whenever a form is laid. A stem drawn into the body never lifts it, so the foot's seam stays where it was.
+- **The VESSEL tiles are `VESSEL_PROFILES`' outer lines** (exported; the check holds them together). FOOT tiles: דיסק · מדרגה · חצוצרה · כפתור.
+- **What the editor reads.**
+  - `Part.vesselAsBuilt` on the outside: the body's clean line as built, as fractions, and its widest in mm.
+  - `turnableParts` offers the outside as `body`: its card, its "לפי הציור" and part mode read the vessel, not the lathe's closed bottom and lip.
+  - The foot is an ordinary stack, its r 1 held by `stackR`. A form laid moves neither scale.
+- **An oval vessel offers no form card** (`turnedStacks` reads no oval). A form stored on an oval still builds, and stays oval.
+- **Checks:** `check:scene-product-parts`, 766 builds: 7 forms × 78 bodies, 5 × 44 feet. Each keeps the form (≤ 0.05 mm), the inside ≥ half a wall in, the lip, the floor, an open bottom, the oval, the height, the relief, the materials and the bands, plus the editor's envelopes.
+- **Parity:** 773 / 0 moved.
 
 ### Task 14: Vase sizes — the foot moves the vase; the rim
 
 **Files:** Modify `lib/catalog/part-sizes.ts`, `lib/catalog/vessel-edit.ts` (`vesselHeightEdit`), `lib/scene/items.ts` (`vaseBody` reads `sizes.foot`; `withGlass` lays the rim's form and height), checks.
 
-- [ ] **Step 1: The checks first.**
+- [x] **Step 1: The checks first.**
   - `sizeFieldsOf("vase", "body")` = []; `foot` = height and ⌀; `rim` = height.
   - A foot typed 4 cm taller / 2 cm shorter: the body's own height kept, the item's height ±Δ in the same edit; flowers in it (a table with the vase as their vessel) on its rim ±1 mm.
   - A foot ⌀ past the body grows the item (part-fit).
   - The rim's tile and height on the one rim row.
-- [ ] **Step 2:** Write them.
-- [ ] **Step 3:** Run `npm run check:part-sizes && npm run check:part-fit && npm run check:vessel-edit && npm run check:tableware && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a vase's foot takes its height and ⌀ — the vase moves with it; the rim its shape`.
+- [x] **Step 2:** Write them.
+- [x] **Step 3:** Run `npm run check:part-sizes && npm run check:part-fit && npm run check:vessel-edit && npm run check:tableware && npm run check:scene-product-parts && npm run check:item-parity` — PASS. Commit — `feat(scene, catalog): a vase's foot takes its height and ⌀ — the vase moves with it; the rim its shape`.
+
+**Built (2026-12-17).**
+- **The sizes a vase takes** (`sizeFieldsOf`): the body none, the foot its height and ⌀, the rim its height. A stored body size is dropped on save and on read.
+- **The recipe lays the foot's size, after its form** (`sizedVessel`, lib/catalog/vessel-edit.ts, called by `vaseBody`):
+  - the foot's heights are remapped from [bottom, seam] to its typed height (at most `FOOT_SHARE_MAX` 0.9 of the item);
+  - the body's heights go to the rest, so its own height in mm is kept;
+  - the foot's radii scale by its typed ⌀ over its widest AS BUILT;
+  - the floor is HELD on the foot, and the seam is where the foot was typed, even under `FOOT_SHARE`, so a short foot stays a part.
+- **A ledge on the seam belongs to the WIDER part** (`splitAtSeam`). A foot made wider than the body's ring shows the ledge as its own top; a narrower one leaves it as the body's underside. The cut is at the narrowest point on the seam.
+- **The item's height moves with the foot** (`vesselHeightEdit`, through `sizedDraft`'s `footMoved`), in ONE `hist.set`:
+  - a typed foot: the item's height + Δ;
+  - cleared: (h − F) / (1 − share), the height that builds the kept body on the foot as built.
+  `vesselFootShare(product)` (lib/scene/items.ts) reads the foot's as-built share off the row in its own shade, as `vaseBody` does.
+- **DEVIATION: the foot's ⌀ grows nothing (G13 said part-fit grows the item).** The traced line is shares of the box's radius, so a wider box re-lays the whole vessel wider, the body with it (R12). The foot stands past the box, as a splayed chair's feet do (G9). Nothing of a vase goes through part-fit: `sizedDraft` returns before it for the vase. **For Ravid.**
+- **Flowers stay under the rim.** `vesselRimShare` reads a typed foot, so the flowers stand a tenth of the vessel AS BUILT under the rim, not a tenth of the new height. It is the one number tables.ts and build.ts lift them by. The check reads that number on every edit (± 1 mm): no table scene, since no check dresses a table with a vase.
+- **The rim.**
+  - The RIM tiles (מגולגלת · שטוחה · חרוזים) are SECTIONS, not lines from the axis: closed loops in the band's unit square, inside-bottom → outside → top → inside.
+  - `withGlass` lays the section as a lathe in the band's envelope (`GlassReads.rim`, read by `itemBody`): as wide as the bead, its typed height grown DOWN from the lip, following the wall, in the band's metal.
+  - A height with no form lays the as-built bead (`RIM_ROLLED`).
+  - Only the LIP band takes the form and the size. J23343-A's two gold rings on its foot are tagged `rim` too (`bandPiece`, as before plan 7) and stay tori.
+- **For Task 16, from the rim:**
+  - The size card must read the rim's height off the lip band, never off the `rim` stack, which spans from the foot's rings to the lip.
+  - The card must draw the RIM tiles as sections, and offer no "משלכם" and no part mode: part mode draws a line from the axis.
+- **Fixed on the way: `check:part-forms` had failed since Task 13.** It asserted the vase was not reshapeable. It now holds the vase's body, foot and rim, puts the VESSEL and FOOT tiles under the gallery rules, and checks the RIM sections as counter-clockwise loops. From here on, the whole `npm run checks` runs before each commit.
+- **Checks:**
+  - `check:vessel-edit`: the remap, the ⌀, the ledge, `FOOT_SHARE_MAX` and `vesselHeightEdit`.
+  - `check:part-sizes`: the vase's fields.
+  - `check:scene-product-parts`:
+    - `vesselFootShare` = the room's foot on all 44 rows;
+    - 87 edits of +4 / −2 cm, each ONE edit: the foot its height, the body and its inside lifted by Δ (≤ 0.6 mm), the flowers ± 1 mm, cleared back ± 1 mm;
+    - the ⌀ ×0.8 / ×1.3 / ×4, which grows nothing;
+    - a flat vase unmoved;
+    - the 3 rim tiles and two heights on J23343-A;
+    - a rim on a vase with no band building nothing.
+- **Parity:** 773 / 0 moved. `npm run checks`: 288 / 288.
 
 ### Task 15: Handles
 
 **Files:** Modify `lib/scene/items.ts` (`urnHandles`: `run`), `lib/catalog/part-forms.ts` (HANDLE; `ROD_GALLERY.vase.handles`), `lib/scene/rod-forms.check.ts`, `lib/scene/product-parts.check.ts`.
 
-- [ ] **Step 1: The checks first.** On a parametric urn draft:
+- [x] **Step 1: The checks first.** On a parametric urn draft:
   - two runs;
   - every HANDLE tile, a drawn line, a section, a thickness, a reach and a rise sweep both;
   - each sweep starts and ends on the body (≤ 1 mm);
   - no parity row moves.
-- [ ] **Step 2:** Write it. Commit — `feat(scene): a vase's handles take a line`.
+- [x] **Step 2:** Write it. Commit — `feat(scene): a vase's handles take a line`.
+
+**Built (2026-12-17).**
+- **`urnHandles` names each side's 33 beads a run**, "0" (+x) and "1" (−x). `run` is non-visual, so the urn as built is the same.
+- **Handles go through the ordinary rod pass**, not `recipeLaid`: every run of a reshaped key becomes one sweep, and a reach and rise turn it (Plan 3).
+- **The chord runs from the shoulder UP and IN to under the lip.** Its bearing is the chord's own on the plan, toward the axis, so the frame's +y, "up" off the chord, points OUT and up, away from the body.
+- **The HANDLE tiles all bow to +y:** C · אוזן · S · לולאה. אוזן and לולאה overhang the chord, which ROD_X allows.
+- **A typed reach and rise move the handle's top end with no regard for the body's line.** With a reach and rise typed, the end can stand off the neck, or in it. That is Plan 3's arm rule as the plan asked; flagged in the PR.
+- **Checks:** `check:scene-product-parts` on an urn draft, 250 × 400:
+  - two runs of 33 beads, both ends on the body within a bead;
+  - 8 edits: 4 tiles, a drawn line, a square section, a taper and a reach and rise. Each gives 2 sweeps in the handles' finish, starting on the shoulder (≤ 1 mm) and ending under the lip (≤ 1 mm), or at the typed end (60 in, 160 up ±1 mm);
+  - each handle's middle clear of the body by more than its thickness (it bows OUT);
+  - the two sides mirrored, 7 distinct lines, nothing else moved.
+
+  `check:part-forms` covers the HANDLE gallery's rules. The urn checks are in product-parts, not rod-forms.check: that is where the room builds through `itemScene`.
+- **Parity:** 773 / 0 moved. `npm run checks`: 288 / 288.
 
 ### Task 16: The vase in the editor and on the build sheet
 
-- [ ] **Step 1: The editor.**
+- [x] **Step 1: The editor.**
   - The body's צורה card (VESSEL) and part mode on the vessel's outer line.
   - The foot's card and מידות (with the item's height Δ).
   - The rim's card where built; the handles' rod card where built.
   - The tree: `רגל` under `גוף`.
-- [ ] **Step 2: The build sheet.** A reshaped vessel: its form's words, ⌀ × h, its wall, its foot. Handles ×2.
-- [ ] **Step 3: Bridge Rule cases** in `pieces.check.ts`:
+- [x] **Step 2: The build sheet.** A reshaped vessel: its form's words, ⌀ × h, its wall, its foot. Handles ×2.
+- [x] **Step 3: Bridge Rule cases** in `pieces.check.ts`:
   - decor/DSJ0231 (footed, floor 0.64);
   - decor/VZ1441 (zoned relief);
   - the oval row;
   - the rim-band row;
   - a hurricane with `openBottom`.
-- [ ] **Step 4:** `npm run checks` — PASS. Commit — `feat(editor): the vase's body, foot, rim and handles in the editor`.
+- [x] **Step 4:** `npm run checks` — PASS. Commit — `feat(editor): the vase's body, foot, rim and handles in the editor`.
+
+**Built (2026-12-17).**
+- **The editor needed almost nothing new for the body and the foot.** The turned card, part mode and the size card already read `reshapeable`, the gallery and `sizeFieldsOf`.
+  - Part mode on the body draws its outer line between the floor and the lip: on DSJ0231, 5.9 × ⌀10 cm.
+  - The foot's מידות says what an edit did to the item, under the fields: "גובה הפריט השתנה ל־N ס״מ: הגוף נשאר בגובהו" (`footMoved`'s words, the chair's seat pattern).
+- **The rim's card draws SECTIONS** (`PartFormCard section`): each tile is the cut through the ring, drawn twice, mirrored across a gap, as both sides of the opening look.
+  - "לפי הציור" draws the bead.
+  - `takesSection("vase", "rim")` gives no "משלכם" tile and no part mode, since part mode draws a line from the axis. `cleanForms` drops a drawn `profile` on it, on save and on read.
+- **A vessel's relief bands are the lathe's they sit on** (vase only). They used to be tagged `rim` with the bead ring (`bandPiece`). They never wore the rim's finish, so nothing in the room changes: parity 773 / 0. What changes is picking and the card: J23343-A's two gold rings on its foot are the foot's in the editor, `body.outside`'s in the room, and the rim is the band at the lip alone. Its size card reads that band (2.2 mm).
+- **The build sheet** (`derive.ts`):
+  - a vessel's outside takes the BODY's form words (its form key is `body`, not its piece's) and states its wall: `Part.vesselAsBuilt.wallMm`, "דופן 2.2 מ״מ";
+  - the foot is "רגל" with its form ("מדרגה");
+  - shaped handles are one rod ×2.
+  - Handles AS BUILT are still the urn's 33 beads a side, so the sheet counts them as beads, as before. Only a reshaped handle is a rod.
+- **Bridge Rule cases** (`check:pieces`), with the share and turnables, the envelope and one build each:
+  - decor/DSJ0231: footed, floor 0.64;
+  - decor/VZ1441: its relief zoned 0.06–0.9, kept under a cylinder;
+  - decor/J251008, the oval: no body card; a bowl form stays oval;
+  - decor/J23343-A: the rim band, under 8 mm high, on the item's top; three beads make one lathe;
+  - decor/YZ100-8-30, a hurricane open both ways: a body and no foot; a trumpet stays open to the floor;
+  - the parametric urn's handles: two copies.
+- **Seen in headless Chrome** (Task 17 Step 1, below).
+- **Parity:** 773 / 0 moved. `npm run checks`: 288 / 288.
 
 ### Task 17: 7c recorded, seen, opened
 
-- [ ] **Step 1: Headless.**
+- [x] **Step 1: Headless.**
   - decor/DSJ0231: body → אמפורה, foot → מדרגה, foot +3 cm, Ctrl+Z ×3;
   - decor/VZ1441: the body reshaped, its zoned relief seen.
   - Photo | before | after.
-- [ ] **Step 2: Record it.**
+
+**Seen (2026-12-17)**, on decor's rows seeded into a throwaway local database, never saved, 0 console errors:
+- **DSJ0231:**
+  - body → אמפורה: part mode drew the amphora on the body's 5.9 × ⌀10 cm;
+  - foot → מדרגה, then its height 11 → 14: the item went 17 → 20 and the card said "גובה הפריט השתנה ל־20 ס״מ: הגוף נשאר בגובהו";
+  - Ctrl+Z ×3 stepped back through the foot's height, the foot's tile and the body's tile, to the glass as built at 17.
+- **VZ1441:** a flattened bowl, its flutes on its base. As גליל the body is a cylinder, and the flutes stay where they were.
+- **J23343-A's rim:**
+  - the section tiles (מגולגלת · שטוחה · חרוזים), with no משלכם and no part mode;
+  - חרוזים at the bead's own height: a fine gold line;
+  - חרוזים at 2 cm: three gold bands growing down the wall from the lip.
+- **DSJ0231's ידיות (none built):** "החלק לא נבנה בעיצוב הזה", and the finish only, as for any absent part.
+- **Fixed on the way (76f9d522):** the rim's built height, 2.2 mm, read "גובה 0 ס״מ · מחושב". The size card's readouts now give a part under half a centimetre to one decimal ("0.2"). What is TYPED stays whole ס״מ (CLAUDE.md), so the finest typed rim is 1 cm; a finer one is the bead's own height, with no height typed.
+- [x] **Step 2: Record it.**
   - The decisions and rule lines.
   - Spec §5 step 9 → "Built in Plan 7 (PRs …)". Step 8 → "the library — Plan 8".
   - `npm run check:context-budget`.
+
+**Recorded (2026-12-17).**
+- docs/decisions/scene-part-shapes.md: "The vase's body, foot, rim and handles in the passes", with its line in the rule file.
+- docs/decisions/catalog-shapes-and-editor.md: "7c — the vase", under "LAMP, CHAIR, VASE".
+- The editor's rule file was at 11,995 of its 12,000 bytes. The vase's line is paid for by its ruling IDs (R…, C…, T…, L8, P7) and two "the user asked" reasons, all of them in the long form, and by the 7a line's list of which lamp parts are turned, now "where `reshapeable` (by kind and part)". It stands at 11,996.
+- The screenshots are in docs/qa/2026-12-16-part-shapes-7/ (`*t16-*`).
 - [ ] **Step 3:** ASK before pushing 7c (base: 7b's branch).
 
 ---

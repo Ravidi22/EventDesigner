@@ -42,6 +42,10 @@ export interface PartDef {
   /** It sits on the END of a part of this key (a candle on an arm): when that part's line is reshaped
    *  and its end moves, this part moves with it (spec DECIDE 14). Derived, never stored. */
   rides?: PartKey;
+  /** Its runs are read from their HIGHER end (plan 2026-12-16 part shapes 7, G8): a chair's leg starts
+   *  where it meets the seat and ends at its foot, so a line drawn for it keeps the seat where it is and
+   *  swings the foot. Absent = as the recipe chains it (an arm from the column out). Derived, never stored. */
+  from?: "top";
 }
 
 /** A tier's key. Until tiers get ids of their own (plan 3) the recipes use the tier's index in
@@ -57,7 +61,7 @@ const slots = (part: string, ...pairs: [string, string][]) => pairs.map(([slot, 
 
 const CHAIR: PartDef[] = [
   { key: "frame", label: "מסגרת", form: "rod" },
-  { key: "legs", label: "רגליים", parent: "frame", form: "rod", repeats: true },
+  { key: "legs", label: "רגליים", parent: "frame", form: "rod", repeats: true, from: "top" },
   { key: "seat", label: "מושב", form: "cut" },
   { key: "back", label: "גב", parent: "seat", form: "cut" },
   // When the design fills the back (ChairDesign.backPanel): a cane panel, a disc in a ring.
@@ -105,6 +109,10 @@ const CANDLESTICK: PartDef[] = [
 
 const VASE: PartDef[] = [
   { key: "body", label: "גוף", slots: slots("body", ["outside", "חוץ"], ["inside", "פנים"]), form: "turned" },
+  // The solid under the inner floor (plan 2026-12-16 part shapes 7, G11): built where the vessel has one
+  // and the row asks something of it (lib/scene/items.ts vaseBody). It is cut out of the body's OUTSIDE,
+  // so that is its parent — a finish on the outside reaches it, as it did while they were one lathe.
+  { key: "foot", label: "רגל", parent: "body.outside", form: "turned" },
   { key: "rim", label: "שפה", form: "turned" },
   // A jar's handles are its body's: the body's finish reaches them, an outside's stays on its wall.
   { key: "handles", label: "ידיות", parent: "body", form: "rod", repeats: true },
@@ -193,6 +201,35 @@ export function formOf(kind: SymbolKind | undefined, key: PartKey, style?: strin
 export function ridesOf(kind: SymbolKind | undefined, key: PartKey, style?: string): PartKey | undefined {
   const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
   return defs.find((p) => p.key === key)?.rides;
+}
+
+/** The kinds whose pictures list parts (`partsOf`'s cases) — every one `fromTopAny` asks. */
+export const PARTED_KINDS: readonly SymbolKind[] = ["chair", "lamp", "chandelier", "candlestick", "vase"];
+
+/** Every part the picture of `kind` may list, whatever its style — what `fromTopAny` and its check read. */
+export const everyPartOf = (kind: SymbolKind): PartDef[] => (kind === "chandelier" ? [...partsOf(kind), ...EVERY_CHANDELIER_PART] : partsOf(kind));
+
+/** Whether a run of part `key` of a picture of `kind` is read from its higher end (PartDef.from — a
+ *  chair's legs), read as `formOf` reads a part's kind. Where the kind is in hand (the sizes, the editor,
+ *  the rod pass's turn and line) ask this; `fromTopAny` is for the scene's readers that lack it. */
+export function fromTopOf(kind: SymbolKind | undefined, key: PartKey, style?: string): boolean {
+  const defs = kind === "chandelier" ? [...partsOf(kind, style), ...EVERY_CHANDELIER_PART] : partsOf(kind, style);
+  return defs.find((p) => p.key === key)?.from === "top";
+}
+
+const fromTop = new Map<PartKey, boolean>();
+/** Whether a run of part `key` is read from its higher end (PartDef.from) in any picture that names it.
+ *  A scene does not say what it is a picture of, and a part key means one thing in every picture that
+ *  names it, so every parted kind is asked, once per key (as lib/scene/pieces.ts `ridesAny` asks).
+ *  `check:part-registry` holds that true: a key read from the top in one kind is read so in every kind
+ *  that names it (today `legs`, a chair's alone). */
+export function fromTopAny(key: PartKey): boolean {
+  let top = fromTop.get(key);
+  if (top === undefined) {
+    top = PARTED_KINDS.some((kind) => everyPartOf(kind).some((p) => p.key === key && p.from === "top"));
+    fromTop.set(key, top);
+  }
+  return top;
 }
 
 /** Whether the picture of `kind` builds part `key` many times (PartDef.repeats — cups, arms, candles),

@@ -9,7 +9,7 @@
 //
 // A browser chose what a saved row holds, so it is cleaned on save (lib/catalog/actions.ts) and on read:
 // `cleanSizes`. Pure: no React, no three, no price. Run: npm run check:part-sizes
-import { formOf, type PartKey } from "./part-registry";
+import { formOf, fromTopOf, type PartKey } from "./part-registry";
 import type { SymbolKind } from "./symbols";
 import type { MapAppearance } from "./types";
 
@@ -61,13 +61,19 @@ function positive(raw: unknown, bounds: readonly [number, number], step: number)
  *  which take none (ruling R23: their ends carry a tier ring that does not scale with them yet — the arms
  *  ran 131 mm past it). A shell (Plan 5, W12) its height and its ⌀ top and bottom — a chandelier's globes
  *  their height and widest ⌀, a chair's skirt its length (height) alone, a candlestick's wind guards none
- *  (the candle panel's guard ⌀ and height). None for a key of no turned, rod or shell form, nor for a
+ *  (the candle panel's guard ⌀ and height). A vase's body none (the item's own size), its rim its
+ *  height alone. None for a key of no turned, rod or shell form, nor for a
  *  candlestick's candles (CandleSpec's — S6). The editor offers these fields alone, and `cleanSizes` keeps these alone — on
  *  save and on read, so the room ignores what a row holds beyond them. */
 export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?: string): (keyof PartSize)[] {
   const part = formOf(kind, key);
   if (sizedByCandleSpec(kind, key)) return [];
-  if (part === "rod") return kind === "chandelier" && style === "crystal" ? [] : ["reachMm", "riseMm"];
+  if (part === "rod") {
+    if (kind === "chandelier" && style === "crystal") return [];
+    // A part read from the top (a chair's legs — plan 2026-12-16 part shapes 7, G8) takes its reach alone,
+    // the splay (פישוק): a rise would lift its feet off the floor; its height is the seat's (G9).
+    return fromTopOf(kind, key, style) ? ["reachMm"] : ["reachMm", "riseMm"];
+  }
   if (part === "shell") {
     if (kind === "candlestick" && key === "guards") return [];
     if (kind === "chair") return ["heightMm"];
@@ -75,6 +81,10 @@ export function sizeFieldsOf(kind: SymbolKind | undefined, key: PartKey, style?:
     return ["heightMm", "topDiameterMm", "bottomDiameterMm"];
   }
   if (part !== "turned") return [];
+  // A vase (plan 2026-12-16 part shapes 7, G13): its body has no size of its own — the item's ⌀ × height IS
+  // its size; its rim (a band round the lip) takes its height alone, grown down from the lip; its foot both.
+  if (kind === "vase" && key === "body") return [];
+  if (kind === "vase" && key === "rim") return ["heightMm"];
   return kind === "candlestick" && style === "lantern" && key === "cup" ? ["diameterMm"] : ["heightMm", "diameterMm"];
 }
 
@@ -99,7 +109,9 @@ export function cleanSizes(kind: SymbolKind | undefined, raw: unknown, style?: s
       if (diameter !== undefined) size.diameterMm = diameter;
     }
     if (fields.includes("reachMm")) {
-      const reach = positive(value.reachMm, SIZE_REACH_MM, 1);
+      // A splay (a part read from the top — a chair's legs) may be 0: straight down, splayed legs set
+      // upright (plan 2026-12-16 part shapes 7). An arm's reach is 1 cm at least.
+      const reach = fromTopOf(kind, key, style) && finite(value.reachMm) && value.reachMm >= 0 && value.reachMm < SIZE_REACH_MM[0] ? Math.round(value.reachMm) : positive(value.reachMm, SIZE_REACH_MM, 1);
       if (reach !== undefined) size.reachMm = reach;
     }
     for (const k of ["topDiameterMm", "bottomDiameterMm"] as const) {

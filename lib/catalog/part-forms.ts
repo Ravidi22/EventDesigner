@@ -119,6 +119,9 @@ export interface RodPreset {
   label: string;
   path: Point[];
   edgeCurves: (RodCurve | null)[];
+  /** A tile that IS its ornament (a turned leg's beads — plan 2026-12-16 part shapes 7, G15): what the
+   *  rod carries along it while the tile is its line; the form's own ornament wins (`rodOrnamentOf`). */
+  ornament?: RodOrnament;
 }
 
 /** One tile of a cut part's gallery (board S4): a closed outline in the part's fraction frame, one
@@ -238,13 +241,59 @@ const BULB: readonly TurnedPreset[] = [
   { key: "tube", label: "צינור", points: pts([0.6, 0], [1, 0.06], [1, 0.92], [0.6, 1], [0, 1]) },
 ];
 
-/** Which gallery each turned part of each product draws from. A turned part with none (a vase's body —
- *  Plan 7c) may still be drawn ("משלכם"). The lamp's (plan 2026-12-16 part shapes 7, G15): its foot a
- *  base's, its stem a body's, its finial a finial's, its bulb a bulb's. */
+/** A vessel's body (plan 2026-12-16 part shapes 7, G15): the outer lines of the room's own vessels
+ *  (lib/scene/items.ts VESSEL_PROFILES — check:scene-product-parts holds them together), r 1 = the widest,
+ *  without the closed bottom the recipe adds — laid by the recipe from the floor (or the bottom) to the lip. */
+const VESSEL: readonly TurnedPreset[] = [
+  { key: "vase", label: "כד", points: pts([0.32, 0], [0.32, 0.04], [0.6, 0.3], [0.86, 0.7], [1, 1]) },
+  { key: "trumpet", label: "חצוצרה", points: pts([0.62, 0], [0.62, 0.015], [0.2, 0.04], [0.09, 0.07], [0.07, 0.4], [0.12, 0.43], [0.08, 0.47], [0.3, 0.6], [0.62, 0.8], [1, 1]) },
+  { key: "cylinder", label: "גליל", points: pts([1, 0], [1, 1]) },
+  { key: "pedestal", label: "רגל גבוהה", points: pts([0.5, 0], [0.5, 0.05], [0.16, 0.16], [0.11, 0.34], [0.22, 0.42], [0.72, 0.62], [0.96, 0.88], [1, 1]) },
+  // The urn's line, 0.98 at its widest, read as 1.
+  { key: "urn", label: "אמפורה", points: pts([0.429, 0], [0.429, 0.04], [0.367, 0.08], [0.735, 0.26], [1, 0.46], [0.918, 0.64], [0.592, 0.8], [0.51, 0.87], [0.633, 0.96], [0.694, 1]) },
+  { key: "bowl", label: "קערה", points: pts([0.45, 0], [0.78, 0.35], [0.96, 0.8], [1, 1]) },
+];
+/** A vessel's foot (G15): the solid from the bottom up to the inner floor, r 1 = its widest. */
+const FOOT: readonly TurnedPreset[] = [
+  { key: "disc", label: "דיסק", points: pts([1, 0], [1, 0.1], [0.3, 0.16], [0.26, 1]) },
+  { key: "step", label: "מדרגה", points: pts([1, 0], [1, 0.14], [0.72, 0.14], [0.72, 0.3], [0.42, 0.3], [0.36, 1]) },
+  { key: "trumpet", label: "חצוצרה", points: pts([1, 0], [0.96, 0.05], [0.62, 0.22], [0.4, 0.5], [0.3, 1]) },
+  { key: "knob", label: "כפתור", points: pts([1, 0], [1, 0.08], [0.3, 0.14], [0.26, 0.4], [0.5, 0.52], [0.26, 0.64], [0.28, 1]) },
+];
+
+/** A rim's SECTION (plan 2026-12-16 part shapes 7, G13): a ring round a vessel's lip has no line from its
+ *  axis, so its tiles are the cut through the ring — u across the band (0 its inside, 1 its outside), z up
+ *  (0 its bottom, 1 the lip) — one closed loop, inside-bottom → outside → top → inside. lib/scene/items.ts
+ *  withGlass lays it in the band's envelope, following the wall. */
+const loop = (pairs: [number, number][]): RevolvePoint[] => {
+  const out = pts(...pairs.map(([r, z]): [number, number] => [Math.round(r * 1000) / 1000, Math.round(z * 1000) / 1000]));
+  return out.length && (out[0].r !== out[out.length - 1].r || out[0].z !== out[out.length - 1].z) ? [...out, { ...out[0] }] : out;
+};
+/** A rolled lip: the round bead it is built as. */
+const ROLLED = loop(Array.from({ length: 17 }, (_, i): [number, number] => [0.5 + 0.5 * Math.sin((i * Math.PI) / 8), 0.5 - 0.5 * Math.cos((i * Math.PI) / 8)]));
+/** Three pearls stacked up the band, each a half ring proud of a flat inside. */
+const PEARLS = loop([
+  [0, 0],
+  ...[0, 1, 2].flatMap((k) => [-90, -60, -30, 0, 30, 60, 90].slice(k ? 1 : 0).map((deg): [number, number] => [0.25 + 0.75 * Math.cos((deg * Math.PI) / 180), (k + 0.5) / 3 + Math.sin((deg * Math.PI) / 180) / 6])),
+  [0, 1],
+]);
+/** Whether part `key` of `kind` is a RING whose tiles are its section (a vase's rim): it takes a tile alone —
+ *  no drawn outline, no part mode, which draw a line from the axis (plan 2026-12-16 part shapes 7, G13). */
+export const takesSection = (kind: SymbolKind | null | undefined, key: PartKey): boolean => kind === "vase" && key === "rim";
+const RIM: readonly TurnedPreset[] = [
+  { key: "rolled", label: "מגולגלת", points: ROLLED },
+  { key: "flat", label: "שטוחה", points: loop([[0.25, 0], [0.94, 0], [1, 0.06], [1, 0.94], [0.94, 1], [0.25, 1]]) },
+  { key: "beads", label: "חרוזים", points: PEARLS },
+];
+
+/** Which gallery each turned part of each product draws from. The lamp's (plan 2026-12-16 part shapes 7,
+ *  G15): its foot a base's, its stem a body's, its finial a finial's, its bulb a bulb's; a vase's body a
+ *  vessel's, its foot a foot's and its rim a rim's SECTION (all three laid by its recipe — recipeLaid). */
 const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[]>>> = {
   candlestick: { base: BASE, neck: NECK, body: BODY, finial: FINIAL, cup: CUP, candles: CANDLE },
   chandelier: { column: BODY, crown: CROWN, bobeches: CUP, candles: CANDLE },
   lamp: { base: BASE, stem: BODY, finial: FINIAL, bulb: BULB },
+  vase: { body: VESSEL, foot: FOOT, rim: RIM },
 };
 
 // ── The rod gallery: one list of arm lines for both products, each from (0, 0) to (1, 0) in the chord
@@ -257,6 +306,29 @@ const ARM: readonly RodPreset[] = [
   { key: "c", label: "C", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.1, -0.45, 0.9, -0.45)] },
   { key: "scroll", label: "מגילה", path: [xy(0, 0), xy(0.14, -0.2), xy(0.3, -0.06), xy(1, 0)], edgeCurves: [bow(0.04, -0.12, 0.14, -0.26), bow(0.14, -0.12, 0.24, -0.04), bow(0.55, -0.1, 0.85, 0.12)] },
   { key: "swan", label: "ברבור", path: [xy(0, 0), xy(0.35, 0.35), xy(1, 0)], edgeCurves: [bow(0, 0.3, 0.15, 0.45), bow(0.6, 0.3, 0.95, 0.2)] },
+];
+/** A vase's handles (plan 2026-12-16 part shapes 7, G14, G15): from the shoulder (0) up to under the lip (1)
+ *  — the chord runs up and IN, so y, "up" off it, is OUT, away from the body. Every tile bows out and ends
+ *  on the lip's attachment as built. */
+const HANDLE: readonly RodPreset[] = [
+  { key: "c", label: "C", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.05, 0.5, 0.95, 0.5)] },
+  { key: "ear", label: "אוזן", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(-0.2, 0.62, 0.8, 0.85)] },
+  { key: "s", label: "S", path: [xy(0, 0), xy(0.5, 0.2), xy(1, 0)], edgeCurves: [bow(0.1, 0.45, 0.3, 0.4), bow(0.7, 0, 0.85, -0.06)] },
+  { key: "loop", label: "לולאה", path: [xy(0, 0), xy(0.5, 0.55), xy(1, 0)], edgeCurves: [bow(-0.1, 0.25, 0.15, 0.6), bow(0.85, 0.5, 1.1, 0.25)] },
+];
+/** A chair's legs (plan 2026-12-16 part shapes 7, G15): read from the seat down (PartDef.from), so x runs
+ *  from the leg's top (0) to its foot (1), which every tile keeps — and y, "up" off a chord that points
+ *  down, is OUT, away from the chair. A splay (פישוק, the legs' reach) moves the foot; a tile never does. */
+const LEGS: readonly RodPreset[] = [
+  { key: "straight", label: "ישרה", path: [xy(0, 0), xy(1, 0)], edgeCurves: [null] },
+  // Down from the seat, then the foot sweeps out: the leg lies inside its chord.
+  { key: "sabre", label: "סייבר", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.4, -0.14, 0.85, -0.1)] },
+  // A knee out under the seat, an ankle in, the foot turned out.
+  { key: "cabriole", label: "קבריולה", path: [xy(0, 0), xy(0.62, -0.02), xy(1, 0)], edgeCurves: [bow(0.08, 0.16, 0.38, 0.12), bow(0.8, -0.09, 0.94, -0.06)] },
+  // One curve out, like a blade.
+  { key: "sword", label: "חרב", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.3, 0.12, 0.7, 0.12)] },
+  // Straight, with beads turned along it.
+  { key: "turned", label: "מסובבת", path: [xy(0, 0), xy(1, 0)], edgeCurves: [null], ornament: "beads" },
 ];
 
 // ── The shell galleries (board S4, W9): unit side outlines bottom to top, r 1 = the part's widest as
@@ -348,6 +420,8 @@ const ROD_GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly RodPreset
   candlestick: { arms: ARM },
   chandelier: { arms: ARM },
   lamp: { arm: ARM },
+  chair: { legs: LEGS },
+  vase: { handles: HANDLE },
 };
 
 // ── The cut galleries (board S4): closed outlines in the part's FRACTION frame — x and y 0..1, (0, 0)
@@ -476,6 +550,14 @@ export function reshapeable(kind: SymbolKind | undefined, key?: PartKey): boolea
   return shellGallery(kind, key).length > 0 || turnedGallery(kind, key).length > 0 || rodGallery(kind, key).length > 0;
 }
 
+/** The parts a kind's RECIPE lays from their forms and sizes (plan 2026-12-16 part shapes 7, G12): a vase's
+ *  body, foot and rim are laid in their own envelopes by lib/scene/items.ts vaseBody, then built as a vessel
+ *  (its floor, its lip, its inside, its relief) — never reshaped or sized by withForms' passes, which would
+ *  turn a split foot twice and leave the inside where the outside was. */
+const RECIPE_LAID: Partial<Record<SymbolKind, readonly PartKey[]>> = { vase: ["body", "foot", "rim"] };
+/** Whether part `key` of `kind` is laid by its recipe, not by a pass (RECIPE_LAID). */
+export const recipeLaid = (kind: SymbolKind | null | undefined, key: PartKey): boolean => !!kind && !!RECIPE_LAID[kind]?.includes(key);
+
 /** The turned gallery of a part — S2's tiles; [] where the part has none. */
 export function turnedGallery(kind: SymbolKind | undefined, key: PartKey): readonly TurnedPreset[] {
   return (kind && GALLERY[kind]?.[key]) || [];
@@ -498,6 +580,14 @@ export function rodPathOf(kind: SymbolKind | undefined, key: PartKey, form: Part
     if (tile) return { points: tile.path, curves: tile.edgeCurves };
   }
   return null;
+}
+
+/** What a rod part carries along it: its form's ornament, else — while a gallery tile is its line (no
+ *  drawn path) — the tile's own (a turned leg's beads). */
+export function rodOrnamentOf(kind: SymbolKind | undefined, key: PartKey, form: PartForm | undefined): RodOrnament | undefined {
+  if (form?.ornament) return form.ornament;
+  if (!form?.preset || (form.path && form.path.length >= 2)) return undefined;
+  return rodGallery(kind, key).find((p) => p.key === form.preset)?.ornament;
 }
 
 /** The outline a part is reshaped to: its drawn profile, else its preset's, else none. */
@@ -731,7 +821,8 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customS
       }
     } else if (part === "turned") {
       if (typeof raw.preset === "string" && turnedGallery(kind, key).some((p) => p.key === raw.preset)) form.preset = raw.preset;
-      const profile = cleanProfile(raw.profile);
+      // A ring's section (a vase's rim) is a tile's alone: a drawn outline is a line from the axis.
+      const profile = takesSection(kind, key) ? undefined : cleanProfile(raw.profile);
       if (profile) form.profile = profile;
     } else {
       if (typeof raw.preset === "string" && rodGallery(kind, key).some((p) => p.key === raw.preset)) form.preset = raw.preset;

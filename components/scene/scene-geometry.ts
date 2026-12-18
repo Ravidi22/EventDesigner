@@ -454,8 +454,9 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
   const n = Math.max(3, Math.round(relief.count));
-  // One half of a body split at a seam is pressed in the WHOLE body's frame (LatheRelief.whole), so the
-  // pattern runs on across the seam; else the lathe's own.
+  // One half of a body split at a seam (a lamp's foot and stem, a vase's foot and its outside) is pressed
+  // in the WHOLE body's frame (LatheRelief.whole) — its zones, its pattern and its lip where they were — so
+  // the halves read as the whole; else the lathe's own.
   const frame = relief.whole;
   const rMax = frame?.rMax ?? Math.max(...profile.map((p) => p.r));
   const zs = profile.map((p) => p.z);
@@ -466,7 +467,7 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   const g = latheGeometry(rows, segs);
   const pos = g.getAttribute("position");
   const per = rows.length;
-  const top = Math.max(...rows.map((p) => p.z));
+  const top = frame ? frame.z0 + frame.height : Math.max(...rows.map((p) => p.z));
   // The lip may drop at most to just above the next point down, so it never folds.
   const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
   const rimN = Math.max(3, Math.round(relief.rimCount ?? n));

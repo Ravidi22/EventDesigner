@@ -23,13 +23,13 @@ paths:
 How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
 - **The element model — one definition under every drawing (2026-11-07).**
-  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` exported from footprint.ts; `check:element-parity` green.
+  - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` in footprint.ts; `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
   - `elementOf` (lib/scene/element-body.ts, `check:scene-element`) ROUNDS the footprint's box before re-sizing.
   - The editors' 3D pane (`lib/scene/item-scene.ts`, `check:item-scene`) resolves an UNSAVED draft via `withResolved`, NEVER `primeCatalog`. `useSettled`; hide, never unmount; viewer in a memo.
   - `revolve` (lib/element/revolve.ts, `check:revolve`): `RevolvePoint[]` are FRACTIONS of radius and height; מילוי and גוף exclude each other.
-  - A row whose shapes state their own bodies (`hasOwnBody`) COMBINES them with its category's picture in 3D, the user asked.
+  - A row whose shapes state their own bodies (`hasOwnBody`) COMBINES them with its category's picture in 3D.
   - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
@@ -48,7 +48,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **Shapes are derived from width × depth (`lib/studio/footprint.ts`, `check:footprint`), and parts ADD, never subtract.**
   - A circle inside a bigger circle cuts no hole. The hollow shapes are their own `MapShape` members: `arc` (≤330°, never closes), `oval-ring`, `horseshoe`, `rounded-u`.
-  - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`), the user asked.
+  - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`).
 
 - **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17).**
   - The band (`bandMm`) is cut INSIDE the shape's own outline: the box stays width × depth and a stretched row keeps its band depth.
@@ -58,7 +58,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **The catalog's item editor (appearance-modal.tsx, the shell in `app/(app)/catalog/editor/`) is ONE WORKSPACE AROUND THE PARTS — direction B (2026-11-30, item editor Plan 2, boards B1 · B2 · B5 · B9). It still has NO main shape (2026-11-01, the user: "main shape cannot be rotated").**
   - ONE list `{ look, shapes }` in ONE `useHistory`; `lib/catalog/shape-list.ts` (`check:shape-list`) is the only seam to storage (`shapesOf` opens, `lookOf` writes the FIRST shape back as the base, `upright`); every preview draws `lookOf`'s result.
-  - Footer: ביטול, then שמירה at the END (the user asked).
+  - Footer: ביטול, then שמירה at the END.
   - The 3D view (editor/scene-view.tsx; HIDDEN, never unmounted) builds the SHOWN shade (`shownShadeOf`), the one allowed parity break; the room and `check:item-parity` take the first.
   - `editorTree`/`defaultView`: lib/catalog/editor-tree.ts (`check:editor-tree`); swatches off the SETTLED build. A part's name in a sentence is `definiteOf`, never "ה" by hand.
   - Picking (lib/scene/pieces.ts, `check:picking`): a click, never an orbit drag; an untagged hit selects the root, never throws.
@@ -67,7 +67,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - `migrateLegacy` (finish-migrate.ts, `check:finish-migrate(-rows)`) is the history's INITIAL state, never a step; `save()` sends the migrated look; `baseMaterial` never goes into the root's finish.
   - An appearance's file URLs: owned on save, copied on a marketplace copy (appearance-files.ts, `check:appearance-files`).
   - Escape always `preventDefault`s, never closes the modal. Shape keys: nothing in 3D or in a field; Ctrl+Z/Y by the physical key (`isShortcut`).
-  - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`), the user asked. Lengths in CENTIMETRES.
+  - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`). Lengths in CENTIMETRES.
   - A free drawing finished WITHOUT closing is LINES ONLY (`ShapePart.open`/`MapAppearance.open`); all measures read the closed outline; nobody sits at a line (`compositeSides`).
 
 - **The manufacturing drawing — "מפרט ייצור (PDF)" (2026-12-05).**
@@ -77,33 +77,35 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 - **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts).**
   - Kinds are DERIVED (`formOf`). A shape is a PASS OVER THE BUILD (`withForms`, lib/scene/part-forms.ts); every copy takes it; `Part.stackR` stops a double scale.
   - `MapAppearance.forms` per ROW, only via `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity` must not move (`NON_VISUAL_PART_KEYS`).
-  - Card and part mode where `reshapeable` (candlestick, chandelier, chair; a lamp per part). One drag = one Ctrl+Z.
+  - Card and part mode where `reshapeable` (by kind and part). One drag = one Ctrl+Z.
 
 - **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, board S3).**
   - Recipes NAME each arm (`Part.run`); `withForms`' SECOND pass (lib/scene/rod-forms.ts) sweeps every run of a reshaped key into a `sweep`. Paths in the run's CHORD frame (rod-path.ts), `cleanRodPath`.
-  - What rides an end is FOUND (`PartDef.rides`, `RIDE_MM`; any part off the start at an end, R10); what hangs along is TIED (`Part.tie`); the rest stays (P7). `run`, `asBuilt`, `tie`: `NON_VISUAL_PART_KEYS`. The editor reads the LONGEST run (`rodParts`); thickness reads START ← END (`thickWords`).
+  - What rides an end is FOUND (`PartDef.rides`, `RIDE_MM`; any part off the start at an end); what hangs along is TIED (`Part.tie`); the rest stays. `run`, `asBuilt`, `tie`: `NON_VISUAL_PART_KEYS`. The editor reads the LONGEST run (`rodParts`); thickness reads START ← END (`thickWords`).
 
 - **SIZES — a part takes its typed height, ⌀, reach and rise (2026-12-11, Plan 3).**
-  - `MapAppearance.sizes` (mm) only through `cleanSizes` (part-sizes.ts): the fields `sizeFieldsOf` gives the style (a lantern's cup ⌀ only, R24; crystal-style arms none, R23). ABSENT = the same object.
-  - Turned sizes (lib/scene/part-sizes.ts): one kz/kr per key; a SPINE (one stack on the axis or stacks of one span, R21) remaps height by `liftAt`, parts move with what carries them (R3–R9), a strand whole. Arms: one `s = T/E` per run (`rodTurns`; upright |s|, R11).
-  - `fitDimensions` (part-fit.ts) grows by what THIS edit added (R12, R19), whole cm, never shrinks; edit + growth = ONE `hist.set`.
-  - A candlestick's candles stay CandleSpec, raw, in its terms (S6, R13, R14, R20), never grow it (R1). Part mode draws the SIZED arm, its end writes the size (R22); inset: `partInset`.
+  - `MapAppearance.sizes` (mm) only through `cleanSizes` (part-sizes.ts): the fields `sizeFieldsOf` gives the style (a lantern's cup ⌀ only; crystal-style arms none). ABSENT = the same object.
+  - Turned sizes (lib/scene/part-sizes.ts): one kz/kr per key; a SPINE (one stack on the axis or stacks of one span) remaps height by `liftAt`, parts move with what carries them, a strand whole. Arms: one `s = T/E` per run (`rodTurns`; upright |s|).
+  - `fitDimensions` (part-fit.ts) grows by what THIS edit added, whole cm, never shrinks; edit + growth = ONE `hist.set`.
+  - A candlestick's candles stay CandleSpec, raw, in its terms, never grow it. Part mode draws the SIZED arm, its end writes the size; inset: `partInset`.
 
 - **CUT PARTS — stones on a strand, a stone of your own, a chair's seat and back (2026-12-11, Plan 4).**
-  - Stones are laid by the RECIPE, never a pass (C1): `forms.crystal`/`.drops` `.strand` → `strandPlaces`/`dropPlaces` → `stoneParts`; one strand per part (C2); sizes whole מ״מ in it, not `PartSize` (C9). `cleanStrand`/`cleanCustomStones` on save and read; drawn stones are the ROW's.
-  - The build sheet counts the BUILT `Part.stone` tags (`tier`, `hang`; T9-b), never re-derives. ≤ `STONES_MAX` 2000 stones an item (F-a).
+  - Stones are laid by the RECIPE, never a pass: `forms.crystal`/`.drops` `.strand` → `strandPlaces`/`dropPlaces` → `stoneParts`; one strand per part; sizes whole מ״מ in it, not `PartSize`. `cleanStrand`/`cleanCustomStones` on save and read; drawn stones are the ROW's.
+  - The build sheet counts the BUILT `Part.stone` tags (`tier`, `hang`), never re-derives. ≤ `STONES_MAX` 2000 stones an item.
   - A drawn stone: hung from point 0, ≥2 mm high, ≤6:1 (`stoneOutline`); dialog moves held in `STONE_FRAME` (`framedAt`).
-  - Seat/back/backPanel: `withForms`' FOURTH pass (`cutPass`), fractions of the as-built envelope; an opening stays INSIDE its outline (T8-a). A refused outline edit returns the SAME object (cut-outline.ts); `cutTake`: only "changed" is a step.
+  - Seat/back/backPanel: `withForms`' FOURTH pass (`cutPass`), fractions of the as-built envelope; an opening stays INSIDE its outline. A refused outline edit returns the SAME object (cut-outline.ts); `cutTake`: only "changed" is a step.
 
 - **SHELLS — a shell part takes an outline, sides, pleats, ends and a wall (2026-12-15, Plan 5, board S4).**
   - `forms.<key>`: a tile or a drawn `profile`; `sides` 0/4/6/8 OR `pleats`; `topOpen`/`bottomOpen`; `wallMm` 1–20. Sizes: height + ⌀ top/bottom (globe ⌀, skirt length, guards none). The card offers what the BUILD takes (`ShellView.offered`).
 
 - **סידור — a part laid in LEVELS (2026-12-16, Plan 6a, board S5a).**
-  - `arrange[key].levels` (ids, only what was typed, `cleanArrange`), laid by the RECIPE; absent = the SAME object. Candlestick levels store their counts (L8). Card heights are in the TYPED frame (`typedLevelHeights`); growing to fit stamps the other levels.
+  - `arrange[key].levels` (ids, only what was typed, `cleanArrange`), laid by the RECIPE; absent = the SAME object. Candlestick levels store their counts. Card heights are in the TYPED frame (`typedLevelHeights`); growing to fit stamps the other levels.
 
 - **+ חלק and the starting point (2026-12-16, Plan 6b, boards S5b · S5c).**
   - "+ חלק" (added-parts.ts) writes the part's PANEL switch, offered only where a probe build shows it; `addedParts` = what no switch builds (a candlestick's finial).
   - A style switch over shaped parts asks (`StartPointDialog`): keep what the new style builds, or replace all. Finishes kept; one `hist.set`.
 
 - **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
-  - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. Only the editor's own 3D asks `seams`. An arm's end lists the head TIED to it (`RodView.ends`; `heads` draws a ring, not a cup).
+  - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. `seams`: editor's 3D only. An arm's end lists its TIED head (`RodView.ends`; `heads` = a ring).
+  - Chair (7b): `legs` read from the TOP; מידות: גובה המושב (`seatDraft`: seat + item height), פישוק (longest leg, ≥0, grows 0).
+  - Vase (7c): rim a SECTION (`takesSection`; no משלכם/part mode). Foot height moves item Δ (`footMoved`, ≤ 9×body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: 1 decimal.

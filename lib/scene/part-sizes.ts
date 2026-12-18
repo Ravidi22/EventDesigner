@@ -161,11 +161,12 @@ function topOf(p: Part): number {
 const isStone = (piece: PartKey | undefined): boolean => piece === "crystal" || !!piece?.endsWith(".stones");
 
 /** `p` moved `dz` up — the same object when that is no move. A tied part's `from` (where the rod pass
- *  reads it was put) goes with it. */
+ *  reads it was put) and `near` (where it meets its runs) go with it. */
 function raised(p: Part, dz: number): Part {
   if (Math.abs(dz) <= EPS) return p;
   const next: Part = { ...p, at: vec3(p.at.x, p.at.y, p.at.z + dz) };
-  if (p.tie?.from) next.tie = { ...p.tie, from: vec3(p.tie.from.x, p.tie.from.y, p.tie.from.z + dz) };
+  const tie = p.tie;
+  if (tie?.from || tie?.near) next.tie = { ...tie, ...(tie.from ? { from: vec3(tie.from.x, tie.from.y, tie.from.z + dz) } : {}), ...(tie.near ? { near: vec3(tie.near.x, tie.near.y, tie.near.z + dz) } : {}) };
   return next;
 }
 

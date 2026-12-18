@@ -477,13 +477,3 @@ export function cutPass(b: ItemBuild, kind: SymbolKind | null, forms: Record<Par
   return changed ? { ...b, parts, instanced } : b;
 }
 
-/** One chair request with its ROW's cut forms (ruling T5-b): a chair row's chairs built outside itemBody —
- *  round a table (./tables.ts placeChairs), in a block of rows (./build.ts), on a banquette (./stage.ts) —
- *  cut as the row placed alone is, with the same `:c:` key. `forms` are the row's cleaned forms
- *  (./part-forms.ts storedForms); none, or none that applies (a stool), = the SAME request. */
-export function cutRequest(r: InstanceRequest, forms: Record<PartKey, PartForm> | undefined): InstanceRequest {
-  if (!forms) return r;
-  const b: ItemBuild = { parts: [], material: r.material, instanced: [r], emitters: [] };
-  const out = cutPass(b, "chair", forms);
-  return out === b ? r : out.instanced[0];
-}

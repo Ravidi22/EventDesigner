@@ -130,6 +130,7 @@
     "check:cut-edit": "tsx lib/catalog/cut-edit.check.ts",
     "check:part-fit": "tsx lib/catalog/part-fit.check.ts",
     "check:part-size-edit": "tsx lib/catalog/part-size-edit.check.ts",
+    "check:vessel-edit": "tsx lib/catalog/vessel-edit.check.ts",
     "check:part-inset": "tsx lib/build-sheet/inset.check.ts",
     "check:rod-path": "tsx lib/catalog/rod-path.check.ts",
     "check:finish": "tsx lib/catalog/finish.check.ts",

@@ -140,14 +140,21 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
     nodes: [{ kind: "body", tag: { type: "arm" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [sweepPart], instances: [{ at: { x: 0, y: 0, z: 0 } }] }],
   } as unknown as Scene;
   const sol = solidsOf(scene);
-  assert(sol.length === 1 && sol[0].hulls.length === path.length - 1, "a sweep is one capsule hull per segment");
+  assert(sol.length === 1 && sol[0].hulls.length === path.length - 1, "a sweep is one hull per segment");
   const bx = sol[0].box;
   const R = 10;
+  // Its ends are closed FLAT across the line, as the room closes them: past an end only by r × the
+  // slope's share — the end at (200, 0, 0), r 4, its line falling 60 in 100.
+  const lean = 60 / Math.hypot(100, 60);
   assert(
     path.every((p) => p.x + 50 >= bx.min.x - 1e-6 && p.x + 50 <= bx.max.x + 1e-6 && p.y - 20 >= bx.min.y - 1e-6 && p.y - 20 <= bx.max.y + 1e-6 && p.z + 300 >= bx.min.z - 1e-6 && p.z + 300 <= bx.max.z + 1e-6) &&
-      bx.min.x <= 50 - 4 + 1e-6 && bx.max.x >= 250 + 4 - 1e-6 && bx.max.z >= 360 && bx.min.y <= -20 - 4 && bx.max.y >= -20 + 4 && bx.max.y <= -20 + R + 1e-6,
-    `the sweep's box holds every path point and the rod's thickness (${JSON.stringify(bx)})`,
+      bx.min.x <= 50 - R * lean + 0.1 && Math.abs(bx.max.x - (250 + 4 * lean)) < 0.1 && bx.max.z >= 360 && bx.min.y <= -20 - 4 && bx.max.y >= -20 + 4 && bx.max.y <= -20 + R + 1e-6,
+    `the sweep's box holds every path point and the rod's thickness, its ends flat (${JSON.stringify(bx)})`,
   );
+  // A leg read from the top: it ends ON the floor, never a ball's r under it (plan 2026-12-16 part shapes 7).
+  const leg: Part = { shape: "sweep", path: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -400 }], r: [12, 10], section: "round", at: { x: 0, y: 0, z: 400 } };
+  const legBox = solidsOf({ nodes: [{ kind: "body", tag: { type: "chair" }, material: { colour: "#c9a24a", kind: "metal" }, parts: [leg], instances: [{ at: { x: 0, y: 0, z: 0 } }] }] } as unknown as Scene)[0].box;
+  assert(Math.abs(legBox.min.z) < 1e-6 && Math.abs(legBox.max.z - 400) < 1e-6 && Math.abs(legBox.max.x - 12) < 1e-6, `an upright swept leg stands from the floor to its top, ${Math.round(legBox.max.z)} mm, its widest r 12 (${JSON.stringify(legBox)})`);
 }
 
 // A chandelier whose arms are reshaped (withForms) derives without throwing, and its arms still GROUP: the
@@ -470,4 +477,40 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(!!armWant && arm[0].form === armWant, `…its form in words (${arm[0].form})`);
   assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(stemmed.concat(arm))) && !JSON.stringify(stemmed.concat(arm)).includes("—"), "the lamp's parts say no price, cost or long dash");
 }
+// ── a chair's legs (plan 2026-12-16 part shapes 7, Task 11): reshaped, they are bent rods — one line ×4
+//    where the four legs are one leg, a line per rake where the row builds its front and rear legs apart ──
+{
+  const withA = (p: Product, a: object): Product => ({ ...p, appearance: { ...p.appearance!, ...a } as MapAppearance });
+  const sabre = { preset: "sabre" };
+  const sabreWords = formWords("chair", "legs", sabre as never);
+  const dining = { id: "sheet-chair", name: "כיסא", category: "chairs", layer: "floor", dimensions: { widthMm: 450, depthMm: 500, heightMm: 900 }, categoryFields: {}, styleTags: [], variants: [], appearance: { shape: "rect", content: "none", symbolStyle: "dining" } as unknown as MapAppearance } as Product;
+  const plainLegs = buildSheetOf(dining).parts.filter((p) => p.key.startsWith("legs"));
+  const legs = buildSheetOf(withA(dining, { forms: { legs: sabre }, sizes: { legs: { reachMm: 60 } } })).parts.filter((p) => p.key.startsWith("legs"));
+  const card = legs[0]?.card;
+  assert(legs.length === 1 && legs[0].qty === 4 && card?.kind === "rod" && !!sabreWords && legs[0].form === sabreWords, `a dining chair, its legs sabre and splayed 6 cm: ONE bent rod ×4, "${sabreWords}" (${legs.map((p) => `${p.name}: ${p.form} ×${p.qty} ${cardWords(p.card)}`).join(" / ")})`);
+  assert(card?.kind === "rod" && plainLegs.length === 1 && plainLegs[0].card.kind === "bar" && card.length > plainLegs[0].card.l, `…longer than the straight leg it was (${cardWords(plainLegs[0].card)} → ${cardWords(card)})`);
+  const kiss = parityRows().find((r) => r.key === "kiss/chiavari")!.product;
+  const kissLegs = buildSheetOf(withA(kiss, { forms: { legs: sabre }, sizes: { legs: { reachMm: 40 } } })).parts.filter((p) => p.key.startsWith("legs"));
+  const lengths = kissLegs.map((p) => (p.card.kind === "rod" ? p.card.length : NaN));
+  assert(kissLegs.length === 2 && kissLegs.every((p) => p.qty === 2 && p.card.kind === "rod" && p.form === sabreWords) && Math.max(...lengths) - Math.min(...lengths) < 3, `kiss/chiavari, sabre and splayed 4 cm: two bent rods ×2 — its rear legs rake back further than its front ones as built (${kissLegs.map((p) => `${p.form} ×${p.qty} ${cardWords(p.card)}`).join(" / ")})`);
+  assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(legs.concat(kissLegs))) && !JSON.stringify(legs.concat(kissLegs)).includes("—"), "the legs say no price, cost or long dash");
+}
+// ── a vase (plan 2026-12-16 part shapes 7, Task 16): its body's form and its wall, its foot, its handles ×2 ──
+{
+  const dsj = parityRows().find((r) => r.key === "decor/DSJ0231")!.product;
+  const plain = buildSheetOf(dsj).parts;
+  const outside = plain.find((p) => p.name === "גוף · חוץ");
+  assert(!!outside && outside.card.kind === "turned" && /^דופן [\d.]+ מ״מ$/.test(outside.form ?? ""), `a vessel's outside says its wall (${outside?.form})`);
+  const reshaped: Product = { ...dsj, appearance: { ...dsj.appearance!, forms: { body: { preset: "urn" }, foot: { preset: "step" } } } };
+  const parts = buildSheetOf(reshaped).parts;
+  const body = parts.find((p) => p.name === "גוף · חוץ");
+  const foot = parts.find((p) => p.name === "רגל");
+  assert(!!body && body.form === `אמפורה · ${outside!.form}` && body.card.kind === "turned", `a reshaped vessel: its body's form and its wall (${body?.form}, ${body && cardWords(body.card)})`);
+  assert(!!foot && foot.form === "מדרגה" && foot.card.kind === "turned" && foot.qty === 1, `…and its foot, a part of its own: "רגל", its form (${foot?.form}, ${foot && cardWords(foot.card)})`);
+  const urn: Product = { ...table, id: "22222222-aaaa-bbbb-cccc-000000000007", name: "כד", category: "vases", dimensions: { diameterMm: 250, heightMm: 400 }, appearance: { shape: "circle", content: "none", symbolStyle: "urn", forms: { handles: { preset: "ear" } } } as MapAppearance };
+  const handles = buildSheetOf(urn).parts.find((p) => p.name === "ידיות");
+  assert(!!handles && handles.qty === 2 && handles.card.kind === "rod" && handles.form === "אוזן", `a jar's handles in אוזן: one rod ×2 (${handles && `${handles.form} ×${handles.qty} ${cardWords(handles.card)}`})`);
+  assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(parts)) && !JSON.stringify(parts).includes("—"), "the vase says no price, cost or long dash");
+}
+
 console.log("build-sheet: all ok");
