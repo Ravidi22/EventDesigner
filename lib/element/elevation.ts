@@ -317,6 +317,39 @@ export function profilePoint(b: ElevationBox, p: { x: number; y: number }): Revo
   return { r: Math.abs(p.x - cx) / R, z: (-p.y - b.z) / Math.max(1e-9, b.h) };
 }
 
+/** How far past its box an envelope's point may be dragged in one gesture — the shape then grows to
+ *  it (envelopeEdit). */
+export const ENVELOPE_MAX_R = 4;
+
+/** AN ENVELOPE STAYS WHERE IT IS DRAWN (EVE-121). A chandelier's silhouette, an arrangement's mass, a
+ *  chuppah's roof… is read by the room as a share of its WIDEST ring, which is the plan's circle
+ *  (`profileAt`, lib/element/revolve.ts). So a profile drawn on the view — `drawn`, in fractions of
+ *  `b`, the box as the gesture began, reaching past it (r > 1) or short of it — is kept in
+ *  millimetres: stored with its widest ring at 1 and the shape's size scaled to that ring. Before,
+ *  only the profile was rescaled (review F3, 2026-11-10): narrowing the widest point blew every other
+ *  point out on release, and no point could pass the box.
+ *
+ *  `shape` is the shape as the gesture BEGAN, and the patch always carries its size, scaled or not:
+ *  the canvas folds every frame onto the LIVE shape, so a frame without a size would keep the last
+ *  frame's (PR #77 review). The scale is uniform — a circle's diameter, an oval's width AND depth —
+ *  so it holds at any turn on the plan. An oval missing one of its numbers cannot be scaled: null,
+ *  and the caller keeps F3's rescale (`normalisedRevolve`) for the release. */
+export function envelopeEdit(shape: ShapePart, b: ElevationBox, drawn: readonly RevolvePoint[]): Partial<ShapePart> | null {
+  const widest = Math.max(...drawn.map((p) => p.r));
+  if (!(widest > 0)) return null;
+  const circle = shape.shape === "circle";
+  // A circle's own number, else its box (at any turn, a circle's across IS its diameter).
+  const sizes = circle ? [shape.diameterMm ?? b.a1 - b.a0] : [shape.widthMm, shape.depthMm];
+  if (sizes.some((v) => v === undefined || !(v > 0))) return null;
+  const least = Math.min(...(sizes as number[]));
+  // The factor, held so no number drops under the 10 mm floor — and the profile divided by that SAME
+  // factor, so the drawn points stay where they are in millimetres even when the size is clamped.
+  const k = Math.max(Math.abs(widest - 1) < 1e-3 ? 1 : widest, ELEVATION_MIN_H_MM / least);
+  const revolve = cleanRevolve(drawn.map((p) => ({ r: p.r / k, z: p.z })));
+  const scaled = (v: number | undefined) => Math.round(v! * k);
+  return circle ? { revolve, diameterMm: scaled(sizes[0]) } : { revolve, widthMm: scaled(shape.widthMm), depthMm: scaled(shape.depthMm) };
+}
+
 /** Where a box's own grips stand, in canvas world: its four corners and four edge midpoints. */
 export function boxGripSpots(b: ElevationBox): { x: number; y: number }[] {
   const mx = (b.a0 + b.a1) / 2;
