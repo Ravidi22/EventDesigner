@@ -48,7 +48,7 @@ A carpet laid over a surface or stage is a חופשי rug (its outline) and keep
 
 ## 3. Carpet down the stairs (EVE-126)
 
-**The definition.** When a stage's own surface (`surfaceVariant`) is a rug row, the carpet covers the deck AND runs down every flight of that stage, full width, unless that flight says "בלי שטיח".
+**The definition.** When a stage's own surface (`surfaceVariant`) is a carpet, it covers the deck AND runs down every flight of that stage, full width, unless that flight says "בלי שטיח". (Found while building: a stage's surface is picked from `stage-surfaces`, and on develop every studio's row there is "שטיח במה" — so "a carpet" is read off the row, not its category alone.)
 
 **Data model.**
 
@@ -56,7 +56,7 @@ A carpet laid over a surface or stage is a חופשי rug (its outline) and keep
 | --- | --- | --- |
 | `StageStair.bare` | `true?` | this flight takes no carpet (absent = carpeted when the stage is) |
 
-Derived: `flightCarpeted(stage, item)` — the stage's surface is a `rugs` row, the item is kind `stairs`, and not `bare`. **DECIDE 6 — dance floors and other surfaces stay on the deck**: nobody lays a dance floor down a flight.
+Derived: `flightCarpeted(stage, item, carpet)` — the stage's surface is a carpet (`surfaceIsCarpet`: a `stage-surfaces` or `rugs` row with no hard material — `appearance.texture` — set), the item is kind `stairs`, and not `bare`. **DECIDE 6 — a hard surface stays on the deck**: wood, marble, tile — nobody lays a dance floor down a flight.
 
 **Behaviour.**
 - Plan and placement map: the flight's treads filled in the carpet's swatch, under its tread lines.
@@ -105,7 +105,7 @@ Uploaded through `uploadFile(file, "product")` (no new file kind; PNG/JPG/WebP �
 3. Any rugs may join; the colour change shows, no seam line.
 4. No fringe on a join.
 5. Rugs only join — not dance floors, not covered carpets.
-6. Only a rug-row surface runs down the stairs; a dance floor stays on the deck.
+6. Only a soft surface (a stage carpet or a rug, no hard material set) runs down the stairs; a hard floor stays on the deck, and any flight can be set "בלי שטיח".
 7. One print per rug; a second upload replaces it.
 
 Questions 1–8 (2026-12-18), all answered with the recommendation: 1a stage's own surface runs down the stairs · 2a every flight, per-flight "בלי שטיח" · 3a stairs added to the same m² · 4a full width · 5a form picker on the bar · 6a the stage pen for חופשי · 7a Ctrl+G joins, each stays its own item · 8a a per-rug print, placed/scaled/turned.
