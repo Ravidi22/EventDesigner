@@ -135,6 +135,7 @@
     "check:rod-path": "tsx lib/catalog/rod-path.check.ts",
     "check:finish": "tsx lib/catalog/finish.check.ts",
     "check:finish-edit": "tsx lib/catalog/finish-edit.check.ts",
+    "check:library": "tsx lib/catalog/library.check.ts",
     "check:appearance-files": "tsx lib/catalog/appearance-files.check.ts",
     "check:finish-migrate": "tsx lib/catalog/finish-migrate.check.ts",
     "check:finish-migrate-rows": "tsx scripts/finish-migrate.check.ts",

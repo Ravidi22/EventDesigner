@@ -66,7 +66,7 @@ import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
 import { typedLevelHeights } from "@/lib/scene/level-heights";
-import { CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
 import { StrandCard } from "./editor/strand-card";
@@ -606,7 +606,7 @@ export function AppearanceModal({
    *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept. */
   const setStones = (key: PartKey, stone: Omit<CustomStone, "id">, place: (saved: CustomStone) => Strand): string | void => {
     const had = stonesNow();
-    if (had.length >= CUSTOM_STONES_MAX) return `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט`;
+    if (had.length >= CUSTOM_STONES_MAX) return CUSTOM_STONES_FULL;
     let id = `stone-${crypto.randomUUID()}`;
     while (had.some((c) => c.id === id)) id = `stone-${crypto.randomUUID()}`;
     // Why the drawing cannot be kept, in its own words (a sliver, a crossing, too big…), never a guess.
@@ -656,7 +656,7 @@ export function AppearanceModal({
         onSaveStone={(stone, place) => setStones(key, stone, place)}
         onForgetStone={forgetStone}
         stoneInUse={stoneInUse}
-        stonesFull={custom.length >= CUSTOM_STONES_MAX ? `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט` : undefined}
+        stonesFull={custom.length >= CUSTOM_STONES_MAX ? CUSTOM_STONES_FULL : undefined}
         trimmed={pieces?.stonesTrimmed ?? false}
       />
     );
