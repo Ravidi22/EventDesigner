@@ -33,6 +33,7 @@ export function hasItemScene(product: Product, where: ItemSceneWhere = "catalog"
   if (product.composition) return false; // a composite's room is the arrangement's (compositionScene)
   if (anchorOf(product) === "wall") return false; // a rail: curtains, rods, sails, ceiling drapes, LED strips
   if (product.category === "tablecloths") return false; // a cloth needs a table to hang on
+  if (product.category === "place-settings") return false; // a set is pieces laid at a table's places, no body of its own
   if (!CATEGORY_BY_ID[product.category]) return false;
   if (!isSized(product)) return false;
   // An aisle is its lining: with no piece chosen there is nothing to stand up (aisle.ts).

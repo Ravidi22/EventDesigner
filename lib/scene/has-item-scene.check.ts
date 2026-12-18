@@ -38,7 +38,7 @@ const draws = (p: Product): boolean => {
 // floor for them: they hang on a rail or over a table, so the pane shows a rail-less lump, not the
 // product (the editor has no 3D tab for a stretch row either). The predicate says false; the builder
 // is asserted to still draw a stand-in, so a day it stops, this list is the thing to shrink.
-const NO_3D_BY_DESIGN = new Set(["tablecloths", "sails", "ceiling-drapes", "curtains", "curtain-rods"]);
+const NO_3D_BY_DESIGN = new Set(["tablecloths", "place-settings", "sails", "ceiling-drapes", "curtains", "curtain-rods"]);
 
 for (const c of CATEGORIES) {
   const p = sample(c.id);

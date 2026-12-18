@@ -38,7 +38,10 @@ import { baseProfileOf } from "@/lib/element/adapter";
 import { type DressingSpot, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
-import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
+import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
+import { settingInstances, type PieceLook } from "./setting-pieces";
+import { framesInRoom, ringFrames, seatFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
@@ -423,6 +426,30 @@ export function keepoutsOf(spots: readonly DressingSpot[]): Keepout[] {
   return out;
 }
 
+/** A piece's row and shade for the room (./setting-pieces.ts). */
+function pieceLook(variantId: string): PieceLook | undefined {
+  const r = resolve(variantId);
+  return r ? { product: r.product, swatch: r.swatch } : undefined;
+}
+
+/** A ring's OWN place setting (EVE-132): every piece the designer laid, at every place, on a top
+ *  `topZ` above the venue floor — cut into the settings' cells and hidden far off, as the
+ *  illustration is. Drawn whatever `SceneSettings.tableware` says: it is the design, not a picture. */
+export function layPlaceSetting(setting: PlaceSetting, frames: readonly SeatFrame[], topZ: number, out: SceneCollector): number {
+  let n = 0;
+  for (const { pieceId: _piece, place: _place, ...req } of settingInstances(setting, frames, topZ, pieceLook)) {
+    const cell = `${Math.floor(req.at.at.x / SETTINGS_CELL_MM)}_${Math.floor(req.at.at.y / SETTINGS_CELL_MM)}`;
+    out.instance({ ...req, key: `${req.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM } });
+    n++;
+  }
+  return n;
+}
+
+/** The setting a block's members share: the first member that has one (as the plan reads it). */
+export function blockSetting(members: readonly DesignTable[]): PlaceSetting | undefined {
+  return members.find((t) => t.setting?.pieces.length)?.setting;
+}
+
 /** The ring round a BLOCK: `blockSeats` in the block's frame — its centre and rotation only, never
  *  a mirror (canvas-stage.tsx:1186) — seating what its members seat between them (`groupSeats`).
  *  The chair is the first member's, as the frame is. Returns the block, for its label. */
@@ -645,8 +672,9 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     }
     return hit;
   };
+  // A ring with its OWN setting lays that instead of the illustration (EVE-132).
   const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
-    tableware ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+    tableware && !blockSetting(members) ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
 
   for (const t of doc.tables) {
     const resolved = t.variantId ? resolve(t.variantId) : undefined;
@@ -689,10 +717,17 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     // the 3D") — a number is a crew mark on a plan, and the room is what the client is shown.
     if (!t.groupId) {
       chairRing(t, z, out, undefined, settingsFor([t], z, heightMm));
+      if (t.setting?.pieces.length) layPlaceSetting(t.setting, framesInRoom(seatFrames(t), t), z + heightMm, out);
     } else if (!ringed.has(t.groupId)) {
       ringed.add(t.groupId);
       const members = doc.tables.filter((x) => x.groupId === t.groupId);
-      blockChairRing(members, doc, z, out, settingsFor(members, z, Math.max(...members.map(tableHeightOf))));
+      const blockHeight = Math.max(...members.map(tableHeightOf));
+      const block = blockChairRing(members, doc, z, out, settingsFor(members, z, blockHeight));
+      const shared = blockSetting(members);
+      if (block && shared) {
+        const frames = ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!)));
+        layPlaceSetting(shared, framesInRoom(frames, { position: block.centre, rotation: block.rotation }), z + blockHeight, out);
+      }
     }
 
     dressingOf(doc, t, chipsOf, z + heightMm, author, out, spotsOf(t));

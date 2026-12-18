@@ -3113,34 +3113,34 @@
  },
  "standard/table-half-round-120": {
   "name": "חצי עיגול 120×60",
-  "hash": "b5a76661c9f7640cfcbe4228bfbb7becd84409e351331a123e1aee4b5dce3914"
+  "hash": "9420364f90a948bb7da28f12caa72da1fd331ccfb8f5ea16b02bff68ad5af9ed"
  },
  "standard/table-rect-180x120": {
   "name": "מלבן 180×120",
-  "hash": "35302f4d7a976be5070e738e222845da7191ff0f3f8297b45d7f2d51c63fac65"
+  "hash": "116a7a1eaa4e783dbfa8859c75085f324ba2c326169ba16746da1838190ffbd8"
  },
  "standard/table-rect-240x120": {
   "name": "מלבן 240×120",
-  "hash": "286faa124fc0b4b82e1861b5a4810094fb3ad134f42f6bec6eaed1ae47c27cd1"
+  "hash": "a93169dc357fad4ffdaaf0b23006ff022e0dc46e03eebab70e40145dd021c483"
  },
  "standard/table-rect-480x120": {
   "name": "מלבן 480×120",
-  "hash": "896453fb806b14b9f59da7442864cd4290a3db5327a44ec66583b833437b39e1"
+  "hash": "6a907a2696b5c9b583f7d731b61ddebbff426463d9f1627e9b220ebe9b2ac137"
  },
  "standard/table-round-180": {
   "name": "עגול 180",
-  "hash": "0b956060c0353bdfd402c5a4ebc35ad59c6debfca8144d0a058d8d460bb70d46"
+  "hash": "f51f3e923e6471d51b0076c085f0e8a7af633b2691bd3bc3541d62ba0f1b08dd"
  },
  "standard/table-round-244": {
   "name": "עגול 244",
-  "hash": "2ae7b2e6e99dfaeb5342f8d6a32aed1440f735cfcc9b5f216699d844c4145c63"
+  "hash": "2e5d5bd5d384e75d9a20f62be443f07c372e8ff4ac88937938295db9d33a2169"
  },
  "standard/table-square-120": {
   "name": "מרובע 120×120",
-  "hash": "b098cbd907bf62c549735e27430e16b25bedded332b95e19e599ca5b071a9fa5"
+  "hash": "c934def048a5bbefc85f0005d8fcd5fa73ce02ff582b3d8667bc988d6fe0e06c"
  },
  "standard/table-square-160": {
   "name": "מרובע 160×160",
-  "hash": "a2c7903e1035b254a93041cfeb980ad112488da117b69d73188ef583fbf3887e"
+  "hash": "45c08251de950ecf50fe05fec1badbc45963d88530bcdce14e0824b69770cf3f"
  }
 }

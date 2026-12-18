@@ -95,6 +95,7 @@
     "check:dressing": "tsx lib/design-document/dressing.check.ts",
     "check:place-setting": "tsx lib/design-document/place-setting.check.ts",
     "check:setting-draw": "tsx lib/studio/setting-draw.check.ts",
+    "check:scene-setting-pieces": "tsx lib/scene/setting-pieces.check.ts",
     "check:setting-edit": "tsx lib/studio/setting-edit.check.ts",
     "check:table-patterns": "tsx lib/studio/table-patterns.check.ts",
     "check:proximity": "tsx lib/studio/proximity.check.ts",
