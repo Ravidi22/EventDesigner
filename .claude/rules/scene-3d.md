@@ -82,3 +82,4 @@ paths:
   - A still's shadow map is fitted to what it sees; a video keeps the plan-wide fit (no shimmer). `ExportSetup.quality` "final" = `MOTION_SAMPLES` 6 draws across the shutter; default "standard".
 - **Live shadows fitted on settle, round 4 (2026-12-11, EVE-113; 7a: no live AO yet).** `shadow-fit.ts`: fitted on settle if `fitGains`; plan-wide while moving and for a locked camera.
 - **A large hall's rebuild, round 5 (2026-12-11, EVE-116; no worker yet).** `laySettings` asks only seats within 2×`REACH_MM`; `floorUnder`/`floorZ` ask a box first. Output must stay bit-identical (`check:tableware`, `check:elevation`).
+- **Supplier fidelity, round 1 — the regressions (2026-12-18).** See-through glass/crystal (opacity < `SEE_THROUGH` 0.6) casts no shadow (`castsShadow`, scene-rules.ts). A merged body colours every piece if any does (`bodyGeometry`). A zoned relief resamples its profile. A bespoke Sami form takes the row's metal (`frameMetalOr`).

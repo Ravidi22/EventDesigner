@@ -435,10 +435,6 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(geometrySignature(plainBody) !== geometrySignature(framedBody), "relief: the cache tells a half pressed in its whole body's frame from a lathe pressed in its own");
 }
 
-if (failed) {
-  console.error(`${failed} check(s) failed`);
-  process.exit(1);
-}
 // --- bevels (EVE-106): an edge rounded, the outline and the height kept exactly ---
 {
   const sizeOf = (p: Part) => {
@@ -502,6 +498,54 @@ if (failed) {
   assert(geometrySignature(framed) !== geometrySignature(unframed), "the cache tells a half pressed in its whole's frame from one pressed in its own");
 }
 
+{
+  // A zoned relief on a profile whose only points sit on the zone's ends (Decor 002's bottle, fix cycle
+  // 2 R1): the ribs must still be pressed between them, not faded to nothing at both rows.
+  const bottle: Part = { shape: "lathe", profile: [{ r: 40, z: 0 }, { r: 40, z: 300 }], at: vec3(0, 0, 0), segments: 48, relief: { kind: "ribbed", count: 12, depthMm: 3, zMin: 0, zMax: 1 } } as Part;
+  const pos = partGeometry(bottle).getAttribute("position");
+  let most = 0;
+  for (let i = 0; i < pos.count; i++) most = Math.max(most, Math.hypot(pos.getX(i), pos.getZ(i)) * 1000 - 40);
+  assert(most > 2, `a zoned rib on a two-point profile is pressed (${most.toFixed(2)} mm out at most)`);
+}
+
+{
+  // …and its resampling adds no row inside the lip's own last segment: a 9 mm scalloped crown on a
+  // zoned bowl (Decor J251011) dropped by less than 2 mm when a row landed just under the rim (R3).
+  const bowl: Part = {
+    shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 60, z: 10 }, { r: 140, z: 60 }, { r: 145, z: 90 }], at: vec3(0, 0, 0), segments: 48,
+    relief: { kind: "fluted", count: 24, depthMm: 3.2, rim: "scalloped", rimCount: 24, rimDepthMm: 9, zMin: 0.06, zMax: 0.98 },
+  } as Part;
+  const pos = partGeometry(bowl).getAttribute("position");
+  let low = Infinity;
+  for (let i = 0; i < pos.count; i++) if (Math.hypot(pos.getX(i), pos.getZ(i)) * 1000 > 144) low = Math.min(low, pos.getY(i) * 1000);
+  assert(90 - low > 8, `a zoned bowl's scalloped crown keeps its depth (${(90 - low).toFixed(2)} mm of 9)`);
+}
+
+{
+  // A lathe and a blob in one cloth (Sami 224's feather drum, fix cycle 2 R1): the blob brings a
+  // vertex colour, the lathe none — the merge must keep both, never fall back to an empty geometry.
+  const drum = {
+    kind: "body",
+    id: "feathers",
+    material: { colour: "#ffffff", kind: "fabric" },
+    instances: [],
+    tag: { type: "item" },
+    parts: [
+      { shape: "lathe", profile: [{ r: 100, z: 0 }, { r: 100, z: 200 }], at: vec3(0, 0, 0) },
+      { shape: "blob", r: 30, at: vec3(100, 0, 100), seed: 3, lumps: 4, rough: 0.3, squash: 1.2 },
+    ],
+  } as unknown as BodyNode;
+  const lone = partGeometry(drum.parts[0]);
+  const lathePoints = (lone.index ? lone.toNonIndexed() : lone).getAttribute("position").count;
+  const built = bodyGeometry(drum);
+  const count = built[0]?.geometry.getAttribute("position")?.count ?? 0;
+  assert(built.length === 1 && count > lathePoints, `a lathe and a coloured blob in one material merge into one geometry holding both (${count} points, the lathe alone ${lathePoints})`);
+}
+
+if (failed) {
+  console.error(`${failed} check(s) failed`);
+  process.exit(1);
+}
 console.log("check:scene-geometry — ok");
 // Done: leave now. tsx runs this file as CommonJS, so three is loaded through its CJS entry, which
 // queues a deprecation notice for the next tick — exiting first keeps the output the check's own

@@ -31,7 +31,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
 } from "@/components/scene/camera-rules";
 import { toWorld } from "@/lib/scene/frame";
 import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
-import { surfaceDetailOf } from "@/components/scene/scene-rules";
+import { castsShadow, surfaceDetailOf } from "@/components/scene/scene-rules";
 import { MOODS } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3, type BodyNode, type MaterialKind, type Part, type Transform } from "@/lib/scene/types";
 
@@ -603,6 +603,10 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
   assert(surfaceDetailOf("wall", plain) === "plaster" && surfaceDetailOf("ceiling", plain) === "plaster", "detail: a plain wall and ceiling are plaster");
   assert(surfaceDetailOf("wall", { ...plain, texture: "marble" }) === null && surfaceDetailOf("wall", { ...plain, kind: "gloss" }) === null, "detail: a textured or glossy wall keeps its own look");
   assert(surfaceDetailOf("cloth", { colour: "#ffffff", kind: "fabric" }) === "weave", "detail: a tablecloth has a weave");
+  // Shadows (fix cycle 2 R1): clear glass and vessel crystal cast nothing solid; beads, frosted glass and
+  // every opaque material do; a leaf card never.
+  assert(!castsShadow({ kind: "glass", opacity: 0.22 }) && !castsShadow({ kind: "glass" }) && !castsShadow({ kind: "crystal", opacity: 0.28 }), "shadow: clear glass and a crystal vessel cast no solid shadow");
+  assert(castsShadow({ kind: "crystal" }) && castsShadow({ kind: "glass", opacity: 0.72 }) && castsShadow({ kind: "matte" }) && !castsShadow({ kind: "leaves" }), "shadow: beads, frosted glass and opaque things cast; leaf cards never");
   assert(surfaceDetailOf("chair", plain) === null && surfaceDetailOf("table", { colour: "#ffffff", kind: "fabric" }) === null, "detail: nothing else gets one — its program is unchanged");
   const cache = new MaterialCache();
   assert(cache.get(plain, false, 0, "plaster") !== cache.get(plain, false, 0) && cache.get(plain, false, 0, "plaster") === cache.get(plain, false, 0, "plaster"), "detail: a wall's plaster is its own material, one per colour");
