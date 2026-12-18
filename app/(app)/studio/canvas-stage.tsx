@@ -11,7 +11,7 @@ import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
-import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
@@ -51,7 +51,7 @@ import { clampToTable, fromTableFrame, toTableFrame } from "@/lib/design-documen
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
 import { borderOf } from "@/lib/catalog/border";
-import { rugJoins, type JoinMember, type RugJoin } from "@/lib/studio/rug-join";
+import type { RugJoin } from "@/lib/studio/rug-join";
 import { DrapePleatsAlong } from "@/components/curtain-cloth";
 import { WalkingLine, slopeTextSize } from "@/components/climb-glyph";
 import { EdgeItemHandles } from "@/components/stage-edge-handles";
@@ -1487,22 +1487,13 @@ export function CanvasStage({
     }
     return out;
   }, [tableGroups, sorted]);
+  // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
+  // member drawn as its plain fill, the join once over the LAST of them in the DRAWN order (lastOfJoin,
+  // beside `drawOrder` below). planRugJoins keeps them per placements array and catalog version, and
+  // rugJoins per group by its members' identity, so a drag frame re-derives one join, not every one.
+  const joins = planRugJoins(doc.placements);
   /** …and the member it is drawn under: the group's lowest table in the floor stack, so the whole
    *  block stands on its chairs rather than the chairs standing on it. */
-  // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
-  // member drawn as its plain fill, the join once over the LAST of them in the stack (lastOfJoin).
-  // Cached per group by its members' identity, so a drag frame re-derives one join, not every one.
-  const joins = useMemo(() => rugJoins(doc.placements, joinMemberOf), [doc.placements]);
-  const lastOfJoin = useMemo(() => {
-    const out = new Map<string, string>();
-    if (!joins.size) return out;
-    for (const entry of stack) {
-      if (entry.ref.kind !== "placement") continue;
-      const j = joins.get(entry.ref.id);
-      if (j) out.set(j.groupId, entry.ref.id);
-    }
-    return out;
-  }, [stack, joins]);
   const firstOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
@@ -2196,6 +2187,15 @@ export function CanvasStage({
   };
 
   const liftedKeys = new Set(lifted);
+  // The floor in the order it is DRAWN: what is being dragged (`lifted`) after the rest.
+  const drawOrder = liftedKeys.size ? [...stack.filter((e) => !liftedKeys.has(`${e.ref.kind}:${e.ref.id}`)), ...stack.filter((e) => liftedKeys.has(`${e.ref.kind}:${e.ref.id}`))] : stack;
+  // A join is drawn over its member painted LAST in that order — never under a member lifted for a drag.
+  const lastOfJoin = new Map<string, string>();
+  if (joins.size)
+    for (const entry of drawOrder) {
+      const j = entry.ref.kind === "placement" ? joins.get(entry.ref.id) : undefined;
+      if (j) lastOfJoin.set(j.groupId, entry.ref.id);
+    }
 
   return (
     <PlanCanvas
@@ -2525,10 +2525,7 @@ export function CanvasStage({
               plane is an opacity per node instead of one over the group; overlapping items held
               back at 35% each read a shade darker where they cross, which is a fair price for
               keeping the z-order the designer set. */}
-          {(liftedKeys.size
-            ? [...stack.filter((e) => !liftedKeys.has(`${e.ref.kind}:${e.ref.id}`)), ...stack.filter((e) => liftedKeys.has(`${e.ref.kind}:${e.ref.id}`))]
-            : stack
-          ).map((entry) => {
+          {drawOrder.map((entry) => {
             if (entry.ref.kind === "table") {
               if (!layerVisible.tables) return null;
               const t = tableById.get(entry.ref.id);
@@ -2591,7 +2588,7 @@ export function CanvasStage({
                   onCorner={onCornerPlacement ? stable.cornerPlacement : undefined}
                   onOutline={onOutlinePlacement ? stable.outlinePlacement : undefined}
                   onEndResize={stable.endGesture}
-                  joined={joins.has(p.id)}
+                  joined={joins.has(p.id) ? (isSel("placement", p.id) && !joins.get(p.id)!.members.every((id) => isSel("placement", id)) ? "picked" : "plain") : undefined}
                 />
                 {(() => {
                   const j = joins.get(p.id);
@@ -3709,7 +3706,7 @@ const RugJoinNode = memo(function RugJoinNode({ join, selected }: { join: RugJoi
   const footprint = useMemo<Footprint>(() => ({ kind: "custom", outline: join.local }), [join]);
   return (
     <g transform={`translate(${join.centre.x} ${join.centre.y})`} className="pointer-events-none">
-      <RugPattern w={join.widthMm} h={join.depthMm} border={join.border} footprint={footprint} />
+      <RugPattern w={join.widthMm} h={join.depthMm} weaveMm={join.narrowMm} border={join.border} footprint={footprint} />
       <path
         d={outlinePathD(join.local)}
         fill="none"
@@ -3720,15 +3717,6 @@ const RugJoinNode = memo(function RugJoinNode({ join, selected }: { join: RugJoi
     </g>
   );
 });
-
-/** A placement as a JOIN sees it (rug-join.ts JoinMember): a rug's size as drawn and its contour; null
- *  for anything that may not join. */
-function joinMemberOf(p: Placement): JoinMember | null {
-  const r = resolve(p.variantId);
-  if (r?.product.category !== "rugs" || r.sizing !== "stretch") return null;
-  const border = borderOf(p, r.product);
-  return { size: p.sizeMm ?? fallbackSize(r), ...(border ? { border } : {}) };
-}
 
 // A carpet laid on the floor: a rectangle in its own colour, sized on the plan rather than in the
 // catalog. Dragging a corner stretches it, keeping the opposite corner where it is — which is what
@@ -3762,7 +3750,7 @@ const CarpetNode = memo(function CarpetNode({
   onEndResize: () => void;
   /** One of a JOIN's rugs (EVE-128): drawn as its plain fill — no stroke, weave, contour or fringe;
    *  the join draws those once round the outside (RugJoinNode). */
-  joined?: boolean;
+  joined?: "plain" | "picked";
 }) {
   const r = resolve(placement.variantId);
   const size = placement.sizeMm ?? fallbackSize(r);
@@ -3798,10 +3786,12 @@ const CarpetNode = memo(function CarpetNode({
     ...draggable(placement.position, ctx, drag),
     fill: swatchOf(r, style.fill),
     fillOpacity: style.fillOpacity,
-    stroke: joined ? "none" : selected ? "var(--color-accent)" : style.stroke,
+    // A join's member draws no edge of its own — the join's outline is its edge — except, thin and
+    // dashed, when it is picked WITHOUT the rest of its join: which rug its side grips belong to.
+    stroke: joined === "plain" ? "none" : selected ? "var(--color-accent)" : style.stroke,
     strokeOpacity: selected ? 1 : style.strokeOpacity,
-    strokeWidth: selected ? 3 : style.strokeWidth,
-    strokeDasharray: style.dashArray.length ? style.dashArray.join(" ") : undefined,
+    strokeWidth: joined === "picked" ? 1.5 : selected ? 3 : style.strokeWidth,
+    strokeDasharray: joined === "picked" ? "6 4" : style.dashArray.length ? style.dashArray.join(" ") : undefined,
     vectorEffect: "non-scaling-stroke" as const,
     tabIndex: 0,
     role: "button",

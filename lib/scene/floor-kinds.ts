@@ -1312,7 +1312,9 @@ function joinedRugBody(ctx: ItemContext, b: ItemBuild, fabric: MaterialRef, weav
     maxX = Math.max(maxX, q.x);
     maxY = Math.max(maxY, q.y);
   }
-  const m = Math.min(maxX - minX, maxY - minY);
+  // Measured against the narrowest arm, not the union's box: on an L of runners the box's short
+  // side is the L's breadth, and bands that deep would fold inside an arm.
+  const m = Math.min(maxX - minX, maxY - minY, joined.narrowMm ?? Infinity);
   const b1 = Math.min(m * 0.07, 160);
   const b2 = Math.min(m * 0.12, 260);
   const inner = evenInset(union, b1);

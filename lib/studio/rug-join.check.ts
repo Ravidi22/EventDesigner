@@ -2,6 +2,7 @@
 import type { Placement } from "../design-document/types";
 import { joinOfGroup, rugInRoom, rugJoins, type JoinMember } from "./rug-join";
 import { ellipseOutline } from "./rug-shape";
+import { joinedFor } from "../scene/build";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -63,5 +64,38 @@ assert(joinOfGroup("g", [rug("a", 0, 0)], member) === null, "one rug is no join"
   assert(m2.get("a") === m1.get("a"), "the same members give back the same join");
   const moved = rugJoins([{ ...a, position: { x: -5000, y: 0 } }, b], member);
   assert(!moved.has("b"), "a member dragged away: no longer a join");
+}
+// The cache asks afresh for another caller's memberOf, another catalog version, and never keeps a
+// draft's (version null) — PR #81 review.
+{
+  const a = rug("a", 0, 0);
+  const b = rug("b", 2000, 0);
+  const first = rugJoins([a, b], member, 1).get("a");
+  const bordered = (p: Placement): JoinMember | null => ({ size: p.sizeMm!, border: { widthMm: 50, colour: "#000" } });
+  assert(rugJoins([a, b], bordered, 1).get("a")?.border?.widthMm === 50, "another memberOf is asked, not handed the first's join");
+  assert(rugJoins([a, b], member, 2).get("a") !== first, "a new catalog version asks afresh");
+  const draft = rugJoins([a, b], member, null).get("a");
+  assert(!!draft && rugJoins([a, b], member, null).get("a") !== draft, "a draft's join is never kept");
+}
+// An L of two 3m × 60cm runners: the union's box is 3×3m, but the weave is measured by the narrow arm.
+{
+  const along = rug("h", 1500, 300, { sizeMm: { widthMm: 3000, depthMm: 600 } });
+  const down = rug("v", 300, 1800, { sizeMm: { widthMm: 600, depthMm: 2400 } });
+  const j = joinOfGroup("g", [along, down], member)!;
+  assert(!!j && near(j.widthMm, 3000) && near(j.depthMm, 3000), `an L's box is the L's breadth (${j?.widthMm}×${j?.depthMm})`);
+  assert(j.narrowMm === 600, `…its weave is measured by the narrow arm (${j.narrowMm})`);
+}
+// The lead rug turned: the union handed to 3D in its own frame maps back onto the room's union.
+{
+  const lead = rug("a", 0, 0, { rotation: 90, sizeMm: { widthMm: 2000, depthMm: 1000 } });
+  const other = rug("b", 1500, 0, { sizeMm: { widthMm: 2000, depthMm: 2000 } });
+  const j = joinOfGroup("g", [lead, other], member)!;
+  assert(!!j, "a turned rug joins a square it touches");
+  const laid = joinedFor(j, lead);
+  assert(laid.lead && laid.outline!.length === j.outline.length && laid.narrowMm === 1000, "the first member lays the union");
+  const t = (lead.rotation * Math.PI) / 180;
+  const back = laid.outline!.map((q) => ({ x: lead.position.x + q.x * Math.cos(t) - q.y * Math.sin(t), y: lead.position.y + q.x * Math.sin(t) + q.y * Math.cos(t) }));
+  assert(back.every((q, i) => near(q.x, j.outline[i].x, 0.01) && near(q.y, j.outline[i].y, 0.01)), "turned and moved back by the lead's place, it is the room's union");
+  assert(!joinedFor(j, other).lead, "the other members lay no union");
 }
 console.log("rug-join: ok");

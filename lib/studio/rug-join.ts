@@ -45,6 +45,9 @@ export interface RugJoin {
   depthMm: number;
   /** The contour the join wears: its largest member's (DECIDE 2), undefined for the weave. */
   border?: Border;
+  /** Its narrowest member's short side, mm — what the weave is measured against, so on an L of
+   *  runners it never runs deeper than an arm is wide (the union's box would say the L's breadth). */
+  narrowMm: number;
 }
 
 const RAD = Math.PI / 180;
@@ -76,10 +79,12 @@ export function joinOfGroup(groupId: string, members: readonly Placement[], memb
   if (members.length < 2) return null;
   const polys: Point[][] = [];
   let best: { a: number; border?: Border } | null = null;
+  let narrowMm = Infinity;
   for (const p of members) {
     if (p.cover) return null;
     const m = memberOf(p);
     if (!m) return null;
+    narrowMm = Math.min(narrowMm, m.size.widthMm, m.size.depthMm);
     const poly = rugInRoom(p, m.size);
     if (poly.length < 3) return null;
     polys.push(poly);
@@ -107,17 +112,21 @@ export function joinOfGroup(groupId: string, members: readonly Placement[], memb
     local: u.outline.map((q) => ({ x: q.x - centre.x, y: q.y - centre.y })),
     widthMm: maxX - minX,
     depthMm: maxY - minY,
+    narrowMm: Math.min(narrowMm, maxX - minX, maxY - minY),
     ...(best?.border ? { border: best.border } : {}),
   };
 }
 
-/** A group's last answer, kept while its members are the same objects — a drag frame moves one join's
- *  rugs, and every other join on the plan is handed back as it was. */
-const cache = new Map<string, { members: Placement[]; join: RugJoin | null }>();
+/** A group's last answer, kept while its members are the same objects, asked with the same `memberOf`
+ *  at the same catalog `version` — a drag frame moves one join's rugs, and every other join on the
+ *  plan is handed back as it was; a catalog edit (a row's contour, its size) or another caller's
+ *  `memberOf` asks afresh. */
+const cache = new Map<string, { members: Placement[]; memberOf: (p: Placement) => JoinMember | null; version: number; join: RugJoin | null }>();
 
 /** Every join on the plan, by the id of each of its members. `memberOf` reads a placement's row (null
- *  for anything that may not join). */
-export function rugJoins(placements: readonly Placement[], memberOf: (p: Placement) => JoinMember | null): Map<string, RugJoin> {
+ *  for anything that may not join); `version` is the catalog's as it reads it — null asks afresh and
+ *  keeps nothing (a draft row resolving over the catalog, never saved). */
+export function rugJoins(placements: readonly Placement[], memberOf: (p: Placement) => JoinMember | null, version: number | null = 0): Map<string, RugJoin> {
   const groups = new Map<string, Placement[]>();
   for (const p of placements) {
     if (!p.groupId) continue;
@@ -128,13 +137,15 @@ export function rugJoins(placements: readonly Placement[], memberOf: (p: Placeme
   const out = new Map<string, RugJoin>();
   for (const [groupId, members] of groups) {
     if (members.length < 2) continue;
-    const hit = cache.get(groupId);
+    const hit = version === null ? undefined : cache.get(groupId);
     let join: RugJoin | null;
-    if (hit && hit.members.length === members.length && hit.members.every((p, i) => p === members[i])) join = hit.join;
+    if (hit && hit.memberOf === memberOf && hit.version === version && hit.members.length === members.length && hit.members.every((p, i) => p === members[i])) join = hit.join;
     else {
       join = joinOfGroup(groupId, members, memberOf);
-      if (cache.size > 200) cache.clear();
-      cache.set(groupId, { members, join });
+      if (version !== null) {
+        if (cache.size > 200) cache.clear();
+        cache.set(groupId, { members, memberOf, version, join });
+      }
     }
     if (join) for (const id of join.members) out.set(id, join);
   }

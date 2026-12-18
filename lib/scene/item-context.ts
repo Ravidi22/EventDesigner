@@ -127,7 +127,7 @@ export interface ItemContext {
   /** One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its slab only — no weave, contour or
    *  fringe of its own; the LEAD member also lays the join's weave or contour along `outline` (the
    *  union, in this rug's own frame). */
-  joined?: { lead: boolean; outline?: Point[]; border?: Border };
+  joined?: { lead: boolean; outline?: Point[]; border?: Border; narrowMm?: number };
   /** A rug's or a runner's contour (lib/catalog/border.ts, borderOf — this plan's, else its row's):
    *  its bands laid on top in their colours, its fringe in the fringe's. Absent = the woven band. */
   border?: Border;

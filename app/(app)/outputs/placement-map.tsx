@@ -50,11 +50,11 @@ import { DEFAULT_TONE } from "@/components/item-symbol";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { climbRise } from "@/lib/studio/climb-item";
 import { rugOutline, rugPolygon, rugShapeOf } from "@/lib/studio/rug-shape";
-import { rugJoins, type JoinMember, type RugJoin } from "@/lib/studio/rug-join";
+import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetShape } from "@/lib/studio/cover";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
-import { aisleOf, benchOf, chairBlockOf, deckOf, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { AisleDrawing } from "@/components/placed-piece";
 import { ChairBlock, SeatingGlyph } from "@/components/chair-block";
 import { ColumnGlyph } from "@/components/column-glyph";
@@ -579,7 +579,7 @@ export function PlacementMap({
   const placementById = new Map(floorItems.map((p) => [p.id, p]));
   // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): each member its plain fill, the join's outline and
   // contour once, over the last of them in the stack.
-  const rugJoinById = rugJoins(floorItems, mapJoinMemberOf);
+  const rugJoinById = planRugJoins(floorItems);
   const lastOfRugJoin = new Map<string, string>();
   if (rugJoinById.size)
     for (const e of stackOrder) {
@@ -875,7 +875,7 @@ export function PlacementMap({
                   <PlacementGlyph placement={p} x={p.position.x} y={p.position.y} colour={colour} mono={flat ?? false} textMm={2.6 * den} chairs={sheet.chairs} joined={rugJoinById.has(p.id)} />
                   {(() => {
                     const j = rugJoinById.get(p.id);
-                    return j && lastOfRugJoin.get(j.groupId) === p.id ? <RugJoinGlyph join={j} colour={colour} mono={flat ?? false} /> : null;
+                    return j && lastOfRugJoin.get(j.groupId) === p.id ? <RugJoinGlyph join={j} colour={colour} mono={flat ?? false} dark={j.members.every((id) => rugIsDark(placementById.get(id)))} /> : null;
                   })()}
                 </Fragment>
               );
@@ -1891,34 +1891,37 @@ export function ChairGlyph({ seat, look, colour = false, mono = false }: { seat:
   );
 }
 
-/** One free-standing placement: a stage, a bar, a chandelier, a loose chair — whatever the catalog
- *  says its shape is, outlined at furniture weight. `overhead` forces it unfilled and dashed
- *  (components/footprint-shape.tsx), the one convention every surface that draws this plan shares. */
-/** A placement as a JOIN sees it (lib/studio/rug-join.ts): a rug's size as drawn and its contour. */
-function mapJoinMemberOf(p: Placement): JoinMember | null {
+
+/** Is this rug's own shade dark — so its weave is drawn in white on the colour booklet, as
+ *  PlacementGlyph draws one rug's. */
+function rugIsDark(p: Placement | undefined): boolean {
+  if (!p) return false;
   const r = resolve(p.variantId);
-  if (r?.product.category !== "rugs" || r.sizing !== "stretch") return null;
-  const border = borderOf(p, r.product);
-  return { size: p.sizeMm ?? fallbackSize(r), ...(border ? { border } : {}) };
+  const own = r?.swatch ?? r?.product.appearance?.style?.fill;
+  return !!own && isDark(own);
 }
 
 /** A JOIN of rugs on the sheet (EVE-128): its outline once, and the weave or its largest member's
- *  contour along it — in ink on the B&W booklet, a step darker than the rug grey, as one rug is. */
-function RugJoinGlyph({ join, colour, mono }: { join: RugJoin; colour: boolean; mono: boolean | Flat }) {
+ *  contour along it — in ink on the B&W booklet, a step darker than the rug grey, as one rug is. On
+ *  the colour booklet the weave is white when every member is dark (`dark`), as one dark rug's is. */
+function RugJoinGlyph({ join, colour, mono, dark }: { join: RugJoin; colour: boolean; mono: boolean | Flat; dark: boolean }) {
   const footprint: Footprint = { kind: "custom", outline: join.local };
   const fl = flatOf(mono);
   return (
     <g transform={`translate(${join.centre.x} ${join.centre.y})`}>
       {colour ? (
-        <RugPattern w={join.widthMm} h={join.depthMm} ink={INK} opacity={0.5} border={join.border} footprint={footprint} />
+        <RugPattern w={join.widthMm} h={join.depthMm} weaveMm={join.narrowMm} ink={dark ? "#ffffff" : INK} opacity={0.5} border={join.border} footprint={footprint} />
       ) : (
-        <RugPattern w={join.widthMm} h={join.depthMm} ink={INK} opacity={0.8} border={join.border} flat={darkerShade(fl?.rug ?? "#ffffff", 0.18)} footprint={footprint} />
+        <RugPattern w={join.widthMm} h={join.depthMm} weaveMm={join.narrowMm} ink={INK} opacity={0.8} border={join.border} flat={darkerShade(fl?.rug ?? "#ffffff", 0.18)} footprint={footprint} />
       )}
       <path d={outlinePathD(join.local)} fill="none" stroke={colour ? MUTED : INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
     </g>
   );
 }
 
+/** One free-standing placement: a stage, a bar, a chandelier, a loose chair — whatever the catalog
+ *  says its shape is, outlined at furniture weight. `overhead` forces it unfilled and dashed
+ *  (components/footprint-shape.tsx), the one convention every surface that draws this plan shares. */
 export function PlacementGlyph({
   placement,
   x,

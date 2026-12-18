@@ -12,7 +12,7 @@
 // This module never reads a price: `Resolved.price`, `unitPrice`, the studio's cost and
 // `supplierId` are not read anywhere under lib/scene (`check:costs` scans the folder), and the
 // check proves the fixture's secret price never reaches the scene.
-import { resolve, aisleOf, chairBlockOf, withResolved } from "@/lib/studio/catalog-resolver";
+import { resolve, aisleOf, chairBlockOf, planRugJoins, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
 import { catalogBox, type Footprint } from "@/lib/studio/footprint";
@@ -22,8 +22,7 @@ import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { resolveSpan } from "@/lib/studio/anchor";
 import { rugShapeOf } from "@/lib/studio/rug-shape";
-import { borderOf } from "@/lib/catalog/border";
-import { rugJoins, type RugJoin } from "@/lib/studio/rug-join";
+import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetShape } from "@/lib/studio/cover";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
@@ -123,26 +122,9 @@ function stageOpts(input: SceneInput): StageOpts {
   return { structure: input.structure, author: input.author, chair: { style, widthMm, depthMm, heightMm, tone, ...(look ? { look } : {}), ...(forms ? { forms } : {}) }, railingAboveMm: input.railingAboveMm ?? null };
 }
 
-/** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
-/** The plan's rug joins, once per document (lib/studio/rug-join.ts caches per group as well). */
-const joinCache = new WeakMap<readonly Placement[], Map<string, RugJoin>>();
-function joinsOf(placements: readonly Placement[]): Map<string, RugJoin> {
-  let j = joinCache.get(placements);
-  if (!j) {
-    j = rugJoins(placements, (q) => {
-      const r = resolve(q.variantId);
-      if (r?.product.category !== "rugs" || r.sizing !== "stretch") return null;
-      const border = borderOf(q, r.product);
-      return { size: q.sizeMm ?? catalogBox(r.product), ...(border ? { border } : {}) };
-    });
-    joinCache.set(placements, j);
-  }
-  return j;
-}
-
 /** What a member of `join` lays (ItemContext.joined): the first member, the union's outline in its own
- *  frame — turned back and moved by its own place — and the join's contour. */
-function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext["joined"]> {
+ *  frame — turned back and moved by its own place — the join's contour, and its narrowest arm. */
+export function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext["joined"]> {
   if (join.members[0] !== p.id) return { lead: false };
   const t = (-(p.rotation || 0) * Math.PI) / 180;
   const c = Math.cos(t);
@@ -152,8 +134,10 @@ function joinedFor(join: RugJoin, p: Placement): NonNullable<ItemContext["joined
     const dy = q.y - p.position.y;
     return { x: dx * c - dy * s, y: dx * s + dy * c };
   });
-  return { lead: true, outline, ...(join.border ? { border: join.border } : {}) };
+  return { lead: true, outline, narrowMm: join.narrowMm, ...(join.border ? { border: join.border } : {}) };
 }
+
+/** A placement's catalog row, picture kind and item context — the one way every kind is asked. */
 
 function contextOf(input: SceneInput, p: Placement, footprint?: Footprint) {
   const resolved = resolve(p.variantId);
@@ -222,7 +206,7 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     // A dance floor lies the same way, as its gloss panels (./dance-floor.ts).
     // One of a JOIN's rugs (EVE-128, lib/studio/rug-join.ts): its plain slab; the first member also
     // lays the join's weave or contour along the union, in its own frame.
-    const join = product.category === "rugs" ? joinsOf(input.doc.placements).get(p.id) : undefined;
+    const join = product.category === "rugs" ? planRugJoins(input.doc.placements).get(p.id) : undefined;
     const laid = { ...ctx, rug: rugShapeOf(p), ...(carpet ? { carpet } : {}), ...(join ? { joined: joinedFor(join, p) } : {}) };
     out.item(p.id, { type: "item", id: p.id, label: product.name }, rootDressed(kind, laid, product.category === "dance-floors" ? danceFloorBody(laid) : rugBody(laid)), roomTransform(p, Math.max(0, z)));
     return;
