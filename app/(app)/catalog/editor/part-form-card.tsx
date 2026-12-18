@@ -16,8 +16,7 @@ import { FoldRow } from "@/components/fold-row";
 import { Button } from "@/components/button";
 import { silhouettePath } from "../revolve-editor";
 import { ShapeTile } from "./shape-tile";
-import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
-import { SaveToLibrary } from "./library-save";
+import { CardLibrarySave, SavedTiles, type FormLibraryProps } from "./saved-tiles";
 
 /** What "לפי הציור" draws, and what "משלכם" starts from with no preset picked: a plain cylinder. */
 export const CYLINDER: readonly RevolvePoint[] = [
@@ -122,7 +121,7 @@ export function PartFormCard({
             <span className="text-[13px] text-ink-soft">החלק נפתח לבד, בחזית</span>
           </div>
         )}
-        {!section && canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
+        {!section && <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />}
         {drawn && preset && (
           <button type="button" className="text-[13px] font-bold text-accent hover:text-accent-hover" onClick={() => onPick({ preset: preset.key })}>
             {`חזרה לצורה ״${preset.label}״ שממנה התחלתם`}

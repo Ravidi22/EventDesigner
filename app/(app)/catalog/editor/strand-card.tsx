@@ -36,6 +36,7 @@ import { shapeOutline } from "@/lib/catalog/cut-outline";
 import { colourAt, END_ENTRY, STONES_MAX, STRAND_GAP_DEFAULT_MM } from "@/lib/catalog/strand-layout";
 import { colourWords, CRYSTAL_TONES, strandLengthMm, withColours, withEnd, withGap, withoutRun, withRun } from "@/lib/catalog/strand-edit";
 import { STRAND_GAP_MM, STRAND_RUNS_MAX } from "@/lib/catalog/stones";
+import type { PartForm } from "@/lib/catalog/part-forms";
 import { FoldRow } from "@/components/fold-row";
 import { Popover } from "@/components/popover";
 import { NumberField } from "@/components/number-field";
@@ -43,8 +44,7 @@ import { Segmented } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
 import { GLYPH_SPAN, STONE_GLYPH, StoneGlyph, StonePicker, drawnHeightMm, drawnPath, type LibraryStone } from "./stone-picker";
 import { StoneDialog, type StoneDraft } from "./stone-dialog";
-import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
-import { SaveToLibrary } from "./library-save";
+import { CardLibrarySave, SavedTiles, type FormLibraryProps } from "./saved-tiles";
 
 /** Where a stone drawn from a picker goes: in place of run `i`, appended (from "+ אבן"), or the end. */
 type DrawTarget = { kind: "run"; i: number; count: number } | { kind: "append"; count: number } | { kind: "end" };
@@ -230,7 +230,7 @@ export function StrandCard({
   onPickLibraryStone,
   onManageStones,
   toLibrary,
-}: FormLibraryProps<{ id: string; name: string; strand: Strand; custom: CustomStone[] }> & {
+}: FormLibraryProps<{ id: string; name: string; form: PartForm; custom: CustomStone[] }> & {
   /** The strand stored on the part, at the row's level; undefined = the piece as built. */
   strand: Strand | undefined;
   /** The strand the piece hangs today (lib/catalog/strand-layout.ts defaultStrandOf) — shown greyed until the first edit. */
@@ -370,7 +370,7 @@ export function StrandCard({
           {asBuilt && <span className="mt-2 inline-flex rounded-pill border border-border bg-inset px-2 py-0.5 text-xs font-semibold text-muted">כפי שנבנה</span>}
         </div>
 
-        <SavedTiles saved={saved} cols={4} onApply={onApply} onManage={onManage} draw={(s) => <StrandTile strand={s.strand} custom={s.custom} />} />
+        <SavedTiles saved={saved} cols={4} onApply={onApply} onManage={onManage} draw={(s) => (s.form.strand ? <StrandTile strand={s.form.strand} custom={s.custom} /> : null)} />
 
         {/* 2 — the runs, "+ אבן", the end stone. */}
         <div>
@@ -594,7 +594,7 @@ export function StrandCard({
         </div>
 
         {tier && <p className="text-[13px] text-ink-soft">אותה מחרוזת לכל הקומות</p>}
-        {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
+        <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
       </div>
       {drawing && onSaveStone && (
         <StoneDialog

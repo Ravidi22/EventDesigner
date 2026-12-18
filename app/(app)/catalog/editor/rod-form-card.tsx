@@ -22,8 +22,7 @@ import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { ShapeTile } from "./shape-tile";
-import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
-import { SaveToLibrary } from "./library-save";
+import { CardLibrarySave, SavedTiles, type FormLibraryProps } from "./saved-tiles";
 
 const TW = 28;
 const TH = 36;
@@ -230,7 +229,7 @@ export function RodFormCard({
             </Button>
             <span className="text-[13px] text-ink-soft">{`${noun} נפתחת לבד, בחזית`}</span>
           </div>
-          {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
+          <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
           {note && <p className="text-[13px] text-ink-soft">{note}</p>}
         </div>
       </FoldRow>

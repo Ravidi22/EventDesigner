@@ -25,11 +25,14 @@ const KIND_WORDS: Record<LibraryKind, string> = {
   shape: "חלקים חופשיים",
 };
 
-/** "שמורות" over a card's saved entries, and the "…" that manages them. */
-export function SavedHeading({ title, onManage }: { title: string; onManage: () => void }) {
+/** "שמורות" over a card's saved entries, and the "…" that manages them. `id` names the title, for the
+ *  group it heads (`aria-labelledby`). */
+export function SavedHeading({ title, onManage, id }: { title: string; onManage: () => void; id?: string }) {
   return (
     <div className="mb-1 flex items-center justify-between gap-2">
-      <span className={inlineLabelClassName}>{title}</span>
+      <span id={id} className={inlineLabelClassName}>
+        {title}
+      </span>
       <Menu label={`אפשרויות של ${title}`} items={[{ label: "ניהול הספרייה", icon: Library, onSelect: onManage }]} />
     </div>
   );

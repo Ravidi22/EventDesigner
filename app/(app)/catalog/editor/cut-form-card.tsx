@@ -37,8 +37,7 @@ import { Segmented } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
 import { tabKeyTarget } from "@/components/tab-keys";
 import { ShapeTile } from "./shape-tile";
-import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
-import { SaveToLibrary } from "./library-save";
+import { CardLibrarySave, SavedTiles, type FormLibraryProps } from "./saved-tiles";
 
 const TW = 28;
 const TH = 36;
@@ -225,7 +224,7 @@ export function CutFormCard({
             })
           }
           onManage={onManage}
-          onKeyDown={onTileKeys}
+          arrows
           draw={(s) => (
             <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
               <path
@@ -313,7 +312,7 @@ export function CutFormCard({
             עריכת הצורה
           </Button>
         </div>
-        {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
+        <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
         <p className="text-[13px] text-ink-soft" aria-live="polite">
           {refusal ?? `החלק נפתח לבד, ${view.view === "top" ? "מלמעלה" : "בחזית"}`}
         </p>

@@ -679,6 +679,8 @@ export function AppearanceModal({
   // The shown part's card offers the business's saved forms of its family, each cleaned FOR THIS PART
   // (formFromLibrary: one that keeps none of its geometry here is not offered — Review Focus 1, a vase's
   // rim takes none) — worked out once per library, part and row stones, never per render or per part. A
+  // strand whose stones the row cannot take is still offered, drawn as saved: its pick says why, with
+  // nothing written (Review Focus 2). A
   // pick writes the form where `setForm` writes it (a level's own form while one is open) and the stones
   // a strand brings (L4), in ONE hist.set; a `{ problem }` writes nothing and is said on the card. A
   // library that could not be read offers nothing (L8); its saves answer for themselves.
@@ -699,7 +701,8 @@ export function AppearanceModal({
     return library.items.flatMap((i) => {
       if (i.kind !== "form" || i.family !== family) return [];
       const got = formFromLibrary(kind, shownFormKey, i, row, mint);
-      return got && !("problem" in got) ? [{ id: i.id, name: i.name, form: got.form, custom: got.stones }] : [];
+      if (!got) return [];
+      return [{ id: i.id, name: i.name, ...("problem" in got ? { form: i.form, custom: i.stones ?? [] } : { form: got.form, custom: got.stones }) }];
     });
   }, [library.items, library.error, savedKind, shownFormKey, rowStones]);
   /** Saved form `id` picked on part `key` (a tier's stones: on the crystal's strand) — ONE undo step, none
@@ -784,10 +787,9 @@ export function AppearanceModal({
         stonesFull={custom.length >= CUSTOM_STONES_MAX ? CUSTOM_STONES_FULL : undefined}
         trimmed={pieces?.stonesTrimmed ?? false}
         {...lib}
-        saved={lib.saved?.flatMap((s) => (s.form.strand ? [{ id: s.id, name: s.name, strand: s.form.strand, custom: s.custom }] : []))}
         libraryStones={libraryStones}
         onPickLibraryStone={(id, place) => pickLibraryStone(key, id, place)}
-        onManageStones={() => setManaging({ kind: "stone" })}
+        onManageStones={library.error ? undefined : () => setManaging({ kind: "stone" })}
         toLibrary
       />
     );

@@ -23,7 +23,8 @@ import { useState, type KeyboardEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
 import { tabKeyTarget } from "@/components/tab-keys";
-import { fieldLabelClassName } from "@/components/control";
+import { inlineLabelClassName } from "@/components/control";
+import { Tooltip } from "@/components/tooltip";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -157,7 +158,10 @@ export function StonePicker({
   const [asking, setAsking] = useState(false);
   const [forgetting, setForgetting] = useState<CustomStone | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const [libraryWhy, setLibraryWhy] = useState<string | null>(null);
+  // Why a library stone could not be picked — said of the row's stones as they were: once they change, it goes.
+  const rowKey = custom.map((c) => c.id).join("|");
+  const [libraryWhy, setLibraryWhy] = useState<{ text: string; row: string } | null>(null);
+  const shownLibraryWhy = libraryWhy && libraryWhy.row === rowKey ? libraryWhy.text : null;
   const fromLibrary = onPickLibrary ? (library ?? []) : [];
   const size = stone?.sizeMm ?? draftSize ?? 14;
   const shownShape = stone?.shape ?? null;
@@ -212,7 +216,8 @@ export function StonePicker({
       </div>
       {(custom.length > 0 || fromLibrary.length > 0 || onDraw) && (
         <div>
-          {onManage && fromLibrary.length > 0 ? <SavedHeading title="שמורות" onManage={onManage} /> : <span className={fieldLabelClassName}>שמורות</span>}
+          {/* The same heading with its "…" or without (the library unreadable): one look. */}
+          {onManage ? <SavedHeading title="שמורות" onManage={onManage} /> : <div className={`mb-1 ${inlineLabelClassName}`}>שמורות</div>}
           <div className="flex flex-wrap gap-1.5">
             {custom.map((c) => {
               const on = stone?.shape === "custom" && stone.customId === c.id;
@@ -251,21 +256,26 @@ export function StonePicker({
               );
             })}
             {fromLibrary.map((l) => (
-              <button
-                key={`library:${l.id}`}
-                type="button"
-                aria-label={`${l.name} מהספרייה`}
-                onClick={() => setLibraryWhy(onPickLibrary?.(l.id) || null)}
-                className="inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-pill border border-border bg-inset px-2.5 text-[13px] text-ink transition-colors hover:border-accent-line"
-              >
-                <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden className="shrink-0">
-                  <path d={drawnPath({ ...l.stone, id: l.id }, 14, 1)} className="fill-accent-tint stroke-muted" strokeWidth={1} strokeLinejoin="round" />
-                </svg>
-                <span className="truncate">{l.name}</span>
-                <span aria-hidden className="shrink-0 text-[11px] font-normal text-muted">
-                  מהספרייה
-                </span>
-              </button>
+              // The full name in a tooltip: a long one is cut in the chip. It is already the chip's name.
+              <Tooltip key={`library:${l.id}`} label={l.name} describe={false}>
+                <button
+                  type="button"
+                  aria-label={`${l.name} מהספרייה`}
+                  onClick={() => {
+                    const text = onPickLibrary?.(l.id);
+                    setLibraryWhy(text ? { text, row: rowKey } : null);
+                  }}
+                  className="inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-pill border border-border bg-inset px-2.5 text-[13px] text-ink transition-colors hover:border-accent-line"
+                >
+                  <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden className="shrink-0">
+                    <path d={drawnPath({ ...l.stone, id: l.id }, 14, 1)} className="fill-accent-tint stroke-muted" strokeWidth={1} strokeLinejoin="round" />
+                  </svg>
+                  <span className="truncate">{l.name}</span>
+                  <span aria-hidden className="shrink-0 text-[11px] font-normal text-muted">
+                    מהספרייה
+                  </span>
+                </button>
+              </Tooltip>
             ))}
             {onDraw && (
               <button
@@ -278,9 +288,9 @@ export function StonePicker({
               </button>
             )}
           </div>
-          {libraryWhy && (
+          {shownLibraryWhy && (
             <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
-              {libraryWhy}
+              {shownLibraryWhy}
             </p>
           )}
           {refused && custom.some((c) => c.id === refused) && (

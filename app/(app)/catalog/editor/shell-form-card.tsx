@@ -29,8 +29,7 @@ import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { silhouettePath } from "../revolve-editor";
 import { ShapeTile } from "./shape-tile";
-import { SavedTiles, type FormLibraryProps } from "./saved-tiles";
-import { SaveToLibrary } from "./library-save";
+import { CardLibrarySave, SavedTiles, type FormLibraryProps } from "./saved-tiles";
 
 const TW = 28;
 const TH = 36;
@@ -234,7 +233,7 @@ export function ShellFormCard({
           </Button>
           <span className="text-[13px] text-ink-soft">החלק נפתח לבד, בחזית</span>
         </div>
-        {canSave && onSave && <SaveToLibrary defaultName={saveName ?? ""} onSave={onSave} />}
+        <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
         {view.copies >= 2 && <p className="text-[13px] text-muted">{`כל ${view.copies} העותקים משתנים יחד`}</p>}
         {!view.wall && <p className="text-[13px] text-ink-soft">בנוי מחלקים — קו המתאר מכופף את כולם</p>}
       </div>
