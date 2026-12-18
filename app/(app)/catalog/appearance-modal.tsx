@@ -7,7 +7,7 @@ import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
 import { useHistory } from "@/lib/studio/use-history";
 import { drawnBounds, drawnPieces, lookOf, patchedPart, shapesOf, squareSide } from "@/lib/catalog/shape-list";
-import { categoryHasSymbol, curtainStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { categoryHasSymbol, curtainStyleOf, drawStyleOf, symbolCount, symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { seatsAround } from "@/lib/studio/seating";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
@@ -60,7 +60,7 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
-import { addPart, KIND_NOUN, removable, removePart, type AddablePart } from "@/lib/catalog/added-parts";
+import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
 import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
@@ -90,7 +90,7 @@ import { FinishCard, type FinishGesture } from "./editor/finish-card";
 import { ShadeCard } from "./editor/shade-card";
 import { ITEM_ID } from "@/lib/scene/item-scene";
 import type { PieceHit, RodView } from "@/lib/scene/pieces";
-import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
+import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, nextLevelId, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
 
@@ -888,7 +888,15 @@ export function AppearanceModal({
   };
   /** "הסרת החלק": its switch turned off, or its `addedParts` entry gone — ONE step. */
   const removeShownPart = () => hist.set((d) => ({ ...d, look: { ...d.look, appearance: removePart(appearanceIn(d), kindU, shownPart, treeStyle) } }));
-  const canRemove = shownPart !== ROOT && !!pieces?.built.has(shownPart) && removable(draft.appearance, kindU, shownPart);
+  // Offered only where a probe build shows the part gone (removesPart): a switch a bespoke model ignores
+  // would do nothing and still cost an undo step. One build per draft and part shown.
+  // Kind and style read off the draft inside (as shownLevels does), so the memo hangs on the draft alone.
+  const canRemove = useMemo(() => {
+    if (shownPart === ROOT || !pieces?.built.has(shownPart)) return false;
+    const p = previewOfDraft(hist.present);
+    const { kind, style } = drawnAs(p);
+    return removable(p.appearance, kind, shownPart) && removesPart(p, kind, shownPart, style);
+  }, [hist.present, shownPart, pieces]);
   /** "קומת <part>" — for every part arranged in levels (not a mirror) whose card shows and may take one
    *  more level. Read when the popover opens. */
   const levelChoices = (): AddablePart[] => {
@@ -907,7 +915,7 @@ export function AppearanceModal({
   const addLevelFromMenu = (key: PartKey) => {
     const stored = draft.appearance?.arrange?.[key];
     const list = workingLevels(stored, levelsAsBuilt(key, key));
-    const id = String(Math.max(-1, ...list.map((l) => Number(l.id))) + 1);
+    const id = nextLevelId(list);
     setArrange(key, { ...stored, levels: [...list, { id }] });
     selectPart(key);
     setOpenLevel({ key, id });
@@ -917,11 +925,20 @@ export function AppearanceModal({
   /** The style tile picked while parts were shaped by hand — the question open — or null. */
   const [startPick, setStartPick] = useState<{ to: string | undefined } | null>(null);
   const shapedCount = customisedKeys(kindU, treeStyle, draft.appearance).length;
+  // The dialog's list: one build (the row in the new style), once per question and draft, not per render.
+  const startParts = useMemo(() => {
+    if (!startPick) return [];
+    const p = previewOfDraft(hist.present);
+    return customisedParts(p, drawnAs(p).kind, startPick.to);
+  }, [startPick, hist.present]);
   /** On a kind with parts the style group is "נקודת התחלה", with what was shaped by hand. */
   const startPoint = kindU && partsOf(kindU, treeStyle).length ? startPointSummary(kindU, draft.appearance?.symbolStyle, shapedCount) : undefined;
   /** A style tile: switched at once when nothing was shaped by hand, else the question. */
   const onStyle = (to: string | undefined) => {
-    if (!shapedCount) setAppearance({ symbol: undefined, symbolStyle: to });
+    // The tile already picked (or any tile while the picture is off) switches nothing: no question —
+    // "להחליף הכל" there would wipe the hand-shaped parts and change no style (PR #62 review). Compared
+    // with the STORED style: a candlestick's "אוטומטי" and a chair's "dining" are both undefined.
+    if (!shapedCount || to === draft.appearance?.symbolStyle) setAppearance({ symbol: undefined, symbolStyle: to });
     else setStartPick({ to });
   };
   /** Either answer: the style and what is kept, ONE step (Ctrl+Z restores everything). */
@@ -1540,7 +1557,9 @@ export function AppearanceModal({
                   {partCard(shownPart)}
                   {canRemove && (
                     <div className="px-4 py-3">
-                      <Button type="button" variant="danger" size="sm" onClick={removeShownPart}>
+                      {/* Outlined, not alert: one undoable step, so no confirmation — the red danger
+                          style stays for removals that go through ConfirmDialog (PR #62 review). */}
+                      <Button type="button" variant="outline" size="sm" onClick={removeShownPart}>
                         <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
                         הסרת החלק
                       </Button>
@@ -1952,7 +1971,7 @@ export function AppearanceModal({
         open={!!startPick}
         kind={kindU}
         to={startPick ? styleLabel(kindU, startPick.to) : ""}
-        parts={startPick ? customisedParts(preview, kindU, startPick.to) : []}
+        parts={startParts}
         onKeep={() => answerStart(true)}
         onReplace={() => answerStart(false)}
         onClose={() => setStartPick(null)}
@@ -1991,4 +2010,10 @@ function SceneQuickBar({ label, words }: { label: string; words: string }) {
       )}
     </div>
   );
+}
+
+/** What a preview is drawn as — its picture's kind (none when the picture is off) and style — read off the
+ *  product alone, for a memo that hangs on the draft. */
+function drawnAs(p: Product): { kind: SymbolKind | undefined; style: string | undefined } {
+  return { kind: p.appearance?.symbol === false ? undefined : (symbolOf(p, resolveFootprint(p)) ?? undefined), style: drawStyleOf(p) };
 }

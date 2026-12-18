@@ -15,14 +15,19 @@ import { cleanCustomStones } from "./stones";
 import { itemScene } from "@/lib/scene/item-scene";
 import { builtPieces } from "@/lib/scene/pieces";
 
-/** One part the designer shaped by hand: its name, what was done to it in words, and whether the new
- *  style builds it at all (`gone` — "לא קיים ב״X״", dropped by either answer). */
+/** One part the designer shaped by hand: its name, what was done to it in words — each entry
+ *  "להחליף ולשמור את שלי" cannot carry over marked "(לא נשמר)" — whether the new style builds it at all
+ *  (`gone` — "לא קיים ב״X״", dropped by either answer), and whether keep-mine loses any of it (`lost`). */
 export interface Customised {
   key: PartKey;
   label: string;
   words: string;
   gone: boolean;
+  lost: boolean;
 }
+
+/** Marks a word keep-mine does not carry over. */
+export const NOT_KEPT = "(לא נשמר)";
 
 /** The four fields that hold what was shaped by hand (L14). */
 const SHAPED = ["forms", "sizes", "arrange", "addedParts"] as const;
@@ -80,60 +85,78 @@ export function styleLabel(kind: SymbolKind | undefined, style: string | undefin
   return (s && (set?.label as Partial<Record<string, string>> | undefined)?.[s]) || s || "";
 }
 
-/** The parts `product` shaped by hand, in words, each marked when the style `to` does not build it — the
- *  dialog's list. One build (the row in the new style). */
+/** What "להחליף ולשמור את שלי" carries over to style `to` — the ONE rule the dialog's list and
+ *  `startPointLook` both read (PR #62 review): an entry is kept only for a part the new style still
+ *  builds, a form only where the part keeps its kind of shape, a size as the new style's `cleanSizes`
+ *  takes it, levels only where the new style lays that part in levels (cleaned by it), an added part only
+ *  where it is still built. `look` is what is switched (the editor's draft look, or the row's own). */
+interface Kept {
+  forms?: MapAppearance["forms"];
+  sizes?: MapAppearance["sizes"];
+  arrange?: MapAppearance["arrange"];
+  addedParts?: MapAppearance["addedParts"];
+  /** The part's own build in the new style — null when it could not be built (then nothing is "gone"). */
+  built: ReadonlySet<PartKey> | null;
+}
+function keptEntries(product: Product, kind: SymbolKind | undefined, to: string | undefined, look: MapAppearance): Kept {
+  const next = switched(look, to);
+  const from = drawStyleOf(product);
+  const toStyle = drawStyleOf({ ...product, appearance: next });
+  const built = builtAfter(product, to);
+  const stays = (key: PartKey) => !built || builds(built, key);
+  const forms = Object.fromEntries(Object.entries(look.forms ?? {}).filter(([key]) => stays(key) && formOf(kind, key, toStyle) === formOf(kind, key, from)));
+  const sizes = cleanSizes(kind, Object.fromEntries(Object.entries(look.sizes ?? {}).filter(([key]) => stays(key))), toStyle);
+  const levelled = new Set(arrangeableParts(kind, toStyle, next).map((p) => p.key));
+  const arrange = cleanArrange(kind, toStyle, Object.fromEntries(Object.entries(look.arrange ?? {}).filter(([key]) => levelled.has(key) && stays(key))), cleanCustomStones(look.stones) ?? [], next);
+  const addedParts = cleanAddedParts(kind, (look.addedParts ?? []).filter(stays));
+  return { ...(Object.keys(forms).length ? { forms } : {}), ...(sizes ? { sizes } : {}), ...(arrange ? { arrange } : {}), ...(addedParts ? { addedParts } : {}), built };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** The parts `product` shaped by hand, in words, each marked when the style `to` does not build it, and
+ *  each entry keep-mine would not carry over marked NOT_KEPT — the dialog's list. One build (the row in
+ *  the new style). */
 export function customisedParts(product: Product, kind: SymbolKind | undefined, to: string | undefined): Customised[] {
   const look = product.appearance;
   const from = drawStyleOf(product);
   const keys = customisedKeys(kind, from, look);
   if (!look || !keys.length) return [];
   const toStyle = drawStyleOf({ ...product, appearance: switched(look, to) });
-  const built = builtAfter(product, to);
+  const kept = keptEntries(product, kind, to, look);
   const label = (key: PartKey) => [...partsOf(kind, from), ...partsOf(kind, toStyle)].find((p) => p.key === key)?.label ?? key;
   return keys.map((key) => {
-    const words = [
-      formWords(kind, key, look.forms?.[key]) ?? (look.forms?.[key] ? "צורה משלכם" : null),
-      sizeWords(look.sizes?.[key]),
-      look.arrange?.[key] ? (treeLevelsWords(look.arrange, key, kind, from, look) ?? "בקומות") : null,
-      look.addedParts?.includes(key) ? "נוסף" : null,
-    ].filter((w): w is string => !!w);
-    return { key, label: label(key), words: words.join(" · "), gone: !!built && !builds(built, key) };
+    // Each entry in words, and whether keep-mine carries it over as it is.
+    const entries: [string | null, boolean][] = [
+      [look.forms?.[key] ? (formWords(kind, key, look.forms[key]) ?? "צורה משלכם") : null, same(kept.forms?.[key], look.forms?.[key])],
+      [sizeWords(look.sizes?.[key]), same(kept.sizes?.[key], look.sizes?.[key])],
+      [look.arrange?.[key] ? (treeLevelsWords(look.arrange, key, kind, from, look) ?? "בקומות") : null, same(kept.arrange?.[key], look.arrange?.[key])],
+      [look.addedParts?.includes(key) ? "נוסף" : null, !!kept.addedParts?.includes(key)],
+    ];
+    const shown = entries.filter((e): e is [string, boolean] => !!e[0]);
+    return {
+      key,
+      label: label(key),
+      words: shown.map(([w, k]) => (k ? w : `${w} ${NOT_KEPT}`)).join(" · "),
+      gone: !!kept.built && !builds(kept.built, key),
+      lost: shown.some(([, k]) => !k),
+    };
   });
 }
 
-/** The look switched to style `to`, ONE edit — `keep`: every shaped entry the new style can take (the
- *  same part built, the same kind of shape; levels only where the new style lays that part in levels,
- *  a layout it cannot lay dropped — cleanArrange; an added part only where it is still built); else
- *  ("להחליף הכל") forms, sizes, levels and added parts cleared, and the drawn stones with them. Finishes
- *  and the panels' switches are kept either way. */
+/** The look switched to style `to`, ONE edit — `keep`: every shaped entry the new style can take
+ *  (`keptEntries`, the rule the dialog's list reads too); else ("להחליף הכל") forms, sizes, levels and
+ *  added parts cleared. Finishes, the panels' switches and the row's drawn stones are kept either way:
+ *  the dialog lists none of them, and a stone nothing strings any more draws nothing (PR #62 review). */
 export function startPointLook(product: Product, kind: SymbolKind | undefined, to: string | undefined, keep: boolean, base?: MapAppearance): MapAppearance {
   // The look switched: the row's own, or `base` — the editor's draft look, which the preview `product`
   // (built for the probe) carries its shapes over.
   const look = base ?? product.appearance!;
   const next = switched(look, to);
-  if (!keep) {
-    for (const f of SHAPED) delete next[f];
-    delete next.stones;
-    return next;
-  }
-  const from = drawStyleOf(product);
-  const toStyle = drawStyleOf({ ...product, appearance: next });
-  const built = builtAfter(product, to);
-  const stays = (key: PartKey) => !built || builds(built, key);
-  const forms = Object.fromEntries(Object.entries(look.forms ?? {}).filter(([key]) => stays(key) && formOf(kind, key, toStyle) === formOf(kind, key, from)));
-  if (Object.keys(forms).length) next.forms = forms;
-  else delete next.forms;
-  const sizes = cleanSizes(kind, Object.fromEntries(Object.entries(look.sizes ?? {}).filter(([key]) => stays(key))), toStyle);
-  if (sizes) next.sizes = sizes;
-  else delete next.sizes;
-  const levelled = new Set(arrangeableParts(kind, toStyle, next).map((p) => p.key));
-  const arrange = cleanArrange(kind, toStyle, Object.fromEntries(Object.entries(look.arrange ?? {}).filter(([key]) => levelled.has(key) && stays(key))), cleanCustomStones(look.stones) ?? [], next);
-  if (arrange) next.arrange = arrange;
-  else delete next.arrange;
-  const added = cleanAddedParts(kind, (look.addedParts ?? []).filter(stays));
-  if (added) next.addedParts = added;
-  else delete next.addedParts;
-  return next;
+  for (const f of SHAPED) delete next[f];
+  if (!keep) return next;
+  const { built: _built, ...kept } = keptEntries(product, kind, to, look);
+  return { ...next, ...kept };
 }
 
 /** "ברוק · 3 חלקים שונו" — the starting point's group heading summary; the style alone when nothing was

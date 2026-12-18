@@ -7,7 +7,7 @@ import { type Footprint, footprintBounds, resolveFootprint } from "@/lib/studio/
 import { PLAN_ONLY_STYLES } from "@/lib/scene/items";
 import { asksStrands, CHANDELIER_CRYSTALS, CHANDELIER_PROFILE_FORMS, CHANDELIER_PROFILE_LABEL, CHANDELIER_PROFILES, CHANDELIER_TIERS_MAX, chandelierDrawOf, chandelierHint, chandelierOf, chandelierPatch, CRYSTAL_STYLES, CRYSTALS_LABEL, FITTING_LABEL, PENDANT_FITTINGS, PENDANT_GLASS, PENDANT_GLASS_FORMS, PENDANT_GLASS_LABEL, PROFILED_STYLES, strandsLabel, TIERED_STYLES } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_LABEL, CHUPPAH_FINISHES, CHUPPAH_FLOWER_SPOTS, CHUPPAH_FLOWERS_LABEL, CHUPPAH_PROFILE_FORMS, CHUPPAH_PROFILE_LABEL, CHUPPAH_PROFILES, CHUPPAH_ROOF_LABEL, CHUPPAH_ROOFS, chuppahDrawOf, chuppahLayout, chuppahOf, chuppahPatch } from "@/lib/catalog/chuppah";
-import { ARM_SHAPE_LABEL, CANDLE_DROPS_LABEL, CANDLE_GUARD_LABEL, CANDLE_GUARDS, CANDLE_HEIGHTS, CANDLE_HEIGHTS_LABEL, CANDLE_KIND_LABEL, CANDLE_KINDS, CANDLE_SIZE, type CandleHeights, candlePatch, candleSpecOf, GUARD_SIZE } from "@/lib/catalog/candles";
+import { ARM_SHAPE_LABEL, CANDLE_DROPS_LABEL, CANDLE_GUARD_LABEL, CANDLE_GUARDS, CANDLE_HEIGHTS, CANDLE_HEIGHTS_LABEL, CANDLE_KIND_LABEL, CANDLE_KINDS, CANDLE_SIZE, type CandleHeights, candlePatch, candleSpecOf, GUARD_SIZE, styleDrops, styleGuard } from "@/lib/catalog/candles";
 import { FIRE_DEFAULTS, FIRE_STONES, FIRE_STONES_LABEL, firePatch, fireSpecOf } from "@/lib/catalog/fire";
 import { defaultFlowerForm, FLOWER_FORM_HINT, FLOWER_FORM_LABEL, FLOWER_FORMS, FLOWER_PROFILE_FORMS, FLOWER_PROFILE_LABEL, FLOWER_PROFILES, type FlowerDrawSpec, isFlowerForm } from "@/lib/catalog/flower-draw";
 import { BODY_WORD, LAMP_PROFILES, LAMP_SHADE_KEYS, LAMP_SHADE_LABEL, TREE_CROWN_KEYS, TREE_CROWN_LABEL, TREE_CROWNS } from "@/lib/catalog/body-profiles";
@@ -384,9 +384,9 @@ export function PictureFields({
         drawStyleOf(preview) !== "fire" &&
         (() => {
           const spec = candleSpecOf(preview.appearance);
-          const set = (patch: Parameters<typeof candlePatch>[1]) => onChange({ candles: candlePatch(spec, patch) as Record<string, unknown> | undefined });
+          const set = (patch: Parameters<typeof candlePatch>[1]) => onChange({ candles: candlePatch(spec, patch, drawStyleOf(preview)) as Record<string, unknown> | undefined });
           const kind = spec?.kind ?? "taper";
-          const guard = spec?.guard ?? (drawStyleOf(preview) === "sleeves" || drawStyleOf(preview) === "rods" ? "cylinder" : "none");
+          const guard = spec?.guard ?? styleGuard(drawStyleOf(preview));
           const n = Math.max(1, arms ?? 0);
           const cm = (mm?: number) => (mm ? Math.round(mm / 10) : 0);
           return (
@@ -439,7 +439,7 @@ export function PictureFields({
                   ))}
                 </div>
               )}
-              <Segmented label="טיפות קריסטל" value={spec?.drops ?? (drawStyleOf(preview) === "tiered" ? "some" : "none")} options={(["none", "some", "full"] as const).map((dv) => [dv, CANDLE_DROPS_LABEL[dv]] as const)} onChange={(dv) => set({ drops: dv })} />
+              <Segmented label="טיפות קריסטל" value={spec?.drops ?? styleDrops(drawStyleOf(preview))} options={(["none", "some", "full"] as const).map((dv) => [dv, CANDLE_DROPS_LABEL[dv]] as const)} onChange={(dv) => set({ drops: dv })} />
               <Segmented label="צורת הזרוע" value={spec?.armShape ?? "straight"} options={(["straight", "s"] as const).map((a) => [a, ARM_SHAPE_LABEL[a]] as const)} onChange={(a) => set({ armShape: a })} />
               <SwitchRow checked={!!spec?.holderOnly} onChange={(on) => set({ holderOnly: on || null })} label="הגובה הוא של הפמוט, בלי הנר" hint="הפמוט נבנה בכל הגובה שהוזן, והנר עומד מעליו בגודל שלו." />
               <SwitchRow checked={!!spec?.shades} onChange={(on) => set({ shades: on || null })} label="אהילונים על הנרות" hint="אהילון קטן מעל כל נר — בצבע ובחומר של חלק ״אהיל״, ואם אין: בד שמנת מואר." />
