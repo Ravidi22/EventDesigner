@@ -99,6 +99,7 @@
     "check:place-setting": "tsx lib/design-document/place-setting.check.ts",
     "check:setting-draw": "tsx lib/studio/setting-draw.check.ts",
     "check:piece-look": "tsx lib/catalog/piece-look.check.ts",
+    "check:piece-form": "tsx lib/catalog/piece-form.check.ts",
     "check:scene-setting-pieces": "tsx lib/scene/setting-pieces.check.ts",
     "check:setting-edit": "tsx lib/studio/setting-edit.check.ts",
     "check:table-patterns": "tsx lib/studio/table-patterns.check.ts",

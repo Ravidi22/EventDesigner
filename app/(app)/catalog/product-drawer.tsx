@@ -22,6 +22,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  UtensilsCrossed,
 } from "lucide-react";
 import {
   FRONT_THICK_MM,
@@ -56,7 +57,10 @@ import { catalogBox, frontFace, resolveContent, resolveFootprint, roundSizeMm, r
 import { SOFA_CATEGORY, SOFA_SEATS_FIELD, sofaSeatsOf } from "@/lib/catalog/sofa";
 import { RESIZE_DEFAULT_STEP_MM, type ResizeSpec } from "@/lib/catalog/types";
 import { HANG_FIELD, HANG_MAX_MM } from "@/lib/studio/hang";
-import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS, PLACES, categoryNamed, styleTagsOf, type CategoryDef } from "@/lib/catalog/categories";
+import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS, PLACES, categoryNamed, isSettingPiece, styleTagsOf, type CategoryDef } from "@/lib/catalog/categories";
+import { pieceDesignOf } from "@/lib/catalog/piece-look";
+import { pieceSummary } from "@/lib/catalog/piece-form";
+import { PieceForm } from "./piece-form";
 import { CANDLE_STYLE_LABEL, CHAIR_STYLE_LABEL, SYMBOL_STYLES, chairStyleOf, drawStyleOf, symbolOf } from "@/lib/catalog/symbols";
 import { CHUPPAH_ROOF_LABEL, chuppahDrawOf, chuppahOf } from "@/lib/catalog/chuppah";
 import { rescaleOutline } from "@/lib/catalog/shape-list";
@@ -632,12 +636,13 @@ function pictureLine(p: Product): string | null {
   return label;
 }
 
-type RowKey = "img" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
+type RowKey = "img" | "piece" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
 type RequiredKey = "name" | "shape" | "dims" | "height";
 
 /** The folded rows a row opens with: every one folded, but an aisle's make-up — the piece that lines
- *  it is the first thing asked of it. */
-const openRowsFor = (p: Product | null): ReadonlySet<RowKey> => new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : []);
+ *  it is the first thing asked of it — and a table piece's design (EVE-147), what it IS. */
+const openRowsFor = (p: Product | null): ReadonlySet<RowKey> =>
+  new Set<RowKey>(p?.category === AISLE_CATEGORY ? ["aisle"] : isSettingPiece(p?.category) ? ["piece"] : []);
 
 /** "מוצר חדש" / "עריכת מוצר" — the catalog's product drawer (2026-11-09, the user's redesign from
  *  claude.ai/design, "Create Product.dc.html"):
@@ -932,6 +937,7 @@ export function ProductDrawer({
     if (!draft.id && !dirty) setBaseline(next);
     // An aisle's make-up is the first thing asked of it: its row opens with that fold out.
     if (id === AISLE_CATEGORY) setRows((cur) => new Set([...cur, "aisle"]));
+    if (isSettingPiece(id)) setRows((cur) => new Set([...cur, "piece"]));
     setStage("form");
     setQuery("");
   };
@@ -1189,7 +1195,9 @@ export function ProductDrawer({
     .filter(({ v }) => v > 0)
     .map(({ f, v }) => `${v} ${f.suffix ?? f.label}`);
   const setRecipe = draft.category === "place-settings" ? draft.appearance?.setting : undefined;
+  const pieceDesign = pieceDesignOf(draft);
   const sum: Record<RowKey, string> = {
+    piece: pieceDesign ? pieceSummary(pieceDesign) : "",
     img: `${draft.imageUrl ? "תמונה" : "ללא תמונה"} · ${tagCount === 0 ? "ללא תגיות" : tagCount === 1 ? "תגית אחת" : `${tagCount} תגיות`}`,
     flowers: category.flowers
       ? [flowerRows ? `${flowerRows === 1 ? "פרח אחד" : `${flowerRows} פרחים`} · ${stems} גבעולים` : stems ? `${stems} גבעולים` : "אין מפרט", vesselLabel].filter(Boolean).join(" · ")
@@ -1560,6 +1568,21 @@ export function ProductDrawer({
             {/* What an AISLE is made of: the piece that lines it (any floor-standing row of this
                 catalog) and how it is laid — a piece every so far, one side or both, the runner. The
                 preview above draws it as it will land; the count is the plan's, from its length. */}
+            {/* What a table piece IS (EVE-147): a plate's role and rim, a glass's form, a fork's line
+                and metal — drawn from above and from the side as the plan and the room will. */}
+            {pieceDesign && (
+              <FoldRow icon={UtensilsCrossed} title="עיצוב החלק" summary={sum.piece} open={rows.has("piece")} onToggle={() => toggleRow("piece")}>
+                <PieceForm
+                  product={draft}
+                  onChange={(piece) =>
+                    setDraft((d) => {
+                      const { piece: _old, ...rest } = d.appearance ?? { shape: "circle" as const, content: "none" as const };
+                      return { ...d, appearance: piece ? { ...rest, piece } : rest };
+                    })
+                  }
+                />
+              </FoldRow>
+            )}
             {isAisle && (
               <FoldRow icon={Route} title="הרכב השדרה" summary={sum.aisle} open={rows.has("aisle")} onToggle={() => toggleRow("aisle")}>
                 <div className="space-y-4">
