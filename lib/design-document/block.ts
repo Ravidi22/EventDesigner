@@ -24,6 +24,7 @@ import { flatRing, inradiusOf, labelAnchor, signedDistance } from "../studio/lab
 import { polysGap } from "../studio/proximity";
 import { footprintSpine, pointAlong, spineLength, spineParam } from "../studio/spine";
 import { unionShapes } from "../studio/stage-draw";
+import { cleanBorder, sameBorder } from "../catalog/border";
 
 export interface BlockMember {
   id: string;
@@ -155,7 +156,8 @@ export function blockSeats(block: BlockFrame, count: number, chair?: ChairSize):
 // head table of two had its number on one half and "פיזור" laid the candles along one half. Read as
 // the one outline its members make together, the block is labelled and spread like a table.
 
-type OneShape = { footprint: Footprint; at: Point };
+/** The members as one shape, and where its box centre is in the block's frame. */
+export type OneShape = { footprint: Footprint; at: Point };
 const outlineCache = new Map<string, OneShape | null>();
 
 /** The members as one shape, and where its box centre is in the block's frame (a footprint is drawn
@@ -196,6 +198,51 @@ function oneShape(block: BlockFrame): OneShape | null {
  *  (a hollow square). */
 export function blockOutline(block: BlockFrame): Footprint | null {
   return oneShape(block)?.footprint ?? null;
+}
+
+// ── The block's ONE cloth (EVE-131) ────────────────────────────────────────────────────────────
+//
+// Each table of a block wears a cloth of its own (a cover placement per table — what the packing
+// list counts and the quote bills), but DRAWN one per table they met in a seam: each cloth's fall
+// spread over the next table's top, a crease where the tops meet, folds and a hem across the middle
+// of what the guests see as one long table. Dressed alike, a block is draped as the one table it is:
+// one cloth over its one outline, the fall, the folds and the contour only along the OUTER edge.
+// Only a drawing — nothing about the covers changes.
+
+/** The fields that make two covers the same cloth: the shade, and this plan's own contour. */
+export type ClothLook = { variantId: string; border?: unknown };
+
+/** The block's one cloth, in its frame: the outline its members make together and where that
+ *  outline's box centre stands (drawn under `translate(centre) rotate(rotation) translate(at)`).
+ *  Null — each table wears its own, as before — unless EVERY member wears a cover, all the same
+ *  shade with the same contour, and the members make one outline (blockOutline). */
+export function blockCloth(block: BlockFrame, covers: readonly (ClothLook | undefined)[]): OneShape | null {
+  if (covers.length < 2 || !sameCloth(covers)) return null;
+  return oneShape(block);
+}
+
+/** Every member wears a cover, and they are one cloth: one shade, one contour. */
+export function sameCloth(covers: readonly (ClothLook | undefined)[]): boolean {
+  const first = covers[0];
+  if (!first) return false;
+  return covers.every((c) => !!c && c.variantId === first.variantId && sameContour(c.border, first.border));
+}
+
+/** Two covers' own contours (`Placement.border`) draw alike. Absent is the ROW's contour and `null`
+ *  is none (lib/catalog/border.ts borderOf) — on a row with a contour those two differ, so they are
+ *  never taken for each other; two contours of the plan's own are compared field by field
+ *  (`sameBorder`), never by their key order. */
+function sameContour(a: unknown, b: unknown): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  if (a === null || b === null) return a === b;
+  return sameBorder(cleanBorder(a), cleanBorder(b));
+}
+
+/** A point of the block's frame (`blockCloth`'s `at`) in the room. */
+export function blockPointInRoom(block: BlockFrame, p: Point): Point {
+  const c = Math.cos(block.rotation * RAD);
+  const s = Math.sin(block.rotation * RAD);
+  return { x: block.centre.x + p.x * c - p.y * s, y: block.centre.y + p.x * s + p.y * c };
 }
 
 /** Where the block's ONE number goes, in its frame: the visual centre of the outline its members
