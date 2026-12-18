@@ -55,6 +55,7 @@ import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetSh
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
 import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { flightCarpeted } from "@/lib/design-document/stair-carpet";
 import { AisleDrawing } from "@/components/placed-piece";
 import { ChairBlock, SeatingGlyph } from "@/components/chair-block";
 import { ColumnGlyph } from "@/components/column-glyph";
@@ -446,6 +447,12 @@ export function PlacementMap({
   // name each kind THIS sheet draws, in the colour it is drawn in. A kind the sheet does not draw is
   // not in its key (the symbol key's own rule, above).
   const flat: Flat | null = mono ? MONO : keyed && !colour ? KEY : null;
+  // A stage whose surface is a rug row runs it down its flights (EVE-126): filled as this sheet fills a rug.
+  const carpetOf = (variantId: string | undefined): string | undefined => {
+    const r = variantId ? resolve(variantId) : undefined;
+    if (r?.product.category !== "rugs") return undefined;
+    return colour ? (r.swatch ?? KEY.rug) : flat ? flat.rug : MONO.rug;
+  };
   const kindKey: LegendRow[] = [];
   if (flat) {
     const row = (label: string, color: string | undefined) => (color ? kindKey.push({ label, swatch: "fill", color }) : 0);
@@ -867,6 +874,7 @@ export function PlacementMap({
                   skip={joinedIds.get(p.id)}
                   mono={mono}
                   fill={flat && !buildSheet ? flat.stage : undefined}
+                  carpet={carpetOf(p.stage!.surfaceVariant)}
                 />
                 {hidden && <HiddenUnder clip={toWorld(p.stage.outline, p.position, p.rotation, p.mirrored)} outlines={hidden} />}
                 </Fragment>
@@ -1207,7 +1215,7 @@ function JoinedRunGlyph({ run }: { run: JoinedRun }) {
 /** A stage on the drawing, in its own frame (the same one the studio lays its decks in). `skip`
  *  names the edge items printed as part of a run with another stage's (JoinedRunGlyph) — only
  *  their chairs are this glyph's. */
-function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false, fill }: { p: StagePlacement; build: boolean; railing: EdgeRun[]; label?: string; carries?: boolean; den: number; skip?: ReadonlySet<string>; mono?: boolean; fill?: string }) {
+function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false, fill, carpet }: { p: StagePlacement; build: boolean; railing: EdgeRun[]; label?: string; carries?: boolean; den: number; skip?: ReadonlySet<string>; mono?: boolean; fill?: string; /** The fill of carpeted flights (EVE-126): the stage's rug surface, as this sheet colours a rug. */ carpet?: string }) {
   const stage = p.stage;
   const laid = build ? layStage(stage, deckOf) : null;
   const upright = uprightTransform(p.rotation, p.mirrored);
@@ -1361,7 +1369,9 @@ function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false
               <ChairGlyph key={`chair-${k}`} seat={seat} mono={mono} />
             ))}
             {/* No end line where it runs on into another item of the stage (edgeItemStrokes). */}
-            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke="none" />
+            {/* A flight the stage's carpet runs down (lib/design-document/stair-carpet.ts) is filled as
+                the sheet fills a rug, under its tread lines. */}
+            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={carpet && flightCarpeted(stage, st, true) ? carpet : "#ffffff"} stroke="none" />
             {edgeItemStrokes(shape).map((l, k) => (
               <polyline key={`o${k}`} points={l.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             ))}
@@ -1403,7 +1413,7 @@ function StageGlyph({ p, build, railing, label, carries, den, skip, mono = false
       {/* Corner pieces where two runs meet outside a corner. */}
       {stageCorners(stage, deckOf).map((c, i) => (
         <g key={`corner-${i}`}>
-          <polygon points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
+          <polygon points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={c.kind === "stairs" && carpet ? carpet : "#ffffff"} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
           {c.treads.map(([u, v], k) => (
             <line key={k} x1={u.x} y1={u.y} x2={v.x} y2={v.y} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} vectorEffect="non-scaling-stroke" />
           ))}

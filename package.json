@@ -43,6 +43,7 @@
     "check:spine": "tsx lib/studio/spine.check.ts",
     "check:rug-shape": "tsx lib/studio/rug-shape.check.ts",
     "check:rug-join": "tsx lib/studio/rug-join.check.ts",
+    "check:stair-carpet": "tsx lib/design-document/stair-carpet.check.ts",
     "check:dance-floor": "tsx lib/catalog/dance-floor.check.ts",
     "check:border": "tsx lib/catalog/border.check.ts",
     "check:cover": "tsx lib/studio/cover.check.ts",

@@ -213,6 +213,9 @@ export interface StageEdgeRow {
   side: string;
   widthMm: number;
   full: boolean;
+  /** A flight on a stage whose surface is a rug (EVE-126, lib/design-document/stair-carpet.ts): whether
+   *  the carpet runs down it — false when it is set "בלי שטיח" (StageStair.bare). Null: no carpet to run. */
+  carpet: boolean | null;
   risers: number;
   riserMm: number;
   autoRisers: number;
@@ -615,6 +618,8 @@ export type InspectorProps = {
       back?: BenchSidePatch;
       front?: BenchSidePatch;
       inner?: boolean;
+      /** "בלי שטיח": the stage's carpet stops at the top of this flight (StageStair.bare). */
+      bare?: boolean;
     },
   ) => void;
   /** Set when the one selected thing is a STANDALONE banquette (lib/design-document/bench.ts). */
@@ -1721,6 +1726,26 @@ export function Inspector({
                   {it.riserMm > 200 && <p className="text-xs text-alert-ink">מדרגה של {cmOf(it.riserMm)} ס״מ גבוהה לעלייה — כדאי להוסיף מדרגה.</p>}
                 </>,
                 it.riserMm > 200,
+              ),
+            it.kind === "stairs" &&
+              it.carpet !== null &&
+              G(
+                "carpet",
+                Footprints,
+                "שטיח",
+                it.carpet ? "יורד במדרגות" : "בלי שטיח",
+                <>
+                  <Segmented
+                    label="שטיח במדרגות"
+                    value={it.carpet ? "on" : "bare"}
+                    options={[
+                      ["on", "יורד במדרגות"],
+                      ["bare", "בלי שטיח"],
+                    ] as const}
+                    onChange={(v) => onStairChange(it.id, { bare: v === "bare" })}
+                  />
+                  <Note>השטיח של הבמה ממשיך על המדרגות ועל הרום שלהן, לכל רוחב הגרם, ונספר באותה שורה במ״ר.</Note>
+                </>,
               ),
             it.kind === "bench" &&
               G(

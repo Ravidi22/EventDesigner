@@ -70,6 +70,7 @@ import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/w
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
+import { flightCarpeted } from "@/lib/design-document/stair-carpet";
 import { STAGE_SETTLE_MS, useSettled } from "./use-settled";
 import { constrainNext, cornerAngle, DRAW_ANGLE_STEP_DEG, ellipseArea, firstSideAngles, halfRoundArea, laterSideAngles, moveVertex, pushSide, removeVertex, selfIntersects, setCornerAngle, setSideLength, splitSide, squareUp, typedSideLength, wallFrameDeg, type AreaShape, type DrawAngles } from "@/lib/studio/stage-draw";
 import {
@@ -5076,6 +5077,9 @@ function PlacementNodeView({
 }) {
   const r = resolve(placement.variantId);
   const product = r?.product;
+  // A stage whose surface is a RUG row runs it down its flights (EVE-126): their treads wear its colour.
+  const surfaceRow = placement.stage?.surfaceVariant ? resolve(placement.stage.surfaceVariant)?.product : undefined;
+  const carpetFill = surfaceRow?.category === "rugs" ? (productStyle(surfaceRow)?.fill ?? "var(--color-accent-tint)") : undefined;
   // The item's own look, from the catalog's appearance editor. The shade picked for THIS placement
   // wins over the row's fill, the way a cloth wins over a table's style — and both show through
   // selection, which says "selected" in the stroke alone, so an item does not lose its colour the
@@ -5309,6 +5313,7 @@ function PlacementNodeView({
           gaps={gaps}
           activeItem={activeItem}
           skip={skipItems}
+          carpetFill={carpetFill}
           rotation={placement.rotation}
           mirrored={placement.mirrored}
           labelMm={ctx.mm(11)}
@@ -5416,9 +5421,13 @@ function StageMarks({
   gaps,
   activeItem,
   skip,
+  carpetFill,
 }: {
   stage: StageBuild;
   selected: boolean;
+  /** The colour of the stage's carpet when its surface is a rug row (EVE-126): carpeted flights'
+   *  treads are filled with it (lib/design-document/stair-carpet.ts). */
+  carpetFill?: string;
   railing?: EdgeRun[];
   gaps?: EdgeRun[];
   activeItem?: string | null;
@@ -5517,7 +5526,8 @@ function StageMarks({
         }
         const on = st.id === activeItem;
         const stroke = on ? "var(--color-accent)" : "var(--color-ink-soft)";
-        const fill = shape.kind === "bench" ? "var(--color-accent-tint)" : "var(--color-surface)";
+        const carpeted = !!carpetFill && flightCarpeted(stage, st, true);
+        const fill = shape.kind === "bench" ? "var(--color-accent-tint)" : carpeted ? carpetFill : "var(--color-surface)";
         if (shape.kind === "barrier" || shape.kind === "backdrop") {
           // On the edge: a barrier a thin rail, a backdrop a solid wall.
           return (
@@ -5541,7 +5551,7 @@ function StageMarks({
             ))}
             {/* Filled, then outlined without the end lines where it runs on into another item of the
                 stage — flush, or mitred round an inside corner (edgeItemStrokes) — so two read as one run. */}
-            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={fill} fillOpacity={1} stroke="none" />
+            <polygon points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill={fill} fillOpacity={carpeted ? 0.85 : 1} stroke="none" />
             {edgeItemStrokes(shape).map((l, k) => (
               <polyline
                 key={`o${k}`}
@@ -5586,8 +5596,8 @@ function StageMarks({
         <g key={`corner-${i}`}>
           <polygon
             points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")}
-            fill={c.kind === "bench" ? "var(--color-accent-tint)" : "var(--color-surface)"}
-            fillOpacity={c.kind === "bench" ? 0.7 : 1}
+            fill={c.kind === "bench" ? "var(--color-accent-tint)" : (carpetFill ?? "var(--color-surface)")}
+            fillOpacity={c.kind === "bench" ? 0.7 : carpetFill ? 0.85 : 1}
             stroke="var(--color-border)"
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"

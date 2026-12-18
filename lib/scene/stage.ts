@@ -26,6 +26,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { StageStair } from "@/lib/design-document/types";
 import { BENCH_TOP_MM, TREAD_MM, edgeItemShape, openEdges, railingRuns, stageCorners, stageHeight, type CornerPiece, type EdgeItemShape, type EdgeRun, stageHoles, type StagePlacement } from "@/lib/design-document/stage";
 import { deckOf, resolve } from "@/lib/studio/catalog-resolver";
+import { flightCarpeted } from "@/lib/design-document/stair-carpet";
 import { wallDistanceOf } from "@/lib/venues/stage-edges";
 import { featurePlacement, type StructureFeature, type VenueStructure } from "@/lib/venues/structure";
 import type { ChairStyle } from "@/lib/catalog/symbols";
@@ -148,6 +149,11 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
       ? rowMaterial(stage.surfaceVariant, DECK_TONE, "matte", true)
       : surfaceMaterial("deck", DECK_TONE);
   const deckUnder = matte(opts.built ? sideTone(opts.built) : ENVELOPE.deckUnderside);
+  // A flight wears the stage's surface only when that surface is a RUG it runs down (EVE-126,
+  // lib/design-document/stair-carpet.ts): a dance floor stays on the deck, and a flight set "בלי שטיח"
+  // is bare deck. A venue's built stage is stone throughout.
+  const surfaceIsRug = !!stage.surfaceVariant && resolve(stage.surfaceVariant)?.product.category === "rugs";
+  const bareTread = opts.built ? deckTop : surfaceMaterial("deck", DECK_TONE);
 
   const shapes: { item: StageStair; shape: EdgeItemShape }[] = [];
   for (const item of stage.stairs ?? []) {
@@ -197,7 +203,7 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
     const bid = `${id}:edge:${item.id}`;
     switch (shape.kind) {
       case "stairs":
-        out.body(bid, tag, deckTop, treadParts(shape, floor), [at]);
+        out.body(bid, tag, flightCarpeted(stage, item, surfaceIsRug) ? deckTop : bareTread, treadParts(shape, floor), [at]);
         break;
       case "ramp": {
         const { slab, infill } = rampParts(shape, floor);
@@ -227,7 +233,8 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
   // 3. Corner pieces where two runs of stairs or two banquettes meet.
   const cornerParts: Part[] = [];
   for (const c of stageCorners(stage, deckOf)) cornerParts.push(...cornerPieceParts(c, shapes, levelFloor(c.level, c.outer), levelTop(c.level)));
-  if (cornerParts.length) out.body(`${id}:corners`, { type: "corner", id, label: "פינה" }, deckTop, cornerParts, [at]);
+  // A corner joins two flights: carpeted with them when the stage's surface is a rug.
+  if (cornerParts.length) out.body(`${id}:corners`, { type: "corner", id, label: "פינה" }, surfaceIsRug ? deckTop : bareTread, cornerParts, [at]);
 
   // 4. The skirt: a pleated strip hanging down every open edge nothing stands against.
   const wallDistance = wallDistanceOf(opts.structure);

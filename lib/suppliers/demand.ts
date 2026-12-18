@@ -193,6 +193,8 @@ function serverMeasureContext(byVariant: Map<string, Product>, structure?: Venue
         }
       : undefined,
     unitOf: (variantId) => (byVariant.get(variantId)?.priceUnit ?? "unit") as MeasureUnit,
+    // A stage's rug surface runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
+    isRug: (variantId) => byVariant.get(variantId)?.category === "rugs",
     // Along the wall — a drape round a bowed wall covers the arc, not the chord.
     wallLengthMm: structure ? (wallId) => wallTrack(structure, wallId)?.lengthMm : undefined,
     footprintMm: (variantId) => {

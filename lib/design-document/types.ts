@@ -517,6 +517,10 @@ export interface StageStair {
    *  still take. An inner banquette stands on the deck along the inside of the edge, its chairs
    *  further in behind it. Absent = outside, as every item was before. Ignored on other kinds. */
   inner?: boolean;
+  /** A flight that takes NO carpet (EVE-126, "בלי שטיח"): the stage's rug surface stops at its edge.
+   *  Absent = carpeted whenever the stage's surface is a rug (lib/design-document/stair-carpet.ts).
+   *  Read only on stairs. */
+  bare?: true;
 }
 
 /** Where THIS EVENT puts one of the venue's own features — the rolling bar pushed against the far

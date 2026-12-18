@@ -171,6 +171,7 @@ import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-lis
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
 import { missingByShape } from "@/lib/design-document/stage";
+import { flightCarpeted } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -3414,6 +3415,8 @@ export function StudioScreen({
     };
     const railing = railingAboveMm ? (stageRailings?.[soleStage.id] ?? []) : null;
     const wdSole = wallDistanceFor(soleStage.id);
+    // A rug laid as the stage's surface runs down its flights (EVE-126, lib/design-document/stair-carpet.ts).
+    const surfaceIsRug = !!stage.surfaceVariant && resolve(stage.surfaceVariant)?.product.category === "rugs";
     const edges: StageEdgeRow[] = (stage.stairs ?? []).flatMap((st) => {
       const shape = edgeItemShape(stage, st, deckOf);
       if (!shape) return [];
@@ -3429,6 +3432,7 @@ export function StudioScreen({
           side: st.level ? "במפלס" : stageSide(stage, undefined, st.edge)?.curved ? "על הקשת" : side(st.edge),
           widthMm: shape.widthMm,
           full: !!st.full,
+          carpet: surfaceIsRug && edgeKind(st) === "stairs" ? flightCarpeted(stage, st, true) : null,
           risers: shape.risers,
           riserMm: shape.riserMm,
           autoRisers: autoRisers(shape.riseMm, stairStepOf(stage).riserMm),
@@ -3784,6 +3788,7 @@ export function StudioScreen({
         back?: BenchSidePatch;
         front?: BenchSidePatch;
         inner?: boolean;
+        bare?: boolean;
       },
     ) => {
       if (!soleStage) return;
@@ -3838,6 +3843,7 @@ export function StudioScreen({
             ...(patch.widthMm !== undefined ? { widthMm: Math.max(MIN_EDGE_ITEM_MM, Math.round(patch.widthMm)) } : {}),
             ...(patch.full !== undefined ? { full: patch.full } : {}),
             ...(patch.inner !== undefined ? { inner: patch.inner || undefined } : {}),
+            ...(patch.bare !== undefined ? { bare: patch.bare ? (true as const) : undefined } : {}),
             ...(bench ? { bench } : {}),
           };
           if (patch.risers === null) {
