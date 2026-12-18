@@ -508,6 +508,8 @@ export type InspectorProps = {
   /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
    *  "free", which arms the area pen to draw it. */
   onRugForm?: (id: string, form: RugForm) => void;
+  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
+  rugDrawing?: string | null;
   /** A carpet laid over a surface or a stage (Placement.cover, lib/studio/cover.ts): how far in from
    *  its edge it stops, mm. */
   onCoverInset?: (id: string, insetMm: number) => void;
@@ -740,6 +742,7 @@ export function Inspector({
   onBows,
   onCorners,
   onRugForm,
+  rugDrawing,
   onCoverInset,
   onDetachCover,
   stageCoverItems,
@@ -2557,6 +2560,7 @@ export function Inspector({
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
               onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
+              drawing={rugDrawing === p.id}
             />,
           ),
         // How high it hangs — the bar's number, with the row's height back and what the room does
@@ -4847,6 +4851,7 @@ function RugSizeFields({
   onCorners,
   onBows,
   onForm,
+  drawing,
 }: {
   placement: Placement;
   /** As the canvas draws it — its own size, else its row's. */
@@ -4857,14 +4862,17 @@ function RugSizeFields({
   /** The rug's form (EVE-127) — absent for anything that is not a rug, and for a carpet laid over a
    *  stage or a surface (its shape is that thing's). */
   onForm?: (form: RugForm) => void;
+  /** The area pen is drawing this rug's free shape: the picker shows ״חופשי״ until it closes. */
+  drawing?: boolean;
 }) {
   const maxRadius = Math.round(Math.min(size.widthMm, size.depthMm) / 20);
   const form = rugFormOf(p, size);
+  const picked = drawing ? "free" : form;
   return (
     <>
       {onForm && (
         <PanelRow label="צורה" stack>
-          <Segmented label="צורת השטיח" hideLabel value={form} options={RUG_FORMS.map((f) => [f, RUG_FORM_LABEL[f]] as const)} onChange={onForm} />
+          <Segmented label="צורת השטיח" hideLabel value={picked} options={RUG_FORMS.map((f) => [f, RUG_FORM_LABEL[f]] as const)} onChange={onForm} />
         </PanelRow>
       )}
       {form === "round" ? (
@@ -4878,7 +4886,9 @@ function RugSizeFields({
           <NumberField aria-label="עומק" decimals={0} min={30} value={cm(size.depthMm)} onChange={(v) => onSize({ widthMm: size.widthMm, depthMm: v * 10 })} className="w-20" />
         </PanelRow>
       )}
-      {form === "free" && onForm && <Note>גרירת הריבוע באמצע כל צד מעקמת אותו; לחיצה כפולה עליו מיישרת. ״חופשי״ שוב — לצייר את השטיח מחדש.</Note>}
+      {drawing && <Note>ציירו את השטיח על התוכנית — הצורה תתעדכן כשהקו ייסגר.</Note>}
+      {!drawing && form === "free" && onForm && <Note>גרירת הריבוע באמצע כל צד מעקמת אותו; לחיצה כפולה עליו מיישרת. שינוי הגודל מותח את הצורה. ״חופשי״ שוב — לצייר את השטיח מחדש.</Note>}
+      {!drawing && form === "oval" && onForm && <Note>שינוי הרוחב או העומק מותח את האליפסה.</Note>}
       {onCorners && !p.outline && (
         <>
           <PanelRow label="כל הפינות (ס״מ)" htmlFor="rug-corners">

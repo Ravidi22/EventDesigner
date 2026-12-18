@@ -146,9 +146,22 @@ export function measure(p: Placement, ctx: MeasureContext): number {
   if (!size?.widthMm || !size?.depthMm) return p.quantity;
   // A rug with bowed sides or rounded corners (lib/studio/rug-shape.ts) bills its true floor too —
   // DECIDE 1 of the rugs round (2026-12-18): the shape, not the box round it.
-  const shape = rugShapeOf(p);
-  if (shape) return round2((rugAreaMm2(size.widthMm, size.depthMm, shape) / 1e6) * p.quantity);
+  const area = shapedRugAreaMm2(p, size.widthMm, size.depthMm);
+  if (area !== null) return round2((area / 1e6) * p.quantity);
   return round2(((size.widthMm / 1000) * (size.depthMm / 1000)) * p.quantity);
+}
+
+/** A bowed or rounded rug's true floor, mm² — null for a plain rectangle. Kept per placement object
+ *  (with the size it was measured at: a rug sized by its row has no `sizeMm` of its own), as
+ *  `carpetShape` keeps a carpet's: every quote recompute measures every rug. */
+const rugAreas = new WeakMap<Placement, { w: number; d: number; area: number | null }>();
+function shapedRugAreaMm2(p: Placement, w: number, d: number): number | null {
+  const hit = rugAreas.get(p);
+  if (hit && hit.w === w && hit.d === d) return hit.area;
+  const shape = rugShapeOf(p);
+  const area = shape ? rugAreaMm2(w, d, shape) : null;
+  rugAreas.set(p, { w, d, area });
+  return area;
 }
 
 /** Billable amounts per variant across the whole document — what both the quote and the packing

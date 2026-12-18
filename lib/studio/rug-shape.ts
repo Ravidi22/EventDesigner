@@ -414,11 +414,13 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  *  for a shape drawn in the room), before its turn — or, with null, made the rectangle again.
  *  The outline is recentred on its box (curves included) and the rug carried so it stands where it
  *  was drawn; its `sizeMm` becomes that box, so `carpetShape` draws it at scale 1. Bows, rounded
- *  corners, a stage hole, a cover link and a mirror go: they are a rectangle's, or a laid carpet's.
- *  The same object when nothing would change. */
+ *  corners, a cover link and a mirror go: they are a rectangle's, or a laid carpet's. Holes go too,
+ *  unless the shape brings them (`shape.holes`, in the outline's frame — a detached stage carpet's
+ *  side being bent keeps the deck holes it was cut with; a NEW shape has none). The same object when
+ *  nothing would change. */
 export function layRugOutline(
   p: Placement,
-  shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[] } | null,
+  shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null,
   at?: Point,
   rotation?: number,
 ): Placement {
@@ -435,6 +437,7 @@ export function layRugOutline(
   const curves = shape.edgeCurves?.some(Boolean) ? shape.edgeCurves.slice(0, shape.outline.length).map((c) => c ?? null) : undefined;
   const b = customShapeBounds(shape.outline, curves);
   if (!(b.w > 1 && b.h > 1)) return p;
+  const holes = (shape.holes ?? []).filter((h) => h.length >= 3);
   const deg = rotation ?? p.rotation ?? 0;
   const t = (deg * Math.PI) / 180;
   const base = at ?? p.position;
@@ -452,6 +455,7 @@ export function layRugOutline(
     rotation: deg,
     sizeMm: { widthMm: Math.round(b.w), depthMm: Math.round(b.h) },
     outline: shape.outline.map((q) => ({ x: r1(q.x - b.cx), y: r1(q.y - b.cy) })),
+    ...(holes.length ? { holes: holes.map((h) => h.map((q) => ({ x: r1(q.x - b.cx), y: r1(q.y - b.cy) }))) } : {}),
     ...(curves ? { edgeCurves: curves.map((c) => (c ? { c1: { x: r1(c.c1.x), y: r1(c.c1.y) }, c2: { x: r1(c.c2.x), y: r1(c.c2.y) } } : null)) } : {}),
   };
 }

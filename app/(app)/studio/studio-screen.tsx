@@ -3659,8 +3659,17 @@ export function StudioScreen({
   // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
   // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
   const [rugDraw, setRugDraw] = useState<string | null>(null);
-  // A rug deleted (or undone away) while its pen is up ends the pen.
-  if (rugDraw && !doc.placements.some((x) => x.id === rugDraw)) setRugDraw(null);
+  // A rug deleted (or undone away) while its pen is up ends the pen — and so does another area tool
+  // (the stage fill, a level, a flight) or the selection leaving that rug: the pen is checked first
+  // where a drawn area lands, so left up it would take the stage drawn next as the rug's shape.
+  if (
+    rugDraw &&
+    (!doc.placements.some((x) => x.id === rugDraw) ||
+      stageFill ||
+      stageTool ||
+      !selected.some((r) => r.kind === "placement" && r.id === rugDraw))
+  )
+    setRugDraw(null);
   /** A rug's form picked on its bar (lib/studio/rug-shape.ts RugForm). Round and oval are laid at its
    *  size as drawn — round at the shorter side, so it never grows past where it stood. */
   const setRugForm = (id: string, form: RugForm) => {
@@ -6100,6 +6109,7 @@ export function StudioScreen({
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
     onRugForm: setRugForm,
+    rugDrawing: rugDraw,
     onCoverInset: (id, insetMm) => {
       const cover = doc.placements.find((x) => x.id === id)?.cover;
       if (cover) act({ type: "setPlacementCover", id, cover: { ...cover, insetMm } });

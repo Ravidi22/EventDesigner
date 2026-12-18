@@ -412,7 +412,7 @@ export function CanvasStage({
   onCornerPlacement?: (id: string, corners: RugCorners | null) => void;
   /** A FREE rug's side bent by its middle grip (EVE-127): the whole outline, in the rug's frame about
    *  `position` (the centre the gesture began at) turned `rotation`. */
-  onOutlinePlacement?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[] }, position: Point, rotation: number) => void;
+  onOutlinePlacement?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
   /** A drape's run along its wall, after dragging one of its ends. */
   onSpanPlacement: (id: string, span: WallSpan) => void;
   /** A drape's RAIL after dragging one of its grips (lib/studio/rail.ts) — a wall's or a side's
@@ -2107,7 +2107,7 @@ export function CanvasStage({
     resizePlacement: (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => onResizePlacement(id, sizeMm, position),
     bowPlacement: (id: string, bows: RugBows | null) => onBowPlacement?.(id, bows),
     cornerPlacement: (id: string, corners: RugCorners | null) => onCornerPlacement?.(id, corners),
-    outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[] }, position: Point, rotation: number) => onOutlinePlacement?.(id, shape, position, rotation),
+    outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => onOutlinePlacement?.(id, shape, position, rotation),
     selectPlacement: (id: string, additive: boolean) => onSelect({ kind: "placement", id }, additive),
     spanPlacement: (id: string, span: WallSpan) => onSpanPlacement(id, span),
     railPlacement: (id: string, rail: Rail) => {
@@ -2128,7 +2128,7 @@ export function CanvasStage({
       resizePlacement: (id: string, sizeMm: { widthMm: number; depthMm: number }, position: Point) => hostRef.current.resizePlacement(id, sizeMm, position),
       bowPlacement: (id: string, bows: RugBows | null) => hostRef.current.bowPlacement(id, bows),
       cornerPlacement: (id: string, corners: RugCorners | null) => hostRef.current.cornerPlacement(id, corners),
-      outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[] }, position: Point, rotation: number) => hostRef.current.outlinePlacement(id, shape, position, rotation),
+      outlinePlacement: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => hostRef.current.outlinePlacement(id, shape, position, rotation),
       selectPlacement: (id: string, additive: boolean) => hostRef.current.selectPlacement(id, additive),
       spanPlacement: (id: string, span: WallSpan) => hostRef.current.spanPlacement(id, span),
       railPlacement: (id: string, rail: Rail) => hostRef.current.railPlacement(id, rail),
@@ -3709,7 +3709,7 @@ const CarpetNode = memo(function CarpetNode({
   /** A corner rounded; null = every corner square again. */
   onCorner?: (id: string, corners: RugCorners | null) => void;
   /** A FREE rug's side bent (EVE-127): its whole outline, about the centre the gesture began at. */
-  onOutline?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[] }, position: Point, rotation: number) => void;
+  onOutline?: (id: string, shape: { outline: Point[]; edgeCurves: (EdgeCurve | null)[]; holes?: Point[][] }, position: Point, rotation: number) => void;
   onEndResize: () => void;
 }) {
   const r = resolve(placement.variantId);
@@ -3856,7 +3856,7 @@ const CarpetNode = memo(function CarpetNode({
           const at = { x: x + h.x, y: y + h.y };
           const write = (next: EdgeCurve | null) => {
             const edgeCurves = carpet.outline.map((_, i) => (i === side ? next : (carpet.edgeCurves?.[i] ?? null)));
-            onOutline(placement.id, { outline: carpet.outline, edgeCurves }, { x, y }, rot);
+            onOutline(placement.id, { outline: carpet.outline, edgeCurves, ...(carpet.holes.length ? { holes: carpet.holes } : {}) }, { x, y }, rot);
           };
           return (
             <g
