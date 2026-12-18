@@ -1,7 +1,7 @@
 // npm run check:elevation-view — the self-check of ./elevation.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { type ShapePart } from "@/lib/catalog/types";
-import { REVOLVE_PRESETS, cleanRevolve } from "./revolve";
-import { bandResize, boxGripSpots, boxRect, drawnFront, ELEVATION_MIN_H_MM, elevationBoxes, elevationFrame, elevationNudge, faceSized, FLOOR_CLEARANCE_MM, handleSpots, orthoFrame, placedFront, profileHandles, profilePoint, rectEdit, runsClearOf } from "./elevation";
+import { REVOLVE_PRESETS, cleanRevolve, movedPoint } from "./revolve";
+import { bandResize, boxGripSpots, boxRect, drawnFront, ELEVATION_MIN_H_MM, ENVELOPE_MAX_R, envelopeEdit, elevationBoxes, elevationFrame, elevationNudge, faceSized, FLOOR_CLEARANCE_MM, handleSpots, orthoFrame, placedFront, profileHandles, profilePoint, rectEdit, runsClearOf } from "./elevation";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -151,4 +151,23 @@ assert(Object.keys(bandResize({ ...panel, bendDeg: 90 }, { widthMm: 1910, depthM
 assert(bandResize({ ...panel, faceTurnDeg: 30 }, { widthMm: 3400, depthMm: 30 }, { x: 0, y: -300, widthMm: 3800, depthMm: 30 }).widthMm === undefined, "…nor a face-turned band's width grip");
 assert(faceSized(panel, { heightMm: 2600 }).depthMm === 2600 && faceSized(arch, { heightMm: 1500 }).diameterMm === 3000, "faceSized: a face's height by its own measure");
 assert(faceSized(petalPart, { heightMm: 1000 }).outline?.length === 3 && faceSized(petalPart, { heightMm: 1000 }).depthMm === 1000, "…a hand-drawn one rescaled");
+// AN ENVELOPE STAYS WHERE IT IS DRAWN (EVE-121): a chandelier ⌀160 with a cone silhouette.
+const cone = [{ r: 1, z: 0 }, { r: 0.6, z: 0.5 }, { r: 0.4, z: 1 }];
+const chand: ShapePart = { id: "ch", shape: "circle", diameterMm: 1600, x: 0, y: 0, rotation: 0, revolve: cone };
+const cb = elevationBoxes([chand], 1000, "front")[0];
+const midIn = envelopeEdit(chand, cb, movedPoint(cone, 1, 0.45, 0.5, ENVELOPE_MAX_R));
+assert(midIn.diameterMm === undefined && midIn.revolve?.[1].r === 0.45 && midIn.revolve?.[0].r === 1, "a middle point moved in: the ring is unchanged, so the size is");
+const footIn = envelopeEdit(chand, cb, movedPoint(cone, 0, 0.8, 0, ENVELOPE_MAX_R));
+const mmOf = (p: { diameterMm?: number; revolve?: { r: number }[] }, i: number) => (p.revolve![i].r * (p.diameterMm ?? 1600)) / 2;
+assert(footIn.diameterMm === 1280 && footIn.revolve?.[0].r === 1, "the widest point dragged in narrows the circle to it, and stays the widest ring");
+assert(Math.abs(mmOf(footIn, 1) - 480) <= 1 && Math.abs(mmOf(footIn, 2) - 320) <= 1, "…and every other point stays where it was drawn, in millimetres (it used to blow out on release)");
+assert(movedPoint(cone, 1, 1.25, 0.5)[1].r === 1 && movedPoint(cone, 1, 1.25, 0.5, ENVELOPE_MAX_R)[1].r === 1.25, "a vessel's point stops at its box; an envelope's may pass it");
+const pastBox = envelopeEdit(chand, cb, movedPoint(cone, 1, 1.25, 0.5, ENVELOPE_MAX_R));
+assert(pastBox.diameterMm === 2000 && pastBox.revolve?.[1].r === 1 && Math.abs(mmOf(pastBox, 0) - 800) <= 1, "a point dragged past the box widens the circle to it, the foot left where it stood");
+const oval: ShapePart = { ...chand, shape: "ellipse", diameterMm: undefined, widthMm: 1600, depthMm: 1000 };
+const ovalIn = envelopeEdit(oval, elevationBoxes([oval], 1000, "front")[0], [{ r: 0.5, z: 0 }, { r: 0.4, z: 1 }]);
+assert(ovalIn.widthMm === 800 && ovalIn.depthMm === 500, "an oval keeps its proportion: both numbers follow the ring");
+const turnedCh = elevationBoxes([{ ...chand, rotation: 45 }], 1000, "front")[0];
+const turnedIn = envelopeEdit(chand, turnedCh, [{ r: 0.5, z: 0 }, { r: 0.25, z: 1 }]);
+assert(turnedCh.across === null && turnedIn.diameterMm === undefined && turnedIn.revolve?.[0].r === 1 && turnedIn.revolve?.[1].r === 0.5, "with no one across number, the old rescale (review F3)");
 console.log("elevation self-check passed");

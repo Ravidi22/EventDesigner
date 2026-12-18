@@ -134,14 +134,16 @@ export function revolveSilhouette(points: readonly RevolvePoint[], cx: number, r
 }
 
 /** Point `i` moved to (r, z): its height kept between its neighbours' (the profile never folds back
- *  on itself), the first and last held to the bottom and the top. */
-export function movedPoint(points: readonly RevolvePoint[], i: number, r: number, z: number): RevolvePoint[] {
+ *  on itself), the first and last held to the bottom and the top. `maxR` lets an ENVELOPE's point go
+ *  past its box (r > 1) — its caller re-sizes the shape to it (envelopeEdit, lib/element/elevation.ts);
+ *  every other profile stays inside, as stored. */
+export function movedPoint(points: readonly RevolvePoint[], i: number, r: number, z: number, maxR = 1): RevolvePoint[] {
   const pts = cleanRevolve(points);
   if (i < 0 || i >= pts.length) return pts;
   const lo = i === 0 ? 0 : pts[i - 1].z;
   const hi = i === pts.length - 1 ? 1 : pts[i + 1].z;
   const zz = i === 0 ? 0 : i === pts.length - 1 ? 1 : clamp(z, lo, hi);
-  pts[i] = { r: round(clamp(r, MIN_R, 1)), z: round(zz) };
+  pts[i] = { r: round(clamp(r, MIN_R, Math.max(1, maxR))), z: round(zz) };
   return pts;
 }
 

@@ -36,7 +36,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base never leaves the floor and its top edge IS the item's height.
   - `elevation-canvas.tsx` is a `PlanCanvas` whose world is (across, −z).
   - The room under the drawing (`ortho-underlay.tsx`) is HIDDEN (`invisible`), never unmounted.
-  - A chandelier's body is its silhouette, never a solid.
+  - A chandelier's body is its silhouette, never a solid. An envelope stays as drawn: its ⌀ follows the widest ring (`envelopeEdit`, EVE-121).
 
 - **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2, plan docs/superpowers/plans/2026-11-10-backdrops-s2-front-shapes.md; Ravid: "can I create a קיר רקע already?").**
   - `ShapePart.plane`/`MapAppearance.plane` = `"front"`: its fields are its FACE — `depthMm` its height on it, outline y = −up, `heightMm` unread; `x`/`y` its plan band's centre; `bendDeg` + = concave toward +y.

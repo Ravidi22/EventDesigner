@@ -21,7 +21,7 @@ import { FRONT_THICK_MM, usesDiameter, type MapShape, type RevolvePoint, type Sh
 import { frontFace, placedPartOutline, sampledBounds, type BuiltOutline } from "@/lib/studio/footprint";
 import { rescaleOutline } from "@/lib/catalog/shape-list";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
-import { cleanRevolve } from "./revolve";
+import { cleanRevolve, normalisedRevolve } from "./revolve";
 
 export type ElevationView = "front" | "side";
 
@@ -315,6 +315,31 @@ export function profilePoint(b: ElevationBox, p: { x: number; y: number }): Revo
   const cx = (b.a0 + b.a1) / 2;
   const R = Math.max(1e-9, (b.a1 - b.a0) / 2);
   return { r: Math.abs(p.x - cx) / R, z: (-p.y - b.z) / Math.max(1e-9, b.h) };
+}
+
+/** How far past its box an envelope's point may be dragged in one gesture — the shape then grows to
+ *  it (envelopeEdit). */
+export const ENVELOPE_MAX_R = 4;
+
+/** AN ENVELOPE STAYS WHERE IT IS DRAWN (EVE-121). A chandelier's silhouette, an arrangement's mass, a
+ *  chuppah's roof… is read by the room as a share of its WIDEST ring, which is the plan's circle
+ *  (`profileAt`, lib/element/revolve.ts). So a profile drawn on the view — `drawn`, in fractions of
+ *  `b`, the box as the gesture began, reaching past it (r > 1) or short of it — is kept in
+ *  millimetres: stored with its widest ring at 1 and the shape's size scaled to that ring. Before,
+ *  only the profile was rescaled (review F3, 2026-11-10): narrowing the widest point blew every other
+ *  point out on release, and no point could pass the box. A shape whose across is no one number
+ *  (turned off the square) keeps that old rescale. Returns the shape's patch. */
+export function envelopeEdit(shape: ShapePart, b: ElevationBox, drawn: readonly RevolvePoint[]): Partial<ShapePart> {
+  const widest = Math.max(...drawn.map((p) => p.r));
+  if (!(widest > 0) || !b.across) return { revolve: normalisedRevolve(drawn) };
+  const revolve = cleanRevolve(drawn.map((p) => ({ r: p.r / widest, z: p.z })));
+  if (Math.abs(widest - 1) < 1e-3) return { revolve };
+  // The shape's own numbers scaled (not the box, which a sampled circle measures a hair short); an
+  // oval keeps its proportion — both of its numbers follow the ring.
+  const across = b.a1 - b.a0;
+  const scaled = (v: number | undefined) => Math.max(ELEVATION_MIN_H_MM, Math.round((v ?? across) * widest));
+  if (b.across === "diameter") return { revolve, diameterMm: scaled(shape.diameterMm) };
+  return { revolve, widthMm: scaled(shape.widthMm), depthMm: scaled(shape.depthMm) };
 }
 
 /** Where a box's own grips stand, in canvas world: its four corners and four edge midpoints. */
