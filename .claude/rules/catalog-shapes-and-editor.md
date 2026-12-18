@@ -22,7 +22,7 @@ paths:
 
 How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
-- **The element model — one definition under every drawing (2026-11-07, spec docs/superpowers/specs/2026-11-07-element-model-design.md).**
+- **The element model — one definition under every drawing (2026-11-07).**
   - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` exported from footprint.ts; `check:element-parity` green.
   - A part's height only through lib/element's rule (`ShapePart.zMm`/`heightMm` absolute; absent = floor, item's height).
   - A new kind is a definition, not a `FeatureKind`/`SymbolKind` branch. Domain logic reads GEOMETRY from the model, never moves into it.
@@ -39,7 +39,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - `elevation-canvas.tsx`: a `PlanCanvas`, world (across, −z); the room under it (`ortho-underlay.tsx`) HIDDEN, never unmounted.
   - A chandelier's body is its silhouette, never a solid; an envelope stays as drawn, ⌀ = widest ring (`envelopeEdit`, EVE-121).
 
-- **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2; Ravid: "can I create a קיר רקע already?").**
+- **A shape may be drawn on the FRONT plane (2026-11-11, backdrops S2).**
   - `ShapePart.plane`/`MapAppearance.plane` = `"front"`: its fields are its FACE — `depthMm` its height on it, outline y = −up, `heightMm` unread; `x`/`y` its plan band's centre; `bendDeg` + = concave toward +y.
   - Plan readers get its PLAN BAND at one seam: `shapeFootprint`/`shapePieces`/`hollowOuter` → `frontBand`.
   - A FRONT BASE stores its face height as `dimensions.heightMm`, its thickness as `.depthMm`; only `rowShapeDims` reads that swap — never a front row's `depthMm` as a depth.
@@ -70,14 +70,14 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`), the user asked. Lengths in CENTIMETRES.
   - A free drawing finished WITHOUT closing is LINES ONLY (`ShapePart.open`/`MapAppearance.open`); all measures read the closed outline; nobody sits at a line (`compositeSides`).
 
-- **The manufacturing drawing — "מפרט ייצור (PDF)" (2026-12-05, Ravid: a sheet for a נגר / רתך / מפעל with angles, sizes, material "and everything they need to create it", "like an architect will produce").**
+- **The manufacturing drawing — "מפרט ייצור (PDF)" (2026-12-05).**
   - `BuildSheetDialog` (app/(app)/catalog/build-sheet/) builds A3 sheets in the browser; `lib/build-sheet/` is PURE (`check:build-sheet`), its geometry the item's 3D BUILD. Typed specs: `MapAppearance.build`, read ONLY through `cleanBuildSpec`.
   - An untyped part is default stock marked "לאישור". No long dash, price, cost or supplier on the sheet.
 
-- **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts; spec docs/superpowers/specs/2026-12-08-part-shapes-design.md, boards S1–S2).**
+- **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts).**
   - Kinds are DERIVED (`formOf`). A shape is a PASS OVER THE BUILD (`withForms`, lib/scene/part-forms.ts); every copy takes it; `Part.stackR` stops a double scale.
   - `MapAppearance.forms` per ROW, only via `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity` must not move (`NON_VISUAL_PART_KEYS`).
-  - Card and part mode where `reshapeable` (candlestick, chandelier, chair). One drag = one Ctrl+Z.
+  - Card and part mode where `reshapeable` (candlestick, chandelier, chair; a lamp per part). One drag = one Ctrl+Z.
 
 - **RODS — an arm takes any line, section and thickness (2026-12-11, Plan 2, board S3).**
   - Recipes NAME each arm (`Part.run`); `withForms`' SECOND pass (lib/scene/rod-forms.ts) sweeps every run of a reshaped key into a `sweep`. Paths in the run's CHORD frame (rod-path.ts), `cleanRodPath`.
@@ -104,3 +104,6 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 - **+ חלק and the starting point (2026-12-16, Plan 6b, boards S5b · S5c).**
   - "+ חלק" (added-parts.ts) writes the part's PANEL switch, offered only where a probe build shows it; `addedParts` = what no switch builds (a candlestick's finial).
   - A style switch over shaped parts asks (`StartPointDialog`): keep what the new style builds, or replace all. Finishes kept; one `hist.set`.
+
+- **LAMP, CHAIR, VASE — the remaining parts (2026-12-16, Plan 7).**
+  - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. Only the editor's own 3D asks `seams`. An arm's end lists the head TIED to it (`RodView.ends`; `heads` draws a ring, not a cup).

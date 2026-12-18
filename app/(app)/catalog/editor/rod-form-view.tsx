@@ -249,13 +249,20 @@ export function RodFormView({
         <text x={startAt.x} y={startAt.y} textAnchor={startAt.anchor} className="fill-ink-soft text-[13px]">
           {startWords}
         </text>
-        {/* What rides the end, faint at the end: a cup and a candle. */}
+        {/* What is at the end, faint there: a cup and a candle for what rides it, a ring for a head tied to
+            it (a lamp's shade — it may hang below the end as well as stand on it). */}
         {view.ends.length > 0 && (
           <g className="fill-none stroke-faint" strokeDasharray="3 2">
-            <path d={`M${end.x - cupW / 2},${end.y - cupH} L${end.x + cupW / 2},${end.y - cupH} L${end.x + cupW * 0.18},${end.y} L${end.x - cupW * 0.18},${end.y} Z`} />
-            <rect x={end.x - candleW / 2} y={end.y - cupH - candleH} width={candleW} height={candleH} />
+            {view.heads ? (
+              <circle cx={end.x} cy={end.y} r={cupW * 0.6} />
+            ) : (
+              <>
+                <path d={`M${end.x - cupW / 2},${end.y - cupH} L${end.x + cupW / 2},${end.y - cupH} L${end.x + cupW * 0.18},${end.y} L${end.x - cupW * 0.18},${end.y} Z`} />
+                <rect x={end.x - candleW / 2} y={end.y - cupH - candleH} width={candleW} height={candleH} />
+              </>
+            )}
             {riders.length > 0 && (
-              <text x={end.x} y={end.y - cupH - candleH - 10} textAnchor="middle" className="fill-quiet stroke-none text-[12px]">
+              <text x={end.x} y={view.heads ? end.y - cupW * 0.6 - 10 : end.y - cupH - candleH - 10} textAnchor="middle" className="fill-quiet stroke-none text-[12px]">
                 {`בקצה: ${riders.join(" · ")}`}
               </text>
             )}

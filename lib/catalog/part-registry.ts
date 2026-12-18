@@ -68,6 +68,10 @@ const CHAIR: PartDef[] = [
 
 const LAMP: PartDef[] = [
   { key: "base", label: "בסיס", form: "turned" },
+  // The slim column from the foot up to the shade (plan 2026-12-16 part shapes 7, G2): the base's, so a
+  // finish stored on the base reaches it. Built apart where the recipe builds it as its own primitive;
+  // split out of a traced base's one lathe only where the row asks something of it (lib/scene/lamps.ts).
+  { key: "stem", label: "גבעול", parent: "base", form: "turned" },
   { key: "shade", label: "אהיל", slots: slots("shade", ["outside", "חוץ"], ["inside", "פנים"]), form: "shell" },
   { key: "trim", label: "קנט" },
   { key: "fringe", label: "פרנזים" },

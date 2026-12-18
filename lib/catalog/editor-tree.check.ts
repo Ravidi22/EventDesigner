@@ -114,6 +114,12 @@ const lamp = editorTree({ product: row("מנורת שולחן", "lamps", { shape
 const li = lamp.findIndex((r) => r.key === "trim");
 const si = lamp.findIndex((r) => r.key === "shade");
 assert(lamp[li].depth === 2 && si >= 0 && si < li && lamp.slice(si + 1, li).every((r) => r.depth === 2), "the lamp's trim sits at depth 2 under its shade");
+// …and its stem (גבעול) one step in, right under its base (plan 2026-12-16 part shapes 7, Task 5).
+{
+  const bi = lamp.findIndex((r) => r.key === "base");
+  const ti = lamp.findIndex((r) => r.key === "stem");
+  assert(bi >= 0 && ti === bi + 1 && lamp[bi].depth === 1 && lamp[ti].depth === 2 && lamp[ti].label === "גבעול", "the lamp's גבעול sits at depth 2 right under its בסיס");
+}
 // …and its shade is a shell (Plan 5): its glyph, and its form worded on its row once one is stored.
 {
   const shadeRow = (forms?: Record<string, unknown>) =>

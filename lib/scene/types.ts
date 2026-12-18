@@ -67,6 +67,11 @@ export interface LatheRelief {
   /** Optional vertical zone [0..1] where relief applies (defaults to 0.1..0.985). */
   zMin?: number;
   zMax?: number;
+  /** The WHOLE body's frame when this lathe is one part of a body split at a seam — a lamp's traced
+   *  foot and stem (lamps.ts stemApart, PR #70 review #4): its lowest z and its height in the profile's
+   *  own coordinates, and its widest r (mm). The pattern, its fades and its rows are laid in it, so the
+   *  halves press the one pattern the joined lathe did. Absent = the lathe's own. */
+  whole?: { z0: number; height: number; rMax: number };
 }
 
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal" | "contact";
@@ -490,6 +495,9 @@ export interface SceneInput {
   /** The studio's stage railing rule (settings → במות, studio_settings.stage_railing_above_mm):
    *  a stage higher than this wears a railing on its open sides. Absent/null = off. */
   railingAboveMm?: number | null;
+  /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
+   *  every placement's context gets ItemContext.seams. Never set for a room. */
+  seams?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

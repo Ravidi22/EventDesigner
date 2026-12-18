@@ -33,10 +33,12 @@ for (const [kind, key, labels] of TURNED) {
   assert(new Set(g.map((p) => p.key)).size === g.length, "…its keys distinct");
 }
 assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the vase not yet (Plan 7)");
-assert(reshapeable("lamp") && reshapeable("lamp", "shade") && !["base", "arm", "bulb", "finial", "trim", "fringe"].some((k) => reshapeable("lamp", k)), "the lamp opens for its SHADE alone (Plan 5, W1): its base, arm, bulb and finial wait for Plan 7");
+assert(reshapeable("lamp") && ["shade", "base", "stem", "finial", "bulb", "arm"].every((k) => reshapeable("lamp", k)) && !["trim", "fringe", "shade.outside"].some((k) => reshapeable("lamp", k)), "the lamp opens part by part (Plan 7): its shade, base, stem, finial, bulb and arm — never its trim or fringe");
+assert(["candlestick", "chandelier", "chair"].every((k) => reshapeable(k as never, "anything")) && !reshapeable("vase", "body") && !reshapeable("sofa"), "the candlestick, the chandelier and the chair stay whole; the vase waits for 7c");
 assert(reshapeable("candlestick", "body") && reshapeable("candlestick", "guards") && reshapeable("chair", "skirt") && reshapeable("chandelier", "globes"), "…every part of a reshaped product asks the same, a shell included");
 assert(reshapeable("chair"), "the chair is reshaped too: its seat, back and back fill are cut parts (Plan 4, Task 5)");
-assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "base").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part Plan 1 does not shape (a lamp's base: Plan 6), or the frame");
+assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "trim").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part no plan shapes (a lamp's trim), or the frame");
+assert(turnedGallery("lamp", "base").map((p) => p.key).join() === "round,bell,steps,ring" && turnedGallery("lamp", "stem").map((p) => p.key).join() === "column,baluster,pear,rings,urn,hourglass" && turnedGallery("lamp", "finial").map((p) => p.key).join() === "ball,pear,spire,crown" && turnedGallery("lamp", "bulb").map((p) => p.key).join() === "edison,globe,candle,tube", "the lamp's galleries (G15): its foot a base's, its stem a body's, its finial a finial's, its bulb a bulb's");
 // The body's baluster IS the element model's (REVOLVE_PRESETS), not a second copy.
 assert(same(turnedGallery("candlestick", "body").find((p) => p.key === "baluster")!.points, cleanRevolve([{ r: 1, z: 0 }, { r: 1, z: 0.08 }, { r: 0.45, z: 0.15 }, { r: 0.9, z: 0.45 }, { r: 0.5, z: 0.75 }, { r: 0.45, z: 0.92 }, { r: 1, z: 1 }])), "the baluster tile is revolve.ts's baluster");
 
@@ -85,7 +87,7 @@ for (const kind of ["chandelier", "candlestick"] as const) {
   assert(g.every((p) => same(cleanForms(kind, { arms: { preset: p.key } }), { arms: { preset: p.key } })), "…each pick passes cleanForms unchanged");
   assert(g.every((p) => same(cleanRodPath(p.path, p.edgeCurves), { points: p.path, curves: p.edgeCurves })), "…and each line passes cleanRodPath unchanged");
 }
-assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery("lamp", "arm").length === 0 && rodGallery(undefined, "arms").length === 0, "no rod gallery for a turned part, a lamp's arm (Plan 6) or no kind");
+assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery(undefined, "arms").length === 0 && rodGallery("lamp", "arm").length === 5, "no rod gallery for a turned part or no kind; a lamp's arm takes the ARM tiles (Plan 7, G7)");
 assert(ROD_MAX_POINTS === 24 && same(ROD_X, [-0.5, 2]) && same(ROD_Y, [-1.5, 1.5]) && same(ROD_THICK_MM, [2, 60]), "the rod's bounds");
 
 // ── rodPathOf ────────────────────────────────────────────────────────────────────────────────────
@@ -295,5 +297,6 @@ assert(formWords("lamp", "shade", { preset: "square" }) === "מרובע" && form
 assert(formWords("lamp", "shade", { pleats: "none" }) === "כפי שנבנה · ללא קפלים", "a field without an outline says the outline is as built");
 assert(formWords("chair", "skirt", { profile: [{ r: 1.2, z: 0 }, { r: 1, z: 1 }] }) === "משלכם · 2 נקודות", "a drawn skirt");
 assert(formWords("lamp", "shade", undefined) === null, "no form, no words");
+assert(formWords("lamp", "stem", { preset: "baluster" }) === "בלוסטר" && formWords("lamp", "bulb", { preset: "candle" }) === "נר" && formWords("lamp", "finial", { preset: "spire" }) === "חוד" && formWords("lamp", "base", { profile: [{ r: 1, z: 0 }, { r: 0.4, z: 1 }] }) === "משלכם · 2 נקודות", "a lamp's turned parts in words: a tile's name, or the drawn outline's points (Plan 7)");
 
 console.log("check:part-forms ok");

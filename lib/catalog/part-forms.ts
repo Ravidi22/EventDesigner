@@ -230,11 +230,21 @@ const FINIAL: readonly TurnedPreset[] = [
 ];
 export const FINIAL_PRESET = FINIAL[0];
 
-/** Which gallery each turned part of each product draws from. A turned part with none (a lamp's base,
- *  a vase's body — Plan 6) may still be drawn ("משלכם"). */
+/** A lamp's bulb (plan 2026-12-16 part shapes 7, G15): the glass round its filament, socket (z 0) to tip. */
+const BULB: readonly TurnedPreset[] = [
+  { key: "edison", label: "אדיסון", points: pts([0.36, 0], [0.42, 0.15], [0.85, 0.4], [1, 0.65], [0.7, 0.9], [0.05, 1]) },
+  { key: "globe", label: "כדור", points: pts([0.3, 0], [0.34, 0.1], [0.8, 0.26], [1, 0.52], [0.86, 0.8], [0.45, 0.96], [0, 1]) },
+  { key: "candle", label: "נר", points: pts([0.45, 0], [0.5, 0.2], [0.9, 0.42], [1, 0.58], [0.6, 0.85], [0, 1]) },
+  { key: "tube", label: "צינור", points: pts([0.6, 0], [1, 0.06], [1, 0.92], [0.6, 1], [0, 1]) },
+];
+
+/** Which gallery each turned part of each product draws from. A turned part with none (a vase's body —
+ *  Plan 7c) may still be drawn ("משלכם"). The lamp's (plan 2026-12-16 part shapes 7, G15): its foot a
+ *  base's, its stem a body's, its finial a finial's, its bulb a bulb's. */
 const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[]>>> = {
   candlestick: { base: BASE, neck: NECK, body: BODY, finial: FINIAL, cup: CUP, candles: CANDLE },
   chandelier: { column: BODY, crown: CROWN, bobeches: CUP, candles: CANDLE },
+  lamp: { base: BASE, stem: BODY, finial: FINIAL, bulb: BULB },
 };
 
 // ── The rod gallery: one list of arm lines for both products, each from (0, 0) to (1, 0) in the chord
@@ -332,11 +342,12 @@ export function shellSidesOf(kind: SymbolKind | undefined, key: PartKey, form: P
   return form?.preset ? shellGallery(kind, key).find((p) => p.key === form.preset)?.sides : undefined;
 }
 
-/** Which gallery each rod part of each product draws from. A lamp's arm and the chair's frame (Plan 6)
- *  have none yet. */
+/** Which gallery each rod part of each product draws from — a lamp's arm too (plan 2026-12-16 part shapes
+ *  7, G7). The chair's frame has none. */
 const ROD_GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly RodPreset[]>>> = {
   candlestick: { arms: ARM },
   chandelier: { arms: ARM },
+  lamp: { arm: ARM },
 };
 
 // ── The cut galleries (board S4): closed outlines in the part's FRACTION frame — x and y 0..1, (0, 0)
@@ -447,17 +458,22 @@ export function takesStrand(kind: SymbolKind | undefined, key: PartKey): boolean
   return !!kind && !!STRAND_PARTS[kind]?.includes(key);
 }
 
+/** The kinds whose EVERY part is offered a shape (Plan 1's candlestick and chandelier, Plan 4's chair).
+ *  A kind NOT listed here is offered part by part — only where a gallery of its own says so (the lamp,
+ *  Plan 7: never its trim or fringe). A new kind whose every part should take a shape is added HERE by
+ *  hand; nothing derives it (PR #70 review, #8). */
+const WHOLE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["candlestick", "chandelier", "chair"]);
 /** Whether a product of this kind offers part `key` a shape — the "צורה" card and part mode (with no key:
  *  whether it offers any part one). Plan 1 shapes the candlestick and the chandelier; Plan 4 the chair's
- *  cut parts (its seat, back and back fill — `CUT_GALLERY`); Plan 5 every shell part (`SHELL_GALLERY`) —
- *  which opens the LAMP for its shade alone (W1): its base, stem, arm and finial, and the vase, keep the
- *  picture until Plan 7. A chair's frame and legs are rod parts, yet no chair recipe names a run
- *  (Part.run), so the editor's rod card never shows for them (it needs the build's runs). */
+ *  cut parts (its seat, back and back fill — `CUT_GALLERY`); Plan 5 every shell part (`SHELL_GALLERY`);
+ *  Plan 7 the LAMP part by part — its shade, and every part with a gallery of its own (its base, stem,
+ *  finial, bulb and arm), never its trim or fringe. The card still shows only where the build has the
+ *  part as a stack, a run or a shell (the editor reads that off its own view). */
 export function reshapeable(kind: SymbolKind | undefined, key?: PartKey): boolean {
   if (!kind) return false;
-  const whole = !!GALLERY[kind] || !!CUT_GALLERY[kind];
-  if (key === undefined) return whole || !!SHELL_GALLERY[kind];
-  return whole || shellGallery(kind, key).length > 0;
+  if (WHOLE.has(kind)) return true;
+  if (key === undefined) return !!SHELL_GALLERY[kind] || !!GALLERY[kind] || !!ROD_GALLERY[kind];
+  return shellGallery(kind, key).length > 0 || turnedGallery(kind, key).length > 0 || rodGallery(kind, key).length > 0;
 }
 
 /** The turned gallery of a part — S2's tiles; [] where the part has none. */

@@ -526,7 +526,8 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const plainShade = plain.find((q) => q.piece === "shade.outside")!;
   const metalDark = { colour: darkened(TONE), kind: "metal" };
   assert(plain.length === 4 && plainShade.shape === "lathe" && JSON.stringify(plainShade.material) === JSON.stringify({ colour: TONE, kind: "fabric", twoSided: true }), `no finishes: one two-sided cloth shade in the tone (${plain.length} parts)`);
-  assert(plain.filter((q) => q.piece === "base").length === 2 && plain.filter((q) => q.piece === "base" || q.piece === "finial").every((q) => JSON.stringify(q.material) === JSON.stringify(metalDark)), "…on its base and under its finial, metal a step darker than the tone");
+  // Plan 2026-12-16 part shapes 7 (G2): the foot is `base`, the stem built apart from it `stem` — one surface.
+  assert(plain.filter((q) => q.piece === "base").length === 1 && plain.filter((q) => q.piece === "stem").length === 1 && plain.filter((q) => q.piece === "base" || q.piece === "stem" || q.piece === "finial").every((q) => JSON.stringify(q.material) === JSON.stringify(metalDark)), "…on its foot, its stem and under its finial, metal a step darker than the tone");
   assert(!plain.some((q) => q.piece === "shade.inside"), "…and no inside of its own");
   // The old fields and the new say the same thing, and build the same lamp.
   const scene = (p: Product) => normalizeScene(itemScene(p).scene);

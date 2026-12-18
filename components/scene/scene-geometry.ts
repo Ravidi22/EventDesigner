@@ -454,10 +454,13 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
   const n = Math.max(3, Math.round(relief.count));
-  const rMax = Math.max(...profile.map((p) => p.r));
+  // One half of a body split at a seam is pressed in the WHOLE body's frame (LatheRelief.whole), so the
+  // pattern runs on across the seam; else the lathe's own.
+  const frame = relief.whole;
+  const rMax = frame?.rMax ?? Math.max(...profile.map((p) => p.r));
   const zs = profile.map((p) => p.z);
-  const z0 = Math.min(...zs);
-  const height = Math.max(...zs) - z0;
+  const z0 = frame?.z0 ?? Math.min(...zs);
+  const height = frame?.height ?? Math.max(...zs) - z0;
   const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
   const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
   const g = latheGeometry(rows, segs);
@@ -1428,7 +1431,7 @@ export function geometrySignature(body: BodyNode): string {
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
-        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}` : "");
+        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}${p.relief.whole ? `:w${p.relief.whole.z0}:${p.relief.whole.height}:${p.relief.whole.rMax}` : ""}` : "");
         num(p.phiStartDeg ?? 0);
         str(p.faceted ? "f" : "");
         for (const q of p.profile) {
