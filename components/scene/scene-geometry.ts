@@ -1154,7 +1154,9 @@ function withColour(g: BufferGeometry): void {
 }
 
 /** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it — or,
- *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin. */
+ *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin, the picture's TOP
+ *  toward plan −y as the plan draws it (a texture's v runs up, and plan +y is world +z: unflipped, a
+ *  rug's print read as its mirror). */
 function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void {
   g.computeBoundingBox();
   const box = frame
@@ -1166,7 +1168,7 @@ function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void 
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   if (!pos || !uv) return;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, (pos.getZ(i) - box.min.z) / d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, frame ? (box.max.z - pos.getZ(i)) / d : (pos.getZ(i) - box.min.z) / d);
   uv.needsUpdate = true;
 }
 
