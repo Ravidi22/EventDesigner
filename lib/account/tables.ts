@@ -116,6 +116,7 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   presentations: org(),
   presentation_images: { reach: { via: "presentations.presentation_id" }, export: "all", erase: "cascade" },
   sketch_templates: org(),
+  library_items: org(),
   menu_dishes: org(),
   menu_packages: org(),
 
@@ -161,6 +162,7 @@ export const ERASE_ORDER: readonly string[] = [
   "products",
   "suppliers",
   "sketch_templates",
+  "library_items",
   "menu_packages",
   "menu_dishes",
   "venue_grants",

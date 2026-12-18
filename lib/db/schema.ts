@@ -74,6 +74,7 @@ import type { LinkState } from "@/lib/event-links/types";
 import type { IssuerSnapshot, PrintedFacts } from "@/lib/account/rules";
 import type { AuditAction, AuditPeople } from "@/lib/audit/types";
 import type { OrgKind } from "@/lib/auth/kinds";
+import type { LibraryData, LibraryKind } from "@/lib/catalog/library";
 import type {
   AllocationStatus,
   DocumentCredit,
@@ -1221,6 +1222,28 @@ export const sketchTemplates = pgTable(
     updatedAt: updated(),
   },
   (t) => [index("sketch_templates_org_idx").on(t.organizationId)],
+);
+
+/** The library (part shapes Plan 8, lib/catalog/library-actions.ts): what a business keeps to use
+ *  again on any item — a finish, a part's form, a drawn stone, a free shape — under its own name.
+ *  Per organisation, studio or supplier. Using an entry COPIES its data into the product row, never
+ *  links it (spec 2026-12-08 DECIDE 12): renaming or deleting an entry never changes an item that
+ *  already used it, and nothing here is read by the build, the quote or the outputs. Its own table
+ *  rather than a jsonb list on studio_settings: that row is rewritten whole on every save, and a copy
+ *  of it goes stale (the doc_style lesson, spec 2026-11-29 §2.9). `data` is stored as
+ *  `cleanLibraryData` leaves it, and is cleaned again on read. */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: id(),
+    organizationId: orgId(),
+    kind: text("kind").$type<LibraryKind>().notNull(),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<LibraryData>().notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("library_items_org_kind_idx").on(t.organizationId, t.kind)],
 );
 
 // ── Gallery ────────────────────────────────────────────────────────────────────────────────────

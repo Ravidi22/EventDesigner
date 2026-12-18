@@ -37,6 +37,7 @@ import { fetchOrders, sendOrder } from "@/lib/orders/actions";
 import { recordExport, saveSpare } from "@/lib/outputs/actions";
 import { mintSceneLink, saveSceneSettings } from "@/lib/scene/actions";
 import { saveSketchTemplate } from "@/lib/studio/sketch-actions";
+import { saveLibraryItem } from "@/lib/catalog/library-actions";
 import { setEventCrew } from "@/lib/production/actions";
 import { inviteMember } from "@/lib/team/actions";
 import { shareEventWithClient } from "@/lib/events/client-actions";
@@ -99,6 +100,8 @@ export interface Fixture {
   proposalId: string;
   sceneLinkId: string;
   sketchTemplateId: string;
+  /** A finish in A's library (part shapes Plan 8). */
+  libraryItemId: string;
   notificationIds: string[];
   dish: Dish;
   pkg: MenuPackage;
@@ -316,7 +319,7 @@ export async function seed(): Promise<Fixture> {
   const orderId = (await fetchOrders()).find((o) => o.supplierId === supplier.id)?.id;
   if (!orderId) throw new Error("fixture: A's order to its supplier was not written");
 
-  step("export, spares, scene, sketch, crew, invite");
+  step("export, spares, scene, sketch, library, crew, invite");
   await recordExport(eventId, "quote" as never);
   await saveSpare(eventId, variantId, 2);
   await saveSceneSettings(eventId, { tableware: false });
@@ -324,6 +327,8 @@ export async function seed(): Promise<Fixture> {
   const sceneLinkId = links[0]?.id;
   const sketches = ok(await saveSketchTemplate({ name: `סקיצה ${TAG} ${M}`, venueId, content }), "A's saved sketch");
   const sketchTemplateId = sketches[0]?.id;
+  const library = ok(await saveLibraryItem({ name: `גימור ${TAG} ${M}`, data: { kind: "finish", finish: { colour: "#c9a227" } } }), "A's library finish");
+  const libraryItemId = library[0]?.id;
   await setEventCrew(eventId, [memberA]);
   const invited = await inviteMember(`מוזמנת ${TAG} ${M}`, mail("pending-a"), "designer");
   const pendingMemberA = invited.members.find((m) => m.status === "invited")?.id;
@@ -434,7 +439,7 @@ export async function seed(): Promise<Fixture> {
     await database.select({ id: schema.notifications.id }).from(schema.notifications).where(inArray(schema.notifications.organizationId, [orgA, orgS, orgV]))
   ).map((r) => r.id);
 
-  const required = { pendingMemberA, sceneLinkId, sketchTemplateId, proposalId };
+  const required = { pendingMemberA, sceneLinkId, sketchTemplateId, libraryItemId, proposalId };
   for (const [name, value] of Object.entries(required)) if (!value) throw new Error(`fixture: ${name} was not created`);
 
   // Every seeded row really exists — a seed call that failed quietly would make its cases vacuous.
@@ -447,6 +452,7 @@ export async function seed(): Promise<Fixture> {
     ["billing_documents", paymentRequestId], ["venues", venueId], ["venues", spareVenueId], ["zones", zone.id], ["venue_grants", grantId],
     ["event_links", linkId], ["event_links", pendingLinkId], ["event_links", declineLinkId], ["menu_dishes", dish.id], ["menu_packages", pkg.id],
     ["scene_links", sceneLinkId!], ["sketch_templates", sketchTemplateId!], ["sketch_proposals", proposalId!], ["users", pendingMemberA!],
+    ["library_items", libraryItemId!],
   ];
   for (const [table, rowId] of expectRows) {
     const found = (await database.execute(sql.raw(`select 1 from "${table}" where id = '${rowId}'`))) as unknown as unknown[];
@@ -465,7 +471,7 @@ export async function seed(): Promise<Fixture> {
     venueId, zone.id, grantId, eventId, linkedEventId, bookingEventId, linkId,
     marker, product.id, variantId, table.id, publicS.id, publicS.variants![0].id, privateS.id, privateS.variants![0].id,
     appointment.id, image.id, presentation.id, supplier.id, expense.id, orderId, billingDocId,
-    proposalId!, sceneLinkId!, sketchTemplateId!, dish.id, pkg.id, ...notificationIds,
+    proposalId!, sceneLinkId!, sketchTemplateId!, libraryItemId!, dish.id, pkg.id, ...notificationIds,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, pendingLinkId, pendingBookingId, declineLinkId, declineBookingId, freeBookingId,
     ...proposals.map((p) => p.event_id),
@@ -477,7 +483,7 @@ export async function seed(): Promise<Fixture> {
     venueId, zoneId: zone.id, grantId, eventId, event, linkedEventId, bookingEventId, booking, linkId,
     product, productId: product.id, variantId, publicProductS: publicS.id, publicVariantS: publicS.variants![0].id, marker, privateProductS: privateS.id,
     appointment, image, presentation, supplier, expense, orderId, billingDocId,
-    proposalId: proposalId!, sceneLinkId: sceneLinkId!, sketchTemplateId: sketchTemplateId!, notificationIds,
+    proposalId: proposalId!, sceneLinkId: sceneLinkId!, sketchTemplateId: sketchTemplateId!, libraryItemId: libraryItemId!, notificationIds,
     dish, pkg, fileKey, filePath,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, venue, pendingLinkId, pendingBookingId, declineLinkId, freeBookingId,

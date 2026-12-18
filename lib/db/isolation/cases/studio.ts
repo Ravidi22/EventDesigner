@@ -4,6 +4,7 @@ import { fetchActiveEvent, fetchEvent, fetchEventFootprint, fetchEvents, confirm
 import { canEmailClients, emailClientInvite, fetchEventClients, regenerateClientInvite, setEventClientRole, shareEventWithClient, unshareEventClient } from "@/lib/events/client-actions";
 import { fetchEventWorkspace } from "@/lib/events/workspace";
 import { clearDocument, fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
+import { deleteLibraryItem, fetchLibrary, renameLibraryItem, saveLibraryItem } from "@/lib/catalog/library-actions";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, seedEventDocument, setSketchPhoto } from "@/lib/studio/sketch-actions";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
@@ -79,6 +80,13 @@ export const STUDIO_CASES: Cases = {
   "lib/studio/sketch-actions.ts#fetchSketchTemplateContent": { call: (a) => fetchSketchTemplateContent(a.sketchTemplateId) },
   // The bare event: an event that already has a drawing is never seeded over, even by A.
   "lib/studio/sketch-actions.ts#seedEventDocument": { call: (a) => seedEventDocument(a.bareEventId, a.sketchTemplateId, 1) },
+
+  // ── the library ──
+  "lib/catalog/library-actions.ts#fetchLibrary": { call: () => fetchLibrary(), control: "takes no id: B's list must not hold A's item" },
+  // B saves its OWN entry: nothing of A's is named, so nothing is allowed — the scan proves A's id is absent.
+  "lib/catalog/library-actions.ts#saveLibraryItem": { call: () => saveLibraryItem({ name: "B", data: { kind: "finish", finish: { colour: "#112233" } } }) },
+  "lib/catalog/library-actions.ts#renameLibraryItem": { call: (a) => renameLibraryItem(a.libraryItemId, "B") },
+  "lib/catalog/library-actions.ts#deleteLibraryItem": { call: (a) => deleteLibraryItem(a.libraryItemId) },
 
   // ── quotes ──
   "lib/quotes/actions.ts#fetchIssuedQuote": { call: (a) => fetchIssuedQuote(a.eventId) },
