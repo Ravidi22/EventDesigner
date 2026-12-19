@@ -152,8 +152,13 @@ export function metalOf(hex: string | undefined): MetalFinish | undefined {
       best = m;
     }
   }
-  return best;
+  // A shade far from every metal (a wooden or a white handle) is no metal: the finish stands (#85).
+  return dist <= METAL_REACH ** 2 ? best : undefined;
 }
+
+/** How far (RGB distance) a shade may be from a metal and still read as it: pure black (75 from the
+ *  black metal) is; a white (102 from silver) or a wood brown (100 from gold) is not. */
+const METAL_REACH = 85;
 
 /** What a piece is made of: the item's finish (the new vocabulary the item editor writes, the old
  *  `material` read under it — lib/catalog/finish.ts resolveFinish), in the shade `variantId`. */
@@ -181,6 +186,11 @@ export function cleanPieceDesign(category: string | undefined, v: unknown): Reco
     if (Object.hasOwn(fields, k) && fields[k].includes(value as string)) out[k] = value;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Whether the row CHOSE a design: what the cleaner keeps of its stored piece, never a truthy `{}`. */
+export function hasChosenPieceDesign(p: Pick<Product, "category" | "appearance">): boolean {
+  return !!cleanPieceDesign(p.category, p.appearance?.piece);
 }
 
 /** A row as a browser sent it, its piece design made safe — dropped when nothing of it survives. */

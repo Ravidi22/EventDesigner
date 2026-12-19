@@ -131,4 +131,20 @@ const sb = setBuild(setRow, look);
 assert(sb.parts.length >= 1 && sb.instanced.length === 8, `a set's 3D: its cloth and one of each piece (${sb.instanced.length})`);
 const rows = Object.entries(ROWS).map(([id, p]) => ({ ...p, id, variants: [] }) as Product);
 assert(withResolved(rows, () => setBuild(setRow, (v) => (ROWS[v] ? { product: ROWS[v] } : undefined)).instanced.length) === 8, "…whoever resolves the rows");
+// #85 review: the instance key names everything the body is built from.
+{
+  const keyOf = (product: Product) => settingInstances({ pieces: [{ id: "a", variantId: product.id, x: 0, y: 0, rotationDeg: 0 }] }, [{ origin: { x: 0, y: 0 }, angleDeg: 0 }], 750, () => ({ product }))[0].key;
+  const base = row("cup", "plates", { diameterMm: 200, heightMm: 20 }, { material: "ceramic", style: { fill: "#ffffff" } });
+  assert(keyOf(base) !== keyOf({ ...base, appearance: { ...base.appearance!, style: { fill: "#223344" } } }), "a row whose colour changed gets a new key");
+  assert(keyOf(base) !== keyOf({ ...base, appearance: { ...base.appearance!, revolve: plateProfile } }), "…and one whose traced profile changed");
+  // A stored piece the cleaner reduces to nothing keeps the row's own traced profile.
+  const traced = row("traced", "tableware", { diameterMm: 80, heightMm: 200 }, { material: "glass-clear", revolve: [{ r: 0, z: 0 }, { r: 0.5, z: 0 }, { r: 1, z: 1 }] });
+  const lathe = (p: Product) => JSON.stringify(piecePartsOf(p, p.id).find((q) => q.shape === "lathe"));
+  assert(lathe({ ...traced, appearance: { ...traced.appearance!, piece: {} } }) === lathe(traced), "…a piece of {} is no design: the traced profile stays");
+  // What stands on a plate built from its own profile stands on THAT profile's well.
+  const well = row("well", "plates", { diameterMm: 270, heightMm: 30 }, { material: "ceramic", revolve: [{ r: 0, z: 0.2 }, { r: 0.6, z: 0.2 }, { r: 0.7, z: 0 }, { r: 1, z: 1 }, { r: 0.8, z: 0.5 }, { r: 0, z: 0.5 }] });
+  const stack = settingInstances({ pieces: [{ id: "w", variantId: "well", x: 0, y: 0, rotationDeg: 0 }, { id: "n", variantId: "napkin", x: 0, y: 0, rotationDeg: 0, on: "w" }] }, [{ origin: { x: 0, y: 0 }, angleDeg: 0 }], 0, (v) => (v === "well" ? { product: well } : look(v)));
+  const z = stack.find((s) => s.pieceId === "n")?.at.at.z;
+  assert(z !== undefined && Math.abs(z - 15) < 0.5, `…a napkin on it stands on its own well, 15 mm up (got ${z})`);
+}
 console.log("scene-setting-pieces: all good");

@@ -73,4 +73,11 @@ const gone = mapAppearanceFiles(plate, () => null)!.piece as Record<string, unkn
 assert(gone.patternImage === undefined && gone.pattern === undefined && gone.band === "gold" && gone.role === "dinner", "…and taken away with its pattern, the rest kept");
 assert(appearanceFileUrls({ shape: "circle", content: "none", piece: "x" } as unknown as MapAppearance).length === 0, "a corrupt piece is no file");
 
+// #85 review: no `pattern: undefined` key, and a piece of nothing but its picture goes whole.
+{
+  const only = mapAppearanceFiles({ shape: "circle", content: "none", piece: { patternImage: "u:p" } } as unknown as MapAppearance, () => null)!;
+  assert(!("piece" in only), `a piece of only a picture, taken away: no piece left (${JSON.stringify(only.piece)})`);
+  const noPat = mapAppearanceFiles({ shape: "circle", content: "none", piece: { patternImage: "u:p", rim: "beaded" } } as unknown as MapAppearance, () => null)!.piece as Record<string, unknown>;
+  assert(!("pattern" in noPat) && noPat.rim === "beaded", "…and no pattern key that was never set");
+}
 console.log("appearance-files: ok");

@@ -10,6 +10,7 @@ import {
   PLATE_RIMS,
   PLATE_ROLES,
   cleanPieceDesign,
+  hasChosenPieceDesign,
   cutleryOutline,
   metalOf,
   pieceDesignOf,
@@ -148,6 +149,16 @@ const tips = (piece: "fork" | "dessert-fork") => {
 };
 check(tips("fork") === 4, "a fork has four tines");
 check(tips("dessert-fork") === 3, "a dessert fork has three");
+
+// #85 review: "has a design" is what the cleaner keeps, not a truthy object.
+{
+  const p = (piece: unknown) => ({ id: "p", name: "p", category: "plates", layer: "table", dimensions: { diameterMm: 270 }, categoryFields: {}, styleTags: [], variants: [], appearance: { shape: "circle", content: "none", piece } }) as unknown as Product;
+  check(!hasChosenPieceDesign(p({})) && !hasChosenPieceDesign(p({ rim: "typo" })) && !hasChosenPieceDesign(p(undefined)), "hasChosenPieceDesign: {} or an unknown value is no design");
+  check(hasChosenPieceDesign(p({ rim: "beaded" })), "…a known value is");
+}
+// #85 review: a shade far from every metal sets no metal — a wooden or white handle keeps the finish.
+check(metalOf("#8b5a2b") === undefined && metalOf("#ffffff") === undefined, `metalOf: a wooden or white shade is no metal (${metalOf("#8b5a2b")}, ${metalOf("#ffffff")})`);
+check(metalOf("#d4af37") === "gold" && metalOf("#d9d9d9") === "silver" && metalOf("#000000") === "black" && metalOf("#b76e79") === "rose-gold", "…a gold, silver, black or rose shade still is");
 
 if (failures.length) {
   console.error(`\n${failures.length} failed`);

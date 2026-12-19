@@ -104,4 +104,16 @@ const forkD = pieceDesignOf(row("f2", "cutlery", { widthMm: 25, depthMm: 200, he
 const forkPrims = pieceTopView(forkD, 25, 200);
 assert(forkPrims.some((p) => p.role === "body" && p.paint === "metal-gold" && !!p.d), "a gold fork is a gold silhouette");
 assert(forkPrims.some((p) => p.role === "shadow"), "…with its shadow baked under it (no filter)");
+// #85 review: a look with no design keeps its round shape (a circle, as the crew card draws it).
+{
+  const loose = { product: row("bowl", "vases", { diameterMm: 160, heightMm: 80 }) };
+  const sh = settingShapes({ pieces: [{ id: "b", variantId: "bowl", x: 0, y: 100, rotationDeg: 0 }] }, frames.slice(0, 1), () => loose);
+  assert(sh.length === 1 && sh[0].look.design === null && sh[0].look.round === true, `a design-less round row is drawn round (${JSON.stringify(sh[0]?.look)})`);
+}
+// #85 review: two looks never share one <defs> id — a 64-bit name, checked over many keys.
+{
+  const ids = new Set<string>();
+  for (let i = 0; i < 50000; i++) ids.add(lookDomId("c", `v${i}|{"w":${i % 97}}`));
+  assert(ids.size === 50000, `lookDomId: 50 000 looks, 50 000 ids (${ids.size})`);
+}
 console.log("setting-draw: all good");
