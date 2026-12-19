@@ -7,6 +7,7 @@
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import type { Composition } from "@/lib/catalog/types";
 import { measureTotals, type MeasureContext } from "@/lib/design-document/measure";
+import { settingTotals } from "@/lib/design-document/setting-count";
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -26,6 +27,9 @@ export function compositeParts(
   known?: (variantId: string) => boolean,
 ): { parts: Map<string, number>; untypedChairs: number } {
   const parts = measureTotals(doc, ctx);
+  // Its tables' place settings (EVE-132): the studio's pieces, seats × each — the setting's spare is
+  // the loose packing list's, a composite's spare is a whole spare copy (partsWithSpare).
+  for (const [v, n] of settingTotals(doc).pieces) parts.set(v, round2((parts.get(v) ?? 0) + n));
   let untypedChairs = 0;
   if (chairOf) {
     for (const t of doc.tables) {

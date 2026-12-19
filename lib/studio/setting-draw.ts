@@ -1,0 +1,105 @@
+// What a place setting DRAWS as, seen from above (EVE-132): one flat shape per piece per place, in
+// the order they stack, for the sketch (app/(app)/studio/place-setting-layer.tsx) and the crew's
+// card. Pure: the caller hands the places (lib/design-document/place-setting.ts) and a way to read a
+// row; a piece whose row cannot be read is left out, never drawn as a guess.
+import type { Product } from "../catalog/types";
+import type { DesignTable, PlaceSetting, SettingPiece } from "../design-document/types";
+import { fromSeat, pieceRotation, unitSetting, type SeatFrame } from "../design-document/place-setting";
+
+/** A piece's row as the drawing needs it — the catalog resolver's `product` and `swatch`. */
+export interface PieceLook {
+  product: Product;
+  swatch?: string;
+}
+
+export interface PieceShape {
+  key: string;
+  pieceId: string;
+  /** Which place (index into the frames). */
+  place: number;
+  kind: "circle" | "rect";
+  /** Centre, in the frames' frame (the room, for framesInRoom). */
+  x: number;
+  y: number;
+  rotationDeg: number;
+  widthMm: number;
+  depthMm: number;
+  fill?: string;
+  category: string;
+}
+
+/** Bottom to top: a placemat under everything, then plates, the napkin, cutlery, the ring and the
+ *  menu, the glasses over all of it. */
+const RANK: Record<string, number> = { placemats: 0, plates: 1, napkins: 2, cutlery: 3, "napkin-rings": 4, menus: 5, tableware: 6 };
+
+/** How deep a piece is in its stack: 0 on the table, 1 on something, 2 on something on something. */
+function depthOf(p: SettingPiece, byId: Map<string, SettingPiece>): number {
+  let d = 0;
+  let at = p;
+  while (at.on && byId.has(at.on) && d < 8) {
+    at = byId.get(at.on)!;
+    d++;
+  }
+  return d;
+}
+
+/** Every piece of `setting` at every place, in the order to draw them. */
+export function settingShapes(setting: PlaceSetting, frames: readonly SeatFrame[], lookOf: (variantId: string) => PieceLook | undefined): PieceShape[] {
+  if (!setting.pieces.length || !frames.length) return [];
+  const byId = new Map(setting.pieces.map((p) => [p.id, p]));
+  const pieces = setting.pieces
+    .map((p, i) => ({ p, i, look: lookOf(p.variantId) }))
+    .filter((e): e is { p: SettingPiece; i: number; look: PieceLook } => !!e.look)
+    .sort((a, b) => (RANK[a.look.product.category] ?? 3) - (RANK[b.look.product.category] ?? 3) || depthOf(a.p, byId) - depthOf(b.p, byId) || a.i - b.i);
+  const out: PieceShape[] = [];
+  frames.forEach((f, place) => {
+    for (const { p, look } of pieces) {
+      const d = look.product.dimensions;
+      const round = !!d.diameterMm;
+      const at = fromSeat(f, { x: p.x, y: p.y });
+      out.push({
+        key: `${place}:${p.id}`,
+        pieceId: p.id,
+        place,
+        kind: round ? "circle" : "rect",
+        x: at.x,
+        y: at.y,
+        rotationDeg: pieceRotation(f, p),
+        widthMm: round ? d.diameterMm! : (d.widthMm ?? 100),
+        depthMm: round ? d.diameterMm! : (d.depthMm ?? 100),
+        fill: look.swatch ?? look.product.appearance?.style?.fill,
+        category: look.product.category,
+      });
+    }
+  });
+  return out;
+}
+
+/** A block's setting as the sketch lays it: the setting (unitSetting), its places in the room, and
+ *  the tables it is written to. */
+export interface BlockSettingView {
+  setting: PlaceSetting;
+  frames: SeatFrame[];
+  ids: string[];
+}
+
+/** Each block's setting view remembered under its FIRST member, as the block's cloth is
+ *  (canvas-stage.tsx cachedBlockCloth): laid again only when one of its tables is a new object, or
+ *  its seats, its chair or the catalog changed — so a drag frame hands every other block's memo'd
+ *  layer the same view and re-renders none of it (plan-canvas rule; review, EVE-132). `lay` places
+ *  the ring; null = the block wears no setting. */
+export function blockSettingCache<Chair>(lay: (members: readonly DesignTable[], seats: number, chair: Chair) => SeatFrame[]) {
+  const cache = new WeakMap<DesignTable, { version: number; members: readonly DesignTable[]; seats: number; chair: Chair; view: BlockSettingView | null }>();
+  const same = (a: readonly DesignTable[], b: readonly DesignTable[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
+  return (members: readonly DesignTable[], seats: number, chair: Chair, version: number): BlockSettingView | null => {
+    const first = members[0];
+    if (!first) return null;
+    const hit = cache.get(first);
+    if (hit && hit.version === version && hit.seats === seats && hit.chair === chair && same(hit.members, members)) return hit.view;
+    const ids = members.map((t) => t.id);
+    const setting = unitSetting(members, ids)?.setting;
+    const view = setting && seats > 0 ? { setting, ids, frames: lay(members, seats, chair) } : null;
+    cache.set(first, { version, members: [...members], seats, chair, view });
+    return view;
+  };
+}

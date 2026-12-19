@@ -630,6 +630,9 @@ export const studioSettings = pgTable("studio_settings", {
   signatureUrl: text("signature_url"),
   /** Print בס״ד at the top of every page of the quote. */
   showBsd: boolean("show_bsd").notNull().default(false),
+  /** Whether a table's place setting gets its line on the quote (EVE-132). Off = the pieces are
+   *  still packed and ordered, only the quote leaves the line out (the venue's own china, say). */
+  quotePlaceSettings: boolean("quote_place_settings").notNull().default(true),
   /** How long an issued quote holds its price. Without it the price is open forever. */
   quoteValidityDays: integer("quote_validity_days").notNull().default(14),
   /** Payment schedule, cancellation, what is excluded — free text, one line per clause, printed

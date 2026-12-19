@@ -20,6 +20,7 @@ import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
 import type { ItemLookup } from "./aggregate";
 import type { QuoteLookup } from "./quote";
+import type { SettingRowInfo } from "@/lib/design-document/setting-count";
 import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
@@ -72,6 +73,17 @@ export const priceLookup: QuoteLookup = (variantId) => {
     // …and quoted as itself, at its own price (lib/outputs/quote-sections.ts).
     composition: r.product.composition,
   };
+};
+
+/** The quote's place settings (EVE-132, lib/outputs/quote-sections.ts `settings`): a saved set's
+ *  name, package price and recipe — only a live `place-settings` row — and any piece's price. */
+export const placeSettingQuote = {
+  rowOf: (id: string): SettingRowInfo | undefined => {
+    const r = resolve(id);
+    if (!r || r.product.category !== "place-settings") return undefined;
+    return { name: r.product.name, unitPrice: r.price, setting: r.product.appearance?.setting };
+  },
+  priceOf: (variantId: string): number | undefined => resolve(variantId)?.price,
 };
 
 /** How to measure the stretched items, against a real venue plan (F-4.6). A drape charges for the

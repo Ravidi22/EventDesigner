@@ -1,5 +1,5 @@
 {
-  "id": "391c595d-9698-4dbb-8011-1fe6704b7336",
+  "id": "005d7608-3713-441b-9948-ca5b8245b43a",
   "prevId": "a8f859af-6516-4657-90ec-aa947c930e68",
   "version": "7",
   "dialect": "postgresql",
@@ -3191,86 +3191,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.library_items": {
-      "name": "library_items",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "library_items_org_kind_idx": {
-          "name": "library_items_org_kind_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.menu_dishes": {
       "name": "menu_dishes",
       "schema": "",
@@ -6440,6 +6360,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "quote_place_settings": {
+          "name": "quote_place_settings",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "quote_validity_days": {
           "name": "quote_validity_days",

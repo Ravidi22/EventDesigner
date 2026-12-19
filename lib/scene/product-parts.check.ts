@@ -808,7 +808,8 @@ const tracedBase = (p: Product) => {
 
 // ── THE VASE'S FOOT (Task 12, G1 · G11): split out of the outside at the inner floor ─────────────────
 {
-  const vases = parityRows().filter((r) => kindOf(r.product) === "vase");
+  // Decor's vessels only: the base library's table glasses (EVE-132) draw as a vase too, and are no traced vessel.
+  const vases = parityRows().filter((r) => r.key.startsWith("decor/") && kindOf(r.product) === "vase");
   assert(vases.length === 78, `the vase rows are decor's 78 traced vessels (${vases.length})`);
   const footShare = (parts: readonly Part[]): number => {
     const out = lathes(parts, "body.outside");
@@ -914,7 +915,8 @@ const tracedBase = (p: Product) => {
 
 // ── VESSEL AND FOOT FORMS (Task 13, G12): laid by the recipe, the vessel kept a vessel ───────────────
 {
-  const vases = parityRows().filter((r) => kindOf(r.product) === "vase");
+  // Decor's vessels only: the base library's table glasses (EVE-132) draw as a vase too, and are no traced vessel.
+  const vases = parityRows().filter((r) => r.key.startsWith("decor/") && kindOf(r.product) === "vase");
   const DRAWN = [{ r: 0.55, z: 0 }, { r: 1, z: 0.35 }, { r: 0.62, z: 0.75 }, { r: 0.9, z: 1 }];
   const bodyForms: { name: string; form: PartForm }[] = [...turnedGallery("vase", "body").map((t) => ({ name: t.key, form: { preset: t.key } })), { name: "drawn", form: { profile: DRAWN } }];
   const footForms: { name: string; form: PartForm }[] = [...turnedGallery("vase", "foot").map((t) => ({ name: t.key, form: { preset: t.key } })), { name: "drawn", form: { profile: DRAWN } }];
@@ -1033,7 +1035,8 @@ const tracedBase = (p: Product) => {
 
 // ── VASE SIZES (Task 14, G13): the foot's height moves the item, the body kept; its ⌀; the rim ─────────────
 {
-  const vases = parityRows().filter((r) => kindOf(r.product) === "vase");
+  // Decor's vessels only: the base library's table glasses (EVE-132) draw as a vase too, and are no traced vessel.
+  const vases = parityRows().filter((r) => r.key.startsWith("decor/") && kindOf(r.product) === "vase");
   const H = (p: Product) => p.dimensions.heightMm;
   const draftOf = (p: Product): PartDraft => ({ look: p, shapes: [] });
   const spanOf = (ls: readonly Lathe[]) => {

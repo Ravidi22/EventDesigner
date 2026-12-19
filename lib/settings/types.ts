@@ -24,6 +24,8 @@ export interface BusinessSettings {
   signatureUrl?: string;
   /** בס״ד at the top of every quote page. */
   showBsd: boolean;
+  /** A table's place setting is a line on the quote (EVE-132). Off: packed and ordered, not quoted. */
+  quotePlaceSettings: boolean;
   currency: string; // display symbol; phase 1 is ₪
   /** Days an issued quote holds its price, printed as "בתוקף עד …". */
   quoteValidityDays: number;
@@ -80,6 +82,7 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   vatRate: 0.18,
   pricesIncludeVat: true,
   showBsd: false,
+  quotePlaceSettings: true,
   currency: "₪",
   quoteValidityDays: 14,
   quoteTerms: "",

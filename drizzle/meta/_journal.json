@@ -278,8 +278,15 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1797669648367,
-      "tag": "0039_library_items",
+      "when": 1797669687140,
+      "tag": "0039_quote_place_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797673205047,
+      "tag": "0040_library_items",
       "breakpoints": true
     }
   ]
