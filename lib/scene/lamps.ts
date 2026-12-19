@@ -1775,19 +1775,25 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
 
       case "feather-drum": {
         // 15766 אהיל נוצות — Slim polished gold stem with faceted crystal bead & collar on gold disc + big fluffy white feather drum
-        const shH = h * 0.38;
+        // The drum is the stored Ø and about half the height, as in the photo: its feathers reach R and
+        // the top, never past them (they reached 1.14 R and the drum was 0.38 h — fix cycle 2, Round 3).
+        const shH = h * 0.52;
         const shZ = h - shH;
         b.parts.push(tagged("base", cyl(R * 0.44, 18, vec3(0, 0, 0), goldM, R * 0.4, 32)));
         b.parts.push(tagged("stem", cyl(10, shZ + 30, vec3(0, 0, 18), goldM, 10, 12)));
         b.parts.push(tagged("trim", { shape: "sphere", r: 28, at: vec3(0, 0, shZ * 0.45), segments: 8, material: CRYSTAL_M }));
         b.parts.push(tagged("trim", { shape: "torus", r: 24, tube: 7, at: vec3(0, 0, shZ * 0.72), segments: 12, material: CRYSTAL_M }));
         const featherM: MaterialRef = { ...clothMaterial("#faf8f5"), twoSided: true };
-        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R * 0.9, z: shZ }, { r: R * 0.9, z: h }], at: vec3(0, 0, 0), segments: 32, material: featherM }));
+        const tuft = clamp(R * 0.2, 24, 52);
+        // A tuft's lumps push its outline out by up to 1.5× its r (lib/scene/organic.ts lumpField): the ring
+        // sits far enough in that a typical tuft ends at R and only the odd lump passes it.
+        const ring = R - tuft * 1.25;
+        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: ring * 0.978, z: shZ }, { r: ring * 0.978, z: h }], at: vec3(0, 0, 0), segments: 32, material: featherM }));
         for (let row = 0; row < 5; row++) {
-          const zf = shZ + shH * (0.08 + (row / 4) * 0.84);
+          const zf = shZ + shH * (0.08 + (row / 4) * 0.8);
           for (let k = 0; k < 14; k++) {
-            const p = polar(R * 0.92, k * (360 / 14) + row * 14);
-            b.parts.push(tagged("shade.outside", { shape: "blob", r: clamp(R * 0.22, 24, 52), at: vec3(p.x, p.y, zf), seed: row * 29 + k + 1, lumps: 5, rough: 0.38, squash: 0.65, detail: 1, material: featherM }));
+            const p = polar(ring, k * (360 / 14) + row * 14);
+            b.parts.push(tagged("shade.outside", { shape: "blob", r: tuft, at: vec3(p.x, p.y, zf), seed: row * 29 + k + 1, lumps: 5, rough: 0.38, squash: 0.65, detail: 1, material: featherM }));
           }
         }
         b.emitters.push({ at: vec3(0, 0, shZ + shH * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 1 });
