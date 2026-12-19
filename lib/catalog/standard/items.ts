@@ -440,32 +440,30 @@ const SILVER = "#c8c8cc";
 function piece(key: string, name: string, category: string, dimensions: Product["dimensions"], appearance: Omit<MapAppearance, "content">, extra: Partial<Product> = {}): StandardItem {
   return { key, product: { name, category, layer: "table", dimensions, categoryFields: {}, styleTags: [], visibility: "public", appearance: { content: "none", ...appearance }, ...extra } };
 }
-const plate = (rim: number) => [
-  { r: 0, z: 0 },
-  { r: 0.62, z: 0 },
-  { r: 0.7, z: 0.35 },
-  { r: rim, z: 0.85 },
-  { r: 1, z: 1 },
-];
-const glass = (stem: boolean) =>
-  stem
-    ? [{ r: 0.8, z: 0 }, { r: 0.8, z: 0.02 }, { r: 0.12, z: 0.06 }, { r: 0.1, z: 0.42 }, { r: 0.6, z: 0.52 }, { r: 0.95, z: 0.72 }, { r: 1, z: 0.88 }, { r: 0.92, z: 1 }]
-    : [{ r: 0.8, z: 0 }, { r: 0.86, z: 0.05 }, { r: 0.94, z: 0.4 }, { r: 1, z: 1 }];
-
+// Every piece says its design (lib/catalog/piece-look.ts, EVE-147) — what the plan, the crew's card
+// and the room draw it from; no hand-drawn profile beside it.
 export const STANDARD_SETTING: StandardItem[] = [
-  piece("setting-charger-gold", "תחתית זהב", "plates", { diameterMm: 330, heightMm: 20 }, { shape: "circle", material: "metal", style: { fill: GOLD }, revolve: plate(0.97) }),
-  piece("setting-plate-dinner", "צלחת ראשית לבנה", "plates", { diameterMm: 270, heightMm: 25 }, { shape: "circle", material: "ceramic", style: { fill: PORCELAIN }, revolve: plate(0.93) }),
-  piece("setting-plate-side", "צלחת פתיחה לבנה", "plates", { diameterMm: 180, heightMm: 20 }, { shape: "circle", material: "ceramic", style: { fill: PORCELAIN }, revolve: plate(0.93) }),
-  piece("setting-fork", "מזלג כסוף", "cutlery", { widthMm: 25, depthMm: 200, heightMm: 15 }, { shape: "rect", symbolStyle: "fork", material: "metal", style: { fill: SILVER } }),
-  piece("setting-knife", "סכין כסופה", "cutlery", { widthMm: 22, depthMm: 230, heightMm: 10 }, { shape: "rect", symbolStyle: "knife", material: "metal", style: { fill: SILVER } }),
-  piece("setting-spoon", "כף כסופה", "cutlery", { widthMm: 40, depthMm: 190, heightMm: 20 }, { shape: "rect", symbolStyle: "spoon", material: "metal", style: { fill: SILVER } }),
-  piece("setting-dessert-spoon", "כפית קינוח כסופה", "cutlery", { widthMm: 32, depthMm: 150, heightMm: 15 }, { shape: "rect", symbolStyle: "dessert-spoon", material: "metal", style: { fill: SILVER } }),
-  piece("setting-glass-water", "כוס מים", "tableware", { diameterMm: 85, heightMm: 180 }, { shape: "circle", material: "glass-clear", revolve: glass(true) }),
-  piece("setting-glass-wine", "כוס יין", "tableware", { diameterMm: 80, heightMm: 200 }, { shape: "circle", material: "glass-clear", revolve: glass(true) }),
-  piece("setting-napkin-white", "מפית בד לבנה", "napkins", { widthMm: 120, depthMm: 200, heightMm: 20 }, { shape: "rect", material: "linen", style: { fill: "#f6f3ee" } }, { stockKind: "owned" }),
-  piece("setting-ring-gold", "חבק זהב", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { shape: "circle", material: "metal", style: { fill: GOLD } }),
-  piece("setting-menu-card", "כרטיס תפריט", "menus", { widthMm: 100, depthMm: 210, heightMm: 2 }, { shape: "rect", material: "paper", style: { fill: "#fbfaf6" } }),
-  piece("setting-placemat-round", "פלייסמט קש עגול", "placemats", { diameterMm: 380, heightMm: 0 }, { shape: "circle", material: "rattan", style: { fill: "#c8a97a" } }),
+  piece("setting-charger-gold", "תחתית זהב", "plates", { diameterMm: 330, heightMm: 20 }, { shape: "circle", material: "metal", style: { fill: GOLD }, piece: { role: "charger", rim: "beaded" } }),
+  piece("setting-charger-glass", "תחתית זכוכית שפת זהב", "plates", { diameterMm: 330, heightMm: 15 }, { shape: "circle", material: "glass-clear", piece: { role: "charger", rim: "beaded", band: "gold" } }),
+  piece("setting-plate-dinner", "צלחת ראשית לבנה", "plates", { diameterMm: 270, heightMm: 25 }, { shape: "circle", material: "ceramic", style: { fill: PORCELAIN }, piece: { role: "dinner", rim: "plain" } }),
+  piece("setting-plate-side", "צלחת פתיחה לבנה", "plates", { diameterMm: 180, heightMm: 20 }, { shape: "circle", material: "ceramic", style: { fill: PORCELAIN }, piece: { role: "side", rim: "plain" } }),
+  piece("setting-fork", "מזלג כסוף", "cutlery", { widthMm: 25, depthMm: 200, heightMm: 15 }, { shape: "rect", symbolStyle: "fork", material: "metal", style: { fill: SILVER }, piece: { piece: "fork", line: "classic", finish: "silver" } }),
+  piece("setting-knife", "סכין כסופה", "cutlery", { widthMm: 22, depthMm: 230, heightMm: 10 }, { shape: "rect", symbolStyle: "knife", material: "metal", style: { fill: SILVER }, piece: { piece: "knife", line: "classic", finish: "silver" } }),
+  piece("setting-spoon", "כף כסופה", "cutlery", { widthMm: 40, depthMm: 190, heightMm: 20 }, { shape: "rect", symbolStyle: "spoon", material: "metal", style: { fill: SILVER }, piece: { piece: "spoon", line: "classic", finish: "silver" } }),
+  piece("setting-dessert-spoon", "כפית קינוח כסופה", "cutlery", { widthMm: 32, depthMm: 150, heightMm: 15 }, { shape: "rect", symbolStyle: "dessert-spoon", material: "metal", style: { fill: SILVER }, piece: { piece: "dessert-spoon", line: "classic", finish: "silver" } }),
+  // Gold cutlery: rows of their own — a base item carries no shades (see StandardItem); a studio's
+  // own gold shade on the silver row draws gold as well (DECIDE 5).
+  piece("setting-fork-gold", "מזלג זהב", "cutlery", { widthMm: 25, depthMm: 200, heightMm: 15 }, { shape: "rect", symbolStyle: "fork", material: "metal", style: { fill: GOLD }, piece: { piece: "fork", line: "classic", finish: "gold" } }),
+  piece("setting-knife-gold", "סכין זהב", "cutlery", { widthMm: 22, depthMm: 230, heightMm: 10 }, { shape: "rect", symbolStyle: "knife", material: "metal", style: { fill: GOLD }, piece: { piece: "knife", line: "classic", finish: "gold" } }),
+  piece("setting-spoon-gold", "כף זהב", "cutlery", { widthMm: 40, depthMm: 190, heightMm: 20 }, { shape: "rect", symbolStyle: "spoon", material: "metal", style: { fill: GOLD }, piece: { piece: "spoon", line: "classic", finish: "gold" } }),
+  piece("setting-glass-water", "כוס מים", "tableware", { diameterMm: 85, heightMm: 180 }, { shape: "circle", material: "glass-clear", piece: { form: "water" } }),
+  piece("setting-glass-wine", "כוס יין", "tableware", { diameterMm: 80, heightMm: 200 }, { shape: "circle", material: "glass-clear", piece: { form: "wine" } }),
+  piece("setting-glass-flute", "כוס שמפניה", "tableware", { diameterMm: 70, heightMm: 230 }, { shape: "circle", material: "glass-clear", piece: { form: "flute" } }),
+  piece("setting-napkin-white", "מפית בד לבנה", "napkins", { widthMm: 120, depthMm: 200, heightMm: 20 }, { shape: "rect", material: "linen", style: { fill: "#f6f3ee" }, piece: { hem: "stitched", weave: "linen" } }, { stockKind: "owned" }),
+  piece("setting-ring-gold", "חבק זהב", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { shape: "circle", material: "metal", style: { fill: GOLD }, piece: { form: "band" } }),
+  piece("setting-ring-beaded", "חבק חרוזים", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { shape: "circle", material: "metal", style: { fill: GOLD }, piece: { form: "beaded" } }),
+  piece("setting-menu-card", "כרטיס תפריט", "menus", { widthMm: 100, depthMm: 210, heightMm: 2 }, { shape: "rect", material: "paper", style: { fill: "#fbfaf6" }, piece: { border: "gold", stand: "flat" } }),
+  piece("setting-placemat-round", "פלייסמט קש עגול", "placemats", { diameterMm: 380, heightMm: 0 }, { shape: "circle", material: "rattan", style: { fill: "#c8a97a" }, piece: { form: "round", weave: "rattan" } }),
 ];
 
 /** The base items a stage is built and finished with — what the studio installs on its own the

@@ -2,7 +2,7 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { Fragment, createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
@@ -19,8 +19,8 @@ import { CompositionPieces } from "@/components/composition-drawing";
 import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
 import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
-import { blockSettingCache, type BlockSettingView } from "@/lib/studio/setting-draw";
-import { PlaceSettingLayer } from "./place-setting-layer";
+import { blockSettingCache, settingLookUnion, type BlockSettingView, type PieceLookSpec } from "@/lib/studio/setting-draw";
+import { PlaceSettingLayer, SettingLookDefs } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
 import { RodMarks } from "@/components/curtain-cloth";
@@ -196,6 +196,16 @@ function cachedSettingFrames(t: DesignTable): SeatFrame[] {
   const frames = framesInRoom(ringFrames(tableFootprint(t), cachedSeats(t)), t);
   settingFramesCache.set(t, { version: catalogVersion, frames });
   return frames;
+}
+// A setting's distinct looks (EVE-147), remembered per setting object: the canvas's ONE <defs> is the
+// union of these, so a drag frame merges a few small maps instead of re-deriving every piece.
+const settingLooksCache = new WeakMap<PlaceSetting, { version: number; looks: Map<string, PieceLookSpec> }>();
+function cachedSettingLooks(s: PlaceSetting): Map<string, PieceLookSpec> {
+  const hit = settingLooksCache.get(s);
+  if (hit && hit.version === catalogVersion) return hit.looks;
+  const looks = settingLookUnion([s], (v) => resolve(v));
+  settingLooksCache.set(s, { version: catalogVersion, looks });
+  return looks;
 }
 // A block's ONE cloth (blockClothOf, EVE-131), remembered under its first member: re-derived only when
 // one of its tables or covers is a new object, so a drag frame re-drapes the block it moved and the
@@ -1547,6 +1557,12 @@ export function CanvasStage({
   /** Where place settings are drawn on the plan: the עיצוב שולחן plane. The table being dressed draws
    *  its own over the scrim (DressingOverlay's `setting`), so it is skipped here. */
   const settingsShown = (tableId: string) => layerVisible.table && activeLayer === "table" && !dressingIds.has(tableId);
+  // Every look any table's setting draws, defined ONCE for the canvas (SettingLookDefs).
+  const settingDefsPrefix = "eve-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const allSettingLooks = new Map<string, PieceLookSpec>();
+  for (const t of doc.tables) if (t.setting?.pieces.length) for (const [k, v] of cachedSettingLooks(t.setting)) allSettingLooks.set(k, v);
+  for (const g of groupSettingById.values()) for (const [k, v] of cachedSettingLooks(g.setting)) allSettingLooks.set(k, v);
+  const settingLooksKey = [...allSettingLooks.keys()].join("\n");
 
   // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
   // member drawn as its plain fill, the join once over the LAST of them in the DRAWN order (lastOfJoin,
@@ -2599,6 +2615,7 @@ export function CanvasStage({
               plane is an opacity per node instead of one over the group; overlapping items held
               back at 35% each read a shade darker where they cross, which is a fair price for
               keeping the z-order the designer set. */}
+          <SettingLookDefs prefix={settingDefsPrefix} looks={allSettingLooks} looksKey={settingLooksKey} />
           {drawOrder.map((entry) => {
             if (entry.ref.kind === "table") {
               if (!layerVisible.tables) return null;
@@ -2648,6 +2665,7 @@ export function CanvasStage({
                 </g>
                 {!t.groupId && t.setting?.pieces.length && settingsShown(t.id) ? (
                   <PlaceSettingLayer
+                    defsPrefix={settingDefsPrefix}
                     setting={t.setting}
                     frames={cachedSettingFrames(t)}
                     tableIds={soloIds(t.id)}
@@ -2657,6 +2675,7 @@ export function CanvasStage({
                 ) : null}
                 {groupSetting && settingsShown(t.id) && (
                   <PlaceSettingLayer
+                    defsPrefix={settingDefsPrefix}
                     setting={groupSetting.setting}
                     frames={groupSetting.frames}
                     tableIds={groupSetting.ids}
@@ -2844,10 +2863,10 @@ export function CanvasStage({
                 if (!layerVisible.table) return null;
                 const gs = dressingGroupId ? groupSettingById.get(dressingGroupId) : undefined;
                 const picked = selectedSettingPiece && dressingIds.has(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined;
-                if (gs) return <PlaceSettingLayer setting={gs.setting} frames={gs.frames} tableIds={gs.ids} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+                if (gs) return <PlaceSettingLayer defsPrefix={settingDefsPrefix} setting={gs.setting} frames={gs.frames} tableIds={gs.ids} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
                 const t = dressingMembers.length === 1 ? dressingMembers[0] : undefined;
                 if (!t?.setting?.pieces.length) return null;
-                return <PlaceSettingLayer setting={t.setting} frames={cachedSettingFrames(t)} tableIds={soloIds(t.id)} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+                return <PlaceSettingLayer defsPrefix={settingDefsPrefix} setting={t.setting} frames={cachedSettingFrames(t)} tableIds={soloIds(t.id)} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
               })()}
               onBand={(ids, mode) => onSelectMany(ids.map((id) => ({ kind: "placement" as const, id })), mode !== "replace", mode)}
             />
