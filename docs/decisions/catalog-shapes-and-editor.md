@@ -212,4 +212,4 @@ A business saves a shape or a finish it made once and uses it again on any item.
 | shell | lamp / shade |
 | strand | chandelier / crystal |
 
-**Migration.** `drizzle/0038_library_items.sql` collides with the 0038 in open PRs #79 and #84: regenerate it after whichever merges first (never hand-edit a number), and migrate production before merging.
+**Migration.** `drizzle/0039_library_items.sql`, regenerated on top of #79's `0038_saved_colours` (never hand-edit a number). Production is migrated before this merges. Open PR #84 also carries a `0038` and must regenerate after this or #79.

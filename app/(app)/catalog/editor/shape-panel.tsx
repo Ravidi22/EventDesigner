@@ -2,11 +2,12 @@
 
 import type { ReactNode } from "react";
 import { ArrowUpFromLine, BrickWall, ChartPie, Cylinder, Donut, Frame, Magnet, Move, Paintbrush, Rainbow, Repeat as RepeatIcon } from "lucide-react";
-import { ARC_SWEEP, type ArcSpec, canHollow, FRONT_BEND_MAX_DEG, FRONT_THICK_MM, type HollowSpec, type MapShape, type Pin, type PinMode, type Repeat, type RepeatAlong, type RevolvePoint, RING_GAP, type RingSpec, SHAPE_LABEL, type ShapePart } from "@/lib/catalog/types";
+import { ARC_SWEEP, type ArcSpec, canHollow, FRONT_BEND_MAX_DEG, FRONT_THICK_MM, type HollowSpec, type MapShape, type Pin, type PinMode, type Repeat, type RepeatAlong, type RevolvePoint, RING_GAP, type RingSpec, SHAPE_LABEL, type ShapeInfill, type ShapePart } from "@/lib/catalog/types";
 import { arcSpecOf, buildHollow, type BuiltOutline, defaultHollowBand, frontFace, hollowGapSide, hollowOuter, hollowSideNames, placedPartOutline, type RingShape, ringSpecOf, roundSizeMm, sampledBounds, uShapeBandOf } from "@/lib/studio/footprint";
 import { flatRing, inradiusOf } from "@/lib/studio/label-anchor";
 import { REVOLVE_LABEL, revolveFormOf } from "@/lib/element/revolve";
 import { bakesTurn, hollowAcross } from "@/lib/catalog/shape-list";
+import { DIAMOND_RELIEF_MM, DIAMOND_SIZE_MM, DRIP_DROP_MM, DRIP_SPACING_MM, cleanInfill, defaultInfill, diamondRelief, infillLabel, type InfillKind } from "@/lib/catalog/infill";
 import { bendKeepingMiddle, toPlan } from "@/lib/element/front";
 import { Segmented } from "@/components/segmented";
 import { ltr, Note, PanelRow } from "@/components/inspector-bar";
@@ -219,6 +220,58 @@ const GAP_ALONG = [
   ["center", "מרכז"],
   ["end", "סוף"],
 ] as const;
+
+const INFILL_OPTIONS = [
+  ["plain", "רגיל"],
+  ["diamond", "יהלום"],
+  ["drips", "נטיפים"],
+] as const;
+
+/** A length in centimetres to one decimal, as a field shows it. */
+const cm1 = (mm: number) => Math.round(mm) / 10;
+
+/** The shape's FILL PATTERN (EVE-134, lib/catalog/infill.ts): plain, a quilted diamond across its face,
+ *  or hanging drips filling it — and their sizes, typed in centimetres and stored in whole mm (every
+ *  change ONE step, through cleanInfill). Shared by the base shape and a part. */
+function InfillFields({ idPrefix, infill, onChange }: { idPrefix: string; infill?: ShapeInfill; onChange: (infill: ShapeInfill | undefined) => void }) {
+  const now = cleanInfill(infill);
+  const set = (next: ShapeInfill) => onChange(cleanInfill(next));
+  const field = (key: string, label: string, valueMm: number, range: { min: number; max: number }, decimals: number, write: (mm: number) => ShapeInfill) => (
+    <PanelRow label={label} htmlFor={`${idPrefix}-${key}`}>
+      <NumberField
+        id={`${idPrefix}-${key}`}
+        decimals={decimals}
+        min={range.min / 10}
+        max={range.max / 10}
+        commitOnBlur
+        value={cm1(valueMm)}
+        onChange={(v) => {
+          if (v > 0) set(write(Math.round(v * 10)));
+        }}
+        className="w-20"
+      />
+    </PanelRow>
+  );
+  return (
+    <div className="mb-3 space-y-2.5">
+      <Segmented label="דוגמת מילוי" value={now?.kind ?? "plain"} options={INFILL_OPTIONS} onChange={(v) => onChange(v === now?.kind ? now : defaultInfill(v as InfillKind | "plain"))} />
+      {now?.kind === "diamond" && (
+        <div>
+          {field("diamond-size", "גודל יהלום (ס״מ)", now.sizeMm, DIAMOND_SIZE_MM, 0, (mm) => ({ ...now, sizeMm: mm }))}
+          {field("diamond-relief", "עומק התפר (ס״מ)", diamondRelief(now), DIAMOND_RELIEF_MM, 1, (mm) => ({ ...now, reliefMm: mm }))}
+        </div>
+      )}
+      {now?.kind === "drips" && (
+        <div>
+          {field("drips-spacing", "מרווח בין שורות (ס״מ)", now.spacingMm, DRIP_SPACING_MM, 1, (mm) => ({ ...now, spacingMm: mm }))}
+          {field("drips-drop", "גודל טיפה (ס״מ)", now.dropMm, DRIP_DROP_MM, 1, (mm) => ({ ...now, dropMm: mm }))}
+        </div>
+      )}
+      {now?.kind === "diamond" && <Note>תפרים בצורת יהלום על פני הצורה, עם כפתור בכל מפגש — בחדר התלת-ממדי ובתצוגות.</Note>}
+      {now?.kind === "drips" && <Note>הצורה מתמלאת בשורות של טיפות קריסטל תלויות במקום גוף מלא. בפריט אחד עד 2,000 טיפות — מעבר לזה השורות מתרווחות ומתקצרות מלמטה.</Note>}
+    </div>
+  );
+}
 
 /** What the "מילוי" chip reads on a bar. */
 const hollowValue = (h: HollowSpec | undefined, swallowed = false) => (h ? (swallowed ? `מלא · רצועה ${mmToCm(h.bandMm)} עמוקה מהצורה` : `חלול · ${mmToCm(h.bandMm)} ס״מ`) : "מלא");
@@ -653,7 +706,7 @@ export function ShapePanel({
           turned from a side profile — a bowl, a vase, a basin's tier — for the 3D room and the חזית
           view; the plan still draws the circle, which is the body's widest ring. Not for a band or
           a slice, which have no body of revolution. */}
-      {!front && !bodyOff && (part.shape === "circle" || part.shape === "ellipse") && !part.hollow && !(part.arc?.sweepDeg && part.arc.sweepDeg < 360) && (
+      {!front && !bodyOff && (part.shape === "circle" || part.shape === "ellipse") && !part.hollow && !part.infill && !(part.arc?.sweepDeg && part.arc.sweepDeg < 360) && (
         <FoldRow {...group(groups, "body")} icon={Cylinder} title={bodyTiles ? bodyTiles.title.split(" — ")[0] : "גוף"} summary={bodyValue(part, bodyTiles)}>
           <RevolveFields value={part.revolve} onChange={(revolve) => onChange({ revolve })} tiles={bodyTiles} onEditInView={onOpenElevation} />
         </FoldRow>
@@ -777,7 +830,9 @@ export function ShapePanel({
         </FoldRow>
       )}
       {canHollow(part.shape) && !part.open && !part.revolve && (
-        <FoldRow {...group(groups, "fill")} icon={Donut} title="מילוי" summary={hollowValue(part.hollow, bandSwallows(fillOuter, part.hollow))}>
+        <FoldRow {...group(groups, "fill")} icon={Donut} title="מילוי" summary={part.infill && !part.hollow ? (infillLabel(part.infill) ?? hollowValue(undefined)) : [infillLabel(part.infill), hollowValue(part.hollow, bandSwallows(fillOuter, part.hollow))].filter(Boolean).join(" · ")}>
+          {/* The fill pattern first (EVE-134): a quilted diamond or hanging drips. */}
+          <InfillFields idPrefix={`${id}-infill`} infill={part.infill} onChange={(infill) => onChange({ infill })} />
           {/* The shape's sides named as it stands on the canvas, turn included. */}
           <HollowFields
             idPrefix={`${id}-hollow`}
@@ -809,6 +864,19 @@ export function ShapePanel({
             strokeWidthDefault={1.5}
             lineOnly={!!part.open}
             emptyLabel="כמו הפריט"
+            // A texture or a picture NEXT TO the fill colour (EVE-133): the same surface the טקסטורה
+            // fold below sets — wood, marble, or a picture of the designer's own.
+            fillExtraTab={{
+              label: "טקסטורה",
+              content: (
+                <SurfacePicker
+                  idPrefix={`${id}-tab`}
+                  value={{ texture: part.texture, textureImage: part.textureImage }}
+                  color={color}
+                  onChange={(sf) => onChange({ texture: sf.texture, textureImage: sf.textureImage })}
+                />
+              ),
+            }}
           />
           <Note>{part.open ? "צבע משלה לקווים של הצורה הזו. ריק — כמו הפריט." : "צבעים משלה לצורה הזו בלבד — נשארים כך בכל גוון של הפריט. ריק — כמו הפריט."}</Note>
         </FoldRow>

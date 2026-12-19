@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodOrnamentOf, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
+import { ROUND_ARM, ROUND_BOW, ROUND_BOW_MAX, ROUND_BOW_MIN, bowWords, cleanBow, CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodOrnamentOf, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import { cleanOutline, insideOutline, type CustomStone } from "./stones";
 import type { MapAppearance } from "./types";
@@ -95,8 +95,8 @@ for (const p of partsOf("candlestick").filter((d) => d.form === "turned")) asser
 assert(same(cleanForms("lamp", { base: { profile: drawn } }), { base: { profile: drawn } }) && cleanForms("lamp", { base: { preset: "pear" } }) === undefined, "a lamp's base keeps a drawn outline, never a preset of a gallery it has not got");
 
 // ── the rod gallery (Plan 2): an arm's own line ───────────────────────────────────────────────────
-const ROD_KEYS = "straight,s,c,scroll,swan";
-const ROD_LABELS = "ישר,S,C,מגילה,ברבור";
+const ROD_KEYS = "straight,round,s,c,scroll,swan";
+const ROD_LABELS = "ישר,מעוגל,S,C,מגילה,ברבור";
 for (const kind of ["chandelier", "candlestick"] as const) {
   const g = rodGallery(kind, "arms");
   assert(g.map((p) => p.key).join() === ROD_KEYS && g.map((p) => p.label).join() === ROD_LABELS, `${kind} arms: the gallery ${ROD_LABELS.replaceAll(",", " · ")}`);
@@ -105,7 +105,7 @@ for (const kind of ["chandelier", "candlestick"] as const) {
   assert(g.every((p) => same(cleanForms(kind, { arms: { preset: p.key } }), { arms: { preset: p.key } })), "…each pick passes cleanForms unchanged");
   assert(g.every((p) => same(cleanRodPath(p.path, p.edgeCurves), { points: p.path, curves: p.edgeCurves })), "…and each line passes cleanRodPath unchanged");
 }
-assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery(undefined, "arms").length === 0 && rodGallery("lamp", "arm").length === 5, "no rod gallery for a turned part or no kind; a lamp's arm takes the ARM tiles (Plan 7, G7)");
+assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery(undefined, "arms").length === 0 && rodGallery("lamp", "arm").length === 6 && rodGallery("lamp", "arm") === rodGallery("chandelier", "arms"), "no rod gallery for a turned part or no kind; a lamp's arm takes the ARM tiles, מעוגל included (Plan 7, G7; EVE-139)");
 // A vase's handles (plan 2026-12-16 part shapes 7, G14): the HANDLE tiles, each from the shoulder (0, 0) to
 // under the lip (1, 0), bowing OUT (+y, away from the body: the chord runs up and in).
 {
@@ -134,6 +134,25 @@ assert(same(rodPathOf("chandelier", "arms", { preset: "c", path: line4 }), { poi
 const bow = { c1: { x: 0.1, y: 0.2 }, c2: { x: 0.9, y: 0.2 } };
 assert(same(rodPathOf("chandelier", "arms", { path: [{ x: 0, y: 0 }, { x: 1, y: 0 }], edgeCurves: [bow] }), { points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], curves: [bow] }), "…its own curves with it");
 assert(rodPathOf("chandelier", "arms", { preset: "nope" }) === null && rodPathOf("candlestick", "body", { preset: "straight" }) === null, "a preset not in the part's gallery: none");
+
+// ── The round arm (EVE-139) ──────────────────────────────────────────────────────────────────────
+{
+  const midY = (p: { points: { x: number; y: number }[]; curves: ({ c1: { x: number; y: number }; c2: { x: number; y: number } } | null)[] } | null) => {
+    const c = p!.curves[0]!;
+    return 0.125 * p!.points[0].y + 0.375 * c.c1.y + 0.375 * c.c2.y + 0.125 * p!.points[1].y;
+  };
+  for (const kind of ["chandelier", "candlestick"] as const) assert(rodGallery(kind, "arms").some((p) => p.key === ROUND_ARM), `${kind}: the arm gallery offers מעוגל`);
+  assert(Math.abs(midY(rodPathOf("chandelier", "arms", { preset: ROUND_ARM })) - ROUND_BOW) < 0.002, "round arm, no bow: rises ROUND_BOW at its middle");
+  assert(Math.abs(midY(rodPathOf("chandelier", "arms", { preset: ROUND_ARM, bow: 0.4 })) - 0.4) < 0.002, "round arm: rises its bow at its middle");
+  assert(Math.abs(midY(rodPathOf("candlestick", "arms", { preset: ROUND_ARM, bow: -0.2 })) + 0.2) < 0.002, "a negative bow bows down");
+  assert(same(rodPathOf("chandelier", "arms", { preset: ROUND_ARM, bow: 0.4, path: line4 })!.points, line4), "a drawn line still wins over the round arm");
+  assert(cleanBow(0.999) === ROUND_BOW_MAX && cleanBow(-0.01) === -ROUND_BOW_MIN && cleanBow(0.333) === 0.33 && cleanBow("x") === undefined && cleanBow(NaN) === undefined, "cleanBow: held to its range, whole hundredths, sign kept");
+  assert(same(cleanForms("chandelier", { arms: { preset: ROUND_ARM, bow: 0.4 } }), { arms: { preset: ROUND_ARM, bow: 0.4 } }), "cleanForms keeps a round arm's bow");
+  assert(same(cleanForms("chandelier", { arms: { preset: ROUND_ARM, bow: ROUND_BOW } }), { arms: { preset: ROUND_ARM } }), "…stores the default bow as nothing");
+  assert(same(cleanForms("chandelier", { arms: { preset: "s", bow: 0.4 } }), { arms: { preset: "s" } }), "…drops a bow beside any other preset");
+  assert(cleanForms("chandelier", { arms: { preset: ROUND_ARM, bow: 0.4, path: line4 } })?.arms?.bow === undefined, "…and beside a drawn line");
+  assert(formWords("chandelier", "arms", { preset: ROUND_ARM, bow: -0.3 }) === "מעוגל 30% למטה" && bowWords(0.25) === "25% למעלה", "the round arm in words: its bow and which way");
+}
 
 // ── cleanRodPath ─────────────────────────────────────────────────────────────────────────────────
 assert(cleanRodPath("x", null) === null && cleanRodPath([{ x: 0, y: 0 }], null) === null && cleanRodPath(undefined, undefined) === null, "not a list, or fewer than two points: none");
