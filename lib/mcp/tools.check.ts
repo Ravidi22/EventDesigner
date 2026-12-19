@@ -10,6 +10,9 @@ import { CHANGE_FIELDS, PRODUCT_FIELDS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPE
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
+import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "./event-input";
+import { EVENT_FIELDS } from "./tools-event-write";
+import type { EventSummary } from "@/lib/events/types";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 
@@ -288,6 +291,40 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(gone?.name === "פריט שאינו בקטלוג" && !("zone" in gone), "an item outside every zone, of a row gone from the catalog, is still listed");
   assert(view.totals.tables === 2 && view.totals.seats === 22 && view.totals.items === 5, "the totals count tables, seats and items");
   assert(!/cost|price|margin/i.test(JSON.stringify(view)), "a drawing's view carries no money");
+}
+
+// ── writing an event (stage 3) ──
+{
+  assert(!["status", "confirmedAt", "lostAt", "archived", "quoteSentAt", "step", "billingAddress", "idNumber", "id"].some((k) => k in EVENT_FIELDS), "an event is written without a status, a quote stamp, billing details or an id (DECIDE 6–7)");
+  const ctx: PlaceContext = {
+    venues: [{ id: "v1", name: "אמרה" }, { id: "v2", name: "גן אירועים הדר" }, { id: "v3", name: "גן אירועים הדרים" }],
+    zonesOf: (id) => (id === "v1" ? [{ id: "z1", name: "אולם" }, { id: "z2", name: "גן" }] : []),
+  };
+  let n = 0;
+  const ids = { id: "e1", newId: () => `p${++n}`, now: 1 };
+  const made = newEventFrom({ name: "נועה ואיתי", date: "2027-05-20", venue: "אמרה", zones: ["גן", "אולם"], guests: 250, clients: [{ name: "נועה", phone: "050-1" }] }, ctx, ids);
+  assert("event" in made && made.event.venueId === "v1" && made.event.zoneIds.join() === "z2,z1" && made.event.zonesLabel === "גן · אולם", "a venue and zones are named, and stored as ids with the form's label");
+  assert("event" in made && made.event.step === 0 && made.event.phone === "050-1" && made.event.clients?.[0].name === "נועה", "…a new event starts at the first step, its phone the first client's");
+  assert("error" in newEventFrom({ name: "x", date: "2027-02-30" }, ctx, ids), "a day that does not exist is refused");
+  assert("error" in newEventFrom({ name: "x", date: "2027-05-20", venue: "גן אירועים הד" }, ctx, ids), "a venue name that fits two is refused, with the options");
+  assert("error" in newEventFrom({ name: "x", date: "2027-05-20", zones: ["גן"] }, ctx, ids), "zones without a venue are refused");
+  assert("error" in newEventFrom({ name: "x", date: "2027-05-20", venue: "אמרה", zones: ["מרפסת"] }, ctx, ids), "a zone the venue does not have is refused");
+  const stored = { ...(made as { event: EventSummary }).event, clients: [{ id: "c1", name: "נועה", phone: "050-1", idNumber: "123456782" }], contacts: [] };
+  const edit = changedEvent(stored, { guests: 300, clients: [{ name: "נועה", phone: "050-9" }, { name: "איתי" }] }, ctx, () => "new");
+  assert("event" in edit && edit.event.guests === 300 && edit.changed.join() === "guests,clients", "an edit changes what it names, and says what changed");
+  assert("event" in edit && edit.event.clients?.[0].idNumber === "123456782" && edit.event.clients?.[0].phone === "050-9" && edit.event.clients.length === 2, "…a client's phone changes, the ת.ז stays, a new client is added");
+  const fewer = changedEvent(stored, { clients: [] }, ctx, () => "new");
+  assert("event" in fewer && fewer.event.clients?.length === 1, "an empty client list removes nobody");
+  const zonesOnly = changedEvent(stored, { zones: ["אולם"] }, ctx, () => "new");
+  assert("event" in zonesOnly && zonesOnly.event.venueId === "v1" && zonesOnly.event.zoneIds.join() === "z1" && zonesOnly.changed.join() === "zones", "zones alone stay in the event's venue");
+  const moved = changedEvent(stored, { venue: "גן אירועים הדר" }, ctx, () => "new");
+  assert("event" in moved && moved.event.venueId === "v2" && moved.event.zoneIds.length === 0, "a new venue starts with no zones");
+  const unset = changedEvent({ ...stored, time: "19:00" }, { time: "" }, ctx, () => "new");
+  assert("event" in unset && unset.event.time === undefined && unset.changed.join() === "time", "\"\" clears an optional field");
+  assert("error" in changedEvent(stored, { date: "" }, ctx, () => "new"), "…never the event's date");
+  const setup = changedSetupDay({ loadTime: "11:30", transport: "משאית" }, { arrivalTime: "13:00", transport: "" });
+  assert("setupDay" in setup && setup.setupDay?.loadTime === "11:30" && setup.setupDay?.arrivalTime === "13:00" && setup.setupDay?.transport === undefined, "the setup day changes field by field");
+  assert("error" in changedSetupDay(undefined, { loadTime: "25:00" }), "…and a time that is not one is refused");
 }
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));

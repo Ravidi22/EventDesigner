@@ -27,7 +27,9 @@ export type AuditAction =
   | "ai.disconnected"
   | "ai.products_created"
   | "ai.product_updated"
-  | "ai.supplier_saved";
+  | "ai.supplier_saved"
+  | "ai.event_created"
+  | "ai.event_updated";
 
 /** Every action, in the order the screen's groups list them. */
 export const AUDIT_ACTIONS: readonly AuditAction[] = [
@@ -57,6 +59,8 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "ai.products_created",
   "ai.product_updated",
   "ai.supplier_saved",
+  "ai.event_created",
+  "ai.event_updated",
 ];
 
 /** The screen's filter chips (spec §5.9). */
@@ -91,6 +95,8 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   "ai.products_created": "ai",
   "ai.product_updated": "ai",
   "ai.supplier_saved": "ai",
+  "ai.event_created": "ai",
+  "ai.event_updated": "ai",
 };
 
 export const AUDIT_GROUP_LABEL: Record<AuditGroup, string> = {
