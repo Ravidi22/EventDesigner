@@ -73,12 +73,19 @@ export async function saveLibraryItem(input: { name: unknown; data: unknown }): 
   if (!name) return { error: NO_NAME };
   const data = ownedData(input?.data, organizationId);
   if (!data) return { error: NOT_STORABLE };
-  const [{ n }] = await db()
-    .select({ n: sql<number>`count(*)` })
-    .from(libraryItems)
-    .where(eq(libraryItems.organizationId, organizationId));
-  if (Number(n) >= LIBRARY_MAX) return { error: LIBRARY_FULL };
-  await db().insert(libraryItems).values({ organizationId, kind: data.kind, name, data });
+  // Count and insert under one per-business advisory lock: two saves at once can no longer both
+  // see 399 and both insert (the lock is released when the transaction ends).
+  const full = await db().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"library:" + organizationId}))`);
+    const [{ n }] = await tx
+      .select({ n: sql<number>`count(*)` })
+      .from(libraryItems)
+      .where(eq(libraryItems.organizationId, organizationId));
+    if (Number(n) >= LIBRARY_MAX) return true;
+    await tx.insert(libraryItems).values({ organizationId, kind: data.kind, name, data });
+    return false;
+  });
+  if (full) return { error: LIBRARY_FULL };
   return libraryOf(organizationId);
 }
 
