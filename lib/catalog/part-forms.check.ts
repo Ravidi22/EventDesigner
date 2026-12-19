@@ -2,7 +2,7 @@
 // docs/superpowers/specs/2026-12-08-part-shapes-design.md §2), kept beside it so it never ships in the
 // browser bundle (EVE-54).
 import { cleanRevolve } from "@/lib/element/revolve";
-import { CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
+import { ROUND_ARM, ROUND_BOW, ROUND_BOW_MAX, ROUND_BOW_MIN, bowWords, cleanBow, CUT_THICK_MM, OPENINGS_MAX, OPENING_PRESETS, PROFILE_MAX_POINTS, PROFILE_MAX_R, PROFILE_MIN_R, ROD_MAX_POINTS, ROD_MIN_END, ROD_THICK_MM, ROD_X, ROD_Y, addedFormPoint, cleanForms, cleanRodPath, cutGallery, formAt, formWords, movedFormPoint, patchForm, removedFormPoint, reshapeable, rodGallery, rodOrnamentOf, rodPathOf, SHELL_WALL_MM, shellFieldsOf, shellGallery, shellProfileOf, shellSidesOf, thickWords, turnedGallery, turnedProfileOf } from "./part-forms";
 import { partsOf } from "./part-registry";
 import { cleanOutline, insideOutline, type CustomStone } from "./stones";
 import type { MapAppearance } from "./types";
@@ -24,6 +24,8 @@ const TURNED: [Parameters<typeof turnedGallery>[0], string, string[]][] = [
   ["chandelier", "crown", ["פעמון", "כיפה", "צלחת"]],
   ["chandelier", "bobeches", ["כוס", "פעמון", "קערה", "צלחת"]],
   ["chandelier", "candles", ["ישר", "מחודד", "מסולסל"]],
+  ["vase", "body", ["כד", "חצוצרה", "גליל", "רגל גבוהה", "אמפורה", "קערה"]],
+  ["vase", "foot", ["דיסק", "מדרגה", "חצוצרה", "כפתור"]],
 ];
 for (const [kind, key, labels] of TURNED) {
   const g = turnedGallery(kind, key);
@@ -32,11 +34,29 @@ for (const [kind, key, labels] of TURNED) {
   assert(g.every((p) => p.points[0].z === 0 && p.points[p.points.length - 1].z === 1 && Math.max(...p.points.map((q) => q.r)) === 1), "…each runs bottom to top and reaches r = 1 (the part's widest as built)");
   assert(new Set(g.map((p) => p.key)).size === g.length, "…its keys distinct");
 }
-assert(reshapeable("candlestick") && reshapeable("chandelier") && !reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the vase not yet (Plan 7)");
-assert(reshapeable("lamp") && reshapeable("lamp", "shade") && !["base", "arm", "bulb", "finial", "trim", "fringe"].some((k) => reshapeable("lamp", k)), "the lamp opens for its SHADE alone (Plan 5, W1): its base, arm, bulb and finial wait for Plan 7");
+// A vase's rim (plan 2026-12-16 part shapes 7, G13) is a ring round the lip, never a line from the axis: its
+// tiles are SECTIONS — closed loops in the band's unit square, inside-bottom → outside → top → inside.
+{
+  const g = turnedGallery("vase", "rim");
+  assert(same(g.map((p) => p.label), ["מגולגלת", "שטוחה", "חרוזים"]), "vase rim: the gallery מגולגלת · שטוחה · חרוזים");
+  const area = (pts: readonly { r: number; z: number }[]) => pts.reduce((a, p, i) => (i ? a + (pts[i - 1].r * p.z - p.r * pts[i - 1].z) : a), 0) / 2;
+  for (const t of g) {
+    const a = t.points[0];
+    const z = t.points[t.points.length - 1];
+    assert(t.points.length >= 4 && a.r === z.r && a.z === z.z, `…${t.label} is one closed loop`);
+    assert(t.points.every((p) => p.r >= 0 && p.r <= 1 && p.z >= 0 && p.z <= 1) && Math.max(...t.points.map((p) => p.r)) === 1, `…${t.label} stays in the band's square and reaches its outside`);
+    assert(Math.min(...t.points.map((p) => p.z)) === 0 && Math.max(...t.points.map((p) => p.z)) === 1, `…${t.label} runs from the band's bottom to the lip`);
+    assert(area(t.points) > 0.1, `…${t.label} runs counter-clockwise (its faces outward) and has a body`);
+  }
+}
+assert(reshapeable("candlestick") && reshapeable("chandelier") && reshapeable("vase") && !reshapeable(undefined), "the candlestick and the chandelier are reshaped (Plan 1); the vase too (Plan 7c)");
+assert(reshapeable("lamp") && ["shade", "base", "stem", "finial", "bulb", "arm"].every((k) => reshapeable("lamp", k)) && !["trim", "fringe", "shade.outside"].some((k) => reshapeable("lamp", k)), "the lamp opens part by part (Plan 7): its shade, base, stem, finial, bulb and arm — never its trim or fringe");
+assert(["candlestick", "chandelier", "chair"].every((k) => reshapeable(k as never, "anything")) && !reshapeable("sofa"), "the candlestick, the chandelier and the chair stay whole");
+assert(["body", "foot", "rim"].every((k) => reshapeable("vase", k)) && !reshapeable("vase", "body.inside"), "the vase opens part by part (Plan 7c): its body, foot and rim — never its inside");
 assert(reshapeable("candlestick", "body") && reshapeable("candlestick", "guards") && reshapeable("chair", "skirt") && reshapeable("chandelier", "globes"), "…every part of a reshaped product asks the same, a shell included");
 assert(reshapeable("chair"), "the chair is reshaped too: its seat, back and back fill are cut parts (Plan 4, Task 5)");
-assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "base").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part Plan 1 does not shape (a lamp's base: Plan 6), or the frame");
+assert(turnedGallery("candlestick", "arms").length === 0 && turnedGallery("lamp", "trim").length === 0 && turnedGallery("chandelier", "frame").length === 0, "no gallery for a rod, a part no plan shapes (a lamp's trim), or the frame");
+assert(turnedGallery("lamp", "base").map((p) => p.key).join() === "round,bell,steps,ring" && turnedGallery("lamp", "stem").map((p) => p.key).join() === "column,baluster,pear,rings,urn,hourglass" && turnedGallery("lamp", "finial").map((p) => p.key).join() === "ball,pear,spire,crown" && turnedGallery("lamp", "bulb").map((p) => p.key).join() === "edison,globe,candle,tube", "the lamp's galleries (G15): its foot a base's, its stem a body's, its finial a finial's, its bulb a bulb's");
 // The body's baluster IS the element model's (REVOLVE_PRESETS), not a second copy.
 assert(same(turnedGallery("candlestick", "body").find((p) => p.key === "baluster")!.points, cleanRevolve([{ r: 1, z: 0 }, { r: 1, z: 0.08 }, { r: 0.45, z: 0.15 }, { r: 0.9, z: 0.45 }, { r: 0.5, z: 0.75 }, { r: 0.45, z: 0.92 }, { r: 1, z: 1 }])), "the baluster tile is revolve.ts's baluster");
 
@@ -75,8 +95,8 @@ for (const p of partsOf("candlestick").filter((d) => d.form === "turned")) asser
 assert(same(cleanForms("lamp", { base: { profile: drawn } }), { base: { profile: drawn } }) && cleanForms("lamp", { base: { preset: "pear" } }) === undefined, "a lamp's base keeps a drawn outline, never a preset of a gallery it has not got");
 
 // ── the rod gallery (Plan 2): an arm's own line ───────────────────────────────────────────────────
-const ROD_KEYS = "straight,s,c,scroll,swan";
-const ROD_LABELS = "ישר,S,C,מגילה,ברבור";
+const ROD_KEYS = "straight,round,s,c,scroll,swan";
+const ROD_LABELS = "ישר,מעוגל,S,C,מגילה,ברבור";
 for (const kind of ["chandelier", "candlestick"] as const) {
   const g = rodGallery(kind, "arms");
   assert(g.map((p) => p.key).join() === ROD_KEYS && g.map((p) => p.label).join() === ROD_LABELS, `${kind} arms: the gallery ${ROD_LABELS.replaceAll(",", " · ")}`);
@@ -85,7 +105,25 @@ for (const kind of ["chandelier", "candlestick"] as const) {
   assert(g.every((p) => same(cleanForms(kind, { arms: { preset: p.key } }), { arms: { preset: p.key } })), "…each pick passes cleanForms unchanged");
   assert(g.every((p) => same(cleanRodPath(p.path, p.edgeCurves), { points: p.path, curves: p.edgeCurves })), "…and each line passes cleanRodPath unchanged");
 }
-assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery("lamp", "arm").length === 0 && rodGallery(undefined, "arms").length === 0, "no rod gallery for a turned part, a lamp's arm (Plan 6) or no kind");
+assert(rodGallery("candlestick", "body").length === 0 && rodGallery("chandelier", "column").length === 0 && rodGallery(undefined, "arms").length === 0 && rodGallery("lamp", "arm").length === 6 && rodGallery("lamp", "arm") === rodGallery("chandelier", "arms"), "no rod gallery for a turned part or no kind; a lamp's arm takes the ARM tiles, מעוגל included (Plan 7, G7; EVE-139)");
+// A vase's handles (plan 2026-12-16 part shapes 7, G14): the HANDLE tiles, each from the shoulder (0, 0) to
+// under the lip (1, 0), bowing OUT (+y, away from the body: the chord runs up and in).
+{
+  const g = rodGallery("vase", "handles");
+  assert(g.map((t) => t.label).join(" · ") === "C · אוזן · S · לולאה" && reshapeable("vase", "handles"), "a vase's handles take the HANDLE tiles: C · אוזן · S · לולאה");
+  assert(g.every((t) => same(t.path[0], { x: 0, y: 0 }) && same(t.path[t.path.length - 1], { x: 1, y: 0 }) && t.edgeCurves.length === t.path.length - 1), "…each from the shoulder (0, 0) to under the lip (1, 0), a curve or none per edge");
+  assert(g.every((t) => same(cleanForms("vase", { handles: { preset: t.key } }), { handles: { preset: t.key } }) && same(cleanRodPath(t.path, t.edgeCurves), { points: t.path, curves: t.edgeCurves })), "…each pick passes cleanForms, and each line cleanRodPath, unchanged");
+  assert(g.every((t) => Math.max(...t.path.map((p) => p.y), ...t.edgeCurves.flatMap((c) => (c ? [c.c1.y, c.c2.y] : []))) >= 0.2), "…each bows out, away from the body");
+}
+// A chair's legs (plan 2026-12-16 part shapes 7, G15): the LEGS tiles, every one from the top (0, 0) to the
+// foot (1, 0) — a tile never moves the foot — and the turned leg's beads its own while it is the line.
+{
+  const legs = rodGallery("chair", "legs");
+  assert(legs.map((t) => t.label).join(" · ") === "ישרה · סייבר · קבריולה · חרב · מסובבת" && reshapeable("chair", "legs"), "a chair's legs take the LEGS tiles: ישרה · סייבר · קבריולה · חרב · מסובבת");
+  assert(legs.every((t) => t.path[0].x === 0 && t.path[0].y === 0 && t.path[t.path.length - 1].x === 1 && t.path[t.path.length - 1].y === 0 && t.edgeCurves.length === t.path.length - 1), "…each from the leg's top (0, 0) to its foot (1, 0), a curve or none per edge");
+  assert(rodOrnamentOf("chair", "legs", { preset: "turned" }) === "beads" && rodOrnamentOf("chair", "legs", { preset: "turned", ornament: "leaves" }) === "leaves" && rodOrnamentOf("chair", "legs", { preset: "turned", path: [{ x: 0, y: 0 }, { x: 1, y: 0.1 }] }) === undefined && rodOrnamentOf("chair", "legs", { preset: "sabre" }) === undefined, "…מסובבת carries its beads while it is the line: the form's own ornament wins, a drawn line has none of the tile's");
+  assert(JSON.stringify(cleanForms("chair", { legs: { preset: "cabriole", section: "square", thickMm: [25, 15] } })) === JSON.stringify({ legs: { preset: "cabriole", section: "square", thickMm: [25, 15] } }) && cleanForms("chair", { legs: { preset: "swan" } }) === undefined, "…a LEGS tile, a section and a taper are kept on save; an arm's tile is not a leg's");
+}
 assert(ROD_MAX_POINTS === 24 && same(ROD_X, [-0.5, 2]) && same(ROD_Y, [-1.5, 1.5]) && same(ROD_THICK_MM, [2, 60]), "the rod's bounds");
 
 // ── rodPathOf ────────────────────────────────────────────────────────────────────────────────────
@@ -96,6 +134,25 @@ assert(same(rodPathOf("chandelier", "arms", { preset: "c", path: line4 }), { poi
 const bow = { c1: { x: 0.1, y: 0.2 }, c2: { x: 0.9, y: 0.2 } };
 assert(same(rodPathOf("chandelier", "arms", { path: [{ x: 0, y: 0 }, { x: 1, y: 0 }], edgeCurves: [bow] }), { points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], curves: [bow] }), "…its own curves with it");
 assert(rodPathOf("chandelier", "arms", { preset: "nope" }) === null && rodPathOf("candlestick", "body", { preset: "straight" }) === null, "a preset not in the part's gallery: none");
+
+// ── The round arm (EVE-139) ──────────────────────────────────────────────────────────────────────
+{
+  const midY = (p: { points: { x: number; y: number }[]; curves: ({ c1: { x: number; y: number }; c2: { x: number; y: number } } | null)[] } | null) => {
+    const c = p!.curves[0]!;
+    return 0.125 * p!.points[0].y + 0.375 * c.c1.y + 0.375 * c.c2.y + 0.125 * p!.points[1].y;
+  };
+  for (const kind of ["chandelier", "candlestick"] as const) assert(rodGallery(kind, "arms").some((p) => p.key === ROUND_ARM), `${kind}: the arm gallery offers מעוגל`);
+  assert(Math.abs(midY(rodPathOf("chandelier", "arms", { preset: ROUND_ARM })) - ROUND_BOW) < 0.002, "round arm, no bow: rises ROUND_BOW at its middle");
+  assert(Math.abs(midY(rodPathOf("chandelier", "arms", { preset: ROUND_ARM, bow: 0.4 })) - 0.4) < 0.002, "round arm: rises its bow at its middle");
+  assert(Math.abs(midY(rodPathOf("candlestick", "arms", { preset: ROUND_ARM, bow: -0.2 })) + 0.2) < 0.002, "a negative bow bows down");
+  assert(same(rodPathOf("chandelier", "arms", { preset: ROUND_ARM, bow: 0.4, path: line4 })!.points, line4), "a drawn line still wins over the round arm");
+  assert(cleanBow(0.999) === ROUND_BOW_MAX && cleanBow(-0.01) === -ROUND_BOW_MIN && cleanBow(0.333) === 0.33 && cleanBow("x") === undefined && cleanBow(NaN) === undefined, "cleanBow: held to its range, whole hundredths, sign kept");
+  assert(same(cleanForms("chandelier", { arms: { preset: ROUND_ARM, bow: 0.4 } }), { arms: { preset: ROUND_ARM, bow: 0.4 } }), "cleanForms keeps a round arm's bow");
+  assert(same(cleanForms("chandelier", { arms: { preset: ROUND_ARM, bow: ROUND_BOW } }), { arms: { preset: ROUND_ARM } }), "…stores the default bow as nothing");
+  assert(same(cleanForms("chandelier", { arms: { preset: "s", bow: 0.4 } }), { arms: { preset: "s" } }), "…drops a bow beside any other preset");
+  assert(cleanForms("chandelier", { arms: { preset: ROUND_ARM, bow: 0.4, path: line4 } })?.arms?.bow === undefined, "…and beside a drawn line");
+  assert(formWords("chandelier", "arms", { preset: ROUND_ARM, bow: -0.3 }) === "מעוגל 30% למטה" && bowWords(0.25) === "25% למעלה", "the round arm in words: its bow and which way");
+}
 
 // ── cleanRodPath ─────────────────────────────────────────────────────────────────────────────────
 assert(cleanRodPath("x", null) === null && cleanRodPath([{ x: 0, y: 0 }], null) === null && cleanRodPath(undefined, undefined) === null, "not a list, or fewer than two points: none");
@@ -295,5 +352,6 @@ assert(formWords("lamp", "shade", { preset: "square" }) === "מרובע" && form
 assert(formWords("lamp", "shade", { pleats: "none" }) === "כפי שנבנה · ללא קפלים", "a field without an outline says the outline is as built");
 assert(formWords("chair", "skirt", { profile: [{ r: 1.2, z: 0 }, { r: 1, z: 1 }] }) === "משלכם · 2 נקודות", "a drawn skirt");
 assert(formWords("lamp", "shade", undefined) === null, "no form, no words");
+assert(formWords("lamp", "stem", { preset: "baluster" }) === "בלוסטר" && formWords("lamp", "bulb", { preset: "candle" }) === "נר" && formWords("lamp", "finial", { preset: "spire" }) === "חוד" && formWords("lamp", "base", { profile: [{ r: 1, z: 0 }, { r: 0.4, z: 1 }] }) === "משלכם · 2 נקודות", "a lamp's turned parts in words: a tile's name, or the drawn outline's points (Plan 7)");
 
 console.log("check:part-forms ok");

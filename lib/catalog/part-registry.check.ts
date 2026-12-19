@@ -1,5 +1,5 @@
 // npm run check:part-registry — the self-check of ./part-registry.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { ROOT, formOf, parentOf, partsOf, ridesOf, tierKey, type FormKind } from "./part-registry";
+import { PARTED_KINDS, ROOT, everyPartOf, formOf, fromTopAny, fromTopOf, parentOf, partsOf, ridesOf, tierKey, type FormKind } from "./part-registry";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -11,7 +11,8 @@ assert(parentOf("chair", "back") === "seat" && parentOf("chair", "legs") === "fr
 assert(parentOf("chair", "skirt") === "seat" && parentOf("chair", "backPanel") === "seat" && parentOf("chair", "cushion") === ROOT, "…the skirt and the filled back are the seat's, the cushion the item's");
 assert(partsOf("lamp").find((p) => p.key === "shade")!.slots!.map((s) => s.key).join() === "shade.outside,shade.inside", "a shade has two slots");
 assert(parentOf("lamp", "shade.inside") === "shade", "a slot's parent is its part");
-assert(partsOf("lamp").map((p) => p.key).join() === "base,shade,trim,fringe,bulb,finial,arm", "a lamp's parts");
+assert(partsOf("lamp").map((p) => p.key).join() === "base,stem,shade,trim,fringe,bulb,finial,arm", "a lamp's parts — the stem after its base (plan 7, G2)");
+assert(parentOf("lamp", "stem") === "base" && formOf("lamp", "stem") === "turned", "a lamp's stem is its base's, and turned: a finish stored on the base reaches it");
 // R4 (the controller, 2026-11-29): there is no "classic" chandelier — "arms" is the default, tiered style.
 assert(partsOf("chandelier", "arms").some((p) => p.key === "tiers") && !partsOf("chandelier", "spiral").some((p) => p.key === "tiers"), "only tiered styles list tiers");
 assert(partsOf("chandelier").some((p) => p.key === "tiers"), "no style is the default style: arms, tiered");
@@ -24,7 +25,8 @@ assert(parentOf("chandelier", "globes") === "shade" && parentOf("chandelier", "a
 assert(parentOf("chandelier", "arms") === "frame" && parentOf("candlestick", "arms") === "frame", "arms inherit the frame");
 assert(partsOf("candlestick").map((p) => p.key).join() === "frame,base,neck,body,finial,cup,arms,candles,guards,drops,shades", "a candlestick's parts: the frame split into base, neck, body and cup (spec 2026-12-08), and the finial it may add (plan 6b, L13)");
 assert(["base", "neck", "body", "finial", "cup", "arms"].every((k) => parentOf("candlestick", k) === "frame"), "…each of them the frame's, so a finish stored on the frame reaches them");
-assert(partsOf("vase").map((p) => p.key).join() === "body,rim,handles" && parentOf("vase", "body.inside") === "body", "a vessel's parts, its body inside and out");
+assert(partsOf("vase").map((p) => p.key).join() === "body,foot,rim,handles" && parentOf("vase", "body.inside") === "body", "a vessel's parts, its body inside and out");
+assert(parentOf("vase", "foot") === "body.outside" && formOf("vase", "foot") === "turned", "a vase's foot is cut out of its body's outside, and turned: a finish on the outside reaches it (plan 7, G11)");
 assert(parentOf("vase", "handles") === "body" && parentOf("vase", "body") === "item" && parentOf("vase", "rim") === "item", "a jar's handles are its body's; the body and the rim the item's");
 assert(partsOf("sofa").length === 0 && parentOf("sofa", "item") === undefined, "an unconverted kind has only its root");
 assert(partsOf(undefined).length === 0 && parentOf("chair", ROOT) === undefined, "no kind, no parts; the root has no parent");
@@ -33,8 +35,8 @@ assert(partsOf("chair").every((p) => p.label.length > 0) && partsOf("chandelier"
 // ── kinds (spec 2026-12-08 §1, board S6) ──────────────────────────────────────────────────────────
 const KINDS: [Parameters<typeof partsOf>[0], string | undefined, Record<string, FormKind | undefined>][] = [
   ["chair", undefined, { frame: "rod", legs: "rod", seat: "cut", back: "cut", backPanel: "cut", cushion: "cut", skirt: "shell" }],
-  ["lamp", undefined, { base: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
-  ["vase", undefined, { body: "turned", rim: "turned", handles: "rod" }],
+  ["lamp", undefined, { base: "turned", stem: "turned", shade: "shell", trim: undefined, fringe: undefined, bulb: "turned", finial: "turned", arm: "rod" }],
+  ["vase", undefined, { body: "turned", foot: "turned", rim: "turned", handles: "rod" }],
   ["candlestick", undefined, { frame: undefined, base: "turned", neck: "turned", body: "turned", finial: "turned", cup: "turned", arms: "rod", candles: "turned", guards: "shell", drops: "cut", shades: "shell" }],
   ["chandelier", "arms", { frame: undefined, column: "turned", crown: "turned", chain: undefined, arms: "rod", bobeches: "turned", candles: "turned", bulb: undefined, shade: undefined, armShades: "shell", tiers: undefined, crystal: "cut" }],
   ["chandelier", "drums", { drum: "shell" }],
@@ -63,4 +65,13 @@ for (const k of ["bobeches", "candles", "armShades", "bulb"]) assert(rider("chan
 for (const k of ["body", "base", "neck", "frame", "arms"]) assert(rider("candlestick", k) === undefined, `candlestick ${k} rides nothing`);
 for (const k of ["drops", "crystal", "column", "crown", "chain", "frame", "arms", "shade"]) assert(rider("chandelier", k) === undefined && rider("chandelier", k) !== "arms", `chandelier ${k} rides nothing`);
 assert(ridesOf("candlestick", "cup") === "arms" && ridesOf("chandelier", "bulb", "pendants") === "arms" && ridesOf("chandelier", "armShades") === "arms" && ridesOf("candlestick", "drops") === "arms" && ridesOf("chandelier", "crystal") === undefined && ridesOf("candlestick", "body") === undefined && ridesOf("lamp", "arm") === undefined, "ridesOf reads PartDef.rides, a chandelier's whatever the style lists");
+// ── read from the top (PartDef.from, plan 2026-12-16 part shapes 7, G8) ──
+// `fromTopAny` is kind-agnostic (the scene's readers have no kind in hand): it is exact only while a key
+// read from the top in one kind is read so in EVERY kind that names it. Today that is `legs`, a chair's
+// alone; a tripod lamp or a table that names `legs` must say `from: "top"` too, or take another key.
+const topKeys = PARTED_KINDS.flatMap((kind) => everyPartOf(kind).filter((p) => p.from === "top").map((p) => `${kind}/${p.key}`));
+assert(topKeys.join() === "chair/legs", `the one part read from the top is a chair's legs (${topKeys.join() || "none"})`);
+const disagree = PARTED_KINDS.flatMap((kind) => everyPartOf(kind).filter((p) => fromTopOf(kind, p.key) !== fromTopAny(p.key)).map((p) => `${kind}/${p.key}`));
+assert(disagree.length === 0, `…and every kind that names a key agrees with fromTopAny on it${disagree.length ? ` (${disagree.join(", ")})` : ""}`);
+assert(fromTopOf("chair", "legs") && !fromTopOf("lamp", "arm") && !fromTopOf("candlestick", "arms") && !fromTopOf(undefined, "legs"), "…fromTopOf reads the kind: a chair's legs yes, an arm no, no kind no");
 console.log("check:part-registry ok");

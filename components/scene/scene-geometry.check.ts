@@ -5,7 +5,7 @@ import { Matrix4, Vector3, type BufferGeometry } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
-import { vec3, type BodyNode, type MaterialRef, type Part } from "@/lib/scene/types";
+import { vec3, type BodyNode, type LatheRelief, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
 import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
 import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
@@ -391,6 +391,50 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   assert(!empty.getAttribute("position"), "nothing to outline: an empty shell");
 }
 
+// A relief across a seam (PR #70 review, #4): a lamp's traced base split into its foot and its stem keeps
+// the WHOLE body's frame on both halves (LatheRelief.whole), so the pattern runs on across the seam as
+// the one lathe pressed it — every vertex of each half where the joined lathe puts it.
+{
+  const profile = [{ r: 0, z: 0 }, { r: 90, z: 0 }, { r: 92, z: 40 }, { r: 60, z: 120 }, { r: 28, z: 200 }, { r: 22, z: 300 }, { r: 30, z: 420 }, { r: 0, z: 420 }];
+  const seam = 4;
+  for (const kind of ["ribbed", "fluted", "cut", "hobnail", "swirl"] as const) {
+    const relief = { kind, count: 12, depthMm: 5 };
+    const lathe = (q: typeof profile, r: object): Part => ({ shape: "lathe", profile: q, at: vec3(0, 0, 0), segments: 32, relief: r as never });
+    const whole = { z0: 0, height: 420, rMax: 92 };
+    const pos = (p: Part) => {
+      const a = partGeometry(p).getAttribute("position");
+      return Array.from({ length: a.count }, (_, i) => [a.getX(i), a.getY(i), a.getZ(i)]);
+    };
+    // The joined lathe's vertices by (angle, height) — the halves' rows are its rows (resampled per segment).
+    // (Two points of the profile at one height — a flat foot's centre and its rim — share a key: left out.)
+    const joined = new Map<string, number[]>();
+    const twice = new Set<string>();
+    const keyOf = (v: number[]) => `${Math.round(Math.atan2(v[0], v[2]) * 1e4)}|${Math.round(v[1] * 1e6)}`;
+    for (const v of pos(lathe(profile, relief))) {
+      const k = keyOf(v);
+      if (joined.has(k) && Math.hypot(...joined.get(k)!.map((x, i) => x - v[i])) > 1e-9) twice.add(k);
+      joined.set(k, v);
+    }
+    let worst = 0;
+    let missing = 0;
+    for (const half of [profile.slice(0, seam + 1), profile.slice(seam)]) {
+      for (const v of pos(lathe(half, { ...relief, whole }))) {
+        if (twice.has(keyOf(v))) continue;
+        const j = joined.get(keyOf(v));
+        if (!j) {
+          missing++;
+          continue;
+        }
+        worst = Math.max(worst, Math.hypot(v[0] - j[0], v[1] - j[1], v[2] - j[2]));
+      }
+    }
+    assert(missing === 0 && worst < 1e-6, `relief ${kind}: the foot and the stem split at a seam, each pressed in the whole body's frame, are the joined lathe vertex for vertex (worst ${(worst * 1000).toFixed(4)} mm, ${missing} unmatched)`);
+  }
+  const plainBody = { ...body, parts: [{ shape: "lathe", profile, at: vec3(0, 0, 0), relief: { kind: "swirl", count: 12, depthMm: 5 } }] } as BodyNode;
+  const framedBody = { ...body, parts: [{ shape: "lathe", profile, at: vec3(0, 0, 0), relief: { kind: "swirl", count: 12, depthMm: 5, whole: { z0: 0, height: 840, rMax: 92 } } }] } as BodyNode;
+  assert(geometrySignature(plainBody) !== geometrySignature(framedBody), "relief: the cache tells a half pressed in its whole body's frame from a lathe pressed in its own");
+}
+
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);
@@ -420,6 +464,42 @@ if (failed) {
   const sharpBody = { ...body, parts: [top] } as BodyNode;
   const roundBody = { ...body, parts: [{ ...top, bevelMm: 8 }] } as BodyNode;
   assert(geometrySignature(sharpBody) !== geometrySignature(roundBody), "bevel: the cache tells a rounded top from a sharp one");
+}
+
+// A lathe split out of one (a vase's foot and its outside — LatheRelief.whole, plan 2026-12-16 part shapes 7,
+// G11): each half pressed in the whole's frame gives exactly the vertices of the whole with the seam's ring
+// added — its zones, its pattern and its lip where they were, the lip shaped on the upper half alone.
+{
+  const goblet = [{ r: 0, z: 0 }, { r: 62, z: 0 }, { r: 62, z: 2 }, { r: 20, z: 6 }, { r: 9, z: 10 }, { r: 7, z: 60 }, { r: 12, z: 64 }, { r: 8, z: 70 }, { r: 30, z: 90 }, { r: 62, z: 120 }, { r: 100, z: 150 }, { r: 94, z: 150 }];
+  // The seam's ring, read off the line between z 70 and z 90.
+  const ring = { r: 8 + (22 * (80 - 70)) / 20, z: 80 };
+  const ringed = [...goblet.slice(0, 8), ring, ...goblet.slice(8)];
+  const foot = ringed.slice(0, 9);
+  const bowl = ringed.slice(8);
+  const frame = { z0: 0, height: 150, rMax: 100 };
+  const points = (g: BufferGeometry): Set<string> => {
+    const pos = g.getAttribute("position");
+    const out = new Set<string>();
+    for (let i = 0; i < pos.count; i++) out.add(`${pos.getX(i).toFixed(6)},${pos.getY(i).toFixed(6)},${pos.getZ(i).toFixed(6)}`);
+    return out;
+  };
+  const lathe = (profile: { r: number; z: number }[], relief: LatheRelief): Part => ({ shape: "lathe", profile, at: vec3(0, 0, 0), segments: 48, relief });
+  for (const relief of [
+    { kind: "ribbed", count: 24, depthMm: 1.8, zMin: 0.45, zMax: 0.96, rim: "scalloped", rimCount: 12 },
+    { kind: "cut", count: 14, depthMm: 2 },
+    { kind: "hobnail", count: 18, depthMm: 2.4, zMin: 0.05 },
+  ] as LatheRelief[]) {
+    const whole = points(partGeometry(lathe(ringed, relief)));
+    const halves = new Set([...points(partGeometry(lathe(foot, { ...relief, whole: frame }))), ...points(partGeometry(lathe(bowl, { ...relief, whole: frame })))]);
+    const missing = [...whole].filter((p) => !halves.has(p)).length;
+    const extra = [...halves].filter((p) => !whole.has(p)).length;
+    assert(missing === 0 && extra === 0, `a ${relief.kind}${relief.rim ? ` ${relief.rim}` : ""} lathe split at a ring and pressed in the whole's frame IS the whole with that ring (${whole.size} points; ${missing} missing, ${extra} extra)`);
+    const own = points(partGeometry(lathe(foot, relief)));
+    assert([...own].some((p) => !whole.has(p)), `…which the foot pressed in its OWN frame is not (${relief.kind})`);
+  }
+  const framed = { ...body, parts: [lathe(foot, { kind: "ribbed", count: 24, depthMm: 1.8, whole: frame })] } as BodyNode;
+  const unframed = { ...body, parts: [lathe(foot, { kind: "ribbed", count: 24, depthMm: 1.8 })] } as BodyNode;
+  assert(geometrySignature(framed) !== geometrySignature(unframed), "the cache tells a half pressed in its whole's frame from one pressed in its own");
 }
 
 console.log("check:scene-geometry — ok");

@@ -66,7 +66,15 @@ const oval: Part[] = [{ shape: "lathe", profile: [{ r: 50, z: 0 }, { r: 50, z: 5
 assert(turnedStacks(oval).length === 0, "an oval lathe (scaleY) is not turned");
 // An S-arm: a chain of spheres along a curve, each on its own axis.
 const sArm: Part[] = Array.from({ length: 12 }, (_, i) => ({ shape: "sphere" as const, r: 6, at: vec3(i * 8, 0, 300 - Math.sin(i / 2) * 30), piece: "arms" }));
-assert(turnedStacks(sArm).length === 0, "a chain of spheres (an S-arm) is no stack: a ball alone is never a turned part");
+assert(turnedStacks(sArm).length === 0, "a chain of spheres (an S-arm) is no stack: a ball alone is never a turned part…");
+// Plan 2026-12-16 part shapes 7, G6: …but a finial's is.
+const finialBall: Part[] = [{ shape: "sphere", r: 14, at: vec3(0, 0, 600), piece: "finial" }];
+const finialStack = turnedStacks(finialBall);
+assert(finialStack.length === 1 && finialStack[0].z0 === 586 && finialStack[0].z1 === 614 && finialStack[0].r === 14, "…unless it is a FINIAL: a lone finial ball is a stack, its envelope the ball's");
+assert(turnedStacks([{ shape: "sphere", r: 6, at: vec3(0, 0, 300), piece: "arms" }]).length === 0, "a lone arms bead is still none");
+assert(turnedStacks(finialBall, { ball: () => false }).length === 0 && turnedStacks(sArm.slice(0, 1), { ball: () => true }).length === 1, "the ball rule is a predicate a caller may set");
+const finialTurned = withForms({ material: { colour: "#888888", kind: "metal" }, parts: finialBall, instanced: [], emitters: [] }, "lamp", { finial: { preset: "spire" } });
+assert(finialTurned.parts.length === 1 && finialTurned.parts[0].shape === "lathe" && finialTurned.parts[0].piece === "finial", "a lamp's finial ball takes a tile: one lathe in its envelope");
 
 // ── withForms on real recipes ─────────────────────────────────────────────────────────────────────
 assert(withForms(plain, "candlestick", undefined) === plain && withForms(plain, "candlestick", {}) === plain, "no forms: the SAME build object");

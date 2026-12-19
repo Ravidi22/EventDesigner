@@ -5,7 +5,8 @@
 import { itemScene } from "@/lib/scene/item-scene";
 import { turnableParts } from "@/lib/scene/pieces";
 import { candleSpecOf, type CandleSpec } from "./candles";
-import { armEndSize, candleBuiltOf, candleSized, grownTo, partSizeOf, previewOf, sizedDraft, withSize, type PartDraft } from "./part-size-edit";
+import { armEndSize, candleBuiltOf, candleSized, grownTo, partSizeOf, previewOf, seatDraft, sizedDraft, withSize, type PartDraft } from "./part-size-edit";
+import { chairDesignOf, seatHeightOf } from "./chair";
 import { shapesOf } from "./shape-list";
 import type { MapAppearance, Product, ShapePart } from "./types";
 
@@ -152,6 +153,25 @@ const KIND = { kind: "candlestick" as const };
     const after2 = envOf(previewOf(tall.draft))!;
     assert(Math.abs(2 * after2.r - 2 * env.r) <= 1, `${what}: only the height typed, the ⌀ stays (${(2 * env.r).toFixed(1)} → ${(2 * after2.r).toFixed(1)})`);
   }
+}
+
+// ── a chair (plan 2026-12-16 part shapes 7, G9): the splay grows nothing; the seat height moves the item ──
+{
+  const chair = (style: string, more: Record<string, unknown> = {}): Product => ({ id: "chair-row", name: "כיסא", category: "chairs", layer: "floor", dimensions: { widthMm: 450, depthMm: 500, heightMm: 900 }, categoryFields: {}, styleTags: [], variants: [], appearance: { shape: "rect", content: "none", symbolStyle: style, ...more } as unknown as MapAppearance }) as Product;
+  for (const style of ["dining", "chiavari", "crossback"]) {
+    const d = draftOf(chair(style));
+    const out = sizedDraft(d, "legs", { reachMm: 60 }, { kind: "chair" });
+    assert(!!out && out.words === null && JSON.stringify(previewOf(out.draft).dimensions) === JSON.stringify(previewOf(d).dimensions) && out.draft.look.appearance?.sizes?.legs?.reachMm === 60, `${style}: a 6 cm splay is written and grows nothing — a wider box would re-lay a wider seat`);
+  }
+  const d = draftOf(chair("chiavari"));
+  const low = seatDraft(d, 400)!;
+  assert(!!low && chairDesignOf(low.look.appearance)?.seatMm === 400 && low.look.dimensions.heightMm === 850 && seatHeightOf(previewOf(low)) === 400, `the seat at 40 cm (was ${seatHeightOf(previewOf(d))}): seatMm 400 and the height 90 → ${(low.look.dimensions.heightMm ?? 0) / 10} cm, in ONE draft`);
+  assert(low.shapes === d.shapes, "…the base shape untouched");
+  const high = seatDraft(d, 600)!;
+  assert(high.look.dimensions.heightMm === 1050 && chairDesignOf(high.look.appearance)?.seatMm === 600, "a seat at 60 cm: the height 105 cm");
+  assert(seatDraft(d, 450) === null && seatDraft(low, 400) === null, "the seat already there: no draft, no step");
+  const bar = seatDraft(draftOf(chair("dining")), 5000)!;
+  assert(chairDesignOf(bar.look.appearance)?.seatMm === 1000 && bar.look.dimensions.heightMm === 1450, "past 100 cm the seat is held at 100, the height moved by the same Δ");
 }
 
 console.log("check:part-size-edit — ok");
