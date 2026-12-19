@@ -213,6 +213,8 @@ export function StrandCard({
   onChange,
   onSaveStone,
   onForgetStone,
+  onSaveStoneToLibrary,
+  stoneInLibrary,
   stoneInUse,
   stonesFull,
   trimmed = false,
@@ -259,6 +261,10 @@ export function StrandCard({
   toLibrary?: boolean;
   /** A drawn stone taken off the row (one undo step). */
   onForgetStone?: (c: CustomStone) => void;
+  /** A drawn stone of the row kept in the library too; answers why it was not. */
+  onSaveStoneToLibrary?: (c: CustomStone) => Promise<string | void>;
+  /** The library keeps this drawing already — its chip offers no save. */
+  stoneInLibrary?: (c: CustomStone) => boolean;
   /** Whether a strand of the row hangs drawn stone `id` — then it is not taken off (C8). */
   stoneInUse?: (id: string) => boolean;
   /** The row holds the most drawn stones it may: why a new one cannot be saved. */
@@ -300,7 +306,7 @@ export function StrandCard({
     if (target.kind === "end") return withEnd(shown, stone);
     return withRun(shown, target.kind === "run" ? target.i : null, { stone, count: target.count });
   };
-  const forgetProps = { onForget: onForgetStone, inUse: stoneInUse };
+  const forgetProps = { onForget: onForgetStone, inUse: stoneInUse, onSaveLibrary: onSaveStoneToLibrary, savedInLibrary: stoneInLibrary };
   /** A picker's library stone, set where `target` says; `then` once it was. */
   const pickLibraryFor = (target: DrawTarget, then?: () => void) =>
     onPickLibraryStone
