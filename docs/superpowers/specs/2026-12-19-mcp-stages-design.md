@@ -104,3 +104,13 @@ Nothing new is stored. No migration.
 10. **D3** Venues are read-only for the AI.
 11. **D4** One audit row per call naming the app; 20 drawing changes a minute per connection; four stacked PRs; no migration.
 12. **D5** The drawing is read as a list, not coordinates — positions only as "zone" and "near table N".
+
+## 8. As built (2026-12-19)
+
+All four stages built on `feat/2026-12-19-mcp-stages`, one commit each; the long form is docs/decisions/ai-connections.md under "Round 2". Where the build differs from the text above:
+
+- **`atCm` (D5).** The drawing is still read as a list, but each table and item also carries `atCm` — cm from its zone's top-left corner — and `place_items` / `move_items` take points in the same frame. "Near table N" alone could not say "the corner by the bar".
+- **Category descriptions are derived**, not hand-written: `list_categories` adds where an item stands (`placementOf`), aliases and a few real examples from the business's own rows.
+- **The resource row seeds in "merge" mode** (found by the verify walk): without it the new scopes never reached a token.
+- **The studio's clash reload loses the edit that clashed** — the trade for never writing over a change made elsewhere.
+- **Not guarded:** an outputs screen open on the event autosaves its own copy of the quote draft (last write stands).
