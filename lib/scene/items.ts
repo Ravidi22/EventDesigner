@@ -90,6 +90,7 @@ import { borderBands } from "@/lib/catalog/border";
 import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
 import { arrangedKeys, levelRods, storedArrange, storedForms, strungKeys, withForms } from "./part-forms";
+import { addedDroopMm, noteDroop } from "./hung-floor";
 import { levelStrands, type Arrangement } from "@/lib/catalog/arrange";
 import { fractionAtReach } from "./rod-forms";
 import { cleanSizes } from "@/lib/catalog/part-sizes";
@@ -722,14 +723,16 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // fields alone — ruling R17: an old `glass.rimBand` keeps its colour against an old lamp trim).
   const relief = ctx.finishes?.[ROOT]?.relief ?? ctx.glass;
   const ownRelief = !!finishes && Object.values(finishes.own).some((f) => f.relief);
-  if (!relief && !ownRelief) return b;
+  // A hung row's arm drooped below its floor by these passes (./hung-floor.ts): noted for the hang.
+  const droop = ctx.product?.layer === "ceiling" ? addedDroopMm(built, b) : 0;
+  if (!relief && !ownRelief) return noteDroop(b, droop);
   const variantId = ctx.resolved?.variant?.id ?? ctx.product?.id;
   // A vessel's rim is laid where its band is (plan 2026-12-16 part shapes 7, G13): its form's section and
   // its typed height.
   const rimSize = kind === "vase" && storedSizes ? cleanSizes("vase", storedSizes, ctx.drawStyle)?.rim : undefined;
   const rimSection = kind === "vase" && forms?.rim ? turnedProfileOf("vase", "rim", forms.rim) : null;
   const rim = rimSection || rimSize?.heightMm !== undefined ? { rim: { section: rimSection, ...(rimSize?.heightMm !== undefined ? { heightMm: rimSize.heightMm } : {}) } } : {};
-  return withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim });
+  return noteDroop(withGlass(b, relief, { finishes, style: ctx.drawStyle, band: (piece) => statedFinish(ctx.product?.appearance, piece, variantId), ...rim }), droop);
 }
 
 /**
@@ -967,7 +970,10 @@ function itemBuild(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartFin
   const picture = rootDressed(kind, ctx, framed ? shifted(pictureBody(kind, pctx, finishes, candles), framed.x, framed.y) : pictureBody(kind, pctx, finishes, candles));
   // What the shapes said about their own bodies (a shelf a metre up, a raised tier), every shape added
   // beside the first — and the first shape's own profile, unless the picture reads it itself.
-  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi" });
+  // The picture's own stones (a chandelier's strands) count against the item's STONES_MAX before a
+  // shape's drip fill hangs any — counted by their tagged parts, so never under the real number.
+  const stonesUsed = picture.parts.reduce((n, p) => n + (p.stone ? 1 : 0), 0);
+  const own = ownBodyParts(ctx.product, ctx.footprint, ownMaterial(ctx), { variantId: ctx.resolved?.variant?.id, baseProfileIsPicture: PROFILE_IS_PICTURE.has(kind), others: !!framed && ctx.footprint.kind === "multi", stonesUsed });
   if (!own) return picture;
   if (!candles || !ctx.candles?.holderSet) {
     // A shape of the element model's with no surface of its own is drawn in the picture's — the

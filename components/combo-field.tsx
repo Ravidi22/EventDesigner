@@ -44,6 +44,7 @@ export function ComboField({
   className = "",
   autoFocus,
   maxItems = 8,
+  matched = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -58,6 +59,10 @@ export function ComboField({
   autoFocus?: boolean;
   /** How many suggestions the panel shows at most — it is a prompt, not a catalog. */
   maxItems?: number;
+  /** `options` are already the answers to what is typed, best first (a search with its own
+   *  ranking, e.g. the colour names'): shown as given, the full match included, none for an
+   *  empty field. */
+  matched?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -68,6 +73,7 @@ export function ComboField({
   // offers the first few, so the list is discoverable before a letter is typed.
   const shown = useMemo(() => {
     const q = fold(value);
+    if (matched) return q ? options.slice(0, maxItems) : [];
     if (!q) return options.slice(0, maxItems);
     const starts: ComboOption[] = [];
     const within: ComboOption[] = [];
@@ -79,7 +85,7 @@ export function ComboField({
       if (starts.length >= maxItems) break;
     }
     return [...starts, ...within].slice(0, maxItems);
-  }, [value, options, maxItems]);
+  }, [value, options, maxItems, matched]);
 
   useEffect(() => {
     if (!open) return;
@@ -180,7 +186,12 @@ export function ComboField({
               >
                 {opt.icon && <span className="flex h-5 w-5 shrink-0 items-center justify-center">{opt.icon}</span>}
                 <span className="truncate">{opt.label ?? opt.value}</span>
-                {opt.hint && <span className="ms-auto shrink-0 ps-3 text-xs text-muted">{opt.hint}</span>}
+                {/* dir=auto: a Latin hint ("#F2E698") reads in its own direction inside the RTL row. */}
+                {opt.hint && (
+                  <span dir="auto" className="ms-auto shrink-0 ps-3 text-xs text-muted">
+                    {opt.hint}
+                  </span>
+                )}
               </div>
             );
           })}

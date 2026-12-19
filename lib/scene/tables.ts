@@ -56,7 +56,7 @@ import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
 
 // --- the rules, as numbers ------------------------------------------------------------------------
 
@@ -269,6 +269,20 @@ export function tableTop(footprint: Footprint, heightMm: number, covered = false
  *  and lower, then straight down to z 0. A round table's is a lathe; any other shape's is the
  *  outline grown by `offsetOutline`, extruded from the floor, with the hem as a lip under a thinner
  *  top band — the same profile, as a polygon. */
+/** A cloth row's fabric in the room: its colour, and its own surface laid on it as a rug's is
+ *  (./materials.ts swatchMaterial) — its picture (EVE-133 — a damask, a linen, a print uploaded as the
+ *  row's surface, MapAppearance.textureImage) at the picture's repeat, else the built-in texture picked
+ *  from the same SurfacePicker (PR #79 review). The plan and the printed map keep drawing the cloth in
+ *  its colour — the surface's readable stand-in, in black and white too. The hem's bands stay their
+ *  own colours. */
+export function clothMaterialOf(colour: string, product: Product | undefined): MaterialRef {
+  const m = clothMaterial(colour);
+  const a = product?.appearance;
+  if (a?.textureImage?.url) m.image = a.textureImage;
+  else if (a?.texture) m.texture = a.texture;
+  return m;
+}
+
 export function clothParts(footprint: Footprint, tableHeightMm: number): Part[] {
   const H = tableHeightMm;
   const D = CLOTH_DROP_MM;
@@ -721,7 +735,7 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     if (cover && !blockCloth) {
       const c = resolve(cover.variantId);
       const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;
-      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterial(colour), clothParts(top, heightMm), [frame]);
+      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterialOf(colour, c?.product), clothParts(top, heightMm), [frame]);
       // Its contour (lib/catalog/border.ts): each band a stretch of the same fall at the hem, in its
       // own colour, a hair proud of the cloth.
       const hem = borderOf(cover, c?.product);
