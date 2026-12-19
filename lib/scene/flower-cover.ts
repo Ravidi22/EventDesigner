@@ -346,7 +346,10 @@ export function shapedFlowersBody(ctx: ItemContext, tag: NodeTag): ItemBuild {
   const board = { colour: BOARD, kind: "matte" as const };
   el.geometry.parts.forEach((p, k) => {
     if (p.part.op.kind !== "panel") return;
-    for (const part of elementParts({ ...el.geometry, parts: [p] }, board)) {
+    // Flowers hide the face, so a fill pattern (EVE-134) is not built here: drips would replace the
+    // board the blooms stand on. The board stays solid.
+    const plain = { ...p, part: { ...p.part, infill: undefined } };
+    for (const part of elementParts({ ...el.geometry, parts: [plain] }, board)) {
       if (part.shape !== "panel") continue;
       build.parts.push({ ...part, material: board });
       const face = faceCoverBuild(spec, part, tag, k);

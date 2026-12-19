@@ -25,10 +25,27 @@ export type FitBox = { w: number; h: number; start: number; end: number; top: nu
  * (reachMm, riseMm; a field not typed read off E). The plain chord frame (s = 1) when nothing is typed,
  * when E is at the start, or when T is within ROD_MIN_END × |E| of it (the pass leaves the arm as
  * drawn then). `turn` is s as [re, im].
+ *
+ * A part read from the top (`shear` — a chair's legs, plan 2026-12-16 part shapes 7, G8) is SHEARED, as
+ * the rod pass shears it: every point out by k × its depth under the start, k = (T − E) / −E.z off its
+ * reach alone, so the foot swings out on the floor. `turn` is then [1, k].
  */
-export function sizedArmFrame(len: number, rise: number, end: Point, size?: { reachMm?: number; riseMm?: number }): { toArm(q: Point): ArmPoint; toChord(a: ArmPoint): Point; turn: [number, number] } {
+export function sizedArmFrame(len: number, rise: number, end: Point, size?: { reachMm?: number; riseMm?: number }, shear = false): { toArm(q: Point): ArmPoint; toChord(a: ArmPoint): Point; turn: [number, number] } {
   const frame = chordFrame(len, rise);
   const e = frame.toArm(end);
+  if (shear) {
+    const th = size?.reachMm;
+    const k = th !== undefined && Number.isFinite(th) && e.z < -1e-9 ? (th - e.x) / -e.z : 0;
+    if (!k) return { ...frame, turn: [1, 0] };
+    return {
+      toArm: (q) => {
+        const a = frame.toArm(q);
+        return { x: a.x - k * a.z, z: a.z };
+      },
+      toChord: (a) => frame.toChord({ x: a.x + k * a.z, z: a.z }),
+      turn: [1, k],
+    };
+  }
   const e2 = e.x * e.x + e.z * e.z;
   const th = size?.reachMm ?? e.x;
   const tz = size?.riseMm ?? e.z;

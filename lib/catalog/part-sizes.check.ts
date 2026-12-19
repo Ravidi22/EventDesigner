@@ -82,11 +82,20 @@ assert(growthWords({ heightMm: 630 }, { heightMm: 500 }, true) === null, "an ite
 assert(same(sizeFieldsOf("lamp", "shade"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]) && same(sizeFieldsOf("chandelier", "armShades"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]) && same(sizeFieldsOf("candlestick", "shades"), ["heightMm", "topDiameterMm", "bottomDiameterMm"]), "a shade: its height and its ⌀ top and bottom");
 assert(same(sizeFieldsOf("chandelier", "globes"), ["heightMm", "diameterMm"]), "a globe: its height and its widest ⌀");
 assert(same(sizeFieldsOf("chair", "skirt"), ["heightMm"]), "a skirt: its length alone");
+// A chair's legs are read from the seat down (plan 2026-12-16 part shapes 7, G8): their reach — the splay — alone;
+// a rise would lift their feet off the floor, and their height is the seat's (G9).
+assert(same(sizeFieldsOf("chair", "legs"), ["reachMm"]) && JSON.stringify(cleanSizes("chair", { legs: { reachMm: 60, riseMm: -40, heightMm: 300 } })) === JSON.stringify({ legs: { reachMm: 60 } }), "a chair's legs: their splay (reach) alone — a stored rise or height is dropped");
+assert(JSON.stringify(cleanSizes("chair", { legs: { reachMm: 0 } })) === JSON.stringify({ legs: { reachMm: 0 } }) && JSON.stringify(cleanSizes("chair", { legs: { reachMm: 4.4 } })) === JSON.stringify({ legs: { reachMm: 4 } }) && cleanSizes("chair", { legs: { reachMm: -5 } }) === undefined && JSON.stringify(cleanSizes("candlestick", { arms: { reachMm: 0 } }) ?? null) === "null", "…a splay of 0 is kept (splayed legs set upright), whole mm, never below 0; an arm's reach of 0 is still no size");
 assert(sizeFieldsOf("candlestick", "guards").length === 0 && !sizedByCandleSpec("candlestick", "guards"), "a wind guard: none here — the candle panel's guard ⌀ and height (not the candle's door)");
 assert(same(cleanSizes("lamp", { shade: { heightMm: 296, topDiameterMm: 220.4, bottomDiameterMm: 400, diameterMm: 300 } }), { shade: { heightMm: 300, topDiameterMm: 220, bottomDiameterMm: 400 } }), "a shade keeps its three, rounded; a widest ⌀ is dropped");
 assert(same(cleanSizes("chandelier", { globes: { heightMm: 200, diameterMm: 180, topDiameterMm: 40 } }), { globes: { heightMm: 200, diameterMm: 180 } }), "a globe drops a top ⌀");
 assert(same(cleanSizes("chair", { skirt: { heightMm: 150, bottomDiameterMm: 500 } }), { skirt: { heightMm: 150 } }), "a skirt keeps its length alone");
 assert(cleanSizes("candlestick", { guards: { heightMm: 200 } }) === undefined, "a guard's size is dropped");
 assert(cleanSizes("lamp", { shade: { topDiameterMm: -4, bottomDiameterMm: NaN } }) === undefined && cleanSizes("lamp", { shade: { topDiameterMm: 1e9 } })?.shade.topDiameterMm === SIZE_DIAMETER_MM[1], "a hostile ⌀ is dropped or held");
+
+// A vase (plan 2026-12-16 part shapes 7, G13): its body has no size of its own (the item's ⌀ × height is it), its
+// foot its height and ⌀, its rim its height alone.
+assert(same(sizeFieldsOf("vase", "body"), []) && same(sizeFieldsOf("vase", "foot"), ["heightMm", "diameterMm"]) && same(sizeFieldsOf("vase", "rim"), ["heightMm"]), "a vase: its body none, its foot height and ⌀, its rim its height");
+assert(same(cleanSizes("vase", { body: { heightMm: 300, diameterMm: 200 }, foot: { heightMm: 154, diameterMm: 90.4 }, rim: { heightMm: 20, diameterMm: 100 } }), { foot: { heightMm: 150, diameterMm: 90 }, rim: { heightMm: 20 } }), "…a stored body size dropped, the foot's kept to whole cm and mm, the rim's ⌀ dropped");
 
 console.log("part-sizes: all ok");

@@ -24,6 +24,17 @@ export const CYLINDER: readonly RevolvePoint[] = [
 const TW = 28;
 const TH = 36;
 
+/** A ring's SECTION as a tile (a vase's rim — plan 2026-12-16 part shapes 7, G13): the cut through it on
+ *  both sides of its opening, as a section drawing shows a ring — `points` in the band's unit square (u
+ *  across from its inside, z up), the right side as drawn and the left mirrored. */
+function sectionPath(points: readonly RevolvePoint[], w: number, h: number, pad: number): string {
+  const gap = 6;
+  const side = (w - 2 * pad - gap) / 2;
+  const loop = (sign: 1 | -1) =>
+    points.map((p, i) => `${i ? "L" : "M"}${(w / 2 + sign * (gap / 2 + p.r * side)).toFixed(1)},${(h - pad - p.z * (h - 2 * pad)).toFixed(1)}`).join(" ") + " Z";
+  return `${loop(1)} ${loop(-1)}`;
+}
+
 export function PartFormCard({
   kind,
   partKey,
@@ -33,6 +44,7 @@ export function PartFormCard({
   onToggle,
   onPick,
   onEdit,
+  section = false,
 }: {
   kind: SymbolKind | undefined;
   partKey: PartKey;
@@ -46,6 +58,9 @@ export function PartFormCard({
   onPick: (form: PartForm | null) => void;
   /** "עריכת הצורה" — the part opens alone, in חזית (part mode). */
   onEdit?: () => void;
+  /** The part is a RING whose tiles are its section (a vase's rim): drawn as a section, and offered no
+   *  "משלכם" and no part mode — part mode draws a line from the axis, which a ring has not. */
+  section?: boolean;
 }) {
   const gallery = turnedGallery(kind, partKey);
   const drawn = !!form?.profile?.length;
@@ -56,11 +71,13 @@ export function PartFormCard({
   const start = preset?.points ?? (built && built.length >= 2 ? built : CYLINDER);
   const own = (): PartForm => ({ ...(preset ? { preset: preset.key } : {}), profile: start.map((p) => ({ ...p })) });
   // A picked tile does nothing on a click (ShapeTile): re-picking is no undo step.
+  // A ring as built is its gallery's first section (a rim: the round bead it is built as).
   const tiles: { key: string; label: string; points: readonly RevolvePoint[]; on: boolean; dashed?: boolean; pick: () => void }[] = [
-    { key: "__none", label: "לפי הציור", points: CYLINDER, on: !form, dashed: true, pick: () => onPick(null) },
+    { key: "__none", label: "לפי הציור", points: section ? (gallery[0]?.points ?? CYLINDER) : CYLINDER, on: !form, dashed: true, pick: () => onPick(null) },
     ...gallery.map((p) => ({ key: p.key, label: p.label, points: p.points, on: !drawn && form?.preset === p.key, pick: () => onPick({ preset: p.key }) })),
-    { key: "__own", label: "משלכם", points: drawn ? form!.profile! : start, on: drawn, dashed: true, pick: () => onPick(own()) },
+    ...(section ? [] : [{ key: "__own", label: "משלכם", points: drawn ? form!.profile! : start, on: drawn, dashed: true, pick: () => onPick(own()) }]),
   ];
+  const edit = section ? undefined : onEdit;
 
   return (
     <FoldRow variant="panel" icon={Shapes} title="צורה" summary={words ?? "לפי הציור"} open={open} onToggle={onToggle}>
@@ -69,14 +86,14 @@ export function PartFormCard({
           {tiles.map((t) => (
             <ShapeTile key={t.key} label={t.label} on={t.on} dashed={t.dashed} onPick={t.pick}>
               <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
-                <path d={silhouettePath(t.points, TW, TH, 2)} strokeWidth={1.4} strokeLinejoin="round" />
+                <path d={section ? sectionPath(t.points, TW, TH, 2) : silhouettePath(t.points, TW, TH, 2)} strokeWidth={1.4} strokeLinejoin="round" />
               </svg>
             </ShapeTile>
           ))}
         </div>
-        {onEdit && (
+        {edit && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+            <Button type="button" variant="outline" size="sm" onClick={edit}>
               עריכת הצורה
             </Button>
             <span className="text-[13px] text-ink-soft">החלק נפתח לבד, בחזית</span>

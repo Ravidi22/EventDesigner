@@ -63,6 +63,10 @@ const ROLES: Partial<Record<SymbolKind, Record<PartKey, ShellRole>>> = {
   chair: { skirt: { own: ["skirt"], anchor: "top" } },
 };
 
+/** The shell parts of a kind — each one ROLES reads (a lamp's shade; a chandelier's arm shades, drum and
+ *  globes…). */
+export const shellPartsOf = (kind: SymbolKind | null | undefined): PartKey[] => Object.keys((kind && ROLES[kind]) || {});
+
 /** How the copies of shell part `key` of `kind` are read (./shell-copies.ts) — null for a part that is no
  *  shell. The editor reads the build the same way (./pieces.ts shellParts). */
 export function shellKeysOf(kind: SymbolKind | null | undefined, key: PartKey): CopyKeys | null {

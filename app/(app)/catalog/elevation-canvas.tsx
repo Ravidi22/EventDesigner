@@ -30,6 +30,7 @@ import { emptyStructure, type StructureFeature } from "@/lib/venues/structure";
 import { hitsInBox, mergeSelection } from "@/lib/venues/selection";
 import { LazyOrthoUnderlay } from "@/components/scene/lazy";
 import { useSettledScene, type SceneSubject } from "./scene-pane";
+import { ElevationInfill } from "./editor/infill-drawing";
 
 /** While a tile is armed no shape takes the pointer — the click places, whatever it lands on (a wave
  *  laid in front of the wall it covers; /halls' rule). */
@@ -190,7 +191,22 @@ export function ElevationCanvas({ view, shapes, itemHeightMm, itemStyle, selecte
       gridMm={frame.gridMm}
       underlay={room ? underlay : undefined}
       backdrop={<line className="pointer-events-none" x1={-FLOOR_REACH_MM} x2={FLOOR_REACH_MM} y1={0} y2={0} stroke="var(--color-ink-soft)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
-      topmost={(ctx) => (one?.revolve && !drawing ? <ProfileHandles box={one} shape={shapes[one.index]} ctx={ctx} onEdit={onEdit} onCommit={onCommit} envelope={!!envelopeIds?.includes(one.id)} /> : null)}
+      topmost={(ctx) => (
+        <>
+          {/* Each shape's fill pattern (EVE-134) — over a front shape's face as drawn, else over its
+              box — above the boxes (their fills would hide it), taking no pointer. */}
+          {boxes.some((b) => shapes[b.index]?.infill) && (
+            <g className="pointer-events-none">
+              {boxes
+                .filter((b) => shapes[b.index]?.infill && !(shapes[b.index].open || b.revolve))
+                .map((b) => (
+                  <ElevationInfill key={`infill-${b.id}`} infill={shapes[b.index].infill} pieces={b.front?.asItself ? b.front.pieces : undefined} box={b} />
+                ))}
+            </g>
+          )}
+          {one?.revolve && !drawing ? <ProfileHandles box={one} shape={shapes[one.index]} ctx={ctx} onEdit={onEdit} onCommit={onCommit} envelope={!!envelopeIds?.includes(one.id)} /> : null}
+        </>
+      )}
       overlay={(ctx) => (
         <>
           {/* Bodies of revolution, as their silhouettes, under their (clear) boxes. */}

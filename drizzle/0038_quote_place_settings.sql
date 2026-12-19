@@ -1,1 +1,0 @@
-ALTER TABLE "studio_settings" ADD COLUMN "quote_place_settings" boolean DEFAULT true NOT NULL;

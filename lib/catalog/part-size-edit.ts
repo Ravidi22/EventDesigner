@@ -12,8 +12,12 @@
 import type { CandleSpec } from "./candles";
 import { CANDLE_SIZE, candleLook, candleSpecOf, wholeCandleMm } from "./candles";
 import { fitDimensions } from "./part-fit";
-import type { PartKey } from "./part-registry";
-import { growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
+import { fromTopOf, type PartKey } from "./part-registry";
+import { legHeightEdit } from "./chair";
+import { cleanSizes, growthWords, patchSize, SIZE_REACH_MM, sizeAt, sizedByCandleSpec, type PartSize } from "./part-sizes";
+import { vesselHeightEdit } from "./vessel-edit";
+import { vesselFootShare } from "@/lib/scene/items";
+import { defaultVariantId } from "@/lib/studio/catalog-resolver";
 import { lookOf, patchedPart, squareSide } from "./shape-list";
 import type { SymbolKind } from "./symbols";
 import { usesDiameter, type MapAppearance, type Product, type ShapePart } from "./types";
@@ -110,11 +114,39 @@ export function withSize(d: PartDraft, key: PartKey, size: PartSize | null): Par
   return { ...d, look: { ...d.look, appearance: patchSize(statedOf(d), key, size) } };
 }
 
+/** The draft with the chair's seat at `seatMm` and its height moved by the same Δ (plan 2026-12-16 part
+ *  shapes 7, G9 — ./chair.ts legHeightEdit): the legs' "גובה המושב", ONE history step. Null when the seat
+ *  would not move. */
+export function seatDraft(d: PartDraft, seatMm: number): PartDraft | null {
+  const edit = legHeightEdit({ appearance: statedOf(d), dimensions: previewOf(d).dimensions }, seatMm);
+  if (!edit) return null;
+  return { ...d, look: { ...d.look, appearance: edit.appearance, dimensions: { ...d.look.dimensions, heightMm: edit.dimensions.heightMm } } };
+}
+
 /** An arm's size from its END dragged or typed in part mode (ruling R22): the reach and rise of `end`
  *  (the arm frame, mm), held as `cleanSizes` holds them — a reach to 1 mm and at least 1 cm, a rise to
- *  whole cm — over what else the size says. */
-export function armEndSize(cur: PartSize | undefined, end: { x: number; z: number }): PartSize {
+ *  whole cm — over what else the size says. A `splay` (a chair's legs, read from the top: plan
+ *  2026-12-16 part shapes 7) is its reach alone, 0 or more — the foot stays on the floor. */
+export function armEndSize(cur: PartSize | undefined, end: { x: number; z: number }, splay = false): PartSize {
+  if (splay) return { ...cur, reachMm: Math.max(0, Math.round(end.x)) };
   return { ...cur, reachMm: Math.max(SIZE_REACH_MM[0], Math.round(end.x)), riseMm: Math.round(end.z / 10) * 10 || 0 };
+}
+
+/** `next` (the draft with a vase's foot typed to `size`) with the item's height moved by what the foot's
+ *  height moved (G13): the body kept — and the words that say so where it moved. As it was where the height
+ *  did not change, or the vase has no foot. */
+function footMoved(d: PartDraft, next: PartDraft, app: MapAppearance, size: PartSize | null, shadeId?: string): { draft: PartDraft; words: string | null } {
+  const cur = sizeAt(app, "foot")?.heightMm;
+  // As the room will read it: whole cm.
+  const to = size ? cleanSizes("vase", { foot: size })?.foot?.heightMm : undefined;
+  const now = previewOf(d).dimensions.heightMm;
+  // In the shade the editor's room is built in (itemScene: the one picked, else the one a drop takes).
+  const preview = previewOf(d);
+  const share = cur === to ? undefined : vesselFootShare(preview, shadeId ?? defaultVariantId(preview));
+  if (share === undefined) return { draft: next, words: null };
+  const heightMm = vesselHeightEdit(now, cur, to, share);
+  const draft = { ...next, look: { ...next.look, dimensions: { ...next.look.dimensions, heightMm } } };
+  return { draft, words: Math.round(heightMm / 10) !== Math.round(now / 10) ? `גובה הפריט השתנה ל־${Math.round(heightMm / 10)} ס״מ: הגוף נשאר בגובהו` : null };
 }
 
 /** The draft with part `key` typed to `size` (null = as built), and the item GROWN to fit it in the same
@@ -145,6 +177,16 @@ export function sizedDraft(
   }
   if (JSON.stringify(size ?? null) === JSON.stringify(sizeAt(app, key) ?? null)) return null;
   const next = withSize(d, key, size);
+  // A chair's splay (its legs, read from the top) never grows the item: the box is the seat and what
+  // stands on it (plan 2026-12-16 part shapes 7, G9), and a wider box would re-lay a wider seat and push
+  // the feet out again. The feet stand past it as a real splayed chair's do.
+  if (fromTopOf(opts.kind, key)) return { draft: next, words: null };
+  // A vase (plan 2026-12-16 part shapes 7, G13) grows nothing: its body has no size of its own, its rim grows
+  // down from the lip, and its foot's ⌀ stands past the box as a splayed chair's feet do — a wider box would
+  // re-lay its whole traced line wider, the body with it (R12). Its foot's HEIGHT moves the item's by the
+  // same Δ, up or down, in this one step: the body keeps its own height, so flowers stood in it stay on
+  // its rim (./vessel-edit.ts vesselHeightEdit).
+  if (opts.kind === "vase") return key === "foot" ? footMoved(d, next, app, size, opts.shadeId) : { draft: next, words: null };
   const sized = previewOf(next);
   const fit = fitDimensions(sized, opts.shadeId, previewOf({ ...d, look: { ...d.look, appearance: app } }));
   if (!fit) return { draft: next, words: null };

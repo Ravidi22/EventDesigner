@@ -46,10 +46,10 @@ import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
-import { cutRequest } from "./cut-forms";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
-import { storedForms } from "./part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { finishesFor } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
 import { chairDesignOf } from "@/lib/catalog/chair";
@@ -59,7 +59,7 @@ import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
 
 // --- the rules, as numbers ------------------------------------------------------------------------
 
@@ -272,6 +272,20 @@ export function tableTop(footprint: Footprint, heightMm: number, covered = false
  *  and lower, then straight down to z 0. A round table's is a lathe; any other shape's is the
  *  outline grown by `offsetOutline`, extruded from the floor, with the hem as a lip under a thinner
  *  top band — the same profile, as a polygon. */
+/** A cloth row's fabric in the room: its colour, and its own surface laid on it as a rug's is
+ *  (./materials.ts swatchMaterial) — its picture (EVE-133 — a damask, a linen, a print uploaded as the
+ *  row's surface, MapAppearance.textureImage) at the picture's repeat, else the built-in texture picked
+ *  from the same SurfacePicker (PR #79 review). The plan and the printed map keep drawing the cloth in
+ *  its colour — the surface's readable stand-in, in black and white too. The hem's bands stay their
+ *  own colours. */
+export function clothMaterialOf(colour: string, product: Product | undefined): MaterialRef {
+  const m = clothMaterial(colour);
+  const a = product?.appearance;
+  if (a?.textureImage?.url) m.image = a.textureImage;
+  else if (a?.texture) m.texture = a.texture;
+  return m;
+}
+
 export function clothParts(footprint: Footprint, tableHeightMm: number): Part[] {
   const H = tableHeightMm;
   const D = CLOTH_DROP_MM;
@@ -323,9 +337,11 @@ export interface ChairSpec {
   /** Its parts in their own finishes (lib/catalog/finish.ts, chairLookOfRow) — the chair row's, in its
    *  shade. Absent = the plain chair in `tone`. */
   look?: ChairLook;
-  /** The chair row's cleaned part forms (./part-forms.ts storedForms) — its seat and back cut as the row
-   *  placed alone is (./cut-forms.ts cutRequest, ruling T5-b). Absent = the recipe's chair. */
+  /** The chair row's cleaned part forms and sizes (./part-forms.ts storedForms, storedSizes) — its legs,
+   *  seat, back and skirt shaped and sized as the row placed alone is (./part-forms.ts formsRequest; plan
+   *  2026-12-16 part shapes 7, G10). Absent = the recipe's chair. */
   forms?: Record<PartKey, PartForm>;
+  sizes?: Record<PartKey, PartSize>;
 }
 
 /** The chair round `table`: its own row, else the studio's default (lib/catalog/chairs.ts), in its
@@ -347,6 +363,7 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
     tone,
     ...(row ? { look: chairLookOfRow(row, resolved?.variant?.id, tone) } : {}),
     ...(row && storedForms("chair", row.appearance).forms ? { forms: storedForms("chair", row.appearance).forms } : {}),
+    ...(row && storedSizes("chair", row.appearance, look.style) ? { sizes: storedSizes("chair", row.appearance, look.style) } : {}),
   };
 }
 
@@ -373,7 +390,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
     placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
-  const base = cutRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), spec.forms);
+  const base = formsRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), "chair", spec);
   for (const t of at) {
     out.instance({ ...base, at: t });
     out.contact(spec.widthMm, spec.depthMm, t);
@@ -617,7 +634,7 @@ export function dressingOf(
     if (vase) {
       const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
-      z += vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
       const inside = vesselInsideOf(vaseCtx);
       if (inside) ctx.vessel = inside;
     } else if (kind === "flowers" || kind === "centerpiece") {
@@ -746,7 +763,7 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     if (cover && !blockCloth) {
       const c = resolve(cover.variantId);
       const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;
-      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterial(colour), clothParts(top, heightMm), [frame]);
+      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterialOf(colour, c?.product), clothParts(top, heightMm), [frame]);
       // Its contour (lib/catalog/border.ts): each band a stretch of the same fall at the hem, in its
       // own colour, a hair proud of the cloth.
       const hem = borderOf(cover, c?.product);

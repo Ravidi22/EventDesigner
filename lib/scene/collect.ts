@@ -35,6 +35,13 @@ export interface EmitterRequest {
   radiusMm: number;
   colour: string;
   strength: number;
+  /** A light tied to a point of an arm — Part.tie's reading (plan 2026-12-16 part shapes 7, G7): the rod
+   *  pass moves it as that point of the arm moved, the size pass by that arm's lift. A lamp ties EVERY
+   *  light its head carries, at any f — along the arm (a globe on a gooseneck, a candle on an antler) or
+   *  at its end (f = 1, lamps.ts onArm) — so a lamp's lights never go by `riddenBy`. An untied light at a
+   *  run's end (a candlestick's flame) rides that end by where it stands (`riddenBy`). Never drawn:
+   *  `emit` copies the four fields above alone. */
+  tie?: Part["tie"];
 }
 
 /** What an item builder returns: the item's own one-off parts (in the item's frame), the parts it
