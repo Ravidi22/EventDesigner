@@ -3,6 +3,7 @@
 // card. Pure: the caller hands the places (lib/design-document/place-setting.ts) and a way to read a
 // row; a piece whose row cannot be read is left out, never drawn as a guess.
 import type { Product } from "../catalog/types";
+import { pieceDesignOf, pieceMaterialOf, type PieceDesign } from "../catalog/piece-look";
 import type { DesignTable, PlaceSetting, SettingPiece } from "../design-document/types";
 import { fromSeat, pieceRotation, unitSetting, type SeatFrame } from "../design-document/place-setting";
 
@@ -26,6 +27,30 @@ export interface PieceShape {
   depthMm: number;
   fill?: string;
   category: string;
+  /** Which drawing it is (EVE-147): one per row × shade × fold × design — the sketch draws each once
+   *  and `<use>`s it at every place. A venue piece and ours share it. */
+  lookKey: string;
+  look: PieceLookSpec;
+}
+
+/** What one distinct drawing is made from (lib/catalog/piece-glyph.ts pieceTopView). `design` null =
+ *  a row of no setting category: drawn as its plain shape. */
+export interface PieceLookSpec {
+  design: PieceDesign | null;
+  widthMm: number;
+  depthMm: number;
+  colour?: string;
+  fold?: string;
+  material?: string;
+  /** A design-less round row (#85): drawn as a circle, as the crew card draws it. */
+  round?: true;
+}
+
+/** The distinct drawings of `shapes`, by their key. */
+export function settingLooks(shapes: readonly PieceShape[]): Map<string, PieceLookSpec> {
+  const out = new Map<string, PieceLookSpec>();
+  for (const s of shapes) if (!out.has(s.lookKey)) out.set(s.lookKey, s.look);
+  return out;
 }
 
 /** Bottom to top: a placemat under everything, then plates, the napkin, cutlery, the ring and the
@@ -43,6 +68,53 @@ function depthOf(p: SettingPiece, byId: Map<string, SettingPiece>): number {
   return d;
 }
 
+/** One piece's drawing and its key — the same for every place, and for every table that lays the
+ *  same row the same way. */
+function lookSpecOf(p: SettingPiece, look: PieceLook): { spec: PieceLookSpec; key: string } {
+  const d = look.product.dimensions;
+  const round = !!d.diameterMm;
+  const fill = look.swatch ?? look.product.appearance?.style?.fill;
+  const material = pieceMaterialOf(look.product, p.variantId);
+  const spec: PieceLookSpec = {
+    design: pieceDesignOf(look.product, look.swatch),
+    widthMm: round ? d.diameterMm! : d.widthMm || 100,
+    depthMm: round ? d.diameterMm! : d.depthMm || 100,
+    ...(fill ? { colour: fill } : {}),
+    ...(p.fold ? { fold: p.fold } : {}),
+    ...(material ? { material } : {}),
+  };
+  if (!spec.design && round) spec.round = true;
+  return { spec, key: `${p.variantId}|${JSON.stringify(spec)}` };
+}
+
+/** Every distinct drawing the settings of a whole plan need, by key — what the canvas defines ONCE in
+ *  its <defs> (review of EVE-147: a <defs> per table was 240 copies of the same handful). */
+export function settingLookUnion(settings: Iterable<PlaceSetting>, lookOf: (variantId: string) => PieceLook | undefined): Map<string, PieceLookSpec> {
+  const out = new Map<string, PieceLookSpec>();
+  for (const setting of settings)
+    for (const p of setting.pieces) {
+      const look = lookOf(p.variantId);
+      if (!look) continue;
+      const { spec, key } = lookSpecOf(p, look);
+      if (!out.has(key)) out.set(key, spec);
+    }
+  return out;
+}
+
+/** The svg id of a look — the same in the canvas's <defs> and in every table's <use>, worked out by
+ *  each from the key alone (FNV-1a, so any key is a safe id). */
+export function lookDomId(prefix: string, key: string): string {
+  // Two 32-bit FNV-1a passes from different starts (#85): a 64-bit name, so two looks never share one.
+  let h = 0x811c9dc5;
+  let g = 0x2b6a1c37;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    h = Math.imul(h ^ c, 0x01000193);
+    g = Math.imul(g ^ c, 0x01000193) ^ (g >>> 13);
+  }
+  return `${prefix}-l${(h >>> 0).toString(36)}${(g >>> 0).toString(36)}${key.length.toString(36)}`;
+}
+
 /** Every piece of `setting` at every place, in the order to draw them. */
 export function settingShapes(setting: PlaceSetting, frames: readonly SeatFrame[], lookOf: (variantId: string) => PieceLook | undefined): PieceShape[] {
   if (!setting.pieces.length || !frames.length) return [];
@@ -51,13 +123,18 @@ export function settingShapes(setting: PlaceSetting, frames: readonly SeatFrame[
     .map((p, i) => ({ p, i, look: lookOf(p.variantId) }))
     .filter((e): e is { p: SettingPiece; i: number; look: PieceLook } => !!e.look)
     .sort((a, b) => (RANK[a.look.product.category] ?? 3) - (RANK[b.look.product.category] ?? 3) || depthOf(a.p, byId) - depthOf(b.p, byId) || a.i - b.i);
+  // Each piece's drawing, worked out once — not once per place.
+  const drawn = new Map(pieces.map(({ p, look }) => [p.id, lookSpecOf(p, look)] as const));
   const out: PieceShape[] = [];
   frames.forEach((f, place) => {
     for (const { p, look } of pieces) {
       const d = look.product.dimensions;
       const round = !!d.diameterMm;
       const at = fromSeat(f, { x: p.x, y: p.y });
+      const { spec, key } = drawn.get(p.id)!;
       out.push({
+        lookKey: key,
+        look: spec,
         key: `${place}:${p.id}`,
         pieceId: p.id,
         place,

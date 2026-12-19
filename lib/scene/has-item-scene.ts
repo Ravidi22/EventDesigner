@@ -17,6 +17,7 @@ export type ItemSceneWhere = "catalog" | "market";
  *  arrangement stands in, the piece an aisle is lined with? */
 export function dependsOnRows(product: Product): boolean {
   if (product.composition) return true;
+  if (product.category === "place-settings") return true; // its pieces are rows of their own
   const vessel = product.categoryFields?.vessel;
   if (vessel !== undefined && vessel !== "") return true;
   return product.category === "aisles";
@@ -33,7 +34,8 @@ export function hasItemScene(product: Product, where: ItemSceneWhere = "catalog"
   if (product.composition) return false; // a composite's room is the arrangement's (compositionScene)
   if (anchorOf(product) === "wall") return false; // a rail: curtains, rods, sails, ceiling drapes, LED strips
   if (product.category === "tablecloths") return false; // a cloth needs a table to hang on
-  if (product.category === "place-settings") return false; // a set is pieces laid at a table's places, no body of its own
+  // A set is one place on a square of cloth (EVE-147) — when it has pieces to lay.
+  if (product.category === "place-settings" && !product.appearance?.setting?.pieces?.length) return false;
   if (!CATEGORY_BY_ID[product.category]) return false;
   if (!isSized(product)) return false;
   // An aisle is its lining: with no piece chosen there is nothing to stand up (aisle.ts).

@@ -134,6 +134,10 @@ export interface PlaceSetting {
   /** The saved set (a `place-settings` row) this copy was worn from — its name and package price on
    *  the quote while the copy is unchanged. Whether it changed is DERIVED, never flagged. */
   fromId?: string;
+  /** The stamp (`settingStamp`) of the set's recipe when this copy was worn (EVE-147). "Changed" is
+   *  measured against it, so a set edited in the catalog since leaves this copy an OLDER one, not a
+   *  changed one. Absent (worn before stamps) = measured against the row's recipe as it is now. */
+  fromStamp?: string;
   /** פחת for the packing list, whole percent. Absent = 5 (DEFAULT_SPARE_RATE). Never in the quote. */
   spareRate?: number;
 }

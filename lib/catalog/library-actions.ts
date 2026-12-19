@@ -24,6 +24,9 @@ import { cleanLibraryData, cleanLibraryName, LIBRARY_FULL, LIBRARY_MAX, mapLibra
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
+/** The advisory-lock class of the library (the first key of the two-argument form). */
+const LIBRARY_LOCK_CLASS = 8152;
+
 const NO_NAME = "לפריט שמור צריך שם";
 const NOT_STORABLE = "אי אפשר לשמור את זה בספרייה";
 
@@ -73,12 +76,21 @@ export async function saveLibraryItem(input: { name: unknown; data: unknown }): 
   if (!name) return { error: NO_NAME };
   const data = ownedData(input?.data, organizationId);
   if (!data) return { error: NOT_STORABLE };
-  const [{ n }] = await db()
-    .select({ n: sql<number>`count(*)` })
-    .from(libraryItems)
-    .where(eq(libraryItems.organizationId, organizationId));
-  if (Number(n) >= LIBRARY_MAX) return { error: LIBRARY_FULL };
-  await db().insert(libraryItems).values({ organizationId, kind: data.kind, name, data });
+  // Count and insert under one per-business advisory lock: two saves at once can no longer both
+  // see 399 and both insert (released when the transaction ends). RELIES ON READ COMMITTED (the
+  // default): the count takes its snapshot AFTER the lock — never open this at repeatable read.
+  // Two-argument form: its own keyspace (LIBRARY_LOCK_CLASS), apart from any other advisory lock.
+  const full = await db().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${LIBRARY_LOCK_CLASS}, hashtext(${organizationId}))`);
+    const [{ n }] = await tx
+      .select({ n: sql<number>`count(*)` })
+      .from(libraryItems)
+      .where(eq(libraryItems.organizationId, organizationId));
+    if (Number(n) >= LIBRARY_MAX) return true;
+    await tx.insert(libraryItems).values({ organizationId, kind: data.kind, name, data });
+    return false;
+  });
+  if (full) return { error: LIBRARY_FULL };
   return libraryOf(organizationId);
 }
 

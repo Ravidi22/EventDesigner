@@ -115,8 +115,10 @@ export function isTableSet(c: Composition): boolean {
  *  table thing, flat, the studio's own (it names this studio's rows), and has no price of its own
  *  until one is typed — the quote reads settingPrice then. Where it was taken from is not kept. */
 export function settingRow(id: string, name: string, setting: PlaceSetting): Product {
-  const { fromId: _f, ...recipe } = setting;
+  // Where it was taken from is not kept: neither the set it was worn from nor that set's stamp (#86).
+  const { fromId: _f, fromStamp: _s, ...recipe } = setting;
   void _f;
+  void _s;
   return {
     id,
     name,

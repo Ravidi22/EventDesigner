@@ -143,7 +143,8 @@ const designKept = withCleanSetting({ ...sent, composition: { tables: [], placem
 assert(designKept.composition?.setting?.pieces[0].variantId === "plate", "a table design keeps its setting");
 // A setting saved as a "סט כלי שולחן" row: its recipe in the appearance, a table thing, its own
 // studio's (it names this studio's rows), no price of its own until one is typed.
-const row = settingRow("row1", "קלאסי זהב", { ...laid, fromId: "old" });
+const row = settingRow("row1", "קלאסי זהב", { ...laid, fromId: "old", fromStamp: "abc" });
+assert(row.appearance?.setting?.fromStamp === undefined, "a set saved from a table keeps no stamp of where it came from (#86)");
 assert(row.category === "place-settings" && row.layer === "table" && row.visibility === "private", "a saved set is a private table row in סטי כלי שולחן");
 assert(row.appearance?.setting?.pieces.length === 1 && !row.appearance.setting.fromId, "…carrying the pieces, not where they came from");
 assert(row.unitPrice === undefined && row.dimensions.heightMm === 0 && row.variants.length === 0, "…unpriced, flat, with no shades");
