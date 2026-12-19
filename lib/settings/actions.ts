@@ -66,6 +66,7 @@ export async function fetchSettings(): Promise<BusinessSettings> {
     pricesIncludeVat: row.pricesIncludeVat,
     signatureUrl: row.signatureUrl ?? undefined,
     showBsd: row.showBsd,
+    quotePlaceSettings: row.quotePlaceSettings,
     currency: row.currency,
     quoteValidityDays: row.quoteValidityDays,
     quoteTerms: row.quoteTerms,
@@ -127,6 +128,8 @@ export async function saveSettings(input: BusinessSettings): Promise<BusinessSet
     pricesIncludeVat: input.pricesIncludeVat !== false,
     signatureUrl,
     showBsd: input.showBsd === true,
+    // On unless the caller said false in so many words: a missing field keeps the line.
+    quotePlaceSettings: input.quotePlaceSettings !== false,
     // Clamped, not rejected, for the same reason as the VAT rate: it is a number input on an
     // autosaving form, so it passes through 0 and through half-typed values on the way to 30.
     // A quote in force for a negative number of days is not a state a client should ever see.

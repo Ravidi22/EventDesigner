@@ -11,7 +11,7 @@ import { numberedUnits } from "@/lib/design-document/groups";
 import { quoteSections } from "@/lib/outputs/quote-sections";
 import type { ZoneSheet } from "@/lib/outputs/zone-sheets";
 import type { PlanSheet } from "@/lib/outputs/sheets";
-import { measureContext, priceLookup } from "@/lib/outputs/lookup";
+import { measureContext, placeSettingQuote, priceLookup } from "@/lib/outputs/lookup";
 import { recordExport } from "@/lib/outputs/actions";
 import {
   CONCEPT_PHOTO,
@@ -211,8 +211,11 @@ export function Quote({
       ctx: measureContext(plan.structure, doc),
       zones,
       chairOf: (t) => chairOf(t, fallback),
+      // The studio's switch (Settings → הצעת מחיר): off, no place-setting line. On while loading —
+      // the default — so a studio that never touched it does not watch its lines arrive late.
+      ...(settings?.quotePlaceSettings !== false ? { settings: placeSettingQuote } : {}),
     });
-  }, [doc, plan.structure, zones]);
+  }, [doc, plan.structure, zones, settings?.quotePlaceSettings]);
   const extras = useMemo(() => extrasSection(layout), [layout]);
   const allRaw = useMemo(() => (extras ? [...raw, extras] : raw), [raw, extras]);
   const sections = useMemo(() => resolveSections(allRaw, layout), [allRaw, layout]);

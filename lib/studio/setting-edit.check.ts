@@ -1,0 +1,74 @@
+// npm run check:setting-edit — the self-check of ./setting-edit.ts (EVE-132): the edits a designer
+// makes to a place setting on the sketch, each a whole new setting for ONE setTableSetting.
+import type { PlaceSetting } from "../design-document/types";
+import type { Product } from "../catalog/types";
+import { addPiece, movePiece, patchPiece, presetRow, removePiece, seatDelta } from "./setting-edit";
+
+const assert = (c: boolean, m: string) => {
+  if (!c) throw new Error("FAIL: " + m);
+  console.log("  ok   " + m);
+};
+let n = 0;
+const newId = () => `n${n++}`;
+// A place at the bottom of a round, its diner looking up the page: +x of the seat frame is +x on the page.
+const frame = { origin: { x: 0, y: 900 }, angleDeg: -90 };
+
+const one = addPiece(undefined, frame, { x: 100, y: 700 }, "plate-row", "plates", newId);
+assert(one.pieces.length === 1 && one.pieces[0].x === 100 && one.pieces[0].y === 200, "a plate dropped 100 mm right of the place and 200 mm in lands at (100, 200)");
+assert(one.pieces[0].venue === true, "…and starts של האולם");
+const two = addPiece(one, frame, { x: 0, y: 720 }, "napkin-row", "napkins", newId);
+assert(two.pieces.length === 2 && !two.pieces[1].venue, "a napkin joins the setting as the studio's");
+assert(one.pieces.length === 1, "the setting it was added to is untouched");
+
+const stacked: PlaceSetting = {
+  pieces: [
+    { id: "c", variantId: "charger", x: 0, y: 180, rotationDeg: 0 },
+    { id: "p", variantId: "plate", x: 0, y: 180, rotationDeg: 0, on: "c" },
+    { id: "k", variantId: "napkin", x: 0, y: 180, rotationDeg: 0, on: "p" },
+    { id: "f", variantId: "fork", x: -195, y: 180, rotationDeg: 0 },
+  ],
+  fromId: "set",
+};
+const moved = movePiece(stacked, "f", 10, -5);
+assert(moved.pieces.find((p) => p.id === "f")!.x === -185 && moved.pieces.find((p) => p.id === "f")!.y === 175, "a piece moves by the seat-frame step");
+assert(moved.pieces.find((p) => p.id === "c")!.x === 0, "…and nothing else moves");
+const carried = movePiece(stacked, "c", 0, 20);
+assert(["c", "p", "k"].every((id) => carried.pieces.find((p) => p.id === id)!.y === 200), "moving the charger carries what stands on it");
+const lifted = movePiece(stacked, "p", 30, 0);
+assert(lifted.pieces.find((p) => p.id === "c")!.x === 0 && lifted.pieces.find((p) => p.id === "k")!.x === 30, "moving the plate carries the napkin, never the charger under it");
+assert(moved.fromId === "set", "an edit keeps the set it was worn from (the change is derived)");
+
+const gone = removePiece(stacked, "p");
+assert(!!gone && gone.pieces.length === 3 && gone.pieces.find((p) => p.id === "k")!.on === undefined, "a removed plate: what stood on it stays, standing on the table");
+assert(removePiece({ pieces: [{ id: "a", variantId: "v", x: 0, y: 0, rotationDeg: 0 }] }, "a") === null, "the last piece removed: no setting");
+
+const swapped = patchPiece(stacked, "f", { variantId: "gold-fork" });
+assert(swapped.pieces.find((p) => p.id === "f")!.variantId === "gold-fork" && swapped.pieces.find((p) => p.id === "f")!.x === -195, "a swap keeps the place");
+const hall = patchPiece(stacked, "k", { venue: true, fold: "ring" });
+assert(hall.pieces.find((p) => p.id === "k")!.venue === true && hall.pieces.find((p) => p.id === "k")!.fold === "ring", "the flag and the fold");
+const back = patchPiece(hall, "k", { venue: false, fold: "flat" });
+assert(!("venue" in back.pieces.find((p) => p.id === "k")!) && !("fold" in back.pieces.find((p) => p.id === "k")!), "a flag off and a flat fold are stored as nothing");
+
+const d = seatDelta(frame, { x: 10, y: -20 });
+assert(Math.abs(d.x - 10) < 1e-9 && Math.abs(d.y - 20) < 1e-9, "a drag up the page is +y into the table for this diner");
+
+// The studio's row for each piece a preset asks for (presetRow).
+const row = (id: string, name: string, category: string, dimensions: Partial<Product["dimensions"]>, symbolStyle?: string) =>
+  ({ id, name, category, layer: "table", dimensions, appearance: { content: "none", ...(symbolStyle ? { symbolStyle } : {}) } }) as unknown as Product;
+const rows: Product[] = [
+  row("side", "צלחת פתיחה", "plates", { diameterMm: 180 }),
+  row("dinner", "צלחת ראשית", "plates", { diameterMm: 270 }),
+  row("charger", "תחתית זהב", "plates", { diameterMm: 330 }),
+  row("knife", "סכין", "cutlery", { widthMm: 22, depthMm: 230 }, "knife"),
+  row("fork", "מזלג", "cutlery", { widthMm: 25, depthMm: 200 }, "fork"),
+  row("wine", "כוס יין", "tableware", { diameterMm: 80 }),
+  row("water", "כוס מים", "tableware", { diameterMm: 85 }),
+  row("napkin", "מפית", "napkins", { widthMm: 120, depthMm: 200 }),
+];
+assert(presetRow(rows, "charger")?.id === "charger" && presetRow(rows, "dinner")?.id === "dinner" && presetRow(rows, "side")?.id === "side", "plates by size: the charger, the dinner plate, the side plate");
+assert(presetRow(rows, "fork")?.id === "fork" && presetRow(rows, "knife")?.id === "knife", "cutlery by its kind");
+assert(presetRow(rows, "spoon") === undefined, "no spoon in the catalog: that piece is left out");
+assert(presetRow(rows, "water")?.id === "water" && presetRow(rows, "wine")?.id === "wine", "glasses by name");
+assert(presetRow(rows, "napkin")?.id === "napkin" && presetRow(rows, "ring") === undefined, "the first napkin; no ring");
+assert(presetRow([row("only", "צלחת", "plates", { diameterMm: 270 })], "charger") === undefined, "a dinner plate is never taken for a charger");
+console.log("setting-edit: all good");

@@ -1,6 +1,6 @@
 // UI-facing catalog types. This is the seam: today it feeds a seed array, later the
 // same shapes come from mapping Drizzle rows (lib/db/schema.ts) — swap happens here only.
-import type { DesignGroup, DesignTable, Layer, Placement, Point } from "../design-document/types";
+import type { DesignGroup, DesignTable, Layer, Placement, PlaceSetting, Point } from "../design-document/types";
 import type { EdgeCurve } from "../studio/hall";
 import type { Texture, TextureImage } from "./textures";
 import type { ElementStyle } from "../element-style";
@@ -621,6 +621,10 @@ export interface MapAppearance {
    *  runner down its walk. Read for an `aisles` row only; which piece lines it is
    *  `categoryFields.piece`. Absent = the defaults. */
   aisle?: AisleSpec;
+  /** A SAVED place setting's recipe (category `place-settings`, EVE-132): its pieces and where each
+   *  stands in front of one chair. Worn by a table as a copy (DesignTable.setting). Absent on every
+   *  other row. */
+  setting?: PlaceSetting;
   /** THE BUILD SPEC (lib/build-sheet/, 2026-12-05) — what a workshop needs that the look does not say:
    *  stock, thickness, finish code, joint and note per part (keyed by the part's id, "base" for the
    *  first shape), and the sheet's own code, revision, tolerance and general notes. Never drawn, never
@@ -904,4 +908,7 @@ export interface Composition {
    *  "במקום מה שעליו", every table of the unit sits in it; worn "בנוסף", chairs stay as they are.
    *  Absent = the table sat in the studio's default chair, and wearing it changes no chair. */
   chairVariantId?: string;
+  /** With `frame`: the place setting the table it was saved off wore (DesignTable.setting) — carried
+   *  like the chair: worn "במקום", every table of the unit wears it. Absent = none. */
+  setting?: PlaceSetting;
 }

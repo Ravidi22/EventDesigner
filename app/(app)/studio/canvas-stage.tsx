@@ -2,10 +2,10 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
-import type { DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
 import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
@@ -18,6 +18,9 @@ import { aisleWords } from "@/lib/catalog/aisle";
 import { CompositionPieces } from "@/components/composition-drawing";
 import { benchIsNumbered, standaloneBench, type BenchLayout } from "@/lib/design-document/bench";
 import { catalogVersion } from "@/lib/catalog/storage";
+import { framesInRoom, ringFrames, type SeatFrame } from "@/lib/design-document/place-setting";
+import { blockSettingCache, type BlockSettingView } from "@/lib/studio/setting-draw";
+import { PlaceSettingLayer } from "./place-setting-layer";
 import { doorOpenings, wallSegment, wallTrack, nearestWall } from "@/lib/studio/anchor";
 import { curtainDrop, type CurtainDrop, isRailed, isRodRow, nearestBareRod, nearestSideRail, rodAt, rodDropLength, railClothLine, railLines, railMoved, railOf, rodPath, rodPointMoved, rodPostMm, rodThickMm, sideCandidates, sketchRailContext, type Rail, type RailLine } from "@/lib/studio/rail";
 import { RodMarks } from "@/components/curtain-cloth";
@@ -184,6 +187,16 @@ function cachedRing(t: DesignTable): { seats: Seat[]; look: ChairLook } {
   return entry;
 }
 const cachedSeats = (t: DesignTable): Seat[] => cachedRing(t).seats;
+// A lone table's PLACES for its setting (EVE-132), carried into the room — remembered per table
+// object like its ring, so a drag frame re-lays only the table it moved.
+const settingFramesCache = new WeakMap<DesignTable, { version: number; frames: SeatFrame[] }>();
+function cachedSettingFrames(t: DesignTable): SeatFrame[] {
+  const hit = settingFramesCache.get(t);
+  if (hit && hit.version === catalogVersion) return hit.frames;
+  const frames = framesInRoom(ringFrames(tableFootprint(t), cachedSeats(t)), t);
+  settingFramesCache.set(t, { version: catalogVersion, frames });
+  return frames;
+}
 // A block's ONE cloth (blockClothOf, EVE-131), remembered under its first member: re-derived only when
 // one of its tables or covers is a new object, so a drag frame re-drapes the block it moved and the
 // memo'd BlockClothNode of every other block skips the frame.
@@ -198,6 +211,12 @@ function cachedBlockCloth(members: DesignTable[], coverOf: (tableId: string) => 
   clothCache.set(first, { version: catalogVersion, members, covers, view });
   return view;
 }
+// A block's place setting on the plan (EVE-132): its ring in the room, laid again only when one of
+// its tables, its seats, its chair or the catalog changed (lib/studio/setting-draw.ts).
+const blockSettingView = blockSettingCache<ChairLook | undefined>((members, seats, chair) => {
+  const block = tableBlock(members);
+  return block ? framesInRoom(ringFrames(block.footprint, blockSeats(block, seats, chair)), { position: block.centre, rotation: block.rotation }) : [];
+});
 /** The chair a block's ring is laid in — its first member's, as the frame is — remembered per member. */
 const blockChair = (first: DesignTable | undefined): ChairLook | undefined => (first ? cachedRing(first).look : undefined);
 /** The room a lone table and its chairs take up together, in the room (lib/studio/seat-ring.ts) —
@@ -310,6 +329,8 @@ export function CanvasStage({
   onCornerPlacement,
   onSpanPlacement,
   onRailPlacement,
+  settingPieces,
+  selectedSettingPiece,
   onDropProduct,
   onScale,
   clearance,
@@ -426,6 +447,16 @@ export function CanvasStage({
    *  stretch, a rod's post. Absent = a host that only knows walls: a wall rail goes to
    *  onSpanPlacement, any other is not offered grips. */
   onRailPlacement?: (id: string, rail: Rail) => void;
+  /** A place setting's pieces on the sketch (EVE-132): a press picks the piece (and its table), a
+   *  drag writes the whole setting to every table of the unit each frame (one undo entry, closed by
+   *  `end`). Absent = settings are drawn but take no pointer (the hall pass, the meeting). */
+  settingPieces?: {
+    press: (tableId: string, pieceId: string, place: number) => void;
+    drag: (tableIds: string[], setting: PlaceSetting) => void;
+    end: () => void;
+  };
+  /** The piece selected on the sketch — drawn in accent at every seat of its table. */
+  selectedSettingPiece?: { tableId: string; pieceId: string } | null;
   onDropProduct: (productId: string, x: number, y: number) => void;
   /** The current zoom, in world mm per screen pixel. Reported up so the catalog rail can draw the
    *  thing being dragged at the size it will actually land — see catalog-rail.tsx. */
@@ -1493,6 +1524,30 @@ export function CanvasStage({
     }
     return out;
   }, [tableGroups, sorted]);
+  // A block's place settings, laid round the block's ring in the room (EVE-132) — drawn over its LAST
+  // member in the stack (`lastOfGroup` below), so no member's top paints over the settings laid on it.
+  // Each view is remembered under its block's first member (blockSettingView): a drag frame hands
+  // every other block's memo'd layer the same one.
+  const groupSettingById = useMemo(() => {
+    const out = new Map<string, BlockSettingView>();
+    for (const g of tableGroups) {
+      const view = blockSettingView(g.tables, g.seats, g.chair, catalogVersion);
+      if (view) out.set(g.id, view);
+    }
+    return out;
+  }, [tableGroups]);
+  // A lone table's id as the one-element list its setting layer is handed — one array per id, so the
+  // memo'd layer is not re-rendered by a fresh one every pass.
+  const soloIdsCache = useRef(new Map<string, readonly string[]>());
+  const soloIds = (id: string): readonly string[] => {
+    let ids = soloIdsCache.current.get(id);
+    if (!ids) soloIdsCache.current.set(id, (ids = [id]));
+    return ids;
+  };
+  /** Where place settings are drawn on the plan: the עיצוב שולחן plane. The table being dressed draws
+   *  its own over the scrim (DressingOverlay's `setting`), so it is skipped here. */
+  const settingsShown = (tableId: string) => layerVisible.table && activeLayer === "table" && !dressingIds.has(tableId);
+
   // JOINED RUGS (EVE-128, lib/studio/rug-join.ts): grouped rugs that touch are one surface — each
   // member drawn as its plain fill, the join once over the LAST of them in the DRAWN order (lastOfJoin,
   // beside `drawOrder` below). planRugJoins keeps them per placements array and catalog version, and
@@ -1511,7 +1566,8 @@ export function CanvasStage({
   }, [stack, tableById]);
   /** …and the member after which its one cloth's outer crease is drawn (BlockClothEdge): its highest
    *  table in the stack — over every top of the block, under whatever the designer stacked above it
-   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). */
+   *  (PR #75 review: drawn after the whole stack it ran through a neighbour's fabric). The block's
+   *  place settings go in there too (EVE-132). */
   const lastOfGroup = useMemo(() => {
     const out = new Map<string, string>();
     for (const entry of stack) {
@@ -2127,6 +2183,9 @@ export function CanvasStage({
       if (onRailPlacement) onRailPlacement(id, rail);
       else if (rail.type === "wall") onSpanPlacement(id, { wallId: rail.wallId, from: rail.from, to: rail.to });
     },
+    settingPress: (tableId: string, pieceId: string, place: number) => settingPieces?.press(tableId, pieceId, place),
+    settingDrag: (tableIds: string[], setting: PlaceSetting) => settingPieces?.drag(tableIds, setting),
+    settingEnd: () => settingPieces?.end(),
   };
   const hostRef = useRef(hostNow);
   useLayoutEffect(() => {
@@ -2146,9 +2205,16 @@ export function CanvasStage({
       selectPlacement: (id: string, additive: boolean) => hostRef.current.selectPlacement(id, additive),
       spanPlacement: (id: string, span: WallSpan) => hostRef.current.spanPlacement(id, span),
       railPlacement: (id: string, rail: Rail) => hostRef.current.railPlacement(id, rail),
+      settingPress: (tableId: string, pieceId: string, place: number) => hostRef.current.settingPress(tableId, pieceId, place),
+      settingDrag: (tableIds: string[], setting: PlaceSetting) => hostRef.current.settingDrag(tableIds, setting),
+      settingEnd: () => hostRef.current.settingEnd(),
     }),
     [],
   );
+  // The handlers every setting layer gets, one identity each (memo'd layers); none when the host
+  // takes no setting edits (the hall pass, the meeting).
+  const settingHandlersOf = (c: CanvasLayerContext) =>
+    settingPieces ? { clientToMm: c.clientToMm, onPress: stable.settingPress, onDrag: stable.settingDrag, onEnd: stable.settingEnd } : {};
   // Present only when the host takes a double-click — the nodes read its presence as the affordance.
   const focusTable = onFocusTable ? stable.focusTable : undefined;
   const dragCache = useRef(new Map<string, DragProps>());
@@ -2545,8 +2611,12 @@ export function CanvasStage({
               const groupRing = t.groupId && firstOfGroup.get(t.groupId) === t.id ? groupRingById.get(t.groupId) : undefined;
               // …and its ONE cloth over it, under the same first member: on the chairs, under every top.
               const groupCloth = t.groupId ? blockClothById.get(t.groupId) : undefined;
+              const groupSetting = t.groupId && lastOfGroup.get(t.groupId) === t.id ? groupSettingById.get(t.groupId) : undefined;
+              // The table (its plane, dimmed outside it) and then its place setting — the עיצוב שולחן
+              // plane's, so OUTSIDE the table's <g>: at full strength and taking the pointer there.
               return (
-                <g key={`t-${t.id}`} {...layerAttrs("tables")}>
+                <Fragment key={`t-${t.id}`}>
+                <g {...layerAttrs("tables")}>
                   {groupRing && <SeatRing transform={groupRing.transform} seats={groupRing.seats} look={groupRing.look} />}
                   {groupCloth && firstOfGroup.get(t.groupId!) === t.id && <BlockClothNode cloth={groupCloth} />}
                   {ring && <SeatRing transform={ring.transform} seats={ring.seats} look={ring.look} />}
@@ -2576,6 +2646,25 @@ export function CanvasStage({
                     </g>
                   )}
                 </g>
+                {!t.groupId && t.setting?.pieces.length && settingsShown(t.id) ? (
+                  <PlaceSettingLayer
+                    setting={t.setting}
+                    frames={cachedSettingFrames(t)}
+                    tableIds={soloIds(t.id)}
+                    selectedPieceId={selectedSettingPiece?.tableId === t.id ? selectedSettingPiece.pieceId : undefined}
+                    {...settingHandlersOf(ctx)}
+                  />
+                ) : null}
+                {groupSetting && settingsShown(t.id) && (
+                  <PlaceSettingLayer
+                    setting={groupSetting.setting}
+                    frames={groupSetting.frames}
+                    tableIds={groupSetting.ids}
+                    selectedPieceId={selectedSettingPiece && groupSetting.ids.includes(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined}
+                    {...settingHandlersOf(ctx)}
+                  />
+                )}
+                </Fragment>
               );
             }
             const p = placementById.get(entry.ref.id);
@@ -2750,6 +2839,16 @@ export function CanvasStage({
               }}
               onExit={() => onExitDressing?.()}
               hung={doc.placements.filter((p) => p.layer === "ceiling" && !!p.over && dressingIds.has(p.over))}
+              setting={(() => {
+                // The setting of what is being dressed — a block's round its ring, a lone table's round it.
+                if (!layerVisible.table) return null;
+                const gs = dressingGroupId ? groupSettingById.get(dressingGroupId) : undefined;
+                const picked = selectedSettingPiece && dressingIds.has(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined;
+                if (gs) return <PlaceSettingLayer setting={gs.setting} frames={gs.frames} tableIds={gs.ids} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+                const t = dressingMembers.length === 1 ? dressingMembers[0] : undefined;
+                if (!t?.setting?.pieces.length) return null;
+                return <PlaceSettingLayer setting={t.setting} frames={cachedSettingFrames(t)} tableIds={soloIds(t.id)} selectedPieceId={picked} {...settingHandlersOf(ctx)} />;
+              })()}
               onBand={(ids, mode) => onSelectMany(ids.map((id) => ({ kind: "placement" as const, id })), mode !== "replace", mode)}
             />
           )}
@@ -4719,6 +4818,7 @@ function DressingOverlay({
   onEnd,
   onExit,
   hung = [],
+  setting,
   onBand,
 }: {
   members: { table: DesignTable; chips: Placement[]; cloth?: Placement; ring?: { transform: string; seats: Seat[]; look?: ChairLook }; util: number; drag: DragProps }[];
@@ -4734,6 +4834,8 @@ function DressingOverlay({
   onExit: () => void;
   /** What hangs over the tables being dressed — a band catches it too. */
   hung?: Placement[];
+  /** The place setting of what is being dressed (PlaceSettingLayer) — over the cloth, under the items. */
+  setting?: ReactNode;
   /** A band drawn on the table top or the scrim finished: the items it touched. */
   onBand?: (ids: string[], mode: MarqueeMode) => void;
 }) {
@@ -4894,6 +4996,7 @@ function DressingOverlay({
           <BlockClothEdge cloth={blockCloth} />
         </g>
       )}
+      {setting}
       {/* The BLOCK's centre lines, and what the held item snapped to — in the block's frame. */}
       {blk && bf && (
         <g transform={`translate(${bf.position.x} ${bf.position.y})${bf.rotation ? ` rotate(${bf.rotation})` : ""}`} className="pointer-events-none">
