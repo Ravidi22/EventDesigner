@@ -4,11 +4,12 @@
 // spare share, take it all off — and the PICKED PIECE's — swap its row, של האולם or ours, a napkin's
 // fold, take it away. Both are fields over the one setting the whole unit wears: every change is a
 // new setting written to every table of the table (or block) by one setTableSetting.
-import { useState } from "react";
-import { BookmarkPlus, Check, Trash2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { memo, useState } from "react";
+import { Ban, BookmarkPlus, Check, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
+import { SetDrawing } from "@/components/set-drawing";
 import { TextField } from "@/components/text-field";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
-import { DEFAULT_SPARE_RATE, PRESET_LABEL, SETTING_PRESETS, type SettingPreset } from "@/lib/design-document/place-setting";
+import { DEFAULT_SPARE_RATE } from "@/lib/design-document/place-setting";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Popover } from "@/components/popover";
@@ -16,13 +17,30 @@ import { Segmented } from "@/components/segmented";
 import { PickRow } from "@/components/end-panel";
 import { Note, PanelRow } from "@/components/inspector-bar";
 
+/** One picture tile of the group (EVE-147, board 3): a saved set of the studio's, or a preset. */
+export type SetTile = {
+  key: string;
+  label: string;
+  /** What it lays — drawn as one place. */
+  setting: PlaceSetting;
+  /** The table wears it now (a saved set by its row). */
+  on?: boolean;
+  onPick: () => void;
+};
+
 /** What the studio hands the end panel for the selected table's setting. */
 export type PlaceSettingPanel = {
   /** The unit's setting; absent = it has none yet. */
   setting?: PlaceSetting;
   /** How many places it is laid at (the unit's seats). */
   places: number;
-  onPreset: (kind: SettingPreset) => void;
+  /** The studio's saved sets first, then the presets (laid with the catalog's rows). */
+  tiles: SetTile[];
+  /** "סט חדש": the catalog's set editor, opened with this table's setting. */
+  onNewSet: () => void;
+  /** The table wears a saved set and was changed HERE since — DERIVED (`changedFromSet`: against the
+   *  stamp of the recipe it was given, or the row's recipe when unstamped). */
+  changed?: { name: string; onUpdate: () => void };
   onRemove: () => void;
   onSpare: (pct: number) => void;
   /** Saves it as a "סט כלי שולחן" row in the catalog under this name. Absent = not offered. */
@@ -57,32 +75,47 @@ export function settingSummary(setting: PlaceSetting | undefined, places: number
   return `${n === 1 ? "חלק אחד" : `${n} חלקים`} · ${places === 1 ? "מקום אחד" : `${places} מקומות`}`;
 }
 
+const tileClass = "flex min-w-0 flex-col items-center gap-0.5 rounded-md border p-1 text-[11px] leading-tight transition-colors";
+
 export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
   const has = !!panel.setting?.pieces.length;
   return (
     <>
-      <PanelRow label={has ? "סט מוכן במקום הזה" : "סט מוכן"}>
-        <Popover label="סט מוכן" icon={UtensilsCrossed} variant="picker" trigger="pill" triggerText="בחירה" side="beside">
-          {(close: () => void) => (
-            <ul className="flex flex-col gap-0.5">
-              {SETTING_PRESETS.map((k) => (
-                <li key={k}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      panel.onPreset(k);
-                      close();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-sm p-1.5 text-start text-sm font-medium text-ink transition-colors hover:bg-bg"
-                  >
-                    {PRESET_LABEL[k]}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Popover>
-      </PanelRow>
+      {/* The studio's sets, then the presets, as one place each — and the two ways out of a set. */}
+      <div role="group" aria-label="סט לשולחן" className="grid grid-cols-3 gap-1.5">
+        {panel.tiles.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            aria-pressed={!!t.on}
+            onClick={t.onPick}
+            className={`${tileClass} ${t.on ? "border-accent bg-accent-tint font-semibold text-accent" : "border-border bg-surface text-ink hover:bg-inset"}`}
+          >
+            <TileDrawing setting={t.setting} />
+            <span className="w-full truncate text-center">{t.label}</span>
+          </button>
+        ))}
+        {has && (
+          <button type="button" onClick={panel.onRemove} className={`${tileClass} border-border bg-surface text-ink hover:bg-inset`}>
+            <Ban className="my-2 h-5 w-5 text-muted" strokeWidth={1.6} aria-hidden />
+            <span>ללא סט</span>
+          </button>
+        )}
+        <button type="button" onClick={panel.onNewSet} className={`${tileClass} border-dashed border-border bg-surface text-ink hover:bg-inset`}>
+          <Plus className="my-2 h-5 w-5 text-muted" strokeWidth={1.6} aria-hidden />
+          <span>סט חדש</span>
+        </button>
+      </div>
+      {panel.changed && (
+        // Derived, never stored: this table's pieces against its set's row (DECIDE 6).
+        <div className="mt-3 rounded-md border border-warn bg-warn-tint p-2.5">
+          <p className="text-caption leading-relaxed text-warn-ink">הוזז על השולחן — שונה מ״{panel.changed.name}״ בקטלוג</p>
+          <Button size="sm" variant="outline" className="mt-2 w-full" onClick={panel.changed.onUpdate}>
+            <RefreshCw className="h-3.5 w-3.5" strokeWidth={2} />
+            עדכון הסט
+          </Button>
+        </div>
+      )}
       {has ? (
         <>
           <PanelRow label="רזרבה (%)">
@@ -99,10 +132,6 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
           </PanelRow>
           <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן — הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
           {panel.onSave && <SaveSet onSave={panel.onSave} />}
-          <Button size="sm" variant="danger" className="mt-1 w-full" onClick={panel.onRemove}>
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
-            הסרת הסט
-          </Button>
         </>
       ) : (
         <Note>סט מוכן נערך מהצלחות, הכוסות והסכו״ם שבקטלוג. אפשר גם לגרור חלק בודד מהסרגל אל השולחן.</Note>
@@ -208,3 +237,9 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
     </>
   );
 }
+
+/** A tile's drawing, redrawn only when its setting object changes — the panel re-renders on every drag
+ *  frame (review), and the studio hands each tile the same setting while the catalog stands. */
+const TileDrawing = memo(function TileDrawing({ setting }: { setting: PlaceSetting }) {
+  return <SetDrawing setting={setting} className="h-10 w-full" />;
+});

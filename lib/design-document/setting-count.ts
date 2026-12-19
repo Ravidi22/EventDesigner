@@ -102,11 +102,35 @@ function settingSignature(s: Pick<PlaceSetting, "pieces">): string {
     .join(";");
 }
 
+/** Two settings laid the same: the same rows at the same spots, turned, flagged and folded alike — ids,
+ *  stacking, the spare share and where it came from aside. The quote's own test of "as saved". */
+export function sameSetting(a: Pick<PlaceSetting, "pieces"> | undefined, b: Pick<PlaceSetting, "pieces"> | undefined): boolean {
+  if (!a || !b) return a === b;
+  return settingSignature(a) === settingSignature(b);
+}
+
 /** A short stable name for a signature (FNV-1a), for a line's key. */
 function hashOf(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36);
+}
+
+/** The stamp of a recipe: its signature, hashed — what a worn copy keeps of the set it came from. */
+export function settingStamp(s: Pick<PlaceSetting, "pieces">): string {
+  return hashOf(settingSignature(s));
+}
+
+/** A copy of a saved set, as a table wears it: named by the row and stamped with the recipe worn. */
+export function wornFrom(recipe: PlaceSetting, fromId: string): PlaceSetting {
+  return { ...recipe, fromId, fromStamp: settingStamp(recipe) };
+}
+
+/** Whether a worn copy was CHANGED where it is worn (EVE-147): against the stamp it was worn with, so
+ *  an older copy of a set edited since is not "changed"; a copy with no stamp, against `row` now. */
+export function changedFromSet(s: Pick<PlaceSetting, "pieces" | "fromStamp" | "fromId">, row: Pick<PlaceSetting, "pieces"> | undefined): boolean {
+  if (s.fromStamp) return settingStamp(s) !== s.fromStamp;
+  return !sameSetting(s, row);
 }
 
 /** The distinct settings of the event, each with the rings that wear it — the crew's cards (one per
@@ -159,18 +183,22 @@ export function settingLines(
     if (!u.setting.pieces.some((p) => !p.venue)) continue;
     const sig = settingSignature(u.setting);
     const row = u.setting.fromId ? rowOf(u.setting.fromId) : undefined;
-    const asSaved = !!row?.setting && settingSignature(row.setting) === sig;
-    const key = asSaved ? `set:${u.setting.fromId}` : `set:${hashOf(sig)}`;
+    // Worn unchanged: the set's CURRENT recipe is the set — its name and package price; an OLDER copy
+    // (the row edited since) is priced by its own pieces and named apart (#86 review), so a quote
+    // holding both never shows two lines of one name, nor a package price for pieces it no longer has.
+    const worn = !!row?.setting && !changedFromSet(u.setting, row.setting);
+    const current = worn && settingSignature(row!.setting!) === sig;
+    const key = current ? `set:${u.setting.fromId}` : worn ? `set:${u.setting.fromId}:${hashOf(sig)}` : `set:${hashOf(sig)}`;
     const line = lines.get(key);
     if (line) {
       line.seats += u.seats;
       continue;
     }
-    const pkg = asSaved && row.unitPrice && row.unitPrice > 0 ? row.unitPrice : undefined;
+    const pkg = current && row!.unitPrice && row!.unitPrice > 0 ? row!.unitPrice : undefined;
     lines.set(key, {
       key,
-      name: asSaved ? row.name : `סט כלי שולחן${unnamed++ ? ` ${unnamed}` : ""}`,
-      ...(asSaved ? { fromId: u.setting.fromId } : {}),
+      name: current ? row!.name : worn ? `${row!.name} (גרסה קודמת)` : `סט כלי שולחן${unnamed++ ? ` ${unnamed}` : ""}`,
+      ...(current ? { fromId: u.setting.fromId } : {}),
       seats: u.seats,
       unitPrice: pkg ?? settingPrice(u.setting, priceOf),
     });
