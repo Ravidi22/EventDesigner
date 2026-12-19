@@ -9,6 +9,9 @@ import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, 
 import { CHANGE_FIELDS, PRODUCT_FIELDS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInstructions, toolsFor, type ToolName } from "./tools";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
+import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
+import type { ResolvedZone } from "@/lib/venues/zone";
+import type { DesignDocumentContent } from "@/lib/design-document/types";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) {
@@ -28,6 +31,13 @@ assert(!("id" in SUPPLIER_FIELDS) && !("archived" in SUPPLIER_FIELDS), "a suppli
 const readOnly = toolsFor(["catalog:read", "offline_access"], "studio");
 assert(readOnly.every((t) => TOOL_SCOPES[t] === "catalog:read") && readOnly.includes("search_catalog"), "a read-only connection is offered the read tools only");
 assert([...STUDIO_ONLY].every((t) => !toolsFor(Object.values(TOOL_SCOPES), "supplier").includes(t as ToolName)), "a supplier is never offered a studio tool");
+const allScopes = Object.values(TOOL_SCOPES);
+const eventTools = (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:"));
+assert(eventTools.length >= 7 && eventTools.every((t) => STUDIO_ONLY.has(t)), "every event tool is a studio's alone (D2)");
+assert(toolsFor(allScopes, "supplier").every((t) => TOOL_SCOPES[t].startsWith("catalog")), "a supplier holding the event scopes is still offered the catalog only");
+assert(toolsFor(["catalog:read", "catalog:write"], "studio").every((t) => !eventTools.includes(t)), "a connection from before round 2 sees no event tool until it is approved again");
+assert(TOOL_SCOPES.get_quote === "events:read" && TOOL_SCOPES.get_event_design === "events:read", "reading a drawing or a quote needs events:read");
+assert(/list_events/.test(serverInstructions(toolsFor(allScopes, "studio"))) && !/list_events/.test(serverInstructions(toolsFor(allScopes, "supplier"))), "the instructions speak of events only where the event tools are");
 assert(/catalog/i.test(serverInstructions(readOnly)) || /list_categories/.test(serverInstructions(readOnly)), "the instructions speak of what the tools can do");
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
 assert(!Object.keys(TOOL_SCOPES).some((n) => /delete|remove|archive/.test(n)), "no tool deletes or archives (DECIDE-4)");
@@ -232,5 +242,52 @@ const allowed = new Set(["lib/auth/acting-person.ts", "app/api/mcp/route.ts", "l
 const strays = callers.filter((f) => !allowed.has(f));
 assert(callers.includes("app/api/mcp/route.ts"), "/api/mcp runs its calls as the connection");
 assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`);
+
+// ── a drawing, as the AI reads it (stage 2) ──
+{
+  const square = (x0: number, y0: number, side: number) => [{ x: x0, y: y0 }, { x: x0 + side, y: y0 }, { x: x0 + side, y: y0 + side }, { x: x0, y: y0 + side }];
+  const zone = (id: string, name: string, boundary: { x: number; y: number }[]): ResolvedZone => ({
+    zone: { id, venueId: "v", name, kind: "hall", source: { kind: "polygon", points: boundary }, ceilingHeightMm: 3000, createdAt: 0 } as unknown as ResolvedZone["zone"],
+    boundary,
+    detached: false,
+  });
+  // Venue in units of 10 mm: a 10 m × 10 m hall at the origin, a garden beside it.
+  const hall = zone("z1", "אולם", square(0, 0, 1000));
+  const garden = zone("z2", "גן", square(1000, 0, 1000));
+  assert(Math.abs(polygonAreaMm2(square(0, 0, 10_000)) - 1e8) < 1, "a zone's area is its polygon's (shoelace)");
+  const boxes = zoneBoxes([hall, garden], 10);
+  assert(boxes[1].minX === 10_000 && boxes[1].widthMm === 10_000, "zone boxes are in millimetres");
+  // Document in mm (mmPerUnit 1): table 1 in the hall at 2 m × 3 m, a lamp in the garden, a vase on table 1.
+  const doc = {
+    calibration: { mmPerUnit: 1 },
+    tables: [
+      { id: "t2", type: "round", number: 2, position: { x: 5000, y: 5000 }, rotation: 0, diameterMm: 1800, seats: 12, locked: true },
+      { id: "t1", type: "rectangle", number: 1, position: { x: 2000, y: 3000 }, rotation: 0, widthMm: 2400, depthMm: 900, seats: 10, seated: 8 },
+    ],
+    placements: [
+      { id: "p1", variantId: "vase", tableId: "t1", position: { x: 0, y: 0 }, rotation: 0, scale: 1, quantity: 1, layer: "table" },
+      { id: "p2", variantId: "lamp", position: { x: 12_000, y: 500 }, rotation: 0, scale: 1, quantity: 3, layer: "floor" },
+      { id: "p3", variantId: "gone", position: { x: 50_000, y: 50_000 }, rotation: 0, scale: 1, quantity: 1, layer: "floor" },
+    ],
+  } as unknown as DesignDocumentContent;
+  const NAMES: Record<string, string> = { vase: "אגרטל", lamp: "פנס", chair: "כיסא טיפאני" };
+  const view = designView(doc, { zones: [hall], all: [hall, garden], mmPerUnit: 10 }, {
+    label: (id) => NAMES[id],
+    category: (id) => (id === "lamp" ? "lighting" : undefined),
+    chairOf: (t) => (t.id === "t1" ? "chair" : undefined),
+  });
+  assert(view.tables.map((t) => t.number).join() === "1,2", "tables are listed by number");
+  const t1 = view.tables[0];
+  assert(t1.zone === "אולם" && t1.atCm?.x === 200 && t1.atCm?.y === 300, "a table says its zone and where in it, in cm from the zone's corner");
+  assert(JSON.stringify(t1.sizeCm) === JSON.stringify({ width: 240, depth: 90 }) && t1.seats === 10 && t1.seated === 8, "…its size in cm, its seats and who is seated");
+  assert(t1.chair === "כיסא טיפאני" && t1.items.length === 1 && t1.items[0].name === "אגרטל", "…its chair and what stands on it");
+  assert(view.tables[1].locked === true && JSON.stringify(view.tables[1].sizeCm) === JSON.stringify({ diameter: 180 }), "a round table gives its diameter, a locked one says so");
+  const lamp = view.items.find((i) => i.id === "p2");
+  assert(lamp?.zone === "גן" && lamp.atCm?.x === 200 && lamp.quantity === 3, "a loose item falls in the venue's other zones too");
+  const gone = view.items.find((i) => i.id === "p3");
+  assert(gone?.name === "פריט שאינו בקטלוג" && !("zone" in gone), "an item outside every zone, of a row gone from the catalog, is still listed");
+  assert(view.totals.tables === 2 && view.totals.seats === 22 && view.totals.items === 5, "the totals count tables, seats and items");
+  assert(!/cost|price|margin/i.test(JSON.stringify(view)), "a drawing's view carries no money");
+}
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));

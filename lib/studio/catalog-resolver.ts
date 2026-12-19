@@ -285,7 +285,24 @@ export function withResolved<T>(products: readonly Product[], fn: () => T): T {
 }
 
 export function resolve(variantId: string): Resolved | undefined {
+  if (exclusive) return overlay?.get(variantId);
   return overlay?.get(variantId) ?? ensureIndex().get(variantId);
+}
+
+// Set only inside withOnlyResolved: resolve() reads the overlay and NOTHING else.
+let exclusive = false;
+
+/** `fn` with `products` as the ONLY rows that resolve — no fallback to the cache — for a SERVER caller
+ *  (lib/mcp/catalog-scope.ts): the module is shared by every request in the process, and a row of
+ *  another business must never resolve. Synchronous, like withResolved. */
+export function withOnlyResolved<T>(products: readonly Product[], fn: () => T): T {
+  const was = exclusive;
+  exclusive = true;
+  try {
+    return withResolved(products, fn);
+  } finally {
+    exclusive = was;
+  }
 }
 
 /** A placement as a rug JOIN sees it (lib/studio/rug-join.ts, EVE-128) — the ONE rule the plan, the
