@@ -557,13 +557,28 @@ export function StudioScreen({
   // The autosave queue (lib/studio/save-queue.ts): one write in the air at a time, and when it lands
   // what the server holds is compared with what the screen shows. It outlives this screen — see the
   // autosave effects below.
+  // The revision the drawing on screen was read at (StoredDocument.revision), sent with every save:
+  // when something else wrote the drawing meanwhile — an AI app (EVE-117 round 2), another device —
+  // the save is refused rather than written over it, and the screen reads the drawing again
+  // (`conflicted`, set below once the hint exists). Refs: read when a write FIRES.
+  const revision = useRef<string | undefined>(undefined);
+  const conflicted = useRef<(() => void) | undefined>(undefined);
   const [saves] = useState(
     () =>
       new SaveQueue<DesignDocumentContent>({
         delayMs: 500,
-        write: (next) => {
+        write: async (next) => {
           const id = eventId.current;
-          return id ? saveDocument(id, next) : saveScratch(next);
+          if (!id) return saveScratch(next);
+          const saved = await saveDocument(id, next, revision.current);
+          if (saved.conflict) {
+            // Not written. The revision is left as it was, so a retry before the reload lands is
+            // refused again rather than written over the newer drawing.
+            conflicted.current?.();
+            return false;
+          }
+          revision.current = saved.revision;
+          return saved;
         },
       }),
   );
@@ -621,6 +636,7 @@ export function StudioScreen({
     // A studio with no events at all has nothing to attach a drawing to, so that one case still
     // reads the local scratch.
     const saved = event ? workspace?.document?.content : loadScratch();
+    revision.current = event ? (workspace?.document?.revision ?? "") : undefined;
     if (saved) {
       // A drawing from before ceiling items were linked to their tables gets its links now, off the
       // drawing (hang-targets.ts adoptHung) — the one edit made on open. The queue is restored with
@@ -797,6 +813,14 @@ export function StudioScreen({
     });
   }, []);
 
+  // A save refused because the drawing changed elsewhere: say so, and read it again (the restore
+  // effect above takes the new drawing, its revision and a fresh undo history).
+  useEffect(() => {
+    conflicted.current = () => {
+      showHint("השרטוט עודכן ממקום אחר — נטען מחדש");
+      retryWorkspace();
+    };
+  });
   const showHint = (msg: string) => {
     setHint(msg);
     clearTimeout(hintTimer.current);
