@@ -7,6 +7,7 @@
 // the person who approved the connection.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CATALOG_TOOLS } from "./tools-catalog";
+import { EVENT_READ_TOOLS } from "./tools-events";
 
 export { CHANGE_FIELDS, CREATE_MAX, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
 
@@ -22,13 +23,22 @@ export const TOOL_SCOPES = {
   attach_photo: "catalog:write",
   create_supplier: "catalog:write",
   update_supplier: "catalog:write",
+  list_events: "events:read",
+  get_event: "events:read",
+  get_event_design: "events:read",
+  get_packing_list: "events:read",
+  list_venues: "events:read",
+  get_venue: "events:read",
+  get_quote: "events:read",
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
 /** Tools offered only to a STUDIO's connection (DECIDE D2): a supplier has no events or drawings. */
-export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>([]);
+export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
+  (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:")),
+);
 
-const REGISTER: Record<ToolName, (server: McpServer) => void> = { ...CATALOG_TOOLS } as Record<ToolName, (server: McpServer) => void>;
+const REGISTER: Record<ToolName, (server: McpServer) => void> = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS } as Record<ToolName, (server: McpServer) => void>;
 
 const CATALOG_LINES = [
   "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
@@ -38,12 +48,19 @@ const CATALOG_LINES = [
   "A photo is added from a public https address of the image itself (attach_photo); never invent an address, and a picture pasted into the chat is added in Eve's own product drawer.",
 ];
 
+const EVENT_READ_LINES = [
+  "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan — tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
+  "get_packing_list is what goes out to the event; get_venue a venue's zones (sizes in metres, ceilings in cm) and fixed features; get_quote the quote's draft and totals (only for people who see money).",
+  "Positions (atCm) are centimetres from the plan's origin; read a zone's name rather than coordinates when talking to the person.",
+];
+
 /** What the server tells the AI — only what the tools it was given can do. */
 export function serverInstructions(tools: readonly ToolName[]): string {
   return [
     "Eve is a Hebrew, right-to-left studio app for event designers and their suppliers.",
     "You act as the person who connected you, in their business only.",
     ...(tools.some((t) => TOOL_SCOPES[t].startsWith("catalog")) ? CATALOG_LINES : []),
+    ...(tools.some((t) => TOOL_SCOPES[t] === "events:read") ? EVENT_READ_LINES : []),
     "Refusals come back in Hebrew: pass them on to the person as they are.",
   ].join(" ");
 }

@@ -32,6 +32,23 @@ export function primeCatalog(list: Product[]): void {
   catalogVersion++;
 }
 
+/** `fn` with `list` as the catalog, for ONE synchronous call, then the cache as it was — for a SERVER
+ *  caller (the AI tools, lib/mcp/catalog-scope.ts) that runs the browser's pure readers over one
+ *  business's rows. On the server this module is shared by every request in the process, so it must
+ *  never be primed there; synchronous, nothing else runs between the swap and the restore. Bumps the
+ *  version both ways, so no index built inside outlives it. */
+export function withCatalog<T>(list: Product[], fn: () => T): T {
+  const prev = cache;
+  cache = list;
+  catalogVersion++;
+  try {
+    return fn();
+  } finally {
+    cache = prev;
+    catalogVersion++;
+  }
+}
+
 /** Every product this studio has, archived included — callers filter. Empty before the first prime,
  *  which is a real state: a screen rendering at that moment shows its loading or empty view. */
 export function loadProducts(): Product[] {

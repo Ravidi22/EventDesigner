@@ -58,12 +58,33 @@ export async function aiSectionShown(person: ConnectingPerson, beta: string | un
 
 /** One line per scope on the approval page; a scope not listed here is never offered. */
 export const SCOPE_LINES: Record<string, string> = {
-  "catalog:read": "לקרוא את המוצרים והקטגוריות שבקטלוג",
-  "catalog:write": "ליצור מוצרים חדשים ולערוך מוצרים קיימים",
+  "catalog:read": "לקרוא את המוצרים, הקטגוריות והספקים שבקטלוג",
+  "catalog:write": "ליצור ולערוך מוצרים וספקים",
+  "events:read": "לקרוא את האירועים, השרטוטים, רשימות הציוד, המתחמים והצעות המחיר",
+  "events:write": "ליצור ולערוך אירועים, לסדר ולעצב את השרטוט ולמלא טיוטת הצעת מחיר",
 };
+
+/** The event scopes — a studio's alone (round 2, D2): a supplier's page never lists them. */
+export const EVENT_SCOPES: readonly string[] = ["events:read", "events:write"];
+
+/** The lines the approval page shows for the scopes asked, for this kind of business. */
+export function scopeLinesFor(scopes: readonly string[], organizationKind: OrgKind | null): string[] {
+  return scopes
+    .filter((s) => Object.hasOwn(SCOPE_LINES, s))
+    .filter((s) => organizationKind === "studio" || !EVENT_SCOPES.includes(s))
+    .map((s) => SCOPE_LINES[s]);
+}
 
 /** What a connection can never do, whatever it asked for (DECIDE-4, DECIDE-7). */
 export const NEVER_LINE = "לא יוכל למחוק או להעביר לארכיון, ולא יראה אירועים, לקוחות או הצעות מחיר";
+
+/** …and with the studio's events too: still no delete in the catalog, nothing sent or confirmed, no
+ *  ID numbers or billing details (round 2, DECIDE 5–7). */
+export const NEVER_LINE_EVENTS = "לא יוכל למחוק מהקטלוג, לשלוח הצעת מחיר, לאשר או לבטל אירוע, ולא יראה תעודות זהות ופרטי חיוב";
+
+export function neverLineFor(scopes: readonly string[], organizationKind: OrgKind | null): string {
+  return organizationKind === "studio" && scopes.some((s) => EVENT_SCOPES.includes(s)) ? NEVER_LINE_EVENTS : NEVER_LINE;
+}
 
 /** The parameters the plugin adds when it signs a query (`sig`, `exp`, `ba_*`). /connect takes them
  *  off before sending the browser back to /oauth2/authorize, which signs afresh. */
