@@ -183,20 +183,22 @@ export function settingLines(
     if (!u.setting.pieces.some((p) => !p.venue)) continue;
     const sig = settingSignature(u.setting);
     const row = u.setting.fromId ? rowOf(u.setting.fromId) : undefined;
-    // Worn unchanged — the set's own recipe, or an older copy of it (the row edited since): either is
-    // the set, by its name and price; an older copy is a line of its own beside the new recipe.
-    const asSaved = !!row?.setting && !changedFromSet(u.setting, row.setting);
-    const key = !asSaved ? `set:${hashOf(sig)}` : settingSignature(row.setting!) === sig ? `set:${u.setting.fromId}` : `set:${u.setting.fromId}:${hashOf(sig)}`;
+    // Worn unchanged: the set's CURRENT recipe is the set — its name and package price; an OLDER copy
+    // (the row edited since) is priced by its own pieces and named apart (#86 review), so a quote
+    // holding both never shows two lines of one name, nor a package price for pieces it no longer has.
+    const worn = !!row?.setting && !changedFromSet(u.setting, row.setting);
+    const current = worn && settingSignature(row!.setting!) === sig;
+    const key = current ? `set:${u.setting.fromId}` : worn ? `set:${u.setting.fromId}:${hashOf(sig)}` : `set:${hashOf(sig)}`;
     const line = lines.get(key);
     if (line) {
       line.seats += u.seats;
       continue;
     }
-    const pkg = asSaved && row?.unitPrice && row.unitPrice > 0 ? row.unitPrice : undefined;
+    const pkg = current && row!.unitPrice && row!.unitPrice > 0 ? row!.unitPrice : undefined;
     lines.set(key, {
       key,
-      name: asSaved ? row.name : `סט כלי שולחן${unnamed++ ? ` ${unnamed}` : ""}`,
-      ...(asSaved ? { fromId: u.setting.fromId } : {}),
+      name: current ? row!.name : worn ? `${row!.name} (גרסה קודמת)` : `סט כלי שולחן${unnamed++ ? ` ${unnamed}` : ""}`,
+      ...(current ? { fromId: u.setting.fromId } : {}),
       seats: u.seats,
       unitPrice: pkg ?? settingPrice(u.setting, priceOf),
     });

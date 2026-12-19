@@ -5,7 +5,7 @@
 // the arrows and taken away by Delete, the same place round a table of ten, the pieces numbered with
 // their picture, whose they are and their price, and the spare share. Every edit is the sketch's own
 // (lib/studio/setting-edit.ts) on the drawer's draft; the save cleans it (withCleanSetting).
-import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Plus, Trash2, UtensilsCrossed } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import type { PlaceSetting } from "@/lib/design-document/types";
@@ -54,6 +54,9 @@ export function SetEditor({
   const [picked, setPicked] = useState<string | undefined>();
   const svg = useRef<SVGSVGElement>(null);
   const products = loadProducts();
+  // The layout tiles, laid once per catalog (#86 review): a drag re-renders the editor every frame.
+  const layouts = useMemo(() => SETTING_PRESETS.map((k) => ({ k, laid: laidPreset(k, products, previewIds(), defaultVariantId) })), [products]);
+  const [layNote, setLayNote] = useState<string | null>(null);
   const pieces = setting?.pieces ?? [];
   const has = pieces.length > 0;
   const live = pieces.some((p) => p.id === picked) ? picked : undefined;
@@ -61,9 +64,12 @@ export function SetEditor({
   const write = (next: PlaceSetting | null | undefined) => onChange(next ?? undefined);
   const lay = (kind: SettingPreset | "empty") => {
     setPicked(undefined);
+    setLayNote(null);
     if (kind === "empty") return write(undefined);
     const laid = laidPreset(kind, products, newId, defaultVariantId);
-    write(laid.pieces.length ? { ...laid, ...(setting?.spareRate != null ? { spareRate: setting.spareRate } : {}) } : undefined);
+    // A layout the catalog has none of the pieces for lays nothing — and never wipes the set (#86).
+    if (!laid.pieces.length) return setLayNote("בקטלוג אין עדיין צלחות, כוסות או סכו״ם לפריסה הזו — הסט נשאר כמו שהיה.");
+    write({ ...laid, ...(setting?.spareRate != null ? { spareRate: setting.spareRate } : {}) });
   };
 
   // A drag in the svg's own units — mm of the one place — from the setting as it stood at the press.
@@ -87,7 +93,8 @@ export function SetEditor({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!setting || !live) return;
+    // Only where the picked piece is shown picked: "על שולחן" draws no selection (#86 review).
+    if (!setting || !live || view !== "place") return;
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       setPicked(undefined);
@@ -116,7 +123,7 @@ export function SetEditor({
       <div>
         <span className={fieldLabelClassName}>פריסה</span>
         <div role="group" aria-label="פריסה" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          {[...SETTING_PRESETS, "empty" as const].map((k) => (
+          {[...layouts, { k: "empty" as const, laid: undefined }].map(({ k, laid }) => (
             <button
               key={k}
               type="button"
@@ -128,12 +135,17 @@ export function SetEditor({
                   <Plus className="h-4 w-4" strokeWidth={2} aria-hidden />
                 </span>
               ) : (
-                <SetDrawing setting={laidPreset(k, products, previewIds(), defaultVariantId)} className="h-12 w-full" />
+                <LayoutDrawing setting={laid!} />
               )}
               <span>{k === "empty" ? "מאפס" : PRESET_LABEL[k]}</span>
             </button>
           ))}
         </div>
+        {layNote && (
+          <p role="status" className="mt-1.5 text-xs text-muted">
+            {layNote}
+          </p>
+        )}
       </div>
 
       <div>
@@ -251,3 +263,8 @@ export function SetEditor({
     </div>
   );
 }
+
+/** A layout tile's drawing, redrawn only when its laid setting changes (#86 review). */
+const LayoutDrawing = memo(function LayoutDrawing({ setting }: { setting: PlaceSetting }) {
+  return <SetDrawing setting={setting} className="h-12 w-full" />;
+});

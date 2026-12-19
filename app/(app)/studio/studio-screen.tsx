@@ -574,6 +574,13 @@ export function StudioScreen({
   const [restored, setRestored] = useState(false);
 
   const doc = history.present;
+  // "עדכון הסט" awaits the catalog save (#86 review): the tables it then moves are the drawing's
+  // tables AFTER the save, not the ones of the render it was pressed in, and one press at a time.
+  const latestTables = useRef(doc.tables);
+  useEffect(() => {
+    latestTables.current = doc.tables;
+  });
+  const updatingSet = useRef(false);
   /** What this pass draws. The hall pass (סקיצת אולם) is the furniture alone — tables, chairs,
    *  stages, bars — so the dressing the design pass puts on it is not drawn there: no cloth, no
    *  centrepiece, no chuppah, rug, drape or chandelier, nothing on a banquette. It is still in the
@@ -6235,21 +6242,27 @@ export function StudioScreen({
           ? {
               name: fromRow.name,
               onUpdate: async () => {
-                const { fromId: _f, fromStamp: _s, spareRate: _r, ...recipe } = setting;
-                void _f;
-                void _s;
-                void _r;
-                // The pieces go back to the set; its own spare % stays the set's (this table's is its own).
-                const saved = fromRecipe.spareRate === undefined ? recipe : { ...recipe, spareRate: fromRecipe.spareRate };
-                const answer = await saveCatalogRow({ ...fromRow, appearance: { ...fromRow.appearance!, setting: saved } });
-                if (answer !== true) {
-                  showHint(typeof answer === "string" ? answer : "עדכון הסט נכשל — נסו שוב");
-                  return;
+                if (updatingSet.current) return;
+                updatingSet.current = true;
+                try {
+                  const { fromId: _f, fromStamp: _s, spareRate: _r, ...recipe } = setting;
+                  void _f;
+                  void _s;
+                  void _r;
+                  // The pieces go back to the set; its own spare % stays the set's (this table's is its own).
+                  const saved = fromRecipe.spareRate === undefined ? recipe : { ...recipe, spareRate: fromRecipe.spareRate };
+                  const answer = await saveCatalogRow({ ...fromRow, appearance: { ...fromRow.appearance!, setting: saved } });
+                  if (answer !== true) {
+                    showHint(typeof answer === "string" ? answer : "עדכון הסט נכשל — נסו שוב");
+                    return;
+                  }
+                  const steps = retarget(latestTables.current, fromRow.id, fromRecipe, setting, ids);
+                  batch(steps);
+                  const others = steps.reduce((n, s) => n + s.ids.length, 0) - ids.length;
+                  showHint(`״${fromRow.name}״ עודכן בקטלוג${others > 0 ? ` ובעוד ${others === 1 ? "שולחן אחד" : `${others} שולחנות`} באירוע` : ""}`);
+                } finally {
+                  updatingSet.current = false;
                 }
-                const steps = retarget(doc.tables, fromRow.id, fromRecipe, setting, ids);
-                batch(steps);
-                const others = steps.reduce((n, s) => n + s.ids.length, 0) - ids.length;
-                showHint(`״${fromRow.name}״ עודכן בקטלוג${others > 0 ? ` ובעוד ${others === 1 ? "שולחן אחד" : `${others} שולחנות`} באירוע` : ""}`);
               },
             }
           : undefined,

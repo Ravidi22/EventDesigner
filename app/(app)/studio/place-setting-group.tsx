@@ -38,7 +38,8 @@ export type PlaceSettingPanel = {
   tiles: SetTile[];
   /** "סט חדש": the catalog's set editor, opened with this table's setting. */
   onNewSet: () => void;
-  /** The table wears a saved set but was moved since — DERIVED (sameSetting against the row). */
+  /** The table wears a saved set and was changed HERE since — DERIVED (`changedFromSet`: against the
+   *  stamp of the recipe it was given, or the row's recipe when unstamped). */
   changed?: { name: string; onUpdate: () => void };
   onRemove: () => void;
   onSpare: (pct: number) => void;

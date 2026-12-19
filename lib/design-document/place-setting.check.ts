@@ -232,9 +232,12 @@ assert(settingPrice(priced, () => undefined) === 0, "…an unpriced piece counts
   const older: DesignDocumentContent = { ...two, tables: two.tables.map((t) => ({ ...t, setting: wornFrom(priced, "gold") })) };
   const edited = (id: string) => ({ ...rowOf(id)!, setting: newer });
   const ol = settingLines(older, edited, (v) => PRICE[v]);
-  assert(ol.length === 1 && ol[0].name === "סט זהב" && ol[0].unitPrice === 9 && ol[0].fromId === "gold", `settingLines: an older copy keeps its set's name and price (${JSON.stringify(ol)})`);
+  // #86 review: the package price is the CURRENT recipe's — an older copy is priced by its pieces and
+  // named apart, so a quote holding both never shows two lines of one name.
+  assert(ol.length === 1 && ol[0].name === "סט זהב (גרסה קודמת)" && ol[0].unitPrice === 7 && ol[0].fromId === undefined, `settingLines: an older copy — by its pieces, named apart (${JSON.stringify(ol)})`);
   const both: DesignDocumentContent = { ...two, tables: [{ ...two.tables[0], setting: wornFrom(priced, "gold") }, { ...two.tables[1], setting: wornFrom(newer, "gold") }] };
-  assert(new Set(settingLines(both, edited, (v) => PRICE[v]).map((l) => l.key)).size === 2, "…and is its own line beside the set's new recipe");
+  const bl = settingLines(both, edited, (v) => PRICE[v]);
+  assert(bl.length === 2 && new Set(bl.map((l) => l.name)).size === 2 && bl.some((l) => l.name === "סט זהב" && l.unitPrice === 9), `…beside the set's new recipe at its package price, never two lines of one name (${JSON.stringify(bl.map((l) => l.name))})`);
   assert(cleanSetting({ pieces: priced.pieces, fromId: "gold-row-id", fromStamp: "abc123" })?.fromStamp === "abc123" && cleanSetting({ pieces: priced.pieces, fromStamp: "<x>" })?.fromStamp === undefined, "cleanSetting: keeps a stamp, drops a bad one");
 
   // The crew's cards: one per distinct setting, the rings that wear it under it.

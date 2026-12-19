@@ -32,7 +32,7 @@ check(JSON.stringify(piecePatch(dinner, "rim", "scalloped")) === JSON.stringify(
 const scalloped = { ...dinner, appearance: { ...dinner.appearance!, piece: { rim: "scalloped", band: "gold" } } } as Product;
 check(JSON.stringify(piecePatch(scalloped, "rim", "plain")) === JSON.stringify({ band: "gold" }), "a rim set back to the derived one is dropped, the rest kept");
 check(piecePatch({ ...dinner, appearance: { ...dinner.appearance!, piece: { rim: "scalloped" } } } as Product, "rim", "plain") === undefined, "…and nothing left is no design");
-check(JSON.stringify(piecePatch(dinner, "role", "dinner")) === "undefined" || piecePatch(dinner, "role", "dinner") === undefined, "choosing what it already reads as stores nothing");
+check(piecePatch(dinner, "role", "dinner") === undefined, "choosing what it already reads as stores nothing");
 check(piecePatch(dinner, "rim", "zigzag") === undefined, "an unknown value stores nothing");
 check(JSON.stringify(piecePatch(dinner, "patternImage", "https://cdn.example.com/p.png")) === JSON.stringify({ patternImage: "https://cdn.example.com/p.png" }), "a picture's url is stored");
 check(pieceKindOf("plates") === "plate", "plates are plates");

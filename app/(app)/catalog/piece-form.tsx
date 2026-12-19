@@ -97,7 +97,9 @@ function Tiles({ field, design, product, onPick }: { field: PieceFormField; desi
   );
 }
 
-export function PieceForm({ product, onChange }: { product: Product; onChange: (piece: Record<string, unknown> | undefined) => void }) {
+/** `onChange` takes the change as a function of the row AS IT IS when applied (#86 review): a field
+ *  picked while a pattern picture uploads is not lost when the upload lands. */
+export function PieceForm({ product, onChange }: { product: Product; onChange: (make: (current: Product) => Record<string, unknown> | undefined) => void }) {
   const uid = useId().replace(/:/g, "");
   const fileRef = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<{ busy: boolean; error?: string }>({ busy: false });
@@ -105,7 +107,7 @@ export function PieceForm({ product, onChange }: { product: Product; onChange: (
   if (!design) return null;
   const fields = pieceFormFields(design.kind);
   const turned = !!pieceProfile(design, { R: 50, H: 20 });
-  const pick = (field: string, value: string) => onChange(piecePatch(product, field, value));
+  const pick = (field: string, value: string) => onChange((cur) => piecePatch(cur, field, value));
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -113,9 +115,10 @@ export function PieceForm({ product, onChange }: { product: Product; onChange: (
     try {
       const { url } = await uploadFile(file, "product");
       // The pattern becomes "image" and the picture is stored with it, in one change.
-      const withImage = piecePatch(product, "pattern", "image");
-      const next = piecePatch({ ...product, appearance: { ...product.appearance!, piece: withImage } }, "patternImage", url);
-      onChange(next);
+      onChange((cur) => {
+        const withImage = piecePatch(cur, "pattern", "image");
+        return piecePatch({ ...cur, appearance: { ...cur.appearance!, piece: withImage } }, "patternImage", url);
+      });
       setUpload({ busy: false });
     } catch (e) {
       setUpload({ busy: false, error: e instanceof Error ? e.message : "ההעלאה נכשלה" });

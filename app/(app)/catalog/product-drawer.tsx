@@ -1613,8 +1613,9 @@ export function ProductDrawer({
               <FoldRow icon={UtensilsCrossed} title="עיצוב החלק" summary={sum.piece} open={rows.has("piece")} onToggle={() => toggleRow("piece")}>
                 <PieceForm
                   product={draft}
-                  onChange={(piece) =>
+                  onChange={(make) =>
                     setDraft((d) => {
+                      const piece = make(d);
                       const { piece: _old, ...rest } = d.appearance ?? { shape: "circle" as const, content: "none" as const };
                       return { ...d, appearance: piece ? { ...rest, piece } : rest };
                     })

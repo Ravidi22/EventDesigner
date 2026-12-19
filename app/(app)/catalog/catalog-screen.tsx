@@ -322,7 +322,8 @@ export function CatalogScreen({
         onComposite={() => setEditing(blankComposite())}
         onClose={() => setEditing(null)}
         // A set's piece, opened from the set ("עיצוב החלק") — the drawer offers it only when nothing is unsaved.
-        onOpenProduct={(id) => setEditing(products.find((p) => p.id === id) ?? null)}
+        // A piece gone meanwhile (archived elsewhere) leaves the set open rather than closing it (#86).
+        onOpenProduct={(id) => setEditing((cur) => products.find((p) => p.id === id) ?? cur)}
         onView3D={onDraft3D}
         onBuildSheet={onBuildSheet}
       />
