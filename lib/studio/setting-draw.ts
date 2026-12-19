@@ -42,6 +42,8 @@ export interface PieceLookSpec {
   colour?: string;
   fold?: string;
   material?: string;
+  /** A design-less round row (#85): drawn as a circle, as the crew card draws it. */
+  round?: true;
 }
 
 /** The distinct drawings of `shapes`, by their key. */
@@ -75,12 +77,13 @@ function lookSpecOf(p: SettingPiece, look: PieceLook): { spec: PieceLookSpec; ke
   const material = pieceMaterialOf(look.product, p.variantId);
   const spec: PieceLookSpec = {
     design: pieceDesignOf(look.product, look.swatch),
-    widthMm: round ? d.diameterMm! : (d.widthMm ?? 100),
-    depthMm: round ? d.diameterMm! : (d.depthMm ?? 100),
+    widthMm: round ? d.diameterMm! : d.widthMm || 100,
+    depthMm: round ? d.diameterMm! : d.depthMm || 100,
     ...(fill ? { colour: fill } : {}),
     ...(p.fold ? { fold: p.fold } : {}),
     ...(material ? { material } : {}),
   };
+  if (!spec.design && round) spec.round = true;
   return { spec, key: `${p.variantId}|${JSON.stringify(spec)}` };
 }
 
@@ -101,12 +104,15 @@ export function settingLookUnion(settings: Iterable<PlaceSetting>, lookOf: (vari
 /** The svg id of a look — the same in the canvas's <defs> and in every table's <use>, worked out by
  *  each from the key alone (FNV-1a, so any key is a safe id). */
 export function lookDomId(prefix: string, key: string): string {
+  // Two 32-bit FNV-1a passes from different starts (#85): a 64-bit name, so two looks never share one.
   let h = 0x811c9dc5;
+  let g = 0x2b6a1c37;
   for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+    const c = key.charCodeAt(i);
+    h = Math.imul(h ^ c, 0x01000193);
+    g = Math.imul(g ^ c, 0x01000193) ^ (g >>> 13);
   }
-  return `${prefix}-l${(h >>> 0).toString(36)}${key.length.toString(36)}`;
+  return `${prefix}-l${(h >>> 0).toString(36)}${(g >>> 0).toString(36)}${key.length.toString(36)}`;
 }
 
 /** Every piece of `setting` at every place, in the order to draw them. */

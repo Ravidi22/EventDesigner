@@ -85,8 +85,11 @@ export function mapAppearanceFiles(appearance: MapAppearance | undefined, f: Map
     const url = f(piece.patternImage);
     if (url) next.piece = { ...piece, patternImage: url };
     else {
+      // Its "image" pattern goes with it; a pattern never set stays unset, and nothing left = no piece (#85).
       const { patternImage: _gone, pattern, ...rest } = piece;
-      next.piece = pattern === "image" ? rest : { ...rest, pattern };
+      const left = pattern === undefined || pattern === "image" ? rest : { ...rest, pattern };
+      if (Object.keys(left).length) next.piece = left;
+      else delete next.piece;
     }
   }
   return next;

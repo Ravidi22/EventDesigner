@@ -26,6 +26,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { isSettingPiece } from "@/lib/catalog/categories";
+import { hasChosenPieceDesign } from "@/lib/catalog/piece-look";
 import { pieceBuild, setBuild } from "./setting-pieces";
 import { type CandleStyle, type ChairStyle, type ChuppahStyle, type SymbolKind, drawStyleOf, isCandleStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, darken, defaultFlowerForm, defaultMix, isPale, seedOf } from "@/lib/catalog/flower-draw";
@@ -696,7 +697,7 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
   // supplier's glass traced off its photograph, with its relief and finishes) keeps the picture it
   // was audited in until a design is chosen for it.
   const row = ctx.product;
-  if (row && isSettingPiece(row.category) && (row.appearance?.piece || !row.appearance?.revolve?.length)) return pieceBuild(row, ctx.resolved?.variant?.id ?? row.id, ctx.resolved?.swatch);
+  if (row && isSettingPiece(row.category) && (hasChosenPieceDesign(row) || !row.appearance?.revolve?.length)) return pieceBuild(row, ctx.resolved?.variant?.id, ctx.resolved?.swatch);
   if (row?.category === "place-settings" && row.appearance?.setting?.pieces.length)
     return setBuild(row, (v) => {
       const r = resolve(v);

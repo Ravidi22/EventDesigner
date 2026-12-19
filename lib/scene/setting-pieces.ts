@@ -11,7 +11,7 @@ import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf } from "@/lib/catalo
 import { MATERIALS, type Material } from "@/lib/catalog/material";
 import { PATTERN_DARKER, PATTERN_TONE, resolveFinish } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
-import { METAL_HEX, cutleryOutline, pieceDesignOf, pieceMaterialOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
+import { METAL_HEX, cutleryOutline, hasChosenPieceDesign, pieceDesignOf, pieceMaterialOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
 import type { Product } from "@/lib/catalog/types";
 import { fromSeat, pieceRotation, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
@@ -50,7 +50,7 @@ function materialOfPiece(product: Product, fill: string | undefined, variantId?:
  *  glass traced off its photograph keeps that shape until a design is chosen for it). */
 function ownProfile(product: Product, R: number, H: number): { r: number; z: number }[] | null {
   const rv = product.appearance?.revolve;
-  if (product.appearance?.piece || !rv || rv.length < 2) return null;
+  if (hasChosenPieceDesign(product) || !rv || rv.length < 2) return null;
   return rv.map((p) => ({ r: p.r * R, z: p.z * H }));
 }
 
@@ -120,7 +120,7 @@ const STEMMED: GlassForm[] = ["water", "wine", "flute", "coupe"];
 
 /** The parts of one piece in its own frame (see the header), built from its design
  *  (lib/catalog/piece-look.ts) — the room and the catalog viewer alike. */
-export function piecePartsOf(product: Product, variantId: string, fold?: Fold, swatch?: string): Part[] {
+export function piecePartsOf(product: Product, variantId: string | undefined, fold?: Fold, swatch?: string): Part[] {
   const shade = swatch ?? product.variants?.find((v) => v.id === variantId)?.swatch;
   // The item's finish (what the item editor writes) — its colour and shine — under the shade's swatch.
   const said = resolveFinish(product.appearance, undefined, ROOT, variantId);
@@ -202,7 +202,7 @@ export function piecePartsOf(product: Product, variantId: string, fold?: Fold, s
 }
 
 /** A piece as a body of its own (the catalog viewer, a piece set out as dressing): its parts. */
-export function pieceBuild(product: Product, variantId: string, swatch?: string): ItemBuild {
+export function pieceBuild(product: Product, variantId?: string, swatch?: string): ItemBuild {
   const parts = piecePartsOf(product, variantId, undefined, swatch);
   return { parts, material: parts[0]?.material ?? glassMaterial(), instanced: [], emitters: [] };
 }
@@ -232,6 +232,13 @@ function standOn(product: Product, fold: Fold): number {
       // On its well's floor: the last point of its section (lib/catalog/piece-look.ts pieceProfile).
       const design = pieceDesignOf(product);
       const h = design?.kind === "plate" && design.role === "charger" ? Math.min(Math.max(H, 6), 22) : Math.max(H, 8);
+      // A plate built from its own traced profile (#85): on THAT profile's well — the last point once
+      // the section turns back in from the rim — or on its top when it never does.
+      const own = ownProfile(product, 100, h);
+      if (own) {
+        const rim = own.reduce((best, q, i) => (q.r > own[best].r ? i : best), 0);
+        return rim < own.length - 1 ? own[own.length - 1].z : Math.max(...own.map((q) => q.z));
+      }
       const prof = design ? pieceProfile(design, { R: 100, H: h }) : null;
       return prof ? prof[prof.length - 1].z : 3;
     }
@@ -244,10 +251,12 @@ function standOn(product: Product, fold: Fold): number {
   }
 }
 
-/** A short, stable name for what a piece is built from — its design and its size. */
-function designKey(product: Product, swatch?: string): string {
+/** A short, stable name for what a piece is built from — its design, its size, its colour and finish
+ *  as resolved for this shade, and its own traced profile (#85: every input piecePartsOf reads). */
+function designKey(product: Product, variantId: string, swatch?: string): string {
   const d = product.dimensions ?? { heightMm: 0 };
-  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch)), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, product.appearance?.material, product.appearance?.glass, product.appearance?.finishes?.[ROOT]]);
+  const a = product.appearance;
+  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch)), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, a?.material, a?.glass, a?.style?.fill, resolveFinish(a, undefined, ROOT, variantId), a?.revolve]);
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
@@ -280,7 +289,7 @@ export function settingInstances(setting: PlaceSetting, frames: readonly SeatFra
     const l = look(p.variantId);
     if (!l) continue;
     // The design is in the key: a row edited in the drawer is a new geometry, not the old one reused.
-    const key = `setting:${p.variantId}:${p.fold ?? "flat"}:${l.swatch ?? ""}:${designKey(l.product, l.swatch)}`;
+    const key = `setting:${p.variantId}:${p.fold ?? "flat"}:${l.swatch ?? ""}:${designKey(l.product, p.variantId, l.swatch)}`;
     let kind = kinds.get(key);
     if (!kind) {
       const parts = piecePartsOf(l.product, p.variantId, p.fold, l.swatch);

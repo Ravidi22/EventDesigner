@@ -28,6 +28,7 @@ function LookDef({ id, uid, spec }: { id: string; uid: string; spec: PieceLookSp
   if (!spec.design) {
     const w = spec.widthMm;
     const d = spec.depthMm;
+    if (spec.round) return <circle id={id} r={w / 2} fill={colour} stroke={INK} strokeOpacity={0.3} strokeWidth={0.75} />;
     return <rect id={id} x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) / 3} fill={colour} stroke={INK} strokeOpacity={0.3} strokeWidth={0.75} />;
   }
   const prims = pieceTopView(spec.design, spec.widthMm, spec.depthMm, spec.colour, { fold: spec.fold, material: spec.material });
