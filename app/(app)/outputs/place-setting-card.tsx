@@ -3,6 +3,8 @@ import type { PlanSheet } from "@/lib/outputs/sheets";
 import { settingKinds, type SeatFrame, type SettingUnit } from "@/lib/design-document/place-setting";
 import { numberedUnits } from "@/lib/design-document/groups";
 import { settingShapes, type PieceShape } from "@/lib/studio/setting-draw";
+import { glyphTurns, pieceTopView } from "@/lib/catalog/piece-glyph";
+import { PieceGlyph } from "@/components/setting-glyph";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { tablesPhrase } from "@/lib/outputs/table-kits";
 import { SheetFrame, LINE_WEIGHTS, type NoteRow, type SheetFrameProps } from "./sheet-frame";
@@ -58,19 +60,23 @@ export function settingCards(doc: DesignDocumentContent) {
 }
 
 function Glyph({ s, venue }: { s: PieceShape; venue: boolean }) {
-  const glass = s.category === "tableware";
-  const common = {
-    fill: glass ? "none" : "#ffffff",
-    stroke: INK,
-    strokeWidth: glass ? LINE_WEIGHTS.annotation : LINE_WEIGHTS.furniture,
-    // The venue's pieces dashed: on the table, not in the crate.
-    strokeDasharray: venue ? "1.2 0.9" : undefined,
-    vectorEffect: "non-scaling-stroke" as const,
-  };
-  if (s.kind === "circle") return <circle cx={s.x} cy={s.y} r={s.widthMm / 2} {...common} />;
-  const w = s.widthMm;
-  const d = s.depthMm;
-  return <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) / 3} transform={`translate(${s.x} ${s.y}) rotate(${s.rotationDeg})`} {...common} />;
+  // The piece's own silhouette (EVE-147) — a fork's tines, a knife's blade, a charger's beads — in
+  // ink: a white body inside an ink outline, its lines and dots in ink. The venue's dashed.
+  const weights = { body: LINE_WEIGHTS.furniture, line: LINE_WEIGHTS.annotation };
+  if (!s.look.design) {
+    const w = s.widthMm;
+    const d = s.depthMm;
+    const common = { fill: "#ffffff", stroke: INK, strokeWidth: weights.body, strokeDasharray: venue ? "1.2 0.9" : undefined, vectorEffect: "non-scaling-stroke" as const };
+    if (s.kind === "circle") return <circle cx={s.x} cy={s.y} r={w / 2} {...common} />;
+    return <rect x={-w / 2} y={-d / 2} width={w} height={d} rx={Math.min(w, d) / 3} transform={`translate(${s.x} ${s.y}) rotate(${s.rotationDeg})`} {...common} />;
+  }
+  const prims = pieceTopView(s.look.design, s.look.widthMm, s.look.depthMm, s.look.colour, { fold: s.look.fold, material: s.look.material });
+  const turn = glyphTurns(s.look.design) ? ` rotate(${s.rotationDeg})` : "";
+  return (
+    <g transform={`translate(${s.x} ${s.y})${turn}`}>
+      <PieceGlyph prims={prims} uid="card" colour="#ffffff" idBase={`card-${s.key}`} ink dashed={venue} weights={weights} />
+    </g>
+  );
 }
 
 export function PlaceSettingCard({

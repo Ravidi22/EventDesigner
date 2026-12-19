@@ -659,6 +659,11 @@ export function AppearanceModal({
    *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept; with
    *  `alsoLibrary` ("שמירה גם בספרייה"), once kept, a promise of the library's refusal (or nothing) — a
    *  refusal never undoes the row's stone. */
+  /** The library already keeps this drawing (under any name). */
+  const stoneInLibrary = (c: CustomStone) => library.items.some((i) => i.kind === "stone" && sameStone(i.stone, c));
+  /** Keep a row's stone in the library; nothing when kept, else why not. One copy of a drawing, ever. */
+  const saveStoneToLibrary = (c: CustomStone): Promise<string | void> =>
+    stoneInLibrary(c) ? Promise.resolve("האבן כבר שמורה בספרייה") : library.save(c.name, { kind: "stone", stone: stoneToLibrary(c) }).then((a) => (a === true ? undefined : a));
   const setStones = (key: PartKey, input: Omit<CustomStone, "id"> & { alsoLibrary: boolean }, place: (saved: CustomStone) => Strand): string | void | Promise<string | void> => {
     const { alsoLibrary, ...stone } = input;
     const had = stonesNow();
@@ -667,7 +672,7 @@ export function AppearanceModal({
     if (same) {
       placeStone(key, had, same, place);
       if (!alsoLibrary) return;
-      return library.save(same.name, { kind: "stone", stone: stoneToLibrary(same) }).then((a) => (a === true ? undefined : a));
+      return saveStoneToLibrary(same);
     }
     if (had.length >= CUSTOM_STONES_MAX) return CUSTOM_STONES_FULL;
     let id = `stone-${crypto.randomUUID()}`;
@@ -680,7 +685,7 @@ export function AppearanceModal({
     if (!stones || !saved) return "אי אפשר לשמור את האבן הזו";
     placeStone(key, stones, saved, place);
     if (!alsoLibrary) return;
-    return library.save(saved.name, { kind: "stone", stone: stoneToLibrary(saved) }).then((a) => (a === true ? undefined : a));
+    return saveStoneToLibrary(saved);
   };
   // ── The library's shapes and stones (part shapes Plan 8, Task 6) ──────────────────────────────────
   // The shown part's card offers the business's saved forms of its family, each cleaned FOR THIS PART
@@ -790,6 +795,8 @@ export function AppearanceModal({
         onChange={(next) => setStrand(key, next)}
         onSaveStone={(stone, place) => setStones(key, stone, place)}
         onForgetStone={forgetStone}
+        onSaveStoneToLibrary={library.error ? undefined : saveStoneToLibrary}
+        stoneInLibrary={stoneInLibrary}
         stoneInUse={stoneInUse}
         stonesFull={custom.length >= CUSTOM_STONES_MAX ? CUSTOM_STONES_FULL : undefined}
         trimmed={pieces?.stonesTrimmed ?? false}
