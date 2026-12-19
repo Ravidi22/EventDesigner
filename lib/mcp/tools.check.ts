@@ -5,8 +5,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
-import { categoriesFor, cm, searchProducts, summarize } from "./catalog-view";
-import { CHANGE_FIELDS, PRODUCT_FIELDS, TOOL_SCOPES } from "./tools";
+import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
+import { CHANGE_FIELDS, PRODUCT_FIELDS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInstructions, toolsFor, type ToolName } from "./tools";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 
@@ -22,6 +22,13 @@ const assert = (ok: boolean, what: string) => {
 assert(Object.values(TOOL_SCOPES).every((s) => (AI_SCOPES as readonly string[]).includes(s)), "every tool needs a scope a connection can hold");
 assert(TOOL_SCOPES.list_categories === "catalog:read" && TOOL_SCOPES.search_catalog === "catalog:read", "the read tools need catalog:read");
 assert(TOOL_SCOPES.create_products === "catalog:write" && TOOL_SCOPES.update_product === "catalog:write" && TOOL_SCOPES.attach_photo === "catalog:write", "the write tools need catalog:write");
+assert(TOOL_SCOPES.get_product === "catalog:read" && TOOL_SCOPES.find_duplicates === "catalog:read" && TOOL_SCOPES.list_suppliers === "catalog:read", "stage 1's readers need catalog:read");
+assert(TOOL_SCOPES.create_supplier === "catalog:write" && TOOL_SCOPES.update_supplier === "catalog:write", "…and its supplier writes catalog:write");
+assert(!("id" in SUPPLIER_FIELDS) && !("archived" in SUPPLIER_FIELDS), "a supplier is written without an id or an archive flag");
+const readOnly = toolsFor(["catalog:read", "offline_access"], "studio");
+assert(readOnly.every((t) => TOOL_SCOPES[t] === "catalog:read") && readOnly.includes("search_catalog"), "a read-only connection is offered the read tools only");
+assert([...STUDIO_ONLY].every((t) => !toolsFor(Object.values(TOOL_SCOPES), "supplier").includes(t as ToolName)), "a supplier is never offered a studio tool");
+assert(/catalog/i.test(serverInstructions(readOnly)) || /list_categories/.test(serverInstructions(readOnly)), "the instructions speak of what the tools can do");
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
 assert(!Object.keys(TOOL_SCOPES).some((n) => /delete|remove|archive/.test(n)), "no tool deletes or archives (DECIDE-4)");
 // What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look, a composite, a flower
@@ -40,6 +47,10 @@ assert(!!tables && tables.creatable && tables.defaultHeightCm === 75 && tables.f
 assert(studio.some((c) => !c.creatable), "a studio sees its built-in categories as not creatable");
 assert(supplier.length >= studio.length && supplier.every((c) => c.creatable === !EDITOR_ONLY_CATEGORIES.has(c.id)), "a supplier may create in every category but the editor's own");
 assert(studio.every((c) => c.label && c.group), "every category has a Hebrew label and group");
+assert(studio.every((c) => !!c.placement), "every category says where its products stand");
+assert(studio.find((c) => c.id === "chandeliers")?.placement === "תלוי מהתקרה" && studio.find((c) => c.id === "tables")?.placement === "עומד על הרצפה", "…a chandelier from the ceiling, a table on the floor");
+const examples = examplesOf([{ ...({} as Product), id: "a", name: "שולחן 1", category: "tables", archived: false } as Product, { id: "b", name: "שולחן 2", category: "tables", archived: true } as Product]);
+assert(categoriesFor(false, examples).find((c) => c.id === "tables")?.examples?.join() === "שולחן 1", "examples are the business's own live rows");
 
 // ── products ──
 const product = (over: Partial<Product>): Product => ({
@@ -64,6 +75,18 @@ assert(s.price === 25 && s.costPrice === 9 && s.priceUnit === "unit", "price and
 assert(summarize(product({}), false).costPrice === undefined, "no cost price for a role that does not see money");
 assert(s.shades.length === 1 && s.shades[0].name === "זהב", "archived shades are left out");
 assert(cm(1234) === 123.4 && cm(undefined) === undefined, "mm → cm to one decimal");
+const full = summarize(
+  product({ category: "chairs", categoryFields: { seats: 1 }, stockKind: "rented", stockQty: 40, styleTags: ["קלאסי"], supplierId: "s-1", variants: [{ id: "v1", name: "זהב", swatch: "#c8a24a", unitPrice: 30 }] }),
+  { seesMoney: true, supplierName: (id) => (id === "s-1" ? "פרחי בוקי" : undefined) },
+);
+assert(full.stockKind === "rented" && full.stockQty === 40 && full.styleTags?.join() === "קלאסי", "a summary reads back the stock and the style tags");
+assert(full.shades[0].colour === "#c8a24a" && full.shades[0].price === 30, "…each shade's colour and own price");
+assert(full.supplier === "פרחי בוקי", "…the supplier by name for a role that sees money");
+assert(summarize(product({ supplierId: "s-1" }), { seesMoney: false, supplierName: () => "x" }).supplier === undefined, "…and never for one that does not");
+const arms = summarize(product({ category: "chandeliers", categoryFields: { arms: 8 } }), true);
+assert(arms.fields?.arms === 8, "the category's count fields are read back");
+const withPhotos = detail(product({ imageUrl: "https://x/a.webp", variants: [{ id: "v1", name: "זהב", imageUrl: "https://x/b.webp" }] }), { seesMoney: true });
+assert(withPhotos.imageUrl === "https://x/a.webp" && withPhotos.shades[0].imageUrl === "https://x/b.webp", "get_product reads the photo addresses");
 
 const list = [
   product({}),
@@ -75,6 +98,15 @@ assert(searchProducts(list, "זהב", undefined).map((p) => p.id).join() === "p1
 assert(searchProducts(list, undefined, "tables").map((p) => p.id).join() === "p2", "a category narrows");
 assert(searchProducts(list, "  ", undefined).length === 2, "an empty query is everything live");
 assert(searchProducts(list, "שולחן כיסא", undefined).length === 0, "every word must match");
+const dups = findDuplicates([
+  product({ id: "d1", name: "כיסא נפוליאון" }),
+  product({ id: "d2", name: "כיסא  נפוליאון " }),
+  product({ id: "d3", name: "כיסא נפוליאון זהב", dimensions: { widthMm: 410, depthMm: 450, heightMm: 920 } }),
+  product({ id: "d4", name: "כיסא נפוליאון גבוה", dimensions: { widthMm: 400, depthMm: 450, heightMm: 1200 } }),
+  product({ id: "d5", name: "כיסא נפוליאון", category: "sofas" }),
+  product({ id: "d6", name: "כיסא נפוליאון", archived: true }),
+]);
+assert(dups.length === 1 && dups[0].map((p) => p.id).sort().join() === "d1,d2,d3", "duplicates: same name or one inside the other at the same size, in one category, live only");
 
 // ── writing: what the AI sends becomes a row ──
 let n = 0;
