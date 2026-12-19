@@ -29,6 +29,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `client-side` | client proposals, sharing, notifications |
   | `auth-accounts` | Better Auth, two-step sign-in, account lifecycle, audit log |
   | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |
+  | `catalog-library` | the library of saved shapes, finishes, stones and free shapes |
   | `place-settings` | a table's place setting (EVE-132): pieces at every seat, 3D, packing, quote line, crew card |
   | `platform` | nightly backups, file URL bases, environment variables |
 

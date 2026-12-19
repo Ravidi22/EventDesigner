@@ -16,7 +16,7 @@ const isObject = (v: unknown): v is Loose => !!v && typeof v === "object" && !Ar
 
 /** One finish with its image pattern mapped; the pattern goes (the part falls back to its colour)
  *  when `f` answers null. Anything that is not an image pattern is left as it is. */
-function mapFinish(finish: unknown, f: Mapper): unknown {
+export function mapFinishFile(finish: unknown, f: Mapper): unknown {
   if (!isObject(finish) || !isObject(finish.pattern) || finish.pattern.kind !== "image" || typeof finish.pattern.url !== "string") return finish;
   const url = f(finish.pattern.url);
   if (url === null) {
@@ -29,7 +29,7 @@ function mapFinish(finish: unknown, f: Mapper): unknown {
 /** part path → finish. */
 function mapFinishes(map: unknown, f: Mapper): unknown {
   if (!isObject(map)) return map;
-  return Object.fromEntries(Object.entries(map).map(([key, finish]) => [key, mapFinish(finish, f)]));
+  return Object.fromEntries(Object.entries(map).map(([key, finish]) => [key, mapFinishFile(finish, f)]));
 }
 
 /** variant id → part path → finish. */
@@ -41,11 +41,11 @@ function mapShadeFinishes(map: unknown, f: Mapper): unknown {
 /** variant id → finish (a shape's own, per shade). */
 function mapShapeShadeFinishes(map: unknown, f: Mapper): unknown {
   if (!isObject(map)) return map;
-  return Object.fromEntries(Object.entries(map).map(([shade, finish]) => [shade, mapFinish(finish, f)]));
+  return Object.fromEntries(Object.entries(map).map(([shade, finish]) => [shade, mapFinishFile(finish, f)]));
 }
 
 /** A surface's picture, mapped; removed when `f` answers null. */
-function mapTexture<T extends { textureImage?: { url: string } }>(surface: T, f: Mapper): T {
+export function mapTextureFile<T extends { textureImage?: { url: string } }>(surface: T, f: Mapper): T {
   const image = surface.textureImage;
   if (!image || typeof image.url !== "string") return surface;
   const url = f(image.url);
@@ -64,18 +64,18 @@ function mapTexture<T extends { textureImage?: { url: string } }>(surface: T, f:
  */
 export function mapAppearanceFiles(appearance: MapAppearance | undefined, f: Mapper): MapAppearance | undefined {
   if (!appearance) return appearance;
-  const next: MapAppearance = mapTexture({ ...appearance }, f);
+  const next: MapAppearance = mapTextureFile({ ...appearance }, f);
   if (appearance.finishes) next.finishes = mapFinishes(appearance.finishes, f) as MapAppearance["finishes"];
   if (appearance.shadeFinishes) next.shadeFinishes = mapShadeFinishes(appearance.shadeFinishes, f) as MapAppearance["shadeFinishes"];
-  if (appearance.baseFinish) next.baseFinish = mapFinish(appearance.baseFinish, f) as MapAppearance["baseFinish"];
+  if (appearance.baseFinish) next.baseFinish = mapFinishFile(appearance.baseFinish, f) as MapAppearance["baseFinish"];
   if (appearance.baseShadeFinishes) next.baseShadeFinishes = mapShapeShadeFinishes(appearance.baseShadeFinishes, f) as MapAppearance["baseShadeFinishes"];
   // A corrupt jsonb `parts` (not a list, or a list holding something that is no shape) is kept as it is
   // rather than thrown on inside saveProduct: nothing in it names a file the app could read.
   if (Array.isArray(appearance.parts))
     next.parts = appearance.parts.map((part) => {
       if (!part || typeof part !== "object") return part;
-      const mapped = mapTexture({ ...part }, f);
-      if (part.finish) mapped.finish = mapFinish(part.finish, f) as typeof part.finish;
+      const mapped = mapTextureFile({ ...part }, f);
+      if (part.finish) mapped.finish = mapFinishFile(part.finish, f) as typeof part.finish;
       if (part.shadeFinishes) mapped.shadeFinishes = mapShapeShadeFinishes(part.shadeFinishes, f) as typeof part.shadeFinishes;
       return mapped;
     });

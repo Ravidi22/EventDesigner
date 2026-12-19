@@ -21,6 +21,8 @@ import { cmOf, mmToCm, PaintSummary } from "./shape-bars";
 import { RevolveFields, type RevolveTiles } from "../revolve-editor";
 import { ElevationView } from "../elevation-view";
 import { surfaceLabel, SurfacePicker } from "../surface-picker";
+import { LIBRARY_DATA_MAX, SAVED_OUTLINE_MAX, libraryDataBytes, shapeToLibrary } from "@/lib/catalog/library";
+import { SaveToLibrary } from "./library-save";
 
 const DEFAULT_PRESET_MM = { w: 1600, h: 900 };
 
@@ -516,9 +518,13 @@ export function ShapePanel({
   outlineOnlyRead,
   onOpenElevation,
   finish,
+  onSaveToLibrary,
 }: {
   /** The shape's "גימור" card, in place of the old "חומר" group. */
   finish?: ReactNode;
+  /** "שמירת החלק" (part shapes Plan 8, Task 7, ruling L6): the shape kept in the business's library —
+   *  true once kept, or why not. Absent: no button. */
+  onSaveToLibrary?: (name: string) => Promise<true | string>;
   /** The first shape of a picture nothing of which a profile would change (a bar, a runner, a rotunda):
    *  the body group is not offered. */
   bodyOff?: boolean;
@@ -886,6 +892,41 @@ export function ShapePanel({
           />
         </FoldRow>
       )}
+      {onSaveToLibrary && (
+        <div className="px-4 py-3">
+          <SaveToLibrary label="שמירת החלק" defaultName={part.shape === "custom" ? "צורה חופשית" : SHAPE_LABEL[part.shape]} disabled={saveRefusal(part)} onSave={onSaveToLibrary} />
+        </div>
+      )}
     </>
   );
+}
+
+/** What saving leaves out (shapeToLibrary): where the shape stands, and its per-shade answers. */
+const NOT_SAVED: ReadonlySet<string> = new Set(["id", "x", "y", "pin", "shadeFinishes"]);
+/** The same shape as far as the library is concerned: every saved field the same value (by reference —
+ *  an edit replaces what it changes, so an untouched outline is the same array). */
+function sameSaved(a: ShapePart, b: ShapePart): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) if (!NOT_SAVED.has(k) && a[k as keyof ShapePart] !== b[k as keyof ShapePart]) return false;
+  return true;
+}
+/** The last answer, kept for the shape it was worked out for: the panel renders on every frame of a
+ *  drag, and a MOVE (a new x and y) leaves the answer as it was, so the cleaner and the byte count run
+ *  only when something saved has changed — a pure function's memo, one entry. */
+let lastRefusal: { part: ShapePart; why: string | undefined } | null = null;
+
+/** Why a shape cannot be kept in the library, or undefined when it can: the cleaner refuses it, or what
+ *  would be sent is over the server's LIBRARY_DATA_MAX (measured as the server measures it). */
+function saveRefusal(part: ShapePart): string | undefined {
+  if (lastRefusal && sameSaved(lastRefusal.part, part)) return lastRefusal.why;
+  const shape = shapeToLibrary(part);
+  const why = !shape
+    ? (part.outline?.length ?? 0) > SAVED_OUTLINE_MAX
+      ? `בספרייה נשמרת צורה של עד ${SAVED_OUTLINE_MAX} נקודות`
+      : "אי אפשר לשמור את הצורה הזו בספרייה"
+    : libraryDataBytes({ kind: "shape", shape }) > LIBRARY_DATA_MAX
+      ? "הצורה מפורטת מדי לשמירה בספרייה"
+      : undefined;
+  lastRefusal = { part, why };
+  return why;
 }
