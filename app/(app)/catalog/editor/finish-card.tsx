@@ -20,7 +20,7 @@ import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { IconButton } from "@/components/icon-button";
 import { FinishSwatch } from "./finish-swatch";
-import { PATTERN_NAME, PatternFields, repeatLine } from "./pattern-fields";
+import { ImageCard, PATTERN_NAME, PatternFields, repeatLine } from "./pattern-fields";
 import { ReliefFields } from "../glass-fields";
 
 /** A gesture: "live" = a colour picker moving (fold into one step), "commit" = it settled. */
@@ -146,6 +146,16 @@ export function FinishCard({
                 onLive={(colour) => onChange({ colour }, "live")}
                 onCommit={() => onChange({}, "commit")}
                 onClear={() => onChange({ colour: undefined })}
+                // A picture NEXT TO the colour (EVE-133): the finish's fabric photo — the same pattern
+                // the דוגמה select's "תמונת בד" writes, so the two always agree.
+                extraTab={
+                  has("pattern")
+                    ? {
+                        label: "תמונה",
+                        content: <ImageCard value={value.pattern?.kind === "image" ? value.pattern : undefined} onChange={(pattern, gesture) => onChange({ pattern }, gesture)} />,
+                      }
+                    : undefined
+                }
               />
             </Field>
           ))}

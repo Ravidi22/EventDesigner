@@ -59,10 +59,10 @@ import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFini
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
-import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
-import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesSection, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
 import { typedLevelHeights } from "@/lib/scene/level-heights";
@@ -80,7 +80,8 @@ import { ShellFormCard } from "./editor/shell-form-card";
 import { ShellTopFigure, shellRibs } from "./editor/shell-form-view";
 import { SizeFields } from "./editor/size-fields";
 import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
-import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, seatDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { chairDesignOf, rearLegsInFrame, seatHeightOf } from "@/lib/catalog/chair";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
@@ -525,9 +526,10 @@ export function AppearanceModal({
    *  part's shape is never per shade. While a level's own form is open, THAT is what is set. */
   const setForm = (key: PartKey, form: PartForm | null) =>
     hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
-  /** Whether part `key` takes a turned form here: the product is one Plan 1 reshapes (a candlestick, a
-   *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
-   *  room built it as a stack. */
+  /** Whether part `key` takes a turned form here: the product reshapes (a candlestick, a chandelier, a
+   *  lamp's base, stem, finial and bulb), the part's kind says so, AND the room built it as a stack. The
+   *  room here is built with `seams` (plan 2026-12-16 part shapes 7, G1 b), so a traced lamp's stem is a
+   *  stack of its own in the editor before anything is set on it. */
   const turnable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
   /** Whether part `key` is an ARM that takes a rod form here (Plan 2): the product reshapes, the part's
    *  kind is a rod, AND the settled room built it as a named run. */
@@ -741,6 +743,8 @@ export function AppearanceModal({
           form={formFor(draft.appearance, key)}
           view={arm}
           labelOf={partLabelOf}
+          // A model whose rear legs are its frame (australian's hoop — lib/catalog/chair.ts REAR_LEGS_IN_FRAME, plan 2026-12-16 part shapes 7, G8).
+          note={kindU === "chair" && key === "legs" && rearLegsInFrame(chairDesignOf(draft.appearance)) ? "הרגליים האחוריות הן חלק מהמסגרת" : undefined}
           onPick={(form) => setForm(key, form)}
           onEdit={() => enterPartMode(key)}
         />
@@ -757,6 +761,7 @@ export function AppearanceModal({
         onToggle={() => setFormOpen((o) => !o)}
         onPick={(form) => setForm(key, form)}
         onEdit={() => enterPartMode(key)}
+        section={takesSection(kindU, key)}
       />
     );
   };
@@ -775,6 +780,12 @@ export function AppearanceModal({
     if (!out) return;
     hist.set(out.draft);
     setGrewNote(out.words ? { key, words: out.words, state: out.draft } : null);
+  };
+  /** A chair's seat typed in its legs' מידות (plan 2026-12-16 part shapes 7, G9): ONE undo step that writes
+   *  `chair.seatMm` and moves the item's height by the same Δ (seatDraft) — none when the seat is there. */
+  const setSeat = (mm: number) => {
+    const next = seatDraft(hist.present, mm);
+    if (next) hist.set(next);
   };
   /** Part `key`'s מידות group — only where its form card shows (turnable / rodable: never offer what
    *  does nothing), with the fields the part takes on this style (sizeFieldsOf — a lantern's cup its ⌀
@@ -797,6 +808,8 @@ export function AppearanceModal({
         key={`size|${key}`}
         form={arm ? "rod" : shell ? "shell" : "turned"}
         skirt={!!shell && kindU === "chair"}
+        splay={!!arm && fromTopOf(kindU, key)}
+        seat={arm && kindU === "chair" && key === "legs" ? { mm: seatHeightOf(preview), stated: !!chairDesignOf(draft.appearance)?.seatMm, onChange: setSeat } : undefined}
         only={only}
         size={partSizeOf(draft.appearance, kindU, key)}
         built={built}
@@ -951,7 +964,8 @@ export function AppearanceModal({
   // ── Part mode ──
   /** Opens part `key` alone, in חזית — from the card's "עריכת הצורה" or a double-click on it in 3D. */
   const enterPartMode = (key: PartKey) => {
-    if (drawingPart || !shapeable(key)) return;
+    // A ring's section (a vase's rim) takes a tile alone: part mode draws a line from the axis.
+    if (drawingPart || !shapeable(key) || takesSection(kindU, key)) return;
     if (partMode === null) viewBeforePart.current = view;
     // The editor's own view stands behind as the room (its canvases hidden, their keys off).
     if (view !== "3d") showView("3d");
@@ -1059,9 +1073,11 @@ export function AppearanceModal({
   const setRodEnd = (end: { x: number; z: number }, gesture: PartFormGesture) => {
     const key = shapingRod;
     if (!key) return;
-    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end));
+    // A chair's legs: the end writes the splay alone, the foot on the floor (plan 2026-12-16 part shapes 7).
+    const splay = fromTopOf(kindU, key);
+    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end, splay));
     const from = endDragFrom.current ?? hist.present;
-    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end);
+    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end, splay);
     if (gesture === "live") {
       endDragFrom.current = from;
       hist.amend(withSize(from, key, size));
@@ -1680,7 +1696,7 @@ export function AppearanceModal({
               unmounted, once visited. */}
           {sceneMounted && (
             <ItemSceneView
-              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined) } : null}
+              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined, { seams: true }) } : null}
               highlight={highlight}
               onPick={pickInScene}
               onOpen={openInScene}
@@ -1730,6 +1746,7 @@ export function AppearanceModal({
               onChange={setRodPath}
               // Drawn as sized only where the style takes a reach (a crystal chandelier's arms take none, R23).
               size={sizeFieldsOf(kindU, shapingRod, treeStyle).length ? partSizeOf(draft.appearance, kindU, shapingRod) : undefined}
+              splay={fromTopOf(kindU, shapingRod)}
               onSize={setRodEnd}
               inset={pieces?.insetOf(shapingRod)}
             />

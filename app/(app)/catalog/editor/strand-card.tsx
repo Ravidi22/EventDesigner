@@ -22,7 +22,7 @@
 // stone the picker showed; "שמירת האבן" hands the drawn stone up (`onSaveStone`), and the item writes it
 // to the row AND into the strand — in place of the run (or end stone) that picker edited, appended from
 // "+ אבן" — as ONE step.
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Gem, Plus } from "lucide-react";
 import { STONE_LABEL, STONE_SHAPES, STONE_THICK_MM, sampledOutline, strandWords, type ColourSequence, type CustomStone, type Stone, type Strand } from "@/lib/catalog/stones";
 import { shapeOutline } from "@/lib/catalog/cut-outline";
@@ -31,6 +31,7 @@ import { colourWords, CRYSTAL_TONES, strandLengthMm, withColours, withEnd, withG
 import { STRAND_GAP_MM, STRAND_RUNS_MAX } from "@/lib/catalog/stones";
 import { FoldRow } from "@/components/fold-row";
 import { Popover } from "@/components/popover";
+import { ColourPopover } from "@/components/colour-picker";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
@@ -139,26 +140,21 @@ function StrandLine({ strand, custom, finish, label }: { strand: Strand; custom:
   );
 }
 
-/** A swatch that opens the system's colour picker — committed ONCE, when the colour settles (the native
- *  `change`), never per move of the picker: one undo step. */
+/** "אחר…" — opens the app's colour picker (components/colour-picker.tsx, EVE-142). Committed ONCE,
+ *  when the colour settles (a one-shot pick, or the END of a drag), never per move of the picker:
+ *  one undo step. */
 function OtherTone({ value, onCommit }: { value: string; onCommit: (hex: string) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const commit = useRef(onCommit);
-  useEffect(() => {
-    commit.current = onCommit;
-  }, [onCommit]);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const settled = () => commit.current(el.value);
-    el.addEventListener("change", settled);
-    return () => el.removeEventListener("change", settled);
-  }, []);
   return (
-    <label className="relative inline-flex h-7 cursor-pointer items-center gap-1 rounded-pill border border-border bg-surface px-2 text-xs font-semibold text-ink-soft transition-colors hover:border-accent-line focus-within:border-accent">
+    <ColourPopover
+      label="צבע אחר"
+      value={value}
+      onChange={onCommit}
+      onLive={() => {}}
+      onCommit={onCommit}
+      triggerClassName="inline-flex h-7 cursor-pointer items-center gap-1 rounded-pill border border-border bg-surface px-2 text-xs font-semibold text-ink-soft transition-colors hover:border-accent-line focus-visible:border-accent focus-visible:outline-none aria-expanded:border-accent"
+    >
       אחר…
-      <input ref={ref} type="color" defaultValue={value} aria-label="צבע אחר" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-    </label>
+    </ColourPopover>
   );
 }
 

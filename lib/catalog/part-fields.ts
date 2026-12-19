@@ -79,6 +79,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     parts: {
       [ROOT]: ["material", "shine", "pattern", "relief"],
       base: GLASSY,
+      stem: GLASSY,
       shade: SHADE,
       "shade.outside": SHADE,
       // The lining: built once it says something; never relief of its own (it follows the outside's).
@@ -124,7 +125,7 @@ const TABLE: Partial<Record<SymbolKind, KindFields>> = {
     },
   },
   vase: {
-    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], body: GLASSY, "body.outside": GLASSY, "body.inside": GLASSY, rim: SURFACE, handles: SURFACE },
+    parts: { [ROOT]: ["material", "shine", "pattern", "relief"], body: GLASSY, "body.outside": GLASSY, "body.inside": GLASSY, foot: GLASSY, rim: SURFACE, handles: SURFACE },
   },
   chandelier: {
     parts: {

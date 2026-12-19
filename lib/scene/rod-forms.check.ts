@@ -11,9 +11,12 @@ import { chordFrame } from "@/lib/catalog/rod-path";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import type { EmitterRequest, ItemBuild } from "./collect";
 import type { ItemContext } from "./item-context";
-import { itemBody } from "./items";
+import { chairLookOf, chairParts, itemBody } from "./items";
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { hashOf, withForms } from "./part-forms";
+import { addedDroopMm, lowestZ } from "./hung-floor";
+import { itemScene } from "./item-scene";
+import { solidsOf } from "@/lib/build-sheet/solids";
 import { RIDE_MM, pointAlong, reshapedRods, rodRuns, rodTurns, type RodRun } from "./rod-forms";
 import { transform, vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
@@ -670,6 +673,122 @@ assert(notArms(beaded) === notArms(plain) && notArms(leafy) === notArms(plain), 
   assert(sizedReqs.instanced[0].key !== reqShaped.instanced[0].key && withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 160 } }).instanced[0].key !== sizedReqs.instanced[0].key, "…another turn, another key");
   assert(reqShaped.instanced[0].key === `arm:r:${hashOf(json([["arms", { preset: "s" }]]))}`, "…and a form with no size keeps Plan 2's key, to the character");
   assert(withForms(withReqs, "candlestick", undefined, { arms: { reachMm: 100 } }) === withReqs, "…a request arm typed to its own reach: the same build object");
+}
+
+// A HUNG ROW'S DROOPED ARM NEVER HANGS BELOW ITS FLOOR (./hung-floor.ts, PR #79): the whole build rises
+// by what the forms pushed below z 0, so the front view's base line is under the lowest point.
+{
+  const hung = (forms?: Record<string, PartForm>): Product =>
+    ({
+      id: "hung", name: "נברשת", category: "chandeliers", layer: "ceiling", dimensions: { diameterMm: 1600 }, categoryFields: { arms: 6 }, styleTags: [], variants: [],
+      appearance: { shape: "circle", content: "none", symbolStyle: "arms", ...(forms ? { forms } : {}) } as unknown as MapAppearance,
+    }) as unknown as Product;
+  const span = (p: Product) => {
+    let lo = Infinity, hi = -Infinity;
+    for (const s of solidsOf(itemScene(p).scene)) { lo = Math.min(lo, s.box.min.z); hi = Math.max(hi, s.box.max.z); }
+    return [lo, hi] as const;
+  };
+  const [floor, top] = span(hung());
+  for (const [name, forms] of [["מעוגל 45% down", { arms: { preset: "round", bow: -0.45 } }], ["C", { arms: { preset: "c" } }]] as const) {
+    const [lo, hi] = span(hung(forms as Record<string, PartForm>));
+    assert(Math.abs(lo - floor) < 1 && hi > top + 20, `a hung chandelier, arms ${name}: its lowest point stays on its floor (${lo.toFixed(0)} vs ${floor.toFixed(0)}), the body rises (top ${hi.toFixed(0)} > ${top.toFixed(0)})`);
+  }
+  const [upLo, upHi] = span(hung({ arms: { preset: "round", bow: 0.45 } }));
+  assert(Math.abs(upLo - floor) < 1 && Math.abs(upHi - top) < 1, "…arms bowed UP never went below: nothing moves");
+  const ball = (z: number): ItemBuild => ({ parts: [{ shape: "sphere", r: 10, at: vec3(0, 0, z) } as Part], material: { colour: "#000", kind: "metal" }, instanced: [], emitters: [] });
+  assert(lowestZ(ball(-50)) === -60 && addedDroopMm(ball(100), ball(-50)) === 60, "…addedDroopMm: below z 0 by the passes, a ball's radius included");
+  assert(addedDroopMm(ball(-50), ball(-80)) === 30 && addedDroopMm(ball(-50), ball(-50)) === 0, "…a recipe already below its floor (drops) keeps that: only what the passes ADDED");
+  const same = ball(-50);
+  assert(addedDroopMm(same, same) === 0, "…no pass ran: 0");
+}
+
+// ── a chair's legs: runs read from the seat down (plan 2026-12-16 part shapes 7, Task 7, G8) ─────────
+{
+  const deg = (r: number) => (r * 180) / Math.PI;
+  // An upright box stands as a post: read up its height, from its top (legs are read from the top).
+  const [post] = rodRuns([{ shape: "box", w: 30, d: 26, h: 400, at: vec3(10, 20, 0), piece: "legs", run: "l:0" }]);
+  assert(dist(post.a, vec3(10, 20, 400)) < 1e-9 && dist(post.b, vec3(10, 20, 0)) < 1e-9 && post.r === 13 && post.section === "square", "an upright box leg reads up its height, from its top down to its foot, half its thinner plan side thick");
+  // A box arm is read as it always was: across its length, at half its height.
+  const [bar] = rodRuns([{ shape: "box", w: 200, d: 20, h: 20, at: vec3(0, 0, 100), piece: "arms", run: "0" }]);
+  assert(dist(bar.a, vec3(-100, 0, 110)) < 1e-9 && dist(bar.b, vec3(100, 0, 110)) < 1e-9 && bar.r === 10, "…a box arm still reads across its length at half its height");
+  // A leaned timber (a chair's timberBeam: rotDeg its bearing − 90, tiltDeg its lean) along its axis.
+  const foot = vec3(-198, 211, 0);
+  const top = vec3(-198, 6, 400);
+  const beam: Part = { shape: "box", w: 24, d: 38, h: dist(foot, top), at: foot, rotDeg: deg(Math.atan2(top.y - foot.y, top.x - foot.x)) - 90, tiltDeg: deg(Math.atan2(Math.hypot(top.x - foot.x, top.y - foot.y), top.z - foot.z)), piece: "legs", run: "l:0" };
+  const [timber] = rodRuns([beam]);
+  assert(dist(timber.a, top) < 1e-6 && dist(timber.b, foot) < 1e-6 && timber.r === 12, "…a leaned timber leg along its axis, from its top to its foot");
+  // An upright lathe (a turned leg): its axis, its widest radius.
+  const [turned] = rodRuns([{ shape: "lathe", profile: [{ r: 10.5, z: 0 }, { r: 19, z: 300 }, { r: 17, z: 431 }], at: vec3(5, 6, 0), piece: "legs", run: "l:0" }]);
+  assert(dist(turned.a, vec3(5, 6, 431)) < 1e-9 && dist(turned.b, vec3(5, 6, 0)) < 1e-9 && turned.r === 19, "…an upright lathe leg along its axis, its widest radius");
+  // Not read from the top: an arm that rises keeps the start the recipe gave it.
+  const [rising] = rodRuns([{ shape: "cylinder", rTop: 5, rBottom: 5, h: 200, at: vec3(0, 0, 100), piece: "arms", run: "0" }]);
+  assert(rising.a.z === 100 && rising.b.z === 300, "…an arm that rises still starts at its foot (only a part read from the top is turned round)");
+
+  // The parametric back legs: one piece with the post until now, split where they enter the seat.
+  const SEAT_BOTTOM = 410; // seatHeight(900) 450 − the 40 mm seat
+  for (const style of ["chiavari", "crossback", "folding", "ring", "loops", "scroll", "pad", "napoleon", "lattice", "wishbone"] as const) {
+    const parts = chairParts(style, 450, 480, 900, chairLookOf("#c9a24a", "metal")).parts;
+    const legTop = style === "folding" ? 450 - 24 : SEAT_BOTTOM;
+    const legs = rodRuns(parts).filter((r) => r.piece === "legs");
+    const want = style === "wishbone" ? 6 : 4;
+    assert(legs.length === want && legs.every((r) => Math.abs(r.a.z - legTop) < 1e-9 && Math.abs(r.b.z) < 1e-9), `${style}: ${want} legs, each a run from the seat's underside (${legTop}) to the floor`);
+    const split = legs.filter((r) => {
+      const leg = parts[r.indices[0]];
+      const above = parts.find((p) => p.piece === "frame" && p.shape === leg.shape && Math.hypot(p.at.x - leg.at.x, p.at.y - leg.at.y) < 1e-9 && Math.abs(p.at.z - legTop) < 1e-9);
+      if (!above) return false;
+      if (leg.shape === "cylinder" && above.shape === "cylinder") return Math.abs(leg.rTop - above.rBottom) < 1e-9 && leg.segments === above.segments;
+      return leg.shape === "box" && above.shape === "box" && leg.w === above.w && leg.d === above.d;
+    });
+    assert(split.length === 2, `…its two back legs run on up as posts, the post its own frame piece from where the leg ends, the one post (the same section at the joint)`);
+    // A row whose legs finish is not its frame's (PR #73 review): the split back leg is a LEG below the
+    // seat — in the legs' finish, as the front legs are — and the post above stays the frame's. Before
+    // 7b the whole post was the frame's; this pins the change on purpose.
+    const base = chairLookOf("#c9a24a", "metal");
+    const legsM: MaterialRef = { ...base.frame, colour: "#2b6cb0" };
+    const two = chairParts(style, 450, 480, 900, { ...base, legs: legsM, key: `${base.key}|legs` }).parts;
+    const tone = (m: MaterialRef | undefined) => m?.colour;
+    const legRuns = rodRuns(two).filter((r) => r.piece === "legs");
+    const posts = two.filter((p) => p.piece === "frame" && legRuns.some((r) => { const leg = two[r.indices[0]]; return p.shape === leg.shape && Math.hypot(p.at.x - leg.at.x, p.at.y - leg.at.y) < 1e-9 && Math.abs(p.at.z - legTop) < 1e-9; }));
+    assert(legRuns.every((r) => tone(two[r.indices[0]].material) === "#2b6cb0") && posts.length === 2 && tone(base.frame) !== "#2b6cb0" && posts.every((p) => tone(p.material) === tone(base.frame)), `…and on a row whose legs finish differs from its frame's, every leg — the back legs' lower half too — is in the legs' finish, the two posts above the seat in the frame's (two-tone at the seat, on purpose)`);
+  }
+
+  // Four straight legs read their planes OUT from the item's axis (G8) — never +x for all four.
+  const upright = (x: number, y: number, i: number): Part => ({ shape: "box", w: 30, d: 30, h: 410, at: vec3(x, y, 0), piece: "legs", run: `l:${i}` });
+  const four = [upright(-195, 210, 0), upright(195, 210, 1), upright(195, -210, 2), upright(-195, -210, 3)];
+  const planes = rodRuns(four).map((r) => Math.round(r.bearingDeg));
+  const outward = four.map((p) => Math.round((Math.atan2(p.at.y, p.at.x) * 180) / Math.PI));
+  assert(planes.join() === outward.join() && new Set(planes).size === 4, `four upright legs: each in its own plane out from the axis (${planes.join(", ")}°)`);
+  // A splay is a SHEAR about each leg's top: [1, k], k = typed reach over the longest leg's drop.
+  const splay = rodTurns([four], "chair", new Map(), new Map([["legs", { reachMm: 60 }]]));
+  assert(splay.get("legs")?.[0] === 1 && Math.abs(splay.get("legs")![1] - 60 / 410) < 1e-12, "…a splay of 60 is a shear [1, 60/410] (a rise is never read)");
+  const swung = reshapedRods(four.slice(), "chair", new Map(), undefined, splay).parts.filter((p): p is Sweep & Part => p.shape === "sweep");
+  assert(swung.length === 4 && swung.every((sw) => Math.abs(lastOf(sw).z) < 1e-9 && Math.abs(Math.hypot(lastOf(sw).x - sw.at.x, lastOf(sw).y - sw.at.y) - 60) < 1e-9 && Math.hypot(lastOf(sw).x, lastOf(sw).y) > Math.hypot(sw.at.x, sw.at.y)), "…every foot swung 60 out from its top, ON the floor, away from the axis — an upright leg turns by s, not |s| (R11 is not a leg's)");
+  // A drawn leg whose end does not go down (its last point dragged up past its top, or level with it —
+  // ROD_X lets it reach −0.5×) still stands on the floor: its foot pulled down to where it was built,
+  // the top where it was, nothing under the floor (PR #73 review).
+  for (const [name, path] of [
+    ["up past its top", [{ x: 0, y: 0 }, { x: 0.4, y: 0.2 }, { x: -0.3, y: 0.3 }]],
+    ["level with its top", [{ x: 0, y: 0 }, { x: 0.5, y: -0.4 }, { x: 0, y: 0.6 }]],
+    ["straight up", [{ x: 0, y: 0 }, { x: -0.5, y: 0 }]],
+  ] as const) {
+    const drawn = reshapedRods([upright(-195, 210, 0)], "chair", new Map([["legs", { path: path.map((q) => ({ ...q })) }]])).parts.filter((p): p is Sweep & Part => p.shape === "sweep");
+    const low = drawn.length === 1 ? Math.min(...drawn[0].path.map((q) => drawn[0].at.z + q.z)) : NaN;
+    assert(drawn.length === 1 && Math.abs(drawn[0].at.z - 410) < 1e-9 && Math.abs(lastOf(drawn[0]).z) < 1e-9 && low >= -1e-9, `a leg drawn ${name}: its top where it was, its foot ON the floor (${drawn.length ? lastOf(drawn[0]).z.toFixed(1) : "none"}), nothing under it`);
+  }
+  // A candlestick's upright run still takes |s| alone (R11).
+  const column = (h: number): Part => ({ shape: "cylinder", rTop: 5, rBottom: 5, h, at: vec3(0, 0, 100), piece: "arms", run: "0" });
+  const upArm = reshapedRods([column(200)], "candlestick", new Map(), undefined, new Map([["arms", [1, 0.5] as [number, number]]])).parts[0] as Sweep;
+  assert(Math.abs(lastOf(upArm).x) < 1e-9 && Math.abs(lastOf(upArm).z - (100 + 200 * Math.hypot(1, 0.5))) < 1e-9, "…while an arm's upright run still grows straight up its axis by |s|");
+
+  // A part tied to a SET of runs is read round their centre where it meets them (`tie.near`) — a stretcher
+  // laid about the body's origin is no point of it.
+  const hub = (rotDeg: number, run: string): Part => ({ shape: "box", w: 200, d: 20, h: 20, at: vec3(rotDeg ? -100 : 100, 0, 100), rotDeg, piece: "arms", run });
+  const drop = (near?: Vec3): Part => ({ shape: "tube", points: [vec3(-200, 0, 110), vec3(-200, 0, 60)], r: 3, at: vec3(0, 0, 0), piece: "frame", tie: { piece: "arms", runs: "0", f: 1, ...(near ? { near } : {}) } });
+  const grown = (p: Part) => reshapedRods([hub(0, "0:0"), hub(180, "0:1"), p], "candlestick", new Map(), undefined, new Map([["arms", [1.5, 0] as [number, number]]])).parts[2];
+  const westRead = grown(drop(vec3(-200, 0, 110)));
+  const eastRead = grown(drop(vec3(200, 0, 110)));
+  assert(dist(westRead.at, vec3(-100, 0, 0)) < 1e-6 && westRead.tie?.from !== undefined && dist(westRead.tie.from, vec3(0, 0, 0)) < 1e-9, "a part laid about the origin, tied to a set of arms with `near` at the −x arm's end, moves with THAT arm (−100 on x), its `from` kept");
+  assert(dist(eastRead.at, vec3(100, 0, 0)) < 1e-6 && westRead.tie?.near !== undefined && dist(westRead.tie.near, vec3(-200, 0, 110)) < 1e-9, "…the same part with `near` at the +x end moves with the +x arm — its `at` (the origin, the arms' centre) says neither; `near` is kept as the recipe set it");
 }
 
 console.log("check:scene-rod-forms ok");

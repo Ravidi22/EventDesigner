@@ -207,6 +207,14 @@ export interface HollowSpec {
   gapAt?: "start" | "center" | "end";
 }
 
+/** A shape's FILL PATTERN (EVE-134, the "מילוי" fold's "דוגמת מילוי"): `diamond` — a quilted lattice
+ *  across its visible face (a front shape's face, a plan shape's top): raised piping along both
+ *  diagonals every `sizeMm` (a diamond's width), `reliefMm` proud, a button at each crossing; `drips`
+ *  (נטיפים) — the shape FILLED with hanging strands of crystal drops instead of a solid, strands every
+ *  `spacingMm`, drops `dropMm` long. Whole mm, read ONLY through cleanInfill (lib/catalog/infill.ts).
+ *  Absent = the shape as it always was. Offered where מילוי is (canHollow, not lines only, no גוף). */
+export type ShapeInfill = { kind: "diamond"; sizeMm: number; reliefMm?: number } | { kind: "drips"; spacingMm: number; dropMm: number };
+
 /** One point of a round shape's SIDE PROFILE (the element model, lib/element/revolve.ts): `r` the
  *  radius as a fraction of the shape's own radius (1 = its rim as drawn on the plan), `z` the height
  *  as a fraction of the shape's height (0 the bottom, 1 the top). Fractions, so a bowl stays a bowl
@@ -429,6 +437,8 @@ export interface ShapePart {
   /** Drawn hollow, by the base shape's rule (MapAppearance.hollow). Only read for a shape that
    *  canHollow. */
   hollow?: HollowSpec;
+  /** Its fill pattern (ShapeInfill) — a quilted diamond or hanging drips. Absent = plain. */
+  infill?: ShapeInfill;
   x: number;
   y: number;
   rotation: number;
@@ -576,6 +586,8 @@ export interface MapAppearance {
    *  drawing is then the OUTSIDE of the band. Absent = solid. Read only for a shape that canHollow;
    *  a row switched to one that cannot keeps nothing of it (the editor drops it). */
   hollow?: HollowSpec;
+  /** The base shape's fill pattern — see ShapeInfill. Absent = plain. */
+  infill?: ShapeInfill;
   /** The base shape's body of revolution — see ShapePart.revolve. Read only for a round base. */
   revolve?: RevolvePoint[];
   /** `none` = the base shape is the item's outline only, with no body in the room — the parts are

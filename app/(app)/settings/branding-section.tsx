@@ -23,6 +23,7 @@ import {
 } from "@/lib/documents/style";
 import { docTheme, fontStack } from "@/lib/documents/theme";
 import { FoldRow } from "@/components/fold-row";
+import { ColourPopover } from "@/components/colour-picker";
 import { ImageField } from "@/components/image-field";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
 import { fieldLabelClassName } from "@/components/control";
@@ -200,13 +201,17 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span className="shrink-0 text-caption font-medium text-ink-soft">גוון מדויק</span>
-                <span className="flex h-8 flex-1 items-center gap-2 rounded-sm border border-border px-2.5" dir="ltr">
-                  <input type="color" value={style.accent} onChange={(e) => set("accent", e.target.value)} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" aria-label="בחירת גוון" />
-                  <span className="nums text-sm text-ink">{style.accent}</span>
+                {/* The app's colour picker (EVE-142); every move is a `set`, the save is debounced. The
+                    box is not `dir="ltr"` itself: the picker's panel opens inside it and reads RTL. */}
+                <span className="flex h-8 flex-1 items-center gap-2 rounded-sm border border-border px-2.5">
+                  <ColourPopover label="בחירת גוון" value={style.accent} onChange={(hex) => set("accent", hex)} swatchClassName="h-5 w-6" />
+                  <span dir="ltr" className="nums text-sm text-ink">
+                    {style.accent}
+                  </span>
                 </span>
-              </label>
+              </div>
               <p className="text-caption leading-relaxed text-muted">בדפי הצוות הצבע הופך לדיו — הם מודפסים בשחור-לבן.</p>
             </>,
           )}

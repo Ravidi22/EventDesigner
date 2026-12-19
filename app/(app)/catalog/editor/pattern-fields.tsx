@@ -304,8 +304,9 @@ function KindCard({ pattern: p, tone, onChange }: { pattern: Exclude<Pattern, { 
   );
 }
 
-/** A fabric photo: its thumbnail and name, a file to upload (or replace), its repeat and turn. */
-function ImageCard({ value, onChange }: { value: Extract<Pattern, { kind: "image" }> | undefined; onChange: Change }) {
+/** A fabric photo: its thumbnail and name, a file to upload (or replace), its repeat and turn. Also the
+ *  finish card's colour picker's "תמונה" tab (EVE-133 — a picture next to the colour). */
+export function ImageCard({ value, onChange }: { value: Extract<Pattern, { kind: "image" }> | undefined; onChange: Change }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

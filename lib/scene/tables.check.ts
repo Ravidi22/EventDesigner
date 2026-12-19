@@ -8,7 +8,7 @@ import { primeCatalog } from "@/lib/catalog/storage";
 import { SceneCollector } from "./collect";
 import { applyTransform } from "./frame";
 import { type BodyNode, type LabelNode, transform, vec3 } from "./types";
-import { BARE_TABLE_TONE, CLOTH_THICK_MM, clothHemParts, clothParts, hemBands, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
+import { BARE_TABLE_TONE, CLOTH_THICK_MM, clothHemParts, clothMaterialOf, clothParts, hemBands, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
 
 // ponytail: self-check. Run: npm run check:tables
 const assert = (ok: boolean, msg: string) => {
@@ -258,6 +258,17 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     // (Its places straddle a cell's edge at x 12000: one body per cell, so count across them.)
     const bp = kinds(ob).filter((b) => b.id.includes("setting:plate")).reduce((n, b) => n + b.instances.length, 0);
     assert(bp === 16, `a block's setting is laid at every place of its ring, once (got ${bp})`);
+  }
+  // EVE-133: a cloth row's own picture is laid on the cloth in the room; none = its colour alone.
+  {
+    const pic = { url: "https://example.test/damask.jpg", fit: "tile" as const, tileMm: 400 };
+    const cloth = clothMaterialOf("#eeeeee", { appearance: { textureImage: pic } } as unknown as Product);
+    assert(cloth.kind === "fabric" && cloth.colour === "#eeeeee" && cloth.image?.url === pic.url && cloth.image.tileMm === 400, "a cloth row's picture: laid on the fabric at its repeat");
+    const plain = clothMaterialOf("#eeeeee", undefined);
+    assert(plain.image === undefined && plain.texture === undefined && plain.kind === "fabric", "a cloth with no picture: its colour, as before");
+    const marble = clothMaterialOf("#eeeeee", { appearance: { texture: "marble" } } as unknown as Product);
+    const both = clothMaterialOf("#eeeeee", { appearance: { texture: "marble", textureImage: pic } } as unknown as Product);
+    assert(marble.texture === "marble" && !marble.image && both.image?.url === pic.url && !both.texture, "…a built-in texture is laid as a rug's is, and a picture wins over it (PR #79 review)");
   }
 
   console.log("scene tables ok");

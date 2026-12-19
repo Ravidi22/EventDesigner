@@ -14,10 +14,10 @@
 //
 // Pure: no React, no three, no price. Run: npm run check:scene-part-forms
 import { formOf, type PartKey } from "@/lib/catalog/part-registry";
-import { cleanForms, takesOutline, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
+import { cleanForms, recipeLaid, takesOutline, turnedProfileOf, type PartForm } from "@/lib/catalog/part-forms";
 import type { SymbolKind } from "@/lib/catalog/symbols";
 import type { MapAppearance, RevolvePoint } from "@/lib/catalog/types";
-import type { PartSize } from "@/lib/catalog/part-sizes";
+import { cleanSizes, type PartSize } from "@/lib/catalog/part-sizes";
 import { cleanCustomStones, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { cleanArrange, type Arrangement } from "@/lib/catalog/arrange";
 import type { InstanceRequest, ItemBuild } from "./collect";
@@ -72,15 +72,31 @@ function envelope(p: Part): { x: number; y: number; z0: number; z1: number; r: n
   }
 }
 
+/** The parts whose axis may hold balls alone and still be a turned part (plan 2026-12-16 part shapes 7,
+ *  G6): a FINIAL is a knop, built as one sphere on 89 lamps. Anything else built of balls alone — a chain
+ *  of S-arm beads (`arms`) — is no turned part (Plan 1). */
+export const LONE_BALL = (piece: PartKey): boolean => piece === "finial";
+
+/** The parts that STAND an item — its base and its stem. A primitive of one of them tied to an arm
+ *  (Part.tie) is hardware the head carries — a wall lamp's socket, the rod a wall globe sits on, a
+ *  double-empire's mini-chandelier stem — never the item's base: it is in no stack, so no base form or
+ *  size reaches it and the base card is not offered for it (PR #70 review, #2). Only a lamp ties a
+ *  turned primitive today. */
+const STANDS = (piece: PartKey): boolean => piece === "base" || piece === "stem";
+
 /** Every stack the build has, per part: primitives tagged with the same key, upright, centred on the
  *  same (x, y) to 0.5 mm. An axis with any primitive of the part on it that is not turned (a box, a
- *  tilted cylinder) has no stack; nor has an axis holding only balls. Lights are left out. */
-export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
+ *  tilted cylinder) has no stack; nor has an axis holding only balls, unless `ball` says the part's balls
+ *  are one (LONE_BALL, the default: a finial). Lights are left out, and so is a base or stem primitive
+ *  tied to an arm (STANDS — a head's hardware). */
+export function turnedStacks(parts: readonly Part[], opts: { ball?: (piece: PartKey) => boolean } = {}): TurnedStack[] {
+  const ball = opts.ball ?? LONE_BALL;
   type Group = { piece: PartKey; x: number; y: number; z0: number; z1: number; r: number; unitR: number; indices: number[]; broken: boolean; solid: boolean };
   const groups: Group[] = [];
   parts.forEach((p, i) => {
     if (p.piece === undefined) return;
     if (p.material?.kind === "emissive" || p.material?.kind === "glow") return;
+    if (p.tie && STANDS(p.piece)) return;
     const e = envelope(p);
     const g = groups.find((q) => q.piece === p.piece && Math.abs(q.x - p.at.x) <= AXIS_MM && Math.abs(q.y - p.at.y) <= AXIS_MM);
     if (!g) {
@@ -98,7 +114,7 @@ export function turnedStacks(parts: readonly Part[]): TurnedStack[] {
     g.unitR = Math.max(g.unitR, p.stackR ?? e.r);
     if (!e.ball) g.solid = true;
   });
-  return groups.filter((g) => !g.broken && g.solid && g.z1 - g.z0 > EPS && g.r > EPS).map(({ piece, x, y, z0, z1, r, unitR, indices }) => ({ piece, x, y, z0, z1, r, unitR, indices }));
+  return groups.filter((g) => !g.broken && (g.solid || ball(g.piece)) && g.z1 - g.z0 > EPS && g.r > EPS).map(({ piece, x, y, z0, z1, r, unitR, indices }) => ({ piece, x, y, z0, z1, r, unitR, indices }));
 }
 
 /** A primitive's radius at height `z` (mm, the build's frame) — 0 where it does not reach. */
@@ -240,6 +256,18 @@ export function storedForms(kind: SymbolKind | null, appearance: MapAppearance |
   return made;
 }
 
+const SIZED = new WeakMap<MapAppearance, Map<string, Record<PartKey, PartSize> | undefined>>();
+/** A row's typed part sizes (MapAppearance.sizes), cleaned ONCE per appearance object, kind and style
+ *  (`cleanSizes`, as itemBody cleans them) — for the requests built outside itemBody (`formsRequest`). */
+export function storedSizes(kind: SymbolKind | null, appearance: MapAppearance | undefined, style?: string): Record<PartKey, PartSize> | undefined {
+  if (!appearance?.sizes) return undefined;
+  let byKind = SIZED.get(appearance);
+  if (!byKind) SIZED.set(appearance, (byKind = new Map()));
+  const k = `${kind ?? ""}|${style ?? ""}`;
+  if (!byKind.has(k)) byKind.set(k, cleanSizes(kind ?? undefined, appearance.sizes, style));
+  return byKind.get(k);
+}
+
 /** A STRUNG build's requests keyed by their strand (plan 2026-12-11 part shapes 4, Task 4): every request
  *  key gains `:t:${hash}` of the strand and the drawn stones it uses — as `:f:` names the forms — so two
  *  rows that differ only by a strand never share a geometry. No strand, or no request = the SAME build. */
@@ -288,8 +316,9 @@ export function levelRods(kind: SymbolKind | null, arrange: Record<PartKey, Arra
 
 /** `parts` with every stack of a reshaped part replaced by one lathe — the outline scaled to the stack
  *  (r × stack.r, z0 + z × (z1 − z0)), at (x, y, z0), in the stack's first primitive's material, its
- *  segments the replaced lathe's when there was one, else 32 — laid where that first primitive was.
- *  The same array when nothing changed; `used` gathers the parts reshaped. */
+ *  segments the replaced lathe's when there was one, else 32, its tie to an arm (Part.tie) that
+ *  primitive's — laid where that first primitive was. The same array when nothing changed; `used`
+ *  gathers the parts reshaped. */
 function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>, used: Set<PartKey>): Part[] {
   const stacks = turnedStacks(parts).filter((s) => outlines.has(s.piece));
   if (!stacks.length) return parts;
@@ -307,6 +336,11 @@ function reshaped(parts: Part[], outlines: ReadonlyMap<PartKey, RevolvePoint[]>,
       ...(first.material ? { material: first.material } : {}),
       piece: s.piece,
       stackR: s.unitR,
+      // A head's turned part (a bulb, a finial) keeps the tie its stack had to its arm (Part.tie — every
+      // primitive of a head shares one: lamps.ts onArm), so the rod pass after this one still carries it
+      // with the arm's end; untied it would stay behind (PR #70 review, #1). `namedTies` stops any
+      // fallback by position, so nothing else would catch it.
+      ...(first.tie ? { tie: first.tie } : {}),
     };
     replace.set(s.indices[0], next);
     for (const i of s.indices.slice(1)) drop.add(i);
@@ -347,6 +381,8 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
   const outlines = new Map<PartKey, RevolvePoint[]>();
   const rods = new Map<PartKey, PartForm>();
   for (const [key, form] of Object.entries(forms ?? {})) {
+    // A part its recipe lays (a vase's body, foot and rim — recipeLaid) was laid already.
+    if (recipeLaid(kind, key)) continue;
     const made = formOf(kind, key);
     if (made === "rod") rods.set(key, form);
     if (made !== "turned") continue;
@@ -354,7 +390,7 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
     if (points && points.length >= 2) outlines.set(key, points);
   }
   // A turned or rod part's size goes to the size and rod passes; a shell's to the shell pass (Plan 5).
-  const sizedAll = sizes ? Object.entries(sizes) : [];
+  const sizedAll = sizes ? Object.entries(sizes).filter(([key]) => !recipeLaid(kind, key)) : [];
   const sized = sizedAll.length ? new Map(sizedAll.filter(([key]) => formOf(kind, key) !== "shell")) : undefined;
   const shellSized = new Map(sizedAll.filter(([key]) => formOf(kind, key) === "shell"));
   // A chair's seat, back or back fill with a form of its own (./cut-forms.ts, C10).
@@ -369,6 +405,19 @@ export function withForms(b: ItemBuild, kind: SymbolKind | null, forms: Record<P
   if (rods.size || turns.size || levels?.size) out = rodPass(out, kind, rods, turns, levels);
   if (cuts && forms) out = cutPass(out, kind, forms);
   return shells || cuts ? shellPass(out, kind, forms, shellSized) : out;
+}
+
+/** One request of a row's built outside itemBody — a chair round a table (./tables.ts placeChairs), in a
+ *  block of rows (./build.ts), on a banquette (./stage.ts) — with EVERY pass the row placed alone takes
+ *  (plan 2026-12-16 part shapes 7, G10): its legs' line and splay, its seat and back cut, its skirt;
+ *  keyed as `withForms` keys a request, so it shares a geometry with the row alone. `stored` is the row's
+ *  cleaned forms and sizes (`storedForms`, `storedSizes`). None, or none that applies (a stool), = the
+ *  SAME request. */
+export function formsRequest(r: InstanceRequest, kind: SymbolKind, stored: { forms?: Record<PartKey, PartForm>; sizes?: Record<PartKey, PartSize> } | undefined): InstanceRequest {
+  if (!stored?.forms && !stored?.sizes) return r;
+  const b: ItemBuild = { parts: [], material: r.material, instanced: [r], emitters: [] };
+  const out = withForms(b, kind, stored.forms, stored.sizes);
+  return out === b ? r : out.instanced[0];
 }
 
 /** The turned forms over a build: every stack of a reshaped part one lathe, loose and in every request

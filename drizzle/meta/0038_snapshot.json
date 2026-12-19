@@ -1,5 +1,5 @@
 {
-  "id": "578a3b2d-d219-4d70-8d35-5231e916dad1",
+  "id": "a8f859af-6516-4657-90ec-aa947c930e68",
   "prevId": "0fc7719a-1c1a-42b8-91ad-5b10ea1b1425",
   "version": "7",
   "dialect": "postgresql",
@@ -6361,13 +6361,6 @@
           "notNull": true,
           "default": false
         },
-        "quote_place_settings": {
-          "name": "quote_place_settings",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
         "quote_validity_days": {
           "name": "quote_validity_days",
           "type": "integer",
@@ -6461,6 +6454,12 @@
         },
         "table_designs": {
           "name": "table_designs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "saved_colours": {
+          "name": "saved_colours",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
