@@ -20,7 +20,7 @@
 // chip is never pressed: once picked, the stone is the ROW's, and the row's chip is the one pressed. The
 // heading's "…" opens the library's manage dialog for stones (`onManage`).
 import { useState, type KeyboardEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { BookmarkPlus, Plus, Trash2 } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
 import { tabKeyTarget } from "@/components/tab-keys";
 import { inlineLabelClassName } from "@/components/control";
@@ -121,6 +121,7 @@ export function StonePicker({
   onDraw,
   onForget,
   inUse,
+  onSaveLibrary,
   library,
   onPickLibrary,
   onManage,
@@ -148,6 +149,8 @@ export function StonePicker({
   /** A drawn stone taken off the row — asked first; never while `inUse` says a strand hangs it. */
   onForget?: (c: CustomStone) => void;
   inUse?: (id: string) => boolean;
+  /** A drawn stone of the row kept in the library too; answers why it was not (nothing = kept). */
+  onSaveLibrary?: (c: CustomStone) => Promise<string | void>;
   /** The library's drawn stones — listed after the row's. */
   library?: readonly LibraryStone[];
   /** A library stone picked; answers why it could not be. */
@@ -158,6 +161,7 @@ export function StonePicker({
   const [asking, setAsking] = useState(false);
   const [forgetting, setForgetting] = useState<CustomStone | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState<{ text: string; bad: boolean } | null>(null);
   // Why a library stone could not be picked — said of the row's stones as they were: once they change, it goes.
   const rowKey = custom.map((c) => c.id).join("|");
   const [libraryWhy, setLibraryWhy] = useState<{ text: string; row: string } | null>(null);
@@ -240,6 +244,20 @@ export function StonePicker({
                     <StoneGlyph stone={{ shape: "custom", sizeMm: 0, customId: c.id }} custom={custom} size={14} />
                     <span className="truncate">{c.name}</span>
                   </button>
+                  {onSaveLibrary && (
+                    <Tooltip label={`שמירת ״${c.name}״ בספרייה`} describe={false}>
+                      <button
+                        type="button"
+                        aria-label={`שמירת האבן ״${c.name}״ בספרייה`}
+                        onClick={() => {
+                          void onSaveLibrary(c).then((why) => setSavedNote(why ? { text: why, bad: true } : { text: `״${c.name}״ נשמרה בספרייה`, bad: false }));
+                        }}
+                        className="me-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-muted transition-colors hover:bg-accent-tint hover:text-accent"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+                      </button>
+                    </Tooltip>
+                  )}
                   {onForget && (
                     // Button's `danger` look (components/button.tsx), at the chip's size.
                     <button
@@ -288,6 +306,11 @@ export function StonePicker({
               </button>
             )}
           </div>
+          {savedNote && (
+            <p role={savedNote.bad ? "alert" : "status"} className={"mt-1.5 text-[13px] font-medium " + (savedNote.bad ? "text-alert-ink" : "text-muted")}>
+              {savedNote.text}
+            </p>
+          )}
           {shownLibraryWhy && (
             <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
               {shownLibraryWhy}

@@ -790,6 +790,7 @@ export function AppearanceModal({
         onChange={(next) => setStrand(key, next)}
         onSaveStone={(stone, place) => setStones(key, stone, place)}
         onForgetStone={forgetStone}
+        onSaveStoneToLibrary={library.error ? undefined : (c) => library.save(c.name, { kind: "stone", stone: stoneToLibrary(c) }).then((a) => (a === true ? undefined : a))}
         stoneInUse={stoneInUse}
         stonesFull={custom.length >= CUSTOM_STONES_MAX ? CUSTOM_STONES_FULL : undefined}
         trimmed={pieces?.stonesTrimmed ?? false}
