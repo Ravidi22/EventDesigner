@@ -199,6 +199,18 @@ export function shineApplies(kind: MaterialKind): boolean {
   return !UNSHINED.has(kind);
 }
 
+/** Whether a mesh in this material casts into the shadow map. A leaf card's shadow would be its square
+ *  (the crown's clumps cast the tree's); CLEAR glass and crystal (under SEE_THROUGH opacity) would cast
+ *  as a solid — a black disc behind a vase's stem, seen through the glass (Decor 16–19, 22, 23; fix
+ *  cycle 2 R1). Their contact shadow (lib/scene/contact.ts) still sits them on the floor. */
+export const SEE_THROUGH = 0.6;
+export function castsShadow(m: Pick<MaterialRef, "kind" | "opacity">): boolean {
+  if (m.kind === "leaves") return false;
+  // The opacity a glass or crystal with none is drawn at (scene-materials.ts baseMaterial).
+  if ((m.kind === "glass" || m.kind === "crystal") && (m.opacity ?? (m.kind === "glass" ? 0.35 : 0.78)) < SEE_THROUGH) return false;
+  return true;
+}
+
 // --- mirrored instances ---------------------------------------------------------------------------
 
 /** The determinant of a transform's instance matrix as the viewer composes it (three's T·R·S, ./drawn-
