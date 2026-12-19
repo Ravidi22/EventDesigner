@@ -8,6 +8,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CATALOG_TOOLS } from "./tools-catalog";
 import { EVENT_READ_TOOLS } from "./tools-events";
+import { EVENT_WRITE_TOOLS } from "./tools-event-write";
 
 export { CHANGE_FIELDS, CREATE_MAX, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
 
@@ -30,6 +31,9 @@ export const TOOL_SCOPES = {
   list_venues: "events:read",
   get_venue: "events:read",
   get_quote: "events:read",
+  create_event: "events:write",
+  update_event: "events:write",
+  set_setup_day: "events:write",
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
@@ -38,7 +42,7 @@ export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
   (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:")),
 );
 
-const REGISTER: Record<ToolName, (server: McpServer) => void> = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS } as Record<ToolName, (server: McpServer) => void>;
+const REGISTER: Record<ToolName, (server: McpServer) => void> = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS } as Record<ToolName, (server: McpServer) => void>;
 
 const CATALOG_LINES = [
   "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
@@ -54,6 +58,11 @@ const EVENT_READ_LINES = [
   "Positions (atCm) are centimetres from the plan's origin; read a zone's name rather than coordinates when talking to the person.",
 ];
 
+const EVENT_WRITE_LINES = [
+  "create_event opens an event as Eve's details form does (look in list_events first; venue and zones by name); update_event changes only what it names; set_setup_day the crew's logistics.",
+  "You never confirm, archive or delete an event, send a quote, or see or write ID numbers and billing details: the person does those in Eve.",
+];
+
 /** What the server tells the AI — only what the tools it was given can do. */
 export function serverInstructions(tools: readonly ToolName[]): string {
   return [
@@ -61,6 +70,7 @@ export function serverInstructions(tools: readonly ToolName[]): string {
     "You act as the person who connected you, in their business only.",
     ...(tools.some((t) => TOOL_SCOPES[t].startsWith("catalog")) ? CATALOG_LINES : []),
     ...(tools.some((t) => TOOL_SCOPES[t] === "events:read") ? EVENT_READ_LINES : []),
+    ...(tools.some((t) => TOOL_SCOPES[t] === "events:write") ? EVENT_WRITE_LINES : []),
     "Refusals come back in Hebrew: pass them on to the person as they are.",
   ].join(" ");
 }
