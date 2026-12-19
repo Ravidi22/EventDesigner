@@ -122,6 +122,7 @@ export function StonePicker({
   onForget,
   inUse,
   onSaveLibrary,
+  savedInLibrary,
   library,
   onPickLibrary,
   onManage,
@@ -151,6 +152,8 @@ export function StonePicker({
   inUse?: (id: string) => boolean;
   /** A drawn stone of the row kept in the library too; answers why it was not (nothing = kept). */
   onSaveLibrary?: (c: CustomStone) => Promise<string | void>;
+  /** The library keeps this drawing already: no save is offered. */
+  savedInLibrary?: (c: CustomStone) => boolean;
   /** The library's drawn stones — listed after the row's. */
   library?: readonly LibraryStone[];
   /** A library stone picked; answers why it could not be. */
@@ -161,10 +164,12 @@ export function StonePicker({
   const [asking, setAsking] = useState(false);
   const [forgetting, setForgetting] = useState<CustomStone | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const [savedNote, setSavedNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const [savedNote, setSavedNote] = useState<{ text: string; bad: boolean; row: string } | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
   // Why a library stone could not be picked — said of the row's stones as they were: once they change, it goes.
   const rowKey = custom.map((c) => c.id).join("|");
   const [libraryWhy, setLibraryWhy] = useState<{ text: string; row: string } | null>(null);
+  const shownSavedNote = savedNote && savedNote.row === rowKey ? savedNote : null;
   const shownLibraryWhy = libraryWhy && libraryWhy.row === rowKey ? libraryWhy.text : null;
   const fromLibrary = onPickLibrary ? (library ?? []) : [];
   const size = stone?.sizeMm ?? draftSize ?? 14;
@@ -244,13 +249,18 @@ export function StonePicker({
                     <StoneGlyph stone={{ shape: "custom", sizeMm: 0, customId: c.id }} custom={custom} size={14} />
                     <span className="truncate">{c.name}</span>
                   </button>
-                  {onSaveLibrary && (
+                  {onSaveLibrary && !savedInLibrary?.(c) && (
                     <Tooltip label={`שמירת ״${c.name}״ בספרייה`} describe={false}>
                       <button
                         type="button"
                         aria-label={`שמירת האבן ״${c.name}״ בספרייה`}
+                        aria-busy={saving === c.id}
                         onClick={() => {
-                          void onSaveLibrary(c).then((why) => setSavedNote(why ? { text: why, bad: true } : { text: `״${c.name}״ נשמרה בספרייה`, bad: false }));
+                          if (saving) return;
+                          setSaving(c.id);
+                          void onSaveLibrary(c)
+                            .then((why) => setSavedNote(why ? { text: why, bad: true, row: rowKey } : { text: `״${c.name}״ נשמרה בספרייה`, bad: false, row: rowKey }))
+                            .finally(() => setSaving(null));
                         }}
                         className="me-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-muted transition-colors hover:bg-accent-tint hover:text-accent"
                       >
@@ -306,9 +316,9 @@ export function StonePicker({
               </button>
             )}
           </div>
-          {savedNote && (
-            <p role={savedNote.bad ? "alert" : "status"} className={"mt-1.5 text-[13px] font-medium " + (savedNote.bad ? "text-alert-ink" : "text-muted")}>
-              {savedNote.text}
+          {shownSavedNote && (
+            <p role={shownSavedNote.bad ? "alert" : "status"} className={"mt-1.5 text-[13px] font-medium " + (shownSavedNote.bad ? "text-alert-ink" : "text-muted")}>
+              {shownSavedNote.text}
             </p>
           )}
           {shownLibraryWhy && (
