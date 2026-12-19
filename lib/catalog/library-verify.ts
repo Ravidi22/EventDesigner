@@ -153,6 +153,14 @@ async function run(): Promise<void> {
   const full = await attempt(() => saveLibraryItem({ name: "אחד יותר מדי", data: finish("#666666") }));
   check(!isList(full) && !(full instanceof Error) && full.error === LIBRARY_FULL, "a save into a full library answers LIBRARY_FULL", show(full));
   check((await db().select({ id: libraryItems.id }).from(libraryItems).where(eq(libraryItems.organizationId, org))).length === LIBRARY_MAX, "…and adds nothing");
+
+  // ── two saves at once at one below the limit: exactly one lands ──
+  const [{ id: dropId }] = await db().select({ id: libraryItems.id }).from(libraryItems).where(eq(libraryItems.organizationId, org)).limit(1);
+  await db().delete(libraryItems).where(eq(libraryItems.id, dropId));
+  const both = await Promise.all([1, 2].map((n) => attempt(() => saveLibraryItem({ name: `מרוץ ${n}`, data: finish(n === 1 ? "#777777" : "#888888") }))));
+  const landed = both.filter((r) => isList(r)).length;
+  check(landed === 1 && both.filter((r) => !isList(r) && !(r instanceof Error) && r.error === LIBRARY_FULL).length === 1, "two saves at 399: one lands, one answers LIBRARY_FULL", show(both));
+  check((await db().select({ id: libraryItems.id }).from(libraryItems).where(eq(libraryItems.organizationId, org))).length === LIBRARY_MAX, "…and the library holds exactly the limit");
 }
 
 async function main() {

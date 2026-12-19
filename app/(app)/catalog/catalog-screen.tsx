@@ -27,7 +27,9 @@ import { Filters, EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterSt
 import { BulkSourcingBar } from "./bulk-sourcing-bar";
 import { ProductDrawer, blankProduct } from "./product-drawer";
 import { blankComposite } from "./composite-drawer";
-import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
+import { COMPOSITE_CATEGORY, settingRow } from "@/lib/catalog/composition";
+import { laidPreset } from "@/lib/studio/setting-edit";
+import { defaultVariantId } from "@/lib/studio/catalog-resolver";
 import { knownFlowersOf, type KnownFlower } from "@/lib/catalog/flowers";
 import { useIsSupplier } from "@/components/org-kind-context";
 import { usePref } from "@/components/use-pref";
@@ -38,6 +40,11 @@ import { catalogBody, offersReadRetry } from "@/lib/catalog/read-error";
 
 /** Until the marketplace answers, the drawer offers its own vocabulary — one stable empty list. */
 const NO_FLOWERS: KnownFlower[] = [];
+
+/** "סט כלי שולחן חדש" (EVE-147, board 2): a new set opens laid "קלאסי" with this catalog's rows, unnamed. */
+function newSet(products: readonly Product[]): Product {
+  return settingRow("", "", laidPreset("classic", products, () => crypto.randomUUID(), defaultVariantId));
+}
 
 export function CatalogScreen({
   products: productsRead,
@@ -254,6 +261,8 @@ export function CatalogScreen({
             onViewModeChange={setViewMode}
             onAddProduct={() => setEditing(blankProduct())}
             onAddComposite={() => setEditing(blankComposite())}
+            // A set is laid with the studio's own plates and glasses — a supplier has no set to make.
+            onAddSet={supplierOrg ? undefined : () => setEditing(newSet(products))}
             onImportCsv={() => fileRef.current?.click()}
             onExportCsv={() => void exportInventory()}
             searchValue={search}
@@ -312,6 +321,9 @@ export function CatalogScreen({
         // The category picker's "פריט מורכב" — the same blank composite the catalog bar's button opens.
         onComposite={() => setEditing(blankComposite())}
         onClose={() => setEditing(null)}
+        // A set's piece, opened from the set ("עיצוב החלק") — the drawer offers it only when nothing is unsaved.
+        // A piece gone meanwhile (archived elsewhere) leaves the set open rather than closing it (#86).
+        onOpenProduct={(id) => setEditing((cur) => products.find((p) => p.id === id) ?? cur)}
         onView3D={onDraft3D}
         onBuildSheet={onBuildSheet}
       />

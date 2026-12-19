@@ -91,8 +91,9 @@ async function main() {
   const dryRun = args.includes("--dry-run");
   const dbAt = args.indexOf("--db");
   const dbVar = dbAt >= 0 ? args[dbAt + 1] : "DATABASE_URL";
-  // The org id is the one bare argument — not the value that follows --db.
-  const only = args.find((a, i) => !a.startsWith("--") && i !== dbAt + 1);
+  // The org id is the one bare argument — not the value that follows --db. (Without --db, dbAt + 1 is
+  // 0: the old test skipped the FIRST argument, so `<org> --redraw` reached every studio.)
+  const only = args.find((a, i) => !a.startsWith("--") && (dbAt < 0 || i !== dbAt + 1));
 
   const url = dbVar ? process.env[dbVar] : undefined;
   if (!url) {
