@@ -18,6 +18,17 @@ export const GLOW_BY_MOOD: Record<Mood, number> = { day: 0.35, evening: 1.3, nig
 /** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
  *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
  *  night, when nothing else grounds a thing (the point lights cast none). */
+/** A shade lit from within (MaterialKind `lit`), by mood: how strongly it `glow`s, and how much of the
+ *  room's light it reflects (`albedo`, a fraction of its colour). By day it is mostly cloth in the sun;
+ *  in a dark hall or the photo studio mostly the light it passes — the studio's key alone took a linen
+ *  drum to 250 of 255 at full albedo, leaving the glow nothing to shape (round 2a, Sami 065). Both are
+ *  uniforms (MaterialCache.setLit), never a recompile. */
+export const LIT_BY_MOOD: Record<Mood, { glow: number; albedo: number }> = {
+  day: { glow: 0.25, albedo: 0.9 },
+  evening: { glow: 0.55, albedo: 0.5 },
+  night: { glow: 0.8, albedo: 0.3 },
+  studio: { glow: 0.7, albedo: 0.22 },
+};
 export const CONTACT_BY_MOOD: Record<Mood, number> = { day: 0.5, evening: 0.62, night: 0.7, studio: 0.45 };
 
 /** How much of an emitter's real light shows (spec §4: evening at half). */
@@ -192,7 +203,7 @@ export const SHINE_ROUGHNESS: Record<Shine, number> = { matte: 0.9, satin: 0.55,
  *  a bulb or a shade lit from within) and an LED's face (`glow`), which are their own light, and cut
  *  crystal (`crystal`, mirror-smooth and glowing a touch), which a matte shine would turn to milk. A
  *  shine the finish tree carries onto one of these is ignored. */
-const UNSHINED: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "glow", "crystal"]);
+const UNSHINED: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "lit", "glow", "crystal"]);
 
 /** Whether a surface of this kind takes a finish's shine. */
 export function shineApplies(kind: MaterialKind): boolean {

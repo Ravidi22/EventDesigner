@@ -342,6 +342,22 @@ assert(materials.get({ colour: "#c9a24a", kind: "metal", side: "back" }, true).s
 assert(materials.get({ colour: "#f4efe6", kind: "fabric", side: "front" }, true).side === FrontSide, "the outside over a shell: its front only, even mirrored");
 const glass = materials.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.35 }, false);
 assert(glass.transparent && near(glass.opacity, 0.35) && glass.depthWrite === false, "glass: transparent, no depth write");
+// Supplier fidelity round 2a (DECIDE 3b): a product's own room draws see-through glass and a crystal
+// vessel as PHYSICAL glass; an event's room keeps the sheet; frosted glass and a bead never transmit.
+{
+  const own = new MaterialCache(undefined, 4, true);
+  const transmits = (m: unknown) => ((m as { transmission?: number }).transmission ?? 0) > 0;
+  assert(transmits(own.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false)) && transmits(own.get({ colour: "#f4f8fc", kind: "crystal", opacity: 0.28 }, false)), "glass: a product's room — clear glass and a crystal vessel transmit");
+  assert(!transmits(own.get({ colour: "#f4efe6", kind: "glass", opacity: 0.72 }, false)) && !transmits(own.get({ colour: "#ffffff", kind: "crystal" }, false)), "glass: …frosted glass and a crystal bead do not");
+  assert(!transmits(materials.get({ colour: "#e8f0f5", kind: "glass", opacity: 0.22 }, false)), "glass: an event's room never transmits (the hall's frame — DECIDE 3b)");
+  // A shade lit from within (`lit`): opaque, its glow and albedo the mood's, as uniforms on the SAME material.
+  const lit = own.get({ colour: "#e8c49a", kind: "lit", twoSided: true }, false);
+  assert(!lit.transparent && lit.side === DoubleSide && lit.emissive.r > 0, "lit: an opaque shade, glowing in its own colour");
+  own.setLit({ glow: 0.25, albedo: 0.9 });
+  const dayR = lit.color.r, dayGlow = lit.emissiveIntensity;
+  own.setLit({ glow: 0.7, albedo: 0.22 });
+  assert(own.get({ colour: "#e8c49a", kind: "lit", twoSided: true }, false) === lit && lit.color.r < dayR && lit.emissiveIntensity > dayGlow, "lit: a darker hall dims its albedo and raises its glow, on the same material");
+}
 const wood = materials.get({ colour: "#b98a5e", kind: "matte", texture: "wood" }, false);
 assert(wood.map === null && wood.color.getHexString() !== "ffffff", "textured ref without a document: no map, the colour kept");
 const paving = { colour: "#d9d3c7", kind: "matte", texture: "paving" } as const;

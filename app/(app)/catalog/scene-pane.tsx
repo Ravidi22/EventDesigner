@@ -65,8 +65,8 @@ export interface ScenePaneProps {
   /** How far above the canvas's foot the pane stands, px — the host's bar below it, measured, so the
    *  pane never covers the bar's end and its ✕ (SH-15). Absent = 64, as before. */
   bottomPx?: number;
-  /** The subject is mostly clear glass or crystal (lib/scene/item-scene.ts isGlassy): the pane opens
-   *  on the dark studio backdrop unless this device chose the room (the supplier gaps round 2). */
+  /** The subject opens on the dark studio backdrop (lib/scene/item-scene.ts opensInStudio — glass, crystal
+   *  and every light) unless this device chose the room (the supplier gaps round 2; DECIDE 2a, 2026-12-18). */
   glassy?: boolean;
 }
 

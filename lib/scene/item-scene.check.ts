@@ -80,7 +80,7 @@ const pair = withResolved([drum, cascade], () => compositionScene(stacked))!;
 const hung = (id: string) => pair.scene.nodes.find((n): n is BodyNode => n.kind === "body" && n.tag.id === id)!;
 assert(!!hung("p-drum") && !!hung("p-cascade"), "a composite of two ceiling items on one point builds both");
 assert(hung("p-drum").instances[0].at.z === 3000 && hung("p-cascade").instances[0].at.z === 2100, `…the drum at its row's 3 m, the cascade at this placement's 2.1 m under it (${hung("p-drum").instances[0].at.z}, ${hung("p-cascade").instances[0].at.z})`);
-assert(hung("p-drum").parts.some((q) => q.shape === "cylinder" && q.material?.kind === "emissive") && hung("p-cascade").parts.some((q) => q.shape === "cylinder" && q.material?.kind === "crystal"), "…each in its own style: a lit drum, rods of cut crystal");
+assert(hung("p-drum").parts.some((q) => q.shape === "cylinder" && q.material?.kind === "lit") && hung("p-cascade").parts.some((q) => q.shape === "cylinder" && q.material?.kind === "crystal"), "…each in its own style: a lit drum, rods of cut crystal");
 
 // A chandelier whose first shape has a BODY (the "גוף" chip, an urn): the body is its silhouette —
 // its tiers follow it — and never a solid. Before 2026-11-08 the room built an opaque urn the size

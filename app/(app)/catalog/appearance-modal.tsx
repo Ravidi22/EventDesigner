@@ -20,7 +20,7 @@ import { isStemsKey, lineOfStemsKey, STEMS_PIECE } from "@/lib/catalog/stem-tool
 import type { FlowerStructure } from "@/lib/catalog/types";
 import { BODY_UNREAD } from "@/lib/catalog/body-profiles";
 import type { SelectedRef } from "@/lib/studio/use-outline-editor";
-import { isGlassy, itemBaseZ, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
+import { isGlassy, itemBaseZ, opensInStudio, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
 import { FoldRow } from "@/components/fold-row";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/button";
@@ -1702,7 +1702,7 @@ export function AppearanceModal({
               onOpen={openInScene}
               onPieces={setPieces}
               hidden={shapingAny ? partView !== "3d" : view !== "3d"}
-              glassy={isGlassy(scenePreview)}
+              glassy={opensInStudio(scenePreview)}
               emptyText="אין עדיין צורה להציג"
             />
           )}

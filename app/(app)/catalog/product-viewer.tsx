@@ -21,7 +21,7 @@ import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { formatDimensions } from "@/lib/catalog/format";
 import { clientProduct } from "@/lib/client-portal/safe-product";
-import { isGlassy, itemScene } from "@/lib/scene/item-scene";
+import { itemScene, opensInStudio } from "@/lib/scene/item-scene";
 import { detectDevice } from "@/components/scene/device";
 import { MODAL_CLASS, ModalFooter, ModalHeader } from "@/components/modal-frame";
 import { Button } from "@/components/button";
@@ -79,7 +79,7 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
     () => (product && safe ? { key: productViewerKey(product, shade), build: () => itemScene(safe, shade) } : null),
     [product, safe, shade],
   );
-  const glassy = useMemo(() => isGlassy(safe ?? undefined), [safe]);
+  const glassy = useMemo(() => opensInStudio(safe ?? undefined), [safe]);
   const { scene: built, focus, pending } = useSettledScene(subject);
   const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
 

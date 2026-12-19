@@ -84,7 +84,7 @@ export function ItemSceneView({
   /** A double-click on a part (after its two picks): the editor opens a turnable part alone. */
   onOpen?: (hit: PieceHit) => void;
   hidden: boolean;
-  /** Mostly clear glass or crystal (lib/scene/item-scene.ts isGlassy). */
+  /** Opens on the studio backdrop: glass, crystal or a light (lib/scene/item-scene.ts opensInStudio). */
   glassy: boolean;
   emptyText: string;
   /** What the settled room built — the parts and the look of each (the tree's absent parts and its

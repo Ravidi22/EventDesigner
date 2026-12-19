@@ -87,7 +87,7 @@ function dropsAt(o: CandleOpts | undefined, id: string): CandleOpts | undefined 
 import { hexOf } from "./materials";
 import { arrangedArms, armsOf, levelIdOf, type ArmLevel } from "./candle-levels";
 import { borderBands } from "@/lib/catalog/border";
-import { type MaterialKind, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
+import { type MaterialKind, selfLit, type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { refKey } from "./item-primitives";
 import { arrangedKeys, levelRods, storedArrange, storedForms, strungKeys, withForms } from "./part-forms";
 import { addedDroopMm, noteDroop } from "./hung-floor";
@@ -650,7 +650,7 @@ const ownMaterial = (ctx: ItemContext): MaterialRef => ({ colour: ctx.tone, kind
 
 /** The surfaces a root finish never re-dresses: each is its own finish already (water, a lit shade, a
  *  glass or crystal, foliage and petals). */
-const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "glow", "crystal", "glass", "foliage", "leaves", "petal"]);
+const OWN_FINISH: ReadonlySet<MaterialKind> = new Set<MaterialKind>(["water", "emissive", "lit", "glow", "crystal", "glass", "foliage", "leaves", "petal"]);
 
 /**
  * An UNCONVERTED kind's root (the item editor round, plan 2 task 8): a kind with no parts of its own in
@@ -764,12 +764,12 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
   // an upright cylinder — a lamp's stem, a column — is read as the closed lathe it is. Never by the whole
   // item's rule below, and only where its kind offers a relief: a row that says none builds what it did.
   const asTurned = (p: Part): Part => {
-    if (p.shape !== "cylinder" || p.tiltDeg || !p.piece || (p.material ?? built.material).kind === "emissive" || !said(p.piece).relief || !offersRelief(p.piece)) return p;
+    if (p.shape !== "cylinder" || p.tiltDeg || !p.piece || selfLit((p.material ?? built.material).kind) || !said(p.piece).relief || !offersRelief(p.piece)) return p;
     const { shape: _shape, rTop, rBottom, h, rotDeg: _rot, tiltDeg: _tilt, ...rest } = p;
     return { ...rest, shape: "lathe", profile: [{ r: 0, z: 0 }, { r: rBottom, z: 0 }, { r: rTop, z: h }, { r: 0, z: h }] };
   };
   const b = built.parts.some((p) => asTurned(p) !== p) ? { ...built, parts: built.parts.map(asTurned) } : built;
-  const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && (p.material ?? b.material).kind !== "emissive"));
+  const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && !selfLit((p.material ?? b.material).kind)));
   if (!turned.size) return b;
   const radius = (p: Lathe) => Math.max(0, ...p.profile.map((q) => q.r));
   // The widest of what was BUILT turned: a cylinder read as a lathe for its own relief never moves the line.
@@ -1141,7 +1141,7 @@ export function candlesIn(b: ItemBuild, look: CandlestickLook): ItemBuild {
 function candleDress(look: CandlestickLook): (p: Part) => Part {
   return (p) => {
     const m = p.material;
-    if (!m || m.kind === "water" || m.kind === "emissive") return p;
+    if (!m || m.kind === "water" || selfLit(m.kind)) return p;
     // A part of the frame (its base, neck, body or cup) BUILT IN THE FRAME that states something of its
     // own is built in that — what the frame never reached (a cluster's cups in their own metal), its
     // parts do not either.

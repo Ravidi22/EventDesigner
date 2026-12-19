@@ -95,7 +95,8 @@ export interface SceneViewerProps {
   onHandle?: (handle: ViewerHandle | null) => void;
   /** False: the studio box is reflected outdoors too, instead of the mood's sky — a product's own room
    *  (the catalog's 3D dialog, the item editor, the build sheet's picture), tuned against the
-   *  suppliers' studio photographs. Fixed per viewer. Default true. */
+   *  suppliers' studio photographs — and its see-through glass is PHYSICAL (scene-materials.ts
+   *  MaterialCache, DECIDE 3b). Fixed per viewer. Default true. */
   skyEnvironment?: boolean;
 }
 
@@ -545,7 +546,7 @@ export default function SceneViewer({
             lockRef={onHandle ? rigRef : undefined}
           />
           <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
-          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} />
+          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} physicalGlass={!skyEnvironment} />
           <SceneCamera
             mode={mode}
             // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the

@@ -28,7 +28,7 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { MAX_SURFACE_RANK, polygonOffsetOf, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -655,8 +655,69 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   soil: { roughness: 1 },
 };
 
-function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
+/** The warmth of a bulb on the cloth it shines through: the glow is the cloth's colour times this —
+ *  never mixed toward it, which turned a black shade brown. */
+const LIT_WARMTH = new Color("#fff0dc");
+
+type LitLevel = { glow: number; albedo: number };
+/** A lit shade at a mood's level: its glow, and its colour at the mood's albedo of its own. */
+function litLevel(mat: MeshStandardMaterial, level: LitLevel): void {
+  mat.emissiveIntensity = level.glow;
+  const base = mat.userData.base as Color | undefined;
+  if (base) mat.color.copy(base).multiplyScalar(level.albedo);
+}
+
+/** A shade lit from within glows most where it faces the eye and least at its silhouette, as a lit
+ *  cloth does — the falloff that keeps a drum round and a pleat a pleat (round 2a: a flat glow read
+ *  as a white cut-out). One program for every `lit` material (customProgramCacheKey). */
+function litFalloff(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <emissivemap_fragment>",
+    "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= mix(0.12, 1.0, pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6));",
+  );
+}
+
+/** Clear and tinted glass and a crystal vessel as glass: transmission through a thin wall, mirror-
+ *  smooth, its tint carried by the light that passes it. Opaque in three's sense — the transmission
+ *  pass draws what is behind (one extra draw of the room's opaque things a frame, while any is seen). */
+function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
+  // Tinted when the colour is one (amber, smoke, green): it deepens through the wall; near-white is clear.
+  const hsl = colour.getHSL({ h: 0, s: 0, l: 0 });
+  const tinted = hsl.s > 0.25 && hsl.l < 0.85;
+  const mat = new MeshPhysicalMaterial({
+    color: colour,
+    metalness: 0,
+    roughness: 0.04,
+    transmission: 1,
+    // Cut glass (a crystal vessel) is denser than window glass: it bends and throws back more.
+    ior: ref.kind === "crystal" ? 1.6 : 1.5,
+    thickness: 0.006,
+    attenuationColor: colour.clone(),
+    attenuationDistance: tinted ? 0.03 : 0.6,
+    specularIntensity: 1,
+    // A second, glossy layer: clear glass in front of a dark wall is read by its EDGES — the room
+    // caught in them at a grazing angle — and one Fresnel layer left a trumpet vase near-black (Decor 016).
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: ref.kind === "crystal" ? 2.6 : 2.2,
+  });
+  // Smooth, even for crystal: flat shading turned a turned bowl's rows into horizontal low-poly bands
+  // (Decor 094, tried in round 2a) — its flutes are the relief's to draw, not the shading's.
+  if (ref.twoSided) mat.side = DoubleSide;
+  if (ref.side === "back") mat.side = BackSide;
+  return mat;
+}
+
+/** Glass and crystal seen THROUGH (opacity under SEE_THROUGH: clear and tinted glass, a crystal vessel)
+ *  are physical in a product's own room (supplier fidelity round 2a, DECIDE 3b — MaterialCache): they transmit what stands behind them, so a
+ *  bell or a vase reads as clear glass on any backdrop instead of a milky grey sheet. Frosted glass and
+ *  a crystal bead (opacity SEE_THROUGH and over) stay the translucent, sparkling sheet they were. */
+export const isPhysicalGlass = (ref: Pick<MaterialRef, "kind" | "opacity">): boolean =>
+  (ref.kind === "glass" && (ref.opacity ?? 0.35) < SEE_THROUGH) || (ref.kind === "crystal" && (ref.opacity ?? 0.78) < SEE_THROUGH);
+
+function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial {
   const colour = new Color(ref.colour);
+  if (physical && isPhysicalGlass(ref)) return physicalGlass(ref, colour);
   // Fabric is physical: a sheen at grazing angles is what makes a cloth read as cloth and not as
   // painted plastic — the one place the extra shader cost is worth it on every device.
   const mat: MeshStandardMaterial =
@@ -743,6 +804,17 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       mat.roughness = 0.6;
       mat.toneMapped = false;
       break;
+    case "lit":
+      // A shade lit from within (lib/scene/types.ts selfLit): opaque, in its own colour, its glow warmed a
+      // touch and added by the MOOD, fading toward its silhouette (litFalloff) — tone-mapped, so a white
+      // shade keeps its form and never clips flat. How much of the room it reflects is the mood's too
+      // (scene-rules.ts LIT_BY_MOOD): both are set by MaterialCache.get and setLit.
+      mat.roughness = 0.85;
+      mat.emissive = colour.clone().multiply(LIT_WARMTH);
+      mat.emissiveIntensity = 0.4;
+      mat.onBeforeCompile = litFalloff;
+      mat.customProgramCacheKey = () => "lit";
+      break;
     case "glow":
       // An LED strip's or a screen's face (lib/scene/led.ts): its own light, brightened by the MOOD
       // (MaterialCache.setGlow — a uniform, never a recompile, never a point light).
@@ -810,10 +882,15 @@ export class MaterialCache {
   private loader: TextureLoader | null = null;
 
   /** `anisotropy`: the GPU's most (WebGLRenderer.capabilities.getMaxAnisotropy) — a floor's and a
-   *  surface detail's filtering. 4 where no renderer is at hand (the smoke check). */
+   *  surface detail's filtering. 4 where no renderer is at hand (the smoke check).
+   *  `physicalGlass`: a product's own room (the catalog's 3D dialog, the item editor, the build
+   *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (isPhysicalGlass); an
+   *  event's room keeps the cheaper translucent sheet — DECIDE 3b, 2026-12-19: the transmission pass
+   *  took a 50-table hall's frame from 0.83 to 1.35 ms (+60%, RTX 3060), a slowdown 3a ruled out. */
   constructor(
     private readonly onLoad?: () => void,
     private readonly anisotropy = 4,
+    private readonly physicalGlass = false,
   ) {}
 
   /** A picture through /api/files, repeated every `tileMm` (absent = stretched once over its body's
@@ -950,7 +1027,7 @@ export class MaterialCache {
     const key = JSON.stringify(ref) + (mirrored ? "|m" : "") + (floorRank ? `|f${floorRank}` : "") + (detail ? `|d${detail}` : "");
     const hit = this.materials.get(key);
     if (hit) return hit;
-    const mat = baseMaterial(ref);
+    const mat = baseMaterial(ref, this.physicalGlass);
     if (ref.kind === "glow") {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
@@ -966,6 +1043,12 @@ export class MaterialCache {
         mat.bumpScale = 1.6;
       }
     } else if (!ref.image) this.photoPattern(ref, mat);
+    // A lit shade's colour as it now stands (white under a map) is what the mood's albedo scales.
+    if (ref.kind === "lit") {
+      mat.userData.base = mat.color.clone();
+      litLevel(mat, this.lit);
+      this.lits.add(mat);
+    }
     if (detail) {
       const relief = this.detailMap(detail);
       if (relief) {
@@ -1009,6 +1092,18 @@ export class MaterialCache {
     this.glow = level;
     for (const m of this.glows) m.emissiveIntensity = level;
     return this.glows.size > 0;
+  }
+
+  /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */
+  private lit: LitLevel = { glow: 0.7, albedo: 0.22 };
+  private readonly lits = new Set<MeshStandardMaterial>();
+
+  /** Set the glow of every shade lit from within — a uniform, as `setGlow`. */
+  setLit(level: LitLevel): boolean {
+    if (level.glow === this.lit.glow && level.albedo === this.lit.albedo) return false;
+    this.lit = level;
+    for (const m of this.lits) litLevel(m, level);
+    return this.lits.size > 0;
   }
 
   /** Every contact shadow in the room is ONE material (lib/scene/contact.ts): unlit — a black sheet
@@ -1061,6 +1156,7 @@ export class MaterialCache {
     for (const p of this.pictures.values()) p.waiting.clear();
     this.pictures.clear();
     this.glows.clear();
+    this.lits.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
     this.halo?.dispose();

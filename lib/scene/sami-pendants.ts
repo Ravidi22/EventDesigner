@@ -389,7 +389,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "rect-fabric-box": {
       // 15763 1.8m glowing rect fabric box / 15678 2m square fabric box / 16905 duet cubes / 34979 CUBE 2-tier / 46341 BECELINO 3-tier hex
-      const glowWallM: MaterialRef = { colour: variant === "duet" ? "#f2dce0" : "#f7efe0", kind: "emissive", opacity: 0.92 };
+      const glowWallM: MaterialRef = { colour: variant === "duet" ? "#f2dce0" : "#f7efe0", kind: "lit" };
       const diffM: MaterialRef = { colour: "#fff3db", kind: "emissive", opacity: 0.95 };
       const trimM = metalMaterial(spec.trim ?? "#2a2420");
       if (variant === "duet") {
@@ -1094,7 +1094,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           const px = u * span * ca;
           const py = u * span * sa;
           const pz = cupZ - 25 - depth;
-          b.parts.push(tagged("globes", sphere(br, vec3(px, py, pz), { colour: "#fff7ea", kind: "emissive", opacity: 0.92 }, 16)));
+          b.parts.push(tagged("globes", sphere(br, vec3(px, py, pz), { colour: "#fff7ea", kind: "lit" }, 16)));
           if (i % 4 === 2) b.emitters.push({ at: vec3(px, py, pz), radiusMm: br * 3, colour: ENVELOPE.bulb, strength: 0.7 });
         }
         // Thin brass cable running through the catenary
@@ -1126,7 +1126,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         for (const [gx, gy, gz] of pos) {
           b.parts.push(tagged("chain", cyl(2.5, Math.max(20, drumZ - (gz + gr * 0.85)), vec3(gx, gy, gz + gr * 0.85), CHROME_M, 2.5, 6)));
           // Squat mosaic globe with sparkling faceted/hobnail relief
-          b.parts.push(tagged("globes", lathe([{ r: 4, z: 0 }, { r: gr * 0.8, z: gr * 0.25 }, { r: gr, z: gr * 0.72 }, { r: gr * 0.76, z: gr * 1.18 }, { r: gr * 0.32, z: gr * 1.44 }], vec3(gx, gy, gz - gr * 0.72), { colour: "#f5f4f0", kind: "emissive", opacity: 0.9 }, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
+          b.parts.push(tagged("globes", lathe([{ r: 4, z: 0 }, { r: gr * 0.8, z: gr * 0.25 }, { r: gr, z: gr * 0.72 }, { r: gr * 0.76, z: gr * 1.18 }, { r: gr * 0.32, z: gr * 1.44 }], vec3(gx, gy, gz - gr * 0.72), { colour: "#f5f4f0", kind: "lit" }, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
           // Domed silver cap & pointed drop finial
           b.parts.push(tagged("frame", lathe([{ r: gr * 0.56, z: 0 }, { r: gr * 0.4, z: gr * 0.26 }, { r: gr * 0.12, z: gr * 0.45 }], vec3(gx, gy, gz + gr * 0.65), CHROME_M, { segments: 16 })));
           b.parts.push(tagged("frame", lathe([{ r: 2, z: 0 }, { r: gr * 0.14, z: gr * 0.28 }, { r: gr * 0.3, z: gr * 0.48 }], vec3(gx, gy, gz - gr * 1.18), CHROME_M, { segments: 12 })));
@@ -1628,7 +1628,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "tiffany-ring": {
       // 15632 6-light / 15635 7-light embossed brown iron ring + scrolled arms + leaded stained-glass teardrops (+ large central Tiffany bell on 7-light) / 15631 single Tiffany pear
-      const creamGlass: MaterialRef = { colour: "#f0d9a8", kind: "emissive", opacity: 0.9 };
+      const creamGlass: MaterialRef = { colour: "#f0d9a8", kind: "lit" };
       const redJewel: MaterialRef = { colour: "#b8242e", kind: "glass", opacity: 0.8 };
       const greenJewel: MaterialRef = { colour: "#2f7a44", kind: "glass", opacity: 0.8 };
       const addTiffanyTeardrop = (cx: number, cy: number, topZ: number, tr: number, th: number) => {
@@ -2298,7 +2298,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         for (let i = 0; i < cnt; i++) {
           const p = cnt === 1 ? { x: 0, y: 0 } : polar(ringR, i * (360 / cnt));
           b.parts.push(tagged("chain", cyl(2.5, Math.max(20, H - 26 - (lz + gr)), vec3(p.x, p.y, lz + gr), BLACK_M, 2.5, 5)));
-          b.parts.push(tagged("globes", sphere(gr, vec3(p.x, p.y, lz), { colour: "#fff7ea", kind: "emissive", opacity: 0.94 }, 20)));
+          b.parts.push(tagged("globes", sphere(gr, vec3(p.x, p.y, lz), { colour: "#fff7ea", kind: "lit" }, 20)));
           b.parts.push(tagged("frame", torus(gr * 1.02, 6, vec3(p.x, p.y, lz), BLACK_M, { segments: 24 })));
         }
       }
@@ -2369,7 +2369,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "dior-strap-drum": {
       // 41804 אהיל דיור — Glowing warm-white fabric cylinder/drum overlaid with bronze-gold diamond geometric strapwork + wide gold hem band
-      const glowFabric: MaterialRef = { colour: "#faf2e2", kind: "emissive", opacity: 0.94 };
+      const glowFabric: MaterialRef = { colour: "#faf2e2", kind: "lit" };
       const strapM = metalMaterial("#b5893a");
       b.parts.push(tagged("globes", lathe([{ r: R * 0.98, z: 0 }, { r: R * 0.98, z: H }], vec3(0, 0, 0), glowFabric, { segments: 40 })));
       // Wide gold bottom & top rim bands
@@ -2409,7 +2409,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "japanika") {
         // 34981 JAPANIKA — Oblate glowing amber Hoi An silk pumpkin with 16 thin dark bamboo ribs + black wood base fitting + hanging bead & tassel
-        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "emissive", opacity: 0.92 };
+        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "lit" };
         const bodyH = H * 0.66;
         const bodyZ = H * 0.3;
         const prof = [
@@ -2454,7 +2454,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const drumZ = fringeH;
         const roofZ = drumZ + drumH;
         const capZ = roofZ + roofH;
-        const linenGlow: MaterialRef = { colour: "#f5dec0", kind: "emissive", opacity: 0.94 };
+        const linenGlow: MaterialRef = { colour: "#f5dec0", kind: "lit" };
         const terraM = clothMaterial("#b85d40");
         const roseFringe: MaterialRef = { ...clothMaterial("#c87f82"), twoSided: true };
         b.parts.push(tagged("globes", lathe([{ r: R, z: 0 }, { r: R, z: drumH }], vec3(0, 0, drumZ), linenGlow, { segments: 44 })));
@@ -2473,7 +2473,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const coneH = H * 0.4;
         const drumZ = lowerH;
         const coneZ = drumZ + drumH;
-        const creamGlow: MaterialRef = { colour: "#f5ebd8", kind: "emissive", opacity: 0.92 };
+        const creamGlow: MaterialRef = { colour: "#f5ebd8", kind: "lit" };
         const redM: MaterialRef = { ...clothMaterial("#a2242a"), twoSided: true };
         const kilimM: MaterialRef = { ...clothMaterial("#c86832"), twoSided: true };
         const tasselM = clothMaterial("#b5645c");
@@ -2588,7 +2588,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     case "velora-petals": {
       if (variant === "tiffany-leaf") {
         // 46355 TIFFANY — Tall continuous tapering cone of overlapping pointed frosted-glass leaf scales under stacked gold rings
-        const leafM: MaterialRef = { colour: "#faeed4", kind: "emissive", opacity: 0.9 };
+        const leafM: MaterialRef = { colour: "#faeed4", kind: "lit" };
         for (let k = 0; k < 6; k++) b.parts.push(tagged("frame", torus(R * (0.98 - k * 0.04), 7, vec3(0, 0, H * (0.86 + k * 0.025)), GOLD_M, { segments: 32 })));
         const nRows = 7;
         for (let rIdx = 0; rIdx < nRows; rIdx++) {
@@ -2608,7 +2608,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       // 46526 VELORA — 7 arched brass petals carrying overlapping fans of frosted glass rods over 3 stepped tiers of dense frosted rods
-      const frostedRodM: MaterialRef = { colour: "#fae8c8", kind: "emissive", opacity: 0.9 };
+      const frostedRodM: MaterialRef = { colour: "#fae8c8", kind: "lit" };
       const crownZ = H * 0.62;
       const archH = H * 0.34;
       for (let i = 0; i < 7; i++) {
@@ -3376,7 +3376,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       // 16909 trio & 16910 quattro — Tightly bunched, overlapping steeply-tapered warm-glowing cream fabric cones hung on cables from canopy
       const isQuattro = variant === "quattro" || (ctx.count ?? 3) >= 4;
-      const warmCream: MaterialRef = { colour: "#faecd4", kind: "emissive", opacity: 0.94 };
+      const warmCream: MaterialRef = { colour: "#faecd4", kind: "lit" };
       const canopyZ = H - 22;
       b.parts.push(tagged("crown", cyl(R * 0.28, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.28, 20)));
       const specs: [number, number, number, number, number][] = isQuattro
