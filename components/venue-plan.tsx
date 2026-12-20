@@ -15,6 +15,8 @@ import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import { FootprintShape } from "@/components/footprint-shape";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { SurfaceFill, ZoneSurface } from "@/components/surface-fill";
@@ -1894,7 +1896,7 @@ function DoorLeaves({
   curve,
   interiorHint,
 }: {
-  entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean; hingeAt?: "a" | "b" };
+  entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   curve: EdgeCurve | null;
@@ -1902,20 +1904,15 @@ function DoorLeaves({
 }) {
   const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   return (
-    <g className="pointer-events-none text-ink-soft">
-      {door.leaves.map((leaf, i) => (
-        <g key={i}>
-          <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-          <path
-            d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1}
-            strokeDasharray={3}
-            vectorEffect="non-scaling-stroke"
-          />
-        </g>
-      ))}
-    </g>
+    // The leaf in ROOM mm, as this layer's window glazing is (it has no mm()): a 6 cm leaf.
+    <DoorSymbol
+      className="pointer-events-none text-ink-soft"
+      leaves={door.leaves}
+      glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
+      leafMm={60}
+      strokeWidth={1.2}
+      paper="var(--color-canvas)"
+      arcDash={3}
+    />
   );
 }

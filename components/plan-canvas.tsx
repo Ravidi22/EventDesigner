@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import {
   edgePathD,
   edgeMidpoint,
@@ -3232,7 +3234,7 @@ export function EntranceDoor({
 }: {
   /** A window (a venue's StructureEntrance.kind) is the same handle over the same gap, with the
    *  glazing drawn across it instead of a leaf and its swing. */
-  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b" };
+  entrance: Pick<Entrance, "distanceMm" | "widthMm" | "swingInward" | "doubleDoor"> & { kind?: "door" | "window"; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   /** The wall's own bow, if any — absent/null for a straight wall. Without this, every point below
@@ -3309,19 +3311,17 @@ export function EntranceDoor({
           Ink by default, same as a wall; accent on hover/selection, same as everything else here. */}
       <g className={selected ? "text-accent" : "text-ink-soft group-hover:text-accent"}>
         {window && <WindowGlazing a={gapStart} b={gapEnd} offsetMm={mm(2.5)} strokeWidth={selected ? 1.6 : 1.2} glassWidth={1} />}
-        {!window && door.leaves.map((leaf, i) => (
-          <g key={i}>
-            <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke="currentColor" strokeWidth={selected ? 2 : 1.5} vectorEffect="non-scaling-stroke" />
-            <path
-              d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={selected ? 1.4 : 1}
-              strokeDasharray={3}
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        ))}
+        {!window && (
+          <DoorSymbol
+            leaves={door.leaves}
+            glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
+            leafMm={mm(3)}
+            strokeWidth={selected ? 1.6 : 1.2}
+            paper="var(--color-canvas)"
+            arcWidth={selected ? 1.4 : 1}
+            arcDash={3}
+          />
+        )}
       </g>
     </g>
   );

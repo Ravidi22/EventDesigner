@@ -46,6 +46,8 @@ import { type Bounds } from "@/lib/studio/geometry";
 import { flattenEdge, footprintOutlines, type BuiltOutline } from "@/lib/studio/footprint";
 import { pointInPolygon, type Face } from "@/lib/venues/faces";
 import { doorFaces, doorInward, hingeOf } from "@/lib/venues/door-swing";
+import { doorLookOf } from "@/lib/venues/door-look";
+import { HANDLE_MATERIAL, doorLeafMaterial, doorLeafPieces } from "./door";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { seatingChair, seatingLayout, seatingOf } from "@/lib/venues/seating";
 import { PLANT_DEFAULTS, doorOffsets, featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial as featureSurface, wallPoints, windowHeights, type PlantSpecies, type StructureEntrance, type StructureFeature, type VenueStructure, type Wall } from "@/lib/venues/structure";
@@ -129,7 +131,6 @@ export const BASIN_MATERIAL: MaterialRef = { colour: "#efebe4", kind: "matte" };
 const WALL_MATERIAL: MaterialRef = { colour: ENVELOPE.wall, kind: "matte" };
 const KERB_MATERIAL: MaterialRef = { colour: ENVELOPE.kerb, kind: "matte" };
 const CEILING_MATERIAL: MaterialRef = { colour: ENVELOPE.ceiling, kind: "matte" };
-const LEAF_MATERIAL: MaterialRef = { colour: ENVELOPE.doorLeaf, kind: "matte" };
 const FRAME_MATERIAL: MaterialRef = { colour: ENVELOPE.doorFrame, kind: "matte" };
 const SOIL_MATERIAL: MaterialRef = surfaceMaterial("soil");
 const FEATURE_FILL = "#e4e0d8";
@@ -386,23 +387,47 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
   const jambB = alongPolyline(poly, t / along);
   const heading = (u: Point) => headingDeg({ x: 0, y: 0 }, u);
 
-  const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: WALL_THICK_MM + 2 * FRAME_PROUD_MM, h, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
-  out.body(`door-frame:${e.id}`, tag, FRAME_MATERIAL, [trim(jambA), trim(jambB)], [here()]);
-
+  // The door set wears the leaf's finish (EVE-135, lib/venues/door-look.ts): the leaf and its frame.
+  const look = doorLookOf(e);
+  const finish = doorLeafMaterial(look);
+  const depth = WALL_THICK_MM + 2 * FRAME_PROUD_MM;
+  const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: depth, h, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
   const mid = alongPolyline(poly, (s + t) / 2 / along);
+  // The head: a trim across the top of the opening, over both jambs' trims — only where the wall goes
+  // on above the door (a gate the wall's own height has none).
+  const head: Part[] = h + FRAME_TRIM_MM <= wallH ? [{ shape: "box", w: width + FRAME_TRIM_MM, d: depth, h: FRAME_TRIM_MM, at: vec3(mid.p.x, mid.p.y, h), rotDeg: heading(mid.u) }] : [];
+  out.body(`door-frame:${e.id}`, tag, finish, [trim(jambA), trim(jambB), ...head], [here()]);
+
   const side = (inward.x * mid.n.x + inward.y * mid.n.y >= 0 ? 1 : -1) * (e.swingInward ? 1 : -1);
   const leafW = e.doubleDoor ? width / 2 : width;
-  // `into` is which way along the wall the opening lies from this jamb (+u from the start jamb).
-  const leaf = (j: ReturnType<typeof alongPolyline>, into: 1 | -1): Part => {
+  const pieces = doorLeafPieces(look.leafStyle, leafW, h);
+  const solids: Part[] = [];
+  const glass: Part[] = [];
+  const hardware: Part[] = [];
+  // `into` is which way along the wall the opening lies from this jamb (+u from the start jamb). The
+  // leaf stands open at 90°: its length runs `side`·n from the hinge, its thickness along u.
+  const leaf = (j: ReturnType<typeof alongPolyline>, into: 1 | -1) => {
     const hinge = {
       x: j.p.x + side * j.n.x * (WALL_THICK_MM / 2) + into * j.u.x * (DOOR_LEAF_MM / 2),
       y: j.p.y + side * j.n.y * (WALL_THICK_MM / 2) + into * j.u.y * (DOOR_LEAF_MM / 2),
     };
-    const at = vec3(hinge.x + side * j.n.x * (leafW / 2), hinge.y + side * j.n.y * (leafW / 2), 0);
-    return { shape: "box", w: leafW, d: DOOR_LEAF_MM, h, at, rotDeg: heading(j.u) + 90 };
+    const rotDeg = heading(j.u) + 90;
+    for (const p of pieces) {
+      const tm = (p.t0 + p.t1) / 2;
+      const at = vec3(hinge.x + side * j.n.x * tm + j.u.x * p.f, hinge.y + side * j.n.y * tm + j.u.y * p.f, p.z0);
+      const part: Part = { shape: "box", w: p.t1 - p.t0, d: p.depth, h: p.z1 - p.z0, at, rotDeg, ...(p.bevelMm ? { bevelMm: p.bevelMm } : {}) };
+      (p.kind === "glass" ? glass : p.kind === "handle" ? hardware : solids).push(part);
+    }
   };
-  const leaves = e.doubleDoor ? [leaf(jambA, 1), leaf(jambB, -1)] : hingeOf(e) === "b" ? [leaf(jambB, -1)] : [leaf(jambA, 1)];
-  out.body(`door-leaf:${e.id}`, tag, LEAF_MATERIAL, leaves, [here()]);
+  if (e.doubleDoor) {
+    leaf(jambA, 1);
+    leaf(jambB, -1);
+  } else if (hingeOf(e) === "b") leaf(jambB, -1);
+  else leaf(jambA, 1);
+  out.body(`door-leaf:${e.id}`, tag, finish, solids, [here()]);
+  // A glazed leaf's panes cast no shadow, as a window's do not: a glass door lights the hall.
+  if (glass.length) out.body(`door-glass:${e.id}`, tag, GLASS_MATERIAL, glass, [here()], { castShadow: false });
+  if (hardware.length) out.body(`door-handle:${e.id}`, tag, HANDLE_MATERIAL, hardware, [here()]);
 }
 
 /** One wall's boxes: its stretches (and its doors' lintels) along the polyline, openings cut by

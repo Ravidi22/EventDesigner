@@ -159,11 +159,14 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(l.shape === "box" && l.at.z === DOOR_HEIGHT_MM && l.h === 4000 - DOOR_HEIGHT_MM && near(l.w, 1000) && near(l.at.y, 2000) && near(l.at.x, 0), "the lintel spans the opening from DOOR_HEIGHT_MM to the wall top, over the door's middle");
   const wallRot = (l as Extract<Part, { shape: "box" }>).rotDeg!;
   const frame = byId("door-frame:door-1");
-  assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 2, "the door has a frame of two trims, tagged door");
-  assert(frame!.parts.every((p) => p.shape === "box" && p.w === FRAME_TRIM_MM && p.d === WALL_THICK_MM + 2 * FRAME_PROUD_MM && p.h === DOOR_HEIGHT_MM && near(p.at.x, 0)), "…each 40 wide, proud of both faces, door height, on the wall's line");
-  const trimYs = frame!.parts.map((p) => p.at.y).sort((a, b) => a - b);
+  // EVE-135: a door SET — a trim on each jamb and a head across the top, in the leaf's own finish.
+  assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 3, "the door has a frame of two trims and a head, tagged door");
+  const [trimA, trimB, headTrim] = frame!.parts;
+  assert([trimA, trimB].every((p) => p.shape === "box" && p.w === FRAME_TRIM_MM && p.d === WALL_THICK_MM + 2 * FRAME_PROUD_MM && p.h === DOOR_HEIGHT_MM && near(p.at.x, 0)), "…each trim 40 wide, proud of both faces, door height, on the wall's line");
+  const trimYs = [trimA, trimB].map((p) => p.at.y).sort((a, b) => a - b);
   assert(near(trimYs[0], 1500) && near(trimYs[1], 2500), "…one on each jamb of the opening");
-  assert(frame!.material.colour === ENVELOPE.doorFrame, "…in the frame's tone");
+  assert(headTrim.shape === "box" && headTrim.at.z === DOOR_HEIGHT_MM && headTrim.h === FRAME_TRIM_MM && near(headTrim.w, 1000 + FRAME_TRIM_MM) && near(headTrim.at.y, 2000), "…and the head across the top of the opening, over both trims");
+  assert(frame!.material.colour === ENVELOPE.doorLeaf && frame!.material.texture === "wood", "…in the leaf's finish: an untouched door is wood, in the leaf's old tone");
   const leafBody = byId("door-leaf:door-1");
   assert(!!leafBody && leafBody.tag.type === "door" && leafBody.parts.length === 1 && leafBody.material.colour === ENVELOPE.doorLeaf, "a single door has one leaf, tagged door, in the leaf's tone");
   const leaf = leafBody!.parts[0] as Extract<Part, { shape: "box" }>;
@@ -171,6 +174,12 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(((((leaf.rotDeg ?? 0) - wallRot) % 180) + 180) % 180 === 90, "…standing perpendicular to its wall (open at 90°)");
   assert(leaf.at.x > WALL_THICK_MM / 2 && near(leaf.at.x, WALL_THICK_MM / 2 + 500), "…on the INWARD side — into the roofed hall, from the wall's face out");
   assert(Math.abs(leaf.at.y - 2500) < DOOR_LEAF_MM, "…hinged at the jamb nearer node a, its thickness just inside the opening");
+  // The handle: a lever on each face, at the FREE edge (far from the hinge, out in the room), in steel.
+  const handles = byId("door-handle:door-1")!;
+  assert(!!handles && handles.tag.type === "door" && handles.material.kind === "metal" && handles.parts.length === 6, "a flush door has a lever, its rose and its spindle on each face, in metal");
+  assert(handles.parts.every((p) => p.shape === "box" && p.at.x > leaf.at.x && p.at.z > 900 && p.at.z < 1100), "…on the free half of the leaf, at handle height");
+  assert(handles.parts.some((p) => p.at.y > leaf.at.y) && handles.parts.some((p) => p.at.y < leaf.at.y), "…on both faces");
+  assert(!byId("door-glass:door-1"), "a solid leaf has no glass");
   const leftIn = doorInward(detectFaces(structure), { x: 0, y: 4000 }, { x: 0, y: 0 }, { distanceMm: 2000, widthMm: 1000 });
   assert(near(leftIn.x, 1) && near(leftIn.y, 0), "the inward side of the hall's left wall is +x — the plan's rule (lib/venues/door-swing.ts), read by 3D too");
 
