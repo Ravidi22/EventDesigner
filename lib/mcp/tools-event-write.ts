@@ -7,9 +7,9 @@
 // ⚠ SERVER ONLY. Runs inside runAsAiConnection: currentActor() here IS the person who connected.
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { fetchEvents } from "@/lib/events/actions";
-import { assertPlacement, readEvent, writeEvent, writeSetupDay } from "@/lib/events/event-write";
+import { assertPlacement, readEvent, readEventsOn, writeEvent, writeSetupDay } from "@/lib/events/event-write";
 import type { EventSummary } from "@/lib/events/types";
+import { EVENT_TYPE_MAX } from "@/lib/events/db-mapping";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { eventPlan } from "@/lib/events/plan";
 import { fetchDocument, saveDocument } from "@/lib/studio/actions";
@@ -20,7 +20,7 @@ import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf as auditPeople, recordAudit } from "@/lib/audit/write";
 import { auditText } from "@/lib/audit/render";
 import { readLiveProducts } from "./catalog-read";
-import { byName, changedEvent, isMiss, changedSetupDay, newEventFrom, type EventInput, type PlaceContext } from "./event-input";
+import { byName, changedEvent, fold, isMiss, changedSetupDay, newEventFrom, type EventInput, type PlaceContext } from "./event-input";
 import { eventDetail } from "./event-view";
 import { NO_EVENT } from "./tools-events";
 import { spendLimit } from "./rate-limit";
@@ -45,7 +45,7 @@ export const EVENT_FIELDS = {
   guests: z.number().int().min(0).max(20_000).optional(),
   venue: z.string().max(120).optional().describe("A venue by its name, from list_venues."),
   zones: z.array(z.string().max(120)).max(20).optional().describe("Zones of that venue by name (get_venue) — where the event stands."),
-  type: z.string().max(60).optional().describe("חתונה, בר מצווה, אירוע חברה…"),
+  type: z.string().max(EVENT_TYPE_MAX).optional().describe("חתונה, בר מצווה, אירוע חברה…"),
   setupDate: DAY.optional().describe("The load-in day, when it is not the event day."),
   clients: z.array(PERSON).max(6).optional().describe("The clients (the couple, the company) — names and phones. On an edit: matched by name; a new name is added; nobody is removed."),
   contacts: z.array(PERSON).max(12).optional().describe("Other people to reach (a parent, a planner), with their role. Same rule as clients."),
@@ -117,10 +117,11 @@ async function writeAs(c: Caller, event: EventSummary, kind: "created" | "update
         details: { clientId: c.clientId, app, eventId: event.id, changed },
       });
     }
-  });
+    // An edit never writes back the status, the stamps, the step, the palette or the billing address
+    // it read: update_event awaits the venue lookups between its read and this write (PR #93 review).
+  }, { keepDesignerOwned: kind === "updated" });
 }
 
-const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/\s+/g, " ").trim();
 
 export const EVENT_WRITE_TOOLS = {
   create_event: (server) =>
@@ -138,7 +139,8 @@ export const EVENT_WRITE_TOOLS = {
         const limit = await spendLimit("create_event", c);
         if ("retryAfter" in limit) return refused({ error: `יותר מדי אירועים חדשים בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
         if (!allowSameDay) {
-          const twin = (await fetchEvents()).find((e) => !e.archived && e.date === input.date && fold(e.clientName) === fold(input.name));
+          // That one day's events only, not the studio's whole list (PR #93 review).
+          const twin = (await readEventsOn(c.organizationId, input.date)).find((e) => fold(e.clientName) === fold(input.name));
           if (twin) return refused({ error: `כבר יש אירוע ״${twin.clientName}״ ב־${twin.date}.`, eventId: twin.id });
         }
         const built = newEventFrom(input as EventInput, await placeContext(input.venue), { id: crypto.randomUUID(), newId: () => crypto.randomUUID(), now: Date.now() });
@@ -154,7 +156,10 @@ export const EVENT_WRITE_TOOLS = {
         }
         revalidateEvents();
         // The event stands; a drawing that failed to seed is made by Eve on its first open.
-        const tables = await seedDrawing(event).catch(() => 0);
+        const tables = await seedDrawing(event).catch((err) => {
+          console.error("[mcp] create_event could not seed the drawing:", err instanceof Error ? err.name : "error");
+          return 0;
+        });
         const names = new Map((await fetchVenues()).map((v) => [v.id, v.name]));
         return json({ created: eventDetail(event, (id) => names.get(id)), eventId: event.id, ...(tables ? { defaultTables: tables } : {}) });
       },

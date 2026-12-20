@@ -337,6 +337,15 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert("event" in zonesOnly && zonesOnly.event.venueId === "v1" && zonesOnly.event.zoneIds.join() === "z1" && zonesOnly.changed.join() === "zones", "zones alone stay in the event's venue");
   const moved = changedEvent(stored, { venue: "גן אירועים הדר" }, ctx, () => "new");
   assert("event" in moved && moved.event.venueId === "v2" && moved.event.zoneIds.length === 0, "a new venue starts with no zones");
+  // PR #93 review: naming the venue the event is already in keeps its zones.
+  const sameVenue = changedEvent(stored, { venue: "אמרה", guests: 300 }, ctx, () => "new");
+  assert("event" in sameVenue && sameVenue.event.zoneIds.join() === "z2,z1" && sameVenue.event.zonesLabel === "גן · אולם" && sameVenue.changed.join() === "guests", "naming the event's own venue again keeps its zones and changes nothing else");
+  const noZoneList = changedEvent({ ...stored, venueId: undefined, zoneIds: undefined as unknown as string[] }, { venue: "גן אירועים הדר" }, ctx, () => "new");
+  assert("event" in noZoneList && noZoneList.changed.join() === "venue", "an older event with no zone list does not report its zones as changed");
+  const crowd = Array.from({ length: 6 }, (_, i) => ({ name: `לקוח ${i}` }));
+  const nearlyFull = { ...stored, clients: Array.from({ length: 18 }, (_, i) => ({ id: `c${i}`, name: `קיים ${i}` })) };
+  assert("error" in changedEvent(nearlyFull, { clients: crowd }, ctx, () => "new"), "a people list the row would cut at 20 is refused, never cut quietly");
+  assert(EVENT_FIELDS.type.safeParse("x".repeat(41)).success === false, "an event type is taken up to the 40 characters the row keeps");
   const unset = changedEvent({ ...stored, time: "19:00" }, { time: "" }, ctx, () => "new");
   assert("event" in unset && unset.event.time === undefined && unset.changed.join() === "time", "\"\" clears an optional field");
   assert("error" in changedEvent(stored, { date: "" }, ctx, () => "new"), "…never the event's date");

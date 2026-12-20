@@ -67,6 +67,7 @@ import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-wri
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
+import { readEvent, writeEvent } from "@/lib/events/event-write";
 import { saveDocument } from "@/lib/studio/actions";
 
 let failures = 0;
@@ -677,6 +678,25 @@ async function main() {
     check(!toolRefused(setup) && (setupRow?.setupDay as { loadTime?: string } | null)?.loadTime === "11:30", "12g. set_setup_day writes the crew's logistics");
     const eventAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), inArray(auditLog.action, ["ai.event_created", "ai.event_updated"])));
     check(eventAudits.length === 3 && eventAudits.every((r) => r.targetId === madeId), `12g. each event write is audited (${eventAudits.length})`);
+    // PR #93 review: update_event reads the event, awaits the venue lookups, then writes. A
+    // confirmation made in Eve inside that window must survive the AI's write.
+    const snapshot = madeId ? await readEvent(org.id, madeId) : null;
+    if (snapshot) {
+      await database.update(events).set({ confirmedAt: new Date() }).where(eq(events.id, snapshot.id));
+      await writeEvent(org.id, { ...snapshot, guests: 270 }, undefined, { keepDesignerOwned: true });
+      const [kept] = await database.select().from(events).where(eq(events.id, snapshot.id));
+      check(kept?.guests === 270 && kept.confirmedAt !== null, "12g. an AI edit written from a snapshot read before a confirmation keeps the confirmation");
+      await writeEvent(org.id, { ...snapshot, guests: 271 });
+      const [overwritten] = await database.select().from(events).where(eq(events.id, snapshot.id));
+      check(overwritten?.confirmedAt === null, "12g. …which the whole-row write would have undone (the hazard is real)");
+      // A foreign id: nothing written, and the other business's zone rows untouched (PR #93 review).
+      await database.insert(eventZones).values({ eventId: strangerEvent, zoneId: gardenZone, position: 0 });
+      const zonesBefore = (await database.select().from(eventZones).where(eq(eventZones.eventId, strangerEvent))).length;
+      const foreign = await writeEvent(org.id, { ...snapshot, id: strangerEvent, zoneIds: [] }).then(() => "written", () => "refused");
+      const zonesAfter = (await database.select().from(eventZones).where(eq(eventZones.eventId, strangerEvent))).length;
+      check(foreign === "refused" && zonesAfter === zonesBefore, `12g. writeEvent refuses another business's event id and leaves its zones (${zonesBefore} → ${zonesAfter})`);
+      check(zonesBefore === 1, "12g. …(the other business's event had a zone row to lose)");
+    }
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
