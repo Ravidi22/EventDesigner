@@ -57,16 +57,33 @@ export async function changeDesign(eventId: string, verb: string, plan: (scope: 
   const scope = await readEventScope(eventId);
   if (!scope) return { ok: false, refusal: { error: NO_EVENT } };
 
-  const planned = inCatalog(scope.products, () => plan(scope), scope.event.shades);
-  if ("error" in planned) return { ok: false, refusal: planned };
-  const next = inCatalog(scope.products, () => applied(scope.doc, planned.actions), scope.event.shades);
-  if (JSON.stringify(next) === JSON.stringify(scope.doc)) return { ok: false, refusal: { error: "השינוי לא שינה דבר בשרטוט." } };
-
   try {
+    // Planning and applying run the reducer over catalog rows: a throw there is answered like any
+    // failed change, in Hebrew and logged, not handed to the SDK raw (PR #94 review).
+    const planned = inCatalog(scope.products, () => plan(scope), scope.event.shades);
+    if ("error" in planned) return { ok: false, refusal: planned };
+    const next = inCatalog(scope.products, () => applied(scope.doc, planned.actions), scope.event.shades);
+    if (JSON.stringify(next) === JSON.stringify(scope.doc)) return { ok: false, refusal: { error: "השינוי לא שינה דבר בשרטוט." } };
+
+    // The drawing moved since it was read: refused BEFORE sealing, so a refused change does not seal
+    // the designer's working row and spend a version (PR #94 review). writeDrawing's guard still
+    // catches a write that lands between this read and its own.
+    if (scope.stored && revisionOf(await currentRow(c.organizationId, eventId)) !== scope.stored.revision) {
+      return { ok: false, refusal: { error: MOVED } };
+    }
     // What it was stays a version back (idempotent on a row already sealed; a drawing never saved is
     // sealed empty, so an undo has somewhere to go back to).
     const sealed = await sealDocument(eventId);
-    const since = scope.stored?.revision ?? "";
+    // A drawing never saved has a row NOW — the empty one the seal just made — and the write is
+    // guarded by THAT row's revision (PR #94 review: guarded by "", the first AI change on such an
+    // event was always refused as MOVED). A row that is not empty was drawn by someone else between
+    // the read and the seal: refused like any other move.
+    let since = scope.stored?.revision ?? "";
+    if (!scope.stored) {
+      const fresh = await currentRow(c.organizationId, eventId);
+      if (!fresh || fresh.content.tables.length || fresh.content.placements.length) return { ok: false, refusal: { error: MOVED } };
+      since = revisionOf(fresh);
+    }
     const saved = await writeDrawing(c.organizationId, eventId, next, since, (tx, written) =>
       audit(c, tx, scope, planned.what, { verb, fromVersion: sealed.version, version: written.version, revision: written.revision }),
     );
@@ -88,13 +105,15 @@ export async function undoLastChange(eventId: string): Promise<ChangeOutcome> {
   if (!scope) return { ok: false, refusal: { error: NO_EVENT } };
 
   const rows = await db()
-    .select({ details: auditLog.details })
+    .select({ details: auditLog.details, actorUserId: auditLog.actorUserId })
     .from(auditLog)
     .where(and(eq(auditLog.organizationId, c.organizationId), eq(auditLog.action, "ai.design_changed"), eq(auditLog.targetId, eventId)))
     .orderBy(desc(auditLog.at))
     .limit(1);
   const last = rows[0]?.details as { clientId?: string; verb?: string; fromVersion?: number; revision?: string } | undefined;
-  if (!last || last.clientId !== c.clientId || last.verb === "undo" || typeof last.fromVersion !== "number") {
+  // YOUR last change: this app AND this person — two people of one business can share one app's
+  // registration (a confidential ChatGPT client), and neither undoes the other's (PR #94 review).
+  if (!last || last.clientId !== c.clientId || rows[0].actorUserId !== c.userId || last.verb === "undo" || typeof last.fromVersion !== "number") {
     return { ok: false, refusal: { error: "אין שינוי של החיבור הזה לבטל בשרטוט הזה." } };
   }
   const current = await currentRow(c.organizationId, eventId);

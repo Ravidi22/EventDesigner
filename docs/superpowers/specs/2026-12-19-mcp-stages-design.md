@@ -23,7 +23,7 @@ An AI connection is the person, through a narrower door. Each tool is one senten
 | Tool | Scope | What |
 | --- | --- | --- |
 | `search_catalog` | read | + `offset`; each product now carries everything the AI can write: count fields, stock kind and count, style tags, supplier name (money roles), each shade's colour and own price |
-| `list_categories` | read | + a one-line Hebrew `description` per category |
+| `list_categories` | read | + where an item of it stands (`placement`), other names for it (`aliases`), up to three of the business's own rows (`examples`) — see §8 |
 | `get_product` | read | one product in full, photo addresses included |
 | `find_duplicates` | read | groups of live products that look like the same thing (same normalised name in one category, or one name containing the other with sizes within 5%) |
 | `list_suppliers` | read, money | name, contact, phone, what they supply, how many products |
@@ -114,3 +114,5 @@ All four stages built on `feat/2026-12-19-mcp-stages`, one commit each; the long
 - **The resource row seeds in "merge" mode** (found by the verify walk): without it the new scopes never reached a token.
 - **The studio's clash reload loses the edit that clashed** — the trade for never writing over a change made elsewhere.
 - **Not guarded:** an outputs screen open on the event autosaves its own copy of the quote draft (last write stands).
+- **Stage 4, narrower than §2's table** (PR #94 review, recorded rather than built): `dress_tables` takes all tables, numbers or a zone — no alternate / checker / rows / columns / same-type patterns; `move_items` moves to a point in a zone — no offset in cm and no turn; `place_items`' `row` is one line across the zone at a distance from its top edge (`rowYCm`) — not along a named edge; a ceiling item over each table is `dress_tables`' job, not `place_items`' `over: "each_table"`; `update_quote_draft` has no title of its own (the quote's title is the event's name and type). Each is a follow-up when a real conversation asks for it.
+- **After review (2026-12-20):** `events:write` arrives with stage 3, not stage 2; the layouts keep the wall margin in row and centre too; `move_items` holds a move like `at`. The long form: docs/decisions/ai-connections.md, "The review round".

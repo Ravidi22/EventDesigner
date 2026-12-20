@@ -73,7 +73,7 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read an event's drawing",
         description:
-          "What is drawn for an event, as a list: every table (id, number, catalog row, shape, size in cm, seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it), every other item (id, name, category, layer floor/ceiling/table, quantity, zone, atCm, the table it hangs over, chair rows, stage), and totals.",
+          "What is drawn for an event, as a list: every table (id, number, catalog row, shape, size in cm, seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it), every other item (id, name, category, layer floor/ceiling/table, quantity, zone, atCm, the table it hangs over, chair rows, stage), and totals. The ids are what move_items and remove_items take.",
         inputSchema: { eventId: EVENT_ID },
         annotations: READ_ONLY,
       },

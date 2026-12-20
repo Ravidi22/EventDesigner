@@ -55,17 +55,24 @@ function insideZone(zone: ZoneBox, c: Point, w: number, d: number): boolean {
   return pts.every((p) => pointInPolygon(p, zone.polygon));
 }
 
-function free(req: LayoutRequest, c: Point, placed: readonly Occupied[], gap: number): boolean {
+/** Inside the zone with `margin` kept from its outline — the box grown by the margin must fit, so a
+ *  slanted wall keeps it as a straight one does (PR #94 review: row and centre used to touch the
+ *  walls, and the grid kept the margin only when counting its cells). */
+function free(req: LayoutRequest, c: Point, placed: readonly Occupied[], gap: number, margin: number): boolean {
   const me = { x: c.x, y: c.y, widthMm: req.widthMm, depthMm: req.depthMm };
-  return insideZone(req.zone, c, req.widthMm, req.depthMm) && !req.occupied.some((o) => overlaps(me, o, gap)) && !placed.some((o) => overlaps(me, o, gap));
+  return (
+    insideZone(req.zone, c, req.widthMm + 2 * margin, req.depthMm + 2 * margin) &&
+    !req.occupied.some((o) => overlaps(me, o, gap)) &&
+    !placed.some((o) => overlaps(me, o, gap))
+  );
 }
 
 /** The centres, mm, in the drawing's room frame — or a refusal saying how many would fit. */
 export function layoutPoints(req: LayoutRequest): { points: Point[] } | { error: string; fits: number } {
   const { zone, widthMm: w, depthMm: d, gapMm: gap, marginMm: margin } = req;
   const placed: Occupied[] = [];
-  const take = (c: Point, gapFor = gap) => {
-    if (!free(req, c, placed, gapFor)) return false;
+  const take = (c: Point, gapFor = gap, marginFor = margin) => {
+    if (!free(req, c, placed, gapFor, marginFor)) return false;
     placed.push({ x: c.x, y: c.y, widthMm: w, depthMm: d });
     return true;
   };
@@ -75,7 +82,9 @@ export function layoutPoints(req: LayoutRequest): { points: Point[] } | { error:
     if (at.length !== req.count) return { error: "לכל פריט צריך נקודה אחת ב־at.", fits: 0 };
     for (const p of at) {
       const c = { x: zone.minX + p.xCm * 10, y: zone.minY + p.yCm * 10 };
-      if (!take(c, 0)) return { error: `הנקודה (${p.xCm}, ${p.yCm}) ס״מ מחוץ לאזור ״${zone.name}״ או על משהו שכבר עומד שם.`, fits: placed.length };
+      // A point the AI named is where the person wants it (a bar against the wall): inside the
+      // zone and clear of what stands there, with no wall margin.
+      if (!take(c, 0, 0)) return { error: `הנקודה (${p.xCm}, ${p.yCm}) ס״מ מחוץ לאזור ״${zone.name}״ או על משהו שכבר עומד שם.`, fits: placed.length };
     }
     return { points: placed.map(({ x, y }) => ({ x, y })) };
   }

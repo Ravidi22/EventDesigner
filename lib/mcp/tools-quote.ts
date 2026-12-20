@@ -86,8 +86,17 @@ export function changedDraft(current: QuoteLayout, c: DraftChanges, newId: () =>
     next.gifts = [...c.gifts];
   }
   if (c.extras) {
-    // A line of the same label keeps its id, so a gift or a hide set on it stays.
-    const extras = c.extras.map((e) => ({ id: current.extras.find((x) => x.label === e.label)?.id ?? newId(), label: e.label, price: e.price }));
+    // A line of the same label keeps its id, so a gift or a hide set on it stays. Each existing id is
+    // taken ONCE: a second line of the same label (two "הובלה") takes the next unused one of that
+    // label, or a new id — never a shared one, which a gift or a hide would then apply to both
+    // (PR #94 review).
+    const used = new Set<string>();
+    const extras = c.extras.map((e) => {
+      const keep = current.extras.find((x) => x.label === e.label && !used.has(x.id));
+      const id = keep?.id ?? newId();
+      used.add(id);
+      return { id, label: e.label, price: e.price };
+    });
     mark("extras", JSON.stringify(extras) !== JSON.stringify(current.extras));
     next.extras = extras;
   }

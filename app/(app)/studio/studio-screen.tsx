@@ -563,6 +563,10 @@ export function StudioScreen({
   // (`conflicted`, set below once the hint exists). Refs: read when a write FIRES.
   const revision = useRef<string | undefined>(undefined);
   const conflicted = useRef<(() => void) | undefined>(undefined);
+  // Set by a refused save until the drawing has been read again (the restore effect clears it):
+  // meanwhile nothing more is sent (PR #94 review) — a retry, a further edit or the screen's close()
+  // would each be refused at the same stale revision and start the reload over again.
+  const reloading = useRef(false);
   const [saves] = useState(
     () =>
       new SaveQueue<DesignDocumentContent>({
@@ -570,10 +574,12 @@ export function StudioScreen({
         write: async (next) => {
           const id = eventId.current;
           if (!id) return saveScratch(next);
+          if (reloading.current) return false;
           const saved = await saveDocument(id, next, revision.current);
           if (saved.conflict) {
             // Not written. The revision is left as it was, so a retry before the reload lands is
             // refused again rather than written over the newer drawing.
+            reloading.current = true;
             conflicted.current?.();
             return false;
           }
@@ -637,6 +643,7 @@ export function StudioScreen({
     // reads the local scratch.
     const saved = event ? workspace?.document?.content : loadScratch();
     revision.current = event ? (workspace?.document?.revision ?? "") : undefined;
+    reloading.current = false;
     if (saved) {
       // A drawing from before ceiling items were linked to their tables gets its links now, off the
       // drawing (hang-targets.ts adoptHung) — the one edit made on open. The queue is restored with
@@ -6831,6 +6838,10 @@ export function StudioScreen({
                 if ("error" in r) {
                   showHint(r.error);
                 } else {
+                  // The merged drawing was written by resolveProposal: the next autosave goes at the
+                  // revision IT left, or this screen would be told its own approval came from
+                  // elsewhere, reload, and lose the Ctrl+Z just promised (PR #94 review).
+                  if ("revision" in r && r.revision) revision.current = r.revision;
                   if (accepted.length) act({ type: "loadDocument", content: merged });
                   showHint(accepted.length ? "השינויים נכנסו לסקיצה · Ctrl+Z מבטל" : "התשובה נשלחה ללקוח");
                 }

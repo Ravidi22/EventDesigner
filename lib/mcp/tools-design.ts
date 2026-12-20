@@ -79,26 +79,29 @@ function zoneOf(scope: EventScope, name: string | undefined): ZoneBox | { error:
   return hit ?? { error: `אין אזור בשם ״${name}״. האזורים: ${all.map((z) => z.name).join(", ") || "אין"}` };
 }
 
-/** Everything standing on the floor, as boxes in mm — what a new item must keep clear of. */
-function floorBoxes(scope: EventScope): Occupied[] {
+/** A catalog row's footprint by product or variant id, mm (600 × 600 when it has none). */
+function sizeOf(scope: EventScope, id: string): { w: number; h: number } {
+  const p = scope.products.find((x) => x.id === id || x.variants.some((v) => v.id === id));
+  const d = p?.dimensions;
+  return { w: d?.diameterMm || d?.widthMm || 600, h: d?.diameterMm || d?.depthMm || 600 };
+}
+
+/** Everything standing on the floor, as boxes in mm, each with the id of what it is — what a new or
+ *  moved item must keep clear of. */
+function floorBoxes(scope: EventScope): (Occupied & { id: string })[] {
   const mmPer = scope.doc.calibration?.mmPerUnit || 1;
-  const sizeOf = (id: string) => {
-    const p = scope.products.find((x) => x.id === id || x.variants.some((v) => v.id === id));
-    const d = p?.dimensions;
-    return { w: d?.diameterMm ?? d?.widthMm ?? 600, h: d?.diameterMm ?? d?.depthMm ?? 600 };
-  };
   const tables = scope.doc.tables.map((t) => {
     const w = t.sizeMm?.widthMm ?? t.diameterMm ?? t.widthMm ?? 1800;
     const d = t.sizeMm?.depthMm ?? t.diameterMm ?? t.depthMm ?? 1800;
-    return { x: t.position.x * mmPer, y: t.position.y * mmPer, widthMm: w, depthMm: d };
+    return { id: t.id, x: t.position.x * mmPer, y: t.position.y * mmPer, widthMm: w, depthMm: d };
   });
   const items = scope.doc.placements
     .filter((p) => p.layer === "floor" && !p.tableId && !p.perch)
     .map((p) => {
-      const s = sizeOf(p.variantId);
+      const s = sizeOf(scope, p.variantId);
       const w = p.sizeMm?.widthMm ?? s.w;
       const d = p.sizeMm?.depthMm ?? s.h;
-      return { x: p.position.x * mmPer, y: p.position.y * mmPer, widthMm: w, depthMm: d };
+      return { id: p.id, x: p.position.x * mmPer, y: p.position.y * mmPer, widthMm: w, depthMm: d };
     });
   return [...tables, ...items];
 }
@@ -259,8 +262,9 @@ function planPlace(scope: EventScope, input: PlaceInput): Planned {
   const rows = input.chairRows ? cleanRows({ rows: input.chairRows.rows, perRow: input.chairRows.perRow, ...(input.chairRows.aisleCm ? { aisleMm: input.chairRows.aisleCm * 10 } : {}) }) : undefined;
   const chairSize = { widthMm: d.widthMm || FALLBACK_CHAIR.widthMm, depthMm: d.depthMm || FALLBACK_CHAIR.depthMm };
   const block = rows ? chairRowsLayout(rows, chairSize) : undefined;
-  const widthMm = block?.widthMm ?? d.diameterMm ?? d.widthMm ?? 600;
-  const depthMm = block?.depthMm ?? d.diameterMm ?? d.depthMm ?? 600;
+  // `||`: a row with no size (0 or none) is laid out AND drawn at 600 × 600 (PR #94 review).
+  const widthMm = block?.widthMm || d.diameterMm || d.widthMm || 600;
+  const depthMm = block?.depthMm || d.diameterMm || d.depthMm || 600;
   const ceiling = product.layer === "ceiling";
   const laid = layoutPoints({
     count: input.count,
@@ -293,7 +297,7 @@ function planPlace(scope: EventScope, input: PlaceInput): Planned {
         rotation: 0,
         type: product.name,
         variantId: variant,
-        ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm ?? 0, depthMm: d.depthMm ?? 0 }),
+        ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm, depthMm }),
         ...(seats ? { seats } : {}),
       };
       actions.push({ type: "addTable", table });
@@ -403,10 +407,20 @@ function planMove(scope: EventScope, input: MoveInput): Planned {
   const mmPer = scope.doc.calibration?.mmPerUnit || 1;
   const moves: { kind: "table" | "placement"; id: string; position: Point }[] = [];
   const skipped: string[] = [];
-  for (const m of input.moves) {
-    if ((m.tableNumber === undefined) === (m.itemId === undefined)) return { error: "בכל הזזה — tableNumber או itemId, אחד מהם." };
+  const thingOf = (m: MoveInput["moves"][number]) => {
     const table = m.tableNumber !== undefined ? scope.doc.tables.find((t) => !t.unnumbered && t.number === m.tableNumber) : undefined;
     const item = m.itemId ? scope.doc.placements.find((p) => p.id === m.itemId && !p.tableId && !p.perch) : undefined;
+    return { table, item };
+  };
+  // A move lands as place_items' "at" does (PR #94 review): the whole footprint inside the zone and
+  // clear of what stands there — not only its centre. What this call moves does not block another
+  // of its moves (two tables can swap); where an earlier move of the call landed does.
+  const boxes = floorBoxes(scope);
+  const named = new Set(input.moves.map((m) => { const { table, item } = thingOf(m); return (table ?? item)?.id; }));
+  const landed: Occupied[] = [];
+  for (const m of input.moves) {
+    if ((m.tableNumber === undefined) === (m.itemId === undefined)) return { error: "בכל הזזה — tableNumber או itemId, אחד מהם." };
+    const { table, item } = thingOf(m);
     if (!table && !item) return { error: m.tableNumber !== undefined ? `אין שולחן ${m.tableNumber} בשרטוט.` : `אין פריט חופשי ${m.itemId} בשרטוט.` };
     const thing = (table ?? item)!;
     if (thing.locked) {
@@ -415,8 +429,23 @@ function planMove(scope: EventScope, input: MoveInput): Planned {
     }
     const zone = zoneOf(scope, m.zone ?? zoneAt({ x: thing.position.x * mmPer, y: thing.position.y * mmPer }, [], zoneBoxes(scope.plan.all, scope.plan.mmPerUnit))?.name);
     if ("error" in zone) return zone;
-    const mm = { x: zone.minX + m.atCm.x * 10, y: zone.minY + m.atCm.y * 10 };
-    if (!zoneAt(mm, [zone], [])) return { error: `הנקודה (${m.atCm.x}, ${m.atCm.y}) ס״מ מחוץ לאזור ״${zone.name}״.` };
+    const own = boxes.find((b) => b.id === thing.id);
+    const size = own ?? (() => { const s = sizeOf(scope, item?.variantId ?? ""); return { widthMm: s.w, depthMm: s.h }; })();
+    const laid = layoutPoints({
+      count: 1,
+      layout: "at",
+      at: [{ xCm: m.atCm.x, yCm: m.atCm.y }],
+      zone,
+      widthMm: size.widthMm,
+      depthMm: size.depthMm,
+      gapMm: 0,
+      marginMm: 0,
+      // A ceiling item keeps clear of nothing on the floor; it still has to hang inside the zone.
+      occupied: own ? [...boxes.filter((b) => !named.has(b.id)), ...landed] : [],
+    });
+    if ("error" in laid) return { error: laid.error };
+    const mm = laid.points[0];
+    if (own) landed.push({ x: mm.x, y: mm.y, widthMm: size.widthMm, depthMm: size.depthMm });
     moves.push({ kind: table ? "table" : "placement", id: thing.id, position: { x: Math.round(mm.x / mmPer), y: Math.round(mm.y / mmPer) } });
   }
   if (!moves.length) return { error: "כל מה שביקשת להזיז נעול.", skipped };
