@@ -7,6 +7,7 @@
 // today every role that can connect does, but the rule lives here, not in that coincidence.
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@/lib/catalog/categories";
 import { aiCreatable, settableFields } from "./product-input";
+import { fold } from "./names";
 import type { Product } from "@/lib/catalog/types";
 
 const GROUP_LABEL = Object.fromEntries(CATEGORY_GROUPS.map((g) => [g.id, g.label]));
@@ -68,7 +69,7 @@ export function categoriesFor(isSupplier: boolean, examples: ReadonlyMap<string,
 }
 
 /** The first few product names per category — list_categories' examples. */
-export function examplesOf(list: readonly Product[]): Map<string, string[]> {
+export function examplesOf(list: readonly Pick<Product, "name" | "category" | "archived">[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const p of list) {
     if (p.archived) continue;
@@ -117,8 +118,7 @@ export interface SummaryContext {
   supplierName?: (id: string) => string | undefined;
 }
 
-export function summarize(p: Product, ctxOrMoney: SummaryContext | boolean): ProductSummary {
-  const ctx: SummaryContext = typeof ctxOrMoney === "boolean" ? { seesMoney: ctxOrMoney } : ctxOrMoney;
+export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
   const seesMoney = ctx.seesMoney;
   const d = p.dimensions;
   const size = { diameter: cm(d.diameterMm), width: cm(d.widthMm), depth: cm(d.depthMm), height: cm(d.heightMm) };
@@ -167,8 +167,6 @@ export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   };
 }
 
-const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/\s+/g, " ").trim();
-
 /** The live rows that match: every word of the query in the name, spec, category or a shade. */
 export function searchProducts(list: readonly Product[], query: string | undefined, category: string | undefined): Product[] {
   const words = fold(query ?? "").split(" ").filter(Boolean);
@@ -184,29 +182,55 @@ export function searchProducts(list: readonly Product[], query: string | undefin
 /** The size a duplicate check compares: the larger of diameter and width, then depth, then height. */
 const sizeKey = (p: Product): number[] => [Math.max(p.dimensions.diameterMm ?? 0, p.dimensions.widthMm ?? 0), p.dimensions.depthMm ?? 0, p.dimensions.heightMm ?? 0];
 const near = (a: number, b: number) => (a === 0 && b === 0) || (a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * 0.05);
+/** `short` appears in `long` as whole words ("מפה" in "מפה לבנה", never "מפה" in "מפהקת"). */
+const wordsInside = (long: string, short: string) => short.length >= 3 && ` ${long} `.includes(` ${short} `);
 
 /** Live rows that look like the same thing: in ONE category, the same name once folded, or one name
- *  inside the other with every size within 5%. Groups of two or more, the biggest first. */
+ *  inside the other as whole words with every size within 5% and at least one size given. Groups of
+ *  two or more, the biggest first.
+ *
+ *  PR #91 review: rows with NO size do not match by "inside" (it would be a bare substring test, and
+ *  the grouping is transitive: every "מפה …" became one group). Each row's fold and size are worked
+ *  out once; equal names are bucketed in one pass, so only the "inside" test compares pairs. */
 export function findDuplicates(list: readonly Product[], category?: string): Product[][] {
   const live = list.filter((p) => !p.archived && (!category || p.category === category));
   const parent = new Map<string, string>(live.map((p) => [p.id, p.id]));
   const root = (id: string): string => {
     let r = id;
     while (parent.get(r) !== r) r = parent.get(r)!;
+    // Path compression: every row on the way now points at the root.
+    for (let at = id; at !== r; ) {
+      const next = parent.get(at)!;
+      parent.set(at, r);
+      at = next;
+    }
     return r;
   };
-  const byCategory = new Map<string, Product[]>();
-  for (const p of live) byCategory.set(p.category, [...(byCategory.get(p.category) ?? []), p]);
+  const join = (a: string, b: string) => parent.set(root(a), root(b));
+
+  type Row = { id: string; name: string; size: number[]; sized: boolean };
+  const byCategory = new Map<string, Row[]>();
+  for (const p of live) {
+    const size = sizeKey(p);
+    const row = { id: p.id, name: fold(p.name), size, sized: size.some((v) => v > 0) };
+    byCategory.set(p.category, [...(byCategory.get(p.category) ?? []), row]);
+  }
   for (const rows of byCategory.values()) {
-    for (let i = 0; i < rows.length; i++) {
-      for (let j = i + 1; j < rows.length; j++) {
-        const [a, b] = [rows[i], rows[j]];
-        const [na, nb] = [fold(a.name), fold(b.name)];
-        const same = na === nb;
-        const inside = !same && na.length >= 3 && nb.length >= 3 && (na.includes(nb) || nb.includes(na));
-        const sa = sizeKey(a);
-        const sb = sizeKey(b);
-        if (same || (inside && sa.every((v, k) => near(v, sb[k])))) parent.set(root(a.id), root(b.id));
+    // The same name: one bucket per folded name.
+    const byName = new Map<string, string>();
+    for (const r of rows) {
+      const first = byName.get(r.name);
+      if (first) join(r.id, first);
+      else byName.set(r.name, r.id);
+    }
+    // One name inside the other: sized rows only.
+    const sized = rows.filter((r) => r.sized);
+    for (let i = 0; i < sized.length; i++) {
+      for (let j = i + 1; j < sized.length; j++) {
+        const [a, b] = [sized[i], sized[j]];
+        if (a.name === b.name) continue;
+        const inside = wordsInside(a.name, b.name) || wordsInside(b.name, a.name);
+        if (inside && a.size.every((v, k) => near(v, b.size[k]))) join(a.id, b.id);
       }
     }
   }

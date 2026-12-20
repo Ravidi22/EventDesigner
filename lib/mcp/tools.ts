@@ -28,7 +28,12 @@ export type ToolName = keyof typeof TOOL_SCOPES;
 /** Tools offered only to a STUDIO's connection (DECIDE D2): a supplier has no events or drawings. */
 export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>([]);
 
-const REGISTER: Record<ToolName, (server: McpServer) => void> = { ...CATALOG_TOOLS } as Record<ToolName, (server: McpServer) => void>;
+// No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
+// of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
+// holds the other direction, a registration with no scope.
+const REGISTER = { ...CATALOG_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+/** Every tool that has a registration, for check:mcp-tools. */
+export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
 const CATALOG_LINES = [
   "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
