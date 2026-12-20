@@ -23,7 +23,9 @@
 import type { oauthProvider } from "@better-auth/oauth-provider";
 
 /** The scopes an AI connection may hold: the catalog (round 1), and the studio's events, drawings,
- *  venues and quote drafts (round 2, spec 2026-12-19 D1 — studios only, lib/mcp/tools.ts STUDIO_ONLY). */
+ *  venues and quote drafts (round 2, spec 2026-12-19 D1 — studios only, lib/mcp/tools.ts STUDIO_ONLY).
+ *  A scope arrives with the tools that use it (PR #92 review): events:write came with stage 3's write
+ *  tools, so no deploy showed an approval for what the connection could not yet do. */
 export const AI_SCOPES = ["catalog:read", "catalog:write", "events:read", "events:write"] as const;
 export type AiScope = (typeof AI_SCOPES)[number];
 

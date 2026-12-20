@@ -8,14 +8,15 @@ import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { writeNewProducts, writeProduct } from "@/lib/catalog/product-write";
 import { fetchSuppliers } from "@/lib/suppliers/actions";
-import { readSupplier, writeSupplier } from "@/lib/suppliers/supplier-write";
+import { readSupplier, readSupplierNames, writeSupplier } from "@/lib/suppliers/supplier-write";
 import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { auditText } from "@/lib/audit/render";
 import type { Product } from "@/lib/catalog/types";
 import type { Supplier } from "@/lib/suppliers/types";
-import { readLiveProducts, readProduct } from "./catalog-read";
+import { readLiveNames, readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, detail, examplesOf, findDuplicates, searchProducts, summarize, type SummaryContext } from "./catalog-view";
+import { supplierNameTaken } from "./names";
 import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
 import { spendInOrder, spendLimit } from "./rate-limit";
 import { attachPhoto } from "./photo";
@@ -86,9 +87,9 @@ export const SUPPLIER_FIELDS = {
 export const CREATE_MAX = 100;
 const SEARCH_MAX = 50;
 
-/** The live suppliers, for naming one on a write and on a read. */
+/** The live suppliers, for naming one on a write and on a read: id and name only (PR #91 review). */
 async function suppliersOf(c: Caller): Promise<{ id: string; name: string }[]> {
-  return c.seesMoney ? (await fetchSuppliers()).filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name })) : [];
+  return c.seesMoney ? readSupplierNames() : [];
 }
 
 async function summaryContext(c: Caller): Promise<SummaryContext> {
@@ -107,7 +108,9 @@ type Register = (server: McpServer) => void;
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
-export const CATALOG_TOOLS: Record<string, Register> = {
+// `satisfies`, not a type annotation: the keys stay literal, so tools.ts can check at compile time
+// that every name in TOOL_SCOPES has a registration (PR #91 review).
+export const CATALOG_TOOLS = {
   list_categories: (server) =>
     server.registerTool(
       "list_categories",
@@ -119,7 +122,7 @@ export const CATALOG_TOOLS: Record<string, Register> = {
       },
       async () => {
         const c = await caller();
-        return json({ categories: categoriesFor(c.organizationKind === "supplier", examplesOf(await readLiveProducts())) });
+        return json({ categories: categoriesFor(c.organizationKind === "supplier", examplesOf(await readLiveNames())) });
       },
     ),
 
@@ -222,9 +225,12 @@ export const CATALOG_TOOLS: Record<string, Register> = {
         const c = await caller();
         if (!c.seesMoney) return refused({ error: NO_MONEY });
         const name = given.name.trim();
-        if ((await suppliersOf(c)).some((s) => s.name.trim() === name)) return refused({ error: `כבר יש ספק בשם ״${name}״ — עדכנו אותו ב־update_supplier.` });
+        // The same fold as supplierOf, which later resolves a product's `supplier: "<name>"`: a name
+        // that passes here can never be one that lookup confuses with another (PR #91 review).
+        const taken = supplierNameTaken(name, await suppliersOf(c));
+        if (taken) return refused({ error: `כבר יש ספק בשם ״${taken.name}״ — עדכנו אותו ב־update_supplier.` });
         const supplier: Supplier = { id: crypto.randomUUID(), name, ...cleanSupplierText(given) };
-        return saveSupplierAs(c, supplier, "new");
+        return saveSupplierAs(c, supplier, null);
       },
     ),
 
@@ -253,10 +259,17 @@ export const CATALOG_TOOLS: Record<string, Register> = {
         if (!existing) return refused({ error: "אין ספק עם המזהה הזה — חפשו אותו ב־list_suppliers." });
         if (existing.archived) return refused({ error: `הספק ״${existing.name}״ בארכיון — מחזירים אותו מהארכיון ב־Eve.` });
         const name = changes.name?.trim() || existing.name;
+        // A rename may not take another supplier's name: two of one name make a product's
+        // `supplier: "<name>"` bind to whichever comes first (PR #91 review).
+        const taken = name !== existing.name ? supplierNameTaken(name, await suppliersOf(c), existing.id) : undefined;
+        if (taken) return refused({ error: `כבר יש ספק בשם ״${taken.name}״ — בחרו שם אחר.` });
         // The text fields are rebuilt from the merge, so one given as "" is left out — cleared.
         const { contactName: _c, phone: _p, supplies: _s, note: _n, ...rest } = existing;
         const next: Supplier = { ...rest, name, ...cleanSupplierText({ ...existing, ...changes }) };
-        return saveSupplierAs(c, next, "edit");
+        const changed = SUPPLIER_KEYS.filter((k) => (existing[k] ?? "") !== (next[k] ?? ""));
+        // Nothing to change writes nothing and leaves no audit line, as update_product refuses it.
+        if (!changed.length) return refused({ error: "לא נאמר מה לשנות." });
+        return saveSupplierAs(c, next, { before: existing, changed });
       },
     ),
 
@@ -372,7 +385,7 @@ export const CATALOG_TOOLS: Record<string, Register> = {
         return json({ updated: summarize(built.product, await summaryContext(w)), changed: keys });
       },
     ),
-};
+} satisfies Record<string, Register>;
 
 /** The optional text fields, trimmed; an empty one is left out (cleared). */
 function cleanSupplierText(s: { contactName?: string; phone?: string; supplies?: string; note?: string }): Partial<Supplier> {
@@ -384,7 +397,17 @@ function cleanSupplierText(s: { contactName?: string; phone?: string; supplies?:
   return out;
 }
 
-async function saveSupplierAs(c: Caller, supplier: Supplier, kind: "new" | "edit") {
+const SUPPLIER_KEYS = ["name", "contactName", "phone", "supplies", "note"] as const;
+/** The fields an injected page would most want to steer (whom the studio calls): their before/after
+ *  goes on the audit row, as a price change does on update_product's (PR #91 review). */
+const CONTACT_KEYS = ["name", "contactName", "phone"] as const;
+
+/** Write a supplier and its audit row. `edit` is null for a new supplier; for an edit, the row as it
+ *  was and which fields changed. */
+async function saveSupplierAs(c: Caller, supplier: Supplier, edit: { before: Supplier; changed: string[] } | null) {
+  const contact = edit
+    ? CONTACT_KEYS.filter((k) => edit.changed.includes(k)).map((k) => [k, { before: edit.before[k] ?? null, after: supplier[k] ?? null }] as const)
+    : [];
   try {
     await writeSupplier(supplier, async (tx) => {
       const app = await appNameOf(tx, c.clientId);
@@ -393,14 +416,20 @@ async function saveSupplierAs(c: Caller, supplier: Supplier, kind: "new" | "edit
         actorUserId: c.userId,
         action: "ai.supplier_saved",
         target: { kind: "supplier", id: supplier.id },
-        summary: kind === "new" ? `דרך ${app}: ספק חדש — ״${auditText(supplier.name)}״` : `דרך ${app}: עריכת הספק ״${auditText(supplier.name)}״`,
+        summary: edit ? `דרך ${app}: עריכת הספק ״${auditText(supplier.name)}״` : `דרך ${app}: ספק חדש — ״${auditText(supplier.name)}״`,
         people: await peopleOf(tx, [c.userId]),
-        details: { clientId: c.clientId, app, supplierId: supplier.id },
+        details: {
+          clientId: c.clientId,
+          app,
+          supplierId: supplier.id,
+          ...(edit ? { changed: edit.changed } : {}),
+          ...(contact.length ? { contact: Object.fromEntries(contact) } : {}),
+        },
       });
     });
   } catch (error) {
     console.error("[mcp] supplier write failed", error);
     return refused({ error: FAILED });
   }
-  return json({ [kind === "new" ? "created" : "updated"]: { id: supplier.id, name: supplier.name } });
+  return json({ [edit ? "updated" : "created"]: { id: supplier.id, name: supplier.name }, ...(edit ? { changed: edit.changed } : {}) });
 }

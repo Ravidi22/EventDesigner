@@ -115,7 +115,7 @@ function nextNumbers(scope: EventScope, n: number): number[] {
   return out;
 }
 
-export const DESIGN_TOOLS: Record<string, Register> = {
+export const DESIGN_TOOLS = {
   place_items: (server) =>
     server.registerTool(
       "place_items",
@@ -224,7 +224,7 @@ export const DESIGN_TOOLS: Record<string, Register> = {
       },
       async ({ eventId }) => answer(await undoLastChange(eventId)),
     ),
-};
+} satisfies Record<string, Register>;
 
 // ── the plans: what each tool makes of the drawing (synchronous, inside inCatalog) ──
 

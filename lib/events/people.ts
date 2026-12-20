@@ -88,7 +88,8 @@ export function legacyMirror(p: EventPeople): { phone: string; contactName?: str
   };
 }
 
-const MAX_ROWS = 20;
+/** The most clients, and the most contacts, an event keeps (cleanPeople cuts the rest). */
+export const MAX_ROWS = 20;
 const text = (v: unknown, max: number): string | undefined => {
   if (typeof v !== "string") return undefined;
   const t = v.trim().slice(0, max);

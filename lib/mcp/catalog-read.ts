@@ -4,7 +4,7 @@
 // That one-time adoption stays the app's: the catalog screen runs it, an AI "read" never does.
 //
 // ⚠ SERVER ONLY. The business is currentActor()'s — inside runAsAiConnection, the token's person.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { products, productVariants } from "@/lib/db/schema";
 import { currentActor } from "@/lib/db/org";
@@ -15,6 +15,17 @@ import type { Product } from "@/lib/catalog/types";
 /** The business's live (not archived) products, in one category when one is named, with their variants. */
 export function readLiveProducts(filter: { category?: string } = {}): Promise<Product[]> {
   return readProducts({ ...filter, archived: false });
+}
+
+/** The live products' names and categories only: what list_categories shows as a category's
+ *  examples (PR #91 review: it read every row and variant for three names a category). Oldest first. */
+export async function readLiveNames(): Promise<{ name: string; category: string }[]> {
+  const { organizationId } = await currentActor();
+  return db()
+    .select({ name: products.name, category: products.category })
+    .from(products)
+    .where(and(eq(products.organizationId, organizationId), eq(products.archived, false)))
+    .orderBy(asc(products.createdAt), asc(products.id));
 }
 
 /** ONE of the business's products, archived or not (update_product refuses an archived one by name),
@@ -36,7 +47,12 @@ async function readProducts(filter: { category?: string; id?: string; archived?:
         filter.category ? eq(products.category, filter.category) : undefined,
         filter.id ? eq(products.id, filter.id) : undefined,
       ),
-    );
+    )
+    // A fixed order, so search_catalog's offset pages the same list on every call (PR #91 review).
+    // Without it Postgres returns heap order, and an UPDATE between two pages (the AI's own
+    // update_product) moves a row, so a page could skip one and repeat another. Oldest first, by
+    // what no edit changes; not the name, since a rename between pages would move the row too.
+    .orderBy(asc(products.createdAt), asc(products.id));
   if (rows.length === 0) return [];
   const variantRows = await database
     .select()

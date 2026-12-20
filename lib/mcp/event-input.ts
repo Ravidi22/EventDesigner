@@ -7,7 +7,8 @@
 // touches a ת.ז (DECIDE 7). Never the status (confirmed / lost / archived), the step, a quote stamp
 // or the billing address: those are the designer's, in Eve (DECIDE 6).
 import type { EventSummary } from "@/lib/events/types";
-import { peopleOf, type EventContact, type EventPerson } from "@/lib/events/people";
+import { EVENT_TYPE_MAX as TYPE_MAX } from "@/lib/events/db-mapping";
+import { MAX_ROWS, peopleOf, type EventContact, type EventPerson } from "@/lib/events/people";
 import { labelForZones } from "@/lib/events/zone-selection";
 import { cleanSetupDay, type SetupDay } from "@/lib/events/setup-day";
 
@@ -39,7 +40,9 @@ export interface PlaceContext {
   zonesOf: (venueId: string) => readonly { id: string; name: string }[];
 }
 
-const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/[\s־-]+/g, " ").trim();
+/** How an event, venue, zone or person is matched by name: also "נועה-איתי" = "נועה איתי". The one
+ *  fold for every event-side match (PR #93 review: the same-day check had its own). */
+export const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/[\s־-]+/g, " ").trim();
 
 /** One row by its name: exact (folded) first, else the ONE whose name contains it. */
 export interface NameMiss {
@@ -147,7 +150,7 @@ export function newEventFrom(input: EventInput, ctx: PlaceContext, ids: { id: st
       zoneIds: place.zoneIds,
       zonesLabel: place.zonesLabel,
       guests: input.guests ?? 0,
-      ...(text(input.type, 60) ? { eventType: text(input.type, 60) } : {}),
+      ...(text(input.type, TYPE_MAX) ? { eventType: text(input.type, TYPE_MAX) } : {}),
       step: 0,
       createdAt: ids.now,
     },
@@ -172,15 +175,19 @@ export function changedEvent(current: EventSummary, changes: EventChanges, ctx: 
   if (changes.time !== undefined) set("time", changes.time || undefined, "time");
   if (changes.setupDate !== undefined) set("setupDate", changes.setupDate || undefined, "setupDate");
   if (changes.guests !== undefined) set("guests", changes.guests, "guests");
-  if (changes.type !== undefined) set("eventType", text(changes.type, 60) || undefined, "type");
+  if (changes.type !== undefined) set("eventType", text(changes.type, TYPE_MAX) || undefined, "type");
   if (changes.venue !== undefined || changes.zones !== undefined) {
     // A new venue starts with no zones unless they are named; zones alone stay in the current venue.
     const venueName = changes.venue !== undefined ? changes.venue : ctx.venues.find((v) => v.id === current.venueId)?.name;
     if (changes.venue === undefined && current.venueId && !venueName) return { error: "המתחם של האירוע לא נמצא ברשימת המתחמים." };
-    const place = placeOf(venueName || undefined, changes.zones ?? (changes.venue !== undefined ? [] : undefined), ctx);
-    if ("error" in place) return place;
+    const resolved = placeOf(venueName || undefined, changes.zones ?? (changes.venue !== undefined ? [] : undefined), ctx);
+    if ("error" in resolved) return resolved;
+    // Naming the venue the event is ALREADY in is not a move: its zones stay unless they are named
+    // (PR #93 review — an AI often sends back what it knows, and that wiped the zones).
+    const keepZones = changes.zones === undefined && resolved.venueId === current.venueId;
+    const place = keepZones ? { ...resolved, zoneIds: current.zoneIds ?? [], zonesLabel: current.zonesLabel } : resolved;
     set("venueId", place.venueId, "venue");
-    if (JSON.stringify(current.zoneIds) !== JSON.stringify(place.zoneIds)) {
+    if (JSON.stringify(current.zoneIds ?? []) !== JSON.stringify(place.zoneIds)) {
       next.zoneIds = place.zoneIds;
       next.zonesLabel = place.zonesLabel;
       changed.push("zones");
@@ -190,6 +197,9 @@ export function changedEvent(current: EventSummary, changes: EventChanges, ctx: 
     const people = peopleOf(current);
     const clients = mergePeople(people.clients, changes.clients, false, newId);
     const contacts = mergePeople(people.contacts, changes.contacts, true, newId);
+    // The row keeps MAX_ROWS of each; more would be cut on save while the answer said they were added.
+    if (clients.length > MAX_ROWS) return { error: `לאירוע יכולים להיות עד ${MAX_ROWS} לקוחות.` };
+    if (contacts.length > MAX_ROWS) return { error: `לאירוע יכולים להיות עד ${MAX_ROWS} אנשי קשר.` };
     if (JSON.stringify(clients) !== JSON.stringify(people.clients)) changed.push("clients");
     if (JSON.stringify(contacts) !== JSON.stringify(people.contacts)) changed.push("contacts");
     next.clients = clients;

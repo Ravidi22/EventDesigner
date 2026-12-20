@@ -84,20 +84,33 @@ export async function readEvent(organizationId: string, id: string): Promise<Eve
   );
 }
 
+/** What `keepDesignerOwned` leaves out of an update: the event's status and stamps, the meeting's
+ *  step, the palette and the billing address. Each has its own writer in Eve, and a caller that
+ *  read the row before an await must not write back what it read (PR #93 review). */
+const DESIGNER_OWNED = ["step", "quoteSentAt", "confirmedAt", "lostAt", "archived", "billingAddress", "shades"] as const;
+
 /** The event row and its zone list, in one transaction — the upsert saveEvent has always done. The
- *  caller has already checked the placement (assertPlacement). `afterWrite` runs inside it. */
-export async function writeEvent(organizationId: string, event: EventSummary, afterWrite?: AfterEventWrite): Promise<void> {
+ *  caller has already checked the placement (assertPlacement). `afterWrite` runs inside it.
+ *
+ *  `keepDesignerOwned`: an UPDATE leaves DESIGNER_OWNED as they are in the row, whatever `event`
+ *  holds. The AI's update_event uses it: it reads the event, then awaits the venue lookups, so a
+ *  whole-row write would put back a confirmation, a loss, an archive or a sent quote made in Eve in
+ *  between. A new row (the insert) is written whole either way.
+ *
+ *  An id that is another business's writes nothing and THROWS "event not found" before its zone
+ *  rows are touched (they are keyed by event id alone), rolling everything back (PR #93 review). */
+export async function writeEvent(organizationId: string, event: EventSummary, afterWrite?: AfterEventWrite, opts: { keepDesignerOwned?: boolean } = {}): Promise<void> {
   const zoneIds = event.zoneIds ?? [];
   const row = toEventRow(event, organizationId);
   await db().transaction(async (tx) => {
-    await tx
+    const written = await tx
       .insert(events)
       .values(row)
       .onConflictDoUpdate({
         target: events.id,
         setWhere: eq(events.organizationId, organizationId),
         // createdAt is deliberately absent: re-saving an event must not move the day it was opened.
-        set: {
+        set: withoutDesignerOwned(opts.keepDesignerOwned, {
           clientName: row.clientName,
           phone: row.phone,
           contactName: row.contactName,
@@ -137,12 +150,31 @@ export async function writeEvent(organizationId: string, event: EventSummary, af
           confirmedAt: row.confirmedAt,
           lostAt: row.lostAt,
           archived: row.archived,
-        },
-      });
+        }),
+      })
+      .returning({ id: events.id });
+    if (written.length === 0) throw new Error("event not found");
     await tx.delete(eventZones).where(eq(eventZones.eventId, event.id));
     if (zoneIds.length) await tx.insert(eventZones).values(toEventZoneRows(event.id, zoneIds));
     if (afterWrite) await afterWrite(tx);
   });
+}
+
+/** The business's live events on one day, id and name only — the AI's same-day check. */
+export async function readEventsOn(organizationId: string, date: string): Promise<{ id: string; clientName: string; date: string }[]> {
+  const rows = await db()
+    .select({ id: events.id, clientName: events.clientName, date: events.eventDate })
+    .from(events)
+    .where(and(eq(events.organizationId, organizationId), eq(events.eventDate, date), eq(events.archived, false)));
+  return rows.map((r) => ({ id: r.id, clientName: r.clientName, date: r.date ?? date }));
+}
+
+/** The update's columns, less DESIGNER_OWNED when they are to be kept. */
+function withoutDesignerOwned<T extends Record<string, unknown>>(keep: boolean | undefined, set: T): Partial<T> {
+  if (!keep) return set;
+  const out: Partial<T> = { ...set };
+  for (const k of DESIGNER_OWNED) delete out[k];
+  return out;
 }
 
 /** The setup day's logistics — the one write of `events.setup_day`. Cleaned on the way in; an empty

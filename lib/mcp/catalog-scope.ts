@@ -6,19 +6,27 @@
 // put back before it returns — nothing else runs in between.
 //
 // ⚠ SERVER ONLY. `fn` must be synchronous: an await inside would let another request's call see these
-// rows (and this one see nothing when it resumes).
+// rows (and this one see nothing when it resumes). The type refuses a function that returns a promise
+// or any thenable, and a thenable that gets through anyway (an `any`) throws (PR #92 review).
 import { withCatalog } from "@/lib/catalog/storage";
-import { primeEventShades, withOnlyResolved } from "@/lib/studio/catalog-resolver";
+import { primeEventShades, primedEventShades, withOnlyResolved } from "@/lib/studio/catalog-resolver";
 import type { Product } from "@/lib/catalog/types";
 
-export function inCatalog<T>(products: Product[], fn: () => T, eventShades?: readonly string[]): T {
+type NotAsync<T> = T extends PromiseLike<unknown> ? never : T;
+
+export function inCatalog<T>(products: Product[], fn: () => NotAsync<T>, eventShades?: readonly string[]): NotAsync<T> {
   return withCatalog(products, () =>
     withOnlyResolved(products, () => {
+      const was = primedEventShades();
       primeEventShades(eventShades ? [...eventShades] : []);
       try {
-        return fn();
+        const result = fn();
+        if (result !== null && typeof result === "object" && typeof (result as { then?: unknown }).then === "function") {
+          throw new Error("inCatalog runs a synchronous function only");
+        }
+        return result;
       } finally {
-        primeEventShades([]);
+        primeEventShades(was);
       }
     }),
   );

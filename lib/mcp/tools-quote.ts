@@ -94,7 +94,7 @@ export function changedDraft(current: QuoteLayout, c: DraftChanges, newId: () =>
   return { layout: next, changed: [...new Set(changed)] };
 }
 
-export const QUOTE_TOOLS: Record<string, Register> = {
+export const QUOTE_TOOLS = {
   update_quote_draft: (server) =>
     server.registerTool(
       "update_quote_draft",
@@ -133,4 +133,4 @@ export const QUOTE_TOOLS: Record<string, Register> = {
         }
       },
     ),
-};
+} satisfies Record<string, Register>;

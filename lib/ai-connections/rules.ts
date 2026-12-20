@@ -80,7 +80,9 @@ export const NEVER_LINE = "לא יוכל למחוק או להעביר לארכי
 
 /** …and with the studio's events too: still no delete in the catalog, nothing sent or confirmed, no
  *  ID numbers or billing details (round 2, DECIDE 5–7). */
-export const NEVER_LINE_EVENTS = "לא יוכל למחוק מהקטלוג, לשלוח הצעת מחיר, לאשר או לבטל אירוע, ולא יראה תעודות זהות ופרטי חיוב";
+// "מהקטלוג", not a bare "למחוק": once the AI may edit a drawing it takes items OFF one, which a
+// studio must not be told it cannot do. Nothing is ever archived (PR #92 review).
+export const NEVER_LINE_EVENTS = "לא יוכל למחוק מהקטלוג, להעביר לארכיון, לשלוח הצעת מחיר, לאשר או לבטל אירוע, ולא יראה תעודות זהות ופרטי חיוב";
 
 export function neverLineFor(scopes: readonly string[], organizationKind: OrgKind | null): string {
   return organizationKind === "studio" && scopes.some((s) => EVENT_SCOPES.includes(s)) ? NEVER_LINE_EVENTS : NEVER_LINE;

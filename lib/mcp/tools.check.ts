@@ -6,7 +6,9 @@ import { join, relative } from "node:path";
 import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
-import { CHANGE_FIELDS, PRODUCT_FIELDS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInstructions, toolsFor, type ToolName } from "./tools";
+import { CHANGE_FIELDS, PRODUCT_FIELDS, REGISTERED_TOOLS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInstructions, toolsFor, type ToolName } from "./tools";
+import { supplierNameTaken } from "./names";
+import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
@@ -45,6 +47,13 @@ assert(toolsFor(allScopes, "supplier").every((t) => TOOL_SCOPES[t].startsWith("c
 assert(toolsFor(["catalog:read", "catalog:write"], "studio").every((t) => !eventTools.includes(t)), "a connection from before round 2 sees no event tool until it is approved again");
 assert(TOOL_SCOPES.get_quote === "events:read" && TOOL_SCOPES.get_event_design === "events:read", "reading a drawing or a quote needs events:read");
 assert(/list_events/.test(serverInstructions(toolsFor(allScopes, "studio"))) && !/list_events/.test(serverInstructions(toolsFor(allScopes, "supplier"))), "the instructions speak of events only where the event tools are");
+assert(
+  JSON.stringify([...REGISTERED_TOOLS].sort()) === JSON.stringify(Object.keys(TOOL_SCOPES).sort()),
+  "every tool with a scope has a registration and every registration a scope (PR #91 review)",
+);
+assert(supplierNameTaken("פרחי  השרון", [{ id: "s1", name: "פרחי השרון" }])?.id === "s1" && supplierNameTaken("FLORA", [{ id: "s2", name: "flora" }])?.id === "s2", "a supplier name is taken under the same fold supplierOf resolves by");
+assert(supplierNameTaken("flora", [{ id: "s2", name: "Flora" }], "s2") === undefined, "…but not by the supplier being renamed itself");
+assert(/atCm\) are centimetres from the top-left corner of the zone/.test(serverInstructions(toolsFor(allScopes, "studio"))), "the instructions give atCm in the frame get_event_design uses: the zone's corner (PR #92 review)");
 assert(/catalog/i.test(serverInstructions(readOnly)) || /list_categories/.test(serverInstructions(readOnly)), "the instructions speak of what the tools can do");
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
 assert(!(Object.keys(TOOL_SCOPES) as ToolName[]).some((n) => /delete|remove|archive/.test(n) && n !== "remove_items"), "no tool deletes or archives (DECIDE-4)");
@@ -87,10 +96,10 @@ const product = (over: Partial<Product>): Product => ({
   costPrice: 9,
   ...over,
 });
-const s = summarize(product({}), true);
+const s = summarize(product({}), { seesMoney: true });
 assert(s.sizeCm.width === 40 && s.sizeCm.depth === 45 && s.sizeCm.height === 92 && s.sizeCm.diameter === undefined, "sizes are shown in cm, absent ones left out");
 assert(s.price === 25 && s.costPrice === 9 && s.priceUnit === "unit", "price and cost, per unit");
-assert(summarize(product({}), false).costPrice === undefined, "no cost price for a role that does not see money");
+assert(summarize(product({}), { seesMoney: false }).costPrice === undefined, "no cost price for a role that does not see money");
 assert(s.shades.length === 1 && s.shades[0].name === "זהב", "archived shades are left out");
 assert(cm(1234) === 123.4 && cm(undefined) === undefined, "mm → cm to one decimal");
 const full = summarize(
@@ -101,7 +110,7 @@ assert(full.stockKind === "rented" && full.stockQty === 40 && full.styleTags?.jo
 assert(full.shades[0].colour === "#c8a24a" && full.shades[0].price === 30, "…each shade's colour and own price");
 assert(full.supplier === "פרחי בוקי", "…the supplier by name for a role that sees money");
 assert(summarize(product({ supplierId: "s-1" }), { seesMoney: false, supplierName: () => "x" }).supplier === undefined, "…and never for one that does not");
-const arms = summarize(product({ category: "chandeliers", categoryFields: { arms: 8 } }), true);
+const arms = summarize(product({ category: "chandeliers", categoryFields: { arms: 8 } }), { seesMoney: true });
 assert(arms.fields?.arms === 8, "the category's count fields are read back");
 const withPhotos = detail(product({ imageUrl: "https://x/a.webp", variants: [{ id: "v1", name: "זהב", imageUrl: "https://x/b.webp" }] }), { seesMoney: true });
 assert(withPhotos.imageUrl === "https://x/a.webp" && withPhotos.shades[0].imageUrl === "https://x/b.webp", "get_product reads the photo addresses");
@@ -125,6 +134,15 @@ const dups = findDuplicates([
   product({ id: "d6", name: "כיסא נפוליאון", archived: true }),
 ]);
 assert(dups.length === 1 && dups[0].map((p) => p.id).sort().join() === "d1,d2,d3", "duplicates: same name or one inside the other at the same size, in one category, live only");
+// PR #91 review: unsized rows match by name only (no transitive "מפה …" group), and "inside" is whole words.
+const unsized = findDuplicates([
+  product({ id: "u1", name: "מפה", dimensions: { heightMm: 0 } }),
+  product({ id: "u2", name: "מפה לבנה", dimensions: { heightMm: 0 } }),
+  product({ id: "u3", name: "מפה זהב", dimensions: { heightMm: 0 } }),
+  product({ id: "u4", name: "מפה זהב", dimensions: { heightMm: 0 } }),
+]);
+assert(unsized.length === 1 && unsized[0].map((p) => p.id).sort().join() === "u3,u4", "duplicates: rows with no size group only by the same name");
+assert(findDuplicates([product({ id: "w1", name: "שולחן" }), product({ id: "w2", name: "שולחנות אבירים" })]).length === 0, "duplicates: one name inside another counts as whole words only");
 
 // ── writing: what the AI sends becomes a row ──
 let n = 0;
@@ -324,6 +342,15 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert("event" in zonesOnly && zonesOnly.event.venueId === "v1" && zonesOnly.event.zoneIds.join() === "z1" && zonesOnly.changed.join() === "zones", "zones alone stay in the event's venue");
   const moved = changedEvent(stored, { venue: "גן אירועים הדר" }, ctx, () => "new");
   assert("event" in moved && moved.event.venueId === "v2" && moved.event.zoneIds.length === 0, "a new venue starts with no zones");
+  // PR #93 review: naming the venue the event is already in keeps its zones.
+  const sameVenue = changedEvent(stored, { venue: "אמרה", guests: 300 }, ctx, () => "new");
+  assert("event" in sameVenue && sameVenue.event.zoneIds.join() === "z2,z1" && sameVenue.event.zonesLabel === "גן · אולם" && sameVenue.changed.join() === "guests", "naming the event's own venue again keeps its zones and changes nothing else");
+  const noZoneList = changedEvent({ ...stored, venueId: undefined, zoneIds: undefined as unknown as string[] }, { venue: "גן אירועים הדר" }, ctx, () => "new");
+  assert("event" in noZoneList && noZoneList.changed.join() === "venue", "an older event with no zone list does not report its zones as changed");
+  const crowd = Array.from({ length: 6 }, (_, i) => ({ name: `לקוח ${i}` }));
+  const nearlyFull = { ...stored, clients: Array.from({ length: 18 }, (_, i) => ({ id: `c${i}`, name: `קיים ${i}` })) };
+  assert("error" in changedEvent(nearlyFull, { clients: crowd }, ctx, () => "new"), "a people list the row would cut at 20 is refused, never cut quietly");
+  assert(EVENT_FIELDS.type.safeParse("x".repeat(41)).success === false, "an event type is taken up to the 40 characters the row keeps");
   const unset = changedEvent({ ...stored, time: "19:00" }, { time: "" }, ctx, () => "new");
   assert("event" in unset && unset.event.time === undefined && unset.changed.join() === "time", "\"\" clears an optional field");
   assert("error" in changedEvent(stored, { date: "" }, ctx, () => "new"), "…never the event's date");
@@ -357,6 +384,20 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(draft.layout.finalPrice === 42_000 && draft.layout.extras[0].id === "x1" && draft.layout.extras[1].id === "new" && draft.layout.notes["zone:1"] === "הערה", "the draft changes what is named; an extra line keeps its id by label");
   assert(draft.changed.join() === "agreedPrice,notes,extras", `…and says what changed (${draft.changed.join()})`);
   assert(!("issue" in QUOTE_DRAFT_FIELDS) && !("sentAt" in QUOTE_DRAFT_FIELDS) && !("status" in QUOTE_DRAFT_FIELDS), "a draft is never issued or sent from here (DECIDE 6)");
+}
+
+// inCatalog swaps one business's rows in for ONE synchronous call (PR #92 review): an async function
+// is refused by its type, and one that gets through anyway (here past the type) throws.
+{
+  let asyncRefused = false;
+  try {
+    // @ts-expect-error an async function is not a NotAsync<T>
+    inCatalog([], async () => 1);
+  } catch {
+    asyncRefused = true;
+  }
+  assert(asyncRefused, "inCatalog refuses an async function");
+  assert(inCatalog([], () => 7) === 7, "…and runs a synchronous one");
 }
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));
