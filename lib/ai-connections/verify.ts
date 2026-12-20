@@ -260,7 +260,7 @@ async function main() {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: "catalog:read catalog:write events:read events:write offline_access",
+      scope: "catalog:read catalog:write events:read offline_access",
       state: "state-1",
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -482,8 +482,14 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write"], "studio")].sort();
+    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read"], "studio")].sort();
     check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
+    // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
+    // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
+    await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
+    const asSupplier = ((await mcp(live, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name) ?? [];
+    await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
+    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote")), `10. a supplier holding the event scopes is listed no event tool (${asSupplier.join(", ")})`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -610,8 +616,9 @@ async function main() {
     actAsOrgForScript(otherOrg.id);
     await saveEvent({ ...ev, id: randomUUID(), clientName: "אירוע של עסק אחר", clients: [] } as unknown as Parameters<typeof saveEvent>[0]);
     actAsOrgForScript(org.id);
-    const listedEvents = toolJson(await call("list_events", {}))?.events ?? [];
-    check(listedEvents.some((e: { id: string }) => e.id === eventId), `12f. list_events lists the studio's event (${JSON.stringify(toolJson(await call("list_events", {}))).slice(0, 160)})`);
+    const listedRes = toolJson(await call("list_events", {}));
+    const listedEvents = listedRes?.events ?? [];
+    check(listedEvents.some((e: { id: string }) => e.id === eventId), `12f. list_events lists the studio's event (${JSON.stringify(listedRes).slice(0, 160)})`);
     check(!listedEvents.some((e: { name: string }) => e.name === "אירוע של עסק אחר"), "12f. …and never another business's");
     const oneEvent = toolJson(await call("get_event", { eventId }));
     check(oneEvent?.event?.guests === 180 && !JSON.stringify(oneEvent).includes("123456782"), "12f. get_event gives the event, without a ת.ז");

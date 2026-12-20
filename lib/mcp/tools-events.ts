@@ -59,9 +59,9 @@ export const EVENT_READ_TOOLS = {
         annotations: READ_ONLY,
       },
       async ({ eventId }) => {
-        const scope = await readEventScope(eventId);
+        // Independent reads, side by side (PR #92 review); each checks its own access.
+        const [scope, names] = await Promise.all([readEventScope(eventId), venueNames()]);
         if (!scope) return refused({ error: NO_EVENT });
-        const names = await venueNames();
         const design = designOf(scope);
         return json({ event: { ...eventDetail(scope.event, names), drawing: { ...design.totals, version: scope.stored?.version ?? null } } });
       },
@@ -73,7 +73,7 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read an event's drawing",
         description:
-          "What is drawn for an event, as a list: every table (id, number, catalog row, shape, size in cm, seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it), every other item (id, name, category, layer floor/ceiling/table, quantity, zone, atCm, the table it hangs over, chair rows, stage), and totals. The ids are what move_items and remove_items take.",
+          "What is drawn for an event, as a list: every table (id, number, catalog row, shape, size in cm, seats, seated, chair, place setting, block, zone, atCm = its centre in cm from its zone's top-left corner, and the items standing on it), every other item (id, name, category, layer floor/ceiling/table, quantity, zone, atCm, the table it hangs over, chair rows, stage), and totals.",
         inputSchema: { eventId: EVENT_ID },
         annotations: READ_ONLY,
       },
@@ -131,8 +131,9 @@ export const EVENT_READ_TOOLS = {
         annotations: READ_ONLY,
       },
       async ({ venueId }) => {
-        const venue = (await fetchVenues()).find((v) => v.id === venueId);
-        const geometry = await fetchVenueGeometry(venueId);
+        // Side by side (PR #92 review): each read checks access on its own, so the order adds nothing.
+        const [venues, geometry] = await Promise.all([fetchVenues(), fetchVenueGeometry(venueId)]);
+        const venue = venues.find((v) => v.id === venueId);
         if (!venue || geometry.access !== "granted") return refused({ error: "אין מתחם עם המזהה הזה — חפשו אותו ב־list_venues." });
         const plan = eventPlan({ venueId, zoneIds: [] }, geometry);
         return json({ venue: venueView(venue, plan) });

@@ -8,6 +8,7 @@ import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
 import { CHANGE_FIELDS, PRODUCT_FIELDS, REGISTERED_TOOLS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInstructions, toolsFor, type ToolName } from "./tools";
 import { supplierNameTaken } from "./names";
+import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
@@ -305,6 +306,20 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(gone?.name === "פריט שאינו בקטלוג" && !("zone" in gone), "an item outside every zone, of a row gone from the catalog, is still listed");
   assert(view.totals.tables === 2 && view.totals.seats === 22 && view.totals.items === 5, "the totals count tables, seats and items");
   assert(!/cost|price|margin/i.test(JSON.stringify(view)), "a drawing's view carries no money");
+}
+
+// inCatalog swaps one business's rows in for ONE synchronous call (PR #92 review): an async function
+// is refused by its type, and one that gets through anyway (here past the type) throws.
+{
+  let asyncRefused = false;
+  try {
+    // @ts-expect-error an async function is not a NotAsync<T>
+    inCatalog([], async () => 1);
+  } catch {
+    asyncRefused = true;
+  }
+  assert(asyncRefused, "inCatalog refuses an async function");
+  assert(inCatalog([], () => 7) === 7, "…and runs a synchronous one");
 }
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));
