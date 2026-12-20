@@ -99,5 +99,5 @@ export async function attachPhoto(
     return { error: FAILED };
   }
   const after = await readProduct(input.productId);
-  return { updated: after ? summarize(after, w.seesMoney) : null, photo: { width: clean.width, height: clean.height, ...(shade ? { shade: shade.name } : {}) } };
+  return { updated: after ? summarize(after, { seesMoney: w.seesMoney }) : null, photo: { width: clean.width, height: clean.height, ...(shade ? { shade: shade.name } : {}) } };
 }

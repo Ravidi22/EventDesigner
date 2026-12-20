@@ -122,7 +122,7 @@ async function writeAs(c: Caller, event: EventSummary, kind: "created" | "update
 
 const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/\s+/g, " ").trim();
 
-export const EVENT_WRITE_TOOLS: Record<string, Register> = {
+export const EVENT_WRITE_TOOLS = {
   create_event: (server) =>
     server.registerTool(
       "create_event",
@@ -245,4 +245,4 @@ export const EVENT_WRITE_TOOLS: Record<string, Register> = {
         return json({ eventId, setupDay: next.setupDay });
       },
     ),
-};
+} satisfies Record<string, Register>;

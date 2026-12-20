@@ -491,6 +491,12 @@ async function main() {
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
     const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write"], "studio")].sort();
     check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
+    // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
+    // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
+    await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
+    const asSupplier = ((await mcp(live, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name) ?? [];
+    await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
+    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote")), `10. a supplier holding the event scopes is listed no event tool (${asSupplier.join(", ")})`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -554,24 +560,50 @@ async function main() {
     //      paging; duplicates.
     const readBack = toolJson(await call("search_catalog", { query: "שולחן עגול 180" }))?.products?.[0];
     check(readBack?.fields?.seats === 12 && readBack?.shades?.some((sh: { colour?: string }) => sh.colour === "#c8a24a"), "12e. search_catalog reads back the count fields and the shades' colours");
-    const supplierMade = await call("create_supplier", { name: "פרחי השרון", phone: "050-0000000", supplies: "פרחים", id: randomUUID() });
-    check(!toolRefused(supplierMade), `12e. create_supplier adds a supplier (${JSON.stringify(toolJson(supplierMade)).slice(0, 120)})`);
+    const handedId = randomUUID();
+    const supplierMade = await call("create_supplier", { name: "פרחי השרון", phone: "050-0000000", supplies: "פרחים", id: handedId });
+    check(!toolRefused(supplierMade) && toolJson(supplierMade)?.created?.id !== handedId, `12e. create_supplier adds a supplier, under an id it mints itself (${JSON.stringify(toolJson(supplierMade)).slice(0, 120)})`);
     const twice = await call("create_supplier", { name: "פרחי השרון" });
     check(toolRefused(twice), "12e. …and refuses the same name twice");
+    const folded = await call("create_supplier", { name: "  פרחי   השרון " });
+    check(toolRefused(folded), "12e. …and the same name spaced differently (the fold supplierOf resolves by, PR #91 review)");
     const suppliersNow = toolJson(await call("list_suppliers", {}))?.suppliers ?? [];
     const sharon = suppliersNow.find((x: { name: string }) => x.name === "פרחי השרון");
     check(!!sharon && sharon.phone === "050-0000000", "12e. list_suppliers lists it");
     const supplierEdit = await call("update_supplier", { supplierId: sharon?.id, changes: { contactName: "דנה", phone: "" } });
     const sharonAfter = (toolJson(await call("list_suppliers", {}))?.suppliers ?? []).find((x: { id: string }) => x.id === sharon?.id);
     check(!toolRefused(supplierEdit) && sharonAfter?.contactName === "דנה" && sharonAfter?.phone === undefined, "12e. update_supplier sets one field and clears another");
+    const noChange = await call("update_supplier", { supplierId: sharon?.id, changes: { contactName: "דנה" } });
+    check(toolRefused(noChange), "12e. …refuses an edit that changes nothing (as update_product does)");
+    const green = toolJson(await call("create_supplier", { name: "ירוק עד" }))?.created;
+    const renamedOnto = await call("update_supplier", { supplierId: green?.id, changes: { name: "פרחי השרון" } });
+    check(!!green && toolRefused(renamedOnto), "12e. …and a rename onto another supplier's name");
     const sourced = await call("update_product", { productId: table?.id, changes: { supplier: "פרחי השרון" } });
     const withSupplier = toolJson(await call("get_product", { productId: table?.id }))?.product;
     check(!toolRefused(sourced) && withSupplier?.supplier === "פרחי השרון", "12e. a product names the new supplier, and get_product reads it back");
     const supplierAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.supplier_saved")));
-    check(supplierAudits.length === 2, `12e. each supplier write is audited (${supplierAudits.length})`);
+    check(supplierAudits.length === 3, `12e. each supplier write is audited, and no refused one (${supplierAudits.length})`);
+    const editAudit = supplierAudits.find((r) => (r.details as { changed?: string[] } | null)?.changed);
+    const editDetails = editAudit?.details as { changed?: string[]; contact?: { phone?: { before: string | null; after: string | null } } } | null;
+    check(
+      editDetails?.changed?.join() === "contactName,phone" && editDetails.contact?.phone?.before === "050-0000000" && editDetails.contact.phone.after === null,
+      "12e. an edit's audit row names what changed, and the phone as it was and as it is",
+    );
     const firstPage = toolJson(await call("search_catalog", { limit: 1 }));
     const secondPage = toolJson(await call("search_catalog", { limit: 1, offset: 1 }));
     check(firstPage?.nextOffset === 1 && secondPage?.products?.[0]?.id !== firstPage?.products?.[0]?.id, "12e. search_catalog pages with offset");
+    // Paging holds while the AI edits what it pages through (PR #91 review): one row a page, each
+    // edited before the next page is asked for, and every row is seen exactly once.
+    const everyId: string[] = (toolJson(await call("search_catalog", { limit: 50 }))?.products ?? []).map((p: { id: string }) => p.id);
+    const paged: string[] = [];
+    for (let at = 0; at < everyId.length; at++) {
+      const page = toolJson(await call("search_catalog", { limit: 1, offset: at }))?.products ?? [];
+      if (page[0]) {
+        paged.push(page[0].id);
+        await call("update_product", { productId: page[0].id, changes: { spec: `נבדק ${at}` } });
+      }
+    }
+    check(everyId.length > 1 && JSON.stringify([...paged].sort()) === JSON.stringify([...everyId].sort()), `12e. …and an edit between two pages skips and repeats nothing (${paged.length}/${everyId.length})`);
     await call("create_products", { products: [{ name: "שולחן עגול 180", category: "tables", sizeCm: { diameter: 180 } }] });
     const dupGroups = toolJson(await call("find_duplicates", { category: "tables" }))?.groups ?? [];
     check(dupGroups.some((g: { name: string }[]) => g.length === 2 && g.every((x) => x.name === "שולחן עגול 180")), "12e. find_duplicates finds the two tables of one name");
@@ -591,8 +623,9 @@ async function main() {
     actAsOrgForScript(otherOrg.id);
     await saveEvent({ ...ev, id: randomUUID(), clientName: "אירוע של עסק אחר", clients: [] } as unknown as Parameters<typeof saveEvent>[0]);
     actAsOrgForScript(org.id);
-    const listedEvents = toolJson(await call("list_events", {}))?.events ?? [];
-    check(listedEvents.some((e: { id: string }) => e.id === eventId), `12f. list_events lists the studio's event (${JSON.stringify(toolJson(await call("list_events", {}))).slice(0, 160)})`);
+    const listedRes = toolJson(await call("list_events", {}));
+    const listedEvents = listedRes?.events ?? [];
+    check(listedEvents.some((e: { id: string }) => e.id === eventId), `12f. list_events lists the studio's event (${JSON.stringify(listedRes).slice(0, 160)})`);
     check(!listedEvents.some((e: { name: string }) => e.name === "אירוע של עסק אחר"), "12f. …and never another business's");
     const oneEvent = toolJson(await call("get_event", { eventId }));
     check(oneEvent?.event?.guests === 180 && !JSON.stringify(oneEvent).includes("123456782"), "12f. get_event gives the event, without a ת.ז");

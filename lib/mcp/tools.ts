@@ -42,7 +42,12 @@ export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
   (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("events:")),
 );
 
-const REGISTER: Record<ToolName, (server: McpServer) => void> = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS } as Record<ToolName, (server: McpServer) => void>;
+// No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
+// of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
+// holds the other direction, a registration with no scope.
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+/** Every tool that has a registration, for check:mcp-tools. */
+export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
 const CATALOG_LINES = [
   "Names, categories and shades are Hebrew; keep them in Hebrew unless the person asks otherwise.",
@@ -55,7 +60,7 @@ const CATALOG_LINES = [
 const EVENT_READ_LINES = [
   "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan — tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
   "get_packing_list is what goes out to the event; get_venue a venue's zones (sizes in metres, ceilings in cm) and fixed features; get_quote the quote's draft and totals (only for people who see money).",
-  "Positions (atCm) are centimetres from the plan's origin; read a zone's name rather than coordinates when talking to the person.",
+  "Positions (atCm) are centimetres from the top-left corner of the zone named beside them; read a zone's name rather than coordinates when talking to the person.",
 ];
 
 const EVENT_WRITE_LINES = [

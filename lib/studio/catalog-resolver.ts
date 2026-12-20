@@ -202,6 +202,11 @@ export function primeEventShades(shades: readonly string[] | undefined): void {
   eventShades = shades ?? [];
 }
 
+/** The shades primed now, so a caller that primes for one call can put them back (catalog-scope.ts). */
+export function primedEventShades(): readonly string[] {
+  return eventShades;
+}
+
 /** The shade an item lands in when nobody picked one: the first of the open event's shades it
  *  stocks (lib/catalog/shades.ts), else its first variant, as it always was. */
 export function defaultVariantId(product: Product): string {
@@ -284,13 +289,13 @@ export function withResolved<T>(products: readonly Product[], fn: () => T): T {
   }
 }
 
+// Set only inside withOnlyResolved: resolve() reads the overlay and NOTHING else.
+let exclusive = false;
+
 export function resolve(variantId: string): Resolved | undefined {
   if (exclusive) return overlay?.get(variantId);
   return overlay?.get(variantId) ?? ensureIndex().get(variantId);
 }
-
-// Set only inside withOnlyResolved: resolve() reads the overlay and NOTHING else.
-let exclusive = false;
 
 /** `fn` with `products` as the ONLY rows that resolve — no fallback to the cache — for a SERVER caller
  *  (lib/mcp/catalog-scope.ts): the module is shared by every request in the process, and a row of

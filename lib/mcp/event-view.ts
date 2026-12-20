@@ -72,7 +72,8 @@ export function filterEvents(list: readonly EventSummary[], f: EventFilter, venu
       const hay = fold([e.clientName, e.zonesLabel, e.eventType ?? "", (e.venueId && venueName(e.venueId)) || "", ...peopleOf(e).clients.map((c) => c.name)].join(" "));
       return words.every((w) => hay.includes(w));
     })
-    .sort((a, b) => (a.date || "9999") .localeCompare(b.date || "9999"));
+    // Soonest first, and by start time within a day (PR #92 review); an event with no date or time last.
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "99").localeCompare(b.time || "99"));
 }
 
 /** One event, in full — names and phones of its people, never a ת.ז or a billing detail. */
