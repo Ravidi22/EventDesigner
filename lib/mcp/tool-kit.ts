@@ -34,5 +34,3 @@ export async function caller(): Promise<Caller> {
   };
 }
 
-/** A whole-number cm figure as the AI reads it: mm → cm, one decimal. */
-export const toCm = (mm: number | undefined): number | undefined => (typeof mm === "number" && Number.isFinite(mm) ? Math.round(mm) / 10 : undefined);

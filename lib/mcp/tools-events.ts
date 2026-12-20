@@ -21,7 +21,7 @@ export const NO_EVENT = "אין אירוע עם המזהה הזה — חפשו �
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "yyyy-mm-dd");
 const EVENT_ID = z.string().uuid().describe("The event's id from list_events.");
 
-export const EVENT_READ_TOOLS: Record<string, Register> = {
+export const EVENT_READ_TOOLS = {
   list_events: (server) =>
     server.registerTool(
       "list_events",
@@ -185,4 +185,4 @@ export const EVENT_READ_TOOLS: Record<string, Register> = {
         });
       },
     ),
-};
+} satisfies Record<string, Register>;
