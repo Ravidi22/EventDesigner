@@ -17,21 +17,49 @@
 /** The studio's standing with VAT. Decides which documents it may issue at all: a עוסק פטור may
  *  never print the words "חשבונית מס" (its receipts carry no VAT), while a עוסק מורשה and a company
  *  must. A studio-level SETTING, read by every document. */
-export type VatStatus = "exempt" | "licensed" | "company";
+export type VatStatus = "exempt" | "licensed" | "partnership" | "company";
+
+/** In the order the settings offer them. "partnership" (EVE-136): a שותפות is VAT-registered like a
+ *  עוסק מורשה — every rule reads it as one (only "exempt" is special) — but prints its own form. */
+export const VAT_STATUSES: readonly VatStatus[] = ["exempt", "licensed", "partnership", "company"];
 
 export const VAT_STATUS_LABEL: Record<VatStatus, string> = {
   exempt: "עוסק פטור",
   licensed: "עוסק מורשה",
+  partnership: "שותפות",
   company: "חברה בע״מ",
 };
 
 /** The words a document prints under the studio's name beside its number (תקנות מע"מ 9א(א)(1)
- *  asks for "עוסק מורשה" in print on a tax invoice). */
+ *  asks for "עוסק מורשה" in print on a tax invoice — a partnership is one, so it says so). */
 export const VAT_STATUS_PRINT: Record<VatStatus, string> = {
   exempt: "עוסק פטור",
   licensed: "עוסק מורשה",
+  partnership: "שותפות · עוסק מורשה",
   company: "ח.פ",
 };
+
+/** WHO ISSUED a document — the seller as the page prints it, COPIED onto the row at issue like the
+ *  customer (EVE-136). Either the organisation's own details (studio_settings, `entityId` absent) or
+ *  one of its legal entities (lib/billing/entities.ts), chosen by the event's venue. A document
+ *  issued before this column has none, and its page reads the live settings as it always did.
+ *
+ *  Only the LEGAL identity is here. The brand around it — the instagram handle, the signature, בס״ד,
+ *  the document direction — stays the studio's and is read live. */
+export interface DocumentIssuer {
+  entityId?: string;
+  name: string;
+  vatStatus: VatStatus;
+  /** ע.מ / ח.פ / מספר שותפות. */
+  number: string;
+  address: string;
+  phone: string;
+  email: string;
+  logoUrl?: string;
+  /** Printed on a payment request — the entity's own account: money for a company never lands in a
+   *  partnership's bank. */
+  bankDetails: string;
+}
 
 /** The kinds, in the order they happen:
  *    order               הזמנה — the client's yes, written down (ניהול ספרים s.15, the order book)
@@ -181,8 +209,12 @@ export interface BillingDocument {
   id: string;
   eventId: string;
   kind: DocumentKind;
-  /** The sequence this number belongs to (one per kind). */
+  /** The sequence this number belongs to: one per kind per ISSUER — `tax_invoice` for the
+   *  organisation's own details, `tax_invoice@<entityId>` for a legal entity's (lib/billing/entities.ts
+   *  seriesOf). Every legal entity is its own taxpayer with its own books, so its own sequence. */
   series: string;
+  /** The seller as printed; absent on a document issued before EVE-136. */
+  issuer?: DocumentIssuer;
   number: number;
   status: DocumentStatus;
   /** Epoch ms — when the number was taken. */

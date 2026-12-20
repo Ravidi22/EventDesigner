@@ -25,7 +25,7 @@ const ORG = randomUUID();
 actAsOrgForScript(ORG);
 
 import { db } from "@/lib/db";
-import { billingDocuments, documentCounters, events, organizations, studioSettings } from "@/lib/db/schema";
+import { billingDocuments, documentCounters, events, legalEntities, organizations, studioSettings, venueBillingEntities, venues } from "@/lib/db/schema";
 import { saveEvent as saveEventAction } from "@/lib/events/actions";
 const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
   const r = await saveEventAction(...a);
@@ -34,7 +34,8 @@ const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
 };
 import { issueQuote } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
-import { cancelDocument, creditDocument, fetchEventBilling, fetchLedger, issueInvoice, issueOrder, markOriginal, recordPayment, setCounterStart } from "./actions";
+import { cancelDocument, creditDocument, fetchCounters, fetchDocument, fetchEventBilling, fetchLedger, issueInvoice, issueOrder, issuePaymentRequest, markOriginal, recordPayment, setCounterStart } from "./actions";
+import { deleteLegalEntity, fetchEventIssuer, saveLegalEntity, setVenueEntity } from "./entity-actions";
 import { defaultSchedule } from "./rules";
 
 let failures = 0;
@@ -139,10 +140,83 @@ async function main() {
 
     const ledger = await fetchLedger(today.slice(0, 7));
     check("the month's ledger lists every live document and sums the VAT kinds", ledger.rows.length >= 6 && ledger.totals.vat === 900 - 180, JSON.stringify(ledger.totals));
+    check("a document issued now freezes the business's own details as its issuer", deposit.issuer?.name === "סטודיו בדיקה" && deposit.issuer.entityId === undefined && deposit.series === "tax_invoice_receipt");
+
+    // ── EVE-136: a venue billed under a legal entity ──────────────────────────────────────────────
+    console.log("legal entity");
+    const venueId = randomUUID();
+    await database.insert(venues).values({ id: venueId, organizationId: ORG, name: "אולם הבדיקה", plan: { mmPerUnit: 1 } });
+    const sameNumber = await saveLegalEntity(null, { name: "כפולה", vatStatus: "company", number: "123456789" });
+    check("an entity with the business's own number is refused", isError(sameNumber), JSON.stringify(sameNumber));
+    const made = await saveLegalEntity(null, { name: "אמרה — שותפות", vatStatus: "partnership", number: "55-1234567", address: "המושבה 3", bankDetails: "בנק השותפות" });
+    if (isError(made)) throw new Error(made.error);
+    const entity = made[0];
+    check("the entity is saved with its number as digits", entity.number === "551234567" && entity.vatStatus === "partnership");
+    await setVenueEntity(venueId, entity.id);
+
+    const atVenue = randomUUID();
+    await saveEvent({ id: atVenue, clientName: "לקוח באולם", phone: "050-0000001", date: "2027-07-01", venueId, zoneIds: [], zonesLabel: "", guests: 80, step: 0, createdAt: Date.now() } as never);
+    check("the quote's issuer is the venue's entity", (await fetchEventIssuer(atVenue)).entityId === entity.id);
+    const drawer = await fetchEventBilling(atVenue);
+    check("the drawer says the documents go out under the entity", drawer.basis.issuer.name === entity.name && drawer.basis.vatStatus === "partnership");
+    await issueQuote(atVenue, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 });
+    const eOrder = await issueOrder(atVenue, { customer: { name: "לקוח באולם", address: "רחוב 4", number: "012345678" }, lines: [line], schedule: defaultSchedule(11800, "2027-07-01", today) });
+    if (isError(eOrder)) throw new Error(eOrder.error);
+    check("the order is the entity's: its own series, from 1, its name and number frozen on it", eOrder.series === `order@${entity.id}` && eOrder.number === 1 && eOrder.issuer?.name === entity.name && eOrder.issuer?.number === "551234567", JSON.stringify({ s: eOrder.series, n: eOrder.number, i: eOrder.issuer }));
+    const ePay = await recordPayment(atVenue, { payment: { means: "transfer", amount: 1000, date: today } });
+    if (isError(ePay)) throw new Error(ePay.error);
+    check("the entity's receipts number on their own (the business's own series is already at 1)", ePay.series === `tax_invoice_receipt@${entity.id}` && ePay.number === 1, `${ePay.series} ${ePay.number}`);
+
+    // The venue goes back to the business's own details: THIS event stays the entity's (its order is),
+    // a new event at the venue does not.
+    await setVenueEntity(venueId, null);
+    const ePay2 = await recordPayment(atVenue, { payment: { means: "transfer", amount: 1000, date: today } });
+    if (isError(ePay2)) throw new Error(ePay2.error);
+    check("an event whose order is the entity's stays in the entity's books", ePay2.series === ePay.series && ePay2.number === 2 && ePay2.issuer?.entityId === entity.id);
+    const later = randomUUID();
+    await saveEvent({ id: later, clientName: "לקוח חדש", phone: "050-0000002", date: "2027-08-01", venueId, zoneIds: [], zonesLabel: "", guests: 50, step: 0, createdAt: Date.now() } as never);
+    check("a new event at the venue goes under the business's own details again", (await fetchEventIssuer(later)).entityId === undefined);
+    const credit2 = await creditDocument(ePay.id, { amount: 100, reason: "בדיקה" });
+    if (isError(credit2)) throw new Error(credit2.error);
+    check("a credit is issued by the invoice's own issuer", credit2.series === `credit@${entity.id}` && credit2.number === 1 && credit2.issuer?.entityId === entity.id);
+    const request = await issuePaymentRequest(atVenue, { amount: 500, dueDate: "2027-06-01" });
+    if (isError(request)) throw new Error(request.error);
+    check("a payment request carries the ENTITY's bank", request.issuer?.bankDetails === "בנק השותפות");
+
+    let issuerRefused = false;
+    try {
+      await database.update(billingDocuments).set({ issuer: { ...eOrder.issuer!, name: "אחר" } }).where(eq(billingDocuments.id, eOrder.id));
+    } catch (e) {
+      issuerRefused = /frozen/.test(`${String(e)} ${String((e as { cause?: unknown }).cause ?? "")}`);
+    }
+    check("the database refuses an edit to the frozen issuer", issuerRefused);
+
+    const renumber = await saveLegalEntity(entity.id, { ...entity, number: "559999999" });
+    check("a used entity's number cannot change", isError(renumber), JSON.stringify(renumber));
+    const renamed = await saveLegalEntity(entity.id, { ...entity, name: "אמרה — שם חדש" });
+    check("…its name can", !isError(renamed) && renamed[0].name === "אמרה — שם חדש");
+    const reread = await fetchDocument(eOrder.id);
+    check("an issued document still prints the name it was issued under", reread?.issuer.name === "אמרה — שותפות");
+    const removed = await deleteLegalEntity(entity.id);
+    check("a used entity cannot be deleted", isError(removed), JSON.stringify(removed));
+    const counters = await fetchCounters();
+    check("the counters list the entity's series beside the business's", counters.some((c) => c.entityId === entity.id && c.kind === "order" && c.used && c.next === 2) && counters.some((c) => !c.entityId && c.kind === "order" && c.next === 1002));
+    const typedStart = await setCounterStart(`receipt@${entity.id}`, 300);
+    check("an entity's empty series may start anywhere", !isError(typedStart) && typedStart.find((c) => c.series === `receipt@${entity.id}`)?.next === 300);
+    let foreign = false;
+    try {
+      await setCounterStart(`receipt@${randomUUID()}`, 5);
+    } catch {
+      foreign = true;
+    }
+    check("a series of an entity that is not this business's is refused", foreign);
   } finally {
     await database.delete(billingDocuments).where(eq(billingDocuments.organizationId, ORG));
     await database.delete(documentCounters).where(eq(documentCounters.organizationId, ORG));
     await database.delete(events).where(and(eq(events.organizationId, ORG)));
+    await database.delete(venueBillingEntities).where(eq(venueBillingEntities.organizationId, ORG));
+    await database.delete(legalEntities).where(eq(legalEntities.organizationId, ORG));
+    await database.delete(venues).where(eq(venues.organizationId, ORG));
     await database.delete(organizations).where(eq(organizations.id, ORG));
     console.log("org removed");
   }

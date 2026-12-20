@@ -288,6 +288,13 @@
       "when": 1797673205047,
       "tag": "0040_library_items",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797795721823,
+      "tag": "0041_venue_legal_entity",
+      "breakpoints": true
     }
   ]
 }

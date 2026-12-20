@@ -28,6 +28,8 @@ import { fetchEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { numberOntoPerson, peopleOf as eventPeopleOf, primaryPhone, type EventPerson } from "@/lib/events/people";
 import { toDocument } from "./db-mapping";
+import { entityIdForEvent, seriesEntity, seriesKind, seriesOf } from "./entities";
+import { entitiesOf, issuerFor, mappedEntityId } from "./entity-reads";
 import type { CollectEvent, Outflow } from "./collect";
 import { collectEventsOf } from "./reads";
 import { fetchOrders } from "@/lib/orders/actions";
@@ -64,6 +66,7 @@ import {
   type BillingDocument,
   type DocumentCredit,
   type DocumentCustomer,
+  type DocumentIssuer,
   type DocumentKind,
   type DocumentLine,
   type DocumentPayment,
@@ -84,35 +87,52 @@ const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v)
 const today = (): string => israelToday();
 const day = (v: unknown): string => (typeof v === "string" && ISO_DATE.test(v) ? v : today());
 
-/** Everything in the studio's settings a document needs, read once per write. */
+/** Everything a document needs from the studio and its issuer, read once per write.
+ *
+ *  The standing with VAT and the bank details are the ISSUER's (EVE-136) — a legal entity's when the
+ *  event is billed under one, else the studio's own. The VAT rate, the price basis and the currency
+ *  stay the studio's: they are the country's and the catalog's, not a taxpayer's. */
 interface Basis {
   vatStatus: VatStatus;
   vatRate: number;
   pricesIncludeVat: boolean;
   currency: string;
   bankDetails: string;
+  /** Who the next document is issued by — copied onto it at issue. */
+  issuer: DocumentIssuer;
 }
 
-async function basisOf(organizationId: string): Promise<Basis> {
-  const [row] = await db()
-    .select({
-      vatStatus: studioSettings.vatStatus,
-      vatRate: studioSettings.vatRate,
-      pricesIncludeVat: studioSettings.pricesIncludeVat,
-      currency: studioSettings.currency,
-      bankDetails: studioSettings.bankDetails,
-    })
-    .from(studioSettings)
-    .where(eq(studioSettings.organizationId, organizationId))
-    .limit(1);
+async function basisOf(organizationId: string, entityId?: string): Promise<Basis> {
+  const [[row], issuer] = await Promise.all([
+    db()
+      .select({ vatRate: studioSettings.vatRate, pricesIncludeVat: studioSettings.pricesIncludeVat, currency: studioSettings.currency })
+      .from(studioSettings)
+      .where(eq(studioSettings.organizationId, organizationId))
+      .limit(1),
+    issuerFor(organizationId, entityId),
+  ]);
   const rate = Number(row?.vatRate);
   return {
-    vatStatus: row?.vatStatus ?? "licensed",
+    vatStatus: issuer.vatStatus,
     vatRate: Number.isFinite(rate) ? rate : 0.18,
     pricesIncludeVat: row?.pricesIncludeVat ?? true,
     currency: row?.currency ?? "₪",
-    bankDetails: row?.bankDetails ?? "",
+    bankDetails: issuer.bankDetails,
+    issuer,
   };
+}
+
+/** The basis for an event's next document: issued by whoever its live order was issued by, or — no
+ *  order yet — by the entity this business named for the event's venue (entities.ts
+ *  entityIdForEvent). `against` = the invoice a credit or a receipt answers: its issuer, always. */
+async function eventBasis(
+  organizationId: string,
+  event: Pick<EventSummary, "venueId">,
+  docs: readonly BillingDocument[],
+  against?: Pick<BillingDocument, "series">,
+): Promise<Basis> {
+  const mapped = against ? undefined : await mappedEntityId(organizationId, event.venueId);
+  return basisOf(organizationId, entityIdForEvent(docs, mapped, against));
 }
 
 function cleanCustomer(v: unknown): DocumentCustomer {
@@ -207,6 +227,8 @@ async function takeNumber(tx: Tx, organizationId: string, series: string): Promi
 interface Draft {
   eventId: string;
   kind: DocumentKind;
+  /** The seller — Basis.issuer. Decides the series (one per kind per issuer) and is frozen on the row. */
+  issuer: DocumentIssuer;
   documentDate: string;
   followsId?: string;
   designDocumentId?: string;
@@ -222,7 +244,8 @@ interface Draft {
 }
 
 async function insertDocument(tx: Tx, organizationId: string, issuedBy: string | null, d: Draft): Promise<BillingDocument> {
-  const series = d.kind;
+  // Each legal entity is its own taxpayer with its own consecutive books (entities.ts seriesOf).
+  const series = seriesOf(d.kind, d.issuer.entityId);
   const number = await takeNumber(tx, organizationId, series);
   const issuedAt = new Date();
   const required = allocationRequired(d.kind, d.totals.net, d.documentDate);
@@ -244,6 +267,7 @@ async function insertDocument(tx: Tx, organizationId: string, issuedBy: string |
     payment: d.payment,
     credit: d.credit,
     note: d.note,
+    issuer: d.issuer,
   });
   const [row] = await tx
     .insert(billingDocuments)
@@ -266,6 +290,7 @@ async function insertDocument(tx: Tx, organizationId: string, issuedBy: string |
       schedule: d.schedule ?? null,
       payment: d.payment ?? null,
       credit: d.credit ?? null,
+      issuer: d.issuer,
       allocationNumber: typed ?? null,
       allocationStatus,
       note: d.note,
@@ -323,9 +348,8 @@ export interface EventBilling {
 export async function fetchEventBilling(eventId: string): Promise<EventBilling> {
   assertId(eventId, "eventId");
   const organizationId = await currentOrg();
-  const [documents, basis, quoteRow, event] = await Promise.all([
+  const [documents, quoteRow, event] = await Promise.all([
     documentsOf(organizationId, eventId),
-    basisOf(organizationId),
     db()
       .select({ total: issuedQuotes.total, issuedAt: issuedQuotes.issuedAt, documentVersion: issuedQuotes.documentVersion, layout: issuedQuotes.layout })
       .from(issuedQuotes)
@@ -334,6 +358,8 @@ export async function fetchEventBilling(eventId: string): Promise<EventBilling> 
       .then((r) => r[0]),
     fetchEvent(eventId),
   ]);
+  // Whose name the drawer's next document goes out under — the same resolution the issue makes.
+  const basis = event ? await eventBasis(organizationId, event, documents) : await basisOf(organizationId);
   const now = today();
   return {
     documents,
@@ -360,6 +386,9 @@ export interface DocumentView {
   follows?: Pick<BillingDocument, "id" | "kind" | "number" | "documentDate" | "allocationNumber">;
   /** Credits taken against this invoice, for what is left to credit. */
   credits: BillingDocument[];
+  /** Who the page prints as the seller: the document's own frozen issuer, or — a document issued
+   *  before EVE-136 froze it — the studio's own details as they stand. */
+  issuer: DocumentIssuer;
   bankDetails: string;
   today: string;
 }
@@ -375,22 +404,24 @@ export async function fetchDocument(id: string): Promise<DocumentView | null> {
     .limit(1);
   if (!row) return null;
   const document = toDocument(row);
-  const [event, follows, creditRows, basis] = await Promise.all([
+  const [event, follows, creditRows, ownIssuer] = await Promise.all([
     fetchEvent(document.eventId),
     document.followsId ? ownedDocument(organizationId, document.followsId).catch(() => undefined) : Promise.resolve(undefined),
     db()
       .select()
       .from(billingDocuments)
       .where(and(eq(billingDocuments.organizationId, organizationId), eq(billingDocuments.followsId, id), eq(billingDocuments.kind, "credit"))),
-    basisOf(organizationId),
+    document.issuer ? Promise.resolve(document.issuer) : issuerFor(organizationId, undefined),
   ]);
+  const issuer = document.issuer ?? ownIssuer;
   if (!event) return null;
   return {
     document,
     event: { id: event.id, clientName: event.clientName, date: event.date, eventType: event.eventType, zonesLabel: event.zonesLabel, venueId: event.venueId },
     follows: follows ? { id: follows.id, kind: follows.kind, number: follows.number, documentDate: follows.documentDate, allocationNumber: follows.allocationNumber } : undefined,
     credits: creditRows.map(toDocument),
-    bankDetails: basis.bankDetails,
+    issuer,
+    bankDetails: issuer.bankDetails,
     today: today(),
   };
 }
@@ -465,7 +496,11 @@ export async function fetchCollections(): Promise<Collections> {
 }
 
 export interface SeriesCounter {
-  series: DocumentKind;
+  /** `kind`, or `kind@entityId` (entities.ts seriesOf). */
+  series: string;
+  kind: DocumentKind;
+  /** The legal entity whose books this series is; absent = the studio's own. */
+  entityId?: string;
   next: number;
   /** A document exists in this series, so the next number can no longer be chosen. */
   used: boolean;
@@ -473,23 +508,36 @@ export interface SeriesCounter {
 
 export async function fetchCounters(): Promise<SeriesCounter[]> {
   const organizationId = await currentOrg();
-  const [rows, used] = await Promise.all([
+  const [rows, used, entities] = await Promise.all([
     db().select().from(documentCounters).where(eq(documentCounters.organizationId, organizationId)),
     db()
       .selectDistinct({ series: billingDocuments.series })
       .from(billingDocuments)
       .where(eq(billingDocuments.organizationId, organizationId)),
+    entitiesOf(organizationId),
   ]);
   const next = new Map(rows.map((r) => [r.series, r.next]));
   const taken = new Set(used.map((u) => u.series));
-  return DOCUMENT_KINDS.map((series) => ({ series, next: next.get(series) ?? 1, used: taken.has(series) }));
+  // The studio's own series first, then each entity's (EVE-136) — every issuer numbers on its own.
+  const scopes: (string | undefined)[] = [undefined, ...entities.map((e) => e.id)];
+  return scopes.flatMap((entityId) =>
+    DOCUMENT_KINDS.map((kind) => {
+      const series = seriesOf(kind, entityId);
+      return { series, kind, ...(entityId ? { entityId } : {}), next: next.get(series) ?? 1, used: taken.has(series) };
+    }),
+  );
 }
 
 /** Where a series starts — a studio moving from another program continues its own sequence.
  *  Allowed only while the series has no document: after that the counter is the law's. */
-export async function setCounterStart(series: DocumentKind, next: number): Promise<SeriesCounter[] | { error: string }> {
+export async function setCounterStart(series: string, next: number): Promise<SeriesCounter[] | { error: string }> {
   const organizationId = await currentOrg();
-  if (!DOCUMENT_KINDS.includes(series)) throw new Error("unknown series");
+  // A series is a kind, or a kind of one of THIS business's entities — never a name a browser made up
+  // (it would become a counter row nobody numbers from), never another business's entity.
+  const kind = typeof series === "string" ? seriesKind(series) : undefined;
+  const entityId = kind ? seriesEntity(series) : undefined;
+  if (!kind || series !== seriesOf(kind, entityId)) throw new Error("unknown series");
+  if (entityId && !(await entitiesOf(organizationId)).some((e) => e.id === entityId)) throw new Error("unknown series");
   const n = Math.round(Number(next));
   if (!Number.isFinite(n) || n < 1 || n > 99_999_999) return { error: "מספר התחלה לא תקין" };
   const [used] = await db()
@@ -545,7 +593,9 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
     .limit(1);
   if (!quote && actor.organizationKind !== "venue") return { error: "אי אפשר להפיק הזמנה לפני שנשלחה הצעת מחיר." };
 
-  const basis = await basisOf(organizationId);
+  const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
+  if (!event) throw new Error("event not found");
+  const basis = await eventBasis(organizationId, event, docs);
   const customer = cleanCustomer(input.customer);
   const lines = cleanLines(input.lines);
   // Every document types GROSS amounts: the quote's total is what the client pays, and an order that
@@ -555,6 +605,7 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
   const draft: Draft = {
     eventId,
     kind: "order",
+    issuer: basis.issuer,
     documentDate: day(input.documentDate),
     designDocumentId: quote?.designDocumentId ?? undefined,
     documentVersion: quote?.documentVersion,
@@ -570,7 +621,7 @@ export async function issueOrder(eventId: string, input: OrderInput): Promise<Bi
   const gap = scheduleGap(schedule, totals.gross);
   if (Math.abs(gap) > 0.005) return { error: `לוח התשלומים לא מסתכם לסכום ההזמנה (הפרש ${gap.toLocaleString("he-IL")} ₪)` };
 
-  const previous = (await documentsOf(organizationId, eventId)).filter((d) => d.kind === "order" && d.status !== "cancelled" && d.status !== "superseded");
+  const previous = docs.filter((d) => d.kind === "order" && d.status !== "cancelled" && d.status !== "superseded");
   const personId = typeof input.personId === "string" ? input.personId.slice(0, 64) : undefined;
   const doc = await db().transaction(async (tx) => {
     const created = await insertDocument(tx, organizationId, actor.userId, { ...draft, followsId: previous[0]?.id });
@@ -655,7 +706,7 @@ export async function recordPayment(eventId: string, input: PaymentInput): Promi
   const payment = cleanPayment(input.payment);
   if (!payment) return { error: "חסרים פרטי התשלום" };
 
-  const [basis, docs, event] = await Promise.all([basisOf(organizationId), documentsOf(organizationId, eventId), fetchEvent(eventId)]);
+  const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
   if (!event) throw new Error("event not found");
   const ledger = eventLedger(docs, today());
   const transaction = ledger.order?.totals.gross ?? payment.amount;
@@ -669,6 +720,8 @@ export async function recordPayment(eventId: string, input: PaymentInput): Promi
     against = docs.find((d) => d.id === input.againstInvoiceId && d.kind === "tax_invoice" && d.status !== "cancelled");
     if (!against) return { error: "החשבונית שצוינה לא נמצאה" };
   }
+  // A receipt on an invoice is that invoice's issuer's; any other follows the event's order.
+  const basis = await eventBasis(organizationId, event, docs, against);
   const kind = receiptKindFor(basis.vatStatus, !!against);
   if (!kindsFor(basis.vatStatus).includes(kind)) return { error: "סוג המסמך אינו זמין לעסק הזה" };
   const rate = kind === "receipt" ? 0 : rateFor(basis.vatStatus, basis.vatRate);
@@ -678,6 +731,7 @@ export async function recordPayment(eventId: string, input: PaymentInput): Promi
   const draft: Draft = {
     eventId,
     kind,
+    issuer: basis.issuer,
     documentDate: day(input.documentDate ?? payment.date),
     followsId: against?.id ?? ledger.order?.id,
     customer,
@@ -714,8 +768,9 @@ export async function issueInvoice(eventId: string, input: InvoiceInput): Promis
   const actor = await currentActor();
   const organizationId = actor.organizationId;
   await assertEventOwned(organizationId, eventId);
-  const [basis, docs, event] = await Promise.all([basisOf(organizationId), documentsOf(organizationId, eventId), fetchEvent(eventId)]);
+  const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
   if (!event) throw new Error("event not found");
+  const basis = await eventBasis(organizationId, event, docs);
   if (!kindsFor(basis.vatStatus).includes("tax_invoice")) return { error: "עוסק פטור אינו מפיק חשבונית מס — הפיקו קבלה" };
   const amount = num(input.amount);
   if (!(amount > 0)) return { error: "סכום החשבונית חייב להיות חיובי" };
@@ -725,6 +780,7 @@ export async function issueInvoice(eventId: string, input: InvoiceInput): Promis
   const draft: Draft = {
     eventId,
     kind: "tax_invoice",
+    issuer: basis.issuer,
     documentDate: day(input.documentDate),
     followsId: order?.id,
     customer: documentCustomer(event, order, input.customer),
@@ -756,8 +812,9 @@ export async function issuePaymentRequest(eventId: string, input: RequestInput):
   const actor = await currentActor();
   const organizationId = actor.organizationId;
   await assertEventOwned(organizationId, eventId);
-  const [basis, docs, event] = await Promise.all([basisOf(organizationId), documentsOf(organizationId, eventId), fetchEvent(eventId)]);
+  const [docs, event] = await Promise.all([documentsOf(organizationId, eventId), fetchEvent(eventId)]);
   if (!event) throw new Error("event not found");
+  const basis = await eventBasis(organizationId, event, docs);
   const amount = num(input.amount);
   if (!(amount > 0)) return { error: "סכום הדרישה חייב להיות חיובי" };
   const order = eventLedger(docs, today()).order;
@@ -767,6 +824,7 @@ export async function issuePaymentRequest(eventId: string, input: RequestInput):
   const draft: Draft = {
     eventId,
     kind: "payment_request",
+    issuer: basis.issuer,
     documentDate: today(),
     followsId: order?.id,
     customer: documentCustomer(event, order),
@@ -799,8 +857,10 @@ export async function creditDocument(invoiceId: string, input: CreditInput): Pro
   const invoice = await ownedDocument(organizationId, invoiceId);
   if (invoice.kind !== "tax_invoice" && invoice.kind !== "tax_invoice_receipt" && invoice.kind !== "receipt") return { error: "אפשר לזכות רק חשבונית או קבלה" };
   if (invoice.status === "cancelled") return { error: "החשבונית מבוטלת" };
-  const basis = await basisOf(organizationId);
   const docs = await documentsOf(organizationId, invoice.eventId);
+  // Only the invoice's own issuer may correct it: the credit goes into the same books, as it stands
+  // now (a renamed company credits under its new name; the number is the same taxpayer's).
+  const basis = await basisOf(organizationId, seriesEntity(invoice.series));
   const left = creditable(invoice, docs);
   const amount = input.amount === undefined ? left : num(input.amount);
   if (!(amount > 0)) return { error: "סכום הזיכוי חייב להיות חיובי" };
@@ -811,6 +871,7 @@ export async function creditDocument(invoiceId: string, input: CreditInput): Pro
   const draft: Draft = {
     eventId: invoice.eventId,
     kind: "credit",
+    issuer: basis.issuer,
     documentDate: day(input.documentDate),
     followsId: invoice.id,
     customer: invoice.customer,

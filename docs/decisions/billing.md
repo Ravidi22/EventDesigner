@@ -1,0 +1,67 @@
+# Billing — decisions
+
+The long form of `.claude/rules/billing.md`: each entry's reasoning, its history and the ways it breaks, under the same bold title as the rule.
+
+## **The billing documents are immutable, numbered SNAPSHOTS; the quote stays the thing that moves (2026-10-30, the user: "add חשבונית and הזמנה… valid and legal"; spec docs/superpowers/specs/2026-10-30-billing-documents-design.md, migration 0023 — applied to `develop` only).**
+
+The long form is the spec named in the title, docs/superpowers/specs/2026-10-30-billing-documents-design.md: the legal frame each field answers to, the kinds, the numbering (DECIDE 5: one sequence per kind, continuing forever) and the trigger. This file began with EVE-136 (2026-12-20); the rule itself was written before decisions files existed and still carries its detail.
+
+## **The rest of the 4-board redesign (2026-12-03, same PR).**
+
+Built with the suppliers, production and marketplace boards in PR #14 (branch feat/2026-12-03-suppliers-redesign, the user's claude.ai/design "Billing" board, REDESIGN 4 of 4). The rule carries the whole decision; nothing further was recorded at the time.
+
+## **Legal entity per venue — documents are issued by the business OR one of its legal entities, chosen by the event's venue (EVE-136, 2026-12-20)**
+
+**Asked.** One business works under several legal entities: אמרה is a partnership (שותפות), another hall it runs is a company (חברה בע״מ). Billing documents and outputs must carry the right entity's name and details. Ravid decided on 2026-12-15 that the entity is chosen **per venue**.
+
+**Built.**
+
+- `legal_entities` holds an entity of the ISSUING organisation: name, type (`VatStatus`, which now has a fourth value, `partnership`), ע.מ/ח.פ (nine digits, unique within the business), address, phone, email, logo and bank details. `venue_billing_entities` (organisation, venue) → entity records which entity this business bills each venue's events under. No row means the organisation's own details (`studio_settings`), exactly as before. Migration 0041.
+- `lib/billing/entities.ts` is pure (`check:billing-entities`); `entity-reads.ts` is plain and trusting; `entity-actions.ts` holds the actions: `fetchLegalEntities`, `saveLegalEntity`, `deleteLegalEntity`, `setVenueEntity`, `fetchEventIssuer`.
+- Every document issued from now on carries `billing_documents.issuer` (`DocumentIssuer`): the seller as printed, copied at issue, in the content hash and frozen by the trigger (0041 re-creates `billing_documents_frozen` with `issuer` in the list).
+- Screens: settings → חיוב ומספור has two new panels, "ישויות משפטיות" and "ישות לפי מתחם", and the numbering panel is grouped per issuer. The event drawer shows "מופק בשם" when the issuer is an entity. The quote's letterhead and the placement map's sheets take the entity's identity. The /billing ledger names the entity under the number, and the CSV gains "מנפיק" and its number as its LAST two columns.
+
+**Why the entity is NOT a column on `venues`.** Every signed-in business may open every venue (`resolveVenueRole`'s floor is "viewer"). An entity stored on the venue row would print the venue OWNER's ח.פ on a guest studio's invoice, filing that studio's sale in another taxpayer's books. The choice belongs to the business that issues, for any venue it works at, owned or shared. A venue owner choosing for its own halls is the same row.
+
+**Numbering: per entity (the "Done when" asked for this decision).** Every legal entity (an עוסק, a partnership, a company) is a separate taxpayer with its own tax file and its own books. הוראות מס הכנסה (ניהול פנקסי חשבונות) asks for documents numbered consecutively, with no gaps, within the books they belong to. One series shared by two entities would leave gaps in each entity's books, so it is not an option. The organisation's own details are a third taxpayer with their own series, unchanged.
+
+- Mechanism: the entity rides in the series name. `seriesOf(kind)` is the kind alone for the business's own details, which every series before EVE-136 already is. `seriesOf(kind, entityId)` is `kind@entityId`. The counter (`document_counters`, `SELECT … FOR UPDATE`) and the unique (organisation, series, number) index already guaranteed "no gaps, no duplicates" per series, so they now guarantee it per entity without a line of the locking code changing.
+- An entity's empty series may be given a start number, like the studio's (`setCounterStart` takes the series name and refuses a kind it does not know or an entity that is not the caller's).
+- **To confirm with the accountant:** that a business with branches but ONE ח.פ keeps one series per kind is the reading here (entities are split by number, never by venue alone: `entityProblem` refuses an entity carrying the business's own number or another entity's).
+
+**Decided once per event.** `entityIdForEvent` follows three rules:
+
+- The event's LIVE ORDER fixes its issuer: the client contracted with whoever issued the order. Every later receipt, invoice and request follows it, even if the venue is moved to another entity or the event changes hall. Otherwise one sale would be split across two taxpayers' books.
+- A credit note or a receipt against an invoice follows THAT invoice's issuer: only the issuer of an invoice may correct or settle it.
+- Before any order, the venue's current choice decides.
+
+To move an event with an order to another entity, cancel the order (while `cancelRefusal` allows it) and issue a new one.
+
+**What stays the studio's.** The VAT rate, the price basis and the currency are the country's and the catalog's, not a taxpayer's. The brand also stays: instagram, signature, owner name, בס״ד and the document direction.
+
+The phone, email and logo fall back to the studio's when the entity has none. The **bank details never fall back**: a company's payment request must not send the client to a partnership's account, so an entity without bank details prints none.
+
+**Who.** Reading is for owners and designers (crew never reads the billing). Every write is the owner's: an entity carries the bank account a payment request sends money to. Every write is audited as `billing.entity_changed`.
+
+An entity's NUMBER cannot change, and it cannot be deleted, once a document has been numbered under it (`entityUsed`, which counts cancelled documents too). Its name, address and bank may change, and documents already issued keep the copy they froze.
+
+**The pre-existing gap this closed.** Before EVE-136 a document stored no seller: `/billing/<id>` printed the letterhead, the VAT standing and the ע.מ from the LIVE `studio_settings`, so a renamed studio reprinted its history under the new name.
+
+- Every new document now freezes its issuer.
+- A document from before the change still reads the live settings. Its hash is unchanged because the issuer is appended to `frozenText` only when present.
+- The erase keeps the files of the logos that retained documents' issuers name (`eraseFiles`).
+
+**How it breaks.**
+
+- Putting the entity back on `venues`: the guest-studio leak above.
+- Building a series name by hand instead of `seriesOf`.
+- Reading `issuer` off the live settings for a document that has its own.
+- Letting the bank details fall back.
+- Choosing an event's issuer from the venue alone, which splits one sale across two sets of books.
+- Comparing `series` to a kind (`series === "order"`) where `seriesKind(series)` or `kind` is meant.
+
+**Not built.**
+
+- A per-entity ledger. /billing lists every issuer's documents in one month and sums their VAT together, which an accountant reporting one entity has to filter out of the CSV.
+- A per-entity terms text or document direction.
+- Picking the issuer per event by hand, as an override of the venue's choice.

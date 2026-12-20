@@ -391,6 +391,9 @@ export function frozenText(d: Omit<BillingDocument, "id" | "contentHash" | "stat
     d.payment ?? null,
     d.credit ?? null,
     d.note,
+    // Appended only when present (EVE-136): a document issued before the issuer was frozen hashes
+    // exactly as it did.
+    ...(d.issuer ? [d.issuer] : []),
   ]);
 }
 
