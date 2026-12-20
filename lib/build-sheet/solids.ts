@@ -220,7 +220,8 @@ function localOf(part: Part): Local {
     case "drape": {
       const flare = part.flareMm ?? 0;
       const c = part.outline.reduce((s, p) => ({ x: s.x + p.x / part.outline.length, y: s.y + p.y / part.outline.length }), { x: 0, y: 0 });
-      const foot = part.outline.map((p) => {
+      // A tapered skirt (lib/scene/cloth.ts) stands on its own floor line.
+      const foot = part.foot?.length ? part.foot.map((p) => v(p.x, p.y, 0)) : part.outline.map((p) => {
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         const l = Math.hypot(dx, dy) || 1;

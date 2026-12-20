@@ -54,7 +54,7 @@ import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetShape } from "@/lib/studio/cover";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
-import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { rugLocalOutline } from "@/lib/studio/rug-print";
 import { RugPrintImage } from "@/components/rug-print-image";
@@ -488,12 +488,12 @@ export function PlacementMap({
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId) continue;
       const r = resolve(p.variantId);
-      if (r?.anchor === "table") {
-        clothOf.set(p.tableId, r.swatch ?? "#f2eefb");
-        coverOf.set(p.tableId, p);
-      }
-      const hem = r?.anchor === "table" ? borderOf(p, r.product) : undefined;
-      if (hem) clothBorderOf.set(p.tableId, hem);
+      if (r?.anchor !== "table") continue;
+      // The top's colour, and the קונטור as its hem when it looks different (EVE-130).
+      const look = clothDraw(p, "#f2eefb")!;
+      clothOf.set(p.tableId, look.colour);
+      coverOf.set(p.tableId, p);
+      if (look.border) clothBorderOf.set(p.tableId, look.border);
     }
     for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
       const view = blockClothOf(doc.tables.filter((t) => t.groupId === g), (id) => coverOf.get(id));

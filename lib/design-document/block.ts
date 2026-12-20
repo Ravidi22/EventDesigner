@@ -25,6 +25,7 @@ import { polysGap } from "../studio/proximity";
 import { footprintSpine, pointAlong, spineLength, spineParam } from "../studio/spine";
 import { unionShapes } from "../studio/stage-draw";
 import { cleanBorder, sameBorder } from "../catalog/border";
+import { sameCloth as sameClothSpec } from "../catalog/cloth";
 
 export interface BlockMember {
   id: string;
@@ -209,8 +210,9 @@ export function blockOutline(block: BlockFrame): Footprint | null {
 // one cloth over its one outline, the fall, the folds and the contour only along the OUTER edge.
 // Only a drawing — nothing about the covers changes.
 
-/** The fields that make two covers the same cloth: the shade, and this plan's own contour. */
-export type ClothLook = { variantId: string; border?: unknown };
+/** The fields that make two covers the same cloth: the shade, this plan's own contour, and this
+ *  plan's own parts (EVE-130). */
+export type ClothLook = { variantId: string; border?: unknown; cloth?: unknown };
 
 /** The block's one cloth, in its frame: the outline its members make together and where that
  *  outline's box centre stands (drawn under `translate(centre) rotate(rotation) translate(at)`).
@@ -221,11 +223,11 @@ export function blockCloth(block: BlockFrame, covers: readonly (ClothLook | unde
   return oneShape(block);
 }
 
-/** Every member wears a cover, and they are one cloth: one shade, one contour. */
+/** Every member wears a cover, and they are one cloth: one shade, one contour, the same parts. */
 export function sameCloth(covers: readonly (ClothLook | undefined)[]): boolean {
   const first = covers[0];
   if (!first) return false;
-  return covers.every((c) => !!c && c.variantId === first.variantId && sameContour(c.border, first.border));
+  return covers.every((c) => !!c && c.variantId === first.variantId && sameContour(c.border, first.border) && sameClothSpec(c.cloth, first.cloth));
 }
 
 /** Two covers' own contours (`Placement.border`) draw alike. Absent is the ROW's contour and `null`

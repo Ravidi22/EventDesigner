@@ -13,6 +13,7 @@ import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
 import { cleanPrint, samePrint, withPrintHeld } from "../studio/rug-print";
 import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
+import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
 
 /** Two small plain objects, key order aside. */
@@ -97,6 +98,10 @@ export type Action =
    *  its own, null = none here whatever its row says, undefined = back to its row's ("כמו בקטלוג").
    *  Several ids: a block's cloths, every member at once. */
   | { type: "setPlacementBorder"; ids: string[]; border: Border | null | undefined }
+  /** One part of a cloth on THIS plan (Placement.cloth, lib/catalog/cloth.ts, EVE-130): `patch` sets
+   *  its fields (colour, texture, textureImage, heightMm on the קונטור, insetMm on the skirt), `null`
+   *  takes a field back to the row's. Several ids: a block's cloths, every member at once. */
+  | { type: "setPlacementCloth"; ids: string[]; part: ClothPart; patch: Record<string, unknown> }
   /** An aisle's own answers on this plan (lib/catalog/aisle.ts): `patch` is laid over what it carries;
    *  a field given as `null` goes back to its row's. */
   | { type: "setPlacementAisle"; ids: string[]; patch: { [K in keyof AislePlacement]?: AislePlacement[K] | null } }
@@ -611,6 +616,18 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       const placements = doc.placements.map((p) => {
         if (!ids.has(p.id)) return p;
         const next = withBorder(p, want);
+        if (next !== p) changed = true;
+        return next;
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementCloth": {
+      if (!CLOTH_PARTS.includes(action.part)) return doc;
+      const ids = new Set(action.ids);
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (!ids.has(p.id)) return p;
+        const next = withCloth(p, patchCloth(p.cloth, action.part, action.patch));
         if (next !== p) changed = true;
         return next;
       });
@@ -1197,12 +1214,12 @@ function wearDressing(
         covered.add(p.tableId);
         // …and its contour (Placement.border): "make these match that one" is the hem as well.
         if (p.variantId === cover.variantId) {
-          const same = withBorder(p, cover.border);
+          const same = withCloth(withBorder(p, cover.border), cover.cloth);
           if (same !== p) recoloured++;
           return same;
         }
         recoloured++;
-        return withBorder({ ...p, variantId: cover.variantId }, cover.border);
+        return withCloth(withBorder({ ...p, variantId: cover.variantId }, cover.border), cover.cloth);
       });
 
   const added: Placement[] = [];
@@ -1275,6 +1292,18 @@ function withBorder(p: Placement, border: Border | null | undefined): Placement 
   return { ...p, border };
 }
 
+/** `p` with `cloth` as its parts on this plan (Placement.cloth); undefined takes the field away (its
+ *  row's again). The same object back when nothing changes. */
+function withCloth(p: Placement, cloth: ClothSpec | undefined): Placement {
+  if (sameClothSpec(p.cloth, cloth)) return p;
+  if (cloth === undefined) {
+    const { cloth: _c, ...rest } = p;
+    void _c;
+    return rest;
+  }
+  return { ...p, cloth };
+}
+
 function spreadOverTables(
   doc: DesignDocumentContent,
   tables: DesignTable[],
@@ -1292,13 +1321,13 @@ function spreadOverTables(
     // A table already wearing it takes its contour (Placement.border) — "על כל השולחנות" is the hem
     // too; one wearing another shade it replaces is recoloured, contour and all.
     if (p.variantId === placement.variantId) {
-      const same = withBorder(p, placement.border);
+      const same = withCloth(withBorder(p, placement.border), placement.cloth);
       if (same !== p) carried++;
       return same;
     }
     if (!swap.has(p.variantId)) return p;
     covered.add(p.tableId);
-    return withBorder({ ...p, variantId: placement.variantId }, placement.border);
+    return withCloth(withBorder({ ...p, variantId: placement.variantId }, placement.border), placement.cloth);
   });
 
   for (const t of tables) {

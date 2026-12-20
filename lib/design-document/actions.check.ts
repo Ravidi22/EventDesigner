@@ -120,6 +120,11 @@ g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t
 assert(g.present.placements.length === 2 && g.present.placements.every((p) => p.border?.colour === "#c9a24a"), "applying a hemmed cloth hems every table's cloth, adding none");
 g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t.id), placement: { ...cloth, variantId: "gold" }, replaces: ["gold", "cream"] });
 assert(g.present.placements.every((p) => p.variantId === "gold" && !("border" in p)), "…and a plain one takes the hem away again, back to the row's");
+// …and its three parts (EVE-130): "make these match that one" is the cloth's parts as well.
+g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t.id), placement: { ...cloth, variantId: "gold", cloth: { skirt: { insetMm: 400 } } }, replaces: ["gold", "cream"] });
+assert(g.present.placements.length === 2 && g.present.placements.every((p) => p.cloth?.skirt?.insetMm === 400), "applying a cloth carries its parts to every table's cloth");
+g = dispatch(g, { type: "applyToTables", tableIds: g.present.tables.map((t) => t.id), placement: { ...cloth, variantId: "gold" }, replaces: ["gold", "cream"] });
+assert(g.present.placements.every((p) => !("cloth" in p)), "…and a plain one takes them back to the row's");
 
 // Applying to an explicit list of tables — the general case the two old actions were both
 // special cases of.
@@ -255,6 +260,14 @@ assert(g.present.placements.every((p) => p.variantId === "gold" && !("border" in
   assert(apply(hemmed, { type: "setPlacementBorder", ids: ["a"], border: null }).placements[0].border === null, "…none on this plan with null");
   assert(!("border" in apply(hemmed, { type: "setPlacementBorder", ids: ["a"], border: undefined }).placements[0]), "…and back to its row's own with undefined");
   assert(apply(base, { type: "setPlacementBorder", ids: ["a"], border: { widthMm: 50 } as unknown as typeof gold }) === base, "a contour with no colour is refused");
+  // A cloth's parts on this plan (EVE-130): one part's fields at a time, cleaned; null hands a field back.
+  const tapered = apply(base, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 600.4, colour: "#ABCDEF" } });
+  assert(tapered.placements[0].cloth?.skirt?.insetMm === 600 && tapered.placements[0].cloth?.skirt?.colour === "#abcdef", "a skirt's inset and colour are stored, cleaned");
+  assert(apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 600 } }) === tapered, "…the same again changes nothing");
+  const banded = apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { heightMm: 100 } });
+  assert(banded.placements[0].cloth?.contour?.heightMm === 100 && banded.placements[0].cloth?.skirt?.insetMm === 600, "…another part leaves the first alone");
+  assert(!("cloth" in apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: null, colour: null } }).placements[0]), "…and null on every field is the row's again");
+  assert(apply(base, { type: "setPlacementCloth", ids: ["a"], part: "legs" as "top", patch: { colour: "#000000" } }) === base, "a part that is no part is refused");
   // An aisle's own answers: laid over what it carries, cleaned, null = back to the row's.
   const walk = apply(base, { type: "setPlacementAisle", ids: ["a"], patch: { pitchMm: 1234.6, piece: "rose-box", sides: "both" } });
   assert(JSON.stringify(walk.placements[0].aisle) === '{"pitchMm":1235,"sides":"both","piece":"rose-box"}', "an aisle's step, sides and piece are stored on the placement");

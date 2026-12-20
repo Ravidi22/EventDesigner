@@ -52,6 +52,7 @@ import {
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { frondTriangles, lumpField } from "@/lib/scene/organic";
 import { sweepTriangles } from "@/lib/scene/sweep";
+import { nearestOnLoop, skirtAt } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
 import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
@@ -641,17 +642,17 @@ function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, a
   return g;
 }
 
-/** A cloth falling from a closed rim to the floor (Part "drape"). The rim is resampled every
- *  DRAPE_STEP_MM; each sample is pushed out along its outward normal by the hem's flare (growing as
- *  t² toward the floor) and by a fold — a sine along the rim whose depth grows with t, so the cloth
- *  lies flat where it leaves the table and folds as it falls. A grid of DRAPE_ROWS rows, smooth
- *  normals: fabric, not facets. Built outward-facing whatever way the outline winds. */
+/** A cloth falling from a closed rim (Part "drape"). The rim is resampled every DRAPE_STEP_MM; each
+ *  sample is pushed out along its outward normal by the hem's flare (growing as t² toward the floor)
+ *  and by a fold — a sine along the rim whose depth grows with t, so the cloth lies flat where it
+ *  leaves the table and folds as it falls. With a `foot` (a tapered skirt, lib/scene/cloth.ts) each
+ *  sample first moves toward its nearest point on the floor line along `skirtEase`. A grid of rows,
+ *  smooth normals: fabric, not facets. Built outward-facing whatever way the outline winds. */
 const DRAPE_STEP_MM = 25;
 const DRAPE_ROWS = 14;
-/** How far a hem band (Part "drape" `band`) stands off the fall it is laid on — enough that the two
- *  surfaces never fight for a pixel, too little to read as a second layer. */
-const DRAPE_BAND_PROUD_MM = 1.5;
-function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, band?: [number, number]): BufferGeometry {
+/** A tapered skirt's rows: its ease bends, so it takes more of them than a straight fall. */
+const DRAPE_TAPER_ROWS = 22;
+function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, foot?: Point[]): BufferGeometry {
   // Resample the closed rim.
   const rim: Point[] = [];
   const along: number[] = [];
@@ -687,25 +688,23 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
     // For a CCW rim (positive area, y up) the outside of an edge is its right: (dy, −dx).
     return { x: (dy / L) * out, y: (-dx / L) * out };
   };
+  // Where each rim sample meets the floor, on a tapered skirt.
+  const feet = foot && foot.length >= 3 ? rim.map((p) => nearestOnLoop(p, foot)) : null;
   // A whole number of folds round the rim, so the seam does not jump.
   const folds = Math.max(3, Math.round(s / Math.max(80, pitchMm)));
   const pos: number[] = [];
   const uv: number[] = [];
-  // A band is the same surface between two heights (t is still measured down the WHOLE fall, so its
-  // folds are the fall's), pushed a hair further out.
-  const zTop = band ? Math.min(h, Math.max(band[0], band[1])) : h;
-  const zBottom = band ? Math.max(0, Math.min(band[0], band[1])) : 0;
-  const rows = band ? Math.max(2, Math.ceil((DRAPE_ROWS * (zTop - zBottom)) / Math.max(1, h))) : DRAPE_ROWS;
-  const proud = band ? DRAPE_BAND_PROUD_MM : 0;
+  const rows = feet ? DRAPE_TAPER_ROWS : DRAPE_ROWS;
   for (let j = 0; j <= rows; j++) {
-    const z = zTop - ((zTop - zBottom) * j) / rows;
+    const z = h - (h * j) / rows;
     const t = h > 0 ? 1 - z / h : 0;
     for (let i = 0; i <= N; i++) {
       const k = i % N;
       const nrm = normal(k);
       const phase = ((i === N ? s : along[k]) / s) * folds * Math.PI * 2;
-      const push = flareMm * t * t + depthMm * Math.pow(t, 1.3) * Math.sin(phase) + proud;
-      pos.push(m(rim[k].x + nrm.x * push), m(z), m(rim[k].y + nrm.y * push));
+      const push = flareMm * t * t + depthMm * Math.pow(t, 1.3) * Math.sin(phase);
+      const at = feet ? skirtAt(rim[k], feet[k], t) : rim[k];
+      pos.push(m(at.x + nrm.x * push), m(z), m(at.y + nrm.y * push));
       uv.push(m(i === N ? s : along[k]), m(z));
     }
   }
@@ -1099,7 +1098,7 @@ export function partGeometry(part: Part): BufferGeometry {
       return g;
     }
     case "drape":
-      return drapeGeometry(part.outline, part.h, part.foldPitchMm ?? 230, part.foldDepthMm ?? 20, part.flareMm ?? 40, part.band);
+      return drapeGeometry(part.outline, part.h, part.foldPitchMm ?? 230, part.foldDepthMm ?? 20, part.flareMm ?? 40, part.foot);
     case "torus":
       // Built about its centre, so the lean turns it about its own middle.
       return tilted(torusGeometry(part.r, part.tube, part.segments ?? DEFAULT_TORUS_TUBULAR), part.tiltDeg);
@@ -1458,10 +1457,13 @@ export function geometrySignature(body: BodyNode): string {
         num(p.foldPitchMm ?? 0);
         num(p.foldDepthMm ?? 0);
         num(p.flareMm ?? 0);
-        num(p.band ? p.band[0] : -1);
-        num(p.band ? p.band[1] : -1);
         num(p.outline.length);
         for (const q of p.outline) pt(q);
+        // Only when set, so every straight fall keys as it always did.
+        if (p.foot?.length) {
+          num(p.foot.length);
+          for (const q of p.foot) pt(q);
+        }
         break;
       case "sheet":
         num(p.rows.length);

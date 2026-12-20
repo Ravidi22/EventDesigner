@@ -131,6 +131,8 @@ import { LAYER_LABEL } from "@/lib/catalog/categories";
 import { productVessel, takesVessel } from "@/lib/catalog/vessel";
 import { borderOf, cleanBorder, takesBorder, type Border } from "@/lib/catalog/border";
 import { BorderPanel } from "@/components/border-fields";
+import { ClothParts, type ClothGesture, type OnCloth } from "./cloth-parts";
+import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import { fieldLabelClassName } from "@/components/control";
@@ -487,6 +489,9 @@ export type InspectorProps = {
   /** A rug's or a cloth's contour on this plan (Placement.border, lib/catalog/border.ts): a contour,
    *  null = none here, undefined = its catalog row's again. Several ids: a block's cloths at once. */
   onBorder?: (placementIds: string[], border: Border | null | undefined) => void;
+  /** One part of these cloths on this plan (EVE-130, Placement.cloth): a patch, and for a colour drag
+   *  its frames ("live", one undo entry) and its end ("commit"). */
+  onCloth?: (placementIds: string[], part: ClothPart, patch: Record<string, unknown>, gesture?: ClothGesture) => void;
   /** An AISLE's own answers on this plan (lib/catalog/aisle.ts): a patch over what it carries; a
    *  field given as null goes back to its row's. */
   onAisle?: (placementIds: string[], patch: AislePatch) => void;
@@ -744,6 +749,7 @@ export function Inspector({
   onHangOverDressing,
   onVessel,
   onBorder,
+  onCloth,
   onAisle,
   onClimb,
   onApplyToAllTables,
@@ -1099,8 +1105,8 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(group.tableIds, { productId })}
               onShade={(variantId) => onBlockCloth(group.tableIds, { variantId })}
-              // Its contour — the first cloth's shown, a change hems every cloth of the block.
-              onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
+              // Its parts — the first cloth's shown, a change reaches every cloth of the block.
+              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
               onAll={() => onApplyToAllTables(blockCloth.id)}
               onRemove={() => onBlockCloth(group.tableIds, "remove")}
               note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
@@ -1456,7 +1462,7 @@ export function Inspector({
               options={clothOptions}
               onProduct={(productId) => onBlockCloth(selectedTableIds, { productId })}
               onShade={(variantId) => onBlockCloth(selectedTableIds, { variantId })}
-              onBorder={onBorder ? (b) => onBorder(covers.map((c) => c.id), b) : undefined}
+              onCloth={onCloth ? (part, patch, g) => onCloth(covers.map((c) => c.id), part, patch, g) : undefined}
               onAll={() => onApplyToAllTables(covers[0].id)}
               onRemove={() => onBlockCloth(selectedTableIds, "remove")}
               note={
@@ -2660,6 +2666,7 @@ export function Inspector({
         !!onBorder &&
           !!r &&
           takesBorder(r.product) &&
+          (r.product.category !== "tablecloths" || isRunner(r.product)) &&
           G(
             "border",
             Frame,
@@ -2934,8 +2941,8 @@ export function Inspector({
             options={clothOptions}
             onProduct={(productId) => onReplaceCloth(cloth.id, productId)}
             onShade={(variantId) => onVariant(cloth.id, variantId)}
-            // Its contour — the hem the plan draws round the table (ClothDrape).
-            onBorder={onBorder ? (b) => onBorder([cloth.id], b) : undefined}
+            // Its three parts — top, קונטור and skirt (EVE-130).
+            onCloth={onCloth ? (part, patch, g) => onCloth([cloth.id], part, patch, g) : undefined}
             onAll={() => onApplyToAllTables(cloth.id)}
             onRemove={() => onRemovePlacement(cloth.id)}
           />,
@@ -3197,14 +3204,14 @@ function ClothSummary({ cloth }: { cloth: Placement }) {
   );
 }
 
-/** A worn cloth's fields — which cloth (a picker), its shade, its contour, onto every table, off.
+/** A worn cloth's fields — which cloth (a picker), its shade, its three parts, onto every table, off.
  *  One body for a table's cloth and a block's, which differ only in what each change reaches. */
 function ClothFields({
   cloth,
   options,
   onProduct,
   onShade,
-  onBorder,
+  onCloth,
   onAll,
   onRemove,
   note,
@@ -3214,7 +3221,7 @@ function ClothFields({
   options: { value: string; label: string }[];
   onProduct: (productId: string) => void;
   onShade: (variantId: string) => void;
-  onBorder?: (border: Border | null | undefined) => void;
+  onCloth?: OnCloth;
   onAll: () => void;
   onRemove: () => void;
   note?: string;
@@ -3252,10 +3259,9 @@ function ClothFields({
           <SwatchPicker options={shades} value={cloth.variantId} onChange={onShade} label="גוון המפה" />
         </div>
       )}
-      {onBorder && (
+      {onCloth && (
         <div className="mt-3 border-t border-border-soft pt-2">
-          <span className={fieldLabelClassName}>קונטור</span>
-          <BorderPanel own={cloth.border} row={cleanBorder(product?.appearance?.border)} category="tablecloths" onBorder={onBorder} idPrefix={`border-${cloth.id}`} />
+          <ClothParts cloth={cloth} product={product} swatch={shade?.swatch} onCloth={onCloth} />
         </div>
       )}
       {note && <Note>{note}</Note>}

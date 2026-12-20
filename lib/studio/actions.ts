@@ -30,6 +30,8 @@ import { designDocuments } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import type { DesignDocumentContent, StoredDocument } from "@/lib/design-document/types";
 import { clearedContent, hasDrawing } from "./cleared";
+import { mapDocumentFiles } from "@/lib/design-document/files";
+import { ownedFileUrl } from "@/lib/files/owned";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -125,6 +127,12 @@ export async function saveDocument(
   assertId(eventId, "eventId");
   assertContent(content);
   const organizationId = await currentOrg();
+  // The one thing in a document that is not the studio's own business to get wrong: a file URL
+  // (a cloth part's picture, EVE-130) is rendered on the plan, in the room and on the client's link,
+  // so only this studio's own uploads are kept (lib/design-document/files.ts). A walk over the
+  // placements on every autosave, but a cheap one — it opens only a placement with a cloth spec —
+  // and the SAME object back when nothing is dropped.
+  content = mapDocumentFiles(content, (url) => ownedFileUrl(url, organizationId));
 
   // ⚠ EVERY WRITE BELOW COUNTS THE ROWS IT TOUCHED, and the loop is why.
   //

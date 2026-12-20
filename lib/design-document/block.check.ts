@@ -262,6 +262,9 @@ assert(
   "one contour written in two key orders is one cloth (PR #75 review)",
 );
 assert(!sameCloth([{ variantId: "white", border: { widthMm: 40, colour: "#ffffff" } }, { variantId: "white", border: { widthMm: 60, colour: "#ffffff" } }]), "two widths are two cloths");
+// EVE-130: a cloth's own parts on this plan are part of what makes two covers one cloth.
+assert(!sameCloth([{ variantId: "white", cloth: { skirt: { insetMm: 400 } } }, { variantId: "white" }]), "one with its own skirt inset: a cloth each");
+assert(sameCloth([{ variantId: "white", cloth: { skirt: { insetMm: 400 } } }, { variantId: "white", cloth: { skirt: { insetMm: 400 } } }]), "…the same parts on both: one cloth");
 assert(blockCloth(lone, [white]) === null, "a lone table is no block");
 assert(blockCloth(rounds, [white, white]) === null, "two rounds that only kiss make no one cloth");
 const hetCloth = blockCloth(het, [white, white, white]);
