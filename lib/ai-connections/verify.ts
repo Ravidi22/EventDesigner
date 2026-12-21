@@ -58,6 +58,7 @@ import { attachPhoto } from "@/lib/mcp/photo";
 import { readProduct } from "@/lib/mcp/catalog-read";
 import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
+import { TOOL_SCOPES } from "@/lib/mcp/tools";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -337,6 +338,66 @@ async function main() {
     const reuse = await form("/oauth2/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource });
     check(reuse.status === 400, "7b. a code works once");
 
+    // 7c. ChatGPT registers a CONFIDENTIAL client (a secret, not only PKCE) and returns to its fixed
+    //     callback; it sends `resource` on both legs and checks `iss` against the issuer (RFC 9207).
+    //     Both ways a confidential client may present its secret: in the form, and as Basic auth.
+    for (const method of ["client_secret_post", "client_secret_basic"] as const) {
+      const gptRedirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+      const gptReg = await authPost(
+        new Request(`${base()}/oauth2/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...fwd() },
+          body: JSON.stringify({
+            client_name: "ChatGPT",
+            redirect_uris: [gptRedirect],
+            token_endpoint_auth_method: method,
+            grant_types: ["authorization_code", "refresh_token"],
+            response_types: ["code"],
+            scope: "catalog:read catalog:write offline_access",
+          }),
+        }),
+      );
+      const gpt = (await gptReg.json().catch(() => ({}))) as Record<string, unknown>;
+      const gptId = String(gpt.client_id ?? "");
+      const gptSecret = String(gpt.client_secret ?? "");
+      check((gptReg.status === 200 || gptReg.status === 201) && !!gptId && !!gptSecret, `7c. ${method}: a confidential client registers and gets a secret (${gptReg.status} ${JSON.stringify(gpt).slice(0, 200)})`);
+      const v = randomBytes(32).toString("base64url");
+      const gptAuthorize = new URLSearchParams({
+        response_type: "code",
+        client_id: gptId,
+        redirect_uri: gptRedirect,
+        scope: "catalog:read catalog:write offline_access",
+        state: `gpt-${method}`,
+        code_challenge: createHash("sha256").update(v).digest("base64url"),
+        code_challenge_method: "S256",
+        resource,
+      });
+      const cookie = await signIn(emailOf(designerId), password);
+      const gptAsk = await authGet(new Request(`${base()}/oauth2/authorize?${gptAuthorize}`, { headers: { accept: "text/html", cookie, ...fwd() } }));
+      const gptAskTo = new URL(gptAsk.headers.get("location") ?? "/", origin);
+      check(gptAsk.status === 302 && gptAskTo.pathname === CONNECT_CONSENT_PAGE, `7c. ${method}: signed in, it reaches the approval page (${gptAsk.status} ${gptAskTo.pathname}${gptAskTo.search.slice(0, 160)})`);
+      const gptConsent = await auth().handler(
+        new Request(`${base()}/oauth2/consent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie, origin, ...fwd() },
+          body: JSON.stringify({ accept: true, oauth_query: gptAskTo.searchParams.toString() }),
+        }),
+      );
+      const gptBack = new URL(((await gptConsent.json().catch(() => ({}))) as { url?: string }).url ?? "https://x.invalid/");
+      check(gptBack.origin + gptBack.pathname === gptRedirect && !!gptBack.searchParams.get("code"), `7c. ${method}: approving returns to ChatGPT with a code (${gptConsent.status})`);
+      check(gptBack.searchParams.get("iss") === base(), `7c. ${method}: …and iss is exactly the published issuer (${gptBack.searchParams.get("iss")} vs ${base()})`);
+      const fields: Record<string, string> = { grant_type: "authorization_code", code: gptBack.searchParams.get("code") ?? "", redirect_uri: gptRedirect, code_verifier: v, resource };
+      const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...fwd() };
+      if (method === "client_secret_post") Object.assign(fields, { client_id: gptId, client_secret: gptSecret });
+      else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(gptId)}:${encodeURIComponent(gptSecret)}`).toString("base64")}`;
+      const gptTok = await authPost(new Request(`${base()}/oauth2/token`, { method: "POST", headers, body: new URLSearchParams(fields).toString() }));
+      const gptTokens = ((await gptTok.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+      check(gptTok.status === 200 && !!gptTokens.access_token && !!gptTokens.refresh_token, `7c. ${method}: the code buys tokens with the secret (${gptTok.status} ${JSON.stringify(gptTokens).slice(0, 200)})`);
+      const gptInit = await mcp(String(gptTokens.access_token ?? ""), "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "openai-mcp", version: "1.0.0" } });
+      check(gptInit.status === 200 && !!gptInit.body?.result, `7c. ${method}: /api/mcp initializes with its token (${gptInit.status})`);
+      await database.delete(oauthClients).where(eq(oauthClients.clientId, gptId));
+    }
+
     // 8. Crew reaches the approval page too (it says why not); the page's action refuses "yes"
     //    (lib/ai-connections/actions.ts, connectRefusal — check:ai-connections).
     const crew = await signIn(emailOf(crewId), password);
@@ -419,7 +480,8 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    check(names.join() === "attach_photo,create_products,list_categories,search_catalog,update_product", `10. tools/list: ${names.join(", ")}`);
+    const catalogTools = Object.entries(TOOL_SCOPES).filter(([, scope]) => scope.startsWith("catalog:")).map(([name]) => name).sort();
+    check(names.join() === catalogTools.join(), `10. tools/list: ${names.join(", ")}`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -478,6 +540,58 @@ async function main() {
     check(!!updatedRow && updatedRow.targetId === table?.id && JSON.stringify(updatedRow.details).includes("price"), "12. …audited, with what changed");
     const money = (updatedRow?.details as { money?: { before: { unitPrice: number }; after: { unitPrice: number } } } | null)?.money;
     check(money?.before.unitPrice === 150 && money?.after.unitPrice === 175, "12. …and the money as it was and as it is (an owner can undo a steered price)");
+
+    // 12e. Round 2, stage 1: everything written reads back; suppliers by name; one product whole;
+    //      paging; duplicates.
+    const readBack = toolJson(await call("search_catalog", { query: "שולחן עגול 180" }))?.products?.[0];
+    check(readBack?.fields?.seats === 12 && readBack?.shades?.some((sh: { colour?: string }) => sh.colour === "#c8a24a"), "12e. search_catalog reads back the count fields and the shades' colours");
+    const handedId = randomUUID();
+    const supplierMade = await call("create_supplier", { name: "פרחי השרון", phone: "050-0000000", supplies: "פרחים", id: handedId });
+    check(!toolRefused(supplierMade) && toolJson(supplierMade)?.created?.id !== handedId, `12e. create_supplier adds a supplier, under an id it mints itself (${JSON.stringify(toolJson(supplierMade)).slice(0, 120)})`);
+    const twice = await call("create_supplier", { name: "פרחי השרון" });
+    check(toolRefused(twice), "12e. …and refuses the same name twice");
+    const folded = await call("create_supplier", { name: "  פרחי   השרון " });
+    check(toolRefused(folded), "12e. …and the same name spaced differently (the fold supplierOf resolves by, PR #91 review)");
+    const suppliersNow = toolJson(await call("list_suppliers", {}))?.suppliers ?? [];
+    const sharon = suppliersNow.find((x: { name: string }) => x.name === "פרחי השרון");
+    check(!!sharon && sharon.phone === "050-0000000", "12e. list_suppliers lists it");
+    const supplierEdit = await call("update_supplier", { supplierId: sharon?.id, changes: { contactName: "דנה", phone: "" } });
+    const sharonAfter = (toolJson(await call("list_suppliers", {}))?.suppliers ?? []).find((x: { id: string }) => x.id === sharon?.id);
+    check(!toolRefused(supplierEdit) && sharonAfter?.contactName === "דנה" && sharonAfter?.phone === undefined, "12e. update_supplier sets one field and clears another");
+    const noChange = await call("update_supplier", { supplierId: sharon?.id, changes: { contactName: "דנה" } });
+    check(toolRefused(noChange), "12e. …refuses an edit that changes nothing (as update_product does)");
+    const green = toolJson(await call("create_supplier", { name: "ירוק עד" }))?.created;
+    const renamedOnto = await call("update_supplier", { supplierId: green?.id, changes: { name: "פרחי השרון" } });
+    check(!!green && toolRefused(renamedOnto), "12e. …and a rename onto another supplier's name");
+    const sourced = await call("update_product", { productId: table?.id, changes: { supplier: "פרחי השרון" } });
+    const withSupplier = toolJson(await call("get_product", { productId: table?.id }))?.product;
+    check(!toolRefused(sourced) && withSupplier?.supplier === "פרחי השרון", "12e. a product names the new supplier, and get_product reads it back");
+    const supplierAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.supplier_saved")));
+    check(supplierAudits.length === 3, `12e. each supplier write is audited, and no refused one (${supplierAudits.length})`);
+    const editAudit = supplierAudits.find((r) => (r.details as { changed?: string[] } | null)?.changed);
+    const editDetails = editAudit?.details as { changed?: string[]; contact?: { phone?: { before: string | null; after: string | null } } } | null;
+    check(
+      editDetails?.changed?.join() === "contactName,phone" && editDetails.contact?.phone?.before === "050-0000000" && editDetails.contact.phone.after === null,
+      "12e. an edit's audit row names what changed, and the phone as it was and as it is",
+    );
+    const firstPage = toolJson(await call("search_catalog", { limit: 1 }));
+    const secondPage = toolJson(await call("search_catalog", { limit: 1, offset: 1 }));
+    check(firstPage?.nextOffset === 1 && secondPage?.products?.[0]?.id !== firstPage?.products?.[0]?.id, "12e. search_catalog pages with offset");
+    // Paging holds while the AI edits what it pages through (PR #91 review): one row a page, each
+    // edited before the next page is asked for, and every row is seen exactly once.
+    const everyId: string[] = (toolJson(await call("search_catalog", { limit: 50 }))?.products ?? []).map((p: { id: string }) => p.id);
+    const paged: string[] = [];
+    for (let at = 0; at < everyId.length; at++) {
+      const page = toolJson(await call("search_catalog", { limit: 1, offset: at }))?.products ?? [];
+      if (page[0]) {
+        paged.push(page[0].id);
+        await call("update_product", { productId: page[0].id, changes: { spec: `נבדק ${at}` } });
+      }
+    }
+    check(everyId.length > 1 && JSON.stringify([...paged].sort()) === JSON.stringify([...everyId].sort()), `12e. …and an edit between two pages skips and repeats nothing (${paged.length}/${everyId.length})`);
+    await call("create_products", { products: [{ name: "שולחן עגול 180", category: "tables", sizeCm: { diameter: 180 } }] });
+    const dupGroups = toolJson(await call("find_duplicates", { category: "tables" }))?.groups ?? [];
+    check(dupGroups.some((g: { name: string }[]) => g.length === 2 && g.every((x) => x.name === "שולחן עגול 180")), "12e. find_duplicates finds the two tables of one name");
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
@@ -662,7 +776,8 @@ async function main() {
     const readOnly = await form("/oauth2/token", { grant_type: "authorization_code", code: thirdTo.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier3, resource });
     const readToken = String(readOnly.body.access_token ?? "");
     const readNames = ((await mcp(readToken, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name).sort() ?? [];
-    check(!!readToken && readNames.join() === "list_categories,search_catalog", `12. a catalog:read connection lists only the read tools (${readNames.join(", ")})`);
+    const catalogReads = Object.entries(TOOL_SCOPES).filter(([, scope]) => scope === "catalog:read").map(([name]) => name).sort();
+    check(!!readToken && readNames.join() === catalogReads.join(), `12. a catalog:read connection lists only the read tools (${readNames.join(", ")})`);
     const sneaky = await mcp(readToken, "tools/call", { name: "create_products", arguments: { products: [{ name: "x", category: "chairs" }] } });
     check(toolRefused(sneaky) || !!sneaky.body?.error, "12. …and calling a write tool anyway is refused");
     await form("/oauth2/revoke", { token: readToken, token_type_hint: "access_token", client_id: clientId });
