@@ -1,6 +1,6 @@
 // npm run check:ai-connections — who may connect an AI app, and how /connect rebuilds the request
 // (EVE-117, lib/ai-connections/rules.ts). The OAuth round trip itself is db:verify:ai-connections.
-import { aiSectionShown, authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, returnTarget, SCOPE_LINES } from "./rules";
+import { aiSectionShown, authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, EVENT_SCOPES, NEVER_LINE, neverLineFor, returnTarget, SCOPE_LINES, scopeLinesFor } from "./rules";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { reconnectLogin } from "./login";
 
@@ -55,6 +55,12 @@ assert(!!person({ organizationKind: null }), "…nor an account whose business k
 
 for (const scope of AI_SCOPES) assert(!!SCOPE_LINES[scope], `${scope} has its line on the approval page`);
 assert(!Object.hasOwn(SCOPE_LINES, "offline_access"), "offline_access is not a line a person reads");
+const asked = [...AI_SCOPES, "offline_access"];
+assert(scopeLinesFor(asked, "studio").length === AI_SCOPES.length, "a studio's page lists every scope asked");
+assert(scopeLinesFor(asked, "supplier").length === AI_SCOPES.length - EVENT_SCOPES.length, "…a supplier's leaves the events out (round 2, D2)");
+assert(neverLineFor(asked, "supplier") === NEVER_LINE && neverLineFor(["catalog:read"], "studio") === NEVER_LINE, "…and keeps the catalog-only never-line");
+assert(neverLineFor(asked, "studio") !== NEVER_LINE && !/לא יראה אירועים/.test(neverLineFor(asked, "studio")), "a studio granting its events is not told the AI will never see them");
+assert(/לארכיון/.test(neverLineFor(asked, "studio")) && /לארכיון/.test(NEVER_LINE), "both never-lines say nothing is archived (PR #92 review)")
 
 const signed = new URLSearchParams(
   "response_type=code&client_id=abc&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&scope=catalog%3Aread&state=s1&exp=1&ba_iat=2&ba_pl=3&ba_param=x&sig=zz",

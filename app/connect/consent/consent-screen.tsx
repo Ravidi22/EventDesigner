@@ -5,7 +5,6 @@ import { Check, X } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
 import { Button } from "@/components/button";
 import { decideConnection } from "@/lib/ai-connections/actions";
-import { NEVER_LINE } from "@/lib/ai-connections/rules";
 
 // The approval page's card (EVE-117, spec §3). One filled button (אישור) and a plain ביטול; a person
 // who may not connect sees the reason and only ביטול, which still answers the AI app properly
@@ -21,6 +20,10 @@ type Props =
       business: string;
       email: string;
       lines: string[];
+      /** What it can never do — longer once the studio's events are in the ask (rules.ts neverLineFor). */
+      never: string;
+      /** The ask includes the studio's events, so it is not "only the catalog" (round 2, D1). */
+      withEvents: boolean;
       refusal: string | null;
     };
 
@@ -41,7 +44,8 @@ export function ConsentScreen(props: Props) {
     );
   }
 
-  const { oauthQuery, appName, returnTo, business, email, lines, refusal } = props;
+  const { oauthQuery, appName, returnTo, business, email, lines, never, withEvents, refusal } = props;
+  const where = withEvents ? "בקטלוג ובאירועים של הסטודיו" : "בקטלוג";
 
   const decide = async (accept: boolean) => {
     setBusy(accept ? "accept" : "deny");
@@ -67,8 +71,8 @@ export function ConsentScreen(props: Props) {
   return (
     <AuthShell
       tagline={false}
-      title={`${appName} רוצה להתחבר לקטלוג`}
-      lede={business ? `של ${business}. החיבור פועל בשמך (${email}) ורק בקטלוג.` : `החיבור פועל בשמך (${email}) ורק בקטלוג.`}
+      title={withEvents ? `${appName} רוצה להתחבר ל־Eve` : `${appName} רוצה להתחבר לקטלוג`}
+      lede={business ? `של ${business}. החיבור פועל בשמך (${email}) ורק ${where}.` : `החיבור פועל בשמך (${email}) ורק ${where}.`}
       footer={
         <span>
           {refusal ? "אם צריך חיבור כזה, בעלי העסק יכולים לחבר מהחשבון שלהם." : "אפשר לנתק בכל רגע בהגדרות › חיבורי AI."}
@@ -89,7 +93,7 @@ export function ConsentScreen(props: Props) {
           ))}
           <li className="flex items-start gap-2 text-ink-soft">
             <X className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />
-            {NEVER_LINE}
+            {never}
           </li>
         </ul>
       )}

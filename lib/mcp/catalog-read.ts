@@ -61,3 +61,9 @@ async function readProducts(filter: { category?: string; id?: string; archived?:
   const list = toProducts(rows, variantRows);
   return organizationKind === "supplier" ? list : markBuiltIns(list, organizationId);
 }
+
+/** Every product of the business, ARCHIVED INCLUDED — what a drawing's placements resolve against (a
+ *  placed row archived since is still on the plan, and still packed). */
+export function readAllProducts(): Promise<Product[]> {
+  return readProducts({});
+}

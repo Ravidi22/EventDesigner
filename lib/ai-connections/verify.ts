@@ -58,7 +58,9 @@ import { attachPhoto } from "@/lib/mcp/photo";
 import { readProduct } from "@/lib/mcp/catalog-read";
 import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
-import { TOOL_SCOPES } from "@/lib/mcp/tools";
+import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
+import { saveEvent } from "@/lib/events/actions";
+import { saveDocument } from "@/lib/studio/actions";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -258,7 +260,7 @@ async function main() {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: "catalog:read catalog:write offline_access",
+      scope: "catalog:read catalog:write events:read offline_access",
       state: "state-1",
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -480,8 +482,14 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    const catalogTools = Object.entries(TOOL_SCOPES).filter(([, scope]) => scope.startsWith("catalog:")).map(([name]) => name).sort();
-    check(names.join() === catalogTools.join(), `10. tools/list: ${names.join(", ")}`);
+    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read"], "studio")].sort();
+    check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
+    // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
+    // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
+    await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
+    const asSupplier = ((await mcp(live, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name) ?? [];
+    await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
+    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote")), `10. a supplier holding the event scopes is listed no event tool (${asSupplier.join(", ")})`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -592,6 +600,38 @@ async function main() {
     await call("create_products", { products: [{ name: "שולחן עגול 180", category: "tables", sizeCm: { diameter: 180 } }] });
     const dupGroups = toolJson(await call("find_duplicates", { category: "tables" }))?.groups ?? [];
     check(dupGroups.some((g: { name: string }[]) => g.length === 2 && g.every((x) => x.name === "שולחן עגול 180")), "12e. find_duplicates finds the two tables of one name");
+
+    // 12f. Round 2, stage 2: the studio's events, read as the person — and never another business's.
+    actAsOrgForScript(org.id);
+    const eventId = randomUUID();
+    const ev = { createdAt: Date.now(), id: eventId, clientName: "חתונת בדיקה", phone: "050-1111111", date: "2027-06-10", zoneIds: [], zonesLabel: "", guests: 180, step: 1, clients: [{ name: "חתונת בדיקה", phone: "050-1111111", idNumber: "123456782" }] };
+    const savedEvent = await saveEvent(ev as unknown as Parameters<typeof saveEvent>[0]);
+    check(!("error" in savedEvent), "12f. a test event is saved");
+    const chairRow = (await catalogOf(org.id)).find((r) => r.name === "כיסא נפוליאון זהב");
+    await saveDocument(eventId, {
+      calibration: { mmPerUnit: 1 },
+      tables: [{ id: randomUUID(), type: "round", number: 1, position: { x: 3000, y: 3000 }, rotation: 0, diameterMm: 1800, seats: 12 }],
+      placements: chairRow ? [{ id: randomUUID(), variantId: chairRow.id, position: { x: 6000, y: 3000 }, rotation: 0, scale: 1, quantity: 4, layer: "floor" }] : [],
+    } as unknown as Parameters<typeof saveDocument>[1]);
+    actAsOrgForScript(otherOrg.id);
+    await saveEvent({ ...ev, id: randomUUID(), clientName: "אירוע של עסק אחר", clients: [] } as unknown as Parameters<typeof saveEvent>[0]);
+    actAsOrgForScript(org.id);
+    const listedRes = toolJson(await call("list_events", {}));
+    const listedEvents = listedRes?.events ?? [];
+    check(listedEvents.some((e: { id: string }) => e.id === eventId), `12f. list_events lists the studio's event (${JSON.stringify(listedRes).slice(0, 160)})`);
+    check(!listedEvents.some((e: { name: string }) => e.name === "אירוע של עסק אחר"), "12f. …and never another business's");
+    const oneEvent = toolJson(await call("get_event", { eventId }));
+    check(oneEvent?.event?.guests === 180 && !JSON.stringify(oneEvent).includes("123456782"), "12f. get_event gives the event, without a ת.ז");
+    const design = toolJson(await call("get_event_design", { eventId }));
+    check(design?.tables?.[0]?.seats === 12 && design?.tables?.[0]?.sizeCm?.diameter === 180, `12f. get_event_design lists the table with its seats and size (${JSON.stringify(design).slice(0, 200)})`);
+    check(!chairRow || design?.items?.some((i: { name: string; quantity: number }) => i.name === "כיסא נפוליאון זהב" && i.quantity === 4), "12f. …and the loose items by name");
+    const packing = await call("get_packing_list", { eventId });
+    check(!toolRefused(packing) && Array.isArray(toolJson(packing)?.groups), `12f. get_packing_list answers (${JSON.stringify(toolJson(packing)).slice(0, 160)})`);
+    const quote = await call("get_quote", { eventId });
+    check(!toolRefused(quote) && toolJson(quote)?.figures !== undefined, `12f. get_quote answers a designer (${JSON.stringify(toolJson(quote)).slice(0, 160)})`);
+    check(toolRefused(await call("get_event", { eventId: randomUUID() })), "12f. an unknown event is refused, not thrown");
+    const venuesListed = await call("list_venues", {});
+    check(!toolRefused(venuesListed), "12f. list_venues answers");
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
