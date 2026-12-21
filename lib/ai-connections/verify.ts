@@ -12,7 +12,7 @@
 // The public steps go through the PUBLIC routes (the allow-list in lib/auth/public-routes.ts); the
 // approval goes in-process, as app/connect/consent does it.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { refusal } from "@/lib/db/isolation/env";
 import { db } from "@/lib/db";
 import {
@@ -21,6 +21,9 @@ import {
   authRateLimits,
   authSessions,
   authVerifications,
+  designDocuments,
+  eventZones,
+  events,
   oauthAccessTokens,
   oauthClients,
   oauthConsents,
@@ -29,7 +32,11 @@ import {
   productVariants,
   products,
   users,
+  venues as venueRows,
+  venueStructures,
+  zones as zoneRows,
 } from "@/lib/db/schema";
+import { emptyStructure } from "@/lib/venues/structure";
 import { actAsOrgForScript } from "@/lib/db/org";
 import { importProducts } from "@/lib/catalog/actions";
 import type { Product } from "@/lib/catalog/types";
@@ -60,6 +67,7 @@ import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-wri
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
+import { readEvent, writeEvent } from "@/lib/events/event-write";
 import { saveDocument } from "@/lib/studio/actions";
 
 let failures = 0;
@@ -260,7 +268,7 @@ async function main() {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: "catalog:read catalog:write events:read offline_access",
+      scope: "catalog:read catalog:write events:read events:write offline_access",
       state: "state-1",
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -482,7 +490,7 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read"], "studio")].sort();
+    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write"], "studio")].sort();
     check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
     // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
     // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
@@ -632,6 +640,63 @@ async function main() {
     check(toolRefused(await call("get_event", { eventId: randomUUID() })), "12f. an unknown event is refused, not thrown");
     const venuesListed = await call("list_venues", {});
     check(!toolRefused(venuesListed), "12f. list_venues answers");
+
+    // 12g. Round 2, stage 3: events written as the person — venue and zones by name, audited.
+    const venueId = randomUUID();
+    const box = (x0: number) => [{ x: x0, y: 0 }, { x: x0 + 20_000, y: 0 }, { x: x0 + 20_000, y: 15_000 }, { x: x0, y: 15_000 }];
+    await database.insert(venueRows).values({ id: venueId, organizationId: org.id, name: "אולמי הבדיקה", plan: { mmPerUnit: 1 } } as never);
+    await database.insert(venueStructures).values({ venueId, organizationId: org.id, structure: emptyStructure() } as never);
+    const hallZone = randomUUID();
+    const gardenZone = randomUUID();
+    await database.insert(zoneRows).values([
+      { id: hallZone, organizationId: org.id, venueId, name: "אולם", kind: "hall", source: { type: "region", boundary: box(0) }, ceilingHeightMm: 4000 },
+      { id: gardenZone, organizationId: org.id, venueId, name: "גן", kind: "open", source: { type: "region", boundary: box(20_000) }, ceilingHeightMm: 0 },
+    ] as never);
+    const opened = await call("create_event", { name: "נועה ואיתי", date: "2027-09-01", time: "19:30", guests: 220, venue: "אולמי הבדיקה", zones: ["גן"], clients: [{ name: "נועה", phone: "050-2222222" }], contacts: [{ name: "רותי", role: "אמא של הכלה" }] });
+    const madeId = toolJson(opened)?.eventId as string | undefined;
+    check(!toolRefused(opened) && !!madeId, `12g. create_event opens an event (${JSON.stringify(toolJson(opened)).slice(0, 200)})`);
+    const [madeRow] = madeId ? await database.select().from(events).where(eq(events.id, madeId)) : [];
+    const madeZones = madeId ? await database.select().from(eventZones).where(eq(eventZones.eventId, madeId)) : [];
+    check(madeRow?.organizationId === org.id && madeRow?.venueId === venueId && madeZones.map((z) => z.zoneId).join() === gardenZone && madeRow?.zonesLabel === "גן", "12g. …in the person's business, its venue and zone found by name");
+    check(!!madeId && (await database.select().from(designDocuments).where(eq(designDocuments.eventId, madeId))).length === 1, "12g. …with its drawing started");
+    const twinEvent = await call("create_event", { name: "נועה ואיתי", date: "2027-09-01" });
+    check(toolRefused(twinEvent) && toolJson(twinEvent)?.eventId === madeId, "12g. the same name on the same day is refused, naming the one that exists");
+    check(toolRefused(await call("create_event", { name: "x", date: "2027-09-02", venue: "אולמי הבדיקה", zones: ["מרפסת"] })), "12g. a zone the venue does not have is refused");
+    check(toolRefused(await call("update_event", { eventId: madeId, changes: { confirmedAt: 1 } })), "12g. update_event takes no status");
+    const moved = await call("update_event", { eventId: madeId, changes: { guests: 260, zones: ["אולם", "גן"], clients: [{ name: "איתי", phone: "052-3333333" }] } });
+    const movedJson = toolJson(moved);
+    check(!toolRefused(moved) && movedJson?.updated?.guests === 260 && movedJson?.updated?.zones === "אולם · גן" && movedJson?.updated?.clients?.length === 2, `12g. update_event changes guests, zones and adds a client (${JSON.stringify(movedJson).slice(0, 200)})`);
+    actAsOrgForScript(otherOrg.id);
+    const strangerEvent = randomUUID();
+    await saveEvent({ ...ev, createdAt: Date.now(), id: strangerEvent, clientName: "עוד אירוע של עסק אחר", clients: [] } as unknown as Parameters<typeof saveEvent>[0]);
+    actAsOrgForScript(org.id);
+    check(toolRefused(await call("update_event", { eventId: strangerEvent, changes: { guests: 1 } })), "12g. another business's event is not found");
+    const [strangerRow] = await database.select().from(events).where(eq(events.id, strangerEvent));
+    check(strangerRow?.guests === 180, "12g. …and stays as it was");
+    const setup = await call("set_setup_day", { eventId: madeId, loadTime: "11:30", transport: "משאית 12 טון" });
+    const [setupRow] = madeId ? await database.select().from(events).where(eq(events.id, madeId)) : [];
+    check(!toolRefused(setup) && (setupRow?.setupDay as { loadTime?: string } | null)?.loadTime === "11:30", "12g. set_setup_day writes the crew's logistics");
+    const eventAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), inArray(auditLog.action, ["ai.event_created", "ai.event_updated"])));
+    check(eventAudits.length === 3 && eventAudits.every((r) => r.targetId === madeId), `12g. each event write is audited (${eventAudits.length})`);
+    // PR #93 review: update_event reads the event, awaits the venue lookups, then writes. A
+    // confirmation made in Eve inside that window must survive the AI's write.
+    const snapshot = madeId ? await readEvent(org.id, madeId) : null;
+    if (snapshot) {
+      await database.update(events).set({ confirmedAt: new Date() }).where(eq(events.id, snapshot.id));
+      await writeEvent(org.id, { ...snapshot, guests: 270 }, undefined, { keepDesignerOwned: true });
+      const [kept] = await database.select().from(events).where(eq(events.id, snapshot.id));
+      check(kept?.guests === 270 && kept.confirmedAt !== null, "12g. an AI edit written from a snapshot read before a confirmation keeps the confirmation");
+      await writeEvent(org.id, { ...snapshot, guests: 271 });
+      const [overwritten] = await database.select().from(events).where(eq(events.id, snapshot.id));
+      check(overwritten?.confirmedAt === null, "12g. …which the whole-row write would have undone (the hazard is real)");
+      // A foreign id: nothing written, and the other business's zone rows untouched (PR #93 review).
+      await database.insert(eventZones).values({ eventId: strangerEvent, zoneId: gardenZone, position: 0 });
+      const zonesBefore = (await database.select().from(eventZones).where(eq(eventZones.eventId, strangerEvent))).length;
+      const foreign = await writeEvent(org.id, { ...snapshot, id: strangerEvent, zoneIds: [] }).then(() => "written", () => "refused");
+      const zonesAfter = (await database.select().from(eventZones).where(eq(eventZones.eventId, strangerEvent))).length;
+      check(foreign === "refused" && zonesAfter === zonesBefore, `12g. writeEvent refuses another business's event id and leaves its zones (${zonesBefore} → ${zonesAfter})`);
+      check(zonesBefore === 1, "12g. …(the other business's event had a zone row to lose)");
+    }
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;

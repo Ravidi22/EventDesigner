@@ -18,6 +18,10 @@ export const MCP_LIMITS = {
   calls: { windowSeconds: 60, max: 60 },
   /** create_products, up to 100 rows a call (lib/mcp/tools.ts). */
   create_products: { windowSeconds: 60, max: 10 },
+  /** create_event — a new event and its drawing (lib/mcp/tools-event-write.ts). */
+  create_event: { windowSeconds: 60, max: 10 },
+  /** Every change to a drawing (stage 4: place, dress, move, remove, undo) — each seals a version. */
+  design_changes: { windowSeconds: 60, max: 20 },
   /** attach_photo: a download and a redraw each (lib/mcp/photo.ts) — per connection… */
   attach_photo: { windowSeconds: 60, max: 20 },
   /** …per PERSON, whatever app (registration is open: one person could approve many apps)… */

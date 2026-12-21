@@ -61,10 +61,11 @@ export const SCOPE_LINES: Record<string, string> = {
   "catalog:read": "לקרוא את המוצרים, הקטגוריות והספקים שבקטלוג",
   "catalog:write": "ליצור ולערוך מוצרים וספקים",
   "events:read": "לקרוא את האירועים, השרטוטים, רשימות הציוד, המתחמים והצעות המחיר",
+  "events:write": "ליצור ולערוך אירועים, לסדר ולעצב את השרטוט ולמלא טיוטת הצעת מחיר",
 };
 
 /** The event scopes — a studio's alone (round 2, D2): a supplier's page never lists them. */
-export const EVENT_SCOPES: readonly string[] = ["events:read"];
+export const EVENT_SCOPES: readonly string[] = ["events:read", "events:write"];
 
 /** The lines the approval page shows for the scopes asked, for this kind of business. */
 export function scopeLinesFor(scopes: readonly string[], organizationKind: OrgKind | null): string[] {
