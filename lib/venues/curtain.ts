@@ -33,7 +33,8 @@ import type { CurtainStyle } from "@/lib/catalog/symbols";
 import { spanBand, wallTrack, type WallTrack } from "@/lib/studio/anchor";
 import { featureHosts, rodPointMoved, hostSide, railBand, railClothLine, resolveRail, type Rail, type RailContext, type RailLine, type RodRail, type SideRail } from "@/lib/studio/rail";
 import { fromLocalFrame, toLocalFrame, wallAngleDeg } from "@/lib/studio/geometry";
-import { isDoor, newFeature, type StructureFeature, type VenueStructure } from "./structure";
+import { DOOR_HEIGHT_MM } from "@/lib/scene/types";
+import { isDoor, newFeature, windowHeights, type StructureEntrance, type StructureFeature, type VenueStructure } from "./structure";
 import { hasWall, openingsAlong } from "./wall-split";
 
 /** A curtain on a WALL, read: the stretch, ordered, and which side of its wall it hangs on: +1 for
@@ -301,12 +302,109 @@ export interface CurtainPiece {
   posts?: Point[];
 }
 
-/** The pieces a curtain hangs in: its stretch of the wall less every door on it MARKED to be kept
- *  clear (StructureEntrance.curtainClear — the main entrance; its opening plus DOOR_CLEAR_MM either
- *  side stays bare), pieces under MIN_CURTAIN_MM dropped. A window, and a door not so marked, is
- *  curtained over. One whole piece on a wall with none. Derived on every read, so a door slid along
- *  its wall at /halls parts the curtain where it now is. A door's place is read as doorGeometry reads
- *  it (distance ÷ chord as the wall's own fraction), so on a bowed wall the gap is where the door is. */
+// ── where the curtain meets an opening (the user, 2026-12-21; spec
+//    docs/superpowers/specs/2026-12-21-curtain-at-openings-design.md) ─────────────────────────────
+
+/** How a curtain on a wall meets an opening in it: runs on over it (`covered`), leaves a full-height
+ *  gap (`parted`), leaves the gap but carries the cloth across above it (`header`), or is drawn to
+ *  both sides and tied back (`tied`). */
+export type CurtainAt = "covered" | "parted" | "header" | "tied";
+export const CURTAIN_AT: readonly CurtainAt[] = ["covered", "parted", "header", "tied"];
+
+/** The ONE reader of an opening's curtain mode: `curtainAt`, else the legacy `curtainClear` as
+ *  parted, else covered. A door or a window alike. */
+export function curtainAtOf(e: Pick<StructureEntrance, "curtainAt" | "curtainClear">): CurtainAt {
+  if (e.curtainAt === "parted" || e.curtainAt === "header" || e.curtainAt === "tied") return e.curtainAt;
+  return e.curtainClear ? "parted" : "covered";
+}
+
+/** What choosing a mode writes onto the opening: `curtainAt` (absent for covered), the legacy field
+ *  let go. Hand it to updateEntrance. */
+export function curtainAtPatch(mode: CurtainAt): Pick<StructureEntrance, "curtainAt" | "curtainClear"> {
+  return { curtainAt: mode === "covered" ? undefined : mode, curtainClear: undefined };
+}
+
+/** How far above an opening's head the cloth of a `header` or a `tied` curtain stops. */
+export const HEADER_CLEAR_MM = 50;
+
+/** One opening a wall curtain does not run straight over, read: its mode, its gap along the wall
+ *  (the opening plus DOOR_CLEAR_MM either side, clipped to the curtain's stretch) and, in the
+ *  feature's own frame, the band's middle line across the gap and the gap's two ends on it — where a
+ *  `tied` curtain's tie-backs are. Heights are read against the curtain's top (curtainGapHeights). */
+export interface CurtainGap {
+  id: string;
+  mode: Exclude<CurtainAt, "covered">;
+  t0: number;
+  t1: number;
+  lengthMm: number;
+  /** The opening as stored — whether a door, its sill and head when a window. */
+  opening: Pick<StructureEntrance, "kind" | "sillMm" | "headMm">;
+  line: Point[];
+  ends: [Point, Point];
+}
+
+/** The gaps' raw stretches along a wall curtain, in order, overlapping ones merged (two doors side
+ *  by side leave one gap, in the first one's mode). */
+function gapsAlong(s: VenueStructure, c: WallCurtain): { lo: number; hi: number; id: string; mode: CurtainGap["mode"]; opening: StructureEntrance }[] {
+  const raw = openingsAlong(s, c.wallId, DOOR_CLEAR_MM)
+    .map((o) => ({ lo: o.lo, hi: o.hi, id: o.opening.id, mode: curtainAtOf(o.opening), opening: o.opening }))
+    .filter((g): g is typeof g & { mode: CurtainGap["mode"] } => g.mode !== "covered")
+    .sort((p, q) => p.lo - q.lo);
+  const out: typeof raw = [];
+  for (const g of raw) {
+    const last = out[out.length - 1];
+    if (last && g.lo <= last.hi) last.hi = Math.max(last.hi, g.hi);
+    else out.push({ ...g });
+  }
+  return out;
+}
+
+/** The openings a WALL curtain meets that are not `covered`, each as a CurtainGap. None on a side,
+ *  a rod, or a wall that is gone. Derived on every read, as the pieces are. */
+export function curtainGaps(s: VenueStructure, f: StructureFeature): CurtainGap[] {
+  const c = curtainOf(f);
+  const tr = c ? wallTrack(s, c.wallId) : null;
+  if (!c || !tr || tr.chordMm < 1) return [];
+  const local = (p: Point) => toLocalFrame(p, { x: f.x, y: f.y }, f.rotationDeg);
+  const out: CurtainGap[] = [];
+  for (const g of gapsAlong(s, c)) {
+    const t0 = Math.max(c.from, g.lo);
+    const t1 = Math.min(c.to, g.hi);
+    if (t1 <= t0) continue;
+    const line = tr.path(t0, t1, (CURTAIN_DEPTH_MM / 2) * c.side).map(local);
+    out.push({
+      id: g.id,
+      mode: g.mode,
+      t0,
+      t1,
+      lengthMm: Math.round(tr.mmAt(t1) - tr.mmAt(t0)),
+      opening: { kind: g.opening.kind, sillMm: g.opening.sillMm, headMm: g.opening.headMm },
+      line,
+      ends: [line[0], line[line.length - 1]],
+    });
+  }
+  return out;
+}
+
+/** A gap's heights against the curtain's top (mm above the floor): `clearMm` — the top of the box the
+ *  cloth keeps out of (the opening's head + HEADER_CLEAR_MM: a door's DOOR_HEIGHT_MM, a window's
+ *  own head, the top itself for a ויטרינה; never above the top) — and `tieMm`, where a `tied`
+ *  curtain is held: a window's sill when it has one, else a third of the top, never above the box. */
+export function curtainGapHeights(gap: Pick<CurtainGap, "opening">, topMm: number): { clearMm: number; tieMm: number } {
+  const top = Math.max(0, topMm);
+  const head = isDoor(gap.opening) ? DOOR_HEIGHT_MM : windowHeights(gap.opening, top).headMm;
+  const clearMm = Math.min(top, head + HEADER_CLEAR_MM);
+  const sill = !isDoor(gap.opening) && gap.opening.sillMm && gap.opening.sillMm > 0 ? gap.opening.sillMm : 0;
+  const tieMm = Math.round(Math.min(clearMm, sill > 0 ? sill : top / 3));
+  return { clearMm, tieMm };
+}
+
+/** The pieces a curtain hangs in: its stretch of the wall less the gap at every opening on it that
+ *  is not `covered` (curtainAtOf — its opening plus DOOR_CLEAR_MM either side), pieces under
+ *  MIN_CURTAIN_MM dropped. What a `header` or a `tied` gap holds above or across it is read from
+ *  curtainGaps. One whole piece on a wall with none. Derived on every read, so a door slid along its
+ *  wall at /halls parts the curtain where it now is. An opening's place is read as doorGeometry reads
+ *  it (distance ÷ chord as the wall's own fraction), so on a bowed wall the gap is where it is. */
 export function curtainPieces(s: VenueStructure, f: StructureFeature): CurtainPiece[] {
   const c = curtainOf(f);
   const tr = c ? wallTrack(s, c.wallId) : null;
@@ -329,11 +427,9 @@ export function curtainPieces(s: VenueStructure, f: StructureFeature): CurtainPi
     return [{ t0: 0, t1: 1, lengthMm: f.widthMm, band: [{ x: -w, y: -d }, { x: w, y: -d }, { x: w, y: d }, { x: -w, y: d }], line: [{ x: -w, y: 0 }, { x: w, y: 0 }] }];
   }
   const local = (p: Point) => toLocalFrame(p, { x: f.x, y: f.y }, f.rotationDeg);
-  // The doors along the wall — on it, or on the walls a split left in its place (lib/venues/wall-split.ts).
-  const bare = openingsAlong(s, c.wallId, DOOR_CLEAR_MM)
-    .filter((o) => isDoor(o.opening) && o.opening.curtainClear)
-    .map((o) => [o.lo, o.hi] as const)
-    .sort((p, q) => p[0] - q[0]);
+  // The openings along the wall the curtain does not run over — on it, or on the walls a split left
+  // in its place (lib/venues/wall-split.ts).
+  const bare = gapsAlong(s, c).map((g) => [g.lo, g.hi] as const);
   const out: CurtainPiece[] = [];
   let cursor = c.from;
   const push = (t0: number, t1: number) => {

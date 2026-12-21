@@ -85,6 +85,7 @@
     "check:column": "tsx lib/venues/column.check.ts",
     "check:led": "tsx lib/venues/led.check.ts",
     "check:scene-led": "tsx lib/scene/led.check.ts",
+    "check:scene-curtain-openings": "tsx lib/scene/curtain-openings.check.ts",
     "check:pergola": "tsx lib/venues/pergola.check.ts",
     "check:venue-item": "tsx lib/venues/item.check.ts",
     "check:roofs": "tsx lib/venues/roofs.check.ts",

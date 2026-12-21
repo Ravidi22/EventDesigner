@@ -46,7 +46,9 @@ The venue's own plan: walls, doors and windows, features, zones, curtains, LED, 
   - A window is an entrance (`StructureEntrance.kind`, absent = door; `sillMm`/`headMm` absent = a ויטרינה; `check:structure`). Its selection kind stays `"door"`; only readers about a SWING filter with `isDoor`.
   - A building is a face-filling `structure`; in 3D its walls plus a roof, never a solid (`buildingsOf` in envelope.ts).
   - The venue's curtain (kind `curtain`, lib/venues/curtain.ts, `check:curtain`): its box is DERIVED from the span and written with it (`curtainPatch`), re-laid by `syncCurtains` in `settleWalls`. Lengths are ALONG the wall (`wallTrack`); the quote bills a drape by the ARC. Pinned, never counted, no snap edge, hang target or clearance obstacle.
-  - Only the marked door parts it (`StructureEntrance.curtainClear`, absent = covered) — the user asked for the main door only. `curtainPieces` derives the pieces on every read; the stored span stays whole.
+  - Each opening says how the curtain meets it — see "The curtain at an opening" below. `curtainPieces` derives the pieces on every read; the stored span stays whole.
+
+- **The curtain at an opening (2026-12-21; spec docs/superpowers/specs/2026-12-21-curtain-at-openings-design.md).** `curtainAtOf` (lib/venues/curtain.ts) is the ONE reader: `StructureEntrance.curtainAt` covered (absent) / parted / header / tied, doors AND windows; the legacy `curtainClear` reads as parted and is never written (`curtainAtPatch`). Gaps are DERIVED (`curtainGaps`, `curtainGapHeights`); no header or tied cloth enters the opening's clear box (`check:curtain`, `check:scene-curtain-openings`).
 
 - **The venue-plan round of 2026-11-07 (spec docs/superpowers/specs/2026-11-07-venue-heights-rails-and-covers-design.md; the user's list: wall heights, window heights, curves on any shape, פרגולה, curtains off the wall, LED, a carpet on a surface, a pool's שפה, a rug's קונטור).**
   - `Wall.heightMm` (0 = the room's) is read first by `wallHeightMm` (lib/scene/envelope.ts) and wins over the room either way; a wall curtain hangs from `wallCurtainTop`. Never drawn on the plan or on paper.

@@ -4,7 +4,7 @@ import { type RodRail } from "@/lib/studio/rail";
 import { fromLocalFrame } from "@/lib/studio/geometry";
 import { type StructureFeature, type VenueStructure } from "./structure";
 import { splitWall } from "./wall-split";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEndPatch, curtainEnds, curtainEndT, curtainLengthMm, curtainLookPatch, curtainOf, curtainPatch, curtainPieces, curtainRail, DOOR_CLEAR_MM, newCurtain, newRailCurtain, syncCurtains } from "./curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainEndPatch, curtainGapHeights, curtainGaps, HEADER_CLEAR_MM, curtainEnds, curtainEndT, curtainLengthMm, curtainLookPatch, curtainOf, curtainPatch, curtainPieces, curtainRail, DOOR_CLEAR_MM, newCurtain, newRailCurtain, syncCurtains } from "./curtain";
 
 // ponytail: self-check. Run: npm run check:curtain
 const assert = (c: boolean, m: string) => {
@@ -68,7 +68,7 @@ assert(
 );
 assert(newCurtain(splitPast.structure, "w", { x: 0, y: 100 }) !== null, "a curtain may still be hung on the old id");
 const windowed: VenueStructure = { ...withOne, entrances: [{ id: "v", wallId: "w", distanceMm: 4000, widthMm: 2000, swingInward: false, doubleDoor: false, kind: "window" }] };
-assert(curtainPieces(windowed, windowed.features[0]).length === 1, "a window is curtained over — only a door parts it");
+assert(curtainPieces(windowed, windowed.features[0]).length === 1, "a window not marked is curtained over, as a door is");
 const edgeDoor: VenueStructure = { ...withOne, entrances: [{ id: "e", wallId: "w", distanceMm: 500, widthMm: 1000, swingInward: true, doubleDoor: false, curtainClear: true }] };
 const fromDoor = curtainPieces(edgeDoor, edgeDoor.features[0]);
 assert(fromDoor.length === 1 && fromDoor[0].t0 > 0.1 && fromDoor[0].t1 === 1, "a door at the wall's corner leaves one piece, starting past it");
@@ -138,6 +138,45 @@ assert(!!onRod && onRod.shape === "custom" && curtainLengthMm(s, { ...onRod, id:
 const reached = curtainEndPatch(s, { ...onRod, id: "r" }, "to", { x: 3000, y: 12000 });
 const reachedRail = curtainRail({ curtain: reached.curtain }) as RodRail;
 assert(reachedRail.points[2].y === 8000, "a cantilevered arm dragged out is held to its 3 m reach");
+
+// WHERE IT MEETS AN OPENING (2026-12-21): four modes on the opening, the legacy flag read as parted.
+assert(curtainAtOf({}) === "covered" && curtainAtOf({ curtainClear: true }) === "parted", "absent is covered; the legacy flag reads as parted");
+assert(curtainAtOf({ curtainAt: "header", curtainClear: true }) === "header" && curtainAtOf({ curtainAt: "covered" as never }) === "covered", "curtainAt wins over the legacy flag; a stray value is covered");
+const patchCovered = curtainAtPatch("covered");
+assert(patchCovered.curtainAt === undefined && patchCovered.curtainClear === undefined && "curtainClear" in patchCovered, "choosing covered clears both fields");
+assert(curtainAtPatch("tied").curtainAt === "tied", "choosing tied writes it");
+const door2m = { id: "d", wallId: "w", distanceMm: 4000, widthMm: 2000, swingInward: true, doubleDoor: true } as const;
+for (const mode of ["parted", "header", "tied"] as const) {
+  const st: VenueStructure = { ...withOne, entrances: [{ ...door2m, curtainAt: mode }] };
+  const pcs = curtainPieces(st, st.features[0]);
+  const gaps = curtainGaps(st, st.features[0]);
+  assert(pcs.length === 2 && pcs[0].lengthMm === parted[0].lengthMm && pcs[1].lengthMm === parted[1].lengthMm, `${mode}: the cloth hangs in the same two pieces as parted`);
+  assert(gaps.length === 1 && gaps[0].mode === mode && gaps[0].lengthMm === 2000 + 2 * DOOR_CLEAR_MM && gaps[0].id === "d", `${mode}: one gap, the door and its clearance (${gaps[0]?.lengthMm})`);
+  assert(Math.abs(gaps[0].ends[0].x - (pcs[0].line[1].x)) < 1e-6 && Math.abs(gaps[0].ends[1].x - pcs[1].line[0].x) < 1e-6, `${mode}: the gap's ends are where the pieces stop`);
+}
+assert(curtainGaps(covered, covered.features[0]).length === 0, "a covered door leaves no gap");
+assert(curtainGaps(hung, hung.features[1]).length === 0, "a side curtain has no gaps — an opening is a wall's");
+// A window takes the modes too; covered by default as before.
+const win = { id: "v", wallId: "w", distanceMm: 4000, widthMm: 2000, swingInward: false, doubleDoor: false, kind: "window" as const, sillMm: 900, headMm: 2100 };
+const winHeader: VenueStructure = { ...withOne, entrances: [{ ...win, curtainAt: "header" }] };
+assert(curtainPieces(winHeader, winHeader.features[0]).length === 2 && curtainGaps(winHeader, winHeader.features[0])[0].mode === "header", "a window in header mode parts the cloth below and leaves a gap");
+// Heights against a 3 m top.
+const doorGap = curtainGaps({ ...withOne, entrances: [{ ...door2m, curtainAt: "tied" }] }, withOne.features[0])[0];
+const dh = curtainGapHeights(doorGap, 3000);
+assert(dh.clearMm === 2100 + HEADER_CLEAR_MM && dh.tieMm === 1000, `a door: clear to its head + 5 cm, tied at a third (${dh.clearMm}, ${dh.tieMm})`);
+const wh = curtainGapHeights(curtainGaps(winHeader, winHeader.features[0])[0], 3000);
+assert(wh.clearMm === 2150 && wh.tieMm === 900, `a window: clear to its head + 5 cm, tied at its sill (${wh.clearMm}, ${wh.tieMm})`);
+const vitrineGap = { opening: { kind: "window" as const } };
+assert(curtainGapHeights(vitrineGap, 3000).clearMm === 3000 && curtainGapHeights(vitrineGap, 3000).tieMm === 1000, "a ויטרינה: clear to the top — no room for a header");
+assert(curtainGapHeights(doorGap, 2000).clearMm === 2000 && curtainGapHeights(doorGap, 2000).tieMm <= 2000, "a top lower than the door: the box is the whole height");
+// Two doors side by side leave ONE gap (their clearances overlap).
+const twin: VenueStructure = { ...withOne, entrances: [{ ...door2m, curtainAt: "header" }, { ...door2m, id: "d2", distanceMm: 6100, curtainAt: "tied" }] };
+const twinGaps = curtainGaps(twin, twin.features[0]);
+assert(twinGaps.length === 1 && twinGaps[0].mode === "header" && curtainPieces(twin, twin.features[0]).length === 2, "two doors whose gaps touch leave one gap, in the first one's mode");
+// A curtain on part of the wall: the gap is clipped to it.
+const partWall = { ...withOne.features[0], ...curtainPatch(withOne, withOne.features[0], { from: 0, to: 0.45 }) } as StructureFeature;
+const clipped = curtainGaps({ ...withOne, features: [partWall], entrances: [{ ...door2m, curtainAt: "header" }] }, partWall);
+assert(clipped.length === 1 && clipped[0].t1 === 0.45, "a gap past the curtain's end is clipped to it");
 
 // The look and the drop.
 const looked = curtainLookPatch(made!, { style: "sheer", dropMm: 2200 });

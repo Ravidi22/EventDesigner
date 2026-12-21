@@ -75,7 +75,7 @@ import { seatingChair, seatingCount, seatingOf, seatingPatch } from "@/lib/venue
 import { canDefineColumns, columnOf, columnPatch } from "@/lib/venues/column";
 import { joinable, openingsAlong } from "@/lib/venues/wall-split";
 import { hingeOf } from "@/lib/venues/door-swing";
-import { CURTAIN_FILL, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch } from "@/lib/venues/curtain";
+import { CURTAIN_AT, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch, type CurtainAt } from "@/lib/venues/curtain";
 import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
 import { VenueLedPopover } from "./led-panel";
@@ -157,6 +157,15 @@ const RESTACK: { how: Restack; label: string; icon: LucideIcon }[] = [
 const ALIGN_OPS: AlignOp[] = ["right", "hcenter", "left", "top", "vmiddle", "bottom", "distribute-x", "distribute-y"];
 
 const EDGE_ICON: Record<VenueEdgeKind, LucideIcon> = { stairs: Footprints, ramp: Accessibility };
+
+/** How a curtain meets an opening (lib/venues/curtain.ts CurtainAt), in the opening's bar: a short
+ *  label for the four-way toggle and a line saying what it does. */
+const CURTAIN_AT_WORDS: Record<CurtainAt, { label: string; hint: string }> = {
+  covered: { label: "מכסה", hint: "הווילון עובר מעל הפתח ומסתיר אותו מהרצפה עד המוט." },
+  parted: { label: "נפתח", hint: "הווילון נפתח מול הפתח לכל הגובה, 15 ס״מ מכל צד." },
+  header: { label: "כותרת", hint: "הווילון נפתח מול הפתח, ומעליו ממשיך עד 5 ס״מ מעל המשקוף." },
+  tied: { label: "אסוף", hint: "וילון אחד, אסוף לשני הצדדים וקשור — סגור למעלה, הפתח נשאר פנוי." },
+};
 
 /** The "מבנה" chip's panel: the height a closed shape is built to, and the one button that builds it. */
 function BuildingDraft({ onBuild, note }: { onBuild: (heightMm: number) => void; note: string }) {
@@ -846,7 +855,7 @@ export function HallsSelection({
     const glassWords = !window ? (door.doubleDoor ? "כנף כפולה" : "כנף יחידה") : vitrine ? "זכוכית מהרצפה עד התקרה" : `${cmOf(sillMm)} ס״מ מהרצפה · ${glassMm !== null ? `גובה ${cmOf(glassMm)} ס״מ` : "עד הקיר"}`;
     const title = window ? (vitrine ? "ויטרינה" : "חלון") : "כניסה";
     const facts = `${cmOf(door.widthMm)} ס״מ · ${m(off.toEdgeMm)} מ׳ ${cornerWord(centre, from === "a" ? pts.a : pts.b)} · ${glassWords}`;
-    const curtained = !window && structure.features.some((f) => {
+    const curtained = structure.features.some((f) => {
       // On the door's wall, or on the wall it was split from (lib/venues/wall-split.ts).
       const c = f.kind === "curtain" ? curtainOf(f) : null;
       return !!c && openingsAlong(structure, c.wallId).some((o) => o.opening.id === door.id);
@@ -979,23 +988,27 @@ export function HallsSelection({
             <NumberField id="door-width" decimals={0} min={40} step={10} value={door.widthMm / 10} onChange={setWidth} className="w-20" />
           </PanelRow>,
         ),
-        // A curtain on this wall (lib/venues/curtain.ts): over the door, or parted for it — the main
-        // entrance stays clear, a service door is hidden behind the cloth.
+        // A curtain on this wall (lib/venues/curtain.ts curtainAtOf): how it meets this opening —
+        // runs on over it, parts for it, carries a header across above it, or is tied back (the
+        // user, 2026-12-21). A door and a window alike.
         curtained &&
           G(
             "curtain",
             FEATURE_ICON.curtain,
             "וילון",
-            door.curtainClear ? "נפתח מול הדלת" : "מעל הדלת",
-            <SegmentedToggle
-              value={!!door.curtainClear}
-              options={[
-                { value: false, label: "וילון מעל הדלת" },
-                { value: true, label: "הווילון נפתח מול הדלת" },
-              ]}
-              onChange={(clear) => apply((s) => updateEntrance(s, door.id, { curtainClear: clear ? true : undefined }))}
-              ariaLabel="הווילון מול הדלת" fill
-            />,
+            CURTAIN_AT_WORDS[curtainAtOf(door)].label,
+            <div className="flex flex-col gap-1.5 py-1">
+              <SegmentedToggle
+                value={curtainAtOf(door)}
+                options={CURTAIN_AT.map((v) => ({ value: v, label: CURTAIN_AT_WORDS[v].label }))}
+                onChange={(mode) => apply((s) => updateEntrance(s, door.id, curtainAtPatch(mode)))}
+                ariaLabel={window ? "הווילון מול החלון" : "הווילון מול הדלת"}
+                fill
+              />
+              <p className="text-xs text-ink-soft">
+                {vitrine && curtainAtOf(door) === "header" ? "הוויטרינה מגיעה עד התקרה — אין מקום לכותרת, הווילון נפתח לכל הגובה." : CURTAIN_AT_WORDS[curtainAtOf(door)].hint}
+              </p>
+            </div>,
           ),
       ], { defaultOpen: ["position", "swing", "glass"] });
     return (
