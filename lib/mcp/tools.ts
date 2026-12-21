@@ -9,6 +9,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CATALOG_TOOLS } from "./tools-catalog";
 import { EVENT_READ_TOOLS } from "./tools-events";
 import { EVENT_WRITE_TOOLS } from "./tools-event-write";
+import { DESIGN_TOOLS } from "./tools-design";
+import { QUOTE_TOOLS } from "./tools-quote";
 
 export { CHANGE_FIELDS, CREATE_MAX, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
 
@@ -34,6 +36,12 @@ export const TOOL_SCOPES = {
   create_event: "events:write",
   update_event: "events:write",
   set_setup_day: "events:write",
+  place_items: "events:write",
+  dress_tables: "events:write",
+  move_items: "events:write",
+  remove_items: "events:write",
+  undo_last_change: "events:write",
+  update_quote_draft: "events:write",
 } as const;
 export type ToolName = keyof typeof TOOL_SCOPES;
 
@@ -45,7 +53,7 @@ export const STUDIO_ONLY: ReadonlySet<ToolName> = new Set<ToolName>(
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...QUOTE_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -66,6 +74,9 @@ const EVENT_READ_LINES = [
 const EVENT_WRITE_LINES = [
   "create_event opens an event as Eve's details form does (look in list_events first; venue and zones by name); update_event changes only what it names; set_setup_day the crew's logistics.",
   "You never confirm, archive or delete an event, send a quote, or see or write ID numbers and billing details: the person does those in Eve.",
+  "The drawing: read it first (get_event_design, get_venue). place_items puts items in a zone by layout (grid, row, center) or at points in the zone's frame; dress_tables dresses tables (cloth, centrepiece, chair, place setting, a chandelier over each); move_items and remove_items by table number or item id. Every change keeps the drawing as it was a version back; undo_last_change puts back your last one.",
+  "Stages, rugs, dance floors, curtains, drapes, aisles and composites are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
+  "update_quote_draft fills the quote's draft (people who see money only); the quote's lines come from the drawing, and the person sends it from Eve.",
 ];
 
 /** What the server tells the AI — only what the tools it was given can do. */

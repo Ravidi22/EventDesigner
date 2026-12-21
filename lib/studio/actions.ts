@@ -23,12 +23,13 @@
 //
 // Same rules as every other action module: every export is a public POST endpoint, so every one
 // starts with currentOrg() and scopes every statement by it, and nothing trusts an id it was handed.
-import { and, desc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrg } from "@/lib/db/org";
 import { designDocuments } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import type { DesignDocumentContent, StoredDocument } from "@/lib/design-document/types";
+import { currentRow, REVISION, revisionOf, writeDrawing } from "./document-write";
 import { clearedContent, hasDrawing } from "./cleared";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,30 +72,6 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
   }
 }
 
-/** The current row for an event — the highest version, sealed or not.
- *
- *  Note what this doubles as: the read is scoped by organisation, so a row coming back PROVES the
- *  event is ours. That is why assertEventOwned() below is called only on the paths where no row
- *  exists yet — the ones not standing on a scoped read. */
-async function currentRow(organizationId: string, eventId: string) {
-  const [row] = await db()
-    .select({
-      id: designDocuments.id,
-      version: designDocuments.version,
-      content: designDocuments.content,
-      sealed: designDocuments.sealed,
-    })
-    .from(designDocuments)
-    .where(
-      and(
-        eq(designDocuments.eventId, eventId),
-        eq(designDocuments.organizationId, organizationId),
-      ),
-    )
-    .orderBy(desc(designDocuments.version))
-    .limit(1);
-  return row ?? null;
-}
 
 /**
  * The drawing for an event, or null when none has been saved yet.
@@ -108,7 +85,7 @@ export async function fetchDocument(eventId: string): Promise<StoredDocument | n
   const organizationId = await currentOrg();
   const row = await currentRow(organizationId, eventId);
   if (!row) return null;
-  return { version: row.version, content: row.content, sealed: row.sealed };
+  return { version: row.version, content: row.content, sealed: row.sealed, revision: revisionOf(row) };
 }
 
 /**
@@ -117,91 +94,21 @@ export async function fetchDocument(eventId: string): Promise<StoredDocument | n
  *
  * ⚠ Callers must debounce — the studio already does (500ms, F-3.5). Against localStorage a save per
  * pointer-move was free; against a database it is a request per frame of a drag.
+ *
+ * `since` — the revision the caller's drawing was read at (StoredDocument.revision; "" = there was
+ * none). Given, the save is refused with `conflict: true` and the drawing as it now stands when
+ * anything else wrote it in between: the studio reloads, an AI app reads again. Absent, the save is
+ * last-write-wins, as it always was (a proposal's resolution, the meeting's pick).
  */
 export async function saveDocument(
   eventId: string,
   content: DesignDocumentContent,
+  since?: string,
 ): Promise<StoredDocument> {
   assertId(eventId, "eventId");
   assertContent(content);
-  const organizationId = await currentOrg();
-
-  // ⚠ EVERY WRITE BELOW COUNTS THE ROWS IT TOUCHED, and the loop is why.
-  //
-  // Each one is guarded by `sealed = false`, because a sealed row is what a quote points at and it
-  // must never move. But a guarded write that matches nothing is SILENT — and the state it guards
-  // against is reachable: a designer edits while a colleague issues the quote, the seal lands
-  // between the read and the write, the UPDATE matches no row, and this function used to return
-  // "saved" to a studio screen that would then show נשמר over an edit that was never written.
-  //
-  // Losing a plan quietly is the exact failure this whole application exists to prevent, so a write
-  // that touched nothing re-reads and tries again — where it now finds the seal and opens the next
-  // version, which is what it should have done in the first place. Two passes is enough for one
-  // seal; the third is there so a pathological race ends in an error rather than a lie.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const current = await currentRow(organizationId, eventId);
-
-    // No document yet — this is the only path that has to prove the event is ours, because it is
-    // the only one not standing on an organisation-scoped read.
-    if (!current) {
-      await assertEventOwned(organizationId, eventId);
-      const written = await db()
-        .insert(designDocuments)
-        .values({ organizationId, eventId, version: 1, content })
-        // Two devices in one meeting can both open v1. The unique index turns that into a conflict
-        // rather than a duplicate, and last-write-wins on a drawing they are both looking at is the
-        // same answer either of them would have got by typing a moment later.
-        .onConflictDoUpdate({
-          target: [designDocuments.eventId, designDocuments.version],
-          setWhere: and(
-            eq(designDocuments.organizationId, organizationId),
-            eq(designDocuments.sealed, false),
-          ),
-          set: { content, updatedAt: new Date() },
-        })
-        .returning({ version: designDocuments.version });
-      if (written.length) return { version: 1, content, sealed: false };
-      continue;
-    }
-
-    // The ordinary path: the working row moves under the designer's hand.
-    if (!current.sealed) {
-      const written = await db()
-        .update(designDocuments)
-        .set({ content, updatedAt: new Date() })
-        .where(
-          and(
-            eq(designDocuments.id, current.id),
-            eq(designDocuments.organizationId, organizationId),
-            eq(designDocuments.sealed, false),
-          ),
-        )
-        .returning({ version: designDocuments.version });
-      if (written.length) return { version: current.version, content, sealed: false };
-      continue;
-    }
-
-    // The first edit after a quote or an export: the sealed row keeps the drawing that was issued,
-    // and the next version opens on top of it.
-    const version = current.version + 1;
-    const written = await db()
-      .insert(designDocuments)
-      .values({ organizationId, eventId, version, content })
-      .onConflictDoUpdate({
-        target: [designDocuments.eventId, designDocuments.version],
-        setWhere: and(
-          eq(designDocuments.organizationId, organizationId),
-          eq(designDocuments.sealed, false),
-        ),
-        set: { content, updatedAt: new Date() },
-      })
-      .returning({ version: designDocuments.version });
-    if (written.length) return { version, content, sealed: false };
-  }
-
-  // Three passes, nothing written. Throwing is the point: the studio shows its save indicator in
-  // error and offers a retry, which is the truth. Returning a version here would be a lie.
-  throw new Error("could not save the drawing");
+  if (since !== undefined && (typeof since !== "string" || !REVISION.test(since))) throw new Error("since must be a revision");
+  return writeDrawing(await currentOrg(), eventId, content, since);
 }
 
 /**

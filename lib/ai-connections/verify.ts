@@ -68,7 +68,7 @@ import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
 import { readEvent, writeEvent } from "@/lib/events/event-write";
-import { saveDocument } from "@/lib/studio/actions";
+import { fetchDocument, saveDocument } from "@/lib/studio/actions";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -609,6 +609,7 @@ async function main() {
     const dupGroups = toolJson(await call("find_duplicates", { category: "tables" }))?.groups ?? [];
     check(dupGroups.some((g: { name: string }[]) => g.length === 2 && g.every((x) => x.name === "שולחן עגול 180")), "12e. find_duplicates finds the two tables of one name");
 
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for each block of the walk
     // 12f. Round 2, stage 2: the studio's events, read as the person — and never another business's.
     actAsOrgForScript(org.id);
     const eventId = randomUUID();
@@ -641,6 +642,7 @@ async function main() {
     const venuesListed = await call("list_venues", {});
     check(!toolRefused(venuesListed), "12f. list_venues answers");
 
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for each block of the walk
     // 12g. Round 2, stage 3: events written as the person — venue and zones by name, audited.
     const venueId = randomUUID();
     const box = (x0: number) => [{ x: x0, y: 0 }, { x: x0 + 20_000, y: 0 }, { x: x0 + 20_000, y: 15_000 }, { x: x0, y: 15_000 }];
@@ -698,6 +700,65 @@ async function main() {
       check(zonesBefore === 1, "12g. …(the other business's event had a zone row to lose)");
     }
 
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for each block of the walk
+    // 12h. Round 2, stage 4: the drawing, changed as the person — in a zone, all or none, a version
+    //      kept before each change, never over a change made meanwhile.
+    const stage4 = toolJson(await call("create_products", { products: [{ name: "מפה לבנה", category: "tablecloths", sizeCm: { width: 300, depth: 300 } }, { name: "שנדליר קריסטל", category: "chandeliers", sizeCm: { diameter: 80, height: 100 } }] }));
+    check(stage4?.created?.length === 2, `12h. a cloth and a chandelier for the walk (${JSON.stringify(stage4).slice(0, 160)})`);
+    const rowsNow = await catalogOf(org.id);
+    const roundTable = rowsNow.find((r) => r.name === "שולחן עגול 180" && !r.archived);
+    const cloth = rowsNow.find((r) => r.name === "מפה לבנה");
+    const chandelier = rowsNow.find((r) => r.name === "שנדליר קריסטל");
+    const napoleon = rowsNow.find((r) => r.name === "כיסא נפוליאון זהב");
+    const drawing = async () => toolJson(await call("get_event_design", { eventId: madeId }));
+    const placed = await call("place_items", { eventId: madeId, productId: roundTable?.id, count: 10, zone: "אולם", layout: "grid", chair: napoleon?.id });
+    const afterPlace = await drawing();
+    check(!toolRefused(placed) && afterPlace?.tables?.length === 10 && afterPlace.tables.every((t: { zone?: string; chair?: string }) => t.zone === "אולם" && t.chair === "כיסא נפוליאון זהב"), `12h. place_items lays ten tables in the hall, each with its chair (${JSON.stringify(toolJson(placed)).slice(0, 160)})`);
+    // What a studio open now reads: the drawing and ITS revision (PR #94 review: the stale save below
+    // used a made-up revision that any guard would refuse).
+    actAsOrgForScript(org.id);
+    const studioOpen = madeId ? await fetchDocument(madeId) : null;
+    const crowd = await call("place_items", { eventId: madeId, productId: roundTable?.id, count: 200, zone: "אולם", layout: "grid" });
+    check(toolRefused(crowd) && typeof toolJson(crowd)?.fits === "number" && (await drawing())?.tables?.length === 10, "12h. too many is refused whole, saying how many fit — nothing drawn");
+    check(toolRefused(await call("place_items", { eventId: madeId, productId: cloth?.id, count: 1, zone: "אולם", layout: "center" })), "12h. a cloth is not put on the floor (dress_tables is)");
+    const dressed = await call("dress_tables", { eventId: madeId, tables: { all: true }, items: [{ productId: cloth?.id }, { productId: chandelier?.id }] });
+    const afterDress = await drawing();
+    check(!toolRefused(dressed) && afterDress?.tables?.every((t: { items: { name: string }[] }) => t.items.some((i) => i.name === "מפה לבנה")), `12h. dress_tables puts the cloth on every table (${JSON.stringify(toolJson(dressed)).slice(0, 120)})`);
+    check(afterDress?.items?.filter((i: { name: string; overTable?: number }) => i.name === "שנדליר קריסטל" && i.overTable !== undefined).length === 10, "12h. …and hangs a chandelier over each");
+    // A studio open since before the dressing: its save names the revision it read, and is refused.
+    actAsOrgForScript(org.id);
+    const staleSave = await saveDocument(madeId ?? "", studioOpen?.content ?? { calibration: { mmPerUnit: 1 }, tables: [], placements: [] }, studioOpen?.revision ?? "");
+    check(!!studioOpen?.revision && staleSave.conflict === true && (await drawing())?.items?.some((i: { name: string }) => i.name === "שנדליר קריסטל"), "12h. a studio save from before the AI's change is refused — the change stands");
+    const moved4 = await call("move_items", { eventId: madeId, moves: [{ tableNumber: 1, zone: "גן", atCm: { x: 1000, y: 750 } }] });
+    const t1 = (await drawing())?.tables?.find((t: { number: number }) => t.number === 1);
+    check(!toolRefused(moved4) && t1?.zone === "גן" && t1?.atCm?.x === 1000 && t1?.atCm?.y === 750 && t1?.items?.length >= 1, "12h. move_items takes table 1 to the garden, its cloth with it");
+    // PR #94 review: a move is held like place_items' "at" — not onto another table, not half out.
+    const t3 = (await drawing())?.tables?.find((t: { number: number }) => t.number === 3);
+    check(!!t3 && toolRefused(await call("move_items", { eventId: madeId, moves: [{ tableNumber: 2, zone: t3.zone, atCm: t3.atCm }] })), "12h. move_items refuses a table onto another table");
+    check(toolRefused(await call("move_items", { eventId: madeId, moves: [{ tableNumber: 2, zone: "גן", atCm: { x: 0, y: 0 } }] })), "12h. …and one whose top would stand half outside the zone");
+    const removed = await call("remove_items", { eventId: madeId, tableNumbers: [10] });
+    check(!toolRefused(removed) && (await drawing())?.tables?.length === 9, "12h. remove_items takes table 10 off");
+    const undone = await call("undo_last_change", { eventId: madeId });
+    check(!toolRefused(undone) && (await drawing())?.tables?.length === 10, `12h. undo_last_change puts it back (${JSON.stringify(toolJson(undone)).slice(0, 120)})`);
+    check(toolRefused(await call("undo_last_change", { eventId: madeId })), "12h. …once: an undo is not undone by another");
+    const designAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.design_changed")));
+    check(designAudits.length === 5 && designAudits.every((r) => typeof (r.details as { fromVersion?: number }).fromVersion === "number"), `12h. every change is audited with the version it was made on (${designAudits.length})`);
+    const draftSaved = await call("update_quote_draft", { eventId: madeId, agreedPrice: 48_000, priceMode: "sections", extras: [{ label: "הובלה", price: 800 }], concept: "ערב לבן וזהב" });
+    const quoteNow = toolJson(await call("get_quote", { eventId: madeId }));
+    check(!toolRefused(draftSaved) && quoteNow?.draft?.agreedPrice === 48_000 && quoteNow?.draft?.extras?.[0]?.label === "הובלה" && quoteNow?.issued === null, `12h. update_quote_draft fills the draft, nothing issued (${JSON.stringify(quoteNow?.draft ?? {}).slice(0, 160)})`);
+    const draftAudit = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.quote_draft_saved")));
+    check(draftAudit.length === 1 && JSON.stringify(draftAudit[0].details).includes("48000"), "12h. …audited, with the agreed price before and after");
+    // PR #94 review: an event with NO drawing row (one from before drawings were seeded) takes the
+    // AI's first change at once — the seal makes an empty v1, and the write is guarded by ITS revision.
+    const bareEvent = toolJson(await call("create_event", { name: "אירוע בלי שרטוט", date: "2027-10-10", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+    if (bareEvent) await database.delete(designDocuments).where(eq(designDocuments.eventId, bareEvent));
+    const firstOnBare = await call("place_items", { eventId: bareEvent, productId: roundTable?.id, count: 2, zone: "אולם", layout: "grid" });
+    const bareRows = bareEvent ? await database.select({ version: designDocuments.version, sealed: designDocuments.sealed }).from(designDocuments).where(eq(designDocuments.eventId, bareEvent)) : [];
+    check(
+      !!bareEvent && !toolRefused(firstOnBare) && bareRows.length === 2 && bareRows.some((r) => r.version === 1 && r.sealed) && bareRows.some((r) => r.version === 2 && !r.sealed),
+      `12h. the first change on an event with no drawing lands, over a sealed empty v1 (${JSON.stringify(toolJson(firstOnBare)).slice(0, 120)})`,
+    );
+
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
     const editsBefore = await auditedEdits();
@@ -753,10 +814,12 @@ async function main() {
     check((await catalogOf(otherOrg.id)).length === 1, "12. …and nothing was made in that business");
 
     // The limits: create_products ten a minute (a refused call counts), every call sixty.
-    const spent = 3; // the create_products calls above (two in 12, one in 12d)
+    // A fresh window, whatever the walk above spent of it (rounds 1 and 2 both create products).
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+    const spent = 0;
     for (let i = spent; i < MCP_LIMITS.create_products.max; i++) await call("create_products", { products: [{ name: "x", category: "no-such" }] });
     const over = await call("create_products", { products: [{ name: "x", category: "chairs" }] });
-    check(toolRefused(over) && /יותר מדי/.test(String(toolJson(over)?.error)), `12. the ${MCP_LIMITS.create_products.max + 1}th create_products in a minute is refused`);
+    check(toolRefused(over) && /יותר מדי/.test(String(toolJson(over)?.error)), `12. the ${MCP_LIMITS.create_products.max + 1}th create_products in a minute is refused (${over.status} ${JSON.stringify(over.body).slice(0, 160)})`);
     await database.update(authRateLimits).set({ count: MCP_LIMITS.calls.max }).where(eq(authRateLimits.key, limitKey("calls", { userId: designerId, clientId })));
     const throttled = await mcp(live, "tools/list");
     check(throttled.status === 429, `12. past ${MCP_LIMITS.calls.max} calls a minute → 429 (${throttled.status})`);

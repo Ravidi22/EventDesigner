@@ -14,6 +14,10 @@ import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
 import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "./event-input";
 import { EVENT_FIELDS } from "./tools-event-write";
+import { layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
+import type { ZoneBox } from "./event-view";
+import { changedDraft, QUOTE_DRAFT_FIELDS } from "./tools-quote";
+import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import type { EventSummary } from "@/lib/events/types";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
@@ -52,7 +56,8 @@ assert(supplierNameTaken("flora", [{ id: "s2", name: "Flora" }], "s2") === undef
 assert(/atCm\) are centimetres from the top-left corner of the zone/.test(serverInstructions(toolsFor(allScopes, "studio"))), "the instructions give atCm in the frame get_event_design uses: the zone's corner (PR #92 review)");
 assert(/catalog/i.test(serverInstructions(readOnly)) || /list_categories/.test(serverInstructions(readOnly)), "the instructions speak of what the tools can do");
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
-assert(!Object.keys(TOOL_SCOPES).some((n) => /delete|remove|archive/.test(n)), "no tool deletes or archives (DECIDE-4)");
+assert(!(Object.keys(TOOL_SCOPES) as ToolName[]).some((n) => /delete|remove|archive/.test(n) && n !== "remove_items"), "no tool deletes or archives (DECIDE-4)");
+assert(TOOL_SCOPES.remove_items === "events:write" && STUDIO_ONLY.has("remove_items"), "…the one that removes takes things off a DRAWING, a studio's, under events:write — never a catalog row");
 // What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look, a composite, a flower
 // spec, the built-in key, where it was copied from, whether it is archived.
 const NEVER = ["id", "visibility", "appearance", "composition", "flowers", "builtIn", "sourceProductId", "sourceOrgId", "archived", "imageUrl", "layer"];
@@ -352,6 +357,44 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const setup = changedSetupDay({ loadTime: "11:30", transport: "משאית" }, { arrivalTime: "13:00", transport: "" });
   assert("setupDay" in setup && setup.setupDay?.loadTime === "11:30" && setup.setupDay?.arrivalTime === "13:00" && setup.setupDay?.transport === undefined, "the setup day changes field by field");
   assert("error" in changedSetupDay(undefined, { loadTime: "25:00" }), "…and a time that is not one is refused");
+}
+
+// ── where an AI's items land (stage 4) ──
+{
+  const hall: ZoneBox = { id: "z1", name: "אולם", polygon: [{ x: 0, y: 0 }, { x: 20_000, y: 0 }, { x: 20_000, y: 15_000 }, { x: 0, y: 15_000 }], minX: 0, minY: 0, widthMm: 20_000, depthMm: 15_000 };
+  const base = { zone: hall, widthMm: 1800, depthMm: 1800, gapMm: TABLE_GAP_MM, marginMm: TABLE_MARGIN_MM, occupied: [] as Occupied[] };
+  const grid = layoutPoints({ ...base, count: 12, layout: "grid" });
+  assert("points" in grid && grid.points.length === 12, "a grid of twelve round tables fits a 20 × 15 m hall");
+  const inside = (p: { x: number; y: number }) => p.x - 900 >= 1000 - 1 && p.x + 900 <= 19_000 + 1 && p.y - 900 >= 1000 - 1 && p.y + 900 <= 14_000 + 1;
+  assert("points" in grid && grid.points.every(inside), "…every one inside the zone, clear of its walls");
+  const apart = "points" in grid && grid.points.every((a, i) => grid.points.every((b, j) => i === j || Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= 1800 + TABLE_GAP_MM - 1));
+  assert(apart, "…and the gap between any two");
+  const tooMany = layoutPoints({ ...base, count: 200, layout: "grid" });
+  assert("error" in tooMany && tooMany.fits > 0 && tooMany.fits < 200, "too many is refused whole, saying how many fit");
+  const around = layoutPoints({ ...base, count: 1, layout: "center", occupied: [{ x: 10_000, y: 7_500, widthMm: 3000, depthMm: 3000 }] });
+  assert("error" in around, "the middle is refused when something stands there");
+  const at = layoutPoints({ ...base, count: 1, layout: "at", at: [{ xCm: 500, yCm: 400 }] });
+  assert("points" in at && at.points[0].x === 5000 && at.points[0].y === 4000, "a point is read in the zone's frame, cm from its corner");
+  assert("error" in layoutPoints({ ...base, count: 1, layout: "at", at: [{ xCm: 1990, yCm: 100 }] }), "…and refused when the item would stick out of the zone");
+  const row = layoutPoints({ ...base, widthMm: 600, depthMm: 600, gapMm: 500, count: 5, layout: "row" });
+  assert("points" in row && new Set(row.points.map((p) => p.y)).size === 1 && Math.abs(row.points.reduce((n, p) => n + p.x, 0) / 5 - 10_000) < 1, "a row is one line, centred across the zone");
+  // PR #94 review: a row keeps the wall margin. Nine 1.8 m tables with 0.3 m gaps span 18.6 m: inside
+  // the 20 m hall, but 0.7 m from each wall — refused now (the row used to take them).
+  const wide = layoutPoints({ ...base, gapMm: 300, count: 9, layout: "row" });
+  assert("error" in wide, "a row that would come within the 1 m margin of a wall is refused");
+  const seven = layoutPoints({ ...base, gapMm: 300, count: 8, layout: "row" });
+  assert("points" in seven && seven.points.every((p) => p.x - 900 >= 1000 - 1 && p.x + 900 <= 19_000 + 1), "…and one that fits keeps every table ≥ 1 m from the walls");
+  const nearWall = layoutPoints({ ...base, count: 1, layout: "at", at: [{ xCm: 95, yCm: 750 }] });
+  assert("points" in nearWall, "a point the AI names may stand closer to the wall than the margin (a bar against it)");
+  const tables = [{ id: "a", number: 1, zone: "אולם" }, { id: "b", number: 2, zone: "גן" }, { id: "c", number: null, zone: "גן" }];
+  assert(pickTables(tables, { numbers: [2, 7] }).missing.join() === "7" && pickTables(tables, { zone: "גן" }).ids.join() === "b,c" && pickTables(tables, { all: true }).ids.length === 3, "tables are picked by number, by zone, or all");
+  const draft = changedDraft({ ...DEFAULT_LAYOUT, extras: [{ id: "x1", label: "הובלה", price: 500 }] }, { agreedPrice: 42_000, extras: [{ label: "הובלה", price: 600 }, { label: "פיזור", price: 300 }], sectionNotes: { "zone:1": "הערה" } }, () => "new");
+  assert(draft.layout.finalPrice === 42_000 && draft.layout.extras[0].id === "x1" && draft.layout.extras[1].id === "new" && draft.layout.notes["zone:1"] === "הערה", "the draft changes what is named; an extra line keeps its id by label");
+  assert(draft.changed.join() === "agreedPrice,notes,extras", `…and says what changed (${draft.changed.join()})`);
+  let k = 0;
+  const twice = changedDraft({ ...DEFAULT_LAYOUT, extras: [{ id: "x1", label: "הובלה", price: 500 }] }, { extras: [{ label: "הובלה", price: 500 }, { label: "הובלה", price: 700 }] }, () => `n${++k}`);
+  assert(twice.layout.extras.map((e) => e.id).join() === "x1,n1", "two extra lines of one label never share an id (PR #94 review)");
+  assert(!("issue" in QUOTE_DRAFT_FIELDS) && !("sentAt" in QUOTE_DRAFT_FIELDS) && !("status" in QUOTE_DRAFT_FIELDS), "a draft is never issued or sent from here (DECIDE 6)");
 }
 
 // inCatalog swaps one business's rows in for ONE synchronous call (PR #92 review): an async function
