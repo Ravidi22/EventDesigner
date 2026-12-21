@@ -98,7 +98,10 @@ export interface Resolution {
 }
 
 /** Answer a proposal. Refuses one already answered (two designers, one bell) with `{ error }`. */
-export async function resolveProposal(id: string, resolution: Resolution): Promise<{ ok: true } | { error: string }> {
+/** `revision`: the drawing's revision after the merged drawing was written — the studio sends its next
+ *  autosave at it, or that save would be refused as "changed elsewhere" by its own approval (PR #94
+ *  review). Absent when nothing was accepted. */
+export async function resolveProposal(id: string, resolution: Resolution): Promise<{ ok: true; revision?: string } | { error: string }> {
   assertId(id, "id");
   const actor = await currentActor();
   const database = db();
@@ -132,9 +135,10 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
     .where(and(eq(sketchProposals.id, id), eq(sketchProposals.organizationId, actor.organizationId), eq(sketchProposals.status, "submitted")))
     .returning({ eventId: sketchProposals.eventId });
   if (!row) return { error: "ההצעה הזאת כבר נענתה" };
+  let revision: string | undefined;
   if (accepted.length && resolution.content) {
     try {
-      await saveDocument(row.eventId, resolution.content);
+      revision = (await saveDocument(row.eventId, resolution.content)).revision;
     } catch (err) {
       await database
         .update(sketchProposals)
@@ -165,5 +169,5 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
       reply: reply || undefined,
     },
   });
-  return { ok: true };
+  return { ok: true, ...(revision ? { revision } : {}) };
 }
