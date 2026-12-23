@@ -173,6 +173,19 @@ export function scopedPattern(
   return { same: pool.filter((t) => half.has(t.id)).map((t) => t.id), other: pool.filter((t) => !half.has(t.id)).map((t) => t.id) };
 }
 
+/** Who gets which shade (EVE-148, answer 3a): with a second shade, the targets in the source's half
+ *  keep `shadeA` and the rest — a table added by hand on the other half too — take `shadeB`. Without
+ *  one, ONE group that names no shade (the item's own). Empty groups are left out. */
+export function shadeGroups(targets: readonly string[], sameHalf: ReadonlySet<string>, shadeA: string, shadeB?: string): { keys: string[]; variantId?: string }[] {
+  const groups = shadeB
+    ? [
+        { keys: targets.filter((k) => sameHalf.has(k)), variantId: shadeA },
+        { keys: targets.filter((k) => !sameHalf.has(k)), variantId: shadeB },
+      ]
+    : [{ keys: [...targets] }];
+  return groups.filter((g) => g.keys.length > 0);
+}
+
 /** A pattern's tables with the designer's own picks over it (bug round 2026-11-21 §6, QA PT-1): what
  *  was ADDED by hand joins, what was REMOVED by hand leaves; the source is never a target either way. */
 export function withHandPicks(picked: ReadonlySet<string>, added: ReadonlySet<string>, removed: ReadonlySet<string>, sourceId: string): Set<string> {

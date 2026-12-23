@@ -1,5 +1,5 @@
 // npm run check:table-patterns — the self-check of ./table-patterns.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { patternTables, scopedPattern, tableLine, toggleHandPick, withHandPicks, type PatternTable } from "./table-patterns";
+import { patternTables, scopedPattern, shadeGroups, tableLine, toggleHandPick, withHandPicks, type PatternTable } from "./table-patterns";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -55,5 +55,16 @@ assert([...withHandPicks(base, hp.added, hp.removed, "src")].sort().join() === "
   assert(set(sel.same) === set(["02", "11"]) && set(sel.other) === set(["01"]), "a selection outside the source still splits by the source's half");
   const none = scopedPattern([], "all", "checker", { sourceId: "x" });
   assert(none.same.length === 0 && none.other.length === 0, "an empty room, an empty pool");
+}
+// EVE-148 answer 3a: an item's second shade is the pattern's OTHER half. The source's half keeps the
+// item's shade, every other target — a table added by hand on the other half too — takes the second;
+// no second shade = one group with no shade named (the item's own).
+{
+  const same = new Set(["a", "b"]);
+  const g = shadeGroups(["a", "b", "c", "d"], same, "pink", "cream");
+  assert(JSON.stringify(g) === JSON.stringify([{ keys: ["a", "b"], variantId: "pink" }, { keys: ["c", "d"], variantId: "cream" }]), "the halves take the two shades");
+  assert(JSON.stringify(shadeGroups(["a", "b"], same, "pink", "cream")) === JSON.stringify([{ keys: ["a", "b"], variantId: "pink" }]), "an empty half is no group");
+  assert(JSON.stringify(shadeGroups(["a", "c"], same, "pink")) === JSON.stringify([{ keys: ["a", "c"] }]), "no second shade: one group, the item's own");
+  assert(shadeGroups([], same, "pink", "cream").length === 0, "no targets, no groups");
 }
 console.log("table-patterns: all checks passed");

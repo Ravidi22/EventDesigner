@@ -6,7 +6,8 @@ import type { DesignTable } from "@/lib/design-document/types";
 import { Button } from "@/components/button";
 import { ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { Segmented } from "@/components/segmented";
-import { RHYTHM_HINT, scopedPattern, toggleHandPick, withHandPicks, type PatternTable, type TableRhythm, type TableScope } from "@/lib/studio/table-patterns";
+import { SwatchPicker } from "@/components/swatch-field";
+import { RHYTHM_HINT, scopedPattern, shadeGroups, toggleHandPick, withHandPicks, type PatternTable, type TableRhythm, type TableScope } from "@/lib/studio/table-patterns";
 import { isBlock, patternUnits, unitOf, type DressUnit } from "./dressing-units";
 import { PatternMap } from "./pattern-map";
 import { RhythmTiles } from "./rhythm-tiles";
@@ -123,6 +124,9 @@ export function ApplyTablesDialog({
   const [rhythm, setRhythm] = useState<TableRhythm>("all");
   const [invert, setInvert] = useState(false);
   const [mode, setMode] = useState<"replace" | "add">("replace");
+  // One item in two shades (answer 3a): the pattern's OTHER half takes the second shade.
+  const [otherShade, setOtherShade] = useState(false);
+  const [second, setSecond] = useState(() => (what.kind === "item" ? (what.shades.find((sh) => sh.id !== what.variantId)?.id ?? "") : ""));
   // Tables added or taken out BY HAND over the pattern — by unit key. Any change of pool, rhythm or
   // half clears them: they were picked against the old one (bug round 2026-11-21, DECIDE 5).
   const [handAdded, setHandAdded] = useState<Set<string>>(() => new Set());
@@ -146,8 +150,12 @@ export function ApplyTablesDialog({
   const read = (scope: TableScope, r: TableRhythm, inv: boolean) => scopedPattern(rows, scope, r, { sourceId: sourceKey, selectedIds: selectedKeys, invert: inv });
   const poolCount = (scope: TableScope) => read(scope, "all", false).same.filter((k) => k !== sourceKey).length;
   const halves = rhythm !== "all" && !inBlock;
-  const split = inBlock ? { same: mates, other: [] as string[] } : read(pool as TableScope, rhythm, halves && invert);
-  const byPattern = new Set(split.same);
+  const canShade = what.kind === "item" && what.shades.length >= 2 && halves;
+  const twoShades = canShade && otherShade && !!second;
+  // Two shades read from the SOURCE's half (it keeps the item's shade), so "which half" steps aside.
+  const split = inBlock ? { same: mates, other: [] as string[] } : read(pool as TableScope, rhythm, halves && invert && !twoShades);
+  const sameHalf = new Set(split.same);
+  const byPattern = twoShades ? new Set([...split.same, ...split.other]) : sameHalf;
   const hand = !inBlock && (handAdded.size > 0 || handRemoved.size > 0);
   const picked = hand ? withHandPicks(byPattern, handAdded, handRemoved, sourceKey) : byPattern;
   const togglePick = (key: string) => {
@@ -158,7 +166,9 @@ export function ApplyTablesDialog({
   };
   // The source is never a target: it already wears what is being applied.
   const targets = inBlock ? [...picked] : [...picked].filter((k) => k !== sourceKey);
-  const groups: PatternGroup[] = [{ keys: targets }];
+  const groups: PatternGroup[] = what.kind === "item" ? shadeGroups(targets, sameHalf, what.variantId, twoShades ? second : undefined) : [{ keys: targets }];
+  const shadeOf = (id: string) => (what.kind === "item" ? what.shades.find((sh) => sh.id === id) : undefined);
+  const fillFor = (key: string) => (twoShades ? (shadeOf(sameHalf.has(key) ? (what as { variantId: string }).variantId : second)?.swatch ?? "var(--color-accent-wash)") : "var(--color-accent-wash)");
 
   const keyOf = (tableId: string) => (inBlock ? tableId : (unitOf(units, tableId)?.key ?? tableId));
   const isSource = (tableId: string) => (inBlock ? tableId === sourceId : keyOf(tableId) === sourceKey);
@@ -264,7 +274,7 @@ export function ApplyTablesDialog({
               <p className="min-w-[14rem] flex-1 text-xs leading-relaxed text-ink-soft">
                 {inBlock ? "השולחנות האחרים בבלוק — כל אחד מקבל את מה שעל השולחן הזה, באותו מקום." : RHYTHM_HINT[rhythm]}
               </p>
-              {halves && (
+              {halves && !twoShades && (
                 <Segmented
                   label="איזה חצי"
                   hideLabel
@@ -282,6 +292,25 @@ export function ApplyTablesDialog({
             </div>
           </Step>
 
+          {canShade && what.kind === "item" && (
+            <div className="flex flex-col gap-2 rounded-md border border-border px-3 py-2.5">
+              <Segmented
+                label="והחצי השני"
+                value={otherShade ? "shade" : "keep"}
+                options={[
+                  ["keep", "נשאר כמו שהוא"],
+                  ["shade", "מקבל גוון אחר"],
+                ]}
+                onChange={(v) => {
+                  setOtherShade(v === "shade");
+                  clearHand();
+                }}
+              />
+              {otherShade && (
+                <SwatchPicker options={what.shades.filter((sh) => sh.id !== what.variantId)} value={second} onChange={setSecond} label="הגוון השני" />
+              )}
+            </div>
+          )}
           <Step
             n={3}
             title="בודקים על המפה"
@@ -300,7 +329,7 @@ export function ApplyTablesDialog({
               keyOf={keyOf}
               isSource={isSource}
               picked={picked}
-              fillFor={() => "var(--color-accent-wash)"}
+              fillFor={fillFor}
               interactive={!inBlock}
               onToggle={togglePick}
               label={`מפת השולחנות — ${noun} יקבלו את ${VERB[what.kind]}`}
@@ -310,10 +339,19 @@ export function ApplyTablesDialog({
                 <span className="h-3 w-3 rounded-full bg-accent" aria-hidden />
                 {`${sourceName} (המקור)`}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-3 w-3 rounded-full border-[1.5px] border-accent bg-accent-wash" aria-hidden />
-                {`יקבלו את ${VERB[what.kind]}`}
-              </span>
+              {twoShades ? (
+                [(what as { variantId: string }).variantId, second].map((id) => (
+                  <span key={id} className="inline-flex items-center gap-1.5">
+                    <span className="h-3 w-3 rounded-full border-[1.5px] border-accent" style={{ background: shadeOf(id)?.swatch ?? "var(--color-accent-wash)" }} aria-hidden />
+                    {shadeOf(id)?.name ?? ""}
+                  </span>
+                ))
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-full border-[1.5px] border-accent bg-accent-wash" aria-hidden />
+                  {`יקבלו את ${VERB[what.kind]}`}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded-full border border-faint bg-canvas" aria-hidden />
                 נשארים כמו שהם
@@ -348,7 +386,11 @@ export function ApplyTablesDialog({
               onClose();
             }}
           >
-            {targets.length === 0 ? "אין שולחנות בדפוס הזה" : `החלה על ${noun}`}
+            {targets.length === 0
+              ? "אין שולחנות בדפוס הזה"
+              : twoShades && groups.length > 1
+                ? `החלה על ${noun} · ${groups.map((g) => `${g.keys.length} ${shadeOf(g.variantId ?? "")?.name ?? ""}`).join(", ")}`
+                : `החלה על ${noun}`}
           </Button>
         </ModalFooter>
       </div>
