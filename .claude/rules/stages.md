@@ -4,7 +4,8 @@ paths:
   - "**/stage-*"
   - "**/stages-*"
   - "app/*/outputs/sheet-stage.tsx"
-  - "lib/studio/rug-shape.ts"
+  - "lib/studio/rug-*.ts"
+  - "**/stair-carpet*"
   - "**/*deck*"
   - "**/bench*"
   - "**/edge-*"
@@ -91,3 +92,9 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
 - **A rug may run UNDER a stage (EVE-124, 2026-12-16).** A rug is never lifted over a stage, table or object by itself (`liftsOnto` in lib/design-document/stacking.ts, `check:stacking`): only over the stage it is LAID on (`StackEntry.on` ← `Placement.cover.stageId`) or another rug; on a stage by hand = "לחזית".
   - In 3D a rug lies on a sketch stage or podium only when the plan paints it ABOVE it (`rugBase`, lib/scene/elevation.ts, `check:elevation`); a rug counts only at its own level.
   - The printed map draws its edge under a stage as a hidden line (`HiddenUnder`, `HIDDEN_DASH`, legend "שטיח מתחת לבמה").
+
+- **The rugs round (2026-12-18, EVE-126–129; spec docs/superpowers/specs/2026-12-18-rugs-round-design.md).**
+  - A rug's FORM is read off its outline (`rugFormOf`): מלבן has none; עיגול/אליפסה = `ellipseOutline`; חופשי = the area pen. Billed by TRUE area (`rugAreaMm2`).
+  - A JOIN is derived, never stored (`planRugJoins` in catalog-resolver, the ONE member rule): a Ctrl+G group of touching `rugs` rows draws ONE outline; each member stays its own quote line.
+  - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`/`cornerCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `texture`/`textureImage`), never the category alone. `StageStair.bare` opts out; a corner only when both flights are carpeted. Drawings and the m² (`MeasureContext.isCarpet`) ask the same functions.
+  - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, through `cleanPrint` (our own file URLs only, `printUrlOk`), held on the rug by EVERY size/shape edit (`withPrintHeld`); an upload lands by `setPlacementPrintImage`.

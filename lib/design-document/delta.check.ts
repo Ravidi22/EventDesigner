@@ -163,4 +163,16 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(forced.doc.tables.filter((t) => t.groupId === "g").every((t) => t.position.y === 1000), "forcing one member forces the block");
 }
 
+// ── a table a client ADDS carries its place setting only as a cleaned one (review, EVE-132) ──
+// The add copies the proposed table whole, so a hand-made POST could put `setting: {}` (every reader
+// reads `t.setting?.pieces.length`) or `{ pieces: 5 }` into the studio's drawing.
+{
+  const withSetting = (setting: unknown) => mergeChanges(base, base, doc([...base.tables, T("n", 4, 9000, { setting: setting as DesignTable["setting"] })], base.placements)).doc.tables.find((t) => t.id === "n");
+  assert(withSetting({})?.setting === undefined, "an added table's malformed setting ({}) is dropped");
+  assert(withSetting({ pieces: 5 })?.setting === undefined, "…and { pieces: 5 } too");
+  const good = withSetting({ pieces: [{ id: "p", variantId: "v-plate", x: 1e9, y: 120, rotationDeg: 0 }, { id: "p", variantId: "v-plate", x: 0, y: 0, rotationDeg: 0 }, { id: "q", variantId: 7 }] })?.setting;
+  assert(good?.pieces.length === 1 && good.pieces[0].x === 1500, "…a sane one is kept CLEANED: numbers held, a bad piece and a repeated id dropped");
+  assert(withSetting(undefined) !== undefined && withSetting(undefined)?.setting === undefined, "…and a table without one is added without one");
+}
+
 console.log("delta: all checks passed");

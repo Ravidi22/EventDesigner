@@ -39,6 +39,7 @@ paths:
   - Chairs are drawn BEFORE tables in ONE floor stack, `autoStack` applied to the whole floor at print time.
   - A table's chair is packed by `packingList(…, chairOf)` — deliberately NOT in `measureTotals`, so the quote is unchanged.
   - Chairs-sheet labels are ONE stack centred on the label point, never separate layers.
+  - Place settings: packed by SEATS + spares, one quote line per distinct setting, a crew card per kind — `.claude/rules/place-settings.md`.
   - שחור-לבן is its own drawing (`MONO` in placement-map.tsx), not the colour one greyed.
   - Setting-out chains (`lib/outputs/setting-out.ts`, `check:setting-out`) refuse a scatter.
 

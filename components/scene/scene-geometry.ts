@@ -454,16 +454,20 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
   const n = Math.max(3, Math.round(relief.count));
-  const rMax = Math.max(...profile.map((p) => p.r));
+  // One half of a body split at a seam (a lamp's foot and stem, a vase's foot and its outside) is pressed
+  // in the WHOLE body's frame (LatheRelief.whole) — its zones, its pattern and its lip where they were — so
+  // the halves read as the whole; else the lathe's own.
+  const frame = relief.whole;
+  const rMax = frame?.rMax ?? Math.max(...profile.map((p) => p.r));
   const zs = profile.map((p) => p.z);
-  const z0 = Math.min(...zs);
-  const height = Math.max(...zs) - z0;
+  const z0 = frame?.z0 ?? Math.min(...zs);
+  const height = frame?.height ?? Math.max(...zs) - z0;
   const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
   const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
   const g = latheGeometry(rows, segs);
   const pos = g.getAttribute("position");
   const per = rows.length;
-  const top = Math.max(...rows.map((p) => p.z));
+  const top = frame ? frame.z0 + frame.height : Math.max(...rows.map((p) => p.z));
   // The lip may drop at most to just above the next point down, so it never folds.
   const below = Math.max(z0, ...rows.filter((p) => p.z < top - 0.5).map((p) => p.z));
   const rimN = Math.max(3, Math.round(relief.rimCount ?? n));
@@ -1153,17 +1157,22 @@ function withColour(g: BufferGeometry): void {
   g.setAttribute("color", new Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
-/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it. */
-function normaliseUv(g: BufferGeometry): void {
+/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it — or,
+ *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin, the picture's TOP
+ *  toward plan −y as the plan draws it (a texture's v runs up, and plan +y is world +z: unflipped, a
+ *  rug's print read as its mirror). */
+function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void {
   g.computeBoundingBox();
-  const box = g.boundingBox;
+  const box = frame
+    ? { min: { x: -frame.w / 2 / MM_PER_M, z: -frame.d / 2 / MM_PER_M }, max: { x: frame.w / 2 / MM_PER_M, z: frame.d / 2 / MM_PER_M } }
+    : g.boundingBox;
   if (!box) return;
   const w = Math.max(1e-6, box.max.x - box.min.x);
   const d = Math.max(1e-6, box.max.z - box.min.z);
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   if (!pos || !uv) return;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, (pos.getZ(i) - box.min.z) / d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, frame ? (box.max.z - pos.getZ(i)) / d : (pos.getZ(i) - box.min.z) / d);
   uv.needsUpdate = true;
 }
 
@@ -1277,7 +1286,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
-    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry);
+    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry, isStretched(material) ? material.imageFrameMm : undefined);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }
@@ -1423,7 +1432,7 @@ export function geometrySignature(body: BodyNode): string {
       case "lathe":
         num(p.segments ?? 0);
         num((p.scaleY ?? 1) * 1000);
-        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}` : "");
+        str(p.relief ? `${p.relief.kind ?? ""}:${p.relief.count}:${p.relief.depthMm}:${p.relief.rim ?? ""}:${p.relief.rimCount ?? 0}:${p.relief.rimDepthMm ?? 0}${p.relief.zMin !== undefined || p.relief.zMax !== undefined ? `:${p.relief.zMin ?? ""}:${p.relief.zMax ?? ""}` : ""}${p.relief.whole ? `:w${p.relief.whole.z0}:${p.relief.whole.height}:${p.relief.whole.rMax}` : ""}` : "");
         num(p.phiStartDeg ?? 0);
         str(p.faceted ? "f" : "");
         for (const q of p.profile) {

@@ -1389,8 +1389,10 @@ export function partSpan(p: Part): [number, number] {
  *  `at` does, by the part's own rule, so a later rod pass moves the part from where it now hangs. */
 export function flipPart(p: Part, H: number): Part {
   const q = flipShape(p, H);
-  const from = p.tie?.from;
-  return from && p.tie ? { ...q, tie: { ...p.tie, from: flipShape({ ...p, at: from }, H).at } } : q;
+  const tie = p.tie;
+  if (!tie || (!tie.from && !tie.near)) return q;
+  // `near` is a point, not a part's base: it flips as a point does.
+  return { ...q, tie: { ...tie, ...(tie.from ? { from: flipShape({ ...p, at: tie.from }, H).at } : {}), ...(tie.near ? { near: vec3(tie.near.x, tie.near.y, H - tie.near.z) } : {}) } };
 }
 
 function flipShape(p: Part, H: number): Part {

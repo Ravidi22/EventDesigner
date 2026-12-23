@@ -20,6 +20,8 @@ import { railLengthMm, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { clothAreaMm2 } from "@/lib/studio/ceiling-cloth";
 import type { ItemLookup } from "./aggregate";
 import type { QuoteLookup } from "./quote";
+import type { SettingRowInfo } from "@/lib/design-document/setting-count";
+import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 
 const catOrder = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 
@@ -73,6 +75,17 @@ export const priceLookup: QuoteLookup = (variantId) => {
   };
 };
 
+/** The quote's place settings (EVE-132, lib/outputs/quote-sections.ts `settings`): a saved set's
+ *  name, package price and recipe — only a live `place-settings` row — and any piece's price. */
+export const placeSettingQuote = {
+  rowOf: (id: string): SettingRowInfo | undefined => {
+    const r = resolve(id);
+    if (!r || r.product.category !== "place-settings") return undefined;
+    return { name: r.product.name, unitPrice: r.price, setting: r.product.appearance?.setting };
+  },
+  priceOf: (variantId: string): number | undefined => resolve(variantId)?.price,
+};
+
 /** How to measure the stretched items, against a real venue plan (F-4.6). A drape charges for the
  *  run it covers, so the quote has to be able to ask how long that wall is — which means reaching
  *  the venue structure the document deliberately doesn't carry. Pass the event's structure; without
@@ -99,6 +112,8 @@ export function measureContext(structure?: VenueStructure, doc?: DesignDocumentC
       return p ? (p.variants[0]?.id ?? p.id) : undefined;
     },
     isRod: (variantId) => resolve(variantId)?.product.category === "curtain-rods",
+    // A stage's carpet runs down its flights (lib/design-document/stair-carpet.ts, EVE-126).
+    isCarpet: (variantId) => surfaceIsCarpet(resolve(variantId)?.product),
     // A קאנט: the sides of its table it runs on.
     // …and a table garden: its bed's length (lib/catalog/table-bed.ts).
     edgeRunMm: doc

@@ -698,6 +698,7 @@ async function verifySettings() {
     vatRate: 0.17,
     pricesIncludeVat: false,
     showBsd: true,
+    quotePlaceSettings: false,
     currency: "€", // ignored on purpose — see below
     quoteValidityDays: 21,
     vatStatus: "licensed",
@@ -845,6 +846,20 @@ async function verifyDocuments() {
   check("…and it is still ONE row, not a copy per save", rows.length === 1, `${rows.length} rows`);
   check("the edit landed", (await fetchDocument(eventId))?.content.tables[0]?.number === 7);
 
+  // ── a save that names its revision (EVE-117 round 2, stage 4) ────────────────────────────────
+  // The studio sends the revision it read; anything else that wrote meanwhile (an AI app, another
+  // device) makes the save come back `conflict`, unwritten, with the drawing as it now is.
+  const readAt = (await fetchDocument(eventId))?.revision ?? "";
+  check("a read carries its revision", /^1:\d+$/.test(readAt), readAt);
+  const guardedSave = await saveDocument(eventId, { ...edited, tables: [{ ...edited.tables[0], number: 8 }] }, readAt);
+  check("a save at the current revision lands, with a new one", !guardedSave.conflict && !!guardedSave.revision && guardedSave.revision !== readAt, guardedSave.revision);
+  const late = await saveDocument(eventId, { ...edited, tables: [{ ...edited.tables[0], number: 99 }] }, readAt);
+  check("a save at a revision that moved is refused, unwritten", late.conflict === true && (await fetchDocument(eventId))?.content.tables[0]?.number === 8);
+  check("…and answers the drawing as it now is", late.content.tables[0]?.number === 8 && late.revision === guardedSave.revision);
+  check("\"none\" when a drawing exists is a conflict too", (await saveDocument(eventId, edited, "")).conflict === true);
+  await refuses("a revision that is not one", () => saveDocument(eventId, edited, "x:y"));
+  await saveDocument(eventId, edited);
+
   // ── sealing ──────────────────────────────────────────────────────────────────────────────────
   const sealed = await sealDocument(eventId);
   check("sealing pins the current version", sealed.version === 1, String(sealed.version));
@@ -875,8 +890,11 @@ async function verifyDocuments() {
   //
   // Simulated exactly: seal the row out from under a save by sealing between the two.
   const racy = { ...afterSeal, tables: [{ ...afterSeal.tables[0], number: 21 }] };
+  const beforeQuote = (await fetchDocument(eventId))?.revision;
   await sealDocument(eventId); // the colleague's quote, landing mid-edit
-  const rescued = await saveDocument(eventId, racy);
+  // A seal is not a change to the drawing: the designer's save, naming the revision read before it,
+  // is NOT refused — it opens the next version, as an unguarded save does.
+  const rescued = await saveDocument(eventId, racy, beforeQuote);
   check("a save whose row is sealed mid-flight opens the next version", rescued.version === 3, String(rescued.version));
   check(
     "…and the edit is actually on disk, not merely reported saved",

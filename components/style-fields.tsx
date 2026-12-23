@@ -6,6 +6,7 @@ import type { ElementStyle, DashPattern } from "@/lib/element-style";
 import { controlClassName, fieldLabelClassName } from "./control";
 import { NumberField } from "./number-field";
 import { Select, type SelectOption } from "./select";
+import { ColourPopover, type ColourExtraTab } from "./colour-picker";
 
 const DASH_OPTIONS: SelectOption[] = [
   { value: "solid", label: "רציף" },
@@ -13,23 +14,16 @@ const DASH_OPTIONS: SelectOption[] = [
   { value: "dotted", label: "מנוקד" },
 ];
 
-const DEFAULT_SWATCH = "#6d55bd";
 const HEX_RE = /^[0-9a-fA-F]{0,6}$/;
 
 const toHex = (value: string | undefined) => (value ?? "").replace("#", "").toUpperCase();
 
-const UNSET_SWATCH = {
-  backgroundImage:
-    "linear-gradient(45deg, var(--color-border) 25%, transparent 25%), linear-gradient(-45deg, var(--color-border) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--color-border) 75%), linear-gradient(-45deg, transparent 75%, var(--color-border) 75%)",
-  backgroundSize: "6px 6px",
-  backgroundPosition: "0 0, 0 3px, 3px -3px, -3px 0",
-};
-
 // One paint row, the side panel's colour field (2026-11-09, the user's redesign): the label over a
-// control-high box holding the swatch (the native colour picker, cropped to a small rounded square),
-// the hex code beside it, and — once a colour is set — its opacity and the ✕ that takes it away. A
-// paint that isn't set reads as `emptyLabel` over a checkerboard swatch; typing a full 6-digit hex
-// or picking a colour turns it on, emptying the hex field or the ✕ turns it off.
+// control-high box holding the swatch (it opens THE colour picker, components/colour-picker.tsx —
+// names, saved, recent, the full picker; EVE-142), the hex code beside it, and — once a colour is set
+// — its opacity and the ✕ that takes it away. A paint that isn't set reads as `emptyLabel` over a
+// checkerboard swatch; typing a full 6-digit hex or picking a colour turns it on, emptying the hex
+// field or the ✕ turns it off.
 export function ColorField({
   label,
   value,
@@ -41,6 +35,7 @@ export function ColorField({
   onOpacityChange,
   onClear,
   hideLabel = false,
+  extraTab,
 }: {
   label: string;
   /** The label is not drawn — a heading of the caller's says it. It still names the field. */
@@ -50,11 +45,12 @@ export function ColorField({
   opacity: number | undefined;
   emptyLabel: string;
   onChange: (value: string | undefined) => void;
-  /** Given, the OS picker's every move goes here instead of `onChange`, and `onCommit` comes when
-   *  the colour is settled (the picker's `change`, or the swatch losing focus) — so a host with an
-   *  undo history makes one drag ONE step (QA VS-8). */
+  /** Given, every move of a drag in the picker goes here instead of `onChange`, and `onCommit` comes
+   *  when the drag ends — so a host with an undo history makes one drag ONE step (QA VS-8). */
   onLive?: (value: string) => void;
   onCommit?: () => void;
+  /** A second tab in the picker's panel beside "צבע" (an image or texture, EVE-133). */
+  extraTab?: ColourExtraTab;
   /** Absent = no opacity field (a shade's swatch is a colour, no more). */
   onOpacityChange?: (opacity: number | undefined) => void;
   /** The colour AND its opacity gone, in ONE change. Two changes in a row both read the style as it
@@ -64,19 +60,6 @@ export function ColorField({
 }) {
   const hasColor = value != null;
   const focused = useRef(false);
-  // React's onChange on a colour input is the native `input` (every move of the picker); the native
-  // `change` — the colour settled — has no React prop of its own.
-  const swatchRef = useRef<HTMLInputElement>(null);
-  const commitRef = useRef(onCommit);
-  // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the pointer-up listener reads; deliberate
-  commitRef.current = onCommit;
-  useEffect(() => {
-    const el = swatchRef.current;
-    if (!el) return;
-    const settled = () => commitRef.current?.();
-    el.addEventListener("change", settled);
-    return () => el.removeEventListener("change", settled);
-  }, []);
   const [hexText, setHexText] = useState(() => toHex(value));
   useEffect(() => {
     if (!focused.current) setHexText(toHex(value));
@@ -91,18 +74,8 @@ export function ColorField({
           NumberFields and Selects round it, and focused like one: `control-group` (app/globals.css)
           moves the focus ring off whichever input inside has it and onto this box. */}
       <div className={`${controlClassName} control-group flex items-center gap-1.5 px-1.5`}>
-        {/* The swatch IS the native colour input, cropped to a square — a click opens the OS picker. */}
-        <label className="relative h-6 w-6 shrink-0 cursor-pointer overflow-hidden rounded-sm border border-border" style={hasColor ? { backgroundColor: value } : UNSET_SWATCH}>
-          <input
-            ref={swatchRef}
-            type="color"
-            value={value ?? DEFAULT_SWATCH}
-            onChange={(e) => (onLive ?? onChange)(e.target.value)}
-            onBlur={() => onCommit?.()}
-            aria-label={label}
-            className="absolute inset-0 h-full w-full cursor-pointer border-none p-0 opacity-0"
-          />
-        </label>
+        {/* The swatch opens the app's colour picker (a press, not the OS dialog). */}
+        <ColourPopover label={label} value={value} onChange={onChange} onLive={onLive} onCommit={onCommit ? () => onCommit() : undefined} extraTab={extraTab} />
 
         {/* The code reads left to right but sits against the swatch, at the box's start. */}
         <input
@@ -186,8 +159,11 @@ export function StyleFields({
   emptyLabel = "ללא",
   onLiveChange,
   onCommit,
+  fillExtraTab,
 }: {
   style: ElementStyle | undefined;
+  /** A second way in BESIDE the fill colour, in its picker (EVE-133 — a texture or a picture). */
+  fillExtraTab?: ColourExtraTab;
   onChange: (style: ElementStyle | undefined) => void;
   /** A colour picker being dragged — every move, before the colour is settled; then `onCommit`.
    *  Absent, every move is an `onChange` (ColorField's onLive). */
@@ -231,6 +207,7 @@ export function StyleFields({
           onCommit={onCommit}
           onOpacityChange={(v) => patch({ fillOpacity: v })}
           onClear={() => patch({ fill: undefined, fillOpacity: undefined })}
+          extraTab={fillExtraTab}
         />
       )}
       {!fillOnly && (

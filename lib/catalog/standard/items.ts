@@ -384,6 +384,88 @@ export const STANDARD_KIT: StandardItem[] = [
   kit("builtin-curtain", { name: "וילון", category: "curtains", layer: "ceiling", dimensions: { heightMm: 3000 }, spec: "נפילה 3.0 מ׳ — נמתח לאורך הקיר, הצד או המוט", priceUnit: "m" }),
 ];
 
+// ── כיסאות ──────────────────────────────────────────────────────────────────
+
+// EVE-140 (Ravid, 2026-12-18): a table's chair is picked in its ישיבה group from the studio's chairs
+// (lib/catalog/chairs.ts) — and a studio with NONE saw no chair question at all, because there was
+// nothing to pick. So the base library seats one: three ordinary event chairs, no price, no shades.
+//
+// The dining chair (DEFAULT_CHAIR_KEY) is the studio's default chair by NAME, not by position
+// (./default-chair.ts — the catalog read has no ORDER BY, so "the first chairs row" moved whenever a
+// row was updated), and it is drawn exactly as a table with no chair row always drew: 42×34, dining,
+// untinted — a studio that had no chair and is backfilled sees the same plan. The other two are what
+// a designer reaches for at a head table and a gala.
+//
+// Never given to a studio that already sits its tables in chairs of its own (installStandardCatalog
+// asks first): with no ORDER BY on the catalog read, a new chair row could take the default from
+// the studio's own and re-seat every table that names none.
+function chair(key: string, name: string, dimensions: { widthMm: number; depthMm: number; heightMm: number }, symbolStyle?: string): StandardItem {
+  return {
+    key,
+    product: {
+      name,
+      category: "chairs",
+      layer: "floor",
+      dimensions,
+      categoryFields: {},
+      styleTags: [],
+      visibility: "public",
+      appearance: { shape: "rect", content: "none", ...(symbolStyle ? { symbolStyle } : {}) },
+    },
+  };
+}
+
+/** The base chair that is the studio's default while it is live (./default-chair.ts). Never rename. */
+export const DEFAULT_CHAIR_KEY = "chair-dining";
+
+export const STANDARD_CHAIRS: StandardItem[] = [
+  // The plan's own chair (lib/studio/seating.ts STANDARD_CHAIR, 42×34) at the room's chair height
+  // (lib/scene/tables.ts DEFAULT_CHAIR_HEIGHT_MM, 90cm). No symbolStyle = dining.
+  chair(DEFAULT_CHAIR_KEY, "כיסא אוכל", { widthMm: 420, depthMm: 340, heightMm: 900 }),
+  chair("chair-napoleon", "כיסא נפוליאון", { widthMm: 420, depthMm: 450, heightMm: 920 }, "napoleon"),
+  chair("chair-armchair", "כורסה", { widthMm: 600, depthMm: 600, heightMm: 800 }, "armchair"),
+];
+export const STANDARD_CHAIR_KEYS: string[] = STANDARD_CHAIRS.map((i) => i.key);
+
+// ── כלי שולחן — the place setting's starter rows (EVE-132, 3a) ─────────────────────────────────────
+
+// One of each piece a preset needs (lib/design-document/place-setting.ts presetSetting), so a new
+// studio can dress a place on day one. ORDINARY rows — priced, shaded, renamed, deleted like any
+// other — never built-in. Plates and glasses are turned vessels: `revolve` is the side profile as
+// fractions of the radius and the height (r 1 = the row's diameter / 2), floor to rim.
+const PORCELAIN = "#f7f5f0";
+const GOLD = "#c9a75c";
+const SILVER = "#c8c8cc";
+
+function piece(key: string, name: string, category: string, dimensions: Product["dimensions"], appearance: Omit<MapAppearance, "content">, extra: Partial<Product> = {}): StandardItem {
+  return { key, product: { name, category, layer: "table", dimensions, categoryFields: {}, styleTags: [], visibility: "public", appearance: { content: "none", ...appearance }, ...extra } };
+}
+// Every piece says its design (lib/catalog/piece-look.ts, EVE-147) — what the plan, the crew's card
+// and the room draw it from; no hand-drawn profile beside it.
+export const STANDARD_SETTING: StandardItem[] = [
+  piece("setting-charger-gold", "תחתית זהב", "plates", { diameterMm: 330, heightMm: 20 }, { shape: "circle", material: "metal", style: { fill: GOLD }, piece: { role: "charger", rim: "beaded" } }),
+  piece("setting-charger-glass", "תחתית זכוכית שפת זהב", "plates", { diameterMm: 330, heightMm: 15 }, { shape: "circle", material: "glass-clear", piece: { role: "charger", rim: "beaded", band: "gold" } }),
+  piece("setting-plate-dinner", "צלחת ראשית לבנה", "plates", { diameterMm: 270, heightMm: 25 }, { shape: "circle", material: "ceramic", style: { fill: PORCELAIN }, piece: { role: "dinner", rim: "plain" } }),
+  piece("setting-plate-side", "צלחת פתיחה לבנה", "plates", { diameterMm: 180, heightMm: 20 }, { shape: "circle", material: "ceramic", style: { fill: PORCELAIN }, piece: { role: "side", rim: "plain" } }),
+  piece("setting-fork", "מזלג כסוף", "cutlery", { widthMm: 25, depthMm: 200, heightMm: 15 }, { shape: "rect", symbolStyle: "fork", material: "metal", style: { fill: SILVER }, piece: { piece: "fork", line: "classic", finish: "silver" } }),
+  piece("setting-knife", "סכין כסופה", "cutlery", { widthMm: 22, depthMm: 230, heightMm: 10 }, { shape: "rect", symbolStyle: "knife", material: "metal", style: { fill: SILVER }, piece: { piece: "knife", line: "classic", finish: "silver" } }),
+  piece("setting-spoon", "כף כסופה", "cutlery", { widthMm: 40, depthMm: 190, heightMm: 20 }, { shape: "rect", symbolStyle: "spoon", material: "metal", style: { fill: SILVER }, piece: { piece: "spoon", line: "classic", finish: "silver" } }),
+  piece("setting-dessert-spoon", "כפית קינוח כסופה", "cutlery", { widthMm: 32, depthMm: 150, heightMm: 15 }, { shape: "rect", symbolStyle: "dessert-spoon", material: "metal", style: { fill: SILVER }, piece: { piece: "dessert-spoon", line: "classic", finish: "silver" } }),
+  // Gold cutlery: rows of their own — a base item carries no shades (see StandardItem); a studio's
+  // own gold shade on the silver row draws gold as well (DECIDE 5).
+  piece("setting-fork-gold", "מזלג זהב", "cutlery", { widthMm: 25, depthMm: 200, heightMm: 15 }, { shape: "rect", symbolStyle: "fork", material: "metal", style: { fill: GOLD }, piece: { piece: "fork", line: "classic", finish: "gold" } }),
+  piece("setting-knife-gold", "סכין זהב", "cutlery", { widthMm: 22, depthMm: 230, heightMm: 10 }, { shape: "rect", symbolStyle: "knife", material: "metal", style: { fill: GOLD }, piece: { piece: "knife", line: "classic", finish: "gold" } }),
+  piece("setting-spoon-gold", "כף זהב", "cutlery", { widthMm: 40, depthMm: 190, heightMm: 20 }, { shape: "rect", symbolStyle: "spoon", material: "metal", style: { fill: GOLD }, piece: { piece: "spoon", line: "classic", finish: "gold" } }),
+  piece("setting-glass-water", "כוס מים", "tableware", { diameterMm: 85, heightMm: 180 }, { shape: "circle", material: "glass-clear", piece: { form: "water" } }),
+  piece("setting-glass-wine", "כוס יין", "tableware", { diameterMm: 80, heightMm: 200 }, { shape: "circle", material: "glass-clear", piece: { form: "wine" } }),
+  piece("setting-glass-flute", "כוס שמפניה", "tableware", { diameterMm: 70, heightMm: 230 }, { shape: "circle", material: "glass-clear", piece: { form: "flute" } }),
+  piece("setting-napkin-white", "מפית בד לבנה", "napkins", { widthMm: 120, depthMm: 200, heightMm: 20 }, { shape: "rect", material: "linen", style: { fill: "#f6f3ee" }, piece: { hem: "stitched", weave: "linen" } }, { stockKind: "owned" }),
+  piece("setting-ring-gold", "חבק זהב", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { shape: "circle", material: "metal", style: { fill: GOLD }, piece: { form: "band" } }),
+  piece("setting-ring-beaded", "חבק חרוזים", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { shape: "circle", material: "metal", style: { fill: GOLD }, piece: { form: "beaded" } }),
+  piece("setting-menu-card", "כרטיס תפריט", "menus", { widthMm: 100, depthMm: 210, heightMm: 2 }, { shape: "rect", material: "paper", style: { fill: "#fbfaf6" }, piece: { border: "gold", stand: "flat" } }),
+  piece("setting-placemat-round", "פלייסמט קש עגול", "placemats", { diameterMm: 380, heightMm: 0 }, { shape: "circle", material: "rattan", style: { fill: "#c8a97a" }, piece: { form: "round", weave: "rattan" } }),
+];
+
 /** The base items a stage is built and finished with — what the studio installs on its own the
  *  first time the stage tool finds none of them (installStageBasics, lib/catalog/actions.ts). */
 export const STANDARD_STAGE_KEYS: string[] = [...STANDARD_DECKS, ...STANDARD_STAGE_PARTS].map((i) => i.key);
@@ -392,4 +474,10 @@ export const STANDARD_STAGE_KEYS: string[] = [...STANDARD_DECKS, ...STANDARD_STA
 export const STANDARD_STAGE_PART_KEYS: string[] = STANDARD_STAGE_PARTS.map((i) => i.key);
 
 /** Everything the install writes. Concatenate the next department here. */
-export const STANDARD_ITEMS: StandardItem[] = [...STANDARD_TABLES, ...STANDARD_DECKS, ...STANDARD_STAGE_PARTS, ...STANDARD_BARS, ...STANDARD_KIT];
+export const STANDARD_ITEMS: StandardItem[] = [...STANDARD_TABLES, ...STANDARD_CHAIRS, ...STANDARD_DECKS, ...STANDARD_STAGE_PARTS, ...STANDARD_BARS, ...STANDARD_KIT, ...STANDARD_SETTING];
+
+/** What a studio is given of `items`: all of it, less the base chairs when it already has live
+ *  chairs of its own (see STANDARD_CHAIRS — they would compete for its default chair). */
+export function standardItemsFor(items: readonly StandardItem[], hasOwnChairs: boolean): StandardItem[] {
+  return hasOwnChairs ? items.filter((i) => !STANDARD_CHAIR_KEYS.includes(i.key)) : [...items];
+}

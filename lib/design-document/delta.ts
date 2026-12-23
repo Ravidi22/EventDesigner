@@ -24,6 +24,7 @@
 // `npm run check:delta`.
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { apply } from "./actions";
+import { cleanSetting } from "./setting-clean";
 import { duplicateNumbers, nextTableNumber, numberedUnits } from "./groups";
 
 /** One thing about a table that a change can be about. Applied in this order — a retype first, so
@@ -344,6 +345,13 @@ function mergeOnce(
         const to = nextTableNumber(doc);
         renumbered.push({ key: c.key, from: table.number, to });
         table = { ...table, number: to };
+      }
+      // Its place setting only as a CLEANED one: the add copies the proposed table whole, and a
+      // hand-made POST could name anything there (review, EVE-132).
+      if ("setting" in table) {
+        const { setting: sent, ...rest } = table;
+        const setting = cleanSetting(sent);
+        table = setting ? { ...rest, setting } : rest;
       }
       doc = apply(doc, { type: "addTable", table });
       const have = new Set(doc.placements.map((p) => p.id));

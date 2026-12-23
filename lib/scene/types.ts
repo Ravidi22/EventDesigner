@@ -67,6 +67,12 @@ export interface LatheRelief {
   /** Optional vertical zone [0..1] where relief applies (defaults to 0.1..0.985). */
   zMin?: number;
   zMax?: number;
+  /** The WHOLE body's frame when this lathe is one part of a body split at a seam — a lamp's traced
+   *  foot and stem (lamps.ts stemApart, PR #70 review #4), a vase's foot and its outside (Part.whole):
+   *  its lowest z and its height in the profile's own coordinates, and its widest r (mm). The pattern, its
+   *  fades and its rows are laid in it, so the halves press the one pattern the joined lathe did; only the
+   *  half that holds the whole's lip has a rim. Absent = the lathe's own. */
+  whole?: { z0: number; height: number; rMax: number };
 }
 
 export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal" | "contact";
@@ -102,6 +108,11 @@ export interface MaterialRef {
   kind: MaterialKind;
   texture?: Texture;
   image?: TextureImage;
+  /** A STRETCHED `image` spread over this box (mm, centred on the body's own origin, plan x × plan y)
+   *  rather than over the body's own extent — a rug's print cut by the rug's edge keeps its proportion
+   *  (lib/scene/rug-print.ts) — and the right way up: its top toward plan −y, as the plan draws it.
+   *  Absent = the body's extent, as before. */
+  imageFrameMm?: { w: number; d: number };
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -282,9 +293,11 @@ export type Part = PartShape & {
    *  length fraction along the run as built. The rod pass (./rod-forms.ts) moves it by how far that
    *  point of its arm moved; `from` is where the recipe put it, set once the pass has moved it, so a
    *  second pass never moves it twice — in the item frame, so a flip or a turn of the part moves it as it
-   *  moves `at` (overhead.ts flipPart, items.ts / floor-kinds.ts turnPart). Read by nothing else — never
-   *  geometry; the parity guard strips it. */
-  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3 };
+   *  moves `at` (overhead.ts flipPart, items.ts / floor-kinds.ts turnPart). `near` is where the part
+   *  meets its runs when its `at` is no point of it (a chair's stretcher, a tube laid about the body's
+   *  origin — plan 2026-12-16 part shapes 7, G8): a set of runs' move is read round their centre AT it,
+   *  and it moves with `from`. Read by nothing else — never geometry; the parity guard strips it. */
+  tie?: { piece: PartKey; runs: string; f: number; from?: Vec3; near?: Vec3 };
   /** One stone of a strand (./stone-parts.ts): its shape, its size along its hanging axis (mm), the
    *  colour its strand's sequence gave it, a drawn stone's name and hang hole, and the tier it hangs from
    *  (absent = the piece's own crystal, a candlestick's drops) — what the build sheet counts
@@ -313,6 +326,17 @@ export type Part = PartShape & {
    *  strips that never touch (a crystal drum lamp's 192 beads are ONE shade). Set by the recipe where
    *  touching cannot tell; never geometry; the parity guard strips it. */
   copy?: number;
+  /** On a lathe split out of ONE lathe (a vase's foot and its outside — ./items.ts vaseBody, plan 2026-12-16
+   *  part shapes 7, G11): that lathe's frame — its lowest z, its height, its widest r (mm). withGlass presses
+   *  each half in it (`LatheRelief.whole`) and lays its bands and its rim once, where the one lathe had them,
+   *  so the split cannot be seen. Never geometry; the parity guard strips it. */
+  whole?: { z0: number; h: number; r: number };
+  /** On a vessel's outside (./items.ts vaseBody, plan 2026-12-16 part shapes 7, G12): its BODY as built — the
+   *  clean line (no closed bottom, no lip turned in) as a form's fractions, r of its widest and z of its own
+   *  height, and that widest in mm (r 1 of its form) — so the editor reads the body's card and part mode off
+   *  the vessel, not off the lathe's construction points, and a form laid never moves its scale — and its
+   *  wall (mm), which the build sheet states (Task 16). Never geometry; the parity guard strips it. */
+  vesselAsBuilt?: { outline: { r: number; z: number }[]; r: number; wallMm: number };
 };
 
 /** `p` as part `piece` of its item. */
@@ -485,6 +509,9 @@ export interface SceneInput {
   /** The studio's stage railing rule (settings → במות, studio_settings.stage_railing_above_mm):
    *  a stage higher than this wears a railing on its open sides. Absent/null = off. */
   railingAboveMm?: number | null;
+  /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
+   *  every placement's context gets ItemContext.seams. Never set for a room. */
+  seams?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

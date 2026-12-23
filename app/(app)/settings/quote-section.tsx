@@ -31,6 +31,15 @@ export function QuoteSection({ s, patch, saved }: { s: BusinessSettings; patch: 
           <SwitchRow checked={s.showBsd} onChange={(showBsd) => patch({ showBsd })} label="בס״ד בראש ההצעה" hint="מודפס בפינת כל עמוד של הצעת המחיר." />
         </FieldGroup>
 
+        <FieldGroup title="שורות ההצעה">
+          <SwitchRow
+            checked={s.quotePlaceSettings}
+            onChange={(quotePlaceSettings) => patch({ quotePlaceSettings })}
+            label="הצג סט כלי שולחן בהצעת המחיר"
+            hint="שורה אחת לכל סט, לפי מספר המקומות. כבוי — הכלים עדיין ברשימת הציוד ובהזמנות, רק לא בהצעה."
+          />
+        </FieldGroup>
+
         <FieldGroup title="תנאי ההצעה">
           {/* Placeholder, never a stored default — a studio that skipped this screen must not send a
               client clauses it never agreed to. Editing a sensible draft is the point. */}

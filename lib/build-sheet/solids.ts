@@ -248,9 +248,12 @@ function localOf(part: Part): Local {
       return out;
     }
     case "sweep": {
-      // A rod bent along its line: a capsule per segment (a small ball round each end, its radius
-      // running from r[0] at the start to r[1] at the end by the length gone), so a bend shows as the
-      // chain it is. The section (square, flat, rope) is not drawn apart: the sheet dimensions the line.
+      // A rod bent along its line: a hull per segment (its radius running from r[0] at the start to r[1]
+      // at the end by the length gone), so a bend shows as the chain it is — a small ball round each BEND,
+      // and the rod's two ENDS closed flat across the line as the room closes them (lib/scene/sweep.ts),
+      // never a ball: a leg's foot ends ON the floor, not r under it (plan 2026-12-16 part shapes 7, the
+      // legs' sheet and part-fit). The section (square, flat, rope) is not drawn apart: the sheet
+      // dimensions the line.
       const path = part.path;
       const gone = [0];
       for (let i = 1; i < path.length; i++) gone.push(gone[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y, path[i].z - path[i - 1].z));
@@ -263,8 +266,29 @@ function localOf(part: Part): Local {
         }
         return pts;
       };
+      /** A ring of radius r round `c`, square to direction `d` — a flat end. */
+      const disc = (c: V3, d: V3, r: number): V3[] => {
+        const l = Math.hypot(d.x, d.y, d.z) || 1;
+        const n = v(d.x / l, d.y / l, d.z / l);
+        const a = Math.abs(n.z) < 0.9 ? v(0, 0, 1) : v(1, 0, 0);
+        const u0 = v(a.y * n.z - a.z * n.y, a.z * n.x - a.x * n.z, a.x * n.y - a.y * n.x);
+        const ul = Math.hypot(u0.x, u0.y, u0.z) || 1;
+        const u = v(u0.x / ul, u0.y / ul, u0.z / ul);
+        const w = v(n.y * u.z - n.z * u.y, n.z * u.x - n.x * u.z, n.x * u.y - n.y * u.x);
+        return Array.from({ length: RING }, (_, k) => {
+          const t = (2 * Math.PI * k) / RING;
+          return v(c.x + r * (Math.cos(t) * u.x + Math.sin(t) * w.x), c.y + r * (Math.cos(t) * u.y + Math.sin(t) * w.y), c.z + r * (Math.cos(t) * u.z + Math.sin(t) * w.z));
+        });
+      };
       const rAt = (i: number) => Math.max(0, part.r[0] + (part.r[1] - part.r[0]) * (gone[i] / total));
-      for (let i = 0; i + 1 < path.length; i++) out.hulls.push([...ball(path[i], rAt(i)), ...ball(path[i + 1], rAt(i + 1))]);
+      for (let i = 0; i + 1 < path.length; i++) {
+        const a = path[i];
+        const b = path[i + 1];
+        const d = v(b.x - a.x, b.y - a.y, b.z - a.z);
+        // A bend's ball covers the mitre where two segments meet; an end is the flat disc alone.
+        const at = (p: V3, j: number, bend: boolean) => [...disc(p, d, rAt(j)), ...(bend ? ball(p, rAt(j)) : [])];
+        out.hulls.push([...at(a, i, i > 0), ...at(b, i + 1, i + 2 < path.length)]);
+      }
       return out;
     }
     case "leaves": {

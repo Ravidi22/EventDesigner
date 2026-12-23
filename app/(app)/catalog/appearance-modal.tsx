@@ -58,15 +58,15 @@ import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorT
 import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFinish, patchShapeFinish, shadesThatDiffer, shapeFinishAt, shownShadeOf } from "@/lib/catalog/finish-edit";
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
-import { finishFieldsOf } from "@/lib/catalog/part-fields";
-import { definiteOf, formOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
+import { finishFieldsOf, type FinishField } from "@/lib/catalog/part-fields";
+import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
-import { cleanForms, formAt, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
+import { cleanForms, formAt, formWords, patchForm, removedFormPoint, reshapeable, rodPathOf, shellProfileOf, shellSidesOf, takesOutline, takesSection, takesStrand, turnedProfileOf, type PartForm, type RodPath } from "@/lib/catalog/part-forms";
 import { cutTake, type CutTake } from "@/lib/catalog/cut-edit";
 import type { CutView, LevelView, ShellView } from "@/lib/scene/pieces";
 import { typedLevelHeights } from "@/lib/scene/level-heights";
-import { CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
+import { CUSTOM_STONES_FULL, CUSTOM_STONES_MAX, cleanCustomStones, stoneOutline, stoneProblemWords, strandWords, type CustomStone, type Strand } from "@/lib/catalog/stones";
 import { defaultStrandOf } from "@/lib/catalog/strand-layout";
 import { defaultDropsStrand } from "@/lib/catalog/strand-edit";
 import { StrandCard } from "./editor/strand-card";
@@ -80,7 +80,8 @@ import { ShellFormCard } from "./editor/shell-form-card";
 import { ShellTopFigure, shellRibs } from "./editor/shell-form-view";
 import { SizeFields } from "./editor/size-fields";
 import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
-import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, seatDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
+import { chairDesignOf, rearLegsInFrame, seatHeightOf } from "@/lib/catalog/chair";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
@@ -93,6 +94,9 @@ import type { PieceHit, RodView } from "@/lib/scene/pieces";
 import { ARRANGE_LEVELS_MAX, arrangeableParts, cleanArrange, levelFormAt, levelStrands, nextLevelId, withLevelForm, type Arrangement } from "@/lib/catalog/arrange";
 import { arrangedDraft } from "@/lib/catalog/arrange-edit";
 import { ArrangeCard, workingLevels } from "./editor/arrange-card";
+import { useLibrary } from "@/lib/catalog/use-library";
+import { LIBRARY_NAME_MAX, finishForPart, formFamilyOf, formFromLibrary, formToLibrary, sameStone, shapeFromLibrary, shapeToLibrary, stoneFromLibrary, stoneToLibrary, type FormFamily, type LibraryKind } from "@/lib/catalog/library";
+import { LibraryManageDialog } from "./editor/library-manage-dialog";
 
 /** Every fold of the parts tree open — the rows a pick and the panel's header are judged against. */
 const ALL_OPEN: ReadonlySet<string> = new Set([ROOT, SHAPES_ROW]);
@@ -162,6 +166,10 @@ export function AppearanceModal({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // The business's library (part shapes Plan 8), read once as the editor opens and never waited on
+  // (ruling L8). The cards take `library` and open ONE manage dialog through `setManaging`.
+  const library = useLibrary();
+  const [managing, setManaging] = useState<{ kind: LibraryKind; family?: FormFamily } | null>(null);
   const category = CATEGORY_BY_ID[product.category];
   // A stretch category (a drape, a rug) is cut or laid to whatever it has to cover, so it has no
   // shape here — its size is drawn per placement in the studio.
@@ -461,25 +469,56 @@ export function AppearanceModal({
     key === ROOT
       ? isGlassy(preview) || [...(pieces?.looks.keys() ?? [])].some(glassLook)
       : glassLook(key) || (key.includes(".") && !pieces?.looks.has(key) && glassLook(key.slice(0, key.lastIndexOf("."))));
+  // ── The library's finishes (part shapes Plan 8, Q3a) ──────────────────────────────────────────
+  // A card offers each saved finish narrowed to the fields its part takes (one left with none is not
+  // offered); a swatch REPLACES the level's own finish — the level cleared, then the saved one
+  // written, in ONE hist.set — and "שמירת הגימור" saves the finish the card hands it (finish-card.tsx
+  // finishToSave: what the sample shows, its tone included). A library that could not be read offers
+  // nothing (ruling L8), and its save answers "הספרייה לא זמינה כרגע" (the hook, use-library.ts).
+  const savedFinishes = library.error ? [] : library.items.flatMap((i) => (i.kind === "finish" ? [i] : []));
+  const savedFor = (fields: readonly FinishField[]) =>
+    savedFinishes.map((i) => ({ id: i.id, name: i.name, finish: finishForPart(i.finish, fields) })).filter((s) => Object.keys(s.finish).length > 0);
+  const saveFinish = (name: string, finish: Finish) => library.save(name, { kind: "finish", finish });
+  const manageFinishes = () => setManaging({ kind: "finish" });
   /** The finish card of part `key` (the root included) at the level edited. */
-  const partCard = (key: PartKey) => (
-    <FinishCard
-      key={`${key}|${treeShade ?? ""}`}
-      title="גימור"
-      value={finishAt(draft.appearance, key, level)}
-      // What the part is without this level: the level cleared, the rest resolved.
-      inherited={resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle)}
-      fields={finishFieldsOf(kindU, treeStyle, key, draft.category)}
-      tone={shadeTone}
-      inheritLabel={inheritLabelOf(key)}
-      shaded={treeShade !== null}
-      glassDefault={builtAsGlass(key)}
-      open={groupsOpen.finish}
-      onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
-      colourField={key === ROOT ? rootColour : undefined}
-      onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
-    />
-  );
+  const partCard = (key: PartKey) => {
+    const value = finishAt(draft.appearance, key, level);
+    // What the part is without this level: the level cleared, the rest resolved.
+    const inherited = resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle);
+    const fields = finishFieldsOf(kindU, treeStyle, key, draft.category);
+    // The root never takes a colour of its own: its colour is the swatch at this level (rootColourTo),
+    // so a saved finish's colour goes there — where this level has one swatch to write.
+    const rootColour = key === ROOT ? rootColourTo : null;
+    const apply = (saved: Finish) => {
+      const { colour, ...rest } = saved;
+      const finish = rootColour ? rest : saved;
+      hist.set((d) => {
+        const next = withPartFinish(key, level, finish)(withPartFinish(key, level, null)(d));
+        return rootColour && colour ? rootColour(colour)(next) : next;
+      });
+    };
+    return (
+      <FinishCard
+        key={`${key}|${treeShade ?? ""}`}
+        title="גימור"
+        value={value}
+        inherited={inherited}
+        fields={fields}
+        tone={shadeTone}
+        inheritLabel={inheritLabelOf(key)}
+        shaded={treeShade !== null}
+        glassDefault={builtAsGlass(key)}
+        open={groupsOpen.finish}
+        onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
+        colourField={key === ROOT ? rootColourField : undefined}
+        onChange={(patch, gesture) => step(gesture, withPartFinish(key, level, patch))}
+        saved={savedFor(rootColour ? [...fields, "colour"] : fields)}
+        onApply={apply}
+        onSave={saveFinish}
+        onManage={manageFinishes}
+      />
+    );
+  };
   // ── סידור (plan 2026-12-16 part shapes 6, L11): the level open in its card, and a level's own form ──
   /** The level open in part `key`'s סידור card, or null — let go when another part is shown. */
   const [openLevel, setOpenLevel] = useState<{ key: PartKey; id: string } | null>(null);
@@ -525,9 +564,10 @@ export function AppearanceModal({
    *  part's shape is never per shade. While a level's own form is open, THAT is what is set. */
   const setForm = (key: PartKey, form: PartForm | null) =>
     hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance }, key, form) } }));
-  /** Whether part `key` takes a turned form here: the product is one Plan 1 reshapes (a candlestick, a
-   *  chandelier — a lamp's and a vase's turned parts wait for Plan 6), the part's kind says so, AND the
-   *  room built it as a stack. */
+  /** Whether part `key` takes a turned form here: the product reshapes (a candlestick, a chandelier, a
+   *  lamp's base, stem, finial and bulb), the part's kind says so, AND the room built it as a stack. The
+   *  room here is built with `seams` (plan 2026-12-16 part shapes 7, G1 b), so a traced lamp's stem is a
+   *  stack of its own in the editor before anything is set on it. */
   const turnable = (key: PartKey) => reshapeable(kindU, key) && formOf(kindU, key, treeStyle) === "turned" && !!pieces?.turnable.has(key);
   /** Whether part `key` is an ARM that takes a rod form here (Plan 2): the product reshapes, the part's
    *  kind is a rod, AND the settled room built it as a named run. */
@@ -600,11 +640,41 @@ export function AppearanceModal({
   // ── A stone of the row's own (Plan 4 Task 7, board B4's "אבן משלכם", C8) ──
   /** The row's drawn stones, as a save keeps them. */
   const stonesNow = () => cleanCustomStones(draft.appearance?.stones) ?? [];
+  /** The appearance with part `k`'s form written where its cards edit it (`patchFormFor` — a level's own
+   *  form while one is open) and, given, `stones` as the row's drawn stones: what a library pick and a
+   *  drawn stone write, in ONE hist.set. */
+  const withFormAndStones = (k: PartKey, form: PartForm | null, stones?: CustomStone[]) => (d: Draft): Draft => ({
+    ...d,
+    look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, ...(stones ? { stones } : {}) }, k, form) },
+  });
+  /** Drawn stone `stone` set into part `key`'s strand as `place` puts it, `stones` the row's — ONE step. */
+  const placeStone = (key: PartKey, stones: CustomStone[], stone: CustomStone, place: (saved: CustomStone) => Strand) => {
+    const k = formKeyOf(key);
+    const form: PartForm = { ...formFor(draft.appearance, k) };
+    form.strand = place(stone);
+    const kept = cleanForms(kindU, { [k]: form }, stones)?.[k] ?? null;
+    hist.set(withFormAndStones(k, kept, stones));
+  };
   /** A drawn stone saved from the dialog: its id minted here, written to the row's stones AND set into
-   *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept. */
-  const setStones = (key: PartKey, stone: Omit<CustomStone, "id">, place: (saved: CustomStone) => Strand): string | void => {
+   *  part `key`'s strand as `place` puts it — ONE undo step. Answers why not, when it cannot be kept; with
+   *  `alsoLibrary` ("שמירה גם בספרייה"), once kept, a promise of the library's refusal (or nothing) — a
+   *  refusal never undoes the row's stone. */
+  /** The library already keeps this drawing (under any name). */
+  const stoneInLibrary = (c: CustomStone) => library.items.some((i) => i.kind === "stone" && sameStone(i.stone, c));
+  /** Keep a row's stone in the library; nothing when kept, else why not. One copy of a drawing, ever. */
+  const saveStoneToLibrary = (c: CustomStone): Promise<string | void> =>
+    stoneInLibrary(c) ? Promise.resolve("האבן כבר שמורה בספרייה") : library.save(c.name, { kind: "stone", stone: stoneToLibrary(c) }).then((a) => (a === true ? undefined : a));
+  const setStones = (key: PartKey, input: Omit<CustomStone, "id"> & { alsoLibrary: boolean }, place: (saved: CustomStone) => Strand): string | void | Promise<string | void> => {
+    const { alsoLibrary, ...stone } = input;
     const had = stonesNow();
-    if (had.length >= CUSTOM_STONES_MAX) return `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט`;
+    // The row already holds this drawing: its own stone (and id) is reused, nothing appended (as a library pick does).
+    const same = had.find((c) => sameStone(c, stone));
+    if (same) {
+      placeStone(key, had, same, place);
+      if (!alsoLibrary) return;
+      return saveStoneToLibrary(same);
+    }
+    if (had.length >= CUSTOM_STONES_MAX) return CUSTOM_STONES_FULL;
     let id = `stone-${crypto.randomUUID()}`;
     while (had.some((c) => c.id === id)) id = `stone-${crypto.randomUUID()}`;
     // Why the drawing cannot be kept, in its own words (a sliver, a crossing, too big…), never a guess.
@@ -613,11 +683,80 @@ export function AppearanceModal({
     const stones = cleanCustomStones([...had, { ...stone, id }]);
     const saved = stones?.find((c) => c.id === id);
     if (!stones || !saved) return "אי אפשר לשמור את האבן הזו";
+    placeStone(key, stones, saved, place);
+    if (!alsoLibrary) return;
+    return saveStoneToLibrary(saved);
+  };
+  // ── The library's shapes and stones (part shapes Plan 8, Task 6) ──────────────────────────────────
+  // The shown part's card offers the business's saved forms of its family, each cleaned FOR THIS PART
+  // (formFromLibrary: one that keeps none of its geometry here is not offered — Review Focus 1, a vase's
+  // rim takes none) — worked out once per library, part and row stones, never per render or per part. A
+  // strand whose stones the row cannot take is still offered, drawn as saved: its pick says why, with
+  // nothing written (Review Focus 2). A
+  // pick writes the form where `setForm` writes it (a level's own form while one is open) and the stones
+  // a strand brings (L4), in ONE hist.set; a `{ problem }` writes nothing and is said on the card. A
+  // library that could not be read offers nothing (L8), and its saves answer "הספרייה לא זמינה כרגע" (the hook).
+  const mintStone = () => `stone-${crypto.randomUUID()}`;
+  const shownFormKey = formKeyOf(shownPart);
+  const rowStones = draft.appearance?.stones;
+  // The memo hangs on the kind's NAME, a value of its own: `kindU` goes on into calls the compiler
+  // cannot see into, so it would not keep a memo on it.
+  const savedKind = `${treeKind ?? ""}`;
+  const savedForms = useMemo(() => {
+    const kind = (savedKind || undefined) as SymbolKind | undefined;
+    const family = formFamilyOf(kind, shownFormKey);
+    if (!family || library.error) return [];
+    const row = cleanCustomStones(rowStones) ?? [];
+    // Ids only to draw the tiles with: a pick mints its own.
+    let n = 0;
+    const mint = () => `preview-${n++}`;
+    return library.items.flatMap((i) => {
+      if (i.kind !== "form" || i.family !== family) return [];
+      const got = formFromLibrary(kind, shownFormKey, i, row, mint);
+      if (!got) return [];
+      return [{ id: i.id, name: i.name, ...("problem" in got ? { form: i.form, custom: i.stones ?? [] } : { form: got.form, custom: got.stones }) }];
+    });
+  }, [library.items, library.error, savedKind, shownFormKey, rowStones]);
+  /** Saved form `id` picked on part `key` (a tier's stones: on the crystal's strand) — ONE undo step, none
+   *  when it is the form already there; or why it could not be used. */
+  const applySavedForm = (key: PartKey, id: string): string | void => {
     const k = formKeyOf(key);
-    const form: PartForm = { ...formFor(draft.appearance, k) };
-    form.strand = place(saved);
-    const kept = cleanForms(kindU, { [k]: form }, stones)?.[k] ?? null;
-    hist.set((d) => ({ ...d, look: { ...d.look, appearance: patchFormFor({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance, stones }, k, kept) } }));
+    const item = library.items.find((i) => i.id === id);
+    if (item?.kind !== "form") return;
+    const row = stonesNow();
+    const got = formFromLibrary(kindU, k, item, row, mintStone);
+    if (!got) return;
+    if ("problem" in got) return got.problem;
+    const same = got.stones === row && JSON.stringify(got.form) === JSON.stringify(formFor(draft.appearance, k) ?? null);
+    if (!same) hist.set(withFormAndStones(k, got.form, got.stones === row ? undefined : got.stones));
+  };
+  /** Part `key`'s form card's library: its saved shapes, the pick, and "שמירה בספרייה" of the form as it
+   *  is now (`formToLibrary` — none when it keeps nothing: no geometry, a ring's section). */
+  const formLibraryOf = (key: PartKey) => {
+    const k = formKeyOf(key);
+    const family = formFamilyOf(kindU, k);
+    if (!family) return {};
+    const form = formFor(draft.appearance, k);
+    const row = stonesNow();
+    const toSave = formToLibrary(kindU, k, form, row);
+    const words = form?.strand ? strandWords(form.strand, row) : formWords(kindU, k, form);
+    return {
+      saved: k === shownFormKey ? savedForms : [],
+      onApply: (id: string) => applySavedForm(key, id),
+      canSave: toSave !== null,
+      onSave: (name: string) => (toSave ? library.save(name, { kind: "form", ...toSave }) : Promise.resolve("אין צורה לשמור")),
+      onManage: () => setManaging({ kind: "form", family }),
+      saveName: [partLabelOf(key) || partLabelOf(k), words].filter(Boolean).join(" · ").slice(0, LIBRARY_NAME_MAX).trim(),
+    };
+  };
+  /** A library stone picked in part `key`'s strand: copied into the row (the row's own when it holds the
+   *  same drawing) and set as `place` puts it — ONE undo step (L5); or why not (the row is full). */
+  const pickLibraryStone = (key: PartKey, id: string, place: (saved: CustomStone) => Strand): string | void => {
+    const item = library.items.find((i) => i.id === id);
+    if (item?.kind !== "stone") return;
+    const got = stoneFromLibrary(item.stone, stonesNow(), mintStone);
+    if ("problem" in got) return got.problem;
+    placeStone(key, got.stones, got.stone, place);
   };
   /** Whether any strand of the row hangs drawn stone `id` (its run or its end) — then it stays (C8). */
   const stoneInUse = (id: string) =>
@@ -639,6 +778,9 @@ export function AppearanceModal({
     const built = builtStrandOf(key);
     if (!built) return null;
     const custom = cleanCustomStones(draft.appearance?.stones) ?? [];
+    const lib = formLibraryOf(key);
+    // The library's drawn stones, none the row already holds (picking it would pick the row's own).
+    const libraryStones = library.error ? [] : library.items.flatMap((i) => (i.kind === "stone" && !custom.some((c) => sameStone(c, i.stone)) ? [{ id: i.id, name: i.name, stone: i.stone }] : []));
     return (
       <StrandCard
         key={`strand|${k}`}
@@ -653,9 +795,16 @@ export function AppearanceModal({
         onChange={(next) => setStrand(key, next)}
         onSaveStone={(stone, place) => setStones(key, stone, place)}
         onForgetStone={forgetStone}
+        onSaveStoneToLibrary={library.error ? undefined : saveStoneToLibrary}
+        stoneInLibrary={stoneInLibrary}
         stoneInUse={stoneInUse}
-        stonesFull={custom.length >= CUSTOM_STONES_MAX ? `אפשר עד ${CUSTOM_STONES_MAX} אבנים משלכם בפריט` : undefined}
+        stonesFull={custom.length >= CUSTOM_STONES_MAX ? CUSTOM_STONES_FULL : undefined}
         trimmed={pieces?.stonesTrimmed ?? false}
+        {...lib}
+        libraryStones={libraryStones}
+        onPickLibraryStone={(id, place) => pickLibraryStone(key, id, place)}
+        onManageStones={library.error ? undefined : () => setManaging({ kind: "stone" })}
+        toLibrary
       />
     );
   };
@@ -710,6 +859,7 @@ export function AppearanceModal({
         onToggle={() => setFormOpen((o) => !o)}
         onChange={(next) => setCut(key, next)}
         onEdit={() => enterPartMode(key)}
+        {...formLibraryOf(key)}
       />
     );
   };
@@ -729,6 +879,7 @@ export function AppearanceModal({
           onToggle={() => setFormOpen((o) => !o)}
           onChange={(form) => setShell(key, form)}
           onEdit={() => enterPartMode(key)}
+          {...formLibraryOf(key)}
         />
       );
     const arm = rodView(key);
@@ -741,8 +892,11 @@ export function AppearanceModal({
           form={formFor(draft.appearance, key)}
           view={arm}
           labelOf={partLabelOf}
+          // A model whose rear legs are its frame (australian's hoop — lib/catalog/chair.ts REAR_LEGS_IN_FRAME, plan 2026-12-16 part shapes 7, G8).
+          note={kindU === "chair" && key === "legs" && rearLegsInFrame(chairDesignOf(draft.appearance)) ? "הרגליים האחוריות הן חלק מהמסגרת" : undefined}
           onPick={(form) => setForm(key, form)}
           onEdit={() => enterPartMode(key)}
+          {...formLibraryOf(key)}
         />
       );
     if (!turnable(key)) return null;
@@ -757,6 +911,8 @@ export function AppearanceModal({
         onToggle={() => setFormOpen((o) => !o)}
         onPick={(form) => setForm(key, form)}
         onEdit={() => enterPartMode(key)}
+        section={takesSection(kindU, key)}
+        {...formLibraryOf(key)}
       />
     );
   };
@@ -775,6 +931,12 @@ export function AppearanceModal({
     if (!out) return;
     hist.set(out.draft);
     setGrewNote(out.words ? { key, words: out.words, state: out.draft } : null);
+  };
+  /** A chair's seat typed in its legs' מידות (plan 2026-12-16 part shapes 7, G9): ONE undo step that writes
+   *  `chair.seatMm` and moves the item's height by the same Δ (seatDraft) — none when the seat is there. */
+  const setSeat = (mm: number) => {
+    const next = seatDraft(hist.present, mm);
+    if (next) hist.set(next);
   };
   /** Part `key`'s מידות group — only where its form card shows (turnable / rodable: never offer what
    *  does nothing), with the fields the part takes on this style (sizeFieldsOf — a lantern's cup its ⌀
@@ -797,6 +959,8 @@ export function AppearanceModal({
         key={`size|${key}`}
         form={arm ? "rod" : shell ? "shell" : "turned"}
         skirt={!!shell && kindU === "chair"}
+        splay={!!arm && fromTopOf(kindU, key)}
+        seat={arm && kindU === "chair" && key === "legs" ? { mm: seatHeightOf(preview), stated: !!chairDesignOf(draft.appearance)?.seatMm, onChange: setSeat } : undefined}
         only={only}
         size={partSizeOf(draft.appearance, kindU, key)}
         built={built}
@@ -897,6 +1061,32 @@ export function AppearanceModal({
     const { kind, style } = drawnAs(p);
     return removable(p.appearance, kind, shownPart) && removesPart(p, kind, shownPart, style);
   }, [hist.present, shownPart, pieces]);
+  // ── The library's free shapes (part shapes Plan 8, Task 7, ruling L6) ──────────────────────────────
+  // "+ חלק" offers them under "מהספרייה שלכם"; a pick adds a COPY as the last shape, centred on the box
+  // of what is drawn (the item's own centre on the canvas), selected — ONE hist.set. "שמירת החלק" on the
+  // shape's panel keeps the selected shape without what is placed or per shade (shapeToLibrary). A
+  // library that could not be read offers nothing, and its save answers "הספרייה לא זמינה כרגע" (L8, the
+  // hook). Not while a shape is being drawn (the canvas's outline editor holds the history then, as
+  // selectPart and onTreeSelect wait); a FRONT shape is shown where its face is — חזית, as armFromTiles
+  // goes there for a front tool.
+  const savedShapes = library.error ? [] : library.items.flatMap((i) => (i.kind === "shape" ? [{ id: i.id, name: i.name, shape: i.shape }] : []));
+  const addSavedShape = (id: string) => {
+    if (drawingPart) return;
+    const item = library.items.find((i) => i.id === id);
+    if (item?.kind !== "shape") return;
+    if (item.shape.plane === "front" && view !== "front") showView("front");
+    const partId = crypto.randomUUID();
+    hist.set((d) => {
+      const b = d.shapes.length ? drawnBounds(d.shapes) : null;
+      return withShapes(d, [...d.shapes, shapeFromLibrary(item.shape, b ? { x: b.cx, y: b.cy } : { x: 0, y: 0 }, partId)]);
+    });
+    setSel([partId]);
+    setArmedShape(null);
+  };
+  const saveShape = (part: ShapePart) => (name: string): Promise<true | string> => {
+    const shape = shapeToLibrary(part);
+    return shape ? library.save(name, { kind: "shape", shape }) : Promise.resolve("אי אפשר לשמור את הצורה הזו בספרייה");
+  };
   /** "קומת <part>" — for every part arranged in levels (not a mirror) whose card shows and may take one
    *  more level. Read when the popover opens. */
   const levelChoices = (): AddablePart[] => {
@@ -951,7 +1141,8 @@ export function AppearanceModal({
   // ── Part mode ──
   /** Opens part `key` alone, in חזית — from the card's "עריכת הצורה" or a double-click on it in 3D. */
   const enterPartMode = (key: PartKey) => {
-    if (drawingPart || !shapeable(key)) return;
+    // A ring's section (a vase's rim) takes a tile alone: part mode draws a line from the axis.
+    if (drawingPart || !shapeable(key) || takesSection(kindU, key)) return;
     if (partMode === null) viewBeforePart.current = view;
     // The editor's own view stands behind as the room (its canvases hidden, their keys off).
     if (view !== "3d") showView("3d");
@@ -1059,9 +1250,11 @@ export function AppearanceModal({
   const setRodEnd = (end: { x: number; z: number }, gesture: PartFormGesture) => {
     const key = shapingRod;
     if (!key) return;
-    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end));
+    // A chair's legs: the end writes the splay alone, the foot on the floor (plan 2026-12-16 part shapes 7).
+    const splay = fromTopOf(kindU, key);
+    if (gesture === "set") return setSize(key, armEndSize(partSizeOf(draft.appearance, kindU, key), end, splay));
     const from = endDragFrom.current ?? hist.present;
-    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end);
+    const size = armEndSize(partSizeOf(from.look.appearance, kindU, key), end, splay);
     if (gesture === "live") {
       endDragFrom.current = from;
       hist.amend(withSize(from, key, size));
@@ -1111,7 +1304,14 @@ export function AppearanceModal({
   // shade there is; with no shades, the item's fill; on "כל הגוונים" every shade has its own.
   const colourShade = levelShade ?? (liveShades.length === 1 ? liveShades[0] : undefined);
   const fillPatched = (fill: string | undefined) => (d: Draft): Draft => lookPatched({ style: { ...d.look.appearance?.style, fill } })(d);
-  const rootColour = colourShade ? (
+  /** The root's colour at the level edited written as `colour` — the shade's swatch, or the item's fill
+   *  with no shades; null on "כל הגוונים" over several shades, each with its own. */
+  const rootColourTo: ((colour: string) => (d: Draft) => Draft) | null = colourShade
+    ? (colour) => shadePatched(colourShade.id, colour)
+    : liveShades.length
+      ? null
+      : (colour) => fillPatched(colour);
+  const rootColourField = colourShade ? (
     <ColorField
       label={`צבע · ${colourShade.name || "ללא שם"}`}
       value={colourShade.swatch}
@@ -1147,21 +1347,28 @@ export function AppearanceModal({
     const inherited: Finish = treeShade !== null ? { ...shapeFinishAt(part, { shade: null }) } : {};
     fillFrom(inherited, old);
     const differs = treeShade !== null && Object.keys(shapeFinishAt(part, { shade: treeShade })).length > 0;
+    const value = shapeFinishAt(part, level);
+    const fields: FinishField[] = ["colour", "material", "shine", "pattern"];
     return (
       <>
         {treeShade !== null && <div className="border-t border-border-soft pt-3">{shadeCard(differs, withShapeFinish(part.id, { shade: treeShade }, null))}</div>}
         <FinishCard
           key={`${part.id}|${treeShade ?? ""}`}
           title="גימור"
-          value={shapeFinishAt(part, level)}
+          value={value}
           inherited={inherited}
-          fields={["colour", "material", "shine", "pattern"]}
+          fields={fields}
           tone={part.style?.fill ?? shadeTone}
           inheritLabel={treeShade !== null && Object.keys(shapeFinishAt(part, { shade: null })).length ? "כמו כל הגוונים" : "כמו הפריט"}
           shaded={treeShade !== null}
           open={groupsOpen.finish}
           onToggle={() => setGroupsOpen((o) => ({ ...o, finish: !o.finish }))}
           onChange={(patch, gesture) => step(gesture, withShapeFinish(part.id, level, patch))}
+          saved={savedFor(fields)}
+          // The level cleared (its old material with it, on "כל הגוונים"), then the saved one: ONE set.
+          onApply={(saved) => hist.set((d) => withShapeFinish(part.id, level, saved)(withShapeFinish(part.id, level, null)(d)))}
+          onSave={saveFinish}
+          onManage={manageFinishes}
         />
       </>
     );
@@ -1514,6 +1721,7 @@ export function AppearanceModal({
           groups={groups}
           onOpenElevation={() => showView("front")}
           finish={shapeCard(one)}
+          onSaveToLibrary={saveShape(one)}
           bodyTiles={(() => {
             if (shapes[0]?.id !== one.id) return undefined;
             if (previewSymbol === "flowers" || previewSymbol === "centerpiece") return FLOWER_ENVELOPES;
@@ -1680,7 +1888,7 @@ export function AppearanceModal({
               unmounted, once visited. */}
           {sceneMounted && (
             <ItemSceneView
-              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined) } : null}
+              subject={sceneShapes.length ? { key: itemSceneKey(scenePreview) + "|" + (sceneShade ?? ""), build: () => itemScene(scenePreview, sceneShade ?? undefined, { seams: true }) } : null}
               highlight={highlight}
               onPick={pickInScene}
               onOpen={openInScene}
@@ -1730,6 +1938,7 @@ export function AppearanceModal({
               onChange={setRodPath}
               // Drawn as sized only where the style takes a reach (a crystal chandelier's arms take none, R23).
               size={sizeFieldsOf(kindU, shapingRod, treeStyle).length ? partSizeOf(draft.appearance, kindU, shapingRod) : undefined}
+              splay={fromTopOf(kindU, shapingRod)}
               onSize={setRodEnd}
               inset={pieces?.insetOf(shapingRod)}
             />
@@ -1933,6 +2142,16 @@ export function AppearanceModal({
                     addLevelFromMenu(key);
                     close();
                   }}
+                  // Not offered while a shape is being drawn: a pick would wait for the drawing (addSavedShape).
+                  saved={drawingPart ? undefined : savedShapes}
+                  onAddSaved={(id) => {
+                    addSavedShape(id);
+                    close();
+                  }}
+                  onManageSaved={() => {
+                    setManaging({ kind: "shape" });
+                    close();
+                  }}
                   tiles={
                     <AddPartTiles
                       armed={armedShape}
@@ -1976,6 +2195,16 @@ export function AppearanceModal({
         onReplace={() => answerStart(false)}
         onClose={() => setStartPick(null)}
       />
+      {managing && (
+        <LibraryManageDialog
+          kind={managing.kind}
+          family={managing.family}
+          items={library.items}
+          onRename={library.rename}
+          onDelete={library.remove}
+          onClose={() => setManaging(null)}
+        />
+      )}
       <ConfirmDialog
         open={confirmDiscard}
         title="לסגור בלי לשמור?"

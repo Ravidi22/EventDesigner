@@ -9,6 +9,10 @@
 //     pleats, pleats make it round. למעלה / למטה פתוח · סגור; עובי הדופן (מ״מ).
 //  3. "עריכת הצורה" — the part opens alone (part mode, ./part-form-view.tsx with its top view).
 //
+// Under the gallery, "שמורות": the business's saved shells — outline, sides, pleats, ends and wall, each
+// kept only where this part offers it (./saved-tiles.tsx, part shapes Plan 8, L3); under "עריכת הצורה",
+// "שמירה בספרייה".
+//
 // Each field shows the build's own value in grey until it is set (W2: lib/scene/pieces.ts shellParts reads
 // the build AS BUILT — Part.shellAsBuilt — so "לפי הציור" and the grey stay what taking the form out gives
 // back while a form is set); a field the build cannot take is not offered (`ShellView.offered` — a copy of pieces takes
@@ -25,6 +29,7 @@ import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { silhouettePath } from "../revolve-editor";
 import { ShapeTile } from "./shape-tile";
+import { CardLibrarySave, SavedTiles, type FormLibraryProps } from "./saved-tiles";
 
 const TW = 28;
 const TH = 36;
@@ -62,7 +67,13 @@ export function ShellFormCard({
   onToggle,
   onChange,
   onEdit,
-}: {
+  saved,
+  onApply,
+  onSave,
+  canSave,
+  onManage,
+  saveName,
+}: FormLibraryProps<{ id: string; name: string; form: PartForm }> & {
   kind: SymbolKind | undefined;
   partKey: PartKey;
   /** The form stored for the part, at the row's level (a form is never per shade). */
@@ -153,6 +164,17 @@ export function ShellFormCard({
             </ShapeTile>
           ))}
         </div>
+        <SavedTiles
+          saved={saved}
+          cols={4}
+          onApply={onApply}
+          onManage={onManage}
+          draw={(s) => (
+            <svg width={TW} height={TH} viewBox={`0 0 ${TW} ${TH}`} aria-hidden>
+              <path d={silhouettePath(s.form.profile ?? view.outline, TW, TH, 2)} strokeWidth={1.4} strokeLinejoin="round" />
+            </svg>
+          )}
+        />
         {drawn && preset && (
           <button type="button" className="text-[13px] font-bold text-accent hover:text-accent-hover" onClick={() => pickTile(preset.key, preset.sides)}>
             {`חזרה לצורה ״${preset.label}״ שממנה התחלתם`}
@@ -211,6 +233,7 @@ export function ShellFormCard({
           </Button>
           <span className="text-[13px] text-ink-soft">החלק נפתח לבד, בחזית</span>
         </div>
+        <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
         {view.copies >= 2 && <p className="text-[13px] text-muted">{`כל ${view.copies} העותקים משתנים יחד`}</p>}
         {!view.wall && <p className="text-[13px] text-ink-soft">בנוי מחלקים — קו המתאר מכופף את כולם</p>}
       </div>

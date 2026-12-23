@@ -267,6 +267,27 @@
       "when": 1797441852243,
       "tag": "0037_notification_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797581647207,
+      "tag": "0038_saved_colours",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797669687140,
+      "tag": "0039_quote_place_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797673205047,
+      "tag": "0040_library_items",
+      "breakpoints": true
     }
   ]
 }

@@ -67,3 +67,5 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
   - `RunRail.heightBMm` gives each end its own height, absent = level; a canopy's runs and an LED run are level. The quote still bills the plan's straight line, not `runClothLengthMm`.
   - The depth is a HANDLE on the plan (ceiling-cloth-node.tsx): `sagFromPoint` sets whole centimetres, and `clothRuns` holds any depth 20 cm off the floor (`maxSagMm`).
   - The pane frames cloth by its RAIL (`clothSubject`, `lib/scene/focus.ts`) — a placement's `position` is left behind when an end is dragged.
+
+- **A tablecloth row's picture is laid on the 3D cloth (2026-12-18, EVE-133).** `clothMaterialOf` (lib/scene/tables.ts, `check:tables`) — the colour plus `appearance.textureImage` at its repeat, as a rug's. The plan, the print and B&W keep the cloth's COLOUR (the picture's stand-in); hem bands keep their own.

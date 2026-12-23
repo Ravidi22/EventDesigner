@@ -88,7 +88,7 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
-      const server = buildMcpServer(token.scopes);
+      const server = buildMcpServer(token.scopes, session?.organizationKind ?? null);
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       await server.connect(transport);
       try {

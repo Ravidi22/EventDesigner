@@ -27,7 +27,9 @@ import { type MaterialRef, type Part, transform, vec3 } from "./types";
 
 /** The charger's radius, and how far its near rim stands in from the table's edge. */
 export const CHARGER_R_MM = 158;
-export const EDGE_GAP_MM = 35;
+// A hand-span in from the edge, as the sketch lays a designed setting (place-setting.ts EDGE_MM, EVE-132:
+// "the current placement is a bit far from the edge").
+export const EDGE_GAP_MM = 15;
 /** The smallest a setting is drawn to fit (a side plate's size); below it the seat gets none. */
 export const S_MIN = 0.6;
 /** Below this scale a setting that could stand larger without its glasses drops them. */

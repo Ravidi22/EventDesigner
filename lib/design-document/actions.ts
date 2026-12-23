@@ -1,13 +1,16 @@
 // ADR-4: the ONE actions layer. No renderer mutates the document directly — every
 // change is an action applied here. That constraint is what makes undo/redo nearly free.
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
-import type { PlacementCover } from "./types";
+import type { PlacementCover, PlaceSetting } from "./types";
+import type { RugPrint } from "./types";
+import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import type { ElementStyle } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
-import { cleanBows, cleanCorners } from "../studio/rug-shape";
+import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
+import { cleanPrint, samePrint, withPrintHeld } from "../studio/rug-print";
 import { withRail, type Rail } from "../studio/rail";
 import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
@@ -45,6 +48,10 @@ export type Action =
   // Which chair goes round these tables — one action for a whole selection, one undo. null = back
   // to the studio's default chair (DesignTable.chairVariantId).
   | { type: "setTableChair"; ids: string[]; variantId: string | null }
+  // The place setting laid at every seat (DesignTable.setting, lib/design-document/place-setting.ts):
+  // the SAME setting written on every named table — a block's members, the tables a pattern reaches.
+  // null takes it off. Every edit of a piece on the sketch is one of these, so it is one undo entry.
+  | { type: "setTableSetting"; ids: string[]; setting: PlaceSetting | null }
   | { type: "addPlacement"; placement: Placement }
   | { type: "movePlacement"; id: string; position: Placement["position"] }
   // A whole selection dragged at once. ONE action rather than N, because N of them is N history
@@ -134,6 +141,16 @@ export type Action =
   | { type: "setPlacementBows"; id: string; bows: [number, number, number, number] | null }
   // A rug's corners rounded (Placement.corners). null, or every corner square, takes the field away.
   | { type: "setPlacementCorners"; id: string; corners: [number, number, number, number] | null }
+  // A rug given an OUTLINE — made round or oval, drawn free with the area pen, a free rug's side bent
+  // (EVE-127; lib/studio/rug-shape.ts layRugOutline) — or, with null, made the rectangle again. The
+  // outline is in the rug's own frame about `position` (which it may move, with `rotation`, for a
+  // shape drawn in the room); it is recentred on its box, and the rug stands where it was drawn.
+  | { type: "setPlacementOutline"; id: string; shape: { outline: Point[]; edgeCurves?: (EdgeCurve | null)[]; holes?: Point[][] } | null; position?: Point; rotation?: number }
+  // A rug's PRINT laid, moved, sized or turned — or, with null, taken off (EVE-129; lib/studio/rug-print.ts).
+  | { type: "setPlacementPrint"; id: string; print: RugPrint | null }
+  // An uploaded picture put into the rug's CURRENT print (url and proportion only), or `first` laid
+  // when it has none and this was its first upload — never a stale copy of the print from before.
+  | { type: "setPlacementPrintImage"; id: string; url: string; aspect: number; first?: RugPrint }
   /** A קאנט's sides (Placement.edgeSides) — `null` = every side again. */
   | { type: "setPlacementEdgeSides"; id: string; sides: number[] | null }
   | { type: "removePlacement"; id: string }
@@ -400,6 +417,20 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (!ids.has(t.id)) return t;
           if (action.variantId) return { ...t, chairVariantId: action.variantId };
           const { chairVariantId: _, ...rest } = t;
+          void _;
+          return rest;
+        }),
+      };
+    }
+    case "setTableSetting": {
+      const ids = new Set(action.ids);
+      if (!doc.tables.some((t) => ids.has(t.id))) return doc;
+      return {
+        ...doc,
+        tables: doc.tables.map((t) => {
+          if (!ids.has(t.id)) return t;
+          if (action.setting) return { ...t, setting: action.setting };
+          const { setting: _, ...rest } = t;
           void _;
           return rest;
         }),
@@ -705,7 +736,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
-          if (action.sizeMm) return { ...p, sizeMm: action.sizeMm };
+          // A rug made smaller keeps its print on it (lib/studio/rug-print.ts withPrintHeld).
+          if (action.sizeMm) return withPrintHeld({ ...p, sizeMm: action.sizeMm });
           const { sizeMm: _catalog, ...rest } = p;
           return rest;
         }),
@@ -717,7 +749,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (p.id !== action.id) return p;
           const bows = action.bows ? cleanBows(action.bows) : undefined;
           const { bows: _old, ...rest } = p;
-          return bows ? { ...rest, bows } : rest;
+          return withPrintHeld(bows ? { ...rest, bows } : rest);
         }),
       };
     case "setPlacementCover": {
@@ -740,6 +772,51 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           return action.sides ? { ...rest, edgeSides: [...new Set(action.sides)].sort((a, b) => a - b) } : rest;
         }),
       };
+    case "setPlacementOutline": {
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        const laid = layRugOutline(p, action.shape, action.position, action.rotation);
+        // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
+        const next = laid !== p ? withPrintHeld(laid) : laid;
+        if (next !== p) changed = true;
+        return next;
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementPrint": {
+      const print = action.print ? cleanPrint(action.print) : null;
+      if (action.print && !print) return doc;
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        if (!print) {
+          if (!p.print) return p;
+          changed = true;
+          const { print: _gone, ...rest } = p;
+          return rest;
+        }
+        if (samePrint(p.print, print)) return p;
+        changed = true;
+        return { ...p, print };
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
+    case "setPlacementPrintImage": {
+      // An upload finished: its picture goes into the print the rug has NOW — whatever was moved,
+      // sized or turned while it was on its way stays. A rug whose print was taken off meanwhile keeps
+      // none (a replace never brings a removed print back); a first upload lays `first`.
+      let changed = false;
+      const placements = doc.placements.map((p) => {
+        if (p.id !== action.id) return p;
+        const want = p.print ? { ...p.print, url: action.url, aspect: action.aspect } : action.first;
+        const print = want ? cleanPrint(want) : null;
+        if (!print || samePrint(p.print, print)) return p;
+        changed = true;
+        return withPrintHeld({ ...p, print });
+      });
+      return changed ? { ...doc, placements } : doc;
+    }
     case "setPlacementCorners":
       return {
         ...doc,
@@ -747,7 +824,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (p.id !== action.id) return p;
           const corners = action.corners ? cleanCorners(action.corners) : undefined;
           const { corners: _old, ...rest } = p;
-          return corners ? { ...rest, corners } : rest;
+          return withPrintHeld(corners ? { ...rest, corners } : rest);
         }),
       };
     case "removePlacement": {

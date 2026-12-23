@@ -8,7 +8,7 @@ import { primeCatalog } from "@/lib/catalog/storage";
 import { SceneCollector } from "./collect";
 import { applyTransform } from "./frame";
 import { type BodyNode, type LabelNode, transform, vec3 } from "./types";
-import { BARE_TABLE_TONE, CLOTH_THICK_MM, clothHemParts, clothParts, hemBands, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
+import { BARE_TABLE_TONE, CLOTH_THICK_MM, clothHemParts, clothMaterialOf, clothParts, hemBands, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
 
 // ponytail: self-check. Run: npm run check:tables
 const assert = (ok: boolean, msg: string) => {
@@ -229,6 +229,47 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   assert(ctx.count === 5 && ctx.tone === DEFAULT_TONE.candlestick.toLowerCase() && ctx.heightMm === 600 && !ctx.flowers, "a candlestick's context: its arms, the kind's tone when it has no shade, its height");
   const chairCtx = itemContextOf(onTable("y", "chair-ivory", "t1"), chair, resolve("chair-ivory"), { kind: "rect", widthMm: 450, depthMm: 500 }, false);
   assert(chairCtx.tone === "#f7f6fc" && chairCtx.chairStyle === "chiavari", "a chair's context: its variant's swatch and its style");
+
+  // A table with its OWN place setting (EVE-132) lays its pieces at every place, the illustration
+  // not at all — and does so even with the illustration switched off; a block shares one setting.
+  {
+    const plate: Product = { id: "plate", name: "צלחת ראשונה", category: "plates", layer: "table", dimensions: { diameterMm: 270, heightMm: 25 }, categoryFields: {}, styleTags: [], variants: [] };
+    const knife: Product = { id: "knife", name: "סכין", category: "cutlery", layer: "table", dimensions: { widthMm: 20, depthMm: 230, heightMm: 5 }, categoryFields: {}, styleTags: [], variants: [], appearance: { shape: "rect", content: "none", symbolStyle: "knife" } };
+    primeCatalog([round, rect, chair, cloth, candle, plate, knife]);
+    const setting = { pieces: [{ id: "s1", variantId: "plate", x: 0, y: 150, rotationDeg: 0 }, { id: "s2", variantId: "knife", x: 170, y: 150, rotationDeg: 0 }] };
+    const kinds = (o: SceneCollector) => o.nodes().filter(isBody).filter((b) => b.tag.type === "tableware");
+    for (const tableware of [true, false]) {
+      const dressed: DesignDocumentContent = { ...doc, tables: [{ ...doc.tables[0], setting }] };
+      const o = new SceneCollector();
+      tableNodes({ doc: dressed, author: true, settings: { tableware } }, o, () => 0);
+      const ware = kinds(o);
+      assert(!ware.some((b) => b.id.includes("tableware:setting")), `a table with its own setting draws no illustration (tableware ${tableware})`);
+      const pl = ware.find((b) => b.id.includes("setting:plate"));
+      const kn = ware.find((b) => b.id.includes("setting:knife"));
+      assert(!!pl && !!kn && pl.instances.length === 10 && kn.instances.length === 10, `…but its plate and knife at each of the ten places (tableware ${tableware}; got ${ware.map((b) => `${b.id}×${b.instances.length}`).join(", ")})`);
+      assert(pl!.instances.every((i) => near(i.at.z, 750) && Math.hypot(i.at.x - 5000, i.at.y - 5000) < 900), "…on the top, inside its rim");
+    }
+    const plain = new SceneCollector();
+    tableNodes({ doc, author: true }, plain, () => 0);
+    assert(kinds(plain).some((b) => b.id.includes("tableware:setting")), "a table with no setting keeps the illustration");
+    const blockDressed: DesignDocumentContent = { ...block, tables: block.tables.map((t, i) => (i === 1 ? { ...t, setting } : t)) };
+    const ob = new SceneCollector();
+    tableNodes({ doc: blockDressed, author: true }, ob, () => 0);
+    // (Its places straddle a cell's edge at x 12000: one body per cell, so count across them.)
+    const bp = kinds(ob).filter((b) => b.id.includes("setting:plate")).reduce((n, b) => n + b.instances.length, 0);
+    assert(bp === 16, `a block's setting is laid at every place of its ring, once (got ${bp})`);
+  }
+  // EVE-133: a cloth row's own picture is laid on the cloth in the room; none = its colour alone.
+  {
+    const pic = { url: "https://example.test/damask.jpg", fit: "tile" as const, tileMm: 400 };
+    const cloth = clothMaterialOf("#eeeeee", { appearance: { textureImage: pic } } as unknown as Product);
+    assert(cloth.kind === "fabric" && cloth.colour === "#eeeeee" && cloth.image?.url === pic.url && cloth.image.tileMm === 400, "a cloth row's picture: laid on the fabric at its repeat");
+    const plain = clothMaterialOf("#eeeeee", undefined);
+    assert(plain.image === undefined && plain.texture === undefined && plain.kind === "fabric", "a cloth with no picture: its colour, as before");
+    const marble = clothMaterialOf("#eeeeee", { appearance: { texture: "marble" } } as unknown as Product);
+    const both = clothMaterialOf("#eeeeee", { appearance: { texture: "marble", textureImage: pic } } as unknown as Product);
+    assert(marble.texture === "marble" && !marble.image && both.image?.url === pic.url && !both.texture, "…a built-in texture is laid as a rug's is, and a picture wins over it (PR #79 review)");
+  }
 
   console.log("scene tables ok");
 }

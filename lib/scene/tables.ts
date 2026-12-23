@@ -38,15 +38,18 @@ import { baseProfileOf } from "@/lib/element/adapter";
 import { type BlockClothView, type DressingSpot, blockClothOf, dressBlockOf, dressingSpots, kantTableOfTable, placementFootprint, tableBlock, tableBlockedSides, tableFootprint } from "@/components/footprint-shape";
 import { KANT_CATEGORY, KANT_OUT_MM, KANT_THICK_MM, kantDropOf, kantStrips } from "@/lib/catalog/kant";
 import { DEFAULT_TONE } from "@/components/item-symbol";
-import { placeSettings, type Keepout, type SettingSeat } from "./tableware";
+import { placeSettings, SETTINGS_CELL_MM, SETTINGS_LOD_MM, type Keepout, type SettingSeat } from "./tableware";
+import { settingInstances, type PieceLook } from "./setting-pieces";
+import { framesInRoom, ringFrames, seatFrames, unitSetting, type SeatFrame } from "@/lib/design-document/place-setting";
+import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
 import { casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
-import { cutRequest } from "./cut-forms";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
-import { storedForms } from "./part-forms";
+import type { PartSize } from "@/lib/catalog/part-sizes";
+import { formsRequest, storedForms, storedSizes } from "./part-forms";
 import { finishesFor } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
 import { chairDesignOf } from "@/lib/catalog/chair";
@@ -56,7 +59,7 @@ import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
+import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
 
 // --- the rules, as numbers ------------------------------------------------------------------------
 
@@ -269,6 +272,20 @@ export function tableTop(footprint: Footprint, heightMm: number, covered = false
  *  and lower, then straight down to z 0. A round table's is a lathe; any other shape's is the
  *  outline grown by `offsetOutline`, extruded from the floor, with the hem as a lip under a thinner
  *  top band — the same profile, as a polygon. */
+/** A cloth row's fabric in the room: its colour, and its own surface laid on it as a rug's is
+ *  (./materials.ts swatchMaterial) — its picture (EVE-133 — a damask, a linen, a print uploaded as the
+ *  row's surface, MapAppearance.textureImage) at the picture's repeat, else the built-in texture picked
+ *  from the same SurfacePicker (PR #79 review). The plan and the printed map keep drawing the cloth in
+ *  its colour — the surface's readable stand-in, in black and white too. The hem's bands stay their
+ *  own colours. */
+export function clothMaterialOf(colour: string, product: Product | undefined): MaterialRef {
+  const m = clothMaterial(colour);
+  const a = product?.appearance;
+  if (a?.textureImage?.url) m.image = a.textureImage;
+  else if (a?.texture) m.texture = a.texture;
+  return m;
+}
+
 export function clothParts(footprint: Footprint, tableHeightMm: number): Part[] {
   const H = tableHeightMm;
   const D = CLOTH_DROP_MM;
@@ -320,9 +337,11 @@ export interface ChairSpec {
   /** Its parts in their own finishes (lib/catalog/finish.ts, chairLookOfRow) — the chair row's, in its
    *  shade. Absent = the plain chair in `tone`. */
   look?: ChairLook;
-  /** The chair row's cleaned part forms (./part-forms.ts storedForms) — its seat and back cut as the row
-   *  placed alone is (./cut-forms.ts cutRequest, ruling T5-b). Absent = the recipe's chair. */
+  /** The chair row's cleaned part forms and sizes (./part-forms.ts storedForms, storedSizes) — its legs,
+   *  seat, back and skirt shaped and sized as the row placed alone is (./part-forms.ts formsRequest; plan
+   *  2026-12-16 part shapes 7, G10). Absent = the recipe's chair. */
   forms?: Record<PartKey, PartForm>;
+  sizes?: Record<PartKey, PartSize>;
 }
 
 /** The chair round `table`: its own row, else the studio's default (lib/catalog/chairs.ts), in its
@@ -344,6 +363,7 @@ export function chairSpecOf(table: Pick<DesignTable, "chairVariantId">): ChairSp
     tone,
     ...(row ? { look: chairLookOfRow(row, resolved?.variant?.id, tone) } : {}),
     ...(row && storedForms("chair", row.appearance).forms ? { forms: storedForms("chair", row.appearance).forms } : {}),
+    ...(row && storedSizes("chair", row.appearance, look.style) ? { sizes: storedSizes("chair", row.appearance, look.style) } : {}),
   };
 }
 
@@ -370,7 +390,7 @@ function placeChairs(seats: readonly Seat[], frame: Transform, spec: ChairSpec, 
     placeSettings(diners, settings.tops, settings.keepouts, settings.topZ, out);
   }
   // The parts are built once; every instance is the same request at its own transform.
-  const base = cutRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), spec.forms);
+  const base = formsRequest(chairRequest(spec.style, spec.widthMm, spec.depthMm, spec.heightMm, spec.look ?? spec.tone, transform(vec3(0, 0, 0)), tag), "chair", spec);
   for (const t of at) {
     out.instance({ ...base, at: t });
     out.contact(spec.widthMm, spec.depthMm, t);
@@ -421,6 +441,30 @@ export function keepoutsOf(spots: readonly DressingSpot[]): Keepout[] {
     out.push({ c: spot.at, hw, hd, rotationDeg: spot.rotation, round: footprint.kind === "circle" });
   }
   return out;
+}
+
+/** A piece's row and shade for the room (./setting-pieces.ts). */
+function pieceLook(variantId: string): PieceLook | undefined {
+  const r = resolve(variantId);
+  return r ? { product: r.product, swatch: r.swatch } : undefined;
+}
+
+/** A ring's OWN place setting (EVE-132): every piece the designer laid, at every place, on a top
+ *  `topZ` above the venue floor — cut into the settings' cells and hidden far off, as the
+ *  illustration is. Drawn whatever `SceneSettings.tableware` says: it is the design, not a picture. */
+export function layPlaceSetting(setting: PlaceSetting, frames: readonly SeatFrame[], topZ: number, out: SceneCollector): number {
+  let n = 0;
+  for (const { pieceId: _piece, place: _place, ...req } of settingInstances(setting, frames, topZ, pieceLook)) {
+    const cell = `${Math.floor(req.at.at.x / SETTINGS_CELL_MM)}_${Math.floor(req.at.at.y / SETTINGS_CELL_MM)}`;
+    out.instance({ ...req, key: `${req.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM } });
+    n++;
+  }
+  return n;
+}
+
+/** The setting a block's members share: the first member that has one (as the plan reads it). */
+export function blockSetting(members: readonly DesignTable[]): PlaceSetting | undefined {
+  return unitSetting(members, members.map((t) => t.id))?.setting;
 }
 
 /** The ring round a BLOCK: `blockSeats` in the block's frame — its centre and rotation only, never
@@ -590,7 +634,7 @@ export function dressingOf(
     if (vase) {
       const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
       out.item(`${p.id}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
-      z += vesselRimShare(vase.product) * (vase.product.dimensions.heightMm || 0);
+      z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
       const inside = vesselInsideOf(vaseCtx);
       if (inside) ctx.vessel = inside;
     } else if (kind === "flowers" || kind === "centerpiece") {
@@ -645,8 +689,9 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     }
     return hit;
   };
+  // A ring with its OWN setting lays that instead of the illustration (EVE-132).
   const settingsFor = (members: readonly DesignTable[], z: number, heightMm: number): SettingsAt | undefined =>
-    tableware ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
+    tableware && !blockSetting(members) ? { topZ: z + heightMm, tops: members.flatMap(topsOf), keepouts: members.flatMap((m) => keepoutsOf(spotsOf(m))) } : undefined;
   // Each table's top, worked out once (the block's cloth asks before the loop builds it). The top on
   // its legs — timber when the row says nothing — and the cloth over it. A shape of the row that said
   // something about its own body (a shelf a metre up, a raised tier — lib/element) is the element
@@ -718,7 +763,7 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     if (cover && !blockCloth) {
       const c = resolve(cover.variantId);
       const colour = hexOf(c?.swatch) ?? hexOf(c?.product.appearance?.style?.fill) ?? BARE_CLOTH_TONE;
-      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterial(colour), clothParts(top, heightMm), [frame]);
+      out.body(`cloth:${cover.id}`, { type: "cloth", id: cover.id, label: c?.product.name }, clothMaterialOf(colour, c?.product), clothParts(top, heightMm), [frame]);
       // Its contour (lib/catalog/border.ts): each band a stretch of the same fall at the hem, in its
       // own colour, a hair proud of the cloth.
       const hem = borderOf(cover, c?.product);
@@ -734,10 +779,17 @@ export function tableNodes(input: Pick<SceneInput, "doc" | "author"> & { setting
     // the 3D") — a number is a crew mark on a plan, and the room is what the client is shown.
     if (!t.groupId) {
       chairRing(t, z, out, undefined, settingsFor([t], z, heightMm));
+      if (t.setting?.pieces.length) layPlaceSetting(t.setting, framesInRoom(seatFrames(t), t), z + heightMm, out);
     } else if (!ringed.has(t.groupId)) {
       ringed.add(t.groupId);
       const members = doc.tables.filter((x) => x.groupId === t.groupId);
-      blockChairRing(members, doc, z, out, settingsFor(members, z, Math.max(...members.map(tableHeightOf))));
+      const blockHeight = Math.max(...members.map(tableHeightOf));
+      const block = blockChairRing(members, doc, z, out, settingsFor(members, z, blockHeight));
+      const shared = blockSetting(members);
+      if (block && shared) {
+        const frames = ringFrames(block.footprint, blockSeats(block, groupSeats(doc, t.groupId), chairSpecOf(members[0]!)));
+        layPlaceSetting(shared, framesInRoom(frames, { position: block.centre, rotation: block.rotation }), z + blockHeight, out);
+      }
     }
 
     dressingOf(doc, t, chipsOf, z + heightMm, author, out, spotsOf(t));

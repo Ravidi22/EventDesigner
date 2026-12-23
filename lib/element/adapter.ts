@@ -13,6 +13,7 @@ import { FRONT_THICK_MM, type MapShape, type PartBody, type Product, type Revolv
 import { resizeSpecOf, catalogBox, frontFace, rowShapeDims } from "@/lib/studio/footprint";
 import { cleanFinish, type Finish } from "@/lib/catalog/finish";
 import { hasSurface, type Surface } from "@/lib/catalog/textures";
+import { cleanInfill } from "@/lib/catalog/infill";
 import { frontReplacesPicture } from "@/lib/catalog/symbols";
 import { sizeParams, type ElementDefinition, type ElementPart, type ElementSize, type PartOp, type Profile } from "./types";
 
@@ -74,7 +75,9 @@ export function partOf(p: ShapePart, itemHeightMm: number): ElementPart {
   const surface = surfaceOf(p);
   const front = p.plane === "front";
   const op = front ? panelOf(p) : opOf(p.shape, p.revolve, p.hollow, p.body);
-  const own = p.zMm !== undefined || p.heightMm !== undefined || op.kind !== "extrude" ? true : undefined;
+  // A fill pattern is a body of its own (EVE-134): drips are no solid, a diamond's piping stands on it.
+  const infill = op.kind === "extrude" || op.kind === "panel" ? cleanInfill(p.infill) : undefined;
+  const own = p.zMm !== undefined || p.heightMm !== undefined || op.kind !== "extrude" || infill ? true : undefined;
   return defined({
     id: p.id,
     profile,
@@ -92,6 +95,7 @@ export function partOf(p: ShapePart, itemHeightMm: number): ElementPart {
     colour: p.style?.fill,
     material: p.material,
     ...finishesOf(p.finish, p.shadeFinishes),
+    infill,
   });
 }
 
@@ -117,6 +121,7 @@ export function definitionOf(product: Product): ElementDefinition {
     ring: a?.ring,
     hollow: a?.hollow,
   });
+  const baseOp: PartOp = front ? panelOf(dims) : frontReplacesPicture(product) ? NONE : opOf(shape, a?.revolve, a?.hollow, a?.body);
   const base: ElementPart = defined({
     id: "base",
     profile,
@@ -127,11 +132,14 @@ export function definitionOf(product: Product): ElementDefinition {
     heightMm,
     own: front ? true : undefined,
     // An arch, a gate, a chuppah drawn from the front: a plan base is its outline only (symbols.ts).
-    op: front ? panelOf(dims) : frontReplacesPicture(product) ? NONE : opOf(shape, a?.revolve, a?.hollow, a?.body),
+    op: baseOp,
     surface: a ? surfaceOf(a) : undefined,
     colour: a?.baseStyle?.fill,
     material: a?.baseMaterial,
     ...finishesOf(a?.baseFinish, a?.baseShadeFinishes),
+    // The base's fill pattern; NOT `own` — a category's picture keeps the base, and the fill is laid
+    // over it (lib/scene/element-body.ts ownBodyParts).
+    infill: baseOp.kind === "extrude" || baseOp.kind === "panel" ? cleanInfill(a?.infill) : undefined,
   });
   const box = catalogBox(product);
   return {
@@ -151,8 +159,8 @@ export function definitionOf(product: Product): ElementDefinition {
 export function hasOwnBody(product: Product): boolean {
   const a = product.appearance;
   if (!a) return false;
-  if ((a.revolve && a.revolve.length >= 2) || a.body === "none" || a.plane === "front") return true;
-  return (a.parts ?? []).some((p) => p.zMm !== undefined || p.heightMm !== undefined || (p.revolve?.length ?? 0) >= 2 || p.body === "none" || p.plane === "front");
+  if ((a.revolve && a.revolve.length >= 2) || a.body === "none" || a.plane === "front" || cleanInfill(a.infill)) return true;
+  return (a.parts ?? []).some((p) => p.zMm !== undefined || p.heightMm !== undefined || (p.revolve?.length ?? 0) >= 2 || p.body === "none" || p.plane === "front" || !!cleanInfill(p.infill));
 }
 
 /** The FIRST shape's side profile, when the element model turns it (a round base with a `revolve` —

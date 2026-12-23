@@ -2,7 +2,7 @@
 import type { Placement, TableDesign } from "../design-document/types";
 import type { Clip } from "../studio/clipboard";
 import type { CompositionLine, Product } from "./types";
-import { compositionCounts, compositionPrice, fromSelection, fromTableDesign, isTableSet, layoutRecipe } from "./composition";
+import { compositionCounts, compositionPrice, fromSelection, fromTableDesign, isTableSet, layoutRecipe, settingRow, withCleanSetting } from "./composition";
 
 // ponytail: self-check. Run: npm run check:composition
 const assert = (c: boolean, m: string) => {
@@ -124,4 +124,28 @@ const c3 = adopted.placements[1];
 assert(c3.id === "d1-1" && c3.quantity === 3 && c3.position.x === -600 && c3.scale === 1.2 && c3.mirrored === true && c3.vessel === null, "…each item as it was saved");
 const older = fromTableDesign({ ...legacy, frame: undefined, arranged: undefined }, (i) => `x${i}`);
 assert(!older.frame && !older.arranged, "a design saved before frames is a set of pieces, worn about the middle as before");
+// A table design may be a SETTING alone (EVE-132) — still a table set, worn by a table.
+const laid = { pieces: [{ id: "p", variantId: "plate", x: 0, y: 150, rotationDeg: 0, venue: true }] };
+assert(isTableSet({ tables: [], placements: [], groups: [], setting: laid }), "a setting with nothing else on the table is a table set");
+assert(!isTableSet({ tables: [], placements: [], groups: [] }), "…and an empty one is not");
+// What a browser sends is cleaned on the way in: the setting kept, junk dropped.
+const sent = {
+  name: "סט",
+  category: "place-settings",
+  appearance: { content: "none", setting: { pieces: [{ id: "p", variantId: "plate", x: 99999, y: 150, rotationDeg: 0, junk: 1 }], spareRate: 500 } },
+  composition: { tables: [], placements: [], groups: [], setting: { pieces: "nope" } },
+} as unknown as Product;
+const kept = withCleanSetting(sent);
+const ks = kept.appearance?.setting;
+assert(!!ks && ks.pieces.length === 1 && ks.pieces[0].x === 1500 && !("junk" in ks.pieces[0]) && ks.spareRate === undefined, "a saved set's recipe is cleaned, not dropped (an impossible spare share falls back to the default)");
+assert(!!kept.composition && !("setting" in kept.composition), "a broken setting in a composition is dropped");
+const designKept = withCleanSetting({ ...sent, composition: { tables: [], placements: [], groups: [], setting: laid } } as unknown as Product);
+assert(designKept.composition?.setting?.pieces[0].variantId === "plate", "a table design keeps its setting");
+// A setting saved as a "סט כלי שולחן" row: its recipe in the appearance, a table thing, its own
+// studio's (it names this studio's rows), no price of its own until one is typed.
+const row = settingRow("row1", "קלאסי זהב", { ...laid, fromId: "old", fromStamp: "abc" });
+assert(row.appearance?.setting?.fromStamp === undefined, "a set saved from a table keeps no stamp of where it came from (#86)");
+assert(row.category === "place-settings" && row.layer === "table" && row.visibility === "private", "a saved set is a private table row in סטי כלי שולחן");
+assert(row.appearance?.setting?.pieces.length === 1 && !row.appearance.setting.fromId, "…carrying the pieces, not where they came from");
+assert(row.unitPrice === undefined && row.dimensions.heightMm === 0 && row.variants.length === 0, "…unpriced, flat, with no shades");
 console.log("composition: ok");

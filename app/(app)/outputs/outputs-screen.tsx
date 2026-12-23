@@ -55,6 +55,7 @@ import { PackingList } from "./packing-list";
 import { LoadInSheet } from "./load-in-sheet";
 import { KitSchedule, PlacementMap, StageSchedule, mapWorld } from "./placement-map";
 import { TableDetail, detailWorld } from "./table-detail";
+import { PlaceSettingCard, settingCardWorld, settingCards } from "./place-setting-card";
 import { sheetScale } from "./sheet-frame";
 import { SetCover, type SetEntry } from "./set-cover";
 import { CrewFooter, CrewHeader } from "./crew-doc";
@@ -222,6 +223,7 @@ export function OutputsScreen({
   // The vase each arrangement stands in is part of its kit (lib/catalog/vessel.ts).
   const kits = useMemo(() => tableKits(doc, (p) => vesselOf(p, (id) => resolve(id)?.product)), [doc]);
   const letters = useMemo(() => kitLetters(kits), [kits]);
+  const cards = useMemo(() => settingCards(doc), [doc]);
   // Which kits get a detail sheet. Overrides over the suggestion rather than a list of ids, so a
   // kit the designer never touched follows `recommended` as the drawing changes.
   const [detailPick, setDetailPick] = useState<Record<string, boolean>>({});
@@ -250,6 +252,7 @@ export function OutputsScreen({
     | { kind: "map"; sheet: (typeof selectedSheets)[number]; z: (typeof shownZones)[number]; n: number; o: "portrait" | "landscape" }
     | { kind: "stages" }
     | { kind: "detail"; kit: (typeof kits)[number]; n: number; o: "portrait" | "landscape" }
+    | { kind: "setting"; card: (typeof cards)[number]; n: number; o: "portrait" | "landscape" }
     | { kind: "kits" };
   const setPages: SetPage[] = [];
   let framed = 0;
@@ -260,6 +263,8 @@ export function OutputsScreen({
     if (sheet.id === "stage" && stages.length > 0) setPages.push({ kind: "stages" });
   }
   for (const kit of kits) if (detailOn(kit)) setPages.push({ kind: "detail", kit, n: ++framed, o: orientFor(detailWorld(kit, doc), true) });
+  // A card per distinct place setting (EVE-132): one place drawn large, ours and the venue's.
+  for (const card of cards) setPages.push({ kind: "setting", card, n: ++framed, o: orientFor(settingCardWorld(card.setting), true) });
   if (withKits && (kits.length > 0 || undressed.length > 0)) setPages.push({ kind: "kits" });
   if (withCover) setPages.unshift({ kind: "cover" });
   const sheetTotal = framed;
@@ -268,6 +273,8 @@ export function OutputsScreen({
       ? [{ sheet: pg.n, label: pg.sheet.label, zone: pg.z.zone?.zone.name }]
       : pg.kind === "detail"
         ? [{ sheet: pg.n, label: `פרט שולחן — ערכה ${pg.kit.letter}` }]
+        : pg.kind === "setting"
+          ? [{ sheet: pg.n, label: "כרטיס סט כלי שולחן" }]
         : pg.kind === "stages"
           ? [{ sheet: null, label: "פירוט במות" }]
           : pg.kind === "kits"
@@ -385,7 +392,7 @@ export function OutputsScreen({
     [loading, doc, plan.structure, catalog.products],
   );
   const [spares, setSpares] = useState<Spares>({});
-  const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (spares[r.variantId] ?? 0) : n), 0), 0);
+  const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
   const [loadFacts, setLoadFacts] = useState<LoadInFacts | null>(null);
 
   const railDocs: RailDoc<View>[] = VIEWS.filter(({ id }) => !meeting || id !== "loadin").map(({ id, icon }) => ({
@@ -718,6 +725,12 @@ export function OutputsScreen({
         return textPage(
           "kits",
           <KitSchedule kits={kits} undressed={undressed} lookup={itemLookup} details={new Set(kits.filter(detailOn).map((k) => k.key))} meeting={meeting} />,
+        );
+      if (pg.kind === "setting")
+        return (
+          <article key={`setting-${pg.card.key}`} className={`sheet bg-canvas shadow-lifted${mono ? " grayscale" : ""}`} style={pageOf(pg.o)}>
+            <PlaceSettingCard setting={pg.card.setting} units={pg.card.units} seats={pg.card.seats} doc={doc} title={event ? zonesLabelOf(event) : ""} sheetNumber={pg.n} paper={paperOf(pg.o)} {...frame} />
+          </article>
         );
       if (pg.kind === "detail")
         return (
