@@ -75,6 +75,7 @@
     "check:measure": "tsx lib/design-document/measure.check.ts",
     "check:anchor": "tsx lib/studio/anchor.check.ts",
     "check:wall-clip": "tsx lib/studio/wall-clip.check.ts",
+    "check:joins": "tsx lib/studio/joins.check.ts",
     "check:deck-move": "tsx lib/studio/deck-move.check.ts",
     "check:clipboard": "tsx lib/studio/clipboard.check.ts",
     "check:sketches": "tsx lib/studio/sketches.check.ts",
