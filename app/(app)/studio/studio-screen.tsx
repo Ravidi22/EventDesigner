@@ -130,7 +130,7 @@ import { isVessel, takesVessel, vesselOf } from "@/lib/catalog/vessel";
 import { hungCopy, relativeSpot, type HeightWave, type OverFrame } from "@/lib/studio/hang-over";
 import { tableLine } from "@/lib/studio/table-patterns";
 import { DressingBar } from "./dressing-bar";
-import { TablePatternPicker, type PatternGroup } from "./table-pattern-picker";
+import { ApplyTablesButton, ApplyTablesDialog, applyButtonLabel, type ApplyWhat, type PatternGroup } from "./apply-tables-dialog";
 import { carriedDressing, coverOf, isBlock, landOn, memberAt, patternUnits, tableFrame, unitOf, unitPlaces, unitsOf, type DressUnit } from "./dressing-units";
 import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geometry";
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
@@ -375,6 +375,9 @@ function prunePerches(h: History): History {
   return present === h.present ? h : { ...h, present };
 }
 
+/** The דפוס dialog's subject (EVE-148): what is applied, from which table — and, for one item, which. */
+type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean; selectedTableIds: string[] };
+
 export function StudioScreen({
   mode = "full",
   initialProducts,
@@ -464,6 +467,8 @@ export function StudioScreen({
   // across a corner of the hall is how you get hold of them. One selected thing is the ordinary
   // case and still the only one the inspector has fields for.
   const [selected, setSelected] = useState<SelectionRef[]>([]);
+  // The דפוס dialog (EVE-148), open while set — what it applies, from which table.
+  const [applyDialog, setApplyDialog] = useState<ApplyDialogState | null>(null);
   // A PLACE-SETTING PIECE picked on the sketch (EVE-132): which table's setting, which piece, and the
   // place it was pressed at (arrows step in that seat's frame). Not a SelectionRef — the selection
   // stays the TABLE (its block), so every table verb still works; the piece is read through
@@ -5664,51 +5669,83 @@ export function StudioScreen({
     );
   };
 
-  /** The "which tables" panel, bound to a source table — and to one item on it, when that is what
-   *  is being applied rather than the whole table. `asBlock`: the source is the WHOLE block (its bar)
-   *  rather than one table of it, so "שאר הבלוק" is not offered. */
+  /** The דפוס dialog (EVE-148) — ONE window behind every "apply to other tables": a table's whole
+   *  design, its chair, its place setting, one item. The entries only open it (a button where the
+   *  inline picker used to sit); the selection for "שסימנתם" is read when it opens (DECIDE 3). */
+  const openApply = (kind: ApplyWhat["kind"], sourceId: string, placementId?: string, asBlock = false) =>
+    setApplyDialog({ kind, sourceId, placementId, asBlock, selectedTableIds: selected.filter((r) => r.kind === "table").map((r) => r.id) });
+
+  /** The button bound to a source table — and to one item on it, when that is what is being applied
+   *  rather than the whole table. `asBlock`: the source is the WHOLE block (its bar) rather than one
+   *  table of it, so "שאר הבלוק" is not offered. */
   const renderPattern = (sourceTableId: string, placementId?: string, asBlock = false) => (
-    <TablePatternPicker
-      tables={doc.tables}
-      units={units}
-      sourceId={sourceTableId}
-      noBlockMates={asBlock}
-      selectedTableIds={selected.filter((r) => r.kind === "table").map((r) => r.id)}
-      whole={!placementId}
-      item={(() => {
-        const p = placementId ? doc.placements.find((x) => x.id === placementId) : undefined;
-        return p ? { variantId: p.variantId, shades: shadesOf(p.variantId) } : undefined;
-      })()}
-      onApply={(groups, mode, inBlock) =>
-        placementId ? applyItemTo(placementId, groups, inBlock) : applyDressingFrom(sourceTableId, groups, mode, inBlock)
-      }
-    />
+    <ApplyTablesButton label={applyButtonLabel(placementId ? "item" : "table")} onOpen={() => openApply(placementId ? "item" : "table", sourceTableId, placementId, asBlock)} />
   );
 
-  /** The same "which tables" panel for the CHAIR alone (the ישיבה group's "החלה על שולחנות נוספים…"):
-   *  this table's chair — the default included — onto every table the pattern picks, a block whole.
-   *  In both passes: a chair is the hall's as much as the design's. One entry. */
-  const renderChairPattern = (sourceTableId: string, done: () => void) => (
-    <TablePatternPicker
-      tables={doc.tables}
-      units={units}
-      sourceId={sourceTableId}
-      selectedTableIds={selected.filter((r) => r.kind === "table").map((r) => r.id)}
-      whole={false}
-      onApply={(groups, _mode, inBlock) => {
-        const source = doc.tables.find((t) => t.id === sourceTableId);
-        if (!source) return;
-        const ids = targetUnits(groups.flatMap((g) => g.keys), inBlock)
-          .flatMap((u) => u.ids)
-          .filter((id) => id !== sourceTableId);
-        const chair = carryChair(source, [...new Set(ids)], "replace");
-        if (!chair) return;
-        act(chair);
-        showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
-        done();
-      }}
-    />
-  );
+  /** The same for the CHAIR alone (the ישיבה group): this table's chair — the default included — onto
+   *  every table the pattern picks, a block whole. In both passes: a chair is the hall's as much as the
+   *  design's. */
+  const renderChairPattern = (sourceTableId: string) => <ApplyTablesButton label={applyButtonLabel("chair")} onOpen={() => openApply("chair", sourceTableId)} />;
+
+  /** What the open dialog applies, read from the document NOW — never a name kept from when it opened. */
+  const applyWhat = (d: ApplyDialogState): ApplyWhat | null => {
+    const source = doc.tables.find((t) => t.id === d.sourceId);
+    if (!source) return null;
+    const unit = unitOf(units, d.sourceId);
+    if (d.kind === "item") {
+      const p = d.placementId ? doc.placements.find((x) => x.id === d.placementId) : undefined;
+      if (!p) return null;
+      const r = resolve(p.variantId);
+      const shades = shadesOf(p.variantId);
+      const shade = shades.find((sh) => sh.id === p.variantId)?.name;
+      return { kind: "item", name: `${r?.product.name ?? "הפריט"}${shade && shades.length > 1 ? ` · ${shade}` : ""}`, variantId: p.variantId, shades };
+    }
+    if (d.kind === "chair") return { kind: "chair", name: chairNameOf(source) ?? "כיסא ברירת המחדל" };
+    const setting = unit ? unitSetting(doc.tables, unit.ids)?.setting : undefined;
+    const settingName = setting ? (catalog.find((c) => c.id === setting.fromId)?.name ?? "מותאם") : undefined;
+    if (d.kind === "setting") return setting && settingName ? { kind: "setting", name: settingName, pieces: setting.pieces.length } : null;
+    // A whole table: what stands on it and hangs over it, by name; the chair under each answer.
+    const ids = unit?.ids ?? [d.sourceId];
+    const names = [
+      ...new Set(
+        doc.placements
+          .filter((x) => (x.layer === "table" && !!x.tableId && ids.includes(x.tableId)) || (x.layer === "ceiling" && !!x.over && ids.includes(x.over)))
+          .map((x) => resolve(x.variantId)?.product.name)
+          .filter((n): n is string => !!n),
+      ),
+    ];
+    const items = names.length === 0 ? undefined : names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} ועוד ${names.length - 2}`;
+    const chairSource = doc.tables.find((t) => t.id === (d.asBlock ? (unit?.ids[0] ?? d.sourceId) : d.sourceId)) ?? source;
+    return {
+      kind: "table",
+      items,
+      chairFor: (mode) => (patternChair(chairSource, [d.sourceId], mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined),
+      setting: settingName,
+    };
+  };
+
+  /** The apply behind the dialog, per kind — each one `batch`/`act`, so one undo entry. */
+  const applyFromDialog = (d: ApplyDialogState, groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => {
+    if (d.kind === "item") {
+      if (d.placementId) applyItemTo(d.placementId, groups, inBlock);
+      return;
+    }
+    if (d.kind === "table") {
+      applyDressingFrom(d.sourceId, groups, mode, inBlock);
+      return;
+    }
+    if (d.kind === "chair") {
+      const source = doc.tables.find((t) => t.id === d.sourceId);
+      if (!source) return;
+      const ids = targetUnits(groups.flatMap((g) => g.keys), inBlock)
+        .flatMap((u) => u.ids)
+        .filter((id) => id !== d.sourceId);
+      const chair = carryChair(source, [...new Set(ids)], "replace");
+      if (!chair) return;
+      act(chair);
+      showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
+    }
+  };
 
   // "על כל השולחנות" — the whole room in one cloth, whatever each table's type. `replaces` is every
   // cloth in the catalog, so a table already dressed — in another shade or in another cloth
@@ -6947,7 +6984,7 @@ export function StudioScreen({
                     const sel = selected.filter((r) => r.kind === "placement");
                     if (sel.length === 1) hangOverDressing(sel[0].id, wave);
                   }}
-                  picker={renderPattern(dressingTable.id)}
+                  onPattern={() => openApply("table", dressingTable.id)}
                   designs={renderDesigns(dressingTable.id)}
                   onClose={() => setDressing(null)}
                 />
@@ -7304,6 +7341,22 @@ export function StudioScreen({
           />
         )}
       </div>
+      {applyDialog &&
+        (() => {
+          const what = applyWhat(applyDialog);
+          return what ? (
+            <ApplyTablesDialog
+              tables={doc.tables}
+              units={units}
+              sourceId={applyDialog.sourceId}
+              noBlockMates={applyDialog.asBlock}
+              selectedTableIds={applyDialog.selectedTableIds}
+              what={what}
+              onApply={(groups, mode, inBlock) => applyFromDialog(applyDialog, groups, mode, inBlock)}
+              onClose={() => setApplyDialog(null)}
+            />
+          ) : null;
+        })()}
       <ProductDrawer
         product={drawer?.product ?? null}
         internal={mode === "full"}
