@@ -62,6 +62,7 @@ import { WalkingLine, slopeTextSize } from "@/components/climb-glyph";
 import { EdgeItemHandles } from "@/components/stage-edge-handles";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
 import { pergolaFromStyle, pergolaGeometry, pergolaPostOf, postSquare, type Pergola } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -3928,6 +3929,9 @@ const CarpetNode = memo(function CarpetNode({
     strokeWidth: 1.5,
   });
 
+  // What it is woven of: its own texture, else its row's material (lib/catalog/material-look.ts), tinted by its shade.
+  const rugLook = materialLook(r?.product.appearance, placement.variantId, r?.swatch ?? r?.product.appearance?.style?.fill);
+
   const shape = {
     ...draggable(placement.position, ctx, drag),
     fill: swatchOf(r, style.fill),
@@ -3957,9 +3961,9 @@ const CarpetNode = memo(function CarpetNode({
       {/* A lawn runner, a sisal mat, a printed rug: what it is woven of (or the designer's own
           picture of it), tinted by its shade. Over the rect (which keeps the pointer), under the
           border and the handles. */}
-      {anySurface(r?.product.appearance) && (
+      {anySurface(rugLook) && (
         <g transform={`translate(${x + (bowed?.centre.x ?? 0)} ${y + (bowed?.centre.y ?? 0)})`} className="pointer-events-none">
-          <ItemSurface appearance={r?.product.appearance} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
+          <ItemSurface appearance={rugLook} footprint={carpetFp ?? bowed?.footprint ?? { kind: "rect", widthMm: size.widthMm, depthMm: size.depthMm }} color={r?.swatch ?? r?.product.appearance?.style?.fill} seed={placement.id} />
         </g>
       )}
       {/* A rug's border and fringe — the two things that make a rectangle on the floor a rug. On a
@@ -4586,7 +4590,10 @@ const TableNode = memo(function TableNode({
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
-  const tableSurface = clothColour || overflow ? undefined : anySurface(tableProduct?.appearance) ? tableProduct?.appearance : undefined;
+  // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
+  // overflow warning, the top is not seen: no look is asked for, so none can paint over either.
+  const tableLook = clothColour || overflow ? undefined : materialLook(tableProduct?.appearance, table.variantId, table.style?.fill ?? (table.variantId ? resolve(table.variantId)?.swatch : undefined) ?? tableProduct?.appearance?.style?.fill);
+  const tableSurface = anySurface(tableLook) ? tableLook : undefined;
 
   return (
     <g
@@ -4620,7 +4627,7 @@ const TableNode = memo(function TableNode({
       {tableSurface && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableSurface.style?.fill} seed={table.id} />
+            <ItemSurface appearance={tableSurface} footprint={footprint} color={table.style?.fill ?? tableProduct?.appearance?.style?.fill} seed={table.id} />
           </g>
           {/* Selected, the whole edge says so; at rest a shape with a line of its own keeps it. */}
           {(() => {
@@ -5317,7 +5324,9 @@ function PlacementNodeView({
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
   // What it is made of (MapAppearance.texture) — timber, marble, a lawn — as its fill. A picture is
   // its own fill, and an overhead item is never filled at all.
-  const surfaced = !symbol && !block && !aisle && !overhead && anySurface(product?.appearance);
+  // A stage and a deck are drawn empty (the user asked), so they are never given a look from a material.
+  const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
+  const surfaced = anySurface(look);
   const content = placement.stage || symbol || block || aisle
     ? { mode: "none" as const }
     : product
@@ -5496,10 +5505,10 @@ function PlacementNodeView({
       {surfaced && (
         <>
           <g className="pointer-events-none">
-            <ItemSurface appearance={product?.appearance} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
           </g>
           {(() => {
-            const edged = selected ? footprint : edgeFootprint(product?.appearance, footprint);
+            const edged = selected ? footprint : edgeFootprint(look, footprint);
             return edged && <FootprintShape footprint={edged} fill="none" {...edge} className="pointer-events-none" />;
           })()}
         </>

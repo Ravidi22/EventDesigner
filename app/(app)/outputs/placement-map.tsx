@@ -36,6 +36,7 @@ import { ClimbGlyph, WalkingLine, slopeTextSize } from "@/components/climb-glyph
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { anySurface } from "@/lib/catalog/textures";
+import { materialLook } from "@/lib/catalog/material-look";
 import { PlantGlyph } from "@/components/plant-glyph";
 import { ItemSurface, SurfaceFill, ZoneSurface } from "@/components/surface-fill";
 import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, type BlockClothView, dressingSpots, tableBlock, tableFootprint, tableLabelPoint, tableSeats, placementFootprint, productStyle, OVERHEAD_DASH } from "@/components/footprint-shape";
@@ -1602,7 +1603,9 @@ export function TableGlyph({
     // a bare one shows its row's fill and what it is made of.
     const screen = resolveStyle(productStyle(product, t.style), "screen", { fill: "#ffffff", stroke: INK, strokeWidth: LINE_WEIGHTS.furniture });
     const footprint = tableFootprint(t);
-    const surfaced = !cloth && anySurface(product?.appearance);
+    const tableOwn = t.style?.fill ?? (t.variantId ? resolve(t.variantId)?.swatch : undefined) ?? product?.appearance?.style?.fill;
+    const look = cloth ? undefined : materialLook(product?.appearance, t.variantId, tableOwn);
+    const surfaced = anySurface(look);
     return (
       <g transform={placed(t.position, t.rotation, t.mirrored)}>
         {cloth && !blockCloth && <ClothDrape footprint={footprint} colour={cloth} border={clothBorder} />}
@@ -1616,7 +1619,7 @@ export function TableGlyph({
           strokeDasharray={dash}
           vectorEffect="non-scaling-stroke"
         />
-        {surfaced && <ItemSurface appearance={product?.appearance} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} />}
+        {surfaced && <ItemSurface appearance={look} footprint={footprint} color={t.style?.fill ?? product?.appearance?.style?.fill} seed={t.id} />}
       </g>
     );
   }
@@ -2018,7 +2021,8 @@ export function PlacementGlyph({
     // row's own fill, the category's picture in that shade, a material where the row has one.
     const screen = resolveStyle(placement.stage ? undefined : productStyle(r?.product), "screen", { fill: "#ffffff", stroke: MUTED, strokeWidth: LINE_WEIGHTS.furniture });
     const own = placement.stage ? undefined : (r?.swatch ?? r?.product.appearance?.style?.fill);
-    const surfaced = !symbol && !block && !aisle && !overhead && anySurface(r?.product.appearance);
+    const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(r?.product.appearance, placement.variantId, own);
+    const surfaced = anySurface(look);
     const dark = !!own && isDark(own);
     return (
       <g transform={`${placed({ x, y }, placement.rotation, placement.mirrored)}${scale !== 1 ? ` scale(${scale})` : ""}`}>
@@ -2054,7 +2058,7 @@ export function PlacementGlyph({
         )}
         {surfaced && (
           <g transform={lift}>
-            <ItemSurface appearance={r?.product.appearance} footprint={footprint} color={own} seed={placement.id} />
+            <ItemSurface appearance={look} footprint={footprint} color={own} seed={placement.id} />
           </g>
         )}
         {r?.product.category === "rugs" && patternBox && !joined && <RugPattern w={patternBox.w} h={patternBox.h} shape={rugShape} ink={dark ? "#ffffff" : INK} opacity={0.5} border={borderOf(placement, r.product)} footprint={carpetFp} />}

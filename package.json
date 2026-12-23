@@ -120,6 +120,7 @@
     "check:perch": "tsx lib/design-document/perch.check.ts",
     "check:edge-touch": "tsx lib/design-document/edge-touch.check.ts",
     "check:material": "tsx lib/catalog/material.check.ts",
+    "check:material-look": "tsx lib/catalog/material-look.check.ts",
     "check:candles": "tsx lib/catalog/candles.check.ts",
     "check:pieces": "tsx lib/catalog/pieces.check.ts",
     "check:part-registry": "tsx lib/catalog/part-registry.check.ts",
