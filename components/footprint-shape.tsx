@@ -13,12 +13,12 @@ import { labelAnchor } from "@/lib/studio/label-anchor";
 import { footprintSpine } from "@/lib/studio/spine";
 import { isRunner } from "@/lib/catalog/categories";
 import { CLOTH_DROP_MM } from "@/lib/catalog/symbols";
-import { KANT_CATEGORY, KANT_PLAN_BAND_MM, kantStrips, kantTableOf, type KantTable } from "@/lib/catalog/kant";
+import { KANT_CATEGORY, KANT_PLAN_BAND_MM, kantBorderStrips, kantStrips, kantTableOf, type KantTable } from "@/lib/catalog/kant";
 import { bedFootprint, bedLengthMm, bedOf } from "@/lib/catalog/table-bed";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
-import { sameBorder, type Border } from "@/lib/catalog/border";
+import { borderOf, sameBorder, type Border } from "@/lib/catalog/border";
 import { carpetFootprint, carpetShape } from "@/lib/studio/cover";
 import { seatsAround, type Seat } from "@/lib/studio/seating";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
@@ -297,6 +297,10 @@ export interface DressingSpot {
   runner: boolean;
   /** The shape to draw it with, when that is not its catalog footprint (a runner, trimmed). */
   footprint?: Footprint;
+  /** A קאנט's contour on the plan (lib/catalog/border.ts): the strips along the bottom of its band, in
+   *  the same frame as `footprint`, drawn after it in `trimColour`. */
+  trim?: Footprint;
+  trimColour?: string;
 }
 
 /** The BLOCK a table's dressing is laid out in — every table of its group, and what stands on each. */
@@ -414,15 +418,20 @@ export function dressingSpots(
     };
   });
   const kt = kants.length ? kantTableOfTable(table) : null;
-  const edged = kants.map((p) => ({
-    p,
-    local: { x: 0, y: 0 },
-    at: table.position,
-    rotation: table.rotation ?? 0,
-    box: { id: p.id, widthMm: box.widthMm, depthMm: box.depthMm },
-    runner: true,
-    footprint: { kind: "multi", parts: kantStrips(kt!, p.edgeSides, CLOTH_DROP_MM - KANT_PLAN_BAND_MM, CLOTH_DROP_MM).map((outline) => ({ outline })) } as Footprint,
-  }));
+  const edged = kants.map((p) => {
+    const contour = borderOf(p, resolve(p.variantId)?.product);
+    const trim = contour ? kantBorderStrips(kt!, p.edgeSides, CLOTH_DROP_MM, { ...contour, widthMm: Math.min(contour.widthMm, KANT_PLAN_BAND_MM) }) : [];
+    return {
+      p,
+      local: { x: 0, y: 0 },
+      at: table.position,
+      rotation: table.rotation ?? 0,
+      box: { id: p.id, widthMm: box.widthMm, depthMm: box.depthMm },
+      runner: true,
+      footprint: { kind: "multi", parts: kantStrips(kt!, p.edgeSides, CLOTH_DROP_MM - KANT_PLAN_BAND_MM, CLOTH_DROP_MM).map((outline) => ({ outline })) } as Footprint,
+      ...(contour && trim.length ? { trim: { kind: "multi", parts: trim.map((outline) => ({ outline })) } as Footprint, trimColour: contour.colour } : {}),
+    };
+  });
   const tf = beds.length ? tableFootprint(table) : null;
   const bedded = beds.map((p) => {
     const f = bedFootprint({ widthMm: box.widthMm, depthMm: box.depthMm, round: tf?.kind === "circle" || tf?.kind === "ellipse" }, bedSpecOf(p)!);

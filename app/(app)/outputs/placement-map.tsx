@@ -1067,8 +1067,16 @@ export function PlacementMap({
             const t = tableById.get(tableId);
             if (!t) return [];
             // A block laid out automatically is laid out as one, as on screen (dressBlockOf).
-            return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? [])).map(({ p, at, rotation, footprint }) => (
-              <PlacementGlyph key={p.id} placement={{ ...p, rotation }} x={at.x} y={at.y} shape={footprint} colour={colour} />
+            return dressingSpots(t, chips, dressBlockOf(doc.tables, t, (id) => chipsByTable.get(id) ?? [])).map(({ p, at, rotation, footprint, trim, trimColour }) => (
+              <Fragment key={p.id}>
+                <PlacementGlyph placement={{ ...p, rotation }} x={at.x} y={at.y} shape={footprint} colour={colour} />
+                {/* A קאנט's contour, along the outside of its band (lib/catalog/border.ts) — ink in the grey booklet. */}
+                {trim && (
+                  <g transform={`translate(${at.x} ${at.y})${rotation ? ` rotate(${rotation})` : ""}`}>
+                    <FootprintShape footprint={trim} fill={colour ? trimColour : INK} fillOpacity={colour ? 1 : 0.7} stroke="none" />
+                  </g>
+                )}
+              </Fragment>
             ));
           })}
 

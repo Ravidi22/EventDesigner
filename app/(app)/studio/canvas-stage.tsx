@@ -46,6 +46,8 @@ import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
 import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
+import { KantSideHandles } from "./kant-side-handles";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { FootprintShape, blockClothOf, blockLabelRoom, dressBlockOf, dressingSpots, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, type DressingSpot } from "@/components/footprint-shape";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
 import { startPointerGesture } from "@/lib/studio/gesture";
@@ -392,6 +394,7 @@ export function CanvasStage({
   onFocusTable,
   onExitDressing,
   onArrangeDressing,
+  onSetEdgeSides,
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
@@ -605,6 +608,8 @@ export function CanvasStage({
   /** Items dragged on the table being dressed: where every item on it now stands, in the table's own
    *  frame — one frame of a gesture, closed by onEndDrag. */
   onArrangeDressing?: (tableId: string, positions: { id: string; position: Point }[]) => void;
+  /** A קאנט's sides picked on the plan (Placement.edgeSides; undefined = every side) — one undo entry. */
+  onSetEdgeSides?: (placementId: string, sides: number[] | undefined) => void;
   /** The same over a BLOCK being dressed — each item on the table of the block it now stands on. */
   onArrangeBlock?: (positions: { id: string; tableId: string; position: Point }[]) => void;
   /** Write each table's number and its `seated/seats` on it (a block's once, on the block) — the
@@ -1383,6 +1388,15 @@ export function CanvasStage({
     if (!lay || lay.shaped) return null;
     return lay.back.kind === "sofa" || lay.front.kind === "sofa" ? { p, lay } : null;
   }, [selection, doc]);
+  // A lone קאנט picked on a table with more than one side: its sides are drawn as lines to click.
+  const kantSides = useMemo(() => {
+    if (!onSetEdgeSides || selection.length !== 1 || selection[0].kind !== "placement") return null;
+    const p = placementById.get(selection[0].id);
+    if (!p || p.locked || p.stage || !p.tableId) return null;
+    if (resolve(p.variantId)?.product.category !== KANT_CATEGORY) return null;
+    const table = tableById.get(p.tableId);
+    return table ? { p, table } : null;
+  }, [selection, placementById, tableById, onSetEdgeSides]);
   const edgingStage = useMemo(() => {
     if (selection.length !== 1 || selection[0].kind !== "placement") return null;
     const p = doc.placements.find((x) => x.id === selection[0].id);
@@ -2800,9 +2814,11 @@ export function CanvasStage({
                 // the table (its whole block) from where it stands — and a click that never moved
                 // picks the item. Not draggable on their own outside the focus mode, the items used
                 // to catch every press on a table's middle and move nothing.
-                return (spotsByTable.get(t.id) ?? []).map(({ p, at, rotation, footprint }) => (
+                return (spotsByTable.get(t.id) ?? []).map((spot) => {
+                  const { p, at, rotation, footprint } = spot;
+                  return (
+                  <Fragment key={p.id}>
                   <PlacementNode
-                    key={p.id}
                     shape={footprint}
                     placement={turned(p, rotation)}
                     x={at.x}
@@ -2816,7 +2832,10 @@ export function CanvasStage({
                     onOpen={focusTable}
                     openId={t.id}
                   />
-                ));
+                  <SpotTrim spot={spot} />
+                  </Fragment>
+                  );
+                });
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
                 banquette, as a centrepiece belongs to its table. */}
@@ -2889,6 +2908,8 @@ export function CanvasStage({
               }}
             />
           )}
+
+          {kantSides && onSetEdgeSides && <KantSideHandles table={kantSides.table} placementId={kantSides.p.id} edgeSides={kantSides.p.edgeSides} onSetEdgeSides={onSetEdgeSides} />}
 
           {sofaBench && onBenchSofa && (
             <BenchSofaHandles
@@ -5169,11 +5190,12 @@ function DressedTable({
           <line x1={-box.widthMm / 2} y1={snapped.y} x2={box.widthMm / 2} y2={snapped.y} stroke="var(--color-accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
         )}
       </g>
-      {spots.map(({ p, at, rotation, footprint }) => {
+      {spots.map((spot) => {
+        const { p, at, rotation, footprint } = spot;
         const d = chipDrag(p.id);
         return (
+          <Fragment key={p.id}>
           <PlacementNode
-            key={p.id}
             shape={footprint}
             placement={rotation === p.rotation ? p : { ...p, rotation }}
             x={at.x}
@@ -5192,11 +5214,24 @@ function DressedTable({
                   },
             }}
           />
+          <SpotTrim spot={spot} />
+          </Fragment>
         );
       })}
     </>
   );
 }
+
+/** A קאנט's contour on the plan (lib/catalog/border.ts, `DressingSpot.trim`): the outer strip of its
+ *  band in the contour's colour, over the band and under nothing — it takes no pointer. */
+const SpotTrim = memo(function SpotTrim({ spot }: { spot: DressingSpot }) {
+  if (!spot.trim) return null;
+  return (
+    <g transform={`translate(${spot.at.x} ${spot.at.y})${spot.rotation ? ` rotate(${spot.rotation})` : ""}`} className="pointer-events-none">
+      <FootprintShape footprint={spot.trim} fill={spot.trimColour} stroke="none" />
+    </g>
+  );
+});
 
 /** React.memo's comparison for a node: every prop by identity, a `shape` by value — the trimmed
  *  footprint of a runner is rebuilt per layout, and two equal ones must not re-render the node. */

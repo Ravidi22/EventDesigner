@@ -1,7 +1,7 @@
 // npm run check:border — the self-check of ./border.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Product } from "./types";
 import { type BuiltOutline } from "../studio/footprint";
-import { borderBands, borderOf, cleanBorder, clothHem, darkerShade, edgeFringe, fringeOf, sameBorder, type Border } from "./border";
+import { borderBands, borderOf, takesBorder, cleanBorder, clothHem, darkerShade, edgeFringe, fringeOf, sameBorder, type Border } from "./border";
 
 // ponytail: self-check. Run: npm run check:border
 const assert = (c: unknown, m: string) => {
@@ -21,6 +21,7 @@ assert(borderOf({ border: null }, bordered) === undefined, "null = none on this 
 const chair = { ...bordered, category: "chairs" } as Product;
 assert(borderOf({ border: own }, chair) === undefined, "a chair takes no contour even if one was stored");
 assert(borderOf(undefined, { ...bordered, category: "tablecloths" } as Product) === gold, "a cloth (and a runner) takes one");
+assert(takesBorder({ category: "table-edges" }) && borderOf({}, { ...bordered, category: "table-edges" } as Product) === gold, "a קאנט takes a contour");
 
 // Cleaning: garbage is no contour, a band with no width keeps only what it says, the inner band
 // needs a width and a colour, numbers become whole millimetres.
