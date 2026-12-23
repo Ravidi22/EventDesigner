@@ -405,6 +405,10 @@ export function dressingSpots(
   /** The block it stands in (dressBlockOf): laid out by hand, every table keeps its own places; laid
    *  out automatically, the block is one table and its items run along all of it. */
   block?: DressBlock,
+  /** Every table's bed is ITS OWN, at its own table (EVE-67, D4). What reads spots back into
+   *  placements per table — carrying a dressing to another unit, freezing positions, marquee
+   *  hit-tests — asks for it; the drawing wants the block's one bed. */
+  eachBed?: boolean,
 ): DressingSpot[] {
   // A RUNNER (isRunner) is not one of the things set out on the table — it is what they are set on.
   // It lies down the middle along the table's long side, out of the layout the others share, and it
@@ -466,7 +470,7 @@ export function dressingSpots(
   // …but a block whose every member wears the same bed has ONE, along the block (blockBed): the first
   // member draws it, the others none. A block with a different bed, or none, on a member keeps each its own.
   const hasBed = (m: DesignTable, variantId: string) => block!.chipsOf(m.id).some((c) => c.variantId === variantId && !kantOf(c) && !!bedSpecOf(c));
-  const asBlockBed = (p: Placement) => (block && block.members.length > 1 && block.members.every((m) => hasBed(m, p.variantId)) ? blockBed(block, bedSpecOf(p)!, p.variantId) : null);
+  const asBlockBed = (p: Placement) => (!eachBed && block && block.members.length > 1 && block.members.every((m) => hasBed(m, p.variantId)) ? blockBed(block, bedSpecOf(p)!, p.variantId) : null);
   const seenBlockBed = new Set<string>();
   const bedded = beds.flatMap((p) => {
     const one = asBlockBed(p);

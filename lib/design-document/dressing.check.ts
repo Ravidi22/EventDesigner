@@ -97,6 +97,8 @@ assert([...teeRow.values()].every((p) => p.x === 0 || p.y === 0), "…and בשו
   assert(first.length === 1 && second.length === 0, "the same bed on every member: the first draws one, the others none");
   const one = first[0];
   assert(close(one.at, { x: 1200, y: 0 }) && one.footprint?.kind === "multi" && one.footprint.parts.length === 1, "…one bed along the block, in the block's middle");
+  const each = tables.map((t) => dressingSpots(t, t.id === "a" ? [on("ba", "garden-a", "a")] : [on("bb", "garden-a", "b")], dressBlockOf(tables, t, (id) => (id === "a" ? [on("ba", "garden-a", "a")] : [on("bb", "garden-a", "b")])), true));
+  assert(each[0].length === 1 && each[1].length === 1 && close(each[0][0].at, { x: 0, y: 0 }) && close(each[1][0].at, { x: 2400, y: 0 }), "eachBed: every table's bed is its own, at its own table (what carrying and arranging read)");
   const [mixA, mixB] = spotsFor({ a: [on("ba", "garden-a", "a")], b: [] });
   assert(mixA.length === 1 && close(mixA[0].at, { x: 0, y: 0 }) && mixA[0].footprint?.kind === "rect" && mixB.length === 0, "mixed beds fall back: a bare member means each keeps its own (here, the one that has a bed)");
   const [difA, difB] = spotsFor({ a: [on("ba", "garden-a", "a")], b: [on("bb", "garden-b", "b")] });

@@ -57,62 +57,105 @@ export function blockBedAcross(memberDepthsMm: readonly number[], spec: BedSpec)
 }
 
 const MEET_MM = 1;
-const distToSegment = (p: Point, a: Point, b: Point): number => {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const l2 = dx * dx + dy * dy;
-  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+/** Closer than this to a straight line is on it (a vertex between collinear segments is no bend). */
+const STRAIGHT = 0.02;
+/** A mitre sharper than this (1 + cos of the turn under it) is cut square instead of running off. */
+const MITRE_MIN = 0.25;
+
+type Pt = Point;
+const unit = (a: Pt, b: Pt): Pt => {
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
 };
+const left = (u: Pt): Pt => ({ x: -u.y, y: u.x });
+const dot = (a: Pt, b: Pt) => a.x * b.x + a.y * b.y;
+
+/** A run with the vertices that lie on a straight line dropped: its stretches are single segments. */
+function straightened(run: readonly Pt[]): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < run.length; i++) {
+    if (out.length && Math.hypot(run[i].x - out[out.length - 1].x, run[i].y - out[out.length - 1].y) < MEET_MM) continue;
+    if (out.length >= 1 && i + 1 < run.length) {
+      const u0 = unit(out[out.length - 1], run[i]);
+      const u1 = unit(run[i], run[i + 1]);
+      if (Math.abs(u0.x * u1.y - u0.y * u1.x) <= STRAIGHT && dot(u0, u1) > 0) continue;
+    }
+    out.push(run[i]);
+  }
+  return out;
+}
+
+/** What the end `pt` of a run meets: nothing (free), another run's segment between its vertices
+ *  (the segment's direction), or another run's vertex or end. */
+function meeting(pt: Pt, runs: readonly (readonly Pt[])[], ri: number): "free" | "vertex" | Pt {
+  let along: Pt | null = null;
+  for (let oi = 0; oi < runs.length; oi++) {
+    if (oi === ri) continue;
+    const other = runs[oi];
+    for (let i = 0; i < other.length; i++) {
+      if (Math.hypot(other[i].x - pt.x, other[i].y - pt.y) <= MEET_MM) return "vertex";
+      if (i + 1 < other.length && !along) {
+        const a = other[i];
+        const b = other[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / l2)) : 0;
+        if (Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy)) <= MEET_MM) along = unit(a, b);
+      }
+    }
+  }
+  return along ?? "free";
+}
 
 /** ONE bed along a block's runs (its spine and arms, lib/design-document/block.ts blockSkeleton), in
- *  the runs' own frame: a rectangle `acrossMm` wide for every straight segment, as a multi. A run's
- *  FREE ends — not meeting another run — are pulled in by BED_END_MM, as a table's bed stops short of
- *  its ends; an end that meets another run (an arm's foot on the spine) is not. A bend is filled to a
- *  square corner. A segment that the pull-in eats away is dropped. */
+ *  the runs' own frame: `acrossMm` wide, a rectangle per bend-to-bend stretch of every run, as a multi.
+ *  The parts ABUT and never overlap, so the plan strokes no seam and the flowers are not doubled:
+ *  a straight stretch is ONE part however many vertices lie on it; two stretches of a bend meet on
+ *  their mitre; an arm leaving another run starts on that run's bed EDGE. A run's FREE ends — meeting
+ *  no other run — are pulled in by BED_END_MM, as a table's bed stops short of its ends. (An arm that
+ *  leaves from another run's very end or bend starts at its centre line and overlaps there.) */
 export function bedAlongRuns(runs: readonly (readonly Point[])[], acrossMm: number): Footprint {
-  const parts: { outline: Point[] }[] = [];
   const half = acrossMm / 2;
-  runs.forEach((run, ri) => {
+  const simple = runs.map(straightened);
+  const parts: { outline: Point[] }[] = [];
+  simple.forEach((run, ri) => {
     if (run.length < 2) return;
-    const meets = (pt: Point) =>
-      runs.some((other, oi) => {
-        if (oi === ri) return false;
-        for (let i = 0; i < other.length; i++) {
-          if (Math.hypot(other[i].x - pt.x, other[i].y - pt.y) <= MEET_MM) return true;
-          if (i + 1 < other.length && distToSegment(pt, other[i], other[i + 1]) <= MEET_MM) return true;
-        }
-        return false;
-      });
-    const freeStart = !meets(run[0]);
-    const freeEnd = !meets(run[run.length - 1]);
     const last = run.length - 2;
     for (let i = 0; i <= last; i++) {
       const a = run[i];
       const b = run[i + 1];
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      if (len < MEET_MM) continue;
-      const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
-      let from = 0;
-      let to = len;
-      if (i === 0 && freeStart) from += BED_END_MM;
-      if (i === last && freeEnd) to -= BED_END_MM;
-      // A bend: carry each segment half a bed past the vertex so the corner is not notched.
-      if (i > 0) {
-        const p = run[i - 1];
-        const lp = Math.hypot(a.x - p.x, a.y - p.y);
-        if (lp > 0 && Math.abs((a.x - p.x) / lp * u.y - (a.y - p.y) / lp * u.x) > 0.02) from -= half;
-      }
-      if (i < last) {
-        const q = run[i + 2];
-        const lq = Math.hypot(q.x - b.x, q.y - b.y);
-        if (lq > 0 && Math.abs(u.x * ((q.y - b.y) / lq) - u.y * ((q.x - b.x) / lq)) > 0.02) to += half;
-      }
-      if (to - from < MEET_MM) continue;
-      const n = { x: -u.y * half, y: u.x * half };
-      const s = { x: a.x + u.x * from, y: a.y + u.y * from };
-      const e = { x: a.x + u.x * to, y: a.y + u.y * to };
-      parts.push({ outline: [{ x: s.x + n.x, y: s.y + n.y }, { x: e.x + n.x, y: e.y + n.y }, { x: e.x - n.x, y: e.y - n.y }, { x: s.x - n.x, y: s.y - n.y }] });
+      const u = unit(a, b);
+      const n = left(u);
+      const at = (c: Pt, v: number, k: number) => ({ x: c.x + n.x * v + u.x * k, y: c.y + n.y * v + u.y * k });
+      const butt = (pt: Pt, k: number): [Pt, Pt] => [at(pt, half, k), at(pt, -half, k)];
+      // The corners of a bend, shared with the neighbouring stretch: on the line bisecting the turn.
+      const mitre = (v: Pt, n0: Pt, n1: Pt): [Pt, Pt] => {
+        const d = 1 + dot(n0, n1);
+        if (d < MITRE_MIN) return butt(v, 0);
+        const m = { x: ((n0.x + n1.x) * half) / d, y: ((n0.y + n1.y) * half) / d };
+        return [{ x: v.x + m.x, y: v.y + m.y }, { x: v.x - m.x, y: v.y - m.y }];
+      };
+      // The corners of a run's own end: pulled in when free, on another stretch's bed edge when it
+      // leaves the middle of one (cut parallel to it), square on a point otherwise.
+      const runEnd = (pt: Pt, sign: 1 | -1): [Pt, Pt] => {
+        const hit = meeting(pt, simple, ri);
+        if (hit === "free") return butt(pt, sign * BED_END_MM);
+        if (hit === "vertex") return butt(pt, 0);
+        const nw = left(hit);
+        const d = { x: u.x * sign, y: u.y * sign };
+        const side = dot(d, nw);
+        if (Math.abs(side) < 0.05) return butt(pt, 0);
+        const corner = (sg: number): Pt => {
+          const t = (half * Math.sign(side) - sg * half * dot(n, nw)) / side;
+          return { x: pt.x + d.x * t + n.x * sg * half, y: pt.y + d.y * t + n.y * sg * half };
+        };
+        return [corner(1), corner(-1)];
+      };
+      const [s1, s2] = i > 0 ? mitre(a, left(unit(run[i - 1], a)), n) : runEnd(a, 1);
+      const [e1, e2] = i < last ? mitre(b, n, left(unit(b, run[i + 2]))) : runEnd(b, -1);
+      if (dot({ x: e1.x - s1.x, y: e1.y - s1.y }, u) < MEET_MM || dot({ x: e2.x - s2.x, y: e2.y - s2.y }, u) < MEET_MM) continue;
+      parts.push({ outline: [s1, e1, e2, s2] });
     }
   });
   return { kind: "multi", parts };

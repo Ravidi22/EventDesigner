@@ -4928,7 +4928,7 @@ function DressingOverlay({
           };
           const ids = [
             ...members.flatMap((m) =>
-              dressingSpots(m.table, m.chips, dressBlock)
+              dressingSpots(m.table, m.chips, dressBlock, true)
                 .filter((sp) => touches(sp.at, sp.box.widthMm, sp.box.depthMm, m.table.rotation ?? 0))
                 .map((sp) => sp.p.id),
             ),
