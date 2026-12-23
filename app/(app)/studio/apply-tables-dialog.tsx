@@ -275,6 +275,8 @@ export function ApplyTablesDialog({
                 {inBlock ? "השולחנות האחרים בבלוק — כל אחד מקבל את מה שעל השולחן הזה, באותו מקום." : RHYTHM_HINT[rhythm]}
               </p>
               {halves && !twoShades && (
+                // Never shrunk: when the hint needs the room, the toggle wraps to a line of its own.
+                <div className="shrink-0">
                 <Segmented
                   label="איזה חצי"
                   hideLabel
@@ -288,6 +290,7 @@ export function ApplyTablesDialog({
                     clearHand();
                   }}
                 />
+                </div>
               )}
             </div>
           </Step>
@@ -366,6 +369,18 @@ export function ApplyTablesDialog({
               options={[
                 ["replace", "מחליפים"],
                 ["add", "מוסיפים"],
+              ]}
+              onChange={setMode}
+            />
+          )}
+          {/* A set goes "add" only onto a table without one (carrySetting) — said in those words. */}
+          {what.kind === "setting" && (
+            <Segmented
+              label="שולחן שכבר יש עליו סט"
+              value={mode}
+              options={[
+                ["replace", "מחליפים"],
+                ["add", "משאירים את שלו"],
               ]}
               onChange={setMode}
             />

@@ -5724,6 +5724,24 @@ export function StudioScreen({
     };
   };
 
+  /** A unit's place setting alone onto the units a pattern picked (EVE-148) — the chair's rule
+   *  (carrySetting): "replace" makes them wear it, "add" gives it only to a table without one. Never
+   *  onto the source's own unit. Nothing to do says so and writes nothing. */
+  const applySettingTo = (sourceTableId: string, groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => {
+    const fromTable = doc.tables.find((t) => t.id === sourceTableId);
+    const from = fromTable ? (inBlock ? soloUnit(fromTable) : unitOf(units, sourceTableId)) : undefined;
+    const setting = from ? unitSetting(doc.tables, from.ids)?.setting : undefined;
+    if (!from || !setting) return;
+    const to = targetUnits(groups.flatMap((g) => g.keys), inBlock).filter((u) => !u.ids.some((id) => from.ids.includes(id)));
+    const action = carrySetting({ setting }, to.flatMap((u) => u.ids), mode, doc.tables);
+    if (!action) {
+      showHint("לכל השולחנות האלה כבר יש סט");
+      return;
+    }
+    act(action);
+    showHint(`הסט הוחל על ${tablesWord(to.filter((u) => u.ids.some((id) => action.ids.includes(id))).length)}`);
+  };
+
   /** The apply behind the dialog, per kind — each one `batch`/`act`, so one undo entry. */
   const applyFromDialog = (d: ApplyDialogState, groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => {
     if (d.kind === "item") {
@@ -5732,6 +5750,10 @@ export function StudioScreen({
     }
     if (d.kind === "table") {
       applyDressingFrom(d.sourceId, groups, mode, inBlock);
+      return;
+    }
+    if (d.kind === "setting") {
+      applySettingTo(d.sourceId, groups, mode, inBlock);
       return;
     }
     if (d.kind === "chair") {
@@ -6338,6 +6360,10 @@ export function StudioScreen({
         write(null);
         setSettingPick(null);
       },
+      // The set alone onto other tables (EVE-148, answer 5a) — from the whole block when a block is it.
+      applyButton: setting?.pieces.length ? (
+        <ApplyTablesButton label={applyButtonLabel("setting")} onOpen={() => openApply("setting", ids[0], undefined, isBlock(settingUnit))} />
+      ) : undefined,
       onSave: setting?.pieces.length
         ? async (name) => {
             if (await saveProduct(settingRow(uid(), name, setting))) showHint(`״${name}״ נשמר בקטלוג — גוררים אותו על כל שולחן`);

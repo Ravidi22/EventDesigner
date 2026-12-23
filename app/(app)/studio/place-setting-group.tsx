@@ -4,6 +4,7 @@
 // spare share, take it all off — and the PICKED PIECE's — swap its row, של האולם or ours, a napkin's
 // fold, take it away. Both are fields over the one setting the whole unit wears: every change is a
 // new setting written to every table of the table (or block) by one setTableSetting.
+import type { ReactNode } from "react";
 import { memo, useState } from "react";
 import { Ban, BookmarkPlus, Check, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { SetDrawing } from "@/components/set-drawing";
@@ -47,6 +48,8 @@ export type PlaceSettingPanel = {
   onSave?: (name: string) => void;
   /** The piece picked on the sketch, if any. */
   piece?: PickedPiecePanel;
+  /** "החלת הסט על שולחנות נוספים…" — opens the דפוס dialog for the set alone (EVE-148). Absent = no set. */
+  applyButton?: ReactNode;
 };
 
 export type PickedPiecePanel = {
@@ -131,6 +134,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
             />
           </PanelRow>
           <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן — הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
+          {panel.applyButton && <div className="mt-3">{panel.applyButton}</div>}
           {panel.onSave && <SaveSet onSave={panel.onSave} />}
         </>
       ) : (
