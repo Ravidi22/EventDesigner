@@ -112,6 +112,7 @@ console.log("rug-print: ok");
   const round = { ...disc, print: { ...square, xMm: 200, rotation: 15 } } as Placement;
   const film = printBody(round, { widthMm: 2000, depthMm: 2000 }, at, 12)!;
   assert(!!film && film.material.image?.fit === "stretch", "a stretched picture");
+  assert(film.material.imageAlpha === true, "its clear pixels show the rug — a logo on a clear PNG was a black square (2026-12-23)");
   assert(film.material.imageFrameMm?.w === 2000 && film.material.imageFrameMm.d === 2000, "spread over the print's own box");
   assert(near(film.at.rotationDeg, 45, 1e-6) && film.at.at.z > 12, `turned with the rug, over its top (${film.at.rotationDeg}, ${film.at.at.z})`);
   const part = film.parts[0];

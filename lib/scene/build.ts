@@ -214,7 +214,9 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     // Its PRINT (EVE-129, ./rug-print.ts): a film on its top, cut to its shape — above its border
     // bands, as the plan draws the picture over the contour.
     const film = product.category === "rugs" ? printBody(p, { widthMm: ctx.widthMm, depthMm: ctx.depthMm }, roomTransform(p, Math.max(0, z)), RUG_MM + RUG_BAND_MM) : null;
-    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at]);
+    // A printed film casts nothing: the shadow map draws it as a solid square, which would shade the
+    // rug under a logo's clear background.
+    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at], { castShadow: false });
     return;
   }
   const z = floorOf(footprint);

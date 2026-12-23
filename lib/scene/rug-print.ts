@@ -29,7 +29,8 @@ export function printBody(p: Placement, size: { widthMm: number; depthMm: number
   const clip = printClip(print, rugLocalOutline(p, size));
   if (clip.length < 3) return null;
   return {
-    material: { colour: "#ffffff", kind: "fabric", image: { url: print.url, fit: "stretch" }, imageFrameMm: { w: print.widthMm, d: printDepthMm(print) } },
+    // `imageAlpha`: a logo on a clear background shows the rug round it, never a black square.
+    material: { colour: "#ffffff", kind: "fabric", image: { url: print.url, fit: "stretch" }, imageFrameMm: { w: print.widthMm, d: printDepthMm(print) }, imageAlpha: true },
     parts: [{ shape: "extrude", outline: { outline: clip }, h: PRINT_FILM_MM, at: vec3(0, 0, 0) }],
     at: compose(rugAt, transform(vec3(print.xMm, print.yMm, topMm + PRINT_LIFT_MM), print.rotation, false, 1)),
   };

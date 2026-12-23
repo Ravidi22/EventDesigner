@@ -33,6 +33,9 @@ import { MAX_SURFACE_RANK, polygonOffsetOf, SHINE_ROUGHNESS, shineApplies, type 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
 
+/** Below this alpha a picture's pixel is clear and not drawn (MaterialRef.imageAlpha). */
+const ALPHA_CLEAR = 0.02;
+
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
 
@@ -960,6 +963,13 @@ export class MaterialCache {
       mat.map = map;
       // The pattern is already tinted; a picture is the designer's as it is.
       mat.color.set("#ffffff");
+      // A picture whose clear pixels show what is under it (MaterialRef.imageAlpha — a rug's print):
+      // blended, and a wholly clear pixel not drawn at all, so it writes no depth over the rug. Set
+      // before the material is first drawn, so its program is made once, transparent.
+      if (ref.imageAlpha && ref.image) {
+        mat.transparent = true;
+        mat.alphaTest = ALPHA_CLEAR;
+      }
       // Leaves have depth: the same dabs, as bumps.
       if (ref.kind === "foliage" && !ref.texture) {
         mat.bumpMap = map;
