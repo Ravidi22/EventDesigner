@@ -5704,23 +5704,27 @@ export function StudioScreen({
     const setting = unit ? unitSetting(doc.tables, unit.ids)?.setting : undefined;
     const settingName = setting ? (catalog.find((c) => c.id === setting.fromId)?.name ?? "מותאם") : undefined;
     if (d.kind === "setting") return setting && settingName ? { kind: "setting", name: settingName, pieces: setting.pieces.length } : null;
-    // A whole table: what stands on it and hangs over it, by name; the chair under each answer.
-    const ids = unit?.ids ?? [d.sourceId];
-    const names = [
-      ...new Set(
-        doc.placements
-          .filter((x) => (x.layer === "table" && !!x.tableId && ids.includes(x.tableId)) || (x.layer === "ceiling" && !!x.over && ids.includes(x.over)))
-          .map((x) => resolve(x.variantId)?.product.name)
-          .filter((n): n is string => !!n),
-      ),
-    ];
-    const items = names.length === 0 ? undefined : names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} ועוד ${names.length - 2}`;
-    const chairSource = doc.tables.find((t) => t.id === (d.asBlock ? (unit?.ids[0] ?? d.sourceId) : d.sourceId)) ?? source;
+    // A whole table: what stands on it and hangs over it, by name; the chair and the set — each read
+    // as the apply reads it (applyUnitDressing): from the whole unit and its FIRST table, or, "שאר
+    // הבלוק" (inBlock), from the source table alone.
     return {
       kind: "table",
-      items,
-      chairFor: (mode) => (patternChair(chairSource, [d.sourceId], mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined),
-      setting: settingName,
+      travels: (mode, inBlock) => {
+        const ids = inBlock ? [d.sourceId] : (unit?.ids ?? [d.sourceId]);
+        const names = [
+          ...new Set(
+            doc.placements
+              .filter((x) => (x.layer === "table" && !!x.tableId && ids.includes(x.tableId)) || (x.layer === "ceiling" && !!x.over && ids.includes(x.over)))
+              .map((x) => resolve(x.variantId)?.product.name)
+              .filter((n): n is string => !!n),
+          ),
+        ];
+        const items = names.length === 0 ? undefined : names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} ועוד ${names.length - 2}`;
+        const chairSource = doc.tables.find((t) => t.id === ids[0]) ?? source;
+        const chair = patternChair(chairSource, [d.sourceId], mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined;
+        const worn = unitSetting(doc.tables, ids)?.setting;
+        return { items, chair, setting: worn ? (catalog.find((c) => c.id === worn.fromId)?.name ?? "מותאם") : undefined };
+      },
     };
   };
 

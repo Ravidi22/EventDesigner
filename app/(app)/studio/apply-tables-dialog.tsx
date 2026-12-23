@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Armchair, CircleDot, LayoutGrid, Sparkles, UtensilsCrossed } from "lucide-react";
 import type { DesignTable } from "@/lib/design-document/types";
 import { Button } from "@/components/button";
-import { ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
+import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
 import { Segmented } from "@/components/segmented";
 import { SwatchPicker } from "@/components/swatch-field";
 import { RHYTHM_HINT, scopedPattern, shadeGroups, toggleHandPick, withHandPicks, type PatternTable, type TableRhythm, type TableScope } from "@/lib/studio/table-patterns";
@@ -34,12 +34,10 @@ export interface PatternGroup {
 export type ApplyWhat =
   | {
       kind: "table";
-      /** "מפה, מרכז שולחן ועוד 2" — what stands on the table and hangs over it. */
-      items?: string;
-      /** The chair the apply would seat the targets in, under each answer (patternChair). */
-      chairFor: (mode: "add" | "replace") => string | undefined;
-      /** The place setting's name, when the source wears one. */
-      setting?: string;
+      /** What the apply would carry, as the apply reads it: the whole unit, or — `inBlock`, "שאר
+       *  הבלוק" — the source table alone. `items` is "מפה, מרכז שולחן ועוד 2"; `chair` the chair it would
+       *  seat the targets in under `mode` (patternChair); `setting` the set's name, if it wears one. */
+      travels: (mode: "add" | "replace", inBlock: boolean) => { items?: string; chair?: string; setting?: string };
     }
   | { kind: "chair"; name: string }
   | { kind: "setting"; name: string; pieces: number }
@@ -119,6 +117,10 @@ export function ApplyTablesDialog({
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
+  // Every way out CLOSES the <dialog> first and lets its `close` event tell the studio: a modal closed
+  // with close() hands the focus back to the button that opened it, one unmounted while still open
+  // drops it on <body> (as library-manage-dialog.tsx). Escape closes it natively.
+  const close = () => ref.current?.close();
 
   const [pool, setPool] = useState<Pool>("all");
   const [rhythm, setRhythm] = useState<TableRhythm>("all");
@@ -178,14 +180,14 @@ export function ApplyTablesDialog({
   const noun = inBlock ? (targets.length === 1 ? "שולחן אחד בבלוק" : `${targets.length} שולחנות בבלוק`) : targets.length === 1 ? "שולחן אחד" : `${targets.length} שולחנות`;
   const tablesN = (n: number) => (n === 0 ? "אין" : n === 1 ? "שולחן אחד" : `${n} שולחנות`);
 
-  const chair = what.kind === "table" ? what.chairFor(mode) : undefined;
+  const travels = what.kind === "table" ? what.travels(mode, inBlock) : undefined;
   const icon = (I: typeof Armchair) => <I className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={1.8} aria-hidden />;
   const chips: ReactNode[] =
     what.kind === "table"
       ? [
-          what.items && <Chip key="i" icon={icon(CircleDot)}>{what.items}</Chip>,
-          chair && <Chip key="c" icon={icon(Armchair)}>{chair}</Chip>,
-          what.setting && <Chip key="s" icon={icon(UtensilsCrossed)}>{`סט ״${what.setting}״`}</Chip>,
+          travels?.items && <Chip key="i" icon={icon(CircleDot)}>{travels.items}</Chip>,
+          travels?.chair && <Chip key="c" icon={icon(Armchair)}>{travels.chair}</Chip>,
+          travels?.setting && <Chip key="s" icon={icon(UtensilsCrossed)}>{`סט ״${travels.setting}״`}</Chip>,
         ]
       : what.kind === "chair"
         ? [<Chip key="c" icon={icon(Armchair)}>{what.name}</Chip>]
@@ -212,10 +214,9 @@ export function ApplyTablesDialog({
     <dialog
       ref={ref}
       onClose={onClose}
-      onCancel={onClose}
       aria-labelledby={titleId}
       // ⚠ NEVER PUT A `display` UTILITY ON THE <dialog> ITSELF — see components/event-dialog.tsx.
-      className="modal m-auto w-[92vw] max-w-[620px] rounded-lg border border-border bg-surface p-0 text-ink shadow-dialog"
+      className={`${MODAL_CLASS} w-[92vw] max-w-[620px]`}
     >
       {/* Header and footer stay put; only the steps scroll on a short screen. */}
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
@@ -232,7 +233,7 @@ export function ApplyTablesDialog({
                   ? "פריט אחד — במקום היחסי שלו על כל שולחן"
                   : "מה שעל השולחן עובר — כל אחד במקום היחסי שלו"
           }
-          onClose={onClose}
+          onClose={close}
         />
         <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-border px-5 py-2.5">{chips}</div>
 
@@ -391,14 +392,14 @@ export function ApplyTablesDialog({
             editor and the 3D export). */}
         <ModalFooter actions="end">
           {hand && <ModalStatus at="start">דפוס + בחירה ידנית</ModalStatus>}
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={close}>
             ביטול
           </Button>
           <Button
             disabled={targets.length === 0}
             onClick={() => {
               onApply(groups, mode, inBlock);
-              onClose();
+              close();
             }}
           >
             {targets.length === 0
