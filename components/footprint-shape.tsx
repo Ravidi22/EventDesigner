@@ -4,7 +4,7 @@ import type { ElementStyle } from "@/lib/element-style";
 import { chairBlockOf, resolve } from "@/lib/studio/catalog-resolver";
 import { chairRowsLayout } from "@/lib/design-document/chair-rows";
 import { customShapeBounds, footprintBounds, footprintOutlines, sizedFootprint, type Footprint } from "@/lib/studio/footprint";
-import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
+import { blockCloth, blockFrame, blockLabelPoint, blockOutline, blockPointInRoom, blockSkeleton, blockTableBox, type BlockFrame } from "@/lib/design-document/block";
 import { autoLayout, dressingLayout, fromTableFrame, toTableFrame, type ChipBox, type TableBox } from "@/lib/design-document/dressing";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import { pointInPolygon } from "@/lib/venues/faces";
@@ -14,7 +14,7 @@ import { footprintSpine } from "@/lib/studio/spine";
 import { isRunner } from "@/lib/catalog/categories";
 import { CLOTH_DROP_MM } from "@/lib/catalog/symbols";
 import { KANT_CATEGORY, KANT_PLAN_BAND_MM, kantBorderStrips, kantStrips, kantTableOf, type KantTable } from "@/lib/catalog/kant";
-import { bedFootprint, bedLengthMm, bedOf } from "@/lib/catalog/table-bed";
+import { bedAlongRuns, bedFootprint, bedLengthMm, bedOf, blockBedAcross } from "@/lib/catalog/table-bed";
 import { climbKindOf } from "@/lib/studio/climb-item";
 import { catalogVersion } from "@/lib/catalog/storage";
 import type { RugShape } from "@/lib/studio/rug-shape";
@@ -348,6 +348,36 @@ function blockLayout(block: DressBlock): Map<string, Point> | null {
   blockLayoutCache.set(key, out);
   return out;
 }
+// A block of tables all dressed with the SAME garden bed wears ONE bed along its spine and arms
+// (EVE-67, D4), drawn by its first member and left out of the rest. Kept per block by its shape and
+// the bed's row, since every table of it asks.
+interface BlockBed {
+  footprint: Footprint;
+  centre: Point;
+  rotation: number;
+}
+const blockBedCache = new Map<string, BlockBed | null>();
+function blockBed(block: DressBlock, spec: NonNullable<ReturnType<typeof bedOf>>, variantId: string): BlockBed | null {
+  const key = JSON.stringify([
+    catalogVersion,
+    variantId,
+    spec.widthMm ?? 0,
+    block.members.map((m) => [m.id, m.position.x, m.position.y, m.rotation ?? 0, m.mirrored ? 1 : 0, m.variantId, m.sizeMm?.widthMm, m.sizeMm?.depthMm, m.widthMm, m.depthMm, m.diameterMm]),
+  ]);
+  if (blockBedCache.has(key)) return blockBedCache.get(key) ?? null;
+  const blk = tableBlock(block.members);
+  let out: BlockBed | null = null;
+  // Tables that make no ONE outline are dressed each on its own, as a block's items are (blockLayout).
+  if (blk && blockOutline(blk)) {
+    const skeleton = blockSkeleton(blk);
+    const across = blockBedAcross(block.members.map((m) => { const b = tableBox(m); return Math.min(b.widthMm, b.depthMm); }), spec);
+    out = { footprint: bedAlongRuns([skeleton.spine, ...skeleton.arms], across), centre: blk.centre, rotation: blk.rotation };
+  }
+  if (blockBedCache.size > 200) blockBedCache.clear();
+  blockBedCache.set(key, out);
+  return out;
+}
+
 /** A table garden's length on its table (lib/catalog/table-bed.ts) — what a bed priced by the metre
  *  bills; undefined for anything that is not a bed. */
 export function bedRunMm(table: DesignTable, appearance: Parameters<typeof bedOf>[0]): number | undefined {
@@ -433,10 +463,22 @@ export function dressingSpots(
     };
   });
   const tf = beds.length ? tableFootprint(table) : null;
-  const bedded = beds.map((p) => {
+  // …but a block whose every member wears the same bed has ONE, along the block (blockBed): the first
+  // member draws it, the others none. A block with a different bed, or none, on a member keeps each its own.
+  const hasBed = (m: DesignTable, variantId: string) => block!.chipsOf(m.id).some((c) => c.variantId === variantId && !kantOf(c) && !!bedSpecOf(c));
+  const asBlockBed = (p: Placement) => (block && block.members.length > 1 && block.members.every((m) => hasBed(m, p.variantId)) ? blockBed(block, bedSpecOf(p)!, p.variantId) : null);
+  const seenBlockBed = new Set<string>();
+  const bedded = beds.flatMap((p) => {
+    const one = asBlockBed(p);
+    if (one) {
+      if (block!.members[0].id !== table.id || seenBlockBed.has(p.variantId)) return [];
+      seenBlockBed.add(p.variantId);
+      const b = footprintBounds(one.footprint);
+      return [{ p, local: toTableFrame(table, one.centre), at: one.centre, rotation: one.rotation, box: { id: p.id, widthMm: b.w, depthMm: b.h }, runner: true, footprint: one.footprint } as DressingSpot];
+    }
     const f = bedFootprint({ widthMm: box.widthMm, depthMm: box.depthMm, round: tf?.kind === "circle" || tf?.kind === "ellipse" }, bedSpecOf(p)!);
     const b = footprintBounds(f);
-    return { p, local: { x: 0, y: 0 }, at: table.position, rotation: table.rotation ?? 0, box: { id: p.id, widthMm: b.w, depthMm: b.h }, runner: true, footprint: f as Footprint };
+    return [{ p, local: { x: 0, y: 0 }, at: table.position, rotation: table.rotation ?? 0, box: { id: p.id, widthMm: b.w, depthMm: b.h }, runner: true, footprint: f as Footprint } as DressingSpot];
   });
   return [
     ...edged,
