@@ -187,7 +187,20 @@ export interface AcrossCorner {
   seat?: Point[];
   /** Inside: each member's polygon cut on the mitre, replacing its own drawing (its sofa sides and
    *  middle line come with it, the middle line trimmed where the mitre cuts it). */
-  mitred?: { stageId: string; itemId: string; polygon: Point[]; midline: Point[]; cushions: Point[][]; backs: [Point, Point][] }[];
+  mitred?: {
+    stageId: string;
+    itemId: string;
+    polygon: Point[];
+    midline: Point[];
+    cushions: Point[][];
+    backs: [Point, Point][];
+    /** What the cut did to the member's own rectangle, so a RUN it stands in can be cut the same way
+     *  (cutRunsOnMitres): the corner it dropped, the diagonal's far end it took instead, and where its
+     *  middle line now starts. */
+    drop: Point;
+    tip: Point;
+    into: Point;
+  }[];
   /** What the quote's run adds (outside only): the lesser depth, as stageCorners' banquette corner. */
   depthMm: number;
   members: [{ stageId: string; itemId: string }, { stageId: string; itemId: string }];
@@ -223,7 +236,7 @@ const half = (a: Point): Point => ({ x: a.x / 2, y: a.y / 2 });
 /** One member cut on the mitre against `other` (an inside corner): the corner of its end, and the
  *  triangle of the overlap on the other's side of the diagonal, come off — the diagonal runs from the
  *  edge lines' meeting point to the far corner of the square the two depths make. */
-function mitreOf(a: End, other: End): { polygon: Point[]; midline: Point[] } {
+function mitreOf(a: End, other: End): { polygon: Point[]; midline: Point[]; drop: Point; tip: Point; into: Point } {
   const [p0, p1, p2, p3] = a.m.shape.polygon;
   // Where the diagonal reaches this item's far line: its depth vector, then the other's.
   const tip = plus(plus(a.c, a.v), other.v);
@@ -232,7 +245,7 @@ function mitreOf(a: End, other: End): { polygon: Point[]; midline: Point[] } {
   const into = plus(plus(a.c, half(a.v)), half(other.v));
   const mid = a.m.shape.midline;
   const far = mid.length === 2 ? (a.atStart ? mid[1] : mid[0]) : plus(plus(a.c, half(a.v)), { x: a.away.x * a.L, y: a.away.y * a.L });
-  return { polygon, midline: a.atStart ? [into, far] : [far, into] };
+  return { polygon, midline: a.atStart ? [into, far] : [far, into], drop: a.atStart ? p3 : p2, tip, into };
 }
 
 /** The corners banquettes of different stages make between them. Pairs of kind "bench", not recessed,
@@ -279,12 +292,63 @@ export function edgeCornersAcross(items: readonly EdgeRunMember[]): AcrossCorner
           kind: "inside",
           depthMm: 0,
           mitred: [
-            { stageId: A.m.stageId, itemId: A.m.itemId, polygon: ma.polygon, midline: ma.midline, cushions: A.m.shape.cushions, backs: A.m.shape.backs },
-            { stageId: B.m.stageId, itemId: B.m.itemId, polygon: mb.polygon, midline: mb.midline, cushions: B.m.shape.cushions, backs: B.m.shape.backs },
+            { stageId: A.m.stageId, itemId: A.m.itemId, polygon: ma.polygon, midline: ma.midline, cushions: A.m.shape.cushions, backs: A.m.shape.backs, drop: ma.drop, tip: ma.tip, into: ma.into },
+            { stageId: B.m.stageId, itemId: B.m.itemId, polygon: mb.polygon, midline: mb.midline, cushions: B.m.shape.cushions, backs: B.m.shape.backs, drop: mb.drop, tip: mb.tip, into: mb.into },
           ],
           members,
         });
       }
     }
   return out;
+}
+
+/** A member turned to its canonical side: its edge line the strip's other long side, its depth the
+ *  other way. The same strip — what a LOOSE banquette needs to join one standing the other way round
+ *  (turned 180°), whose "back" faces the opposite way (joinEdgeRuns wants both out to one side). */
+export function sameSide(m: EdgeRunMember): EdgeRunMember {
+  const [p0, p1, p2, p3] = m.shape.polygon;
+  if (m.shape.polygon.length !== 4) return m;
+  const v = { x: p3.x - p0.x, y: p3.y - p0.y };
+  if (v.y > 1e-6 || (Math.abs(v.y) <= 1e-6 && v.x > 0)) return m;
+  return { ...m, shape: { ...m.shape, polygon: [p3, p2, p1, p0], lines: [...m.shape.lines].reverse(), base: m.shape.foot, foot: m.shape.base, farLine: [p0, p1] } };
+}
+
+/** Run `run` with the mitres cut into it: a banquette that is part of a straight run across stages
+ *  AND meets another stage's at an inside corner has the run's rectangle cut on the same diagonal (its
+ *  mitred polygon would otherwise be painted over the run's full one, the removed triangle still
+ *  showing). The corner then draws only the members NOT in a run — each once. */
+export function cutRunsOnMitres(runs: readonly JoinedRun[], corners: readonly AcrossCorner[]): { runs: JoinedRun[]; corners: AcrossCorner[] } {
+  const cut = runs.map((r) => ({ ...r, polygon: [...r.polygon], midline: [...r.midline] }));
+  const inRun = (stageId: string, itemId: string) => cut.find((r) => r.members.some((m) => m.stageId === stageId && m.itemId === itemId));
+  const nearest = (pts: Point[], q: Point) => pts.reduce((best, p, i) => (Math.hypot(p.x - q.x, p.y - q.y) < Math.hypot(pts[best].x - q.x, pts[best].y - q.y) ? i : best), 0);
+  const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) <= 2 * JOIN_GAP_MM + 1;
+  const drawn: AcrossCorner[] = [];
+  for (const c of corners) {
+    if (!c.mitred) {
+      drawn.push(c);
+      continue;
+    }
+    const free = c.mitred.filter((m) => {
+      const run = inRun(m.stageId, m.itemId);
+      if (!run) return true;
+      const i = nearest(run.polygon, m.drop);
+      if (near(run.polygon[i], m.drop)) run.polygon[i] = m.tip;
+      // The middle line's end at this corner is the one nearest where the cut leaves it.
+      if (run.midline.length === 2) run.midline[nearest(run.midline, m.into)] = m.into;
+      return false;
+    });
+    if (free.length) drawn.push({ ...c, mitred: free });
+  }
+  return { runs: cut, corners: drawn };
+}
+
+/** Everything the joins of a set of banquettes DRAW: the straight runs (cut where one meets another
+ *  stage's at an inside corner) and the corners between them. `loose` banquettes join whichever way
+ *  round they stand (sameSide), and only an OUTSIDE square is ever theirs — two that overlap stay as
+ *  they are. Stage banquettes keep both kinds of corner. Pure; the canvas and the printed map both call it. */
+export function joinBenches(members: readonly EdgeRunMember[], loose = false): { runs: JoinedRun[]; corners: AcrossCorner[] } {
+  if (members.length < 2) return { runs: [], corners: [] };
+  const runs = joinEdgeRuns(loose ? members.map(sameSide) : members);
+  const corners = edgeCornersAcross(members).filter((c) => !loose || c.kind === "outside");
+  return cutRunsOnMitres(runs, corners);
 }

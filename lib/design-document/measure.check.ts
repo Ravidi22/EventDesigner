@@ -219,7 +219,9 @@ assert(lined.get("rose-box") === 14 && lined.get("urn") === 14 && lined.get("wal
 const vased = measureTotals({ calibration: { mmPerUnit: 1 }, tables: [], placements: [inVase] }, { ...ctx, vesselOf: (p) => (p.variantId === "peony" ? "jug" : undefined) });
 assert(vased.get("peony") === 3 && vased.get("jug") === 3, "three arrangements in a jug each pack three jugs");
 // A corner ACROSS two stages (EVE-67, D5): the banquette on A's top side and the one on B's right side meet
-// at A's top-right corner, as two sides of ONE stage would — and are billed the same corner piece.
+// at A's top-right corner, as two sides of ONE stage would — and are billed the same corner piece. NOTE:
+// this needs stages that overlap (here, one standing on the other): stages pushed FLUSH make an inside MITRE
+// across, never an outside corner, and bill nothing for it — see the note in measure.ts.
 {
   const benchStage = (id: string, edge: number): Placement => ({
     ...stage(["deck"]),

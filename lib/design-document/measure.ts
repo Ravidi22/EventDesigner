@@ -270,10 +270,13 @@ export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): 
     if (rod) add(rod, (ctx.unitOf(rod) === "unit" ? 1 : round2(rodMm / 1000)) * p.quantity);
     add(p.variantId, measure(p, ctx));
   }
-  // Banquettes of two DIFFERENT stages that meet square at an outside corner get the same corner seat
-  // one stage's own do (edge-runs.ts edgeCornersAcross, D5 of EVE-67): its depth, once, on the
-  // banquette row of the stage the first of them stands on. Loose banquettes are never counted — their
-  // corner is a drawing (D6); each is its own metres already.
+  // Banquettes of two DIFFERENT stages that meet square at an OUTSIDE corner get the same corner seat one
+  // stage's own do (edge-runs.ts edgeCornersAcross, D5 of EVE-67): its depth, once, on the banquette row
+  // of the stage the first of them stands on. Plainly: stages pushed FLUSH never make an outside corner
+  // across — whatever two flush stages' banquettes meet at is the L's concave corner, an inside MITRE,
+  // which is a drawing only and bills nothing. So this pass only ever fires for stages that overlap or
+  // meet at a point and were never merged; harmless, and it keeps the outside branch the one rule the
+  // loose banquettes (a drawing, D6) share. Loose banquettes are never counted: each is its own metres.
   if (ctx.deckOf) {
     const stages = doc.placements.filter((p): p is StagePlacement => !!p.stage);
     if (stages.length > 1) {

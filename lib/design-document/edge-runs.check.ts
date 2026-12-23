@@ -1,6 +1,6 @@
 // npm run check:edge-runs — the self-check of ./edge-runs.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point, StageEdgeKind } from "./types";
-import { edgeCornersAcross, joinEdgeRuns, joinedItemsByStage, rad, type EdgeRunMember } from "./edge-runs";
+import { edgeCornersAcross, joinBenches, joinEdgeRuns, joinedItemsByStage, rad, type EdgeRunMember } from "./edge-runs";
 import { looseBenchMember, benchLayout } from "./bench";
 import type { Placement } from "./types";
 
@@ -175,4 +175,35 @@ const turnedLoose = looseOf(loosePlace("l5", 2300, -1000, 270), 2000, 600);
 assert(joinEdgeRuns([l1, turnedLoose]).length === 0, "loose at 90° are never one straight run");
 const looseCorner = edgeCornersAcross([l1, turnedLoose]);
 assert(looseCorner.length === 1 && looseCorner[0].kind === "outside" && Math.abs(area(looseCorner[0].seat!) - 450 * 600) < 1 && near(looseCorner[0].seat![0], { x: 2000, y: 0 }), "…its corner square 450 × 600 is filled");
+
+// ── A run that ends in an inside corner is cut on the mitre, and drawn once (fix round 1, finding 2).
+// Two collinear banquettes of stages A and C make one run along y = 0 (0…4000, 450 deep); stage B's banquette
+// runs down from the run's end (4000, 0), 600 deep toward −x — inside the run's body.
+{
+  const a1 = bench("A", "r1", { x: 0, y: 0 }, 2000, 0, 450);
+  const a2 = bench("C", "r2", { x: 2000, y: 0 }, 2000, 0, 450);
+  const b1 = bench("B", "rb", { x: 4000, y: 0 }, 2000, 90, 600);
+  const drawn = joinBenches([a1, a2, b1]);
+  assert(drawn.runs.length === 1 && drawn.runs[0].members.length === 2, "a run of two stages' banquettes, and a third's meeting its end");
+  const parts = [...drawn.runs.map((r) => r.polygon), ...drawn.corners.flatMap((c) => c.mitred?.map((m) => m.polygon) ?? [])];
+  assert(parts.length === 2, "…the corner shows once: the run, and the one banquette not in it (never the run's two AND their mitres)");
+  assert(overlapMm2(parts[0], parts[1]) < 1, "…the run's polygon and the corner's do not overlap");
+  assert(Math.abs(parts.reduce((n, q) => n + area(q), 0) - (4000 * 450 + 2000 * 600 - 600 * 450)) < 1, "…and together they cover exactly what the three covered");
+  assert(drawn.runs[0].polygon.some((q) => near(q, { x: 3400, y: 450 })) && !drawn.runs[0].polygon.some((q) => near(q, { x: 4000, y: 450 })), "…the run cut on the diagonal at its end");
+  assert(near(drawn.runs[0].midline[1], { x: 3700, y: 225 }), "…its middle line stopping where the cut crosses it");
+  const ids2 = joinedItemsByStage(drawn.runs, drawn.corners);
+  assert(ids2.get("A")?.has("r1") === true && ids2.get("C")?.has("r2") === true && ids2.get("B")?.has("rb") === true, "…and all three leave their stages' own drawings");
+  // The same, the mitre at the run's other end: the cut goes to the right vertex.
+  const left = joinBenches([bench("A", "q1", { x: 0, y: 0 }, 2000, 0, 450), bench("C", "q2", { x: 2000, y: 0 }, 2000, 0, 450), bench("B", "qb", { x: 0, y: 2000 }, 2000, -90, 600)]);
+  const lp = [...left.runs.map((r) => r.polygon), ...left.corners.flatMap((c) => c.mitred?.map((m) => m.polygon) ?? [])];
+  assert(left.runs.length === 1 && lp.length === 2 && overlapMm2(lp[0], lp[1]) < 1 && Math.abs(lp.reduce((n, q) => n + area(q), 0) - (4000 * 450 + 2000 * 600 - 600 * 450)) < 1, "…and at the run's start end likewise");
+}
+// ── Loose banquettes join whichever way round they stand (minor 9): one turned 180° still runs on.
+{
+  const lp = (id: string, x: number, rot: number): Placement => ({ id, variantId: "bench", layer: "floor", position: { x, y: 225 }, rotation: rot, scale: 1, quantity: 1 });
+  const flipped = [looseBenchMember(lp("f1", 1000, 0), benchLayout(2000, 450)), looseBenchMember(lp("f2", 3000, 180), benchLayout(2000, 450))];
+  assert(joinEdgeRuns(flipped).length === 0, "(raw, a banquette turned 180° faces the other way and is no run)");
+  const j = joinBenches(flipped, true);
+  assert(j.runs.length === 1 && j.runs[0].members.length === 2 && near(j.runs[0].polygon[0], { x: 0, y: 0 }) && near(j.runs[0].polygon[2], { x: 4000, y: 450 }), "loose ones end to end join even when one stands turned 180°");
+}
 console.log("edge-runs self-check passed");
