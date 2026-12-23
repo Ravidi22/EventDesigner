@@ -24,7 +24,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type CrystalBead, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type CrystalBead, armSweep, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint, sweptArms } from "@/lib/catalog/chandelier";
 import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
 import type { Strand } from "@/lib/catalog/stones";
 import { dropPlaces, strandPlaces, strandPlacesBy, type StonePlace } from "@/lib/catalog/strand-layout";
@@ -302,6 +302,17 @@ function chains(b: ItemBuild, beads: readonly CrystalBead[], R: number, h: numbe
     if (!prev) continue;
     b.parts.push(withTie(tagged(stonesOf(bd), rod(vec3(prev.x * R, prev.y * R, prev.z * h), vec3(bd.x * R, bd.y * R, bd.z * h), Math.max(1.5, Math.min(prev.r, bd.r) * R * 0.32), CRYSTAL, 4)), tieOf?.(bd)));
   }
+}
+
+/** The height (mm) at which an arm's line — [reach, z] mm, collar first — FIRST reaches `reachMm`
+ *  out: where `fractionAtReach` ties what hangs there. Undefined when it never does. */
+function heightAtReach(line: readonly [number, number][], reachMm: number): number | undefined {
+  for (let k = 1; k < line.length; k++) {
+    const [r0, z0] = line[k - 1];
+    const [r1, z1] = line[k];
+    if (r1 >= reachMm) return z0 + (z1 - z0) * (r1 - r0 > 1e-6 ? clamp((reachMm - r0) / (r1 - r0), 0, 1) : 1);
+  }
+  return undefined;
 }
 
 /** The column a chandelier's arms come out of, turned like a baluster stack: a bulb at the foot, a
@@ -1209,7 +1220,15 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
       const tierZs = tiers.map((t) => h * t.z);
       // An ARMS piece's arm, out along its bearing (r) and up (z): from the collar, down to its dip
       // (point 1 — where the garland threads it), up again to the candle.
-      const armLine = (ringR: number, z: number): [number, number][] => [[hubR * 1.6, z - h * 0.02], [ringR * 0.5, z - h * 0.075], [ringR * 0.88, z - h * 0.06], [ringR, z - h * 0.012]];
+      // A one-tier arms piece with a silhouette (sweptArms, EVE-145) SWEEPS each arm along it instead:
+      // from the collar down to ARM_SWEEP.low and up the outline to the candle (armSweep), kept clear
+      // of the column. Its tier comes from the same rule, so an arranged level's typed height and ring
+      // are where its arm ends.
+      const swept = arms && !isScroll && !!built.profile && sweptArms({ ...built, tiers: tiers.length });
+      const armLine = (ringR: number, z: number): [number, number][] =>
+        swept
+          ? [[hubR * 1.6, z - h * 0.02], ...armSweep(built.profile!, { r: ringR / R, z: z / h }).map(({ r, z: zz }): [number, number] => [Math.max(hubR * 2.2, R * r), h * zz - h * 0.012])]
+          : [[hubR * 1.6, z - h * 0.02], [ringR * 0.5, z - h * 0.075], [ringR * 0.88, z - h * 0.06], [ringR, z - h * 0.012]];
       const topZ = h * 0.9;
       const finial = clamp(R * 0.05, 10, 40);
       b.parts.push(tagged("column", lathe(columnProfile(hubR, finial * 1.6, topZ, tierZs, h), vec3(0, 0, 0), frame)));
@@ -1262,9 +1281,11 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
         // crosses every tier-0 arm where the arm is 0.48 R out — its dip when the lowest tier is wide
         // (0.96 R), the rise after it on a one-tier piece (0.74 R) — so it is TIED there (Part.tie,
         // ruling R17): an arm drawn another way carries the necklace with it.
-        const z = h * tiers[0].z - h * 0.075;
         const n = Math.max(16, Math.round((Math.PI * 2 * R * 0.48) / Math.max(20, R * 0.06)));
         const line0 = armLine(R * tiers[0].r, h * tiers[0].z);
+        // A swept arm carries it where it FIRST reaches 0.48 R out — the point the tie below names
+        // (fractionAtReach); the old arm at its old height, to the digit.
+        const z = swept ? heightAtReach(line0, R * 0.48) ?? h * tiers[0].z - h * 0.075 : h * tiers[0].z - h * 0.075;
         const out0 = line0[line0.length - 1][0] - line0[0][0];
         const share = out0 > 1e-6 ? Math.min(1, Math.max(0, (R * 0.48 - line0[0][0]) / out0)) : 0;
         const tie = { piece: "arms", runs: tid(0), f: fractionAtReach(line0.map(([r, zz]) => vec3(r, 0, zz)), share) };

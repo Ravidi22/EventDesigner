@@ -178,6 +178,22 @@ const coneR = [...new Set(sleeves(cone).map((p) => Math.round(Math.hypot(p.at.x,
 assert(coneR.length === 4 && near(coneR[0], 750 * 0.74 * profileAt(CHANDELIER_PROFILES.cone, 0.12), 1), `a cone of arms: four tiers of candles, the lowest widest (${coneR.join(",")})`);
 assert(!cone.parts.some((p) => p.shape === "lathe" && Math.max(...p.profile.map((q) => q.r)) > 750 * 0.5), "…and no solid the size of the piece");
 
+// EVE-145: ONE tier of arms sweeps its arms along the silhouette. A funnel (wide on top) is a tulip:
+// eight candles still on the plan's ring at 0.74 R, now high (0.7 h); every arm drops from its collar
+// near the column and opens up and out to its candle, in seven runs; the garland rides the climb.
+const tulip3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.funnel } }));
+const candleZ = (b: ItemBuild) => [...new Set(sleeves(b).map((p) => Math.round(p.at.z)))];
+assert(sleeves(tulip3d).length === 8 && sleeves(tulip3d).every((p) => near(Math.hypot(p.at.x, p.at.y), 444)) && candleZ(tulip3d).length === 1 && candleZ(tulip3d)[0] > 400, `a funnel of arms: eight candles on the plan's ring, high up (z ${candleZ(tulip3d)})`);
+assert(candleZ(eight)[0] < 130, `…where a piece with no silhouette keeps them low (z ${candleZ(eight)})`);
+assert(armRods(tulip3d).length === 8 * 7, `…each arm in seven runs (${armRods(tulip3d).length})`);
+assert(Math.min(...armRods(tulip3d).map((p) => partSpan(p)[0])) < 0.1 * 600, "…dropping to near the underside before it climbs");
+const tulipGarland = crystals(tulip3d).filter((p) => p.shape === "sphere" && near(Math.hypot(p.at.x, p.at.y), 288));
+assert(tulipGarland.length >= 16 && tulipGarland.every((p) => p.at.z > 0.1 * 600 && p.at.z < 0.7 * 600) && tulipGarland.every((p) => !!p.tie && p.tie.piece === "arms"), "…the garland at 0.48 R, tied to the arms where they climb through it");
+const globe3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.globe } }));
+assert(candleZ(globe3d).length === 1 && near(candleZ(globe3d)[0], 0.5 * 600, 20), `a globe of arms: the candles at its middle (z ${candleZ(globe3d)})`);
+const twoTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { tiers: 2, profile: CHANDELIER_PROFILES.funnel } }));
+assert(armRods(twoTier).length % 3 === 0, "two tiers with a silhouette keep their three-run arms (only one tier is swept)");
+
 // A hung dome: the same heads as on a table, upside down.
 const product = {
   id: "p-hung",

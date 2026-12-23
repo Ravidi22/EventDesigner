@@ -531,6 +531,43 @@ export function baseRingOf(style: ChandelierStyle): number {
   }
 }
 
+/** A ONE-TIER ARMS piece reads its silhouette as its ARMS (EVE-145, 2026-12-18; Ravid chose "shape the
+ *  arms' rise and reach from the silhouette"). One ring cannot show an outline: scaled by the
+ *  silhouette where it stood (0.2 h), a funnel — wide on top — became three short arms at the bottom.
+ *  Swept, the candles stand on the plan's ring at the silhouette's WIDEST height (held between `min`
+ *  and `max` of h, under the crown), and every arm leaves its collar, drops to `low` and climbs to its
+ *  candle ALONG the silhouette's outline (`armSweep`, `steps` spans): a funnel opens like a tulip, a
+ *  globe swells out to its middle, a cone reaches out low. From above the candles stand where they
+ *  always did — the widest ring IS the plan's circle (EVE-121) — so the plan does not change. */
+export const ARM_SWEEP = { low: 0.08, min: 0.2, max: 0.7, steps: 6 } as const;
+
+/** Whether a build's arms are swept along its silhouette: an arms piece of ONE tier with a silhouette.
+ *  Every other build — more tiers, another style, no silhouette — is laid as it always was. */
+export const sweptArms = (c: ResolvedChandelier): boolean => c.style === "arms" && c.tiers === 1 && !!c.profile && c.profile.length >= 2;
+
+/** A swept piece's candle height (of h): where its silhouette is widest — the middle of a flat widest
+ *  stretch — held between ARM_SWEEP.min and .max. */
+export function sweptCandleZ(profile: readonly RevolvePoint[]): number {
+  const pts = cleanRevolve(profile);
+  const widest = Math.max(...pts.map((p) => p.r));
+  const at = pts.filter((p) => p.r >= widest - 1e-6).map((p) => p.z);
+  const z = (Math.min(...at) + Math.max(...at)) / 2;
+  return Math.round(Math.max(ARM_SWEEP.min, Math.min(ARM_SWEEP.max, z)) * 1000) / 1000;
+}
+
+/** A swept arm in its bearing's plane, lowest first: (r of R, z of h) from ARM_SWEEP.low up to its
+ *  candle at (`t.r`, `t.z`), each point as far out as the silhouette is at its height, in proportion to
+ *  where the candle stands — never wider than the candle. The recipe puts the collar before it. */
+export function armSweep(profile: readonly RevolvePoint[], t: { r: number; z: number }): { r: number; z: number }[] {
+  const lo = Math.min(ARM_SWEEP.low, t.z);
+  if (t.z - lo < 0.02) return [{ r: t.r, z: t.z }];
+  const ref = Math.max(0.05, profileAt(profile, t.z));
+  return Array.from({ length: ARM_SWEEP.steps + 1 }, (_, k) => {
+    const z = lo + ((t.z - lo) * k) / ARM_SWEEP.steps;
+    return { r: k === ARM_SWEEP.steps ? t.r : t.r * Math.min(1, profileAt(profile, z) / ref), z };
+  });
+}
+
 /** A basket's crown: its own small ring, never wider than three fifths of the top ring under it. */
 export const empireCrownR = (tiers: readonly ChandelierTier[]): number => Math.min(EMPIRE.crownR, (tiers[tiers.length - 1]?.r ?? 1) * 0.6);
 
@@ -588,6 +625,9 @@ export function chandelierTiers(c: ResolvedChandelier, count: number): Chandelie
       return tier(k, r0 * shape(z + hh / 2, f), z, hh);
     });
   }
+  // A one-tier arms piece with a silhouette: its candles on the plan's ring at the widest height, the
+  // arms swept along the outline (sweptArms, EVE-145).
+  if (sweptArms(c)) return [tier(0, r0, sweptCandleZ(P!))];
   // Classic: with a silhouette the tiers spread over the body (0.12 h to 0.84 h) and each takes the
   // silhouette's radius where it stands; without one the old layout, so no row changes by itself.
   return Array.from({ length: n }, (_, k) => {
