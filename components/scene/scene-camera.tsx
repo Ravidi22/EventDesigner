@@ -15,8 +15,8 @@
 // WASD / the arrows walk the camera and its orbit point together along the floor (Q/E down/up,
 // Shift faster) — physical keys, so a Hebrew layout walks too, and never while a field has focus.
 //
-// CURATED (the meeting, the designer's "תצוגת לקוח" on /scene — the client's own view is the free
-// camera since 2026-12-24, ./client-scene-view.tsx): no controls. The camera stands at the active viewpoint; a drag
+// CURATED (no screen uses it since 2026-12-24, EVE-47 — the client, /scene's "תצוגת לקוח" and the
+// meeting all have the free camera; kept until that is settled): no controls. The camera stands at the active viewpoint; a drag
 // turns the head about the eye (yaw ±35°, pitch ±20°, ./camera-rules.ts), a wheel or a two-finger
 // pinch zooms the field of view between 40° and 70°, and nothing moves the eye but a viewpoint.
 // Released, the head stays turned; it eases back to centre over 600 ms only when a new viewpoint

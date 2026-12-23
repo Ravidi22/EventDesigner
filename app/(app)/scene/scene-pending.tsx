@@ -40,14 +40,15 @@ export function MoodColumn({ mood, onMood }: { mood?: Mood; onMood?: (m: Mood) =
 }
 
 /** Which camera the viewer is in — the strip's first item; its title carries the controls. */
-export function CameraLabel({ curated }: { curated: boolean }) {
+/** Both views have the free camera (2026-12-24, EVE-47); the client view says the client has it too. */
+export function CameraLabel({ client }: { client: boolean }) {
   return (
     <span
-      title={curated ? "הלקוח עובר בין נקודות המבט שהכנתם" : "גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · W A S D: תנועה"}
+      title={client ? "הלקוח מסתובב בחלל בחופשיות · נקודות המבט והסיור הם קיצורי דרך" : "גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · W A S D: תנועה"}
       className="inline-flex cursor-help items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] font-semibold text-muted"
     >
       <Rotate3d className="h-3.5 w-3.5" strokeWidth={1.75} />
-      {curated ? "מצלמה מודרכת" : "מצלמה חופשית"}
+      מצלמה חופשית
     </span>
   );
 }
@@ -68,7 +69,7 @@ export function ScenePending() {
       >
         <ViewerPlane />
         <FloatStrip>
-          <CameraLabel curated={false} />
+          <CameraLabel client={false} />
           <StripDivider />
           <ClientChip on={false} onChange={noop} />
         </FloatStrip>

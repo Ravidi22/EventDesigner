@@ -42,8 +42,8 @@ import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 export interface SceneViewerProps {
   scene: Scene;
   settings: SceneSettings;
-  /** author: the free orbit camera — the designer's, and the client's on the portal and /v (a
-   *  viewpoint chosen flies it there); curated: the meeting's and /scene's client view —
+  /** author: the free orbit camera — every screen's since 2026-12-24, the client's included (a
+   *  viewpoint chosen flies it there); curated (no screen uses it now): the old client camera —
    *  standing at the active viewpoint, the head turned by a drag, the view zoomed by a
    *  wheel or a pinch, moved only by a viewpoint (./scene-camera.tsx). */
   mode: "author" | "curated";
