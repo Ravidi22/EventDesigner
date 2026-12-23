@@ -94,7 +94,7 @@ export function materialLook(appearance: MapAppearance | undefined, variantId?: 
 - [ ] **Step 3: Implement** `material-look.ts`, the `ShapeLayer.sheen` field, and the sheen in `OneLayer`.
 - [ ] **Step 4: Wire the callers.** In each, the `anySurface(...)` test and the `ItemSurface appearance=` read the SAME `materialLook(...)` value, computed once per node (per-item cache, not per render). The table top at canvas-stage :4570 keeps its `clothColour || overflow` guard first.
 - [ ] **Step 5: Verify.**
-  - Checks: `npm run check:material-look && npm run check:textures && npm run typecheck`. (If there is no `check:textures`, run `npm run checks textures`.)
+  - Checks: `npm run check:material-look && npm run check:shape-list && npm run typecheck`.
   - Headless on a throwaway studio sketch: a wooden bar row shows grain, a gold metal row shows the sheen, a glass vase row shows translucent, and a table with a cloth shows the cloth, not the wood.
   - The printed placement map (/outputs) shows the same looks.
   - Profiler: a pan is still zero commits.
@@ -169,7 +169,7 @@ export function blockBedAcross(memberDepthsMm: readonly number[], spec: BedSpec)
   - `straight block`: one run (−3000,0)→(3000,0), across 400 → one part, 5400 × 400.
   - `T block`: a spine plus one arm from its middle. The arm's free end is inset, and the end that meets the spine is not.
   - `across from depths`: `blockBedAcross([900, 1200], {})` → 200 (900 − 800 = 100, so the floor of 200). With `{ widthMm: 500 }` → 500.
-  - In a dressing check (`check:dressing`, or `check:block` if spots are tested there), `mixed beds fall back`: a two-member block where one member has no bed → each member's own spot, as today.
+  - In `check:dressing`, `mixed beds fall back`: a two-member block where one member has no bed → each member's own spot, as today.
 - [ ] **Step 2: Run, expect FAIL:** `npm run check:table-bed`.
 - [ ] **Step 3: Implement.**
   - In `dressingSpots`, when `block && block.members.length > 1`, check that every member's chips (`block.chipsOf`) hold a bed of the same `variantId` as this one.
@@ -223,7 +223,7 @@ export function looseBenchMember(p: Placement, lay: BenchLayout): EdgeRunMember;
   - `stairs never`: kind `"stairs"` → `[]`.
   - bench.check `loose member`: a loose banquette at (1000,0), turned 90° → its member's polygon equals the layout's box turned into the room.
   - edge-runs.check `loose collinear join`: two loose members end to end → one `JoinedRun` with both members.
-  - A measure check (`check:measure`, or the nearest): an across corner adds its depth once to the bench variant's run.
+  - `measure.check.ts` (`check:measure`): an across corner adds its depth once to the bench variant's run.
 - [ ] **Step 2: Run, expect FAIL:** `npm run check:edge-runs && npm run check:bench`.
 - [ ] **Step 3: Implement** `edgeCornersAcross`, `looseBenchMember`, and the `measureTotals` pass.
 - [ ] **Step 4: Draw** on the sketch and the printed map.
