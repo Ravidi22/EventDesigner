@@ -126,6 +126,53 @@ export function patternTables(
   return tables.filter((t) => parity.get(t.id) === want).map((t) => t.id);
 }
 
+// THE DIALOG'S TWO STEPS (EVE-148): a POOL (step 1 — every table, the source's type, the ones
+// marked), then a RHYTHM read on that pool (step 2), so "same type, zig-zag" alternates among the
+// rounds alone and no two round neighbours match even with a knights' table between them. The
+// block's other tables are a pool only the caller knows (it holds the block), as `"block"` above.
+export type TableScope = "all" | "type" | "selected";
+export type TableRhythm = "all" | "checker" | "alternate" | "rows" | "columns";
+
+export const RHYTHM_LABEL: Record<TableRhythm, string> = {
+  all: "כולם",
+  checker: "זיגזג",
+  alternate: "לפי המספור",
+  rows: "שורה כן־לא",
+  columns: "טור כן־לא",
+};
+
+export const RHYTHM_HINT: Record<TableRhythm, string> = {
+  all: "כל השולחנות שבחרתם בשלב 1.",
+  checker: "כמו לוח שחמט — אף שני שכנים לא זהים.",
+  alternate: "כל שולחן שני לפי המספור.",
+  rows: "שורה כן, שורה לא.",
+  columns: "טור כן, טור לא.",
+};
+
+/** The pool a scope picks, then the rhythm read on it: `same` is the source's half (or the other
+ *  one, `invert`), `other` the rest of the pool — empty for "all". The source joins the reading
+ *  even when it is outside the pool (a selection that leaves it out), so the half is still its own;
+ *  it is in the answer only if it is in the pool. */
+export function scopedPattern(
+  tables: PatternTable[],
+  scope: TableScope,
+  rhythm: TableRhythm,
+  opts: { sourceId: string; selectedIds?: string[]; invert?: boolean },
+): { same: string[]; other: string[] } {
+  const source = tables.find((t) => t.id === opts.sourceId);
+  const pool =
+    scope === "all"
+      ? tables
+      : scope === "type"
+        ? tables.filter((t) => !source || t.type === source.type)
+        : tables.filter((t) => opts.selectedIds?.includes(t.id));
+  if (rhythm === "all") return { same: pool.map((t) => t.id), other: [] };
+  const inPool = new Set(pool.map((t) => t.id));
+  const read = source && !inPool.has(source.id) ? [...pool, source] : pool;
+  const half = new Set(patternTables(read, rhythm, { sourceId: opts.sourceId, invert: opts.invert }));
+  return { same: pool.filter((t) => half.has(t.id)).map((t) => t.id), other: pool.filter((t) => !half.has(t.id)).map((t) => t.id) };
+}
+
 /** A pattern's tables with the designer's own picks over it (bug round 2026-11-21 §6, QA PT-1): what
  *  was ADDED by hand joins, what was REMOVED by hand leaves; the source is never a target either way. */
 export function withHandPicks(picked: ReadonlySet<string>, added: ReadonlySet<string>, removed: ReadonlySet<string>, sourceId: string): Set<string> {

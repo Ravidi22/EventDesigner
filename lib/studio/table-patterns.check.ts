@@ -1,5 +1,5 @@
 // npm run check:table-patterns — the self-check of ./table-patterns.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { patternTables, tableLine, toggleHandPick, withHandPicks, type PatternTable } from "./table-patterns";
+import { patternTables, scopedPattern, tableLine, toggleHandPick, withHandPicks, type PatternTable } from "./table-patterns";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -38,4 +38,22 @@ assert([...withHandPicks(base, hp.added, hp.removed, "src")].sort().join() === "
 hp = toggleHandPick("a", true, hp.added, hp.removed);
 hp = toggleHandPick("c", false, hp.added, hp.removed);
 assert([...withHandPicks(base, hp.added, hp.removed, "src")].sort().join() === "a,b", "a second click undoes each");
+// EVE-148: the pool first (step 1), then the rhythm read ON that pool (step 2) — "same type, zig-zag"
+// alternates among the rounds alone. same ∪ other is the pool; the half is always the source's.
+{
+  const all = scopedPattern(grid, "all", "all", { sourceId: "00" });
+  assert(all.same.length === 12 && all.other.length === 0, "all × all is every table, no other half");
+  const rounds = grid.filter((t) => t.type === "עגול").map((t) => t.id);
+  const tc = scopedPattern(grid, "type", "checker", { sourceId: "00" });
+  assert(set([...tc.same, ...tc.other]) === set([...rounds]), "a type pool is the source's type, split in two");
+  assert(tc.same.every((id) => !tc.other.includes(id)), "…the halves never share a table");
+  assert(tc.same.includes("00") && ![...tc.same, ...tc.other].some((id) => id.endsWith("3")), "…the source's half holds it; no rectangle anywhere");
+  assert(set(scopedPattern(grid, "type", "columns", { sourceId: "00" }).same) === set(["00", "10", "20", "02", "12", "22"]), "columns are read among the pool");
+  const inv = scopedPattern(grid, "type", "checker", { sourceId: "00", invert: true });
+  assert(set(inv.same) === set([...tc.other]) && set(inv.other) === set([...tc.same]), "invert swaps the halves");
+  const sel = scopedPattern(grid, "selected", "checker", { sourceId: "00", selectedIds: ["01", "02", "11"] });
+  assert(set(sel.same) === set(["02", "11"]) && set(sel.other) === set(["01"]), "a selection outside the source still splits by the source's half");
+  const none = scopedPattern([], "all", "checker", { sourceId: "x" });
+  assert(none.same.length === 0 && none.other.length === 0, "an empty room, an empty pool");
+}
 console.log("table-patterns: all checks passed");
