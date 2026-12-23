@@ -1,5 +1,6 @@
 // npm run check:measure — the self-check of ./measure.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { measure, measureTotals, rodLengthMm, type MeasureContext } from "./measure";
+import type { Placement } from "./types";
 
 // ponytail: self-check. Run: npm run check:measure
 const assert = (c: boolean, m: string) => {
@@ -217,4 +218,32 @@ const lined = measureTotals(
 assert(lined.get("rose-box") === 14 && lined.get("urn") === 14 && lined.get("walk") === 12, "an aisle counts N of its piece and the piece's vessel, and bills its own row by its length");
 const vased = measureTotals({ calibration: { mmPerUnit: 1 }, tables: [], placements: [inVase] }, { ...ctx, vesselOf: (p) => (p.variantId === "peony" ? "jug" : undefined) });
 assert(vased.get("peony") === 3 && vased.get("jug") === 3, "three arrangements in a jug each pack three jugs");
+// A corner ACROSS two stages (EVE-67, D5): the banquette on A's top side and the one on B's right side meet
+// at A's top-right corner, as two sides of ONE stage would — and are billed the same corner piece.
+{
+  const benchStage = (id: string, edge: number): Placement => ({
+    ...stage(["deck"]),
+    id,
+    stage: { ...stage(["deck"]).stage, benchVariant: "bench", stairs: [{ id: "b" + id, kind: "bench" as const, edge, t: 0.5, widthMm: 0, full: true }] },
+  });
+  const bctx: MeasureContext = { ...stageCtx, unitOf: (v) => (v === "bench" ? "m" : "unit") };
+  const doc = (placements: Placement[]) => ({ calibration: { mmPerUnit: 1 }, tables: [], placements });
+  const oneStage = measureTotals(doc([{ ...stage(["deck"]), stage: { ...stage(["deck"]).stage, benchVariant: "bench", stairs: [{ id: "t", kind: "bench" as const, edge: 0, t: 0.5, widthMm: 0, full: true }, { id: "r", kind: "bench" as const, edge: 1, t: 0.5, widthMm: 0, full: true }] } }]), bctx);
+  const two = measureTotals(doc([benchStage("A", 0), benchStage("B", 1)]), bctx);
+  assert(oneStage.get("bench")! > 10 && two.get("bench") === oneStage.get("bench"), `two stages' banquettes meeting at a corner bill the one stage's corner piece too (${two.get("bench")} = ${oneStage.get("bench")})`);
+  const apart = measureTotals(doc([benchStage("A", 0), { ...benchStage("B", 1), position: { x: 20000, y: 0 } }]), bctx);
+  assert(apart.get("bench") === 10, "…and stages standing apart bill just their own 6 m and 4 m");
+  const noCorners = measureTotals(doc([benchStage("A", 0), { ...benchStage("B", 1), stage: { ...benchStage("B", 1).stage!, corners: false } }]), bctx);
+  assert(noCorners.get("bench") === 10, "…a stage that says corners: false adds none");
+  const once = (two.get("bench")! - 10) * 1000;
+  assert(once > 0 && once <= 900, "…the corner's depth added ONCE");
+}
+// LOOSE banquettes that meet at 90° are a drawing only (D6): nothing extra on the quote.
+{
+  const looseCtx: MeasureContext = { ...benchCtx, unitOf: (v) => (v === "bench" ? "m" : "unit") };
+  const a = { ...freeBench, id: "la", position: { x: 1500, y: 225 } };
+  const b = { ...freeBench, id: "lb", rotation: 270, position: { x: 3000 + 225, y: -1500 } };
+  const both = measureTotals({ calibration: { mmPerUnit: 1 }, tables: [], placements: [a, b] }, looseCtx);
+  assert(both.get("bench") === 6, "two loose banquettes at a square corner are 3 m + 3 m of banquette, no corner seat");
+}
 console.log("measure self-check passed");

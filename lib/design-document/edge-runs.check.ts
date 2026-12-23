@@ -1,6 +1,8 @@
 // npm run check:edge-runs — the self-check of ./edge-runs.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Point, StageEdgeKind } from "./types";
-import { joinEdgeRuns, joinedItemsByStage, rad, type EdgeRunMember } from "./edge-runs";
+import { edgeCornersAcross, joinEdgeRuns, joinedItemsByStage, rad, type EdgeRunMember } from "./edge-runs";
+import { looseBenchMember, benchLayout } from "./bench";
+import type { Placement } from "./types";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -97,4 +99,80 @@ assert(one[0].cushions.length === 0 && one[0].backs.length === 0, "…a run of s
 
 // Items standing through each other (a stage dragged over another) are not one run either.
 assert(joinEdgeRuns([left, flight("B", "b8", { x: 1000, y: 0 }, 2440, 0)]).length === 0, "two flights overlapping along the line are not a run");
+
+// ── A corner across two stages (EVE-67, D5). Banquettes: A's edge line runs 0…2000 along y = 0 with its
+// body toward +y, 450 deep.
+const bench = (stageId: string, itemId: string, a: Point, w: number, deg: number, depth: number): EdgeRunMember => flight(stageId, itemId, a, w, deg, depth, "bench");
+const area = (q: Point[]) => Math.abs(q.reduce((s, p, i) => s + (p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y), 0)) / 2;
+// Sutherland–Hodgman on two convex polygons: the area they share.
+const overlapMm2 = (subject: Point[], clip: Point[]): number => {
+  const orient = clip.reduce((s, p, i) => s + (p.x * clip[(i + 1) % clip.length].y - clip[(i + 1) % clip.length].x * p.y), 0) >= 0 ? 1 : -1;
+  let out = subject;
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const side = (p: Point) => orient * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    const next: Point[] = [];
+    out.forEach((p, k) => {
+      const q = out[(k + 1) % out.length];
+      const sp = side(p);
+      const sq = side(q);
+      if (sp >= 0) next.push(p);
+      if (sp >= 0 !== sq >= 0) {
+        const t = sp / (sp - sq);
+        next.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      }
+    });
+    out = next;
+  }
+  return out.length < 3 ? 0 : area(out);
+};
+// OUTSIDE: A along y = 0 from x = 0 to 2000, its body toward +y; B starts at that end and runs UP (−y) with
+// its body toward +x, 600 deep — the square at the corner is empty.
+const bA = bench("A", "ba", { x: 0, y: 0 }, 2000, 0, 450);
+const bB = bench("B", "bb", { x: 2000, y: 0 }, 2000, -90, 600);
+const outside = edgeCornersAcross([bA, bB]);
+assert(outside.length === 1 && outside[0].kind === "outside", "outside corner across two stages: one outside corner");
+const sq = outside[0].seat!;
+assert(sq.length === 4 && Math.abs(area(sq) - 450 * 600) < 1 && near(sq[0], { x: 2000, y: 0 }) && near(sq[2], { x: 2600, y: 450 }), "…a 450 × 600 seat at the corner, as stageCorners' bench corner is deep as EACH run");
+assert(outside[0].depthMm === 450, "…its run on the quote the lesser depth, as stageCorners gives for one stage");
+assert(outside[0].members[0].stageId === "A" && outside[0].members[1].stageId === "B", "…naming both members");
+assert(joinedItemsByStage([], outside).size === 0, "…and an outside seat takes no banquette out of its stage's own drawing");
+// INSIDE: B runs from (2000, 2000) UP to the meeting point, its body toward +x, so the two bodies overlap.
+const bC = bench("A", "bc", { x: 2000, y: 0 }, 2000, 0, 450);
+const bD = bench("B", "bd", { x: 2000, y: 2000 }, 2000, -90, 600);
+const inside = edgeCornersAcross([bC, bD]);
+assert(inside.length === 1 && inside[0].kind === "inside" && inside[0].mitred?.length === 2, "inside corner is mitred: one inside corner, both members cut");
+const [mc, md] = inside[0].mitred!;
+assert(mc.polygon.length === 4 && md.polygon.length === 4, "…each polygon four-sided, cut on the diagonal");
+assert(overlapMm2(mc.polygon, md.polygon) < 1, "…the two not overlapping (intersection under 1 mm²)");
+assert(Math.abs(area(mc.polygon) + area(md.polygon) - (area(bC.shape.polygon) + area(bD.shape.polygon) - 450 * 600)) < 1, "…and between them they cover exactly what the two covered (the shared square once)");
+assert(mc.polygon.some((q) => near(q, { x: 2600, y: 450 })) && md.polygon.some((q) => near(q, { x: 2600, y: 450 })), "…the cut running from the meeting point to the far corner of the square");
+assert(near(mc.midline[0], { x: 2300, y: 225 }) && near(mc.midline[1], { x: 4000, y: 225 }), "…the middle line starts where the cut crosses it, half the other's depth along");
+const ids = joinedItemsByStage([], inside);
+assert(ids.get("A")?.has("bc") === true && ids.get("B")?.has("bd") === true, "…and both leave their stage's own drawing to the corner");
+// Not across: one stage, stairs, a gap, a lean.
+assert(edgeCornersAcross([bench("A", "x", { x: 0, y: 0 }, 2000, 0, 450), bench("A", "y", { x: 2000, y: 0 }, 2000, -90, 600)]).length === 0, "same stage is not across: stageCorners already handles it");
+assert(edgeCornersAcross([flight("A", "s1", { x: 0, y: 0 }, 2000, 0, 840), flight("B", "s2", { x: 2000, y: 0 }, 2000, -90, 840)]).length === 0, "stairs never");
+assert(edgeCornersAcross([bA, bench("B", "far", { x: 2100, y: 0 }, 2000, -90, 600)]).length === 0, "ends ten centimetres apart are no corner");
+assert(edgeCornersAcross([bA, bench("B", "lean", { x: 2000, y: 0 }, 2000, -80, 600)]).length === 0, "…and two edge lines not square are none");
+assert(edgeCornersAcross([bA, { ...bB, noCorner: true }]).length === 0, "a stage that says corners: false makes none");
+assert(edgeCornersAcross([bA, { ...bB, shape: { ...bB.shape, inner: true } }]).length === 0, "a banquette set into its stage makes none");
+assert(edgeCornersAcross([bA, bench("B", "bz", { x: 2000, y: 0 }, 2000, 0, 450)]).length === 0, "collinear ones are a run, not a corner");
+
+// ── Loose banquettes: drawn as one where they touch (D6).
+const loosePlace = (id: string, x: number, y: number, rotation = 0): Placement => ({ id, variantId: "bench", layer: "floor", position: { x, y }, rotation, scale: 1, quantity: 1 });
+const looseOf = (p: Placement, w = 2000, d = 450) => looseBenchMember(p, benchLayout(w, d));
+const l1 = looseOf(loosePlace("l1", 1000, 225));
+const l2 = looseOf(loosePlace("l2", 3000, 225));
+const looseRun = joinEdgeRuns([l1, l2]);
+assert(looseRun.length === 1 && looseRun[0].members.length === 2 && near(looseRun[0].polygon[0], { x: 0, y: 0 }) && near(looseRun[0].polygon[1], { x: 4000, y: 0 }), "loose collinear join: two loose banquettes end to end are one run of both");
+assert(joinEdgeRuns([l1, looseOf(loosePlace("l3", 3500, 225))]).length === 0, "…ones that overlap or stand apart are not");
+assert(joinEdgeRuns([l1, looseOf(loosePlace("l4", 3000, 225), 2000, 600)]).length === 0, "…nor ones of different depths");
+// At 90°: the second turned a quarter, its end at l1's end and its body away from it — a corner square, a
+// drawing only (D6): never one straight run.
+const turnedLoose = looseOf(loosePlace("l5", 2300, -1000, 270), 2000, 600);
+assert(joinEdgeRuns([l1, turnedLoose]).length === 0, "loose at 90° are never one straight run");
+const looseCorner = edgeCornersAcross([l1, turnedLoose]);
+assert(looseCorner.length === 1 && looseCorner[0].kind === "outside" && Math.abs(area(looseCorner[0].seat!) - 450 * 600) < 1 && near(looseCorner[0].seat![0], { x: 2000, y: 0 }), "…its corner square 450 × 600 is filled");
 console.log("edge-runs self-check passed");

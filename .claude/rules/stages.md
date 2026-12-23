@@ -47,6 +47,7 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - An arc's INTERIOR vertices are `smooth`, its TANGENT points REAL corners — mark them smooth and the rectangle collapses into one side and loses its front.
   - A CLOSED curved rim is finished by its skirt: `edgeGaps`/`fillGaps` exclude rims unless asked `{ rims: true }`.
   - Flush edge items on two stages are drawn as one run (`lib/design-document/edge-runs.ts`, `check:edge-runs`) — drawing only; the quote, packing and `EdgeItemHandles` stay per item.
+  - Banquettes of two stages that meet SQUARE turn a corner (`edgeCornersAcross`): a seat at an outside one, counted on the quote like one stage's (`measureTotals`); a mitre at an inside one. LOOSE banquettes that touch are drawn as one run and, at 90°, a filled square — drawing only, never counted (EVE-67, D5/D6).
 
 - **A banquette has two sides, and a catalog banquette is a seat on its own (`lib/design-document/bench.ts`, `check:bench`, 2026-10-11).** ONE layout (`benchLayout`) for the edge item (`StageStair.bench`) and a free `stage-benches` row (`Placement.bench`).
   - `back` is the STAGE side of an edge item (default chairs), −y standalone; `front` is the room side, +y (default none).

@@ -8,7 +8,7 @@ import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { labelAnchor } from "@/lib/studio/label-anchor";
 import { numberedUnits, groupSeats } from "@/lib/design-document/groups";
-import { standaloneBench } from "@/lib/design-document/bench";
+import { looseBenchMember, standaloneBench } from "@/lib/design-document/bench";
 import { productName } from "@/lib/outputs/lookup";
 import {
   absoluteControlPoints,
@@ -68,7 +68,6 @@ import { RimFill } from "@/components/rim-fill";
 import {
   benchInRoom,
   edgeGaps,
-  edgeItemInRoom,
   edgeItemShape,
   edgeItemStrokes,
   layStage,
@@ -86,7 +85,7 @@ import {
   type WallDistance,
 } from "@/lib/design-document/stage";
 import { pieceName } from "@/lib/studio/stage-rim";
-import { joinEdgeRuns, joinedItemsByStage, type JoinedRun } from "@/lib/design-document/edge-runs";
+import { edgeCornersAcross, joinEdgeRuns, joinedItemsByStage, stageEdgeMembers, type AcrossCorner, type JoinedRun } from "@/lib/design-document/edge-runs";
 import { uprightTransform } from "@/lib/design-document/mirror";
 import { darkFill, deckLabel, heightColour } from "@/lib/outputs/deck-colours";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
@@ -513,18 +512,20 @@ export function PlacementMap({
   const stages = floorItems.filter((p): p is StagePlacement => !!p.stage);
   // Stairs of two flush stages that run on into each other print as ONE run (edge-runs.ts), each
   // stage leaving its share out of its own glyph — the same rule the studio canvas draws by.
-  const joinedRuns =
-    stages.length > 1
-      ? joinEdgeRuns(
-          stages.flatMap((p) =>
-            (p.stage.stairs ?? []).flatMap((st) => {
-              const shape = edgeItemShape(p.stage, st, deckOf);
-              return shape ? [{ stageId: p.id, itemId: st.id, shape: edgeItemInRoom(p, shape) }] : [];
-            }),
-          ),
-        )
-      : [];
-  const joinedIds = joinedItemsByStage(joinedRuns);
+  const stageMembers = stages.length > 1 ? stages.flatMap((p) => stageEdgeMembers(p, deckOf)) : [];
+  const joinedRuns = stageMembers.length > 1 ? joinEdgeRuns(stageMembers) : [];
+  // …and where banquettes of two stages turn a corner: a seat at an outside one, the pair cut on the
+  // mitre at an inside one (EVE-67).
+  const acrossCorners = stageMembers.length > 1 ? edgeCornersAcross(stageMembers) : [];
+  const joinedIds = joinedItemsByStage(joinedRuns, acrossCorners);
+  // LOOSE banquettes that touch print as one (D6), their corner square filled; nothing counted for it.
+  const looseMembers = floorItems.flatMap((p) => {
+    if (p.stage || p.perch || p.tableId) return [];
+    const lay = standaloneBench(p, benchOf);
+    return lay && !lay.shaped && lay.widthMm > 0 && lay.depthMm > 0 ? [looseBenchMember(p, lay)] : [];
+  });
+  const looseRuns = looseMembers.length > 1 ? joinEdgeRuns(looseMembers) : [];
+  const looseCorners = looseMembers.length > 1 ? edgeCornersAcross(looseMembers).filter((c) => c.kind === "outside") : [];
   // Design items on a banquette, spread along it as the studio draws them.
   const perchedSpots = (() => {
     const out: { p: Placement; at: { x: number; y: number } }[] = [];
@@ -929,6 +930,14 @@ export function PlacementMap({
           })}
 
 
+          {/* Loose banquettes that touch: over their bodies, so no end line prints at the joint — and under the numbers. */}
+          {looseRuns.map((r, i) => (
+            <JoinedRunGlyph key={`loose-run-${i}`} run={r} />
+          ))}
+          {looseCorners.map((c, i) => (
+            <AcrossCornerGlyph key={`loose-corner-${i}`} corner={c} />
+          ))}
+
           {/* Numbers are drawn per NUMBERED UNIT, not per table: a block of four pushed together
               carries one number, in the middle of the block, exactly as it does on the studio plan.
               On every sheet that numbers its tables — the chairs sheet's ghosted ones too, which is
@@ -1060,6 +1069,9 @@ export function PlacementMap({
               (each stage left its share out of its own glyph above). */}
           {joinedRuns.map((r, i) => (
             <JoinedRunGlyph key={`run-${i}`} run={r} />
+          ))}
+          {acrossCorners.map((c, i) => (
+            <AcrossCornerGlyph key={`across-${i}`} corner={c} />
           ))}
 
           {/* Table-layer items — clustered on their table, like the studio canvas draws them. */}
@@ -1219,6 +1231,23 @@ function JoinedRunGlyph({ run }: { run: JoinedRun }) {
       )}
       {/* Its sofa sides, as each stage prints its own (QA BQ-7). */}
       {run.kind === "bench" && <SofaCushions cushions={run.cushions} backs={run.backs} ink={INK} print />}
+    </g>
+  );
+}
+
+/** A corner banquettes of two stages (or two loose ones) make between them, in room coordinates
+ *  (edge-runs.ts edgeCornersAcross): the corner seat, or the pair cut on the mitre. */
+function AcrossCornerGlyph({ corner }: { corner: AcrossCorner }) {
+  return (
+    <g>
+      {corner.seat && <polygon points={corner.seat.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />}
+      {corner.mitred?.map((m) => (
+        <g key={m.stageId + m.itemId}>
+          <polygon points={m.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <polyline points={m.midline.map((q) => `${q.x},${q.y}`).join(" ")} fill="none" stroke={INK_SOFT} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+          <SofaCushions cushions={m.cushions} backs={m.backs} ink={INK} print />
+        </g>
+      ))}
     </g>
   );
 }

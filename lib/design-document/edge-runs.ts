@@ -16,7 +16,7 @@
 //
 // Pure, no DOM, self-checked: `npm run check:edge-runs`.
 import type { Point, StageEdgeKind } from "./types";
-import type { EdgeItemShape } from "./stage";
+import { edgeItemInRoom, edgeItemShape, type DeckLookup, type EdgeItemShape, type StagePlacement } from "./stage";
 import { walkingLine, walkingPadMm, type ClimbArrow } from "../venues/climb";
 
 /** One edge item as the room sees it. */
@@ -25,6 +25,24 @@ export interface EdgeRunMember {
   itemId: string;
   /** In room coordinates (lib/design-document/stage.ts edgeItemInRoom). */
   shape: EdgeItemShape;
+  /** The stage says `corners: false` — no corner piece is made of this item's end (stageCorners'
+   *  own switch, honoured across stages too). */
+  noCorner?: true;
+}
+
+/** A stage's edge items as the room sees them, remembered per stage placement object (and per deck
+ *  lookup) — a drag frame of something else re-reads nothing. The canvas, the printed map and the
+ *  quote all ask here. */
+const stageMembers = new WeakMap<StagePlacement, { deckOf: DeckLookup; members: EdgeRunMember[] }>();
+export function stageEdgeMembers(p: StagePlacement, deckOf: DeckLookup): EdgeRunMember[] {
+  const hit = stageMembers.get(p);
+  if (hit && hit.deckOf === deckOf) return hit.members;
+  const members = (p.stage.stairs ?? []).flatMap((st): EdgeRunMember[] => {
+    const shape = edgeItemShape(p.stage, st, deckOf);
+    return shape ? [{ stageId: p.id, itemId: st.id, shape: edgeItemInRoom(p, shape), ...(p.stage.corners === false ? { noCorner: true as const } : {}) }] : [];
+  });
+  stageMembers.set(p, { deckOf, members });
+  return members;
 }
 
 /** Several items drawn as one run. */
@@ -142,13 +160,131 @@ export function joinEdgeRuns(items: readonly EdgeRunMember[]): JoinedRun[] {
 /** The items a set of runs draws, by stage — what each stage must then leave out of its own drawing.
  *  Keyed by STAGE as well as item: a copied stage keeps its items' ids, so a skip by item id alone
  *  drew the copy's banquette invisibly whenever the original's was in a run (QA EI-14). */
-export function joinedItemsByStage(runs: readonly JoinedRun[]): Map<string, Set<string>> {
+export function joinedItemsByStage(runs: readonly JoinedRun[], corners: readonly AcrossCorner[] = []): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
-  for (const r of runs)
-    for (const m of r.members) {
-      const set = out.get(m.stageId) ?? new Set<string>();
-      set.add(m.itemId);
-      out.set(m.stageId, set);
+  const take = (m: { stageId: string; itemId: string }) => {
+    const set = out.get(m.stageId) ?? new Set<string>();
+    set.add(m.itemId);
+    out.set(m.stageId, set);
+  };
+  for (const r of runs) r.members.forEach(take);
+  // A banquette cut on a mitre is drawn whole by its corner (AcrossCorner.mitred).
+  for (const c of corners) c.mitred?.forEach(take);
+  return out;
+}
+
+// ── A corner across two stages ──────────────────────────────────────────────────────────────────
+//
+// Two banquettes of DIFFERENT stages whose edge lines meet square at one point turn the corner as one
+// stage's own do (stage.ts stageCorners): where the square between their ends is empty (an OUTSIDE
+// corner) a corner seat fills it, d1 × d2; where they overlap (an INSIDE corner, the L's inner
+// angle) they are cut on the mitre so they meet without standing through each other. A drawing, and
+// — for the outside seat on two stages — one more piece of banquette on the quote (measure.ts).
+
+export interface AcrossCorner {
+  kind: "outside" | "inside";
+  /** Outside: the d1 × d2 corner seat, room coordinates. */
+  seat?: Point[];
+  /** Inside: each member's polygon cut on the mitre, replacing its own drawing (its sofa sides and
+   *  middle line come with it, the middle line trimmed where the mitre cuts it). */
+  mitred?: { stageId: string; itemId: string; polygon: Point[]; midline: Point[]; cushions: Point[][]; backs: [Point, Point][] }[];
+  /** What the quote's run adds (outside only): the lesser depth, as stageCorners' banquette corner. */
+  depthMm: number;
+  members: [{ stageId: string; itemId: string }, { stageId: string; itemId: string }];
+}
+
+interface End {
+  m: EdgeRunMember;
+  /** The end that meets, the direction from it along the item's edge line, its depth vector, its length. */
+  c: Point;
+  away: Point;
+  v: Point;
+  L: number;
+  atStart: boolean;
+}
+
+const endsOf = (m: EdgeRunMember): End[] => {
+  const s = m.shape;
+  if (s.kind !== "bench" || s.inner || s.polygon.length !== 4) return [];
+  const [p0, p1, , p3] = s.polygon;
+  const L = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  if (L < 1) return [];
+  const u = { x: (p1.x - p0.x) / L, y: (p1.y - p0.y) / L };
+  const v = { x: p3.x - p0.x, y: p3.y - p0.y };
+  return [
+    { m, c: p0, away: u, v, L, atStart: true },
+    { m, c: p1, away: { x: -u.x, y: -u.y }, v, L, atStart: false },
+  ];
+};
+const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y;
+const plus = (a: Point, b: Point): Point => ({ x: a.x + b.x, y: a.y + b.y });
+const half = (a: Point): Point => ({ x: a.x / 2, y: a.y / 2 });
+
+/** One member cut on the mitre against `other` (an inside corner): the corner of its end, and the
+ *  triangle of the overlap on the other's side of the diagonal, come off — the diagonal runs from the
+ *  edge lines' meeting point to the far corner of the square the two depths make. */
+function mitreOf(a: End, other: End): { polygon: Point[]; midline: Point[] } {
+  const [p0, p1, p2, p3] = a.m.shape.polygon;
+  // Where the diagonal reaches this item's far line: its depth vector, then the other's.
+  const tip = plus(plus(a.c, a.v), other.v);
+  const polygon = a.atStart ? [p0, p1, p2, tip] : [p0, p1, tip, p3];
+  // Its middle line starts where the diagonal crosses it: half the other's depth along.
+  const into = plus(plus(a.c, half(a.v)), half(other.v));
+  const mid = a.m.shape.midline;
+  const far = mid.length === 2 ? (a.atStart ? mid[1] : mid[0]) : plus(plus(a.c, half(a.v)), { x: a.away.x * a.L, y: a.away.y * a.L });
+  return { polygon, midline: a.atStart ? [into, far] : [far, into] };
+}
+
+/** The corners banquettes of different stages make between them. Pairs of kind "bench", not recessed,
+ *  on DIFFERENT stages, their edge lines square (within JOIN_ANGLE_DEG) and an end of each within
+ *  JOIN_GAP_MM of the other's, standing on one floor. Stairs never turn a corner across stages. */
+export function edgeCornersAcross(items: readonly EdgeRunMember[]): AcrossCorner[] {
+  const all = items.flatMap((m) => (m.noCorner ? [] : endsOf(m)));
+  const sinTol = Math.sin(rad(JOIN_ANGLE_DEG));
+  const out: AcrossCorner[] = [];
+  const used = new Set<string>();
+  const key = (e: End) => `${e.m.stageId}|${e.m.itemId}|${e.atStart ? 0 : 1}`;
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const A = all[i];
+      const B = all[j];
+      if (A.m.stageId === B.m.stageId) continue;
+      if (Math.hypot(A.c.x - B.c.x, A.c.y - B.c.y) > JOIN_GAP_MM) continue;
+      // Square: the edge lines turn through a right angle.
+      if (Math.abs(dot(A.away, B.away)) > sinTol) continue;
+      // One floor, climbed the same way (stageCorners' own rule).
+      if (Math.abs(A.m.shape.floorMm - B.m.shape.floorMm) > 1 || A.m.shape.outer !== B.m.shape.outer) continue;
+      if (used.has(key(A)) || used.has(key(B))) continue;
+      // Where each one's body lies against the other's edge line: away from it, the square between
+      // the ends is empty; toward it, they stand through each other.
+      const a = dot(A.v, B.away);
+      const b = dot(B.v, A.away);
+      const dA = Math.hypot(A.v.x, A.v.y);
+      const dB = Math.hypot(B.v.x, B.v.y);
+      const members: AcrossCorner["members"] = [
+        { stageId: A.m.stageId, itemId: A.m.itemId },
+        { stageId: B.m.stageId, itemId: B.m.itemId },
+      ];
+      if (a < -1 && b < -1) {
+        used.add(key(A));
+        used.add(key(B));
+        const c = A.c;
+        out.push({ kind: "outside", seat: [c, plus(c, A.v), plus(plus(c, A.v), B.v), plus(c, B.v)], depthMm: Math.min(dA, dB), members });
+      } else if (a > 1 && b > 1 && A.L > dB && B.L > dA) {
+        used.add(key(A));
+        used.add(key(B));
+        const ma = mitreOf(A, B);
+        const mb = mitreOf(B, A);
+        out.push({
+          kind: "inside",
+          depthMm: 0,
+          mitred: [
+            { stageId: A.m.stageId, itemId: A.m.itemId, polygon: ma.polygon, midline: ma.midline, cushions: A.m.shape.cushions, backs: A.m.shape.backs },
+            { stageId: B.m.stageId, itemId: B.m.itemId, polygon: mb.polygon, midline: mb.midline, cushions: B.m.shape.cushions, backs: B.m.shape.backs },
+          ],
+          members,
+        });
+      }
     }
   return out;
 }

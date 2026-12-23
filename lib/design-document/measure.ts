@@ -13,6 +13,7 @@
 import type { DesignDocumentContent, Placement } from "./types";
 import { edgeItemShape, edgeKind, skirtMm, stageAreaMm2, stageCorners, stageDeckCounts, type DeckLookup, type StagePlacement, type WallDistance } from "./stage";
 import { standaloneBench, type BenchLookup } from "./bench";
+import { edgeCornersAcross, stageEdgeMembers } from "./edge-runs";
 import { railLengthMm, railOf, rodPath } from "../studio/rail";
 import { clothAreaMm2 } from "../studio/ceiling-cloth";
 import { carpetAreaMm2 } from "../studio/cover";
@@ -181,6 +182,14 @@ function shapedRugAreaMm2(p: Placement, w: number, d: number): number | null {
 export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): Map<string, number> {
   const totals = new Map<string, number>();
   const add = (variantId: string, amount: number) => totals.set(variantId, round2((totals.get(variantId) ?? 0) + amount));
+  // A run of an edge item, in its own product's unit: by the metre, or by how many pieces of that
+  // product's width it takes — a 6m run of stairs is six 1m stair modules side by side, not one flight.
+  const addRun = (variantId: string, mm: number, quantity: number) => {
+    if (mm <= 0) return;
+    const unit = ctx.unitOf(variantId);
+    const piece = ctx.footprintMm?.(variantId)?.widthMm || 1000;
+    add(variantId, (unit === "unit" ? Math.ceil(mm / piece - 1e-6) : round2(mm / 1000)) * quantity);
+  };
   for (const p of doc.placements) {
     // A STAGE is the decks it is built from, each measured in its own product's price unit: a deck
     // priced per unit counts decks, one priced per m² counts the floor they cover. Never the stage's
@@ -194,12 +203,7 @@ export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): 
       // Its edge items and its skirt, each in its own product's unit: by the metre, or by how many
       // pieces of that product's width it takes — a 6m run of stairs is six 1m stair modules side by
       // side, not one flight.
-      const runOf = (variantId: string, mm: number) => {
-        if (mm <= 0) return;
-        const unit = ctx.unitOf(variantId);
-        const piece = ctx.footprintMm?.(variantId)?.widthMm || 1000;
-        add(variantId, (unit === "unit" ? Math.ceil(mm / piece - 1e-6) : round2(mm / 1000)) * p.quantity);
-      };
+      const runOf = (variantId: string, mm: number) => addRun(variantId, mm, p.quantity);
       const variantOf = (kind: "stairs" | "bench" | "barrier" | "backdrop" | "ramp") =>
         ({
           stairs: p.stage!.stairsVariant,
@@ -265,6 +269,22 @@ export function measureTotals(doc: DesignDocumentContent, ctx: MeasureContext): 
     const rod = rodMm > 0 ? ctx.rodOf?.() : undefined;
     if (rod) add(rod, (ctx.unitOf(rod) === "unit" ? 1 : round2(rodMm / 1000)) * p.quantity);
     add(p.variantId, measure(p, ctx));
+  }
+  // Banquettes of two DIFFERENT stages that meet square at an outside corner get the same corner seat
+  // one stage's own do (edge-runs.ts edgeCornersAcross, D5 of EVE-67): its depth, once, on the
+  // banquette row of the stage the first of them stands on. Loose banquettes are never counted — their
+  // corner is a drawing (D6); each is its own metres already.
+  if (ctx.deckOf) {
+    const stages = doc.placements.filter((p): p is StagePlacement => !!p.stage);
+    if (stages.length > 1) {
+      const byId = new Map(stages.map((p) => [p.id, p]));
+      for (const c of edgeCornersAcross(stages.flatMap((p) => stageEdgeMembers(p, ctx.deckOf!)))) {
+        if (c.kind !== "outside") continue;
+        const owner = byId.get(c.members[0].stageId);
+        const variant = owner?.stage.benchVariant ?? ctx.stagePart?.("bench");
+        if (owner && variant) addRun(variant, c.depthMm, owner.quantity);
+      }
+    }
   }
   for (const t of doc.tables) {
     if (!t.variantId) continue;
