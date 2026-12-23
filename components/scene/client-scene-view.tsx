@@ -2,9 +2,12 @@
 
 // The client's 3D view — the same on the client portal's scene page and on the no-login link
 // (spec §6.3–6.4): the scene built from what the server handed over (lib/scene/client.ts —
-// allow-listed products, the live drawing, the designer's camera work), the CURATED camera, and the
-// bar. A client never gets a free camera: the designer's viewpoints (or the plan's defaults), the
-// guided tour between them, a turn of the head at each.
+// allow-listed products, the live drawing, the designer's camera work), a FREE camera, and the bar.
+// The client walks the room as the designer does (2026-12-24, the user: a client on a phone could
+// only stand at the first viewpoint, "let him move freely"): a drag orbits, a pinch zooms, two
+// fingers pan, a mouse has the wheel and WASD. The designer's viewpoints (or the plan's defaults)
+// and the guided tour stay as shortcuts: a chip flies there, the active chip tapped again flies
+// back. `author={false}` still keeps the designer's marks (labels, missing pieces) out of the room.
 //
 // `?vp=<viewpoint id>` opens on that viewpoint — a link that lands on "the chuppah" rather than the
 // first view. No three here: the viewer is lazy (./lazy.tsx).
@@ -63,7 +66,7 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
       <LazySceneViewer
         scene={scene}
         settings={settings}
-        mode="curated"
+        mode="author"
         author={false}
         device={device}
         viewpoints={viewpoints}

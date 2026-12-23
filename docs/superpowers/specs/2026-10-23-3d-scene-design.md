@@ -44,7 +44,7 @@ Why this split and not "React Three Fiber components that read the document dire
 | Editing | **View only.** The sketch is the one editor; 3D is a renderer. |
 | The venue | **Walls at the zone's ceiling height, a ceiling indoors, sky outdoors.** No per-wall survey, no photo backdrops. |
 | Light | **Day / evening / night**, candles, chandeliers and lamps lit at night. A lighting-design module is a separate product, later. |
-| Movement | **Saved viewpoints and a guided tour. Curated only:** the client sees the spots the designer set and the tour between them, never a free camera. The designer has a free camera to set them. |
+| Movement | **Saved viewpoints and a guided tour.** ~~Curated only: the client sees the spots the designer set and the tour between them, never a free camera.~~ Superseded 2026-12-24 (EVE-47): the client on the portal and `/v` has the free camera too, and the viewpoints and tour are shortcuts (docs/decisions/scene-3d.md, "The client walks the room"). The designer has a free camera to set them. |
 | Where | **A third tab beside סטודיו | פלטים, and an optional stage in the meeting flow** between the design and the quote. |
 | The client at home | **The client portal, plus an expiring no-login share link** to forward to family. |
 | What must look right first | **The dressed tables** — cloths, chairs, centrepieces, flowers, candles, runners, vases. Then everything else. |

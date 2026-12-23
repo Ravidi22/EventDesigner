@@ -42,8 +42,9 @@ import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 export interface SceneViewerProps {
   scene: Scene;
   settings: SceneSettings;
-  /** author: the designer's orbit camera (a viewpoint chosen flies it there); curated: the
-   *  client's — standing at the active viewpoint, the head turned by a drag, the view zoomed by a
+  /** author: the free orbit camera — the designer's, and the client's on the portal and /v (a
+   *  viewpoint chosen flies it there); curated: the meeting's and /scene's client view —
+   *  standing at the active viewpoint, the head turned by a drag, the view zoomed by a
    *  wheel or a pinch, moved only by a viewpoint (./scene-camera.tsx). */
   mode: "author" | "curated";
   /** The designer's view (labels). Never true on a client surface. */
@@ -573,11 +574,18 @@ export default function SceneViewer({
         </Canvas>
       </CanvasBoundary>
       {lost && <NoWebGL className="absolute inset-0 z-20" lost onRetry={retry} />}
-      {mode === "author" && !compact && (
+      {mode === "author" && !compact && (profile.touch ? (
+        // A touch screen: OrbitControls' own gestures, and at the TOP — the bar fills a phone's foot.
+        <div dir="rtl" className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+          <span className="rounded-pill bg-surface/85 px-3 py-1 text-center text-[11px] text-muted shadow-lifted">
+            גרירה: סיבוב · צביטה: זום · שתי אצבעות: הזזה
+          </span>
+        </div>
+      ) : (
         <div dir="rtl" className="pointer-events-none absolute bottom-3 end-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
           גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · <span dir="ltr">W A S D</span>: תנועה
         </div>
-      )}
+      ))}
       {!warm && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span dir="rtl" className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">
