@@ -153,7 +153,8 @@ export function Quote({
       if (!live) return;
       setIssued(q);
       setLiked(folder);
-      setLayout(draft ?? q?.layout ?? DEFAULT_LAYOUT);
+      revisions.current.set(eventId, draft?.revision ?? "");
+      setLayout(draft?.layout ?? q?.layout ?? DEFAULT_LAYOUT);
     })();
     return () => {
       live = false;
@@ -173,13 +174,38 @@ export function Quote({
   }, [venueId]);
 
   // ── The draft autosaves, debounced; a pending write is flushed on the way out ────────────────
+  // Every save names the revision the draft on screen was read at, per event (EVE-154). When
+  // something else wrote the draft meanwhile — an AI app's update_quote_draft, another device — the
+  // save is refused rather than written over it: the screen takes the draft as it now stands and
+  // says so. One save in the air at a time (`chain`), so a save never collides with this screen's
+  // own previous one; an edit queued behind a refused save was made on the old draft, so it is
+  // dropped with it — the reload replaces what it would have written.
   const pending = useRef<{ eventId: string; layout: QuoteLayout } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const revisions = useRef(new Map<string, string>());
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const moved = useRef<(eventId: string, draft: QuoteLayout) => void>(undefined);
   const flush = () => {
     clearTimeout(timer.current);
     const p = pending.current;
     pending.current = null;
-    return p ? saveQuoteDraft(p.eventId, p.layout).catch(() => {}) : Promise.resolve();
+    if (!p) return chain.current;
+    chain.current = chain.current.then(async () => {
+      try {
+        const saved = await saveQuoteDraft(p.eventId, p.layout, revisions.current.get(p.eventId) ?? "");
+        revisions.current.set(p.eventId, saved.revision);
+        if (saved.conflict) {
+          if (pending.current?.eventId === p.eventId) {
+            clearTimeout(timer.current);
+            pending.current = null;
+          }
+          moved.current?.(p.eventId, saved.layout);
+        }
+      } catch {
+        // A failed save is retried by the next edit, as before.
+      }
+    });
+    return chain.current;
   };
   useEffect(
     () => () => {
@@ -344,6 +370,14 @@ export function Quote({
   const [ready, setReady] = useState<{ doc: DesignDocumentContent; key: string; file: File } | null>(null);
   const readyFile = ready && ready.doc === doc && ready.key === layoutKey && !needsIssue ? ready.file : null;
   const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  // A save refused because the draft changed elsewhere (EVE-154): the draft as it now stands, and a word.
+  useEffect(() => {
+    moved.current = (id, draft) => {
+      if (id !== eventId) return;
+      setLayout(draft);
+      setNotice({ tone: "warn", text: "טיוטת ההצעה עודכנה ממקום אחר — נטענה מחדש" });
+    };
+  });
 
   /** Wait until the pages show what was just issued: the reference, re-measured, fonts in. */
   const settle = async () => {
