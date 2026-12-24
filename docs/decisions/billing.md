@@ -51,6 +51,14 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 - A document from before the change still reads the live settings. Its hash is unchanged because the issuer is appended to `frozenText` only when present.
 - The erase keeps the files of the logos that retained documents' issuers name (`eraseFiles`).
 
+**The review round (PR #99, 2026-12-24).**
+
+- **No bank account for crew.** Crew opens /outputs, and the quote and the crew sheets read the event's issuer through `fetchEventIssuer`, which any member may call. It returned the whole `DocumentIssuer`, bank included. It now returns an `IssuerLetterhead` (`letterheadOf`), for everyone: no screen that reads it prints a bank account. It is an allowlist, so a field added to `DocumentIssuer` later stays out until it is named. `withIssuer` laid over a letterhead prints no bank, never the studio's. The event drawer, which crew also opens, reads `fetchEventBilling`: for a role without `money` (ROLE_CAPABILITIES) the basis's bank and every document's frozen issuer bank come back empty. `fetchDocument` refuses crew, like the page that calls it.
+- **One live order.** `liveOrder` (rules.ts, the ledger: balance, schedule, `followsId`) sorted by number, `entityIdForEvent` by `issuedAt`. Numbers of two series cannot be compared (an entity's order #1 can be newer than the studio's #1002), so two live orders, which happen only when two `issueOrder` calls race, could have taken the balance from one taxpayer's books and the issuer from another's. Both now go through `latestLiveOrder`: the latest `issuedAt`, the higher number on a tie. Within one series the two orders agree, because the number is taken under the counter's lock before `issuedAt` is stamped.
+- **The races.** The issue path resolves its issuer before its transaction. A delete could commit in between (a document in the series of an entity that no longer exists; re-creating it would start a second series for the same ח.פ at 1), and so could a renumber of a not-yet-used entity (a document frozen under a number the entity no longer has). Now a save that renumbers and a delete lock the entity's row FOR UPDATE and ask `entityUsed` inside that transaction. An issue under an entity takes the row FOR SHARE before its number (issues under one entity still run side by side) and refuses when the row is gone or its number moved. The entity lock is always taken before the counter's, so the two locks never deadlock. `db:verify:billing` plays both races with a transaction held open by hand; both failed before the change.
+- **Who starts a series.** `setCounterStart` checked only the organisation. Now crew is refused any series, an entity's series is the owner's and is audited as `billing.entity_changed`, and the start is written under the counter's own row lock (an issue numbered between "is it empty?" and the write would have been followed by a jump). The business's own series stays open to a designer, as before.
+- **Not taken:** a composite foreign key making `venue_billing_entities.entity_id` the same organisation's in the database. The write checks it (`setVenueEntity`), and the read cannot cross either: `issuerFor` reads an entity only under the caller's organisation, so a foreign id reads as the business's own details. It would need a new migration; a follow-up.
+
 **How it breaks.**
 
 - Putting the entity back on `venues`: the guest-studio leak above.
@@ -59,6 +67,9 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 - Letting the bank details fall back.
 - Choosing an event's issuer from the venue alone, which splits one sale across two sets of books.
 - Comparing `series` to a kind (`series === "order"`) where `seriesKind(series)` or `kind` is meant.
+- Returning a `DocumentIssuer` (bank included) from a read crew can call, instead of `letterheadOf`.
+- Picking an event's live order by `number`, or by any ordering other than `latestLiveOrder`.
+- Asking `entityUsed` outside the transaction that holds the entity's lock, or numbering under an entity without taking its row FOR SHARE first.
 
 **Not built.**
 
