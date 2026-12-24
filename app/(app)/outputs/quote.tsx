@@ -29,6 +29,7 @@ import {
   type ResolvedSection,
 } from "@/lib/quotes/layout";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft, type IssuedQuote } from "@/lib/quotes/actions";
+import { DraftQueue } from "@/lib/quotes/draft-queue";
 import { fetchSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
 import { patchEvent } from "@/lib/events/actions";
@@ -80,6 +81,14 @@ const NOT_BY_DEFAULT = new Set(["tables", "chairs"]);
 /** Categories whose colour is not the event's palette — furniture and construction. */
 const NOT_PALETTE = new Set(["tables", "chairs", "stages", "stage-decks", "stage-stairs", "stage-skirts", "stage-benches", "stage-barriers", "stage-backdrops", "stage-ramps", "stage-surfaces"]);
 const SAVE_DELAY_MS = 700;
+/** Said when the draft changed elsewhere (an AI app, another device) and the screen took it (EVE-154). */
+const RELOADED = "טיוטת ההצעה עודכנה ממקום אחר — נטענה מחדש";
+
+/** The draft's autosave (lib/quotes/draft-queue.ts): one save in the air at a time, each at the
+ *  revision the draft on screen was read at. ONE per tab, at module level, so the last save of a quote
+ *  screen that has gone (a switch to the placement map and back, the meeting's steps) is in the same
+ *  line as the next screen's read of the draft. */
+const drafts = new DraftQueue<QuoteLayout>({ save: saveQuoteDraft, delayMs: SAVE_DELAY_MS });
 
 /** The sketch: what stands on the floor, numbered, with chairs and each table's people count, in the
  *  studio's colours — and no measurements, which are the crew's (lib/outputs/sheets.ts has the set). */
@@ -145,16 +154,23 @@ export function Quote({
   }, []);
 
   const eventId = event?.id;
+  // Which event's draft the screen shows, once its read has landed. Until then the layout on screen
+  // is the defaults or another event's, so an edit made on it is not saved: at the revision just
+  // read it would land, and write that layout over the event's draft.
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!eventId) return;
     let live = true;
+    loadedFor.current = null;
     void (async () => {
-      const [q, draft, folder] = await Promise.all([fetchIssuedQuote(eventId), fetchQuoteDraft(eventId), fetchFolder(eventId).catch(() => [])]);
+      // The draft is read in line behind every save already asked for (PR #104 review), so it is
+      // never older than this screen's own last write, nor read at a revision that write moves on.
+      const [q, draft, folder] = await Promise.all([fetchIssuedQuote(eventId), drafts.read(eventId, () => fetchQuoteDraft(eventId)), fetchFolder(eventId).catch(() => [])]);
       if (!live) return;
       setIssued(q);
       setLiked(folder);
-      revisions.current.set(eventId, draft?.revision ?? "");
       setLayout(draft?.layout ?? q?.layout ?? DEFAULT_LAYOUT);
+      loadedFor.current = eventId;
     })();
     return () => {
       live = false;
@@ -174,53 +190,20 @@ export function Quote({
   }, [venueId]);
 
   // ── The draft autosaves, debounced; a pending write is flushed on the way out ────────────────
-  // Every save names the revision the draft on screen was read at, per event (EVE-154). When
-  // something else wrote the draft meanwhile — an AI app's update_quote_draft, another device — the
-  // save is refused rather than written over it: the screen takes the draft as it now stands and
-  // says so. One save in the air at a time (`chain`), so a save never collides with this screen's
-  // own previous one; an edit queued behind a refused save was made on the old draft, so it is
-  // dropped with it — the reload replaces what it would have written.
-  const pending = useRef<{ eventId: string; layout: QuoteLayout } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const revisions = useRef(new Map<string, string>());
-  const chain = useRef<Promise<void>>(Promise.resolve());
-  const moved = useRef<(eventId: string, draft: QuoteLayout) => void>(undefined);
-  const flush = () => {
-    clearTimeout(timer.current);
-    const p = pending.current;
-    pending.current = null;
-    if (!p) return chain.current;
-    chain.current = chain.current.then(async () => {
-      try {
-        const saved = await saveQuoteDraft(p.eventId, p.layout, revisions.current.get(p.eventId) ?? "");
-        revisions.current.set(p.eventId, saved.revision);
-        if (saved.conflict) {
-          if (pending.current?.eventId === p.eventId) {
-            clearTimeout(timer.current);
-            pending.current = null;
-          }
-          moved.current?.(p.eventId, saved.layout);
-        }
-      } catch {
-        // A failed save is retried by the next edit, as before.
-      }
-    });
-    return chain.current;
-  };
+  // Every save names the revision the draft on screen was read at (EVE-154). When something else
+  // wrote the draft meanwhile (an AI app's update_quote_draft, another device) the save is refused
+  // rather than written over it: the screen takes the draft as it now stands and says so, and the
+  // edit waiting behind the refused save (made on the old draft) is dropped. See `drafts` above.
   useEffect(
     () => () => {
-      void flush();
+      void drafts.flush();
     },
     [],
   );
   const update = (patch: Partial<QuoteLayout> | ((l: QuoteLayout) => Partial<QuoteLayout>)) => {
     setLayout((prev) => {
       const next = { ...prev, ...(typeof patch === "function" ? patch(prev) : patch) };
-      if (eventId) {
-        pending.current = { eventId, layout: next };
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
-      }
+      if (eventId && loadedFor.current === eventId) drafts.edit(eventId, next);
       return next;
     });
   };
@@ -352,9 +335,15 @@ export function Quote({
   const needsIssue = !issued || drawingChanged || layoutChanged;
   const reference = event && issued && !needsIssue ? `${event.id.slice(0, 6).toUpperCase()}-${issued.documentVersion}` : null;
 
-  const issue = async () => {
-    if (!event) return;
-    await flush();
+  /** Issue what the screen shows. False when it stopped instead: the draft was refused and reloaded
+   *  while the last edit was being saved, so the layout and total this press holds are not what the
+   *  pages now show (PR #104 review). The designer looks at the reloaded draft and presses again. */
+  const issue = async (): Promise<boolean> => {
+    if (!event) return false;
+    if ((await drafts.flush()).has(event.id)) {
+      setNotice({ tone: "warn", text: `${RELOADED}. בדקו אותה ולחצו שוב` });
+      return false;
+    }
     const record = await issueQuote(event.id, { layout, total: figures.total, discount: figures.discount });
     setIssued(record);
     // Issuing SEALED the drawing at this version, so the two agree by definition — until the next
@@ -362,6 +351,7 @@ export function Quote({
     setCurrentVersion(record.documentVersion);
     // F-1.9: the stamp that moves the event to "נשלחה הצעה" on every list in the app.
     void patchEvent(event.id, { quoteSentAt: record.issuedAt });
+    return true;
   };
 
   // ── The file ───────────────────────────────────────────────────────────────────────────────────
@@ -372,11 +362,12 @@ export function Quote({
   const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   // A save refused because the draft changed elsewhere (EVE-154): the draft as it now stands, and a word.
   useEffect(() => {
-    moved.current = (id, draft) => {
+    drafts.listen((id, draft) => {
       if (id !== eventId) return;
       setLayout(draft);
-      setNotice({ tone: "warn", text: "טיוטת ההצעה עודכנה ממקום אחר — נטענה מחדש" });
-    };
+      setNotice({ tone: "warn", text: RELOADED });
+    });
+    return () => drafts.listen(undefined);
   });
 
   /** Wait until the pages show what was just issued: the reference, re-measured, fonts in. */
@@ -389,10 +380,11 @@ export function Quote({
     await frame();
   };
 
-  const makeFile = async (): Promise<File> => {
+  /** The PDF, or null when issuing stopped on a reloaded draft (its notice says so). */
+  const makeFile = async (): Promise<File | null> => {
     if (needsIssue) {
       setBusy("issue");
-      await issue();
+      if (!(await issue())) return null;
     }
     setBusy("pdf");
     await settle();
@@ -412,7 +404,7 @@ export function Quote({
     try {
       const file = readyFile ?? (await makeFile());
       setBusy(null);
-      await deliver(file);
+      if (file) await deliver(file);
     } catch (e) {
       console.error("quote PDF failed", e);
       // Said out loud rather than swallowed: a designer who believes a quote went out, and a
@@ -440,7 +432,7 @@ export function Quote({
     try {
       if (needsIssue) {
         setBusy("issue");
-        await issue();
+        if (!(await issue())) return;
       }
       setBusy("print");
       await settle();

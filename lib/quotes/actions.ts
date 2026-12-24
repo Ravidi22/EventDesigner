@@ -101,13 +101,15 @@ export async function fetchQuoteDraft(eventId: string): Promise<QuoteDraft | nul
  * Store the designer's choices. ⚠ Callers debounce — a note is typed one character at a time.
  * Never touches issued_quotes: a draft is not a quote that went out (see the table's note).
  *
- * `since` — the revision the screen's draft was read at ("" = there was none). Given, the save is
+ * `since` — the revision the screen's draft was read at ("" = there was none). REQUIRED: the save is
  * refused with `conflict` and the draft as it now stands when anything else wrote it in between (an
- * AI app's update_quote_draft, another device): the screen reloads it and says so.
+ * AI app's update_quote_draft, another device), and the screen reloads it and says so. A public
+ * endpoint must not offer the unguarded last-write-wins write (PR #104 review); only the isolation
+ * fixture writes that way, through the plain writeQuoteDraft.
  */
-export async function saveQuoteDraft(eventId: string, layout: QuoteLayout, since?: string): Promise<DraftWrite> {
+export async function saveQuoteDraft(eventId: string, layout: QuoteLayout, since: string): Promise<DraftWrite> {
   assertId(eventId, "eventId");
-  if (since !== undefined && (typeof since !== "string" || !DRAFT_REVISION.test(since))) throw new Error("since must be a revision");
+  if (typeof since !== "string" || !DRAFT_REVISION.test(since)) throw new Error("since must be a revision");
   const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
   return writeQuoteDraft(organizationId, eventId, layout, since);

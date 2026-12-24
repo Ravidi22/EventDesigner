@@ -792,6 +792,25 @@ async function main() {
       !!bareEvent && !toolRefused(firstOnBare) && bareRows.length === 2 && bareRows.some((r) => r.version === 1 && r.sealed) && bareRows.some((r) => r.version === 2 && !r.sealed),
       `12h. the first change on an event with no drawing lands, over a sealed empty v1 (${JSON.stringify(toolJson(firstOnBare)).slice(0, 120)})`,
     );
+    // PR #104 review: the "" revision. The screen opened an event that had NO quote draft yet, and the
+    // AI wrote the first one meanwhile: the screen's first autosave, sent at "", is refused and handed
+    // the AI's draft (the insert does nothing on the clash). It never lands over the AI's.
+    actAsOrgForScript(org.id);
+    const screenOnBare = bareEvent ? await fetchQuoteDraft(bareEvent) : undefined;
+    const aiFirstDraft = await call("update_quote_draft", { eventId: bareEvent, concept: "הטיוטה הראשונה, מה-AI" });
+    const firstAutosave = await saveQuoteDraft(bareEvent ?? "", { ...DEFAULT_LAYOUT, paletteNote: "מהמסך, ראשון" }, screenOnBare?.revision ?? "");
+    const bareDraft = bareEvent ? await fetchQuoteDraft(bareEvent) : null;
+    check(
+      !!bareEvent &&
+        screenOnBare === null &&
+        !toolRefused(aiFirstDraft) &&
+        firstAutosave.conflict === true &&
+        firstAutosave.layout.concept === "הטיוטה הראשונה, מה-AI" &&
+        firstAutosave.revision === bareDraft?.revision &&
+        bareDraft.layout.concept === "הטיוטה הראשונה, מה-AI" &&
+        bareDraft.layout.paletteNote !== "מהמסך, ראשון",
+      `12h. EVE-154: the screen opened an event with no draft and the AI wrote the first one: the screen's first autosave (at "") is refused and handed the AI's draft (${JSON.stringify(firstAutosave).slice(0, 120)})`,
+    );
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;
