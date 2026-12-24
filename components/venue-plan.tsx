@@ -15,7 +15,7 @@ import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
 import { WindowGlazing } from "@/components/window-glazing";
-import { DoorSymbol } from "@/components/door-symbol";
+import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
 import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import { FootprintShape } from "@/components/footprint-shape";
 import { PlantGlyph } from "@/components/plant-glyph";
@@ -1779,9 +1779,9 @@ function resizableAnchored(
  *  swing to keep the arc clear, and a gap alone says nothing about which way the door opens or how
  *  far into the room it comes. With `clientToMm`/`mm` the symbol is the hall editor's interactive
  *  EntranceDoor (shared with the outline system's own doors; see plan-canvas.tsx), draggable along
- *  the wall when `onMove` is supplied; without them it is the same geometry drawn still, taking no
- *  pointer at all — the studio's case. Drawn as part of the overlay layer that sits *above* the
- *  walls. */
+ *  the wall when `onMove` is supplied; without `clientToMm` it is the same geometry drawn still, taking
+ *  no pointer at all — the studio's case, which hands `mm` alone so the leaf keeps /halls' screen
+ *  thickness. Drawn as part of the overlay layer that sits *above* the walls. */
 export const StructureDoors = memo(function StructureDoors({
   structure,
   selectedIds,
@@ -1856,7 +1856,7 @@ export const StructureDoors = memo(function StructureDoors({
             ) : isWindow(e) ? (
               <WindowMark entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} />
             ) : (
-              <DoorLeaves entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} />
+              <DoorLeaves entrance={e} a={pts.a} b={pts.b} curve={w.curve ?? null} interiorHint={hint} mm={mm} />
             )}
           </g>
         );
@@ -1895,21 +1895,25 @@ function DoorLeaves({
   b,
   curve,
   interiorHint,
+  mm,
 }: {
   entrance: { distanceMm: number; widthMm: number; swingInward: boolean; doubleDoor: boolean; hingeAt?: "a" | "b"; leafStyle?: DoorLeafStyle };
   a: Point;
   b: Point;
   curve: EdgeCurve | null;
   interiorHint: Point;
+  /** Screen px → world mm at the settled zoom (the canvas's layer context). */
+  mm?: (px: number) => number;
 }) {
   const door = doorGeometry(a, b, entrance.distanceMm, entrance.widthMm, entrance.swingInward, interiorHint, entrance.doubleDoor, curve, entrance.hingeAt);
   return (
-    // The leaf in ROOM mm, as this layer's window glazing is (it has no mm()): a 6 cm leaf.
+    // The leaf in screen px, as /halls draws it: in room mm a glazed leaf filled in solid on a
+    // whole-hall view (PR #98 review). 6 cm of room only where no canvas `mm` is handed down.
     <DoorSymbol
       className="pointer-events-none text-ink-soft"
       leaves={door.leaves}
       glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
-      leafMm={60}
+      leafMm={mm ? mm(DOOR_LEAF_PX) : 60}
       strokeWidth={1.2}
       paper="var(--color-canvas)"
       arcDash={3}

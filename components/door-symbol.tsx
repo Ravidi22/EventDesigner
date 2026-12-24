@@ -10,13 +10,17 @@
 // one geometry (lib/studio/geometry.ts doorGeometry), so the swing is never a second opinion
 // (EVE-123). Each surface keeps its own ink, weights and arc dash: those are its look, not the door's.
 //
-// Sized by the caller in ITS millimetres (`leafMm`: screen px through `mm()` on a canvas, printed mm
-// through the sheet's denominator on paper), never in room mm — a 4 cm leaf is a hairline at 1:200.
+// Sized by the caller in ITS millimetres (`leafMm`: DOOR_LEAF_PX screen px through `mm()` on a canvas,
+// printed mm through the sheet's denominator on paper), never in room mm — a 4 cm leaf is a hairline
+// at 1:200, and on a whole-hall view a glazed leaf in room mm filled in solid (PR #98 review).
 import type { Point } from "@/lib/studio/hall";
 import type { DoorLeaf } from "@/lib/studio/geometry";
 
+/** A leaf's drawn thickness on a canvas, in screen px (`mm(DOOR_LEAF_PX)`) — /halls and the sketch alike. */
+export const DOOR_LEAF_PX = 3;
+
 /** A leaf's rectangle: hinge → tip on one long side, `thickMm` toward the opening on the other.
- *  Exported for the self-check of the drawing's arithmetic. */
+ *  Exported for its self-check (./door-symbol.check.ts). */
 export function leafCorners(leaf: DoorLeaf, thickMm: number): [Point, Point, Point, Point] {
   const dx = leaf.arcTo.x - leaf.hinge.x;
   const dy = leaf.arcTo.y - leaf.hinge.y;

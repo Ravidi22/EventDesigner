@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
-import { DoorSymbol } from "@/components/door-symbol";
+import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
 import { doorLookOf, isGlazedLeaf, type DoorLeafStyle } from "@/lib/venues/door-look";
 import {
   edgePathD,
@@ -3315,7 +3315,7 @@ export function EntranceDoor({
           <DoorSymbol
             leaves={door.leaves}
             glazed={isGlazedLeaf(doorLookOf(entrance).leafStyle)}
-            leafMm={mm(3)}
+            leafMm={mm(DOOR_LEAF_PX)}
             strokeWidth={selected ? 1.6 : 1.2}
             paper="var(--color-canvas)"
             arcWidth={selected ? 1.4 : 1}
