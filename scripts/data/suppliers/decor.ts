@@ -154,9 +154,11 @@ const P = {
     [0.36, 0.31], [0.58, 0.39], [0.84, 0.52], [0.9, 0.64], [0.84, 0.76],
     [0.76, 0.84], [0.92, 0.92], [1, 0.97], [0.96, 1],
   ] as Pf,
+  // A FLAT plate with a short upturned rim on a fluted stem and a wide stepped foot (Decor 51, 52, 54,
+  // read off their photos): the last cycle redrew it as a flared bowl 36 % of the height deep (R1).
   cakeStand: [
-    [0.38, 0], [0.38, 0.05], [0.28, 0.14], [0.16, 0.3], [0.14, 0.46],
-    [0.18, 0.56], [0.38, 0.64], [0.82, 0.7], [0.9, 0.76], [0.96, 0.88], [1, 1],
+    [0.37, 0], [0.38, 0.04], [0.31, 0.09], [0.2, 0.17], [0.12, 0.29], [0.1, 0.42],
+    [0.12, 0.55], [0.18, 0.64], [0.3, 0.7], [0.7, 0.76], [0.97, 0.8], [1, 0.86], [1, 1],
   ] as Pf,
   crownBowlStand: [
     [0.36, 0], [0.36, 0.05], [0.26, 0.14], [0.15, 0.28], [0.15, 0.39],
@@ -934,7 +936,7 @@ const products: ProductDef[] = [
     relief: "ribbed", count: 18, depthMm: 1.4, zMin: 0.06, zMax: 0.96, floorZ: 0.09, wallMm: 2.2,
   }),
   glassItem("J25122", 70, 185, P.seraGoblet, "trumpet", "כוס על רגל, גביע צר ב-10 פאנלים", {
-    relief: "fluted", count: 10, depthMm: 2.0, zMin: 0.48, zMax: 0.97, floorZ: 0.47, wallMm: 2.4,
+    relief: "fluted", count: 10, depthMm: 3.2, zMin: 0.48, zMax: 0.97, floorZ: 0.47, wallMm: 2.4,
   }, "crystal"),
   glassItem("VZ8185", 90, 185, P.vermontGoblet, "trumpet", "כוס גביע על רגל עם טבעת כדור, פסים", {
     relief: "ribbed", count: 16, depthMm: 1.6, zMin: 0.46, zMax: 0.94, floorZ: 0.46, wallMm: 2.4,
@@ -949,7 +951,7 @@ const products: ProductDef[] = [
     relief: "cut", count: 12, depthMm: 2.5, zMin: 0.36, zMax: 0.86, floorZ: 0.4, wallMm: 2.4,
   }, "crystal"),
   glassItem("J24132", 85, 200, P.goblet24132, "trumpet", "כוס יין על רגל, גביע מחורץ מתרחב", {
-    relief: "fluted", count: 14, depthMm: 2.0, zMin: 0.48, zMax: 0.95, floorZ: 0.48, wallMm: 2.4,
+    relief: "fluted", count: 14, depthMm: 3.2, zMin: 0.48, zMax: 0.95, floorZ: 0.48, wallMm: 2.4,
   }, "crystal"),
   glassItem("J23343-A", 90, 200, P.gold23343, "trumpet", "כוס יין חלקה מתרחבת עם שפת זהב וזוג טבעות זהב ברגל", {
     rimBand: "#d4af37",
@@ -1044,7 +1046,7 @@ const products: ProductDef[] = [
     relief: "fluted", count: 18, depthMm: 2.6, zMin: 0.06, zMax: 0.9, floorZ: 0.36, wallMm: 2.8,
   }),
   crystal("J251015", 290, 120, P.cakeStand, "pedestal", "מגש עוגה עגול שטוח על רגל, פסים רדיאליים", {
-    relief: "ribbed", count: 36, depthMm: 2.2, zMin: 0.06, zMax: 0.98, floorZ: 0.72, wallMm: 3.2,
+    relief: "ribbed", count: 36, depthMm: 2.2, zMin: 0.06, zMax: 0.98, floorZ: 0.84, wallMm: 3.2,
   }, "מגש עגול דמוי קריסטל על רגל 29 — שטוח"),
   crystal("J251011", 290, 120, P.crownBowlStand, "pedestal", "קערה רדודה עם שפת כתר על רגל", {
     relief: "fluted", count: 24, depthMm: 3.2, rim: "scalloped", rimCount: 24, rimDepthMm: 9, zMin: 0.06, zMax: 0.98, floorZ: 0.56, wallMm: 3.2,
@@ -1064,10 +1066,10 @@ const products: ProductDef[] = [
     glass: { relief: "fluted", count: 20, depthMm: 3.6, rim: "scalloped", rimCount: 20, rimDepthMm: 11, zMin: 0.06, zMax: 0.98, floorZ: 0.44, wallMm: 3.4 },
   }),
   crystal("J251010", 225, 120, P.cakeStand, "pedestal", "מגש עוגה עגול על רגל, פסים רדיאליים", {
-    relief: "ribbed", count: 32, depthMm: 2.0, zMin: 0.06, zMax: 0.98, floorZ: 0.72, wallMm: 3.0,
+    relief: "ribbed", count: 32, depthMm: 2.0, zMin: 0.06, zMax: 0.98, floorZ: 0.84, wallMm: 3.0,
   }),
   crystal("J251017", 320, 125, P.cakeStand, "pedestal", "מגש עוגה עגול גדול על רגל, פסים רדיאליים", {
-    relief: "ribbed", count: 38, depthMm: 2.4, zMin: 0.06, zMax: 0.98, floorZ: 0.72, wallMm: 3.4,
+    relief: "ribbed", count: 38, depthMm: 2.4, zMin: 0.06, zMax: 0.98, floorZ: 0.84, wallMm: 3.4,
   }),
   trayOnFoot("J251012-38", 380, 170, 120, "round"),
   trayOnFoot("J251012-34", 340, 170, 90, "square"),

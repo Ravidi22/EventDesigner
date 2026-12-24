@@ -117,8 +117,11 @@ const lathe = (p: Part) => p as Lathe;
   const blobs = c.indices.map((i) => feathers.parts[i]).filter((q) => q.shape === "blob");
   assert(blobs.length === 70, "sami/15766's 70 feathers stay its shade's");
   assert(blobs.every((b) => Math.hypot(b.at.x - c.x, b.at.y - c.y) <= radiusAt(wall, Math.min(c.z1, Math.max(c.z0, b.at.z))) * 1.05 + 1), "…each moved in onto the cone where it narrows");
-  const cage0 = copiesOf(row("sami/34976"), "lamp", "shade");
-  const cage = copiesOf(withA(row("sami/34976"), { forms: { shade: { preset: "cone" } } }), "lamp", "shade");
+  // A cage of VERTICAL wires, asked for here: the row itself is a woven rattan cage again (its rings back,
+  // fix cycle 2 R1), and this is about wires meeting a reshaped wall.
+  const wires = withA(row("sami/34976"), { lamp: { ...row("sami/34976").appearance!.lamp, cageStyle: "vertical" } });
+  const cage0 = copiesOf(wires, "lamp", "shade");
+  const cage = copiesOf(withA(wires, { forms: { shade: { preset: "cone" } } }), "lamp", "shade");
   assert(cage0.copies[0].wall === null && cage.copies.length === cage0.copies.length, "sami/34976's wire cage has no wall, and stays one cage");
   const topWidth = (x: { parts: Part[]; copies: { z1: number; x: number; y: number; indices: number[] }[] }) =>
     Math.max(...x.copies[0].indices.map((i) => x.parts[i]).flatMap((q) => (q.shape === "tube" ? q.points.filter((pt) => q.at.z + pt.z > x.copies[0].z1 - 20).map((pt) => Math.hypot(q.at.x + pt.x - x.copies[0].x, q.at.y + pt.y - x.copies[0].y)) : [])));
