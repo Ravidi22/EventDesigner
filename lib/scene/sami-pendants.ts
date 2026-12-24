@@ -3175,7 +3175,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const isGold = variant === "gold";
       const nBlobs = isGold ? 3 : 5;
       // Metallised glass — a mirror skin you half see through (smoky chrome, copper-gold), never frosted
-      // glass: as glass the chrome row read milky white-blue (127, fix cycle 2 R1).
+      // glass: as glass the chrome row read milky white-blue (127, fix cycle 2 R1). At 0.7 it is over
+      // SEE_THROUGH (components/scene/scene-rules.ts shadowShare), so it casts a SOLID shadow, on purpose:
+      // a mirror skin stops most of the light, and what lies inside it is the bulbs' own glow.
       const shellM: MaterialRef = isGold
         ? { colour: "#c88a52", kind: "metal", opacity: 0.72 }
         : { colour: "#7d848e", kind: "metal", opacity: 0.7 };

@@ -522,6 +522,19 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 }
 
 {
+  // The same bowl listed TOP-DOWN (PR #89 review): its lip is its FIRST segment, and the resampling
+  // must leave it whole too, or the crown flattens as J251011's did.
+  const bowl: Part = {
+    shape: "lathe", profile: [{ r: 145, z: 90 }, { r: 140, z: 60 }, { r: 60, z: 10 }, { r: 0, z: 0 }], at: vec3(0, 0, 0), segments: 48,
+    relief: { kind: "fluted", count: 24, depthMm: 3.2, rim: "scalloped", rimCount: 24, rimDepthMm: 9, zMin: 0.06, zMax: 0.98 },
+  } as Part;
+  const pos = partGeometry(bowl).getAttribute("position");
+  let low = Infinity;
+  for (let i = 0; i < pos.count; i++) if (Math.hypot(pos.getX(i), pos.getZ(i)) * 1000 > 144) low = Math.min(low, pos.getY(i) * 1000);
+  assert(90 - low > 8, `a zoned bowl listed top-down keeps its scalloped crown (${(90 - low).toFixed(2)} mm of 9)`);
+}
+
+{
   // A lathe and a blob in one cloth (Sami 224's feather drum, fix cycle 2 R1): the blob brings a
   // vertex colour, the lathe none — the merge must keep both, never fall back to an empty geometry.
   const drum = {

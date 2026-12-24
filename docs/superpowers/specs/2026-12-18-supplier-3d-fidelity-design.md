@@ -2,7 +2,7 @@
 
 Ravid, 2026-12-18: "Read NEXT-FIX-PROMPT.md and follow it… bring me the root-cause plan before you build anything", then: "ALL YOUR RECOMMENDATIONS" and "start the changing on master".
 
-The brief is `C:\Users\Ravid\Documents\Eve-3D-QA-round2\NEXT-FIX-PROMPT.md`; the evidence is the Round 2 audit (583 products, all Rejected, average 4.9/10) in `C:\Users\Ravid\Documents\Eve-3D-supplier-QA-2026-12-08.xlsx` and `…\Eve-3D-QA-round2\findings\`.
+The brief (`NEXT-FIX-PROMPT.md`) and the evidence — the Round 2 audit (583 products, all Rejected, average 4.9/10) in the workbook `Eve-3D-supplier-QA-2026-12-08.xlsx` and the reviewers' findings — are on Ravid's machine (`Documents\Eve-3D-QA-round2\`), not in the repo; a summary anyone can read is `docs/qa/2026-12-18-supplier-3d-fidelity-r1.md`.
 
 ## §0 What exists
 

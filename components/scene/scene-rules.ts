@@ -199,16 +199,50 @@ export function shineApplies(kind: MaterialKind): boolean {
   return !UNSHINED.has(kind);
 }
 
-/** Whether a mesh in this material casts into the shadow map. A leaf card's shadow would be its square
- *  (the crown's clumps cast the tree's); CLEAR glass and crystal (under SEE_THROUGH opacity) would cast
- *  as a solid — a black disc behind a vase's stem, seen through the glass (Decor 16–19, 22, 23; fix
- *  cycle 2 R1). Their contact shadow (lib/scene/contact.ts) still sits them on the floor. */
+/** The opacity a glass with none is drawn at (scene-materials.ts baseMaterial). */
+export const GLASS_OPACITY = 0.35;
+/** The opacity a crystal with none is drawn at — a bead; a crystal VESSEL says its own (under SEE_THROUGH). */
+export const CRYSTAL_OPACITY = 0.78;
+/** Under this opacity a surface is SEEN THROUGH: a crystal is a vessel, not a bead (baseMaterial), and
+ *  the surface's shadow is partial, not solid (`shadowShare`). */
 export const SEE_THROUGH = 0.6;
+
+/** The opacity a surface is DRAWN at: its own, else glass and crystal's defaults, else 1. The ONE place
+ *  baseMaterial and the shadow rule read it, so what is drawn and what is cast never part. */
+export function drawnOpacity(m: Pick<MaterialRef, "kind" | "opacity">): number {
+  if (m.opacity !== undefined) return m.opacity;
+  if (m.kind === "glass") return GLASS_OPACITY;
+  if (m.kind === "crystal") return CRYSTAL_OPACITY;
+  return 1;
+}
+
+/** Whether a surface is seen through (drawn under SEE_THROUGH). */
+export function seeThrough(m: Pick<MaterialRef, "kind" | "opacity">): boolean {
+  return drawnOpacity(m) < SEE_THROUGH;
+}
+
+/** Whether a mesh in this material casts into the shadow map. A leaf card's shadow would be its square
+ *  (the crown's clumps cast the tree's); the contact sheet IS a shadow. Everything else casts — a
+ *  see-through one only partly (`shadowShare`). */
 export function castsShadow(m: Pick<MaterialRef, "kind" | "opacity">): boolean {
-  if (m.kind === "leaves") return false;
-  // The opacity a glass or crystal with none is drawn at (scene-materials.ts baseMaterial).
-  if ((m.kind === "glass" || m.kind === "crystal") && (m.opacity ?? (m.kind === "glass" ? 0.35 : 0.78)) < SEE_THROUGH) return false;
-  return true;
+  return m.kind !== "leaves" && m.kind !== "contact";
+}
+
+/** How much of the light a mesh in this material stops in the shadow map: null = all of it (a solid
+ *  shadow), else a share in (0, 1). A see-through surface (any kind under SEE_THROUGH) casts a PARTIAL
+ *  shadow as dense as it is drawn — alpha-hashed into the depth map (scene-materials.ts `shadowDepth`)
+ *  and softened by the PCF filter — never the solid disc that showed behind a vase's stem through the
+ *  glass (Decor 16–19, 22, 23; fix cycle 2 R1), and never none: a goblet, a bud vase or a wine glass
+ *  at a place setting gets no contact shadow (lib/scene/contact.ts: under CONTACT_MIN_MM, place
+ *  settings), so the shadow map is its only grounding (PR #89 review). At or over SEE_THROUGH (frosted
+ *  glass, a bead, Sami's metallised melted-glass shell at 0.7) the shadow is solid, as the surface
+ *  reads mostly opaque. Rounded to SHADOW_SHARE_STEP so a room shares a handful of depth materials. */
+export const SHADOW_SHARE_STEP = 0.05;
+export function shadowShare(m: Pick<MaterialRef, "kind" | "opacity">): number | null {
+  if (!seeThrough(m)) return null;
+  const steps = Math.round(1 / SHADOW_SHARE_STEP);
+  const share = Math.round(drawnOpacity(m) * steps);
+  return Math.min(steps - 1, Math.max(1, share)) / steps;
 }
 
 // --- mirrored instances ---------------------------------------------------------------------------
