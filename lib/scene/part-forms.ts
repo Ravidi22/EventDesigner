@@ -25,7 +25,7 @@ import { cutPass } from "./cut-forms";
 import { shellPass } from "./shell-forms";
 import { sizedTurned, turnedScales } from "./part-sizes";
 import { reshapedRods, rodTurns, type LevelRods } from "./rod-forms";
-import { vec3, type Part } from "./types";
+import { selfLit, vec3, type Part } from "./types";
 
 /** One axis-standing stack of a part's primitives — a foot of two lathes, a stem cylinder, one cup:
  *  its axis (x, y), its bottom and top (z0, z1), its widest radius (r), all in the build's mm, and the
@@ -51,7 +51,7 @@ const EPS = 1e-6;
  *  turned about a vertical axis (a box, a tilted cylinder, an oval or faceted lathe, a leaned ring,
  *  anything else) or is a light. A sphere's `at` is its centre; everything else grows up from `at.z`. */
 function envelope(p: Part): { x: number; y: number; z0: number; z1: number; r: number; ball: boolean } | null {
-  if (p.material?.kind === "emissive" || p.material?.kind === "glow") return null;
+  if (selfLit(p.material?.kind) || p.material?.kind === "glow") return null;
   const { x, y, z } = p.at;
   switch (p.shape) {
     case "cylinder":
@@ -95,7 +95,7 @@ export function turnedStacks(parts: readonly Part[], opts: { ball?: (piece: Part
   const groups: Group[] = [];
   parts.forEach((p, i) => {
     if (p.piece === undefined) return;
-    if (p.material?.kind === "emissive" || p.material?.kind === "glow") return;
+    if (selfLit(p.material?.kind) || p.material?.kind === "glow") return;
     if (p.tie && STANDS(p.piece)) return;
     const e = envelope(p);
     const g = groups.find((q) => q.piece === p.piece && Math.abs(q.x - p.at.x) <= AXIS_MM && Math.abs(q.y - p.at.y) <= AXIS_MM);
