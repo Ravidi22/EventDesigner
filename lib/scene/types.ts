@@ -75,7 +75,12 @@ export interface LatheRelief {
   whole?: { z0: number; height: number; rMax: number };
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "glow" | "crystal" | "contact";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "lit" | "glow" | "crystal" | "contact";
+/** A surface lit from within that keeps its own shading — a cloth, paper or opal shade with its bulb on
+ *  (supplier fidelity round 2a): opaque, shaded by the room in its own colour, glowing by the MOOD
+ *  (the viewer's LIT_BY_MOOD, a uniform). `emissive` stays for what IS the light — a bulb, a flame, a
+ *  filament, a diffuser seen through a shade — which is flat and clips to white. */
+export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "emissive" || kind === "lit";
 // `contact` is a contact shadow (./contact.ts): black, unlit, its alpha falling off from its middle,
 // its strength the mood's (components/scene/scene-rules.ts CONTACT_BY_MOOD) — never a thing's surface.
 // `crystal` is cut glass — a chandelier's beads, drops and rods: faceted (flat-shaded, so a low sphere

@@ -697,4 +697,9 @@ export interface StoredDocument {
   version: number;
   content: DesignDocumentContent;
   sealed: boolean;
+  /** `<version>:<last change, epoch ms>` — what a save names as `since` (lib/studio/actions.ts
+   *  saveDocument) to be refused rather than write over a change made meanwhile. */
+  revision?: string;
+  /** A `since` save that was NOT written: the drawing moved. `content` is the drawing as it now is. */
+  conflict?: true;
 }

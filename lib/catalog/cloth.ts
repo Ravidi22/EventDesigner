@@ -17,7 +17,7 @@
 // A part's PICTURE (`textureImage`, an uploaded file — the built-in surfaces are floors, wood and
 // marble, so for a FABRIC the picture is the texture) may be the row's or the plan's. A row's is
 // vetted by saveProduct and walked by lib/catalog/appearance-files.ts; a plan's is the first file a
-// design document names, vetted by saveDocument / saveSketch through lib/design-document/files.ts
+// design document names, vetted by writeDrawing / saveSketch through lib/design-document/files.ts
 // (only this studio's own uploads survive a save). `files:rebase` and the account erase already
 // reach it (they scan every column, and go by the organisation's prefix).
 //

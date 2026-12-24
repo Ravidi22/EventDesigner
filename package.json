@@ -312,6 +312,7 @@
     "check:items": "tsx lib/scene/items.check.ts",
     "check:scene-viewer": "tsx components/scene/smoke.check.ts",
     "check:scene-geometry": "tsx components/scene/scene-geometry.check.ts",
+    "check:scene-geometry-sweep": "tsx scripts/scene-geometry-sweep.check.ts",
     "check:scene-pieces": "tsx lib/scene/pieces.check.ts",
     "check:scene-part-forms": "tsx lib/scene/part-forms.check.ts",
     "check:scene-product-parts": "tsx lib/scene/product-parts.check.ts",

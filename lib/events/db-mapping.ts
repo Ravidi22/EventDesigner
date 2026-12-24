@@ -15,6 +15,9 @@ export type EventZoneRow = InferSelectModel<typeof eventZones>;
 export type EventInsert = InferInsertModel<typeof events>;
 export type EventZoneInsert = InferInsertModel<typeof eventZones>;
 
+/** The most of an event type the row keeps — the AI's tools take no more (PR #93 review). */
+export const EVENT_TYPE_MAX = 40;
+
 /** The app treats "no value" as an absent key; the database treats it as NULL. */
 const orUndefined = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
@@ -105,7 +108,7 @@ export function toEventRow(e: EventSummary, organizationId: string): EventInsert
     // not accept it as a date.
     setupDate: e.setupDate || null,
     shades: cleanShades(e.shades),
-    eventType: (e.eventType ?? "").trim().slice(0, 40),
+    eventType: (e.eventType ?? "").trim().slice(0, EVENT_TYPE_MAX),
     billingName: e.billingName?.trim().slice(0, 200) || null,
     billingAddress: e.billingAddress?.trim().slice(0, 300) || null,
     billingNumber: e.billingNumber?.trim().slice(0, 40) || null,

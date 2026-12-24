@@ -5,7 +5,8 @@
 // pomegranate's fruit: PLANT_ACCENT). Pure numbers in the plan frame (mm, z up), the same every time for the same seed;
 // components/scene/scene-geometry.ts draws them as a "bloom" Part (`form` plant-head / plant-sprig /
 // plant-stem / plant-stem-green / plant-stem-accent, plant-head-accent / plant-sprig-accent, `plant` its
-// library id). Batch 1 is here; batch 2 is ./plant-mesh-2.ts; the kit both are built with, ./plant-kit.ts.
+// library id). Batch 1 is here; batch 2 is ./plant-mesh-2.ts, batch 3 (the greenery) ./plant-mesh-3.ts; the
+// kit they are built with, ./plant-kit.ts.
 //
 // Judged against בוקי's photographs on the batch's board (docs/superpowers/specs/2026-12-15-flower-
 // library/plants.md) — photographs are references only, never textures (DECIDE 2).
@@ -47,6 +48,7 @@ import {
   Z,
 } from "./plant-kit";
 import { ACCENTS_2, HEADS_2, SPRIGS_2, STEMS_2 } from "./plant-mesh-2";
+import { ACCENTS_3, HEADS_3, SPRIGS_3, STEMS_3 } from "./plant-mesh-3";
 
 export type { StemMesh } from "./plant-kit";
 
@@ -191,9 +193,9 @@ const HEADS_1: Readonly<Record<string, HeadBuilder>> = {
 };
 
 /** Each modelled plant's head. */
-const HEADS: Readonly<Record<string, HeadBuilder>> = { ...HEADS_1, ...HEADS_2 };
+const HEADS: Readonly<Record<string, HeadBuilder>> = { ...HEADS_1, ...HEADS_2, ...HEADS_3 };
 
-/** The plants whose head is modelled (batches 1 and 2's flowers). */
+/** The plants whose head is modelled (batches 1 and 2's flowers, batch 3's seed cloud). */
 export const HEADED_PLANTS: ReadonlySet<string> = new Set(Object.keys(HEADS));
 
 /** A modelled plant's head, its widest ring `r`, centred on the middle of its height, opening up +z;
@@ -214,7 +216,7 @@ export function plantHeadAccentMesh(plant: string, r: number, seed: number): Blo
 
 /** The colour a plant's accent is drawn in, whatever the arrangement's shade: a calla's spadix, a
  *  lily's anthers, a sunflower's disc, a twig's fruit. A plant absent here has no accent. */
-export const PLANT_ACCENT: Readonly<Record<string, string>> = { calla: "#e2c14a", ...ACCENTS_2 };
+export const PLANT_ACCENT: Readonly<Record<string, string>> = { calla: "#e2c14a", ...ACCENTS_2, ...ACCENTS_3 };
 
 /** A calla's spadix — the yellow finger in its funnel — in the frame of its head of radius `r`
  *  (plantHeadMesh): from `from` up `h`, `rad` thick, leaning `leanDeg` toward the opening. */
@@ -310,9 +312,10 @@ const SPRIGS: Readonly<Record<string, SprigBuilder>> = {
   ruscus: ruscusSprig,
   plumosus: plumosusSprig,
   ...SPRIGS_2,
+  ...SPRIGS_3,
 };
 
-/** The greens (and batch 2's twigs and plumes) whose sprig is modelled. */
+/** The greens whose sprig is modelled: batch 1's, batch 2's twigs and plume, batch 3's greenery. */
 export const SPRIG_PLANTS: ReadonlySet<string> = new Set(Object.keys(SPRIGS));
 
 /** A modelled green's sprig from the origin along +x, rising and arching over, `len` long; null for a
@@ -450,6 +453,7 @@ const STEMS: Readonly<Record<string, StemBuilder>> = {
   ruscus: greenStem("ruscus", 0),
   plumosus: greenStem("plumosus", 0),
   ...STEMS_2,
+  ...STEMS_3,
 };
 
 /** The plants whose whole stem is modelled. */

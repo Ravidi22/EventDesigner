@@ -2,7 +2,8 @@
 // plan (Placement.cloth, lib/catalog/cloth.ts), a design document named no uploaded file; now it may.
 // Like a row's appearance (lib/catalog/appearance-files.ts), nothing in the schema says these are
 // files, so this module is the one place that knows where to look — and the server's saves run every
-// one of them through `ownedFileUrl` (saveDocument, saveSketch): a document is a public POST's body,
+// one of them through `ownedFileUrl` (lib/studio/document-write.ts writeDrawing — every write of an event's
+// drawing — and saveSketch): a document is a public POST's body,
 // and a URL in it that is not this studio's own upload would be rendered on the plan, in the room and
 // on the client's link.
 //
