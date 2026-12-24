@@ -19,10 +19,14 @@ export interface DeviceProfile {
   /** Multiplies where the fog starts and ends: under 1 it closes in and hides the far venue. */
   fogScale: number;
   touch: boolean;
+  /** Whether a product's own room may draw see-through glass as PHYSICAL glass (scene-materials.ts,
+   *  DECIDE 3b): its transmission pass draws every opaque thing a second time (+60 % a frame on an RTX
+   *  3060), so a phone or a small machine keeps the translucent sheet (PR #96 review). */
+  transmission: boolean;
 }
 
-export const CAPABLE: DeviceProfile = { shadows: true, maxDpr: 1.5, pointLights: 8, lodScale: 1, fogScale: 1, touch: false };
-export const MODEST: DeviceProfile = { shadows: false, maxDpr: 1.25, pointLights: 0, lodScale: 0.5, fogScale: 0.6, touch: true };
+export const CAPABLE: DeviceProfile = { shadows: true, maxDpr: 1.5, pointLights: 8, lodScale: 1, fogScale: 1, touch: false, transmission: true };
+export const MODEST: DeviceProfile = { shadows: false, maxDpr: 1.25, pointLights: 0, lodScale: 0.5, fogScale: 0.6, touch: true, transmission: false };
 
 export function detectDevice(): DeviceProfile {
   if (typeof window === "undefined" || typeof navigator === "undefined") return CAPABLE;

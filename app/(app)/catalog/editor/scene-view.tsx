@@ -71,7 +71,7 @@ export function ItemSceneView({
   onPick,
   onOpen,
   hidden,
-  glassy,
+  studioFirst,
   emptyText,
   onPieces,
 }: {
@@ -84,15 +84,15 @@ export function ItemSceneView({
   /** A double-click on a part (after its two picks): the editor opens a turnable part alone. */
   onOpen?: (hit: PieceHit) => void;
   hidden: boolean;
-  /** Mostly clear glass or crystal (lib/scene/item-scene.ts isGlassy). */
-  glassy: boolean;
+  /** Opens on the studio backdrop: glass, crystal or a light (lib/scene/item-scene.ts opensInStudio). */
+  studioFirst: boolean;
   emptyText: string;
   /** What the settled room built — the parts and the look of each (the tree's absent parts and its
    *  swatches); null while nothing is built. Told once per build, never per frame. */
   onPieces?: (pieces: BuiltParts | null) => void;
 }) {
   const { scene: built, focus, pending } = useSettledScene(subject);
-  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
+  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, studioFirst);
   // Read off the settled build itself (not the backdrop's copy, which only re-lays the floor).
   const pieces = useMemo<BuiltParts | null>(
     () => (built ? { built: builtPieces(built), looks: pieceLooks(built), owners: pieceOwners(built), ...turnableParts(built), ...rodParts(built), ...cutParts(built), cutViewOf: cutViewsOf(built), shells: shellParts(built), insetOf: insetsOf(built), levelsOf: levelsOfScene(built) } : null),

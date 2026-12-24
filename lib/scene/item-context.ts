@@ -274,7 +274,7 @@ export function surfaceIn(ref: MaterialRef, f: Finish): MaterialRef {
  *  it says itself (`f`): a material builds it in that stuff, seen from both sides; with none it is a
  *  lit cloth in its colour, else cream (a pattern waits for a lit texture, as a drum's does). */
 export function candleShadeIn(f: Finish): MaterialRef {
-  return f.material ? dressedIn({ ...materialRefOf(f.material, f.colour), twoSided: true }, f) : { colour: f.colour ?? "#efe7d6", kind: "emissive", twoSided: true };
+  return f.material ? dressedIn({ ...materialRefOf(f.material, f.colour), twoSided: true }, f) : { colour: f.colour ?? "#efe7d6", kind: "lit", twoSided: true };
 }
 
 /** The ADR-5 fallback: the item's PARTS, each stood up at its own z and height in its own surface

@@ -2026,7 +2026,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
       case "pillar-column": {
         // 16906 עמוד אור גליל קאוונטר / 16913 עמוד אור מרובע חופה — Straight glowing white/cream fabric floor column
         const isSq = variant === "square" || sides === 4;
-        const glowCloth: MaterialRef = { colour: isSq ? "#f5ebd8" : "#f7f5f0", kind: "emissive" };
+        const glowCloth: MaterialRef = { colour: isSq ? "#f5ebd8" : "#f7f5f0", kind: "lit" };
         if (isSq) {
           const sw = Math.min(w, d);
           // 4 small chrome feet
@@ -2190,7 +2190,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const cr = Math.min(fw, fd) * 0.28;
         const ch = h * 0.56;
         b.parts.push(tagged("base", cyl(cr * 1.15, 16, vec3(0, cyMid, mount + bar), blackM, cr * 1.15, 24)));
-        b.parts.push(tagged("shade.outside", cyl(cr, ch, vec3(0, cyMid, mount + bar + 16), { colour: "#faf5ea", kind: "emissive", opacity: 0.9 }, cr, 28)));
+        b.parts.push(tagged("shade.outside", cyl(cr, ch, vec3(0, cyMid, mount + bar + 16), { colour: "#faf5ea", kind: "lit" }, cr, 28)));
         b.emitters.push({ at: vec3(0, cyMid, mount + bar + 16 + ch * 0.5), radiusMm: cr * 2, colour: ENVELOPE.bulb, strength: 1 });
         return b;
       }
