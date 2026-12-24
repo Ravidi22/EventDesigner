@@ -853,6 +853,10 @@ export function HallsSelection({
     const vitrine = window && isVitrine(door);
     const sillMm = door.sillMm ?? 0;
     const glassMm = door.headMm !== undefined ? Math.max(0, door.headMm - sillMm) : null;
+    // A window whose glass runs to the wall's top (no head typed, sill or none) leaves a curtain no
+    // room over it (lib/venues/curtain.ts curtainGapHeights): no header, and tied it is open to the rod.
+    const curtainMode = curtainAtOf(door);
+    const glassToTop = window && door.headMm === undefined ? (vitrine ? "הוויטרינה מגיעה עד התקרה" : "החלון מגיע עד ראש הקיר") : null;
     const glassWords = !window ? (door.doubleDoor ? "כנף כפולה" : "כנף יחידה") : vitrine ? "זכוכית מהרצפה עד התקרה" : `${cmOf(sillMm)} ס״מ מהרצפה · ${glassMm !== null ? `גובה ${cmOf(glassMm)} ס״מ` : "עד הקיר"}`;
     const title = window ? (vitrine ? "ויטרינה" : "חלון") : "כניסה";
     const facts = `${cmOf(door.widthMm)} ס״מ · ${m(off.toEdgeMm)} מ׳ ${cornerWord(centre, from === "a" ? pts.a : pts.b)} · ${glassWords}`;
@@ -1027,17 +1031,21 @@ export function HallsSelection({
             "curtain",
             FEATURE_ICON.curtain,
             "וילון",
-            CURTAIN_AT_WORDS[curtainAtOf(door)].label,
+            CURTAIN_AT_WORDS[curtainMode].label,
             <div className="flex flex-col gap-1.5 py-1">
               <SegmentedToggle
-                value={curtainAtOf(door)}
+                value={curtainMode}
                 options={CURTAIN_AT.map((v) => ({ value: v, label: CURTAIN_AT_WORDS[v].label }))}
                 onChange={(mode) => apply((s) => updateEntrance(s, door.id, curtainAtPatch(mode)))}
                 ariaLabel={window ? "הווילון מול החלון" : "הווילון מול הדלת"}
                 fill
               />
               <p className="text-xs text-ink-soft">
-                {vitrine && curtainAtOf(door) === "header" ? "הוויטרינה מגיעה עד התקרה — אין מקום לכותרת, הווילון נפתח לכל הגובה." : CURTAIN_AT_WORDS[curtainAtOf(door)].hint}
+                {glassToTop && curtainMode === "header"
+                  ? `${glassToTop} — אין מקום לכותרת, הווילון נפתח לכל הגובה.`
+                  : glassToTop && curtainMode === "tied"
+                    ? `${glassToTop} — הווילון אסוף לשני הצדדים וקשור, ופתוח עד המוט.`
+                    : CURTAIN_AT_WORDS[curtainMode].hint}
               </p>
             </div>,
           ),

@@ -378,7 +378,8 @@ function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeatur
   const topMm = wallCurtainTop(zone?.ceilingHeightMm, wallTypedHeight(input, c.wallId)) ?? (f.heightMm > 0 ? f.heightMm : 3000);
   // In the pieces its doors leave it (curtainPieces): a doorway stays bare in the room too. Each
   // piece along the wall itself, round the bow of a curved one.
-  curtainPieces(input.structure, f).forEach((pc, i) => {
+  const pieces = curtainPieces(input.structure, f);
+  pieces.forEach((pc, i) => {
     const path = span.track.path(pc.t0, pc.t1, off);
     out.item(`feature:${f.id}:${i}`, tag, curtainBody(path, topMm, colour, tag, opts), transform(vec3(0, 0, 0), 0));
   });
@@ -397,7 +398,10 @@ function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeatur
       out.item(key, tag, curtainBody(path, topMm, colour, tag, dropMm >= HEADER_MIN_MM ? { ...opts, dropMm } : { ...opts, bare: true }), transform(vec3(0, 0, 0), 0));
       return;
     }
-    out.item(key, tag, tiedBackBody(path, c.side, topMm, clearMm, tieMm, colour, tag, { ...opts, bottomMm }), transform(vec3(0, 0, 0), 0));
+    // Cloth stands beside an end only where a piece does: a gap clipped at the curtain's end (or by a
+    // piece too short to hang) gathers no cloth past it (PR #100 review).
+    const beside = [pieces.some((pc) => pc.t1 === g.t0), pieces.some((pc) => pc.t0 === g.t1)] as const;
+    out.item(key, tag, tiedBackBody(path, c.side, topMm, clearMm, tieMm, colour, tag, { ...opts, bottomMm, beside }), transform(vec3(0, 0, 0), 0));
   });
 }
 

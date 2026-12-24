@@ -4,7 +4,7 @@
 import { buildScene } from "./build";
 import { fixtureInput } from "./fixture";
 import { DOOR_HEIGHT_MM, type BodyNode, type Part, type SceneInput } from "./types";
-import { DOOR_CLEAR_MM, HEADER_CLEAR_MM, newCurtain, type CurtainAt } from "@/lib/venues/curtain";
+import { DOOR_CLEAR_MM, HEADER_CLEAR_MM, curtainPatch, newCurtain, type CurtainAt } from "@/lib/venues/curtain";
 import type { StructureEntrance, StructureFeature } from "@/lib/venues/structure";
 
 const assert = (c: boolean, m: string) => {
@@ -99,5 +99,52 @@ assert(verts.some((v) => v.z < 1 && v.x <= gapLo + 1) && verts.some((v) => v.z <
 assert(verts.every((v) => v.y < 12000), "tied: the cloth is on the hall's side of the wall");
 const holdbacks = tied.flatMap((n) => n.parts).filter((q) => q.shape === "box" && near(q.at.z, 4000 / 3 - 25, 2));
 assert(holdbacks.length === 2, `tied: a holdback each side at a third of the height (${holdbacks.length})`);
+
+// A SHORT curtain tied back (PR #100 review): its tied cloth stops at the same hem as the pieces
+// either side, never longer, and has no holdback below the hem. A 600 drop off the 4 m top ends
+// at 3.4 m, over the door's clear box; a 2000 drop ends at 2.0 m, under it and over the tie at 1.33 m.
+for (const dropMm of [600, 2000]) {
+  const hem = 4000 - dropMm;
+  const short = { ...curtain, curtain: { ...curtain.curtain!, dropMm } } as StructureFeature;
+  const input = inputWith("tied");
+  const nodes = curtainNodes({ ...input, structure: { ...input.structure, features: [...base.structure.features, short] } });
+  const cloth = sheets(nodes).flatMap((sh) => sh.rows.flat());
+  assert(ribbons(nodes).every((r) => near(r.at.z, hem)), `a ${dropMm} drop: the pieces hang to its hem (${hem})`);
+  assert(cloth.length > 0 && cloth.every((v) => v.z >= hem - 1e-6), `a ${dropMm} drop tied: the tied cloth stops at the hem too (lowest ${Math.min(...cloth.map((v) => v.z))})`);
+  assert(cloth.every((v) => v.z >= CLEAR - 1e-6 || v.x <= gapLo + 1 || v.x >= gapHi - 1), `a ${dropMm} drop tied: still nothing in the clear box`);
+  const backs = nodes.flatMap((n) => n.parts).filter((q) => q.shape === "box" && q.material?.kind === "metal");
+  assert(backs.every((q) => q.at.z >= hem - 1e-6), `a ${dropMm} drop tied: no holdback hangs below the cloth`);
+}
+
+// A curtain that ENDS at the door (its stretch n3 → halfway, x 20 m → 10 m) clips the gap: on that end
+// no piece stands beside it, so the tied cloth gathers no further than the curtain reaches and has no
+// holdback there — nothing pokes past the curtain's end into the next wall (PR #100 review).
+{
+  const half = { ...curtain, ...curtainPatch(base.structure, curtain, { from: 0, to: 0.5 }) } as StructureFeature;
+  const input = inputWith("tied");
+  const nodes = curtainNodes({ ...input, structure: { ...input.structure, features: [...base.structure.features, half] } });
+  const cloth = sheets(nodes).flatMap((sh) => sh.rows.flat());
+  assert(cloth.length > 0 && cloth.every((v) => v.x >= 10000 - 1), `a gap clipped at the curtain's end: no tied cloth past the end (min x ${Math.min(...cloth.map((v) => v.x))})`);
+  const backs = nodes.flatMap((n) => n.parts).filter((q) => q.shape === "box" && q.material?.kind === "metal");
+  assert(backs.length === 1 && backs[0].at.x > 10000, `…one holdback, on the side a piece stands (${backs.length})`);
+}
+
+// A WINDOW just before the door (head 1.5 m, 20 cm from the door's jamb): their clearances touch, so
+// they share ONE gap — and its cloth keeps out of BOTH clear boxes, the door's too (PR #100 review:
+// the merged gap read only the first opening, so a header band hung down to 1.55 m across the door).
+// From n3, the window lies at 7750…9050 mm padded, the door at 8950…11050: x 12250 → 8950 together.
+const withWindow = (mode: CurtainAt, doorMode: CurtainAt = mode): SceneInput => {
+  const input = inputWith(doorMode);
+  const win: StructureEntrance = { id: "v1", wallId: "w-bot-a", distanceMm: 8400, widthMm: 1000, swingInward: false, doubleDoor: false, kind: "window", sillMm: 900, headMm: 1500, curtainAt: mode === "covered" ? undefined : mode };
+  return { ...input, structure: { ...input.structure, entrances: [...input.structure.entrances, win] } };
+};
+const [pairLo, pairHi] = [8950, 12250];
+const pairHeader = ribbons(curtainNodes(withWindow("header"))).filter((r) => r.h < 4000);
+assert(pairHeader.length === 1 && near(pairHeader[0].at.z, CLEAR), `a window and a door in one header gap: the band stops over the DOOR's head + 5 cm (${pairHeader[0]?.at.z})`);
+assert(near(Math.min(...pairHeader[0].path.map((q) => q.x)), pairLo) && near(Math.max(...pairHeader[0].path.map((q) => q.x)), pairHi), "…across the whole shared gap");
+const pairTied = sheets(curtainNodes(withWindow("tied"))).flatMap((sh) => sh.rows.flat());
+assert(pairTied.length > 0 && pairTied.every((v) => v.z >= CLEAR - 1e-6 || v.x <= pairLo + 1 || v.x >= pairHi - 1), "…tied: no cloth in the shared gap under the door's head + 5 cm");
+const headerThenParted = curtainNodes(withWindow("header", "parted"));
+assert(ribbons(headerThenParted).length === 2 && sheets(headerThenParted).length === 0 && !rodCovers(headerThenParted, pairLo, pairHi), "a header window beside a PARTED door: the shared gap is parted, the door's choice kept");
 
 console.log("curtain at openings ok");

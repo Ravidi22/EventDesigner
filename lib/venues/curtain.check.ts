@@ -166,13 +166,34 @@ const dh = curtainGapHeights(doorGap, 3000);
 assert(dh.clearMm === 2100 + HEADER_CLEAR_MM && dh.tieMm === 1000, `a door: clear to its head + 5 cm, tied at a third (${dh.clearMm}, ${dh.tieMm})`);
 const wh = curtainGapHeights(curtainGaps(winHeader, winHeader.features[0])[0], 3000);
 assert(wh.clearMm === 2150 && wh.tieMm === 900, `a window: clear to its head + 5 cm, tied at its sill (${wh.clearMm}, ${wh.tieMm})`);
-const vitrineGap = { opening: { kind: "window" as const } };
+const vitrineGap = { openings: [{ kind: "window" as const }] };
 assert(curtainGapHeights(vitrineGap, 3000).clearMm === 3000 && curtainGapHeights(vitrineGap, 3000).tieMm === 1000, "a ויטרינה: clear to the top — no room for a header");
 assert(curtainGapHeights(doorGap, 2000).clearMm === 2000 && curtainGapHeights(doorGap, 2000).tieMm <= 2000, "a top lower than the door: the box is the whole height");
 // Two doors side by side leave ONE gap (their clearances overlap).
 const twin: VenueStructure = { ...withOne, entrances: [{ ...door2m, curtainAt: "header" }, { ...door2m, id: "d2", distanceMm: 6100, curtainAt: "tied" }] };
 const twinGaps = curtainGaps(twin, twin.features[0]);
-assert(twinGaps.length === 1 && twinGaps[0].mode === "header" && curtainPieces(twin, twin.features[0]).length === 2, "two doors whose gaps touch leave one gap, in the first one's mode");
+assert(twinGaps.length === 1 && curtainPieces(twin, twin.features[0]).length === 2, "two doors whose gaps touch leave one gap");
+// …in the MOST OPEN of their modes (parted > tied > header), never only the first one's (PR #100
+// review): a header door beside a tied one is tied; beside a parted one, parted — whichever comes first.
+assert(twinGaps[0].mode === "tied", `…a header and a tied door: tied (${twinGaps[0].mode})`);
+const twinParted: VenueStructure = { ...withOne, entrances: [{ ...door2m, curtainAt: "header" }, { ...door2m, id: "d2", distanceMm: 6100, curtainAt: "parted" }] };
+assert(curtainGaps(twinParted, twinParted.features[0])[0].mode === "parted", "…a header door, then a parted one: parted — the second door's choice is not lost");
+const partedFirst: VenueStructure = { ...withOne, entrances: [{ ...door2m, curtainAt: "parted" }, { ...door2m, id: "d2", distanceMm: 6100, curtainAt: "header" }] };
+assert(curtainGaps(partedFirst, partedFirst.features[0])[0].mode === "parted", "…and the other way round");
+// …and its clear box as high as the HIGHEST of their heads: a window (head 1.5 m) just before a door
+// must not bring the header band down across the door's top.
+const winThenDoor: VenueStructure = {
+  ...withOne,
+  entrances: [
+    { id: "v", wallId: "w", distanceMm: 2400, widthMm: 800, swingInward: false, doubleDoor: false, kind: "window", sillMm: 900, headMm: 1500, curtainAt: "header" },
+    { ...door2m, curtainAt: "header" },
+  ],
+};
+const mixed = curtainGaps(winThenDoor, winThenDoor.features[0]);
+assert(mixed.length === 1 && mixed[0].id === "v", "a window whose gap touches a door's: one gap, named for the first");
+const mixedH = curtainGapHeights(mixed[0], 3000);
+assert(mixedH.clearMm === 2100 + HEADER_CLEAR_MM, `…its clear box to the DOOR's head + 5 cm, not the window's (${mixedH.clearMm})`);
+assert(mixedH.tieMm === 900, `…tied at the lowest of their ties, the window's sill (${mixedH.tieMm})`);
 // A curtain on part of the wall: the gap is clipped to it.
 const partWall = { ...withOne.features[0], ...curtainPatch(withOne, withOne.features[0], { from: 0, to: 0.45 }) } as StructureFeature;
 const clipped = curtainGaps({ ...withOne, features: [partWall], entrances: [{ ...door2m, curtainAt: "header" }] }, partWall);

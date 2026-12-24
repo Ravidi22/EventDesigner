@@ -1645,8 +1645,10 @@ function tiedLevels(topMm: number, clearMm: number, tieMm: number, bottomMm: num
  *  below `clearMm` inside the gap (the opening's head + a margin — the box no cloth enters), and the
  *  cloth gathers to the tie at `tieMm`, then falls to the floor (or to `bottomMm`, a short curtain's
  *  hem) behind its holdback. The folds keep their count all the way down, so they crowd and deepen
- *  as the cloth narrows. The rod runs unbroken across the gap. */
-export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm: number, tieMm: number, colour: string, tag: NodeTag, opts: CurtainOpts & { bottomMm?: number } = {}): ItemBuild {
+ *  as the cloth narrows. The rod runs unbroken across the gap. `beside` says whether a piece hangs
+ *  beyond each end (absent = both): where none does, nothing is gathered past that end and there is
+ *  no holdback. */
+export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm: number, tieMm: number, colour: string, tag: NodeTag, opts: CurtainOpts & { bottomMm?: number; beside?: readonly [boolean, boolean] } = {}): ItemBuild {
   const b = curtainBody(path, topMm, colour, tag, { ...opts, bare: true });
   if (path.length < 2) return b;
   let L = 0;
@@ -1655,8 +1657,12 @@ export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm
   const half = L / 2;
   const top = topMm;
   const clear = Math.max(0, Math.min(clearMm, top));
-  const tie = Math.max(0, Math.min(tieMm, clear));
-  const bottom = Math.max(0, Math.min(opts.bottomMm ?? 0, tie));
+  // A short curtain's hem: the tied cloth stops where the pieces either side stop, never longer (PR
+  // #100 review). The tie is never under the hem; a hem at or over the tie has nothing to hold back,
+  // so it gets no holdback. A hem over the clear box only cuts the sweep off where it ends.
+  const bottom = Math.max(0, Math.min(opts.bottomMm ?? 0, top));
+  const tie = Math.max(bottom, Math.min(tieMm, clear));
+  const held = tie > bottom;
   // How far onto the piece beside the gap the gathered cloth reaches: wide at the rod, narrow at the
   // tie, flaring a little again to the floor.
   const outTop = Math.min(300, half * 0.4);
@@ -1669,11 +1675,12 @@ export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm
   const widthTop = outTop + half;
   const folds = Math.max(3, Math.round((widthTop / 1000) * TIED_FOLDS_PER_M));
   const cols = folds * 4;
-  const levels = tiedLevels(top, clear, tie, bottom);
+  const levels = tiedLevels(top, Math.max(clear, bottom), tie, bottom);
   const material = { ...clothMaterial(colour), twoSided: true };
   for (const end of [0, 1] as const) {
     const rows: Vec3[][] = levels.map((z) => {
-      const uo = -outer(z);
+      // Gathered out onto the piece beside the gap — none where no piece stands (opts.beside).
+      const uo = opts.beside?.[end] === false ? 0 : -outer(z);
       const ui = inner(z);
       const width = ui - uo;
       // Gathered tighter, deeper folds — up to TIED_FOLD_MAX_MM where the cloth is narrowest.
@@ -1690,6 +1697,7 @@ export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm
     });
     b.parts.push({ shape: "sheet", rows, at: vec3(0, 0, 0), material });
     // The holdback: a band round the gathered cloth at the tie, on the cloth's own line.
+    if (!held || opts.beside?.[end] === false) continue;
     const mid = alongPath(path, end === 0 ? -outTie / 2 : L + outTie / 2);
     const n = { x: -mid.t.y * side, y: mid.t.x * side };
     const d = TIED_PROUD_MM + TIED_FOLD_MAX_MM / 2;

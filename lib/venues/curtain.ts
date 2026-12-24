@@ -337,24 +337,33 @@ export interface CurtainGap {
   t0: number;
   t1: number;
   lengthMm: number;
-  /** The opening as stored — whether a door, its sill and head when a window. */
-  opening: Pick<StructureEntrance, "kind" | "sillMm" | "headMm">;
+  /** The openings in the gap as stored — whether each is a door, its sill and head when a window.
+   *  One, unless openings whose clearances touch share the gap. */
+  openings: Pick<StructureEntrance, "kind" | "sillMm" | "headMm">[];
   line: Point[];
   ends: [Point, Point];
 }
 
-/** The gaps' raw stretches along a wall curtain, in order, overlapping ones merged (two doors side
- *  by side leave one gap, in the first one's mode). */
-function gapsAlong(s: VenueStructure, c: WallCurtain): { lo: number; hi: number; id: string; mode: CurtainGap["mode"]; opening: StructureEntrance }[] {
+/** How open each mode leaves its gap. A merged gap takes the MOST open of its openings' modes, so
+ *  nobody's נפתח is quietly lost and no cloth hangs where one of them asked for none (PR #100 review). */
+const OPENNESS: Record<CurtainGap["mode"], number> = { header: 0, tied: 1, parted: 2 };
+
+/** The gaps' raw stretches along a wall curtain, in order. Overlapping ones are merged into ONE gap
+ *  (two doors side by side) that holds every opening in it and takes the most open mode; its id is
+ *  the first one's. */
+function gapsAlong(s: VenueStructure, c: WallCurtain): { lo: number; hi: number; id: string; mode: CurtainGap["mode"]; openings: StructureEntrance[] }[] {
   const raw = openingsAlong(s, c.wallId, DOOR_CLEAR_MM)
-    .map((o) => ({ lo: o.lo, hi: o.hi, id: o.opening.id, mode: curtainAtOf(o.opening), opening: o.opening }))
+    .map((o) => ({ lo: o.lo, hi: o.hi, id: o.opening.id, mode: curtainAtOf(o.opening), openings: [o.opening] }))
     .filter((g): g is typeof g & { mode: CurtainGap["mode"] } => g.mode !== "covered")
     .sort((p, q) => p.lo - q.lo);
   const out: typeof raw = [];
   for (const g of raw) {
     const last = out[out.length - 1];
-    if (last && g.lo <= last.hi) last.hi = Math.max(last.hi, g.hi);
-    else out.push({ ...g });
+    if (last && g.lo <= last.hi) {
+      last.hi = Math.max(last.hi, g.hi);
+      if (OPENNESS[g.mode] > OPENNESS[last.mode]) last.mode = g.mode;
+      last.openings.push(...g.openings);
+    } else out.push({ ...g, openings: [...g.openings] });
   }
   return out;
 }
@@ -378,7 +387,7 @@ export function curtainGaps(s: VenueStructure, f: StructureFeature): CurtainGap[
       t0,
       t1,
       lengthMm: Math.round(tr.mmAt(t1) - tr.mmAt(t0)),
-      opening: { kind: g.opening.kind, sillMm: g.opening.sillMm, headMm: g.opening.headMm },
+      openings: g.openings.map((o) => ({ kind: o.kind, sillMm: o.sillMm, headMm: o.headMm })),
       line,
       ends: [line[0], line[line.length - 1]],
     });
@@ -387,15 +396,17 @@ export function curtainGaps(s: VenueStructure, f: StructureFeature): CurtainGap[
 }
 
 /** A gap's heights against the curtain's top (mm above the floor): `clearMm` — the top of the box the
- *  cloth keeps out of (the opening's head + HEADER_CLEAR_MM: a door's DOOR_HEIGHT_MM, a window's
- *  own head, the top itself for a ויטרינה; never above the top) — and `tieMm`, where a `tied`
- *  curtain is held: a window's sill when it has one, else a third of the top, never above the box. */
-export function curtainGapHeights(gap: Pick<CurtainGap, "opening">, topMm: number): { clearMm: number; tieMm: number } {
+ *  cloth keeps out of: the HIGHEST head of the openings in it + HEADER_CLEAR_MM (a door's
+ *  DOOR_HEIGHT_MM, a window's own head, the top itself for a ויטרינה; never above the top) — and
+ *  `tieMm`, where a `tied` curtain is held: the lowest of their ties (a window's sill when it has one,
+ *  else a third of the top), never above the box. */
+export function curtainGapHeights(gap: Pick<CurtainGap, "openings">, topMm: number): { clearMm: number; tieMm: number } {
   const top = Math.max(0, topMm);
-  const head = isDoor(gap.opening) ? DOOR_HEIGHT_MM : windowHeights(gap.opening, top).headMm;
+  if (!gap.openings.length) return { clearMm: top, tieMm: Math.round(top / 3) };
+  const head = Math.max(...gap.openings.map((o) => (isDoor(o) ? DOOR_HEIGHT_MM : windowHeights(o, top).headMm)));
   const clearMm = Math.min(top, head + HEADER_CLEAR_MM);
-  const sill = !isDoor(gap.opening) && gap.opening.sillMm && gap.opening.sillMm > 0 ? gap.opening.sillMm : 0;
-  const tieMm = Math.round(Math.min(clearMm, sill > 0 ? sill : top / 3));
+  const tie = Math.min(...gap.openings.map((o) => (!isDoor(o) && o.sillMm && o.sillMm > 0 ? o.sillMm : top / 3)));
+  const tieMm = Math.round(Math.min(clearMm, tie));
   return { clearMm, tieMm };
 }
 
