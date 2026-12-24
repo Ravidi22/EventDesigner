@@ -107,6 +107,9 @@ jobs:
       - run: npm run db:verify:venue
       # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
       - run: npm run db:verify:ai-connections
+      # A request marked read-only (the admin console's view-as, EVE-41) gets a pool Postgres refuses
+      # to write through; with the mark off, writes go through again.
+      - run: npm run db:verify:read-only
 
   build:
     runs-on: ubuntu-latest
