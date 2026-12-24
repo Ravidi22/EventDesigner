@@ -402,6 +402,24 @@ assert(materials.get(paving, false) === floorMat, "materials: rank 0 is the plai
   const basket = materials.get({ colour: "#c8a165", kind: "fabric", pattern: { kind: "basket" } }, false);
   assert(basket !== materials.get({ colour: "#c8a165", kind: "fabric" }, false), "a woven surface is its own material");
 }
+// A rug's print with clear pixels (MaterialRef.imageAlpha, lib/scene/rug-print.ts — a logo on a clear
+// PNG): CUT OUT, as the leaf cards are. Never `transparent`: that put the film in three's sorted pass
+// with glass and crystal, which write no depth, so a vase on the rug could be painted over (PR #101's
+// review). Until the picture is in it wears a CLEAR 1×1 map — nothing drawn, never a black square.
+{
+  const printRef = { colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/logo.png", fit: "stretch" }, imageAlpha: true } as const;
+  const film = materials.get(printRef, false);
+  assert(!film.transparent && film.depthWrite && near(film.alphaTest, 0.5) && film.alphaToCoverage, "a print with clear pixels: cut out at half cover in the opaque pass, writing depth — never sorted against glass");
+  const clear = film.map as DataTexture | null;
+  assert(
+    !!clear?.isDataTexture && clear.image.width === 1 && clear.image.height === 1 && Array.from(clear.image.data as Uint8Array).join() === "0,0,0,0" && film.color.getHexString() === "ffffff",
+    "…a clear 1×1 map over white until the picture is in: nothing drawn while it loads (it drew black), and for good if it never comes",
+  );
+  const version = film.version;
+  const logo = new Texture();
+  wearPhoto(film, logo);
+  assert(film.map === logo && film.version === version && near(film.alphaTest, 0.5), "…the picture takes its place on arrival — no needsUpdate, the program compiled behind the gate stays");
+}
 materials.dispose();
 
 // --- mirrored instances: drawn as a set of their own, right side out ---

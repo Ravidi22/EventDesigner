@@ -1,9 +1,11 @@
 // npm run check:rug-print — the self-check of ./rug-print.ts (EVE-129).
 import type { Placement } from "@/lib/design-document/types";
 import { apply as applyAction } from "@/lib/design-document/actions";
-import { cleanPrint, holdOnRug, newPrint, printClip, printCorners, printDepthMm, printUrlOk, rugLocalOutline } from "./rug-print";
+import { cleanPrint, holdOnRug, newPrint, printClip, printCorners, printDepthMm, printMayBeClear, printUrlOk, rugLocalOutline } from "./rug-print";
 import { ellipseOutline } from "./rug-shape";
 import { printBody } from "@/lib/scene/rug-print";
+import { buildScene } from "@/lib/scene/build";
+import { fixtureInput } from "@/lib/scene/fixture";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -113,11 +115,22 @@ console.log("rug-print: ok");
   const film = printBody(round, { widthMm: 2000, depthMm: 2000 }, at, 12)!;
   assert(!!film && film.material.image?.fit === "stretch", "a stretched picture");
   assert(film.material.imageAlpha === true, "its clear pixels show the rug — a logo on a clear PNG was a black square (2026-12-23)");
+  // A JPEG has no clear pixels: its film's material is the one it always was, byte for byte.
+  const jpeg = printBody({ ...round, print: { ...round.print!, url: OWN.replace(".png", ".jpg") } }, { widthMm: 2000, depthMm: 2000 }, at, 12)!;
+  assert(!!jpeg && !("imageAlpha" in jpeg.material), "a JPEG print: no imageAlpha — its film draws exactly as before");
+  assert(printMayBeClear(OWN) && printMayBeClear(OWN.replace(".png", ".webp")) && printMayBeClear(OWN.replace(".png", ".avif")), "a PNG, a WebP, an AVIF may be clear");
+  assert(!printMayBeClear(OWN.replace(".png", ".jpg")) && !printMayBeClear(`https://media.example.com/${KEY.replace(".png", ".jpg")}`), "…a JPEG, on either address, never");
   assert(film.material.imageFrameMm?.w === 2000 && film.material.imageFrameMm.d === 2000, "spread over the print's own box");
   assert(near(film.at.rotationDeg, 45, 1e-6) && film.at.at.z > 12, `turned with the rug, over its top (${film.at.rotationDeg}, ${film.at.at.z})`);
   const part = film.parts[0];
   assert(part.shape === "extrude" && area(part.outline.outline) < 2000 * 2000 - 1e4, "cut by the rug's edge");
   assert(printBody({ ...round, print: { ...square, url: "data:x" } } as Placement, { widthMm: 2000, depthMm: 2000 }, at, 12) === null, "no film for a picture it may not show");
   assert(printBody(rect, { widthMm: 3000, depthMm: 2000 }, at, 12) === null, "no print, no film");
+  // In the built room the film casts nothing (lib/scene/build.ts): a decal over the rug, whose own
+  // shadow would lie under it, for the price of a depth program.
+  const input = fixtureInput(true);
+  const printed = { ...input, doc: { ...input.doc, placements: input.doc.placements.map((p) => (p.id === "p-rug" ? { ...p, print: square } : p)) } };
+  const body = buildScene(printed).nodes.find((n) => n.kind === "body" && n.id === "p-rug~print");
+  assert(body?.kind === "body" && body.castShadow === false && body.material.imageAlpha === true, "the room's film: cut along its clear pixels, casting no shadow");
   console.log("rug-print (room): ok");
 }

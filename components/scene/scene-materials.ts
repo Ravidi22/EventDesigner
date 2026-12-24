@@ -35,8 +35,10 @@ import { drawnOpacity, MAX_SURFACE_RANK, polygonOffsetOf, seeThrough, shadowShar
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
 
-/** Below this alpha a picture's pixel is clear and not drawn (MaterialRef.imageAlpha). */
-const ALPHA_CLEAR = 0.02;
+/** A cut-out's threshold: a texel under half covered is not drawn, the rest is drawn opaque — the leaf
+ *  cards' and a picture with clear pixels' (MaterialRef.imageAlpha). Alpha to coverage smooths the cut
+ *  under MSAA (every renderer here is antialiased). */
+const CUT_ALPHA = 0.5;
 
 // The mix moved to lib/scene/pattern.ts, beside the pattern colours it darkens (ruling R13).
 export { tint };
@@ -739,7 +741,7 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       mat.roughness = 0.8;
       mat.side = DoubleSide;
       mat.vertexColors = true;
-      mat.alphaTest = 0.5;
+      mat.alphaTest = CUT_ALPHA;
       mat.alphaToCoverage = true;
       break;
     case "emissive":
@@ -777,10 +779,11 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
 /** A colour as a 1×1 map: what a fabric photo's material wears until the photo is in (and for good if
  *  it never comes). Its one texel is the colour's own sRGB bytes, decoded like the photo's, over a
  *  white material colour — so the part is exactly its colour, and the program is compiled WITH a map
- *  behind the frame gate (`USE_MAP`). Needs no document: a DataTexture is bytes. */
-function swatchTexture(colour: string): DataTexture {
+ *  behind the frame gate (`USE_MAP`). Needs no document: a DataTexture is bytes. `alpha` 0 is a CLEAR
+ *  texel: what a cut-out picture wears until it is in (MaterialCache.cutOutPicture). */
+function swatchTexture(colour: string, alpha = 255): DataTexture {
   const hex = new Color(colour).getHex();
-  const t = new DataTexture(new Uint8Array([(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 255]), 1, 1);
+  const t = new DataTexture(new Uint8Array([(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, alpha]), 1, 1);
   t.colorSpace = SRGBColorSpace;
   t.needsUpdate = true;
   return t;
@@ -899,12 +902,34 @@ export class MaterialCache {
     if (pic?.state === "loading") pic.waiting.add(mat);
   }
 
-  /** One 1×1 swatch per colour (`swatchTexture`), shared: it is never written to, only replaced. */
-  private swatch(colour: string): ThreeTexture {
-    const key = `swatch:${colour}`;
+  /** A picture with CLEAR pixels (MaterialRef.imageAlpha — a rug's print, a logo on a clear PNG), CUT
+   *  OUT along them as the leaf cards are (`CUT_ALPHA`, alpha to coverage): drawn opaque where it is
+   *  covered, not at all where it is clear. It stays in three's OPAQUE pass and writes its depth —
+   *  never `transparent`, which sorted the film against glass and crystal (no depth write) by distance,
+   *  so a vase on the rug sorted before it was painted over (PR #101's review). Made WITH a map, as a
+   *  fabric photo is: a CLEAR 1×1 swatch — nothing drawn — until the picture is in (`wearPhoto`, no
+   *  recompile), and for good if it never comes; never a black film while it loads. No document
+   *  (Node), no load: the swatch stays. */
+  private cutOutPicture(image: NonNullable<MaterialRef["image"]>, mat: MeshStandardMaterial): void {
+    mat.color.set("#ffffff");
+    mat.alphaTest = CUT_ALPHA;
+    mat.alphaToCoverage = true;
+    const pic = typeof document === "undefined" ? null : this.picture(image.url, image.fit === "tile" ? (image.tileMm ?? TEXTURE_TILE_MM) : undefined, 0);
+    if (pic?.state === "ready") {
+      mat.map = pic.texture;
+      return;
+    }
+    mat.map = this.swatch("#000000", 0);
+    if (pic?.state === "loading") pic.waiting.add(mat);
+  }
+
+  /** One 1×1 swatch per colour (`swatchTexture`; `alpha` 0 = a clear one), shared: it is never written
+   *  to, only replaced. */
+  private swatch(colour: string, alpha = 255): ThreeTexture {
+    const key = `swatch:${colour}${alpha === 255 ? "" : `:${alpha}`}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = swatchTexture(colour);
+    const t = swatchTexture(colour, alpha);
     this.textures.set(key, t);
     return t;
   }
@@ -972,24 +997,20 @@ export class MaterialCache {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
     }
-    const map = this.textureFor(ref);
+    // A picture with clear pixels (a rug's print) is cut out, never put on at once (`cutOutPicture`).
+    const cut = ref.imageAlpha && ref.image?.url ? ref.image : null;
+    const map = cut ? null : this.textureFor(ref);
     if (map) {
       mat.map = map;
       // The pattern is already tinted; a picture is the designer's as it is.
       mat.color.set("#ffffff");
-      // A picture whose clear pixels show what is under it (MaterialRef.imageAlpha — a rug's print):
-      // blended, and a wholly clear pixel not drawn at all, so it writes no depth over the rug. Set
-      // before the material is first drawn, so its program is made once, transparent.
-      if (ref.imageAlpha && ref.image) {
-        mat.transparent = true;
-        mat.alphaTest = ALPHA_CLEAR;
-      }
       // Leaves have depth: the same dabs, as bumps.
       if (ref.kind === "foliage" && !ref.texture) {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }
-    } else if (!ref.image) this.photoPattern(ref, mat);
+    } else if (cut) this.cutOutPicture(cut, mat);
+    else if (!ref.image) this.photoPattern(ref, mat);
     if (detail) {
       const relief = this.detailMap(detail);
       if (relief) {
