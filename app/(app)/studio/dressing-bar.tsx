@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AlignHorizontalSpaceAround, AlignVerticalSpaceAround, BookmarkPlus, Crosshair, LayoutGrid, Orbit, PaintRoller, AlignHorizontalDistributeCenter, WandSparkles, type LucideIcon } from "lucide-react";
 import { Bar, Note, PanelRow } from "@/components/inspector-bar";
 import { Popover } from "@/components/popover";
+import { Tooltip } from "@/components/tooltip";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { InspectorDivider } from "@/components/plan-canvas";
@@ -35,7 +36,7 @@ export function DressingBar({
   spread,
   onSpread,
   onAbove,
-  picker,
+  onPattern,
   designs,
   onClose,
 }: {
@@ -56,8 +57,8 @@ export function DressingBar({
   onSpread?: (count: number, wave?: HeightWave | null) => void;
   /** One of the selected HUNG item above each item set out on the table. */
   onAbove?: (wave?: HeightWave | null) => void;
-  /** The "which tables" panel (TablePatternPicker), already bound to this table. */
-  picker: ReactNode;
+  /** Opens the דפוס dialog (ApplyTablesDialog, EVE-148) for this table's whole design. */
+  onPattern: () => void;
   /** The saved table designs (TableDesignsPanel), bound to this table. */
   designs: ReactNode;
   onClose: () => void;
@@ -105,9 +106,20 @@ export function DressingBar({
       <Popover label="עיצובי שולחן" icon={BookmarkPlus} value="עיצובים" panelClassName="w-72" side="bottom">
         {designs}
       </Popover>
-      <Popover label="החלת העיצוב על שולחנות" icon={LayoutGrid} value="דפוס" panelClassName="w-72" side="bottom" disabled={any === 0}>
-        {picker}
-      </Popover>
+      {/* The bar's chip look (Popover's "chip" trigger), opening the dialog rather than a panel. */}
+      <Tooltip label="החלת העיצוב על שולחנות נוספים" describe={false}>
+        <button
+          type="button"
+          disabled={any === 0}
+          aria-haspopup="dialog"
+          onClick={onPattern}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <LayoutGrid className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span className="sr-only">החלת העיצוב על שולחנות נוספים</span>
+          <span>דפוס</span>
+        </button>
+      </Tooltip>
     </Bar>
   );
 }

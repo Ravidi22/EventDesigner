@@ -2496,7 +2496,8 @@ export function CanvasStage({
       )}
       overlay={(ctx) => (
         <>
-          <StructureDoors structure={plan.structure} />
+          {/* The settled zoom's `mm`: a door's leaf is drawn a few screen px thick, as on /halls. */}
+          <StructureDoors structure={plan.structure} mm={ctx.mm} />
           {extraOverlay?.(ctx)}
 
           {/* The alignment KEY of a multi-selection: the one יישור lines the rest up with, and the
