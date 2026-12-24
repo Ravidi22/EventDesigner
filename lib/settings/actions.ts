@@ -25,7 +25,7 @@ import {
 } from "@/lib/production/runway";
 import { cleanSetupRules, isDefaultSetupRules, type SetupRules } from "@/lib/production/setup-rules";
 import { DEFAULT_SETTINGS, type BusinessSettings } from "./types";
-import type { VatStatus } from "@/lib/billing/types";
+import { VAT_STATUSES as STATUS_LIST, type VatStatus } from "@/lib/billing/types";
 import { normalizeDocStyle, type DocStyleSetting } from "@/lib/documents/style";
 import type { Point, StageTemplate } from "@/lib/design-document/types";
 
@@ -76,7 +76,7 @@ export async function fetchSettings(): Promise<BusinessSettings> {
   };
 }
 
-const VAT_STATUSES = new Set<VatStatus>(["exempt", "licensed", "company"]);
+const VAT_STATUSES = new Set<VatStatus>(STATUS_LIST);
 
 /**
  * Write the settings.
