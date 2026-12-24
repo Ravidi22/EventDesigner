@@ -91,6 +91,12 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
           </p>
         )}
         {(ledger || !error) && <LedgerTiles totals={ledger?.totals} />}
+        {/* The tiles add up every issuer's documents (EVE-136): two legal entities are two taxpayers,
+            and their VAT is reported apart. Until the ledger is per entity, say so — the CSV's
+            "מנפיק" column splits it (PR #99 review). */}
+        {ledger && new Set(ledger.rows.map((r) => r.issuer?.entityId ?? "")).size > 1 && (
+          <p className="text-sm text-ink-soft">הסכומים כוללים את המסמכים של כל המנפיקים יחד. לדיווח מע״מ של ישות אחת — סננו את קובץ ה־CSV לפי עמודת ״מנפיק״.</p>
+        )}
   
         {ledger && (ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
           <p className="text-sm text-warn-ink">
@@ -135,6 +141,8 @@ function Row({ row: r }: { row: LedgerRow }) {
         <Link href={`/billing/${r.id}`} className={"font-medium hover:text-accent " + (dead ? "line-through" : "")}>
           {documentName(r)}
         </Link>
+        {/* Another taxpayer's books (EVE-136): its "חשבונית מס 1" is not the studio's. */}
+        {r.issuer?.entityId && <span className="block truncate text-xs text-muted">{r.issuer.name}</span>}
       </td>
       <td className="max-w-[16rem] truncate px-4 py-2.5">{r.clientName}</td>
       <td className="nums px-4 py-2.5 text-end">{r.kind === "order" || r.kind === "payment_request" ? "" : `${sign}${formatPrice(r.totals.net)}`}</td>
@@ -156,7 +164,9 @@ function Row({ row: r }: { row: LedgerRow }) {
 /** The month as a spreadsheet: one row per document, every figure a plain number, UTF-8 with a BOM
  *  so Excel reads the Hebrew. Cancelled documents are listed and marked — the books show them. */
 function downloadCsv(ledger: Ledger) {
-  const head = ["תאריך", "סוג", "מספר", "לקוח", "לפני מע״מ", "מע״מ", "סה״כ", "מצב", "מספר הקצאה", "אמצעי תשלום", "אירוע"];
+  // The issuer's two columns are LAST (EVE-136), so a sheet the accountant already maps by position
+  // keeps its columns. Empty on a document issued before the issuer was frozen — the business's own.
+  const head = ["תאריך", "סוג", "מספר", "לקוח", "לפני מע״מ", "מע״מ", "סה״כ", "מצב", "מספר הקצאה", "אמצעי תשלום", "אירוע", "מנפיק", "ע.מ / ח.פ מנפיק"];
   const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const lines = ledger.rows.map((r) => {
     const sign = r.kind === "credit" ? -1 : 1;
@@ -172,6 +182,8 @@ function downloadCsv(ledger: Ledger) {
       r.allocationNumber ?? "",
       r.payment ? r.payment.means : "",
       r.eventId,
+      r.issuer?.name ?? "",
+      r.issuer?.number ?? "",
     ]
       .map(cell)
       .join(",");
