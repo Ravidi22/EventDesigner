@@ -70,6 +70,9 @@ export interface PartForm {
   /** Rod: diameters in mm at the start and at the end (DECIDE 11). Absent = as built. */
   thickMm?: [number, number];
   ornament?: RodOrnament;
+  /** Rod, with the "מעוגל" preset (ROUND_ARM): how far the arm bows off its straight line, as a FRACTION
+   *  of its reach — + up, − down (EVE-139). Absent = ROUND_BOW. Read only beside that preset. */
+  bow?: number;
   /** Cut: a drawn closed outline, FRACTIONS of the part's envelope (x and y 0..1, (0, 0) its
    *  bottom-start corner as drawn — a seat drawn from above, y 0 its front). Wins over `preset`. */
   outline?: Point[];
@@ -300,8 +303,32 @@ const GALLERY: Partial<Record<SymbolKind, Record<PartKey, readonly TurnedPreset[
 // frame (x along the arm, y off it, up +). Curves are cubic, control points in the same frame. ──
 const xy = (x: number, y: number): Point => ({ x, y });
 const bow = (x1: number, y1: number, x2: number, y2: number): RodCurve => ({ c1: xy(x1, y1), c2: xy(x2, y2) });
+/** The "מעוגל" arm (EVE-139, Ravid: "the arms of a chandelier or a candlestick can be rounded / curved,
+ *  not only straight … with its curve set"): one even arc from start to end that rises `bow` chord
+ *  lengths at its middle — a cubic whose handles stand at the thirds, 4/3·bow off the chord, so the
+ *  curve's middle is exactly `bow` off it. */
+export const ROUND_ARM = "round";
+/** The round arm's bow when none is typed: a quarter of its reach, upward. */
+export const ROUND_BOW = 0.25;
+/** The bow a round arm may take, either way — past 0.6 a cubic arc folds back on itself. */
+export const ROUND_BOW_MAX = 0.6;
+export const ROUND_BOW_MIN = 0.05;
+/** The round arm's line for `bow` (chord lengths, + up). */
+export function roundArmPath(bowFrac: number): RodPath {
+  const k = Math.round(((4 / 3) * bowFrac) * 1000) / 1000;
+  return { points: [xy(0, 0), xy(1, 0)], curves: [bow(0.333, k, 0.667, k)] };
+}
+/** A stored bow held to its range: whole hundredths, |bow| in [ROUND_BOW_MIN, ROUND_BOW_MAX]; undefined
+ *  when it is no number (or rounds to nothing). */
+export function cleanBow(v: unknown): number | undefined {
+  if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+  const m = Math.min(ROUND_BOW_MAX, Math.max(ROUND_BOW_MIN, Math.abs(v)));
+  return Math.round(Math.sign(v) * m * 100) / 100 || undefined;
+}
+
 const ARM: readonly RodPreset[] = [
   { key: "straight", label: "ישר", path: [xy(0, 0), xy(1, 0)], edgeCurves: [null] },
+  { key: ROUND_ARM, label: "מעוגל", path: roundArmPath(ROUND_BOW).points, edgeCurves: roundArmPath(ROUND_BOW).curves },
   { key: "s", label: "S", path: [xy(0, 0), xy(0.5, -0.12), xy(1, 0)], edgeCurves: [bow(0.15, -0.22, 0.32, -0.2), bow(0.68, -0.04, 0.88, 0.2)] },
   { key: "c", label: "C", path: [xy(0, 0), xy(1, 0)], edgeCurves: [bow(0.1, -0.45, 0.9, -0.45)] },
   { key: "scroll", label: "מגילה", path: [xy(0, 0), xy(0.14, -0.2), xy(0.3, -0.06), xy(1, 0)], edgeCurves: [bow(0.04, -0.12, 0.14, -0.26), bow(0.14, -0.12, 0.24, -0.04), bow(0.55, -0.1, 0.85, 0.12)] },
@@ -577,6 +604,7 @@ export function rodPathOf(kind: SymbolKind | undefined, key: PartKey, form: Part
   }
   if (form?.preset) {
     const tile = rodGallery(kind, key).find((p) => p.key === form.preset);
+    if (tile?.key === ROUND_ARM) return roundArmPath(form.bow ?? ROUND_BOW);
     if (tile) return { points: tile.path, curves: tile.edgeCurves };
   }
   return null;
@@ -838,6 +866,9 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customS
       if (thick) form.thickMm = thick;
       const ornament = ORNAMENTS.find((o) => o === raw.ornament);
       if (ornament) form.ornament = ornament;
+      // A bow means something only on the round arm's own line — never beside a drawn one.
+      const bowed = form.preset === ROUND_ARM && !form.path ? cleanBow(raw.bow) : undefined;
+      if (bowed !== undefined && bowed !== ROUND_BOW) form.bow = bowed;
     }
     if (Object.keys(form).length) out[key] = form;
   }
@@ -851,6 +882,11 @@ export function cleanForms(kind: SymbolKind | undefined, forms: unknown, customS
  *  first, the arrow pointing at the end. The tree (`formWords`) and the rod card say it this one way. */
 export function thickWords(thickMm: readonly [number, number]): string {
   return thickMm[0] === thickMm[1] ? `${thickMm[0]} מ״מ` : `\u2067${thickMm[0]} ← ${thickMm[1]} מ״מ\u2069`;
+}
+
+/** A round arm's bow in words: "25% למעלה", "10% למטה" — the share of its reach it bows, and which way. */
+export function bowWords(b: number): string {
+  return `${Math.round(Math.abs(b) * 100)}% ${b < 0 ? "למטה" : "למעלה"}`;
 }
 
 /** How `formWords` is read. `sheet`: the manufacturing drawing's words (lib/build-sheet/derive.ts, ruling
@@ -869,7 +905,8 @@ export function formWords(kind: SymbolKind | undefined, key: PartKey, form: Part
   if (options.sheet && form?.strand && takesStrand(kind, key)) return strandWords(form.strand, options.custom ?? []);
   if (formOf(kind, key) === "rod") {
     if (!form) return null;
-    const shape = form.path?.length ? `משלכם · ${form.path.length} נקודות` : form.preset ? (rodGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null) : null;
+    const label = form.preset ? (rodGallery(kind, key).find((p) => p.key === form.preset)?.label ?? null) : null;
+    const shape = form.path?.length ? `משלכם · ${form.path.length} נקודות` : label && form.preset === ROUND_ARM ? `${label} ${bowWords(form.bow ?? ROUND_BOW)}` : label;
     const rest = [
       form.section ? SECTION_LABEL[form.section] : null,
       form.thickMm ? thickWords(form.thickMm) : null,

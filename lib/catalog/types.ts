@@ -1,6 +1,6 @@
 // UI-facing catalog types. This is the seam: today it feeds a seed array, later the
 // same shapes come from mapping Drizzle rows (lib/db/schema.ts) — swap happens here only.
-import type { DesignGroup, DesignTable, Layer, Placement, Point } from "../design-document/types";
+import type { DesignGroup, DesignTable, Layer, Placement, PlaceSetting, Point } from "../design-document/types";
 import type { EdgeCurve } from "../studio/hall";
 import type { Texture, TextureImage } from "./textures";
 import type { ElementStyle } from "../element-style";
@@ -206,6 +206,14 @@ export interface HollowSpec {
   gapSide?: number;
   gapAt?: "start" | "center" | "end";
 }
+
+/** A shape's FILL PATTERN (EVE-134, the "מילוי" fold's "דוגמת מילוי"): `diamond` — a quilted lattice
+ *  across its visible face (a front shape's face, a plan shape's top): raised piping along both
+ *  diagonals every `sizeMm` (a diamond's width), `reliefMm` proud, a button at each crossing; `drips`
+ *  (נטיפים) — the shape FILLED with hanging strands of crystal drops instead of a solid, strands every
+ *  `spacingMm`, drops `dropMm` long. Whole mm, read ONLY through cleanInfill (lib/catalog/infill.ts).
+ *  Absent = the shape as it always was. Offered where מילוי is (canHollow, not lines only, no גוף). */
+export type ShapeInfill = { kind: "diamond"; sizeMm: number; reliefMm?: number } | { kind: "drips"; spacingMm: number; dropMm: number };
 
 /** One point of a round shape's SIDE PROFILE (the element model, lib/element/revolve.ts): `r` the
  *  radius as a fraction of the shape's own radius (1 = its rim as drawn on the plan), `z` the height
@@ -429,6 +437,8 @@ export interface ShapePart {
   /** Drawn hollow, by the base shape's rule (MapAppearance.hollow). Only read for a shape that
    *  canHollow. */
   hollow?: HollowSpec;
+  /** Its fill pattern (ShapeInfill) — a quilted diamond or hanging drips. Absent = plain. */
+  infill?: ShapeInfill;
   x: number;
   y: number;
   rotation: number;
@@ -542,6 +552,10 @@ export interface MapAppearance {
   /** A turned glass piece's relief, lip, gold band and lustre (lib/catalog/glass.ts GlassSpec). Absent
    *  = smooth, as it always was. Typed loosely here; read through glassSpecOf. */
   glass?: Record<string, unknown>;
+  /** A SETTING PIECE's design (EVE-147, lib/catalog/piece-look.ts): a plate's role, rim, band and
+   *  pattern; a glass's form; a fork's line and metal… — only what was chosen. Absent = derived from
+   *  the row (pieceDesignOf). Read on the setting categories only; cleaned on save (withCleanPieceDesign). */
+  piece?: Record<string, unknown>;
   /** …per SHADE (variant id → its pieces), over `pieces`: the black chair's cushion is black. */
   shadePieces?: Record<string, Record<string, unknown>>;
   /** Every PART's finish — colour, material, shine, pattern, relief, open — keyed by its part path
@@ -572,6 +586,8 @@ export interface MapAppearance {
    *  drawing is then the OUTSIDE of the band. Absent = solid. Read only for a shape that canHollow;
    *  a row switched to one that cannot keeps nothing of it (the editor drops it). */
   hollow?: HollowSpec;
+  /** The base shape's fill pattern — see ShapeInfill. Absent = plain. */
+  infill?: ShapeInfill;
   /** The base shape's body of revolution — see ShapePart.revolve. Read only for a round base. */
   revolve?: RevolvePoint[];
   /** `none` = the base shape is the item's outline only, with no body in the room — the parts are
@@ -609,6 +625,10 @@ export interface MapAppearance {
    *  runner down its walk. Read for an `aisles` row only; which piece lines it is
    *  `categoryFields.piece`. Absent = the defaults. */
   aisle?: AisleSpec;
+  /** A SAVED place setting's recipe (category `place-settings`, EVE-132): its pieces and where each
+   *  stands in front of one chair. Worn by a table as a copy (DesignTable.setting). Absent on every
+   *  other row. */
+  setting?: PlaceSetting;
   /** THE BUILD SPEC (lib/build-sheet/, 2026-12-05) — what a workshop needs that the look does not say:
    *  stock, thickness, finish code, joint and note per part (keyed by the part's id, "base" for the
    *  first shape), and the sheet's own code, revision, tolerance and general notes. Never drawn, never
@@ -892,4 +912,7 @@ export interface Composition {
    *  "במקום מה שעליו", every table of the unit sits in it; worn "בנוסף", chairs stay as they are.
    *  Absent = the table sat in the studio's default chair, and wearing it changes no chair. */
   chairVariantId?: string;
+  /** With `frame`: the place setting the table it was saved off wore (DesignTable.setting) — carried
+   *  like the chair: worn "במקום", every table of the unit wears it. Absent = none. */
+  setting?: PlaceSetting;
 }

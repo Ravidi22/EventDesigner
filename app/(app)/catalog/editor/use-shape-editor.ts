@@ -346,6 +346,7 @@ export function useShapeEditor(
         ring: undefined,
         faceTurnDeg: undefined,
         hollow: open ? undefined : old.hollow && !sameSides ? hollowAcross(old.hollow, "custom") : old.hollow,
+        infill: open ? undefined : old.infill,
         x: drawnF.x,
         zMm: shapes.indexOf(old) === 0 ? undefined : drawnF.zMm,
       };
@@ -363,6 +364,7 @@ export function useShapeEditor(
         edgeCurves: undefined,
         open: undefined,
         hollow: undefined,
+        infill: undefined,
         diameterMm: undefined,
         arc: undefined,
         ring: undefined,
@@ -394,7 +396,7 @@ export function useShapeEditor(
     // they would open other sides, so only the band and the entrance come across.
     const sameSides = old.hollow && placedPartOutline(old).outline.length === partEd.outline.length;
     const hollow = open ? undefined : old.hollow && !sameSides ? hollowAcross(old.hollow, "custom") : old.hollow;
-    return shapes.map((p) => (p.id === old.id ? { ...old, ...drawnShape, hollow } : p));
+    return shapes.map((p) => (p.id === old.id ? { ...old, ...drawnShape, hollow, ...(open ? { infill: undefined } : {}) } : p));
   };
   const finishDrawing = () => {
     if (!drawingPart) return;

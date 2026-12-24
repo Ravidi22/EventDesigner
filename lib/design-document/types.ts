@@ -101,6 +101,45 @@ export interface DesignTable {
    *  drag, no nudge, no handle, no turn, no flip, no יישור, and Delete passes over it. A copy is
    *  never born locked (lib/studio/clipboard.ts). Absent = free, which is everything ever drawn. */
   locked?: boolean;
+  /** The PLACE SETTING laid at every seat of this table (EVE-132, lib/design-document/place-setting.ts):
+   *  what stands in front of one chair, laid again in front of every chair the table seats — so it
+   *  follows `seats` with nothing to keep in step. The table's OWN copy, edited in place on the
+   *  sketch; a saved set (`place-settings` row) is copied in, never referenced live. A block's members
+   *  carry the same copy. Absent = none — the room then shows only its illustration. */
+  setting?: PlaceSetting;
+}
+
+/** One piece of a place setting, in the SEAT FRAME (lib/design-document/place-setting.ts): origin = the
+ *  point of the table's edge straight ahead of the chair, +y INTO the table (away from the diner), +x
+ *  the DINER'S RIGHT — physical, never flipped for RTL. mm. */
+export interface SettingPiece {
+  id: string;
+  /** The catalog row (a shade's id, or the row's own when it has none). */
+  variantId: string;
+  x: number;
+  y: number;
+  /** 0 = as the row is drawn, its front toward the diner; clockwise seen from above. */
+  rotationDeg: number;
+  /** "של האולם" — the hall's own: drawn on the plan and in the room, never packed, ordered or quoted. */
+  venue?: boolean;
+  /** A napkin's fold. Absent = "flat". */
+  fold?: "flat" | "ring" | "pocket";
+  /** The piece this one stands on (a plate on its charger, a napkin on the plate) — the room stacks by it. */
+  on?: string;
+}
+
+/** What stands in front of one chair (DesignTable.setting, and a saved set's MapAppearance.setting). */
+export interface PlaceSetting {
+  pieces: SettingPiece[];
+  /** The saved set (a `place-settings` row) this copy was worn from — its name and package price on
+   *  the quote while the copy is unchanged. Whether it changed is DERIVED, never flagged. */
+  fromId?: string;
+  /** The stamp (`settingStamp`) of the set's recipe when this copy was worn (EVE-147). "Changed" is
+   *  measured against it, so a set edited in the catalog since leaves this copy an OLDER one, not a
+   *  changed one. Absent (worn before stamps) = measured against the row's recipe as it is now. */
+  fromStamp?: string;
+  /** פחת for the packing list, whole percent. Absent = 5 (DEFAULT_SPARE_RATE). Never in the quote. */
+  spareRate?: number;
 }
 
 /** A drape's run along one wall of the venue, as fractions of that wall's length (0 = the wall's
@@ -652,4 +691,9 @@ export interface StoredDocument {
   version: number;
   content: DesignDocumentContent;
   sealed: boolean;
+  /** `<version>:<last change, epoch ms>` — what a save names as `since` (lib/studio/actions.ts
+   *  saveDocument) to be refused rather than write over a change made meanwhile. */
+  revision?: string;
+  /** A `since` save that was NOT written: the drawing moved. `content` is the drawing as it now is. */
+  conflict?: true;
 }

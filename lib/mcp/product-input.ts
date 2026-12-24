@@ -15,6 +15,7 @@ import { CATEGORIES } from "@/lib/catalog/categories";
 import { AISLE_CATEGORY } from "@/lib/catalog/aisle";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { MAX_SIZE_MM, productProblem } from "@/lib/catalog/product-values";
+import { fold, supplierNameTaken } from "./names";
 import { defaultShapeOf, recategorized } from "@/lib/catalog/product-rules";
 import { FRONT_THICK_MM, usesDiameter, type MapShape, type PriceUnit, type Product, type StockKind, type Variant } from "@/lib/catalog/types";
 
@@ -92,7 +93,6 @@ export function aiCreatable(id: string, isSupplier: boolean): boolean {
  *  which is the sum of its flower lines (lib/catalog/flowers.ts) — and those are out of round 1. */
 export const settableFields = (c: CategoryDef): string[] => c.fields.map((f) => f.key).filter((k) => !(c.flowers && k === "stems"));
 
-const fold = (s: string) => s.normalize("NFKC").toLocaleLowerCase("he").replace(/\s+/g, " ").trim();
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const mm = (cm: number | undefined) => (cm === undefined ? undefined : Math.round(cm * 10));
 
@@ -164,11 +164,12 @@ function fieldsProblem(fields: Record<string, number> | undefined, c: CategoryDe
 
 /** The supplier named, among the business's own — or a sentence. */
 function supplierOf(name: string, ctx: InputContext): { id: string } | { error: string } {
-  const want = fold(name);
-  const found = ctx.suppliers.find((s) => fold(s.name) === want);
+  // The same match create_supplier/update_supplier refuse a duplicate name by (./names.ts).
+  const found = supplierNameTaken(name, ctx.suppliers);
   if (found) return { id: found.id };
   const known = ctx.suppliers.slice(0, 20).map((s) => s.name);
-  return { error: known.length ? `אין ספק בשם "${name}". הספקים בקטלוג: ${known.join(", ")}. ספק חדש מוסיפים ב־Eve.` : `אין ספק בשם "${name}" — עדיין אין ספקים בקטלוג; מוסיפים אותם ב־Eve.` };
+  // Only a role that sees money names a supplier, and that role may add one (create_supplier).
+  return { error: known.length ? `אין ספק בשם "${name}". הספקים בקטלוג: ${known.join(", ")}. ספק חדש אפשר להוסיף עם create_supplier.` : `אין ספק בשם "${name}" — עדיין אין ספקים בקטלוג; אפשר להוסיף אותו עם create_supplier.` };
 }
 
 function tagsOf(tags: readonly string[]): string[] {

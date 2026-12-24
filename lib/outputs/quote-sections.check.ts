@@ -122,4 +122,28 @@ const walkLine = aisled.find((x) => x.variantId === "walk");
 assert(!!walkLine && walkLine.lineTotal === 14 * 80 && walkLine.priced && !walkLine.partial && walkLine.unitPrice === 14 * 80 && /^14 × /.test(walkLine.detail ?? ""), `the aisle's line carries its pieces: ${JSON.stringify(walkLine)}`);
 assert(aisled.find((x) => x.variantId === "roses")?.quantity === 1 && aisled.find((x) => x.variantId === "roses")?.lineTotal === 80, "…and the loose one keeps its own line");
 
+// Place settings (EVE-132): one line per distinct setting, × its seats, in "כלי שולחן" before the
+// chairs — and none at all when the studio switched them off (no `settings` option).
+{
+  const gold = {
+    fromId: "set-gold",
+    pieces: [
+      { id: "c", variantId: "charger", x: 0, y: 180, rotationDeg: 0, venue: true },
+      { id: "n", variantId: "napkin", x: 0, y: 180, rotationDeg: 0 },
+    ],
+  };
+  const laid: DesignDocumentContent = { ...doc, tables: doc.tables.map((tb) => (tb.id === "r1" || tb.id === "r2" ? { ...tb, setting: gold } : tb)) };
+  const rowOf = (id: string) => (id === "set-gold" ? { name: "סט זהב", unitPrice: 9, setting: { pieces: gold.pieces } } : undefined);
+  const priceOf = (v: string) => (v === "napkin" ? 4 : v === "charger" ? 12 : undefined);
+  const withSets = quoteSections(laid, { lookup, chairOf: (tb) => tb.chairVariantId ?? "venezia", settings: { rowOf, priceOf } });
+  const sets = withSets.find((x) => x.key === "settings");
+  assert(!!sets && sets.title === "כלי שולחן" && sets.lines.length === 1, "a setting worn on two tables is ONE line");
+  const line = sets!.lines[0];
+  assert(line.label === "סט זהב" && line.quantity === 20 && line.unitPrice === 9 && line.lineTotal === 180 && line.priced && line.key === "settings|set:set-gold", `…'סט זהב × 20' at the set's price: ${JSON.stringify(line)}`);
+  assert(withSets.indexOf(sets!) === withSets.length - 2 && withSets[withSets.length - 1].key === "chairs", "…just before the chairs");
+  assert(!quoteSections(laid, { lookup, chairOf: (tb) => tb.chairVariantId ?? "venezia" }).some((x) => x.key === "settings"), "…and no line with the studio's switch off");
+  const venueOnly: DesignDocumentContent = { ...laid, tables: laid.tables.map((tb) => (tb.setting ? { ...tb, setting: { pieces: [gold.pieces[0]] } } : tb)) };
+  assert(!quoteSections(venueOnly, { lookup, settings: { rowOf, priceOf } }).some((x) => x.key === "settings"), "…nor for a setting of the venue's pieces only");
+}
+
 console.log("quote-sections self-check passed");

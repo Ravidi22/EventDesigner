@@ -65,6 +65,7 @@ import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { SetupRules } from "@/lib/production/setup-rules";
+import type { SavedColour } from "@/lib/colour/saved";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
 import type { EmailGroup } from "@/lib/notifications/email-groups";
 import type { SceneSettings } from "@/lib/scene/types";
@@ -74,6 +75,7 @@ import type { LinkState } from "@/lib/event-links/types";
 import type { IssuerSnapshot, PrintedFacts } from "@/lib/account/rules";
 import type { AuditAction, AuditPeople } from "@/lib/audit/types";
 import type { OrgKind } from "@/lib/auth/kinds";
+import type { LibraryData, LibraryKind } from "@/lib/catalog/library";
 import type {
   AllocationStatus,
   DocumentCredit,
@@ -628,6 +630,9 @@ export const studioSettings = pgTable("studio_settings", {
   signatureUrl: text("signature_url"),
   /** Print בס״ד at the top of every page of the quote. */
   showBsd: boolean("show_bsd").notNull().default(false),
+  /** Whether a table's place setting gets its line on the quote (EVE-132). Off = the pieces are
+   *  still packed and ordered, only the quote leaves the line out (the venue's own china, say). */
+  quotePlaceSettings: boolean("quote_place_settings").notNull().default(true),
   /** How long an issued quote holds its price. Without it the price is open forever. */
   quoteValidityDays: integer("quote_validity_days").notNull().default(14),
   /** Payment schedule, cancellation, what is excluded — free text, one line per clause, printed
@@ -686,6 +691,10 @@ export const studioSettings = pgTable("studio_settings", {
    *  (lib/catalog/actions.ts adoptTableDesigns); nothing writes it any more. The column can be
    *  dropped once every environment has been read past that point. */
   tableDesigns: jsonb("table_designs").$type<TableDesign[]>(),
+  /** The studio's SAVED colours (SavedColour[], lib/colour/saved.ts) — the colour picker's "שמורים"
+   *  row, shared by everyone in the business (EVE-142). jsonb for checkpointOffsets' reason: a short
+   *  list (≤40) rewritten whole by lib/colour/actions.ts, never queried into. Null = none saved. */
+  savedColours: jsonb("saved_colours").$type<SavedColour[]>(),
   updatedAt: updated(),
 });
 
@@ -1221,6 +1230,28 @@ export const sketchTemplates = pgTable(
     updatedAt: updated(),
   },
   (t) => [index("sketch_templates_org_idx").on(t.organizationId)],
+);
+
+/** The library (part shapes Plan 8, lib/catalog/library-actions.ts): what a business keeps to use
+ *  again on any item — a finish, a part's form, a drawn stone, a free shape — under its own name.
+ *  Per organisation, studio or supplier. Using an entry COPIES its data into the product row, never
+ *  links it (spec 2026-12-08 DECIDE 12): renaming or deleting an entry never changes an item that
+ *  already used it, and nothing here is read by the build, the quote or the outputs. Its own table
+ *  rather than a jsonb list on studio_settings: that row is rewritten whole on every save, and a copy
+ *  of it goes stale (the doc_style lesson, spec 2026-11-29 §2.9). `data` is stored as
+ *  `cleanLibraryData` leaves it, and is cleaned again on read. */
+export const libraryItems = pgTable(
+  "library_items",
+  {
+    id: id(),
+    organizationId: orgId(),
+    kind: text("kind").$type<LibraryKind>().notNull(),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<LibraryData>().notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("library_items_org_kind_idx").on(t.organizationId, t.kind)],
 );
 
 // ── Gallery ────────────────────────────────────────────────────────────────────────────────────

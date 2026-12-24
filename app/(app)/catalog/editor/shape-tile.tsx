@@ -7,8 +7,10 @@
 // width and joins stay the drawing's own attributes. A tile that is
 // already the one picked does nothing on a click: re-picking it is no undo step. A group that moves
 // between its tiles with the arrow keys (the stone picker) gives each its `tabIndex`; a tile that would
-// do nothing here is `disabled`, its `title` saying why.
+// do nothing here is `disabled`, its reason in its `aria-label` only (no `title`). A tile that is no choice of a value (a saved
+// shape, which is applied and never stays picked) is a plain button: `radio={false}`.
 import type { ReactNode } from "react";
+import { Tooltip } from "@/components/tooltip";
 
 export function ShapeTile({
   label,
@@ -18,6 +20,7 @@ export function ShapeTile({
   tabIndex,
   disabled,
   title,
+  radio = true,
   children,
 }: {
   label: string;
@@ -28,14 +31,17 @@ export function ShapeTile({
   disabled?: boolean;
   /** The tooltip, when it says more than the label. */
   title?: string;
+  /** A radio in its group (the default), or a plain button. */
+  radio?: boolean;
   children: ReactNode /* the 28×36 drawing */;
 }) {
   return (
+    <Tooltip label={title ?? label} describe={false}>
     <button
       type="button"
-      role="radio"
-      aria-checked={on}
-      title={title ?? label}
+      role={radio ? "radio" : undefined}
+      aria-checked={radio ? on : undefined}
+      aria-label={title ? `${label} — ${title}` : label}
       tabIndex={tabIndex}
       disabled={disabled}
       onClick={() => {
@@ -52,5 +58,6 @@ export function ShapeTile({
       {children}
       <span className="w-full truncate text-center leading-tight">{label}</span>
     </button>
+    </Tooltip>
   );
 }

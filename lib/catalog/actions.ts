@@ -14,7 +14,7 @@ import { currentActor, currentOrg } from "@/lib/db/org";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { revalidateCatalog } from "@/lib/db/revalidate";
 import { products, productVariants, designDocuments, sketchProposals, sketchTemplates, studioSettings } from "@/lib/db/schema";
-import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny } from "./variant-refs";
+import { COMPOSITION_VARIANT_PATHS, DRAWING_VARIANT_PATHS, STAGE_TEMPLATE_VARIANT_PATHS, namesAny, APPEARANCE_VARIANT_PATHS } from "./variant-refs";
 import type { Product } from "./types";
 import { catalogShades, type CatalogShade } from "./shades";
 import { toProducts, toProductRow } from "./db-mapping";
@@ -232,6 +232,15 @@ export async function isPlacedAnywhere(variantIds: string[]): Promise<boolean> {
     .where(and(eq(products.organizationId, organizationId), eq(products.archived, false), sql`(${products.categoryFields} ->> 'vessel' in (${idList}) or ${products.categoryFields} ->> 'piece' in (${idList}))`))
     .limit(1);
   if (vessel) return true;
+
+  // …or a piece of a saved place setting (EVE-132), whose recipe is its appearance — deleted, every
+  // table that wears the set again would lay a piece that resolves to nothing.
+  const [setPiece] = await database
+    .select(one)
+    .from(products)
+    .where(and(eq(products.organizationId, organizationId), eq(products.archived, false), eq(products.category, "place-settings"), namesAny(products.appearance, APPEARANCE_VARIANT_PATHS, variantIds)))
+    .limit(1);
+  if (setPiece) return true;
 
   // …or a part of a composite, which is a design waiting to be placed (isPartOfComposite).
   return isPartOfComposite(variantIds, organizationId);

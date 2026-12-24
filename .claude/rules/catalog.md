@@ -11,6 +11,8 @@ paths:
 
 # Catalog — rows, categories, built-ins, composites, flowers, aisles
 
+The table-setting categories and the saved set (`place-settings`, recipe in `appearance.setting`) are `.claude/rules/place-settings.md`.
+
 The catalog's data rules: what a row is, which rows a studio may make, composites, flower specs, vessels, aisles. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/catalog.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **The built-in kit (2026-11-07, spec docs/superpowers/specs/2026-11-07-built-in-kit-design.md; the user: "some elements don't need an option to create products from them — one built-in product… created at the user's creation, after it fully customisable, he can add a price, shades").**

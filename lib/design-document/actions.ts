@@ -1,7 +1,7 @@
 // ADR-4: the ONE actions layer. No renderer mutates the document directly — every
 // change is an action applied here. That constraint is what makes undo/redo nearly free.
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
-import type { PlacementCover } from "./types";
+import type { PlacementCover, PlaceSetting } from "./types";
 import type { RugPrint } from "./types";
 import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
@@ -48,6 +48,10 @@ export type Action =
   // Which chair goes round these tables — one action for a whole selection, one undo. null = back
   // to the studio's default chair (DesignTable.chairVariantId).
   | { type: "setTableChair"; ids: string[]; variantId: string | null }
+  // The place setting laid at every seat (DesignTable.setting, lib/design-document/place-setting.ts):
+  // the SAME setting written on every named table — a block's members, the tables a pattern reaches.
+  // null takes it off. Every edit of a piece on the sketch is one of these, so it is one undo entry.
+  | { type: "setTableSetting"; ids: string[]; setting: PlaceSetting | null }
   | { type: "addPlacement"; placement: Placement }
   | { type: "movePlacement"; id: string; position: Placement["position"] }
   // A whole selection dragged at once. ONE action rather than N, because N of them is N history
@@ -413,6 +417,20 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           if (!ids.has(t.id)) return t;
           if (action.variantId) return { ...t, chairVariantId: action.variantId };
           const { chairVariantId: _, ...rest } = t;
+          void _;
+          return rest;
+        }),
+      };
+    }
+    case "setTableSetting": {
+      const ids = new Set(action.ids);
+      if (!doc.tables.some((t) => ids.has(t.id))) return doc;
+      return {
+        ...doc,
+        tables: doc.tables.map((t) => {
+          if (!ids.has(t.id)) return t;
+          if (action.setting) return { ...t, setting: action.setting };
+          const { setting: _, ...rest } = t;
           void _;
           return rest;
         }),
