@@ -10,7 +10,7 @@ import { featureFootprint, isWindow, nodeMap, plantSpecies, surfaceMaterial, wal
 import { ItemSymbol } from "@/components/item-symbol";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { VenueTableGlyph } from "@/components/venue-table";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainPieces, type CurtainEnds, type CurtainPiece } from "@/lib/venues/curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainEnds, curtainGaps, curtainPieces, type CurtainEnds, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { ledColour, ledEnds, ledPieces } from "@/lib/venues/led";
 import { LedLine } from "@/components/led-glyph";
 import { CurtainCloth } from "@/components/curtain-cloth";
@@ -909,6 +909,12 @@ export function StructureFeatures({
     for (const f of structure.features) if (f.kind === "led") m.set(f.id, ledPieces(structure, f));
     return m;
   }, [structure]);
+  // …and the gaps at its openings, where a header or a tied curtain still runs over the door.
+  const gapsOf = useMemo(() => {
+    const m = new Map<string, CurtainGap[]>();
+    for (const f of structure.features) if (f.kind === "curtain") m.set(f.id, curtainGaps(structure, f));
+    return m;
+  }, [structure]);
   // …and its two ends on the plan, where the grips that slide them stand (round a bow too).
   const endsOf = useMemo(() => {
     const m = new Map<string, CurtainEnds>();
@@ -944,6 +950,7 @@ export function StructureFeatures({
             onRotate={onRotate && stable.onRotate}
             onCurtainEnd={onCurtainEnd && stable.onCurtainEnd}
             pieces={piecesOf.get(f.id)}
+            gaps={gapsOf.get(f.id)}
             ends={selected ? endsOf.get(f.id) : undefined}
             activeEdgeItem={activeEdgeItem?.featureId === f.id ? activeEdgeItem.itemId : null}
             wallDistance={selected ? wallDistance : undefined}
@@ -1057,6 +1064,7 @@ const FeatureNode = memo(function FeatureNode({
   onRotate: onRotateProp,
   onCurtainEnd,
   pieces,
+  gaps,
   ends,
   activeEdgeItem,
   wallDistance,
@@ -1064,7 +1072,7 @@ const FeatureNode = memo(function FeatureNode({
   clientToMm,
   onContextMenu,
   minSizeMm,
-}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; ends?: CurtainEnds }) {
+}: FeatureHandlers & { f: StructureFeature; minSizeMm?: number; selected: boolean; labelPx?: number; mm?: (px: number) => number; activeEdgeItem?: string | null; wallDistance?: WallDistance; pieces?: CurtainPiece[]; gaps?: CurtainGap[]; ends?: CurtainEnds }) {
         // A locked feature (StructureFeature.locked) keeps its click and its right-click — that is how
         // it gets unlocked — and loses every gesture that would change it. The GROUND does one more
         // thing: a surface moves only once it is already selected. It is the biggest thing on the
@@ -1210,6 +1218,7 @@ const FeatureNode = memo(function FeatureNode({
                   <>
                     <CurtainCloth
                       pieces={pieces ?? curtainPieces(EMPTY_STRUCTURE, f)}
+                      gaps={gaps}
                       depthMm={CURTAIN_DEPTH_MM}
                       fill={f.style?.fill ?? CURTAIN_FILL}
                       fillOpacity={f.style?.fillOpacity}
