@@ -1,6 +1,7 @@
 // npm run check:overhead — the self-check of ./overhead.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierOf, chandelierTiers, profileAt } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierDrawOf, chandelierOf, chandelierTiers, profileAt, sweptCandleZ } from "@/lib/catalog/chandelier";
+import { lampSpecOf } from "@/lib/catalog/lamp";
 import { darkerShade } from "@/lib/catalog/border";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { finishesFor, type Pattern } from "@/lib/catalog/finish";
@@ -193,6 +194,36 @@ const globe3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chan
 assert(candleZ(globe3d).length === 1 && near(candleZ(globe3d)[0], 0.5 * 600, 20), `a globe of arms: the candles at its middle (z ${candleZ(globe3d)})`);
 const twoTier = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { tiers: 2, profile: CHANDELIER_PROFILES.funnel } }));
 assert(armRods(twoTier).length % 3 === 0, "two tiers with a silhouette keep their three-run arms (only one tier is swept)");
+// A swept arm leaves the column LOW — out of the foot's bulb — and only climbs: never a collar at
+// candle height with the arm dropping beside the column and climbing back (a tall "V", the review of
+// #103). Its first run starts under 0.2 h; every run after it starts higher than the one before.
+const runsOf = (b: ItemBuild) => {
+  const by = new Map<string, Part[]>();
+  for (const p of armRods(b)) by.set(p.run ?? "", [...(by.get(p.run ?? "") ?? []), p]);
+  return [...by.values()];
+};
+for (const [f, body] of [["funnel", tulip3d], ["globe", globe3d]] as const) {
+  const arms = runsOf(body);
+  assert(arms.length === 8 && arms.every((rods) => rods[0].at.z < 0.2 * 600 && rods.slice(2).every((p, k) => p.at.z > rods[k + 1].at.z)), `a ${f} of arms: every arm leaves the column low and climbs (collars at z ${[...new Set(arms.map((rods) => Math.round(rods[0].at.z)))].join(",")})`);
+}
+// …and the column has no collar left at the candles' height with nothing coming out of it.
+const columnOf = (b: ItemBuild) => b.parts.find((p): p is Extract<Part, { shape: "lathe" }> => p.shape === "lathe" && p.piece === "column");
+const wideAt = (b: ItemBuild, z: number) => Math.max(0, ...columnOf(b)!.profile.filter((q) => Math.abs(q.z - z) < 0.04 * 600).map((q) => q.r));
+assert(wideAt(tulip3d, 0.7 * 600) < wideAt(eight, 0.2 * 600) * 0.8, `…no collar at the candles' height (${Math.round(wideAt(tulip3d, 0.7 * 600))} mm against an arms collar's ${Math.round(wideAt(eight, 0.2 * 600))} mm)`);
+// A row whose lamp draws its arms as fixed SCROLLS (scroll / rococo) is never swept — the same answer
+// as the plan's (chandelierDrawOf carries it): its one tier where the silhouette always put it.
+const scrollRow = { shape: "circle", content: "none", revolve: CHANDELIER_PROFILES.funnel, lamp: { armStyle: "scroll" } } as unknown as MapAppearance;
+const scroll3d = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: chandelierDrawOf(scrollRow), lamp: lampSpecOf(scrollRow) }));
+const oldRing = 600 * 0.74 * profileAt(CHANDELIER_PROFILES.funnel, 0.2);
+assert(sleeves(scroll3d).length > 0 && sleeves(scroll3d).every((p) => near(Math.hypot(p.at.x, p.at.y), oldRing, 1)) && candleZ(scroll3d).length === 1 && candleZ(scroll3d)[0] < 130, `one tier of scroll arms with a silhouette: its candles on the old ring (${Math.round(oldRing)} mm), low (z ${candleZ(scroll3d)})`);
+const rococoBare = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.funnel }, lamp: { armStyle: "rococo" } }));
+assert(sleeves(rococoBare).every((p) => near(Math.hypot(p.at.x, p.at.y), oldRing, 1)) && candleZ(rococoBare)[0] < 130, "…and so is a rococo lamp whose drawing never said so: the room asks the lamp too");
+// An arranged ring narrower than the garland (0.48 R): the arm never reaches it, so the garland is tied
+// at the arm's END (f = 1) — and hangs there, not at the old dip's height.
+const narrow = overheadKindBody("chandelier", ctxOf(1200, 600, { count: 8, chandelier: { profile: CHANDELIER_PROFILES.funnel }, arrange: { arms: { levels: [{ id: "0", diameterMm: 400 }] } } }));
+const narrowGarland = crystals(narrow).filter((p) => p.shape === "sphere" && near(Math.hypot(p.at.x, p.at.y), 288));
+const narrowEnd = 600 * sweptCandleZ(CHANDELIER_PROFILES.funnel) - 600 * 0.012;
+assert(narrowGarland.length >= 16 && narrowGarland.every((p) => near(p.tie?.f ?? 0, 1, 1e-9) && near(p.at.z, narrowEnd, 1)), `…a ring narrower than the garland: tied at the arm's end and hung there (z ${[...new Set(narrowGarland.map((p) => Math.round(p.at.z)))].join(",")}, the end at ${Math.round(narrowEnd)})`);
 
 // A hung dome: the same heads as on a table, upside down.
 const product = {

@@ -51,9 +51,15 @@ export interface GlassShade {
 
 /** What the plan and the room are handed for a chandelier: its stored build, its silhouette — the
  *  base shape's body (MapAppearance.revolve), which a chandelier reads as its outline from the side
- *  (and a glass pendant as its glass's shape) — and, for a group of pendants each in its own glass,
- *  the row's shades in order. Neither is stored in ChandelierSpec. */
-export type ChandelierDraw = ChandelierSpec & { profile?: RevolvePoint[]; palette?: GlassShade[] };
+ *  (and a glass pendant as its glass's shape) — for a group of pendants each in its own glass, the
+ *  row's shades in order, and whether its lamp draws its arms as fixed scrolls (`scrollArmsOf`). None
+ *  is stored in ChandelierSpec. */
+export type ChandelierDraw = ChandelierSpec & { profile?: RevolvePoint[]; palette?: GlassShade[]; scrollArms?: true };
+
+/** Whether a row's lamp (MapAppearance.lamp, LampSpec.armStyle in ./lamp.ts) draws its arms as FIXED
+ *  scrolls — `scroll` or `rococo`, the room's own curves: such arms are never swept along a silhouette
+ *  (`sweptArms`). The plan learns it through `chandelierDrawOf`, the room from the lamp itself. */
+export const scrollArmsOf = (lamp: { armStyle?: unknown } | undefined): boolean => lamp?.armStyle === "scroll" || lamp?.armStyle === "rococo";
 
 /** A row's appearance read as a chandelier's drawing — undefined when it says nothing. `variants`
  *  are the row's shades: a group whose globes each take the next one needs them. */
@@ -62,7 +68,7 @@ export function chandelierDrawOf(a: MapAppearance | undefined, variants?: readon
   const profile = a.revolve && a.revolve.length >= 2 ? a.revolve : undefined;
   if (!a.chandelier && !profile) return undefined;
   const palette = a.chandelier?.glassMix ? (variants ?? []).filter((v) => !v.archived && v.swatch).map((v) => ({ name: v.name, swatch: v.swatch! })) : [];
-  return { ...a.chandelier, ...(profile ? { profile } : {}), ...(palette.length ? { palette } : {}) };
+  return { ...a.chandelier, ...(profile ? { profile } : {}), ...(palette.length ? { palette } : {}), ...(scrollArmsOf(a.lamp) ? { scrollArms: true as const } : {}) };
 }
 
 // ── glass pendants ──────────────────────────────────────────────────────────────────────────────
@@ -387,6 +393,8 @@ export interface ResolvedChandelier {
   level: boolean;
   /** A small shade on every candle (arms / crystal): a cone, or a frosted tube; false = bare candles. */
   armShades: false | true | "tube";
+  /** The row's lamp draws its arms as fixed scrolls (ChandelierDraw.scrollArms): never swept. */
+  scrollArms?: true;
 }
 
 const ownTiers = (st: ChandelierStyle): number => (st === "crystal" ? 2 : st === "drums" ? 3 : st === "prisms" ? 5 : st === "rings" ? 5 : 1);
@@ -416,6 +424,7 @@ export function chandelierOf(style: string | undefined, spec: ChandelierDraw | u
     armShades: spec?.armShades === "tube" ? "tube" : spec?.armShades === true,
   };
   if (spec?.profile && spec.profile.length >= 2 && PROFILED_STYLES.includes(st)) out.profile = cleanRevolve(spec.profile);
+  if (spec?.scrollArms) out.scrollArms = true;
   return out;
 }
 
@@ -531,28 +540,35 @@ export function baseRingOf(style: ChandelierStyle): number {
   }
 }
 
-/** A ONE-TIER ARMS piece reads its silhouette as its ARMS (EVE-145, 2026-12-18; Ravid chose "shape the
- *  arms' rise and reach from the silhouette"). One ring cannot show an outline: scaled by the
- *  silhouette where it stood (0.2 h), a funnel — wide on top — became three short arms at the bottom.
- *  Swept, the candles stand on the plan's ring at the silhouette's WIDEST height (held between `min`
- *  and `max` of h, under the crown), and every arm leaves its collar, drops to `low` and climbs to its
- *  candle ALONG the silhouette's outline (`armSweep`, `steps` spans): a funnel opens like a tulip, a
- *  globe swells out to its middle, a cone reaches out low. From above the candles stand where they
- *  always did — the widest ring IS the plan's circle (EVE-121) — so the plan does not change. */
+/** A ONE-TIER ARMS piece reads its silhouette as its ARMS (EVE-145, 2026-12-18 — option (a) of the
+ *  issue, the one it recommended: "shape the arms' rise and reach from the silhouette"). One ring
+ *  cannot show an outline: scaled by the silhouette where it stood (0.2 h), a funnel — wide on top —
+ *  became three short arms at the bottom. Swept, the candles stand on the plan's ring at the
+ *  silhouette's WIDEST height inside the band `min`–`max` of h (under the crown), and every arm leaves
+ *  the column's foot near `low` and climbs to its candle ALONG the outline (`armSweep`, `steps`
+ *  spans): a funnel opens like a tulip, a globe swells out to its middle, a cone reaches out low. From
+ *  above the candles stand where they always did — the widest ring IS the plan's circle (EVE-121) —
+ *  so the plan is the same for every silhouette: a true top view. */
 export const ARM_SWEEP = { low: 0.08, min: 0.2, max: 0.7, steps: 6 } as const;
 
-/** Whether a build's arms are swept along its silhouette: an arms piece of ONE tier with a silhouette.
- *  Every other build — more tiers, another style, no silhouette — is laid as it always was. */
-export const sweptArms = (c: ResolvedChandelier): boolean => c.style === "arms" && c.tiers === 1 && !!c.profile && c.profile.length >= 2;
+/** Whether a build's arms are swept along its silhouette: an arms piece of ONE tier with a silhouette
+ *  whose lamp does not draw fixed scrolls (`scrollArmsOf`). Every other build — more tiers, another
+ *  style, scroll or rococo arms, no silhouette — is laid as it always was. */
+export const sweptArms = (c: ResolvedChandelier): boolean => c.style === "arms" && c.tiers === 1 && !c.scrollArms && !!c.profile && c.profile.length >= 2;
 
-/** A swept piece's candle height (of h): where its silhouette is widest — the middle of a flat widest
- *  stretch — held between ARM_SWEEP.min and .max. */
+/** A swept piece's candle height (of h): where its silhouette is widest INSIDE the band ARM_SWEEP.min
+ *  to .max — the middle of that widest stretch, and of the LOWEST one when two are equally wide (an
+ *  hourglass, two bulges): never midway between them, at a waist. The outline is straight between its
+ *  points, so the band's ends and the points inside it are all that need asking. */
 export function sweptCandleZ(profile: readonly RevolvePoint[]): number {
   const pts = cleanRevolve(profile);
-  const widest = Math.max(...pts.map((p) => p.r));
-  const at = pts.filter((p) => p.r >= widest - 1e-6).map((p) => p.z);
-  const z = (Math.min(...at) + Math.max(...at)) / 2;
-  return Math.round(Math.max(ARM_SWEEP.min, Math.min(ARM_SWEEP.max, z)) * 1000) / 1000;
+  const zs = [ARM_SWEEP.min, ...pts.map((p) => p.z).filter((z) => z > ARM_SWEEP.min && z < ARM_SWEEP.max), ARM_SWEEP.max];
+  const rs = zs.map((z) => profileAt(pts, z));
+  const widest = Math.max(...rs);
+  const first = rs.findIndex((r) => r >= widest - 1e-6);
+  let last = first;
+  while (last + 1 < rs.length && rs[last + 1] >= widest - 1e-6) last++;
+  return Math.round(((zs[first] + zs[last]) / 2) * 1000) / 1000;
 }
 
 /** A swept arm in its bearing's plane, lowest first: (r of R, z of h) from ARM_SWEEP.low up to its
