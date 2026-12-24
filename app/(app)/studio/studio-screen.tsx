@@ -6471,6 +6471,13 @@ export function StudioScreen({
     onHangOverDressing: hangOverDressing,
     onVessel: (ids, vessel) => act({ type: "setPlacementVessel", ids, vessel }),
     onBorder: (ids, border) => act({ type: "setPlacementBorder", ids, border }),
+    // A cloth's part (EVE-130): a colour drag is ONE undo entry — its frames amend it, its end closes it.
+    onCloth: (ids, part, patch, gesture) => {
+      if (gesture === "commit") return endDrag();
+      const action: Action = { type: "setPlacementCloth", ids, part, patch };
+      if (gesture === "live") drag(action);
+      else act(action);
+    },
     onAisle: (ids, patch) => act({ type: "setPlacementAisle", ids, patch }),
     onClimb: (id, edit) => act({ type: "setPlacementClimb", id, ...edit }),
     onApplyToAllTables: spreadCloth,

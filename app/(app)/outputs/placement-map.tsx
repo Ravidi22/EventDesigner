@@ -23,7 +23,7 @@ import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMater
 import { WindowGlazing } from "@/components/window-glazing";
 import { DoorSymbol } from "@/components/door-symbol";
 import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
-import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainPieces, type CurtainPiece } from "@/lib/venues/curtain";
+import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainGaps, curtainPieces, type CurtainGap, type CurtainPiece } from "@/lib/venues/curtain";
 import { CurtainCloth, DrapePleatsAlong, RodMarks, polygonD } from "@/components/curtain-cloth";
 import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
 import { LED_COLOUR, LED_DEPTH_MM, isLedStrip, ledColour, ledPieces } from "@/lib/venues/led";
@@ -57,7 +57,7 @@ import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetShape } from "@/lib/studio/cover";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
-import { aisleOf, benchOf, chairBlockOf, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { rugLocalOutline } from "@/lib/studio/rug-print";
 import { RugPrintImage } from "@/components/rug-print-image";
@@ -490,12 +490,12 @@ export function PlacementMap({
     for (const p of doc.placements) {
       if (p.layer !== "table" || !p.tableId) continue;
       const r = resolve(p.variantId);
-      if (r?.anchor === "table") {
-        clothOf.set(p.tableId, r.swatch ?? "#f2eefb");
-        coverOf.set(p.tableId, p);
-      }
-      const hem = r?.anchor === "table" ? borderOf(p, r.product) : undefined;
-      if (hem) clothBorderOf.set(p.tableId, hem);
+      if (r?.anchor !== "table") continue;
+      // The top's colour, and the קונטור as its hem when it looks different (EVE-130).
+      const look = clothDraw(p, "#f2eefb")!;
+      clothOf.set(p.tableId, look.colour);
+      coverOf.set(p.tableId, p);
+      if (look.border) clothBorderOf.set(p.tableId, look.border);
     }
     for (const g of new Set(doc.tables.flatMap((t) => (t.groupId ? [t.groupId] : [])))) {
       const view = blockClothOf(doc.tables.filter((t) => t.groupId === g), (id) => coverOf.get(id));
@@ -860,7 +860,7 @@ export function PlacementMap({
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} />)}
+          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -1716,7 +1716,7 @@ function groundFirst(features: StructureFeature[]): StructureFeature[] {
  *  `mono` (the B&W booklet) flattens it instead of greying its colours: the ground one pale tone, a
  *  plant its canopy's outline, a stage and a pool the hatches the key names, any other fixture one
  *  light grey whatever it is painted — so the furniture is what the eye finds, not a dark lawn. */
-function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; den: number; mono?: boolean; pieces?: CurtainPiece[] }) {
+function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFeature; den: number; mono?: boolean; pieces?: CurtainPiece[]; gaps?: CurtainGap[] }) {
   // The venue's own LED (spec 2026-11-07 §7.3) prints as the hired one does.
   if (f.kind === "led" || f.kind === "screen") return <VenueLedPrint f={f} den={den} mono={mono} pieces={pieces} />;
   // The stage's flights and ramps — the sketch's own edge items, in the room (lib/venues/stage-edges.ts).
@@ -1781,7 +1781,7 @@ function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; 
             ) : f.kind === "curtain" ? (
               // The venue's curtain as a hired drape prints: the band in the elements' grey, pleated,
               // in the pieces its doors leave it, round the bow on a curved wall.
-              <CurtainCloth pieces={pieces ?? []} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
+              <CurtainCloth pieces={pieces ?? []} gaps={gaps} depthMm={CURTAIN_DEPTH_MM} fill={MONO.feature} ink={INK} opacity={0.6} style={f.curtain?.style} rodInk={INK} />
             ) : f.kind === "fountain" ? (
               // A fountain as the catalog's prints: white basin, ink lines.
               <ItemSymbol kind="fountain" footprint={fp} count={1} print ink={INK} tone="#ffffff" />
@@ -1870,6 +1870,7 @@ function ColourFeature({ f, den, mono = false, pieces }: { f: StructureFeature; 
           ) : f.kind === "curtain" ? (
             <CurtainCloth
               pieces={pieces ?? []}
+              gaps={gaps}
               depthMm={CURTAIN_DEPTH_MM}
               fill={f.style?.fill ?? CURTAIN_FILL}
               fillOpacity={f.style?.fillOpacity}

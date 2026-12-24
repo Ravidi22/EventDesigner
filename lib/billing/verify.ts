@@ -69,7 +69,8 @@ async function main() {
     const early = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "" }, lines: [], schedule: [] });
     check("an order before a quote is refused", isError(early), JSON.stringify(early));
 
-    await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 });
+    // A fresh event has no draft: issued at "" (lib/quotes/actions.ts issueQuote).
+    await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 }, "");
     const line = { key: "design", label: "עיצוב החתונה לפי הצעת מחיר", quantity: 1, unit: "unit" as const, unitPrice: 11800, total: 11800 };
     const short = await issueOrder(eventId, { customer: { name: "לקוח בדיקה", address: "רחוב 2", number: "012345678" }, lines: [line], schedule: [{ id: "a", label: "מקדמה", amount: 100, dueDate: today }] });
     check("a schedule that does not add up is refused", isError(short) && short.error.includes("לוח התשלומים"), JSON.stringify(short));
@@ -160,7 +161,7 @@ async function main() {
     check("the quote's issuer is the venue's entity", (await fetchEventIssuer(atVenue)).entityId === entity.id);
     const drawer = await fetchEventBilling(atVenue);
     check("the drawer says the documents go out under the entity", drawer.basis.issuer.name === entity.name && drawer.basis.vatStatus === "partnership");
-    await issueQuote(atVenue, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 });
+    await issueQuote(atVenue, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 }, "");
     const eOrder = await issueOrder(atVenue, { customer: { name: "לקוח באולם", address: "רחוב 4", number: "012345678" }, lines: [line], schedule: defaultSchedule(11800, "2027-07-01", today) });
     if (isError(eOrder)) throw new Error(eOrder.error);
     check("the order is the entity's: its own series, from 1, its name and number frozen on it", eOrder.series === `order@${entity.id}` && eOrder.number === 1 && eOrder.issuer?.name === entity.name && eOrder.issuer?.number === "551234567", JSON.stringify({ s: eOrder.series, n: eOrder.number, i: eOrder.issuer }));

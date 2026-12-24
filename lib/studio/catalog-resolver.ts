@@ -13,7 +13,8 @@ import { shadeVariant } from "@/lib/catalog/shades";
 import { tableAreaMm2 } from "./geometry";
 import { catalogBox, footprintBounds, resolveFootprint, sizedFootprint } from "./footprint";
 import { rugJoins, type JoinMember, type RugJoin } from "./rug-join";
-import { borderOf } from "@/lib/catalog/border";
+import { borderOf, type Border } from "@/lib/catalog/border";
+import { clothPlanLook, clothViewOf } from "@/lib/catalog/cloth";
 import { deckTypeOf, type DeckLookup } from "@/lib/design-document/stage";
 import type { BenchLookup } from "@/lib/design-document/bench";
 import type { SeatLookups } from "@/lib/design-document/seat-count";
@@ -321,6 +322,16 @@ export function rugJoinMember(p: Placement): JoinMember | null {
   if (p.sizeMm) return { size: p.sizeMm, ...(border ? { border } : {}) };
   const b = footprintBounds(resolveFootprint(r.product));
   return { size: { widthMm: b.w || 2000, depthMm: b.h || 1400 }, ...(border ? { border } : {}) };
+}
+
+/** A table's cover as the PLAN draws it (ClothDrape), the ONE rule the sketch, the printed map and a
+ *  composite's drawing share: the TOP's colour over the table and its drop, and the קונטור as a hem in
+ *  the drop when it looks different (lib/catalog/cloth.ts clothPlanLook, EVE-130). `fallback` is the
+ *  colour of a cloth with no swatch and no fill. Undefined for no cover. */
+export function clothDraw(cover: Placement | undefined, fallback: string): { colour: string; border?: Border } | undefined {
+  if (!cover) return undefined;
+  const r = resolve(cover.variantId);
+  return clothPlanLook(clothViewOf(cover, r?.product, r?.swatch, fallback));
 }
 
 // The plan's joins, once per placements array while the catalog stands still.
