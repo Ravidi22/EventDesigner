@@ -68,7 +68,7 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - The viewer draws `MaterialKind "contact"` as ONE unlit `MeshBasicMaterial`; its strength is a MOOD UNIFORM (`CONTACT_BY_MOOD`) — a mood change recompiles nothing. `userData.noPick`.
   - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature.
   - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
-  - An upright canvas steps back, not stretches: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never the designer's camera or mid-orbit.
+  - An upright canvas steps back, not stretches: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never the designer's or mid-orbit.
   - `check:item-parity`'s baseline was rewritten for contacts and bevels only.
 - **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; DECIDEs 3a, 4a).**
   - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
@@ -81,7 +81,7 @@ Shader compiles, not frames, are what make it slow. Reasons, history, how it bre
   - Each draw goes to the canvas as a live frame does, is copied off and folded into a half-float mean under `expand`/`compress` (`accumulate.ts`). Never Neutral's exact inverse (white blots).
   - A still's shadow map is fitted to what it sees; a video keeps the plan-wide fit (no shimmer). `ExportSetup.quality` "final" = `MOTION_SAMPLES` 6 draws across the shutter; default "standard".
 - **Live shadows fitted on settle, round 4 (2026-12-11, EVE-113; 7a: no live AO yet).** `shadow-fit.ts`: fitted on settle if `fitGains`; plan-wide while moving and for a locked camera.
-- **The client walks the room: a FREE camera everywhere (2026-12-24, EVE-47).** Every client view (portal, `/v`, /scene's, meeting): `mode="author"`, `author={false}`, `stepBackUpright`; never curated again (`check:scene-viewer`). No `onLeave` in /scene's (it would fly to the first viewpoint).
+- **The client walks the room: a FREE camera everywhere (2026-12-24, EVE-47).** Client views (portal, `/v`, /scene's, meeting): `mode="author"`, `author={false}`, `stepBackUpright`; never curated again (`check:scene-viewer`). No `onLeave` in /scene's: it flies to viewpoint 1.
 - **A large hall's rebuild, round 5 (2026-12-11, EVE-116; no worker yet).** `laySettings` asks only seats within 2×`REACH_MM`; `floorUnder`/`floorZ` ask a box first. Output must stay bit-identical (`check:tableware`, `check:elevation`).
 - **Supplier fidelity, round 1 — the regressions (2026-12-18).** A see-through surface (`seeThrough`, under `SEE_THROUGH` 0.6) casts a PARTIAL shadow, never none (`shadowShare`). A merged body colours every piece if any does; `check:scene-geometry-sweep` builds every supplier body.
 - **Supplier fidelity, round 2a (2026-12-19).** Lit shades are `lit` (glow, albedo by mood). Physical glass only via `SceneViewer physicalGlass` (3b) on a `transmission` device; it writes no depth. Lights open in the studio.
