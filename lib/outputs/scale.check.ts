@@ -21,6 +21,9 @@ assert(near(fit.paperMm.widthMm, 150) && near(fit.paperMm.heightMm, 100), "…an
 // A small room gets a bigger drawing, not the same one scaled up.
 assert(fitScale({ widthMm: 3000, heightMm: 2000 }, a4).denominator === 20, "a 3x2m room is drawn at 1:20");
 
+// One place of a place setting (EVE-132's crew card, under a metre across) is drawn at 1:5.
+assert(fitScale({ widthMm: 750, heightMm: 650 }, a4).denominator === 5, "a place setting's card is drawn at 1:5");
+
 // The constraint can be either axis.
 assert(fitScale({ widthMm: 4000, heightMm: 24000 }, a4).denominator === 100, "a long thin hall is limited by its depth");
 

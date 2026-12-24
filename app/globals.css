@@ -757,3 +757,9 @@ svg[data-lod="far"] .fl-d {
 svg[data-lod="far"] .fl-f {
   display: inline;
 }
+
+/* A table's place settings (app/(app)/studio/place-setting-layer.tsx, EVE-132): plates and glasses at
+   every seat are drawn only near — at hall zoom a plate is a few pixels and 240 of them are noise. */
+svg[data-lod="far"] .lod-near {
+  display: none;
+}

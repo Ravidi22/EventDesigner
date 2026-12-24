@@ -1786,8 +1786,10 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const featherM: MaterialRef = { ...clothMaterial("#faf8f5"), twoSided: true };
         const tuft = clamp(R * 0.2, 24, 52);
         // A tuft's lumps push its outline out by up to 1.5× its r (lib/scene/organic.ts lumpField): the ring
-        // sits far enough in that a typical tuft ends at R and only the odd lump passes it.
-        const ring = R - tuft * 1.25;
+        // sits far enough in that a typical tuft ends at R and only the odd lump passes it — never nearer
+        // the axis than 0.4 R: a small drum (R under ~65 mm; the size can be edited) would otherwise get a
+        // ring at or below zero, a lathe of negative radius (PR #89 review).
+        const ring = Math.max(R * 0.4, R - tuft * 1.25);
         b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: ring * 0.978, z: shZ }, { r: ring * 0.978, z: h }], at: vec3(0, 0, 0), segments: 32, material: featherM }));
         for (let row = 0; row < 5; row++) {
           const zf = shZ + shH * (0.08 + (row / 4) * 0.8);

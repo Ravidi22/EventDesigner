@@ -468,10 +468,23 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   const zoned = relief.zMin !== undefined || relief.zMax !== undefined;
   // …but never inside the lip's own last segment: a scalloped lip drops at most to the next row down
   // (`below`), so a row added 2 mm under the rim flattened a 9 mm crown (Decor J251011 and the footed
-  // bowls — fix cycle 2, Round 3).
-  const lipAt = relief.rim ? profile.findIndex((p) => p.z >= (frame ? frame.z0 + frame.height : Math.max(...zs)) - 0.5) : -1;
-  const zonedRows = (step: number) =>
-    lipAt > 0 ? [...resampled(profile.slice(0, lipAt), step), ...profile.slice(lipAt)] : resampled(profile, step);
+  // bowls — fix cycle 2, Round 3). The lip segment is found in EITHER direction: a profile listed
+  // top-down starts at the rim, so its lip is its FIRST segment, not one ending at the top (PR #89 review).
+  const lipZ = (frame ? frame.z0 + frame.height : Math.max(...zs)) - 0.5;
+  const atLip = (p: { z: number }) => p.z >= lipZ;
+  const zonedRows = (step: number) => {
+    const at = relief.rim ? profile.findIndex(atLip) : -1;
+    // Bottom-up: everything under the first point at the top is resampled, the lip's segment kept whole.
+    if (at > 0) return [...resampled(profile.slice(0, at), step), ...profile.slice(at)];
+    if (at === 0) {
+      // Top-down: the run of points at the top is kept, then the lip's segment down to the next point
+      // whole, and only what lies under that is resampled.
+      let last = 0;
+      while (last + 1 < profile.length && atLip(profile[last + 1])) last++;
+      return last + 1 < profile.length ? [...profile.slice(0, last + 1), ...resampled(profile.slice(last + 1), step)] : profile;
+    }
+    return resampled(profile, step);
+  };
   const rows =
     kind === "cut" || kind === "hobnail" || kind === "swirl"
       ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6))
@@ -1153,13 +1166,27 @@ function rotDegOf(part: Part): number | undefined {
 /** Merge, with every piece made non-indexed first — ExtrudeGeometry is non-indexed and the
  *  parametric shapes are indexed, and mergeGeometries refuses a mix. The pieces are left for the
  *  caller to dispose. */
+/** Every merge of pieces WITH vertices that came back empty — three's mergeGeometries refuses pieces
+ *  whose attributes differ (a colour, a uv set, normals) and returns null, and the body vanished
+ *  without a word (Sami 224, fix cycle 2 R1). Counted so a sweep can fail on one
+ *  (scripts/scene-geometry-sweep.check.ts) and warned of in development. */
+export const mergeFailures: { count: number; last: string | null } = { count: 0, last: null };
+
 function mergeNonIndexed(pieces: BufferGeometry[]): BufferGeometry {
   const flat = pieces.map((g) => (g.index ? g.toNonIndexed() : g));
   const live = flat.filter((g) => (g.getAttribute("position")?.count ?? 0) > 0);
   let out: BufferGeometry;
   if (live.length === 0) out = new BufferGeometry();
   else if (live.length === 1) out = live[0].clone();
-  else out = mergeGeometries(live, false) ?? new BufferGeometry();
+  else {
+    const merged = mergeGeometries(live, false);
+    if (!merged) {
+      mergeFailures.count++;
+      mergeFailures.last = live.map((g) => Object.keys(g.attributes).sort().join("+")).join(" | ");
+      if (process.env.NODE_ENV !== "production") console.warn(`scene-geometry: ${live.length} pieces did not merge (attributes ${mergeFailures.last}) — the body is drawn empty`);
+    }
+    out = merged ?? new BufferGeometry();
+  }
   out.clearGroups();
   for (let i = 0; i < flat.length; i++) if (flat[i] !== pieces[i]) flat[i].dispose();
   return out;

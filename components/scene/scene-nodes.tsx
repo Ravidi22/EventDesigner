@@ -133,6 +133,7 @@ function Instanced({
   material,
   instances,
   castShadow,
+  shadowDepth,
   receiveShadow,
   renderOrder,
   vary = false,
@@ -146,6 +147,9 @@ function Instanced({
   material: ReturnType<MaterialCache["forBody"]>;
   instances: Transform[];
   castShadow: boolean;
+  /** What it casts into the shadow map when not three's solid depth: a see-through surface's partial
+   *  shadow (MaterialCache.shadowDepth). */
+  shadowDepth?: Material;
   receiveShadow: boolean;
   renderOrder?: number;
   /** Shade each instance a little differently (flower heads, the venue's plants): no two blooms of
@@ -189,6 +193,7 @@ function Instanced({
       ref={ref}
       args={[geometry, material, instances.length]}
       castShadow={castShadow}
+      customDepthMaterial={shadowDepth}
       receiveShadow={receiveShadow}
       renderOrder={renderOrder}
       userData={material.userData.noPick ? { noPick: true } : { piece: piece ?? null, owner, ...(roof ? { roof: true } : {}) }}
@@ -351,6 +356,7 @@ const BodyView = memo(function BodyView({
               geometry={b.geometry}
               material={caches.material.forBody(b.material, !!t.mirrored, offsetRank, surfaceDetailOf(body.tag.type, b.material))}
               castShadow={castShadow && castsShadow(b.material)}
+              customDepthMaterial={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
               renderOrder={renderOrder}
               userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner, ...(roof ? { roof: true } : {}) }}
@@ -380,8 +386,10 @@ const BodyView = memo(function BodyView({
               material={caches.material.forBody(b.material, false, offsetRank, surfaceDetailOf(body.tag.type, b.material))}
               instances={set.instances}
               mirroredSet={set.mirroredSet}
-              // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's.
+              // A leaf card's shadow is its square: the crown's clumps under the cards cast the tree's. A
+              // see-through surface casts a partial one (scene-rules.ts shadowShare).
               castShadow={castShadow && castsShadow(b.material)}
+              shadowDepth={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
               renderOrder={renderOrder}
               piece={b.piece}

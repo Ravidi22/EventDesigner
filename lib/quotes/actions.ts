@@ -26,6 +26,7 @@ import { issuedQuotes, quoteDrafts } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { sealDocument } from "@/lib/studio/actions";
 import { normalizeLayout, type QuoteLayout } from "./layout";
+import { writeQuoteDraft } from "./draft-write";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -109,15 +110,7 @@ export async function saveQuoteDraft(eventId: string, layout: QuoteLayout): Prom
   assertId(eventId, "eventId");
   const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
-  const clean = normalizeLayout(layout);
-  await db()
-    .insert(quoteDrafts)
-    .values({ eventId, organizationId, layout: clean })
-    .onConflictDoUpdate({
-      target: quoteDrafts.eventId,
-      setWhere: eq(quoteDrafts.organizationId, organizationId),
-      set: { layout: clean, updatedAt: new Date() },
-    });
+  await writeQuoteDraft(organizationId, eventId, layout);
 }
 
 /**

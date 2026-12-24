@@ -74,6 +74,7 @@ export function variantIdsOf(...docs: DesignDocumentContent[]): Set<string> {
     for (const t of d.tables) {
       if (t.variantId) ids.add(t.variantId);
       if (t.chairVariantId) ids.add(t.chairVariantId);
+      for (const piece of t.setting?.pieces ?? []) ids.add(piece.variantId);
     }
     for (const p of d.placements) ids.add(p.variantId);
   }

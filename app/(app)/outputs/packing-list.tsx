@@ -130,7 +130,7 @@ export function PackingList({
   // Countable rows only: metres of drape and square metres of carpet are not "items", and adding
   // them into one headline number would make it mean nothing.
   const total = groups.reduce(
-    (s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (spares[r.variantId] ?? 0) : n), 0),
+    (s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0),
     0,
   );
 
@@ -166,7 +166,8 @@ export function PackingList({
             </thead>
             <tbody>
               {g.rows.map((r) => {
-                const spare = spares[r.variantId] ?? 0;
+                // The place settings' own spare (EVE-132) rides with the count; the typed one comes on top.
+                const spare = (spares[r.variantId] ?? 0) + (r.settingSpare ?? 0);
                 // Multiplier math covers spares too: candles = holders × arms (F-6.2).
                 const withSpare = (perPlan: number) => Math.round((perPlan / r.quantity) * (r.quantity + spare));
                 const derivedTotal = r.derived ? withSpare(r.derived.quantity) : 0;
@@ -205,7 +206,14 @@ export function PackingList({
                         </span>
                       )}
                     </td>
-                    <td className="py-2" style={crewNums(t)}>{formatAmount(r.quantity, r.unit)}</td>
+                    <td className="py-2" style={crewNums(t)}>
+                      {formatAmount(r.quantity, r.unit)}
+                      {r.settingSpare ? (
+                        <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
+                          +{r.settingSpare} רזרבה
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="py-2">
                       {/* No spares on the untyped chairs row: a spare is stored against a catalog
                           variant, and this row has none until the studio adds a chair. */}
@@ -215,7 +223,7 @@ export function PackingList({
                         decimals={0}
                         min={0}
                         hideZero
-                        value={spare}
+                        value={spares[r.variantId] ?? 0}
                         onChange={(v) => setSpare(r.variantId, v)}
                         placeholder="0"
                         aria-label={`רזרבה עבור ${r.label}`}

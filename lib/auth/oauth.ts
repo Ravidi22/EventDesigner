@@ -22,8 +22,11 @@
 //     once signed in /connect re-runs the authorization (app/connect/page.tsx).
 import type { oauthProvider } from "@better-auth/oauth-provider";
 
-/** The scopes an AI connection may hold. Round 1 is the catalog only (spec §2). */
-export const AI_SCOPES = ["catalog:read", "catalog:write"] as const;
+/** The scopes an AI connection may hold: the catalog (round 1), and the studio's events, drawings,
+ *  venues and quote drafts (round 2, spec 2026-12-19 D1 — studios only, lib/mcp/tools.ts STUDIO_ONLY).
+ *  A scope arrives with the tools that use it (PR #92 review): events:write came with stage 3's write
+ *  tools, so no deploy showed an approval for what the connection could not yet do. */
+export const AI_SCOPES = ["catalog:read", "catalog:write", "events:read", "events:write"] as const;
 export type AiScope = (typeof AI_SCOPES)[number];
 
 /** Every scope the server knows: the catalog's, plus offline_access for the refresh token. */
@@ -71,6 +74,11 @@ export function oauthProviderOptions(origin: string): OAuthProviderOptions {
     clientRegistrationDefaultApplicationType: "infer",
 
     resources: [{ identifier: resource, name: "Eve", allowedScopes: [...OAUTH_SCOPES] }],
+    // "merge", not the default "insertOnly": the row is seeded once per database, and insertOnly
+    // never touches it again — round 2's event scopes were dropped from every token issued for
+    // /api/mcp (the grant is the requested scopes ∩ the stored row's allowedScopes) until the row
+    // was updated by hand. merge rewrites only what this entry names, on each start.
+    resourceSeedMode: "merge",
     clientRegistrationDefaultResources: [resource],
     clientRegistrationAllowedResources: [resource],
 

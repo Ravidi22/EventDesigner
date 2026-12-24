@@ -7,7 +7,7 @@ import { oauthClients, organizations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth/auth";
 import { currentSession, sessionStartedAt } from "@/lib/auth/session";
 import { sessionIsFresh } from "@/lib/auth/two-factor";
-import { connectRefusal, returnTarget, SCOPE_LINES } from "@/lib/ai-connections/rules";
+import { connectRefusal, EVENT_SCOPES, neverLineFor, returnTarget, scopeLinesFor } from "@/lib/ai-connections/rules";
 import { reconnectLogin } from "@/lib/ai-connections/login";
 import { ConsentScreen } from "./consent-screen";
 
@@ -48,7 +48,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   ]);
   if (!client) return <ConsentScreen kind="expired" />;
 
-  const scopes = (first(search.scope) ?? "").split(" ").filter((s) => Object.hasOwn(SCOPE_LINES, s));
+  const scopes = (first(search.scope) ?? "").split(" ").filter(Boolean);
   return (
     <ConsentScreen
       kind="ask"
@@ -57,7 +57,9 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       returnTo={returnTarget(first(search.redirect_uri))}
       business={org?.name ?? ""}
       email={session.email}
-      lines={scopes.map((s) => SCOPE_LINES[s])}
+      lines={scopeLinesFor(scopes, session.organizationKind)}
+      never={neverLineFor(scopes, session.organizationKind)}
+      withEvents={session.organizationKind === "studio" && scopes.some((s) => EVENT_SCOPES.includes(s))}
       refusal={connectRefusal(session)}
     />
   );
