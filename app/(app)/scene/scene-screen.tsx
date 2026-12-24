@@ -334,6 +334,8 @@ export function SceneScreen({
             // The client view keeps its viewpoint when the camera is moved by hand: cleared, `activeId`
             // would fall back to the FIRST viewpoint and fly there. Its chip tapped again flies back.
             onLeave={curated ? undefined : onLeave}
+            // …and lands stepped back on an upright canvas, as the client's does.
+            stepBackUpright={curated}
             onCamera={onCamera}
             onHandle={meeting || crew ? undefined : setHandle}
             hidden={exportOpen}

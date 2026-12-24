@@ -68,6 +68,8 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
         settings={settings}
         mode="author"
         author={false}
+        // An upright phone opens on the composed breadth: a fly or a jump lands stepped back.
+        stepBackUpright
         device={device}
         viewpoints={viewpoints}
         zones={plan.all}

@@ -28,7 +28,10 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   walkKeysLive,
   wheelHead,
   zoomedFov,
+  arrivalPose,
+  keyOwnedByControl,
 } from "@/components/scene/camera-rules";
+import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
 import { blendRig, fadeStep, INDOOR_FADE_S, indoorTarget, mixHex, RIGS, roofsOf, toLightPlan, type Roof } from "@/components/scene/light-rig";
 import { castsShadow, CRYSTAL_OPACITY, drawnOpacity, GLASS_OPACITY, seeThrough, shadowShare, surfaceDetailOf } from "@/components/scene/scene-rules";
@@ -640,6 +643,41 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk
 assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
 assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
 assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
+
+// A key that went to a control is the control's (EVE-47 review, 2026-12-24): the client's bar is a
+// role=toolbar whose ←/→ move between viewpoints and fly there; the camera's window listener took the
+// same press, cancelled the fly the chip had just started and strafed the camera.
+{
+  const inside = (...selectors: string[]) => ({ closest: (q: string) => (selectors.some((s) => q.split(",").map((x) => x.trim()).includes(s)) ? {} : null) });
+  assert(keyOwnedByControl("ArrowLeft", inside("[role='toolbar']")) && keyOwnedByControl("ArrowRight", inside("[role='toolbar']")), "walk keys: ←/→ on the 3D bar's chips are the bar's");
+  assert(!keyOwnedByControl("ArrowUp", inside("[role='toolbar']")) && !keyOwnedByControl("KeyW", inside("[role='toolbar']")), "walk keys: …↑/↓ and WASD still walk from a chip just clicked");
+  assert(keyOwnedByControl("KeyW", inside("input")) && keyOwnedByControl("ArrowLeft", inside("[role='radiogroup']")) && keyOwnedByControl("KeyA", inside("dialog")), "walk keys: a field, a radio row, a dialog take every key");
+  assert(!keyOwnedByControl("ArrowLeft", inside()) && !keyOwnedByControl("ArrowLeft", null), "walk keys: a key on the page (the canvas, the body) walks");
+}
+
+// The client's free camera ARRIVES stepped back on an upright canvas (EVE-47 review): the curated eye
+// used to; the designer's free camera never is (it does not ask).
+{
+  const room = { minX: 0, maxX: 20000, minY: 0, maxY: 12000 };
+  const v = { id: "vp", name: "החופה", eye: vec3(10000, 3000, 1600), look: vec3(10000, 6000, 760), fovDeg: DEFAULT_FOV_DEG };
+  assert(arrivalPose(v, COMPOSED_ASPECT, room) === v && arrivalPose(v, 1, room) === v, "arrival: a laptop's or a square canvas lands on the viewpoint itself");
+  const phone = arrivalPose(v, 390 / 844, room);
+  const was = Math.hypot(v.eye.x - v.look.x, v.eye.y - v.look.y, v.eye.z - v.look.z);
+  const now = Math.hypot(phone.eye.x - v.look.x, phone.eye.y - v.look.y, phone.eye.z - v.look.z);
+  assert(now > was * 1.2 && phone.look === v.look && phone.fovDeg === v.fovDeg && phone.id === v.id, `arrival: an upright phone lands farther back on the same line, same look and fov (${(now / was).toFixed(2)}×)`);
+  const e = uprightEye(v.eye, v.look, uprightReach(DEFAULT_FOV_DEG, 390 / 844), room);
+  assert(near(phone.eye.x, e.x, 1e-9) && near(phone.eye.y, e.y, 1e-9) && near(phone.eye.z, e.z, 1e-9), "arrival: the same eye the curated camera stood at");
+}
+
+// The client's view stays the free camera without the designer's marks — "never back to curated
+// only" is held here, not only in the docs (EVE-47 review).
+{
+  const src = readFileSync("components/scene/client-scene-view.tsx", "utf8");
+  const viewer = src.slice(src.indexOf("<LazySceneViewer"), src.indexOf("/>", src.indexOf("<LazySceneViewer")));
+  assert(viewer.includes('mode="author"') && !src.includes('mode="curated"'), "client view: the free camera (mode=\"author\"), never curated");
+  assert(viewer.includes("author={false}"), "client view: author={false} — no designer marks in the client's room");
+  assert(viewer.includes("stepBackUpright"), "client view: an upright phone lands stepped back (stepBackUpright)");
+}
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");
 process.exit(failed ? 1 : 0);
