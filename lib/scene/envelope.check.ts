@@ -13,7 +13,7 @@ import { ENVELOPE } from "./materials";
 import { hedgeParts, potParts, shrubParts, treeParts } from "./plants";
 import { elevationOf } from "./elevation";
 import { DEFAULT_SETTINGS, DOOR_HEIGHT_MM, DOOR_LEAF_MM, GARDEN_WALL_MM, GROUND_MARGIN_MM, KERB_MM, KERB_THICK_MM, WALL_THICK_MM, WATER_DEPTH_MM, type Part } from "./types";
-import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyline, COPING_HIGH_MM, COPING_MATERIAL, COPING_MM, envelopeNodes, FENCE_THICK_MM, FRAME_PROUD_MM, FRAME_TRIM_MM, GLASS_MM, MAX_HEADS, PLANT_FILL, plantInstance, ROOF_SLAB_MM, ROOF_UNDER_MM, tinted, type FloorOf } from "./envelope";
+import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyline, COPING_HIGH_MM, COPING_MATERIAL, COPING_MM, envelopeNodes, FENCE_THICK_MM, FRAME_PROUD_MM, FRAME_TRIM_MM, GLASS_MM, HEAD_DROP_MM, MAX_HEADS, PLANT_FILL, plantInstance, ROOF_SLAB_MM, ROOF_UNDER_MM, tinted, type FloorOf } from "./envelope";
 
 // ponytail: self-check. Run: npm run check:envelope
 {
@@ -159,11 +159,18 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(l.shape === "box" && l.at.z === DOOR_HEIGHT_MM && l.h === 4000 - DOOR_HEIGHT_MM && near(l.w, 1000) && near(l.at.y, 2000) && near(l.at.x, 0), "the lintel spans the opening from DOOR_HEIGHT_MM to the wall top, over the door's middle");
   const wallRot = (l as Extract<Part, { shape: "box" }>).rotDeg!;
   const frame = byId("door-frame:door-1");
-  assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 2, "the door has a frame of two trims, tagged door");
-  assert(frame!.parts.every((p) => p.shape === "box" && p.w === FRAME_TRIM_MM && p.d === WALL_THICK_MM + 2 * FRAME_PROUD_MM && p.h === DOOR_HEIGHT_MM && near(p.at.x, 0)), "…each 40 wide, proud of both faces, door height, on the wall's line");
-  const trimYs = frame!.parts.map((p) => p.at.y).sort((a, b) => a - b);
+  // EVE-135: a door SET — a trim on each jamb and a head across the top, in the leaf's own finish.
+  assert(!!frame && frame.tag.type === "door" && frame.tag.id === "door-1" && frame.parts.length === 3, "the door has a frame of two trims and a head, tagged door");
+  const [trimA, trimB, headTrim] = frame!.parts;
+  assert([trimA, trimB].every((p) => p.shape === "box" && p.w === FRAME_TRIM_MM && p.d === WALL_THICK_MM + 2 * FRAME_PROUD_MM && near(p.at.x, 0)), "…each trim 40 wide, proud of both faces, on the wall's line");
+  const trimYs = [trimA, trimB].map((p) => p.at.y).sort((a, b) => a - b);
   assert(near(trimYs[0], 1500) && near(trimYs[1], 2500), "…one on each jamb of the opening");
-  assert(frame!.material.colour === ENVELOPE.doorFrame, "…in the frame's tone");
+  assert(headTrim.shape === "box" && headTrim.at.z + headTrim.h === DOOR_HEIGHT_MM + FRAME_TRIM_MM && near(headTrim.w, 1000 + FRAME_TRIM_MM) && near(headTrim.at.y, 2000), "…and the head across the top of the opening, over both trims, FRAME_TRIM_MM over the door");
+  // No two faces in one plane (PR #98 review): the head's underside hangs under the lintel's, which
+  // would otherwise flicker against it all across the soffit; and the trims stop where the head starts.
+  assert(headTrim.at.z < l.at.z && headTrim.at.z === DOOR_HEIGHT_MM - HEAD_DROP_MM, "…its underside a hair under the lintel's, never in the same plane");
+  assert([trimA, trimB].every((p) => p.shape === "box" && p.at.z === 0 && p.h === headTrim.at.z), "…and the trims stand from the floor to the head's underside");
+  assert(frame!.material.colour === ENVELOPE.doorLeaf && frame!.material.texture === "wood", "…in the leaf's finish: an untouched door is wood, in the leaf's old tone");
   const leafBody = byId("door-leaf:door-1");
   assert(!!leafBody && leafBody.tag.type === "door" && leafBody.parts.length === 1 && leafBody.material.colour === ENVELOPE.doorLeaf, "a single door has one leaf, tagged door, in the leaf's tone");
   const leaf = leafBody!.parts[0] as Extract<Part, { shape: "box" }>;
@@ -171,6 +178,12 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(((((leaf.rotDeg ?? 0) - wallRot) % 180) + 180) % 180 === 90, "…standing perpendicular to its wall (open at 90°)");
   assert(leaf.at.x > WALL_THICK_MM / 2 && near(leaf.at.x, WALL_THICK_MM / 2 + 500), "…on the INWARD side — into the roofed hall, from the wall's face out");
   assert(Math.abs(leaf.at.y - 2500) < DOOR_LEAF_MM, "…hinged at the jamb nearer node a, its thickness just inside the opening");
+  // The handle: a lever on each face, at the FREE edge (far from the hinge, out in the room), in steel.
+  const handles = byId("door-handle:door-1")!;
+  assert(!!handles && handles.tag.type === "door" && handles.material.kind === "metal" && handles.parts.length === 6, "a flush door has a lever, its rose and its spindle on each face, in metal");
+  assert(handles.parts.every((p) => p.shape === "box" && p.at.x > leaf.at.x && p.at.z > 900 && p.at.z < 1100), "…on the free half of the leaf, at handle height");
+  assert(handles.parts.some((p) => p.at.y > leaf.at.y) && handles.parts.some((p) => p.at.y < leaf.at.y), "…on both faces");
+  assert(!byId("door-glass:door-1"), "a solid leaf has no glass");
   const leftIn = doorInward(detectFaces(structure), { x: 0, y: 4000 }, { x: 0, y: 0 }, { distanceMm: 2000, widthMm: 1000 });
   assert(near(leftIn.x, 1) && near(leftIn.y, 0), "the inward side of the hall's left wall is +x — the plan's rule (lib/venues/door-swing.ts), read by 3D too");
 
@@ -179,6 +192,47 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   assert(!!gate && gate.parts.length === 2, "a double door has two leaves");
   assert(gate!.parts.every((p) => p.shape === "box" && near(p.w, 600) && p.h === GARDEN_WALL_MM && p.at.x > 10000), "…each half the opening wide, no taller than the garden wall, standing OUTSIDE the terrace (swingInward false)");
   assert(!byId("door:gate-1") && byId("door-frame:gate-1")!.parts.every((p) => p.shape === "box" && p.h === GARDEN_WALL_MM), "a gate lower than a door has no lintel and a frame the wall's height");
+  assert(byId("door-frame:gate-1")!.parts.length === 2, "…and no head: the wall stops at the gate's top");
+
+  // HOW A DOOR IS MADE, hung in the room (EVE-135; lib/scene/door.ts builds a leaf in its own frame,
+  // doorBodies hangs it — the side, the jamb and the mirroring are checked here, PR #98 review). The
+  // hall's door is w-left's: n4 (0, 4000) → n1 (0, 0), the opening y 1500…2500, inward +x.
+  {
+    const build = (look: Partial<VenueStructure["entrances"][number]>) => {
+      const s: VenueStructure = { ...structure, entrances: structure.entrances.map((e) => (e.id === "door-1" ? { ...e, ...look } : e)) };
+      const o = new SceneCollector();
+      envelopeNodes({ doc: emptyDocument(), plan, structure: s, settings: DEFAULT_SETTINGS, author: true }, o);
+      const bs = o.nodes().filter((n): n is Extract<typeof n, { kind: "body" }> => n.kind === "body");
+      return (id: string) => bs.find((b) => b.id === id);
+    };
+    const boxes = (b: ReturnType<ReturnType<typeof build>>) => (b?.parts ?? []).filter((p): p is Extract<Part, { shape: "box" }> => p.shape === "box");
+
+    // A glass DOUBLE door: two 500 leaves, one on each jamb, each glazed between its stiles.
+    const pair = build({ doubleDoor: true, leafStyle: "glass" });
+    const panes = pair("door-glass:door-1");
+    assert(!!panes && panes.material.kind === "glass" && panes.castShadow === false && panes.parts.length === 2, "a glass double door: a pane in each leaf, in glass, casting no shadow");
+    assert(boxes(panes).every((p) => near(p.at.x, WALL_THICK_MM / 2 + 250) && p.w < 500 - 2 * 60 + 1e-6), "…each pane between its leaf's stiles, the leaf standing open from the wall's face");
+    const leafA = (y: number) => y > 2000;
+    assert(boxes(panes).filter((p) => leafA(p.at.y)).length === 1 && boxes(panes).some((p) => near(p.at.y, 2500 - DOOR_LEAF_MM / 2)) && boxes(panes).some((p) => near(p.at.y, 1500 + DOOR_LEAF_MM / 2)), "…one leaf on each jamb, each thickness just inside the opening (mirrored, not stacked)");
+    const pairLeaves = boxes(pair("door-leaf:door-1"));
+    assert(pairLeaves.length === 8 && pairLeaves.every((p) => p.at.y > 1500 && p.at.y < 2500 && p.at.x > WALL_THICK_MM / 2), "…each leaf two stiles and two rails, all inside the opening's width, on the inward side");
+    const bars = boxes(pair("door-handle:door-1"));
+    assert(bars.length === 12 && bars.every((p) => p.at.x > WALL_THICK_MM / 2 + 400), "…a pull bar on two stand-offs, on each face of each leaf, at its FREE edge out in the room");
+    for (const [name, mine, plane] of [["a", true, 2500 - DOOR_LEAF_MM / 2], ["b", false, 1500 + DOOR_LEAF_MM / 2]] as const) {
+      const own = bars.filter((p) => leafA(p.at.y) === mine);
+      assert(own.length === 6 && own.some((p) => p.at.y > plane + DOOR_LEAF_MM / 2) && own.some((p) => p.at.y < plane - DOOR_LEAF_MM / 2), `…leaf ${name}'s hardware on both of ITS faces`);
+    }
+
+    // A single HALF-GLAZED metal leaf on jamb b: hung at y 1500, its glass over the lock rail.
+    const hb = build({ hingeAt: "b", leafStyle: "halfGlass", finish: "metal", colour: "#223344" });
+    const hbLeaf = hb("door-leaf:door-1")!;
+    assert(hbLeaf.material.kind === "metal" && hbLeaf.material.colour === "#223344" && hb("door-frame:door-1")!.material.colour === "#223344", "a metal door: the leaf and its frame in the designer's colour, in metal");
+    assert(boxes(hbLeaf).every((p) => near(p.at.y, 1500 + DOOR_LEAF_MM / 2) && p.at.x > WALL_THICK_MM / 2), "…hung on jamb b (hingeAt), its thickness just inside the opening, on the inward side");
+    const hbPane = boxes(hb("door-glass:door-1"))[0];
+    assert(!!hbPane && hbPane.at.z >= 900 && hbPane.at.z + hbPane.h < DOOR_HEIGHT_MM, "…glass from the lock rail up, under the top rail");
+    const hbBars = boxes(hb("door-handle:door-1"));
+    assert(hbBars.length === 6 && hbBars.every((p) => p.at.x > WALL_THICK_MM / 2 + 800) && hbBars.some((p) => p.at.y > 1520 + DOOR_LEAF_MM / 2) && hbBars.some((p) => p.at.y < 1520 - DOOR_LEAF_MM / 2), "…a pull bar on each face at its free edge");
+  }
 
   // The ground: a plane past the plan's bounds, with the pool cut out of it.
   const ground = byId("ground")!;

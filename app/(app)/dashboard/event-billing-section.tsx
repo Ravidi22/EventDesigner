@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { BadgeCheck, ExternalLink, FilePlus2, FileSignature, HandCoins, ReceiptText, TriangleAlert } from "lucide-react";
+import { BadgeCheck, ExternalLink, FilePlus2, FileSignature, HandCoins, Landmark, ReceiptText, TriangleAlert } from "lucide-react";
 import { confirmEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { formatEventDate } from "@/lib/events/types";
@@ -138,6 +138,17 @@ export function EventBillingSection({
                 <span className="text-muted">טרם הונפקה</span>
               )}
             </Line>
+
+            {/* Whose name the documents go out under, when it is not the business's own (EVE-136):
+                the entity chosen for the venue, or the one the live order was issued by. */}
+            {data.basis.issuer.entityId && (
+              <Line icon={<Landmark className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} />} label="מופק בשם">
+                <span>
+                  {data.basis.issuer.name}
+                  <span className="nums text-muted"> · {data.basis.issuer.number}</span>
+                </span>
+              </Line>
+            )}
 
             {/* The order, or the way to one. */}
             {order ? (

@@ -18,14 +18,15 @@ config({ path: ".env.local" });
 config();
 
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { actAsOrgForScript } from "@/lib/db/org";
 
 const ORG = randomUUID();
 actAsOrgForScript(ORG);
 
 import { db } from "@/lib/db";
-import { billingDocuments, documentCounters, events, organizations, studioSettings } from "@/lib/db/schema";
+import { actAsUserForScript } from "@/lib/auth/session";
+import { auditLog, billingDocuments, documentCounters, events, legalEntities, organizations, studioSettings, users, venueBillingEntities, venues } from "@/lib/db/schema";
 import { saveEvent as saveEventAction } from "@/lib/events/actions";
 const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
   const r = await saveEventAction(...a);
@@ -34,7 +35,8 @@ const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
 };
 import { issueQuote } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
-import { cancelDocument, creditDocument, fetchEventBilling, fetchLedger, issueInvoice, issueOrder, markOriginal, recordPayment, setCounterStart } from "./actions";
+import { cancelDocument, creditDocument, fetchCounters, fetchDocument, fetchEventBilling, fetchLedger, issueInvoice, issueOrder, issuePaymentRequest, markOriginal, recordPayment, setCounterStart } from "./actions";
+import { deleteLegalEntity, fetchEventIssuer, saveLegalEntity, setVenueEntity } from "./entity-actions";
 import { defaultSchedule } from "./rules";
 
 let failures = 0;
@@ -139,10 +141,188 @@ async function main() {
 
     const ledger = await fetchLedger(today.slice(0, 7));
     check("the month's ledger lists every live document and sums the VAT kinds", ledger.rows.length >= 6 && ledger.totals.vat === 900 - 180, JSON.stringify(ledger.totals));
+    check("a document issued now freezes the business's own details as its issuer", deposit.issuer?.name === "סטודיו בדיקה" && deposit.issuer.entityId === undefined && deposit.series === "tax_invoice_receipt");
+
+    // ── EVE-136: a venue billed under a legal entity ──────────────────────────────────────────────
+    console.log("legal entity");
+    const venueId = randomUUID();
+    await database.insert(venues).values({ id: venueId, organizationId: ORG, name: "אולם הבדיקה", plan: { mmPerUnit: 1 } });
+    const sameNumber = await saveLegalEntity(null, { name: "כפולה", vatStatus: "company", number: "123456789" });
+    check("an entity with the business's own number is refused", isError(sameNumber), JSON.stringify(sameNumber));
+    const made = await saveLegalEntity(null, { name: "אמרה — שותפות", vatStatus: "partnership", number: "55-1234567", address: "המושבה 3", bankDetails: "בנק השותפות" });
+    if (isError(made)) throw new Error(made.error);
+    const entity = made[0];
+    check("the entity is saved with its number as digits", entity.number === "551234567" && entity.vatStatus === "partnership");
+    await setVenueEntity(venueId, entity.id);
+
+    const atVenue = randomUUID();
+    await saveEvent({ id: atVenue, clientName: "לקוח באולם", phone: "050-0000001", date: "2027-07-01", venueId, zoneIds: [], zonesLabel: "", guests: 80, step: 0, createdAt: Date.now() } as never);
+    check("the quote's issuer is the venue's entity", (await fetchEventIssuer(atVenue)).entityId === entity.id);
+    const drawer = await fetchEventBilling(atVenue);
+    check("the drawer says the documents go out under the entity", drawer.basis.issuer.name === entity.name && drawer.basis.vatStatus === "partnership");
+    await issueQuote(atVenue, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800 }, total: 11800, discount: 0 });
+    const eOrder = await issueOrder(atVenue, { customer: { name: "לקוח באולם", address: "רחוב 4", number: "012345678" }, lines: [line], schedule: defaultSchedule(11800, "2027-07-01", today) });
+    if (isError(eOrder)) throw new Error(eOrder.error);
+    check("the order is the entity's: its own series, from 1, its name and number frozen on it", eOrder.series === `order@${entity.id}` && eOrder.number === 1 && eOrder.issuer?.name === entity.name && eOrder.issuer?.number === "551234567", JSON.stringify({ s: eOrder.series, n: eOrder.number, i: eOrder.issuer }));
+    const ePay = await recordPayment(atVenue, { payment: { means: "transfer", amount: 1000, date: today } });
+    if (isError(ePay)) throw new Error(ePay.error);
+    check("the entity's receipts number on their own (the business's own series is already at 1)", ePay.series === `tax_invoice_receipt@${entity.id}` && ePay.number === 1, `${ePay.series} ${ePay.number}`);
+
+    // The venue goes back to the business's own details: THIS event stays the entity's (its order is),
+    // a new event at the venue does not.
+    await setVenueEntity(venueId, null);
+    const ePay2 = await recordPayment(atVenue, { payment: { means: "transfer", amount: 1000, date: today } });
+    if (isError(ePay2)) throw new Error(ePay2.error);
+    check("an event whose order is the entity's stays in the entity's books", ePay2.series === ePay.series && ePay2.number === 2 && ePay2.issuer?.entityId === entity.id);
+    const later = randomUUID();
+    await saveEvent({ id: later, clientName: "לקוח חדש", phone: "050-0000002", date: "2027-08-01", venueId, zoneIds: [], zonesLabel: "", guests: 50, step: 0, createdAt: Date.now() } as never);
+    check("a new event at the venue goes under the business's own details again", (await fetchEventIssuer(later)).entityId === undefined);
+    const credit2 = await creditDocument(ePay.id, { amount: 100, reason: "בדיקה" });
+    if (isError(credit2)) throw new Error(credit2.error);
+    check("a credit is issued by the invoice's own issuer", credit2.series === `credit@${entity.id}` && credit2.number === 1 && credit2.issuer?.entityId === entity.id);
+    const request = await issuePaymentRequest(atVenue, { amount: 500, dueDate: "2027-06-01" });
+    if (isError(request)) throw new Error(request.error);
+    check("a payment request carries the ENTITY's bank", request.issuer?.bankDetails === "בנק השותפות");
+
+    let issuerRefused = false;
+    try {
+      await database.update(billingDocuments).set({ issuer: { ...eOrder.issuer!, name: "אחר" } }).where(eq(billingDocuments.id, eOrder.id));
+    } catch (e) {
+      issuerRefused = /frozen/.test(`${String(e)} ${String((e as { cause?: unknown }).cause ?? "")}`);
+    }
+    check("the database refuses an edit to the frozen issuer", issuerRefused);
+
+    const renumber = await saveLegalEntity(entity.id, { ...entity, number: "559999999" });
+    check("a used entity's number cannot change", isError(renumber), JSON.stringify(renumber));
+    const renamed = await saveLegalEntity(entity.id, { ...entity, name: "אמרה — שם חדש" });
+    check("…its name can", !isError(renamed) && renamed[0].name === "אמרה — שם חדש");
+    const reread = await fetchDocument(eOrder.id);
+    check("an issued document still prints the name it was issued under", reread?.issuer.name === "אמרה — שותפות");
+    const removed = await deleteLegalEntity(entity.id);
+    check("a used entity cannot be deleted", isError(removed), JSON.stringify(removed));
+    // ── The races (PR #99 review) ─────────────────────────────────────────────────────────────────
+    // An issue under an entity holds the entity's row FOR SHARE from before its number until it
+    // commits; a renumber or a delete locks the row FOR UPDATE and asks "used?" only under that lock.
+    // Each side is played here by hand, in a transaction held open while the real action runs.
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const two = await saveLegalEntity(null, { name: "ישות לשינוי מספר", vatStatus: "company", number: "512222222" });
+    if (isError(two)) throw new Error(two.error);
+    const three = await saveLegalEntity(null, { name: "ישות למחיקה", vatStatus: "company", number: "513333333" });
+    if (isError(three)) throw new Error(three.error);
+    const renumbered = three.find((e) => e.number === "512222222")!;
+    const doomed = three.find((e) => e.number === "513333333")!;
+
+    // 1. A renumber of a still-unused entity commits while an issue under it is in flight: the issue
+    //    resolved the old number before its transaction, so it must refuse rather than freeze it.
+    const venue2 = randomUUID();
+    await database.insert(venues).values({ id: venue2, organizationId: ORG, name: "אולם שני", plan: { mmPerUnit: 1 } });
+    await setVenueEntity(venue2, renumbered.id);
+    const atVenue2 = randomUUID();
+    await saveEvent({ id: atVenue2, clientName: "לקוח באולם השני", phone: "050-0000003", date: "2027-09-01", venueId: venue2, zoneIds: [], zonesLabel: "", guests: 60, step: 0, createdAt: Date.now() } as never);
+    let issuing: Promise<unknown> | undefined;
+    await database.transaction(async (tx) => {
+      await tx.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, renumbered.id)).for("update");
+      issuing = issuePaymentRequest(atVenue2, { amount: 100, dueDate: "2027-08-01" }).catch((e: unknown) => e);
+      await sleep(500); // the issue has read the entity and now waits on its row
+      await tx.update(legalEntities).set({ number: "514444444" }).where(eq(legalEntities.id, renumbered.id));
+    });
+    const midway = await issuing;
+    const underIt = await database.select({ id: billingDocuments.id }).from(billingDocuments).where(eq(billingDocuments.series, `payment_request@${renumbered.id}`));
+    check("an issue whose entity was renumbered mid-way refuses, and numbers nothing", midway instanceof Error && underIt.length === 0, midway instanceof Error ? midway.message : JSON.stringify(midway));
+
+    // 2. A delete runs while a document is being numbered under the entity: it waits for the issue,
+    //    then sees the document and refuses — the entity keeps its books.
+    let deleting: Promise<unknown> | undefined;
+    await database.transaction(async (tx) => {
+      await tx.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, doomed.id)).for("share");
+      deleting = deleteLegalEntity(doomed.id).catch((e: unknown) => e);
+      await sleep(500); // the delete now waits on the row
+      // The issue's own insert, copied off a real row into the doomed entity's series.
+      await tx.execute(
+        sql`insert into billing_documents select (jsonb_populate_record(null::billing_documents, to_jsonb(b) || jsonb_build_object('id', gen_random_uuid(), 'kind', 'receipt', 'series', ${`receipt@${doomed.id}`}::text, 'number', 1))).* from billing_documents b where b.id = ${ePay.id}`,
+      );
+    });
+    const raced = await deleting;
+    const stillThere = await database.select({ id: legalEntities.id }).from(legalEntities).where(eq(legalEntities.id, doomed.id));
+    check("a delete racing an issue under the entity waits for it, then refuses", isError(raced) && stillThere.length === 1, raced instanceof Error ? raced.message : JSON.stringify(raced));
+
+    const counters = await fetchCounters();
+    check("the counters list the entity's series beside the business's", counters.some((c) => c.entityId === entity.id && c.kind === "order" && c.used && c.next === 2) && counters.some((c) => !c.entityId && c.kind === "order" && c.next === 1002));
+    const typedStart = await setCounterStart(`receipt@${entity.id}`, 300);
+    check("an entity's empty series may start anywhere", !isError(typedStart) && typedStart.find((c) => c.series === `receipt@${entity.id}`)?.next === 300);
+    let foreign = false;
+    try {
+      await setCounterStart(`receipt@${randomUUID()}`, 5);
+    } catch {
+      foreign = true;
+    }
+    check("a series of an entity that is not this business's is refused", foreign);
+    const startAudited = await database
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(and(eq(auditLog.organizationId, ORG), eq(auditLog.action, "billing.entity_changed"), eq(auditLog.targetId, entity.id)));
+    check("an entity series' start is audited with the entity's other writes", startAudited.length >= 3, String(startAudited.length));
+    const ownerDrawer = await fetchEventBilling(atVenue);
+    check("the owner's drawer carries the entity's bank, for the payment request dialog", ownerDrawer.basis.bankDetails === "בנק השותפות");
+
+    // ── Who may read an entity's bank account and write its books (PR #99 review) ──────────────────
+    // Crew never sees the money (ROLE_CAPABILITIES): the quote and the crew sheets read the issuer as
+    // a LETTERHEAD, with no bank account, and an entity's series is the owner's to start.
+    console.log("roles");
+    const crewId = randomUUID();
+    const designerId = randomUUID();
+    for (const [uid, role] of [[crewId, "crew"], [designerId, "designer"]] as const) {
+      await database.insert(users).values({ id: uid, email: `billing-verify-${uid}@example.test`, name: "בדיקת חיוב", kind: "studio", organizationId: ORG, role, state: "active", emailVerified: true });
+    }
+    const refusedAs = async (userId: string, work: () => Promise<unknown>): Promise<boolean> => {
+      actAsUserForScript(userId);
+      try {
+        const out = await work();
+        return isError(out);
+      } catch {
+        return true;
+      } finally {
+        actAsUserForScript(null);
+      }
+    };
+    // People from here: a script business would otherwise answer for them (currentActor).
+    actAsOrgForScript("");
+    try {
+      actAsUserForScript(crewId);
+      const crewIssuer = await fetchEventIssuer(atVenue);
+      check("crew reads the event's issuer as a letterhead — the entity's name and number…", crewIssuer.entityId === entity.id && crewIssuer.number === "551234567");
+      check("…and never its bank account", !("bankDetails" in crewIssuer) && !JSON.stringify(crewIssuer).includes("בנק השותפות"), JSON.stringify(crewIssuer));
+      const crewDrawer = await fetchEventBilling(atVenue).catch((e: unknown) => e);
+      check("the drawer's read hands crew no bank account either", !JSON.stringify(crewDrawer).includes("בנק השותפות"));
+      actAsUserForScript(null);
+      check("crew is refused a document's page data (the page redirects crew)", await refusedAs(crewId, () => fetchDocument(request.id)));
+      // receipt@entity is still empty (the owner typed 300 above), so only the role can refuse these.
+      check("crew cannot set where an entity's series starts", await refusedAs(crewId, () => setCounterStart(`receipt@${entity.id}`, 50)));
+      check("crew cannot set where the business's own series starts", await refusedAs(crewId, () => setCounterStart("payment_request", 50)));
+      check("a designer cannot set where an entity's series starts — the owner's", await refusedAs(designerId, () => setCounterStart(`receipt@${entity.id}`, 50)));
+      actAsUserForScript(designerId);
+      const designerIssuer = await fetchEventIssuer(atVenue);
+      check("the quote's issuer read carries no bank account for anyone — no screen that reads it prints one", !("bankDetails" in designerIssuer));
+      const designerDrawer = await fetchEventBilling(atVenue);
+      check("a designer's drawer still has the entity's bank (designers see the money)", designerDrawer.basis.bankDetails === "בנק השותפות");
+    } finally {
+      actAsUserForScript(null);
+      actAsOrgForScript(ORG);
+    }
+    const after2 = await fetchCounters();
+    const entityStart = after2.find((c) => c.series === `receipt@${entity.id}`);
+    const ownStart = after2.find((c) => c.series === "payment_request");
+    check("…and the refused starts moved nothing", entityStart?.next === 300 && ownStart?.next === 1, JSON.stringify({ entityStart, ownStart }));
   } finally {
     await database.delete(billingDocuments).where(eq(billingDocuments.organizationId, ORG));
     await database.delete(documentCounters).where(eq(documentCounters.organizationId, ORG));
     await database.delete(events).where(and(eq(events.organizationId, ORG)));
+    await database.delete(venueBillingEntities).where(eq(venueBillingEntities.organizationId, ORG));
+    await database.delete(legalEntities).where(eq(legalEntities.organizationId, ORG));
+    await database.delete(venues).where(eq(venues.organizationId, ORG));
+    await database.delete(users).where(eq(users.organizationId, ORG));
+    // audit_log has no foreign key (a record outlives its people): its rows go by hand.
+    await database.delete(auditLog).where(eq(auditLog.organizationId, ORG));
     await database.delete(organizations).where(eq(organizations.id, ORG));
     console.log("org removed");
   }
