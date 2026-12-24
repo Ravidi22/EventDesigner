@@ -13,7 +13,7 @@
 ## Decisions this plan takes (Ravid may overrule any)
 
 - **D1. The targets are the venue's walled ROOMS only** (`detectFaces(plan.structure)`, one target per room, DECIDE 17). Other stages, features and zones join in spec step 1 proper, not here.
-- **D2. The stretch taken is the one that gives the SMALLER area** (ST-9's note). A stage stands INSIDE a room, so the spec's "keep the new piece outside T" (DECIDE 3, written for a traced outline beside another) reads here as "the side the drawn corners are on". The smaller area says that. Tab flips it.
+- **D2. The stretch taken is the one that gives the SMALLER area** (ST-9's note). A stage stands INSIDE a room, so the spec's "keep the new piece outside T" (DECIDE 3, written for a traced outline beside another) reads here as "the side the drawn corners are on". The smaller area says that. Tab flips it. *(Changed in review, 2026-12-24: the SHORTER run of wall, the smaller area only on a tie — docs/decisions/plan-canvas.md.)*
 - **D3. A close needs one drawn corner OFF the room's border.** Corners clicked along a wall (today's way of drawing a stage against a wall) still add corners: the click closes only when some drawn corner stands more than `WALL_TOUCH_MM` (25 mm, lib/studio/wall-clip.ts) from the border.
 - **D4. A closed-along-the-walls outline is NOT run through `squareUp`** (ST-9's note: it would pull the corners off walls that drift). The border's sampled bow points go to `onArea` as `smooth` indices, so a bowed wall's stretch stays a curve.
 - **D5. Curves arrive sampled.** `detectFaces` already samples a bowed wall into its `boundary`, so `borderBetween` works on polylines in this slice. Lifting `bezSplit`/`bezWindow` out of shaped-outline.ts waits for the catalog targets (spec step 1 proper).
@@ -147,7 +147,7 @@ export function startTarget(targets: readonly JoinTarget[], start: JoinRef, seco
 
 **Files:**
 - Modify: `.claude/rules/stages.md`. One bullet under the 2026-10-31 round's wall line: **"A drawing started on a wall closes ALONG the room (EVE-66, `lib/studio/joins.ts`, `check:joins`)"**. It says: a click back onto the same room closes along the border, no `squareUp`, bows as `smooth`, Tab flips, rooms only. Keep the file under 12 KB (`npm run check:context-budget`).
-- Modify: `docs/decisions/stages.md`. The long entry under the same bold title, with D1–D7 and why.
+- Modify: `docs/decisions/stages.md`. The long entry under the same bold title, with D1–D7 and why. *(Both moved in review, 2026-12-24, to `.claude/rules/plan-canvas.md` and `docs/decisions/plan-canvas.md`: that rule file loads for `joins.ts` and `canvas-stage.tsx`, and the stages one was at its 12 KB budget.)*
 - Modify: `docs/qa/2026-11-20-qa-audit.md`. ST-9 → built, with the commit.
 
 - [ ] **Step 1:** Write the three edits. Run `npm run check:context-budget && npm run checks`.
