@@ -373,6 +373,15 @@ async function sweepVenues(files: Files): Promise<string[]> {
 async function eraseFiles(organizationId: string, files: Files): Promise<boolean> {
   const [c] = await db().select().from(organizationClosures).where(eq(organizationClosures.organizationId, organizationId));
   const keep = new Set<string>([c?.issuer?.logoKey, c?.issuer?.signatureKey].filter((k): k is string => !!k));
+  // A retained document prints its own frozen issuer (EVE-136) — a legal entity's logo among them.
+  const issuers = await db()
+    .selectDistinct({ logo: sql<string | null>`${billingDocuments.issuer}->>'logoUrl'` })
+    .from(billingDocuments)
+    .where(and(eq(billingDocuments.organizationId, organizationId), isNotNull(billingDocuments.issuer)));
+  for (const { logo } of issuers) {
+    const key = keyFromUrl(logo ?? undefined);
+    if (key) keep.add(key);
+  }
   const kept = await db().select({ id: venues.id }).from(venues).where(eq(venues.organizationId, organizationId));
   for (const key of await venueFiles(kept.map((v) => v.id), organizationId)) keep.add(key);
   const { failed } = await removePrefix(files, `${organizationId}/`, keep);

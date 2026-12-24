@@ -49,7 +49,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
 import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache } from "./scene-materials";
-import { CONTACT_BY_MOOD, GLOW_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
+import { CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 
@@ -358,7 +358,7 @@ const BodyView = memo(function BodyView({
               castShadow={castShadow && castsShadow(b.material)}
               customDepthMaterial={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
-              renderOrder={renderOrder}
+              renderOrder={caches.material.glassOrder(b.material) ?? renderOrder}
               userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner, ...(roof ? { roof: true } : {}) }}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} colour={outlineColour} />}
@@ -391,7 +391,7 @@ const BodyView = memo(function BodyView({
               castShadow={castShadow && castsShadow(b.material)}
               shadowDepth={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
-              renderOrder={renderOrder}
+              renderOrder={caches.material.glassOrder(b.material) ?? renderOrder}
               piece={b.piece}
               owner={body.owner}
               roof={roof}
@@ -492,6 +492,7 @@ export function SceneNodes({
   highlight = null,
   outlineColour,
   lodRef,
+  physicalGlass = false,
 }: {
   scene: Scene;
   mood: Mood;
@@ -506,6 +507,8 @@ export function SceneNodes({
   highlight?: PieceHit | null;
   /** The outline's colour — the page's accent, read by the viewer. */
   outlineColour?: string;
+  /** A product's own room: see-through glass is physical (MaterialCache, DECIDE 3b). Fixed per viewer. */
+  physicalGlass?: boolean;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
@@ -513,8 +516,8 @@ export function SceneNodes({
   // three on its next draw, so a StrictMode double-mount costs an upload, never a blank frame.
   const gl = useThree((s) => s.gl);
   const caches = useMemo<Caches>(
-    () => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate, gl.capabilities.getMaxAnisotropy()) }),
-    [invalidate, gl],
+    () => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate, gl.capabilities.getMaxAnisotropy(), physicalGlass) }),
+    [invalidate, gl, physicalGlass],
   );
   const registry = useMemo(() => new LodRegistry(), []);
   const bodies = useMemo(() => mergeBodies(scene.nodes.filter((n): n is BodyNode => n.kind === "body")), [scene]);
@@ -537,9 +540,11 @@ export function SceneNodes({
   // and again whenever a new body may have made a glow material — never a light, never a recompile.
   useLayoutEffect(() => {
     const glow = caches.material.setGlow(GLOW_BY_MOOD[mood]);
+    // …every shade lit from within glows over its own shading by the mood too…
+    const lit = caches.material.setLit(LIT_BY_MOOD[mood]);
     // …and every contact shadow is as dark as the mood says (lib/scene/contact.ts), the same way.
     const contact = caches.material.setContact(CONTACT_BY_MOOD[mood]);
-    if (glow || contact) invalidate();
+    if (glow || lit || contact) invalidate();
   }, [mood, bodies, caches, invalidate]);
 
   // The bodies register in their own layout effects, which run before this one: a new scene is
