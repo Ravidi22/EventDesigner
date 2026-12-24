@@ -31,6 +31,8 @@ function fakeServer() {
     get maxInFlight() {
       return maxInFlight;
     },
+    /** A guarded write answered at once (issuing the quote writes the draft it issues). */
+    writeNow: async (eventId: string, layout: L, since: string) => apply(eventId, layout, since),
     /** Another writer (an AI app's update_quote_draft) at whatever the row is now. */
     elsewhere(eventId: string, layout: L) {
       rows.set(eventId, { layout, rev: ++rev });
@@ -86,8 +88,9 @@ function setup() {
   const clock = fakeClock();
   const queue = new DraftQueue<L>({ save: server.save, delayMs: 700, timers: clock.timers });
   const moved: { eventId: string; draft: L }[] = [];
-  queue.listen((eventId, draft) => moved.push({ eventId, draft }));
-  return { server, clock, queue, moved };
+  const saved: string[] = [];
+  queue.listen({ moved: (eventId, draft) => void moved.push({ eventId, draft }), saved: (eventId) => void saved.push(eventId) });
+  return { server, clock, queue, moved, saved };
 }
 
 async function main() {
@@ -296,6 +299,81 @@ async function main() {
     server.calls[0].land();
     await queue.flush();
     assert(server.calls.length === 1 && server.rows.get("e1")!.layout.note === "AI", "a refused save with nobody listening is dropped; the AI's draft stands");
+  }
+
+  // ── PR #104 QA: a tab that never saw the AI's change, with nothing typed, presses share ──
+  {
+    const { server, queue, moved } = setup();
+    server.elsewhere("e1", { note: "74,000" });
+    await queue.read("e1", server.fetch("e1"));
+    // Another tab (or the AI) moves the draft; this tab types nothing, so there is nothing to flush.
+    server.elsewhere("e1", { note: "78,000" });
+    assert((await queue.flush()).size === 0, "nothing typed: the flush has nothing to refuse");
+    const since = queue.revisionOf("e1") ?? "";
+    const issued = await queue.writeAt("e1", since, (at) => server.writeNow("e1", { note: "74,000" }, at));
+    assert(issued.conflict === true && server.rows.get("e1")!.layout.note === "78,000", "issuing the old layout at the old revision is refused; the newer draft stands");
+    assert(moved.length === 1 && moved[0].draft.note === "78,000" && queue.revisionOf("e1") === issued.revision, "…the screen is handed the newer draft and its revision");
+    const again = await queue.writeAt("e1", queue.revisionOf("e1") ?? "", (at) => server.writeNow("e1", moved[0].draft, at));
+    assert(!again.conflict && queue.revisionOf("e1") === again.revision && server.rows.get("e1")!.layout.note === "78,000", "pressed again on the reloaded draft, it issues, and the revision moves on");
+  }
+
+  // ── Issuing waits its turn, and is sent at the revision taken when it was pressed ──
+  {
+    const { server, clock, queue, moved } = setup();
+    await queue.read("e1", server.fetch("e1"));
+    queue.edit("e1", { note: "typed" });
+    clock.tick();
+    await settle();
+    // A save is in the air; the issue was decided on the revision before it.
+    const since = queue.revisionOf("e1") ?? "";
+    let ranAt: string | undefined;
+    const issuing = queue.writeAt("e1", since, (at) => {
+      ranAt = at;
+      return server.writeNow("e1", { note: "stale layout" }, at);
+    });
+    await settle();
+    assert(ranAt === undefined, "an issue waits for the save in the air");
+    server.calls[0].land();
+    const result = await issuing;
+    assert(ranAt === since && result.conflict === true && server.rows.get("e1")!.layout.note === "typed", "…and is sent at its own revision, so it never writes over the save that landed first");
+    assert(moved.length === 1, "…the refusal reaches the screen like a save's");
+    // A save queued behind a successful issue goes at the revision the issue left.
+    const ok = await queue.writeAt("e1", queue.revisionOf("e1") ?? "", (at) => server.writeNow("e1", { note: "typed" }, at));
+    queue.edit("e1", { note: "after issuing" });
+    clock.tick();
+    await settle();
+    assert(!ok.conflict && server.calls[1].since === ok.revision, "a save after an issue is sent at the issue's revision");
+    server.calls[1].land();
+    await settle();
+  }
+
+  // ── A rejected issue reaches its caller, and the line goes on ──
+  {
+    const { server, clock, queue } = setup();
+    await queue.read("e1", server.fetch("e1"));
+    const failed = await queue.writeAt("e1", "", () => Promise.reject(new Error("offline"))).then(
+      () => "resolved",
+      () => "rejected",
+    );
+    queue.edit("e1", { note: "still saving" });
+    clock.tick();
+    await settle();
+    assert(failed === "rejected" && server.calls.length === 1, "a failed issue rejects for its caller, and the next save still goes");
+    server.calls[0].land();
+    await settle();
+  }
+
+  // ── The screen hears every save that landed (it clears a "reloaded" notice then) ──
+  {
+    const { server, clock, queue, saved } = setup();
+    await queue.read("e1", server.fetch("e1"));
+    queue.edit("e1", { note: "a" });
+    clock.tick();
+    await settle();
+    assert(saved.length === 0, "nothing heard before the save lands");
+    server.calls[0].land();
+    await settle();
+    assert(saved.length === 1 && saved[0] === "e1", "a landed save is heard, with its event");
   }
 
   console.log("draft-queue: all checks passed");

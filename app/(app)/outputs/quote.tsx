@@ -86,6 +86,8 @@ const NOT_PALETTE = new Set(["tables", "chairs", "stages", "stage-decks", "stage
 const SAVE_DELAY_MS = 700;
 /** Said when the draft changed elsewhere (an AI app, another device) and the screen took it (EVE-154). */
 const RELOADED = "טיוטת ההצעה עודכנה ממקום אחר — נטענה מחדש";
+/** …and when that stopped "שיתוף PDF" / download / print: nothing was issued (PR #104 review and QA). */
+const STOPPED = `${RELOADED}. בדקו אותה ולחצו שוב`;
 
 /** The draft's autosave (lib/quotes/draft-queue.ts): one save in the air at a time, each at the
  *  revision the draft on screen was read at. ONE per tab, at module level, so the last save of a quote
@@ -167,6 +169,17 @@ export function Quote({
   // is the defaults or another event's, so an edit made on it is not saved: at the revision just
   // read it would land, and write that layout over the event's draft.
   const loadedFor = useRef<string | null>(null);
+  // The same, for drawing (PR #104 QA): until the draft is on screen the panel is locked, the page
+  // margins have no tools and share / download / print wait, because what they would act on is
+  // not the event's draft. Reset in render when the event changes (React's pattern for state that
+  // follows a prop), so another event's "loaded" never carries over.
+  const [loadedEvent, setLoadedEvent] = useState<string | null>(null);
+  const [loadingEvent, setLoadingEvent] = useState(eventId);
+  if (eventId !== loadingEvent) {
+    setLoadingEvent(eventId);
+    setLoadedEvent(null);
+  }
+  const loaded = !eventId || loadedEvent === eventId;
   useEffect(() => {
     if (!eventId) return;
     let live = true;
@@ -187,6 +200,7 @@ export function Quote({
       setLiked(folder);
       setLayout(draft?.layout ?? q?.layout ?? DEFAULT_LAYOUT);
       loadedFor.current = eventId;
+      setLoadedEvent(eventId);
     })();
     return () => {
       live = false;
@@ -217,9 +231,12 @@ export function Quote({
     [],
   );
   const update = (patch: Partial<QuoteLayout> | ((l: QuoteLayout) => Partial<QuoteLayout>)) => {
+    // Nothing is edited before the event's draft is on screen: the panel is locked then, and this
+    // is the belt to its braces (an edit on the defaults would be replaced when the draft lands).
+    if (eventId && loadedFor.current !== eventId) return;
     setLayout((prev) => {
       const next = { ...prev, ...(typeof patch === "function" ? patch(prev) : patch) };
-      if (eventId && loadedFor.current === eventId) drafts.edit(eventId, next);
+      if (eventId) drafts.edit(eventId, next);
       return next;
     });
   };
@@ -351,16 +368,32 @@ export function Quote({
   const needsIssue = !issued || drawingChanged || layoutChanged;
   const reference = event && issued && !needsIssue ? `${event.id.slice(0, 6).toUpperCase()}-${issued.documentVersion}` : null;
 
-  /** Issue what the screen shows. False when it stopped instead: the draft was refused and reloaded
-   *  while the last edit was being saved, so the layout and total this press holds are not what the
-   *  pages now show (PR #104 review). The designer looks at the reloaded draft and presses again. */
+  /** Issue what the screen shows. False when it stopped instead, with nothing issued:
+   *  · the event's draft is not on screen yet, so this press holds the defaults (PR #104 QA);
+   *  · the last edit's save was refused and the draft reloaded (PR #104 review);
+   *  · the draft changed since this screen last read or saved it, with nothing typed here (an AI
+   *    app, another tab): the server refuses the issue, and the screen takes the draft (PR #104 QA).
+   *  The designer looks at the reloaded draft and presses again. */
   const issue = async (): Promise<boolean> => {
     if (!event) return false;
-    if ((await drafts.flush()).has(event.id)) {
-      setNotice({ tone: "warn", text: `${RELOADED}. בדקו אותה ולחצו שוב` });
+    if (loadedFor.current !== event.id) {
+      setNotice({ tone: "warn", text: "ההצעה עוד נטענת — נסו שוב בעוד רגע" });
       return false;
     }
-    const record = await issueQuote(event.id, { layout, total: figures.total, discount: figures.discount });
+    const stopped = () => setNotice({ tone: "warn", text: STOPPED, reloaded: true });
+    if ((await drafts.flush()).has(event.id)) {
+      stopped();
+      return false;
+    }
+    // The revision this layout was saved or read at, taken NOW: issuing writes the layout as the
+    // draft at it, so anything written since refuses the issue instead of being issued over.
+    const since = drafts.revisionOf(event.id) ?? "";
+    const result = await drafts.writeAt(event.id, since, (at) => issueQuote(event.id, { layout, total: figures.total, discount: figures.discount }, at));
+    if (result.conflict) {
+      stopped();
+      return false;
+    }
+    const record = result.issued;
     setIssued(record);
     // Issuing SEALED the drawing at this version, so the two agree by definition — until the next
     // edit in the studio opens the next version.
@@ -375,13 +408,20 @@ export function Quote({
   const [busy, setBusy] = useState<null | "issue" | "pdf" | "print">(null);
   const [ready, setReady] = useState<{ doc: DesignDocumentContent; key: string; file: File } | null>(null);
   const readyFile = ready && ready.doc === doc && ready.key === layoutKey && !needsIssue ? ready.file : null;
-  const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
-  // A save refused because the draft changed elsewhere (EVE-154): the draft as it now stands, and a word.
+  // `reloaded`: a word about a draft that changed elsewhere, cleared by the next save that lands.
+  const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string; reloaded?: true } | null>(null);
+  // A save refused because the draft changed elsewhere (EVE-154): the draft as it now stands, and a
+  // word. The next save of this event that lands takes the word away (PR #104 QA).
   useEffect(() => {
-    drafts.listen((id, draft) => {
-      if (id !== eventId) return;
-      setLayout(draft);
-      setNotice({ tone: "warn", text: RELOADED });
+    drafts.listen({
+      moved: (id, draft) => {
+        if (id !== eventId) return;
+        setLayout(draft);
+        setNotice({ tone: "warn", text: RELOADED, reloaded: true });
+      },
+      saved: (id) => {
+        if (id === eventId) setNotice((n) => (n?.reloaded ? null : n));
+      },
     });
     return () => drafts.listen(undefined);
   });
@@ -445,6 +485,8 @@ export function Quote({
     });
   const print = async () => {
     if (busy || !event) return;
+    // As run() does: a press starts clean, so a stop notice from the last one does not outlive it.
+    setNotice(null);
     try {
       if (needsIssue) {
         setBusy("issue");
@@ -516,10 +558,10 @@ export function Quote({
   const status = statusOf(!!issued, drawingChanged, layoutChanged, issuedOn);
   const working = busy === "issue" ? "מפיק את ההצעה…" : busy === "pdf" ? "מכין PDF…" : busy === "print" ? "מכין להדפסה…" : null;
   const empty = raw.length === 0;
-  const off = !event || !!busy || empty;
+  const off = !event || !!busy || empty || !loaded;
   const foot: DocParts["foot"] = {
-    info: working ?? notice?.text ?? status.short,
-    warn: !working && (notice ? notice.tone === "warn" : status.warn),
+    info: working ?? (loaded ? null : "טוען את ההצעה…") ?? notice?.text ?? status.short,
+    warn: !working && loaded && (notice ? notice.tone === "warn" : status.warn),
     side: currentVersion !== null ? `גרסה ${currentVersion}` : undefined,
     action: { label: working ?? "שיתוף PDF", icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
     extras: [
@@ -559,6 +601,15 @@ export function Quote({
   const extrasSum = layout.extras.reduce((n, e) => n + (e.price || 0), 0);
   const texts = [layout.concept.trim() && "קונספט", layout.paletteNote.trim() && "פלטה", layout.closing.trim() ? "ברכה אישית" : "ברכת ברירת מחדל"].filter(Boolean).join(" · ");
 
+  // The draft's own controls: locked (a disabled fieldset) until the draft is on screen, and while a
+  // press is issuing and building the PDF, so what is issued is what the pages show (PR #104 QA).
+  const locked = !loaded || !!busy;
+  const draftControls = (node: ReactNode) => (
+    <fieldset disabled={locked} aria-busy={!loaded} className="m-0 min-w-0 border-0 p-0">
+      {node}
+    </fieldset>
+  );
+
   const groups: PanelGroup[] = [
     ...(todo.length
       ? [
@@ -583,91 +634,97 @@ export function Quote({
       Banknote,
       "מחירים",
       <span className="nums">{`${priceLabel} · ${formatPrice(figures.total)}`}</span>,
-      <div className="flex flex-col gap-3.5">
-        <Segmented<PriceMode> label="הצגת מחירים ללקוח" value={layout.priceMode} options={PRICE_MODES.map((m) => [m.id, m.label] as const)} onChange={(priceMode) => update({ priceMode })} />
-        <div>
-          <NumberField
-            label="מחיר סופי ללקוח"
-            min={0}
-            decimals={0}
-            hideZero
-            value={layout.finalPrice ?? 0}
-            placeholder={figures.catalogSum.toLocaleString("he-IL")}
-            onChange={(v) => update({ finalPrice: v > 0 ? v : null })}
-            commitOnBlur
+      draftControls(
+        <div className="flex flex-col gap-3.5">
+          <Segmented<PriceMode> label="הצגת מחירים ללקוח" value={layout.priceMode} options={PRICE_MODES.map((m) => [m.id, m.label] as const)} onChange={(priceMode) => update({ priceMode })} />
+          <div>
+            <NumberField
+              label="מחיר סופי ללקוח"
+              min={0}
+              decimals={0}
+              hideZero
+              value={layout.finalPrice ?? 0}
+              placeholder={figures.catalogSum.toLocaleString("he-IL")}
+              onChange={(v) => update({ finalPrice: v > 0 ? v : null })}
+              commitOnBlur
+            />
+            <p className="nums mt-1 text-caption text-muted">
+              לפי מחירון: {formatPrice(figures.catalogSum)}
+              {settings && (settings.pricesIncludeVat ? " · כולל מע״מ" : " · לפני מע״מ")}
+              {layout.finalPrice !== null && (
+                <button type="button" onClick={() => update({ finalPrice: null })} className="ms-2 text-accent hover:underline">
+                  חזרה למחירון
+                </button>
+              )}
+            </p>
+          </div>
+          <SwitchRow
+            checked={layout.priceMode !== "total" || layout.showDiscount}
+            onChange={(showDiscount) => update({ showDiscount })}
+            disabled={layout.priceMode !== "total" || figures.discount <= 0}
+            label="הצגת ההנחה ללקוח"
+            hint={
+              layout.priceMode !== "total"
+                ? "כשמוצגים מחירים, ההפרש מהמחירון מודפס תמיד — כדי שהסכומים יסתכמו."
+                : figures.discount > 0
+                  ? `הנחה של ${formatPrice(figures.discount)} מהמחירון.`
+                  : "אין הנחה — המחיר הסופי שווה למחירון או גבוה ממנו."
+            }
           />
-          <p className="nums mt-1 text-caption text-muted">
-            לפי מחירון: {formatPrice(figures.catalogSum)}
-            {settings && (settings.pricesIncludeVat ? " · כולל מע״מ" : " · לפני מע״מ")}
-            {layout.finalPrice !== null && (
-              <button type="button" onClick={() => update({ finalPrice: null })} className="ms-2 text-accent hover:underline">
-                חזרה למחירון
-              </button>
-            )}
-          </p>
-        </div>
-        <SwitchRow
-          checked={layout.priceMode !== "total" || layout.showDiscount}
-          onChange={(showDiscount) => update({ showDiscount })}
-          disabled={layout.priceMode !== "total" || figures.discount <= 0}
-          label="הצגת ההנחה ללקוח"
-          hint={
-            layout.priceMode !== "total"
-              ? "כשמוצגים מחירים, ההפרש מהמחירון מודפס תמיד — כדי שהסכומים יסתכמו."
-              : figures.discount > 0
-                ? `הנחה של ${formatPrice(figures.discount)} מהמחירון.`
-                : "אין הנחה — המחיר הסופי שווה למחירון או גבוה ממנו."
-          }
-        />
-      </div>,
+        </div>,
+      ),
     ),
     G(
       "sketch",
       PencilRuler,
       "סקיצה",
       sketches.length === 0 ? "אין מה לשרטט" : layout.sketch ? (sketches.length > 1 ? `מוצגת · ${sketches.length} אזורים` : "מוצגת") : "לא מוצגת",
-      <SwitchRow
-        checked={layout.sketch}
-        onChange={(sketch) => update({ sketch })}
-        disabled={sketches.length === 0}
-        label="סקיצה של האולם"
-        hint={sketches.length ? "תוכנית ההצבה מתוך העיצוב — שולחנות, במה ובר, בלי מידות ובלי מחירים." : "אין עדיין מה לשרטט."}
-      />,
+      draftControls(
+        <SwitchRow
+          checked={layout.sketch}
+          onChange={(sketch) => update({ sketch })}
+          disabled={sketches.length === 0}
+          label="סקיצה של האולם"
+          hint={sketches.length ? "תוכנית ההצבה מתוך העיצוב — שולחנות, במה ובר, בלי מידות ובלי מחירים." : "אין עדיין מה לשרטט."}
+        />,
+      ),
     ),
     G(
       "text",
       Type,
       "טקסטים",
       texts,
-      <div className="flex flex-col gap-3">
-        <TextField
-          label="הקונספט"
-          multiline
-          rows={4}
-          value={layout.concept}
-          onChange={(concept) => update({ concept })}
-          placeholder="למשל: ערב רך בגווני שמנת וורוד עתיק, עם ירוק מרווה שמחבר בין האולם לגן…"
-        />
-        <TextField
-          label="חומרים ופלטה — שורה אחת"
-          multiline
-          rows={2}
-          value={layout.paletteNote}
-          onChange={(paletteNote) => update({ paletteNote })}
-          placeholder="למשל: כל הפרחים בגווני שמנת-לבן עם נגיעות ירוק עדין"
-        />
-        <TextField label="ברכת סיום" multiline rows={2} value={layout.closing} onChange={(closing) => update({ closing })} placeholder={DEFAULT_CLOSING} />
-        <p className="text-xs leading-relaxed text-muted">
-          גווני האירוע וסוג האירוע נקבעים בפרטי האירוע{(event?.shades?.length ?? 0) === 0 && " — כרגע הפלטה נלקחת מהפריטים שבעיצוב"}.
-        </p>
-      </div>,
+      draftControls(
+        <div className="flex flex-col gap-3">
+          <TextField
+            label="הקונספט"
+            multiline
+            rows={4}
+            value={layout.concept}
+            onChange={(concept) => update({ concept })}
+            placeholder="למשל: ערב רך בגווני שמנת וורוד עתיק, עם ירוק מרווה שמחבר בין האולם לגן…"
+          />
+          <TextField
+            label="חומרים ופלטה — שורה אחת"
+            multiline
+            rows={2}
+            value={layout.paletteNote}
+            onChange={(paletteNote) => update({ paletteNote })}
+            placeholder="למשל: כל הפרחים בגווני שמנת-לבן עם נגיעות ירוק עדין"
+          />
+          <TextField label="ברכת סיום" multiline rows={2} value={layout.closing} onChange={(closing) => update({ closing })} placeholder={DEFAULT_CLOSING} />
+          <p className="text-xs leading-relaxed text-muted">
+            גווני האירוע וסוג האירוע נקבעים בפרטי האירוע{(event?.shades?.length ?? 0) === 0 && " — כרגע הפלטה נלקחת מהפריטים שבעיצוב"}.
+          </p>
+        </div>,
+      ),
     ),
     G(
       "extras",
       ListPlus,
       "תוספות",
       layout.extras.length ? <span className="nums">{`${layout.extras.length} ${layout.extras.length === 1 ? "שורה" : "שורות"} · ${formatPrice(extrasSum)}`}</span> : "אין",
-      <QuoteExtras extras={layout.extras} onChange={(extras) => update({ extras })} />,
+      draftControls(<QuoteExtras extras={layout.extras} onChange={(extras) => update({ extras })} />),
     ),
     ...(hiddenCount > 0
       ? [
@@ -676,16 +733,18 @@ export function Quote({
             EyeOff,
             "שורות מוסתרות",
             <span className="nums">{hiddenCount}</span>,
-            <GroupLine
-              action={
-                <button type="button" onClick={() => update({ hidden: [] })} className="inline-flex items-center gap-1.5 hover:text-accent-hover">
-                  <Eye className="h-3.5 w-3.5" strokeWidth={2} />
-                  החזרת הכול
-                </button>
-              }
-            >
-              <span className="nums">{hiddenCount === 1 ? "שורה אחת מוסתרת מהלקוח" : `${hiddenCount} שורות מוסתרות מהלקוח`}</span>
-            </GroupLine>,
+            draftControls(
+              <GroupLine
+                action={
+                  <button type="button" onClick={() => update({ hidden: [] })} className="inline-flex items-center gap-1.5 hover:text-accent-hover">
+                    <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+                    החזרת הכול
+                  </button>
+                }
+              >
+                <span className="nums">{hiddenCount === 1 ? "שורה אחת מוסתרת מהלקוח" : `${hiddenCount} שורות מוסתרות מהלקוח`}</span>
+              </GroupLine>,
+            ),
           ),
         ]
       : []),
@@ -734,7 +793,7 @@ export function Quote({
           sketches={sketches}
           reference={reference}
           issuedAt={reference ? (issued?.issuedAt ?? null) : null}
-          edit={editing ? edit : undefined}
+          edit={editing && loaded ? edit : undefined}
         />
       </>
     ),

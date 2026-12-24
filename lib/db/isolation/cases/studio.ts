@@ -97,7 +97,10 @@ export const STUDIO_CASES: Cases = {
   "lib/quotes/actions.ts#saveQuoteDraft": {
     call: async (a) => saveQuoteDraft(a.eventId, { ...DEFAULT_LAYOUT, paletteNote: "B" }, (await readQuoteDraft(a.orgA, a.eventId))?.revision ?? ""),
   },
-  "lib/quotes/actions.ts#issueQuote": { call: (a) => issueQuote(a.eventId, { layout: DEFAULT_LAYOUT, total: 1, discount: 0 } as never) },
+  // At the draft's current revision too, so A's control issues and B's refusal is the ownership check.
+  "lib/quotes/actions.ts#issueQuote": {
+    call: async (a) => issueQuote(a.eventId, { layout: DEFAULT_LAYOUT, total: 1, discount: 0 } as never, (await readQuoteDraft(a.orgA, a.eventId))?.revision ?? ""),
+  },
 
   // ── outputs ──
   "lib/outputs/actions.ts#fetchSpares": { call: (a) => fetchSpares(a.eventId) },

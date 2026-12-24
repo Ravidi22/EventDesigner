@@ -22,11 +22,20 @@
 //
 // `flush` answers which events had a save refused while it waited. "שיתוף PDF" flushes before it
 // issues, and must not issue the layout it was pressed with when that layout has just been replaced.
+// Issuing then goes through the same line too (`writeAt`): it writes the layout it issues as the
+// draft, AT the revision that layout was saved or read at, so a tab that never saw an AI's change
+// (nothing typed, nothing to flush) is refused instead of issuing its old layout (PR #104 QA).
 //
 // Plain module: no React, no server action. `npm run check:draft-queue`.
 
 /** What a save answers: the draft as stored, its revision, and `conflict` when it was refused. */
 export type SaveResult<L> = { layout: L; revision: string; conflict?: true };
+
+/** The screen's ears: a refused write (the draft as it now stands), and a save that landed. */
+export interface DraftListener<L> {
+  moved: (eventId: string, draft: L) => void;
+  saved?: (eventId: string) => void;
+}
 
 export interface DraftQueueOptions<L> {
   /** Write `layout` only while the event's draft is still at `since` ("" = there is none yet). */
@@ -55,18 +64,18 @@ export class DraftQueue<L> {
   /** How many saves were refused so far, and that count at each event's latest refusal. */
   private refusals = 0;
   private readonly refusedAt = new Map<string, number>();
-  private listener?: (eventId: string, draft: L) => void;
+  private listener?: DraftListener<L>;
   private readonly timers: NonNullable<DraftQueueOptions<L>["timers"]>;
 
   constructor(private readonly opts: DraftQueueOptions<L>) {
     this.timers = opts.timers ?? TIMERS;
   }
 
-  /** Told of every refused save: the event and its draft as it now stands. One listener, the
-   *  mounted screen's; none once it has gone (the edit is still dropped, and the next read shows
-   *  the stored draft). */
-  listen(fn?: (eventId: string, draft: L) => void): void {
-    this.listener = fn;
+  /** Told of every refused write (the event and its draft as it now stands) and of every save that
+   *  landed. One listener, the mounted screen's; none once it has gone (a refused edit is still
+   *  dropped, and the next read shows the stored draft). */
+  listen(listener?: DraftListener<L>): void {
+    this.listener = listener;
   }
 
   /** The revision the next save of `eventId` will be sent at (undefined: never read). */
@@ -114,6 +123,25 @@ export class DraftQueue<L> {
     return step;
   }
 
+  /** A write of the event's draft other than a save (issuing the quote writes the layout it issues),
+   *  in line with the saves. It is sent AT `since`, the revision the caller's layout was saved or read
+   *  at, taken when it decided to write. Never at whatever revision the queue holds when its turn
+   *  comes: a save landing in between then refuses it, instead of being written over. Its answer is
+   *  kept like a save's: the revision moves on, and a refusal hands the screen the stored draft and
+   *  drops the edit waiting. A rejection reaches the caller; the line goes on. */
+  writeAt<R extends SaveResult<L>>(eventId: string, since: string, write: (since: string) => Promise<R>): Promise<R> {
+    const step = this.chain.then(async () => {
+      const result = await write(since);
+      this.landed(eventId, result);
+      return result;
+    });
+    this.chain = step.then(
+      () => undefined,
+      () => undefined,
+    );
+    return step;
+  }
+
   private async send(): Promise<void> {
     // From here on an edit waits for the NEXT step, which reads it when it starts.
     this.queued = false;
@@ -129,15 +157,23 @@ export class DraftQueue<L> {
         if (!this.pending.has(eventId)) this.pending.set(eventId, layout);
         continue;
       }
-      this.revisions.set(eventId, saved.revision);
-      if (!saved.conflict) continue;
-      // Refused: the draft changed elsewhere. An edit waiting behind this one was made on the draft
-      // that is now gone, so it goes with it. The screen takes the stored draft.
-      this.refusedAt.set(eventId, ++this.refusals);
-      this.pending.delete(eventId);
-      if (!this.pending.size) this.cancelTimer();
-      this.listener?.(eventId, saved.layout);
+      this.landed(eventId, saved);
     }
+  }
+
+  /** A write's answer: the revision it left, and on a refusal the draft as it now stands. */
+  private landed(eventId: string, saved: SaveResult<L>): void {
+    this.revisions.set(eventId, saved.revision);
+    if (!saved.conflict) {
+      this.listener?.saved?.(eventId);
+      return;
+    }
+    // Refused: the draft changed elsewhere. An edit waiting behind this one was made on the draft
+    // that is now gone, so it goes with it. The screen takes the stored draft.
+    this.refusedAt.set(eventId, ++this.refusals);
+    this.pending.delete(eventId);
+    if (!this.pending.size) this.cancelTimer();
+    this.listener?.moved(eventId, saved.layout);
   }
 
   private cancelTimer(): void {

@@ -69,7 +69,7 @@ import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
 import { readEvent, writeEvent } from "@/lib/events/event-write";
 import { fetchDocument, saveDocument } from "@/lib/studio/actions";
-import { fetchQuoteDraft, saveQuoteDraft } from "@/lib/quotes/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { writeQuoteDraft } from "@/lib/quotes/draft-write";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 
@@ -810,6 +810,42 @@ async function main() {
         bareDraft.layout.concept === "הטיוטה הראשונה, מה-AI" &&
         bareDraft.layout.paletteNote !== "מהמסך, ראשון",
       `12h. EVE-154: the screen opened an event with no draft and the AI wrote the first one: the screen's first autosave (at "") is refused and handed the AI's draft (${JSON.stringify(firstAutosave).slice(0, 120)})`,
+    );
+    // PR #104 QA: ISSUING is written at the draft's revision too. A tab that had not seen the AI's
+    // change, with nothing typed (so nothing to save), presses share: refused, nothing issued and
+    // nothing sealed, and handed the AI's draft. Pressed again at that revision, it issues it.
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for this block
+    actAsOrgForScript(org.id);
+    const tabOpen = await fetchQuoteDraft(madeId ?? "");
+    const aiPrice = await call("update_quote_draft", { eventId: madeId, agreedPrice: 52_000 });
+    const sealedRows = async () => (madeId ? (await database.select({ sealed: designDocuments.sealed }).from(designDocuments).where(eq(designDocuments.eventId, madeId))).filter((r) => r.sealed).length : -1);
+    const issuedBefore = await fetchIssuedQuote(madeId ?? "");
+    const sealedBefore = await sealedRows();
+    const staleIssue = await issueQuote(madeId ?? "", { layout: tabOpen?.layout ?? DEFAULT_LAYOUT, total: 48_000, discount: 0 }, tabOpen?.revision ?? "");
+    check(
+      !!tabOpen?.revision &&
+        !toolRefused(aiPrice) &&
+        staleIssue.conflict === true &&
+        staleIssue.layout.finalPrice === 52_000 &&
+        JSON.stringify(await fetchIssuedQuote(madeId ?? "")) === JSON.stringify(issuedBefore) &&
+        (await sealedRows()) === sealedBefore,
+      `12h. EVE-154: a share pressed in a tab that never saw the AI's price issues nothing, seals nothing, and is handed the AI's draft (${JSON.stringify(staleIssue).slice(0, 120)})`,
+    );
+    const freshIssue = await issueQuote(madeId ?? "", { layout: staleIssue.layout, total: 52_000, discount: 0 }, staleIssue.revision);
+    const draftAfterIssue = await fetchQuoteDraft(madeId ?? "");
+    check(
+      !freshIssue.conflict && freshIssue.issued.total === 52_000 && freshIssue.issued.layout?.finalPrice === 52_000 && draftAfterIssue?.revision === freshIssue.revision && draftAfterIssue.layout.finalPrice === 52_000,
+      "12h. …pressed again at the draft's revision, it issues the AI's price, and the draft's revision moves on with it",
+    );
+    // The "" path of issuing: an event with no draft, where the AI wrote the first one meanwhile.
+    const quietEvent = toolJson(await call("create_event", { name: "אירוע הנפקה ראשונה", date: "2027-10-11", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+    actAsOrgForScript(org.id);
+    const quietOpen = quietEvent ? await fetchQuoteDraft(quietEvent) : undefined;
+    await call("update_quote_draft", { eventId: quietEvent, agreedPrice: 9_000 });
+    const quietIssue = await issueQuote(quietEvent ?? "", { layout: DEFAULT_LAYOUT, total: 1, discount: 0 }, quietOpen?.revision ?? "");
+    check(
+      !!quietEvent && quietOpen === null && quietIssue.conflict === true && quietIssue.layout.finalPrice === 9_000 && (await fetchIssuedQuote(quietEvent)) === null,
+      "12h. …and at \"\": a share from a screen that opened before the AI wrote the first draft issues nothing",
     );
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).

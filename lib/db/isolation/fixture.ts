@@ -290,7 +290,9 @@ export async function seed(): Promise<Fixture> {
   const content = drawing(0);
   await saveDocument(eventId, content);
   step("quote");
-  await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800, paletteNote: `סימון ${M}` }, total: 11800, discount: 0 } as never);
+  // No draft yet (""): issuing writes the first one, with the layout it issues.
+  const quoted = await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800, paletteNote: `סימון ${M}` }, total: 11800, discount: 0 } as never, "");
+  if (quoted.conflict) throw new Error("fixture: A's quote was not issued (its draft had moved)");
 
   // The plain writer, last-write-wins: saveQuoteDraft takes a revision, and this draft is the first.
   await writeQuoteDraft(orgA, eventId, { ...DEFAULT_LAYOUT, paletteNote: `סימון ${marker}` });

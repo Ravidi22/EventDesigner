@@ -115,6 +115,13 @@ export async function saveQuoteDraft(eventId: string, layout: QuoteLayout, since
   return writeQuoteDraft(organizationId, eventId, layout, since);
 }
 
+/** What issuing answers (EVE-154, PR #104 QA): the issued quote, with the draft's revision after it
+ *  — or `conflict` and the draft as it now stands, when the draft changed since the screen last read
+ *  or saved it. Then nothing was issued. */
+export type IssueResult =
+  | { layout: QuoteLayout; revision: string; issued: IssuedQuote; conflict?: undefined }
+  | { layout: QuoteLayout; revision: string; conflict: true; issued?: undefined };
+
 /**
  * Issue (or re-issue) the quote for an event.
  *
@@ -122,16 +129,27 @@ export async function saveQuoteDraft(eventId: string, layout: QuoteLayout, since
  * quote names can never be edited, so the client's copy and the studio's agree forever, and the
  * next edit opens a new version whose number no longer matches: the indicator lights, correctly,
  * and only for a real change.
+ *
+ * `draftRevision` — the revision of the draft the issued layout was saved or read at ("" = there
+ * was none), REQUIRED (PR #104 QA). The layout issued IS the draft: it is written as the draft AT
+ * that revision, in one transaction with the issued row. When the draft changed since (an AI app's
+ * update_quote_draft, another tab's save) the write is refused, nothing is issued, and the answer is
+ * the draft as it stands. A tab that had not seen the change used to issue its old layout and total
+ * while the client got whatever it printed.
  */
-export async function issueQuote(eventId: string, input: QuoteInput): Promise<IssuedQuote> {
+export async function issueQuote(eventId: string, input: QuoteInput, draftRevision: string): Promise<IssueResult> {
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("quote must be an object");
   assertMoney(input.total, "total");
   assertMoney(input.discount, "discount");
+  if (typeof draftRevision !== "string" || !DRAFT_REVISION.test(draftRevision)) throw new Error("draftRevision must be a revision");
   const layout = normalizeLayout(input.layout);
 
   const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
+  // Moved already (the usual clash): refused before anything is sealed.
+  const before = await readQuoteDraft(organizationId, eventId);
+  if ((before?.revision ?? "") !== draftRevision) return { layout: before?.layout ?? layout, revision: before?.revision ?? "", conflict: true };
   const sealed = await sealDocument(eventId);
 
   const values = {
@@ -147,14 +165,19 @@ export async function issueQuote(eventId: string, input: QuoteInput): Promise<Is
     issuedAt: new Date(),
   };
 
-  await db()
-    .insert(issuedQuotes)
-    .values({ eventId, organizationId, ...values })
-    .onConflictDoUpdate({
-      target: issuedQuotes.eventId,
-      setWhere: eq(issuedQuotes.organizationId, organizationId),
-      set: values,
-    });
-
-  return (await fetchIssuedQuote(eventId))!;
+  // The guarded draft write and the issued row, together: a write that lands in the moment between
+  // the read above and this still refuses the issue (the seal it leaves is harmless, a version no
+  // quote names).
+  const written = await writeQuoteDraft(organizationId, eventId, layout, draftRevision, async (tx) => {
+    await tx
+      .insert(issuedQuotes)
+      .values({ eventId, organizationId, ...values })
+      .onConflictDoUpdate({
+        target: issuedQuotes.eventId,
+        setWhere: eq(issuedQuotes.organizationId, organizationId),
+        set: values,
+      });
+  });
+  if (written.conflict) return { layout: written.layout, revision: written.revision, conflict: true };
+  return { layout: written.layout, revision: written.revision, issued: (await fetchIssuedQuote(eventId))! };
 }
