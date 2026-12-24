@@ -96,9 +96,14 @@ export function patternChair(
   mode: "add" | "replace",
   hasChairs: boolean,
 ): Extract<Action, { type: "setTableChair" }> | null {
-  if (targetIds.length === 0) return null;
-  if (!source.chairVariantId && (mode === "add" || !hasChairs)) return null;
+  if (targetIds.length === 0 || !chairTravels(source, mode, hasChairs)) return null;
   return { type: "setTableChair", ids: targetIds, variantId: source.chairVariantId ?? null };
+}
+
+/** patternChair's rule without the targets: whether a דפוס moves the chair at all — what the דפוס
+ *  dialog's chair chip reads (EVE-148), so the chip and the apply never disagree. */
+export function chairTravels(source: Pick<DesignTable, "chairVariantId">, mode: "add" | "replace", hasChairs: boolean): boolean {
+  return !!source.chairVariantId || (mode === "replace" && hasChairs);
 }
 
 /** The chair round this table — its own, else the studio's default — as it is drawn. */
