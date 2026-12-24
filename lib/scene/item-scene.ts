@@ -70,7 +70,10 @@ export function isGlassy(product: Product | undefined): boolean {
 /** The categories whose pieces ARE light (DECIDE 2a of the supplier fidelity plan, 2026-12-18): a
  *  chandelier, a lamp or a candlestick is photographed lit, so its 3D dialog opens on the studio
  *  backdrop where its light reads — not on a daylit cream floor, where the mood turns the lamps off. */
-const LIGHTING: ReadonlySet<string> = new Set(["chandeliers", "lamps", "candlesticks"]);
+export const LIGHTING: ReadonlySet<string> = new Set(["chandeliers", "lamps", "candlesticks"]);
+// Category ids are plain strings (CategoryDef.id, lib/catalog/categories.ts — no union to type this
+// against), so item-scene.check.ts asserts every id here is a CATEGORY_BY_ID key: a renamed category
+// fails the check instead of silently dropping out of the studio default (PR #96 review).
 
 /** Does this row's 3D view open on the dark studio backdrop — glass and crystal, and every light? The
  *  device's own choice (scene-pane.tsx useSceneBackdrop) still wins over it. */

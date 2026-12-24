@@ -15,9 +15,6 @@ export const HALO_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.6, night:
  *  LED barely reads against the sun; most of it in the evening; full at night. Written as a uniform,
  *  never a light — the pool's size never changes (spec 2026-11-07 §7). */
 export const GLOW_BY_MOOD: Record<Mood, number> = { day: 0.35, evening: 1.3, night: 2, studio: 1 };
-/** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
- *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
- *  night, when nothing else grounds a thing (the point lights cast none). */
 /** A shade lit from within (MaterialKind `lit`), by mood: how strongly it `glow`s, and how much of the
  *  room's light it reflects (`albedo`, a fraction of its colour). By day it is mostly cloth in the sun;
  *  in a dark hall or the photo studio mostly the light it passes — the studio's key alone took a linen
@@ -29,6 +26,9 @@ export const LIT_BY_MOOD: Record<Mood, { glow: number; albedo: number }> = {
   night: { glow: 0.8, albedo: 0.3 },
   studio: { glow: 0.7, albedo: 0.22 },
 };
+/** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
+ *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
+ *  night, when nothing else grounds a thing (the point lights cast none). */
 export const CONTACT_BY_MOOD: Record<Mood, number> = { day: 0.5, evening: 0.62, night: 0.7, studio: 0.45 };
 
 /** How much of an emitter's real light shows (spec §4: evening at half). */

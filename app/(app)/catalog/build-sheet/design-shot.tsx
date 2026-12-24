@@ -42,9 +42,9 @@ function poseOf(handle: ViewerHandle): ShotPose {
 export function DesignShotPane({ product, shade, onShot }: { product: Product; shade: string | undefined; onShot: (dataUrl: string | null) => void }) {
   const safe = useMemo(() => clientProduct(product), [product]);
   const subject: SceneSubject = useMemo(() => ({ key: productViewerKey(product, shade), build: () => itemScene(safe, shade) }), [product, safe, shade]);
-  const glassy = useMemo(() => isGlassy(safe), [safe]);
+  const studioFirst = useMemo(() => isGlassy(safe), [safe]);
   const { scene: built, focus, pending } = useSettledScene(subject);
-  const { scene, settings } = useSceneBackdrop(built, glassy);
+  const { scene, settings } = useSceneBackdrop(built, studioFirst);
   // The camera flies to the item when the focus BECOMES active after the viewer is up (the product
   // dialog ties its focus id to the room on show for the same reason); a focus there from the first
   // frame is never flown to.

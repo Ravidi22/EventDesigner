@@ -358,7 +358,7 @@ const BodyView = memo(function BodyView({
               castShadow={castShadow && castsShadow(b.material)}
               customDepthMaterial={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
-              renderOrder={renderOrder}
+              renderOrder={caches.material.glassOrder(b.material) ?? renderOrder}
               userData={b.material.kind === "contact" ? { noPick: true } : { piece: b.piece ?? null, owner: body.owner, ...(roof ? { roof: true } : {}) }}
             >
               {lit !== null && b.piece === lit && <PieceOutline geometry={b.geometry} colour={outlineColour} />}
@@ -391,7 +391,7 @@ const BodyView = memo(function BodyView({
               castShadow={castShadow && castsShadow(b.material)}
               shadowDepth={caches.material.shadowDepth(b.material)}
               receiveShadow={receiveShadow}
-              renderOrder={renderOrder}
+              renderOrder={caches.material.glassOrder(b.material) ?? renderOrder}
               piece={b.piece}
               owner={body.owner}
               roof={roof}

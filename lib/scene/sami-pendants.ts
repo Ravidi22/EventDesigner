@@ -398,8 +398,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const gap = W * 0.04;
         for (const sx of [-1, 1]) {
           const cx = sx * (cw / 2 + gap / 2);
+          // A closed lit cube: no diffuser inside it — under opaque `lit` walls it could never be seen (PR #96
+          // review); the default box keeps its own, the open bottom it is seen through.
           b.parts.push(tagged("globes", box(cw, cw, H * 0.88, vec3(cx, 0, 0), glowWallM)));
-          b.parts.push(tagged("bulb", box(cw * 0.92, cw * 0.92, 10, vec3(cx, 0, 12), diffM)));
           b.parts.push(tagged("chain", cyl(3, Math.max(80, topWithChain - H * 0.88), vec3(cx, 0, H * 0.88), BRASS_M, 3, 6)));
           b.emitters.push({ at: vec3(cx, 0, H * 0.4), radiusMm: cw * 0.7, colour: ENVELOPE.bulb, strength: 1 });
         }

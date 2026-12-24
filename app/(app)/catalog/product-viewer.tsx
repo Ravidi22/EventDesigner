@@ -79,9 +79,9 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
     () => (product && safe ? { key: productViewerKey(product, shade), build: () => itemScene(safe, shade) } : null),
     [product, safe, shade],
   );
-  const glassy = useMemo(() => opensInStudio(safe ?? undefined), [safe]);
+  const studioFirst = useMemo(() => opensInStudio(safe ?? undefined), [safe]);
   const { scene: built, focus, pending } = useSettledScene(subject);
-  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
+  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, studioFirst);
 
   // Which row the room on show was built for: while another row's room is still settling, the old
   // one is covered — a dialog titled with one row never shows another.

@@ -50,9 +50,10 @@ export const NO_ZONES: never[] = [];
 
 /** The viewer behind a memo, so a host's own re-renders reconcile nothing in the Canvas. A product's
  *  room reflects the studio box, never the mood's sky (EVE-110): its looks were tuned against the
- *  suppliers' studio photographs. */
+ *  suppliers' studio photographs. Its see-through glass is physical (DECIDE 3b) unless the host says
+ *  not (`physicalGlass={false}` — the composite editor's whole arrangement). */
 export const PaneViewer = memo(function PaneViewer(props: SceneViewerProps) {
-  return <LazySceneViewer skyEnvironment={false} {...props} />;
+  return <LazySceneViewer skyEnvironment={false} physicalGlass {...props} />;
 });
 
 export interface ScenePaneProps {
@@ -67,7 +68,11 @@ export interface ScenePaneProps {
   bottomPx?: number;
   /** The subject opens on the dark studio backdrop (lib/scene/item-scene.ts opensInStudio — glass, crystal
    *  and every light) unless this device chose the room (the supplier gaps round 2; DECIDE 2a, 2026-12-18). */
-  glassy?: boolean;
+  studioFirst?: boolean;
+  /** See-through glass is physical (SceneViewerProps.physicalGlass). Default true — one product; the
+   *  composite editor passes false: a whole arrangement (a table and its setting) is an event's room in
+   *  small, and the transmission pass would draw all of its opaque things twice (PR #96 review). */
+  physicalGlass?: boolean;
 }
 
 /** The room or the dark studio backdrop — this device's choice is kept by lib/studio/storage.ts. */
@@ -91,9 +96,9 @@ export function useSettledScene(subject: SceneSubject | null): { scene: Scene | 
 /** The room or the dark studio backdrop of a built room: this device's choice, else dark for glass
  *  (suppliers photograph glass on black). Shared by this pane and the item editor's 3D view
  *  (./editor/scene-view.tsx). */
-export function useSceneBackdrop(built: Scene | null, glassy: boolean) {
+export function useSceneBackdrop(built: Scene | null, studioFirst: boolean) {
   const [chosen, setChosen] = useState<Backdrop | null>(() => loadScenePaneBackdrop());
-  const backdrop: Backdrop = chosen ?? (glassy ? "studio" : "room");
+  const backdrop: Backdrop = chosen ?? (studioFirst ? "studio" : "room");
   const pickBackdrop = (b: Backdrop) => {
     setChosen(b);
     saveScenePaneBackdrop(b);
@@ -156,9 +161,9 @@ export function BackdropSwitch({ value, onChange, tabbable = true, className }: 
   );
 }
 
-export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, glassy = false }: ScenePaneProps) {
+export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, studioFirst = false, physicalGlass = true }: ScenePaneProps) {
   const { scene: built, focus, pending } = useSettledScene(subject);
-  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, glassy);
+  const { scene, backdrop, pickBackdrop, settings } = useSceneBackdrop(built, studioFirst);
   const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
   const { viewpoints, activeId, recentre, onLeave } = useFollowedFocus(focus);
 
@@ -209,6 +214,7 @@ export function ScenePane({ subject, open, onClose, emptyText, bottomPx = 64, gl
           onLeave={onLeave}
           hidden={!open}
           compact
+          physicalGlass={physicalGlass}
           className="h-full w-full"
         />
       ) : (

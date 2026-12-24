@@ -4,7 +4,8 @@ import { emptyDocument } from "@/lib/design-document/types";
 import { resolve, withResolved } from "@/lib/studio/catalog-resolver";
 import { ceilingUndersideMm } from "./overhead";
 import { type BodyNode, type Viewpoint } from "./types";
-import { CLOSE_UP, closeUp, isGlassy, compositionScene, compositionSceneKey, ITEM_ID, ITEM_ROOM_MARGIN_MM, itemBaseZ, itemScene } from "./item-scene";
+import { CLOSE_UP, closeUp, isGlassy, compositionScene, compositionSceneKey, ITEM_ID, ITEM_ROOM_MARGIN_MM, itemBaseZ, itemScene, LIGHTING, opensInStudio } from "./item-scene";
+import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -171,4 +172,10 @@ assert(bare.some((n) => idOf(n) === ITEM_ID) && !bare.some((n) => idOf(n).starts
 // frame alone does not (the supplier audit of 2026-11-25).
 const gilded = { id: "g", name: "g", category: "chandeliers", appearance: { material: "metal", chandelier: { crystals: "drops" } } } as unknown as Product;
 assert(isGlassy(gilded) && !isGlassy({ ...gilded, appearance: { material: "metal" } } as unknown as Product) && !isGlassy({ ...gilded, appearance: { material: "metal", chandelier: { crystals: "none" } } } as unknown as Product), "crystal in a metal frame is glassy; the frame alone is not");
+// DECIDE 2a (PR #96 review): every light opens on the studio backdrop, glass or not; a plain vase does not.
+const brassLamp = { id: "l", name: "l", category: "lamps", appearance: { material: "metal" } } as unknown as Product;
+const plainVase = { id: "v", name: "v", category: "vases", appearance: { material: "matte" } } as unknown as Product;
+assert(!isGlassy(brassLamp) && opensInStudio(brassLamp), "a lamp that is not glass opens in the studio — it is a light");
+assert(!opensInStudio(plainVase) && !opensInStudio(undefined), "a plain vase (and no row) opens in the room");
+assert([...LIGHTING].every((id) => CATEGORY_BY_ID[id] !== undefined), `every lighting category is a real category id (${[...LIGHTING].filter((id) => !CATEGORY_BY_ID[id]).join(", ")})`);
 console.log("item scene self-check passed");

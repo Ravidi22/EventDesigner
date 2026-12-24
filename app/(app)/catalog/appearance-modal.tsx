@@ -1894,7 +1894,7 @@ export function AppearanceModal({
               onOpen={openInScene}
               onPieces={setPieces}
               hidden={shapingAny ? partView !== "3d" : view !== "3d"}
-              glassy={opensInStudio(scenePreview)}
+              studioFirst={opensInStudio(scenePreview)}
               emptyText="אין עדיין צורה להציג"
             />
           )}

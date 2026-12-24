@@ -30,7 +30,7 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { drawnOpacity, MAX_SURFACE_RANK, polygonOffsetOf, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -672,25 +672,49 @@ function litLevel(mat: MeshStandardMaterial, level: LitLevel): void {
 /** A shade lit from within glows most where it faces the eye and least at its silhouette, as a lit
  *  cloth does — the falloff that keeps a drum round and a pleat a pleat (round 2a: a flat glow read
  *  as a white cut-out). One program for every `lit` material (customProgramCacheKey). */
-function litFalloff(shader: { fragmentShader: string }): void {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    "#include <emissivemap_fragment>",
-    "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= mix(0.12, 1.0, pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6));",
+export const LIT_FALLOFF_ANCHOR = "#include <emissivemap_fragment>";
+/** `fragmentShader` with the falloff written after LIT_FALLOFF_ANCHOR; null when three no longer has
+ *  the anchor (an upgrade moved it) — every lit shade would quietly go back to a flat cut-out. */
+export function withLitFalloff(fragmentShader: string): string | null {
+  if (!fragmentShader.includes(LIT_FALLOFF_ANCHOR)) return null;
+  return fragmentShader.replace(
+    LIT_FALLOFF_ANCHOR,
+    `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= mix(0.12, 1.0, pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6));`,
   );
+}
+function litFalloff(shader: { fragmentShader: string }): void {
+  const patched = withLitFalloff(shader.fragmentShader);
+  if (patched === null) {
+    if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the physical shader has no "${LIT_FALLOFF_ANCHOR}" — lit shades draw without their falloff`);
+    return;
+  }
+  shader.fragmentShader = patched;
 }
 
 /** Clear and tinted glass and a crystal vessel as glass: transmission through a thin wall, mirror-
  *  smooth, its tint carried by the light that passes it. Opaque in three's sense — the transmission
  *  pass draws what is behind (one extra draw of the room's opaque things a frame, while any is seen). */
+/** How cloudy a see-through glass is, 0 (clear, at GLASS_OPACITY or under) to 1 (at SEE_THROUGH): the
+ *  stored opacity still parts clear glass from cloudy once the glass is physical (PR #96 review —
+ *  frosted holophane globes stored under 0.6 read as smoked when every glass was transmission 1,
+ *  roughness 0.04). Smoothstep, so a clear glass is exactly as it was. */
+export function glassCloud(ref: Pick<MaterialRef, "kind" | "opacity">): number {
+  const t = Math.min(1, Math.max(0, (drawnOpacity(ref) - GLASS_OPACITY) / (SEE_THROUGH - GLASS_OPACITY)));
+  return t * t * (3 - 2 * t);
+}
+
 function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
   // Tinted when the colour is one (amber, smoke, green): it deepens through the wall; near-white is clear.
   const hsl = colour.getHSL({ h: 0, s: 0, l: 0 });
   const tinted = hsl.s > 0.25 && hsl.l < 0.85;
+  // Cloudier glass scatters what it passes (a rougher transmission blurs it, as frosting does) and
+  // passes a little less of it.
+  const cloud = glassCloud(ref);
   const mat = new MeshPhysicalMaterial({
     color: colour,
     metalness: 0,
-    roughness: 0.04,
-    transmission: 1,
+    roughness: 0.04 + 0.36 * cloud,
+    transmission: 1 - 0.25 * cloud,
     // Cut glass (a crystal vessel) is denser than window glass: it bends and throws back more.
     ior: ref.kind === "crystal" ? 1.6 : 1.5,
     thickness: 0.006,
@@ -705,6 +729,14 @@ function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
   });
   // Smooth, even for crystal: flat shading turned a turned bowl's rows into horizontal low-poly bands
   // (Decor 094, tried in round 2a) — its flutes are the relief's to draw, not the shading's.
+  // It writes NO depth (PR #96 review). three draws opaque, then transmissive, then transparent, and the
+  // transmission pass samples only the opaque: a glass writing depth culled every transparent thing
+  // behind or inside it — a float vase's water, an emitter's halo in a clear globe, frosted glass or a
+  // bead behind clear. Now they draw over it (unrefracted, but there); an opaque thing behind is still
+  // refracted and in front still hides it (the glass depth-TESTS). A vessel's inside wall draws before
+  // its outside (MaterialCache.glassOrder), so the near wall is the one seen.
+  mat.depthWrite = false;
+  // FINISH and `shine` are not read here: glass is mirror-smooth by what it is; its cloud is its opacity.
   if (ref.twoSided) mat.side = DoubleSide;
   if (ref.side === "back") mat.side = BackSide;
   return mat;
@@ -714,6 +746,9 @@ function physicalGlass(ref: MaterialRef, colour: Color): MeshPhysicalMaterial {
  *  are physical in a product's own room (supplier fidelity round 2a, DECIDE 3b — MaterialCache): they transmit what stands behind them, so a
  *  bell or a vase reads as clear glass on any backdrop instead of a milky grey sheet. Frosted glass and
  *  a crystal bead (opacity SEE_THROUGH and over) stay the translucent, sparkling sheet they were. */
+/** A physical glass's inside wall's renderOrder (MaterialCache.glassOrder): before every outside wall. */
+export const INSIDE_GLASS_ORDER = -1;
+
 export const isPhysicalGlass = (ref: Pick<MaterialRef, "kind" | "opacity">): boolean => (ref.kind === "glass" || ref.kind === "crystal") && seeThrough(ref);
 
 function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial {
@@ -1107,8 +1142,15 @@ export class MaterialCache {
     return this.glows.size > 0;
   }
 
+  /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
+   *  PHYSICAL glass's inside wall (`side: "back"`) draws before its outside, since physical glass writes
+   *  no depth and the last drawn wins — the near wall, as with depth. */
+  glassOrder(ref: MaterialRef): number | undefined {
+    return this.physicalGlass && ref.side === "back" && isPhysicalGlass(ref) ? INSIDE_GLASS_ORDER : undefined;
+  }
+
   /** How every `lit` shade glows and reflects (scene-rules.ts LIT_BY_MOOD), and the shades that do. */
-  private lit: LitLevel = { glow: 0.7, albedo: 0.22 };
+  private lit: LitLevel = LIT_BY_MOOD.studio;
   private readonly lits = new Set<MeshStandardMaterial>();
 
   /** Set the glow of every shade lit from within — a uniform, as `setGlow`. */
