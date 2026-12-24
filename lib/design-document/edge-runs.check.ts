@@ -232,4 +232,18 @@ assert(looseCorner.length === 1 && looseCorner[0].kind === "outside" && Math.abs
   const back = joinBenches([looseBenchMember(lp("pa", 1000, 225, 0), benchLayout(2000, 450)), looseBenchMember(lp("pb", 1000, -225, 180), benchLayout(2000, 450))], true);
   assert(back.corners.length === 0, "…nor two parallel back to back");
 }
+// A T: A (x 0…2000) and B (x 2000…4000) are one run along y 0…450; an upright C stands on their joint
+// (x 2000…2450, y −2000…0). The square the pair (A, C) would fill lies inside B — no corner at all.
+{
+  const lp = (id: string, x: number, y: number, rot: number): Placement => ({ id, variantId: "bench", layer: "floor", position: { x, y }, rotation: rot, scale: 1, quantity: 1 });
+  for (const ra of [0, 180])
+    for (const rb of [0, 180])
+      for (const rc of [90, 270]) {
+        const j = joinBenches(
+          [looseBenchMember(lp("ta", 1000, 225, ra), benchLayout(2000, 450)), looseBenchMember(lp("tb", 3000, 225, rb), benchLayout(2000, 450)), looseBenchMember(lp("tc", 2225, -1000, rc), benchLayout(2000, 450))],
+          true,
+        );
+        assert(j.runs.length === 1 && j.corners.length === 0, `a T of three loose banquettes (${ra}°, ${rb}°, ${rc}°): one run and no corner square over the third piece`);
+      }
+}
 console.log("edge-runs self-check passed");

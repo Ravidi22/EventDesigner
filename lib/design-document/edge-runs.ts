@@ -322,15 +322,45 @@ function flipEdge(m: EdgeRunMember): EdgeRunMember {
   return { ...m, shape: { ...m.shape, polygon: [p3, p2, p1, p0], lines: [...m.shape.lines].reverse(), base: m.shape.foot, foot: m.shape.base, farLine: [p0, p1] } };
 }
 
+/** The area two convex polygons share (Sutherland–Hodgman), mm². */
+function sharedAreaMm2(subject: readonly Point[], clip: readonly Point[]): number {
+  const shoelace = (q: readonly Point[]) => q.reduce((n, p, i) => n + (p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y), 0) / 2;
+  const orient = shoelace(clip) >= 0 ? 1 : -1;
+  let out = [...subject];
+  for (let i = 0; i < clip.length && out.length; i++) {
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const side = (p: Point) => orient * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    const next: Point[] = [];
+    out.forEach((p, k) => {
+      const q = out[(k + 1) % out.length];
+      const sp = side(p);
+      const sq = side(q);
+      if (sp >= 0) next.push(p);
+      if (sp >= 0 !== sq >= 0) {
+        const t = sp / (sp - sq);
+        next.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      }
+    });
+    out = next;
+  }
+  return out.length < 3 ? 0 : Math.abs(shoelace(out));
+}
+
 /** The corner squares loose banquettes make, whichever way round each stands: for every pair, the edge
  *  line or the far line of each (four ways) is tried against the other's, and an OUTSIDE square — the
- *  corner the two strips leave empty — is kept. One per pair, and no end of a piece twice (a piece's
- *  end that already holds a square is not offered to a third). */
+ *  corner the two strips leave empty — is kept. One per pair; a square that would lie over a THIRD
+ *  piece (a T: one upright on the joint of a run) is not a corner and is left out; and no END of a piece
+ *  holds two (a piece's end that already has a square is not offered to a third). */
 function looseCorners(members: readonly EdgeRunMember[]): AcrossCorner[] {
   const out: AcrossCorner[] = [];
-  const used = new Map<string, Point[]>();
-  const taken = (id: string, c: Point) => (used.get(id) ?? []).some((q) => Math.hypot(q.x - c.x, q.y - c.y) <= 2 * JOIN_GAP_MM);
-  const take = (id: string, c: Point) => used.set(id, [...(used.get(id) ?? []), c]);
+  const used = new Set<string>();
+  /** Which end of its strip a point stands at: the first (polygon[0], [3]) or the second ([1], [2]). */
+  const endKey = (m: EdgeRunMember, c: Point) => {
+    const poly = m.shape.polygon;
+    const nearest = poly.reduce((best, q, k) => (Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(poly[best].x - c.x, poly[best].y - c.y) ? k : best), 0);
+    return `${m.itemId}|${nearest === 0 || nearest === 3 ? 0 : 1}`;
+  };
   for (let i = 0; i < members.length; i++)
     for (let j = i + 1; j < members.length; j++) {
       const sides = (m: EdgeRunMember) => [m, flipEdge(m)];
@@ -343,10 +373,11 @@ function looseCorners(members: readonly EdgeRunMember[]): AcrossCorner[] {
         if (found) break;
       }
       if (!found?.seat) continue;
-      const c = found.seat[0];
-      if (taken(members[i].itemId, c) || taken(members[j].itemId, c)) continue;
-      take(members[i].itemId, c);
-      take(members[j].itemId, c);
+      const seat = found.seat;
+      if (members.some((m, k) => k !== i && k !== j && sharedAreaMm2(seat, m.shape.polygon) > 1)) continue;
+      const keys = [endKey(members[i], seat[0]), endKey(members[j], seat[0])];
+      if (keys.some((k) => used.has(k))) continue;
+      keys.forEach((k) => used.add(k));
       out.push(found);
     }
   return out;
