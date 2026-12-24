@@ -462,7 +462,35 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
   const zs = profile.map((p) => p.z);
   const z0 = frame?.z0 ?? Math.min(...zs);
   const height = frame?.height ?? Math.max(...zs) - z0;
-  const rows = kind === "cut" || kind === "hobnail" || kind === "swirl" ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6)) : profile;
+  // A zone [zMin, zMax] fades the relief by height, read at the rows: a profile whose only points sit
+  // on the zone's ends pressed nothing at all (Decor 002, a bottle's ribs 0 mm deep — fix cycle 2 R1),
+  // so a zoned relief gets rows up its whole length.
+  const zoned = relief.zMin !== undefined || relief.zMax !== undefined;
+  // …but never inside the lip's own last segment: a scalloped lip drops at most to the next row down
+  // (`below`), so a row added 2 mm under the rim flattened a 9 mm crown (Decor J251011 and the footed
+  // bowls — fix cycle 2, Round 3). The lip segment is found in EITHER direction: a profile listed
+  // top-down starts at the rim, so its lip is its FIRST segment, not one ending at the top (PR #89 review).
+  const lipZ = (frame ? frame.z0 + frame.height : Math.max(...zs)) - 0.5;
+  const atLip = (p: { z: number }) => p.z >= lipZ;
+  const zonedRows = (step: number) => {
+    const at = relief.rim ? profile.findIndex(atLip) : -1;
+    // Bottom-up: everything under the first point at the top is resampled, the lip's segment kept whole.
+    if (at > 0) return [...resampled(profile.slice(0, at), step), ...profile.slice(at)];
+    if (at === 0) {
+      // Top-down: the run of points at the top is kept, then the lip's segment down to the next point
+      // whole, and only what lies under that is resampled.
+      let last = 0;
+      while (last + 1 < profile.length && atLip(profile[last + 1])) last++;
+      return last + 1 < profile.length ? [...profile.slice(0, last + 1), ...resampled(profile.slice(last + 1), step)] : profile;
+    }
+    return resampled(profile, step);
+  };
+  const rows =
+    kind === "cut" || kind === "hobnail" || kind === "swirl"
+      ? resampled(profile, Math.max(2, (2 * Math.PI * rMax) / n / 6))
+      : zoned
+        ? zonedRows(Math.max(2, height / 60))
+        : profile;
   const segs = Math.min(320, Math.max(segments, kind || relief.rim ? n * (kind === "cut" || kind === "hobnail" ? 8 : 10) : segments));
   const g = latheGeometry(rows, segs);
   const pos = g.getAttribute("position");
@@ -1138,13 +1166,27 @@ function rotDegOf(part: Part): number | undefined {
 /** Merge, with every piece made non-indexed first — ExtrudeGeometry is non-indexed and the
  *  parametric shapes are indexed, and mergeGeometries refuses a mix. The pieces are left for the
  *  caller to dispose. */
+/** Every merge of pieces WITH vertices that came back empty — three's mergeGeometries refuses pieces
+ *  whose attributes differ (a colour, a uv set, normals) and returns null, and the body vanished
+ *  without a word (Sami 224, fix cycle 2 R1). Counted so a sweep can fail on one
+ *  (scripts/scene-geometry-sweep.check.ts) and warned of in development. */
+export const mergeFailures: { count: number; last: string | null } = { count: 0, last: null };
+
 function mergeNonIndexed(pieces: BufferGeometry[]): BufferGeometry {
   const flat = pieces.map((g) => (g.index ? g.toNonIndexed() : g));
   const live = flat.filter((g) => (g.getAttribute("position")?.count ?? 0) > 0);
   let out: BufferGeometry;
   if (live.length === 0) out = new BufferGeometry();
   else if (live.length === 1) out = live[0].clone();
-  else out = mergeGeometries(live, false) ?? new BufferGeometry();
+  else {
+    const merged = mergeGeometries(live, false);
+    if (!merged) {
+      mergeFailures.count++;
+      mergeFailures.last = live.map((g) => Object.keys(g.attributes).sort().join("+")).join(" | ");
+      if (process.env.NODE_ENV !== "production") console.warn(`scene-geometry: ${live.length} pieces did not merge (attributes ${mergeFailures.last}) — the body is drawn empty`);
+    }
+    out = merged ?? new BufferGeometry();
+  }
   out.clearGroups();
   for (let i = 0; i < flat.length; i++) if (flat[i] !== pieces[i]) flat[i].dispose();
   return out;
@@ -1281,8 +1323,10 @@ export function bodyGeometry(body: BodyNode): Built[] {
   for (const { material, piece, pieces } of groups.values()) {
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
-    // heads) — a merge of pieces with and without one would drop them all.
-    if (material.kind === "foliage" || material.kind === "petal") for (const p of pieces) withColour(p);
+    // heads) — a merge of pieces with and without one would drop them all. The same holds for ANY
+    // group where one piece brings a colour (a feather drum: a lathe and its blobs in one cloth —
+    // Sami 224's shade vanished, fix cycle 2 R1): white is what a material that ignores it never reads.
+    if (material.kind === "foliage" || material.kind === "petal" || pieces.some((p) => p.getAttribute("color"))) for (const p of pieces) withColour(p);
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.

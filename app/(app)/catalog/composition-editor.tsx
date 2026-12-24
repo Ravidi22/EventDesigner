@@ -706,7 +706,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
 
             {/* The arrangement in a room of its own, in the canvas's corner — above the bar's band, under
                 its popovers. Hidden, never unmounted, once opened. */}
-            {sceneMounted && <ScenePane subject={sceneSubject} open={scene3d} onClose={() => setScene3d(false)} emptyText="אין עדיין פריטים להציג" />}
+            {sceneMounted && <ScenePane subject={sceneSubject} open={scene3d} onClose={() => setScene3d(false)} emptyText="אין עדיין פריטים להציג" physicalGlass={false} />}
 
             {/* The selection's bar, bottom centre — the studio's inspector bar, the few verbs that apply. */}
             {refsNow.length > 0 && (
