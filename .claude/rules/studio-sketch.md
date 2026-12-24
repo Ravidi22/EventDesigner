@@ -26,7 +26,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **Saved sketches are rows, not a settings list (`sketch_templates`, `lib/studio/sketch-actions.ts`).** `adoptSketch` (`lib/studio/sketches.ts`, `check:sketches`) drops drapes and feature arrangements in another venue. The meeting's `app/meeting/sketch-pick-stage.tsx` draws AND writes the filtered document.
 
-- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's own undo entry. Only a NEW landing lifts, on top (`landOnTop`); a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. `check:stacking`. A rug never rises over a stage by itself (`liftsOnto`; stages rule, EVE-124).
+- **The floor stack settles itself after a drag (`autoStack`, `lib/design-document/stacking.ts`).** The smaller thing stands on the bigger, in the drag's undo entry. Only a NEW landing lifts, on top (`landOnTop`); a standing pair with a stored `order` (`StackEntry.ordered`) is left alone. `check:stacking`. A rug never rises over a stage alone (`liftsOnto`; stages rule, EVE-124).
   - `restackTo(…, boxes)` brings along what stands on the moved things ("לחזית"); "לאחור" carries nothing, and a thing deliberately sent behind is never cargo.
 
 - **Multi-select on the sketch:** the rubber-band takes what it TOUCHES; the hall editor still encloses.
