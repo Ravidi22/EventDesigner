@@ -1154,7 +1154,7 @@ async function verifySuppliers() {
   );
   check("…and is priced separately as exposure", drawn.potential.cost >= 560, String(drawn.potential.cost));
 
-  await issueQuote(eventId, { layout: DEFAULT_LAYOUT, total: 5000, discount: 0 });
+  await issueQuote(eventId, { layout: DEFAULT_LAYOUT, total: 5000, discount: 0 }, ""); // no draft yet: ""
   // A sent quote is still exposure. The client's answer is what moves it into the order — the
   // line fetchProcurement draws at `confirmedAt`, and the reason events.confirmed_at exists.
   const quoted = await fetchProcurement("2026-09-01", "2026-09-30");

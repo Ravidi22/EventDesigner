@@ -23,7 +23,8 @@ import type { Product } from "@/lib/catalog/types";
 import { fetchEvents, saveEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { saveDocument } from "@/lib/studio/actions";
-import { issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
+import { issueQuote } from "@/lib/quotes/actions";
+import { writeQuoteDraft } from "@/lib/quotes/draft-write";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { issueOrder } from "@/lib/billing/actions";
 import { defaultSchedule } from "@/lib/billing/rules";
@@ -289,9 +290,12 @@ export async function seed(): Promise<Fixture> {
   const content = drawing(0);
   await saveDocument(eventId, content);
   step("quote");
-  await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800, paletteNote: `סימון ${M}` }, total: 11800, discount: 0 } as never);
+  // No draft yet (""): issuing writes the first one, with the layout it issues.
+  const quoted = await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, finalPrice: 11800, paletteNote: `סימון ${M}` }, total: 11800, discount: 0 } as never, "");
+  if (quoted.conflict) throw new Error("fixture: A's quote was not issued (its draft had moved)");
 
-  await saveQuoteDraft(eventId, { ...DEFAULT_LAYOUT, paletteNote: `סימון ${marker}` });
+  // The plain writer, last-write-wins: saveQuoteDraft takes a revision, and this draft is the first.
+  await writeQuoteDraft(orgA, eventId, { ...DEFAULT_LAYOUT, paletteNote: `סימון ${marker}` });
   step("billing order");
   const today = ISO(new Date());
   const line = { key: "design", label: "עיצוב", quantity: 1, unit: "unit" as const, unitPrice: 11800, total: 11800 };

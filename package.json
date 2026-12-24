@@ -211,6 +211,7 @@
     "check:quote": "tsx lib/outputs/quote.check.ts",
     "check:quote-sections": "tsx lib/outputs/quote-sections.check.ts",
     "check:quote-layout": "tsx lib/quotes/layout.check.ts",
+    "check:draft-queue": "tsx lib/quotes/draft-queue.check.ts",
     "check:billing": "tsx lib/billing/rules.check.ts",
     "check:billing-entities": "tsx lib/billing/entities.check.ts",
     "check:collect": "tsx lib/billing/collect.check.ts",

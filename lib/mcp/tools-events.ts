@@ -155,7 +155,7 @@ export const EVENT_READ_TOOLS = {
         if (!c.seesMoney) return refused({ error: NO_MONEY });
         const scope = await readEventScope(eventId);
         if (!scope) return refused({ error: NO_EVENT });
-        const [draft, issued, settings] = await Promise.all([fetchQuoteDraft(eventId), fetchIssuedQuote(eventId), fetchSettings()]);
+        const [draft, issued, settings] = await Promise.all([fetchQuoteDraft(eventId).then((d) => d?.layout ?? null), fetchIssuedQuote(eventId), fetchSettings()]);
         const quote = quoteOf(scope, draft, settings);
         const { layout } = quote;
         return json({
