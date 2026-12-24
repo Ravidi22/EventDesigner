@@ -61,6 +61,12 @@ export interface DocumentIssuer {
   bankDetails: string;
 }
 
+/** An issuer as a LETTERHEAD — what the quote and the crew sheets print at their head, and NOT the
+ *  bank account (PR #99 review). Crew draw those sheets, and crew never sees the money; no screen
+ *  that reads a letterhead prints a bank account. Built by an allowlist (entities.ts letterheadOf),
+ *  so a field added to DocumentIssuer later stays out until it is let in. */
+export type IssuerLetterhead = Omit<DocumentIssuer, "bankDetails">;
+
 /** The kinds, in the order they happen:
  *    order               הזמנה — the client's yes, written down (ניהול ספרים s.15, the order book)
  *    payment_request     דרישת תשלום — "please pay X by date"; NOT fiscal, no VAT a client may deduct

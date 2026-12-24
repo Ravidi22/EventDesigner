@@ -7,19 +7,26 @@
 // every write is the OWNER's. An entity carries the bank account a payment request sends the client
 // to, and the name and number a tax invoice is filed under: changing it is changing whose books the
 // next document lands in, and whose account the next transfer goes to. Every write is audited.
+// The one read every member makes, fetchEventIssuer (the quote, the crew sheets), is a LETTERHEAD:
+// no bank account, for anyone.
+//
+// RACES (PR #99 review): a save that renumbers an entity and a delete both lock its row FOR UPDATE
+// and ask entityUsed INSIDE that transaction; an issue under the entity takes the same row FOR SHARE
+// before its number (actions.ts insertDocument). So a document is never numbered under an entity
+// that is being deleted, or under a number that is changing.
 //
 // Deliberately NOT importing lib/billing/actions.ts: the quote (app/(app)/outputs, a client-facing
 // area) calls fetchEventIssuer, and that module reaches the supplier side (check:costs).
-import { and, desc, eq, like, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg, type Actor } from "@/lib/db/org";
 import { revalidateBilling, revalidateSettings } from "@/lib/db/revalidate";
 import { billingDocuments, events, legalEntities, venueBillingEntities, venues } from "@/lib/db/schema";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
-import { cleanEntityInput, entityIdForEvent, entityProblem, type LegalEntity } from "./entities";
+import { cleanEntityInput, entityIdForEvent, entityProblem, letterheadOf, seriesOf, type LegalEntity } from "./entities";
 import { entitiesOf, issuerFor, issuerSettingsOf, mappedEntityId } from "./entity-reads";
-import type { DocumentIssuer, DocumentKind, DocumentStatus } from "./types";
+import { DOCUMENT_KINDS, type DocumentKind, type DocumentStatus, type IssuerLetterhead } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,17 +46,42 @@ async function owner(): Promise<Actor> {
   return actor;
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
+
 /** Whether any document — of any kind, cancelled ones included — was numbered in this entity's
  *  series. Once one was, its number is a taxpayer's books and the entity can neither be deleted nor
- *  become another taxpayer. */
-async function entityUsed(organizationId: string, entityId: string): Promise<boolean> {
-  const [row] = await db()
+ *  become another taxpayer. Asked INSIDE the transaction that holds the entity's row lock (see
+ *  RACES above); the series are named (seriesOf), so the (organisation, series, number) index
+ *  answers it. */
+async function entityUsed(tx: Tx, organizationId: string, entityId: string): Promise<boolean> {
+  const [row] = await tx
     .select({ id: billingDocuments.id })
     .from(billingDocuments)
-    .where(and(eq(billingDocuments.organizationId, organizationId), like(billingDocuments.series, `%@${entityId}`)))
+    .where(
+      and(
+        eq(billingDocuments.organizationId, organizationId),
+        inArray(
+          billingDocuments.series,
+          DOCUMENT_KINDS.map((k) => seriesOf(k, entityId)),
+        ),
+      ),
+    )
     .limit(1);
   return !!row;
 }
+
+/** The entity's row, locked for this transaction — undefined when it is not this business's. */
+async function lockEntity(tx: Tx, organizationId: string, entityId: string): Promise<{ number: string } | undefined> {
+  const [row] = await tx
+    .select({ number: legalEntities.number })
+    .from(legalEntities)
+    .where(and(eq(legalEntities.id, entityId), eq(legalEntities.organizationId, organizationId)))
+    .for("update");
+  return row;
+}
+
+const USED_NUMBER = "כבר הופקו מסמכים בשם הישות הזו — אי אפשר לשנות את המספר שלה. ישות עם מספר אחר היא ישות חדשה.";
+const USED_DELETE = "כבר הופקו מסמכים בשם הישות הזו — היא נשמרת עם הספרים שלה ואי אפשר למחוק אותה.";
 
 /** The business's legal entities, each with the venues it bills. */
 export async function fetchLegalEntities(): Promise<LegalEntity[]> {
@@ -78,15 +110,16 @@ export async function saveLegalEntity(id: string | null, input: unknown): Promis
     others.filter((o) => o.id !== id),
   );
   if (problem) return { error: problem };
-  if (before && before.number !== e.number && (await entityUsed(organizationId, before.id))) {
-    return { error: "כבר הופקו מסמכים בשם הישות הזו — אי אפשר לשנות את המספר שלה. ישות עם מספר אחר היא ישות חדשה." };
-  }
   const logoUrl = ownedFileUrl(e.logoUrl, organizationId);
   const values = { ...e, logoUrl, updatedAt: new Date() };
 
-  await db().transaction(async (tx) => {
+  const refused = await db().transaction(async (tx) => {
     let target = id;
     if (id) {
+      const locked = await lockEntity(tx, organizationId, id);
+      if (!locked) throw new Error("entity not found");
+      // Under the lock: an issue under the entity either finished first (and is seen here) or waits.
+      if (locked.number !== e.number && (await entityUsed(tx, organizationId, id))) return USED_NUMBER;
       await tx
         .update(legalEntities)
         .set(values)
@@ -106,7 +139,9 @@ export async function saveLegalEntity(id: string | null, input: unknown): Promis
       summary: id ? `עדכון ישות משפטית: ${e.name}` : `ישות משפטית חדשה: ${e.name}`,
       people: await peopleOf(tx, [actor.userId]),
     });
+    return null;
   });
+  if (refused) return { error: refused };
   await removeReplacedFile(before?.logoUrl, logoUrl, organizationId);
   revalidateSettings();
   revalidateBilling();
@@ -119,10 +154,10 @@ export async function deleteLegalEntity(id: string): Promise<LegalEntity[] | { e
   assertId(id, "id");
   const actor = await owner();
   const organizationId = actor.organizationId;
-  if (await entityUsed(organizationId, id)) {
-    return { error: "כבר הופקו מסמכים בשם הישות הזו — היא נשמרת עם הספרים שלה ואי אפשר למחוק אותה." };
-  }
   const gone = await db().transaction(async (tx) => {
+    if (!(await lockEntity(tx, organizationId, id))) return null;
+    // Under the lock (see RACES above): no document can be numbered under it from here to the delete.
+    if (await entityUsed(tx, organizationId, id)) return "used" as const;
     const [row] = await tx
       .delete(legalEntities)
       .where(and(eq(legalEntities.id, id), eq(legalEntities.organizationId, organizationId)))
@@ -139,6 +174,7 @@ export async function deleteLegalEntity(id: string): Promise<LegalEntity[] | { e
     return row;
   });
   if (!gone) throw new Error("entity not found");
+  if (gone === "used") return { error: USED_DELETE };
   await removeReplacedFile(gone.logoUrl, null, organizationId);
   revalidateSettings();
   revalidateBilling();
@@ -193,10 +229,13 @@ export async function setVenueEntity(venueId: string, entityId: string | null): 
  * (entities.ts entityIdForEvent): its live order's issuer, else the entity named for its venue, else
  * the business's own details. The quote lays it over the letterhead (entities.ts withIssuer).
  *
- * Any member may ask (the quote is drawn by whoever opens /outputs). What comes back is the legal
- * identity the client sees printed anyway — no figures.
+ * Any member may ask (the quote and the crew sheets are drawn by whoever opens /outputs, crew
+ * included). So what comes back is a LETTERHEAD (entities.ts letterheadOf) — the legal identity the
+ * client sees printed anyway, and never the bank account: crew never sees the money, and neither
+ * screen that reads this prints one (PR #99 review). The payment request's bank is read by the
+ * billing actions, which keep it from crew.
  */
-export async function fetchEventIssuer(eventId: string): Promise<DocumentIssuer> {
+export async function fetchEventIssuer(eventId: string): Promise<IssuerLetterhead> {
   assertId(eventId, "eventId");
   const organizationId = await currentOrg();
   const [event] = await db()
@@ -205,9 +244,11 @@ export async function fetchEventIssuer(eventId: string): Promise<DocumentIssuer>
     .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
     .limit(1);
   if (!event) throw new Error("event not found");
+  // Every live order (normally one), and entityIdForEvent picks — the ledger's own ordering
+  // (rules.ts latestLiveOrder), never a second one here.
   const [orders, mapped] = await Promise.all([
     db()
-      .select({ kind: billingDocuments.kind, status: billingDocuments.status, series: billingDocuments.series, issuedAt: billingDocuments.issuedAt })
+      .select({ kind: billingDocuments.kind, status: billingDocuments.status, series: billingDocuments.series, number: billingDocuments.number, issuedAt: billingDocuments.issuedAt })
       .from(billingDocuments)
       .where(
         and(
@@ -217,11 +258,9 @@ export async function fetchEventIssuer(eventId: string): Promise<DocumentIssuer>
           ne(billingDocuments.status, "cancelled"),
           ne(billingDocuments.status, "superseded"),
         ),
-      )
-      .orderBy(desc(billingDocuments.issuedAt))
-      .limit(1),
+      ),
     mappedEntityId(organizationId, event.venueId),
   ]);
-  const docs = orders.map((o) => ({ kind: o.kind as DocumentKind, status: o.status as DocumentStatus, series: o.series, issuedAt: o.issuedAt.getTime() }));
-  return issuerFor(organizationId, entityIdForEvent(docs, mapped));
+  const docs = orders.map((o) => ({ kind: o.kind as DocumentKind, status: o.status as DocumentStatus, series: o.series, number: o.number, issuedAt: o.issuedAt.getTime() }));
+  return letterheadOf(await issuerFor(organizationId, entityIdForEvent(docs, mapped)));
 }

@@ -119,8 +119,8 @@ export function OutputsScreen({
   // the read fails — the sheet then simply marks no railing, which is what an unset rule means.
   const [railingAboveMm, setRailingAboveMm] = useState<number | null>(null);
   // The studio's name, for the title block and the cover — it used to print an empty "סטודיו" cell.
-  const [ownName, setStudioName] = useState("");
-  const [ownPhone, setStudioPhone] = useState("");
+  const [ownName, setOwnName] = useState("");
+  const [ownPhone, setOwnPhone] = useState("");
   // An event billed under one of the business's legal entities (EVE-136) prints that entity's name
   // and phone on its sheets, as the quote does; else the studio's own.
   const [entity, setEntity] = useState<{ eventId: string; name: string; phone: string } | null>(null);
@@ -136,8 +136,8 @@ export function OutputsScreen({
     fetchSettings()
       .then((r) => {
         if (!live) return;
-        setStudioName(r.businessName);
-        setStudioPhone(r.phone);
+        setOwnName(r.businessName);
+        setOwnPhone(r.phone);
         setDocStyle(r.docStyle);
       })
       .catch(() => {});

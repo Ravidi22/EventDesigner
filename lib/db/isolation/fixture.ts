@@ -412,7 +412,8 @@ export async function seed(): Promise<Fixture> {
   if (!venue) throw new Error("fixture: A's venue is not on A's list");
   const bareEventId = id();
   await saveEvent(anEvent(bareEventId, `אירוע ריק ${M}`));
-  // A's legal entities (EVE-136), and its spare venue billed under one.
+  // A's legal entities (EVE-136), and its MAIN venue (`venueId`) billed under the first — the events
+  // there that already have an order stay under A's own details (the order fixes the issuer).
   const entities = ok(await saveLegalEntity(null, { name: `שותפות ${M}`, vatStatus: "partnership", number: "551234567", address: "רחוב 3" }), "A's legal entity");
   const withSpare = ok(await saveLegalEntity(null, { name: `חברה ${M}`, vatStatus: "company", number: "511234567" }), "A's second legal entity");
   const entityId = entities[0].id;

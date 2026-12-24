@@ -33,7 +33,7 @@ import { fetchSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
 import { fetchEventIssuer } from "@/lib/billing/entity-actions";
 import { withIssuer } from "@/lib/billing/entities";
-import type { DocumentIssuer } from "@/lib/billing/types";
+import type { IssuerLetterhead } from "@/lib/billing/types";
 import { patchEvent } from "@/lib/events/actions";
 import { fetchFolder, fetchImages } from "@/lib/gallery/actions";
 import type { GalleryImage } from "@/lib/gallery/types";
@@ -123,7 +123,8 @@ export function Quote({
   // Who the quote is issued by when it is NOT the studio's own details (EVE-136): the legal entity the
   // event's venue is billed under. Laid over the letterhead for PRINTING only — `settings` stays the
   // studio's own, because "פרטי הסטודיו" below edits and saves exactly that row.
-  const [issuer, setIssuer] = useState<DocumentIssuer>();
+  // A LETTERHEAD (no bank account — the quote prints none, and crew may open it): fetchEventIssuer.
+  const [issuer, setIssuer] = useState<IssuerLetterhead>();
   const printed = useMemo(() => (settings ? withIssuer(settings, issuer?.entityId ? issuer : undefined) : null), [settings, issuer]);
   const [issued, setIssued] = useState<IssuedQuote | null>(null);
   const [layout, setLayout] = useState<QuoteLayout>(DEFAULT_LAYOUT);

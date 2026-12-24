@@ -91,6 +91,12 @@ export function BillingScreen({ data, month }: { data: Ledger | Promise<Ledger>;
           </p>
         )}
         {(ledger || !error) && <LedgerTiles totals={ledger?.totals} />}
+        {/* The tiles add up every issuer's documents (EVE-136): two legal entities are two taxpayers,
+            and their VAT is reported apart. Until the ledger is per entity, say so — the CSV's
+            "מנפיק" column splits it (PR #99 review). */}
+        {ledger && new Set(ledger.rows.map((r) => r.issuer?.entityId ?? "")).size > 1 && (
+          <p className="text-sm text-ink-soft">הסכומים כוללים את המסמכים של כל המנפיקים יחד. לדיווח מע״מ של ישות אחת — סננו את קובץ ה־CSV לפי עמודת ״מנפיק״.</p>
+        )}
   
         {ledger && (ledger.unsent > 0 || ledger.pendingAllocation > 0) && (
           <p className="text-sm text-warn-ink">

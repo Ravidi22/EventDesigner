@@ -1,7 +1,7 @@
 // npm run check:billing-entities — the self-check of ./entities.ts (EVE-136), kept beside it so it never
 // ships in the browser bundle.
-import { cleanEntityInput, entityIdForEvent, entityProblem, issuerFromEntity, issuerFromSettings, seriesEntity, seriesKind, seriesOf, withIssuer, type LegalEntity } from "./entities";
-import { frozenText } from "./rules";
+import { cleanEntityInput, entityIdForEvent, entityProblem, issuerFromEntity, issuerFromSettings, letterheadOf, seriesEntity, seriesKind, seriesOf, withIssuer, type LegalEntity } from "./entities";
+import { frozenText, liveOrder } from "./rules";
 import type { BillingDocument, VatStatus } from "./types";
 
 const assert = (c: boolean, m: string) => {
@@ -31,6 +31,18 @@ assert(entityIdForEvent([order(seriesOf("order", F), 1, "cancelled")], E) === E,
 assert(entityIdForEvent([order(seriesOf("order", F), 1)], undefined, { series: "tax_invoice_receipt" }) === undefined, "a credit or receipt follows ITS invoice's issuer, not the order's");
 assert(entityIdForEvent([], E, { series: seriesOf("tax_invoice", F) }) === F, "…an entity's invoice is credited by that entity");
 
+// ── ONE live order (PR #99 review): the ledger and the issuer must never read two different orders ──
+// Numbers of two series cannot be compared — the entity's order #1 may be newer than the studio's
+// #1002 — so both pick by the time the number was taken. Two live orders happen only when two
+// issueOrder calls race; then the balance and the issuer must still come from the same books.
+const full = (d: D, number: number, id: string) => ({ ...d, id, number }) as unknown as BillingDocument;
+const raced = [full(order("order", 100), 1002, "own"), full(order(seriesOf("order", E), 200), 1, "entity")];
+assert(liveOrder(raced)?.id === "entity", "the live order is the one issued LAST, not the one with the higher number");
+assert(entityIdForEvent(raced, undefined) === seriesEntity(liveOrder(raced)!.series), "the issuer is the live order's — the same order the ledger reads");
+assert(entityIdForEvent([...raced].reverse(), undefined) === E && liveOrder([...raced].reverse())?.id === "entity", "…in whatever order the rows arrive");
+const tied = [full(order("order", 300), 7, "first"), full(order("order", 300), 8, "second")];
+assert(liveOrder(tied)?.id === "second", "one millisecond, one series: the higher number is the later");
+
 // ── The issuer ──
 const settings = {
   businessName: "סטודיו רונית",
@@ -54,6 +66,14 @@ const printed = withIssuer(settings, byEntity);
 assert(printed.businessName === entity.name && printed.businessNumber === entity.number && printed.vatStatus === "partnership" && printed.address === entity.address, "the letterhead takes the entity's identity");
 assert(printed.instagram === "ronit", "the brand stays the studio's");
 assert(withIssuer(settings, undefined) === settings, "no issuer: the settings untouched");
+
+// ── The letterhead: what the quote and the crew sheets read (PR #99 review) ──
+// Crew draw those sheets, and crew never sees the money — so the read they share carries no bank.
+const head = letterheadOf({ ...byEntity, bankDetails: "בנק השותפות" });
+assert(!("bankDetails" in head) && !JSON.stringify(head).includes("בנק"), "a letterhead never carries the bank account");
+assert(head.entityId === E && head.name === entity.name && head.number === entity.number && head.vatStatus === "partnership" && head.address === entity.address, "…and keeps the legal identity");
+assert(withIssuer(settings, head).bankDetails === "", "a letterhead laid over the studio's settings prints NO bank — never the studio's own");
+assert(letterheadOf(issuerFromSettings(settings)).entityId === undefined, "the business's own details as a letterhead name no entity");
 
 // ── Input and refusals ──
 const clean = cleanEntityInput({ name: "  חברה  ", vatStatus: "llc", number: "51-234567-8", logoUrl: 7 });

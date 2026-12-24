@@ -22,7 +22,8 @@ import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { revalidateBilling } from "@/lib/db/revalidate";
-import { billingDocuments, documentCounters, events, issuedQuotes, studioSettings } from "@/lib/db/schema";
+import { billingDocuments, documentCounters, events, issuedQuotes, legalEntities, studioSettings } from "@/lib/db/schema";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { fetchEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
@@ -246,6 +247,19 @@ interface Draft {
 async function insertDocument(tx: Tx, organizationId: string, issuedBy: string | null, d: Draft): Promise<BillingDocument> {
   // Each legal entity is its own taxpayer with its own consecutive books (entities.ts seriesOf).
   const series = seriesOf(d.kind, d.issuer.entityId);
+  if (d.issuer.entityId) {
+    // The issuer was resolved before this transaction. Hold the entity's row (FOR SHARE — issues under
+    // one entity still run side by side; a delete or a renumber takes it FOR UPDATE and waits, then
+    // sees this document: entity-actions.ts RACES) and refuse if it went, or its number moved, in
+    // between — else a document lands in the series of an entity that no longer exists, or under a
+    // number that is no longer the entity's (PR #99 review). Taken BEFORE the counter's lock, always.
+    const [entity] = await tx
+      .select({ number: legalEntities.number })
+      .from(legalEntities)
+      .where(and(eq(legalEntities.id, d.issuer.entityId), eq(legalEntities.organizationId, organizationId)))
+      .for("share");
+    if (!entity || entity.number !== d.issuer.number) throw new Error("the legal entity changed while the document was being issued — try again");
+  }
   const number = await takeNumber(tx, organizationId, series);
   const issuedAt = new Date();
   const required = allocationRequired(d.kind, d.totals.net, d.documentDate);
@@ -344,10 +358,20 @@ export interface EventBilling {
   today: string;
 }
 
-/** Everything the event drawer's billing section shows, in one call. */
+/** A bank account kept from a role that does not see the money (ROLE_CAPABILITIES — crew). */
+function bankless(i: DocumentIssuer): DocumentIssuer {
+  return { ...i, bankDetails: "" };
+}
+
+/** Everything the event drawer's billing section shows, in one call.
+ *
+ *  ⚠ Crew opens the same drawer. No bank account reaches crew — the business's or a legal entity's
+ *  (EVE-136), on the basis or frozen on a document (PR #99 review). */
 export async function fetchEventBilling(eventId: string): Promise<EventBilling> {
   assertId(eventId, "eventId");
-  const organizationId = await currentOrg();
+  const actor = await currentActor();
+  const organizationId = actor.organizationId;
+  const money = ROLE_CAPABILITIES[actor.role].money;
   const [documents, quoteRow, event] = await Promise.all([
     documentsOf(organizationId, eventId),
     db()
@@ -359,11 +383,13 @@ export async function fetchEventBilling(eventId: string): Promise<EventBilling> 
     fetchEvent(eventId),
   ]);
   // Whose name the drawer's next document goes out under — the same resolution the issue makes.
-  const basis = event ? await eventBasis(organizationId, event, documents) : await basisOf(organizationId);
+  const full = event ? await eventBasis(organizationId, event, documents) : await basisOf(organizationId);
+  const basis = money ? full : { ...full, bankDetails: "", issuer: bankless(full.issuer) };
+  const seen = money ? documents : documents.map((d) => (d.issuer ? { ...d, issuer: bankless(d.issuer) } : d));
   const now = today();
   return {
-    documents,
-    ledger: eventLedger(documents, now),
+    documents: seen,
+    ledger: eventLedger(seen, now),
     quote: quoteRow
       ? {
           total: Number(quoteRow.total) || 0,
@@ -393,10 +419,13 @@ export interface DocumentView {
   today: string;
 }
 
-/** One document with what its page prints beside it. */
+/** One document with what its page prints beside it. Owners and designers only, like its page (which
+ *  redirects crew) — it carries the issuer's bank account. */
 export async function fetchDocument(id: string): Promise<DocumentView | null> {
   assertId(id, "id");
-  const organizationId = await currentOrg();
+  const actor = await currentActor();
+  if (!ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed");
+  const organizationId = actor.organizationId;
   const [row] = await db()
     .select()
     .from(billingDocuments)
@@ -529,27 +558,58 @@ export async function fetchCounters(): Promise<SeriesCounter[]> {
 }
 
 /** Where a series starts — a studio moving from another program continues its own sequence.
- *  Allowed only while the series has no document: after that the counter is the law's. */
+ *  Allowed only while the series has no document: after that the counter is the law's.
+ *
+ *  WHO (PR #99 review): never crew (crew never touches the books). A legal entity's series is the
+ *  OWNER's and is audited, like every other write on an entity (EVE-136 decision 6) — its start is
+ *  where that taxpayer's books begin. The business's own series stays open to a designer, as before.
+ *
+ *  Taken under the counter's own row lock, the one an issue takes (takeNumber): a document numbered
+ *  between "is the series empty?" and the write would otherwise be followed by a jump — a gap. */
 export async function setCounterStart(series: string, next: number): Promise<SeriesCounter[] | { error: string }> {
-  const organizationId = await currentOrg();
+  const actor = await currentActor();
+  if (!ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed");
+  const organizationId = actor.organizationId;
   // A series is a kind, or a kind of one of THIS business's entities — never a name a browser made up
   // (it would become a counter row nobody numbers from), never another business's entity.
   const kind = typeof series === "string" ? seriesKind(series) : undefined;
   const entityId = kind ? seriesEntity(series) : undefined;
   if (!kind || series !== seriesOf(kind, entityId)) throw new Error("unknown series");
-  if (entityId && !(await entitiesOf(organizationId)).some((e) => e.id === entityId)) throw new Error("unknown series");
+  const entity = entityId ? (await entitiesOf(organizationId)).find((e) => e.id === entityId) : undefined;
+  if (entityId && !entity) throw new Error("unknown series");
+  if (entity && actor.role !== "owner") throw new Error("only the owner sets where a legal entity's numbering starts");
   const n = Math.round(Number(next));
   if (!Number.isFinite(n) || n < 1 || n > 99_999_999) return { error: "מספר התחלה לא תקין" };
-  const [used] = await db()
-    .select({ id: billingDocuments.id })
-    .from(billingDocuments)
-    .where(and(eq(billingDocuments.organizationId, organizationId), eq(billingDocuments.series, series)))
-    .limit(1);
-  if (used) return { error: "כבר הופקו מסמכים בסדרה הזו — המספור ממשיך מעצמו" };
-  await db()
-    .insert(documentCounters)
-    .values({ organizationId, series, next: n })
-    .onConflictDoUpdate({ target: [documentCounters.organizationId, documentCounters.series], set: { next: n } });
+  const refused = await db().transaction(async (tx) => {
+    await tx.insert(documentCounters).values({ organizationId, series, next: 1 }).onConflictDoNothing();
+    await tx
+      .select({ next: documentCounters.next })
+      .from(documentCounters)
+      .where(and(eq(documentCounters.organizationId, organizationId), eq(documentCounters.series, series)))
+      .for("update");
+    const [used] = await tx
+      .select({ id: billingDocuments.id })
+      .from(billingDocuments)
+      .where(and(eq(billingDocuments.organizationId, organizationId), eq(billingDocuments.series, series)))
+      .limit(1);
+    if (used) return "כבר הופקו מסמכים בסדרה הזו — המספור ממשיך מעצמו";
+    await tx
+      .update(documentCounters)
+      .set({ next: n })
+      .where(and(eq(documentCounters.organizationId, organizationId), eq(documentCounters.series, series)));
+    if (entity) {
+      await recordAudit(tx, {
+        organizationId,
+        actorUserId: actor.userId,
+        action: "billing.entity_changed",
+        target: { kind: "legal_entity", id: entity.id },
+        summary: `${entity.name}: ${KIND_LABEL[kind]} — המספור מתחיל מ־${n}`,
+        people: await peopleOf(tx, [actor.userId]),
+      });
+    }
+    return null;
+  });
+  if (refused) return { error: refused };
   revalidateBilling();
   return fetchCounters();
 }

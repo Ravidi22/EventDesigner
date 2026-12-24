@@ -109,6 +109,8 @@ export function BillingSection({
                   <CounterRow
                     key={c.series}
                     counter={c}
+                    // An entity's books start where its OWNER says (setCounterStart refuses anyone else).
+                    readOnly={!!issuer.id && !owner}
                     onSave={async (next) => {
                       setError(null);
                       const out = await setCounterStart(c.series, next);
@@ -151,14 +153,14 @@ export function BillingSection({
   );
 }
 
-function CounterRow({ counter, onSave }: { counter: SeriesCounter; onSave: (next: number) => Promise<void> }) {
+function CounterRow({ counter, readOnly, onSave }: { counter: SeriesCounter; readOnly: boolean; onSave: (next: number) => Promise<void> }) {
   const [next, setNext] = useState(counter.next);
   const [busy, setBusy] = useState(false);
   const dirty = next !== counter.next;
   return (
     <Row>
       <span className="min-w-0 flex-1 font-medium text-ink">{KIND_LABEL[counter.kind]}</span>
-      {counter.used ? (
+      {counter.used || readOnly ? (
         <span className="nums text-sm text-muted">המספר הבא: {counter.next}</span>
       ) : (
         <>

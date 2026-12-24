@@ -21,7 +21,8 @@
 // already guaranteed "no gaps, no duplicates" now guarantee it per entity, unchanged.
 // docs/decisions/billing.md, "Legal entity per venue".
 import type { BusinessSettings } from "@/lib/settings/types";
-import { DOCUMENT_KINDS, VAT_STATUSES, type BillingDocument, type DocumentIssuer, type DocumentKind, type VatStatus } from "./types";
+import { latestLiveOrder } from "./rules";
+import { DOCUMENT_KINDS, VAT_STATUSES, type BillingDocument, type DocumentIssuer, type DocumentKind, type IssuerLetterhead, type VatStatus } from "./types";
 
 export interface LegalEntity {
   id: string;
@@ -102,6 +103,22 @@ export function issuerFromEntity(e: LegalEntity, s: IssuerSettings): DocumentIss
   };
 }
 
+/** An issuer as a letterhead — everything a page prints at its head, never the bank account (the
+ *  quote and the crew sheets; crew never sees the money). An ALLOWLIST, not "all but the bank": a
+ *  field added to DocumentIssuer later stays out until it is named here. */
+export function letterheadOf(i: DocumentIssuer | IssuerLetterhead): IssuerLetterhead {
+  return {
+    ...(i.entityId ? { entityId: i.entityId } : {}),
+    name: i.name,
+    vatStatus: i.vatStatus,
+    number: i.number,
+    address: i.address,
+    phone: i.phone,
+    email: i.email,
+    ...(i.logoUrl ? { logoUrl: i.logoUrl } : {}),
+  };
+}
+
 /** The entity an event is billed under: its venue's, when this business named one, else none. */
 export function entityForVenue(entities: readonly LegalEntity[], venueId: string | undefined): LegalEntity | undefined {
   return venueId ? entities.find((e) => e.venueIds.includes(venueId)) : undefined;
@@ -119,21 +136,22 @@ export function entityForVenue(entities: readonly LegalEntity[], venueId: string
  * choice (`mapped`) decides.
  */
 export function entityIdForEvent(
-  docs: readonly Pick<BillingDocument, "kind" | "status" | "series" | "issuedAt">[],
+  docs: readonly (Pick<BillingDocument, "kind" | "status" | "series" | "issuedAt"> & { number?: number })[],
   mapped: string | undefined,
   against?: Pick<BillingDocument, "series">,
 ): string | undefined {
   if (against) return seriesEntity(against.series);
-  const order = docs
-    .filter((d) => d.kind === "order" && d.status !== "cancelled" && d.status !== "superseded")
-    .sort((a, b) => b.issuedAt - a.issuedAt)[0];
+  // The SAME live order the ledger reads (rules.ts latestLiveOrder) — never a second ordering, or the
+  // balance and the issuer could come from two taxpayers' books.
+  const order = latestLiveOrder(docs);
   return order ? seriesEntity(order.series) : mapped;
 }
 
 /** The studio's settings with an issuer's legal identity laid over them — what the quote and a
  *  document page print. Brand fields (instagram, signature, owner, בס״ד, the direction) are untouched.
- *  No issuer = the settings as they are. */
-export function withIssuer<S extends IssuerSettings>(settings: S, issuer: DocumentIssuer | undefined): S {
+ *  No issuer = the settings as they are. A LETTERHEAD (no bank) prints no bank account — never the
+ *  studio's own in its place. */
+export function withIssuer<S extends IssuerSettings>(settings: S, issuer: DocumentIssuer | IssuerLetterhead | undefined): S {
   if (!issuer) return settings;
   return {
     ...settings,
@@ -144,7 +162,7 @@ export function withIssuer<S extends IssuerSettings>(settings: S, issuer: Docume
     phone: issuer.phone,
     email: issuer.email,
     logoUrl: issuer.logoUrl,
-    bankDetails: issuer.bankDetails,
+    bankDetails: "bankDetails" in issuer ? issuer.bankDetails : "",
   };
 }
 
