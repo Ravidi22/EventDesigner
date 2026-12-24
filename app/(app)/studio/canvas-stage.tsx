@@ -116,7 +116,7 @@ import { floorStack, type StackKind } from "@/lib/design-document/stacking";
 import { targetUnder, wallRuns } from "@/lib/studio/hang";
 import { hangCentreOf, hangPointOf, hangTargetsCache, overKeyOf, positionHungAt } from "./hang-targets";
 import { HangAxes, HangTies, type HangAxisGuide } from "./hang-ties";
-import { closeAlong, roomTargets, snapJoin, startTarget, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
+import { areaRefusal, closeAlong, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinHit, type JoinRef, type JoinTarget } from "@/lib/studio/joins";
 import { JoinMarker } from "./join-marker";
 
 /** What the area pen draws, as its messages name it. */
@@ -128,6 +128,7 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
 /** Where the corners tool's next click lands, and — on a room's wall — the join it lands on
  *  (lib/studio/joins.ts, EVE-66), with the drawing's start as a ref on that same room. */
 type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
+const roundAll = (pts: readonly Point[]) => pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
 /** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
 const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle: "אמצע הקיר", side: "על הקיר" };
 
@@ -1048,22 +1049,18 @@ export function CanvasStage({
       // A shape that is square to within a few degrees is MADE square — the closing side is the one
       // the designer never draws, and it is the one that comes out 2° off. Not one closed along the
       // walls: there the walls ARE the closing side, and squaring would pull corners off them (D4).
-      const raw = along ? along.outline.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })) : squareUp(pts);
-      const keep = raw.flatMap((p, i) => {
-        const q = raw[(i + 1) % raw.length];
-        return Math.hypot(q.x - p.x, q.y - p.y) > 1 ? [i] : [];
-      });
-      const clean = keep.map((i) => raw[i]);
-      const smooth = (along?.smooth ?? []).flatMap((i) => (keep.includes(i) ? [keep.indexOf(i)] : []));
+      const { outline: clean, smooth } = tidyOutline(along ? roundAll(along.outline) : squareUp(pts), along?.smooth);
       if (clean.length < 3) return;
-      if (selfIntersects(clean)) {
+      // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
+      const refused = areaRefusal(clean, walls);
+      if (refused === "crossed") {
         onAreaRefused?.(`הקווים חוצים זה את זה — סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       // The closed area is judged against the walls as a whole (lib/studio/wall-clip.ts): the closing
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
-      if (walls.length && crossesWalls(clean, walls)) {
+      if (refused === "wall") {
         onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר — Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
@@ -1144,24 +1141,24 @@ export function CanvasStage({
     const hit = snapJoin(raw, targets, reach) ?? (areaPts.length ? snapJoin(p, targets, reach) : null);
     if (!hit) return { p, hit: null };
     const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) };
-    // The side to a wall hit is held by the walls like nextCorner's (lib/studio/wall-clip.ts): one that
-    // would pass through a partition to reach the wall beyond is no landing — the side stops there.
-    const last = areaPts[areaPts.length - 1];
-    if (last && walls.length) {
-      const enclosed = areaPts.length >= 2 ? signedArea([...areaPts, at]) : 0;
-      const stop = clipToWalls(last, at, walls, enclosed > 0 ? 1 : enclosed < 0 ? -1 : undefined);
-      if (Math.hypot(stop.x - at.x, stop.y - at.y) > 1) return { p, hit: null };
-    }
+    // A side that would pass THROUGH a partition to reach the wall beyond is no landing — nextCorner's
+    // point stops at the partition. The wall it lands on never stops it, at any slant (reachesJoin).
+    if (!reachesJoin(areaPts, at, walls)) return { p, hit: null };
     return { p: at, hit, ...(started ? { start: started.ref } : {}) };
   };
   /** The close along the started room a click on this landing would make — null when it would not
-   *  close (not on that room, back on the first corner, or no corner off the walls yet: D3). */
-  const closeFor = (land: AreaLanding | null) => {
+   *  close (not on that room, back on the first corner, or no corner off the walls yet: D3), and when
+   *  finishArea would refuse it (round a partition, or crossing itself): the preview never offers what
+   *  the click refuses. `flip`: the other way round from the one Tab has picked. */
+  const closeFor = (land: AreaLanding | null, flip = closeFlip) => {
     const hit = land?.hit;
     if (!hit || !land.start || areaPts.length < 2) return null;
     const first = areaPts[0];
     if (Math.hypot(hit.p.x - first.x, hit.p.y - first.y) < 1) return null;
-    return closeAlong(hit.target, [...areaPts, hit.p], land.start, hit.ref, closeFlip);
+    const close = closeAlong(hit.target, [...areaPts, hit.p], land.start, hit.ref, flip);
+    if (!close) return null;
+    const { outline } = tidyOutline(roundAll(close.outline));
+    return outline.length >= 3 && !areaRefusal(outline, walls) ? close : null;
   };
   /** The angle of the wall nearest the first corner, when one stands within 3m; null otherwise. */
   const nearWallDeg = (first: Point): number | null => {
@@ -1303,9 +1300,10 @@ export function CanvasStage({
           areaCtx.current?.endSnap();
           onCancelArea();
         }
-      } else if (e.key === "Tab" && areaShape === "corners" && closeFor(areaCursor)) {
+      } else if (e.key === "Tab" && areaShape === "corners" && (closeFor(areaCursor) || closeFor(areaCursor, !closeFlip))) {
         // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
-        // ("Tab להפוך" on the pill); otherwise Tab is the page's.
+        // ("Tab להפוך" on the pill), or the other way round could be (this way is refused — a
+        // partition in it — and Tab must still bring the other back); otherwise Tab is the page's.
         setCloseFlip((f) => !f);
       } else if (e.key === "Backspace" || e.key === "Delete") {
         if (areaTyped) setAreaTyped((t) => t.slice(0, -1));

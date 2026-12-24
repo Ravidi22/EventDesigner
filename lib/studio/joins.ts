@@ -16,7 +16,8 @@
 import type { Point } from "@/lib/studio/hall";
 import { detectFaces, pointInPolygon } from "@/lib/venues/faces";
 import { nodeMap, type VenueStructure } from "@/lib/venues/structure";
-import { WALL_TOUCH_MM } from "@/lib/studio/wall-clip";
+import { clipToWalls, crossesWalls, WALL_TOUCH_MM } from "@/lib/studio/wall-clip";
+import { selfIntersects } from "@/lib/studio/geometry";
 
 export type JoinMark = "corner" | "middle" | "side";
 
@@ -216,6 +217,35 @@ export function closeAlong(target: JoinTarget, drawn: readonly Point[], start: J
   ways.sort((a, b) => (Math.abs(a.run - b.run) > 1 ? a.run - b.run : a.area - b.area));
   const pick = flip ? ways[1] : ways[0];
   return { outline: pick.outline, smooth: pick.smooth };
+}
+
+/** Whether the side from the last corner drawn (`drawn`'s last) reaches a join `at` on a room's wall: not
+ *  when it passes THROUGH a wall on its way (a partition between them). Judged without the stage's side
+ *  (clipToWalls' `inside`): with it, the very wall the side lands on, met at a slant that leans into the
+ *  stage, stopped the side a few millimetres short and the join was lost (QA of PR #105). A wall that
+ *  only reaches INTO the drawing is the close's to judge (areaRefusal). */
+export function reachesJoin(drawn: readonly Point[], at: Point, walls: readonly (readonly Point[])[]): boolean {
+  const last = drawn[drawn.length - 1];
+  if (!last || !walls.length) return true;
+  const stop = clipToWalls(last, at, walls);
+  return Math.hypot(stop.x - at.x, stop.y - at.y) <= 1;
+}
+
+/** The outline the area tool commits (the studio canvas's finishArea): every side under a millimetre
+ *  dropped, `smooth` carried to the points kept. */
+export function tidyOutline(raw: readonly Point[], smooth: readonly number[] = []): { outline: Point[]; smooth: number[] } {
+  const keep = raw.flatMap((p, i) => {
+    const q = raw[(i + 1) % raw.length];
+    return Math.hypot(q.x - p.x, q.y - p.y) > 1 ? [i] : [];
+  });
+  return { outline: keep.map((i) => raw[i]), smooth: smooth.flatMap((i) => (keep.includes(i) ? [keep.indexOf(i)] : [])) };
+}
+
+/** Why the area tool refuses an outline it would commit: its sides cross, or it crosses a wall
+ *  (crossesWalls — touching is not crossing). Null when it may be made. */
+export function areaRefusal(outline: readonly Point[], walls: readonly (readonly Point[])[]): "crossed" | "wall" | null {
+  if (selfIntersects(outline)) return "crossed";
+  return walls.length && crossesWalls(outline, walls) ? "wall" : null;
 }
 
 /** The room a drawing started at `start` belongs to, and the start as a ref on THAT room: of the

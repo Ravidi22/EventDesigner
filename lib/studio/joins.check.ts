@@ -3,7 +3,7 @@ import type { Point } from "@/lib/studio/hall";
 import { bulgeToCurve } from "@/lib/studio/geometry";
 import type { VenueStructure } from "@/lib/venues/structure";
 import { crossesWalls, wallPolylines } from "./wall-clip";
-import { areaAbs, borderBetween, closeAlong, joinPoint, roomTargets, snapJoin, startTarget, type JoinRef, type JoinTarget } from "./joins";
+import { areaAbs, areaRefusal, borderBetween, closeAlong, joinPoint, reachesJoin, roomTargets, snapJoin, startTarget, tidyOutline, type JoinRef, type JoinTarget } from "./joins";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -162,6 +162,32 @@ for (let i = 0; i < R.outline.length; i++) {
     const other = closeAlong(R, drawn, refAt(R, drawn[0]), refAt(R, drawn[3]), true)!;
     assert(Math.abs(areaAbs(other.outline) - (24_000_000 - want)) <= 1, `…flipped, the rest (side ${i}, ${t0}→${t1})`);
   }
+}
+
+// A side reaches a join on the wall it LANDS on at any slant (QA of PR #105, finding 1): drawn from (3,1.5)
+// back to the top wall of the 6 × 4 room, square, slanting back toward the start, or away from it — a
+// trapezoid wider at the wall. Only a wall the side passes THROUGH on its way (a partition) stops it.
+{
+  const roomWalls = wallPolylines(room);
+  const drawn = [{ x: 1000, y: 0 }, { x: 1000, y: 1500 }, { x: 3000, y: 1500 }];
+  for (const x of [2500, 3000, 3500, 4500, 5500]) assert(reachesJoin(drawn, { x, y: 0 }, roomWalls), `a side to the top wall at ${x / 1000} m reaches it`);
+  const away = closeAlong(R, [...drawn, { x: 3500, y: 0 }], refAt(R, drawn[0]), refAt(R, { x: 3500, y: 0 }), false)!;
+  assert(Math.abs(areaAbs(away.outline) - 3_375_000) <= 1, "…and the trapezoid wider at the wall closes along it");
+  // A free-standing wall at x = 2000, y 1000…3400 in the same room.
+  const part = build({ A: [0, 0], B: [6000, 0], C: [6000, 4000], D: [0, 4000], P: [2000, 1000], Q: [2000, 3400] }, [["A", "B"], ["B", "C"], ["C", "D"], ["D", "A"], ["P", "Q"]]);
+  const partWalls = wallPolylines(part);
+  const from = [{ x: 1000, y: 0 }, { x: 1000, y: 2000 }];
+  assert(!reachesJoin(from, { x: 6000, y: 2000 }, partWalls), "a side through a partition to the east wall does not reach it");
+  assert(!reachesJoin(from, { x: 4000, y: 0 }, partWalls), "…nor one through it to the top wall");
+  assert(reachesJoin(from, { x: 1500, y: 0 }, partWalls), "…one on this side of it does");
+  // QA finding 2: a close that would enclose the partition is refused by the commit — so it is never offered.
+  const [PR] = roomTargets(part);
+  const enclose = [{ x: 1000, y: 0 }, { x: 1000, y: 3800 }, { x: 3000, y: 3800 }, { x: 3000, y: 0 }];
+  const around = closeAlong(PR, enclose, refAt(PR, enclose[0]), refAt(PR, enclose[3]), false)!;
+  assert(areaRefusal(tidyOutline(around.outline).outline, partWalls) === "wall", "a close round a partition is refused, as the commit refuses it");
+  const beside = [{ x: 3000, y: 0 }, { x: 3000, y: 1500 }, { x: 5000, y: 1500 }, { x: 5000, y: 0 }];
+  assert(areaRefusal(tidyOutline(closeAlong(PR, beside, refAt(PR, beside[0]), refAt(PR, beside[3]), false)!.outline).outline, partWalls) === null, "…a bay beside it is not");
+  assert(tidyOutline([{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], [1, 3]).smooth.join() === "0,2", "tidyOutline drops a side under a millimetre and carries the smooth indices");
 }
 
 // Targets carry their area, so a pointer move never recomputes it (review nit).
