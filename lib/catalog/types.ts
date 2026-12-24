@@ -5,6 +5,7 @@ import type { EdgeCurve } from "../studio/hall";
 import type { Texture, TextureImage } from "./textures";
 import type { ElementStyle } from "../element-style";
 import type { Border } from "./border";
+import type { ClothSpec } from "./cloth";
 import type { AisleSpec } from "./aisle";
 import type { PartForm } from "./part-forms";
 import type { PartSize } from "./part-sizes";
@@ -577,6 +578,11 @@ export interface MapAppearance {
    *  one inside a gap, the fringe in a colour of its own. The row's; a placement may override it
    *  (Placement.border). Absent = the drawing it always had. Ignored on every other category. */
   border?: Border;
+  /** A TABLECLOTH's three parts (lib/catalog/cloth.ts, EVE-130): top, קונטור and skirt — each its
+   *  own colour and surface (a picture too: the row's files are vetted), the קונטור's depth and the
+   *  skirt's inset at the floor. A placement overrides field by field (Placement.cloth). Absent = the
+   *  cloth's own fabric on every part and the defaults. Read only on a cloth (not a runner). */
+  cloth?: ClothSpec;
   /** On an "arc": its sweep and band; absent = a half ring (ARC_SWEEP.default) with a default band.
    *  On a "circle": only `sweepDeg` is read — how much of the circle (כמה מהעיגול), a solid slice;
    *  absent = the whole circle. Hollowed with its radii open, a slice is the arc. */

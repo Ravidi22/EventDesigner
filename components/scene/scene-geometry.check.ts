@@ -10,6 +10,9 @@ import { rod } from "@/lib/scene/cage";
 import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
 import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
 import type { CustomStone, StoneShape } from "@/lib/catalog/stones";
+import { clothBuild } from "@/lib/scene/tables";
+import { SKIRT_INSET_MM } from "@/lib/catalog/cloth";
+import { SKIRT_FOLD_CLEAR_MM } from "@/lib/scene/cloth";
 
 let failed = 0;
 const assert = (ok: boolean, msg: string) => {
@@ -553,6 +556,42 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
   const built = bodyGeometry(drum);
   const count = built[0]?.geometry.getAttribute("position")?.count ?? 0;
   assert(built.length === 1 && count > lathePoints, `a lathe and a coloured blob in one material merge into one geometry holding both (${count} points, the lathe alone ${lathePoints})`);
+}
+
+{
+  // A tapered skirt's FOLDED surface (EVE-130, PR #97 review): the folds push the cloth in as well as
+  // out, so on a clamped table — a 120-deep banquet table's floor line is a thin loop — the front and
+  // back of the skirt must still never pass through each other (nor a small round's, its centre).
+  // Read off the built geometry, folds and all: row 0 of each column is its rim point.
+  const skirtPoints = (fp: Parameters<typeof clothBuild>[0]) => {
+    const part = clothBuild(fp, 750, 0, SKIRT_INSET_MM).skirt[0];
+    assert(part?.shape === "drape" && !!part.foot, `a ${JSON.stringify(fp)} has a tapered skirt`);
+    return partGeometry(part).getAttribute("position");
+  };
+  const crossing = (fp: Parameters<typeof clothBuild>[0], side: (rim: { x: number; y: number }, p: { x: number; y: number }) => number | null) => {
+    const pos = skirtPoints(fp);
+    // The grid is (rows + 1) × (N + 1); the first row is the rim, and its last point repeats its first.
+    let N = 1;
+    while (N < pos.count && !(Math.abs(pos.getX(N) - pos.getX(0)) < 1e-9 && Math.abs(pos.getZ(N) - pos.getZ(0)) < 1e-9 && Math.abs(pos.getY(N) - pos.getY(0)) < 1e-9)) N++;
+    const W = N + 1;
+    let worst = Infinity;
+    for (let i = 0; i < N; i++) {
+      const rim = { x: pos.getX(i) * 1000, y: pos.getZ(i) * 1000 };
+      for (let j = 1; j * W + i < pos.count; j++) {
+        const s = side(rim, { x: pos.getX(j * W + i) * 1000, y: pos.getZ(j * W + i) * 1000 });
+        if (s !== null) worst = Math.min(worst, s);
+      }
+    }
+    return worst;
+  };
+  // 240×120: the long sides' cloth stays on its own side of the centre line.
+  const banquet = crossing({ kind: "rect", widthMm: 2400, depthMm: 1200 }, (rim, p) => (Math.abs(rim.y) > 300 ? p.y * Math.sign(rim.y) : null));
+  assert(banquet > SKIRT_FOLD_CLEAR_MM / 2, `a 240×120's clamped skirt never folds through its other side (closest ${banquet.toFixed(1)} mm from the centre line)`);
+  // A small round: no fold reaches past the centre.
+  for (const d of [600, 300]) {
+    const round = crossing({ kind: "circle", diameterMm: d }, (rim, p) => (p.x * rim.x + p.y * rim.y) / Math.hypot(rim.x, rim.y));
+    assert(round > SKIRT_FOLD_CLEAR_MM / 2, `a ⌀${d / 10}'s clamped skirt never folds through its centre (closest ${round.toFixed(1)} mm)`);
+  }
 }
 
 if (failed) {

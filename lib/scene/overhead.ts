@@ -1626,6 +1626,115 @@ export function curtainBody(path: Point[], topMm: number, colour: string, tag: N
   return b;
 }
 
+// ── a curtain tied back at an opening (spec 2026-12-21-curtain-at-openings §3) ────────────────────
+
+/** How far the tied cloth stands proud of the line the pieces' own cloth hangs on, mm — in front
+ *  of them, never through them. */
+export const TIED_PROUD_MM = 90;
+/** How many folds the tied cloth gathers into, per metre of the half it covers at the rod. */
+const TIED_FOLDS_PER_M = 7;
+/** The deepest a fold swings at the tie, where the cloth is gathered tightest. */
+const TIED_FOLD_MAX_MM = 110;
+
+/** A point `s` mm along a polyline — past either end along its first or last run — with the
+ *  polyline's unit tangent there. */
+function alongPath(path: Point[], s: number): { p: Point; t: Point } {
+  const cum: number[] = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+  let i = 1;
+  while (i < path.length - 1 && cum[i] < s) i++;
+  const a = path[i - 1];
+  const b = path[i];
+  const seg = cum[i] - cum[i - 1] || 1;
+  const t = { x: (b.x - a.x) / seg, y: (b.y - a.y) / seg };
+  const f = (s - cum[i - 1]) / seg;
+  return { p: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, t };
+}
+
+/** The heights the tied cloth is cut at, top to floor: finer over the sweep above the opening. */
+function tiedLevels(topMm: number, clearMm: number, tieMm: number, bottomMm: number): number[] {
+  const out: number[] = [];
+  const run = (from: number, to: number, n: number) => {
+    for (let k = 0; k < n; k++) out.push(from + ((to - from) * k) / n);
+  };
+  if (topMm > clearMm + 1) run(topMm, clearMm, 10);
+  const mid = Math.min(clearMm, topMm);
+  if (mid > tieMm + 1) run(mid, tieMm, 6);
+  if (tieMm > bottomMm + 1) run(Math.min(mid, tieMm), bottomMm, 4);
+  out.push(bottomMm);
+  return out.filter((z, k) => k === 0 || Math.abs(z - out[k - 1]) > 0.5);
+}
+
+/** A curtain TIED BACK at an opening: `path` is the gap along the wall (room mm, the same line the
+ *  pieces' cloth hangs on, gap end to gap end), `side` the way into the room from it (+1 the path's
+ *  left-hand normal). Two cloths, one from each end: at the rod each covers its half of the gap so
+ *  the curtain is closed at the top; from there its inner edge sweeps out to the gap's edge, never
+ *  below `clearMm` inside the gap (the opening's head + a margin — the box no cloth enters), and the
+ *  cloth gathers to the tie at `tieMm`, then falls to the floor (or to `bottomMm`, a short curtain's
+ *  hem) behind its holdback. The folds keep their count all the way down, so they crowd and deepen
+ *  as the cloth narrows. The rod runs unbroken across the gap. `beside` says whether a piece hangs
+ *  beyond each end (absent = both): where none does, nothing is gathered past that end and there is
+ *  no holdback. */
+export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm: number, tieMm: number, colour: string, tag: NodeTag, opts: CurtainOpts & { bottomMm?: number; beside?: readonly [boolean, boolean] } = {}): ItemBuild {
+  const b = curtainBody(path, topMm, colour, tag, { ...opts, bare: true });
+  if (path.length < 2) return b;
+  let L = 0;
+  for (let i = 1; i < path.length; i++) L += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+  if (L < 1 || topMm <= 0) return b;
+  const half = L / 2;
+  const top = topMm;
+  const clear = Math.max(0, Math.min(clearMm, top));
+  // A short curtain's hem: the tied cloth stops where the pieces either side stop, never longer (PR
+  // #100 review). The tie is never under the hem; a hem at or over the tie has nothing to hold back,
+  // so it gets no holdback. A hem over the clear box only cuts the sweep off where it ends.
+  const bottom = Math.max(0, Math.min(opts.bottomMm ?? 0, top));
+  const tie = Math.max(bottom, Math.min(tieMm, clear));
+  const held = tie > bottom;
+  // How far onto the piece beside the gap the gathered cloth reaches: wide at the rod, narrow at the
+  // tie, flaring a little again to the floor.
+  const outTop = Math.min(300, half * 0.4);
+  const outTie = 70;
+  const outFloor = 140;
+  const outer = (z: number) => (z >= tie ? outTie + (outTop - outTie) * ((z - tie) / Math.max(1, top - tie)) : outFloor + (outTie - outFloor) * ((z - bottom) / Math.max(1, tie - bottom)));
+  // The inner edge: the middle of the gap at the rod, sweeping out to the gap's edge at the clear
+  // box's top; on the edge below it.
+  const inner = (z: number) => (z > clear && top > clear ? half * Math.sqrt((z - clear) / (top - clear)) : 0);
+  const widthTop = outTop + half;
+  const folds = Math.max(3, Math.round((widthTop / 1000) * TIED_FOLDS_PER_M));
+  const cols = folds * 4;
+  const levels = tiedLevels(top, Math.max(clear, bottom), tie, bottom);
+  const material = { ...clothMaterial(colour), twoSided: true };
+  for (const end of [0, 1] as const) {
+    const rows: Vec3[][] = levels.map((z) => {
+      // Gathered out onto the piece beside the gap — none where no piece stands (opts.beside).
+      const uo = opts.beside?.[end] === false ? 0 : -outer(z);
+      const ui = inner(z);
+      const width = ui - uo;
+      // Gathered tighter, deeper folds — up to TIED_FOLD_MAX_MM where the cloth is narrowest.
+      const amp = Math.min(TIED_FOLD_MAX_MM, PLEAT_AMPLITUDE_MM * Math.max(1, widthTop / Math.max(60, width)) ** 0.5);
+      const row: Vec3[] = [];
+      for (let i = 0; i <= cols; i++) {
+        const u = uo + (width * i) / cols;
+        const at = alongPath(path, end === 0 ? u : L - u);
+        const n = { x: -at.t.y * side, y: at.t.x * side };
+        const d = TIED_PROUD_MM + amp * (0.5 + 0.5 * Math.sin((Math.PI * 2 * folds * i) / cols));
+        row.push(vec3(at.p.x + n.x * d, at.p.y + n.y * d, z));
+      }
+      return row;
+    });
+    b.parts.push({ shape: "sheet", rows, at: vec3(0, 0, 0), material });
+    // The holdback: a band round the gathered cloth at the tie, on the cloth's own line.
+    if (!held || opts.beside?.[end] === false) continue;
+    const mid = alongPath(path, end === 0 ? -outTie / 2 : L + outTie / 2);
+    const n = { x: -mid.t.y * side, y: mid.t.x * side };
+    const d = TIED_PROUD_MM + TIED_FOLD_MAX_MM / 2;
+    b.parts.push({ shape: "box", w: outTie + 40, d: TIED_FOLD_MAX_MM + 40, h: 50, at: vec3(mid.p.x + n.x * d, mid.p.y + n.y * d, Math.max(0, tie - 25)), rotDeg: deg(Math.atan2(mid.t.y, mid.t.x)), material: metalMaterial(TIEBACK) });
+  }
+  return b;
+}
+/** A holdback's brass. */
+const TIEBACK = "#b39a6a";
+
 // ── cloth in the air: a sail and a ceiling drape (spec 2026-11-07 §6.3/§6.4) ──────────────────────
 
 /** The grid a sail's sheet and a swag are stitched from: this many cells a side of a sail, this many

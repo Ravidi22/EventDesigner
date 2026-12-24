@@ -11,7 +11,7 @@ import { groupSeated, groupSeats } from "@/lib/design-document/groups";
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
-import { aisleOf, benchOf, chairBlockOf, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
+import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
@@ -4636,7 +4636,9 @@ const TableNode = memo(function TableNode({
   showSeats?: boolean;
 }) {
   const overflow = util > 1;
-  const clothColour = cloth ? (resolve(cloth.variantId)?.swatch ?? "var(--color-accent-tint)") : undefined;
+  // The cover's top colour, and its קונטור as the hem when it looks different (EVE-130).
+  const clothLook = clothDraw(cloth, "var(--color-accent-tint)");
+  const clothColour = clothLook?.colour;
   // The catalog row's look (its appearance editor) is the table's base, and the table's own style —
   // set in the inspector — overrides it key by key (productStyle); selection and the overflow
   // warning are functional states that must stay legible regardless, so they still override
@@ -4694,7 +4696,7 @@ const TableNode = memo(function TableNode({
         e.preventDefault();
       }}
     >
-      {clothColour && !overflow && !blockCloth && <ClothDrape footprint={footprint} colour={clothColour} border={cloth ? borderOf(cloth, resolve(cloth.variantId)?.product) : undefined} />}
+      {clothColour && !overflow && !blockCloth && <ClothDrape footprint={footprint} colour={clothColour} border={clothLook?.border} />}
       <FootprintShape footprint={footprint} {...shape} />
       {/* Bare (no cloth, no overflow warning) a table shows what it is made of — a farm table's
           planks, a marble top, each of its shapes in its own — over its fill, and its edge drawn
@@ -4742,10 +4744,10 @@ const TableNode = memo(function TableNode({
  *  outline its tables make together — drawn once, under every top of the block, where a lone table
  *  draws its own (TableNode). The members wear it as their fill, with no crease of their own. */
 const BlockClothNode = memo(function BlockClothNode({ cloth }: { cloth: BlockClothView }) {
-  const r = resolve(cloth.cover.variantId);
+  const look = clothDraw(cloth.cover, "var(--color-accent-tint)")!;
   return (
     <g transform={blockClothTransform(cloth)} className="pointer-events-none">
-      <ClothDrape footprint={cloth.footprint} colour={r?.swatch ?? "var(--color-accent-tint)"} border={borderOf(cloth.cover, r?.product)} />
+      <ClothDrape footprint={cloth.footprint} colour={look.colour} border={look.border} />
     </g>
   );
 });

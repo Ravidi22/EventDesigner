@@ -80,4 +80,13 @@ assert(appearanceFileUrls({ shape: "circle", content: "none", piece: "x" } as un
   const noPat = mapAppearanceFiles({ shape: "circle", content: "none", piece: { patternImage: "u:p", rim: "beaded" } } as unknown as MapAppearance, () => null)!.piece as Record<string, unknown>;
   assert(!("pattern" in noPat) && noPat.rim === "beaded", "…and no pattern key that was never set");
 }
+
+// EVE-130: a cloth's parts each name their own picture — listed, moved, and taken away to the colour.
+{
+  const cloth = { shape: "rect", content: "none", cloth: { top: { textureImage: { url: "u:top", fit: "tile" } }, skirt: { colour: "#112233", textureImage: { url: "u:skirt", fit: "stretch" }, insetMm: 600 } } } as unknown as MapAppearance;
+  assert(JSON.stringify(appearanceFileUrls(cloth)) === JSON.stringify(["u:top", "u:skirt"]), "a cloth's part pictures are listed");
+  assert(mapAppearanceFiles(cloth, (u) => "x" + u)!.cloth?.skirt?.textureImage?.url === "xu:skirt", "…and moved");
+  const bare = mapAppearanceFiles(cloth, () => null)!.cloth!;
+  assert(!bare.top?.textureImage && !bare.skirt?.textureImage && bare.skirt?.colour === "#112233" && bare.skirt?.insetMm === 600, "…and taken away, the part keeping its colour and inset");
+}
 console.log("appearance-files: ok");
