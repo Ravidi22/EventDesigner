@@ -75,6 +75,9 @@ const BLACK_M: MaterialRef = metalMaterial("#1e1e20");
 const CHROME_M: MaterialRef = metalMaterial("#d0d5dc");
 const WHITE_M: MaterialRef = { colour: "#f4f2ee", kind: "gloss" };
 const COPPER_M: MaterialRef = metalMaterial("#b86b3a");
+/** The row's own frame where it is a metal, else the form's: a bespoke form that hard-coded its metal
+ *  turned a gold row chrome (091) or black (151) — fix cycle 2 R1. */
+const frameMetalOr = (frame: MaterialRef, fallback: MaterialRef): MaterialRef => (frame.kind === "metal" ? frame : fallback);
 
 const EDISON_PROF = [
   { r: 0.05, z: 0 },
@@ -386,7 +389,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "rect-fabric-box": {
       // 15763 1.8m glowing rect fabric box / 15678 2m square fabric box / 16905 duet cubes / 34979 CUBE 2-tier / 46341 BECELINO 3-tier hex
-      const glowWallM: MaterialRef = { colour: variant === "duet" ? "#f2dce0" : "#f7efe0", kind: "emissive", opacity: 0.92 };
+      const glowWallM: MaterialRef = { colour: variant === "duet" ? "#f2dce0" : "#f7efe0", kind: "lit" };
       const diffM: MaterialRef = { colour: "#fff3db", kind: "emissive", opacity: 0.95 };
       const trimM = metalMaterial(spec.trim ?? "#2a2420");
       if (variant === "duet") {
@@ -395,8 +398,9 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const gap = W * 0.04;
         for (const sx of [-1, 1]) {
           const cx = sx * (cw / 2 + gap / 2);
+          // A closed lit cube: no diffuser inside it — under opaque `lit` walls it could never be seen (PR #96
+          // review); the default box keeps its own, the open bottom it is seen through.
           b.parts.push(tagged("globes", box(cw, cw, H * 0.88, vec3(cx, 0, 0), glowWallM)));
-          b.parts.push(tagged("bulb", box(cw * 0.92, cw * 0.92, 10, vec3(cx, 0, 12), diffM)));
           b.parts.push(tagged("chain", cyl(3, Math.max(80, topWithChain - H * 0.88), vec3(cx, 0, H * 0.88), BRASS_M, 3, 6)));
           b.emitters.push({ at: vec3(cx, 0, H * 0.4), radiusMm: cw * 0.7, colour: ENVELOPE.bulb, strength: 1 });
         }
@@ -965,7 +969,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 46232 BALL — Sphere of 5 intersecting dark iron armillary hoops enclosing a 6-light black candle cluster on C-scroll arms + crystal knops
       const orbR = Math.min(R, H * 0.48);
       const cz = orbR;
-      const ironM = BRONZE_M;
+      const ironM = frameMetalOr(frame, BRONZE_M);
       const bandT = clamp(orbR * 0.036, 7, 14);
       // Equator ring + 2 vertical meridian rings (0°, 90°) + 2 tilted orbit rings (±40°)
       b.parts.push(tagged("frame", torus(orbR, bandT, vec3(0, 0, cz), ironM, { segments: 44 })));
@@ -1091,7 +1095,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           const px = u * span * ca;
           const py = u * span * sa;
           const pz = cupZ - 25 - depth;
-          b.parts.push(tagged("globes", sphere(br, vec3(px, py, pz), { colour: "#fff7ea", kind: "emissive", opacity: 0.92 }, 16)));
+          b.parts.push(tagged("globes", sphere(br, vec3(px, py, pz), { colour: "#fff7ea", kind: "lit" }, 16)));
           if (i % 4 === 2) b.emitters.push({ at: vec3(px, py, pz), radiusMm: br * 3, colour: ENVELOPE.bulb, strength: 0.7 });
         }
         // Thin brass cable running through the catenary
@@ -1123,7 +1127,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         for (const [gx, gy, gz] of pos) {
           b.parts.push(tagged("chain", cyl(2.5, Math.max(20, drumZ - (gz + gr * 0.85)), vec3(gx, gy, gz + gr * 0.85), CHROME_M, 2.5, 6)));
           // Squat mosaic globe with sparkling faceted/hobnail relief
-          b.parts.push(tagged("globes", lathe([{ r: 4, z: 0 }, { r: gr * 0.8, z: gr * 0.25 }, { r: gr, z: gr * 0.72 }, { r: gr * 0.76, z: gr * 1.18 }, { r: gr * 0.32, z: gr * 1.44 }], vec3(gx, gy, gz - gr * 0.72), { colour: "#f5f4f0", kind: "emissive", opacity: 0.9 }, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
+          b.parts.push(tagged("globes", lathe([{ r: 4, z: 0 }, { r: gr * 0.8, z: gr * 0.25 }, { r: gr, z: gr * 0.72 }, { r: gr * 0.76, z: gr * 1.18 }, { r: gr * 0.32, z: gr * 1.44 }], vec3(gx, gy, gz - gr * 0.72), { colour: "#f5f4f0", kind: "lit" }, { segments: 24, relief: { kind: "cut", count: 16, depthMm: 4 } })));
           // Domed silver cap & pointed drop finial
           b.parts.push(tagged("frame", lathe([{ r: gr * 0.56, z: 0 }, { r: gr * 0.4, z: gr * 0.26 }, { r: gr * 0.12, z: gr * 0.45 }], vec3(gx, gy, gz + gr * 0.65), CHROME_M, { segments: 16 })));
           b.parts.push(tagged("frame", lathe([{ r: 2, z: 0 }, { r: gr * 0.14, z: gr * 0.28 }, { r: gr * 0.3, z: gr * 0.48 }], vec3(gx, gy, gz - gr * 1.18), CHROME_M, { segments: 12 })));
@@ -1602,29 +1606,30 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         [R * 0.72, topZ - R * 0.16, 32],
         [R * 0.44, topZ - R * 0.32, 22],
       ];
-      b.parts.push(tagged("crown", cyl(48, 56, vec3(0, 0, hubZ - 28), BRONZE_M, 34, 18)));
-      b.parts.push(tagged("column", cyl(12, H * 0.72, vec3(0, 0, topZ - R * 0.44), BRONZE_M, 12, 10)));
-      b.parts.push(tagged("frame", sphere(26, vec3(0, 0, topZ - R * 0.46), BRONZE_M, 12)));
+      const orbitM = frameMetalOr(frame, BRONZE_M);
+      b.parts.push(tagged("crown", cyl(48, 56, vec3(0, 0, hubZ - 28), orbitM, 34, 18)));
+      b.parts.push(tagged("column", cyl(12, H * 0.72, vec3(0, 0, topZ - R * 0.44), orbitM, 12, 10)));
+      b.parts.push(tagged("frame", sphere(26, vec3(0, 0, topZ - R * 0.46), orbitM, 12)));
       for (let i = 0; i < 8; i++) {
         const p = polar(R, i * 45);
-        b.parts.push(tagged("frame", rod(vec3(0, 0, hubZ), vec3(p.x, p.y, topZ), 6, BRONZE_M, 6)));
+        b.parts.push(tagged("frame", rod(vec3(0, 0, hubZ), vec3(p.x, p.y, topZ), 6, orbitM, 6)));
       }
       for (const [rr, zz, cnt] of rings) {
-        b.parts.push(tagged("frame", torus(rr, 14, vec3(0, 0, zz), BRONZE_M, { segments: 44 })));
+        b.parts.push(tagged("frame", torus(rr, 14, vec3(0, 0, zz), orbitM, { segments: 44 })));
         for (let i = 0; i < cnt; i++) {
           const p = polar(rr, i * (360 / cnt));
-          b.parts.push(tagged("frame", cyl(8, 22, vec3(p.x, p.y, zz - 26), BRONZE_M, 8, 8)));
+          b.parts.push(tagged("frame", cyl(8, 22, vec3(p.x, p.y, zz - 26), orbitM, 8, 8)));
           b.parts.push(tagged("bulb", sphere(20, vec3(p.x, p.y, zz - 48), WARM_GLOW, 8)));
         }
         b.emitters.push({ at: vec3(0, 0, zz - 45), radiusMm: rr * 0.9, colour: ENVELOPE.bulb, strength: 0.9 });
       }
-      addChain(b, hubZ + 28, ctx.chainMm, BRONZE_M, 9);
+      addChain(b, hubZ + 28, ctx.chainMm, orbitM, 9);
       return b;
     }
 
     case "tiffany-ring": {
       // 15632 6-light / 15635 7-light embossed brown iron ring + scrolled arms + leaded stained-glass teardrops (+ large central Tiffany bell on 7-light) / 15631 single Tiffany pear
-      const creamGlass: MaterialRef = { colour: "#f0d9a8", kind: "emissive", opacity: 0.9 };
+      const creamGlass: MaterialRef = { colour: "#f0d9a8", kind: "lit" };
       const redJewel: MaterialRef = { colour: "#b8242e", kind: "glass", opacity: 0.8 };
       const greenJewel: MaterialRef = { colour: "#2f7a44", kind: "glass", opacity: 0.8 };
       const addTiffanyTeardrop = (cx: number, cy: number, topZ: number, tr: number, th: number) => {
@@ -1913,7 +1918,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "starburst-discs": {
       // 42693 מנורת כלוב צלחות מרחף — Airy starburst of wide flat radial-wire discs + nested downward wire cones + central cluster of candle & globe bulbs on twisted rope
-      const wireM = BLACK_M;
+      const wireM = frameMetalOr(frame, BRASS_M);
       const hubZ = H * 0.62;
       // Two wide radial-spoke sunburst discs (upper R, mid 0.86 R)
       for (const [dr, dz, nSpokes] of [
@@ -2294,7 +2299,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         for (let i = 0; i < cnt; i++) {
           const p = cnt === 1 ? { x: 0, y: 0 } : polar(ringR, i * (360 / cnt));
           b.parts.push(tagged("chain", cyl(2.5, Math.max(20, H - 26 - (lz + gr)), vec3(p.x, p.y, lz + gr), BLACK_M, 2.5, 5)));
-          b.parts.push(tagged("globes", sphere(gr, vec3(p.x, p.y, lz), { colour: "#fff7ea", kind: "emissive", opacity: 0.94 }, 20)));
+          b.parts.push(tagged("globes", sphere(gr, vec3(p.x, p.y, lz), { colour: "#fff7ea", kind: "lit" }, 20)));
           b.parts.push(tagged("frame", torus(gr * 1.02, 6, vec3(p.x, p.y, lz), BLACK_M, { segments: 24 })));
         }
       }
@@ -2318,8 +2323,10 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       const sr = Math.min(R, H / 2);
       const cz = sr;
       if (variant === "mirror-sphere") {
-        const col = accent ?? tone ?? "#d8dde4";
-        const mat: MaterialRef = materialRefOf("mirror", col);
+        // A coloured mirror ball (red 39679, gold 38083, blue 39678, iridescent 39680) is a metal of
+        // ITS colour: `materialRefOf("mirror", c)` is always the plain silver mirror, whatever `c`
+        // says — and all four came out chrome (fix cycle 2 R1). No accent = the silver ball.
+        const mat: MaterialRef = accent ? metalMaterial(accent) : materialRefOf("mirror");
         b.parts.push(tagged("globes", sphere(sr, vec3(0, 0, cz), mat, 40)));
         // Tiny eyelet ring only (no lamp cap!)
         b.parts.push(tagged("frame", torus(12, 3, vec3(0, 0, cz + sr + 8), CHROME_M, { segments: 14, tiltDeg: 90 })));
@@ -2342,7 +2349,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 15618 — Chrome sphere studded all over in dense rows of faceted crystal cabochons, glowing warm champagne-silver on chain
       const sr = Math.min(R, H / 2);
       const cz = sr;
-      b.parts.push(tagged("frame", sphere(sr * 0.9, vec3(0, 0, cz), CHROME_M, 20)));
+      b.parts.push(tagged("frame", sphere(sr * 0.9, vec3(0, 0, cz), frameMetalOr(frame, CHROME_M), 20)));
       b.parts.push(tagged("bulb", sphere(sr * 0.55, vec3(0, 0, cz), WARM_GLOW, 10)));
       const rowsN = 9;
       for (let rIdx = 1; rIdx < rowsN; rIdx++) {
@@ -2363,7 +2370,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
 
     case "dior-strap-drum": {
       // 41804 אהיל דיור — Glowing warm-white fabric cylinder/drum overlaid with bronze-gold diamond geometric strapwork + wide gold hem band
-      const glowFabric: MaterialRef = { colour: "#faf2e2", kind: "emissive", opacity: 0.94 };
+      const glowFabric: MaterialRef = { colour: "#faf2e2", kind: "lit" };
       const strapM = metalMaterial("#b5893a");
       b.parts.push(tagged("globes", lathe([{ r: R * 0.98, z: 0 }, { r: R * 0.98, z: H }], vec3(0, 0, 0), glowFabric, { segments: 40 })));
       // Wide gold bottom & top rim bands
@@ -2403,7 +2410,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       if (variant === "japanika") {
         // 34981 JAPANIKA — Oblate glowing amber Hoi An silk pumpkin with 16 thin dark bamboo ribs + black wood base fitting + hanging bead & tassel
-        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "emissive", opacity: 0.92 };
+        const silkGlow: MaterialRef = { colour: "#f0b464", kind: "lit" };
         const bodyH = H * 0.66;
         const bodyZ = H * 0.3;
         const prof = [
@@ -2448,7 +2455,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const drumZ = fringeH;
         const roofZ = drumZ + drumH;
         const capZ = roofZ + roofH;
-        const linenGlow: MaterialRef = { colour: "#f5dec0", kind: "emissive", opacity: 0.94 };
+        const linenGlow: MaterialRef = { colour: "#f5dec0", kind: "lit" };
         const terraM = clothMaterial("#b85d40");
         const roseFringe: MaterialRef = { ...clothMaterial("#c87f82"), twoSided: true };
         b.parts.push(tagged("globes", lathe([{ r: R, z: 0 }, { r: R, z: drumH }], vec3(0, 0, drumZ), linenGlow, { segments: 44 })));
@@ -2467,7 +2474,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         const coneH = H * 0.4;
         const drumZ = lowerH;
         const coneZ = drumZ + drumH;
-        const creamGlow: MaterialRef = { colour: "#f5ebd8", kind: "emissive", opacity: 0.92 };
+        const creamGlow: MaterialRef = { colour: "#f5ebd8", kind: "lit" };
         const redM: MaterialRef = { ...clothMaterial("#a2242a"), twoSided: true };
         const kilimM: MaterialRef = { ...clothMaterial("#c86832"), twoSided: true };
         const tasselM = clothMaterial("#b5645c");
@@ -2582,7 +2589,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     case "velora-petals": {
       if (variant === "tiffany-leaf") {
         // 46355 TIFFANY — Tall continuous tapering cone of overlapping pointed frosted-glass leaf scales under stacked gold rings
-        const leafM: MaterialRef = { colour: "#faeed4", kind: "emissive", opacity: 0.9 };
+        const leafM: MaterialRef = { colour: "#faeed4", kind: "lit" };
         for (let k = 0; k < 6; k++) b.parts.push(tagged("frame", torus(R * (0.98 - k * 0.04), 7, vec3(0, 0, H * (0.86 + k * 0.025)), GOLD_M, { segments: 32 })));
         const nRows = 7;
         for (let rIdx = 0; rIdx < nRows; rIdx++) {
@@ -2602,7 +2609,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         return b;
       }
       // 46526 VELORA — 7 arched brass petals carrying overlapping fans of frosted glass rods over 3 stepped tiers of dense frosted rods
-      const frostedRodM: MaterialRef = { colour: "#fae8c8", kind: "emissive", opacity: 0.9 };
+      const frostedRodM: MaterialRef = { colour: "#fae8c8", kind: "lit" };
       const crownZ = H * 0.62;
       const archH = H * 0.34;
       for (let i = 0; i < 7; i++) {
@@ -3168,9 +3175,13 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       // 46191 CHROME GLASS & 42701 GOLD GLASS — Cluster of organic lumpy molten-glass Melt blobs in semi-transparent chrome or copper-gold with glowing bulbs visible inside
       const isGold = variant === "gold";
       const nBlobs = isGold ? 3 : 5;
+      // Metallised glass — a mirror skin you half see through (smoky chrome, copper-gold), never frosted
+      // glass: as glass the chrome row read milky white-blue (127, fix cycle 2 R1). At 0.7 it is over
+      // SEE_THROUGH (components/scene/scene-rules.ts shadowShare), so it casts a SOLID shadow, on purpose:
+      // a mirror skin stops most of the light, and what lies inside it is the bulbs' own glow.
       const shellM: MaterialRef = isGold
-        ? { colour: "#c87846", kind: "glass", opacity: 0.56 }
-        : { colour: "#9ca4b0", kind: "glass", opacity: 0.54 };
+        ? { colour: "#c88a52", kind: "metal", opacity: 0.72 }
+        : { colour: "#7d848e", kind: "metal", opacity: 0.7 };
       b.parts.push(tagged("crown", cyl(R * 0.65, 22, vec3(0, 0, H - 22), isGold ? BLACK_M : CHROME_M, R * 0.65, 24)));
       for (let i = 0; i < nBlobs; i++) {
         const p = i === 0 ? { x: 0, y: 0 } : polar(R * 0.58, (i - 1) * (360 / (nBlobs - 1)) + 20);
@@ -3368,7 +3379,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       }
       // 16909 trio & 16910 quattro — Tightly bunched, overlapping steeply-tapered warm-glowing cream fabric cones hung on cables from canopy
       const isQuattro = variant === "quattro" || (ctx.count ?? 3) >= 4;
-      const warmCream: MaterialRef = { colour: "#faecd4", kind: "emissive", opacity: 0.94 };
+      const warmCream: MaterialRef = { colour: "#faecd4", kind: "lit" };
       const canopyZ = H - 22;
       b.parts.push(tagged("crown", cyl(R * 0.28, 22, vec3(0, 0, canopyZ), BLACK_M, R * 0.28, 20)));
       const specs: [number, number, number, number, number][] = isQuattro
