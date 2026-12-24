@@ -11,6 +11,7 @@ import { BusinessSection } from "./business-section";
 import { BillingSection } from "./billing-section";
 import { BrandingSection } from "./branding-section";
 import type { SeriesCounter } from "@/lib/billing/actions";
+import type { LegalEntity } from "@/lib/billing/entities";
 import { AccountSection, TwoStepPanel } from "./account-section";
 import type { TwoStepFacts } from "./two-step-section";
 import { MeetingSection } from "./meeting-section";
@@ -38,6 +39,8 @@ import { SettingsNav, SettingsPanelSkeleton, useSettingsSections, type NavMeta, 
 export interface SettingsData {
   settings: BusinessSettings;
   counters: SeriesCounter[];
+  /** The business's legal entities (EVE-136) — empty for crew, who never read the billing. */
+  entities: LegalEntity[];
   me: StudioMember | null;
   members: StudioMember[];
   google: GoogleStatus;
@@ -216,13 +219,13 @@ function SettingsSection({
   exporter: ReturnType<typeof useAccountExport>;
   go: (id: SectionId) => void;
 }) {
-  const { settings, counters, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
+  const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
   const { saved, patch } = draft;
   return (
     <>
       {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} onBranding={has("branding") ? () => go("branding") : undefined} />}
       {section === "quote" && <QuoteSection s={settings} patch={patch} saved={saved} />}
-      {section === "billing" && <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} />}
+      {section === "billing" && <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} initialEntities={entities} owner={me?.role === "owner"} />}
       {section === "branding" && <BrandingSection initialSettings={settings} />}
       {section === "account" && (
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
