@@ -62,14 +62,18 @@ export function db(): Db {
 }
 
 /** The client a read-only request gets: the same database, every session read-only from its start
- *  (a startup parameter, so it holds for every transaction on the connection, implicit or not). */
+ *  (set at connection, so it holds for every transaction on the connection, implicit or not). */
 function readOnlyDb(): Db {
   if (holder.__eveReadDb) return holder.__eveReadDb;
   holder.__eveReadPool ??= postgres(databaseUrl(), {
     max: 5,
     idle_timeout: 20,
     connect_timeout: 10,
-    connection: { default_transaction_read_only: true },
+    // Through `options` (a `-c` flag), NOT as a bare startup parameter: Neon's proxy forwards
+    // `options` but silently drops startup parameters it does not know, so the bare form left the
+    // session writable (verified on the develop branch's pooled AND direct hosts, 2026-12-24).
+    // db:verify:read-only asserts `SHOW default_transaction_read_only` reads `on`.
+    connection: { options: "-c default_transaction_read_only=on" },
   });
   holder.__eveReadDb = drizzle(holder.__eveReadPool, { schema });
   return holder.__eveReadDb;

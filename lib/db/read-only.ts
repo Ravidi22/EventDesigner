@@ -16,8 +16,16 @@
 // ran `UPDATE users SET name = name WHERE id = <self>` through db(), in two shapes: the mark set in the
 // same function, and set inside an awaited helper AFTER an await of its own (the shape currentSession()
 // will have). All four were refused ("cannot execute UPDATE in a read-only transaction"); the same page
-// and action unmarked, requested next, went through. Run and output:
-// .superpowers/sdd/2026-12-24-admin-console/task-1-report.md.
+// and action unmarked, requested next, went through:
+//
+//   PAGE   mark=true  nested=false -> REFUSED: cannot execute UPDATE in a read-only transaction
+//   PAGE   mark=true  nested=true  -> REFUSED: cannot execute UPDATE in a read-only transaction
+//   ACTION mark=true  nested=false -> REFUSED: cannot execute UPDATE in a read-only transaction
+//   ACTION mark=true  nested=true  -> REFUSED: cannot execute UPDATE in a read-only transaction
+//   PAGE / ACTION mark=false       -> WENT THROUGH (the next request is not marked)
+//
+// KNOWN LIMIT: work that runs outside the request's async context (a timer, a module-level promise
+// started by an earlier request) sees no WorkStore and is not marked.
 //
 // Two holders were tried first and FAILED, so do not go back to them:
 //  - React's cache() box (the plan's first choice): held in a page, but inside a server action cache()
