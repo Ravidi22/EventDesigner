@@ -99,6 +99,9 @@ const TRUNK_PROBE_MM = 400;
 /** A door's frame: a trim this wide on each jamb, standing this far proud of both wall faces. */
 export const FRAME_TRIM_MM = 40;
 export const FRAME_PROUD_MM = 10;
+/** A door's head hangs this far under the lintel, so their undersides never share a plane (they
+ *  flickered against each other across the soffit, PR #98 review). Its top stays FRAME_TRIM_MM over the door. */
+export const HEAD_DROP_MM = 2;
 /** An opening narrower than this (a door clipped off the end of its wall) gets no leaf. */
 const MIN_LEAF_MM = 100;
 /** A window's pane: this thick, down the middle of the wall. */
@@ -391,11 +394,14 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
   const look = doorLookOf(e);
   const finish = doorLeafMaterial(look);
   const depth = WALL_THICK_MM + 2 * FRAME_PROUD_MM;
-  const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: depth, h, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
   const mid = alongPolyline(poly, (s + t) / 2 / along);
   // The head: a trim across the top of the opening, over both jambs' trims — only where the wall goes
-  // on above the door (a gate the wall's own height has none).
-  const head: Part[] = h + FRAME_TRIM_MM <= wallH ? [{ shape: "box", w: width + FRAME_TRIM_MM, d: depth, h: FRAME_TRIM_MM, at: vec3(mid.p.x, mid.p.y, h), rotDeg: heading(mid.u) }] : [];
+  // on above the door (a gate the wall's own height has none). Its underside is HEAD_DROP_MM under the
+  // lintel's, and the trims stop there, so no two faces of the set and the wall share a plane.
+  const headed = h + FRAME_TRIM_MM <= wallH;
+  const trimH = headed ? h - HEAD_DROP_MM : h;
+  const trim = (j: ReturnType<typeof alongPolyline>): Part => ({ shape: "box", w: FRAME_TRIM_MM, d: depth, h: trimH, at: vec3(j.p.x, j.p.y, 0), rotDeg: heading(j.u) });
+  const head: Part[] = headed ? [{ shape: "box", w: width + FRAME_TRIM_MM, d: depth, h: FRAME_TRIM_MM + HEAD_DROP_MM, at: vec3(mid.p.x, mid.p.y, trimH), rotDeg: heading(mid.u) }] : [];
   out.body(`door-frame:${e.id}`, tag, finish, [trim(jambA), trim(jambB), ...head], [here()]);
 
   const side = (inward.x * mid.n.x + inward.y * mid.n.y >= 0 ? 1 : -1) * (e.swingInward ? 1 : -1);

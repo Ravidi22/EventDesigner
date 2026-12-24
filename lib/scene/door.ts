@@ -99,7 +99,9 @@ export function doorLeafPieces(style: DoorLeafStyle, leafW: number, h: number): 
  *  for a glazed one (an event hall's glass door is pushed and pulled, not turned). None on a sliver. */
 function handle(style: DoorLeafStyle, leafW: number, h: number): LeafPiece[] {
   if (leafW < DETAIL_MIN_MM) return [];
-  const face = DOOR_LEAF_MM / 2 + (style === "panel" ? PANEL_PROUD_MM : 0);
+  // Fixed to the STILE at the free edge, which is the bare slab on every style (a panel leaf's raised
+  // panels end short of it), so the hardware sits on the slab's face. The lever stands clear of the panels.
+  const face = DOOR_LEAF_MM / 2;
   const out: LeafPiece[] = [];
   const box = (t: number, w: number, z0: number, hh: number, f: number, depth: number, bevelMm?: number): LeafPiece => ({ kind: "handle", t0: t - w / 2, t1: t + w / 2, z0, z1: z0 + hh, depth, f, ...(bevelMm ? { bevelMm } : {}) });
   if (isGlazedLeaf(style)) {

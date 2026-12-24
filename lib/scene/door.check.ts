@@ -19,6 +19,13 @@ for (const style of DOOR_LEAF_STYLES) {
   const hw = of(pieces, "handle");
   assert(hw.length > 0 && hw.some((p) => p.f > DOOR_LEAF_MM / 2) && hw.some((p) => p.f < -DOOR_LEAF_MM / 2), `${style}: hardware on both faces`);
   assert(hw.every((p) => p.t1 > W / 2), `${style}: the handle at the free edge, away from the hinge`);
+  // The hardware is fixed TO the leaf (PR #98 review): on each side its innermost face lies on the
+  // leaf's face — the stile's, which every style has bare at the free edge — never floating off it
+  // (a panel leaf's handles once stood a panel's 10 mm proud of the stile they are screwed to).
+  for (const sgn of [1, -1]) {
+    const inner = Math.min(...hw.filter((p) => Math.sign(p.f) === sgn).map((p) => Math.abs(p.f) - p.depth / 2));
+    assert(inner === DOOR_LEAF_MM / 2, `${style}: the hardware on the ${sgn > 0 ? "+" : "−"} face sits on the leaf's face (${inner} from the middle, the face is ${DOOR_LEAF_MM / 2})`);
+  }
 }
 
 // Flush: one slab — the shape every door had before (the room's checks count on it).
@@ -31,6 +38,14 @@ assert(lever.length === 6 && lever.every((p) => p.z0 < HANDLE_Z_MM && p.z1 > HAN
 const panel = of(doorLeafPieces("panel", W, H), "solid");
 assert(panel[0].t1 - panel[0].t0 === W && panel.length === 5 && panel.slice(1).every((p) => p.depth > DOOR_LEAF_MM && !!p.bevelMm), "a panel leaf: its slab and four raised, rounded panels");
 assert(of(doorLeafPieces("panel", 600, H), "solid").length === 3, "…two on a narrow leaf");
+// …and the handle, sitting on the stile, never runs into a raised panel: wherever a piece of it lies
+// over a panel, it stands off beyond the panel's face (the lever reaching back toward the hinge).
+for (const w of [W, 800]) {
+  const all = doorLeafPieces("panel", w, H);
+  const raised = of(all, "solid").slice(1);
+  const over = (a: LeafPiece, b: LeafPiece) => a.t0 < b.t1 && b.t0 < a.t1 && a.z0 < b.z1 && b.z0 < a.z1;
+  assert(of(all, "handle").every((p) => raised.every((r) => !over(p, r) || Math.abs(p.f) - p.depth / 2 >= r.depth / 2)), `a ${w} mm panel leaf's handle clears its raised panels`);
+}
 
 // Glass: one pane through most of the leaf; half glass, a pane only over the lock rail.
 const pane = of(doorLeafPieces("glass", W, H), "glass");
