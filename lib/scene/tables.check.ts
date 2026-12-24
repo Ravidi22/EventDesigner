@@ -10,7 +10,7 @@ import { applyTransform } from "./frame";
 import { type BodyNode, type LabelNode, transform, vec3 } from "./types";
 import { BARE_TABLE_TONE, CLOTH_FOLD_DEPTH_MM, CLOTH_THICK_MM, clothBuild, clothLookMaterial, clothParts, itemContextOf, LEG_INSET_MM, LEG_MM, offsetOutline, polySize, tableNodes } from "./tables";
 import { clothFabric, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM } from "@/lib/catalog/cloth";
-import { nearestOnLoop, skirtAt } from "./cloth";
+import { nearestOnLoop, skirtAt, skirtTurnShare } from "./cloth";
 import type { Part } from "./types";
 
 // ponytail: self-check. Run: npm run check:tables
@@ -39,7 +39,9 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     variants: [{ id: "chair-ivory", name: "שנהב", swatch: "#f7f6fc" }],
     appearance: { shape: "rect", content: "none", symbolStyle: "chiavari" },
   };
-  const cloth: Product = { id: "cloth", name: "מפה עגולה", category: "tablecloths", layer: "table", dimensions: { diameterMm: 3000, heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [{ id: "cloth-plum", name: "חציל", swatch: "#4b3a6e" }] };
+  const cloth: Product = { id: "cloth", name: "מפה עגולה", category: "tablecloths", layer: "table", dimensions: { diameterMm: 3000, heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [{ id: "cloth-plum", name: "חציל", swatch: "#4b3a6e" }], appearance: { shape: "circle", content: "none", cloth: { contour: { on: true }, skirt: { on: true } } } } as Product;
+  // The same cloth with nothing turned on: the plain cloth, the default (Ravid, 2026-12-24).
+  const plainCloth: Product = { ...cloth, id: "cloth-plain", variants: [{ id: "cloth-bare", name: "לבן", swatch: "#ffffff" }], appearance: undefined } as unknown as Product;
   const candle: Product = { id: "candle", name: "פמוט 5 קנים", category: "candlesticks", layer: "table", dimensions: { widthMm: 300, depthMm: 300, heightMm: 600 }, categoryFields: { arms: 5 }, styleTags: [], variants: [] };
   const tall: Product = { ...rect, id: "tbl-rect-tall", name: "שולחן בר 240×120", dimensions: { widthMm: 2400, depthMm: 1200, heightMm: 1100 } };
   // A table whose row has a body of its own (lib/element): a raised tier down its middle.
@@ -49,7 +51,7 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
     name: "שולחן עם מדרגה",
     appearance: { shape: "rect", content: "none", parts: [{ id: "tier", shape: "rect", widthMm: 1800, depthMm: 300, x: 0, y: 0, rotation: 0, zMm: 750, heightMm: 200 }] },
   };
-  primeCatalog([round, rect, tall, tiered, chair, cloth, candle]);
+  primeCatalog([round, rect, tall, tiered, chair, cloth, plainCloth, candle]);
 
   const onTable = (id: string, variantId: string, tableId: string): Placement => ({ id, variantId, layer: "table", quantity: 1, tableId, position: { x: 0, y: 0 }, rotation: 0, scale: 1 });
 
@@ -110,6 +112,7 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   const skirtClears = (skirt: Part, at: { x: number; y: number }, seats: { at: { x: number; y: number }; rotationDeg: number; mirrored?: boolean }[], depthMm: number, seatZ: number): number => {
     if (skirt.shape !== "drape" || !skirt.foot) return -Infinity;
     const t = 1 - seatZ / skirt.h;
+    const turn = skirtTurnShare(skirt.h);
     const fold = CLOTH_FOLD_DEPTH_MM * Math.pow(t, 1.3);
     let worst = Infinity;
     for (const seat of seats) {
@@ -118,7 +121,7 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
       const edge = { x: seat.at.x - at.x + (front.x * depthMm) / 2, y: seat.at.y - at.y + (front.y * depthMm) / 2 };
       // The skirt's rim point nearest that edge, where it falls to at the seat's height.
       const rim = nearestOnLoop(edge, skirt.outline);
-      const there = skirtAt(rim, nearestOnLoop(rim, skirt.foot), t);
+      const there = skirtAt(rim, nearestOnLoop(rim, skirt.foot), t, turn);
       // How far the seat's edge is OUTSIDE the skirt there, along the seat's own front (+ = clear).
       worst = Math.min(worst, -((edge.x - there.x) * front.x + (edge.y - there.y) * front.y) - fold);
     }
@@ -240,7 +243,7 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   assert(ellFoot.length >= 6 && !ellFoot.some((q) => q.x < 1200 - 1 && q.y > 600 + 1), "…and its skirt's floor line inside the L, not in its hollow");
 
   // A cloth on a rectangle: the outline grown by the drop, rounded at the corners; the skirt under it.
-  const rectCloth = clothParts({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 750);
+  const rectCloth = clothParts({ kind: "rect", widthMm: 2400, depthMm: 1200 }, 750, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM);
   assert(rectCloth.length === 3 && rectCloth[0].shape === "extrude" && rectCloth[1].shape === "drape" && rectCloth[2].shape === "drape", "a rectangle's cloth is a sheet over the top, a קונטור and a skirt");
   const fallR = rectCloth[2];
   assert(fallR.shape === "drape" && near(fallR.at.z, 0) && near(fallR.h, 750 - CONTOUR_HEIGHT_MM), "…the skirt from the floor to the bottom of the קונטור");
@@ -252,9 +255,21 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   const straight = clothBuild({ kind: "circle", diameterMm: 1800 }, 750, 0, 0);
   assert(straight.contour.length === 0 && straight.skirt.length === 1 && straight.skirt[0].shape === "drape" && !straight.skirt[0].foot && straight.skirt[0].flareMm! > 0 && near(straight.skirt[0].h, 750), "inset 0, קונטור 0: the cloth that fell straight to the floor before EVE-130");
   // A small table holds the inset to what fits: ⌀60 with 75 cm in is a floor line round its middle.
-  const small = clothBuild({ kind: "circle", diameterMm: 600 }, 750).skirt[0];
+  const small = clothBuild({ kind: "circle", diameterMm: 600 }, 750, CONTOUR_HEIGHT_MM, SKIRT_INSET_MM).skirt[0];
+  assert(JSON.stringify(clothParts({ kind: "circle", diameterMm: 1800 }, 750)) === JSON.stringify([...straight.top, ...straight.skirt]), "no sizes given: the plain cloth");
   const smallR = small.shape === "drape" && small.foot ? small.foot.map((q) => Math.hypot(q.x, q.y)) : [];
   assert(smallR.length > 8 && smallR.every((r) => r > 20 && r < 80), `…a ⌀60's skirt clamped, its floor line a small ring round the centre (${smallR.length ? Math.min(...smallR).toFixed(0) : "none"})`);
+
+  // A cloth with nothing turned on (the default): its top and the straight fall, in the top's fabric.
+  {
+    const plain: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [{ id: "q", type: "round", number: 1, position: { x: 0, y: 0 }, rotation: 0, seats: 10, variantId: "tbl-round" }], placements: [onTable("p-q", "cloth-bare", "q")] };
+    const o = new SceneCollector();
+    tableNodes({ doc: plain, author: true }, o, () => 0);
+    const cb = o.nodes().filter(isBody).filter((b) => b.tag.type === "cloth");
+    assert(cb.map((b) => b.id).join() === "cloth:p-q,cloth-skirt:p-q", `a plain cloth is its top and its fall, no קונטור (got ${cb.map((b) => b.id).join()})`);
+    const fallQ = cb[1].parts[0];
+    assert(fallQ.shape === "drape" && !fallQ.foot && fallQ.flareMm! > 0 && near(fallQ.h, 750) && cb[1].material.colour === "#ffffff", "…falling straight from the rim, flaring at the hem, in the cloth's own colour");
+  }
 
   // Chairs at a 240×120 slide in clear of its (clamped) skirt too, and at a block's.
   {

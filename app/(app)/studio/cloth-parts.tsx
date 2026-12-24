@@ -6,6 +6,8 @@
 // — and takes its own colour and surface: the colour picker's "טקסטורה" tab holds the built-in
 // surfaces and a picture of the designer's own (the same SurfacePicker the catalog's editor uses).
 // "כמו בקטלוג" hands the part back to the row. Heights in whole ס״מ, as every height in the app.
+// The קונטור and the חצאית each have a switch and are OFF unless turned on (Ravid, 2026-12-24): off,
+// the part's fields are hidden, and what was typed is kept for when it is turned on again.
 import { RotateCcw } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import type { Placement } from "@/lib/design-document/types";
@@ -15,6 +17,7 @@ import { ColourPopover } from "@/components/colour-picker";
 import { Note, PanelRow } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
+import { Switch } from "@/components/toggle";
 import { fieldLabelClassName } from "@/components/control";
 import { SurfacePicker, surfaceLabel } from "../catalog/surface-picker";
 
@@ -29,7 +32,7 @@ const BARE = "#efeafb";
 const HINT: Record<ClothPart, string> = {
   top: "הבד שעל פני השולחן.",
   contour: "הפס שיורד ישר משפת השולחן.",
-  skirt: "מתחתית הקונטור עד הרצפה, נכנסת פנימה כדי שהכיסאות ייכנסו מתחת לשפה.",
+  skirt: "נכנסת פנימה מתחת לשפת השולחן ומשם יורדת ישר לרצפה, כדי שהכיסאות ייכנסו מתחת לשפה.",
 };
 
 const toCm = (mm: number) => Math.round(mm / 10);
@@ -55,46 +58,53 @@ export function ClothParts({ cloth, product, swatch, onCloth }: { cloth: Placeme
         const own = cloth.cloth?.[part];
         const label = CLOTH_PART_LABEL[part];
         const id = `cloth-${cloth.id}-${part}`;
+        // The top is always worn; the קונטור and the חצאית only when switched on.
+        const on = part === "top" ? true : view[part].on;
         return (
           <section key={part} aria-labelledby={`${id}-title`} className="rounded-md border border-inset-border bg-inset p-2">
             <div className="flex items-center gap-2">
               <span id={`${id}-title`} className={`${fieldLabelClassName} mb-0 flex-1`}>
                 {label}
               </span>
-              {own && (
+              {own && on && (
                 <Button size="sm" variant="outline" onClick={() => onCloth(part, Object.fromEntries(Object.keys(own).map((k) => [k, null])))}>
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
                   כמו בקטלוג
                 </Button>
               )}
+              {part !== "top" && <Switch checked={on} onChange={(next) => onCloth(part, { on: next })} label={label} />}
             </div>
-            <PanelRow label="צבע וטקסטורה">
-              <span className="flex items-center gap-2">
-                <span className="text-xs text-muted">{surfaceLabel(surfaceOfLook(look))}</span>
-                <ColourPopover
-                  label={`צבע ה${label}`}
-                  value={look.colour}
-                  onChange={(colour) => onCloth(part, { colour })}
-                  onLive={(colour) => onCloth(part, { colour }, "live")}
-                  onCommit={() => onCloth(part, {}, "commit")}
-                  extraTab={{
-                    label: "טקסטורה",
-                    content: <SurfacePicker value={surfaceOfLook(look)} color={look.colour} onChange={(s) => onCloth(part, surfacePatch(s))} idPrefix={`${id}-surface`} />,
-                  }}
-                />
-              </span>
-            </PanelRow>
-            {part === "contour" && (
-              <PanelRow label="גובה (ס״מ)" htmlFor={`${id}-height`}>
-                <NumberField id={`${id}-height`} decimals={0} min={0} max={CONTOUR_MAX_MM / 10} step={1} commitOnBlur value={toCm(view.contour.heightMm)} onChange={(cm) => onCloth(part, { heightMm: toMm(cm) })} className="w-20" />
-              </PanelRow>
+            {on && (
+              <>
+                <PanelRow label="צבע וטקסטורה">
+                  <span className="flex items-center gap-2">
+                    <span className="text-xs text-muted">{surfaceLabel(surfaceOfLook(look))}</span>
+                    <ColourPopover
+                      label={`צבע ה${label}`}
+                      value={look.colour}
+                      onChange={(colour) => onCloth(part, { colour })}
+                      onLive={(colour) => onCloth(part, { colour }, "live")}
+                      onCommit={() => onCloth(part, {}, "commit")}
+                      extraTab={{
+                        label: "טקסטורה",
+                        content: <SurfacePicker value={surfaceOfLook(look)} color={look.colour} onChange={(s) => onCloth(part, surfacePatch(s))} idPrefix={`${id}-surface`} />,
+                      }}
+                    />
+                  </span>
+                </PanelRow>
+                {part === "contour" && (
+                  <PanelRow label="גובה (ס״מ)" htmlFor={`${id}-height`}>
+                    <NumberField id={`${id}-height`} decimals={0} min={0} max={CONTOUR_MAX_MM / 10} step={1} commitOnBlur value={toCm(view.contour.heightMm)} onChange={(cm) => onCloth(part, { heightMm: toMm(cm) })} className="w-20" />
+                  </PanelRow>
+                )}
+                {part === "skirt" && (
+                  <PanelRow label="כניסה פנימה (ס״מ)" htmlFor={`${id}-inset`}>
+                    <NumberField id={`${id}-inset`} decimals={0} min={0} max={SKIRT_INSET_MAX_MM / 10} step={5} commitOnBlur value={toCm(view.skirt.insetMm)} onChange={(cm) => onCloth(part, { insetMm: toMm(cm) })} className="w-20" />
+                  </PanelRow>
+                )}
+                <Note>{part === "skirt" && view.skirt.insetMm === 0 ? "0 — חצאית ישרה, יורדת ישר משפת השולחן." : HINT[part]}</Note>
+              </>
             )}
-            {part === "skirt" && (
-              <PanelRow label="כניסה ברצפה (ס״מ)" htmlFor={`${id}-inset`}>
-                <NumberField id={`${id}-inset`} decimals={0} min={0} max={SKIRT_INSET_MAX_MM / 10} step={5} commitOnBlur value={toCm(view.skirt.insetMm)} onChange={(cm) => onCloth(part, { insetMm: toMm(cm) })} className="w-20" />
-              </PanelRow>
-            )}
-            <Note>{part === "skirt" && view.skirt.insetMm === 0 ? "0 — חצאית ישרה, יורדת ישר משפת השולחן." : HINT[part]}</Note>
           </section>
         );
       })}

@@ -182,8 +182,9 @@ export type PartShape =
   /** A cloth hanging from a closed RIM (`outline`, the cloth's edge where it leaves the table, a
    *  flattened polygon about `at`) down `h`: folds every `foldPitchMm` that deepen to `foldDepthMm`
    *  at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. With `foot` (a
-   *  closed floor line inside the rim — a tapered skirt, ./cloth.ts) each rim point falls to its
-   *  nearest point on it along `skirtEase`, folding as it goes. */
+   *  closed line inside the rim — a skirt that turns in, ./cloth.ts) each rim point turns in to its
+   *  nearest point on it along `skirtEase` over the top SKIRT_TURN_MM, then falls straight, folding
+   *  as it goes. */
   | {
       shape: "drape";
       outline: Point[];

@@ -60,13 +60,13 @@ import {
   LockOpen,
   RotateCcw,
   Scissors,
-  Shirt,
   Frame,
   Zap,
   Sailboat,
   Waves,
   Package,
 } from "lucide-react";
+import { Tablecloth } from "@/components/tablecloth-icon";
 import type { MirrorAxis } from "@/lib/design-document/mirror";
 import type { Product, ResizeSpec } from "@/lib/catalog/types";
 import { VirtualSectionList } from "@/components/virtual-section-list";
@@ -1097,7 +1097,7 @@ export function Inspector({
           !!onBlockCloth &&
           G(
             "cloth",
-            Shirt,
+            Tablecloth,
             "מפה",
             <ClothSummary cloth={blockCloth} />,
             <ClothFields
@@ -1454,7 +1454,7 @@ export function Inspector({
           !!onBlockCloth &&
           G(
             "cloth",
-            Shirt,
+            Tablecloth,
             "מפה",
             <ClothSummary cloth={covers[0]} />,
             <ClothFields
@@ -2933,7 +2933,7 @@ export function Inspector({
       !!cloth &&
         G(
           "cloth",
-          Shirt,
+          Tablecloth,
           "מפה",
           <ClothSummary cloth={cloth} />,
           <ClothFields
@@ -3233,7 +3233,7 @@ function ClothFields({
   return (
     <>
       {options.length > 1 ? (
-        <PickRow swatch={shade?.swatch} glyph={shade?.swatch ? undefined : <Shirt className="h-4 w-4 text-muted" strokeWidth={1.75} />} name={name} meta={shade?.name} pickerLabel="בחירת מפה" pickerIcon={Shirt}>
+        <PickRow swatch={shade?.swatch} glyph={shade?.swatch ? undefined : <Tablecloth className="h-4 w-4 text-muted" strokeWidth={1.75} />} name={name} meta={shade?.name} pickerLabel="בחירת מפה" pickerIcon={Tablecloth}>
           {(close) => (
             <OptionList
               options={options}

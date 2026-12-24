@@ -1,6 +1,6 @@
 // npm run check:scene-cloth — the self-check of ./cloth.ts (EVE-130's tapered skirt), kept beside it so it never ships in the browser bundle.
 import { footprintOutlines } from "@/lib/studio/footprint";
-import { nearestOnLoop, skirtAt, skirtEase, skirtFoot, skirtInsetFor } from "./cloth";
+import { SKIRT_TURN_MM, nearestOnLoop, skirtAt, skirtEase, skirtFoot, skirtInsetFor, skirtTurnShare } from "./cloth";
 
 const assert = (ok: boolean, msg: string) => {
   if (!ok) {
@@ -13,6 +13,11 @@ const outlineOf = (f: Parameters<typeof footprintOutlines>[0]) => footprintOutli
 
 // The ease: from the rim at the top to the floor line at the floor, in fast, upright at the floor.
 assert(skirtEase(0) === 0 && skirtEase(1) === 1 && skirtEase(0.5) === 0.75 && skirtEase(-1) === 0 && skirtEase(2) === 1, "skirtEase runs 0 → 1, held at its ends, ahead of a straight line");
+// The turn, then the column (Ravid, 2026-12-24: "75 cm in, then straight down to the floor").
+const turn = skirtTurnShare(670);
+assert(near(turn, SKIRT_TURN_MM / 670, 1e-9) && skirtTurnShare(100) === 1 && skirtTurnShare(0) === 1, "the turn takes the top SKIRT_TURN_MM of the skirt, all of a shorter one");
+assert(skirtEase(turn, turn) === 1 && skirtEase(0.5, turn) === 1 && skirtEase(1, turn) === 1, "…below it the skirt is a column at the inset line");
+assert(skirtEase(turn / 2, turn) === 0.75, "…the turn itself eases in");
 
 // The inset: the one asked for while the table holds it, else the deepest that leaves a floor line.
 const r180 = outlineOf({ kind: "circle", diameterMm: 1800 });
@@ -42,5 +47,7 @@ const c = nearestOnLoop({ x: 5, y: 5 }, sq);
 assert(near(c.x, 1, 1e-9) && near(c.y, 1, 1e-9), "…or the corner");
 const mid = skirtAt({ x: 1000, y: 0 }, { x: 200, y: 0 }, 0.5);
 assert(near(mid.x, 400, 1e-9) && mid.y === 0, "skirtAt: half way down, three quarters of the way in");
+const col = skirtAt({ x: 1000, y: 0 }, { x: 200, y: 0 }, 0.5, 0.2);
+assert(near(col.x, 200, 1e-9), "skirtAt with a turn: half way down, already on the column");
 
 console.log("scene cloth ok");

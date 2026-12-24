@@ -1,13 +1,18 @@
 // A TABLECLOTH IN THREE PARTS (EVE-130, Ravid 2026-12-15): the TOP over the table, the קונטור — a
-// band round the table's edge, `heightMm` deep (default 8 cm) — and the חצאית, from the bottom of
-// the קונטור to the floor, sloping INWARD so that it meets the floor `insetMm` inside the table's
-// outline (default 75 cm): room under the edge for the chairs. Each part takes its own colour and
-// its own surface.
+// band round the table's edge, `heightMm` deep (8 cm when first turned on) — and the חצאית, from the
+// bottom of the קונטור: it turns IN under the edge, `insetMm` inside the table's outline (75 cm when
+// first turned on), then falls STRAIGHT to the floor — a column, room under the edge for the chairs
+// (Ravid's review of #97, 2026-12-24: "75 cm in, then straight down"). Each part takes its own colour
+// and its own surface.
+//
+// The קונטור and the חצאית are each turned ON per cloth (`on`), and are OFF unless a row or a plan
+// turns them on (Ravid, 2026-12-24: "not on all tables — the default is without קונטור and חצאית"):
+// an unset cloth is the plain cloth falling straight from the rim, in the top's fabric, as before
+// EVE-130. Turning a part off keeps its typed size and look for when it is turned on again.
 //
 // Kept on the catalog row (MapAppearance.cloth — "this cloth comes with a gold band") and overridden
 // per plan (Placement.cloth), FIELD BY FIELD: a plan's contour colour over the row's, the row's
-// height still in force. Absent everywhere = the defaults, so EVERY cloth — those already on a plan
-// too — is a tapered three-part cloth (Ravid, 2026-12-20: "every cloth").
+// height still in force. Absent everywhere = the plain cloth: no קונטור, no חצאית.
 //
 // A part's PICTURE (`textureImage`, an uploaded file — the built-in surfaces are floors, wood and
 // marble, so for a FABRIC the picture is the texture) may be the row's or the plan's. A row's is
@@ -17,9 +22,9 @@
 // reach it (they scan every column, and go by the organisation's prefix).
 //
 // The OLD contour of a cloth (MapAppearance.border / Placement.border, lib/catalog/border.ts — bands
-// at the floor, a fringe) is REPLACED by the קונטור (Ravid, 2026-12-20): its colour is read as the
-// קונטור's colour where the cloth states none; its second band and fringe are no longer drawn on a
-// cloth. A runner keeps its contour — it is no cloth over a table (isRunner).
+// at the floor, a fringe) is REPLACED by the קונטור (Ravid, 2026-12-20): a cloth that had one wears
+// the קונטור ON, in its colour, where the cloth states neither; its second band and fringe are no
+// longer drawn on a cloth. A runner keeps its contour — it is no cloth over a table (isRunner).
 //
 // Pure. Self-checked: npm run check:cloth.
 import { isTexture, type Texture, type TextureImage, TEXTURE_TILE_RANGE } from "./textures";
@@ -41,11 +46,11 @@ export interface ClothSurface {
 
 export interface ClothSpec {
   top?: ClothSurface;
-  contour?: ClothSurface & { heightMm?: number };
-  skirt?: ClothSurface & { insetMm?: number };
+  contour?: ClothSurface & { on?: boolean; heightMm?: number };
+  skirt?: ClothSurface & { on?: boolean; insetMm?: number };
 }
 
-/** The קונטור's depth and the skirt's inset at the floor when nothing says otherwise (EVE-130). */
+/** The קונטור's depth and the skirt's inset when a part is turned on with no size typed (EVE-130). */
 export const CONTOUR_HEIGHT_MM = 80;
 export const SKIRT_INSET_MM = 750;
 /** The most either may be typed — far past any table, a guard against a typed 0 too many. */
@@ -113,10 +118,14 @@ export function cleanCloth(raw: unknown, images: boolean): ClothSpec | undefined
   const contour: NonNullable<ClothSpec["contour"]> = surfaceOf(r.contour, images);
   const height = mmIn((r.contour as Record<string, unknown> | undefined)?.heightMm, CONTOUR_MAX_MM);
   if (height !== undefined) contour.heightMm = height;
+  const contourOn = (r.contour as Record<string, unknown> | undefined)?.on;
+  if (typeof contourOn === "boolean") contour.on = contourOn;
   if (!empty(contour)) out.contour = contour;
   const skirt: NonNullable<ClothSpec["skirt"]> = surfaceOf(r.skirt, images);
   const inset = mmIn((r.skirt as Record<string, unknown> | undefined)?.insetMm, SKIRT_INSET_MAX_MM);
   if (inset !== undefined) skirt.insetMm = inset;
+  const skirtOn = (r.skirt as Record<string, unknown> | undefined)?.on;
+  if (typeof skirtOn === "boolean") skirt.on = skirtOn;
   if (!empty(skirt)) out.skirt = skirt;
   if (empty(out)) return undefined;
   return sameCloth(out, raw) ? (raw as ClothSpec) : out;
@@ -129,10 +138,11 @@ export interface ClothLook {
   image?: TextureImage;
 }
 
+/** `on` false = the part is not worn (its size and look kept for when it is turned on). */
 export interface ClothView {
   top: ClothLook;
-  contour: ClothLook & { heightMm: number };
-  skirt: ClothLook & { insetMm: number };
+  contour: ClothLook & { on: boolean; heightMm: number };
+  skirt: ClothLook & { on: boolean; insetMm: number };
 }
 
 /** The cloth's own fabric: its shade's swatch, else its row's fill, else `fallback`; the row's
@@ -171,14 +181,24 @@ export function clothViewOf(
   const base = clothFabric(product, swatch, fallback);
   const row = cleanCloth(product?.appearance?.cloth, true);
   const own = cleanCloth(placement?.cloth, true);
-  // The old contour's colour is the קונטור's, flat, where neither the plan nor the row states one.
+  // A cloth with the OLD contour wears the קונטור, in that contour's colour, flat — where neither
+  // the plan nor the row states one.
   const legacy = borderOf(placement, product as Product | undefined);
   const contourBase: ClothLook = legacy && !own?.contour?.colour && !row?.contour?.colour ? { colour: colourOf(legacy.colour) ?? base.colour } : base;
   return {
     top: lookOf(own?.top, row?.top, base),
-    contour: { ...lookOf(own?.contour, row?.contour, contourBase), heightMm: own?.contour?.heightMm ?? row?.contour?.heightMm ?? CONTOUR_HEIGHT_MM },
-    skirt: { ...lookOf(own?.skirt, row?.skirt, base), insetMm: own?.skirt?.insetMm ?? row?.skirt?.insetMm ?? SKIRT_INSET_MM },
+    contour: {
+      ...lookOf(own?.contour, row?.contour, contourBase),
+      on: own?.contour?.on ?? row?.contour?.on ?? !!legacy,
+      heightMm: own?.contour?.heightMm ?? row?.contour?.heightMm ?? CONTOUR_HEIGHT_MM,
+    },
+    skirt: { ...lookOf(own?.skirt, row?.skirt, base), on: own?.skirt?.on ?? row?.skirt?.on ?? false, insetMm: own?.skirt?.insetMm ?? row?.skirt?.insetMm ?? SKIRT_INSET_MM },
   };
+}
+
+/** The sizes the room builds: the קונטור's depth, the skirt's inset — 0 for a part not worn. */
+export function clothBuildSizes(view: ClothView): { contourMm: number; insetMm: number } {
+  return { contourMm: view.contour.on ? view.contour.heightMm : 0, insetMm: view.skirt.on ? view.skirt.insetMm : 0 };
 }
 
 /** Two looks that draw the same. */
@@ -191,7 +211,7 @@ export function sameLook(a: ClothLook, b: ClothLook): boolean {
  *  into that strip, lib/catalog/border.ts clothHem). No second band, no fringe: those were the old
  *  contour's, which the קונטור replaces. */
 export function clothPlanLook(view: ClothView): { colour: string; border?: Border } {
-  if (sameLook(view.top, view.contour) || view.contour.heightMm <= 0) return { colour: view.top.colour };
+  if (!view.contour.on || sameLook(view.top, view.contour) || view.contour.heightMm <= 0) return { colour: view.top.colour };
   return { colour: view.top.colour, border: { widthMm: view.contour.heightMm, colour: view.contour.colour, fringe: false } };
 }
 

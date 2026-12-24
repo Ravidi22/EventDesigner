@@ -31,7 +31,7 @@ import { CLOTH_DROP_MM, chairStyleOf, drawStyleOf, symbolCount, symbolOf, type C
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { borderOf } from "@/lib/catalog/border";
-import { CONTOUR_HEIGHT_MM, SKIRT_INSET_MM, clothViewOf, type ClothLook, type ClothView } from "@/lib/catalog/cloth";
+import { clothBuildSizes, clothViewOf, type ClothLook, type ClothView } from "@/lib/catalog/cloth";
 import { skirtFoot } from "./cloth";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
@@ -284,18 +284,19 @@ export function clothLookMaterial(look: ClothLook): MaterialRef {
 /** A cloth's three parts as bodies (EVE-130), in the table's frame:
  *  - TOP: one sheet over the table, its edge the rim CLOTH_DROP_MM past the top's (the plan's
  *    ClothDrape stroke, `offsetOutline`).
- *  - קונטור: a band hanging STRAIGHT from the rim, `contourMm` deep (held to the table's height).
+ *  - קונטור: a band hanging STRAIGHT from the rim, `contourMm` deep (held to the table's height);
+ *    0 = none (a cloth not wearing one).
  *  - SKIRT: from the bottom of the band to the floor, folding as it falls (spec §3.2: a straight-sided
- *    cloth read as a box). With an inset it slopes inward to a floor line `insetMm` inside the
- *    TABLE's outline, clamped on a small table (./cloth.ts skirtFoot); inset 0 = the straight fall
- *    flaring at the hem, as every cloth was before. */
+ *    cloth read as a box). With an inset it turns IN under the edge to a line `insetMm` inside the
+ *    TABLE's outline, clamped on a small table (./cloth.ts skirtFoot), and falls straight from there
+ *    to the floor; inset 0 = the straight fall flaring at the hem — the plain cloth, the default. */
 export interface ClothBuild {
   top: Part[];
   contour: Part[];
   skirt: Part[];
 }
 
-export function clothBuild(footprint: Footprint, tableHeightMm: number, contourMm = CONTOUR_HEIGHT_MM, insetMm = SKIRT_INSET_MM): ClothBuild {
+export function clothBuild(footprint: Footprint, tableHeightMm: number, contourMm = 0, insetMm = 0): ClothBuild {
   const H = tableHeightMm;
   const c = Math.max(0, Math.min(H, contourMm));
   const out: ClothBuild = { top: [], contour: [], skirt: [] };
@@ -326,12 +327,14 @@ export function clothParts(footprint: Footprint, tableHeightMm: number, contourM
   return [...b.top, ...b.contour, ...b.skirt];
 }
 
-/** A cloth's three parts into `out`, each in its own fabric, under the one pick tag of its cover. */
+/** A cloth's parts into `out`, each in its own fabric, under the one pick tag of its cover. A part not
+ *  worn is not built; with no חצאית the fall below is the top's own fabric — the plain cloth. */
 function clothBodies(out: SceneCollector, key: string, tag: NodeTag, view: ClothView, footprint: Footprint, heightMm: number, at: Transform): void {
-  const b = clothBuild(footprint, heightMm, view.contour.heightMm, view.skirt.insetMm);
+  const { contourMm, insetMm } = clothBuildSizes(view);
+  const b = clothBuild(footprint, heightMm, contourMm, insetMm);
   out.body(`cloth:${key}`, tag, clothLookMaterial(view.top), b.top, [at]);
   if (b.contour.length) out.body(`cloth-contour:${key}`, tag, clothLookMaterial(view.contour), b.contour, [at]);
-  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, clothLookMaterial(view.skirt), b.skirt, [at]);
+  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, clothLookMaterial(view.skirt.on ? view.skirt : view.top), b.skirt, [at]);
 }
 
 // --- the chairs -----------------------------------------------------------------------------------

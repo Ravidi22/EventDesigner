@@ -1,7 +1,8 @@
-// The tapered SKIRT of a tablecloth in the room (EVE-130, lib/catalog/cloth.ts): from the bottom of
-// the קונטור at the cloth's rim it slopes INWARD to a floor line `insetMm` inside the TABLE's outline
-// (not the rim's) — for every shape, round, long, oval or a block's outline — so the chairs slide in
-// under the edge.
+// The SKIRT of a tablecloth in the room (EVE-130, lib/catalog/cloth.ts): from the bottom of the
+// קונטור at the cloth's rim it turns IN under the edge to a line `insetMm` inside the TABLE's outline
+// (not the rim's) — for every shape, round, long, oval or a block's outline — and from there falls
+// STRAIGHT to the floor, a column: the chairs slide in under the edge (Ravid's review of #97,
+// 2026-12-24: "75 cm in, then straight down to the floor").
 //
 // - The floor line is `evenInset` (lib/studio/footprint.ts) — the contour's own even offset, which
 //   gives up (null) before a loop turns inside out or closes on nothing (its 2%-of-the-area rule).
@@ -11,21 +12,27 @@
 // - Each rim point falls to its NEAREST point on the floor line. Rim and floor line are both offsets
 //   of the table's outline, so the nearest point moves along the floor line as the rim point moves
 //   along the rim — no seam jumps; the rim points round a corner fan onto its corner.
-// - The slope is an EASE-OUT, not a straight cone (`skirtEase`): the skirt tucks in under the edge
-//   and meets the floor upright, as fabric settles. Measured at seat height (450) on a 120-deep table
-//   (the inset clamped to ~57cm): a straight cone is ~13cm inside the edge, so a chair tucked 11cm
-//   (CHAIR_TUCK_MM) clears it by ~1cm with the folds — any deeper chair or a cushion goes through;
-//   the ease is ~27cm inside (~15cm clear). The floor line is exactly where Ravid set it either way.
+// - The turn takes the top SKIRT_TURN_MM of the skirt's height (or all of a shorter skirt), on an
+//   EASE-OUT (`skirtEase`): it leaves the rim almost level and arrives upright, so the column below
+//   it has no kink. Below the turn the skirt is a straight column at the inset line, folds and all.
+//   (The first build was one ease over the whole height — a cone; Ravid wanted the column.)
 //
 // Pure: no three. The viewer stitches the surface (components/scene/scene-geometry.ts drapeGeometry);
 // what a check needs is here. Self-checked: npm run check:scene-cloth.
 import type { Point } from "@/lib/studio/hall";
 import { evenInset, flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
 
-/** The share of the way in from the rim to the floor line at `t` (0 at the top of the skirt, 1 at
- *  the floor): quadratic ease-out — in fast under the edge, upright at the floor. */
-export const skirtEase = (t: number): number => {
-  const u = Math.max(0, Math.min(1, t));
+/** How much of the skirt's height, from its top, the turn in under the edge takes. */
+export const SKIRT_TURN_MM = 150;
+
+/** The share of the skirt's height the turn takes, for a skirt `hMm` high. */
+export const skirtTurnShare = (hMm: number): number => (hMm > 0 ? Math.min(1, SKIRT_TURN_MM / hMm) : 1);
+
+/** The share of the way in from the rim to the inset line at `t` (0 at the top of the skirt, 1 at
+ *  the floor), the turn taking the top `turn` of it: quadratic ease-out over the turn — in fast under
+ *  the edge, upright at its end — then 1, the straight column. */
+export const skirtEase = (t: number, turn = 1): number => {
+  const u = Math.max(0, Math.min(1, turn > 0 ? t / turn : 1));
   return 1 - (1 - u) * (1 - u);
 };
 
@@ -82,8 +89,8 @@ export function nearestOnLoop(p: Point, loop: readonly Point[]): Point {
 }
 
 /** Where the skirt that leaves the rim at `rim` (its floor point `foot`) passes at `t` down it —
- *  before the folds the viewer adds. */
-export function skirtAt(rim: Point, foot: Point, t: number): Point {
-  const k = skirtEase(t);
+ *  before the folds the viewer adds. `turn` is `skirtTurnShare` of the skirt's height. */
+export function skirtAt(rim: Point, foot: Point, t: number, turn = 1): Point {
+  const k = skirtEase(t, turn);
   return { x: rim.x + (foot.x - rim.x) * k, y: rim.y + (foot.y - rim.y) * k };
 }

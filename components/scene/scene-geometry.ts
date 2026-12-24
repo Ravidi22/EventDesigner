@@ -52,7 +52,7 @@ import {
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { frondTriangles, lumpField } from "@/lib/scene/organic";
 import { sweepTriangles } from "@/lib/scene/sweep";
-import { nearestOnLoop, skirtAt } from "@/lib/scene/cloth";
+import { nearestOnLoop, skirtAt, skirtTurnShare } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
 import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
@@ -646,12 +646,14 @@ function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, a
  *  sample is pushed out along its outward normal by the hem's flare (growing as t² toward the floor)
  *  and by a fold — a sine along the rim whose depth grows with t, so the cloth lies flat where it
  *  leaves the table and folds as it falls. With a `foot` (a tapered skirt, lib/scene/cloth.ts) each
- *  sample first moves toward its nearest point on the floor line along `skirtEase`. A grid of rows,
+ *  sample first turns in toward its nearest point on the inset line along `skirtEase` — over the top
+ *  `SKIRT_TURN_MM`, then straight down as a column. A grid of rows,
  *  smooth normals: fabric, not facets. Built outward-facing whatever way the outline winds. */
 const DRAPE_STEP_MM = 25;
 const DRAPE_ROWS = 14;
-/** A tapered skirt's rows: its ease bends, so it takes more of them than a straight fall. */
-const DRAPE_TAPER_ROWS = 22;
+/** A skirt that turns in: rows packed into the turn (it bends hard), then the straight column's. */
+const DRAPE_TURN_ROWS = 10;
+const DRAPE_COLUMN_ROWS = 12;
 function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, foot?: Point[]): BufferGeometry {
   // Resample the closed rim.
   const rim: Point[] = [];
@@ -694,16 +696,20 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
   const folds = Math.max(3, Math.round(s / Math.max(80, pitchMm)));
   const pos: number[] = [];
   const uv: number[] = [];
-  const rows = feet ? DRAPE_TAPER_ROWS : DRAPE_ROWS;
+  const turn = skirtTurnShare(h);
+  const turnRows = turn >= 1 ? DRAPE_TURN_ROWS + DRAPE_COLUMN_ROWS : DRAPE_TURN_ROWS;
+  const rows = feet ? turnRows + (turn >= 1 ? 0 : DRAPE_COLUMN_ROWS) : DRAPE_ROWS;
+  // Down the skirt: evenly, or — turning in — `turnRows` over the turn and the rest over the column.
+  const tAt = (j: number): number => (!feet ? j / rows : j <= turnRows ? (turn * j) / turnRows : turn + ((1 - turn) * (j - turnRows)) / (rows - turnRows));
   for (let j = 0; j <= rows; j++) {
-    const z = h - (h * j) / rows;
-    const t = h > 0 ? 1 - z / h : 0;
+    const t = h > 0 ? tAt(j) : 0;
+    const z = h - h * t;
     for (let i = 0; i <= N; i++) {
       const k = i % N;
       const nrm = normal(k);
       const phase = ((i === N ? s : along[k]) / s) * folds * Math.PI * 2;
       const push = flareMm * t * t + depthMm * Math.pow(t, 1.3) * Math.sin(phase);
-      const at = feet ? skirtAt(rim[k], feet[k], t) : rim[k];
+      const at = feet ? skirtAt(rim[k], feet[k], t, turn) : rim[k];
       pos.push(m(at.x + nrm.x * push), m(z), m(at.y + nrm.y * push));
       uv.push(m(i === N ? s : along[k]), m(z));
     }
