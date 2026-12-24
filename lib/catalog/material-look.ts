@@ -5,7 +5,7 @@
 //
 //   wood, marble                      the catalog textures (lib/catalog/textures.ts);
 //   metal, mirror                     a diagonal sheen over the fill;
-//   the glasses, crystal, acrylic     the same sheen, and — on a shape nothing else colours — the fill at 55%;
+//   the glasses, crystal, acrylic     the same sheen, and — on a shape nothing else colours — their tone at 55%;
 //   everything else                   its MATERIAL_TONE as the fill — only where the item has no colour of
 //                                     its own (a shade's swatch, the row's fill, the shape's own).
 //
@@ -46,9 +46,12 @@ function layerOf(material: Material | undefined, own: { texture?: Texture; textu
   if (!material || own.texture || own.textureImage) return undefined;
   const look = planLookOf(material);
   let style = ownStyle;
-  // The tone paints only a shape nothing else has coloured; a wood or marble keeps its own base.
-  if (!look.texture && !style?.fill && !tinted) style = { ...style, fill: look.tone };
-  if (look.sheen === "glass" && style?.fill && style.fillOpacity === undefined) style = { ...style, fillOpacity: GLASS_FILL_OPACITY };
+  // The tone paints only a shape nothing else has coloured; a wood or marble keeps its own base. A glass's
+  // tone shows through — only the tone laid here: a colour someone chose stays as it was, opaque.
+  if (!look.texture && !style?.fill && !tinted) {
+    style = { ...style, fill: look.tone };
+    if (look.sheen === "glass" && style.fillOpacity === undefined) style = { ...style, fillOpacity: GLASS_FILL_OPACITY };
+  }
   if (!look.texture && !look.sheen && style === ownStyle) return undefined;
   return { texture: look.texture, sheen: look.sheen, style };
 }

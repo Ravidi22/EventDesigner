@@ -239,6 +239,11 @@ assert(vased.get("peony") === 3 && vased.get("jug") === 3, "three arrangements i
   assert(noCorners.get("bench") === 10, "…a stage that says corners: false adds none");
   const once = (two.get("bench")! - 10) * 1000;
   assert(once > 0 && once <= 900, "…the corner's depth added ONCE");
+  // A's banquettes already turn A's own corner (stageCorners' seat); a second stage standing on A with a
+  // banquette on the same side adds its own 4 m and NO second corner at that point (review of PR #106).
+  const ownStage: Placement = { ...stage(["deck"]), stage: { ...stage(["deck"]).stage, benchVariant: "bench", stairs: [{ id: "t", kind: "bench" as const, edge: 0, t: 0.5, widthMm: 0, full: true }, { id: "r", kind: "bench" as const, edge: 1, t: 0.5, widthMm: 0, full: true }] } };
+  const stacked = measureTotals(doc([ownStage, benchStage("B", 1)]), bctx);
+  assert(Math.abs(stacked.get("bench")! - (oneStage.get("bench")! + 4)) < 0.005, `an end at its own stage's corner bills no second corner across stages (${stacked.get("bench")} = ${oneStage.get("bench")} + 4)`);
 }
 // LOOSE banquettes that meet at 90° are a drawing only (D6): nothing extra on the quote.
 {

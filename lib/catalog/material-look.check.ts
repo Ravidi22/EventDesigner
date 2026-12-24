@@ -48,6 +48,15 @@ assert(materialLook(wholeTextured) === wholeTextured, "nothing to add, same obje
 const part = surfaceLayers(materialLook(ap({ baseMaterial: "wood", parts: [{ material: "glass-clear" }] })));
 assert(part.length === 2 && part[0].texture === "wood" && part[1].sheen === "glass", "per part");
 assert(part[1].style?.fillOpacity === 0.55, "glass draws at 55%");
+// Only the tone the look lays shows through: a glass shape coloured by anyone — its own fill, the row's, a
+// shade's swatch — keeps that colour as it was, opaque (review of PR #106; the rule file's "an uncoloured
+// glass shape at 55%").
+const glassOwn = surfaceLayers(materialLook(ap({ baseMaterial: "glass-tinted", baseStyle: { fill: "#3A6EA5" } })));
+assert(glassOwn[0].sheen === "glass" && glassOwn[0].style?.fill === "#3A6EA5" && glassOwn[0].style?.fillOpacity === undefined, "glass with its own fill keeps it, opaque");
+const glassSwatch = surfaceLayers(materialLook(ap({ baseMaterial: "glass-clear" }), undefined, "#AA3344"));
+assert(glassSwatch[0].sheen === "glass" && glassSwatch[0].style?.fillOpacity === undefined, "…and so does glass coloured by a shade's swatch");
+const glassBare = surfaceLayers(materialLook(ap({ baseMaterial: "glass-clear" })));
+assert(glassBare[0].style?.fill === MATERIAL_TONE["glass-clear"] && glassBare[0].style?.fillOpacity === 0.55, "…while bare glass takes its tone at 55%");
 const partTex = surfaceLayers(materialLook(ap({ parts: [{ material: "wood", texture: "grass" }, { material: "mirror" }] })));
 assert(partTex[1].texture === "grass" && !partTex[1].sheen && partTex[2].sheen === "metal", "a part's own texture wins, the next part still gets its own look");
 assert(planLookOf("mirror").sheen === "metal" && planLookOf("crystal").sheen === "glass", "a mirror shines like metal, crystal like glass");

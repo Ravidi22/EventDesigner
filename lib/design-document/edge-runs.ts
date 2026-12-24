@@ -250,13 +250,22 @@ function mitreOf(a: End, other: End): { polygon: Point[]; midline: Point[]; drop
 
 /** The corners banquettes of different stages make between them. Pairs of kind "bench", not recessed,
  *  on DIFFERENT stages, their edge lines square (within JOIN_ANGLE_DEG) and an end of each within
- *  JOIN_GAP_MM of the other's, standing on one floor. Stairs never turn a corner across stages. */
+ *  JOIN_GAP_MM of the other's, standing on one floor. Stairs never turn a corner across stages. An end
+ *  that meets another banquette of its OWN stage is that stage's joint (stageCorners' seat, or a
+ *  flush or mitred joint) and is never offered across — a second seat there would be billed twice. A
+ *  banquette is mitred at both ends only when it is longer than the two depths that cut it, or the
+ *  two diagonals would cross on its far line. */
 export function edgeCornersAcross(items: readonly EdgeRunMember[]): AcrossCorner[] {
   const all = items.flatMap((m) => (m.noCorner ? [] : endsOf(m)));
   const sinTol = Math.sin(rad(JOIN_ANGLE_DEG));
   const out: AcrossCorner[] = [];
   const used = new Set<string>();
   const key = (e: End) => `${e.m.stageId}|${e.m.itemId}|${e.atStart ? 0 : 1}`;
+  for (const e of all)
+    if (all.some((f) => f.m.stageId === e.m.stageId && f.m.itemId !== e.m.itemId && Math.hypot(f.c.x - e.c.x, f.c.y - e.c.y) <= JOIN_GAP_MM)) used.add(key(e));
+  /** How far along each banquette's far line an inside mitre has already cut, from its other end. */
+  const cutMm = new Map<string, number>();
+  const memberKey = (e: End) => `${e.m.stageId}|${e.m.itemId}`;
   for (let i = 0; i < all.length; i++)
     for (let j = i + 1; j < all.length; j++) {
       const A = all[i];
@@ -283,9 +292,11 @@ export function edgeCornersAcross(items: readonly EdgeRunMember[]): AcrossCorner
         used.add(key(B));
         const c = A.c;
         out.push({ kind: "outside", seat: [c, plus(c, A.v), plus(plus(c, A.v), B.v), plus(c, B.v)], depthMm: Math.min(dA, dB), members });
-      } else if (a > 1 && b > 1 && A.L > dB && B.L > dA) {
+      } else if (a > 1 && b > 1 && A.L > dB + (cutMm.get(memberKey(A)) ?? 0) && B.L > dA + (cutMm.get(memberKey(B)) ?? 0)) {
         used.add(key(A));
         used.add(key(B));
+        cutMm.set(memberKey(A), (cutMm.get(memberKey(A)) ?? 0) + dB);
+        cutMm.set(memberKey(B), (cutMm.get(memberKey(B)) ?? 0) + dA);
         const ma = mitreOf(A, B);
         const mb = mitreOf(B, A);
         out.push({
@@ -383,30 +394,50 @@ function looseCorners(members: readonly EdgeRunMember[]): AcrossCorner[] {
   return out;
 }
 
-/** Run `run` with the mitres cut into it: a banquette that is part of a straight run across stages
- *  AND meets another stage's at an inside corner has the run's rectangle cut on the same diagonal (its
- *  mitred polygon would otherwise be painted over the run's full one, the removed triangle still
- *  showing). The corner then draws only the members NOT in a run — each once. */
+/** Every mitre cut into ONE drawing of each banquette. A banquette that is part of a straight run
+ *  across stages AND meets another stage's at an inside corner has the run's rectangle cut on the same
+ *  diagonal (its mitred polygon would otherwise be painted over the run's full one, the removed
+ *  triangle still showing). One NOT in a run but mitred at both ends (the middle of a U of three flush
+ *  stages) is drawn once, by its first corner, with both cuts — each corner's own copy kept the other
+ *  end square, and the two together were the whole rectangle again. */
 export function cutRunsOnMitres(runs: readonly JoinedRun[], corners: readonly AcrossCorner[]): { runs: JoinedRun[]; corners: AcrossCorner[] } {
   const cut = runs.map((r) => ({ ...r, polygon: [...r.polygon], midline: [...r.midline] }));
   const inRun = (stageId: string, itemId: string) => cut.find((r) => r.members.some((m) => m.stageId === stageId && m.itemId === itemId));
   const nearest = (pts: Point[], q: Point) => pts.reduce((best, p, i) => (Math.hypot(p.x - q.x, p.y - q.y) < Math.hypot(pts[best].x - q.x, pts[best].y - q.y) ? i : best), 0);
   const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) <= 2 * JOIN_GAP_MM + 1;
+  /** One cut into a drawing already made: the corner it drops becomes the diagonal's tip, and the middle
+   *  line's end nearest where the cut leaves it moves there — both, or (no such corner) neither. */
+  const cutInto = (shape: { polygon: Point[]; midline: Point[] }, m: { drop: Point; tip: Point; into: Point }) => {
+    const i = nearest(shape.polygon, m.drop);
+    if (!near(shape.polygon[i], m.drop)) return;
+    shape.polygon[i] = m.tip;
+    if (shape.midline.length === 2) shape.midline[nearest(shape.midline, m.into)] = m.into;
+  };
+  type Mitred = NonNullable<AcrossCorner["mitred"]>[number];
+  const once = new Map<string, Mitred>();
   const drawn: AcrossCorner[] = [];
   for (const c of corners) {
     if (!c.mitred) {
       drawn.push(c);
       continue;
     }
-    const free = c.mitred.filter((m) => {
+    const free: Mitred[] = [];
+    for (const m of c.mitred) {
       const run = inRun(m.stageId, m.itemId);
-      if (!run) return true;
-      const i = nearest(run.polygon, m.drop);
-      if (near(run.polygon[i], m.drop)) run.polygon[i] = m.tip;
-      // The middle line's end at this corner is the one nearest where the cut leaves it.
-      if (run.midline.length === 2) run.midline[nearest(run.midline, m.into)] = m.into;
-      return false;
-    });
+      if (run) {
+        cutInto(run, m);
+        continue;
+      }
+      const k = `${m.stageId}|${m.itemId}`;
+      const first = once.get(k);
+      if (first) {
+        cutInto(first, m);
+        continue;
+      }
+      const own = { ...m, polygon: [...m.polygon], midline: [...m.midline] };
+      once.set(k, own);
+      free.push(own);
+    }
     if (free.length) drawn.push({ ...c, mitred: free });
   }
   return { runs: cut, corners: drawn };

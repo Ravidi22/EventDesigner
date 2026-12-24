@@ -246,4 +246,56 @@ assert(looseCorner.length === 1 && looseCorner[0].kind === "outside" && Math.abs
         assert(j.runs.length === 1 && j.corners.length === 0, `a T of three loose banquettes (${ra}°, ${rb}°, ${rc}°): one run and no corner square over the third piece`);
       }
 }
+// ── A U of three FLUSH stages (review of PR #106, blocking): the middle stage's banquette meets an inside
+// corner at BOTH ends. It is drawn ONCE, cut at both ends — never one copy per corner, each with the other end
+// square (the two copies together were the whole rectangle again, showing through both neighbours).
+// L stands along x = 1000 (y 0…3000, body toward +x), M along y = 3000 (x 1000…5000, body toward −y), R along
+// x = 5000 (y 0…3000, body toward −x); 450 and 600 deep.
+{
+  const segsCross = (a: Point, b: Point, c: Point, d: Point) => {
+    const o = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  };
+  const simple = (q: Point[]) => q.length !== 4 || (!segsCross(q[0], q[1], q[2], q[3]) && !segsCross(q[1], q[2], q[3], q[0]));
+  const uL = bench("L", "ul", { x: 1000, y: 3000 }, 3000, -90, 450);
+  const uM = bench("M", "um", { x: 5000, y: 3000 }, 4000, 180, 600);
+  const uR = bench("R", "ur", { x: 5000, y: 0 }, 3000, 90, 450);
+  const u = joinBenches([uL, uM, uR]);
+  const mitred = u.corners.flatMap((c) => c.mitred ?? []);
+  assert(u.corners.length === 2 && u.corners.every((c) => c.kind === "inside"), "a U of three flush stages: two inside corners");
+  assert(mitred.length === 3 && mitred.filter((m) => m.itemId === "um").length === 1, `…the middle banquette drawn ONCE (${mitred.filter((m) => m.itemId === "um").length} times)`);
+  const um = mitred.find((m) => m.itemId === "um")!;
+  assert(um.polygon.length === 4 && um.polygon.some((q) => near(q, { x: 1450, y: 2400 })) && um.polygon.some((q) => near(q, { x: 4550, y: 2400 })), "…cut on the diagonal at both ends");
+  assert(near(um.midline[0], { x: 4775, y: 2700 }) && near(um.midline[1], { x: 1225, y: 2700 }), "…its middle line cut at both ends too");
+  for (let i = 0; i < mitred.length; i++)
+    for (let j = i + 1; j < mitred.length; j++) assert(overlapMm2(mitred[i].polygon, mitred[j].polygon) < 1, `…${mitred[i].itemId} and ${mitred[j].itemId} do not overlap`);
+  const union = 3000 * 450 * 2 + 4000 * 600 - 2 * 450 * 600;
+  assert(Math.abs(mitred.reduce((n, m) => n + area(m.polygon), 0) - union) < 1, "…and the three cover exactly what the three covered");
+  const uIds = joinedItemsByStage(u.runs, u.corners);
+  assert(uIds.get("L")?.has("ul") === true && uIds.get("M")?.has("um") === true && uIds.get("R")?.has("ur") === true, "…all three leave their stages' own drawings");
+  // The same U on the printed map's path (no runs) and with M part of a RUN of two stages: drawn once too.
+  const uM1 = bench("M", "um1", { x: 5000, y: 3000 }, 2000, 180, 600);
+  const uM2 = bench("N", "um2", { x: 3000, y: 3000 }, 2000, 180, 600);
+  const ur = joinBenches([uL, uM1, uM2, uR]);
+  const parts = [...ur.runs.map((r) => r.polygon), ...ur.corners.flatMap((c) => c.mitred?.map((m) => m.polygon) ?? [])];
+  assert(ur.runs.length === 1 && parts.length === 3, "…a run across the U's bottom and the two sides: three pieces");
+  assert(Math.abs(parts.reduce((n, q) => n + area(q), 0) - union) < 1 && parts.every(simple), "…covering exactly the U");
+  // A middle banquette too SHORT for both cuts (800 between two 450-deep ones) takes the first only: the
+  // two diagonals would cross on its far line and tie it in a bow.
+  const sM = bench("M", "sm", { x: 1800, y: 3000 }, 800, 180, 600);
+  const sR = bench("R", "sr", { x: 1800, y: 0 }, 3000, 90, 450);
+  const short = joinBenches([uL, sM, sR]);
+  const sParts = short.corners.flatMap((c) => c.mitred ?? []);
+  assert(short.corners.length === 1 && sParts.filter((m) => m.itemId === "sm").length === 1 && sParts.every((m) => simple(m.polygon)), "a banquette too short for a cut at both ends is cut at one, and never crosses itself");
+}
+// ── An end that already turns a corner of its OWN stage is not offered across (review of PR #106): stage A's
+// banquettes meet at A's corner (0,0) — stageCorners' seat — and stage B's, lying on top of A's second one,
+// would otherwise make a second, across-stage corner seat at the same point and bill it again.
+{
+  const a1 = bench("A", "a1", { x: 2000, y: 0 }, 2000, 180, 450);
+  const a2 = bench("A", "a2", { x: 0, y: 0 }, 2000, 90, 450);
+  const b = bench("B", "b", { x: 0, y: 0 }, 2000, 90, 450);
+  assert(edgeCornersAcross([a1, b]).length === 1, "(alone, A's banquette and B's make an outside corner)");
+  assert(edgeCornersAcross([a1, a2, b]).length === 0, "an end at its own stage's corner is never a corner across stages too");
+}
 console.log("edge-runs self-check passed");

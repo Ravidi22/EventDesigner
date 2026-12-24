@@ -193,7 +193,7 @@ function cachedLooseBench(p: Placement): EdgeRunMember | null {
   return member;
 }
 // What a set of members join to, remembered while the members (cached objects) stay the same — so a
-// pan, or a drag of an unrelated thing, joins nothing again.
+// pan, or a drag of an unrelated thing, joins nothing again. One memo per canvas (`joinMemos`).
 interface BenchJoins {
   runs: JoinedRun[];
   corners: AcrossCorner[];
@@ -213,8 +213,6 @@ function joinsMemo(loose: boolean): (members: EdgeRunMember[]) => BenchJoins {
     return out;
   };
 }
-const stageJoins = joinsMemo(false);
-const looseJoins = joinsMemo(true);
 // A table's ring AND the chair it is laid in, remembered together per table object: the chair look
 // is one object for as long as the ring is, so the memo'd SeatRing it is handed holds.
 const seatsCache = new WeakMap<DesignTable, { version: number; seats: Seat[]; look: ChairLook }>();
@@ -1453,6 +1451,9 @@ export function CanvasStage({
    *  to join with one stage. */
   // The corners banquettes of two stages make between them (an outside corner's seat, an inside corner's
   // mitre), and the loose banquettes that touch (D6) — both derived per placement object.
+  // One memo per canvas: the studio's and a drawer's or a proposal's canvas, open together, would otherwise
+  // keep replacing each other's.
+  const [joinMemos] = useState(() => ({ stage: joinsMemo(false), loose: joinsMemo(true) }));
   const benchJoins = useMemo(() => {
     const stages = doc.placements.filter((p): p is StagePlacement => !!p.stage);
     const stageMembers = stages.length > 1 ? stages.flatMap((p) => stageEdgeMembers(p, deckOf)) : [];
@@ -1460,11 +1461,11 @@ export function CanvasStage({
       const m = cachedLooseBench(p);
       return m ? [m] : [];
     });
-    const joins = looseJoins(loose);
+    const joins = joinMemos.loose(loose);
     // What the loose drawing needs of the placements it covers, held while those objects are the same.
     const ids = new Set(joins.ids);
-    return { stage: stageJoins(stageMembers), loose: joins, looseMembers: loose.filter((m) => ids.has(m.stageId)), loosePlacements: ids.size ? doc.placements.filter((p) => ids.has(p.id)) : EMPTY_PLACEMENTS };
-  }, [doc.placements]);
+    return { stage: joinMemos.stage(stageMembers), loose: joins, looseMembers: loose.filter((m) => ids.has(m.stageId)), loosePlacements: ids.size ? doc.placements.filter((p) => ids.has(p.id)) : EMPTY_PLACEMENTS };
+  }, [doc.placements, joinMemos]);
   const joinedRuns = benchJoins.stage.runs;
   const joinedIds = useMemo(() => joinedItemsByStage(joinedRuns, benchJoins.stage.corners), [joinedRuns, benchJoins.stage.corners]);
 
