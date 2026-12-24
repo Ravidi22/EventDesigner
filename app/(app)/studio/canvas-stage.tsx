@@ -126,8 +126,8 @@ const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string
   rug: { the: "השטיח", she: "", around: "לשטיח" },
 };
 /** Where the corners tool's next click lands, and — on a room's wall — the join it lands on
- *  (lib/studio/joins.ts, EVE-66). */
-type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null };
+ *  (lib/studio/joins.ts, EVE-66), with the drawing's start as a ref on that same room. */
+type AreaLanding = { p: Point; hit: (JoinHit & { target: JoinTarget }) | null; start?: JoinRef };
 /** The pill under the pointer while it is on a room's wall (EVE-66 D7). */
 const JOIN_WORDS: Record<JoinHit["mark"], string> = { corner: "פינה", middle: "אמצע הקיר", side: "על הקיר" };
 
@@ -1130,27 +1130,38 @@ export function CanvasStage({
   /** Where a click of the corners tool lands: nextCorner — unless the pointer is on a room's wall
    *  (lib/studio/joins.ts, EVE-66), then exactly on it: a corner, a wall's middle, anywhere on the
    *  wall (10 / 10 / 6 screen px — spec DECIDE 1). The first corner may land on any room; a later one
-   *  only on the room the drawing started in. Never for a level (drawn in its stage's frame, D6) and
-   *  never with Alt. */
+   *  only on the room the drawing started in (startTarget — which also carries the start onto that
+   *  room's outline), and none when it did not start on a wall. Never for a level (drawn in its
+   *  stage's frame, D6) and never with Alt. */
   const landAt = (ctx: CanvasLayerContext, clientX: number, clientY: number, free: boolean): AreaLanding => {
     const p = nextCorner(ctx, clientX, clientY, free);
     if (free || areaRefDeg !== undefined || !rooms.length) return { p, hit: null };
+    const started = areaPts.length && areaStart ? startTarget(rooms, areaStart, areaPts[1] ?? p) : null;
+    if (areaPts.length && !started) return { p, hit: null };
+    const targets = started ? [started.target] : rooms;
     const raw = ctx.clientToMm(clientX, clientY);
     const reach = { markMm: ctx.mm(10), sideMm: ctx.mm(6) };
-    const room = !areaPts.length ? null : areaStart ? startTarget(rooms, areaStart, areaPts[1] ?? p) : undefined;
-    if (room === undefined) return { p, hit: null };
-    const targets = room ? [room] : rooms;
     const hit = snapJoin(raw, targets, reach) ?? (areaPts.length ? snapJoin(p, targets, reach) : null);
-    return { p: hit ? { x: Math.round(hit.p.x), y: Math.round(hit.p.y) } : p, hit };
+    if (!hit) return { p, hit: null };
+    const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) };
+    // The side to a wall hit is held by the walls like nextCorner's (lib/studio/wall-clip.ts): one that
+    // would pass through a partition to reach the wall beyond is no landing — the side stops there.
+    const last = areaPts[areaPts.length - 1];
+    if (last && walls.length) {
+      const enclosed = areaPts.length >= 2 ? signedArea([...areaPts, at]) : 0;
+      const stop = clipToWalls(last, at, walls, enclosed > 0 ? 1 : enclosed < 0 ? -1 : undefined);
+      if (Math.hypot(stop.x - at.x, stop.y - at.y) > 1) return { p, hit: null };
+    }
+    return { p: at, hit, ...(started ? { start: started.ref } : {}) };
   };
   /** The close along the started room a click on this landing would make — null when it would not
    *  close (not on that room, back on the first corner, or no corner off the walls yet: D3). */
   const closeFor = (land: AreaLanding | null) => {
     const hit = land?.hit;
-    if (!hit || !areaStart || areaPts.length < 2) return null;
+    if (!hit || !land.start || areaPts.length < 2) return null;
     const first = areaPts[0];
     if (Math.hypot(hit.p.x - first.x, hit.p.y - first.y) < 1) return null;
-    return closeAlong(hit.target, [...areaPts, hit.p], areaStart, hit.ref, closeFlip);
+    return closeAlong(hit.target, [...areaPts, hit.p], land.start, hit.ref, closeFlip);
   };
   /** The angle of the wall nearest the first corner, when one stands within 3m; null otherwise. */
   const nearWallDeg = (first: Point): number | null => {
@@ -1280,21 +1291,29 @@ export function CanvasStage({
           const p = nextCorner(areaCtx.current, at.x, at.y, at.alt, typed.mm);
           setAreaPts((cur) => [...cur, p]);
           setAreaTyped("");
-        } else finishArea(areaPts);
+          setCloseFlip(false);
+        } else {
+          // What the preview shows is what Enter makes: the close along the walls when the pointer is
+          // on the started room's wall, else the straight closing side (EVE-66).
+          finishArea(areaPts, closeFor(areaCursor) ?? undefined);
+        }
       } else if (e.key === "Escape") {
         if (areaTyped) setAreaTyped("");
         else {
           areaCtx.current?.endSnap();
           onCancelArea();
         }
-      } else if (e.key === "Tab" && areaShape === "corners" && areaStart && areaPts.length >= 2) {
-        // The close along the room takes the other way round (EVE-66 D2).
+      } else if (e.key === "Tab" && areaShape === "corners" && closeFor(areaCursor)) {
+        // The close along the room takes the other way round (EVE-66 D2) — only while one is shown
+        // ("Tab להפוך" on the pill); otherwise Tab is the page's.
         setCloseFlip((f) => !f);
       } else if (e.key === "Backspace" || e.key === "Delete") {
         if (areaTyped) setAreaTyped((t) => t.slice(0, -1));
         else {
-          // The first corner going takes the join it started on with it.
+          // The first corner going takes the join it started on with it; any corner going takes
+          // the flip — the next close shown starts from the short way round again.
           if (areaPts.length <= 1) setAreaStart(null);
+          setCloseFlip(false);
           setAreaPts((p) => p.slice(0, -1));
           setRoundDraft(null);
         }
@@ -1304,9 +1323,9 @@ export function CanvasStage({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-    // nextCorner and roundStep read areaPts, which is in the list.
+    // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaTyped, areaStart, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaTyped, areaCursor, closeFlip, finishArea, onCancelArea]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -3339,6 +3358,7 @@ export function CanvasStage({
                       const raw = ctx.clientToMm(e.clientX, e.clientY);
                       if (last && Math.hypot(raw.x - last.x, raw.y - last.y) < ctx.mm(6)) return;
                       setAreaTyped("");
+                      setCloseFlip(false);
                       if (!areaPts.length) setAreaStart(land.hit?.ref ?? null);
                       setAreaPts((cur) => [...cur, p]);
                     }}

@@ -100,7 +100,71 @@ const rooms = roomTargets(two);
 const west = rooms.find((t) => t.outline.some((p) => near(p, { x: 0, y: 0 })))!;
 const east = rooms.find((t) => t.outline.some((p) => near(p, { x: 9000, y: 0 })))!;
 const shared = refAt(west, { x: 6000, y: 1500 });
-assert(startTarget(rooms, shared, { x: 7000, y: 1500 }) === east, "the start is re-judged by the room the drawing goes into");
-assert(startTarget(rooms, shared, { x: 5000, y: 1500 }) === west, "…either way");
+assert(startTarget(rooms, shared, { x: 7000, y: 1500 })?.target === east, "the start is re-judged by the room the drawing goes into");
+assert(startTarget(rooms, shared, { x: 5000, y: 1500 })?.target === west, "…either way");
+
+// The start re-judged onto the other room is re-PROJECTED onto it: a ref holds indices into ONE
+// room's outline (review of PR #105). A small west room (3 × 4) and a larger east one (6 × 4) share
+// x = 3000; a start on the shared wall snaps to the west (the smaller wins a tie), and the drawing
+// goes east. The close is the drawn bay and nothing else — no spike along the wall to a far corner.
+const pair = build({ A: [0, 0], B: [3000, 0], C: [3000, 4000], D: [0, 4000], E: [9000, 0], F: [9000, 4000] }, [
+  ["A", "B"], ["B", "C"], ["C", "D"], ["D", "A"], ["B", "E"], ["E", "F"], ["F", "C"],
+]);
+const pairRooms = roomTargets(pair);
+const small = pairRooms.find((t) => t.outline.some((p) => near(p, { x: 0, y: 0 })))!;
+const large = pairRooms.find((t) => t.outline.some((p) => near(p, { x: 9000, y: 0 })))!;
+const first = snapJoin({ x: 3010, y: 1000 }, pairRooms, reach)!;
+assert(first.target === small, "a start on the shared wall snaps to the smaller room first");
+const sDrawn = [first.p, { x: 5000, y: 1000 }, { x: 5000, y: 3000 }, { x: 3000, y: 3000 }];
+const started = startTarget(pairRooms, first.ref, sDrawn[1])!;
+assert(started.target === large && started.ref.to === large.id, "…and is carried onto the room it goes into");
+assert(near(joinPoint(large, started.ref), { x: 3000, y: 1000 }), "…as a ref on THAT room's outline");
+const sClosed = closeAlong(large, sDrawn, started.ref, refAt(large, sDrawn[3]), false)!;
+assert(sClosed.outline.length === 4, `a bay off the shared wall is its four drawn corners (got ${sClosed.outline.length})`);
+assert(Math.abs(areaAbs(sClosed.outline) - 4_000_000) <= 1, "…of 4 m²");
+assert(Math.abs(areaAbs(closeAlong(large, sDrawn, started.ref, refAt(large, sDrawn[3]), true)!.outline) - 20_000_000) <= 1, "flipped, the rest of the larger room: 24 − 4 m²");
+assert(closeAlong(large, sDrawn, first.ref, refAt(large, sDrawn[3]), false) === null, "a ref on another room never indexes this one: no close");
+
+// D2 (changed in review): the close takes the SHORTER run of wall, not the smaller area. A main stage
+// against one wall that fills most of the room is still the stage, not the U of floor around it.
+const big = (flip: boolean) => {
+  const drawn = [{ x: 500, y: 0 }, { x: 500, y: 3500 }, { x: 5500, y: 3500 }, { x: 5500, y: 0 }];
+  return closeAlong(R, drawn, refAt(R, drawn[0]), refAt(R, drawn[3]), flip)!;
+};
+assert(Math.abs(areaAbs(big(false).outline) - 17_500_000) <= 1, "a 17.5 m² stage against one wall of a 24 m² room is the stage");
+assert(Math.abs(areaAbs(big(true).outline) - 6_500_000) <= 1, "…Tab gives the floor around it");
+const half = [{ x: 1000, y: 0 }, { x: 1000, y: 3000 }, { x: 5000, y: 3000 }, { x: 5000, y: 0 }];
+assert(closeAlong(R, half, refAt(R, half[0]), refAt(R, half[3]), false)!.outline.length === 4, "exactly half the room: the bay against the wall");
+
+// A start on a corner and an end on the same wall's other corner: the close is the drawn trapezoid.
+const cr = (p: Point) => snapJoin(p, [R], { markMm: 1, sideMm: 1 })!.ref;
+const trap = [{ x: 0, y: 0 }, { x: 1000, y: 1500 }, { x: 5000, y: 1500 }, { x: 6000, y: 0 }];
+const tClosed = closeAlong(R, trap, cr(trap[0]), cr(trap[3]), false)!;
+assert(tClosed.outline.length === 4 && Math.abs(areaAbs(tClosed.outline) - 7_500_000) <= 1, "corner to corner along one wall: the drawn trapezoid");
+assert(Math.abs(areaAbs(closeAlong(R, trap, cr(trap[0]), cr(trap[3]), true)!.outline) - 16_500_000) <= 1, "…flipped, the rest");
+
+// A bay on EVERY side of the room, drawn both ways round along it — the side that wraps the outline's
+// last index back to its first included (stretch's wraparound).
+const centre = { x: 3000, y: 2000 };
+for (let i = 0; i < R.outline.length; i++) {
+  const a0 = R.outline[i];
+  const b0 = R.outline[(i + 1) % R.outline.length];
+  const L = Math.hypot(b0.x - a0.x, b0.y - a0.y);
+  const at = (t: number) => ({ x: a0.x + (b0.x - a0.x) * t, y: a0.y + (b0.y - a0.y) * t });
+  const mid = at(0.5);
+  const inward = { x: Math.sign(centre.x - mid.x) * (a0.y === b0.y ? 0 : 1), y: Math.sign(centre.y - mid.y) * (a0.x === b0.x ? 0 : 1) };
+  const off = (p: Point) => ({ x: p.x + inward.x * 1000, y: p.y + inward.y * 1000 });
+  for (const [t0, t1] of [[0.25, 0.75], [0.75, 0.25]]) {
+    const drawn = [at(t0), off(at(t0)), off(at(t1)), at(t1)];
+    const want = (L / 2) * 1000;
+    const got = closeAlong(R, drawn, refAt(R, drawn[0]), refAt(R, drawn[3]), false)!;
+    assert(got.outline.length === 4 && Math.abs(areaAbs(got.outline) - want) <= 1, `a bay on side ${i} (${t0}→${t1}) is the bay`);
+    const other = closeAlong(R, drawn, refAt(R, drawn[0]), refAt(R, drawn[3]), true)!;
+    assert(Math.abs(areaAbs(other.outline) - (24_000_000 - want)) <= 1, `…flipped, the rest (side ${i}, ${t0}→${t1})`);
+  }
+}
+
+// Targets carry their area, so a pointer move never recomputes it (review nit).
+assert(R.area === 24_000_000, "a target carries its area");
 
 console.log("joins: ok");

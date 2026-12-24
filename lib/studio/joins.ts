@@ -28,6 +28,8 @@ export interface JoinTarget {
   outline: Point[];
   /** Indices into `outline` that are real corners (wall nodes), ascending. */
   corners: number[];
+  /** |area| of `outline`, mm² — kept so a pointer move never recomputes it (snapJoin's tie-break). */
+  area: number;
 }
 
 /** A point on a target: on its side `side` (outline[side] → outline[side + 1]), `t` of the way along. */
@@ -56,7 +58,7 @@ export function roomTargets(structure: VenueStructure): JoinTarget[] {
   const out = detectFaces(structure).map((face) => {
     const at = new Set(face.nodeIds.map((id) => nodes.get(id)).filter((n) => !!n).map((n) => key(n!)));
     const corners = face.boundary.flatMap((p, i) => (at.has(key(p)) ? [i] : []));
-    return { id: [...face.nodeIds].sort().join("|"), outline: face.boundary, corners };
+    return { id: [...face.nodeIds].sort().join("|"), outline: face.boundary, corners, area: areaAbs(face.boundary) };
   });
   cache.set(structure, out);
   return out;
@@ -120,7 +122,7 @@ const middlesOf = (t: JoinTarget) => {
  *  `markMm`, else the nearest point of a side within `sideMm` (spec DECIDE 1). Where targets share a
  *  point the smallest outline wins (DECIDE 18). Null when nothing is in reach. */
 export function snapJoin(raw: Point, targets: readonly JoinTarget[], reach: { markMm: number; sideMm: number }): (JoinHit & { target: JoinTarget }) | null {
-  const bySize = [...targets].sort((a, b) => areaAbs(a.outline) - areaAbs(b.outline));
+  const bySize = targets.length > 1 ? [...targets].sort((a, b) => a.area - b.area) : targets;
   let best: (JoinHit & { target: JoinTarget }) | null = null;
   let bestD = Infinity;
   const consider = (target: JoinTarget, ref: JoinRef, mark: JoinMark, d: number) => {
@@ -192,30 +194,39 @@ function toBorder(target: JoinTarget, p: Point): number {
   return d;
 }
 
+const runLength = (pts: readonly Point[]) => pts.slice(1).reduce((s, p, i) => s + dist(pts[i], p), 0);
+
 /** The drawn corners (`drawn[0]` = start.at, the last = end.at) closed ALONG the target's border
- *  from the end back to the start: the way round that gives the smaller area (the stage stands
- *  inside the room it was drawn in — EVE-66 D2), the other when `flip`. The border's own points
- *  that are not corners — a bowed wall's samples — come back as `smooth` indices. Null when no drawn
- *  corner has left the border (D3: corners clicked along a wall are still just corners). */
+ *  from the end back to the start: the way round with the SHORTER run of wall (EVE-66 D2, as changed
+ *  in review — a stage is drawn off the wall it stands against, however much of the room it fills),
+ *  the smaller area on a tie; the other way when `flip`. The border's own points that are not
+ *  corners — a bowed wall's samples — come back as `smooth` indices. Null when no drawn corner has
+ *  left the border (D3: corners clicked along a wall are still just corners), or when a ref is not
+ *  on THIS target (its side and t index another outline — startTarget carries a start across). */
 export function closeAlong(target: JoinTarget, drawn: readonly Point[], start: JoinRef, end: JoinRef, flip: boolean): { outline: Point[]; smooth: number[] } | null {
+  if (start.to !== target.id || end.to !== target.id) return null;
   if (drawn.length < 2 || !drawn.some((p) => toBorder(target, p) > WALL_TOUCH_MM)) return null;
   const ways = ([1, -1] as const).map((way) => {
     const s = stretch(target, end, start, way);
     const inner = s.pts.slice(1, -1);
     const outline = [...drawn, ...inner];
     const smooth = s.corner.slice(1, -1).flatMap((c, i) => (c ? [] : [drawn.length + i]));
-    return { outline, smooth, area: areaAbs(outline) };
+    return { outline, smooth, run: runLength(s.pts), area: areaAbs(outline) };
   });
-  ways.sort((a, b) => a.area - b.area);
+  ways.sort((a, b) => (Math.abs(a.run - b.run) > 1 ? a.run - b.run : a.area - b.area));
   const pick = flip ? ways[1] : ways[0];
   return { outline: pick.outline, smooth: pick.smooth };
 }
 
-/** The room a drawing started at `start` belongs to: of the rooms whose border passes through the
- *  start, the one its second corner stands in — a start on a wall two rooms share belongs to the
- *  room the drawing goes into. Else the room the ref names. */
-export function startTarget(targets: readonly JoinTarget[], start: JoinRef, second: Point): JoinTarget | null {
+/** The room a drawing started at `start` belongs to, and the start as a ref on THAT room: of the
+ *  rooms whose border passes through the start, the one its second corner stands in — a start on a
+ *  wall two rooms share belongs to the room the drawing goes into. Else the room the ref names. The
+ *  ref is always projected afresh onto the room returned: `side`/`t` index one outline only, and the
+ *  first snap may have picked the other room (the smaller wins a tie). Null when no room has it. */
+export function startTarget(targets: readonly JoinTarget[], start: JoinRef, second: Point): { target: JoinTarget; ref: JoinRef } | null {
   const through = targets.filter((t) => toBorder(t, start.at) <= 1);
-  return through.find((t) => pointInPolygon(second, t.outline)) ?? targets.find((t) => t.id === start.to) ?? null;
+  const target = through.find((t) => pointInPolygon(second, t.outline)) ?? targets.find((t) => t.id === start.to);
+  const ref = target ? snapJoin(start.at, [target], { markMm: 1, sideMm: 1 })?.ref : undefined;
+  return target && ref ? { target, ref } : null;
 }
 
