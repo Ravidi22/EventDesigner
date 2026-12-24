@@ -460,8 +460,8 @@ export type InspectorProps = {
    *  when one item is being applied rather than the table's whole dressing — that item. */
   renderPattern: (sourceTableId: string, placementId?: string, asBlock?: boolean) => ReactNode;
   /** The same for the CHAIR alone — this table's chair onto the tables a pattern picks (ישיבה's
-   *  "החלת הכיסא על שולחנות נוספים…"). Absent = not offered. */
-  renderChairPattern?: (sourceTableId: string) => ReactNode;
+   *  "החלת הכיסא על שולחנות נוספים…"); `asBlock` as renderPattern's. Absent = not offered. */
+  renderChairPattern?: (sourceTableId: string, asBlock?: boolean) => ReactNode;
   /** The saved table designs panel (TableDesignsPanel), bound to a table. */
   renderDesigns: (tableId: string) => ReactNode;
   /** How big one placed item is DRAWN (Placement.scale) — not what it costs or how many there are. */
@@ -1082,7 +1082,7 @@ export function Inspector({
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
-            chairPattern={renderChairPattern && group.tableIds[0] ? () => renderChairPattern(group.tableIds[0]) : undefined}
+            chairPattern={renderChairPattern && group.tableIds[0] ? () => renderChairPattern(group.tableIds[0], true) : undefined}
             note="הכסאות מסודרים סביב הבלוק כולו ומתחלקים בין השולחנות שבו; התפוסה ממלאת כל שולחן עד מלוא הכסאות שלו."
           />,
         ),

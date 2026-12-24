@@ -169,8 +169,10 @@ export function ApplyTablesDialog({
   // The source is never a target: it already wears what is being applied.
   const targets = inBlock ? [...picked] : [...picked].filter((k) => k !== sourceKey);
   const groups: PatternGroup[] = what.kind === "item" ? shadeGroups(targets, sameHalf, what.variantId, twoShades ? second : undefined) : [{ keys: targets }];
-  const shadeOf = (id: string) => (what.kind === "item" ? what.shades.find((sh) => sh.id === id) : undefined);
-  const fillFor = (key: string) => (twoShades ? (shadeOf(sameHalf.has(key) ? (what as { variantId: string }).variantId : second)?.swatch ?? "var(--color-accent-wash)") : "var(--color-accent-wash)");
+  // The item's own shade, narrowed once — every other kind has none.
+  const itemVariant = what.kind === "item" ? what.variantId : undefined;
+  const shadeOf = (id: string | undefined) => (what.kind === "item" ? what.shades.find((sh) => sh.id === id) : undefined);
+  const fillFor = (key: string) => (twoShades ? (shadeOf(sameHalf.has(key) ? itemVariant : second)?.swatch ?? "var(--color-accent-wash)") : "var(--color-accent-wash)");
 
   const keyOf = (tableId: string) => (inBlock ? tableId : (unitOf(units, tableId)?.key ?? tableId));
   const isSource = (tableId: string) => (inBlock ? tableId === sourceId : keyOf(tableId) === sourceKey);
@@ -344,7 +346,7 @@ export function ApplyTablesDialog({
                 {`${sourceName} (המקור)`}
               </span>
               {twoShades ? (
-                [(what as { variantId: string }).variantId, second].map((id) => (
+                [itemVariant, second].map((id) => (
                   <span key={id} className="inline-flex items-center gap-1.5">
                     <span className="h-3 w-3 rounded-full border-[1.5px] border-accent" style={{ background: shadeOf(id)?.swatch ?? "var(--color-accent-wash)" }} aria-hidden />
                     {shadeOf(id)?.name ?? ""}
@@ -405,7 +407,7 @@ export function ApplyTablesDialog({
             {targets.length === 0
               ? "אין שולחנות בדפוס הזה"
               : twoShades && groups.length > 1
-                ? `החלה על ${noun} · ${groups.map((g) => `${g.keys.length} ${shadeOf(g.variantId ?? "")?.name ?? ""}`).join(", ")}`
+                ? `החלה על ${noun} · ${groups.map((g) => `${g.keys.length} ${shadeOf(g.variantId)?.name ?? ""}`).join(", ")}`
                 : `החלה על ${noun}`}
           </Button>
         </ModalFooter>

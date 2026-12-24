@@ -9,6 +9,11 @@ import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 // the button is pressed. Every table but the source is a toggle — a click adds one the pattern left
 // out or takes out one it took (bug round 2026-11-21 §6). Each wears its number.
 
+/** The map's size on screen: `h-[260px]` below, and at most the dialog's 620px less its padding. */
+const MAP_PX = { w: 580, h: 260 };
+/** How tall a table's number reads on screen, px. */
+const NUMBER_PX = 11;
+
 export function PatternMap({
   tables,
   keyOf,
@@ -45,6 +50,21 @@ export function PatternMap({
     const pad = Math.max(maxX - minX, maxY - minY) * 0.06 + 200;
     return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
   }, [tables]);
+  // The numbers are sized for the SCREEN (PR #107 review): the room is fitted (`meet`) into MAP_PX,
+  // so a mm is the smaller of the two fits. Read off the width alone, a tall, narrow hall's numbers
+  // shrank to a few px and a wide one's grew past its tables. Never more than 0.6 of the typical
+  // table's short side, so a crowded room's numbers stay inside their tables.
+  const fontSize = useMemo(() => {
+    const sides = tables
+      .map((t) => {
+        const b = tableBox(t);
+        return Math.min(b.widthMm, b.depthMm);
+      })
+      .sort((a, b) => a - b);
+    const typical = sides[Math.floor(sides.length / 2)] ?? 1000;
+    const pxPerMm = Math.min(MAP_PX.w / box.w, MAP_PX.h / box.h);
+    return Math.min(NUMBER_PX / pxPerMm, typical * 0.6);
+  }, [tables, box]);
 
   return (
     <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="h-[260px] w-full rounded-md border border-border-soft bg-canvas" role="group" aria-label={label}>
@@ -79,7 +99,7 @@ export function PatternMap({
                 textAnchor="middle"
                 dominantBaseline="central"
                 className="pointer-events-none nums"
-                fontSize={box.w / 26}
+                fontSize={fontSize}
                 fontWeight={600}
                 fill={source ? "var(--color-canvas)" : "var(--color-ink-soft)"}
               >

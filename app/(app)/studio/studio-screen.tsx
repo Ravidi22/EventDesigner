@@ -144,7 +144,7 @@ import { centreOver, hangHeightOf } from "@/lib/studio/hang";
 import { autoStack, floorStack, isStackable, landOnTop, restackTo, type StackBox, type StackEntry, type StackKind, type StackRef } from "@/lib/design-document/stacking";
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
-import { carryChair, chairNameOf, defaultChair, patternChair } from "@/lib/catalog/chairs";
+import { carryChair, chairNameOf, chairTravels, defaultChair, patternChair } from "@/lib/catalog/chairs";
 import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
 import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
@@ -5684,8 +5684,10 @@ export function StudioScreen({
 
   /** The same for the CHAIR alone (the ישיבה group): this table's chair — the default included — onto
    *  every table the pattern picks, a block whole. In both passes: a chair is the hall's as much as the
-   *  design's. */
-  const renderChairPattern = (sourceTableId: string) => <ApplyTablesButton label={applyButtonLabel("chair")} onOpen={() => openApply("chair", sourceTableId)} />;
+   *  design's. `asBlock` as renderPattern's: the block's own bar, so no "שאר הבלוק". */
+  const renderChairPattern = (sourceTableId: string, asBlock = false) => (
+    <ApplyTablesButton label={applyButtonLabel("chair")} onOpen={() => openApply("chair", sourceTableId, undefined, asBlock)} />
+  );
 
   /** What the open dialog applies, read from the document NOW — never a name kept from when it opened. */
   const applyWhat = (d: ApplyDialogState): ApplyWhat | null => {
@@ -5721,7 +5723,7 @@ export function StudioScreen({
         ];
         const items = names.length === 0 ? undefined : names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} ועוד ${names.length - 2}`;
         const chairSource = doc.tables.find((t) => t.id === ids[0]) ?? source;
-        const chair = patternChair(chairSource, [d.sourceId], mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined;
+        const chair = chairTravels(chairSource, mode, defaultChair() !== undefined) ? (chairNameOf(chairSource) ?? "כיסא ברירת המחדל") : undefined;
         const worn = unitSetting(doc.tables, ids)?.setting;
         return { items, chair, setting: worn ? (catalog.find((c) => c.id === worn.fromId)?.name ?? "מותאם") : undefined };
       },
@@ -5772,6 +5774,18 @@ export function StudioScreen({
       showHint(`הכיסא הוחל על ${tablesWord(chair.ids.length)}`);
     }
   };
+
+  // The subject left the plan while the dialog was open (a delete or an undo that reached the plan, a
+  // change from elsewhere): the dialog is not drawn without it, and its state goes too — kept, it
+  // would open again by itself when the subject came back (PR #107 review). The button that opened it
+  // went with the subject, so the focus is handed to the plan rather than left on <body>.
+  const applyNow = applyDialog ? applyWhat(applyDialog) : null;
+  const applyGone = applyDialog !== null && applyNow === null;
+  useEffect(() => {
+    if (!applyGone) return;
+    setApplyDialog(null);
+    if (!document.activeElement || document.activeElement === document.body) columnRef.current?.querySelector<SVGSVGElement>('svg[tabindex="-1"]')?.focus();
+  }, [applyGone]);
 
   // "על כל השולחנות" — the whole room in one cloth, whatever each table's type. `replaces` is every
   // cloth in the catalog, so a table already dressed — in another shade or in another cloth
@@ -7371,22 +7385,18 @@ export function StudioScreen({
           />
         )}
       </div>
-      {applyDialog &&
-        (() => {
-          const what = applyWhat(applyDialog);
-          return what ? (
-            <ApplyTablesDialog
-              tables={doc.tables}
-              units={units}
-              sourceId={applyDialog.sourceId}
-              noBlockMates={applyDialog.asBlock}
-              selectedTableIds={applyDialog.selectedTableIds}
-              what={what}
-              onApply={(groups, mode, inBlock) => applyFromDialog(applyDialog, groups, mode, inBlock)}
-              onClose={() => setApplyDialog(null)}
-            />
-          ) : null;
-        })()}
+      {applyDialog && applyNow && (
+        <ApplyTablesDialog
+          tables={doc.tables}
+          units={units}
+          sourceId={applyDialog.sourceId}
+          noBlockMates={applyDialog.asBlock}
+          selectedTableIds={applyDialog.selectedTableIds}
+          what={applyNow}
+          onApply={(groups, mode, inBlock) => applyFromDialog(applyDialog, groups, mode, inBlock)}
+          onClose={() => setApplyDialog(null)}
+        />
+      )}
       <ProductDrawer
         product={drawer?.product ?? null}
         internal={mode === "full"}
