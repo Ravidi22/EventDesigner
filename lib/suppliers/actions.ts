@@ -24,7 +24,8 @@ import { assertEventOwned } from "@/lib/events/ownership";
 import { procurementReport, type ProcurementReport } from "./procurement";
 import { assembleDemands } from "./demand";
 import { eventMargin, type EventMargin, type Expense, type Supplier, type SupplierSummary } from "./types";
-import { toExpense, toExpenseRow, toSupplier, toSupplierRow } from "./db-mapping";
+import { toExpense, toExpenseRow, toSupplier } from "./db-mapping";
+import { writeSupplier } from "./supplier-write";
 
 // ── Input guards ───────────────────────────────────────────────────────────────────────────────
 // Shallow and hand-written, exactly like the catalog's: enough to keep malformed input out of SQL
@@ -242,19 +243,9 @@ export async function fetchSuppliers(): Promise<SupplierSummary[]> {
 
 export async function saveSupplier(supplier: Supplier): Promise<SupplierSummary[]> {
   assertSupplier(supplier);
-  const organizationId = await currentOrg();
-  const row = toSupplierRow(supplier, organizationId);
-
-  await db()
-    .insert(suppliers)
-    .values(row)
-    .onConflictDoUpdate({
-      target: suppliers.id,
-      // Scoped: without this, a crafted id would edit another studio's supplier.
-      setWhere: eq(suppliers.organizationId, organizationId),
-      set: { ...row, updatedAt: new Date() },
-    });
-
+  // The write itself (scoped by currentOrg) is shared with the AI tools, which add an audit row to
+  // its transaction (lib/suppliers/supplier-write.ts).
+  await writeSupplier(supplier);
   return fetchSuppliers();
 }
 

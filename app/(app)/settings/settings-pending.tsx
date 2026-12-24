@@ -71,7 +71,7 @@ export const SECTIONS = [
   { id: "team", label: "צוות והרשאות", icon: Users, group: "business", words: "חבר צוות הזמנה תפקיד מעצב צוות הקמה בעלים" },
   { id: "sharing", label: "מתחמים ושיתוף", icon: Share2, group: "business", words: "מתחם אולם גישה שיתוף אורח" },
   { id: "billing", label: "חיוב ומספור", icon: ReceiptText, group: "docs", words: "מע״מ מעמד עוסק פטור מורשה חברה בנק חשבון מספור סדרה חשבונית קבלה מטבע" },
-  { id: "quote", label: "הצעת מחיר", icon: FileText, group: "docs", words: "תנאים תוקף בס״ד כולל מע״מ סעיפים ביטול" },
+  { id: "quote", label: "הצעת מחיר", icon: FileText, group: "docs", words: "תנאים תוקף בס״ד כולל מע״מ סעיפים ביטול סט כלי שולחן" },
   { id: "branding", label: "מיתוג מסמכים", icon: Palette, group: "docs", words: "עיצוב גופן צבע כריכה מסמך" },
   { id: "meeting", label: "מצב פגישה", icon: ListChecks, group: "work", words: "שלבים פגישה לקוח" },
   { id: "checkpoints", label: "לוח זמנים להפקה", icon: CalendarClock, group: "work", words: "נקודות בקרה ימים התראות יעדים" },

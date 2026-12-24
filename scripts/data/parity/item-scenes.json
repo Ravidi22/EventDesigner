@@ -3043,6 +3043,82 @@
   "name": "פלטת במה 244×80",
   "hash": "f6a3ca9897d010342009ece4cffaa2103655df0faca35597fa46e05bd5feb1e3"
  },
+ "standard/setting-charger-glass": {
+  "name": "תחתית זכוכית שפת זהב",
+  "hash": "a5655ca66f03b9697f506e81f2628ba570b5c6416ff39e6433fe8a324948c110"
+ },
+ "standard/setting-charger-gold": {
+  "name": "תחתית זהב",
+  "hash": "1197120a9e6421d109eea2dd64b9e612f3dd45bce9188a07614efccd4801d8b9"
+ },
+ "standard/setting-dessert-spoon": {
+  "name": "כפית קינוח כסופה",
+  "hash": "a1bb729c0c9fa1f92076c306e44ee1212f7184d08af09c9c46367c780d512ccd"
+ },
+ "standard/setting-fork": {
+  "name": "מזלג כסוף",
+  "hash": "a750143457901ab943f1cf8c54de6af8b56c61cf2e4d7ab11b22d1ed5a5e0835"
+ },
+ "standard/setting-fork-gold": {
+  "name": "מזלג זהב",
+  "hash": "e71a5b4947194156c1882e43c8b66793f0452ea0721095ae7026b410d4f1c329"
+ },
+ "standard/setting-glass-flute": {
+  "name": "כוס שמפניה",
+  "hash": "3b7df85abd5a8e59ce2503d8923af31cde9c2ba441b63af6683fd5e9e98dc84e"
+ },
+ "standard/setting-glass-water": {
+  "name": "כוס מים",
+  "hash": "67b74cb8df345092749bf1fe6fa7441faebbde2e79b2974f92deadcf74675dee"
+ },
+ "standard/setting-glass-wine": {
+  "name": "כוס יין",
+  "hash": "f8d6edecb0f572e838461bbd5e863d238215f8ade19d43d93295f8ce2e7363c8"
+ },
+ "standard/setting-knife": {
+  "name": "סכין כסופה",
+  "hash": "9d7b120855d730dfa9912d21dafc5643aef911cb5b68c0b4239c6656a04e9573"
+ },
+ "standard/setting-knife-gold": {
+  "name": "סכין זהב",
+  "hash": "db1a4ecafd8ae1fbba9fa836d7e1bd8aa922e6ff1eb1b265fa3ac18d3647947e"
+ },
+ "standard/setting-menu-card": {
+  "name": "כרטיס תפריט",
+  "hash": "adf2a604be9ed22104be6e1ba64ff3eef126e7116c1ec0ef2c907f3453c68647"
+ },
+ "standard/setting-napkin-white": {
+  "name": "מפית בד לבנה",
+  "hash": "37eec842bbc4bd73caec483dbc67c5db91a286caafdfad6c1a1e062064509583"
+ },
+ "standard/setting-placemat-round": {
+  "name": "פלייסמט קש עגול",
+  "hash": "b0756b395feb679761ac44e472601ff41c995d4d51aa806a70efed1c59c0dd16"
+ },
+ "standard/setting-plate-dinner": {
+  "name": "צלחת ראשית לבנה",
+  "hash": "5e6ee77aeb2d60ffacea7f0e4a32c74747cfd7ef09f597897c03631bd98203f6"
+ },
+ "standard/setting-plate-side": {
+  "name": "צלחת פתיחה לבנה",
+  "hash": "90843969a2c374ffa95a04433a9956502bea5956ab8cefc31a1d0a570a6f817d"
+ },
+ "standard/setting-ring-beaded": {
+  "name": "חבק חרוזים",
+  "hash": "caddd84288aedc99a56ec9cc17ec26761c1ad129d6c5706077012c5071395453"
+ },
+ "standard/setting-ring-gold": {
+  "name": "חבק זהב",
+  "hash": "0a9e8096b51726499a66baff3c5898230ce02c5aee922e2a31d063cf9afad3c3"
+ },
+ "standard/setting-spoon": {
+  "name": "כף כסופה",
+  "hash": "6bc33ffbc22025080f09df5586f314627dd52e3f97c06ad7c4508cd8a33bddf3"
+ },
+ "standard/setting-spoon-gold": {
+  "name": "כף זהב",
+  "hash": "f119ca1fe365e2d72b9c8bcf13ef877b5052fdab9ed3a27bd6785d21fda1cd11"
+ },
  "standard/stage-backdrop": {
   "name": "קיר רקע לבמה",
   "hash": "bc6a48f0545fb297a54e47dfd5a84576ee0a67805af56ebeebb218cbc499f57b"
@@ -3073,34 +3149,34 @@
  },
  "standard/table-half-round-120": {
   "name": "חצי עיגול 120×60",
-  "hash": "b5a76661c9f7640cfcbe4228bfbb7becd84409e351331a123e1aee4b5dce3914"
+  "hash": "9420364f90a948bb7da28f12caa72da1fd331ccfb8f5ea16b02bff68ad5af9ed"
  },
  "standard/table-rect-180x120": {
   "name": "מלבן 180×120",
-  "hash": "35302f4d7a976be5070e738e222845da7191ff0f3f8297b45d7f2d51c63fac65"
+  "hash": "116a7a1eaa4e783dbfa8859c75085f324ba2c326169ba16746da1838190ffbd8"
  },
  "standard/table-rect-240x120": {
   "name": "מלבן 240×120",
-  "hash": "286faa124fc0b4b82e1861b5a4810094fb3ad134f42f6bec6eaed1ae47c27cd1"
+  "hash": "a93169dc357fad4ffdaaf0b23006ff022e0dc46e03eebab70e40145dd021c483"
  },
  "standard/table-rect-480x120": {
   "name": "מלבן 480×120",
-  "hash": "896453fb806b14b9f59da7442864cd4290a3db5327a44ec66583b833437b39e1"
+  "hash": "6a907a2696b5c9b583f7d731b61ddebbff426463d9f1627e9b220ebe9b2ac137"
  },
  "standard/table-round-180": {
   "name": "עגול 180",
-  "hash": "0b956060c0353bdfd402c5a4ebc35ad59c6debfca8144d0a058d8d460bb70d46"
+  "hash": "f51f3e923e6471d51b0076c085f0e8a7af633b2691bd3bc3541d62ba0f1b08dd"
  },
  "standard/table-round-244": {
   "name": "עגול 244",
-  "hash": "2ae7b2e6e99dfaeb5342f8d6a32aed1440f735cfcc9b5f216699d844c4145c63"
+  "hash": "2e5d5bd5d384e75d9a20f62be443f07c372e8ff4ac88937938295db9d33a2169"
  },
  "standard/table-square-120": {
   "name": "מרובע 120×120",
-  "hash": "b098cbd907bf62c549735e27430e16b25bedded332b95e19e599ca5b071a9fa5"
+  "hash": "c934def048a5bbefc85f0005d8fcd5fa73ce02ff582b3d8667bc988d6fe0e06c"
  },
  "standard/table-square-160": {
   "name": "מרובע 160×160",
-  "hash": "a2c7903e1035b254a93041cfeb980ad112488da117b69d73188ef583fbf3887e"
+  "hash": "45c08251de950ecf50fe05fec1badbc45963d88530bcdce14e0824b69770cf3f"
  }
 }

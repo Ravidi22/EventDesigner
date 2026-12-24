@@ -7,6 +7,7 @@ import { numberedUnits } from "../design-document/groups";
 import { splitComposites } from "../design-document/composites";
 import type { Composition } from "@/lib/catalog/types";
 import { compositeParts } from "./composites";
+import { settingTotals } from "@/lib/design-document/setting-count";
 
 export interface ItemInfo {
   productName: string;
@@ -42,6 +43,9 @@ export interface PackRow {
   /** A placed COMPOSITE's row (EVE-125): what is in its copies, each already × quantity — what the
    *  crew actually loads. Its parts are not counted again in their own categories. */
   parts?: { label: string; quantity: number; unit: MeasureUnit }[];
+  /** The place settings' own spare of this row (EVE-132: their spare %, rounded up per ring) —
+   *  printed beside the count as "+N רזרבה" and loaded with it; the typed רזרבה comes on top. */
+  settingSpare?: number;
 }
 
 /** A composite row's parts with `spare` more copies than the plan holds, as the multiplier math
@@ -80,6 +84,9 @@ export function packingList(
   // catalog is packed as its parts.
   const split = splitComposites(doc, (productId) => !!lookup(productId)?.composition);
   const totals = measureTotals(split.rest, measureCtx);
+  // Every place setting's studio pieces, seats × each, beside the chairs — never the venue's.
+  const settings = settingTotals(split.rest);
+  for (const [v, n] of settings.pieces) totals.set(v, (totals.get(v) ?? 0) + n);
   let untyped = 0;
   if (chairOf) {
     for (const t of split.rest.tables) {
@@ -122,7 +129,8 @@ export function packingList(
   for (const [variantId, quantity] of totals) {
     const info = lookup(variantId);
     if (!info) continue;
-    const row: PackRow = { variantId, label: info.variantLabel, quantity, unit: info.priceUnit ?? "unit" };
+    const spare = settings.spares.get(variantId);
+    const row: PackRow = { variantId, label: info.variantLabel, quantity, unit: info.priceUnit ?? "unit", ...(spare ? { settingSpare: spare } : {}) };
     if (info.armsMultiplier) {
       row.derived = { label: info.armsMultiplier.label, quantity: info.armsMultiplier.count * quantity };
       if (info.components?.length) {

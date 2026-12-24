@@ -13,15 +13,23 @@
 // Task 7's dialog (./stone-dialog.tsx, ruling P3) through `onDraw`, from the stone shown. A saved stone's
 // chip has a bin — a removal is `danger` with a bin, never an ✕ (ui-design-system.md, ruling T7-b): asked
 // first (ConfirmDialog), and refused while a strand of the row hangs it ("האבן בשימוש במחרוזת", C8). No price here: lib/catalog/strand-edit.ts is in check:costs' client-facing list.
+//
+// After the row's stones, "שמורות" lists the business's library (part shapes Plan 8, L5), each chip with a
+// small "מהספרייה": a pick hands its id up (`onPickLibrary`) — the item copies the stone into the row and
+// sets it here, one step — and why it could not be (the row is full) is said under the chips. A library
+// chip is never pressed: once picked, the stone is the ROW's, and the row's chip is the one pressed. The
+// heading's "…" opens the library's manage dialog for stones (`onManage`).
 import { useState, type KeyboardEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { BookmarkPlus, Plus, Trash2 } from "lucide-react";
 import { sampledOutline, STONE_COUNT, STONE_LABEL, STONE_SHAPE_KEYS, STONE_SIZE_MM, type CustomStone, type Stone, type StoneShape } from "@/lib/catalog/stones";
 import { tabKeyTarget } from "@/components/tab-keys";
-import { fieldLabelClassName } from "@/components/control";
+import { inlineLabelClassName } from "@/components/control";
+import { Tooltip } from "@/components/tooltip";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShapeTile } from "./shape-tile";
+import { SavedHeading } from "./library-manage-dialog";
 
 /** B4's glyphs, in a 26-unit box, the stone's top (where it hangs) up. */
 export const STONE_GLYPH: Record<StoneShape, string> = {
@@ -82,6 +90,13 @@ export function StoneGlyph({ stone, custom, size = 16 }: { stone: Stone; custom:
   );
 }
 
+/** A drawn stone the library keeps, as the picker lists it. */
+export interface LibraryStone {
+  id: string;
+  name: string;
+  stone: Omit<CustomStone, "id">;
+}
+
 const COLS = 4;
 
 /** The tile the arrow keys move to from tile `i` of `n` in a grid of COLS, right to left — ← and → as a
@@ -106,6 +121,11 @@ export function StonePicker({
   onDraw,
   onForget,
   inUse,
+  onSaveLibrary,
+  savedInLibrary,
+  library,
+  onPickLibrary,
+  onManage,
 }: {
   /** The stone shown — null while nothing is picked yet ("+ אבן" before its first tile). */
   stone: Stone | null;
@@ -130,10 +150,28 @@ export function StonePicker({
   /** A drawn stone taken off the row — asked first; never while `inUse` says a strand hangs it. */
   onForget?: (c: CustomStone) => void;
   inUse?: (id: string) => boolean;
+  /** A drawn stone of the row kept in the library too; answers why it was not (nothing = kept). */
+  onSaveLibrary?: (c: CustomStone) => Promise<string | void>;
+  /** The library keeps this drawing already: no save is offered. */
+  savedInLibrary?: (c: CustomStone) => boolean;
+  /** The library's drawn stones — listed after the row's. */
+  library?: readonly LibraryStone[];
+  /** A library stone picked; answers why it could not be. */
+  onPickLibrary?: (id: string) => string | void;
+  /** "ניהול הספרייה" for the library's stones. */
+  onManage?: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [forgetting, setForgetting] = useState<CustomStone | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState<{ text: string; bad: boolean; row: string } | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  // Why a library stone could not be picked — said of the row's stones as they were: once they change, it goes.
+  const rowKey = custom.map((c) => c.id).join("|");
+  const [libraryWhy, setLibraryWhy] = useState<{ text: string; row: string } | null>(null);
+  const shownSavedNote = savedNote && savedNote.row === rowKey ? savedNote : null;
+  const shownLibraryWhy = libraryWhy && libraryWhy.row === rowKey ? libraryWhy.text : null;
+  const fromLibrary = onPickLibrary ? (library ?? []) : [];
   const size = stone?.sizeMm ?? draftSize ?? 14;
   const shownShape = stone?.shape ?? null;
   const draw = () => onDraw?.(stone ?? { shape: "pear", sizeMm: size });
@@ -185,9 +223,10 @@ export function StonePicker({
           );
         })}
       </div>
-      {(custom.length > 0 || onDraw) && (
+      {(custom.length > 0 || fromLibrary.length > 0 || onDraw) && (
         <div>
-          <span className={fieldLabelClassName}>שמורות</span>
+          {/* The same heading with its "…" or without (the library unreadable): one look. */}
+          {onManage ? <SavedHeading title="שמורות" onManage={onManage} /> : <div className={`mb-1 ${inlineLabelClassName}`}>שמורות</div>}
           <div className="flex flex-wrap gap-1.5">
             {custom.map((c) => {
               const on = stone?.shape === "custom" && stone.customId === c.id;
@@ -210,6 +249,25 @@ export function StonePicker({
                     <StoneGlyph stone={{ shape: "custom", sizeMm: 0, customId: c.id }} custom={custom} size={14} />
                     <span className="truncate">{c.name}</span>
                   </button>
+                  {onSaveLibrary && !savedInLibrary?.(c) && (
+                    <Tooltip label={`שמירת ״${c.name}״ בספרייה`} describe={false}>
+                      <button
+                        type="button"
+                        aria-label={`שמירת האבן ״${c.name}״ בספרייה`}
+                        aria-busy={saving === c.id}
+                        onClick={() => {
+                          if (saving) return;
+                          setSaving(c.id);
+                          void onSaveLibrary(c)
+                            .then((why) => setSavedNote(why ? { text: why, bad: true, row: rowKey } : { text: `״${c.name}״ נשמרה בספרייה`, bad: false, row: rowKey }))
+                            .finally(() => setSaving(null));
+                        }}
+                        className="me-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-muted transition-colors hover:bg-accent-tint hover:text-accent"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
+                      </button>
+                    </Tooltip>
+                  )}
                   {onForget && (
                     // Button's `danger` look (components/button.tsx), at the chip's size.
                     <button
@@ -225,6 +283,28 @@ export function StonePicker({
                 </span>
               );
             })}
+            {fromLibrary.map((l) => (
+              // The full name in a tooltip: a long one is cut in the chip. It is already the chip's name.
+              <Tooltip key={`library:${l.id}`} label={l.name} describe={false}>
+                <button
+                  type="button"
+                  aria-label={`${l.name} מהספרייה`}
+                  onClick={() => {
+                    const text = onPickLibrary?.(l.id);
+                    setLibraryWhy(text ? { text, row: rowKey } : null);
+                  }}
+                  className="inline-flex h-[30px] max-w-full items-center gap-1.5 rounded-pill border border-border bg-inset px-2.5 text-[13px] text-ink transition-colors hover:border-accent-line"
+                >
+                  <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden className="shrink-0">
+                    <path d={drawnPath({ ...l.stone, id: l.id }, 14, 1)} className="fill-accent-tint stroke-muted" strokeWidth={1} strokeLinejoin="round" />
+                  </svg>
+                  <span className="truncate">{l.name}</span>
+                  <span aria-hidden className="shrink-0 text-[11px] font-normal text-muted">
+                    מהספרייה
+                  </span>
+                </button>
+              </Tooltip>
+            ))}
             {onDraw && (
               <button
                 type="button"
@@ -236,6 +316,16 @@ export function StonePicker({
               </button>
             )}
           </div>
+          {shownSavedNote && (
+            <p role={shownSavedNote.bad ? "alert" : "status"} className={"mt-1.5 text-[13px] font-medium " + (shownSavedNote.bad ? "text-alert-ink" : "text-muted")}>
+              {shownSavedNote.text}
+            </p>
+          )}
+          {shownLibraryWhy && (
+            <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
+              {shownLibraryWhy}
+            </p>
+          )}
           {refused && custom.some((c) => c.id === refused) && (
             <p role="alert" className="mt-1.5 text-[13px] font-medium text-alert-ink">
               האבן בשימוש במחרוזת

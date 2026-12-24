@@ -109,6 +109,8 @@ import {
   type ClimbHost,
 } from "@/lib/venues/climb";
 import { SeatSidesPicker } from "@/components/seat-sides-picker";
+import { PieceFields, SettingFields, settingSummary, type PlaceSettingPanel } from "./place-setting-group";
+import { UtensilsCrossed } from "lucide-react";
 import { Bar, BarButton, ModeVerb, Note, PanelRow, QuickLead, QuickNumber, QuickSep, QuickTail, QuickTurn, QuickUnit, ltr } from "@/components/inspector-bar";
 import { PanelGroups, PanelListRow, PickRow, panelGroup as G, type PanelGroup } from "@/components/end-panel";
 import type { ElementStyle } from "@/lib/element-style";
@@ -373,6 +375,9 @@ export interface StageGroupPanel {
  *  twice (2026-11-09, the user's "Studio + Halls" board): `part="bar"` is the QUICK BAR at the canvas's
  *  foot, `part="groups"` the END PANEL's groups. Each kind's derived numbers live in one place. */
 export type InspectorProps = {
+  /** The selected table's (or block's) place setting and the piece picked in it (EVE-132). The
+   *  design pass's only — absent in the hall pass. */
+  placeSetting?: PlaceSettingPanel;
   /** "bar" — the quick bar at the canvas's foot; "groups" — the end panel's groups. A kind not yet
    *  turned into groups renders its old bar for "bar" and nothing for "groups". */
   part: "bar" | "groups";
@@ -728,6 +733,7 @@ export function Inspector({
   onTablesNumbered,
   renderPattern,
   renderChairPattern,
+  placeSetting,
   renderDesigns,
   onScale,
   onEdgeSides,
@@ -985,7 +991,10 @@ export function Inspector({
     // Mixed only when the members SIT in different chairs — one naming the default outright and one
     // naming none are the same chair (compared resolved, chairOf; PR #76 review).
     const blockChair = members.length > 0 && members.every((m) => chairOf(m) === chairOf(members[0])) ? (members[0].chairVariantId ?? "") : null;
-    const blockDressed = doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over)));
+    // A place setting (EVE-132) dresses a block as much as what stands on it.
+    const blockDressed =
+      doc.placements.some((p) => (p.layer === "table" && !!p.tableId && group.tableIds.includes(p.tableId)) || (p.layer === "ceiling" && !!p.over && group.tableIds.includes(p.over))) ||
+      doc.tables.some((t) => group.tableIds.includes(t.id) && !!t.setting?.pieces.length);
     const lead = members[0];
     const title = group.unnumbered ? "שולחן ללא מספר" : group.number ? `שולחן ${group.number}` : group.number === 0 ? "שולחן ראש" : "קבוצה";
     const blockMore = moreOf([
@@ -1097,6 +1106,7 @@ export function Inspector({
               note={covers.length < members.length ? `${members.length - covers.length} מהשולחנות בבלוק בלי מפה — שינוי כאן חל על מי שיש לו. להלבשת כולם: גוררים מפה מהסרגל על הבלוק.` : undefined}
             />,
           ),
+        ...settingGroups(placeSetting),
         // The block's design, as a table's: its saved designs, and its whole dressing onto other
         // tables in a pattern — a block landing on a block, a round or a rectangle at the same
         // relative places. The design pass's only.
@@ -1104,7 +1114,7 @@ export function Inspector({
         !!onDressTable && !!lead && blockDressed && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(lead.id, undefined, true)),
         !!lead && !!onStyleTables && tableLookGroup(lead, (style) => onStyleTables(group.tableIds, style)),
       ],
-      ["members", "seating"],
+      ["members", "seating", "setting-piece"],
     );
   }
 
@@ -2930,6 +2940,7 @@ export function Inspector({
             onRemove={() => onRemovePlacement(cloth.id)}
           />,
         ),
+      ...settingGroups(placeSetting),
       // What stands on it — the cloth is its own group above. A row selects that item. The design
       // pass's, like the dressing below it: the hall pass does not draw what stands on a table.
       !!onDressTable &&
@@ -2944,11 +2955,22 @@ export function Inspector({
       // Dressing: the designs saved from tables before it, and its whole dressing onto others in a
       // pattern. The design pass's — the hall pass lays tables out and does not dress them.
       !!onDressTable && G("designs", BookmarkPlus, "עיצובי שולחן", "שמירה והחלה", renderDesigns(t.id)),
-      !!onDressTable && count > 0 && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
+      !!onDressTable && (count > 0 || !!t.setting?.pieces.length) && G("pattern", LayoutGrid, "דפוס", "החלה על שולחנות", renderPattern(t.id)),
       tableLookGroup(t, (style) => onStyleTable(t.id, style)),
     ],
-    ["seating", "cloth"],
+    ["seating", "cloth", "setting-piece"],
   );
+}
+
+/** The table's "סט כלי שולחן" group and, with a piece picked on the sketch, the piece's own — first,
+ *  as what was just pressed. */
+function settingGroups(panel: PlaceSettingPanel | undefined): PanelGroup[] {
+  if (!panel) return [];
+  const p = panel.piece;
+  return [
+    ...(p ? [G("setting-piece", p.icon ?? UtensilsCrossed, p.name, p.piece.venue ? "של האולם" : "שלנו", <PieceFields p={p} />)] : []),
+    G("setting", UtensilsCrossed, "סט כלי שולחן", settingSummary(panel.setting, panel.places), <SettingFields panel={panel} />),
+  ];
 }
 
 /** "#4", or "ללא מספור" — a table's (or a block's) ״שולחן״ group read back. */

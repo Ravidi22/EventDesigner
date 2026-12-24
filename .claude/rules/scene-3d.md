@@ -23,7 +23,7 @@ paths:
   - `frame.ts` is the ONE mapping into three: `toWorld` plan (x, y, z) → metres (x, z, y), `worldRotationY = −θ`. mm→m only in scene-geometry/scene-nodes.
   - Only `components/scene/` imports three / @react-three (`check:scene-boundary`).
   - No price reaches it: lib/scene, components/scene, app/(app)/scene and app/v are in `check:costs`' scan; `check:scene` asserts the fixture's secret price never appears.
-  - The mood is the viewer's, never the builder's. No table numbers in the room — the user asked. `quantity > 1` is drawn once; place settings are illustration only, never counted.
+  - The mood is the viewer's, never the builder's. No table numbers in the room — the user asked. `quantity > 1` is drawn once; the ILLUSTRATED place settings are never counted — a table's own setting is real (place-settings rule).
   - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server", never imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink` revokes the last).
   - The client's room and `/v` go through ONE view (`components/scene/client-scene-view.tsx`) and ONE server assembly (`clientSceneFor`, `lib/scene/reads.ts`). `check:flowers` is the catalog's; the scene's is `check:scene-flowers`.
   - The light COUNT never changes across moods (lights go dark, never unmounted or invisible); the point-light pool is the profile's FULL size whenever there is any emitter (`CAPABLE.pointLights`, `EmitterLights`) — never sized by the content.

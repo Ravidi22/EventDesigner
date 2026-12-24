@@ -2,6 +2,7 @@
 import type { Point } from "@/lib/studio/hall";
 import { CHARGER_R_MM, CORE, EDGE_GAP_MM, hitsKeepout, laySettings, placed, REACH_MM, type Keepout, type SettingPlace, type SettingSeat } from "./tableware";
 import { turn } from "./frame";
+import { EDGE_MM } from "@/lib/design-document/place-setting";
 
 // ponytail: self-check. Run: npm run check:tableware
 const assert = (ok: boolean, msg: string) => {
@@ -34,6 +35,7 @@ for (let k = 0; k < 4; k++) {
 }
 const lay = laySettings(sides, [long], []);
 assert(lay.every((p) => !!p && p.scale === 1), "a long table seats every setting at full size");
+assert(EDGE_GAP_MM === EDGE_MM, "the illustration sits as near the edge as a designed setting (EVE-132)");
 assert(Math.abs(lay[0]!.y - (-500 + EDGE_GAP_MM + CHARGER_R_MM)) < 1e-6, "…its charger a hand in from the edge the diner sits at");
 assert(Math.abs(lay[0]!.rotationDeg - 0) < 1e-6 && Math.abs(Math.abs(lay[1]!.rotationDeg) - 180) < 1e-6, "…turned to face its diner");
 assert(overlaps(lay) >= 0, "…and no two meet");
