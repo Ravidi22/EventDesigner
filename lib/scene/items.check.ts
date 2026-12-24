@@ -650,9 +650,9 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   const WAX_REF: MaterialRef = { colour: WAX, kind: "matte" };
   const GLASS_REF: MaterialRef = { colour: "#eef5f9", kind: "glass", opacity: 0.34 };
   const C0 = candlestickLookOf(DEFAULT_TONE.candlestick, undefined, undefined);
-  assert(C0.candles(WAX_REF) === WAX_REF && C0.guards(GLASS_REF) === GLASS_REF && C0.drops(GLASS_REF) === GLASS_REF && C0.shade.kind === "emissive" && C0.frame.kind === "metal" && C0.arms.kind === "metal", "the look with nothing said: every candle, guard and drop as built, a lit cream shade, a metal frame and arms");
+  assert(C0.candles(WAX_REF) === WAX_REF && C0.guards(GLASS_REF) === GLASS_REF && C0.drops(GLASS_REF) === GLASS_REF && C0.shade.kind === "lit" && C0.frame.kind === "metal" && C0.arms.kind === "metal", "the look with nothing said: every candle, guard and drop as built, a lit cream shade, a metal frame and arms");
   const CM = candlestickLookOf(DEFAULT_TONE.candlestick, "metal", candlestickFinishesOf({ material: "metal", pieces: { candles: { colour: "#111111" } } } as unknown as MapAppearance, "row"));
-  assert(CM.candles(WAX_REF).colour === "#111111" && CM.candles(WAX_REF).kind === "matte" && CM.guards(GLASS_REF) === GLASS_REF && CM.shade.kind === "emissive", "a metal row with black candles: black wax, the glass and the shades untouched");
+  assert(CM.candles(WAX_REF).colour === "#111111" && CM.candles(WAX_REF).kind === "matte" && CM.guards(GLASS_REF) === GLASS_REF && CM.shade.kind === "lit", "a metal row with black candles: black wax, the glass and the shades untouched");
 
   // The candles' colour reaches the wax: every candle, none left white, the flames as they were.
   for (const extra of [{ drawStyle: "ring" }, { drawStyle: "tiered", count: 9 }, { drawStyle: "pillars" }, { drawStyle: "cluster" }, { drawStyle: "floating" }, { drawStyle: "lantern" }, { drawStyle: "ring", candles: { kind: "hadorit" } }, { drawStyle: "ring", candles: { kind: "led" } }, { drawStyle: "ring", candles: { kind: "floating" } }, { drawStyle: "sleeves" }] as Partial<ItemContext>[]) {
@@ -670,9 +670,9 @@ assert(Math.min(...afloat.map((r) => r.at.at.z)) >= 0 && Math.max(...afloat.map(
   assert(tagged(pBlack, "candles").length === 5 && tagged(pBlack, "candles").every((p) => is(p, "#3b2a1a", "matte")), "powder: a candles colour colours the powdered wax in all five glasses");
   assert(JSON.stringify(pBlack.parts.filter((p) => p.piece !== "candles")) === JSON.stringify(p0.parts.filter((p) => p.piece !== "candles")), "…the glasses it fills as they were");
   const pShaded = powder({ finishes: { candles: { colour: "#3b2a1a" } } }, { shades: true });
-  assert(tagged(pShaded, "shades").length === 5 && tagged(pShaded, "shades").every((p) => is(p, "#efe7d6", "emissive")), "…with candle shades: a lit cream cone over every glass, never in the candles' colour");
+  assert(tagged(pShaded, "shades").length === 5 && tagged(pShaded, "shades").every((p) => is(p, "#efe7d6", "lit")), "…with candle shades: a lit cream cone over every glass, never in the candles' colour");
   const pOwnShades = powder({ finishes: { candles: { colour: "#3b2a1a" }, shades: { colour: "#ede3cf" } } }, { shades: true });
-  assert(tagged(pOwnShades, "shades").every((p) => is(p, "#ede3cf", "emissive")) && tagged(pOwnShades, "candles").every((p) => is(p, "#3b2a1a", "matte")), "…a shades colour of their own on the cones, the powder its own");
+  assert(tagged(pOwnShades, "shades").every((p) => is(p, "#ede3cf", "lit")) && tagged(pOwnShades, "candles").every((p) => is(p, "#3b2a1a", "matte")), "…a shades colour of their own on the cones, the powder its own");
 
   // Guards: the glass in its own colour, as clear as it was; a floating candle's water stays water.
   const guarded = stick({ finishes: { guards: { colour: "#88aacc" } } }, { drawStyle: "ring", candles: { guard: "cylinder" } });
