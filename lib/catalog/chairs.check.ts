@@ -1,6 +1,6 @@
 // npm run check:chairs — the self-check of ./chairs.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { Product } from "./types";
-import { carryChair, chairLookFrom, patternChair } from "./chairs";
+import { carryChair, chairLookFrom, chairTravels, patternChair } from "./chairs";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -52,5 +52,10 @@ assert(patternChair({}, ["t2"], "add", true) === null, "add from a table on the 
 assert(patternChair({}, ["t2"], "replace", false) === null, "no chair in the catalog and none named: nothing is sent");
 assert(patternChair(named, ["t2"], "replace", false)?.variantId === "c1", "…but a named chair is still carried");
 assert(patternChair(named, [], "replace", true) === null, "no targets, no action");
+// chairTravels is the same rule without the targets — what the דפוס dialog's chair chip reads (PR #107).
+for (const src of [named, {}])
+  for (const mode of ["replace", "add"] as const)
+    for (const has of [true, false])
+      assert(chairTravels(src, mode, has) === (patternChair(src, ["t2"], mode, has) !== null), `chairTravels agrees with patternChair (${JSON.stringify(src)}, ${mode}, ${has})`);
 
 console.log("chairs: ok");
