@@ -118,6 +118,12 @@ export interface MaterialRef {
    *  (lib/scene/rug-print.ts) — and the right way up: its top toward plan −y, as the plan draws it.
    *  Absent = the body's extent, as before. */
   imageFrameMm?: { w: number; d: number };
+  /** The `image`'s own transparency shows what lies UNDER the surface — a rug's print (a logo or a
+   *  monogram on a clear PNG) shows the rug round it, as the plan does. The viewer CUTS the picture
+   *  out along its clear pixels, opaque, as the leaf cards are — never blended (a blended film was
+   *  sorted against glass and could paint over a vase on the rug). Absent = the picture is drawn
+   *  opaque, and a clear pixel (stored black) drew a black square round the logo (2026-12-23). */
+  imageAlpha?: boolean;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -185,8 +191,11 @@ export type PartShape =
    *  wall): `pleatMm` is the wavelength of its pleats, absent/0 = flat. */
   | { shape: "ribbon"; path: Point[]; h: number; at: Vec3; pleatMm?: number; amplitudeMm?: number; material?: MaterialRef }
   /** A cloth hanging from a closed RIM (`outline`, the cloth's edge where it leaves the table, a
-   *  flattened polygon about `at`) down `h` to the floor: folds every `foldPitchMm` that deepen to
-   *  `foldDepthMm` at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. */
+   *  flattened polygon about `at`) down `h`: folds every `foldPitchMm` that deepen to `foldDepthMm`
+   *  at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. With `foot` (a
+   *  closed line inside the rim — a skirt that turns in, ./cloth.ts) each rim point turns in to its
+   *  nearest point on it along `skirtEase` over the top SKIRT_TURN_MM, then falls straight, folding
+   *  as it goes. */
   | {
       shape: "drape";
       outline: Point[];
@@ -195,10 +204,7 @@ export type PartShape =
       foldPitchMm?: number;
       foldDepthMm?: number;
       flareMm?: number;
-      /** Only the stretch of the fall between these heights above its foot (mm), laid a hair proud
-       *  of the whole fall's surface — a cloth's coloured hem band (lib/catalog/border.ts) over the
-       *  same folds. Absent = the whole fall. */
-      band?: [number, number];
+      foot?: Point[];
       material?: MaterialRef;
     }
   /** An organic mass — a canopy's clump, a shrub, a hydrangea's mophead: a ball `r` across its

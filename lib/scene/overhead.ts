@@ -24,7 +24,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type CrystalBead, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type CrystalBead, armSweep, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint, scrollArmsOf, sweptArms } from "@/lib/catalog/chandelier";
 import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
 import type { Strand } from "@/lib/catalog/stones";
 import { dropPlaces, strandPlaces, strandPlacesBy, type StonePlace } from "@/lib/catalog/strand-layout";
@@ -303,6 +303,17 @@ function chains(b: ItemBuild, beads: readonly CrystalBead[], R: number, h: numbe
   }
 }
 
+/** The height (mm) at which an arm's line — [reach, z] mm, collar first — FIRST reaches `reachMm`
+ *  out: where `fractionAtReach` ties what hangs there. Undefined when it never does. */
+function heightAtReach(line: readonly [number, number][], reachMm: number): number | undefined {
+  for (let k = 1; k < line.length; k++) {
+    const [r0, z0] = line[k - 1];
+    const [r1, z1] = line[k];
+    if (r1 >= reachMm) return z0 + (z1 - z0) * (r1 - r0 > 1e-6 ? clamp((reachMm - r0) / (r1 - r0), 0, 1) : 1);
+  }
+  return undefined;
+}
+
 /** The column a chandelier's arms come out of, turned like a baluster stack: a bulb at the foot, a
  *  collar under every tier where its arms join, a vase between tiers, a neck up to the crown —
  *  `r` its narrowest radius, `tierZs` the tiers' heights (mm, ascending), from `z0` to `z1`. */
@@ -571,7 +582,9 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
 function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: ChandelierFinishes, lays: StrandLay[], ids: string[]): ItemBuild {
   const R = Math.max(50, Math.min(ctx.widthMm, ctx.depthMm) / 2); // item-symbol.tsx:924
   const h = ctx.heightMm > 0 ? ctx.heightMm : CHANDELIER_H_MM;
-  const built = chandelierOf(ctx.drawStyle, ctx.chandelier);
+  // A lamp that draws its arms as fixed scrolls is never swept (scrollArmsOf) — asked of the lamp as
+  // well as the drawing, so the tiers below and the arms drawn on them are one answer.
+  const built = chandelierOf(ctx.drawStyle, scrollArmsOf(ctx.lamp) ? { ...ctx.chandelier, scrollArms: true } : ctx.chandelier);
   // Its tiers — the style's, or laid from its סידור (lib/catalog/chandelier-levels.ts; none = the same list).
   const levelsOf = tieredPartOf(built.style);
   const tiers = arrangedTiers(built, ctx.count, levelsOf ? ctx.arrange?.[levelsOf] : undefined, R, h);
@@ -1205,12 +1218,23 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
       const isScroll = isRococo || ctx.lamp?.armStyle === "scroll";
       const armR = clamp(R * (isRococo ? 0.018 : isScroll ? 0.013 : 0.008), isRococo ? 9 : 4, isRococo ? 22 : 14);
       const arms = built.style === "arms";
-      const tierZs = tiers.map((t) => h * t.z);
+      // A one-tier arms piece with a silhouette (sweptArms, EVE-145) SWEEPS each arm along it: out of
+      // the column's FOOT — the bulb columnProfile turns at finial × 1.6 + 0.035 h, its widest — and up
+      // the outline to the candle (armSweep), kept clear of the column. So the column carries no
+      // collar for it: a collar at candle height with the arm dropping beside the column and climbing
+      // back was a tall "V" (the review of #103). Its tier comes from the same rule (chandelierTiers),
+      // so an arranged level's typed height and ring are where its arm ends.
+      const swept = arms && sweptArms({ ...built, tiers: tiers.length });
+      const finial = clamp(R * 0.05, 10, 40);
+      const footZ = finial * 1.6 + h * 0.035;
+      const tierZs = swept ? [] : tiers.map((t) => h * t.z);
       // An ARMS piece's arm, out along its bearing (r) and up (z): from the collar, down to its dip
       // (point 1 — where the garland threads it), up again to the candle.
-      const armLine = (ringR: number, z: number): [number, number][] => [[hubR * 1.6, z - h * 0.02], [ringR * 0.5, z - h * 0.075], [ringR * 0.88, z - h * 0.06], [ringR, z - h * 0.012]];
+      const armLine = (ringR: number, z: number): [number, number][] =>
+        swept
+          ? [[hubR * 1.6, footZ], ...armSweep(built.profile!, { r: ringR / R, z: z / h }).map(({ r, z: zz }): [number, number] => [Math.max(hubR * 2.2, R * r), h * zz - h * 0.012])]
+          : [[hubR * 1.6, z - h * 0.02], [ringR * 0.5, z - h * 0.075], [ringR * 0.88, z - h * 0.06], [ringR, z - h * 0.012]];
       const topZ = h * 0.9;
-      const finial = clamp(R * 0.05, 10, 40);
       b.parts.push(tagged("column", lathe(columnProfile(hubR, finial * 1.6, topZ, tierZs, h), vec3(0, 0, 0), frame)));
       crystalPart(b, { x: 0, y: 0, z: finial / h, r: finial / R }, R, h);
       tiers.forEach((t, k) => {
@@ -1261,9 +1285,12 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
         // crosses every tier-0 arm where the arm is 0.48 R out — its dip when the lowest tier is wide
         // (0.96 R), the rise after it on a one-tier piece (0.74 R) — so it is TIED there (Part.tie,
         // ruling R17): an arm drawn another way carries the necklace with it.
-        const z = h * tiers[0].z - h * 0.075;
         const n = Math.max(16, Math.round((Math.PI * 2 * R * 0.48) / Math.max(20, R * 0.06)));
         const line0 = armLine(R * tiers[0].r, h * tiers[0].z);
+        // A swept arm carries it where it FIRST reaches 0.48 R out — the point the tie below names
+        // (fractionAtReach) — or, on a ring typed narrower than that, at its END, where the tie falls
+        // (f = 1); the old arm at its old height, to the digit.
+        const z = swept ? (heightAtReach(line0, R * 0.48) ?? line0[line0.length - 1][1]) : h * tiers[0].z - h * 0.075;
         const out0 = line0[line0.length - 1][0] - line0[0][0];
         const share = out0 > 1e-6 ? Math.min(1, Math.max(0, (R * 0.48 - line0[0][0]) / out0)) : 0;
         const tie = { piece: "arms", runs: tid(0), f: fractionAtReach(line0.map(([r, zz]) => vec3(r, 0, zz)), share) };
@@ -1598,6 +1625,115 @@ export function curtainBody(path: Point[], topMm: number, colour: string, tag: N
   }
   return b;
 }
+
+// ── a curtain tied back at an opening (spec 2026-12-21-curtain-at-openings §3) ────────────────────
+
+/** How far the tied cloth stands proud of the line the pieces' own cloth hangs on, mm — in front
+ *  of them, never through them. */
+export const TIED_PROUD_MM = 90;
+/** How many folds the tied cloth gathers into, per metre of the half it covers at the rod. */
+const TIED_FOLDS_PER_M = 7;
+/** The deepest a fold swings at the tie, where the cloth is gathered tightest. */
+const TIED_FOLD_MAX_MM = 110;
+
+/** A point `s` mm along a polyline — past either end along its first or last run — with the
+ *  polyline's unit tangent there. */
+function alongPath(path: Point[], s: number): { p: Point; t: Point } {
+  const cum: number[] = [0];
+  for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+  let i = 1;
+  while (i < path.length - 1 && cum[i] < s) i++;
+  const a = path[i - 1];
+  const b = path[i];
+  const seg = cum[i] - cum[i - 1] || 1;
+  const t = { x: (b.x - a.x) / seg, y: (b.y - a.y) / seg };
+  const f = (s - cum[i - 1]) / seg;
+  return { p: { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, t };
+}
+
+/** The heights the tied cloth is cut at, top to floor: finer over the sweep above the opening. */
+function tiedLevels(topMm: number, clearMm: number, tieMm: number, bottomMm: number): number[] {
+  const out: number[] = [];
+  const run = (from: number, to: number, n: number) => {
+    for (let k = 0; k < n; k++) out.push(from + ((to - from) * k) / n);
+  };
+  if (topMm > clearMm + 1) run(topMm, clearMm, 10);
+  const mid = Math.min(clearMm, topMm);
+  if (mid > tieMm + 1) run(mid, tieMm, 6);
+  if (tieMm > bottomMm + 1) run(Math.min(mid, tieMm), bottomMm, 4);
+  out.push(bottomMm);
+  return out.filter((z, k) => k === 0 || Math.abs(z - out[k - 1]) > 0.5);
+}
+
+/** A curtain TIED BACK at an opening: `path` is the gap along the wall (room mm, the same line the
+ *  pieces' cloth hangs on, gap end to gap end), `side` the way into the room from it (+1 the path's
+ *  left-hand normal). Two cloths, one from each end: at the rod each covers its half of the gap so
+ *  the curtain is closed at the top; from there its inner edge sweeps out to the gap's edge, never
+ *  below `clearMm` inside the gap (the opening's head + a margin — the box no cloth enters), and the
+ *  cloth gathers to the tie at `tieMm`, then falls to the floor (or to `bottomMm`, a short curtain's
+ *  hem) behind its holdback. The folds keep their count all the way down, so they crowd and deepen
+ *  as the cloth narrows. The rod runs unbroken across the gap. `beside` says whether a piece hangs
+ *  beyond each end (absent = both): where none does, nothing is gathered past that end and there is
+ *  no holdback. */
+export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm: number, tieMm: number, colour: string, tag: NodeTag, opts: CurtainOpts & { bottomMm?: number; beside?: readonly [boolean, boolean] } = {}): ItemBuild {
+  const b = curtainBody(path, topMm, colour, tag, { ...opts, bare: true });
+  if (path.length < 2) return b;
+  let L = 0;
+  for (let i = 1; i < path.length; i++) L += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+  if (L < 1 || topMm <= 0) return b;
+  const half = L / 2;
+  const top = topMm;
+  const clear = Math.max(0, Math.min(clearMm, top));
+  // A short curtain's hem: the tied cloth stops where the pieces either side stop, never longer (PR
+  // #100 review). The tie is never under the hem; a hem at or over the tie has nothing to hold back,
+  // so it gets no holdback. A hem over the clear box only cuts the sweep off where it ends.
+  const bottom = Math.max(0, Math.min(opts.bottomMm ?? 0, top));
+  const tie = Math.max(bottom, Math.min(tieMm, clear));
+  const held = tie > bottom;
+  // How far onto the piece beside the gap the gathered cloth reaches: wide at the rod, narrow at the
+  // tie, flaring a little again to the floor.
+  const outTop = Math.min(300, half * 0.4);
+  const outTie = 70;
+  const outFloor = 140;
+  const outer = (z: number) => (z >= tie ? outTie + (outTop - outTie) * ((z - tie) / Math.max(1, top - tie)) : outFloor + (outTie - outFloor) * ((z - bottom) / Math.max(1, tie - bottom)));
+  // The inner edge: the middle of the gap at the rod, sweeping out to the gap's edge at the clear
+  // box's top; on the edge below it.
+  const inner = (z: number) => (z > clear && top > clear ? half * Math.sqrt((z - clear) / (top - clear)) : 0);
+  const widthTop = outTop + half;
+  const folds = Math.max(3, Math.round((widthTop / 1000) * TIED_FOLDS_PER_M));
+  const cols = folds * 4;
+  const levels = tiedLevels(top, Math.max(clear, bottom), tie, bottom);
+  const material = { ...clothMaterial(colour), twoSided: true };
+  for (const end of [0, 1] as const) {
+    const rows: Vec3[][] = levels.map((z) => {
+      // Gathered out onto the piece beside the gap — none where no piece stands (opts.beside).
+      const uo = opts.beside?.[end] === false ? 0 : -outer(z);
+      const ui = inner(z);
+      const width = ui - uo;
+      // Gathered tighter, deeper folds — up to TIED_FOLD_MAX_MM where the cloth is narrowest.
+      const amp = Math.min(TIED_FOLD_MAX_MM, PLEAT_AMPLITUDE_MM * Math.max(1, widthTop / Math.max(60, width)) ** 0.5);
+      const row: Vec3[] = [];
+      for (let i = 0; i <= cols; i++) {
+        const u = uo + (width * i) / cols;
+        const at = alongPath(path, end === 0 ? u : L - u);
+        const n = { x: -at.t.y * side, y: at.t.x * side };
+        const d = TIED_PROUD_MM + amp * (0.5 + 0.5 * Math.sin((Math.PI * 2 * folds * i) / cols));
+        row.push(vec3(at.p.x + n.x * d, at.p.y + n.y * d, z));
+      }
+      return row;
+    });
+    b.parts.push({ shape: "sheet", rows, at: vec3(0, 0, 0), material });
+    // The holdback: a band round the gathered cloth at the tie, on the cloth's own line.
+    if (!held || opts.beside?.[end] === false) continue;
+    const mid = alongPath(path, end === 0 ? -outTie / 2 : L + outTie / 2);
+    const n = { x: -mid.t.y * side, y: mid.t.x * side };
+    const d = TIED_PROUD_MM + TIED_FOLD_MAX_MM / 2;
+    b.parts.push({ shape: "box", w: outTie + 40, d: TIED_FOLD_MAX_MM + 40, h: 50, at: vec3(mid.p.x + n.x * d, mid.p.y + n.y * d, Math.max(0, tie - 25)), rotDeg: deg(Math.atan2(mid.t.y, mid.t.x)), material: metalMaterial(TIEBACK) });
+  }
+  return b;
+}
+/** A holdback's brass. */
+const TIEBACK = "#b39a6a";
 
 // ── cloth in the air: a sail and a ceiling drape (spec 2026-11-07 §6.3/§6.4) ──────────────────────
 

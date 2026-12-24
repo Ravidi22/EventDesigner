@@ -92,6 +92,13 @@ export function mapAppearanceFiles(appearance: MapAppearance | undefined, f: Map
       else delete next.piece;
     }
   }
+  // A cloth's parts, each its own surface (EVE-130, ./cloth.ts): a picture taken away leaves the part
+  // its colour.
+  if (isObject(appearance.cloth)) {
+    const cloth: Loose = { ...appearance.cloth };
+    for (const part of ["top", "contour", "skirt"] as const) if (isObject(cloth[part])) cloth[part] = mapTextureFile({ ...(cloth[part] as Loose) } as { textureImage?: { url: string } }, f);
+    next.cloth = cloth as MapAppearance["cloth"];
+  }
   return next;
 }
 

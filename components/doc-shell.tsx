@@ -37,8 +37,11 @@ export function PanelFoot({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span role="status" className={"nums min-w-0 truncate " + (warn ? "font-semibold text-warn-ink" : "text-muted")}>
+      {/* A WARNING wraps; it is something to read, and its end is often the instruction (the quote's
+          "…נטענה מחדש. בדקו אותה ולחצו שוב" was cut to "…נטענה מ…" at 1440 wide, PR #104 QA).
+          A quiet status line stays one line. */}
+      <div className="flex items-start justify-between gap-2 text-xs">
+        <span role="status" className={"nums min-w-0 " + (warn ? "font-semibold text-warn-ink" : "truncate text-muted")}>
           {info}
         </span>
         {side && <span className="nums inline-flex shrink-0 items-center gap-1 text-quiet">{side}</span>}

@@ -7,6 +7,7 @@
 import type { ElementStyle } from "../element-style";
 import type { Rail } from "../studio/rail";
 import type { Border } from "../catalog/border";
+import type { ClothSpec } from "../catalog/cloth";
 import type { AislePlacement } from "../catalog/aisle";
 import type { EdgeCurve } from "../studio/hall";
 import type { Footprint } from "../studio/footprint";
@@ -221,6 +222,14 @@ export interface Placement {
    *  (MapAppearance.border); null = none on this plan, whatever the row says; absent = the row's own.
    *  The vessel's rule. A drawing fact like `bows`: nothing priced or packed reads it. */
   border?: Border | null;
+  /** A CLOTH's three parts on THIS plan (lib/catalog/cloth.ts, EVE-130) — top, קונטור and skirt, each
+   *  its colour and surface (a built-in one or a PICTURE, `textureImage`), whether the קונטור and the
+   *  skirt are worn (`on`), the קונטור's depth and the skirt's inset — field by field over its row's
+   *  (MapAppearance.cloth). A part's picture is the one FILE a design document names: every write of
+   *  a drawing keeps only this studio's own uploads (lib/design-document/files.ts, run by
+   *  lib/studio/document-write.ts writeDrawing and saveSketchTemplate) — never drop that as dead code.
+   *  A drawing fact: nothing priced or packed reads it. Absent = the row's, else the plain cloth. */
+  cloth?: ClothSpec;
   /** A RUG LAID OVER something on this plan — a venue surface (a lawn, a face-filling floor, a venue
    *  stage) or one of this sketch's stages (lib/studio/cover.ts). Its shape is the covered thing's
    *  outline pulled in by `insetMm`, DERIVED and written onto `outline`/`position`/`rotation`/`sizeMm`

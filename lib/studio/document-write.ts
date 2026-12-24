@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import { designDocuments } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import type { DesignDocumentContent, StoredDocument } from "@/lib/design-document/types";
+import { documentFileUrls, mapDocumentFiles } from "@/lib/design-document/files";
+import { ownedFileUrl } from "@/lib/files/owned";
 
 type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 /** Runs in the write's transaction, told where the drawing landed. */
@@ -84,6 +86,21 @@ export async function writeDrawing(
   // do nothing on a clash, the update matches only the row as it was read — and the loop's next read
   // answers the conflict.
   const guarded = since !== undefined;
+
+  // The one thing in a drawing that is not the studio's own business to get wrong: a file URL (a
+  // cloth part's picture, EVE-130) is rendered on the plan, in the room and on the client's link, so
+  // only this studio's own uploads are written (lib/design-document/files.ts) — here, so every write
+  // of a drawing is vetted: the studio's autosave, a proposal's resolution, the meeting's pick, an AI
+  // app's change. A walk over the placements on every autosave, but a cheap one (it opens only a
+  // placement with a cloth spec), and the SAME object back when nothing is dropped. The written
+  // drawing is what comes back.
+  const vetted = mapDocumentFiles(content, (url) => ownedFileUrl(url, organizationId));
+  if (vetted !== content) {
+    // Not an error a designer can act on, but one to be able to see: a picture another studio uploaded
+    // (a cloth pasted across studios, an old prefix) is dropped here while the open studio still shows it.
+    console.warn(`[design-document] ${documentFileUrls(content).length - documentFileUrls(vetted).length} file reference(s) not this studio's dropped on save`);
+    content = vetted;
+  }
 
   // ⚠ EVERY WRITE BELOW COUNTS THE ROWS IT TOUCHED, and the loop is why.
   //
