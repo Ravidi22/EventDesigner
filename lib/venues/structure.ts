@@ -35,6 +35,7 @@ import { FALLBACK_CHAIR, NEW_BLOCK, chairRowsLayout } from "../design-document/c
 import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { FeatureClimb } from "./climb";
 import type { FeatureCurtain } from "./curtain";
+import type { DoorFinish, DoorLeafStyle } from "./door-look";
 import type { FeatureLed } from "./led";
 import { NEW_PERGOLA, pergolaOfProduct, type Pergola } from "./pergola";
 import { itemSnapshot, type FeatureItem } from "./item";
@@ -109,6 +110,13 @@ export interface StructureEntrance {
    *  `distanceMm` it is node-relative, so a door carried onto a wall drawn the other way flips it
    *  (./wall-split.ts mergeNodes). */
   hingeAt?: "a" | "b";
+  /** iff a door: how its leaf is made (EVE-135). Absent = "flush". Read through `doorLookOf`
+   *  (./door-look.ts) — never directly: the reader is what keeps a stray value out of the room. */
+  leafStyle?: DoorLeafStyle;
+  /** iff a door: what the leaf and its frame are finished in. Absent = "wood". */
+  finish?: DoorFinish;
+  /** iff a door: the leaf's colour, a 6-digit hex. Absent = the finish's own tone. */
+  colour?: string;
 }
 
 export function isDoor(e: Pick<StructureEntrance, "kind">): boolean {

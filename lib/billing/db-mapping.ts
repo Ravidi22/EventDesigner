@@ -28,6 +28,7 @@ export function toDocument(row: BillingRow): BillingDocument {
     schedule: orUndefined(row.schedule),
     payment: orUndefined(row.payment),
     credit: orUndefined(row.credit),
+    issuer: orUndefined(row.issuer),
     allocationNumber: orUndefined(row.allocationNumber),
     allocationStatus: row.allocationStatus,
     note: row.note,
