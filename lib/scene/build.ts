@@ -214,7 +214,10 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
     // Its PRINT (EVE-129, ./rug-print.ts): a film on its top, cut to its shape — above its border
     // bands, as the plan draws the picture over the contour.
     const film = product.category === "rugs" ? printBody(p, { widthMm: ctx.widthMm, depthMm: ctx.depthMm }, roomTransform(p, Math.max(0, z)), RUG_MM + RUG_BAND_MM) : null;
-    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at]);
+    // A printed film casts nothing: a decal 1.5 mm over the rug, its own shadow would lie under it, and
+    // casting would cost a depth program of its own (three cuts a cut-out picture in the shadow map
+    // too) — the shader compiles are what make the room slow.
+    if (film) out.body(`${p.id}~print`, { type: "item", id: p.id, label: product.name }, film.material, film.parts, [film.at], { castShadow: false });
     return;
   }
   const z = floorOf(footprint);

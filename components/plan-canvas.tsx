@@ -2551,10 +2551,10 @@ export function PlanCanvas({
           lines up with an existing edge/vertex/centre. Drawn a viewport past the settled view on
           either side, so they still reach the edge of the screen while the view is being moved. */}
       {shownGuides.x !== null && (
-        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={shownGuides.x} y1={span.minY} x2={shownGuides.x} y2={span.maxY} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
       {shownGuides.y !== null && (
-        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+        <line x1={span.minX} y1={shownGuides.y} x2={span.maxX} y2={shownGuides.y} className="pointer-events-none text-accent" stroke="currentColor" strokeWidth={1} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
       )}
 
       {/* Equal-gap markers — a bar with an end tick drawn INSIDE each matching gap, so the two (or
