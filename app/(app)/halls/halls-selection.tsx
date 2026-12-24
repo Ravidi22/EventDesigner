@@ -61,7 +61,7 @@ import { Menu, type MenuItem } from "@/components/menu";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { Select } from "@/components/select";
-import { StyleFields } from "@/components/style-fields";
+import { ColorField, StyleFields } from "@/components/style-fields";
 import { Switch } from "@/components/toggle";
 import { TextField } from "@/components/text-field";
 import { SegmentedToggle } from "@/components/plan-canvas";
@@ -75,6 +75,7 @@ import { seatingChair, seatingCount, seatingOf, seatingPatch } from "@/lib/venue
 import { canDefineColumns, columnOf, columnPatch } from "@/lib/venues/column";
 import { joinable, openingsAlong } from "@/lib/venues/wall-split";
 import { hingeOf } from "@/lib/venues/door-swing";
+import { DOOR_FINISHES, DOOR_FINISH_LABEL, DOOR_LEAF_STYLES, DOOR_LEAF_STYLE_LABEL, doorLookOf, doorLookPatch, doorLookWords } from "@/lib/venues/door-look";
 import { CURTAIN_AT, CURTAIN_FILL, curtainAtOf, curtainAtPatch, curtainLengthMm, curtainLines, curtainLookPatch, curtainOf, curtainPatch, curtainRail, curtainRailPatch, type CurtainAt } from "@/lib/venues/curtain";
 import { CANTILEVER_MAX_MM, type RailLine } from "@/lib/studio/rail";
 import { ledLengthMm } from "@/lib/venues/led";
@@ -979,6 +980,36 @@ export function HallsSelection({
                 )}
               </div>,
             ),
+        // How the door is made (EVE-135, lib/venues/door-look.ts): the leaf, its finish, its colour —
+        // what the 3D room builds and the plan's symbol draws (a glazed leaf drawn hollow).
+        !window &&
+          (() => {
+            const look = doorLookOf(door);
+            const setLook = (change: Parameters<typeof doorLookPatch>[1]) => apply((s) => updateEntrance(s, door.id, doorLookPatch(door, change)));
+            return G(
+              "door-look",
+              Palette,
+              "מראה",
+              doorLookWords(door),
+              <div className="flex flex-col gap-2">
+                <div className="py-1">
+                  <Segmented label="כנף" value={look.leafStyle} options={DOOR_LEAF_STYLES.map((v) => [v, DOOR_LEAF_STYLE_LABEL[v]] as const)} onChange={(leafStyle) => setLook({ leafStyle })} />
+                </div>
+                <div className="py-1">
+                  <Segmented label="גימור" value={look.finish} options={DOOR_FINISHES.map((v) => [v, DOOR_FINISH_LABEL[v]] as const)} onChange={(finish) => setLook({ finish })} />
+                </div>
+                <ColorField
+                  label="צבע"
+                  value={look.colourSet ? look.colour : undefined}
+                  opacity={undefined}
+                  emptyLabel={`הגוון של ה${DOOR_FINISH_LABEL[look.finish]}`}
+                  onChange={(colour) => setLook({ colour: colour ?? null })}
+                  onClear={() => setLook({ colour: null })}
+                />
+                <Note>{"כך הדלת נבנית בתלת־ממד: ידית משני הצדדים, ובכנף זכוכית — ידית משיכה. בתוכנית כנף זכוכית מסומנת חלולה. החלפת גימור מחזירה את הגוון שלו."}</Note>
+              </div>,
+            );
+          })(),
         G(
           "size",
           MoveHorizontal,
@@ -1010,7 +1041,7 @@ export function HallsSelection({
               </p>
             </div>,
           ),
-      ], { defaultOpen: ["position", "swing", "glass"] });
+      ], { defaultOpen: ["position", "swing", "door-look", "glass"] });
     return (
       <Bar icon={window ? AppWindow : DoorOpen} title={title} facts={facts} onClose={onClose}>
         <QuickLead icon={MoveHorizontal} label="רוחב" />

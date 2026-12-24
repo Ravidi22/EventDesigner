@@ -97,6 +97,12 @@ export interface SceneViewerProps {
    *  (the catalog's 3D dialog, the item editor, the build sheet's picture), tuned against the
    *  suppliers' studio photographs. Fixed per viewer. Default true. */
   skyEnvironment?: boolean;
+  /** See-through glass is PHYSICAL — transmission, at the cost of a second draw of every opaque thing
+   *  (scene-materials.ts MaterialCache; DECIDE 3b: a product's own room only, never an event's). Its
+   *  own prop, not read off `skyEnvironment`, so the look and the cost are chosen apart at the call
+   *  site (PR #96 review); a device without `transmission` (device.ts, a phone) keeps the sheet
+   *  whatever is asked. Fixed per viewer. Default false. */
+  physicalGlass?: boolean;
 }
 
 let webglSupported = false;
@@ -483,6 +489,7 @@ export default function SceneViewer({
   highlight = null,
   onHandle,
   skyEnvironment = true,
+  physicalGlass = false,
 }: SceneViewerProps) {
   const [webgl, setWebgl] = useState(() => hasWebGL());
   const [lost, setLost] = useState(false);
@@ -545,7 +552,7 @@ export default function SceneViewer({
             lockRef={onHandle ? rigRef : undefined}
           />
           <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
-          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} />
+          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} physicalGlass={physicalGlass && profile.transmission} />
           <SceneCamera
             mode={mode}
             // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the

@@ -4,6 +4,7 @@ import { fetchCheckpointOffsets, fetchSettings, fetchSetupRules, fetchStageRules
 import { fetchCurrentMember, fetchMembers } from "@/lib/team/actions";
 import { fetchGoogleStatus } from "@/lib/google/actions";
 import { fetchCounters } from "@/lib/billing/actions";
+import { fetchLegalEntities } from "@/lib/billing/entity-actions";
 import { emailEnabled } from "@/lib/email/config";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { twoStepFacts } from "@/lib/auth/two-factor-actions";
@@ -53,7 +54,9 @@ export default async function SettingsPage() {
     hasPasswordLogin(session.userId),
     // Two-step sign-in's facts while it is on (EVE-49): since when, and backup codes left.
     twoStepFacts(),
-  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep]) => ({
+    // The legal entities (EVE-136), for the billing section. Crew is refused the billing: an empty list.
+    fetchLegalEntities().catch(() => []),
+  ]).then(([settings, me, members, google, offsets, stageRules, setupRules, counters, needsPassword, twoStep, entities]) => ({
     settings,
     me,
     members,
@@ -64,6 +67,7 @@ export default async function SettingsPage() {
     counters,
     needsPassword,
     twoStep,
+    entities,
   }));
   // The same test the sign-in page makes before it offers Google.
   const googleAuth = googleConfig();
