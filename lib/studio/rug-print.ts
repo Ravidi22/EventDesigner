@@ -145,6 +145,15 @@ export function printUrlOk(url: string): boolean {
   return url === `/api/files/${key}` || (url.startsWith("https://") && !url.includes("/api/files/"));
 }
 
+/** Whether a print's picture may have CLEAR pixels — a logo on a clear PNG. Every type this app
+ *  stores may, but a JPEG, which has no alpha. Read off the key's extension, which the app derived
+ *  from the file's type (lib/files/keys.ts buildKey), never the uploader's filename. A JPEG print's
+ *  3D film stays the opaque picture it always was (lib/scene/rug-print.ts). */
+export function printMayBeClear(url: string): boolean {
+  const key = keyFromUrl(url);
+  return !key || !/\.jpe?g$/i.test(key);
+}
+
 /** The rug's outline in its OWN frame (about its position, before its turn), curves sampled. */
 export function rugLocalOutline(p: Placement, size: { widthMm: number; depthMm: number }): Point[] {
   const carpet = carpetShape(p);
