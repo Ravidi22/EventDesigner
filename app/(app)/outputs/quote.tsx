@@ -32,6 +32,9 @@ import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft, type Iss
 import { DraftQueue } from "@/lib/quotes/draft-queue";
 import { fetchSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
+import { fetchEventIssuer } from "@/lib/billing/entity-actions";
+import { withIssuer } from "@/lib/billing/entities";
+import type { IssuerLetterhead } from "@/lib/billing/types";
 import { patchEvent } from "@/lib/events/actions";
 import { fetchFolder, fetchImages } from "@/lib/gallery/actions";
 import type { GalleryImage } from "@/lib/gallery/types";
@@ -126,6 +129,12 @@ export function Quote({
   children: (parts: DocParts) => ReactNode;
 }) {
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
+  // Who the quote is issued by when it is NOT the studio's own details (EVE-136): the legal entity the
+  // event's venue is billed under. Laid over the letterhead for PRINTING only — `settings` stays the
+  // studio's own, because "פרטי הסטודיו" below edits and saves exactly that row.
+  // A LETTERHEAD (no bank account — the quote prints none, and crew may open it): fetchEventIssuer.
+  const [issuer, setIssuer] = useState<IssuerLetterhead>();
+  const printed = useMemo(() => (settings ? withIssuer(settings, issuer?.entityId ? issuer : undefined) : null), [settings, issuer]);
   const [issued, setIssued] = useState<IssuedQuote | null>(null);
   const [layout, setLayout] = useState<QuoteLayout>(DEFAULT_LAYOUT);
   const [images, setImages] = useState<GalleryImage[]>([]);
@@ -165,9 +174,16 @@ export function Quote({
     void (async () => {
       // The draft is read in line behind every save already asked for (PR #104 review), so it is
       // never older than this screen's own last write, nor read at a revision that write moves on.
-      const [q, draft, folder] = await Promise.all([fetchIssuedQuote(eventId), drafts.read(eventId, () => fetchQuoteDraft(eventId)), fetchFolder(eventId).catch(() => [])]);
+      const [q, draft, folder, by] = await Promise.all([
+        fetchIssuedQuote(eventId),
+        drafts.read(eventId, () => fetchQuoteDraft(eventId)),
+        fetchFolder(eventId).catch(() => []),
+        // An unreadable issuer still quotes — under the studio's own letterhead, as before.
+        fetchEventIssuer(eventId).catch(() => undefined),
+      ]);
       if (!live) return;
       setIssued(q);
+      setIssuer(by);
       setLiked(folder);
       setLayout(draft?.layout ?? q?.layout ?? DEFAULT_LAYOUT);
       loadedFor.current = eventId;
@@ -391,7 +407,7 @@ export function Quote({
     const pages = [...(pagesRef.current?.querySelectorAll<HTMLElement>("[data-quote-page]") ?? [])];
     const file = await buildQuotePdf(pages, quoteFileName(event?.clientName, event?.date), {
       title: quoteTitle(event?.eventType),
-      author: settings?.businessName,
+      author: printed?.businessName,
     });
     setReady({ doc, key: layoutKey, file });
     if (event) void recordExport(event.id, "quote").catch(() => {});
@@ -680,7 +696,14 @@ export function Quote({
             Building2,
             "פרטי הסטודיו",
             missing.length ? `חסרים ${missing.length}` : "מלאים",
-            <QuoteStudioDetails settings={settings} onChange={setSettings} />,
+            <>
+              {issuer?.entityId && (
+                <p className="mb-3 text-xs leading-relaxed text-ink-soft">
+                  ההצעה מופקת בשם <strong className="font-semibold text-ink">{issuer.name}</strong>, הישות שנבחרה למתחם. השם, המספר והכתובת שלה מחליפים את פרטי העסק בכותרת.
+                </p>
+              )}
+              <QuoteStudioDetails settings={settings} onChange={setSettings} />
+            </>,
             missing.length > 0,
           ),
         ]
@@ -698,7 +721,7 @@ export function Quote({
         )}
         <QuoteDocument
           pagesRef={pagesRef}
-          settings={settings}
+          settings={printed}
           event={event}
           venueName={venueName}
           layout={layout}

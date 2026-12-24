@@ -28,6 +28,7 @@ import { writeQuoteDraft } from "@/lib/quotes/draft-write";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { issueOrder } from "@/lib/billing/actions";
 import { defaultSchedule } from "@/lib/billing/rules";
+import { saveLegalEntity, setVenueEntity } from "@/lib/billing/entity-actions";
 import { saveAppointment } from "@/lib/appointments/actions";
 import type { Appointment } from "@/lib/appointments/types";
 import { saveImage, savePresentation, toggleLike } from "@/lib/gallery/actions";
@@ -124,6 +125,12 @@ export interface Fixture {
   bareEventId: string;
   /** A venue of A's with no events on it, to delete; A's main venue as the client holds it. */
   spareVenueId: string;
+  /** A's legal entities (EVE-136): one to edit, one with no documents to delete. A's main venue is
+   *  billed under the first — A's events there with an order stay under A's own details (their order
+   *  was), and `entityEventId`, an event there with no order yet, is the entity's. */
+  entityId: string;
+  spareEntityId: string;
+  entityEventId: string;
   venue: Venue;
   /** V's invitations to A: one pending (to accept, then V cancels its evening), one pending (to
    *  decline); V's booking of the first; a booking with no designer yet (to invite one). */
@@ -407,6 +414,15 @@ export async function seed(): Promise<Fixture> {
   if (!venue) throw new Error("fixture: A's venue is not on A's list");
   const bareEventId = id();
   await saveEvent(anEvent(bareEventId, `אירוע ריק ${M}`));
+  // A's legal entities (EVE-136), and its MAIN venue (`venueId`) billed under the first — the events
+  // there that already have an order stay under A's own details (the order fixes the issuer).
+  const entities = ok(await saveLegalEntity(null, { name: `שותפות ${M}`, vatStatus: "partnership", number: "551234567", address: "רחוב 3" }), "A's legal entity");
+  const withSpare = ok(await saveLegalEntity(null, { name: `חברה ${M}`, vatStatus: "company", number: "511234567" }), "A's second legal entity");
+  const entityId = entities[0].id;
+  const spareEntityId = withSpare.find((e) => e.id !== entityId)!.id;
+  await setVenueEntity(venueId, entityId);
+  const entityEventId = id();
+  await saveEvent(anEvent(entityEventId, `אירוע בישות ${M}`, { venueId, zoneIds: [zone.id] } as Partial<EventSummary>));
   // A's copy of the supplier's published row — and then the supplier moves its price, so A has a
   // newer price to take.
   const copied = ok(await addToCatalog(publicS.id), "A's marketplace copy");
@@ -456,7 +472,7 @@ export async function seed(): Promise<Fixture> {
     ["billing_documents", paymentRequestId], ["venues", venueId], ["venues", spareVenueId], ["zones", zone.id], ["venue_grants", grantId],
     ["event_links", linkId], ["event_links", pendingLinkId], ["event_links", declineLinkId], ["menu_dishes", dish.id], ["menu_packages", pkg.id],
     ["scene_links", sceneLinkId!], ["sketch_templates", sketchTemplateId!], ["sketch_proposals", proposalId!], ["users", pendingMemberA!],
-    ["library_items", libraryItemId!],
+    ["library_items", libraryItemId!], ["legal_entities", entityId], ["legal_entities", spareEntityId], ["events", entityEventId],
   ];
   for (const [table, rowId] of expectRows) {
     const found = (await database.execute(sql.raw(`select 1 from "${table}" where id = '${rowId}'`))) as unknown as unknown[];
@@ -478,6 +494,7 @@ export async function seed(): Promise<Fixture> {
     proposalId!, sceneLinkId!, sketchTemplateId!, libraryItemId!, dish.id, pkg.id, ...notificationIds,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, pendingLinkId, pendingBookingId, declineLinkId, declineBookingId, freeBookingId,
+    entityId, spareEntityId, entityEventId,
     ...proposals.map((p) => p.event_id),
   ];
 
@@ -491,6 +508,7 @@ export async function seed(): Promise<Fixture> {
     dish, pkg, fileKey, filePath,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, venue, pendingLinkId, pendingBookingId, declineLinkId, freeBookingId,
+    entityId, spareEntityId, entityEventId,
     orgB, orgB2, orgB3, users: { studioB: ownerB, supplierB: supplierUserB, venueB: venueUserB, clientB }, eventB,
     aOrgs, aIds,
     aText: [M, ...["owner-a", "member-a", "pending-a", "supplier-s", "venue-v", "client-c"].map(mail)],
