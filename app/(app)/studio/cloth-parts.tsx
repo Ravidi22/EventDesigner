@@ -35,6 +35,9 @@ const HINT: Record<ClothPart, string> = {
   skirt: "נכנסת פנימה מתחת לשפת השולחן ומשם יורדת ישר לרצפה, כדי שהכיסאות ייכנסו מתחת לשפה.",
 };
 
+/** "כמו בקטלוג": every field of the part back to its row's (a field the part has not is no change). */
+const RESET: Record<string, null> = { on: null, colour: null, texture: null, textureImage: null, heightMm: null, insetMm: null };
+
 const toCm = (mm: number) => Math.round(mm / 10);
 const toMm = (cm: number) => Math.round(Math.max(0, cm)) * 10;
 
@@ -56,6 +59,9 @@ export function ClothParts({ cloth, product, swatch, onCloth }: { cloth: Placeme
       {CLOTH_PARTS.map((part) => {
         const look = view[part];
         const own = cloth.cloth?.[part];
+        // A cloth's OLD contour on this plan (Placement.border) is the plan's own קונטור too: the reset
+        // takes it back to the row's as well (the reducer folds it in, then every field goes).
+        const planOwn = !!own || (part === "contour" && cloth.border !== undefined);
         const label = CLOTH_PART_LABEL[part];
         const id = `cloth-${cloth.id}-${part}`;
         // The top is always worn; the קונטור and the חצאית only when switched on.
@@ -66,8 +72,8 @@ export function ClothParts({ cloth, product, swatch, onCloth }: { cloth: Placeme
               <span id={`${id}-title`} className={`${fieldLabelClassName} mb-0 flex-1`}>
                 {label}
               </span>
-              {own && on && (
-                <Button size="sm" variant="outline" onClick={() => onCloth(part, Object.fromEntries(Object.keys(own).map((k) => [k, null])))}>
+              {planOwn && on && (
+                <Button size="sm" variant="outline" onClick={() => onCloth(part, RESET)}>
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
                   כמו בקטלוג
                 </Button>

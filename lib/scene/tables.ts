@@ -305,7 +305,8 @@ export function clothBuild(footprint: Footprint, tableHeightMm: number, contourM
     out.top.push({ shape: "extrude", outline: { outline: rim }, h: CLOTH_THICK_MM, at: vec3(0, 0, H - CLOTH_THICK_MM) });
     if (c > 0) out.contour.push({ shape: "drape", outline: rim, h: c, at: vec3(0, 0, H - c), foldPitchMm: CLOTH_FOLD_PITCH_MM, foldDepthMm: 0, flareMm: 0 });
     if (H - c > 0) {
-      const taper = skirtFoot(piece, insetMm);
+      // Clamped with room for its own folds, so a thin floor line never folds through itself.
+      const taper = skirtFoot(piece, insetMm, CLOTH_FOLD_DEPTH_MM);
       out.skirt.push({
         shape: "drape",
         outline: rim,

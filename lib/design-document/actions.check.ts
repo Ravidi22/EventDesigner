@@ -268,6 +268,17 @@ assert(g.present.placements.every((p) => !("cloth" in p)), "…and a plain one t
   assert(banded.placements[0].cloth?.contour?.heightMm === 100 && banded.placements[0].cloth?.skirt?.insetMm === 600, "…another part leaves the first alone");
   assert(!("cloth" in apply(tapered, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: null, colour: null } }).placements[0]), "…and null on every field is the row's again");
   assert(apply(base, { type: "setPlacementCloth", ids: ["a"], part: "legs" as "top", patch: { colour: "#000000" } }) === base, "a part that is no part is refused");
+  // A cloth's OLD contour on this plan (PR #97 review): touching the קונטור folds it into the plan's
+  // own קונטור — on, in its colour — so the look holds and "כמו בקטלוג" then goes back to the ROW's.
+  const deeper = apply(hemmed, { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { heightMm: 120 } });
+  const c0 = deeper.placements[0];
+  assert(!("border" in c0) && c0.cloth?.contour?.on === true && c0.cloth?.contour?.colour === "#c9a24a" && c0.cloth?.contour?.heightMm === 120, "touching the קונטור turns a cloth's old gold contour into its own קונטור, on, in gold");
+  const backToRow = apply(deeper, { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { on: null, colour: null, texture: null, textureImage: null, heightMm: null } });
+  assert(!("border" in backToRow.placements[0]) && !("cloth" in backToRow.placements[0]), "…and \"כמו בקטלוג\" then leaves nothing of the plan's: the row's קונטור");
+  const none = apply(apply(base, { type: "setPlacementBorder", ids: ["a"], border: null }), { type: "setPlacementCloth", ids: ["a"], part: "contour", patch: { heightMm: 100 } });
+  assert(!("border" in none.placements[0]) && none.placements[0].cloth?.contour?.on === false, "…an old \"none here\" becomes the קונטור off");
+  const own = apply(apply(hemmed, { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 500 } }), { type: "setPlacementCloth", ids: ["a"], part: "skirt", patch: { insetMm: 600 } });
+  assert(own.placements[0].border?.colour === "#c9a24a", "…the other parts leave the old contour alone");
   // An aisle's own answers: laid over what it carries, cleaned, null = back to the row's.
   const walk = apply(base, { type: "setPlacementAisle", ids: ["a"], patch: { pitchMm: 1234.6, piece: "rose-box", sides: "both" } });
   assert(JSON.stringify(walk.placements[0].aisle) === '{"pitchMm":1235,"sides":"both","piece":"rose-box"}', "an aisle's step, sides and piece are stored on the placement");

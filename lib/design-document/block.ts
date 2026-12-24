@@ -24,7 +24,7 @@ import { flatRing, inradiusOf, labelAnchor, signedDistance } from "../studio/lab
 import { polysGap } from "../studio/proximity";
 import { footprintSpine, pointAlong, spineLength, spineParam } from "../studio/spine";
 import { unionShapes } from "../studio/stage-draw";
-import { cleanBorder, sameBorder } from "../catalog/border";
+import { cleanBorder } from "../catalog/border";
 import { sameCloth as sameClothSpec } from "../catalog/cloth";
 
 export interface BlockMember {
@@ -230,14 +230,15 @@ export function sameCloth(covers: readonly (ClothLook | undefined)[]): boolean {
   return covers.every((c) => !!c && c.variantId === first.variantId && sameContour(c.border, first.border) && sameClothSpec(c.cloth, first.cloth));
 }
 
-/** Two covers' own contours (`Placement.border`) draw alike. Absent is the ROW's contour and `null`
+/** Two covers' own OLD contours (`Placement.border`) draw alike. Absent is the ROW's contour and `null`
  *  is none (lib/catalog/border.ts borderOf) — on a row with a contour those two differ, so they are
- *  never taken for each other; two contours of the plan's own are compared field by field
- *  (`sameBorder`), never by their key order. */
+ *  never taken for each other. On a cloth the old contour now draws only as the קונטור's COLOUR
+ *  (EVE-130, lib/catalog/cloth.ts clothViewOf): its width, second band and fringe draw nothing, so
+ *  they never part two cloths (PR #97 review). */
 function sameContour(a: unknown, b: unknown): boolean {
   if (a === undefined || b === undefined) return a === b;
   if (a === null || b === null) return a === b;
-  return sameBorder(cleanBorder(a), cleanBorder(b));
+  return cleanBorder(a)?.colour.trim().toLowerCase() === cleanBorder(b)?.colour.trim().toLowerCase();
 }
 
 /** A point of the block's frame (`blockCloth`'s `at`) in the room. */

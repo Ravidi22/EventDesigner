@@ -223,9 +223,12 @@ export interface Placement {
    *  The vessel's rule. A drawing fact like `bows`: nothing priced or packed reads it. */
   border?: Border | null;
   /** A CLOTH's three parts on THIS plan (lib/catalog/cloth.ts, EVE-130) — top, קונטור and skirt, each
-   *  its colour and built-in surface, the קונטור's depth and the skirt's inset — field by field over
-   *  its row's (MapAppearance.cloth). Never a picture: a design document names no file. A drawing
-   *  fact: nothing priced or packed reads it. Absent = the row's, else the defaults. */
+   *  its colour and surface (a built-in one or a PICTURE, `textureImage`), whether the קונטור and the
+   *  skirt are worn (`on`), the קונטור's depth and the skirt's inset — field by field over its row's
+   *  (MapAppearance.cloth). A part's picture is the one FILE a design document names: every write of
+   *  a drawing keeps only this studio's own uploads (lib/design-document/files.ts, run by
+   *  lib/studio/document-write.ts writeDrawing and saveSketchTemplate) — never drop that as dead code.
+   *  A drawing fact: nothing priced or packed reads it. Absent = the row's, else the plain cloth. */
   cloth?: ClothSpec;
   /** A RUG LAID OVER something on this plan — a venue surface (a lawn, a face-filling floor, a venue
    *  stage) or one of this sketch's stages (lib/studio/cover.ts). Its shape is the covered thing's

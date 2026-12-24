@@ -1,6 +1,6 @@
 // npm run check:scene-cloth — the self-check of ./cloth.ts (EVE-130's tapered skirt), kept beside it so it never ships in the browser bundle.
 import { footprintOutlines } from "@/lib/studio/footprint";
-import { SKIRT_TURN_MM, nearestOnLoop, skirtAt, skirtEase, skirtFoot, skirtInsetFor, skirtTurnShare } from "./cloth";
+import { SKIRT_FOLD_CLEAR_MM, SKIRT_TURN_MM, nearestOnLoop, skirtAt, skirtEase, skirtFoot, skirtInsetFor, skirtTurnShare } from "./cloth";
 
 const assert = (ok: boolean, msg: string) => {
   if (!ok) {
@@ -38,6 +38,19 @@ const fr = skirtFoot(rect, 750)!;
 assert(fr.foot.every((p) => Math.abs(p.x) <= 900 - fr.insetMm + 1 && Math.abs(p.y) <= 600 - fr.insetMm + 1), "a rectangle's floor line: the inset from every side");
 const fsmall = skirtFoot(r60, 750)!;
 assert(fsmall.foot.every((p) => Math.hypot(p.x, p.y) > 5), "a clamped floor line never closes on the centre");
+
+// Room for the folds (PR #97 review): the folds push the column in as well as out, so a clamped floor
+// line keeps the fold depth + SKIRT_FOLD_CLEAR_MM of its own inside it — asked of the floor line, so
+// a ⌀180 still keeps its whole 75 cm. (The folded surface itself: check:scene-geometry.)
+const FOLD = 34;
+assert(skirtFoot(r180, 750, FOLD)?.insetMm === 750, "with room for its folds a ⌀180 still keeps the whole 75 cm");
+const banquet = outlineOf({ kind: "rect", widthMm: 2400, depthMm: 1200 });
+const roomy = skirtFoot(banquet, 750, FOLD)!;
+assert(roomy.insetMm < skirtInsetFor(banquet, 750) && Math.max(...roomy.foot.map((p) => Math.abs(p.y))) >= FOLD + SKIRT_FOLD_CLEAR_MM, `a 240×120's floor line is held wide enough for its folds (inset ${roomy.insetMm}, half-width ${Math.max(...roomy.foot.map((p) => Math.abs(p.y))).toFixed(0)})`);
+assert(skirtFoot(r60, 750, FOLD)!.foot.every((p) => Math.hypot(p.x, p.y) >= FOLD + SKIRT_FOLD_CLEAR_MM), "…and a ⌀60's ring");
+assert(skirtFoot(banquet, 750, FOLD) === roomy, "the floor line is remembered: the same answer for the same table");
+const tiny = outlineOf({ kind: "circle", diameterMm: 80 });
+assert(skirtFoot(tiny, 750, FOLD) === null, "a table with no room for the folds at all falls straight");
 
 // Nearest point and the fall between.
 const sq = [{ x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }];

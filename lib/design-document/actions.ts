@@ -627,7 +627,9 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (!ids.has(p.id)) return p;
-        const next = withCloth(p, patchCloth(p.cloth, action.part, action.patch));
+        // The קונטור is touched: the cloth's OLD contour on this plan becomes its own קונטור first.
+        const q = action.part === "contour" ? foldBorder(p) : p;
+        const next = withCloth(q, patchCloth(q.cloth, action.part, action.patch));
         if (next !== p) changed = true;
         return next;
       });
@@ -1302,6 +1304,19 @@ function withCloth(p: Placement, cloth: ClothSpec | undefined): Placement {
     return rest;
   }
   return { ...p, cloth };
+}
+
+/** A CLOTH's old contour on this plan (`Placement.border`, which EVE-130's קונטור replaced and nothing
+ *  edits any more) folded into the plan's own קונטור — on, in its colour; `null` (none here) = off —
+ *  and taken away, so the cloth draws as before and "כמו בקטלוג" afterwards really goes back to the
+ *  ROW's (PR #97 review: it went back to the plan's old gold). A field the plan already states wins. */
+function foldBorder(p: Placement): Placement {
+  if (!("border" in p)) return p;
+  const { border, ...rest } = p;
+  const old = border === null ? null : cleanBorder(border);
+  if (old === undefined) return rest;
+  const was = old === null ? { on: false } : { on: true, colour: old.colour };
+  return { ...rest, cloth: { ...p.cloth, contour: { ...was, ...p.cloth?.contour } } };
 }
 
 function spreadOverTables(

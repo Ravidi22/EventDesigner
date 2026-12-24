@@ -8,7 +8,11 @@
 //   gives up (null) before a loop turns inside out or closes on nothing (its 2%-of-the-area rule).
 //   `skirtInsetFor` holds the inset to the deepest one that still has a floor line: a small table's
 //   skirt is clamped, never crossed through its middle (Ravid: "clamp the inset when the shape is
-//   smaller than it"). No margin of our own past that rule: a ⌀180 keeps its whole 75 cm.
+//   smaller than it"). The floor line must also have ROOM FOR THE FOLDS (`roomMm`: the fold depth +
+//   SKIRT_FOLD_CLEAR_MM) — the folds push the column in as well as out, and on a 120-deep table the
+//   floor line is a thin loop whose front and back would fold through each other (PR #97 review). The
+//   room is asked of the floor line itself (its own inset, its own 2% rule), so a ⌀180, whose ring is
+//   15 cm, keeps its whole 75 cm; a 240×120 clamps to 55.5 cm (57.6 with no room).
 // - Each rim point falls to its NEAREST point on the floor line. Rim and floor line are both offsets
 //   of the table's outline, so the nearest point moves along the floor line as the rim point moves
 //   along the rim — no seam jumps; the rim points round a corner fan onto its corner.
@@ -24,6 +28,8 @@ import { evenInset, flattenEdge, type BuiltOutline } from "@/lib/studio/footprin
 
 /** How much of the skirt's height, from its top, the turn in under the edge takes. */
 export const SKIRT_TURN_MM = 150;
+/** The gap kept between the deepest inward folds of a skirt's two sides (or past a round's centre). */
+export const SKIRT_FOLD_CLEAR_MM = 10;
 
 /** The share of the skirt's height the turn takes, for a skirt `hMm` high. */
 export const skirtTurnShare = (hMm: number): number => (hMm > 0 ? Math.min(1, SKIRT_TURN_MM / hMm) : 1);
@@ -36,15 +42,21 @@ export const skirtEase = (t: number, turn = 1): number => {
   return 1 - (1 - u) * (1 - u);
 };
 
-/** The deepest inset, at most `wantMm`, that still leaves the outline a floor line (whole mm). */
-export function skirtInsetFor(outline: BuiltOutline, wantMm: number): number {
+/** The deepest inset, at most `wantMm`, that still leaves the outline a floor line with `roomMm` of
+ *  its own inside it (whole mm) — 0 when even the outline itself has no such room. */
+export function skirtInsetFor(outline: BuiltOutline, wantMm: number, roomMm = 0): number {
   const want = Math.max(0, Math.round(wantMm));
-  if (want === 0 || evenInset(outline, want)) return want;
+  const fits = (mm: number): boolean => {
+    const line = evenInset(outline, mm);
+    return !!line && (roomMm <= 0 || !!evenInset(line, roomMm));
+  };
+  if (want === 0 || fits(want)) return want;
+  if (!fits(0)) return 0;
   let lo = 0;
   let hi = want;
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
-    if (evenInset(outline, mid)) lo = mid;
+    if (fits(mid)) lo = mid;
     else hi = mid;
   }
   return lo;
@@ -57,9 +69,24 @@ export function loopOf(o: BuiltOutline): Point[] {
 }
 
 /** The skirt's floor line under one piece of a table's outline: its points, or null for a straight
- *  skirt (inset 0, or nothing left inside). The inset is clamped by `skirtInsetFor`. */
-export function skirtFoot(piece: BuiltOutline, insetMm: number): { insetMm: number; foot: Point[] } | null {
-  const inset = skirtInsetFor(piece, insetMm);
+ *  skirt (inset 0, or nothing left inside). The inset is clamped by `skirtInsetFor`, with room for
+ *  folds `foldMm` deep (+ SKIRT_FOLD_CLEAR_MM). Remembered by outline and sizes — a hall's tables
+ *  repeat a handful of footprints, and the clamp's search is ~20 insets (PR #97 review); the answer is
+ *  shared, so never change it. */
+export function skirtFoot(piece: BuiltOutline, insetMm: number, foldMm = 0): { insetMm: number; foot: Point[] } | null {
+  const key = `${insetMm}|${foldMm}|${JSON.stringify(piece)}`;
+  const known = feet.get(key);
+  if (known !== undefined) return known;
+  if (feet.size >= FEET_KEPT) feet.clear();
+  const found = footOf(piece, insetMm, foldMm > 0 ? foldMm + SKIRT_FOLD_CLEAR_MM : 0);
+  feet.set(key, found);
+  return found;
+}
+const FEET_KEPT = 256;
+const feet = new Map<string, { insetMm: number; foot: Point[] } | null>();
+
+function footOf(piece: BuiltOutline, insetMm: number, roomMm: number): { insetMm: number; foot: Point[] } | null {
+  const inset = skirtInsetFor(piece, insetMm, roomMm);
   if (inset <= 0) return null;
   const o = evenInset(piece, inset);
   if (!o) return null;
