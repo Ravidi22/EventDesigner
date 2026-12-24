@@ -42,8 +42,9 @@ import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 export interface SceneViewerProps {
   scene: Scene;
   settings: SceneSettings;
-  /** author: the designer's orbit camera (a viewpoint chosen flies it there); curated: the
-   *  client's — standing at the active viewpoint, the head turned by a drag, the view zoomed by a
+  /** author: the free orbit camera — every screen's since 2026-12-24, the client's included (a
+   *  viewpoint chosen flies it there); curated (no screen uses it now): the old client camera —
+   *  standing at the active viewpoint, the head turned by a drag, the view zoomed by a
    *  wheel or a pinch, moved only by a viewpoint (./scene-camera.tsx). */
   mode: "author" | "curated";
   /** The designer's view (labels). Never true on a client surface. */
@@ -68,6 +69,9 @@ export interface SceneViewerProps {
   onTourEnd?: () => void;
   /** Author: the designer orbited off the active viewpoint. */
   onLeave?: () => void;
+  /** A CLIENT's view (the portal, `/v`, /scene's "תצוגת לקוח"): a fly or a jump to a viewpoint lands
+   *  stepped back on an upright canvas, as the curated eye stood (./scene-camera.tsx). */
+  stepBackUpright?: boolean;
   /** The camera's pose in plan mm, at most once per animation frame — what "save the current
    *  view" takes. Both modes. */
   onCamera?: (pose: CameraPose) => void;
@@ -465,6 +469,41 @@ function PerfProbe({ target, stats }: { target: RefObject<HTMLElement | null>; s
   return null;
 }
 
+/** The free camera's controls, told in one pill (EVE-47 review, 2026-12-24). A finger's when the
+ *  PRIMARY pointer is coarse (a phone, a tablet — a touch-screen laptop used with a mouse keeps the
+ *  mouse's; `DeviceProfile.touch` also counts any touch point, which is right for the GPU tier and wrong
+ *  for this): at the TOP, since the client's bar fills a phone's foot, and faded out at the first touch
+ *  of the room — on a phone the room needs every pixel. A mouse's at the bottom end, as it was. */
+function CameraHint() {
+  const [finger] = useState(() => window.matchMedia?.("(pointer: coarse)")?.matches === true);
+  const [used, setUsed] = useState(false);
+  const pill = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = finger ? pill.current?.parentElement : null;
+    if (!box) return;
+    const done = () => setUsed(true);
+    box.addEventListener("pointerdown", done, { capture: true, once: true });
+    return () => box.removeEventListener("pointerdown", done, { capture: true });
+  }, [finger]);
+  if (!finger) {
+    return (
+      <div dir="rtl" className="pointer-events-none absolute bottom-3 end-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
+        גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · <span dir="ltr">W A S D</span>: תנועה
+      </div>
+    );
+  }
+  return (
+    <div
+      ref={pill}
+      dir="rtl"
+      aria-hidden={used}
+      className={"pointer-events-none absolute inset-x-3 top-3 flex justify-center transition-opacity duration-500 motion-reduce:transition-none " + (used ? "opacity-0" : "opacity-100")}
+    >
+      <span className="rounded-pill bg-surface/85 px-3 py-1 text-center text-[11px] text-muted shadow-lifted">גרירה: סיבוב · צביטה: זום · שתי אצבעות: הזזה</span>
+    </div>
+  );
+}
+
 export default function SceneViewer({
   scene,
   settings,
@@ -480,6 +519,7 @@ export default function SceneViewer({
   onTourStep,
   onTourEnd,
   onLeave,
+  stepBackUpright = false,
   onCamera,
   className = "",
   hidden = false,
@@ -570,6 +610,7 @@ export default function SceneViewer({
             onTourStep={onTourStep}
             onTourEnd={onTourEnd}
             onLeave={onLeave}
+            stepBackUpright={stepBackUpright}
             onCamera={onCamera}
           />
           {perf && <PerfProbe target={readout} stats={scene.stats} />}
@@ -580,11 +621,7 @@ export default function SceneViewer({
         </Canvas>
       </CanvasBoundary>
       {lost && <NoWebGL className="absolute inset-0 z-20" lost onRetry={retry} />}
-      {mode === "author" && !compact && (
-        <div dir="rtl" className="pointer-events-none absolute bottom-3 end-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
-          גרירה: סיבוב · לחצן ימני: הזזה · גלגלת: זום לנקודה · לחיצה כפולה: מיקוד · <span dir="ltr">W A S D</span>: תנועה
-        </div>
-      )}
+      {mode === "author" && !compact && <CameraHint />}
       {!warm && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span dir="rtl" className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">

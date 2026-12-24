@@ -16,7 +16,7 @@ paths:
 
 # The 3D scene
 
-`lib/scene/` is a pure builder; `components/scene/` is the only place three.js lives. Shader compiles, not frames, are what make it slow. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/scene-3d.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
+Shader compiles, not frames, are what make it slow. Reasons, history, how it breaks: `docs/decisions/scene-3d.md`, same bold titles — read it first.
 
 - **The 3D scene is the fourth renderer of the design document, and three.js lives in ONE folder (2026-10-23).**
   - `lib/scene/` is PURE: `buildScene` (build.ts) returns bodies in plan mm, z up; a part's `at` is its BASE centre.
@@ -25,7 +25,7 @@ paths:
   - No price reaches it: lib/scene, components/scene, app/(app)/scene and app/v are in `check:costs`' scan; `check:scene` asserts the fixture's secret price never appears.
   - The mood is the viewer's, never the builder's. No table numbers in the room — the user asked. `quantity > 1` is drawn once; the ILLUSTRATED place settings are never counted — a table's own setting is real (place-settings rule).
   - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server", never imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink` revokes the last).
-  - The client's room and `/v` go through ONE view (`components/scene/client-scene-view.tsx`) and ONE server assembly (`clientSceneFor`, `lib/scene/reads.ts`). `check:flowers` is the catalog's; the scene's is `check:scene-flowers`.
+  - The client's room and `/v` go through ONE view (`client-scene-view.tsx`) and ONE server assembly (`clientSceneFor`, `lib/scene/reads.ts`). `check:flowers` is the catalog's; the scene's is `check:scene-flowers`.
   - The light COUNT never changes across moods (lights go dark, never unmounted or invisible); the point-light pool is the profile's FULL size whenever there is any emitter (`CAPABLE.pointLights`, `EmitterLights`) — never sized by the content.
   - `FrameGate` holds the loop at "never" until `gl.compileAsync`; the environment is set in a LAYOUT effect and tone mapping in the Canvas `gl` props so nothing recompiles after it. `gl.debug.checkShaderErrors` stays off. MaterialKind `petal` is never physical.
   - The camera's frame callback runs FIRST (`CAMERA_FIRST`).
@@ -68,7 +68,7 @@ paths:
   - The viewer draws `MaterialKind "contact"` as ONE unlit `MeshBasicMaterial`; its strength is a MOOD UNIFORM (`CONTACT_BY_MOOD`) — a mood change recompiles nothing. `userData.noPick`.
   - Rounded edges are a PART field (`bevelMm` on `box`/`extrude`): outline and height stay exact (`bevelFor`), never with holes; in the geometry signature.
   - `DEFAULT_FOV_DEG` is 45; a saved viewpoint keeps its own `fovDeg`.
-  - An upright canvas steps back instead of stretching: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightReach`/`uprightEye` move the client's curated eye and the export's — never the designer's free camera (`check:scene-viewer`).
+  - An upright canvas steps back, not stretches: `fitFov` stops at `FIT_FOV_MAX_DEG` 75, then `uprightEye` moves the export's eye and the client's LANDING (`stepBackUpright`), never the designer's or mid-orbit.
   - `check:item-parity`'s baseline was rewritten for contacts and bevels only.
 - **Indoor light, round 2 of the 3D realism plan (2026-12-10, EVE-109–111; DECIDEs 3a, 4a).**
   - ONE rig per mood (`components/scene/light-rig.ts`, pure, `check:scene-viewer`): a sun outdoors and a house light under a roof, the same directional light (3a). `blendRig(rig, t)` is the whole difference — uniforms only, the light count never changes.
@@ -81,6 +81,7 @@ paths:
   - Each draw goes to the canvas as a live frame does, is copied off and folded into a half-float mean under `expand`/`compress` (`accumulate.ts`). Never Neutral's exact inverse (white blots).
   - A still's shadow map is fitted to what it sees; a video keeps the plan-wide fit (no shimmer). `ExportSetup.quality` "final" = `MOTION_SAMPLES` 6 draws across the shutter; default "standard".
 - **Live shadows fitted on settle, round 4 (2026-12-11, EVE-113; 7a: no live AO yet).** `shadow-fit.ts`: fitted on settle if `fitGains`; plan-wide while moving and for a locked camera.
+- **The client walks the room: a FREE camera everywhere (2026-12-24, EVE-47).** Client views (portal, `/v`, /scene's, meeting): `mode="author"`, `author={false}`, `stepBackUpright`; never curated again (`check:scene-viewer`). No `onLeave` in /scene's: it flies to viewpoint 1.
 - **A large hall's rebuild, round 5 (2026-12-11, EVE-116; no worker yet).** `laySettings` asks only seats within 2×`REACH_MM`; `floorUnder`/`floorZ` ask a box first. Output must stay bit-identical (`check:tableware`, `check:elevation`).
 - **Supplier fidelity, round 1 — the regressions (2026-12-18).** A see-through surface (`seeThrough`, under `SEE_THROUGH` 0.6) casts a PARTIAL shadow, never none (`shadowShare`). A merged body colours every piece if any does; `check:scene-geometry-sweep` builds every supplier body.
 - **Supplier fidelity, round 2a (2026-12-19).** Lit shades are `lit` (glow, albedo by mood). Physical glass only via `SceneViewer physicalGlass` (3b) on a `transmission` device; it writes no depth. Lights open in the studio.
