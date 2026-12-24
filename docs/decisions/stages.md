@@ -30,7 +30,7 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
 
 ## Banquettes across two stages, and loose ones drawn as one (EVE-67, 2026-12-24)
 
-Ravid: "own task, later" for the rest; this part built from spec §2.2 of the 2026-11-21 bug round (banquettes join like stairs).
+Ravid: "own task, later" for the rest; this part built from spec §2.2 of the 2026-11-21 bug round (banquettes join like stairs). The round's decisions: **D5** — across two stages the corner piece is the one a single stage makes (outside: a seat; inside: a mitre; counted like one stage's); **D6** — loose banquettes that touch stay two pieces (Ravid, 2026-11-21) and are DRAWN as one, nothing counted for a 90° square. The rule file's short form: "Banquettes of two stages…" in .claude/rules/stages.md.
 
 - **Across two stages the corner piece is the one a single stage makes** (`edgeCornersAcross`, lib/design-document/edge-runs.ts). Two banquettes on DIFFERENT stages whose edge lines meet square (within `JOIN_ANGLE_DEG`) with an end of each within `JOIN_GAP_MM` of the other's, on one floor: where each body lies AWAY from the other's edge line the square between them is empty (outside: a d1 × d2 seat, quote depth = the lesser, as `stageCorners`); where each lies TOWARD it they overlap (inside: each polygon is cut on the diagonal from the meeting point to the far corner of the depths' square, so the two share nothing). `StageBuild.corners === false` is honoured (`EdgeRunMember.noCorner`). A mixed pair (one toward, one away) is a butt joint and makes no corner. Stairs never.
 - **Only the outside seat is counted**, through `measureTotals` on the first member's stage's banquette row. The mitre is a drawing.
