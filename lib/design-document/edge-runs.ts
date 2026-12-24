@@ -306,11 +306,50 @@ export function edgeCornersAcross(items: readonly EdgeRunMember[]): AcrossCorner
  *  other way. The same strip — what a LOOSE banquette needs to join one standing the other way round
  *  (turned 180°), whose "back" faces the opposite way (joinEdgeRuns wants both out to one side). */
 export function sameSide(m: EdgeRunMember): EdgeRunMember {
-  const [p0, p1, p2, p3] = m.shape.polygon;
+  const [p0, , , p3] = m.shape.polygon;
   if (m.shape.polygon.length !== 4) return m;
   const v = { x: p3.x - p0.x, y: p3.y - p0.y };
   if (v.y > 1e-6 || (Math.abs(v.y) <= 1e-6 && v.x > 0)) return m;
+  return flipEdge(m);
+}
+
+/** A member with its edge line and far line swapped (its depth the other way): the same strip seen from
+ *  its other long side. A loose banquette's back is fixed at its local −y, so at a corner either of its
+ *  two long sides may be the one that meets the other piece's. */
+function flipEdge(m: EdgeRunMember): EdgeRunMember {
+  const [p0, p1, p2, p3] = m.shape.polygon;
+  if (m.shape.polygon.length !== 4) return m;
   return { ...m, shape: { ...m.shape, polygon: [p3, p2, p1, p0], lines: [...m.shape.lines].reverse(), base: m.shape.foot, foot: m.shape.base, farLine: [p0, p1] } };
+}
+
+/** The corner squares loose banquettes make, whichever way round each stands: for every pair, the edge
+ *  line or the far line of each (four ways) is tried against the other's, and an OUTSIDE square — the
+ *  corner the two strips leave empty — is kept. One per pair, and no end of a piece twice (a piece's
+ *  end that already holds a square is not offered to a third). */
+function looseCorners(members: readonly EdgeRunMember[]): AcrossCorner[] {
+  const out: AcrossCorner[] = [];
+  const used = new Map<string, Point[]>();
+  const taken = (id: string, c: Point) => (used.get(id) ?? []).some((q) => Math.hypot(q.x - c.x, q.y - c.y) <= 2 * JOIN_GAP_MM);
+  const take = (id: string, c: Point) => used.set(id, [...(used.get(id) ?? []), c]);
+  for (let i = 0; i < members.length; i++)
+    for (let j = i + 1; j < members.length; j++) {
+      const sides = (m: EdgeRunMember) => [m, flipEdge(m)];
+      let found: AcrossCorner | undefined;
+      for (const A of sides(members[i])) {
+        for (const B of sides(members[j])) {
+          found = edgeCornersAcross([A, B]).find((c) => c.kind === "outside");
+          if (found) break;
+        }
+        if (found) break;
+      }
+      if (!found?.seat) continue;
+      const c = found.seat[0];
+      if (taken(members[i].itemId, c) || taken(members[j].itemId, c)) continue;
+      take(members[i].itemId, c);
+      take(members[j].itemId, c);
+      out.push(found);
+    }
+  return out;
 }
 
 /** Run `run` with the mitres cut into it: a banquette that is part of a straight run across stages
@@ -344,11 +383,11 @@ export function cutRunsOnMitres(runs: readonly JoinedRun[], corners: readonly Ac
 
 /** Everything the joins of a set of banquettes DRAW: the straight runs (cut where one meets another
  *  stage's at an inside corner) and the corners between them. `loose` banquettes join whichever way
- *  round they stand (sameSide), and only an OUTSIDE square is ever theirs — two that overlap stay as
- *  they are. Stage banquettes keep both kinds of corner. Pure; the canvas and the printed map both call it. */
+ *  round they stand (sameSide for a run; for a corner, either long side of each — looseCorners), and
+ *  only an OUTSIDE square is ever theirs — two that overlap stay as they are. Stage banquettes keep both kinds of corner. Pure; the canvas and the printed map both call it. */
 export function joinBenches(members: readonly EdgeRunMember[], loose = false): { runs: JoinedRun[]; corners: AcrossCorner[] } {
   if (members.length < 2) return { runs: [], corners: [] };
   const runs = joinEdgeRuns(loose ? members.map(sameSide) : members);
-  const corners = edgeCornersAcross(members).filter((c) => !loose || c.kind === "outside");
+  const corners = loose ? looseCorners(members) : edgeCornersAcross(members);
   return cutRunsOnMitres(runs, corners);
 }

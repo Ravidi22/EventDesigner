@@ -12,6 +12,7 @@ import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { seatsAround } from "@/lib/studio/seating";
 import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { newBorder, takesBorder } from "@/lib/catalog/border";
+import { KANT_CATEGORY } from "@/lib/catalog/kant";
 import { isMaterial } from "@/lib/catalog/material";
 import { CHANDELIER_H_MM, chandelierDrawOf, chandelierOf, PROFILED_STYLES } from "@/lib/catalog/chandelier";
 import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
@@ -1644,7 +1645,7 @@ export function AppearanceModal({
               checked={!!draft.appearance?.border}
               onChange={(on) => setAppearance({ border: on ? newBorder(draft.category) : undefined })}
               label="קונטור"
-              hint={draft.category === "rugs" ? "פס צבעוני לאורך שולי השטיח, בתוך הקצה." : "פס צבעוני לאורך שולי המפה."}
+              hint={draft.category === "rugs" ? "פס צבעוני לאורך שולי השטיח, בתוך הקצה." : draft.category === KANT_CATEGORY ? "פס צבעוני בתחתית הקאנט." : "פס צבעוני לאורך שולי המפה."}
             />
             {draft.appearance?.border && <BorderFields border={draft.appearance.border} category={draft.category} onChange={(border) => setAppearance({ border })} idPrefix="a-border" />}
           </div>

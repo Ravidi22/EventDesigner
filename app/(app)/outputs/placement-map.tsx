@@ -948,7 +948,7 @@ export function PlacementMap({
             </g>
           ))}
           {looseCorners.map((c, i) => (
-            <AcrossCornerGlyph key={`loose-corner-${i}`} corner={c} fill={looseToneOf(c.members[0].stageId)} />
+            <AcrossCornerGlyph key={`loose-corner-${i}`} corner={c} fill={looseToneOf(c.members[0].stageId)} outerOnly />
           ))}
 
           {/* Numbers are drawn per NUMBERED UNIT, not per table: a block of four pushed together
@@ -1250,10 +1250,15 @@ function JoinedRunGlyph({ run, fill = "#ffffff", loose }: { run: JoinedRun; fill
 
 /** A corner banquettes of two stages (or two loose ones) make between them, in room coordinates
  *  (edge-runs.ts edgeCornersAcross): the corner seat, or the pair cut on the mitre. */
-function AcrossCornerGlyph({ corner, fill = "#ffffff" }: { corner: AcrossCorner; fill?: string }) {
+function AcrossCornerGlyph({ corner, fill = "#ffffff", outerOnly = false }: { corner: AcrossCorner; fill?: string; outerOnly?: boolean }) {
+  const seat = corner.seat?.map((q) => `${q.x},${q.y}`).join(" ");
+  // `outerOnly` (two loose banquettes): the square is stroked on the two sides the members do not share
+  // (seat[1]…seat[3]), so the L reads as one piece with no seam where it meets them.
+  const outer = corner.seat?.slice(1).map((q) => `${q.x},${q.y}`).join(" ");
   return (
     <g>
-      {corner.seat && <polygon points={corner.seat.map((q) => `${q.x},${q.y}`).join(" ")} fill={fill} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />}
+      {seat && (outerOnly ? <polygon points={seat} fill={fill} stroke={fill} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" /> : <polygon points={seat} fill={fill} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />)}
+      {seat && outerOnly && <polyline points={outer} fill="none" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
       {corner.mitred?.map((m) => (
         <g key={m.stageId + m.itemId}>
           <polygon points={m.polygon.map((q) => `${q.x},${q.y}`).join(" ")} fill="#ffffff" stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />

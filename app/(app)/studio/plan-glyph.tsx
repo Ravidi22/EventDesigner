@@ -82,7 +82,7 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   const border = borderOf(undefined, product);
   // What it is made of, as the plan will draw it (lib/catalog/material-look.ts) — never a stage's.
   const swatch = product.variants.find((v) => !v.archived && v.swatch)?.swatch;
-  const look = symbol || aisle || product.category === "stages" ? undefined : materialLook(product.appearance, product.id, swatch ?? product.appearance?.style?.fill);
+  const look = symbol || aisle || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, swatch ?? product.appearance?.style?.fill);
 
   return (
     <svg

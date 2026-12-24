@@ -6083,10 +6083,18 @@ const LooseBenchJoins = memo(
             <SofaCushions cushions={r.cushions} backs={r.backs} />
           </g>
         ))}
-        {/* …and a corner's square in the first member's colour. */}
+        {/* …and a corner's square in the first member's colour, outlined on its two OUTER sides only (the
+            other two are the members' own end faces — the L reads as one piece, no seam between). */}
         {joins.corners.map((c, i) => {
           const p = placeOf.get(c.members[0].stageId);
-          return c.seat && p ? <polygon key={`corner-${i}`} points={pts(c.seat)} fill={looseToneOf(p)} {...LOOSE_EDGE} strokeLinejoin="round" /> : null;
+          if (!c.seat || !p) return null;
+          const tone = looseToneOf(p);
+          return (
+            <g key={`corner-${i}`}>
+              <polygon points={pts(c.seat)} fill={tone} stroke={tone} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              <polyline points={pts(c.seat.slice(1))} fill="none" {...LOOSE_EDGE} strokeLinejoin="round" />
+            </g>
+          );
         })}
         {inRun.map((m) => {
           const p = placeOf.get(m.stageId);

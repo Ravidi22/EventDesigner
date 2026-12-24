@@ -7024,7 +7024,7 @@ export function StudioScreen({
             {!placing &&
               (() => {
                 const sel = selected.length === 1 && selected[0].kind === "placement" ? doc.placements.find((x) => x.id === selected[0].id) : undefined;
-                if (!sel || sel.stage || !sel.tableId || resolve(sel.variantId)?.product.category !== KANT_CATEGORY) return null;
+                if (!sel || sel.stage || sel.locked || !sel.tableId || resolve(sel.variantId)?.product.category !== KANT_CATEGORY) return null;
                 const table = doc.tables.find((t) => t.id === sel.tableId);
                 return table && sideCount(kantTableOfTable(table)) > 1 ? <HintPill tone="quiet">לחיצה מוסיפה או מסירה צד</HintPill> : null;
               })()}

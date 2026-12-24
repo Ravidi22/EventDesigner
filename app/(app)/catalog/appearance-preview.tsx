@@ -151,7 +151,7 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
   }
   const symbol = symbolOf(product, f);
   // What it is made of, as the plan draws it (lib/catalog/material-look.ts) — never a stage's.
-  const look = symbol || product.category === "stages" ? undefined : materialLook(product.appearance, product.id, product.appearance?.style?.fill ?? swatch);
+  const look = symbol || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, product.appearance?.style?.fill ?? swatch);
   const surfaced = anySurface(look);
   // The vase its row is made in (lib/catalog/vessel.ts), drawn with it, as the plan will.
   const vessel = symbol === "flowers" || symbol === "centerpiece" ? vesselOf({ variantId: product.id }, (id) => (id === product.id ? product : resolve(id)?.product)) : undefined;

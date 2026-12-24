@@ -206,4 +206,30 @@ assert(looseCorner.length === 1 && looseCorner[0].kind === "outside" && Math.abs
   const j = joinBenches(flipped, true);
   assert(j.runs.length === 1 && j.runs[0].members.length === 2 && near(j.runs[0].polygon[0], { x: 0, y: 0 }) && near(j.runs[0].polygon[2], { x: 4000, y: 450 }), "loose ones end to end join even when one stands turned 180°");
 }
+// ── Loose banquettes at 90° fill the empty corner square in every orientation (final review, I1). A lies along
+// y 0…450 from x 0 to 2000; B stands upright at x 2000…2450 from y −2000 to 0. Each is turned 0° or 180°
+// (A) and 90° or 270° (B), so each one's back is on either long side — the square at x 2000…2450, y 0…450 is
+// the corner they leave empty, and it is filled once whichever way round they stand.
+{
+  const lp = (id: string, x: number, y: number, rot: number): Placement => ({ id, variantId: "bench", layer: "floor", position: { x, y }, rotation: rot, scale: 1, quantity: 1 });
+  for (const ra of [0, 180])
+    for (const rb of [90, 270]) {
+      const A = looseBenchMember(lp("la", 1000, 225, ra), benchLayout(2000, 450));
+      const B = looseBenchMember(lp("lb", 2225, -1000, rb), benchLayout(2000, 450));
+      const j = joinBenches([A, B], true);
+      const tag = `an L of two loose banquettes, turned ${ra}° and ${rb}°`;
+      assert(j.corners.length === 1 && j.corners[0].kind === "outside", `${tag}: exactly one corner square`);
+      const seat = j.corners[0].seat!;
+      const xs = seat.map((q) => q.x);
+      const ys = seat.map((q) => q.y);
+      assert(Math.abs(area(seat) - 450 * 450) < 1 && Math.abs(Math.min(...xs) - 2000) < 1 && Math.abs(Math.max(...xs) - 2450) < 1 && Math.abs(Math.min(...ys)) < 1 && Math.abs(Math.max(...ys) - 450) < 1, `${tag}: the square is the empty corner, depth × depth`);
+      assert(overlapMm2(seat, A.shape.polygon) < 1 && overlapMm2(seat, B.shape.polygon) < 1, `${tag}: …standing over neither strip`);
+      assert(j.runs.length === 0, `${tag}: …and no straight run`);
+    }
+  // Far apart, or parallel back to back: none.
+  const far = joinBenches([looseBenchMember(lp("fa", 1000, 225, 0), benchLayout(2000, 450)), looseBenchMember(lp("fb", 2225, -3000, 90), benchLayout(2000, 450))], true);
+  assert(far.corners.length === 0, "two loose banquettes far apart make no corner");
+  const back = joinBenches([looseBenchMember(lp("pa", 1000, 225, 0), benchLayout(2000, 450)), looseBenchMember(lp("pb", 1000, -225, 180), benchLayout(2000, 450))], true);
+  assert(back.corners.length === 0, "…nor two parallel back to back");
+}
 console.log("edge-runs self-check passed");

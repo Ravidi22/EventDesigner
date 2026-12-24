@@ -22,7 +22,7 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
 
 - **The plan list's four plane headings are ONE rule, and the second plane is "עיצוב שולחן" (2026-10-31, the user: "redesign the layer visibility… שולחן / שולחנות — change to עיצוב"; moved from the toolbar's `PlaneRail` into the end panel's list on 2026-11-10 — the toolbar and the rail are deleted).** `PanelListHeading`: two presses, never one for both — the LABEL works in that plane only, the EYE shows/hides (never a hover reveal, never `text-faint`). Labels live only in `PLANES` (`lib/studio/planes.ts`); the catalog's `LAYER_LABEL` stays "שולחן".
 
-- **Every selection on the sketch reads in ONE order — in the quick bar and in the groups — and rare verbs live in ONE "…"** Quick bar: at most three numbers → at most one mode verb → `QuickTail` (⋯ last); the angle is `QuickTurn`, never a group. Every group has a `summary`, warn ones first. The "…" is `moreOf`, same sections, same order on every kind — never a rare verb's own icon on a bar.
+- **Every selection on the sketch reads in ONE order — in the quick bar and in the groups — and rare verbs live in ONE "…"** Quick bar: at most three numbers → at most one mode verb → `QuickTail` (⋯ last); the angle is `QuickTurn`, never a group. Every group has a mandatory `summary`, warn ones first. The "…" is `moreOf`, same sections, same order on every kind — never a rare verb's own icon on a bar.
 
 - **Saved sketches are rows, not a settings list (`sketch_templates`, `lib/studio/sketch-actions.ts`).** `adoptSketch` (`lib/studio/sketches.ts`, `check:sketches`) drops drapes and feature arrangements in another venue. The meeting's `app/meeting/sketch-pick-stage.tsx` draws AND writes the filtered document.
 
@@ -52,10 +52,10 @@ The studio screen (`app/(app)/studio/`), the meeting's sketch, and the design do
   - A table wears one cloth of ANY product: every apply passes `coverIds` as `replaces`.
   - A block is ONE SHAPE (`blockOutline`): its number sits at the outline's `labelAnchor`. EVERY reader of item positions passes the block (`dressingSpots(t, chips, block)`).
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
-  - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers.
+  - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers — deliberate.
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
   - **A block dressed alike wears ONE cloth (EVE-131)** — `blockCloth`/`blockClothOf`: drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
-  - A picked קאנט's sides are clickable (`toggleKantSide`).
+  - A קאנט's sides: `toggleKantSide`.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
   - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`) — otherwise a press on the table under it drags the chandelier off.

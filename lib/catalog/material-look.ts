@@ -5,7 +5,7 @@
 //
 //   wood, marble                      the catalog textures (lib/catalog/textures.ts);
 //   metal, mirror                     a diagonal sheen over the fill;
-//   the glasses, crystal, acrylic     the same sheen, and the fill at 55%;
+//   the glasses, crystal, acrylic     the same sheen, and — on a shape nothing else colours — the fill at 55%;
 //   everything else                   its MATERIAL_TONE as the fill — only where the item has no colour of
 //                                     its own (a shade's swatch, the row's fill, the shape's own).
 //
