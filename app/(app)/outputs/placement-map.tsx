@@ -21,6 +21,8 @@ import {
 import type { EventPlan } from "@/lib/events/plan";
 import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
 import { WindowGlazing } from "@/components/window-glazing";
+import { DoorSymbol } from "@/components/door-symbol";
+import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
 import { CURTAIN_DEPTH_MM, CURTAIN_FILL, curtainPieces, type CurtainPiece } from "@/lib/venues/curtain";
 import { CurtainCloth, DrapePleatsAlong, RodMarks, polygonD } from "@/components/curtain-cloth";
 import { isRodRow, railBand, railClothLine, railLines, railOf, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
@@ -838,19 +840,20 @@ export function PlacementMap({
                 />
                 {/* A window: the glazing across the gap, a printed millimetre either side of the wall. */}
                 {isWindow(e) && <WindowGlazing a={door.gapStart} b={door.gapEnd} offsetMm={0.9 * den} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} glassWidth={LINE_WEIGHTS.annotation * 0.7} />}
-                {!isWindow(e) && door.leaves.map((leaf, i) => (
-                  <g key={i}>
-                    <line x1={leaf.hinge.x} y1={leaf.hinge.y} x2={leaf.tip.x} y2={leaf.tip.y} stroke={INK} strokeWidth={LINE_WEIGHTS.furniture} vectorEffect="non-scaling-stroke" />
-                    <path
-                      d={`M ${leaf.tip.x} ${leaf.tip.y} A ${leaf.lenMm} ${leaf.lenMm} 0 0 ${leaf.sweepFlag} ${leaf.arcTo.x} ${leaf.arcTo.y}`}
-                      fill="none"
-                      stroke={INK_SOFT}
-                      strokeWidth={LINE_WEIGHTS.annotation}
-                      strokeDasharray="4 3"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </g>
-                ))}
+                {/* The leaf a printed 0.7 mm thick, filled — hollow with its glass when glazed. */}
+                {!isWindow(e) && (
+                  <DoorSymbol
+                    leaves={door.leaves}
+                    glazed={isGlazedLeaf(doorLookOf(e).leafStyle)}
+                    leafMm={0.7 * den}
+                    stroke={INK}
+                    strokeWidth={LINE_WEIGHTS.annotation}
+                    paper="#ffffff"
+                    arcStroke={INK_SOFT}
+                    arcWidth={LINE_WEIGHTS.annotation}
+                    arcDash="4 3"
+                  />
+                )}
               </g>
             );
           })}

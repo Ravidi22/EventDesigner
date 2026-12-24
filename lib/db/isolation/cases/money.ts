@@ -19,6 +19,7 @@ import {
   setAllocationNumber,
   setCounterStart,
 } from "@/lib/billing/actions";
+import { deleteLegalEntity, fetchEventIssuer, fetchLegalEntities, saveLegalEntity, setVenueEntity } from "@/lib/billing/entity-actions";
 import { assignSupplier, assignSupplierMany, fetchEventMargin, fetchExpenses, fetchProcurement, fetchProcurementSetup, fetchSuppliers, removeExpense, removeSupplier, saveExpense, saveSupplier, setSourcing } from "@/lib/suppliers/actions";
 import { answerOrder, fetchIncomingOrders, fetchOrders, sendOrder, setOrderStatus } from "@/lib/orders/actions";
 import { acceptSourcePrice, addToCatalog, fetchMarketFlowers, fetchMarketplace, fetchMarketShops, fetchSourceStatus } from "@/lib/marketplace/actions";
@@ -59,6 +60,14 @@ export const MONEY_CASES: Cases = {
   "lib/billing/actions.ts#markOriginal": { call: (a) => markOriginal(a.billingDocId) },
   "lib/billing/actions.ts#markSent": { call: (a) => markSent(a.billingDocId, "b@example.test") },
   "lib/billing/actions.ts#setAllocationNumber": { call: (a) => setAllocationNumber(a.billingDocId, "123456789") },
+  // ── legal entities (EVE-136): the issuing business's own rows; A's venue is everyone's, A's entity is A's ──
+  "lib/billing/entity-actions.ts#fetchLegalEntities": { call: () => fetchLegalEntities() },
+  "lib/billing/entity-actions.ts#saveLegalEntity": { call: (a) => saveLegalEntity(a.entityId, { name: "B was here", vatStatus: "company", number: "519999999" }) },
+  "lib/billing/entity-actions.ts#deleteLegalEntity": { call: (a) => deleteLegalEntity(a.spareEntityId) },
+  // B may bill its OWN events at A's venue under B's entity — by design; under A's entity, never.
+  "lib/billing/entity-actions.ts#setVenueEntity": { call: (a) => setVenueEntity(a.venueId, a.entityId) },
+  // An event at A's venue billed under A's entity: A's answer names the entity, B's must not.
+  "lib/billing/entity-actions.ts#fetchEventIssuer": { call: (a) => fetchEventIssuer(a.entityEventId) },
 
   // ── suppliers, expenses, procurement ──
   "lib/suppliers/actions.ts#assignSupplier": { call: (a) => assignSupplier(a.variantId, null) },
