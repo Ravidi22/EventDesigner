@@ -30,7 +30,6 @@ import type { Strand } from "@/lib/catalog/stones";
 import { dropPlaces, strandPlaces, strandPlacesBy, type StonePlace } from "@/lib/catalog/strand-layout";
 import type { MapAppearance, PendantFitting } from "@/lib/catalog/types";
 import { revolveProfileMm } from "@/lib/element/revolve";
-import { darkerShade } from "@/lib/catalog/border";
 import { packCircles } from "@/components/item-symbol";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, finishesAs, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn } from "./item-context";
@@ -796,7 +795,7 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
               b.parts.push(tagged("bulb", cyl(ir, ih, vec3(x, y, z0 + (gh - ih) * 0.45), { colour: L.innerShade.colour ?? "#fff2d6", kind: "emissive", opacity: 0.9 }, 24)));
             }
           } else {
-            const baseMat = built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : L?.glow && !seeThrough(glass) ? { colour: L.accentColour ?? glass.colour, kind: "emissive" as const, opacity: 0.94, twoSided: true } : glass;
+            const baseMat = built.bare && glass.kind === "glass" ? { ...glass, opacity: Math.max(glass.opacity ?? 0.3, 0.3) } : L?.glow && !seeThrough(glass) ? { colour: L.accentColour ?? glass.colour, kind: "lit" as const, twoSided: true } : glass;
             const part: Extract<Part, { shape: "lathe" }> = { shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 40, material: fittedRound(baseMat, pts), piece: "globes" };
             if (sides) Object.assign(part, { segments: sides, phiStartDeg: 180 / sides, faceted: true });
             else if (L?.pleats) {
@@ -976,8 +975,8 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
     }
     case "drums": {
       // Stacked drum shades, the widest on top (lib/catalog/chandelier.ts CASCADE): every band a lit
-      // drum of the row's cloth — its own light (emissive, in a darker cut of the tone so it reads
-      // as the tone lit, never white), a metal rim top and bottom, its lamps inside — the rod down
+      // drum of the row's cloth — lit from within in its own colour (MaterialKind `lit`: shaded, glowing
+      // by the mood, never clipped to white — round 2a), a metal rim top and bottom, its lamps inside — the rod down
       // the middle from the tail to the canopy plate, the chain. The rims (each its tier's ring) and the
       // rod are the frame when the frame says anything; else gold on a pale cloth, the tone's metal on
       // any other.
@@ -985,7 +984,7 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
       // The drum's colour (shadeSaid — its own finish, else the shade's): a lit cloth, so its colour
       // alone; a pattern on it waits for a lit texture.
       const said = shadeSaid(finishes, "drum", ctx.drawStyle);
-      const cloth: MaterialRef = { colour: darkerShade(said.colour ?? ctx.tone, 0.45), kind: "emissive" };
+      const cloth: MaterialRef = { colour: said.colour ?? ctx.tone, kind: "lit" };
       // A box or a hexagon of cloth (MapAppearance.lamp.sides — the supplier audit of 2026-11-25: a
       // cube of linen boxes, hexagonal lanterns): every tier that many flat faces, its FACES at the
       // tier's radius; round, the drum it always was.
@@ -1054,7 +1053,7 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
         spokes(r, z + hh + tube, rodR, 4);
         if (densePrisms) {
           // Continuous shoulder-to-shoulder fluted crystal/frosted prism wall + warm inner glow
-          const wallM = ctx.material === "glass-frosted" ? { colour: "#faeed4", kind: "emissive" as const, opacity: 0.92 } : CRYSTAL;
+          const wallM = ctx.material === "glass-frosted" ? { colour: "#faeed4", kind: "lit" as const } : CRYSTAL;
           b.parts.push({ shape: "lathe", profile: [{ r: r * 0.98, z: 0 }, { r: r, z: hh * 1.08 }], at: vec3(0, 0, z - hh * 0.06), segments: 48, relief: { kind: "fluted", count: clamp(Math.round((2 * Math.PI * r) / 28), 32, 96), depthMm: clamp(r * 0.025, 4, 12) }, material: wallM, piece: `${tierKey(tid(k))}.stones` });
           b.emitters.push({ at: vec3(0, 0, z + hh * 0.5), radiusMm: r * 0.9, colour: ENVELOPE.bulb, strength: BULB });
         } else {

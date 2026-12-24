@@ -2,7 +2,6 @@
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { CASCADE, CHANDELIER_PROFILES, CHANDELIER_STYLES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, SPIRAL, chandelierDrawOf, chandelierOf, chandelierTiers, profileAt, sweptCandleZ } from "@/lib/catalog/chandelier";
 import { lampSpecOf } from "@/lib/catalog/lamp";
-import { darkerShade } from "@/lib/catalog/border";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { finishesFor, type Pattern } from "@/lib/catalog/finish";
 import type { InstanceRequest, ItemBuild } from "./collect";
@@ -103,10 +102,10 @@ assert(hoop.parts.some((p) => p.shape === "torus" && p.material?.kind === "emiss
 // The photographs' three (2026-11-08): drum shades are lit drums, top-widest, with a tail; a cascade
 // of rods a faceted crystal bar per rod; a basket three rings and its hundreds of beads.
 const drums = overheadKindBody("chandelier", ctxOf(1000, 700, { count: 8, drawStyle: "drums" }));
-const drumBands = drums.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.material?.kind === "emissive");
+const drumBands = drums.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.material?.kind === "lit");
 assert(drumBands.length === 3 && drumBands[2].rBottom > drumBands[0].rBottom && near(drumBands[2].rBottom, 500) && drumBands[0].at.z < drumBands[2].at.z, `drum shades: three lit drums, the top the full radius (${drumBands.map((p) => p.rBottom).join(",")})`);
 assert(tori(drums).length === 6 && drums.emitters.length === chandelierTiers(chandelierOf("drums", undefined), 8).reduce((n, t) => n + t.count, 0), "…a rim top and bottom of each, its lamps inside");
-assert(drums.parts.some((p) => p.shape === "cylinder" && near(p.at.z, 0) && p.material?.kind === "metal") && drumBands[0].material?.colour === darkerShade("#c9a24a", 0.45), "…the rod down to the tail; the cloth a darker cut of the tone, lit");
+assert(drums.parts.some((p) => p.shape === "cylinder" && near(p.at.z, 0) && p.material?.kind === "metal") && drumBands[0].material?.colour === "#c9a24a", "…the rod down to the tail; the cloth in the tone itself, lit from within (MaterialKind lit)");
 const prisms = overheadKindBody("chandelier", ctxOf(1200, 1500, { count: 10, drawStyle: "prisms" }));
 const rodsOf = cylinders(prisms).filter((p) => p.material?.kind === "crystal" && p.segments === 6 && p.rTop === p.rBottom);
 const rodTiers = chandelierTiers(chandelierOf("prisms", undefined), 10);
@@ -455,8 +454,8 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   assert(Math.abs(n - Math.round(n)) < 1e-6 && rep !== 60, `a striped pendant shade: a whole number of repeats round it (${n.toFixed(4)})`);
   // A drum in its own colour, lit; the old shade piece the same as the finish.
   const drum = (appearance: Record<string, unknown>) => overheadKindBody("chandelier", rowCtxOf(1000, 1400, appearance, { count: 6, drawStyle: "drums", chandelier: { tiers: 3 } }));
-  const cloth = (b: ItemBuild) => b.parts.filter((p) => p.piece === "drum" && p.material?.kind === "emissive");
-  assert(cloth(drum({ finishes: { drum: { colour: "#334455" } } })).length === 3 && cloth(drum({ finishes: { drum: { colour: "#334455" } } })).every((p) => p.material?.colour === darkerShade("#334455", 0.45)), "a drum finish of its own: every drum that colour, lit");
+  const cloth = (b: ItemBuild) => b.parts.filter((p) => p.piece === "drum" && p.material?.kind === "lit");
+  assert(cloth(drum({ finishes: { drum: { colour: "#334455" } } })).length === 3 && cloth(drum({ finishes: { drum: { colour: "#334455" } } })).every((p) => p.material?.colour === "#334455"), "a drum finish of its own: every drum that colour, lit");
   assert(same(drum({ pieces: { shade: { colour: "#334455" } } }), drum({ finishes: { shade: { colour: "#334455" } } })), "…the old shade piece and the new shade finish build the same drums");
 }
 
@@ -497,7 +496,7 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   const L0 = chandelierLookOf(GOLD, undefined, undefined);
   assert(L0.arms === L0.frame && L0.frame.colour === GOLD && L0.frame.kind === "metal" && L0.candles.colour === CANDLE_SLEEVE && L0.stone("crystal") === CRYSTAL && L0.stone("tier:1.stones") === CRYSTAL && L0.ring(1, L0.frame) === L0.frame && !L0.frameSaid, "the look with nothing said: a gold frame, its arms, cream candles, clear crystal, the rings the frame");
   const LM = chandelierLookOf(GOLD, "metal", chandelierFinishesOf({ material: "metal" } as unknown as MapAppearance, "row", undefined, "arms"), "arms");
-  assert(LM.stone("crystal") === CRYSTAL && LM.candles.colour === CANDLE_SLEEVE && LM.armShade(true).kind === "emissive" && !LM.frameSaid && LM.frame.kind === "metal", "a metal row: its metal the frame's alone — not the crystal, the wax or the arm shades");
+  assert(LM.stone("crystal") === CRYSTAL && LM.candles.colour === CANDLE_SLEEVE && LM.armShade(true).kind === "lit" && !LM.frameSaid && LM.frame.kind === "metal", "a metal row: its metal the frame's alone — not the crystal, the wax or the arm shades");
 
   // A tier's stones in their own colour: only that tier's beads — every other stone the clear crystal.
   const TIERED: Partial<ItemContext>[] = [
