@@ -144,6 +144,11 @@ async function main() {
     const after = (await fetchDocument(eventId))!.content;
     check("the accepted move is in the drawing", after.tables.find((t) => t.id === t1)?.position.x === 500);
     check("the rejected table is not", !after.tables.some((t) => t.id === t3));
+    // PR #94 review: the studio's next autosave goes at the revision the approval left. Sent at the
+    // revision it held before, it would be refused as "changed elsewhere" by its own approval.
+    const approvedAt = "ok" in answered ? answered.revision : undefined;
+    const nextSave = await saveDocument(eventId, after, approvedAt);
+    check("the approval returns the revision it wrote, and the studio's next save lands at it", !!approvedAt && nextSave.conflict !== true);
     check("answering twice is refused", "error" in (await resolveProposal(waiting!.id, { accepted: [], rejected: keys, reply: "" })));
 
     // ── back to the client ──

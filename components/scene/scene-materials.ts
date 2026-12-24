@@ -15,9 +15,11 @@ import {
   DataTexture,
   DoubleSide,
   MeshBasicMaterial,
+  MeshDepthMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
+  RGBADepthPacking,
   SRGBColorSpace,
   Texture as ThreeTexture,
   TextureLoader,
@@ -28,7 +30,7 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { MaterialRef } from "@/lib/scene/types";
-import { MAX_SURFACE_RANK, polygonOffsetOf, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import { drawnOpacity, MAX_SURFACE_RANK, polygonOffsetOf, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
 const CONTACT_OFFSET = polygonOffsetOf(MAX_SURFACE_RANK + 2);
@@ -685,7 +687,7 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       break;
     case "glass":
       mat.transparent = true;
-      mat.opacity = ref.opacity ?? 0.35;
+      mat.opacity = drawnOpacity(ref);
       mat.depthWrite = false;
       mat.roughness = 0.04;
       mat.envMapIntensity = 1.8;
@@ -695,14 +697,14 @@ function baseMaterial(ref: MaterialRef): MeshStandardMaterial {
       // an octagon bead), mirror-smooth, a little metallic so the environment shows in it like a
       // prism's, and lit from within a touch — a crystal in a lit hall is never darker than the air.
       mat.transparent = true;
-      mat.opacity = ref.opacity ?? 0.78;
+      mat.opacity = drawnOpacity(ref);
       mat.depthWrite = false;
       mat.flatShading = true;
       mat.roughness = 0.02;
-      // A crystal VESSEL (opacity under 0.6 — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
+      // A crystal VESSEL (opacity under SEE_THROUGH — lib/scene/items.ts VESSEL_CRYSTAL) is seen through:
       // less metal and less glow, or a cut-glass vase read as opaque white plastic (the hard pass of
       // 2026-11-26); a bead keeps the mirror-bright metal that makes it sparkle.
-      const vessel = (ref.opacity ?? 0.78) < 0.6;
+      const vessel = seeThrough(ref);
       mat.metalness = vessel ? 0.15 : 0.45;
       mat.envMapIntensity = vessel ? 2 : 3;
       mat.emissive = colour.clone();
@@ -802,6 +804,18 @@ interface Picture {
 
 /** Materials and textures of one mounted viewer. `onLoad` fires when a designer's picture
  *  finishes loading, so a demand-rendered canvas can draw the frame that shows it. */
+/** Where a see-through surface's share goes into three's depth shader: just before its alpha hash
+ *  (`#include <alphahash_fragment>`), which the depth program runs but, packing RGBA for the shadow
+ *  map, never feeds an opacity — its alpha is always 1. Null when the anchor is missing (a three
+ *  upgrade moved it): the caller then leaves the shader as it is (a solid shadow) and says so. */
+export const SHADOW_SHARE_ANCHOR = "#include <alphahash_fragment>";
+export function withShadowShare(fragmentShader: string): string | null {
+  if (!fragmentShader.includes(SHADOW_SHARE_ANCHOR)) return null;
+  return fragmentShader
+    .replace("void main() {", "uniform float shadowShare;\nvoid main() {")
+    .replace(SHADOW_SHARE_ANCHOR, `diffuseColor.a = shadowShare;\n${SHADOW_SHARE_ANCHOR}`);
+}
+
 export class MaterialCache {
   private materials = new Map<string, MeshStandardMaterial>();
   private textures = new Map<string, ThreeTexture>();
@@ -1046,6 +1060,34 @@ export class MaterialCache {
     return this.contact !== null;
   }
 
+  /** The depth a SEE-THROUGH surface casts into the shadow map (scene-rules.ts `shadowShare`): three's
+   *  own depth program with its alpha hash on and the share as its alpha, so that share of the
+   *  surface's texels stop the light — a partial shadow the PCF filter softens, not a solid disc.
+   *  One material per rounded share and ONE program for all of them (`customProgramCacheKey`; the
+   *  share is a uniform). Undefined for a surface whose shadow is solid: three's own depth material. */
+  private shadowDepths = new Map<number, MeshDepthMaterial>();
+
+  shadowDepth(ref: MaterialRef): MeshDepthMaterial | undefined {
+    const share = shadowShare(ref);
+    if (share === null) return undefined;
+    const hit = this.shadowDepths.get(share);
+    if (hit) return hit;
+    const mat = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, alphaHash: true });
+    mat.userData.shadowShare = share;
+    mat.onBeforeCompile = (shader) => {
+      const patched = withShadowShare(shader.fragmentShader);
+      if (patched === null) {
+        if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the depth shader has no "${SHADOW_SHARE_ANCHOR}" — see-through glass casts a solid shadow`);
+        return;
+      }
+      shader.uniforms.shadowShare = { value: share };
+      shader.fragmentShader = patched;
+    };
+    mat.customProgramCacheKey = () => "see-through-depth";
+    this.shadowDepths.set(share, mat);
+    return mat;
+  }
+
   /** The emitters' halo, drawn once. */
   haloMap(): CanvasTexture | null {
     if (this.halo === undefined) this.halo = haloTexture();
@@ -1057,6 +1099,8 @@ export class MaterialCache {
     this.materials.clear();
     this.contact?.dispose();
     this.contact = null;
+    for (const m of this.shadowDepths.values()) m.dispose();
+    this.shadowDepths.clear();
     // A picture still on its way dresses nothing after this.
     for (const p of this.pictures.values()) p.waiting.clear();
     this.pictures.clear();
