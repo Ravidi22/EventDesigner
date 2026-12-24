@@ -28,7 +28,7 @@ import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import type { StructureFeature } from "@/lib/venues/structure";
 import { typedHeightAlong } from "@/lib/venues/wall-split";
-import { CURTAIN_FILL, curtainLines, curtainOf, curtainPieces } from "@/lib/venues/curtain";
+import { CURTAIN_FILL, curtainGapHeights, curtainGaps, curtainLines, curtainOf, curtainPieces } from "@/lib/venues/curtain";
 import { isRailed, isRodRow, offsetPath, railLines, railOf, rodPostMm, rodThickMm, sketchRailContext } from "@/lib/studio/rail";
 import type { Placement } from "@/lib/design-document/types";
 import type { Point } from "@/lib/studio/hall";
@@ -49,7 +49,7 @@ import { aisleRunnerBody, floorKindBody, rugBody, RUG_BAND_MM } from "./floor-ki
 import { printBody } from "./rug-print";
 import { danceFloorBody } from "./dance-floor";
 import { hexOf } from "./materials";
-import { ceilingUndersideMm, curtainBody, hungFlowersBody } from "./overhead";
+import { ceilingUndersideMm, curtainBody, hungFlowersBody, tiedBackBody } from "./overhead";
 import { ceilingDrapeBody, sailBody } from "./overhead";
 import { clothView } from "@/lib/studio/ceiling-cloth";
 import { chairSpecOf, itemContextOf, tableNodes, topsOf } from "./tables";
@@ -381,11 +381,35 @@ function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeatur
   const topMm = wallCurtainTop(zone?.ceilingHeightMm, wallTypedHeight(input, c.wallId)) ?? (f.heightMm > 0 ? f.heightMm : 3000);
   // In the pieces its doors leave it (curtainPieces): a doorway stays bare in the room too. Each
   // piece along the wall itself, round the bow of a curved one.
-  curtainPieces(input.structure, f).forEach((pc, i) => {
+  const pieces = curtainPieces(input.structure, f);
+  pieces.forEach((pc, i) => {
     const path = span.track.path(pc.t0, pc.t1, off);
     out.item(`feature:${f.id}:${i}`, tag, curtainBody(path, topMm, colour, tag, opts), transform(vec3(0, 0, 0), 0));
   });
+  // What an opening's gap holds (curtainGaps — spec 2026-12-21-curtain-at-openings §3): a HEADER, the
+  // cloth carried across above the opening from the rod down to its clear box; a TIED curtain, drawn
+  // to both sides above it and held back. Either way the rod runs on across the gap; a parted gap is
+  // bare.
+  const bottomMm = opts.dropMm && opts.dropMm > 0 && opts.dropMm < topMm ? topMm - opts.dropMm : 0;
+  curtainGaps(input.structure, f).forEach((g) => {
+    if (g.mode === "parted") return;
+    const path = span.track.path(g.t0, g.t1, off);
+    const { clearMm, tieMm } = curtainGapHeights(g, topMm);
+    const key = `feature:${f.id}:gap:${g.id}`;
+    if (g.mode === "header") {
+      const dropMm = Math.min(topMm - clearMm, topMm - bottomMm);
+      out.item(key, tag, curtainBody(path, topMm, colour, tag, dropMm >= HEADER_MIN_MM ? { ...opts, dropMm } : { ...opts, bare: true }), transform(vec3(0, 0, 0), 0));
+      return;
+    }
+    // Cloth stands beside an end only where a piece does: a gap clipped at the curtain's end (or by a
+    // piece too short to hang) gathers no cloth past it (PR #100 review).
+    const beside = [pieces.some((pc) => pc.t1 === g.t0), pieces.some((pc) => pc.t0 === g.t1)] as const;
+    out.item(key, tag, tiedBackBody(path, c.side, topMm, clearMm, tieMm, colour, tag, { ...opts, bottomMm, beside }), transform(vec3(0, 0, 0), 0));
+  });
 }
+
+/** A header shallower than this is no header — the rod alone runs across. */
+const HEADER_MIN_MM = 40;
 
 /** A strip's lines in the room, each at the height its light runs (./led.ts): on a WALL a hand off the
  *  wall's face on its side, at the rail's typed height (0 = the floor line; absent = just under the

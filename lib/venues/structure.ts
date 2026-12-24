@@ -96,9 +96,14 @@ export interface StructureEntrance {
   /** iff a window: the top of the glass above the floor. Absent = the wall's own top (floor to
    *  ceiling); never read above the wall. */
   headMm?: number;
-  /** A curtain hung on this wall PARTS for this door — the main entrance, kept clear (the user,
-   *  2026-10-30: "not all doors, only the main"). Absent = the curtain hangs over the door, as it
-   *  does over a service door or a fire exit. Set from the door's bar (./curtain.ts curtainPieces). */
+  /** How a curtain hung on this wall meets this opening, a door's or a window's (the user,
+   *  2026-12-21: "define the curtain above the window better"): `parted` — a full-height gap;
+   *  `header` — the gap, with the cloth carried across above the opening; `tied` — one curtain drawn
+   *  to both sides and tied back. Absent = covered, the cloth runs on over it. Read through
+   *  `curtainAtOf` (./curtain.ts) — never this field or `curtainClear` directly. */
+  curtainAt?: "parted" | "header" | "tied";
+  /** LEGACY (2026-10-30 → 2026-12-21): a door the curtain PARTS for — read as `curtainAt: "parted"`
+   *  when `curtainAt` is absent. Never written again; the bar's write drops it. */
   curtainClear?: true;
   /** Which end of its wall the door is MEASURED from — on screen and in the bar's fields — when
    *  the corner a plan or a tape gives the distance from is node b's (the user asked to choose,
