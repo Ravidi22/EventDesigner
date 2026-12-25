@@ -35,6 +35,9 @@ const holder = globalThis as typeof globalThis & {
   __eveReadDb?: Db;
 };
 
+/** Connections per pool, the writable one and the read-only one alike (see db() below). */
+const POOL_MAX = 10;
+
 function databaseUrl(): string {
   const url = process.env.DATABASE_URL;
   if (!url) {
@@ -59,7 +62,9 @@ export function db(): Db {
   // `max` is deliberately small. Each Postgres connection costs 1–3MB of server RAM, and a pooled
   // serverless deployment multiplies whatever number sits here by the number of live instances.
   // Ten is plenty for one studio; the ceiling that matters is the provider's, not this app's.
-  holder.__evePool ??= postgres(url, { max: 10, idle_timeout: 20, connect_timeout: 10 });
+  // The read-only pool below takes the same number (PR #118 re-review): a view's statement holds its
+  // connection for four round trips, so a page's parallel reads need as many connections, not fewer.
+  holder.__evePool ??= postgres(url, { max: POOL_MAX, idle_timeout: 20, connect_timeout: 10 });
   holder.__eveDb = drizzle(holder.__evePool, { schema });
   return holder.__eveDb;
 }
@@ -70,7 +75,7 @@ export function db(): Db {
  *  writes (PR #118 review). Its own pool all the same, so a view's queries queue apart. */
 function readOnlyDb(): Db {
   if (holder.__eveReadDb) return holder.__eveReadDb;
-  holder.__eveReadPool ??= postgres(databaseUrl(), { max: 5, idle_timeout: 20, connect_timeout: 10 });
+  holder.__eveReadPool ??= postgres(databaseUrl(), { max: POOL_MAX, idle_timeout: 20, connect_timeout: 10 });
   holder.__eveReadDb = drizzle({ client: readOnlyClient(holder.__eveReadPool), schema });
   return holder.__eveReadDb;
 }

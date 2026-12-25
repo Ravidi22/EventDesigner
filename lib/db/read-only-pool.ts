@@ -1,33 +1,43 @@
 // The client behind the read-only pool (EVE-41): what db() (./index.ts) hands a request marked
 // read-only (./read-only.ts), an operator's view of a business.
 //
-// LEAK-PROOF BY CONSTRUCTION, BOTH WAYS (PR #118 review, finding 5). Production reaches Postgres
-// through Neon's pooler (PgBouncer, transaction mode): one server connection serves whichever client
-// has a transaction to run next, so whatever a client leaves on the SESSION can be the next client's.
-// The first version set default_transaction_read_only on the session (a `-c` startup option), and
-// nothing proved the pooler would never hand such a server connection to an ordinary request, whose
-// writes would then fail. So this pool sets NOTHING on any session. Instead:
+// WHAT IT GUARANTEES, AND HOW (PR #118 reviews, finding 5 and the re-review). Production reaches
+// Postgres through Neon's pooler (PgBouncer, transaction mode): one server connection serves whichever
+// client has a transaction to run next, so whatever a client leaves on the SESSION can be the next
+// client's. The first version set default_transaction_read_only on the session (a `-c` startup
+// option), and nothing proved the pooler would never hand such a server connection to an ordinary
+// request, whose writes would then fail. So this pool sets nothing on any session, and has two layers:
 //
-//  - Every statement runs in its own `BEGIN READ ONLY … COMMIT`, and a drizzle transaction is one
-//    `BEGIN READ ONLY` too, whatever access mode it asked for. The transaction is the unit the pooler
-//    hands out, so the read-only state lives and dies with it.
-//  - Each transaction takes a snapshot first (`select 1`). After that Postgres itself refuses
-//    `SET TRANSACTION READ WRITE` ("transaction read-write mode must be set before any query").
-//  - Statements that would END the transaction or change the SESSION are refused here, before they are
-//    sent: COMMIT, END, ROLLBACK, ABORT, PREPARE TRANSACTION, BEGIN, START, SAVEPOINT, RELEASE, SET,
-//    RESET, DISCARD, DO, CALL, and any set_config(). After a COMMIT the rest of a drizzle transaction
-//    would run outside any transaction, writable; a session-level SET, whether READ WRITE or READ
-//    ONLY, is exactly what would outlive the transaction on a pooled server connection.
-//  - One statement per call: every query goes by the extended protocol, which refuses
-//    `select 1; commit; insert …` outright ("cannot insert multiple commands into a prepared
-//    statement").
-//  - Only what drizzle uses exists here: `unsafe`, `begin`, `savepoint`, `options`. The tagged
-//    template, `reserve`, `listen` and `file` are absent, so a caller of `db().$client` fails rather
-//    than slips past.
+//  1. POSTGRES. Every statement runs in its own `BEGIN READ ONLY … COMMIT`, and a drizzle transaction
+//     is one `BEGIN READ ONLY` too, whatever access mode it asked for. The transaction is the unit the
+//     pooler hands out, so the read-only state lives and dies with it. Each transaction takes a
+//     snapshot first (`select 1`), after which Postgres itself refuses `SET TRANSACTION READ WRITE`.
+//     Inside it Postgres refuses every write to a table and every CREATE, ALTER and DROP. This layer
+//     is the database's own rule, not ours.
+//  2. A TEXT SCREEN in front of it (`refusedStatement`), for what a read-only transaction still
+//     ALLOWS: ending itself (after a COMMIT the rest of a drizzle transaction would run outside any
+//     transaction, writable) and changing the session in ways that outlive it (SET, set_config(),
+//     LISTEN, a session advisory lock, a WITH HOLD cursor, PREPARE/DEALLOCATE, LOAD). It is not a SQL
+//     parser. It is deliberately blunt, and refuses more than it must, because drizzle's own SQL is
+//     narrow: no comments, no `U&` escapes, no dollar or E'' strings, no backslash in a literal, one
+//     statement. A statement with any of those is refused whole, so no comment, escape or quoting can
+//     hide a word from it. Then string literals are dropped and double quotes removed (so
+//     `"set_config"(` reads `set_config(`), leading blanks and semicolons are skipped (`;commit` is
+//     COMMIT to Postgres), and the statement is refused if its first word ends or opens a transaction,
+//     or if any word names a session change. An UPDATE is refused here too (its SET), before
+//     Postgres would refuse it.
+//  3. One statement per call: every query goes by the extended protocol, which refuses
+//     `select 1; commit; insert …` outright ("cannot insert multiple commands into a prepared
+//     statement"). And only what drizzle uses exists here: `unsafe`, `begin`, `savepoint`, `options`.
+//     The tagged template, `reserve`, `listen` and `file` are absent, so a caller of `db().$client`
+//     fails rather than slips past.
 //
-// Proved by npm run db:verify:read-only (every escape the review found, tried and refused, and the
-// session left as it was). A role with SELECT-only grants for this pool would be the next layer, if
-// SQL itself ever had to be distrusted.
+// What is NOT covered: SQL that calls an existing database function which itself changes the session
+// (the screen reads the statement, not what a function does). None in this schema does; a Postgres
+// role with SELECT-only grants for this pool would close that too, and is the next layer if it ever
+// matters. Proved by npm run db:verify:read-only (every escape both reviews found, tried and refused,
+// with the session checked afterwards) and check:read-only-escapes (every table's drizzle SELECT
+// passes the screen).
 import type postgres from "postgres";
 
 type Sql = postgres.Sql;
@@ -35,45 +45,83 @@ type Tx = postgres.TransactionSql;
 type Work<T> = (tx: Tx) => Promise<T>;
 type Runner = <T>(work: Work<T>) => Promise<T>;
 
-/** The statements the pool refuses to send, by their first word. */
-const REFUSED = new Set(["commit", "end", "rollback", "abort", "prepare", "begin", "start", "savepoint", "release", "set", "reset", "discard", "do", "call"]);
+/** First words that end or open a transaction. Only as the first word: `end` closes every CASE, and
+ *  `do` is in `ON CONFLICT DO NOTHING`. */
+const REFUSED_FIRST = new Set(["commit", "end", "rollback", "abort", "begin", "start", "savepoint", "release", "do", "call"]);
 
-/** The query with its leading blanks and comments (`--` lines, nested block comments) taken off. */
-function withoutLead(query: string): string {
-  let s = query;
-  for (;;) {
-    s = s.replace(/^\s+/, "");
-    if (s.startsWith("--")) {
-      const nl = s.indexOf("\n");
-      s = nl < 0 ? "" : s.slice(nl + 1);
-      continue;
-    }
-    if (s.startsWith("/*")) {
-      let depth = 0;
-      let i = 0;
-      for (; i < s.length; i++) {
-        if (s.startsWith("/*", i)) {
-          depth++;
-          i++;
-        } else if (s.startsWith("*/", i)) {
-          depth--;
-          i++;
-          if (depth === 0) break;
+/** Words refused ANYWHERE in the statement: each changes the session, or acts when the transaction
+ *  commits. The `_xact` advisory locks end with their transaction and stay allowed. */
+const SESSION_WORDS =
+  /\b(set_config|set|reset|discard|prepare|deallocate|declare|listen|unlisten|notify|pg_notify|load|pg_(?:try_)?advisory_lock(?:_shared)?|pg_advisory_unlock(?:_shared|_all)?)\b/i;
+
+/** A character that continues a name in Postgres (so `date'…'` is a name and a string, not E''). */
+const NAME_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
+
+/** The statement with string literals dropped and double quotes removed, or why it is refused
+ *  before any word is read. Refuses whatever could make this reading differ from Postgres's own. */
+function screened(query: string): { text: string } | { refused: string } {
+  let text = "";
+  for (let i = 0; i < query.length; ) {
+    const c = query[i];
+    const next = query[i + 1];
+    if (c === "'") {
+      const before = query[i - 1];
+      if ((before === "e" || before === "E") && !NAME_CHAR.test(query[i - 2] ?? "")) return { refused: "an E'' string" };
+      let j = i + 1;
+      for (;;) {
+        if (j >= query.length) return { refused: "an unterminated string" };
+        if (query[j] === "\\") return { refused: "a backslash in a string" };
+        if (query[j] === "'") {
+          if (query[j + 1] === "'") {
+            j += 2;
+            continue;
+          }
+          break;
         }
+        j++;
       }
-      s = s.slice(i + 1);
+      text += " ";
+      i = j + 1;
       continue;
     }
-    return s;
+    if (c === '"') {
+      let j = i + 1;
+      for (;;) {
+        if (j >= query.length) return { refused: "an unterminated quoted name" };
+        if (query[j] === '"') {
+          if (query[j + 1] === '"') {
+            j += 2;
+            continue;
+          }
+          break;
+        }
+        text += query[j];
+        j++;
+      }
+      i = j + 1;
+      continue;
+    }
+    if ((c === "-" && next === "-") || (c === "/" && next === "*")) return { refused: "a comment" };
+    if ((c === "u" || c === "U") && next === "&") return { refused: "a U& escape" };
+    if (c === "$" && !/[0-9]/.test(next ?? "")) return { refused: "a dollar-quoted string" };
+    text += c;
+    i++;
   }
+  return { text };
 }
 
-/** Why the read-only pool will not send this statement, or null. Exported for its check. */
+/** Told of every statement the screen refuses. For db:verify:view-as, which asserts that no read
+ *  of the app's is among them; nothing in the app sets it. */
+export const screenRefusals: { listener: ((query: string, why: string) => void) | null } = { listener: null };
+
+/** Why the read-only pool will not send this statement, or null. Exported for its checks. */
 export function refusedStatement(query: string): string | null {
-  const head = /^[a-z_]+/i.exec(withoutLead(query))?.[0]?.toLowerCase() ?? "";
-  if (REFUSED.has(head)) return head.toUpperCase();
-  if (/set_config"?\s*\(/i.test(query)) return "set_config()";
-  return null;
+  const s = screened(query);
+  if ("refused" in s) return s.refused;
+  const head = /^[\s;]*([a-z_]+)/i.exec(s.text)?.[1]?.toLowerCase() ?? "";
+  if (REFUSED_FIRST.has(head)) return head.toUpperCase();
+  const word = SESSION_WORDS.exec(s.text)?.[1];
+  return word ? word.toUpperCase() : null;
 }
 
 /** One read-only transaction on the pool, with its snapshot taken before `work` runs. The value is
@@ -82,6 +130,11 @@ export function refusedStatement(query: string): string | null {
 function readOnlyTransaction(pool: Sql): Runner {
   return async (work) => {
     const box = await pool.begin("read only", async (tx) => {
+      // The snapshot. Postgres lets a transaction change its mode only BEFORE its first query
+      // ("transaction read-write mode must be set before any query"), so after this one no
+      // `SET TRANSACTION READ WRITE` can work, even one the screen above were ever to miss.
+      // db:verify:read-only shows both halves on a raw connection: refused after a query, and
+      // accepted without one. It costs a round trip per statement, and only a view pays it.
       await tx.unsafe("select 1");
       return { value: await work(tx) };
     });
@@ -96,7 +149,8 @@ function guardedUnsafe(run: Runner) {
     const refused = refusedStatement(query);
     const exec = (values: boolean): Promise<unknown> => {
       if (refused) {
-        return Promise.reject(new Error(`${refused} is refused on the read-only pool (an operator's view): a statement there may not end its transaction or change the session`));
+        screenRefusals.listener?.(query, refused);
+        return Promise.reject(new Error(`${refused} is refused on the read-only pool (an operator's view): a statement there may not end its transaction, change the session, or carry a comment, an escape or a quoted body`));
       }
       return run(async (tx) => {
         const q = tx.unsafe(query, (params ?? []) as never[], { ...options, simple: false } as never);

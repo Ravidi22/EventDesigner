@@ -19,7 +19,12 @@
 //     Google, R2 and Resend are configured with fake values, and every viewed owner has a sealed
 //     Google connection, so the branches that would call out actually run. Any call made under a view
 //     fails the run, except a GET that reads the business's own files at R2 (fetchClosePreview's
-//     count of photos): a read, made with the app's credentials and not the owner's.
+//     count of photos): a read, made with the app's credentials and not the owner's. node:https and
+//     node:http are recorded too (PR #118 re-review: lib/files/remote-image.ts uses node:https; only
+//     /api/mcp reaches it, and an AI app's call never views). "Under a view" is the STEP of the run
+//     (step 3, or one action of the sweep), not whether the request was marked when the call was
+//     made: a call an action makes before it asks who is signed in counts as the view's too.
+//     And the read pool's screen is heard: under a view it may refuse writes, never a read.
 //  5. Ending: the row is stamped, the יומן צפייה tab and the business's own log say how long.
 //
 // EVERY VIEW RUNS INSIDE asOneRequestForScript (lib/db/read-only.ts), so currentSession() marks it with
@@ -31,9 +36,14 @@
 // fixture plus an operator, and deletes all of it at the end, pass or fail.
 import { refusal } from "@/lib/db/isolation/env";
 import { randomBytes, randomUUID } from "node:crypto";
+import http from "node:http";
+import https from "node:https";
+import { syncBuiltinESMExports } from "node:module";
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { asOneRequestForScript, isReadOnly } from "@/lib/db/read-only";
+import { screenRefusals } from "@/lib/db/read-only-pool";
+import { fetchRemoteImage } from "@/lib/files/remote-image";
 import { adminViews, auditLog, authAccounts, googleConnections, notifications, organizationClosures, organizations, studioSettings, users } from "@/lib/db/schema";
 import { fetchProducts } from "@/lib/catalog/actions";
 import { operatorOf } from "@/lib/access/gate";
@@ -116,9 +126,17 @@ function asRequest<T>(userId: string, viewId: string | null, work: () => Promise
 }
 
 // ── The network, recorded (finding 3). Installed before anything runs; nothing reaches a real host. ──
-type Call = { method: string; url: string; inView: boolean; during: string; body: string };
+/** `inView`: made during a view's step. `marked`: whether the request was marked read-only at the
+ *  moment of the call (what the first version of this recorder keyed on; kept to show the gap). */
+type Call = { via: "fetch" | "node:https" | "node:http"; method: string; url: string; inView: boolean; marked: boolean; during: string; body: string };
 const calls: Call[] = [];
 let during = "setup";
+let duringView = false;
+/** The run's current step, and whether it is a view's. */
+const step = (name: string, view: boolean) => {
+  during = name;
+  duringView = view;
+};
 const R2_HOST = /\.r2\.cloudflarestorage\.com$/;
 /** A call a view may make: reading the business's own files at R2 (a list, or one object). */
 const viewMayRead = (c: Call) => (c.method === "GET" || c.method === "HEAD") && R2_HOST.test(new URL(c.url).hostname);
@@ -126,14 +144,42 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
   const body = typeof init?.body === "string" ? init.body : init?.body instanceof URLSearchParams ? init.body.toString() : "";
-  calls.push({ method, url, inView: isReadOnly(), during, body });
+  calls.push({ via: "fetch", method, url, inView: duringView, marked: isReadOnly(), during, body });
   const host = new URL(url).hostname;
   if (R2_HOST.test(host) && method === "GET") return new Response("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>", { status: 200, headers: { "Content-Type": "application/xml" } });
   if (host === "oauth2.googleapis.com" && url.includes("/token")) return Response.json({ access_token: "fake-access", expires_in: 3600 });
   return Response.json({});
 }) as typeof fetch;
+// node:https and node:http, recorded the same way and answered with an error: nothing in a view's
+// path should use them, and nothing in this run may reach a host. syncBuiltinESMExports carries the
+// replacement to a module that imported `request` by name.
+for (const [mod, via] of [
+  [https, "node:https"],
+  [http, "node:http"],
+] as const) {
+  for (const name of ["request", "get"] as const) {
+    (mod as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
+      const [first, second] = args;
+      const opts = (first && typeof first === "object" && !(first instanceof URL) ? first : second && typeof second === "object" ? second : {}) as { method?: string; hostname?: string; host?: string; path?: string };
+      const url = typeof first === "string" ? first : first instanceof URL ? first.href : `${via === "node:https" ? "https" : "http"}://${opts.hostname ?? opts.host ?? "unknown"}${opts.path ?? "/"}`;
+      calls.push({ via, method: (name === "get" ? "GET" : (opts.method ?? "GET")).toUpperCase(), url, inView: duringView, marked: isReadOnly(), during, body: "" });
+      throw new Error(`db:verify:view-as answers no ${via} request (${url})`);
+    };
+  }
+}
+syncBuiltinESMExports();
 const callsInView = (from: number) => calls.slice(from).filter((c) => c.inView && !viewMayRead(c));
-const describe = (c: Call) => `${c.during}: ${c.method} ${c.url}${c.body ? ` body=${c.body.slice(0, 60)}` : ""}`;
+const describe = (c: Call) => `${c.during}: ${c.via === "fetch" ? "" : `${c.via} `}${c.method} ${c.url}${c.body ? ` body=${c.body.slice(0, 60)}` : ""}`;
+
+// The read pool's screen (lib/db/read-only-pool.ts), heard for the whole run: it refuses what would end
+// a transaction or change the session, and an UPDATE (its SET). A READ it refused would be a page that
+// breaks while an operator looks.
+const screened: { during: string; query: string; why: string }[] = [];
+screenRefusals.listener = (query, why) => screened.push({ during, query, why });
+const isRead = (query: string) => {
+  const head = /^\s*([a-z]+)/i.exec(query)?.[1]?.toLowerCase() ?? "";
+  return ["select", "show", "values", "table"].includes(head) || (head === "with" && !/\b(insert|update|delete|merge)\b/i.test(query));
+};
 
 /** Fake values for every outside service, so their branches run (the isolation env removed the real
  *  ones). None of them works anywhere: fetch above answers every call itself. */
@@ -251,8 +297,13 @@ async function main() {
       check((await outcome(() => fetchViews())) instanceof Error, "…so an operator-only action is refused under it");
       // db() asked NOW: a handle taken before the view resolved (like this script's own `database`) is the
       // writable pool. That is why the sweep below calls every action as the app does, from the top.
-      const write = await outcome(() => db().update(users).set({ name: sql`name` }).where(eq(users.id, f.ownerA)));
-      check(write instanceof Error && /read-only transaction/.test(write.message + String((write as { cause?: unknown }).cause ?? "")), "a write through db() is refused by Postgres", write instanceof Error ? write.message : write);
+      // An UPDATE never reaches Postgres on the read pool (the screen refuses its SET); a DELETE does, and
+      // Postgres refuses it as a write in a read-only transaction, even one that matches no row.
+      const errorText = (e: unknown) => (e instanceof Error ? e.message + String((e as { cause?: unknown }).cause ?? "") : String(e));
+      const update = await outcome(() => db().update(users).set({ name: sql`name` }).where(eq(users.id, f.ownerA)));
+      check(update instanceof Error && /refused on the read-only pool/.test(errorText(update)), "an UPDATE through db() is refused before it is sent", update instanceof Error ? update.message : update);
+      const write = await outcome(() => db().delete(users).where(and(eq(users.id, f.ownerA), sql`false`)));
+      check(write instanceof Error && /read-only transaction/.test(errorText(write)), "a write through db() is refused by Postgres", write instanceof Error ? write.message : write);
     });
     check(!isReadOnly(), "the mark ends with its request");
     actAsUserForScript(operator);
@@ -285,7 +336,7 @@ async function main() {
     // ── 3. What does not go through the database. ──────────────────────────────────────────────────
     console.log("3. nothing leaves");
     const callsBefore3 = calls.length;
-    during = "step 3";
+    step("step 3", true);
     await asRequest(operator, viewId, async () => {
     await currentSession();
     const mail = await sendEmail({ to: "someone@example.test", subject: "x", html: "<p>x</p>", text: "x" });
@@ -331,7 +382,7 @@ async function main() {
     check(!!kept, "disconnecting Google under the view leaves A's owner connected");
     const leaked3 = callsInView(callsBefore3);
     check(leaked3.length === 0, "and not one call left for Google, R2 or Resend while viewing", leaked3.map(describe));
-    during = "setup";
+    step("setup", false);
 
     // ── 4. The sweep: every action the isolation test calls, under a view of its business. ─────────
     console.log("4. every action under a view");
@@ -360,7 +411,7 @@ async function main() {
       const call = c.call;
       const beforeAll = await fingerprint();
       let viewedNow = false;
-      during = key;
+      step(key, true);
       await asRequest(operator, current.viewId, async () => {
         try {
           await withTimeout(call(f), key);
@@ -370,7 +421,7 @@ async function main() {
           viewedNow = isReadOnly();
         }
       });
-      during = "setup";
+      step("setup", false);
       called++;
       const afterAll = await fingerprint();
       const changed = changedTables(beforeAll, afterAll);
@@ -389,15 +440,36 @@ async function main() {
     // The recorder's own positive control: the same disconnect, by A's owner outside a view, does reach
     // Google with the sealed token, and the row goes.
     const callsBeforeOwn = calls.length;
-    during = "A's owner, no view";
+    step("A's owner, no view", false);
     await asRequest(f.ownerA, null, async () => {
       await disconnectGoogle();
     });
-    during = "setup";
+    step("setup", false);
     const ownRevoke = calls.slice(callsBeforeOwn).find((c) => c.url.startsWith("https://oauth2.googleapis.com/revoke"));
     check(!!ownRevoke && !ownRevoke.inView && ownRevoke.body.includes(`OWNERS-REAL-REFRESH-TOKEN-${f.ownerA}`), "…while A's owner, outside a view, disconnecting DOES revoke at Google (the recorder hears it)", calls.slice(callsBeforeOwn).map(describe));
     const [gone] = await database.select({ id: googleConnections.id }).from(googleConnections).where(eq(googleConnections.userId, f.ownerA));
     check(!gone, "…and the connection row goes");
+    // The recorder keys on the STEP (PR #118 re-review): a call made under a view BEFORE anything asks
+    // who is signed in, so before currentSession() marks the request, still counts as the view's.
+    const callsBeforeEarly = calls.length;
+    step("recorder control: a call before the session is read", true);
+    await asRequest(operator, current.viewId, async () => {
+      await fetch("https://early.example.test/ping", { method: "POST", body: "early" });
+      await currentSession();
+    });
+    step("setup", false);
+    const early = callsInView(callsBeforeEarly);
+    check(early.length === 1 && !early[0].marked, "…and a call made under a view before the session is read is the view's too (keyed on the step: the request was not marked yet)", calls.slice(callsBeforeEarly).map(describe));
+    // node:https is heard: the one module that uses it (lib/files/remote-image.ts, reached only from
+    // /api/mcp, which never views), called outside a view.
+    const callsBeforeHttps = calls.length;
+    step("A's owner, no view: a raw https download", false);
+    const image = await fetchRemoteImage("https://images.example.com/a.jpg");
+    step("setup", false);
+    const heard = calls.slice(callsBeforeHttps).find((c) => c.via === "node:https");
+    check(!!heard && heard.url.startsWith("https://images.example.com/") && "error" in image, "…and the recorder hears node:https too (remote-image.ts), answered with an error and never sent", calls.slice(callsBeforeHttps).map(describe));
+    const refusedReads = screened.filter((s) => isRead(s.query));
+    check(refusedReads.length === 0, `…and under all those views the read pool's screen refused no read (${screened.length} writes refused before Postgres saw them)`, refusedReads.map((s) => `${s.during}: ${s.why}: ${s.query.slice(0, 120)}`));
     // The sweep proves something only if the same call, made by the owner outside a view, WOULD show up
     // (the isolation run's positive control says so for every case; two of them again here).
     for (const key of ["lib/catalog/actions.ts#saveProduct", "lib/events/actions.ts#saveEvent"]) {
