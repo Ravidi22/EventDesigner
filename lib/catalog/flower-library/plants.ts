@@ -306,7 +306,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "mustard", label: "חרדלית", structure: "spray", head: "star", words: ["חרדלית"], dried: true, natural: "#e2c25a", batch: 4 },
   { id: "artichoke", label: "ארטישוק", structure: "head", head: "bract", words: ["ארטישוק"], dried: true, batch: 4 },
   { id: "lotus", label: "לוטוס", structure: "twig", words: ["לוטוס"], dried: true, natural: "#8b6e4e", batch: 4 },
-  { id: "cotton", label: "כותנה", structure: "twig", words: ["כותנה"], dried: true, batch: 4 },
+  { id: "cotton", label: "כותנה", structure: "twig", words: ["כותנה"], dried: true, natural: "#f2efe8", batch: 4 },
   { id: "vine", label: "זמורת גפן", structure: "twig", words: ["זמורת", "גפן"], dried: true, natural: "#6f5b45", batch: 4 },
   { id: "salix-dried", label: "סליקס צבוע", structure: "twig", words: ["סליקס"], dried: true, batch: 4 },
   { id: "corn", label: "תירס הודי", structure: "twig", words: ["תירס"], dried: true, batch: 4 },

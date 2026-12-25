@@ -150,7 +150,7 @@ function bladeInto(m: BloomMesh, base: V3, dir: V3, up: V3, len: number, half: (
 }
 
 /** One needle (a single triangle): from `p` along `dir`, `len` long, `w` wide at its foot. */
-function needleInto(m: BloomMesh, p: V3, dir: V3, len: number, w: number, sh0: number, sh1: number): void {
+export function needleInto(m: BloomMesh, p: V3, dir: V3, len: number, w: number, sh0: number, sh1: number): void {
   const d = unit(dir);
   let s = cross(d, Z);
   if (Math.hypot(...s) < 1e-6) s = cross(d, X);
@@ -162,7 +162,7 @@ function needleInto(m: BloomMesh, p: V3, dir: V3, len: number, w: number, sh0: n
 }
 
 /** One grain (an octahedron, eight faces — a fifth of a bead's): `r` across, along `d`, a little long. */
-function grainInto(m: BloomMesh, c: V3, d: V3, r: number, shade: number): void {
+export function grainInto(m: BloomMesh, c: V3, d: V3, r: number, shade: number): void {
   const w = unit(d);
   const [u, v] = across(w, Math.abs(w[2]) > 0.95 ? X : Z);
   const start = m.positions.length / 3;
@@ -176,7 +176,7 @@ function grainInto(m: BloomMesh, c: V3, d: V3, r: number, shade: number): void {
 
 /** `n` needles round a path between t0 and t1: each `len(t)` long, leaning `lean` forward (0 straight
  *  out, 1 along), set `r0(t)` off its axis — a foxtail's plume, rosemary's leaves, a bristly head. */
-function brushAlong(m: BloomMesh, path: V3[], n: number, o: { len: (t: number) => number; lean: number; w: number; t0?: number; t1?: number; r0?: (t: number) => number; dark?: number; light?: number; flat?: V3 }, rnd: () => number): void {
+export function brushAlong(m: BloomMesh, path: V3[], n: number, o: { len: (t: number) => number; lean: number; w: number; t0?: number; t1?: number; r0?: (t: number) => number; dark?: number; light?: number; flat?: V3 }, rnd: () => number): void {
   const t0 = o.t0 ?? 0;
   const t1 = o.t1 ?? 1;
   for (let i = 0; i < n; i++) {
@@ -296,7 +296,7 @@ const onPetiole =
 
 /** A stem made of a sprig grown straight up (its face toward +y, the room's front), and `sides` more
  *  set round it lower down — the greens' default whole stem. */
-const upright =
+export const upright =
   (sprig: SprigBuilder, o: { sides?: number; lean?: number; side?: number; from?: number } = {}): StemBuilder =>
   (len, rnd) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
@@ -460,7 +460,7 @@ const grevilleaSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => {
 
 // --- big leaves --------------------------------------------------------------------------------------
 
-type Blade = (m: BloomMesh, base: V3, dir: V3, up: V3, L: number, rnd: () => number, a: BloomMesh) => void;
+export type Blade = (m: BloomMesh, base: V3, dir: V3, up: V3, L: number, rnd: () => number, a: BloomMesh) => void;
 
 /** Monstera (מונסטרה): a broad heart-shaped leaf, split from its edge toward the midrib along its veins
  *  and holed between them. */
@@ -585,7 +585,7 @@ const splitFanBlade: Blade = (m, base, dir, up, L) => {
  *  Leaning forward, the drooping blade turned its face to the floor and was seen edge-on (the board). */
 const LEAF_BACK = 0.75;
 /** A big leaf's whole stem: its petiole standing up, bowed to the front, the blade leaning out over it. */
-const leafStem =
+export const leafStem =
   (blade: Blade, o: { pet: number; r: number; lean: number }): StemBuilder =>
   (len, rnd) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
@@ -610,7 +610,7 @@ const leafStem =
 
 /** A strap leaf: parallel-sided, V-folded, tapering to a point — its edge band into `edge` when it is
  *  variegated (phormium, dianella). */
-function strapInto(m: BloomMesh, base: V3, dir: V3, up: V3, len: number, wid: number, o: { fold?: number; lift?: number; droop?: number; edge?: BloomMesh; taper?: number; dark?: number; light?: number; band?: (t: number, u: number) => number; rows?: number; cols?: number }): void {
+export function strapInto(m: BloomMesh, base: V3, dir: V3, up: V3, len: number, wid: number, o: { fold?: number; lift?: number; droop?: number; edge?: BloomMesh; taper?: number; dark?: number; light?: number; band?: (t: number, u: number) => number; rows?: number; cols?: number }): void {
   const tp = o.taper ?? 0.2;
   bladeInto(m, base, dir, up, len, (t) => (wid / 2) * (t < 1 - tp ? 0.85 + 0.15 * Math.min(1, t * 8) : Math.max(0.02, (1 - t) / tp)), {
     rows: o.rows ?? 10,
@@ -736,7 +736,7 @@ function jointedReed(m: BloomMesh, a: BloomMesh | null, path0: V3[], len: number
 }
 const equisetumSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => jointedReed(m, null, arc(o0, dir, up, len * 0.95, 0.06, 0.04, 8), len, Math.max(1.2, len * 0.012), rnd);
 const chondroSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => jointedReed(m, a, arc(o0, dir, up, len * 0.95, 0.06, 0.04, 8), len, Math.max(1, len * 0.009), rnd);
-const reedBundle =
+export const reedBundle =
   (reed: SprigBuilder, n: number): StemBuilder =>
   (len, rnd) => {
     const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };

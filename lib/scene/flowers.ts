@@ -30,7 +30,7 @@ import { foliageMaterial } from "./materials";
 import { seedOf } from "./organic";
 import { type BloomMesh, discInto, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
 import { callaSpadix, HEADED_PLANTS, PLANT_ACCENT, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
-import { PLANT_OF_KIND } from "@/lib/catalog/flower-library";
+import { PLANT_BY_ID, PLANT_OF_KIND } from "@/lib/catalog/flower-library";
 import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
 import { leafCards } from "./plants";
 import { buildSingleSpecimen } from "./stem-models";
@@ -744,6 +744,13 @@ export function sprigLook(plant: string | undefined, col: string, ang: number): 
 
 /** A flower's stem and leaves when no green is named: a fresh stem green. */
 export const STEM_GREEN = "#5e7d47";
+/** A DRIED flower's stalk and leaves: straw, not the fresh stem green (batch 4 — a dried lavender, an
+ *  achillea, a craspedia: green stalks under them read as fresh flowers). */
+export const STEM_DRIED = "#9a9468";
+/** The colour a modelled FLOWER's stem and leaves are drawn in: straw for a dried plant, else green. */
+/** Dried flowers whose stalk stays green as they are sold (בוקי's craspedia: the photograph wins). */
+export const GREEN_DRIED_STALK: ReadonlySet<string> = new Set(["craspedia"]);
+export const stemGreenOf = (plant: string): string => (PLANT_BY_ID[plant]?.dried && !GREEN_DRIED_STALK.has(plant) ? STEM_DRIED : STEM_GREEN);
 
 /** A modelled plant's whole stem `H` tall standing up from its foot (./plant-mesh.ts): its heads in
  *  `col`, its stem and leaves in the stem green — a green's all in `col` — and a calla's spadix. */
@@ -753,7 +760,7 @@ export function stemLook(plant: string, col: string, H: number, seed: number): {
   const at = vec3(0, 0, 0);
   const parts: Part[] = [];
   if (flower) parts.push({ shape: "bloom", form: "plant-stem", plant, r: len, at, seed, material: petal(col) });
-  parts.push({ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, material: foliageMaterial(flower ? STEM_GREEN : col) });
+  parts.push({ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, material: foliageMaterial(flower ? stemGreenOf(plant) : col) });
   if (PLANT_ACCENT[plant]) parts.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, material: accentMaterial(plant) });
   return { key: `stem:${plant}:${col}:${len}:${seed}`, parts };
 }
@@ -791,12 +798,12 @@ export function stemRequests(plant: string, col: string, len: number, bendDeg: n
   const b = bendDeg ? { bendDeg } : {};
   const flower = HEADED_PLANTS.has(plant);
   const tail = `${len}:${bendDeg}:${version}`;
-  const green: Part[] = [{ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, ...b, material: foliageMaterial(flower ? STEM_GREEN : col) }];
+  const green: Part[] = [{ shape: "bloom", form: "plant-stem-green", plant, r: len, at, seed, ...b, material: foliageMaterial(flower ? stemGreenOf(plant) : col) }];
   if (PLANT_ACCENT[plant]) green.push({ shape: "bloom", form: "plant-stem-accent", plant, r: len, at, seed, ...b, material: accentMaterial(plant) });
   if (!flower) return [{ key: `stemgreen:${plant}:${col}:${tail}`, parts: green, material: green[0].material!, castShadow: false }];
   return [
     { key: `stemhead:${plant}:${col}:${tail}`, parts: [{ shape: "bloom", form: "plant-stem", plant, r: len, at, seed, ...b, material: petal(col) }], material: petal(col), castShadow: false },
-    { key: `stemgreen:${plant}:${STEM_GREEN}:${tail}`, parts: green, material: green[0].material!, lod: { tier: "near", beyondMm: STEM_LOD_MM }, castShadow: false },
+    { key: `stemgreen:${plant}:${stemGreenOf(plant)}:${tail}`, parts: green, material: green[0].material!, lod: { tier: "near", beyondMm: STEM_LOD_MM }, castShadow: false },
   ];
 }
 

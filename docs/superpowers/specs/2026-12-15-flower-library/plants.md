@@ -186,6 +186,11 @@ carnation, a ranunculus) · `cup` (a tulip, a lisianthus) · `ray` (a gerbera, a
 | 137 | אצטרובל | bulk | תפזורת |
 | 138–139 | מוזהבת · משיין | לזיהוי, one row each | — |
 
+Read off בוקי's photographs in step 7 (2026-12-19): זנב חתול = pussy willow (silver catkins on dark
+twigs); תירס הודי = broomcorn (a sorghum panicle); משיין = a soft fountain-grass plume; גרין בל מיובש = the
+same seed-pod wire as batch 2's גרין בל; מוזהבת has no photograph — drawn as the golden grevillea
+(בוקי's "גרבילאה מוזהבת") dried, until Ravid says otherwise.
+
 138 plants as built in step 1, from 293 בוקי rows; 11 of them "לזיהוי". The numbers above are this
 page's, not ids: the exact list is the code's (`lib/catalog/flower-library/plants.ts`), and
 `check:flower-library` fails if any בוקי row reads as no plant.
