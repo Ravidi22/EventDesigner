@@ -1,6 +1,7 @@
 // From a diff to what the sketch draws over itself (components/sketch-delta.tsx). Pure.
 import type { DesignDocumentContent, DesignTable, Point } from "@/lib/design-document/types";
 import type { DocChange, TableAspect } from "@/lib/design-document/delta";
+import { isReserveTable } from "@/lib/design-document/groups";
 
 export interface DeltaMark {
   key: string;
@@ -28,7 +29,7 @@ const TAG: Partial<Record<TableAspect, (b: DesignTable, a: DesignTable) => strin
   number: (b, a) => `מספר ${a.number} (היה ${b.number})`,
   type: (_b, a) => a.type,
   size: () => "גודל חדש",
-  numbered: (_b, a) => (a.reserve ? "רזרבה" : a.unnumbered ? "ללא מספר" : "עם מספר"),
+  numbered: (_b, a) => (isReserveTable(a) ? "רזרבה" : a.unnumbered ? "ללא מספר" : "עם מספר"),
 };
 
 export interface MarkOptions {

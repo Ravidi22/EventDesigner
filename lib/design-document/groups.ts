@@ -169,6 +169,21 @@ export interface NumberedUnit {
  *  table that still shows a number, is not one (it could only come from a hand-edited document). */
 export const isReserveTable = (t: Pick<DesignTable, "reserve" | "unnumbered">): boolean => !!t.reserve && !!t.unnumbered;
 
+/** The document without a stray `reserve` (the flag on a table that is not `unnumbered`, which
+ *  names nothing): where a document comes in from outside, a client's proposal save. Same object
+ *  when there is none. */
+export function dropStrayReserve<D extends Pick<DesignDocumentContent, "tables">>(doc: D): D {
+  if (!doc.tables.some((t) => t.reserve && !t.unnumbered)) return doc;
+  return {
+    ...doc,
+    tables: doc.tables.map((t) => {
+      if (!t.reserve || t.unnumbered) return t;
+      const { reserve: _stray, ...rest } = t;
+      return rest;
+    }),
+  };
+}
+
 /** Numbered units in number order, the unnumbered ones after them. */
 export const byUnitOrder = (a: NumberedUnit, b: NumberedUnit) => (a.unnumbered ? 1 : 0) - (b.unnumbered ? 1 : 0) || a.number - b.number;
 

@@ -1,7 +1,7 @@
 // npm run check:groups — the self-check of ./groups.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import { type BenchLookup } from "./bench";
-import { duplicateNumbers, expandToGroups, freeNumbers, groupSeated, groupSeats, isReserve, nextTableNumber, numberedUnits, orderedNumbering, refitBlock, reserveLabels, shownNumbers, soleGroupId, spreadSeated, spreadSeats, tableLabel, tableNumber, type NumberingAxis, type NumberingCorner, type NumberingOptions } from "./groups";
+import { dropStrayReserve, duplicateNumbers, expandToGroups, freeNumbers, groupSeated, groupSeats, isReserve, nextTableNumber, numberedUnits, orderedNumbering, refitBlock, reserveLabels, shownNumbers, soleGroupId, spreadSeated, spreadSeats, tableLabel, tableNumber, type NumberingAxis, type NumberingCorner, type NumberingOptions } from "./groups";
 import { apply } from "./actions";
 
 // ponytail: self-check. Run: npm run check:groups
@@ -328,6 +328,8 @@ assert(tableNumber(withGift, withGift.tables[0]) === 7, "…whichever member ask
   assert(nextTableNumber(several) === 2, "…neither uses a number up");
   const stray: DesignDocumentContent = { ...lone, tables: [at("n1", 1), at("x", 2, { reserve: true })] };
   assert(!numberedUnits(stray).some((u) => u.reserve) && reserveLabels(stray).size === 0 && shownNumbers(stray).includes(2), "a reserve flag on a numbered table names nothing: it still shows its number");
+  const cleaned = dropStrayReserve(stray);
+  assert(!("reserve" in cleaned.tables[1]) && cleaned.tables[1].number === 2 && dropStrayReserve(lone) === lone, "dropStrayReserve takes the stray flag off and leaves a real reserve table alone");
   // A block of reserve tables is ONE reserve unit, named once; a block with an ordinary table in it is not.
   const blocks: DesignDocumentContent = {
     ...lone,

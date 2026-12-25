@@ -503,7 +503,13 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         tables: doc.tables.map((t) => {
           if (!ids.has(t.id)) return t;
-          if (!action.numbered) return { ...t, unnumbered: true };
+          if (!action.numbered) {
+            if (t.unnumbered) return t;
+            // A stray `reserve` on a numbered table goes: "ללא מספור" makes a plain unnumbered
+            // table, never a reserve one (a reserve table is the pair, isReserveTable).
+            const { reserve: _stray, ...plain } = t;
+            return { ...plain, unnumbered: true };
+          }
           const { unnumbered: _out, reserve: _reserve, ...rest } = t;
           return rest;
         }),

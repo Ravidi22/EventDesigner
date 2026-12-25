@@ -1,7 +1,7 @@
 // npm run check:actions — the self-check of ./actions.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, Placement, DesignTable } from "./types";
 import { amend, apply, dispatch, groupOf, initHistory, redo, undo } from "./actions";
-import { numberedUnits } from "./groups";
+import { numberedUnits, reserveLabels } from "./groups";
 
 // ponytail: self-check for the reducer + history. Run: npm run check:actions
 const assert = (c: boolean, m: string) => {
@@ -419,6 +419,12 @@ assert(g.present.placements.every((p) => !("cloth" in p)), "…and a plain one t
     assert(numberedUnits(blockR).find((u) => u.id === "g1")?.reserve === "R", "…and is ONE reserve unit, named R");
     const blockOff = apply(apply(blockR, { type: "renumberTable", id: "c", number: shown }), { type: "setTablesReserve", tableIds: ["a", "b"], reserve: false });
     assert(blockOff.tables.every((t) => !t.reserve) && blockOff.groups?.[0].number === shown + 1, "turned off, the block is numbered again, past the number taken meanwhile");
+    // A stray `reserve` without `unnumbered` (a hand-edited or old document) is not a reserve table,
+    // and "ללא מספור" clears it rather than turning the table into one.
+    const stray: DesignDocumentContent = { ...before, tables: before.tables.map((t) => (t.id === "b" ? { ...t, reserve: true as const } : t)) };
+    assert(!numberedUnits(stray).some((u) => u.reserve) && reserveLabels(stray).size === 0, "a stray reserve flag on a numbered table names nothing R");
+    const strayOut = apply(stray, { type: "setTablesNumbered", tableIds: ["b"], numbered: false }).tables.find((t) => t.id === "b")!;
+    assert(strayOut.unnumbered === true && !("reserve" in strayOut), "\"ללא מספור\" on a table with a stray reserve flag makes a PLAIN unnumbered table");
   }
 
   // Tables and placements group together — a stage deck and the tables beside it are one thing if
