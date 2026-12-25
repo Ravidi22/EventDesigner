@@ -1,5 +1,5 @@
 // npm run check:pattern-map-keys — the self-check of ./pattern-map-keys.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { mapKeyTarget, mapPlace, mapRows, mapTableName, type MapSpot } from "./pattern-map-keys";
+import { mapKeyMove, mapKeyTarget, mapPlace, mapRows, mapTableName, type MapSpot } from "./pattern-map-keys";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -62,6 +62,39 @@ assert(mapKeyTarget(rows, "nope", "ArrowLeft") === null, "a table not on the map
     { id: "R", position: { x: 6000, y: 3000 }, sizeMm: 1800 },
   ]);
   assert(mapKeyTarget(tie, "top", "ArrowDown") === "R", "a tie goes to the table on the right");
+}
+{
+  // A unit in a row of its own between two rows: the walk-through's block 14 at the far right,
+  // between two rows of four (PR #115 review). A run of ↑/↓ keeps the column it started in, so ↓↓
+  // from table 1 (top left) reaches 5, straight below it, not the far row's right end (8).
+  const spot = (id: string, x: number, y: number, sizeMm = 1800): MapSpot => ({ id, position: { x, y }, sizeMm });
+  const lone = mapRows([
+    ...[0, 1, 2, 3].map((c) => spot(String(c + 1), c * 3000, 0)),
+    spot("blk", 12800, 1200, 2400),
+    ...[0, 1, 2, 3].map((c) => spot(String(c + 5), c * 3000, 3000)),
+  ]);
+  assert(JSON.stringify(ids(lone)) === JSON.stringify(["4,3,2,1", "blk", "8,7,6,5"]), "the block is a row of its own");
+  const walk = (from: string, keys: string[]) => {
+    let at = from;
+    let goal: number | null = null;
+    for (const k of keys) {
+      const m = mapKeyMove(lone, at, k, goal);
+      if (!m) throw new Error("FAIL: " + k + " is a map key");
+      at = m.to;
+      goal = m.goalX;
+    }
+    return at;
+  };
+  assert(mapKeyTarget(lone, "blk", "ArrowDown") === "8", "without a goal, ↓ from the block: the nearest below it");
+  assert(walk("1", ["ArrowDown", "ArrowDown"]) === "5", "↓↓ keeps the column through a row of one");
+  assert(walk("5", ["ArrowUp", "ArrowUp"]) === "1", "…and so does ↑↑");
+  assert(walk("4", ["ArrowDown", "ArrowDown"]) === "8", "…from the right, the right");
+  assert(walk("1", ["ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp"]) === "1", "down and back up again, to where it started");
+  // ← (and →, Home, End) end the run: the next ↑/↓ starts from where the focus is.
+  assert(walk("1", ["ArrowDown", "ArrowLeft", "ArrowUp", "ArrowDown"]) === "8", "← ends the run of ↓");
+  assert(mapKeyMove(lone, "1", "Home", 0)?.goalX === null && mapKeyMove(lone, "1", "ArrowRight", 0)?.goalX === null, "Home and → drop the goal");
+  assert(JSON.stringify(mapKeyMove(lone, "5", "ArrowDown", 0)) === JSON.stringify({ to: "5", goalX: 0 }), "↓ on the bottom row stays and keeps the goal");
+  assert(mapKeyMove(lone, "5", "Tab", 0) === null && mapKeyMove(lone, "nope", "ArrowDown", null) === null, "not a map key, or not on the map: nothing");
 }
 
 // A table's place: its row from the top, its place in the row from the right.

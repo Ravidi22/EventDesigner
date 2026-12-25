@@ -7,7 +7,9 @@
 // keys walk — and each row RIGHT TO LEFT. So ← is the NEXT table (the one to the left) and → the
 // previous (the one to the right), as everywhere in this app (components/tab-keys.ts); past a row's
 // end they carry on into the next row, so ← alone reaches every table. ↑ and ↓ cross to the row
-// above or below, to the table nearest straight across. Home and End: the first and the last.
+// above or below, to the table nearest straight across — across from where a RUN of ↑/↓ started
+// (`mapKeyMove`'s goal), so a table standing in a row of its own does not pull the column aside.
+// Home and End: the first and the last.
 //
 // Pure, and self-checked (pattern-map-keys.check.ts).
 import type { Point } from "@/lib/design-document/types";
@@ -35,8 +37,9 @@ export function mapRows(spots: readonly MapSpot[]): MapSpot[][] {
 const MAP_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
 /** Where a key moves the focus from `from`. Null: not one of the map's keys, or `from` is not on the
- *  map — the key is left alone. `from` itself: one of its keys, with nowhere further that way. */
-export function mapKeyTarget(rows: readonly MapSpot[][], from: string, key: string): string | null {
+ *  map — the key is left alone. `from` itself: one of its keys, with nowhere further that way.
+ *  `goalX`: ↑/↓ look across from this x rather than from `from`'s own (see mapKeyMove). */
+export function mapKeyTarget(rows: readonly MapSpot[][], from: string, key: string, goalX?: number | null): string | null {
   if (!MAP_KEYS.has(key)) return null;
   const flat = rows.flat();
   const i = flat.findIndex((s) => s.id === from);
@@ -48,11 +51,25 @@ export function mapKeyTarget(rows: readonly MapSpot[][], from: string, key: stri
   const r = rows.findIndex((row) => row.some((s) => s.id === from));
   const across = rows[key === "ArrowDown" ? r + 1 : r - 1];
   if (!across?.length) return from;
-  const x = flat[i].position.x;
+  const x = goalX ?? flat[i].position.x;
   // The nearest straight across; on a tie the first in reading order — the one on the right.
   let best = across[0];
   for (const s of across) if (Math.abs(s.position.x - x) < Math.abs(best.position.x - x)) best = s;
   return best.id;
+}
+
+const VERTICAL = new Set(["ArrowUp", "ArrowDown"]);
+
+/** A key press as the map takes it, with the COLUMN a run of ↑/↓ keeps (PR #115 review): the first
+ *  ↑ or ↓ sets the goal to the x it started from, the next ones look across from that goal, and any
+ *  other map key ends the run (goal null). Without it, a block standing in a row of its own between
+ *  two rows pulled ↓↓ from the left end to the far row's right end. The map holds the goal; a click
+ *  or the focus leaving the map drops it too. Null as mapKeyTarget. */
+export function mapKeyMove(rows: readonly MapSpot[][], from: string, key: string, goalX: number | null): { to: string; goalX: number | null } | null {
+  const vertical = VERTICAL.has(key);
+  const goal = vertical ? (goalX ?? rows.flat().find((s) => s.id === from)?.position.x ?? null) : null;
+  const to = mapKeyTarget(rows, from, key, goal);
+  return to === null ? null : { to, goalX: goal };
 }
 
 /** A spot's place in the reading: its row from the top and its place in the row from the right,

@@ -26,7 +26,7 @@ import {
 import { snapPoint, constrainAngleDeg, gridStepMm, type GapGuide, type SnapBox, type SnapResult } from "@/lib/studio/snap";
 import { insidePolys } from "@/lib/studio/proximity";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
-import { isAdditiveClick, isTypingTarget } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
@@ -1471,10 +1471,10 @@ export function PlanCanvas({
       if (svg && typeof svg.checkVisibility === "function" && !svg.checkVisibility({ visibilityProperty: true })) return;
       // A key pressed in a dialog over the plan is the dialog's (EVE-166): Space must press its
       // buttons, not arm the pan behind it (that preventDefault left every button there to Enter
-      // alone), and M, + and - must not reach a plan nobody can see. A canvas INSIDE that dialog
-      // (the shape editor's) still takes them — as the studio's own handlers ignore a dialog.
-      const inDialog = e.target instanceof Element ? e.target.closest("dialog") : null;
-      if (inDialog && !(svg && inDialog.contains(svg))) return;
+      // alone), and M, + and - must not reach a plan nobody can see — nor may any key while a modal
+      // dialog is open and the focus has fallen to <body> (lib/keyboard.ts keyIsDialogs). A canvas
+      // INSIDE that dialog (the shape editor's) still takes them, as the studio's own handlers do.
+      if (keyIsDialogs(e, svg)) return;
       if (e.code === "Space") { e.preventDefault(); setSpaceHeld(true); return; }
       // Alt is tracked in both modes — it releases the angle lock while drawing and the 5°
       // rotation lock while editing. preventDefault keeps Chrome's menu bar out of it.

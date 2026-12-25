@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import type { DesignTable } from "@/lib/design-document/types";
 import { FootprintShape, blockLabelRoom, pointOnTable, tableBlock, tableBox, tableFootprint, tableLabelPoint } from "@/components/footprint-shape";
 import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import { resolve } from "@/lib/studio/catalog-resolver";
-import { mapKeyTarget, mapPlace, mapRows, mapTableName, type MapSpot } from "@/lib/studio/pattern-map-keys";
-import type { DressUnit } from "./dressing-units";
+import { tableShapeWords } from "@/lib/outputs/quote-sections";
+import { mapKeyMove, mapPlace, mapRows, mapTableName, type MapSpot } from "@/lib/studio/pattern-map-keys";
+import { patternUnits, type DressUnit } from "./dressing-units";
 
 // Step 3 of the דפוס dialog (EVE-148): the room, with the tables the apply will land on lit BEFORE
 // the button is pressed. Every table but the source is a toggle — a click adds one the pattern left
@@ -14,8 +15,11 @@ import type { DressUnit } from "./dressing-units";
 //
 // BY KEYBOARD (EVE-166): the map is ONE Tab stop (a roving tabindex). The arrow keys walk the tables
 // in reading order — RTL, so ← is the next table and → the previous (lib/studio/pattern-map-keys.ts)
-// — and Space or Enter toggles the one in focus. A unit (a lone table, or a block as one) is ONE
-// button, named as a screen reader says it: the number the plan shows, else its kind and its place.
+// — and Space or Enter toggles the one in focus. The rows are the ones "שורה כן־לא" reads with
+// "כל השולחנות": every unit as the patterns see it (patternUnits — a block at its box's centre,
+// measured by its whole extent), banded over the whole room. A unit (a lone table, or a block as
+// one) is ONE button, named as a screen reader says it: the number the plan shows, else its kind and
+// its place.
 // The source is in the walk too, disabled, so the designer can find it. The focus ring is drawn,
 // not the browser's outline (a box round an SVG group), so it hugs the table's own shape.
 //
@@ -103,17 +107,22 @@ export function PatternMap({
     }
     return [...by].map(([key, members]) => ({ key, members }));
   }, [tables, keyOf]);
-  const rows = useMemo(
-    () =>
-      mapRows(
-        groups.map(({ key, members }): MapSpot => ({
-          id: key,
-          position: { x: members.reduce((s, t) => s + t.position.x, 0) / members.length, y: members.reduce((s, t) => s + t.position.y, 0) / members.length },
-          sizeMm: Math.max(...members.map((t) => Math.max(tableBox(t).widthMm, tableBox(t).depthMm))),
-        })),
+  // Each unit where the patterns read it (PR #115 review) — so a row the keys walk is a row "שורה
+  // כן־לא" lights. Inside the source's block (not walked: the map is a picture there) a member stands
+  // at its own centre.
+  const rows = useMemo(() => {
+    const read = new Map<string, MapSpot>(patternUnits(units).map((p) => [p.id, p]));
+    return mapRows(
+      groups.map(
+        ({ key, members }): MapSpot =>
+          read.get(key) ?? {
+            id: key,
+            position: { x: members.reduce((s, t) => s + t.position.x, 0) / members.length, y: members.reduce((s, t) => s + t.position.y, 0) / members.length },
+            sizeMm: Math.max(...members.map((t) => Math.max(tableBox(t).widthMm, tableBox(t).depthMm))),
+          },
       ),
-    [groups],
-  );
+    );
+  }, [groups, units]);
   // The plan's numbers: one per unit, where the plan writes it, on whichever table is under it.
   const labels = useMemo(() => {
     const byId = new Map(tables.map((t) => [t.id, t]));
@@ -132,7 +141,9 @@ export function PatternMap({
   const nameOf = (key: string, members: DesignTable[], source: boolean) => {
     const u = units.find((x) => x.key === key);
     const number = u && u.number < UNNUMBERED ? u.number : undefined;
-    const kind = members.length === 1 ? ((members[0].variantId ? resolve(members[0].variantId)?.product.name : undefined) ?? members[0].type) : undefined;
+    // The catalog row's name ("עגול 180"); without one, the shape in Hebrew — a legacy or AI-made
+    // table's `type` is "round" or "rectangle" (PR #115 review).
+    const kind = members.length === 1 ? ((members[0].variantId ? resolve(members[0].variantId)?.product.name : undefined) ?? (tableShapeWords(members[0].type)[0] || undefined)) : undefined;
     return mapTableName({ number, kind, tables: members.length }, number === undefined ? mapPlace(rows, key) : undefined, {
       source,
       shade: !source && picked.has(key) ? shadeName?.(key) : undefined,
@@ -144,6 +155,9 @@ export function PatternMap({
   const flat = rows.flat();
   const stop = flat.some((s) => s.id === active) ? active : (flat[0]?.id ?? null);
   const nodes = useRef(new Map<string, SVGGElement>());
+  // The column a run of ↑/↓ keeps (mapKeyMove): set by the first of them, dropped by any other map
+  // key, a press on the map, or the focus leaving it.
+  const goal = useRef<number | null>(null);
   const keyDown = (key: string, toggles: boolean) => (e: KeyboardEvent<SVGGElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === " " || e.key === "Enter") {
@@ -151,12 +165,16 @@ export function PatternMap({
       if (toggles && !e.repeat) onToggle(key);
       return;
     }
-    const to = mapKeyTarget(rows, key, e.key);
-    if (to === null) return;
+    const move = mapKeyMove(rows, key, e.key, goal.current);
+    if (move === null) return;
     e.preventDefault();
-    if (to === key) return;
-    setActive(to);
-    nodes.current.get(to)?.focus();
+    goal.current = move.goalX;
+    if (move.to === key) return;
+    setActive(move.to);
+    nodes.current.get(move.to)?.focus();
+  };
+  const leave = (e: FocusEvent<SVGSVGElement>) => {
+    if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) goal.current = null;
   };
 
   return (
@@ -172,6 +190,14 @@ export function PatternMap({
         role={interactive ? "group" : "img"}
         aria-label={label}
         aria-describedby={interactive ? hintId : undefined}
+        onPointerDown={
+          interactive
+            ? () => {
+                goal.current = null;
+              }
+            : undefined
+        }
+        onBlur={interactive ? leave : undefined}
       >
         {groups.map(({ key, members }) => {
           const source = isSource(members[0].id);

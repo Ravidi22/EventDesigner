@@ -12,7 +12,7 @@ for (let r = 0; r < 3; r++)
 const set = (ids: string[]) => ids.sort().join(",");
 
 assert(patternTables(grid, "all").length === 12, "all is every table");
-// The POOL is scopedPattern's alone (PR #107 review): "same type" and "the marked ones" are read there.
+// The POOL is scopedPattern's alone (PR #107 review): "same type" is read there.
 assert(scopedPattern(grid, "type", "all", { sourceId: "00" }).same.length === 9, "type follows the source's type");
 
 const checker = patternTables(grid, "checker", { sourceId: "00" });
@@ -24,7 +24,6 @@ assert(set(patternTables(grid, "checker", { sourceId: "01" })) === set(other), "
 assert(set(patternTables(grid, "rows", { sourceId: "10" })) === set(["10", "11", "12", "13"]), "rows: the source's row and every other");
 assert(set(patternTables(grid, "columns", { sourceId: "00" })) === set(["00", "10", "20", "02", "12", "22"]), "columns alternate across the room");
 assert(set(patternTables(grid, "alternate", { sourceId: "00" })) === set(["00", "02", "10", "12", "20", "22"]), "alternate goes by number");
-assert(set(scopedPattern(grid, "selected", "all", { sourceId: "00", selectedIds: ["00", "13", "nope"] }).same) === set(["00", "13"]), "selected is the selection, of tables only");
 assert(patternTables([], "checker", { sourceId: "x" }).length === 0, "an empty room picks nothing");
 assert(tableLine(grid, "12", "row").map((t) => t.id).join(",") === "10,11,12,13", "a table's row, in order across the room");
 assert(tableLine(grid, "01", "column").map((t) => t.id).join(",") === "01,11,21", "…and its column, top to bottom");
@@ -52,8 +51,6 @@ assert([...withHandPicks(base, hp.added, hp.removed, "src")].sort().join() === "
   assert(set(scopedPattern(grid, "type", "columns", { sourceId: "00" }).same) === set(["00", "10", "20", "02", "12", "22"]), "columns are read among the pool");
   const inv = scopedPattern(grid, "type", "checker", { sourceId: "00", invert: true });
   assert(set(inv.same) === set([...tc.other]) && set(inv.other) === set([...tc.same]), "invert swaps the halves");
-  const sel = scopedPattern(grid, "selected", "checker", { sourceId: "00", selectedIds: ["01", "02", "11"] });
-  assert(set(sel.same) === set(["02", "11"]) && set(sel.other) === set(["01"]), "a selection outside the source still splits by the source's half");
   const none = scopedPattern([], "all", "checker", { sourceId: "x" });
   assert(none.same.length === 0 && none.other.length === 0, "an empty room, an empty pool");
 }

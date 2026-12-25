@@ -148,7 +148,7 @@ import { carryChair, chairNameOf, chairTravels, defaultChair, patternChair } fro
 import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, settingName, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
 import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
-import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget } from "@/lib/keyboard";
+import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { CatalogRail } from "./catalog-rail";
 import { KANT_CATEGORY, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
@@ -377,7 +377,7 @@ function prunePerches(h: History): History {
 }
 
 /** The דפוס dialog's subject (EVE-148): what is applied, from which table — and, for one item, which. */
-type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean; selectedTableIds: string[] };
+type ApplyDialogState = { kind: ApplyWhat["kind"]; sourceId: string; placementId?: string; asBlock?: boolean };
 
 export function StudioScreen({
   mode = "full",
@@ -4254,8 +4254,8 @@ export function StudioScreen({
     if (!armedId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      // A dialog over the plan (the add-product form) owns its own Escape.
-      if (e.target instanceof Element && e.target.closest("dialog")) return;
+      // A dialog over the plan (the add-product form) owns its own Escape (lib/keyboard.ts keyIsDialogs).
+      if (keyIsDialogs(e)) return;
       // A field in the end panel has the focus: this Escape leaves the field, the arm stays.
       if (escapeLeavesField(e)) return;
       e.preventDefault();
@@ -5672,9 +5672,8 @@ export function StudioScreen({
 
   /** The דפוס dialog (EVE-148) — ONE window behind every "apply to other tables": a table's whole
    *  design, its chair, its place setting, one item. The entries only open it (a button where the
-   *  inline picker used to sit); the selection for "שסימנתם" is read when it opens (DECIDE 3). */
-  const openApply = (kind: ApplyWhat["kind"], sourceId: string, placementId?: string, asBlock = false) =>
-    setApplyDialog({ kind, sourceId, placementId, asBlock, selectedTableIds: selected.filter((r) => r.kind === "table").map((r) => r.id) });
+   *  inline picker used to sit). Which tables is the dialog's question, on its map. */
+  const openApply = (kind: ApplyWhat["kind"], sourceId: string, placementId?: string, asBlock = false) => setApplyDialog({ kind, sourceId, placementId, asBlock });
 
   /** The button bound to a source table — and to one item on it, when that is what is being applied
    *  rather than the whole table. `asBlock`: the source is the WHOLE block (its bar) rather than one
@@ -5975,8 +5974,9 @@ export function StudioScreen({
     const onKey = (e: KeyboardEvent) => {
       // A key pressed inside a dialog over the plan (the rail's product form, a confirm) belongs to
       // the dialog, even when focus is on a button there rather than in a field: Backspace with the
-      // category picker focused must not delete the table selected behind the form.
-      const typing = isTypingTarget() || (e.target instanceof Element && !!e.target.closest("dialog"));
+      // category picker focused must not delete the table selected behind the form. So does one
+      // pressed with a modal dialog open and the focus fallen to <body> (keyIsDialogs, EVE-166).
+      const typing = isTypingTarget() || keyIsDialogs(e);
       const mod = e.ctrlKey || e.metaKey;
       // isShortcut, not e.key: on a Hebrew layout Ctrl+C arrives as "ב" and every one of these
       // stops working the moment the designer switches layout to type a client's name.
@@ -7009,6 +7009,7 @@ export function StudioScreen({
                   // What the bar counts, arranges and spreads is the WHOLE block being dressed.
                   count={[...dressingIds].reduce((n, id) => n + chipsOn(id).length, 0)}
                   hungCount={[...dressingIds].reduce((n, id) => n + hungOn(id).length, 0)}
+                  setting={!!unitSetting(doc.tables, [...dressingIds])}
                   selectedCount={
                     selected.filter((r) => {
                       if (r.kind !== "placement") return false;
@@ -7412,7 +7413,6 @@ export function StudioScreen({
           units={units}
           sourceId={applyDialog.sourceId}
           noBlockMates={applyDialog.asBlock}
-          selectedTableIds={applyDialog.selectedTableIds}
           what={applyNow}
           onApply={(groups, mode, inBlock) => applyFromDialog(applyDialog, groups, mode, inBlock)}
           onClose={() => setApplyDialog(null)}
