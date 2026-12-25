@@ -6,13 +6,16 @@
 // server was restarted (Turbopack's production build tolerated it, so CI stayed green). The list now
 // lives in ./parity-keys.ts, which imports nothing, and parity.ts re-exports it.
 //
-// This walks the IMPORT GRAPH, not the text: from every module under app/, components/ and lib/ (minus
-// the *.check files), through every `import`, `export … from`, `import()` and `require()` read off its
-// syntax tree — by the `@/` alias or relatively, into scripts/ too if the app ever reaches there — and
-// fails on any module so reached that imports lib/scene/parity, printing the chain. A type-only import
-// is erased before bundling and is not an edge. It also holds the other half: parity-keys.ts imports
-// nothing, and parity.ts hands out the very same array. A canary over an in-memory tree proves the walk
-// catches each spelling of the import.
+// This walks the IMPORT GRAPH, not the text: from the root's own .ts(x) files (proxy.ts, and any
+// instrumentation-client.ts, which Next bundles for the browser — counted as scripts/check-files.ts
+// counts them) and every module under app/, components/ and lib/ (minus the *.check files), through
+// every `import`, `export … from`, `import()` and `require()` read off its syntax tree — by the `@/`
+// alias or relatively, into scripts/ too if the app ever reaches there — and fails on any module so
+// reached that imports lib/scene/parity, printing the chain. A type-only import is erased before
+// bundling and is not an edge. A JS module (tsconfig has allowJs) is not read, so the walk FAILS on one
+// it reaches rather than passing over it; there are none today. It also holds the other half:
+// parity-keys.ts imports nothing, and parity.ts hands out the very same array. A canary over an
+// in-memory tree proves the walk finds exactly what it is written to find.
 import ts from "typescript";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -24,6 +27,8 @@ const KEYS = "lib/scene/parity-keys.ts";
 const BUNDLED_DIRS = ["app", "components", "lib"];
 const IS_CHECK = /\.check\.tsx?$/;
 const PARSED = /\.tsx?$/;
+/** A JS module: never read, so one the walk reaches is a finding of its own, not a silent pass. */
+const JS = /\.[cm]?jsx?$/;
 
 type Tree = { exists(rel: string): boolean; read(rel: string): string };
 
@@ -67,17 +72,28 @@ function resolve(tree: Tree, from: string, spec: string): string | null {
   if (spec.startsWith("@/")) base = posix.normalize(spec.slice(2));
   else if (spec.startsWith("./") || spec.startsWith("../")) base = posix.normalize(posix.join(posix.dirname(from), spec));
   else return null;
-  const candidates = [base, base.replace(/\.(m?js|jsx)$/, ".ts"), base.replace(/\.(m?js|jsx)$/, ".tsx"), `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.mjs`, `${base}/index.ts`, `${base}/index.tsx`];
+  // As TypeScript resolves: a `.js` specifier names its .ts first; then the name as written; then the
+  // extensions, TypeScript's before JS's (a JS module so found is reported, never read).
+  const ts2 = base.replace(/\.[cm]?jsx?$/, "");
+  const candidates = [`${ts2}.ts`, `${ts2}.tsx`, base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.jsx`, `${base}.mjs`, `${base}.cjs`, `${base}/index.ts`, `${base}/index.tsx`, `${base}/index.js`, `${base}/index.jsx`];
   for (const c of candidates) if (/\.[a-z]+$/.test(c) && tree.exists(c)) return c;
   return null;
 }
 
-/** Each module reached from the starts that imports TARGET, with the chain that reaches it. The
- *  starts come in phases, each walked out before the next is seeded, so a lib module the app pulls in
- *  is reported with the page that pulls it in (as webpack's import trace is), not as a start of its own. */
-function reachTarget(tree: Tree, phases: string[][]): { chain: string[] }[] {
+type Finding = { kind: "parity" | "js"; chain: string[] };
+
+/** Each module reached from the starts that imports TARGET, and each JS module reached, with the chain
+ *  that reaches it. The starts come in phases, each walked out before the next is seeded, so a lib
+ *  module the app pulls in is reported with the page that pulls it in (as webpack's import trace is),
+ *  not as a start of its own. A stylesheet, JSON or image is a leaf. */
+function reachTarget(tree: Tree, phases: string[][]): Finding[] {
   const parent = new Map<string, string | null>();
-  const found: { chain: string[] }[] = [];
+  const chainTo = (f: string) => {
+    const chain: string[] = [];
+    for (let at: string | null = f; at; at = parent.get(at) ?? null) chain.unshift(at);
+    return chain;
+  };
+  const found: Finding[] = [];
   for (const starts of phases) {
     const queue: string[] = [];
     for (const s of starts) {
@@ -88,14 +104,17 @@ function reachTarget(tree: Tree, phases: string[][]): { chain: string[] }[] {
     }
     while (queue.length) {
       const f = queue.shift()!;
-      if (f === TARGET || !PARSED.test(f)) continue;
+      if (f === TARGET) continue;
+      if (JS.test(f)) {
+        found.push({ kind: "js", chain: chainTo(f) });
+        continue;
+      }
+      if (!PARSED.test(f)) continue;
       for (const spec of specifiersOf(f, tree.read(f))) {
         const to = resolve(tree, f, spec);
         if (!to) continue;
         if (to === TARGET) {
-          const chain = [TARGET];
-          for (let at: string | null = f; at; at = parent.get(at) ?? null) chain.unshift(at);
-          found.push({ chain });
+          found.push({ kind: "parity", chain: [...chainTo(f), TARGET] });
           continue;
         }
         if (!parent.has(to)) {
@@ -108,12 +127,22 @@ function reachTarget(tree: Tree, phases: string[][]): { chain: string[] }[] {
   return found;
 }
 
+/** The walk's starts, from every file path in the tree (posix, from the root): first the root's own
+ *  .ts(x) files, then each bundled folder's modules, JS ones included (each is reported). Never a
+ *  *.check file, a .d.ts, scripts/, or the root's JS config files. */
+function startPhases(paths: string[]): string[][] {
+  const seeded = (p: string) => !p.endsWith(".d.ts") && !IS_CHECK.test(p);
+  const rootPhase = paths.filter((p) => !p.includes("/") && PARSED.test(p) && seeded(p));
+  const dirPhases = BUNDLED_DIRS.map((d) => paths.filter((p) => p.startsWith(`${d}/`) && (PARSED.test(p) || JS.test(p)) && seeded(p)));
+  return [rootPhase, ...dirPhases].map((phase) => phase.sort());
+}
+
 function walk(root: string, dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(join(root, dir))) {
     if (name === "node_modules" || name.startsWith(".")) continue;
     const rel = posix.join(dir, name);
     if (statSync(join(root, rel)).isDirectory()) walk(root, rel, out);
-    else if (PARSED.test(name) && !name.endsWith(".d.ts")) out.push(rel);
+    else out.push(rel);
   }
   return out;
 }
@@ -134,11 +163,16 @@ const disk: Tree = {
   read: (rel) => readFileSync(join(root, rel), "utf8"),
 };
 
-// 1. Nothing the app builds from reaches parity.ts.
-const phases = BUNDLED_DIRS.filter((d) => existsSync(join(root, d))).map((d) => walk(root, d).filter((f) => !IS_CHECK.test(f)));
+// 1. Nothing the app builds from reaches parity.ts, and the walk reads every module it reaches.
+const rootFiles = readdirSync(root).filter((n) => statSync(join(root, n)).isFile());
+const phases = startPhases([...rootFiles, ...BUNDLED_DIRS.filter((d) => existsSync(join(root, d))).flatMap((d) => walk(root, d))]);
 const starts = phases.flat();
-for (const { chain } of reachTarget(disk, phases)) {
-  problems.push(`${chain[chain.length - 2]}: imports lib/scene/parity, which uses node:crypto and must never reach the app or the browser bundle\n  via ${chain.join(" → ")}\n  take NON_VISUAL_PART_KEYS from @/lib/scene/parity-keys instead`);
+for (const { kind, chain } of reachTarget(disk, phases)) {
+  if (kind === "parity") {
+    problems.push(`${chain[chain.length - 2]}: imports lib/scene/parity, which uses node:crypto and must never reach the app or the browser bundle\n  via ${chain.join(" → ")}\n  take NON_VISUAL_PART_KEYS from @/lib/scene/parity-keys instead`);
+  } else {
+    problems.push(`${chain[chain.length - 1]}: a JS module, which this walk does not read, so it cannot say whether it reaches lib/scene/parity\n  via ${chain.join(" → ")}\n  make it .ts, or teach lib/scene/parity-boundary.check.ts to parse it`);
+  }
 }
 
 // 2. parity-keys.ts stays node-free: it imports nothing at all, type imports included.
@@ -151,31 +185,56 @@ for (const { chain } of reachTarget(disk, phases)) {
 // 3. parity.ts hands out the very same list, so the script and the checks ignore what the build sheet ignores.
 if (FROM_PARITY !== FROM_KEYS) problems.push(`${TARGET}: NON_VISUAL_PART_KEYS must be re-exported from ./parity-keys, not a copy`);
 
-// 4. A canary: the walk must catch each spelling it is written for, and only those.
+// 4. A canary: over an in-memory tree seeded by the same rule, the walk finds EXACTLY these, each by
+//    its own chain — every spelling of the import, a root file, a JS module seeded or reached — and
+//    nothing for a type-only import, parity-keys, a bare package name, a stylesheet or JSON, scripts/,
+//    a *.check file or the root's JS config. (A bare `lib/scene/parity` is a package because tsconfig
+//    has no `baseUrl`; `@/*` is its only alias.)
+const CANARY_WANT = [
+  "parity: instrumentation-client.ts → lib/scene/parity.ts",
+  "parity: app/a/page.tsx → lib/mid.ts → lib/scene/parity.ts",
+  "js: app/b/page.tsx → lib/scene/hash-shim.js",
+  "parity: components/lazy.tsx → lib/scene/parity.ts",
+  "parity: components/via-index.tsx → lib/shim/index.ts → lib/scene/parity.ts",
+  "parity: lib/build/rel.ts → lib/scene/parity.ts",
+  "parity: lib/req.ts → lib/scene/parity.ts",
+  "js: lib/uses-script.ts → scripts/shim.mjs",
+  "js: lib/vendored.js",
+];
 {
   const files: Record<string, string> = {
+    "instrumentation-client.ts": 'import { sceneHash } from "@/lib/scene/parity";',
+    "next-env.d.ts": '/// <reference types="next" />',
+    "eslint.config.mjs": 'export { sceneHash } from "./lib/scene/parity.ts";',
     "lib/scene/parity.ts": 'import { createHash } from "node:crypto";',
     "lib/scene/parity-keys.ts": "export const NON_VISUAL_PART_KEYS = [];",
     "lib/scene/types.ts": "export type Scene = {};",
-    "app/a/page.tsx": 'import { x } from "@/lib/mid";',
+    "lib/scene/parity.check.ts": 'import { sceneHash } from "./parity";',
+    "scripts/scene-parity-core.ts": 'import { sceneHash } from "@/lib/scene/parity";',
+    "app/a/page.tsx": 'import "./page.css";\nimport { x } from "@/lib/mid";',
+    "app/a/page.css": "",
+    "app/b/page.tsx": 'import { sceneHash } from "@/lib/scene/hash-shim";',
+    "lib/scene/hash-shim.js": 'export { sceneHash } from "./parity";',
     "lib/mid.ts": 'export { NON_VISUAL_PART_KEYS as x } from "./scene/parity";',
     "lib/build/rel.ts": 'import { NON_VISUAL_PART_KEYS } from "../scene/parity";',
     "components/lazy.tsx": 'const m = () => import("@/lib/scene/parity.js");',
-    "lib/req.ts": 'const p = require("@/lib/scene/parity");',
-    "lib/via-index.ts": 'import "./shim";',
+    "components/via-index.tsx": 'import "@/lib/shim";',
     "lib/shim/index.ts": 'import * as p from "@/lib/scene/parity";',
+    "lib/req.ts": 'const p = require("@/lib/scene/parity");',
+    "lib/uses-script.ts": 'import "@/scripts/shim.mjs";',
+    "scripts/shim.mjs": 'export * from "../lib/scene/parity.ts";',
+    "lib/vendored.js": "export const v = 1;",
     "lib/typed.ts": 'import type { Scene } from "@/lib/scene/parity";\nimport { type Scene as S2 } from "./scene/parity";\nexport type { Scene as S3 } from "@/lib/scene/parity";',
     "lib/keys.ts": 'import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity-keys";',
     "lib/pkg.ts": 'import { createHash } from "node:crypto";\nimport x from "lib/scene/parity";',
+    "lib/leaf.ts": 'import "./styles.css";\nimport d from "./data.json";',
+    "lib/styles.css": "",
+    "lib/data.json": "{}",
   };
   const tree: Tree = { exists: (rel) => rel in files, read: (rel) => files[rel] };
-  const startsIn = Object.keys(files).filter((f) => f !== "lib/shim/index.ts");
-  const caught = new Set(reachTarget(tree, [startsIn]).map(({ chain }) => chain[chain.length - 2]));
-  const want = ["lib/mid.ts", "lib/build/rel.ts", "components/lazy.tsx", "lib/req.ts", "lib/shim/index.ts"];
-  for (const w of want) if (!caught.has(w)) problems.push(`canary: the walk no longer catches ${w}'s import of lib/scene/parity`);
-  for (const c of caught) if (!want.includes(c)) problems.push(`canary: the walk wrongly flags ${c} (a type-only import, parity-keys or a bare package name)`);
-  const viaPage = reachTarget(tree, [["app/a/page.tsx"]]).map(({ chain }) => chain.join(" → "));
-  if (viaPage.join() !== "app/a/page.tsx → lib/mid.ts → lib/scene/parity.ts") problems.push(`canary: the chain from a page reads ${JSON.stringify(viaPage)}`);
+  const got = reachTarget(tree, startPhases(Object.keys(files))).map(({ kind, chain }) => `${kind}: ${chain.join(" → ")}`);
+  for (const w of CANARY_WANT) if (!got.includes(w)) problems.push(`canary: the walk no longer finds ${w}`);
+  for (const g of got) if (!CANARY_WANT.includes(g)) problems.push(`canary: the walk wrongly finds ${g}`);
 }
 
 if (problems.length) {
@@ -183,4 +242,4 @@ if (problems.length) {
   console.error(`\n${problems.length} parity-boundary problem(s)`);
   process.exit(1);
 }
-console.log(`parity boundary ok: ${starts.length} modules under ${BUNDLED_DIRS.join(", ")} never reach ${TARGET}; ${KEYS} imports nothing; the canary catches 5 of 5 spellings and ignores the type-only ones`);
+console.log(`parity boundary ok: ${starts.length} modules (${phases[0].length} at the root, the rest under ${BUNDLED_DIRS.join(", ")}) never reach ${TARGET} and none is JS; ${KEYS} imports nothing; the canary finds exactly its ${CANARY_WANT.length}`);
