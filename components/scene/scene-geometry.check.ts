@@ -10,7 +10,11 @@ import { rod } from "@/lib/scene/cage";
 import { fittedRound, patternRepeat } from "@/lib/scene/pattern";
 import { blobBox, stoneParts } from "@/lib/scene/stone-parts";
 import type { CustomStone, StoneShape } from "@/lib/catalog/stones";
-import { clothBuild } from "@/lib/scene/tables";
+import { clothBuild, clothLookMaterial } from "@/lib/scene/tables";
+import { itemScene } from "@/lib/scene/item-scene";
+import { printBody } from "@/lib/scene/rug-print";
+import type { Product } from "@/lib/catalog/types";
+import type { Placement } from "@/lib/design-document/types";
 import { SKIRT_INSET_MM } from "@/lib/catalog/cloth";
 import { SKIRT_FOLD_CLEAR_MM } from "@/lib/scene/cloth";
 
@@ -592,6 +596,117 @@ const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
     const round = crossing({ kind: "circle", diameterMm: d }, (rim, p) => (p.x * rim.x + p.y * rim.y) / Math.hypot(rim.x, rim.y));
     assert(round > SKIRT_FOLD_CLEAR_MM / 2, `a ⌀${d / 10}'s clamped skirt never folds through its centre (closest ${round.toFixed(1)} mm)`);
   }
+}
+
+// EVE-180: a STRETCHED picture reads as the plan lays it (components/surface-fill.tsx ImageFill): its
+// top toward plan −y, its left toward plan −x. A texture's v runs UP the picture (flipY) and plan +y is
+// three's +z, so seen from above v is 1 at the shape's −z edge and 0 at its +z edge, u 0 at −x and 1 at
+// +x. A catalog rug whose own picture held "R & E" read it backwards in the room and in the product's
+// 3D view: v ran with +z. Every kind that wears one is built here through its own builder.
+{
+  const PIC = "/api/files/0b6f3a52-1c1e-4b52-9f53-1e0c7a1d2b3c/product/7d2a9e14-5b6c-4f1a-8e3d-2c1b0a9f8e7d.png";
+  const stretch = { url: PIC, fit: "stretch" as const };
+  type Uv = { u: number; v: number };
+  const at = (g: BufferGeometry, i: number): Uv => ({ u: g.getAttribute("uv").getX(i), v: g.getAttribute("uv").getY(i) });
+  /** Seen from above: the UV at the topmost face's −z, +z, −x and +x extremes (its own vertices — a
+   *  box's side faces share its top corners with UVs of their own). */
+  const fromAbove = (g: BufferGeometry) => {
+    const pos = g.getAttribute("position");
+    const nrm = g.getAttribute("normal");
+    const up = (i: number) => nrm.getY(i) > 0.99;
+    let top = -Infinity;
+    for (let i = 0; i < pos.count; i++) if (up(i)) top = Math.max(top, pos.getY(i));
+    let far = -1, nearest = -1, left = -1, right = -1;
+    for (let i = 0; i < pos.count; i++) {
+      if (!up(i) || Math.abs(pos.getY(i) - top) > 1e-6) continue;
+      if (far < 0 || pos.getZ(i) < pos.getZ(far)) far = i;
+      if (nearest < 0 || pos.getZ(i) > pos.getZ(nearest)) nearest = i;
+      if (left < 0 || pos.getX(i) < pos.getX(left)) left = i;
+      if (right < 0 || pos.getX(i) > pos.getX(right)) right = i;
+    }
+    return { far: at(g, far), near: at(g, nearest), left: at(g, left), right: at(g, right) };
+  };
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+  /** The plan's reading from above: its far (plan −y) edge toward the picture's top, its left toward the
+   *  picture's left — `whole` when the face is the whole box the picture is spread over (a rounded
+   *  edge or a smaller top face shows less of it, the same way round). */
+  const readsFromAbove = (g: BufferGeometry, what: string, whole = false) => {
+    const c = fromAbove(g);
+    const turned = c.far.v - c.near.v > 0.3 && c.right.u - c.left.u > 0.3;
+    const exact = !whole || (close(c.far.v, 1) && close(c.near.v, 0) && close(c.left.u, 0) && close(c.right.u, 1));
+    assert(turned && exact, `${what} reads as the plan draws it: top toward plan −y, left toward −x (v ${c.far.v.toFixed(2)} at −y, ${c.near.v.toFixed(2)} at +y; u ${c.left.u.toFixed(2)} at −x, ${c.right.u.toFixed(2)} at +x)`);
+  };
+  const pictured = (b: BodyNode, url = PIC) => bodyGeometry(b).find((x) => x.material.image?.url === url)?.geometry;
+  const bodyOf = (parts: Part[], material: MaterialRef): BodyNode => ({ kind: "body", id: "p", parts, material, instances: [{ at: vec3(0, 0, 0), rotationDeg: 0 }], tag: { type: "placement" } }) as unknown as BodyNode;
+  const row = (over: Partial<Product>): Product => ({ id: "eve180", name: "פריט", category: "other", layer: "floor", dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 10 }, categoryFields: {}, styleTags: [], variants: [], ...over }) as Product;
+  const roomBodies = (p: Product) => itemScene(p).scene.nodes.filter((n): n is BodyNode => n.kind === "body");
+  const withPicture = (p: Product) => roomBodies(p).map((b) => pictured(b)).find((g) => !!g);
+
+  // 1. A catalog rug's OWN picture (appearance.textureImage, swatchMaterial surfaced) — the bug.
+  const rug = withPicture(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: stretch } }));
+  assert(!!rug, "a catalog rug's own stretched picture reaches its room");
+  if (rug) readsFromAbove(rug, "a catalog rug's own picture", true);
+  // 2. A table top's (the outline-drawn kinds share swatchMaterial's surface).
+  const table = withPicture(row({ category: "tables", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 750 }, appearance: { shape: "rect", content: "none", textureImage: stretch } }));
+  assert(!!table, "a table's own stretched picture reaches its room");
+  if (table) readsFromAbove(table, "a table top's picture");
+  // 3. An added shape's own picture (the element model's partMaterial).
+  const shaped = withPicture(row({ dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 400 }, appearance: { shape: "rect", content: "none", parts: [{ id: "s", shape: "rect", widthMm: 1200, depthMm: 800, x: 600, y: 300, rotation: 0, zMm: 400, heightMm: 20, textureImage: stretch }] } }));
+  assert(!!shaped, "an added shape's own stretched picture reaches its room");
+  if (shaped) readsFromAbove(shaped, "an added shape's own picture", true);
+  // 4. A tablecloth's (clothLookMaterial), on its top.
+  const cloth = pictured(bodyOf(clothBuild({ kind: "rect", widthMm: 1800, depthMm: 900 }, 750).top, clothLookMaterial({ colour: "#f2e6e9", image: stretch })));
+  assert(!!cloth, "a tablecloth's stretched picture is on its top");
+  if (cloth) readsFromAbove(cloth, "a tablecloth's picture", true);
+  // 5. A rug's PRINT (the film, in its own frame — right since #101): unchanged.
+  const rect = { id: "r", variantId: "rug", layer: "floor", quantity: 1, scale: 1, position: { x: 0, y: 0 }, rotation: 0, print: { url: PIC, xMm: 0, yMm: 0, widthMm: 2000, aspect: 1, rotation: 0 } } as Placement;
+  const film = printBody(rect, { widthMm: 2000, depthMm: 2000 }, { at: vec3(0, 0, 0), rotationDeg: 0 }, 12);
+  const filmG = film ? pictured(bodyOf(film.parts, film.material)) : undefined;
+  assert(!!filmG, "a rug's print is a film with its picture");
+  if (filmG) readsFromAbove(filmG, "a rug's print", true);
+  // 6. An item drawn by the element model's fallback in the row's PHOTO (item-context.ts fallbackBody).
+  const photo = withPicture(row({ dimensions: { widthMm: 1200, depthMm: 800, heightMm: 900 }, imageUrl: PIC, appearance: { shape: "rect", content: "none", parts: [{ id: "q", shape: "rect", widthMm: 400, depthMm: 400, x: 0, y: 0, rotation: 0, zMm: 900, heightMm: 300 }] } }));
+  assert(!!photo, "a fallback item wears its row's photo stretched");
+  if (photo) readsFromAbove(photo, "a fallback item's photo, from above");
+
+  // 7. A FRONT panel (a backdrop) — laid from above, its whole face was ONE row of the picture. It is
+  // laid on its face, read from its front (plan +y, three +z): top-left u 0 v 1, bottom-right u 1 v 0.
+  const fromFront = (g: BufferGeometry) => {
+    const pos = g.getAttribute("position");
+    const nrm = g.getAttribute("normal");
+    let tl = -1, br = -1;
+    for (let i = 0; i < pos.count; i++) {
+      if (nrm.getZ(i) < 0.99) continue;
+      if (tl < 0 || pos.getX(i) - pos.getY(i) < pos.getX(tl) - pos.getY(tl)) tl = i;
+      if (br < 0 || pos.getX(i) - pos.getY(i) > pos.getX(br) - pos.getY(br)) br = i;
+    }
+    return tl < 0 ? null : { tl: at(g, tl), br: at(g, br) };
+  };
+  const backdrop = (over: Partial<Product["appearance"]>) =>
+    withPicture(row({ dimensions: { widthMm: 4000, depthMm: 30, heightMm: 2600 }, appearance: { shape: "rect", content: "none", plane: "front", ...over } }));
+  for (const [what, over] of [
+    ["a backdrop's own picture", { textureImage: stretch }],
+    ["a backdrop layer's own picture", { parts: [{ id: "l", plane: "front", shape: "rect", widthMm: 3200, depthMm: 1600, thicknessMm: 30, x: 0, y: 300, rotation: 0, zMm: 200, textureImage: stretch }] }],
+  ] as const) {
+    const g = backdrop(over as Partial<Product["appearance"]>);
+    const face = g ? fromFront(g) : null;
+    assert(!!face && close(face.tl.u, 0) && close(face.tl.v, 1) && close(face.br.u, 1) && close(face.br.v, 0), `${what} reads from the front: top-left u 0 v 1, bottom-right u 1 v 0 (got ${face ? `${face.tl.u.toFixed(2)},${face.tl.v.toFixed(2)} / ${face.br.u.toFixed(2)},${face.br.v.toFixed(2)}` : "no face"})`);
+  }
+
+  // Unchanged: a TILED picture keeps its UVs in metres (its repeat is laid by the texture), on a rug's
+  // top and on a panel's face; a contact shadow's falloff keeps v along +z.
+  const tiled = withPicture(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: { url: PIC, fit: "tile", tileMm: 400 } } }));
+  const tc = tiled ? fromAbove(tiled) : null;
+  assert(!!tc && close(tc.right.u - tc.left.u, 3) && close(tc.far.v - tc.near.v, 2), `a tiled rug picture keeps its UVs in metres, its top toward plan −y as before (u spans ${tc ? (tc.right.u - tc.left.u).toFixed(2) : "-"} over 3 m, v ${tc ? (tc.far.v - tc.near.v).toFixed(2) : "-"} over 2 m)`);
+  const tiledPanel = backdrop({ textureImage: { url: PIC, fit: "tile", tileMm: 400 } });
+  const tf = tiledPanel ? fromFront(tiledPanel) : null;
+  assert(!!tf && close(tf.br.u - tf.tl.u, 4) && close(tf.tl.v - tf.br.v, 2.6), `a tiled backdrop keeps its face's metres (u ${tf ? (tf.br.u - tf.tl.u).toFixed(2) : "-"} over 4 m, v ${tf ? (tf.tl.v - tf.br.v).toFixed(2) : "-"} over 2.6 m)`);
+  const shadow = roomBodies(row({ category: "rugs", appearance: { shape: "rect", content: "none", textureImage: stretch } }))
+    .concat(roomBodies(row({ category: "tables", dimensions: { widthMm: 1800, depthMm: 900, heightMm: 750 } })))
+    .map((b) => bodyGeometry(b).find((x) => x.material.kind === "contact")?.geometry)
+    .find((g) => !!g);
+  const sc = shadow ? fromAbove(shadow) : null;
+  assert(!!sc && close(sc.far.v, 0) && close(sc.near.v, 1), `a contact shadow keeps its own UVs, v along +z (v ${sc ? sc.far.v.toFixed(2) : "-"} at −y)`);
 }
 
 if (failed) {

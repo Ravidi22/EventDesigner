@@ -596,7 +596,7 @@ materials.dispose();
   const tile: Px = { width: 2, height: 2, data: new Uint8ClampedArray([200, 30, 30, 255, 0, 0, 0, 0, 0, 0, 200, 128, 0, 0, 0, 0]) };
   const logo: Px = { width: 4, height: 4, data: new Uint8ClampedArray(64) };
   logo.data!.set([240, 230, 210, 255], (1 * 4 + 1) * 4);
-  const pictures: Record<string, Px> = { "damask.png": tile, "logo.png": logo, "wood.jpg": { width: 2, height: 2 }, "big.png": { width: 4096, height: 2048 } };
+  const pictures: Record<string, Px> = { "damask.png": tile, "logo.png": logo, "wood.jpg": { width: 2, height: 2 }, "big.png": { width: 4096, height: 2048 }, "bigtile.png": { width: 4096, height: 2048 } };
   const loads: { url: string; texture: Texture; arrive: () => void; fail: () => void }[] = [];
   const loader = {
     load(url: string, onLoad?: (t: Texture) => void, _progress?: unknown, onError?: (e: unknown) => void): Texture {
@@ -643,9 +643,13 @@ materials.dispose();
   const bled = bledImage?.data ? { data: bledImage.data } : undefined;
   assert(!!bled?.data && film.map!.flipY && !film.map!.premultiplyAlpha, "browser: a print's picture goes up as its bytes, flipped and unpremultiplied (a canvas would premultiply the bleed away)");
   assert(!!bled && bled.data[3] === 0 && bled.data[0] === 240 && bled.data[1] === 230 && bled.data[2] === 210, `browser: a print's clear texel carries the logo's colour, still clear (got ${bled ? Array.from(bled.data.slice(0, 4)).join() : "none"})`);
-  // A picture larger than the room needs: a surface's at most SURFACE_LONG_SIDE, a print's the upload's.
+  // A picture larger than the room needs: a surface's at most SURFACE_LONG_SIDE by how it is laid — a
+  // stretched one is ONE copy over the whole shape, a 4 m rug ~4 mm a texel at 1024 (EVE-180), so it
+  // keeps more than a tile does — a print's the upload's.
+  assert(SURFACE_LONG_SIDE.stretch === 2048 && SURFACE_LONG_SIDE.tile === 1024, "browser: a stretched surface picture is redrawn at up to 2048, a tile at 1024");
   browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/big.png", fit: "stretch" } }, false);
   browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/big.png", fit: "stretch" }, imageAlpha: true }, false);
+  browser.get({ colour: "#ffffff", kind: "fabric", image: { url: "/api/files/org/product/bigtile.png", fit: "tile", tileMm: 400 } }, false);
   const sized: FakeCanvas[] = [];
   const createElement = (host.document as { createElement: () => FakeCanvas }).createElement;
   (host.document as { createElement: () => FakeCanvas }).createElement = () => {
@@ -654,8 +658,11 @@ materials.dispose();
     return c;
   };
   loadOf("big.png").arrive();
+  loadOf("bigtile.png").arrive();
   (host.document as { createElement: () => FakeCanvas }).createElement = createElement;
-  assert(sized.length === 2 && sized[0].width === SURFACE_LONG_SIDE && sized[0].height === SURFACE_LONG_SIDE / 2 && sized[1].width === 2400, `browser: a big surface picture is redrawn at ${SURFACE_LONG_SIDE}, a print at the upload's 2400 (got ${sized.map((c) => `${c.width}×${c.height}`).join(", ")})`);
+  const sizes = sized.map((c) => `${c.width}×${c.height}`).join(", ");
+  assert(sized.length === 3 && sized[0].width === SURFACE_LONG_SIDE.stretch && sized[0].height === SURFACE_LONG_SIDE.stretch / 2 && sized[1].width === 2400, `browser: a big stretched surface picture is redrawn at ${SURFACE_LONG_SIDE.stretch}, a print at the upload's 2400 (got ${sizes})`);
+  assert(sized[2]?.width === SURFACE_LONG_SIDE.tile && sized[2].height === SURFACE_LONG_SIDE.tile / 2, `browser: a big TILED surface picture is redrawn at ${SURFACE_LONG_SIDE.tile} (got ${sizes})`);
 
   // The SWEEP (PR #114's review): a colour tried on a cloth and left made a picture of its own, kept for
   // the viewer's life. After each build, what the scene no longer wears goes — canvas, GPU copy, the
