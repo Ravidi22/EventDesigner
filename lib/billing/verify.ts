@@ -17,7 +17,7 @@
 // Local databases only (lib/db/isolation/env.ts, imported FIRST: no mail, no bucket, no calendar):
 // the database is the one DATABASE_URL names, and a host that is not this machine is refused. It
 // used to read `.env.local`, which names a Neon database (PR #110 review). CI's isolation job runs it
-// against its service container, which is localhost.
+// against the Postgres that job starts on localhost (npm run db:local, EVE-174).
 import { refusal } from "@/lib/db/isolation/env";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
