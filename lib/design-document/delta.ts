@@ -46,7 +46,10 @@ const ASPECT_FIELDS: Record<TableAspect, (keyof DesignTable)[]> = {
   seats: ["seats"],
   seated: ["seated"],
   number: ["number"],
-  numbered: ["unnumbered"],
+  // A reserve table (EVE-175) is out of the numbering too: the two flags travel as ONE aspect, so a
+  // merge can never land "reserve" on a table that still shows a number, or drop it from one that
+  // does not.
+  numbered: ["unnumbered", "reserve"],
 };
 
 /** Under these a move or a turn is a hand resting on the mouse, not a decision. */
@@ -137,7 +140,7 @@ function sameAspect(aspect: TableAspect, a: DesignTable, b: DesignTable): boolea
       // Detected on WHICH table it is, not on its dimensions — those follow the type.
       return a.type === b.type && (a.variantId ?? null) === (b.variantId ?? null);
     case "numbered":
-      return !!a.unnumbered === !!b.unnumbered;
+      return !!a.unnumbered === !!b.unnumbered && !!a.reserve === !!b.reserve;
     default:
       return ASPECT_FIELDS[aspect].every((f) => sameValue(a[f], b[f]));
   }

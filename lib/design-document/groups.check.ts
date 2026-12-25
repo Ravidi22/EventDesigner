@@ -1,7 +1,8 @@
 // npm run check:groups — the self-check of ./groups.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { DesignDocumentContent, DesignTable, Placement } from "./types";
 import { type BenchLookup } from "./bench";
-import { duplicateNumbers, expandToGroups, freeNumbers, groupSeated, groupSeats, nextTableNumber, numberedUnits, orderedNumbering, refitBlock, shownNumbers, soleGroupId, spreadSeated, spreadSeats, tableLabel, tableNumber, type NumberingAxis, type NumberingCorner, type NumberingOptions } from "./groups";
+import { duplicateNumbers, expandToGroups, freeNumbers, groupSeated, groupSeats, isReserve, nextTableNumber, numberedUnits, orderedNumbering, refitBlock, reserveLabels, shownNumbers, soleGroupId, spreadSeated, spreadSeats, tableLabel, tableNumber, type NumberingAxis, type NumberingCorner, type NumberingOptions } from "./groups";
+import { apply } from "./actions";
 
 // ponytail: self-check. Run: npm run check:groups
 const assert = (c: boolean, m: string) => {
@@ -309,6 +310,42 @@ assert(tableNumber(withGift, withGift.tables[0]) === 7, "…whichever member ask
   assert(freeNumbers({ ...collide, tables: [at("h", 0), at("a", 1)] }, ["h"]).size === 0, "the head table keeps its 0");
   const two = freeNumbers({ ...collide, tables: [at("a", 1), at("b", 1), at("c", 1)] }, ["b", "c"]);
   assert(two.get("b") === 2 && two.get("c") === 3, "two returning tables never land on the same number");
+
+  // ── a reserve table (EVE-175): named R, out of the numbering ──────────────────────────────
+  const R = { unnumbered: true, reserve: true } as const;
+  const lone: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: [at("n1", 1), at("r", 2, R), at("n2", 3)], placements: [] };
+  const ru = numberedUnits(lone);
+  assert(ru.length === 3 && ru[2].id === "r" && ru[2].unnumbered === true && ru[2].reserve === "R", "ONE reserve table is a unit named R — out of the numbering, last");
+  assert(reserveLabels(lone).get("r") === "R" && reserveLabels(lone).size === 1, "…and reserveLabels names it R");
+  assert(tableLabel(lone, lone.tables[1]) === "שולחן R", "…its label is שולחן R");
+  assert(!shownNumbers(lone).includes(2) && nextTableNumber(lone) === 4, "it shows no number: the plan shows 1 and 3, the next table is 4");
+  assert(!orderedNumbering(lone).some((x) => x.id === "r"), "…and renumbering passes it by");
+  assert(!duplicateNumbers({ ...lone, tables: [...lone.tables, at("n4", 2)] }).has(2), "its hidden number is no duplicate");
+  const several: DesignDocumentContent = { ...lone, tables: [at("n1", 1), at("rb", 9, R), at("ra", 4, R)] };
+  const sl = reserveLabels(several);
+  assert(sl.get("ra") === "R1" && sl.get("rb") === "R2", "two reserve tables are R1 and R2, by the number each keeps underneath");
+  assert(tableLabel(several, several.tables[1]) === "שולחן R2", "…and each is labelled by its own");
+  assert(nextTableNumber(several) === 2, "…neither uses a number up");
+  const stray: DesignDocumentContent = { ...lone, tables: [at("n1", 1), at("x", 2, { reserve: true })] };
+  assert(!numberedUnits(stray).some((u) => u.reserve) && reserveLabels(stray).size === 0 && shownNumbers(stray).includes(2), "a reserve flag on a numbered table names nothing: it still shows its number");
+  // A block of reserve tables is ONE reserve unit, named once; a block with an ordinary table in it is not.
+  const blocks: DesignDocumentContent = {
+    ...lone,
+    tables: [at("n1", 1), at("b1", 5, { ...R, groupId: "B" }), at("b2", 6, { ...R, groupId: "B" }), at("m1", 7, { ...R, groupId: "M" }), at("m2", 8, { groupId: "M" })],
+    groups: [{ id: "B" }, { id: "M" }],
+  };
+  const bu = numberedUnits(blocks);
+  assert(bu.find((u) => u.id === "B")?.reserve === "R" && bu.filter((u) => u.reserve).length === 1, "a block of reserve tables is ONE reserve unit, the plan's only one: R");
+  assert(reserveLabels(blocks).get("b1") === "R" && reserveLabels(blocks).get("b2") === "R", "…every member wears the block's name");
+  assert(isReserve(blocks, blocks.tables[1]) && !isReserve(blocks, blocks.tables[3]), "…and is a reserve table; a block with one ordinary table is not");
+  assert(bu.find((u) => u.id === "M")?.number === 8 && !bu.find((u) => u.id === "M")?.reserve, "…which is numbered by its ordinary member");
+  assert(tableLabel(blocks, blocks.tables[2]) === "שולחן R", "a block member's label is the block's R");
+  // Turned off, it comes back into the numbering through freeNumbers: its own number if free, else the next.
+  const off = apply(lone, { type: "setTablesReserve", tableIds: ["r"], reserve: false });
+  const back = off.tables.find((x) => x.id === "r")!;
+  assert(!("reserve" in back) && !("unnumbered" in back) && back.number === 2, "a reserve table turned off is an ordinary table again, its free number back");
+  const taken = apply(apply(lone, { type: "renumberTable", id: "n2", number: 2 }), { type: "setTablesReserve", tableIds: ["r"], reserve: false });
+  assert(taken.tables.find((x) => x.id === "r")?.number === 3, "…or, when its number was taken meanwhile, the next one nobody shows");
 }
 
 // ── renumbering room by room ──────────────────────────────────────────────────────────────────

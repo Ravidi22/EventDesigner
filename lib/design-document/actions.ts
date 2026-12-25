@@ -32,8 +32,13 @@ export type Action =
   | { type: "removeTable"; id: string }
   | { type: "renumberTable"; id: string; number: number }
   // Take these tables out of the numbering (DesignTable.unnumbered), or put them back — a block by
-  // all its tables at once. Back in, each takes a number nobody else shows (freeNumbers).
+  // all its tables at once. Back in, each takes a number nobody else shows (freeNumbers), and is no
+  // reserve table any more either (a reserve table is always out of the numbering).
   | { type: "setTablesNumbered"; tableIds: string[]; numbered: boolean }
+  // Make these tables reserve tables (DesignTable.reserve, EVE-175) — out of the numbering, named R —
+  // or ordinary ones again, back in the numbering the way "ללא מספור" turned off comes back. A block
+  // by all its tables at once.
+  | { type: "setTablesReserve"; tableIds: string[]; reserve: boolean }
   /** Pin tables and items where they stand, or free them (DesignTable.locked / Placement.locked). */
   | { type: "setLocked"; refs: { kind: "table" | "placement"; id: string }[]; locked: boolean }
   | { type: "styleTable"; id: string; style: ElementStyle | undefined }
@@ -481,15 +486,25 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         placements: doc.placements.map((p) => (changes(p, items) ? flag(p) : p)),
       };
     }
+    case "setTablesReserve": {
+      const ids = new Set(action.tableIds);
+      // Off: a reserve table back in the numbering IS an ordinary table again — the same path, so it
+      // takes back its number or a free one (freeNumbers) and both flags go.
+      if (!action.reserve) return doc.tables.some((t) => ids.has(t.id) && t.reserve) ? reduce(doc, { type: "setTablesNumbered", tableIds: action.tableIds, numbered: true }) : doc;
+      if (!doc.tables.some((t) => ids.has(t.id) && !(t.reserve && t.unnumbered))) return doc;
+      // On: out of the numbering as well — it keeps its number underneath, as "ללא מספור" does.
+      return { ...doc, tables: doc.tables.map((t) => (ids.has(t.id) ? { ...t, unnumbered: true, reserve: true as const } : t)) };
+    }
     case "setTablesNumbered": {
       const ids = new Set(action.tableIds);
-      if (!doc.tables.some((t) => ids.has(t.id) && !!t.unnumbered === action.numbered)) return doc;
+      // Back in, a table that is out — or flagged reserve — changes; out, one that is in.
+      if (!doc.tables.some((t) => ids.has(t.id) && (action.numbered ? !!t.unnumbered || !!t.reserve : !t.unnumbered))) return doc;
       const flagged: DesignDocumentContent = {
         ...doc,
         tables: doc.tables.map((t) => {
           if (!ids.has(t.id)) return t;
           if (!action.numbered) return { ...t, unnumbered: true };
-          const { unnumbered: _out, ...rest } = t;
+          const { unnumbered: _out, reserve: _reserve, ...rest } = t;
           return rest;
         }),
       };
