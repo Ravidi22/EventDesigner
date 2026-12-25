@@ -284,8 +284,8 @@ export function nextChip(count: number, lit: number, focused: number | null, onw
 /** Whether the author camera takes its walking keys (WASD, the arrows, Q/E) at all. A hidden viewer
  *  takes none — the studio keeps its 3D card mounted when closed, and its camera used to take every
  *  arrow on the page from the sketch, whose arrows move the selection. A compact viewer (the cards,
- *  /scene: `onlyWhileOver`) walks only while the pointer is on it; any other (the client's room, the
- *  product dialog) wherever it is. */
+ *  /scene, the product dialog: `onlyWhileOver`) walks only while the pointer is on it; the client's
+ *  room (the portal, /v), the one that is not, wherever it is. */
 export function walkKeysLive(at: { hidden: boolean; onlyWhileOver: boolean; over: boolean }): boolean {
   return !at.hidden && (!at.onlyWhileOver || at.over);
 }

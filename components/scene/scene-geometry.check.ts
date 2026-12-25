@@ -1,9 +1,9 @@
 // The viewer's geometry grouping: the room merges every part of one material into one geometry; the
 // one-item scene (BodyNode.keepPieces) keeps the parts a recipe named apart, so a later click can
 // say which part it hit. Node-side, no GPU. Run: npm run check:scene-geometry
-import { Matrix4, Vector3, type BufferGeometry } from "three";
+import { BufferGeometry as Geometry, Float32BufferAttribute, Matrix4, Vector3, type BufferGeometry } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry } from "@/components/scene/scene-geometry";
+import { bevelFor, bodyGeometry, geometrySignature, outlineGeometry, partGeometry, splitTees } from "@/components/scene/scene-geometry";
 import { mergeBodies } from "@/components/scene/drawn-bodies";
 import { vec3, type BodyNode, type LatheRelief, type MaterialRef, type Part } from "@/lib/scene/types";
 import { rod } from "@/lib/scene/cage";
@@ -865,6 +865,18 @@ function wallWithOpenings(what: string, entrances: VenueStructure["entrances"]):
     });
   });
   assert(offUv === 0, `${what}: the wall's uv is laid as a box's, metres from its start and its base (${offUv} corners off)`);
+}
+// The cut keeps the order the triangles came in, each cut one's halves where it stood, so a
+// see-through panel draws as it did (PR #126 re-check): the first triangle here is cut at the
+// second's corner (1, 0), the others are not.
+{
+  const g = new Geometry();
+  g.setAttribute("position", new Float32BufferAttribute([0, 0, 0, 2, 0, 0, 0, 1, 0, 1, 0, 0, 1, -1, 0, 0.5, -1, 0, 5, 5, 0, 6, 5, 0, 5, 6, 0], 3));
+  const cut = splitTees(g);
+  const pos = cut.getAttribute("position");
+  const seq: string[] = [];
+  for (let i = 0; i < pos.count; i += 3) seq.push([0, 1, 2].map((k) => `${pos.getX(i + k)},${pos.getY(i + k)}`).join(" "));
+  assert(seq.join(" | ") === "0,0 1,0 0,1 | 1,0 2,0 0,1 | 1,0 1,-1 0.5,-1 | 5,5 6,5 5,6", `splitTees keeps the triangles in order, a cut one's halves where it stood (${seq.join(" | ")})`);
 }
 const door = (id: string, at: number, w: number, doubleDoor = false) => ({ id, wallId: "w-n", distanceMm: at, widthMm: w, swingInward: true, doubleDoor });
 const win = (id: string, at: number, w: number, sillMm = 900, headMm = 2200) => ({ id, wallId: "w-n", distanceMm: at, widthMm: w, swingInward: false, doubleDoor: false, kind: "window" as const, sillMm, headMm });

@@ -326,7 +326,7 @@ const TEE_EPS_M = 1e-5;
  *  the last's, through the others' corners — and there the rasterizer leaves a crack. Every
  *  attribute is carried along the edge (position, normal and uv are linear on a flat triangle); the
  *  point itself is the corner's, exactly. The same geometry when there is nothing to cut. */
-function splitTees(g: BufferGeometry): BufferGeometry {
+export function splitTees(g: BufferGeometry): BufferGeometry {
   const pos = g.getAttribute("position");
   if (!pos || g.index || pos.count < 6) return g;
   const names = Object.keys(g.attributes);
@@ -386,11 +386,15 @@ function splitTees(g: BufferGeometry): BufferGeometry {
   const P3 = (v: number[]): [number, number, number] => [v[offs[at]], v[offs[at] + 1], v[offs[at] + 2]];
   const out: number[][] = [];
   let cut = false;
+  // A stack taken from its end, filled last triangle first, and a cut triangle's two halves pushed
+  // second half first: the triangles come out in the order they went in, each cut one's halves where
+  // it stood (a see-through panel draws as it did). The halves go back on it, as they may cross
+  // further corners.
   const todo: number[][][] = [];
-  for (let i = 0; i + 2 < pos.count; i += 3) todo.push([verts[i], verts[i + 1], verts[i + 2]]);
-  // A cut triangle goes back on the list (its halves may cross further corners); a guard keeps a
-  // degenerate input from looping.
-  for (let guard = 0; todo.length && guard < 200000; guard++) {
+  for (let i = pos.count - pos.count % 3 - 3; i >= 0; i -= 3) todo.push([verts[i], verts[i + 1], verts[i + 2]]);
+  for (let guard = 0; todo.length; guard++) {
+    // A degenerate input that keeps cutting: the geometry as it came, never one with triangles lost.
+    if (guard >= 200000) return g;
     const tri = todo.pop()!;
     let split = false;
     for (let k = 0; k < 3 && !split; k++) {
@@ -403,7 +407,7 @@ function splitTees(g: BufferGeometry): BufferGeometry {
       m[offs[at]] = hit.p[0];
       m[offs[at] + 1] = hit.p[1];
       m[offs[at] + 2] = hit.p[2];
-      todo.push([a, m, c], [m, b, c]);
+      todo.push([m, b, c], [a, m, c]);
       split = cut = true;
     }
     if (!split) out.push(...tri);
@@ -500,7 +504,9 @@ function panelGeometry(part: Extract<Part, { shape: "panel" }>): BufferGeometry 
       const mine = holes && (part.face.length === 1 ? holes : holes.filter((h) => h.outline.length > 0 && insidePoints(h.outline[0], o.outline)));
       const g = extrude(mine?.length ? shapeOf(o, -1, mine) : shapeOf(o, -1));
       if (!g) continue;
-      const whole = splitTees(g);
+      // Only a face that can have a T-junction pays for the search: one with holes (a corner of one
+      // ring in line with another's) or a wall's (`boxUv`, every stretch round its openings).
+      const whole = part.boxUv || mine?.length ? splitTees(g) : g;
       if (whole !== g) g.dispose();
       if (part.boxUv) boxLaidUv(whole, part.widthMm, t);
       pieces.push(whole);

@@ -965,7 +965,7 @@ assert(near(w[0], 1) && near(w[1], 0.75) && near(w[2], 2), "toWorld as frame.ts 
 
 // --- whose keys the arrows are (2026-11-30 review): the studio's 3D card stays mounted when closed, and
 // its camera took every arrow on the page — the sketch's arrows, which move the selection, went dead.
-assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a viewer that is not compact (the client's room) walks wherever the pointer is");
+assert(walkKeysLive({ hidden: false, onlyWhileOver: false, over: false }), "walk keys: a viewer that is not compact (the client's room: the portal, /v) walks wherever the pointer is");
 assert(!walkKeysLive({ hidden: true, onlyWhileOver: false, over: true }), "walk keys: a hidden viewer takes no key");
 assert(!walkKeysLive({ hidden: false, onlyWhileOver: true, over: false }), "walk keys: the studio card leaves the arrows to the sketch unless the pointer is on it");
 assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk keys: …and walks while the pointer is on it");
@@ -1000,7 +1000,7 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(walkKeyRoute(press, { ...live, over: false }) === "pass", "walk route: off the card, the sketch's");
   assert(walkKeyRoute({ ...press, held: true }, { ...live, over: false }) === "walk", "walk route: a key held for a walk stays the camera's (its repeats) after the pointer leaves");
   assert(walkKeyRoute({ ...press, held: true }, { ...live, hidden: true }) === "pass" && walkKeyRoute(press, { ...live, hidden: true }) === "pass", "walk route: a hidden card takes nothing, held or not");
-  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a viewer that is not compact (the client's room, the product dialog) walks wherever the pointer is");
+  assert(walkKeyRoute(press, { hidden: false, onlyWhileOver: false, over: false }) === "walk", "walk route: a viewer that is not compact (the client's room: the portal, /v) walks wherever the pointer is");
   const camera = readFileSync("components/scene/scene-camera.tsx", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   const at = camera.indexOf("const down = (e: KeyboardEvent)");
   const down = at >= 0 ? camera.slice(at, camera.indexOf("const up = (e: KeyboardEvent)", at)) : "";
