@@ -12,6 +12,7 @@ import { controlClassName } from "./control";
 import { NumberField } from "./number-field";
 import { Popover } from "./popover";
 import { SearchInput } from "./search-input";
+import { useRoleCan } from "./studio-role-context";
 import { tabKeyTarget } from "./tab-keys";
 import { UnderlineTabs, tabPanelProps } from "./underline-tabs";
 
@@ -236,6 +237,9 @@ function NameSearch({ label, onPick }: { label: string; onPick: (hex: string) =>
 
 function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: string) => void }) {
   const [saved, loaded] = useSavedColours();
+  // The saved row is the studio's settings: crew picks from it and never adds or removes a swatch
+  // (addSavedColour / removeSavedColour refuse, EVE-172), so for crew the slot after it is empty.
+  const canChange = useRoleCan("studioSettings");
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const isSaved = !!current && saved.some((s) => s.hex === current);
@@ -258,7 +262,7 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
         ))}
         {/* One slot after the swatches: the colour shown is saved → a bin takes it off the row;
             it is not → a + saves it (asking for an optional name first). */}
-        {isSaved ? (
+        {!canChange ? null : isSaved ? (
           <button
             type="button"
             disabled={!loaded}
@@ -285,7 +289,9 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
           )
         )}
       </SwatchRow>
-      {saved.length === 0 && !naming && <p className="mt-1 text-xs text-muted">{current ? "שמרו כאן את הגוונים של הסטודיו." : "בחרו צבע כדי לשמור אותו."}</p>}
+      {saved.length === 0 && !naming && (
+        <p className="mt-1 text-xs text-muted">{!canChange ? "אין עדיין צבעים שמורים בסטודיו." : current ? "שמרו כאן את הגוונים של הסטודיו." : "בחרו צבע כדי לשמור אותו."}</p>
+      )}
       {naming && current && (
         <div className="mt-2 flex items-center gap-1.5">
           <SwatchDot hex={current} />

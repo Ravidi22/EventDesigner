@@ -7,12 +7,13 @@
 // A DRY RUN unless --yes: prints, per due business, the rows it would delete and keep.
 // Refuses any database but this machine's, unless --prod-ok AND DATABASE_URL is exactly
 // PROD_DIRECT_URL (the production branch's direct host — memory "neon-branches-and-production-accounts").
-// Develop's Neon branch holds real data and is never swept from here.
+// Develop's Neon branch holds real data and is never swept from here. "This machine" is read the way
+// the DRIVER reads the URL (sweepTarget, lib/db/local-url.ts, PR #120 review S2); the production door
+// is an exact match of the whole string, as it always was.
 import { config } from "dotenv";
+import { dialledHosts, sweepTarget } from "@/lib/db/local-url";
 config({ path: ".env.local" });
 config();
-
-const LOCAL = ["localhost", "127.0.0.1", "::1", "[::1]"];
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -22,12 +23,13 @@ function arg(name: string): string | undefined {
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  const host = new URL(url).hostname;
-  const prod = process.argv.includes("--prod-ok") && !!process.env.PROD_DIRECT_URL && url === process.env.PROD_DIRECT_URL;
-  if (!LOCAL.includes(host) && !prod) {
-    console.error(`DATABASE_URL points at ${host}. This sweep deletes businesses: local only, or --prod-ok with DATABASE_URL set to PROD_DIRECT_URL.`);
+  const where = sweepTarget(url, process.argv.includes("--prod-ok"), process.env.PROD_DIRECT_URL);
+  if ("refused" in where) {
+    console.error(`${where.refused}. This sweep deletes businesses: local only, or --prod-ok with DATABASE_URL set to PROD_DIRECT_URL.`);
     process.exit(2);
   }
+  const prod = where.target === "production";
+  const host = prod ? "PRODUCTION" : dialledHosts(url).join(",");
   const { sweepAccounts } = await import("@/lib/account/erase");
   const { eraseRunRefusal } = await import("@/lib/account/rules");
   const { fileDriver } = await import("@/lib/files/driver");
@@ -37,7 +39,7 @@ async function main() {
     console.error(refused);
     process.exit(2);
   }
-  console.log(`database: ${prod ? "PRODUCTION" : host} · files: ${driver}`);
+  console.log(`database: ${host} · files: ${driver}`);
 
   const now = arg("--now") ? new Date(arg("--now")!) : new Date();
   if (Number.isNaN(now.getTime())) throw new Error("--now is not a date");

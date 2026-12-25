@@ -91,7 +91,6 @@ export function ApplyTablesDialog({
   units,
   sourceId,
   noBlockMates = false,
-  selectedTableIds,
   what,
   onApply,
   onClose,
@@ -104,8 +103,6 @@ export function ApplyTablesDialog({
   sourceId: string;
   /** The source is its whole block (the block's own bar), so "שאר הבלוק" means nothing. */
   noBlockMates?: boolean;
-  /** Tables selected on the plan when the dialog opened, for "שסימנתם". */
-  selectedTableIds: string[];
   what: ApplyWhat;
   /** `inBlock`: the keys are the source's block-mates (table ids), not units. */
   onApply: (groups: PatternGroup[], mode: "add" | "replace", inBlock: boolean) => void;
@@ -114,11 +111,18 @@ export function ApplyTablesDialog({
   reserve?: ReadonlyMap<string, string>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const poolsRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // Mounted only while open (the studio renders it under a condition), so it opens on mount.
+  // showModal() puts the focus on the first control, the header's ✕ (PR #107 review): it starts at
+  // step 1's chosen pool instead, where the dialog's work starts. The ✕ stays in the Tab order.
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) {
+      d.showModal();
+      poolsRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]:enabled')?.focus();
+    }
   }, []);
   // Every way out CLOSES the <dialog> first and lets its `close` event tell the studio: a modal closed
   // with close() hands the focus back to the button that opened it, one unmounted while still open
@@ -140,6 +144,14 @@ export function ApplyTablesDialog({
     setHandAdded(new Set());
     setHandRemoved(new Set());
   };
+  // "איפוס הבחירה הידנית" is there only while there ARE hand picks, so pressing it unmounts it with
+  // the focus on it, and the focus fell to <body> with the dialog still open: the plan behind it then
+  // took M, and Delete deleted the source (PR #115 review). It goes to the map's tab stop instead,
+  // where the picks being reset were made (else step 1's chosen pool).
+  const resetHand = () => {
+    clearHand();
+    (mapRef.current?.querySelector<SVGGElement>('[tabindex="0"]') ?? poolsRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]:enabled'))?.focus();
+  };
 
   const rows: PatternTable[] = useMemo(() => patternUnits(units), [units]);
   const source = unitOf(units, sourceId);
@@ -147,12 +159,8 @@ export function ApplyTablesDialog({
   const sourceTable = tables.find((t) => t.id === sourceId);
   const mates = source && isBlock(source) && !noBlockMates ? source.ids.filter((id) => id !== sourceId) : [];
   const inBlock = pool === "block" && mates.length > 0;
-  const selectedKeys = useMemo(
-    () => [...new Set(selectedTableIds.map((id) => unitOf(units, id)?.key).filter((k): k is string => !!k))],
-    [selectedTableIds, units],
-  );
 
-  const read = (scope: TableScope, r: TableRhythm, inv: boolean) => scopedPattern(rows, scope, r, { sourceId: sourceKey, selectedIds: selectedKeys, invert: inv });
+  const read = (scope: TableScope, r: TableRhythm, inv: boolean) => scopedPattern(rows, scope, r, { sourceId: sourceKey, invert: inv });
   const poolCount = (scope: TableScope) => read(scope, "all", false).same.filter((k) => k !== sourceKey).length;
   const halves = rhythm !== "all" && !inBlock;
   const canShade = what.kind === "item" && what.shades.length >= 2 && halves;
@@ -176,6 +184,8 @@ export function ApplyTablesDialog({
   const itemVariant = what.kind === "item" ? what.variantId : undefined;
   const shadeOf = (id: string | undefined) => (what.kind === "item" ? what.shades.find((sh) => sh.id === id) : undefined);
   const fillFor = (key: string) => (twoShades ? (shadeOf(sameHalf.has(key) ? itemVariant : second)?.swatch ?? "var(--color-accent-wash)") : "var(--color-accent-wash)");
+  // The same split by name, for a screen reader: the map's colours alone say nothing (EVE-166).
+  const shadeName = twoShades ? (key: string) => shadeOf(sameHalf.has(key) ? itemVariant : second)?.name : undefined;
 
   const keyOf = (tableId: string) => (inBlock ? tableId : (unitOf(units, tableId)?.key ?? tableId));
   const isSource = (tableId: string) => (inBlock ? tableId === sourceId : keyOf(tableId) === sourceKey);
@@ -183,6 +193,10 @@ export function ApplyTablesDialog({
   const num = sourceTable ? (reserve?.get(sourceTable.id) ?? (!sourceTable.unnumbered ? String(sourceTable.number) : "")) : "";
   const sourceName = source && isBlock(source) && noBlockMates ? "הבלוק" : num ? `שולחן ${num}` : "השולחן";
   const noun = inBlock ? (targets.length === 1 ? "שולחן אחד בבלוק" : `${targets.length} שולחנות בבלוק`) : targets.length === 1 ? "שולחן אחד" : `${targets.length} שולחנות`;
+  // The verb agrees with the count (PR #115 review): one table "יקבל", more "יקבלו", none at all is
+  // said in words (the map's name is what a screen reader says on entering it).
+  const gets = targets.length === 1 ? "יקבל" : "יקבלו";
+  const mapSays = targets.length === 0 ? `אף שולחן לא יקבל את ${VERB[what.kind]}` : `${noun} ${gets} את ${VERB[what.kind]}`;
   const tablesN = (n: number) => (n === 0 ? "אין" : n === 1 ? "שולחן אחד" : `${n} שולחנות`);
 
   const travels = what.kind === "table" ? what.travels(mode, inBlock) : undefined;
@@ -202,10 +216,10 @@ export function ApplyTablesDialog({
 
   const pools: { id: Pool; label: string; sub: string; disabled?: boolean }[] = [
     { id: "all", label: "כל השולחנות", sub: tablesN(poolCount("all")) },
-    { id: "type", label: "אותו סוג", sub: tablesN(poolCount("type")) },
+    // Nothing else of the source's type: nothing to choose (QA on #107).
     (() => {
-      const n = poolCount("selected");
-      return { id: "selected" as const, label: "שסימנתם", sub: n ? tablesN(n) : "אין סימון כרגע", disabled: n === 0 };
+      const n = poolCount("type");
+      return { id: "type" as const, label: "אותו סוג", sub: n ? tablesN(n) : "אין עוד מהסוג הזה", disabled: n === 0 };
     })(),
     ...(mates.length ? [{ id: "block" as const, label: "שאר הבלוק", sub: tablesN(mates.length) }] : []),
   ];
@@ -244,7 +258,7 @@ export function ApplyTablesDialog({
 
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
           <Step n={1} title="מאיפה בוחרים">
-            <div role="group" aria-label="מאיפה בוחרים" className="grid grid-cols-2 gap-2 sm:flex">
+            <div ref={poolsRef} role="group" aria-label="מאיפה בוחרים" className="grid grid-cols-2 gap-2 sm:flex">
               {pools.map((p) => {
                 const on = pool === p.id;
                 return (
@@ -325,7 +339,7 @@ export function ApplyTablesDialog({
             title="בודקים על המפה"
             aside={
               hand ? (
-                <button type="button" onClick={clearHand} className="shrink-0 text-xs font-medium text-accent hover:text-accent-hover">
+                <button type="button" onClick={resetHand} className="shrink-0 text-xs font-medium text-accent hover:text-accent-hover">
                   איפוס הבחירה הידנית
                 </button>
               ) : !inBlock ? (
@@ -333,17 +347,21 @@ export function ApplyTablesDialog({
               ) : undefined
             }
           >
-            <PatternMap
-              tables={tables}
-              keyOf={keyOf}
-              isSource={isSource}
-              picked={picked}
-              fillFor={fillFor}
-              interactive={!inBlock}
-              onToggle={togglePick}
-              label={`מפת השולחנות - ${noun} יקבלו את ${VERB[what.kind]}`}
-              reserve={reserve}
-            />
+            <div ref={mapRef} className="contents">
+              <PatternMap
+                tables={tables}
+                units={units}
+                keyOf={keyOf}
+                isSource={isSource}
+                picked={picked}
+                fillFor={fillFor}
+                shadeName={shadeName}
+                interactive={!inBlock}
+                onToggle={togglePick}
+                label={`מפת השולחנות - ${mapSays}`}
+                reserve={reserve}
+              />
+            </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded-full bg-accent" aria-hidden />
@@ -359,7 +377,7 @@ export function ApplyTablesDialog({
               ) : (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded-full border-[1.5px] border-accent bg-accent-wash" aria-hidden />
-                  {`יקבלו את ${VERB[what.kind]}`}
+                  {`${gets} את ${VERB[what.kind]}`}
                 </span>
               )}
               <span className="inline-flex items-center gap-1.5">

@@ -1,5 +1,5 @@
 // npm run check:files — the self-check of ./keys.ts, kept beside it so it never ships in the browser bundle (EVE-54).
-import { buildKey, isAllowedType, isSafeKey, keyFromUrl, orgOfKey, parseBases, sameOriginUrl } from "./keys";
+import { buildKey, isAllowedType, isSafeKey, keyFromUrl, orgOfKey, parseBases, pictureMayBeClear, sameOriginUrl } from "./keys";
 
 // ponytail: self-check. Run: npm run check:files
 const assert = (ok: boolean, what: string) => {
@@ -74,5 +74,15 @@ process.env.NEXT_PUBLIC_R2_PUBLIC_URL = saved.now;
 process.env.NEXT_PUBLIC_R2_RETIRED_URLS = saved.old;
 if (saved.now === undefined) delete process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
 if (saved.old === undefined) delete process.env.NEXT_PUBLIC_R2_RETIRED_URLS;
+
+// Whether a stored picture may have CLEAR pixels (the 3D room lays such a picture over its surface's
+// colour, or bleeds a print's colour into them): read off the key's extension, which the app minted.
+{
+  const png = `/api/files/${buildKey(org, "product", "image/png")}`;
+  const jpg = `/api/files/${buildKey(org, "product", "image/jpeg")}`;
+  assert(pictureMayBeClear(png) && pictureMayBeClear(png.replace(".png", ".webp")) && pictureMayBeClear(png.replace(".png", ".avif")), "a PNG, a WebP, an AVIF may be clear");
+  assert(!pictureMayBeClear(jpg) && !pictureMayBeClear(jpg.replace(".jpg", ".jpeg")), "…a JPEG never");
+  assert(pictureMayBeClear("data:image/png;base64,AAAA") && pictureMayBeClear("https://elsewhere.example/a.jpg"), "…and a picture that is not ours is taken as one that may be");
+}
 
 console.log("files/keys self-check passed");

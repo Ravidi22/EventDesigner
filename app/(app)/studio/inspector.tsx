@@ -649,8 +649,9 @@ export type InspectorProps = {
   onStageSurface: (variantId: string | null) => void;
   onStageCorners: (on: boolean) => void;
   onStageExceed: (on: boolean) => void;
-  /** Save the selected stage as a named template. */
-  onSaveTemplate: (name: string) => void;
+  /** Save the selected stage as a named template. Absent = no template group: the templates are the
+   *  studio's settings, which crew does not change (saveStageTemplate refuses, EVE-172). */
+  onSaveTemplate?: (name: string) => void;
   /** Set when the selection is a group (or a handful) made only of stages — the bar then speaks of
    *  stages, offers to make them one, and sets what a stage's bar sets on every one of them. */
   stageGroup: StageGroupPanel | null;
@@ -2000,7 +2001,7 @@ export function Inspector({
               </Note>,
               true,
             ),
-          G("template", BookmarkPlus, "תבנית", "שמירה", <SaveTemplateFields onSave={onSaveTemplate} />),
+          !!onSaveTemplate && G("template", BookmarkPlus, "תבנית", "שמירה", <SaveTemplateFields onSave={onSaveTemplate} />),
         ],
         ["edges", "built"],
       );
@@ -5003,7 +5004,7 @@ function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUplo
             <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
             {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
           </Button>
-          <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF).</Note>
+          <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF). קו דק מחצי ס״מ על השטיח עלול להיעלם בתלת־ממד במבט מרחוק.</Note>
         </>
       )}
       {error && <p className="text-xs text-alert-ink">{error}</p>}

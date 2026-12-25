@@ -550,7 +550,9 @@ export function StageDrawBar({
   onShape: (shape: AreaShape) => void;
   templates: { id: string; name: string }[];
   onTemplate: (id: string) => void;
-  onRemoveTemplate: (id: string) => void;
+  /** Absent = the templates are placed, never deleted: they are the studio's settings, which crew
+   *  does not change (deleteStageTemplate refuses, EVE-172). */
+  onRemoveTemplate?: (id: string) => void;
   onClose: () => void;
 }) {
   // The instruction for the shape chosen — what each option's tooltip used to say — and the
@@ -572,7 +574,9 @@ export function StageDrawBar({
             side="top"
             items={[
               ...templates.map((t) => ({ label: t.name, icon: LayoutTemplate, onSelect: () => onTemplate(t.id) })),
-              ...templates.map((t, i) => ({ label: `מחיקת התבנית ״${t.name}״`, icon: Trash2, danger: true, separated: i === 0, onSelect: () => setAsking(t) })),
+              ...(onRemoveTemplate
+                ? templates.map((t, i) => ({ label: `מחיקת התבנית ״${t.name}״`, icon: Trash2, danger: true, separated: i === 0, onSelect: () => setAsking(t) }))
+                : []),
             ]}
           />
         ) : (
@@ -582,7 +586,7 @@ export function StageDrawBar({
                 {t.name}
               </Button>
               {/* A bin, never an ✕ — in a popup an ✕ means close. */}
-              <BarButton icon={Trash2} label={`מחיקת התבנית ״${t.name}״`} onClick={() => setAsking(t)} />
+              {onRemoveTemplate && <BarButton icon={Trash2} label={`מחיקת התבנית ״${t.name}״`} onClick={() => setAsking(t)} />}
             </span>
           ))
         )}
@@ -599,7 +603,7 @@ export function StageDrawBar({
         body="התבנית תימחק מהסטודיו. במות שכבר הונחו ממנה נשארות כמו שהן."
         confirmLabel="מחיקה"
         onConfirm={() => {
-          if (asking) onRemoveTemplate(asking.id);
+          if (asking) onRemoveTemplate?.(asking.id);
           setAsking(null);
         }}
         onClose={() => setAsking(null)}

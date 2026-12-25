@@ -6,6 +6,25 @@ export function isTypingTarget(): boolean {
   return el instanceof HTMLElement && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
 }
 
+// A key that belongs to a DIALOG, not to the plan behind it (EVE-166). Pressed inside a <dialog>, it
+// is the dialog's — a Space presses its button, a Backspace or a Delete with a button focused there
+// must not delete what is selected on the plan. And with a MODAL dialog open, a key with the focus
+// on <body> is the dialog's too: a control that unmounts while focused (a reset that is only there
+// while there is something to reset) drops the focus to <body> with the dialog still up, and the
+// plan behind it took M, and Delete deleted the table (PR #115 review). `inside`: the canvas asking —
+// a dialog that HOLDS it (the shape editor's plan, in the catalog drawer) still lets it have its keys.
+export function keyIsDialogs(e: Event, inside?: Element | null): boolean {
+  if (typeof document === "undefined") return false;
+  const holds = (d: Element) => !!inside && d.contains(inside);
+  const own = e.target instanceof Element ? e.target.closest("dialog") : null;
+  if (own) return !holds(own);
+  try {
+    return [...document.querySelectorAll("dialog")].some((d) => d.matches(":modal") && !holds(d));
+  } catch {
+    return false; // a browser without :modal — the dialog's own keys still went to it above
+  }
+}
+
 // Multi-select modifier for every clickable thing on a plan (walls, corners, zones, features,
 // doors, the marquee): Shift, this app's original convention, plus Ctrl/Cmd — the one most people
 // already reach for from a file manager or another design tool — so either habit adds to the

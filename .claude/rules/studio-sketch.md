@@ -42,7 +42,7 @@ Short form: each rule's reasoning, history and "how it breaks" are in `docs/deci
 
 - **A runner is not the table's cloth (`isRunner`/`anchorOf`, lib/catalog/categories.ts).** Filed under `tablecloths`, it resolves to anchor `free`: an item ON the table that never replaces the cloth (`coverOn`), left alone by the arrange actions. Clamp by `DressingSpot.box`, not `chipBox`.
 
-- **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog (EVE-148) for table, chair, set, item: a pool, then a rhythm on it (`scopedPattern`), from the SOURCE; an item's 2nd shade = other half (`shadeGroups`).
+- **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog for table, chair, set, item: pool → rhythm (`scopedPattern`) from the SOURCE; 2nd shade = other half (`shadeGroups`); map: 1 Tab stop (EVE-166).
 
 - **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over the table. `TableDesign` is LEGACY — nothing writes one.
 

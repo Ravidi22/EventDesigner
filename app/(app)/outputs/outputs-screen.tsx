@@ -67,7 +67,8 @@ import { WorkspaceFailed } from "@/components/workspace-failed";
 import { Quote, statusOf } from "./quote";
 import { buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
 import { DocRail, type RailDoc } from "./doc-rail";
-import { HEADS, idleFoot, MARGIN_MM, TRIM, VIEWS, type Paper } from "./outputs-pending";
+import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper } from "./outputs-pending";
+import { useRoleCan } from "@/components/studio-role-context";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
 
@@ -109,7 +110,11 @@ export function OutputsScreen({
   owner?: boolean;
 }) {
   const meeting = frame === "meeting";
-  const [view, setView] = useState<View>(initialView ?? "quote");
+  // The quote is money: a role without it (crew) has no quote document here, in the rail or on the
+  // light table, and the screen opens on the map set (EVE-172, Ravid 2026-12-25). The quote's reads
+  // refuse crew whatever this screen shows.
+  const money = useRoleCan("money");
+  const [view, setView] = useState<View>(() => openingView(initialView, money));
   const [paper, setPaper] = useState<Paper>("A4");
   const [orient, setOrient] = useState<Orient>("auto");
   // The booklet in colour (the venue's lawn, pool, trees) or in black and white for a crew that gets
@@ -397,7 +402,7 @@ export function OutputsScreen({
   const eventId = event?.id;
   const docVersion = workspace?.document?.version ?? null;
   useEffect(() => {
-    if (!eventId) return;
+    if (!eventId || !money) return;
     let live = true;
     fetchIssuedQuote(eventId)
       .then((q) => {
@@ -410,7 +415,7 @@ export function OutputsScreen({
     return () => {
       live = false;
     };
-  }, [eventId, docVersion]);
+  }, [eventId, docVersion, money]);
   const packGroups = useMemo(
     () => (loading ? [] : packingList(doc, itemLookup, measureContext(plan.structure, doc), (t) => chairOf(t, defaultChair()))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,7 +425,7 @@ export function OutputsScreen({
   const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
   const [loadFacts, setLoadFacts] = useState<LoadInFacts | null>(null);
 
-  const railDocs: RailDoc<View>[] = VIEWS.filter(({ id }) => !meeting || id !== "loadin").map(({ id, icon }) => ({
+  const railDocs: RailDoc<View>[] = shownViews(meeting, money).map(({ id, icon }) => ({
     id,
     icon,
     title: TITLES[id],
@@ -850,7 +855,7 @@ export function OutputsScreen({
   };
 
   if (loading || catalog.error) return shell(null);
-  if (view === "quote")
+  if (view === "quote" && money)
     return (
       // The quote is its own A4 pages (./quote-document.tsx) — the same boxes the PDF is built from —
       // and it owns its state, so it hands the shell its parts.

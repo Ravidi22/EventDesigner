@@ -19,9 +19,13 @@
 //
 // ONE ROW PER EVENT, matching what the app does: re-issuing overwrites. The history that matters —
 // which drawings were ever issued — lives in the sealed document versions, not in a pile of quotes.
+//
+// WHO (EVE-172, Ravid 2026-12-25): a quote is money, so every export starts with moneyActor()
+// (lib/team/role-guard.ts) — owners and designers; crew ("בלי מחירים ובלי הצעות מחיר") is refused by
+// a throw. /outputs and the meeting draw no quote document for crew, and never make these calls.
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentOrg } from "@/lib/db/org";
+import { moneyActor } from "@/lib/team/role-guard";
 import { issuedQuotes } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { sealDocument } from "@/lib/studio/actions";
@@ -72,8 +76,8 @@ function assertMoney(value: unknown, field: string): asserts value is number {
 }
 
 export async function fetchIssuedQuote(eventId: string): Promise<IssuedQuote | null> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
-  const organizationId = await currentOrg();
   const [row] = await db()
     .select()
     .from(issuedQuotes)
@@ -93,8 +97,9 @@ export async function fetchIssuedQuote(eventId: string): Promise<IssuedQuote | n
  *  the screen sends back with every save. Null when none were ever made; the screen then starts from
  *  the issued quote's layout, else the defaults. */
 export async function fetchQuoteDraft(eventId: string): Promise<QuoteDraft | null> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
-  return readQuoteDraft(await currentOrg(), eventId);
+  return readQuoteDraft(organizationId, eventId);
 }
 
 /**
@@ -108,9 +113,9 @@ export async function fetchQuoteDraft(eventId: string): Promise<QuoteDraft | nul
  * fixture writes that way, through the plain writeQuoteDraft.
  */
 export async function saveQuoteDraft(eventId: string, layout: QuoteLayout, since: string): Promise<DraftWrite> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
   if (typeof since !== "string" || !DRAFT_REVISION.test(since)) throw new Error("since must be a revision");
-  const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
   return writeQuoteDraft(organizationId, eventId, layout, since);
 }
@@ -138,6 +143,7 @@ export type IssueResult =
  * while the client got whatever it printed.
  */
 export async function issueQuote(eventId: string, input: QuoteInput, draftRevision: string): Promise<IssueResult> {
+  const { organizationId } = await moneyActor();
   assertId(eventId, "eventId");
   if (!input || typeof input !== "object") throw new Error("quote must be an object");
   assertMoney(input.total, "total");
@@ -145,7 +151,6 @@ export async function issueQuote(eventId: string, input: QuoteInput, draftRevisi
   if (typeof draftRevision !== "string" || !DRAFT_REVISION.test(draftRevision)) throw new Error("draftRevision must be a revision");
   const layout = normalizeLayout(input.layout);
 
-  const organizationId = await currentOrg();
   await assertEventOwned(organizationId, eventId);
   // Moved already (the usual clash): refused before anything is sealed.
   const before = await readQuoteDraft(organizationId, eventId);
