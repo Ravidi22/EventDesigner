@@ -169,7 +169,7 @@ function oneShape(block: BlockFrame): OneShape | null {
   const key = JSON.stringify(f);
   if (outlineCache.has(key)) return outlineCache.get(key)!;
   const rings = f.parts.map(flatRing).filter((r) => r.length >= 3);
-  const u = rings.length === 1 ? { outline: rings[0] } : unionShapes(rings.map((outline) => ({ outline })), 6);
+  const u = rings.length === 1 ? { outline: rings[0] } : tablesAsOne(rings);
   let out: OneShape | null = null;
   if (u && u.outline.length >= 3) {
     const xs = u.outline.map((p) => p.x);
@@ -190,6 +190,211 @@ function oneShape(block: BlockFrame): OneShape | null {
   }
   if (outlineCache.size > 300) outlineCache.clear();
   outlineCache.set(key, out);
+  return out;
+}
+
+// ── Tables pushed together a little out of true (EVE-188) ───────────────────────────────────────
+//
+// The union reads two lines within 6 mm as one (two tables pushed flush never meet exactly). That
+// left two holes, both on the commonest slip there is — B a centimetre out of line, a degree off, or
+// a centimetre deeper than A:
+// - NO outline at all for 7–12 mm out of line (and a size apart, and a turn under ~1°): the short
+//   step where the ends meet was taken for a seam (its middle within 6 mm of the other's corner) and
+//   dropped, so the loop never closed. 0–6 mm snapped, 13 mm and more was a step; the band was a band
+//   per table, the seams billed, and the cloth a cloth per table.
+// - A V-NOTCH for a turn of a degree or two: B's end crossing A's end leaves a slit 2 cm wide and
+//   58 cm deep, and everything laid round the outline ran into it — a קאנט billed 13.22 m round two
+//   240×120s (the outline is 12.08), its strips drawn over the other table's top, a slit in the cloth.
+//
+// So: what the 6 mm union makes is kept, byte for byte, whenever it makes one (`check:block` pins
+// it). Only where it makes NONE is it asked again — reading a seam as a seam only where a piece runs
+// ALONG another's edge (unionShapes' `strictSeams`), first at 1 mm (two walls a degree apart are no
+// longer one line), then at 6 mm (tables a few mm apart AND out of line) — and last with the slits
+// between the tables filled in (slitFillers: a leg turned so that it touches at one point). Then
+// every slit left in the outline is closed (closeNotches). Tables that stand apart stay apart: the
+// retries join what touches or overlaps, never what is 7 mm away.
+//
+// A SLIT is narrow, deep and straight-walled, between two tables: a CORNER of the outline within
+// NOTCH_MOUTH_MM of a wall further round, cutting off a pocket at least NOTCH_DEPTH times as deep as
+// that, whose two sides lie along two WALLS — straight sides of two members, each between two
+// corners. A step or a jog is not deep; a round's cusp has no wall on its curved side (the sampled
+// steps of a curve meet at a few degrees, never at a corner); a table drawn with a slot of its own
+// keeps it (one member holds both sides).
+
+/** A slit narrower than this at its mouth is closed. 30 mm is five times the union's snap; it is a
+ *  240×120 turned 3° about its middle (2° leaves 2 cm), and about 2 px on a whole-hall view. Any gap
+ *  a designer means is wider: a 10° turn leaves 10 cm. */
+const NOTCH_MOUTH_MM = 30;
+/** A slit is at least this many times as deep as its mouth. */
+const NOTCH_DEPTH = 3;
+/** A corner turns at least this much (a sampled curve turns a few degrees a step). */
+const CORNER_DEG = 25;
+
+/** The members' rings as one (see above). */
+function tablesAsOne(rings: Point[][]): { outline: Point[] } | null {
+  const unite = (shapes: { outline: Point[] }[]) => unionShapes(shapes, 6) ?? unionShapes(shapes, 1, { strictSeams: true }) ?? unionShapes(shapes, 6, { strictSeams: true });
+  const shapes = rings.map((outline) => ({ outline }));
+  const walls = wallsOf(rings);
+  let u = unite(shapes);
+  if (!u) {
+    const fill = slitFillers(rings, walls);
+    if (fill.length) u = unite([...shapes, ...fill.map((outline) => ({ outline }))]);
+  }
+  return u && { outline: closeNotches(u.outline, rings, walls) };
+}
+
+/** The nearest point of segment ab to p. */
+const nearestOn = (p: Point, a: Point, b: Point): Point => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return { x: a.x + t * dx, y: a.y + t * dy };
+};
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+/** How far c stands from the line through a and b. */
+const distToLine = (c: Point, a: Point, b: Point) => {
+  const l = dist(a, b);
+  return l < 1e-9 ? dist(c, a) : Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / l;
+};
+const toRing = (p: Point, r: readonly Point[]) => r.reduce((n, a, i) => Math.min(n, dist(p, nearestOn(p, a, r[(i + 1) % r.length]))), Infinity);
+const insideRing = (p: Point, r: readonly Point[]) => {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    if (r[i].y > p.y !== r[j].y > p.y && p.x < ((r[j].x - r[i].x) * (p.y - r[i].y)) / (r[j].y - r[i].y) + r[i].x) inside = !inside;
+  }
+  return inside;
+};
+/** Segments ab and cd cross at a point inside both. */
+const crosses = (a: Point, b: Point, c: Point, d: Point) => {
+  const o = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+};
+/** How far a ring turns at its point i, counter-clockwise positive (the ring wound either way). */
+const turnAt = (r: readonly Point[], i: number, sign = 1) => {
+  const a = r[(i - 1 + r.length) % r.length];
+  const p = r[i];
+  const b = r[(i + 1) % r.length];
+  const u = { x: p.x - a.x, y: p.y - a.y };
+  const v = { x: b.x - p.x, y: b.y - p.y };
+  return sign * Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y);
+};
+const CORNER = (CORNER_DEG * Math.PI) / 180;
+
+/** A member's WALL: a straight side between two of its corners. */
+type Wall = { a: Point; b: Point; member: number };
+function wallsOf(rings: readonly Point[][]): Wall[] {
+  return rings.flatMap((r, member) => r.flatMap((a, i) => {
+    const j = (i + 1) % r.length;
+    return Math.abs(turnAt(r, i)) >= CORNER && Math.abs(turnAt(r, j)) >= CORNER ? [{ a, b: r[j], member }] : [];
+  }));
+}
+/** The member whose wall runs from p to q (each within half a mm of it), or -1. */
+const wallUnder = (walls: readonly Wall[], p: Point, q: Point) => walls.find((w) => dist(p, nearestOn(p, w.a, w.b)) <= 0.5 && dist(q, nearestOn(q, w.a, w.b)) <= 0.5)?.member ?? -1;
+
+/** The slits between two members, each as the piece that fills it, for a union that made no
+ *  outline: a corner of one member within NOTCH_MOUTH_MM of another's wall, one of the corner's own
+ *  walls running into that wall — crossing it, or ending against it (to the union's 6 mm) — at least
+ *  NOTCH_DEPTH times the mouth away. Walls side by side never close (a gap, not a slit). */
+function slitFillers(rings: readonly Point[][], walls: readonly Wall[]): Point[][] {
+  const out: Point[][] = [];
+  const sliver = Math.sin(Math.atan(1 / NOTCH_DEPTH));
+  for (const side of walls) {
+    for (const [c, end] of [[side.a, side.b], [side.b, side.a]]) {
+      const ex = end.x - c.x;
+      const ey = end.y - c.y;
+      const le = Math.hypot(ex, ey);
+      for (const f of walls) {
+        if (f.member === side.member || insideRing(c, rings[f.member])) continue;
+        const q = nearestOn(c, f.a, f.b);
+        const d = dist(c, q);
+        const fx = f.b.x - f.a.x;
+        const fy = f.b.y - f.a.y;
+        const lf = Math.hypot(fx, fy);
+        const den = ex * fy - ey * fx;
+        if (d < 1 || d > NOTCH_MOUTH_MM || le < NOTCH_DEPTH * d || Math.abs(den) / (le * lf) > sliver) continue;
+        // Where the side meets the wall's line: s of the way along the side, t along the wall.
+        const s = Math.abs(den) < 1e-12 ? Infinity : ((f.a.x - c.x) * fy - (f.a.y - c.y) * fx) / den;
+        const t = Math.abs(den) < 1e-12 ? Infinity : ((f.a.x - c.x) * ey - (f.a.y - c.y) * ex) / den;
+        let piece: Point[] | null = null;
+        if (s * le >= NOTCH_DEPTH * d && s <= 1 && t >= 0 && t <= 1) piece = [c, q, { x: c.x + s * ex, y: c.y + s * ey }];
+        else {
+          const q2 = nearestOn(end, f.a, f.b);
+          if (dist(end, q2) <= 6 && dist(end, q2) < d) piece = [c, q, q2, end];
+        }
+        if (!piece) continue;
+        const mid = { x: piece.reduce((x, p) => x + p.x, 0) / piece.length, y: piece.reduce((y, p) => y + p.y, 0) / piece.length };
+        if (!rings.some((r) => insideRing(mid, r))) out.push(piece);
+      }
+    }
+  }
+  return out;
+}
+
+/** Close every slit left in the outline (see above): its pocket replaced by the line across its
+ *  mouth, the narrowest first, again until none is left. An outline with no slit comes back as it
+ *  was. The outline runs counter-clockwise (unionShapes), so a pocket outside it runs clockwise. */
+function closeNotches(outline: Point[], rings: readonly Point[][], walls: readonly Wall[]): Point[] {
+  let ring = outline;
+  for (let pass = 0; pass < 8; pass++) {
+    const n = ring.length;
+    let best: { d: number; i: number; j: number; q: Point; forward: boolean } | null = null;
+    for (let i = 0; i < n; i++) {
+      if (turnAt(ring, i) < CORNER) continue; // a convex corner
+      const p = ring[i];
+      for (let j = 0; j < n; j++) {
+        if (j === i || (j + 1) % n === i || j === (i - 1 + n) % n) continue;
+        const q = nearestOn(p, ring[j], ring[(j + 1) % n]);
+        const d = dist(p, q);
+        if (d < 1 || d > NOTCH_MOUTH_MM || (best && d >= best.d)) continue;
+        const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+        if (insideRing(m, ring) || toRing(m, ring) < 0.5) continue;
+        if (ring.some((c, k) => k !== i && (k + 1) % n !== i && k !== j && crosses(p, q, c, ring[(k + 1) % n]))) continue;
+        // The pocket: round the ring from the corner to the edge (forward), or from the edge back to it.
+        const fwd: Point[] = [];
+        for (let k = i; k !== (j + 1) % n; k = (k + 1) % n) fwd.push(ring[k]);
+        fwd.push(q);
+        const back: Point[] = [q];
+        for (let k = (j + 1) % n; k !== (i + 1) % n; k = (k + 1) % n) back.push(ring[k]);
+        const forward = ringArea(fwd) < 0;
+        const pocket = forward ? fwd : back;
+        if (ringArea(pocket) >= 0) continue;
+        // Deep, and two straight sides meeting at its deepest point, along two members' walls.
+        const apex = pocket.reduce((far, c) => (distToLine(c, p, q) > distToLine(far, p, q) ? c : far), pocket[0]);
+        if (distToLine(apex, p, q) < NOTCH_DEPTH * d) continue;
+        const [from, to] = forward ? [p, q] : [q, p];
+        if (pocket.some((c) => Math.min(dist(c, nearestOn(c, from, apex)), dist(c, nearestOn(c, apex, to))) > 1)) continue;
+        const one = wallUnder(walls, from, apex);
+        const two = wallUnder(walls, apex, to);
+        if (one < 0 || two < 0 || one === two) continue;
+        best = { d, i, j, q, forward };
+      }
+    }
+    if (!best) break;
+    const { i, j, q, forward } = best;
+    const next: Point[] = [];
+    if (forward) {
+      next.push(ring[i], q); // the corner, across the mouth, then on round from the end of edge j
+      for (let k = (j + 1) % n; k !== i; k = (k + 1) % n) next.push(ring[k]);
+    } else {
+      for (let k = i; k !== (j + 1) % n; k = (k + 1) % n) next.push(ring[k]); // round from the corner to edge j
+      next.push(q);
+    }
+    ring = tidy(next);
+  }
+  return ring;
+}
+
+/** A ring without its repeated points and the corners that are no corner. */
+function tidy(r: Point[]): Point[] {
+  let out = r.filter((p, i) => dist(p, r[(i + 1) % r.length]) >= 0.5);
+  out = out.filter((p, i) => {
+    const a = out[(i - 1 + out.length) % out.length];
+    const b = out[(i + 1) % out.length];
+    const u = { x: p.x - a.x, y: p.y - a.y };
+    const w = { x: b.x - p.x, y: b.y - p.y };
+    return Math.abs(u.x * w.y - u.y * w.x) / (Math.hypot(u.x, u.y) * Math.hypot(w.x, w.y)) > 1e-4 || u.x * w.x + u.y * w.y < 0;
+  });
   return out;
 }
 

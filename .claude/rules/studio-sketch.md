@@ -11,7 +11,7 @@ paths:
 
 # The studio sketch — shell, tables, dressing, hanging
 
-Short form: each rule's reasoning, history and "how it breaks" are in `docs/decisions/studio-sketch.md` under the same bold title: Grep it there, read it before changing the code.
+Short form: each rule's reasoning, history and "how it breaks" are in `docs/decisions/studio-sketch.md` under the same bold title: Grep it, read it before changing the code.
 
 - **THE SHELL (2026-11-09, the user's claude.ai/design board "Studio + Halls - Anatomy"; spec docs/superpowers/specs/2026-11-09-studio-halls-shell-design.md, top bar option 1b — "everything floats").** No header, no document ⋯, never a venue chip.
   - `Inspector` (inspector.tsx) is rendered TWICE from ONE `inspectorProps` object (`part="bar"`, `part="groups"`); a new prop needs a home in the bar, a group or the ⋯.
@@ -44,7 +44,7 @@ Short form: each rule's reasoning, history and "how it breaks" are in `docs/deci
 
 - **Apply to tables in a pattern (`lib/studio/table-patterns.ts`, `check:table-patterns`, `apply-tables-dialog.tsx`).** ONE dialog, 4 kinds: pool → rhythm (`scopedPattern`) from the SOURCE; 2nd shade = other half (`shadeGroups`); map: 1 Tab stop (EVE-166); empty top → מוסיפים (EVE-183).
 
-- **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over the table. `TableDesign` is LEGACY — nothing writes one.
+- **A saved table design IS a table set in the catalog — "עיצובי שולחן" (2026-10-19, the user: "yes merge them").** Worn through studio-screen's `wearSet`, saved through `saveDesign` → `saveProduct` with what hangs over the table. `TableDesign` is LEGACY: nothing writes it.
 
 - **A grouped table is dressed AS ITS BLOCK (2026-10-17, the user: "focus on grouped tables should focus on all grouped").** `dressingIds` is every member; items move in the BLOCK's frame (`arrangeOnTables`). `dressing` is the ACTIVE member's id while the SELECTION stays the whole block; never select the member alone.
 
@@ -55,11 +55,12 @@ Short form: each rule's reasoning, history and "how it breaks" are in `docs/deci
   - Focus mode is sealed: a drop lands only on the dressed tables. `pasteInto` never moves a table-frame offset.
   - A proposal's member changes are decided WHOLE (`blockOfChange`, `check:delta`). Ungrouping returns the members' own numbers (deliberate).
   - `batch()` pushes ONE undo entry, and only if something changed. Clips let go of groups of one (`wholeGroups` in clipboard.ts); `pruneGroups` drops stray ids.
-  - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`, members draw no fall or crease. Drawing only; covers stay per table.
+  - **A block dressed alike wears ONE cloth (EVE-131)**: `blockCloth`/`blockClothOf`, drawn once over `blockOutline`. Drawing only; covers stay per table.
   - A קאנט: ONE band round `blockOutline`, metres billed once (`kantRunIn`, EVE-160); `toggleKantSide`.
+  - **A block a little out of true is ONE outline, without a slit (EVE-188)**: `tablesAsOne` keeps the 6 mm union if it has one.
 
 - **Where a design item lands is decided by what is UNDER the pointer, before any snap (2026-10-17, the user: "when dragging a design it snaps to another table / also when clicking").** `CarriedItem.landing` (`landingOf`, drag-payload.ts): "table"/"wall"/"hang" items reach `dropProduct` and the armed click at the RAW point. Table hit-tests use the drawn outline (`pointOnTable`/`tableUnder`), not the stored size. Nothing snaps before 10px of travel. A press on an item on a table drags the TABLE.
-  - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`); else a press on the table under it drags it off.
+  - A chandelier takes the pointer by its whole body only when selected or the ceiling plane is active (`grabbable`).
 
 - **The catalog drawer opens over the sketch to EDIT, not only to add (2026-10-17, the user: "so I will not need to exit & edit and then come back").** The studio passes no `ProductDrawer.onDelete`. In the meeting (`internal={false}`) price, supplier and stock stay untouched in the draft.
 
@@ -69,7 +70,7 @@ Short form: each rule's reasoning, history and "how it breaks" are in `docs/deci
   - `removeTable` unlinks (the item stays, free); the clipboard copies a table's ceiling with it and remaps `over`.
 
 - **Things are spread along a table's SPINE (`lib/studio/spine.ts`, `check:spine`).** `footprintSpine(f)` is derived from the drawing, never a second spine field on a row. Every run of pendants goes through `layHung`.
-  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS (a T, a cross; Ravid: "every arm"), shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
+  - A BLOCK's run goes through its MEMBERS, never its outline's ridge (`blockSkeleton`, block.ts, `check:block`; EVE-120): spine + ARMS, shared by `alongRuns`/`runsParam`. A block's `TableBox` comes only from `blockTableBox` (arms only when `fromMembers`).
 
 - **Venue features move in a sketch only when `featureMovable(f)`** (`StructureFeature.movable`; absent = bars and stages). Fixed features take no pointer and ignore a stored `doc.features` offset. Never write a sketch's move back to the venue.
 

@@ -280,4 +280,115 @@ const turnedPair = blockFrame([
 const turnedCloth = blockCloth(turnedPair, [white, white])!;
 const mid = blockPointInRoom(turnedPair, turnedCloth.at);
 assert(turnedCloth.footprint.kind === "rect" && near(turnedCloth.footprint.widthMm, 4800) && near(mid.x, 1000) && near(mid.y, 1000), "a turned pair: one cloth along its length, centred where the block is");
+
+// ── EVE-188: a block pushed together a little out of true is ONE outline, with no slit ─────────
+// B turned a degree or two against A, a centimetre out of line, or a centimetre deeper: the union's
+// 6 mm snap made no outline at all for 7–12 mm and for a turn under ~1° (a cloth per table, a band
+// per table), and a 2° turn made a V-notch 58 cm deep — a slit in the cloth, two sides in the band.
+// Every case is run, and the ones that fail named together.
+const missed: string[] = [];
+const want = (c: boolean, m: string) => {
+  if (!c) missed.push(m);
+};
+const about = (c: Point, deg: number, p: Point): Point => ({ x: c.x + (p.x - c.x) * Math.cos(deg * RAD) - (p.y - c.y) * Math.sin(deg * RAD), y: c.y + (p.x - c.x) * Math.sin(deg * RAD) + (p.y - c.y) * Math.cos(deg * RAD) });
+const member = (id: string, footprint: Footprint, at: Point, rotation = 0, extra: Partial<Parameters<typeof blockFrame>[0][number]> = {}) => ({ id, footprint, position: at, rotation, ...extra });
+const r24 = rect(2400, 1200);
+/** Two 240×120 end to end, B turned `deg` about its own middle, `dy` out of line and `depth` deep. */
+const nearPair = (deg: number, dy = 0, depth = 1200) => blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", rect(2400, depth), { x: 2400, y: dy }, deg)])!;
+/** Does the block's one cloth cover this point of the room (drawn about `at` in the block's frame)? */
+const clothCovers = (b: BlockFrame, cloth: NonNullable<ReturnType<typeof blockCloth>>, room: Point) => {
+  const p = inBlock(b, room);
+  const ring = footprintOutlines(cloth.footprint)[0].outline.map((q) => ({ x: q.x + cloth.at.x, y: q.y + cloth.at.y }));
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    if (ring[i].y > p.y !== ring[j].y > p.y && p.x < ((ring[j].x - ring[i].x) * (p.y - ring[i].y)) / (ring[j].y - ring[i].y) + ring[i].x) inside = !inside;
+  }
+  return inside;
+};
+const perimeter = (o: Point[]) => o.reduce((n, p, i) => n + Math.hypot(o[(i + 1) % o.length].x - p.x, o[(i + 1) % o.length].y - p.y), 0);
+for (const [what, b] of [
+  ["turned 0.5°", nearPair(0.5)],
+  ["turned 1°", nearPair(1)],
+  ["turned 2°", nearPair(2)],
+  ["turned −2°", nearPair(-2)],
+  ["turned 3°", nearPair(3)],
+  ["7 mm out of line", nearPair(0, 7)],
+  ["9 mm out of line", nearPair(0, 9)],
+  ["12 mm out of line", nearPair(0, 12)],
+  ["121.5 deep beside 120", nearPair(0, 0, 1215)],
+  ["122 deep beside 120", nearPair(0, 0, 1220)],
+] as const) {
+  const cloth = blockCloth(b, [white, white]);
+  want(!!cloth, `a pair with B ${what}, dressed alike, wears ONE cloth`);
+  const o = cloth ? footprintOutlines(cloth.footprint)[0].outline : [];
+  want(!cloth || perimeter(o) < 12150, `…B ${what}: round one outline, no slit down the seam (${perimeter(o).toFixed(0)}mm round)`);
+}
+// The slit itself: a point between A's end and B's turned end, 40 cm in from the edge, is under the cloth.
+const turned2 = nearPair(2);
+const cloth2 = blockCloth(turned2, [white, white]);
+want(!!cloth2 && clothCovers(turned2, cloth2, { x: 1205, y: -400 }), "a pair turned 2°: the cloth covers the wedge between the two ends");
+// A deliberate angle keeps its wedge: B turned 10° leaves a 10 cm gap at the mouth — a gap, not a slip.
+const turned10 = nearPair(10);
+const cloth10 = blockCloth(turned10, [white, white]);
+want(!!cloth10 && !clothCovers(turned10, cloth10, { x: 1215, y: -300 }), "turned 10°, the wedge is a gap the cloth goes round, as before");
+// Pulled 7 mm APART (not out of line) they are two tables again — the near-miss repair joins what
+// overlaps or touches, never what stands apart.
+want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2407, y: 0 })])!) === null, "two tables 7 mm apart are not one outline");
+want(blockOutline(blockFrame([member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2403, y: 10 })])!) !== null, "…3 mm apart and a centimetre out of line, they are (pushed together, as 3 mm in line is)");
+
+// PIN (EVE-188): every block that made an outline before the repair makes the SAME one, and no
+// chair moves — the members' chairs never read the outline. Numbers taken on master 8fed9cad:
+// [outline: "WxD" for a rectangle, [points, perimeter mm, area dm²] for one drawn, null for none],
+// [chairs, Σ|x|+|y| of their places].
+type Pin = [string, Parameters<typeof blockFrame>[0], string | [number, number, number] | null, [number, number]];
+const seam = (deg: number) => about({ x: 1200, y: 0 }, deg, { x: 2400, y: 0 });
+const pins: Pin[] = [
+  ["pair", [member("a", r24, { x: -1200, y: 0 }), member("b", r24, { x: 1200, y: 0 })], "4800x1200", [16, 33360]],
+  ["head table", [member("a", r24, { x: -1200, y: 0 }, 0, { blockedSides: [0] }), member("b", r24, { x: 1200, y: 0 }, 0, { blockedSides: [0] })], "4800x1200", [16, 34960]],
+  ["side by side", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 0, y: 1200 })], "2400x2400", [16, 29760]],
+  ["grid", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }), member("c", r24, { x: 0, y: 1200 }), member("d", r24, { x: 2400, y: 1200 })], "4800x2400", [32, 85920]],
+  ["L", lMembers, [6, 12000, 576], [16, 30120]],
+  ["L 6cm off", [lMembers[0], { ...lMembers[1], position: { x: 6800, y: 5660 } }], [8, 12120, 576], [16, 30200]],
+  ["L −6cm off", [lMembers[0], { ...lMembers[1], position: { x: 6800, y: 5540 } }], [8, 12000, 576], [16, 31370]],
+  ["U", [member("a", rect(3600, 1200), { x: 0, y: 0 }), member("b", r24, { x: -1200, y: 1800 }, 90), member("c", r24, { x: 1200, y: 1800 }, 90)], [8, 19200, 1008], [24, 53800]],
+  ["T", [member("bar", r24, { x: 0, y: 0 }, 90), member("stem", r24, { x: 1800, y: 0 })], [8, 12000, 576], [16, 30120]],
+  ["cross", [member("a", rect(4800, 1200), { x: 0, y: 0 }), member("b", r24, { x: 0, y: -1800 }, 90), member("c", r24, { x: 0, y: 1800 }, 90)], [12, 21600, 1152], [24, 57840]],
+  ["ח", [member("top", rect(3000, 900), { x: 0, y: -600 }), member("l", rect(900, 1200), { x: -1050, y: 450 }), member("r", rect(900, 1200), { x: 1050, y: 450 })], [8, 12600, 486], [24, 41220]],
+  ["round at the end", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 1950, y: 0 })], [67, 11004, 393], [16, 26184]],
+  ["round at the side", [member("head", rect(2400, 900), { x: 0, y: 0 }), member("r", round(1500), { x: 0, y: 1200 })], [67, 11004, 393], [16, 23980]],
+  ["half-round end", [member("a", r24, { x: 0, y: 0 }), member("r", round(1200), { x: 1200, y: 0 })], [37, 7885, 344], [16, 23487]],
+  ["big round over the end", [member("a", r24, { x: 0, y: 0 }), member("r", round(1800), { x: 1200, y: 0 })], [53, 8999, 443], [16, 26037]],
+  ["step", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 600 })], [8, 13200, 576], [16, 29160]],
+  ["stagger", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 1200, y: 1200 })], [8, 12000, 576], [16, 28160]],
+  ["hollow square", [member("a", rect(3600, 1200), { x: 0, y: -1800 }), member("b", rect(3600, 1200), { x: 0, y: 1800 }), member("c", rect(1200, 2400), { x: -1200, y: 0 }), member("d", rect(1200, 2400), { x: 1200, y: 0 })], null, [32, 81760]],
+  ["rounds kissing", [member("a", round(1800), { x: -900, y: 0 }), member("b", round(1800), { x: 900, y: 0 })], null, [16, 27683]],
+  ["apart", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 0, y: 2400 }, 90)], null, [16, 29600]],
+  ["wide head + leg", [member("a", r24, { x: 1200, y: 600 }), member("b", r24, { x: 1200, y: 1800 }), member("c", r24, { x: 3000, y: 2400 }, 90)], [8, 14400, 864], [24, 54000]],
+  ["3 mm gap", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2403, y: 0 })], "4803x1200", [16, 33384]],
+  ["5 cm overlap", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2350, y: 0 })], "4750x1200", [16, 32960]],
+  ["3 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 3 })], [6, 12000, 576], [16, 33360]],
+  ["6 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 6 })], [6, 12000, 576], [16, 33360]],
+  ["13 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 13 })], [8, 12026, 576], [16, 33360]],
+  ["4 cm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 40 })], [8, 12080, 576], [16, 33360]],
+  ["turned 5° at the seam", [member("a", r24, { x: 0, y: 0 }), member("b", r24, seam(5), 5)], [10, 13148, 574], [16, 33297]],
+  ["turned 20° at the seam", [member("a", r24, { x: 0, y: 0 }), member("b", r24, seam(20), 20)], [8, 12988, 570], [16, 32873]],
+  // The near misses: their outline is new, their chairs are where they were.
+  ["turned 2°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 2)], "new", [16, 33356]],
+  ["turned 1°", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 0 }, 1)], "new", [16, 33359]],
+  ["10 mm out of line", [member("a", r24, { x: 0, y: 0 }), member("b", r24, { x: 2400, y: 10 })], "new", [16, 33360]],
+  ["121.5 deep", [member("a", r24, { x: 0, y: 0 }), member("b", rect(2400, 1215), { x: 2400, y: 0 })], "new", [16, 33413]],
+];
+const area = (o: Point[]) => Math.abs(o.reduce((n, p, i) => n + p.x * o[(i + 1) % o.length].y - o[(i + 1) % o.length].x * p.y, 0)) / 2;
+for (const [what, members, outline, [chairs, sig]] of pins) {
+  const b = blockFrame(members)!;
+  const o = blockOutline(b);
+  if (outline !== "new") {
+    const got = !o ? null : o.kind === "rect" ? `${Math.round(o.widthMm)}x${Math.round(o.depthMm)}` : o.kind === "custom" ? [o.outline.length, Math.round(perimeter(o.outline)), Math.round(area(o.outline) / 1e4)] : o.kind;
+    want(JSON.stringify(got) === JSON.stringify(outline), `PIN ${what}: the outline as before EVE-188 (${JSON.stringify(got)}, was ${JSON.stringify(outline)})`);
+  }
+  const s = blockSeats(b, members.length * 8);
+  const got = Math.round(s.reduce((n, p) => n + Math.abs(p.x) + Math.abs(p.y), 0));
+  want(s.length === chairs && got === sig, `PIN ${what}: its chairs where they were (${s.length}, ${got}; was ${chairs}, ${sig})`);
+}
+assert(missed.length === 0, `EVE-188, ${missed.length} case(s):\n  ${missed.join("\n  ")}`);
 console.log("block self-check passed");
