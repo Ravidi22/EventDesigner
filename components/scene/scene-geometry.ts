@@ -21,7 +21,8 @@
 // material's texture repeat is one number per material (1 / its repeat size) and the same wood
 // material serves every table in the room. The one exception is a stretched image, whose group's
 // UVs are normalised to 0–1 over its footprint, because "one copy over the whole shape" is a
-// per-body fact.
+// per-body fact — laid from above as the plan lays it, its top toward plan −y (`stretchedUv`), or
+// on a front panel's face, read from its front (`panelFaceUv`).
 //
 // THE TILT RULE (box and cylinder `tiltDeg`): the part is leaned about ITS OWN x axis, about its
 // base centre, before `rotDeg` turns it on the plan — so the base stays put and the part's own x
@@ -55,7 +56,7 @@ import { sweepTriangles } from "@/lib/scene/sweep";
 import { nearestOnLoop, skirtAt, skirtTurnShare } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
-import { flattenEdge, type BuiltOutline } from "@/lib/studio/footprint";
+import { flattenEdge, sampledBounds, type BuiltOutline } from "@/lib/studio/footprint";
 import { bendCuts, clipSlab, panelPoint } from "@/lib/element/front";
 import { absoluteControlPoints } from "@/lib/studio/geometry";
 import { MM_PER_M, toWorld, worldRotationY } from "@/lib/scene/frame";
@@ -1204,22 +1205,78 @@ function withColour(g: BufferGeometry): void {
   g.setAttribute("color", new Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3));
 }
 
-/** The group's UVs as fractions of its own footprint, so a stretched image is one copy over it — or,
- *  given a `frame` (MaterialRef.imageFrameMm), of that box about the body's origin, the picture's TOP
- *  toward plan −y as the plan draws it (a texture's v runs up, and plan +y is world +z: unflipped, a
- *  rug's print read as its mirror). */
-function normaliseUv(g: BufferGeometry, frame?: { w: number; d: number }): void {
+/** A contact shadow's UVs as fractions of its own plane, so its falloff is one copy over it (the
+ *  falloff is round: which way v runs does not show). */
+function normaliseUv(g: BufferGeometry): void {
   g.computeBoundingBox();
-  const box = frame
-    ? { min: { x: -frame.w / 2 / MM_PER_M, z: -frame.d / 2 / MM_PER_M }, max: { x: frame.w / 2 / MM_PER_M, z: frame.d / 2 / MM_PER_M } }
-    : g.boundingBox;
+  const box = g.boundingBox;
   if (!box) return;
   const w = Math.max(1e-6, box.max.x - box.min.x);
   const d = Math.max(1e-6, box.max.z - box.min.z);
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   if (!pos || !uv) return;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, frame ? (box.max.z - pos.getZ(i)) / d : (pos.getZ(i) - box.min.z) / d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - box.min.x) / w, (pos.getZ(i) - box.min.z) / d);
+  uv.needsUpdate = true;
+}
+
+/** A STRETCHED picture laid from above over a group's pieces: one copy over the box round them — or,
+ *  given a `frame` (MaterialRef.imageFrameMm, a print's), over that box about the body's origin — as
+ *  the plan lays it (components/surface-fill.tsx ImageFill): the picture's TOP toward plan −y, its
+ *  left toward −x. A texture's v runs UP the picture (flipY) and plan +y is world +z, so v = 1 is the
+ *  box's −z edge. Laid with v along +z, a rug's own picture, a table's top, a cloth's, a shape's own
+ *  read as their mirror in 3D (EVE-180; the print was turned the right way in #101). A side face
+ *  (a rug's edge) takes the row its top edge has. */
+function stretchedUv(pieces: readonly BufferGeometry[], frame?: { w: number; d: number }): void {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  if (frame) {
+    minX = -frame.w / 2 / MM_PER_M;
+    maxX = frame.w / 2 / MM_PER_M;
+    minZ = -frame.d / 2 / MM_PER_M;
+    maxZ = frame.d / 2 / MM_PER_M;
+  } else {
+    for (const g of pieces) {
+      g.computeBoundingBox();
+      const b = g.boundingBox;
+      if (!b || b.isEmpty()) continue;
+      minX = Math.min(minX, b.min.x);
+      maxX = Math.max(maxX, b.max.x);
+      minZ = Math.min(minZ, b.min.z);
+      maxZ = Math.max(maxZ, b.max.z);
+    }
+    if (!(maxX >= minX && maxZ >= minZ)) return;
+  }
+  const w = Math.max(1e-6, maxX - minX);
+  const d = Math.max(1e-6, maxZ - minZ);
+  for (const g of pieces) {
+    const pos = g.getAttribute("position");
+    const uv = g.getAttribute("uv");
+    if (!pos || !uv) continue;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - minX) / w, (maxZ - pos.getZ(i)) / d);
+    uv.needsUpdate = true;
+  }
+}
+
+/** A FRONT panel's stretched picture: one copy over its own FACE, read from its front (plan +y, three
+ *  +z), as a tiled picture already lies on it — panelGeometry's faces keep the face's own x across and
+ *  its height up in metres (`walkOutline`'s (x, −y); a bent panel's from before it is bent), taken
+ *  here to 0..1 over the face's box: its top v = 1, its left (−x) u = 0. Laid from above
+ *  (`stretchedUv`), a panel's whole face was ONE row of the picture drawn down it (EVE-180). Its
+ *  edges take what the same map gives them; seen from behind, the picture is its mirror, as a tile's.
+ *  The box is the CURVES' (`sampledBounds`), not the corners': a bowed side or a face turned by
+ *  faceTurnDeg bulges past its vertices, and there v ran past 1 and the repeating texture drew a strip
+ *  of the picture's far edge (PR #124's review). Its 16 steps a curve hold every point the extrude's
+ *  `CURVE_SEGMENTS` 8 take, and a bent face is cut from those same samples. */
+function panelFaceUv(g: BufferGeometry, part: Extract<Part, { shape: "panel" }>): void {
+  const { minX, maxX, minY, maxY } = sampledBounds(part.face);
+  const uv = g.getAttribute("uv");
+  if (!uv || !(maxX > minX && maxY > minY)) return;
+  // The face's y is −up: its top is minY, at uv.y = −m(minY).
+  const u0 = m(minX);
+  const v0 = -m(maxY);
+  const w = m(maxX - minX);
+  const h = m(maxY - minY);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - u0) / w, (uv.getY(i) - v0) / h);
   uv.needsUpdate = true;
 }
 
@@ -1309,23 +1366,29 @@ function patternFrame(g: BufferGeometry, shape: Part["shape"]): BufferGeometry {
 /** Every part placed in the body's frame and merged per effective material (a part's own, else the
  *  body's) — and, for a `keepPieces` body, per named part too. The caller owns the geometries. */
 export function bodyGeometry(body: BodyNode): Built[] {
-  const groups = new Map<string, { material: MaterialRef; piece?: PartKey; pieces: BufferGeometry[] }>();
+  const groups = new Map<string, { material: MaterialRef; piece?: PartKey; pieces: BufferGeometry[]; fromAbove: BufferGeometry[] }>();
   for (const part of body.parts) {
     const material = part.material ?? body.material;
     const piece = body.keepPieces ? part.piece : undefined;
     const key = JSON.stringify(material) + (piece === undefined ? "" : `|${piece}`);
     let group = groups.get(key);
     if (!group) {
-      group = { material, piece, pieces: [] };
+      group = { material, piece, pieces: [], fromAbove: [] };
       groups.set(key, group);
     }
     let g = partGeometry(part);
+    // A stretched picture lies on a front panel's FACE (`panelFaceUv`), on every other piece from
+    // above over the group (`stretchedUv`, below).
+    const onFace = part.shape === "panel" && isStretched(material);
+    if (onFace) panelFaceUv(g, part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
     if (material.pattern) g = patternFrame(g, part.shape);
     group.pieces.push(g);
+    if (!onFace) group.fromAbove.push(g);
   }
   const out: Built[] = [];
-  for (const { material, piece, pieces } of groups.values()) {
+  for (const { material, piece, pieces, fromAbove } of groups.values()) {
+    if (isStretched(material)) stretchedUv(fromAbove, material.imageFrameMm);
     // Foliage and petals are vertex-shaded (a blob's hollows, a frond's stem, a petal's heart): every
     // piece of either carries a colour, white where its shape has none (a hedge's core box, a bed's
     // heads) — a merge of pieces with and without one would drop them all. The same holds for ANY
@@ -1335,7 +1398,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
-    if (isStretched(material) || material.kind === "contact") normaliseUv(geometry, isStretched(material) ? material.imageFrameMm : undefined);
+    if (material.kind === "contact" && !isStretched(material)) normaliseUv(geometry);
     geometry.computeBoundingSphere();
     out.push(piece === undefined ? { geometry, material } : { geometry, material, piece });
   }
