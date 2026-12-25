@@ -38,7 +38,7 @@ export default async function MeetingPage({ searchParams }: { searchParams: Prom
   }
   return (
     <Suspense>
-      <MeetingScreen />
+      <MeetingScreen owner={session.role === "owner"} />
     </Suspense>
   );
 }

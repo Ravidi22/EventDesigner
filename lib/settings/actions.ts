@@ -11,9 +11,15 @@
 //
 // Same rules as every other action module: every export starts with currentOrg(), which throws for
 // a client account, and nothing trusts what it was handed.
+//
+// WHO (EVE-162, Ravid 2026-12-25): the settings ROW is the owner's — saveSettings refuses a designer
+// and crew alike (the letterhead, the VAT standing and rate, the bank a payment request sends the
+// client to). Every member still READS it (the quote, the crew sheets, the build sheet print the
+// letterhead), but the bank account only reaches a role that sees the money (ROLE_CAPABILITIES).
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { currentOrg } from "@/lib/db/org";
+import { currentActor, currentOrg } from "@/lib/db/org";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { revalidateProduction, revalidateSettings, revalidateShell } from "@/lib/db/revalidate";
 import { studioSettings } from "@/lib/db/schema";
 import { ownedFileUrl, removeReplacedFile } from "@/lib/files/owned";
@@ -40,8 +46,11 @@ function clean(value: unknown, max = 200): string {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
 
+/** The settings row, for any member — with the bank account emptied for a role that does not see
+ *  the money (crew): it is printed only on a payment request, which crew never issues. */
 export async function fetchSettings(): Promise<BusinessSettings> {
-  const organizationId = await currentOrg();
+  const actor = await currentActor();
+  const organizationId = actor.organizationId;
   const [row] = await db()
     .select()
     .from(studioSettings)
@@ -71,7 +80,7 @@ export async function fetchSettings(): Promise<BusinessSettings> {
     quoteValidityDays: row.quoteValidityDays,
     quoteTerms: row.quoteTerms,
     vatStatus: row.vatStatus,
-    bankDetails: row.bankDetails,
+    bankDetails: ROLE_CAPABILITIES[actor.role].money ? row.bankDetails : "",
     docStyle: normalizeDocStyle(row.docStyle),
   };
 }
@@ -83,10 +92,15 @@ const VAT_STATUSES = new Set<VatStatus>(STATUS_LIST);
  *
  * ⚠ Callers must debounce. The settings form autosaves on every keystroke — against localStorage
  * that was free, against a database it is one request per character typed into "שם העסק".
+ *
+ * OWNER-ONLY (EVE-162, Ravid 2026-12-25): it rewrites the whole row — the bank account included,
+ * which crew reads as "" — so a designer's or crew's call throws, and no screen offers them a save.
  */
 export async function saveSettings(input: BusinessSettings): Promise<BusinessSettings> {
+  const actor = await currentActor();
+  if (actor.role !== "owner") throw new Error("only the owner changes the business settings");
   if (!input || typeof input !== "object") throw new Error("settings must be an object");
-  const organizationId = await currentOrg();
+  const organizationId = actor.organizationId;
 
   // A percentage, stored as a fraction. Clamped rather than rejected: the field is a number input
   // and 0 is a legitimate answer (a business not registered for VAT), while a rate above 1 is

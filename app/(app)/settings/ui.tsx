@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check, Trash2 } from "lucide-react";
+import { Check, Eye, Trash2 } from "lucide-react";
 import { initialsOf } from "@/lib/team/types";
 
 // The pieces every settings section is built from. Kept here rather than in components/ because
@@ -121,6 +121,32 @@ export function SavedFlag({ shown }: { shown: boolean }) {
       <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2.5} />
       {shown ? "נשמר" : "נשמר אוטומטית"}
     </span>
+  );
+}
+
+/** In SavedFlag's place where the person may not change what the panel holds — the canvas chrome's
+ *  "צפייה בלבד" (components/canvas-chrome.tsx), so nobody looks for a save that is not there. */
+export function ViewOnlyFlag() {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
+      <Eye className="h-3.5 w-3.5" strokeWidth={2} />
+      צפייה בלבד
+    </span>
+  );
+}
+
+/** The business settings row is the OWNER's (lib/settings/actions.ts saveSettings, EVE-162): a
+ *  designer or crew member sees the same fields, as they print, inside a disabled fieldset — nothing
+ *  in it can change, so nothing tries a save the server would refuse — under one line saying whose
+ *  they are. The owner gets the fields untouched. */
+export function OwnerFields({ owner, children }: { owner: boolean; children: ReactNode }) {
+  if (owner) return <>{children}</>;
+  return (
+    // The inputs wear the read-only field's ground (the currency in חיוב ומספור): bg-bg.
+    <fieldset disabled className="m-0 min-w-0 border-0 p-0 [&_input]:bg-bg [&_textarea]:bg-bg">
+      <p className="mb-4 text-[13px] leading-relaxed text-ink-soft">רק בעלי העסק יכולים לשנות את ההגדרות האלה.</p>
+      {children}
+    </fieldset>
   );
 }
 

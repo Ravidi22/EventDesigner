@@ -5,7 +5,7 @@ import { useMounted } from "@/lib/use-mounted";
 import type { BusinessSettings } from "@/lib/settings/types";
 import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { GoogleStatus } from "@/lib/google/actions";
-import type { StudioMember } from "@/lib/team/types";
+import { ROLE_CAPABILITIES, type StudioMember } from "@/lib/team/types";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { BusinessSection } from "./business-section";
 import { BillingSection } from "./billing-section";
@@ -82,12 +82,12 @@ export function SettingsScreen({
   const [over, setOver] = useState<Partial<SettingsData>>({});
   const value = read ? { ...read, ...over } : null;
   const put = useCallback((p: Partial<SettingsData>) => setOver((o) => ({ ...o, ...p })), []);
-  const draft = useBusinessDraft(value?.settings ?? null, put);
+  const owner = value?.me?.role === "owner";
+  const draft = useBusinessDraft(value?.settings ?? null, put, owner);
   // The section lives in the hash rather than in a query param: it makes /settings#sharing
   // linkable from the venue plan editor without pulling this client screen into the
   // useSearchParams / Suspense dance for one string. Read in render after mount; a click wins.
   const mounted = useMounted();
-  const owner = value?.me?.role === "owner";
   const sections = useSettingsSections(owner, aiConnections);
   // Held here, not in the export section: switching sections must not stop a download.
   const exporter = useAccountExport();
@@ -159,8 +159,11 @@ type Draft = ReturnType<typeof useBusinessDraft>;
 
 /** The settings row, edited by three sections and autosaved once: typing stays instant and the write
  *  follows 600ms later (against a database, "שם העסק" would otherwise be one request per character).
- *  The pending write is rescheduled on each keystroke and cleared on unmount. */
-function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<SettingsData>) => void) {
+ *  The pending write is rescheduled on each keystroke and cleared on unmount.
+ *
+ *  The row is the OWNER's (saveSettings, EVE-162): for anyone else the sections are inert, and this
+ *  never writes either — a stray patch is dropped rather than sent to be refused. */
+function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<SettingsData>) => void, owner: boolean) {
   const [saved, setSaved] = useState(false);
   const latest = useRef(settings);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -177,7 +180,7 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
   );
   const patch = useCallback(
     (p: Partial<BusinessSettings>) => {
-      if (!latest.current) return;
+      if (!latest.current || !owner) return;
       const next = { ...latest.current, ...p };
       latest.current = next;
       put({ settings: next });
@@ -189,7 +192,7 @@ function useBusinessDraft(settings: BusinessSettings | null, put: (p: Partial<Se
       clearTimeout(flashTimer.current);
       flashTimer.current = setTimeout(() => setSaved(false), 1600);
     },
-    [put],
+    [put, owner],
   );
   return { saved, patch };
 }
@@ -221,12 +224,18 @@ function SettingsSection({
 }) {
   const { settings, counters, entities, me, members, google, offsets, stageRules, setupRules, needsPassword, twoStep } = data;
   const { saved, patch } = draft;
+  // The settings row is the owner's to change (saveSettings), the billing is for a role that sees the
+  // money (EVE-162). Unknown person (no row): neither.
+  const owner = me?.role === "owner";
+  const money = me ? ROLE_CAPABILITIES[me.role].money : false;
   return (
     <>
-      {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} onBranding={has("branding") ? () => go("branding") : undefined} />}
-      {section === "quote" && <QuoteSection s={settings} patch={patch} saved={saved} />}
-      {section === "billing" && <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} initialEntities={entities} owner={me?.role === "owner"} />}
-      {section === "branding" && <BrandingSection initialSettings={settings} />}
+      {section === "business" && <BusinessSection s={settings} patch={patch} saved={saved} owner={owner} onBranding={has("branding") ? () => go("branding") : undefined} />}
+      {section === "quote" && <QuoteSection s={settings} patch={patch} saved={saved} owner={owner} />}
+      {section === "billing" && (
+        <BillingSection s={settings} patch={patch} saved={saved} initialCounters={counters} initialEntities={entities} owner={owner} money={money} />
+      )}
+      {section === "branding" && <BrandingSection initialSettings={settings} owner={owner} />}
       {section === "account" && (
         <AccountSection initialMe={me} needsPassword={needsPassword} emailEnabled={emailEnabled} studioName={settings.businessName} onOpenClose={() => go("close")} />
       )}

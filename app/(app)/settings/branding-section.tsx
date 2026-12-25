@@ -39,7 +39,8 @@ import { SAMPLE_PACKING, sampleQuote } from "./doc-sample";
 //
 // Saved through `saveDocStyle` alone — never through the letterhead's `saveSettings`, whose whole-row
 // autosave would write back a stale copy (lib/settings/actions.ts). The logo is the letterhead's own
-// field, shown here too because it is half of what a document looks like.
+// field, shown here too because it is half of what a document looks like — and, like the rest of the
+// letterhead, the OWNER's to change (saveSettings, EVE-162): anyone else sees it, inert.
 
 const SAVE_DELAY_MS = 300;
 
@@ -78,7 +79,7 @@ const PAGE_SELECTOR: Record<Exclude<PreviewPage, "crew">, string> = {
 
 type GroupId = "logo" | "color" | "fonts" | "cover" | "section" | "photos" | "prices" | "paper" | "density" | "footer";
 
-export function BrandingSection({ initialSettings }: { initialSettings: BusinessSettings }) {
+export function BrandingSection({ initialSettings, owner }: { initialSettings: BusinessSettings; owner: boolean }) {
   const [settings, setSettings] = useState(initialSettings);
   const [setting, setSetting] = useState<DocStyleSetting>(() => normalizeDocStyle(initialSettings.docStyle));
   const [saved, setSaved] = useState(false);
@@ -108,6 +109,7 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
   const pickDirection = (direction: DocDirection) => commit({ direction, overrides: {} }, "cover");
 
   const setLogo = (logoUrl: string | undefined) => {
+    if (!owner) return;
     const next = { ...settings, logoUrl };
     setSettings(next);
     void saveSettings(next).then((s) => setSettings(s));
@@ -172,7 +174,14 @@ export function BrandingSection({ initialSettings }: { initialSettings: Business
             "לוגו",
             TOKEN_LABELS.logoPos[style.logoPos],
             <>
-              <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+              {owner ? (
+                <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+              ) : (
+                <fieldset disabled className="m-0 min-w-0 border-0 p-0">
+                  <ImageField value={settings.logoUrl} onChange={setLogo} kind="logo" className="h-[72px] w-full" />
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">הלוגו נלקח מפרטי העסק. רק בעלי העסק יכולים להחליף אותו.</p>
+                </fieldset>
+              )}
               {seg("מיקום", "logoPos")}
             </>,
           )}
