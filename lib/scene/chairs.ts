@@ -103,13 +103,13 @@ export function chairLookOf(tone: string, material?: Material, finishes?: ChairF
   /** What a part — and its parents below the root — say themselves. */
   const mine = (key: PartKey): Finish => (finishes ? saidBelowRoot(finishes, key) : {});
   /** A seat-like part (seat, back, a filled back, a skirt): in the tone unless it has a colour. */
-  const upholstered = (f: Finish): MaterialRef => dressedIn(f.material ? materialRefOf(f.material, f.colour ?? tone) : matte(f.colour ?? tone), f);
+  const upholstered = (f: Finish): MaterialRef => dressedIn(f.material ? chairMaterialOf(f.material, f.colour ?? tone) : matte(f.colour ?? tone), f);
   /** A frame-like part (the frame, the legs): its colour, else — when it or the frame names a material
    *  of its own — that material's tone, else the tone in the row's material, else a step darker. */
   const framed = (key: PartKey): MaterialRef => {
     const f = part(key);
     const colour = f.colour ?? (mine(key).material !== undefined ? undefined : f.material ? tone : darkened(tone));
-    return dressedIn(f.material ? materialRefOf(f.material, colour) : matte(colour ?? darkened(tone)), f);
+    return dressedIn(f.material ? chairMaterialOf(f.material, colour) : matte(colour ?? darkened(tone)), f);
   };
   /** A part that looks as its parent does IS its parent's ref. */
   const or = (ref: MaterialRef, parent: MaterialRef): MaterialRef => (refKey(ref) === refKey(parent) ? parent : ref);
@@ -138,11 +138,19 @@ export function chairLookOf(tone: string, material?: Material, finishes?: ChairF
   }
   if (cushion !== "none") {
     const c0 = mine("cushion");
-    const c = dressedIn(materialRefOf(c0.material ?? "velvet", c0.colour ?? seatFinish.colour ?? tone), c0);
+    const c = dressedIn(chairMaterialOf(c0.material ?? "velvet", c0.colour ?? seatFinish.colour ?? tone), c0);
     look.cushion = { material: c, back: cushion === "seat-back" };
     look.key += `|c${cushion}:${refKey(c)}`;
   }
   return look;
+}
+
+/** A chair's own material: the catalog's, except that WOOD is solid timber (lib/scene/types.ts SceneTexture)
+ *  — a chair's frame and seat are not a run of 180 mm floor planks, whose dark seams crossed every seat two
+ *  or three times and whose grain could not be seen (supplier QA cycle 3, Round 6: 13 Kiss chairs). */
+export function chairMaterialOf(material: Material, colour?: string): MaterialRef {
+  const ref = materialRefOf(material, colour);
+  return ref.texture === "wood" ? { ...ref, texture: "timber" } : ref;
 }
 
 /** One chair as parts in its own frame: back at −y, front (the table) at +y, seat at 450. `look` is a

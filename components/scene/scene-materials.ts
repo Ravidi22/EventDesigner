@@ -31,11 +31,11 @@ import {
 } from "three";
 import { pictureMayBeClear, sameOriginUrl } from "@/lib/files/keys";
 import { LONG_SIDE } from "@/lib/files/shrink-rules";
-import { TEXTURE_TILE_MM, type Texture, type TextureImage } from "@/lib/catalog/textures";
+import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
-import type { BodyNode, MaterialRef } from "@/lib/scene/types";
+import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
 import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
@@ -76,7 +76,7 @@ const SIZE = 256;
 
 /** What one canvas holds, in mm: the material's repeat — except paving, whose running bond needs
  *  TWO courses of 600×400 slabs before it repeats (a single course cannot be half-offset). */
-function periodOf(texture: Texture): { w: number; h: number } {
+function periodOf(texture: SceneTexture): { w: number; h: number } {
   const r = TEXTURE_REPEAT_MM[texture];
   return texture === "paving" ? { w: r.w, h: r.h * 2 } : r;
 }
@@ -114,7 +114,7 @@ function speckle(ctx: Ctx, base: string, w: number, h: number, rnd: () => number
   }
 }
 
-function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
+function drawPattern(ctx: Ctx, texture: SceneTexture, base: string): void {
   const { w, h } = periodOf(texture);
   const rnd = seeded(texture);
   mmSpace(ctx, w, h);
@@ -135,6 +135,36 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
         ctx.moveTo(x, 0);
         ctx.bezierCurveTo(x + (rnd() - 0.5) * 20, h * 0.33, x + (rnd() - 0.5) * 20, h * 0.66, x + (rnd() - 0.5) * 12, h);
         ctx.stroke();
+      }
+      break;
+    }
+    case "timber": {
+      // Solid furniture wood (a chair's frame and seat): no plank seams. Long grain lines down the
+      // repeat (v runs along every part: up a leg, along a rail, front to back on a seat), each a
+      // darker latewood stroke of its own width beside a lighter earlywood one, wavering, plus a few
+      // broad soft bands of figure. Every line ends where it began and is drawn a repeat either side,
+      // so the repeat tiles with no seam either way.
+      for (let i = 0; i < 4; i++) {
+        const x = rnd() * w;
+        const bw = 10 + rnd() * 18;
+        const t = (rnd() - 0.5) * 0.12;
+        ctx.fillStyle = tint(base, t < 0 ? "#000000" : "#ffffff", Math.abs(t));
+        for (const dx of [-w, 0, w]) ctx.fillRect(x + dx, 0, bw, h);
+      }
+      for (let i = 0; i < 22; i++) {
+        const x = rnd() * w;
+        const dark = rnd() < 0.62;
+        const t = dark ? 0.1 + rnd() * 0.2 : 0.06 + rnd() * 0.1;
+        ctx.strokeStyle = tint(base, dark ? "#000000" : "#ffffff", t);
+        ctx.lineWidth = dark ? 0.5 + rnd() * 1.4 : 1 + rnd() * 2;
+        const a = (rnd() - 0.5) * 6;
+        const b = (rnd() - 0.5) * 6;
+        for (const dx of [-w, 0, w]) {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, 0);
+          ctx.bezierCurveTo(x + dx + a, h * 0.33, x + dx + b, h * 0.66, x + dx, h);
+          ctx.stroke();
+        }
       }
       break;
     }
@@ -234,7 +264,7 @@ function drawPattern(ctx: Ctx, texture: Texture, base: string): void {
   }
 }
 
-function patternTexture(texture: Texture, base: string, anisotropy: number): CanvasTexture | null {
+function patternTexture(texture: SceneTexture, base: string, anisotropy: number): CanvasTexture | null {
   if (texture === "plain" || typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
@@ -683,6 +713,7 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   tile: { roughness: 0.27, env: 0.3 },
   marble: { roughness: 0.22, env: 0.6 },
   wood: { roughness: 0.55 },
+  timber: { roughness: 0.6 },
   deck: { roughness: 0.7 },
   paving: { roughness: 0.85 },
   grass: { roughness: 1 },
