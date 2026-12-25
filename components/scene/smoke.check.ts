@@ -34,6 +34,7 @@ import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR
   OPENING,
   chosenView,
   standingViewpoint,
+  nextChip,
 } from "@/components/scene/camera-rules";
 import { readFileSync } from "node:fs";
 import { toWorld } from "@/lib/scene/frame";
@@ -753,16 +754,43 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(standingViewpoint(chosenView("gone"), vps, true) === "vp1" && standingViewpoint(chosenView("gone"), vps, false) === null, "standing: a chosen viewpoint deleted from the list is the opening again");
   assert(standingViewpoint(OPENING, [], true) === null && standingViewpoint(chosenView("vp1"), [], true) === null, "standing: no viewpoints, nothing to stand at");
 
-  // Every client view hands its viewer `onLeave` and reads ONE rule; the first-viewpoint fallback is
-  // written nowhere else (a second copy is what flew the preview back to viewpoint 1).
+  // Every client view hands its viewer `onHandMove` and reads ONE rule; the first-viewpoint fallback is
+  // written nowhere else (a second copy is what flew the preview back to viewpoint 1). The handler is
+  // held to what it SETS (review of #111): one that set OPENING passed a "has a handler" check, and in
+  // a client view OPENING reads as viewpoint 1 — every hand move flew the camera back there.
   const viewerOf = (src: string) => src.slice(src.indexOf("<LazySceneViewer"), src.indexOf("/>", src.indexOf("<LazySceneViewer")));
   const portal = readFileSync("components/scene/client-scene-view.tsx", "utf8");
   const screen = readFileSync("app/(app)/scene/scene-screen.tsx", "utf8");
-  assert(/onLeave=\{/.test(viewerOf(portal)), "client view (/v, the portal): the viewer is told when the camera is moved by hand (onLeave)");
-  assert(/onLeave=\{onLeave\}/.test(viewerOf(screen)), "/scene (its client view and the meeting too): onLeave for every view, never only the designer's");
+  assert(/onHandMove=\{\(\) => setChoice\(MOVED\)\}/.test(viewerOf(portal)), "client view (/v, the portal): a hand move sets MOVED (onHandMove)");
+  assert(/const onHandMove = useCallback\(\(\) => setChoice\(MOVED\), \[\]\)/.test(screen) && /onHandMove=\{onHandMove\}/.test(viewerOf(screen)), "/scene (its client view and the meeting too): a hand move sets MOVED, in every view");
   for (const [name, src] of [["client-scene-view", portal], ["scene-screen", screen]] as const) {
     assert(src.includes("standingViewpoint(") && !/viewpoints\[0\]/.test(src), `${name}: the lit chip is standingViewpoint's — no first-viewpoint fallback of its own`);
+    assert(!src.includes("setChoice(OPENING)"), `${name}: nothing sets the choice back to the OPENING (in a client view that is viewpoint 1)`);
   }
+
+  // A hand move is reported WHEREVER the camera stands (review of #111): `onLeave` fires only off a
+  // viewpoint, so a designer who orbited from /scene's overview (standing at none) was still at the
+  // OPENING and the client view's switch flew them to viewpoint 1. Every hand path — the controls'
+  // press or wheel, the first walking key, a double-click focus — goes through `handMove`, which tells
+  // the screen before anything can return, and only then leaves the viewpoint.
+  const camera = readFileSync("components/scene/scene-camera.tsx", "utf8");
+  const handMove = camera.slice(camera.indexOf("const handMove = () => {"), camera.indexOf("};", camera.indexOf("const handMove = () => {")));
+  assert(handMove.length > 0 && handMove.indexOf("latest.current.onHandMove?.()") >= 0 && !handMove.includes("return"), "camera: handMove tells the screen first, wherever the camera stands");
+  assert(/const onStart = handMove;/.test(camera), "camera: the orbit controls' press and wheel are a hand move");
+  assert((camera.match(/\bleave\(\)/g) ?? []).length === 1 && handMove.includes("leave()"), "camera: every other path leaves through handMove (the walk keys, the double-click focus)");
+}
+
+// The 3D bar's ←/→ with no chip lit go on from the chip that has focus (review of #111): a client who
+// pressed chip 3 and walked away keeps chip 3 focused, and ← (onward in RTL) jumped to chip 1.
+{
+  assert(nextChip(5, -1, 2, true) === 3 && nextChip(5, -1, 2, false) === 1, "bar arrows: no chip lit, one on from the focused chip");
+  assert(nextChip(5, 2, 4, true) === 3, "bar arrows: a lit chip still comes first");
+  assert(nextChip(5, -1, null, true) === 0 && nextChip(5, -1, null, false) === 4, "bar arrows: nothing lit or focused, the first onward, the last back");
+  assert(nextChip(5, 4, null, true) === 0 && nextChip(5, -1, 0, false) === 4, "bar arrows: round the ends");
+  assert(nextChip(5, -1, 7, true) === 0 && nextChip(5, -1, -1, true) === 0, "bar arrows: a focus outside the strip counts as none");
+  assert(nextChip(0, -1, null, true) === -1, "bar arrows: no chips, nowhere to go");
+  const bar = readFileSync("components/scene/scene-bar.tsx", "utf8");
+  assert(bar.includes("nextChip(") && !/activeIndex < 0 \? \(forward \? 0 : n - 1\)/.test(bar), "bar arrows: the bar asks nextChip");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nscene viewer smoke ok");

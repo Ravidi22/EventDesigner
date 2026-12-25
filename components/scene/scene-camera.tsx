@@ -7,8 +7,9 @@
 // point and field of view — with the controls switched off for the flight and handed back at the
 // end, their target on the look point. A press or a wheel on the canvas mid-flight (or mid-tour)
 // lets go at once: the controls take the very press that interrupted it. When the designer moves
-// the camera off a viewpoint by hand, `onLeave` says so, so the same row can be chosen again — and,
-// in every view, the client's too, its chip goes dark (EVE-170, camera-rules.ts standingViewpoint).
+// the camera off a viewpoint by hand, `onLeave` says so, so the same row can be chosen again. Every
+// hand move at all, wherever the camera stands, is `onHandMove` — what puts the chip out in /scene and
+// the client's views (EVE-170, camera-rules.ts standingViewpoint).
 //
 // The designer is never tied to the middle of the venue (2026-10-27, the user: "not stuck to the
 // center — I want to move and focus"): the wheel zooms toward the point under the cursor, a DOUBLE-
@@ -107,8 +108,13 @@ export interface SceneCameraProps {
   onTourEnd?: () => void;
   /** Author: the camera was taken off the active viewpoint by hand — a press or a wheel the controls
    *  take (an orbit, a pan, a zoom; a press that stops a fly or a tour), a walk, a double-click focus.
-   *  The designer's or the client's: either screen puts the chip out. */
+   *  Only off a viewpoint: a camera standing at none (the overview) has nothing to leave. */
   onLeave?: () => void;
+  /** Author: the camera was moved by hand by any of `onLeave`'s paths, WHEREVER it stood — the
+   *  overview too (review of #111: from there `onLeave` never fired, and /scene's client-view switch
+   *  flew a designer who had orbited to viewpoint 1). Before `onLeave`, on every press, so a screen
+   *  sets a constant. /scene and the client's views put the chip out with it. */
+  onHandMove?: () => void;
   /** Author, the CLIENT's camera (EVE-47): a fly or a jump to a viewpoint lands stepped back on an
    *  upright canvas (camera-rules.ts arrivalPose) — never while orbiting. The designer's: absent. */
   stepBackUpright?: boolean;
@@ -466,11 +472,19 @@ export function SceneCamera(props: SceneCameraProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size.width, size.height]);
 
-  /** Author: the camera is leaving whatever viewpoint it stood at (the controls' own onStart). */
+  /** Author: the camera is leaving whatever viewpoint it stood at. */
   const leave = () => {
     if (place.current.viewpointId === null) return;
     place.current = { stop: null, viewpointId: null, arrived: true };
     latest.current.onLeave?.();
+  };
+
+  /** Author: a hand moves the camera — the controls' press or wheel (their onStart), the first walking
+   *  key, a double-click focus. The screen hears it wherever the camera stands, and only then does the
+   *  camera leave its viewpoint (if it stood at one). Every hand path comes through here. */
+  const handMove = () => {
+    latest.current.onHandMove?.();
+    leave();
   };
 
   /** Author: one frame of walking — the eye and its orbit point carried together along the floor
@@ -810,7 +824,7 @@ export function SceneCamera(props: SceneCameraProps) {
       const dist = Math.min(FOCUS_MAX_M, Math.max(FOCUS_MIN_M, off.length() * FOCUS_SHARE));
       const eye = new Vector3(at.x + Math.cos(az) * Math.cos(pitch) * dist, Math.max(MIN_EYE_M, at.y + Math.sin(pitch) * dist), at.z + Math.sin(az) * Math.cos(pitch) * dist);
       if (tour.current) endTour(true);
-      leave();
+      handMove();
       beginFly({ id: "", name: "", eye: fromWorld(eye), look: fromWorld(at), fovDeg: asPerspective(camera)?.fov ?? DEFAULT_FOV_DEG }, FOCUS_MS);
       // Standing on no viewpoint: the chip the designer chose last can be chosen again.
       place.current.viewpointId = null;
@@ -827,7 +841,7 @@ export function SceneCamera(props: SceneCameraProps) {
         apply();
         handBack();
       }
-      if (!held.current.size) leave();
+      if (!held.current.size) handMove();
       held.current.add(e.code);
       invalidate();
     };
@@ -899,8 +913,8 @@ export function SceneCamera(props: SceneCameraProps) {
     }
     report();
   };
-  // A press or a wheel the controls take: the camera is leaving whatever viewpoint it stood at.
-  const onStart = leave;
+  // A press or a wheel the controls take: a hand move, and the camera leaves whatever viewpoint it stood at.
+  const onStart = handMove;
 
   return (
     <OrbitControls

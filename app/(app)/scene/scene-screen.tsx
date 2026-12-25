@@ -146,7 +146,8 @@ export function SceneScreen({
   // Where the camera stands, which is also the lit chip (camera-rules.ts standingViewpoint): the client
   // view opens on the first viewpoint, the designer's on the overview; a camera moved by hand stands at
   // none in both (EVE-170), so its chip goes dark and nothing flies it back. The choice outlives the
-  // "תצוגת לקוח" switch: turned on after the designer moved the camera, the view stays where it is.
+  // "תצוגת לקוח" switch: turned on after the designer moved the camera — off a viewpoint or from the
+  // overview, which is why this hears `onHandMove`, not `onLeave` — the view stays where it is.
   const activeId = standingViewpoint(choice, viewpoints, curated);
 
   const choose = useCallback(
@@ -160,7 +161,7 @@ export function SceneScreen({
   const togglePlay = useCallback(() => setPlaying((p) => !p && tour.stops.length > 0), [tour.stops.length]);
   const onTourStep = useCallback((_index: number, viewpointId: string) => setChoice(chosenView(viewpointId)), []);
   const onTourEnd = useCallback(() => setPlaying(false), []);
-  const onLeave = useCallback(() => setChoice(MOVED), []);
+  const onHandMove = useCallback(() => setChoice(MOVED), []);
   // The camera's pose, as the viewer reports it — a ref, never state: it changes every frame the
   // camera moves, and only "save the current view" ever reads it.
   const pose = useRef<CameraPose | null>(null);
@@ -333,9 +334,9 @@ export function SceneScreen({
             playing={playing}
             onTourStep={onTourStep}
             onTourEnd={onTourEnd}
-            // Both views: moved by hand, the camera stands at no viewpoint and its chip goes dark, as on
-            // the client's own link; tapping a chip flies there.
-            onLeave={onLeave}
+            // Both views: moved by hand, from a viewpoint or from the overview, the camera stands at no
+            // viewpoint and its chip goes dark, as on the client's own link; tapping a chip flies there.
+            onHandMove={onHandMove}
             // The client view lands stepped back on an upright canvas, as the client's does.
             stepBackUpright={curated}
             onCamera={onCamera}

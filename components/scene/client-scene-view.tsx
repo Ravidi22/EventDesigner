@@ -84,8 +84,8 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
         playing={playing}
         onTourStep={(_, id) => setChoice(chosenView(id))}
         onTourEnd={() => setPlaying(false)}
-        // Moved off a viewpoint by hand: its chip goes dark; tapping one flies there.
-        onLeave={() => setChoice(MOVED)}
+        // Moved by hand: the chip goes dark; tapping one flies there. As /scene's preview hears it.
+        onHandMove={() => setChoice(MOVED)}
         className="h-full w-full"
       />
       <SceneBar
