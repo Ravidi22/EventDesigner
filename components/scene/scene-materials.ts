@@ -35,7 +35,7 @@ import { TEXTURE_TILE_MM, type Texture, type TextureImage } from "@/lib/catalog/
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { LATTICE_BAR_MM, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
-import type { MaterialRef } from "@/lib/scene/types";
+import type { BodyNode, MaterialRef } from "@/lib/scene/types";
 import { drawnOpacity, GLASS_OPACITY, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, SEE_THROUGH, seeThrough, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
@@ -1015,12 +1015,50 @@ export function bleedClear(px: Uint8ClampedArray | Uint8Array, w: number, h: num
 /** What a picture loads as: an image element, drawn on a canvas as it is. */
 type Loaded = CanvasImageSource & { width: number; height: number };
 
-/** A 2D canvas at the size a loaded picture is redrawn at for the room: its own, never past an upload's
- *  longest side (lib/files/shrink-rules.ts LONG_SIDE — every upload is redrawn to it), so an older,
- *  larger file comes down to it. Null without a document or a size. */
-function pictureCanvas(image: Loaded, read = false): CanvasRenderingContext2D | null {
+/** The longest side a surface's picture is redrawn at over its colour (`overColour`). One is made per
+ *  colour the picture is worn in, and at an upload's 2400 px (LONG_SIDE.product) each came to ~50 MB —
+ *  its canvas, its GPU copy and mipmaps (PR #114's review); ~10 MB at 1024. A tile repeating every
+ *  40 cm is then 0.4 mm a texel, a picture stretched over a 3 m rug ~3 mm — about a pixel with the rug
+ *  filling the studio's 3D card. A print keeps the upload's size: its strokes are thin. */
+export const SURFACE_LONG_SIDE = 1024;
+
+/** The key a MADE picture of `ref` is kept under (MaterialCache.made): a print's bled picture, or a
+ *  surface's picture over its colour, one per colour. Null for no designer picture and for a JPEG, which
+ *  is worn as it is. ONE spelling for the maker and the sweep (MaterialCache.sweepPictures). */
+const isMadeKey = (key: string): boolean => key.startsWith("over:") || key.startsWith("bled:");
+function madeKeyOf(ref: MaterialRef): string | null {
+  const image = ref.image?.url ? ref.image : null;
+  if (!image || !pictureMayBeClear(image.url)) return null;
+  const tile = tileOf(image) ?? "stretch";
+  return ref.imageAlpha ? `bled:${image.url}:${tile}` : `over:${ref.colour}:${image.url}:${tile}`;
+}
+
+/** Every material ref a scene's bodies are drawn in — each body's own and each part's — for
+ *  MaterialCache.sweepPictures. */
+export function* refsOf(bodies: readonly BodyNode[]): Generator<MaterialRef> {
+  for (const body of bodies) {
+    yield body.material;
+    for (const part of body.parts) if (part.material) yield part.material;
+  }
+}
+
+/** Let a made picture go: its GPU copy (every renderer that uploaded it — the live viewer's, the
+ *  export's), and a canvas's backing store, which lives as long as the element does. */
+function freeTexture(t: ThreeTexture): void {
+  t.dispose();
+  const image = t.image as { getContext?: unknown; width: number; height: number } | null;
+  if (image && typeof image.getContext === "function") {
+    image.width = 0;
+    image.height = 0;
+  }
+}
+
+/** A 2D canvas at the size a loaded picture is redrawn at for the room: its own, never past `longSide`
+ *  — at most an upload's longest side (lib/files/shrink-rules.ts LONG_SIDE, every upload is redrawn to
+ *  it), so an older, larger file comes down to it. Null without a document or a size. */
+function pictureCanvas(image: Loaded, longSide: number, read = false): CanvasRenderingContext2D | null {
   if (typeof document === "undefined" || !(image.width > 0 && image.height > 0)) return null;
-  const k = Math.min(1, LONG_SIDE.product / Math.max(image.width, image.height));
+  const k = Math.min(1, longSide / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.width * k));
   canvas.height = Math.max(1, Math.round(image.height * k));
@@ -1030,9 +1068,10 @@ function pictureCanvas(image: Loaded, read = false): CanvasRenderingContext2D | 
 /** A SURFACE's picture laid over the surface's own colour (MaterialCache.surfacePicture): drawn on a
  *  canvas over a fill of the colour, as the plan draws it over the item's fill (components/surface-fill.tsx
  *  ItemSurface). Opaque, so neither a clear texel nor the black it stores reaches the GPU: no black
- *  square, and no dark rim where the picture meets its clear ground, at any distance (EVE-165). */
+ *  square, and no dark rim where the picture meets its clear ground, at any distance (EVE-165). At most
+ *  `SURFACE_LONG_SIDE` (one is made per COLOUR the picture is worn in). */
 function overColour(image: Loaded, colour: string): ThreeTexture | null {
-  const ctx = pictureCanvas(image);
+  const ctx = pictureCanvas(image, SURFACE_LONG_SIDE);
   if (!ctx) return null;
   const { width: w, height: h } = ctx.canvas;
   ctx.fillStyle = colour;
@@ -1045,13 +1084,17 @@ function overColour(image: Loaded, colour: string): ThreeTexture | null {
  *  kept. Handed to the GPU as the bytes themselves (ImageData, uploaded unpremultiplied and flipped as a
  *  picture is): a canvas stores its colour premultiplied, and would lose a clear texel's again. */
 function bledPicture(image: Loaded): ThreeTexture | null {
-  const ctx = pictureCanvas(image, true);
+  const ctx = pictureCanvas(image, LONG_SIDE.product, true);
   if (!ctx) return null;
   const { width: w, height: h } = ctx.canvas;
   ctx.drawImage(image, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h);
   bleedClear(data.data, w, h);
   const t = new ThreeTexture(data);
+  // As TextureLoader's picture goes up (three's defaults, said here because the bleed depends on them):
+  // the right way up, and the colour straight — premultiplied, a clear texel's colour is 0 again.
+  t.flipY = true;
+  t.premultiplyAlpha = false;
   t.needsUpdate = true;
   return t;
 }
@@ -1081,7 +1124,13 @@ interface Picture {
   waiting: Set<MeshStandardMaterial>;
   /** What to make of it the moment it arrives — or, with null, when it never will (`made`). */
   makes: Set<(image: Loaded | null) => void>;
+  /** A made picture: takes its `make` back off its source, so a picture swept before its source is in
+   *  draws nothing when it lands (MaterialCache.sweepPictures). */
+  unhook?: () => void;
 }
+
+/** What MaterialCache loads a picture with: three's TextureLoader, or the smoke check's stand-in. */
+export type PictureLoader = Pick<TextureLoader, "load">;
 
 /** Materials and textures of one mounted viewer. `onLoad` fires when a designer's picture
  *  finishes loading, so a demand-rendered canvas can draw the frame that shows it. */
@@ -1101,19 +1150,22 @@ export class MaterialCache {
   private materials = new Map<string, MeshStandardMaterial>();
   private textures = new Map<string, ThreeTexture>();
   private pictures = new Map<string, Picture>();
+  /** The materials wearing each made picture, by its key (`madeKeyOf`): what the sweep lets go with it. */
+  private wearers = new Map<string, Set<string>>();
   private halo: CanvasTexture | null | undefined;
-  private loader: TextureLoader | null = null;
 
   /** `anisotropy`: the GPU's most (WebGLRenderer.capabilities.getMaxAnisotropy) — a floor's and a
    *  surface detail's filtering. 4 where no renderer is at hand (the smoke check).
    *  `physicalGlass`: a product's own room (the catalog's 3D dialog, the item editor, the build
    *  sheet's picture) draws see-through glass and crystal as PHYSICAL glass (isPhysicalGlass); an
    *  event's room keeps the cheaper translucent sheet — DECIDE 3b, 2026-12-19: the transmission pass
-   *  took a 50-table hall's frame from 0.83 to 1.35 ms (+60%, RTX 3060), a slowdown 3a ruled out. */
+   *  took a 50-table hall's frame from 0.83 to 1.35 ms (+60%, RTX 3060), a slowdown 3a ruled out.
+   *  `loader`: what pictures load through — three's TextureLoader; the smoke check hands its own. */
   constructor(
     private readonly onLoad?: () => void,
     private readonly anisotropy = 4,
     private readonly physicalGlass = false,
+    private loader: PictureLoader | null = null,
   ) {}
 
   /** A picture through /api/files, laid at `tileMm` and `rotationDeg` (`laid`) — one load per (url,
@@ -1130,6 +1182,7 @@ export class MaterialCache {
         pic.state = "ready";
         for (const m of pic.waiting) wearPhoto(m, t);
         pic.waiting.clear();
+        // A make never throws (`made` catches its own): one picture that cannot be drawn fails alone.
         for (const make of pic.makes) make(t.image as Loaded);
         pic.makes.clear();
         this.onLoad?.();
@@ -1152,14 +1205,21 @@ export class MaterialCache {
 
   /** A picture MADE from `source` once it is in — drawn by `draw` and laid as the source is — one per
    *  `key`, sharing the source's load (which itself is never uploaded unless something wears it as it
-   *  is). Made at once when the source is already in; failed with it, or when there is nothing to draw. */
+   *  is). Made at once when the source is already in; failed with it, when there is nothing to draw, or
+   *  when the drawing throws (a canvas the device cannot give, a `getImageData` refused) — that picture
+   *  alone: the source's other makes, and the redraw, still go. Let go by `sweepPictures`. */
   private made(key: string, source: Picture, tileMm: number | undefined, draw: (image: Loaded) => ThreeTexture | null): Picture {
     const hit = this.pictures.get(key);
     if (hit) return hit;
     const pic: Picture = { texture: null, state: "loading", waiting: new Set(), makes: new Set() };
     this.pictures.set(key, pic);
     const make = (image: Loaded | null) => {
-      const t = image ? draw(image) : null;
+      let t: ThreeTexture | null = null;
+      try {
+        t = image ? draw(image) : null;
+      } catch (error) {
+        if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: could not draw ${key}`, error);
+      }
       if (!t) {
         pic.state = "failed";
         pic.waiting.clear();
@@ -1174,40 +1234,87 @@ export class MaterialCache {
     };
     if (source.state === "ready") make(source.texture?.image as Loaded);
     else if (source.state === "failed") make(null);
-    else source.makes.add(make);
+    else {
+      source.makes.add(make);
+      pic.unhook = () => source.makes.delete(make);
+    }
     return pic;
   }
 
   /** What a SURFACE's picture is laid as: over the surface's colour (`overColour`) — one per (picture,
    *  colour) — or, a JPEG, which has no clear pixels, as it is. Null without a document (Node). */
-  private surfaceOf(image: TextureImage, colour: string): Picture | null {
+  private surfaceOf(image: TextureImage, ref: MaterialRef): Picture | null {
     if (typeof document === "undefined") return null;
     const tile = tileOf(image);
     const source = this.picture(image.url, tile, 0);
-    if (!pictureMayBeClear(image.url)) return source;
-    return this.made(`over:${colour}:${image.url}:${tile ?? "stretch"}`, source, tile, (img) => overColour(img, colour));
+    const key = madeKeyOf(ref);
+    return key ? this.made(key, source, tile, (img) => overColour(img, ref.colour)) : source;
   }
 
   /** What a PRINT's picture is laid as: its clear texels' colour bled in (`bledPicture`), or, a JPEG,
    *  as it is. Null without a document (Node). */
-  private printOf(image: TextureImage): Picture | null {
+  private printOf(image: TextureImage, ref: MaterialRef): Picture | null {
     if (typeof document === "undefined") return null;
     const tile = tileOf(image);
     const source = this.picture(image.url, tile, 0);
-    if (!pictureMayBeClear(image.url)) return source;
-    return this.made(`bled:${image.url}:${tile ?? "stretch"}`, source, tile, bledPicture);
+    const key = madeKeyOf(ref);
+    return key ? this.made(key, source, tile, bledPicture) : source;
   }
 
-  /** Dress `mat` in `pic` when it is in, else in `until` while it loads — and for good if it never comes.
-   *  The material is MADE with a map either way, so its program has one when the gate compiles it and the
-   *  picture's arrival only swaps the map (`wearPhoto`): no recompile. */
-  private wear(mat: MeshStandardMaterial, pic: Picture | null, until: ThreeTexture): void {
+  /** Dress `mat` in `pic` when it is in, else in `until()` while it loads — and for good if it never
+   *  comes. The material is MADE with a map either way, so its program has one when the gate compiles it
+   *  and the picture's arrival only swaps the map (`wearPhoto`): no recompile. `until` is asked only
+   *  when it is worn, so a picture already in leaves no swatch behind. */
+  private wear(mat: MeshStandardMaterial, pic: Picture | null, until: () => ThreeTexture): void {
     if (pic?.state === "ready" && pic.texture) {
       mat.map = pic.texture;
       return;
     }
-    mat.map = until;
+    mat.map = until();
     if (pic?.state === "loading") pic.waiting.add(mat);
+  }
+
+  /** Let go of every MADE picture (a surface's over a colour, a print's bled) that no ref in `refs` —
+   *  the scene now drawn — wears, with the materials made for it: its canvas, its GPU copy, its entries.
+   *  A colour tried on a cloth and left made a picture of up to `SURFACE_LONG_SIDE`² a time, and the
+   *  studio's card and /scene are never unmounted (PR #114's review). Run after each build, as the
+   *  geometry's sweep is (scene-nodes.tsx). The materials are DROPPED, not disposed: a disposed
+   *  material lets its program go when it was the last to use it, and the next cloth in that look would
+   *  compile it again on its first frame — the program stays, as every program here does. A source
+   *  picture (`img:`) is kept: it is one per picture, as before, and the next colour is made from it.
+   *  Returns how many pictures went. */
+  sweepPictures(refs: Iterable<MaterialRef>): number {
+    // Every made picture is made by `get`, which lists its wearer: none listed, none made — and the
+    // scene's refs are never walked for a room without a designer's picture.
+    if (this.wearers.size === 0) return 0;
+    const live = new Set<string>();
+    for (const ref of refs) {
+      const key = madeKeyOf(ref);
+      if (key) live.add(key);
+    }
+    let gone = 0;
+    for (const [key, pic] of this.pictures) {
+      if (!isMadeKey(key) || live.has(key)) continue;
+      pic.unhook?.();
+      pic.waiting.clear();
+      pic.makes.clear();
+      if (pic.texture) freeTexture(pic.texture);
+      this.textures.delete(key);
+      this.pictures.delete(key);
+      gone++;
+    }
+    for (const [key, materials] of this.wearers) {
+      if (live.has(key)) continue;
+      for (const k of materials) {
+        const m = this.materials.get(k);
+        if (!m) continue;
+        this.materials.delete(k);
+        this.glows.delete(m);
+        this.lits.delete(m);
+      }
+      this.wearers.delete(key);
+    }
+    return gone;
   }
 
   /** A designer's picture on a SURFACE (MaterialRef.image without imageAlpha — a catalog rug's or a
@@ -1216,9 +1323,9 @@ export class MaterialCache {
    *  cut out: nothing is under a surface to show. Over white, in the colour's 1×1 swatch until the
    *  picture is in — the colour, never black, while it loads (a JPEG's too), and for good if it never
    *  comes. No document (Node), no load: the swatch stays. */
-  private surfacePicture(image: TextureImage, colour: string, mat: MeshStandardMaterial): void {
+  private surfacePicture(image: TextureImage, ref: MaterialRef, mat: MeshStandardMaterial): void {
     mat.color.set("#ffffff");
-    this.wear(mat, this.surfaceOf(image, colour), this.swatch(colour));
+    this.wear(mat, this.surfaceOf(image, ref), () => this.swatch(ref.colour));
   }
 
   /** A FABRIC PHOTO pattern (MaterialRef.pattern kind `image`): tiled at its real size, turned by its
@@ -1231,7 +1338,7 @@ export class MaterialCache {
     const p = ref.pattern;
     if (p?.kind !== "image" || !p.url) return;
     mat.color.set("#ffffff");
-    this.wear(mat, typeof document === "undefined" ? null : this.picture(p.url, p.tileMm, p.rotationDeg), this.swatch(ref.colour));
+    this.wear(mat, typeof document === "undefined" ? null : this.picture(p.url, p.tileMm, p.rotationDeg), () => this.swatch(ref.colour));
   }
 
   /** A picture laid OVER what is under it (MaterialRef.imageAlpha — a rug's print), CUT OUT along its
@@ -1242,10 +1349,10 @@ export class MaterialCache {
    *  over (PR #101's review). Its clear texels' colour is bled in from the logo (`printOf`), so no
    *  stored black darkens its edge. A CLEAR 1×1 swatch until the picture is in — the rug shows, never a
    *  black film, a JPEG's too — and for good if it never comes. No document (Node): the swatch stays. */
-  private cutOutPicture(image: TextureImage, mat: MeshStandardMaterial): void {
+  private cutOutPicture(image: TextureImage, ref: MaterialRef, mat: MeshStandardMaterial): void {
     mat.color.set("#ffffff");
     cutOut(mat);
-    this.wear(mat, this.printOf(image), this.swatch("#000000", 0));
+    this.wear(mat, this.printOf(image, ref), () => this.swatch("#000000", 0));
   }
 
   /** One 1×1 swatch per colour (`swatchTexture`; `alpha` 0 = a clear one), shared: it is never written
@@ -1324,8 +1431,8 @@ export class MaterialCache {
     // a surface's own lies over its colour (`surfacePicture`).
     const image = ref.image?.url ? ref.image : null;
     const map = image ? null : this.textureFor(ref);
-    if (image && ref.imageAlpha) this.cutOutPicture(image, mat);
-    else if (image) this.surfacePicture(image, ref.colour, mat);
+    if (image && ref.imageAlpha) this.cutOutPicture(image, ref, mat);
+    else if (image) this.surfacePicture(image, ref, mat);
     else if (map) {
       mat.map = map;
       // The pattern is already tinted.
@@ -1361,6 +1468,13 @@ export class MaterialCache {
       mat.polygonOffsetUnits = offset;
     }
     this.materials.set(key, mat);
+    // Worn with a made picture: let go with it when the scene no longer has it (`sweepPictures`).
+    const made = madeKeyOf(ref);
+    if (made) {
+      const wearers = this.wearers.get(made) ?? new Set<string>();
+      wearers.add(key);
+      this.wearers.set(made, wearers);
+    }
     return mat;
   }
 
@@ -1482,9 +1596,13 @@ export class MaterialCache {
     this.contact = null;
     for (const m of this.shadowDepths.values()) m.dispose();
     this.shadowDepths.clear();
-    // A picture still on its way dresses nothing after this.
-    for (const p of this.pictures.values()) p.waiting.clear();
+    // A picture still on its way dresses nothing after this, and makes nothing (no canvas, no bleed).
+    for (const p of this.pictures.values()) {
+      p.waiting.clear();
+      p.makes.clear();
+    }
     this.pictures.clear();
+    this.wearers.clear();
     this.glows.clear();
     this.lits.clear();
     for (const t of this.textures.values()) t.dispose();

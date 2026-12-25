@@ -48,7 +48,7 @@ import type { PieceHit } from "@/lib/scene/pieces";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, mergeBodies } from "./drawn-bodies";
 import { GeometryCache, outlineGeometry } from "./scene-geometry";
-import { MaterialCache } from "./scene-materials";
+import { MaterialCache, refsOf } from "./scene-materials";
 import { CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
 import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
@@ -531,6 +531,9 @@ export function SceneNodes({
   );
   useEffect(() => {
     caches.geometry.sweep(new Set(bodies.map((b) => b.id)));
+    // …and the pictures made for a colour or a print the scene no longer has (a colour tried on a cloth
+    // and left): up to 1024² each, in a viewer that is never unmounted (MaterialCache.sweepPictures).
+    caches.material.sweepPictures(refsOf(bodies));
     invalidate();
   }, [bodies, caches, invalidate]);
   useEffect(() => {
