@@ -140,4 +140,5 @@ An entity's NUMBER cannot change, and it cannot be deleted, once a document has 
 
 - `fetchProducts` (lib/catalog/actions.ts) returns `unitPrice` AND `costPrice` to every member, and /catalog renders prices for crew; stripping them first needs `saveProduct` to refuse crew (a save from a stripped copy would zero the prices).
 - The marketplace (lib/marketplace/actions.ts) shows supplier shop prices to any member; a venue's booking drawer shows its menu packages' prices to its crew.
-- `saveSupplier`, `removeSupplier`, `assignSupplier` and `setSourcing` are still open to crew (no money, but crew does not run the catalog).
+- `saveSupplier`, `removeSupplier`, `assignSupplier`, `assignSupplierMany` and `setSourcing` are still open to crew (no money, but crew does not run the catalog).
+- The catalog's writes (`saveProduct`, `importProducts`, `removeProduct`, the stage installs; the marketplace's `addToCatalog`, `acceptSourcePrice`, which write `costPrice`) are on `currentOrg()` only, and `deleteEvent` cascades an issued quote for any member: both wait on Ravid (PR #120 review S1, S4).
