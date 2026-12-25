@@ -1167,11 +1167,12 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       // Round 2 saw a U-shaped cradle under the oval beside free-standing post stubs, and round 11's
       // narrower oval drew the posts in to it in a V). The oval's half-width is the posts' (Chanel's
       // hoop a little wider, Venezia's a little narrower, off the photos), its height that over the
-      // photo's proportion, hung from the top and never closer than 40 mm to the seat.
+      // photo's proportion (Diamond's ring nearly round: round 12 saw a tall oval sunk onto the seat),
+      // hung from the top and never closer than 40 mm to the seat.
       const postX0 = w * 0.39; // chiavariBase's rear post (its rxTop)
       const ovalTopZ = h - 10;
       const ovalRx = postX0 * (isChanel ? 1.04 : isVenezia ? 0.95 : isVienna ? 0.98 : 1);
-      const ovalBotZ = Math.max(seatZ + 40, ovalTopZ - (2 * ovalRx) / (isVienna ? 0.84 : isDiamond ? 0.82 : isChanel ? 0.8 : 0.78));
+      const ovalBotZ = Math.max(seatZ + 40, ovalTopZ - (2 * ovalRx) / (isVienna ? 0.84 : isDiamond ? 0.92 : isChanel ? 0.8 : 0.78));
       const ovalCz = (ovalTopZ + ovalBotZ) / 2;
       const ovalRz = (ovalTopZ - ovalBotZ) / 2;
       const bandW = isVenezia ? 42 : isChanel ? 32 : isVienna ? 28 : 30;
