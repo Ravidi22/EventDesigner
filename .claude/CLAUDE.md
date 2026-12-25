@@ -31,6 +31,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |
   | `catalog-library` | the library of saved shapes, finishes, stones and free shapes |
   | `place-settings` | a table's place setting (EVE-132): pieces at every seat, 3D, packing, quote line, crew card |
+  | `first-run` | the first steps and the sample event, /help and /client/help, writing to Eve |
   | `platform` | nightly backups, file URL bases, environment variables |
 
 - **`.claude/skills/`** — procedures to follow: `shipping-a-round` (branch → PR → review → merge), `jira-eve-workflow` (keeping Jira current), `live-data-changes` (develop vs production databases, backups, one-off scripts, throwaway accounts), `headless-browser-check` (seeing the app in headless Chrome), `local-postgres` (a throwaway database for the `db:verify:*` scripts), `defining-a-round` (questions → spec with DECIDEs → build), `rebuilding-a-catalog-category-in-3d`, the design skills (`design-taste-frontend`, `emil-design-eng`) and `prompt-improver`.

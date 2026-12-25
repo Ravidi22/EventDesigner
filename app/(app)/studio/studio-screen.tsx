@@ -166,8 +166,9 @@ import { diffDocuments } from "@/lib/design-document/delta";
 // other component, so there is nothing left to defer and no "loading the studio" flash to cover.
 import { CanvasStage, type SelectionKind, type SelectionRef, type SpinMode } from "./canvas-stage";
 import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
-import { VenueAccessNotice, VenueUnsetNotice } from "@/components/venue-access-notice";
+import { VenueAccessNotice, NoEventNotice, VenueUnsetNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
+import { EventPalette } from "@/components/event-palette";
 import { ScenePreview } from "./scene-preview";
 import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
@@ -180,7 +181,7 @@ import { missingByShape } from "@/lib/design-document/stage";
 import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
-import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Palette, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
 
 /** The end panel's list: a small glyph per plane for a row with no shade of its own. */
 const PLANE_ICON: Record<Plane, LucideIcon> = { tables: Circle, table: Flower2, floor: Square, ceiling: Lamp };
@@ -693,10 +694,13 @@ export function StudioScreen({
 
   // גווני האירוע: every default shade on this screen (defaultVariantId — a drop, a swap, a table)
   // prefers the event's palette. Cleared on the way out so another event never inherits it.
+  // A palette changed in the end panel is the screen's own from then on (the workspace is read once).
+  const [pickedShades, setPickedShades] = useState<string[] | null>(null);
+  const palette = pickedShades ?? workspace?.event?.shades;
   useEffect(() => {
-    primeEventShades(workspace?.event?.shades);
+    primeEventShades(palette);
     return () => primeEventShades(undefined);
-  }, [workspace]);
+  }, [palette]);
   // The venue a carpet laid over one of its surfaces is read against, by the reducer's settle
   // (lib/studio/cover.ts) — primed the same way, and cleared on the way out.
   useEffect(() => {
@@ -7061,6 +7065,12 @@ export function StudioScreen({
                 <VenueUnsetNotice />
               </div>
             )}
+            {/* No event at all, until something is drawn: a scratch drawing under way is left alone. */}
+            {ready && !workspace?.event && doc.tables.length === 0 && doc.placements.length === 0 && (
+              <div className="pointer-events-auto">
+                <NoEventNotice />
+              </div>
+            )}
             {/* A client sent changes: the line that says so; the review opens over the canvas. */}
             {proposal && !reviewing && !dressingTable && (
               <HintPill tone="quiet" interactive>
@@ -7270,6 +7280,22 @@ export function StudioScreen({
                         </div>
                       ),
                   },
+                  ...(workspace?.event
+                    ? [
+                        {
+                          key: "palette",
+                          icon: Palette,
+                          title: "גווני האירוע",
+                          summary: palette?.length ? palette.slice(0, 2).join(", ") + (palette.length > 2 ? ` +${palette.length - 2}` : "") : "לא נבחרו",
+                          body: (
+                            <>
+                              <EventPalette key={workspace.event.id} eventId={workspace.event.id} shades={palette} onPick={setPickedShades} hideLabel />
+                              <Note>הגוונים חלים על פריטים שיונחו מעכשיו. מה שכבר בתוכנית לא משתנה.</Note>
+                            </>
+                          ),
+                        } satisfies PanelGroup,
+                      ]
+                    : []),
                   {
                     key: "numbering",
                     icon: ListOrdered,

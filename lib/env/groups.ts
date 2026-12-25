@@ -1,11 +1,12 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads its variables in nine groups, and every group is all-or-nothing by design
+// The app reads its variables in ten groups, and every group is all-or-nothing by design
 // (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts, lib/bot-check/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
 // off means uploads land on a disk that vanishes with the instance. Nothing on screen says so.
 // This names every group that is off, half-set or mis-set — and NEVER prints a value.
+import { reachable, supportFrom } from "@/lib/help/support";
 import { parseBases } from "@/lib/files/keys";
 import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
 import { isTestSecret } from "@/lib/bot-check/rules";
@@ -62,6 +63,8 @@ export const KNOWN_VARIABLES = [
   ...BOT_CHECK,
   "ACCESS_WAITLIST",
   "OPERATOR_EMAILS",
+  "SUPPORT_WHATSAPP",
+  "SUPPORT_EMAIL",
   "AI_CONNECTIONS_BETA",
 ];
 
@@ -175,6 +178,14 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it
   // works until the day somebody types the same secret somewhere else without one.
+  // ── Help (lib/help/support.ts) ───────────────────────────────────────────────────────────────
+  const support = supportFrom(env);
+  const wrong = [set(env, "SUPPORT_WHATSAPP") && !support.whatsapp && "SUPPORT_WHATSAPP is not a phone number", set(env, "SUPPORT_EMAIL") && !support.email && "SUPPORT_EMAIL is not an address"].filter(Boolean);
+  if (wrong.length) say("help", "error", `${wrong.join("; ")} - the help page leaves it out`);
+  else if (!reachable(support)) say("help", production ? "warn" : "off", "SUPPORT_WHATSAPP, SUPPORT_EMAIL and OPERATOR_EMAILS are all unset - the help page has no way to reach you");
+  else if (production && !support.whatsapp) say("help", "warn", "SUPPORT_WHATSAPP is not set - the help page offers no WhatsApp");
+  else say("help", "ok", "the help page's contact");
+
   const stray = KNOWN_VARIABLES.filter((name) => hasStrayEdge(env[name]));
   if (stray.length) {
     say("spacing", "warn", `a space, a line break or an invisible character at an end of: ${stray.join(", ")} - clear the field and type the value again`);

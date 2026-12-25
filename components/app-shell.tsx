@@ -13,6 +13,7 @@ import {
   Truck,
   ReceiptText,
   Inbox,
+  LifeBuoy,
   CalendarHeart,
   UtensilsCrossed,
   DoorOpen,
@@ -29,7 +30,7 @@ import { Tooltip } from "@/components/tooltip";
 import { HeaderSearchProvider } from "@/components/header-search-context";
 import { MainScrollProvider } from "@/components/main-scroll";
 import { HeaderSlotProvider } from "@/components/header-slot";
-import { requestNewEvent } from "@/components/new-event-request";
+import { requestNewEvent, useNewEventRequest } from "@/components/new-event-request";
 import { SidePanel } from "@/components/side-panel";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
@@ -87,6 +88,8 @@ const GENERAL: NavItem[] = [
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
   { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"] },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
+  // Articles, the shortcuts and a line to Eve (EVE-38): every kind of business has it.
+  { href: "/help", label: "עזרה", icon: LifeBuoy, for: ["studio", "venue", "supplier"] },
 ];
 
 const TITLES: { test: (p: string) => boolean; title: string }[] = [
@@ -102,6 +105,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },
   { test: (p) => p.startsWith("/gallery"), title: "גלריה ומצגות" },
   { test: (p) => p.startsWith("/settings"), title: "הגדרות" },
+  { test: (p) => p.startsWith("/help"), title: "עזרה" },
   { test: (p) => p.startsWith("/admin/access"), title: "רשימת המתנה" },
 ];
 
@@ -130,6 +134,13 @@ export function AppShell({ children, user }: { children: ReactNode; user: ShellU
   const [creating, setCreating] = useState(false);
   // Mounted from the first opening on (it keeps its <dialog> for showModal), never before.
   const [dialogMounted, setDialogMounted] = useState(false);
+  // A studio page that asks for a new event (the first steps, the studio with no event open) gets the
+  // shell's own dialog. A hall's pages answer for themselves (components/new-event-request.tsx).
+  useNewEventRequest(() => {
+    if (user.orgKind !== "studio") return;
+    setDialogMounted(true);
+    setCreating(true);
+  });
   // The top bar's own node, for a page that fills it (HeaderSlot). A callback ref into state, so the
   // page renders into it on the pass after the bar mounts.
   const [slot, setSlot] = useState<HTMLElement | null>(null);

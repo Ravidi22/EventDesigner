@@ -46,7 +46,7 @@ The event and its people, the dashboard and its dialogs, the meeting flow vs the
 
 - **Event shades and the meeting's stage.**
   - `events.shades` is an ordered list of catalog variant NAMES, capped at `MAX_EVENT_SHADES` (lib/catalog/shades.ts, `check:shades`).
-  - The palette is NOT in the event form: `ShadePicker` waits in components/shade-picker.tsx, and the form never sends a `shades` key (an explicit undefined would CLEAR the stored palette in patchEvent). Where it lives next is Ravid's call.
+  - The palette is picked in the event drawer and the studio's document panel (`EventPalette`, EVE-40), never in the event form: the form never sends a `shades` key (an explicit undefined would CLEAR it in patchEvent). Writes go through `saveEventShades`; the studio re-primes `primeEventShades` at once.
   - The stage the designer is ON is `?stage=<id>`; `event.step` is only the furthest reached (`check:meeting`). Never make an effect depend on the `useSearchParams()` object.
   - Every way out of a sketch stage goes through `guarded()` (meeting-screen.tsx).
   - The details form never reads an unloaded zone list as "no zones" (`lib/events/zone-selection.ts`, `check:zone-selection`); the name AND the date are required.
