@@ -209,6 +209,10 @@ console.log("- picked on a block whose first table faces another way -");
   assert(rr.rotation === 180 && front !== undefined, "the row's frame is its first table's, turned round", rr.rotation);
   rd = pick(rd, "kA", [front!]);
   assert(onlyAtY(runOf(rd, "kA"), -600) && near(metres(rd), 7.2, 0.001), "only its front: 7.2 m", metres(rd));
+  // The same points kept against another frame name another side: the frame is part of what a
+  // block's runs are remembered by.
+  const otherFrame = { ...rd, placements: rd.placements.map((p) => (p.id === "kA" ? { ...p, blockSidesTurn: 180 } : p)) };
+  assert(onlyAtY(runOf(otherFrame, "kA"), 600), "the same points in a frame turned round: the back", runOf(otherFrame, "kA").sides);
   const rowGone = without(rd, "A");
   assert(onlyAtY(runOf(rowGone, "kB"), -600) && near(metres(rowGone), 4.8, 0.001), "the turned first table deleted: still the front, 4.8 m (not the back)", { sides: runOf(rowGone, "kB").sides, m: metres(rowGone) });
   const reordered = { ...rd, tables: [rd.tables[1], rd.tables[2], rd.tables[0]] };
