@@ -87,7 +87,8 @@ jobs:
             package-lock.json
             scripts/local-postgres/package-lock.json
       - run: npm ci
-      - run: npm ci --prefix scripts/local-postgres --no-audit --no-fund
+      # --ignore-scripts: the one install script there (the binaries' symlinks) is run by server.ts.
+      - run: npm ci --prefix scripts/local-postgres --ignore-scripts --no-audit --no-fund
       - run: npm run db:local -- --dir "$RUNNER_TEMP/postgres"
       - run: npm run db:migrate
       - run: npm run db:verify:isolation

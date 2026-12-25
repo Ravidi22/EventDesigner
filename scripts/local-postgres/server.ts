@@ -2,15 +2,19 @@
 // from a registry (EVE-174). CI's isolation job starts its database with it; so does the
 // local-postgres skill, for any `db:verify:*` run.
 //
-//   npm ci --prefix scripts/local-postgres          once: the binaries (this folder's own package)
+//   npm ci --prefix scripts/local-postgres --ignore-scripts   once: the binaries (this folder's own package)
 //   npm run db:local                                start a server for DATABASE_URL, return when it is ready
 //   npm run db:local -- --dir <folder>              keep its data there (default: <tmp>/eve-postgres-<port>)
 //   npm run db:local -- --stop [--dir <folder>]     stop it
 //
-// DATABASE_URL says what to start: its user, password, port and database (default
-// postgres://eve:eve@127.0.0.1:5432/eve), so the server always matches the address the migrations and
-// the verify scripts are about to use. Only a host on this machine: it is a server it starts, never
-// one it reaches. No .env file is read.
+// DATABASE_URL says what to start: its user, password, port and database, so the server always matches
+// the address the migrations and the verify scripts are about to use. Only a host on this machine: it
+// is a server it starts, never one it reaches. No .env file is read.
+//
+// There is no default address, on purpose (PR #116 review). With nothing exported, `npm run db:migrate`
+// in the same shell fills DATABASE_URL and DIRECT_URL from .env.local (dotenv fills only what is unset)
+// and migrates Neon develop, while a server started for a default address sat ready. For the same
+// reason a DIRECT_URL other than DATABASE_URL is refused: drizzle.config.ts migrates DIRECT_URL first.
 //
 // The binaries are the `embedded-postgres` package's: Postgres built for each platform and shipped
 // through npm, so they come from the npm cache and not from a container registry. CI used to run
@@ -28,8 +32,15 @@
 // step that ran it. pg_ctl detaches the server and returns once it accepts connections; the next step
 // finds it running, and the runner stops it when the job ends.
 //
-// Throwaway by design: fsync off, UTF8 with locale C (the same on Windows and Linux, where the
-// machine's own locale would otherwise decide; WIN1255 refuses characters like "←" that Neon takes).
+// Throwaway by design: fsync off. Otherwise like Neon, never like the machine:
+//  - The locale is Neon's (develop, read 2026-12-25: provider builtin, C.UTF-8): UTF8 and the builtin
+//    provider's C.UTF-8, so code-point order and Unicode lower()/upper() on every platform. The libc
+//    part is C.UTF-8 on Linux, as on Neon, and C on Windows, which has no C.UTF-8. Left to itself,
+//    initdb takes the machine's locale, and Windows' WIN1255 refuses characters like "←".
+//  - The time zone is UTC, as on Neon and in CI. initdb would write the machine's zone, and
+//    `current_date` would then answer differently here around midnight. It is passed at every start,
+//    so an older data folder gets it too (the locale is fixed when a folder is made: delete an older
+//    folder to get this one).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -39,7 +50,9 @@ import { pathToFileURL } from "node:url";
 import postgres from "postgres";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]"];
-const DEFAULT_URL = "postgres://eve:eve@127.0.0.1:5432/eve";
+const EXPORT_BOTH =
+  'In the shell you will migrate from, export DATABASE_URL=postgres://eve:eve@127.0.0.1:<port>/<database> and DIRECT_URL="$DATABASE_URL": ' +
+  "drizzle.config.ts migrates DIRECT_URL first, and fills whichever is unset from .env.local (Neon develop).";
 
 type Binaries = { pg_ctl: string; initdb: string; postgres: string };
 
@@ -59,7 +72,7 @@ async function binaries(): Promise<Binaries> {
   const platform = process.platform === "win32" ? "windows" : process.platform;
   const name = `@embedded-postgres/${platform}-${process.arch}`;
   const bin = (await import(name).catch(() => null)) as Binaries | null;
-  if (!bin?.pg_ctl) fail(`${name} is not installed: run npm ci --prefix scripts/local-postgres (if it is, embedded-postgres has no build for this platform).`);
+  if (!bin?.pg_ctl) fail(`${name} is not installed: run npm ci --prefix scripts/local-postgres --ignore-scripts (if it is, embedded-postgres has no build for this platform).`);
   // The shared libraries' symlinks: an npm tarball cannot hold one, so the package recreates them in a
   // postinstall, and npm 11 skips a dependency's install scripts until they are approved. The same
   // script, run here, is a no-op once they exist (and on Windows, which has none).
@@ -82,22 +95,32 @@ function running(bin: Binaries, dir: string): boolean {
   return spawnSync(bin.pg_ctl, ["status", `--pgdata=${dir}`], { stdio: "ignore" }).status === 0;
 }
 
+function stop(bin: Binaries, dir: string) {
+  if (!existsSync(path.join(dir, "PG_VERSION")) || !running(bin, dir)) return console.log(`no server running from ${dir}`);
+  run(bin.pg_ctl, ["stop", "--wait", "--mode=fast", `--pgdata=${dir}`], "pg_ctl stop");
+}
+
 async function main() {
-  const url = new URL(process.env.DATABASE_URL || DEFAULT_URL);
+  const raw = process.env.DATABASE_URL;
+  const stopping = process.argv.includes("--stop");
+  const given = arg("--dir");
+  // Stopping needs only the folder.
+  if (stopping && given && !raw) return stop(await binaries(), path.resolve(given));
+  if (!raw) fail(`DATABASE_URL is not set. ${EXPORT_BOTH}`);
+  const url = new URL(raw);
   if (!LOCAL_HOSTS.includes(url.hostname)) fail(`DATABASE_URL points at ${url.hostname}. This starts a Postgres on this machine; give it a localhost address.`);
   const port = Number(url.port || 5432);
-  const user = decodeURIComponent(url.username || "eve");
-  const password = decodeURIComponent(url.password || "eve");
-  const database = decodeURIComponent(url.pathname.replace(/^\//, "") || "eve");
-  const dir = path.resolve(arg("--dir") ?? path.join(os.tmpdir(), `eve-postgres-${port}`));
+  const user = decodeURIComponent(url.username);
+  const password = decodeURIComponent(url.password);
+  const database = decodeURIComponent(url.pathname.replace(/^\//, ""));
+  if (!user || !password || !database) fail("DATABASE_URL needs a user, a password and a database, as in postgres://eve:eve@127.0.0.1:55432/eve_test.");
+  const dir = path.resolve(given ?? path.join(os.tmpdir(), `eve-postgres-${port}`));
   const log = path.join(dir, "server.log");
   const bin = await binaries();
 
-  if (process.argv.includes("--stop")) {
-    if (!existsSync(path.join(dir, "PG_VERSION")) || !running(bin, dir)) return console.log(`no server running from ${dir}`);
-    run(bin.pg_ctl, ["stop", "--wait", "--mode=fast", `--pgdata=${dir}`], "pg_ctl stop");
-    return;
-  }
+  if (stopping) return stop(bin, dir);
+  const direct = process.env.DIRECT_URL;
+  if (direct && direct !== raw) fail(`DIRECT_URL is set, to another address than DATABASE_URL. ${EXPORT_BOTH}`);
   if (process.getuid?.() === 0) fail("Postgres refuses to run as root - run this as an ordinary user.");
 
   if (!existsSync(path.join(dir, "PG_VERSION"))) {
@@ -107,7 +130,18 @@ async function main() {
     try {
       run(
         bin.initdb,
-        [`--pgdata=${dir}`, `--username=${user}`, `--pwfile=${pwfile}`, "--auth=scram-sha-256", "--encoding=UTF8", "--locale=C", "--no-sync", "--no-instructions"],
+        [
+          `--pgdata=${dir}`,
+          `--username=${user}`,
+          `--pwfile=${pwfile}`,
+          "--auth=scram-sha-256",
+          "--encoding=UTF8",
+          "--locale-provider=builtin",
+          "--builtin-locale=C.UTF-8",
+          `--locale=${process.platform === "linux" ? "C.UTF-8" : "C"}`,
+          "--no-sync",
+          "--no-instructions",
+        ],
         "initdb",
       );
     } finally {
@@ -137,7 +171,8 @@ async function main() {
     // that lives as long as the server and inherits pg_ctl's stdout: given the caller's, it holds the
     // caller's pipe open and the caller (a shell, a CI step) waits for as long as Postgres runs. Its
     // messages are in the log, printed below if the start fails.
-    const started = spawnSync(bin.pg_ctl, ["start", "--wait", "--timeout=60", `--pgdata=${dir}`, `--log=${log}`, "-o", `-p ${port}`], {
+    const options = `-p ${port} -c timezone=UTC -c log_timezone=UTC`;
+    const started = spawnSync(bin.pg_ctl, ["start", "--wait", "--timeout=60", `--pgdata=${dir}`, `--log=${log}`, "-o", options], {
       stdio: "ignore",
     });
     if (started.status !== 0) {
@@ -148,10 +183,16 @@ async function main() {
 
   const sql = postgres({ host: "127.0.0.1", port, user, password, database: "postgres", max: 1, onnotice: () => {} });
   try {
-    const [{ version }] = await sql<{ version: string }[]>`select version()`;
     const exists = await sql`select 1 from pg_database where datname = ${database}`;
     if (!exists.length) await sql.unsafe(`create database "${database.replaceAll('"', '""')}"`);
-    console.log(`${version.split(",")[0]} on port ${port}, database "${database}", data in ${dir}`);
+    const [{ version, provider, locale, zone }] = await sql<{ version: string; provider: string; locale: string; zone: string }[]>`
+      select version(), datlocprovider as provider, coalesce(datlocale, datcollate) as locale, current_setting('TimeZone') as zone
+      from pg_database where datname = ${database}`;
+    const providers: Record<string, string> = { b: "builtin", c: "libc", i: "icu" };
+    console.log(
+      `${version.split(",")[0]} on port ${port}, database "${database}" (${providers[provider] ?? provider} ${locale}, ${zone}), data in ${dir}`,
+    );
+    if (!direct) console.log(`Before db:migrate: ${EXPORT_BOTH}`);
   } finally {
     await sql.end();
   }

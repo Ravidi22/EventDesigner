@@ -9,12 +9,12 @@ description: Use when a script needs a throwaway local Postgres — any `npm run
 
 ## Steps
 
-1. Once per checkout: `npm ci --prefix scripts/local-postgres`. That folder is its own package (the `embedded-postgres` binaries), kept out of the app's `node_modules` because drizzle-kit would migrate with its `pg`. A worktree whose `node_modules` is a junction still needs this, in the worktree.
-2. One URL, with a port and a folder of your own, for every step below (the script starts the server that URL names: user, password, port, database):
-   `export DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test`
-3. `npm run db:local -- --dir <scratchpad>/pg`. On first use it initialises the folder (UTF8, locale C), then starts the server detached, creates the database, and returns once it accepts connections. No background task is needed.
-4. Migrate. `drizzle.config.ts` prefers `DIRECT_URL`, and its dotenv never overrides a variable already set, so set both:
-   `DIRECT_URL=$DATABASE_URL npm run db:migrate`
+1. Once per checkout: `npm ci --prefix scripts/local-postgres --ignore-scripts`. That folder is its own package (the `embedded-postgres` binaries), kept out of the app's `node_modules` because drizzle-kit would migrate with its `pg`. The package's one install script (its symlinks) is run by `server.ts` itself. A worktree whose `node_modules` is a junction still needs this, in the worktree.
+2. In ONE shell, export both variables to the same address, with a port and a folder of your own. The script starts the server that URL names (user, password, port, database):
+   `export DATABASE_URL=postgres://eve:eve@127.0.0.1:55432/eve_test DIRECT_URL=postgres://eve:eve@127.0.0.1:55432/eve_test`
+   Both, because `drizzle.config.ts` migrates `DIRECT_URL` first and dotenv fills whichever is unset from `.env.local`, which is Neon develop. An unset `DIRECT_URL` is therefore not safe where a `.env.local` exists. `db:local` refuses to start without `DATABASE_URL`, and when `DIRECT_URL` holds another address.
+3. `npm run db:local -- --dir <scratchpad>/pg`. On first use it initialises the folder like Neon (UTF8, the builtin provider's C.UTF-8); every start runs in UTC. Then it starts the server detached, creates the database, and returns once the server accepts connections. No background task is needed. A folder made before 2026-12-25 keeps locale C: delete it to get Neon's.
+4. Migrate, from the same shell: `npm run db:migrate`.
 5. Run: `npm run db:verify:isolation` (or `:account`, `:two-step`, `:billing`…).
 6. Stop: `npm run db:local -- --stop --dir <same folder>`.
 
@@ -25,5 +25,5 @@ description: Use when a script needs a throwaway local Postgres — any `npm run
 ## Gotchas
 
 - A port another session already holds: `netstat -ano | findstr <port>` before you start. Pick another port and folder rather than stopping someone else's server.
-- On Windows, `npm ci --prefix scripts/local-postgres` fails with EPERM on a `.dll` while a server started from those binaries is running: stop it first.
+- On Windows, `npm ci --prefix scripts/local-postgres --ignore-scripts` fails with EPERM on a `.dll` while a server started from those binaries is running: stop it first.
 - A `next dev` started on the local database can keep running after its task is stopped on Windows. Kill it by PID.
