@@ -25,7 +25,7 @@
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { apply } from "./actions";
 import { cleanSetting } from "./setting-clean";
-import { duplicateNumbers, nextTableNumber, numberedUnits } from "./groups";
+import { duplicateNumbers, isReserveTable, nextTableNumber, numberedUnits } from "./groups";
 
 /** One thing about a table that a change can be about. Applied in this order — a retype first, so
  *  a size or a seat count chosen after it lands on the new table rather than being reset by it. */
@@ -140,7 +140,9 @@ function sameAspect(aspect: TableAspect, a: DesignTable, b: DesignTable): boolea
       // Detected on WHICH table it is, not on its dimensions — those follow the type.
       return a.type === b.type && (a.variantId ?? null) === (b.variantId ?? null);
     case "numbered":
-      return !!a.unnumbered === !!b.unnumbered && !!a.reserve === !!b.reserve;
+      // Reserve as the plan reads it (isReserveTable): a stray `reserve` on a numbered table is no
+      // change, or a client's save cleaned of it (dropStrayReserve) would show one nobody made.
+      return !!a.unnumbered === !!b.unnumbered && isReserveTable(a) === isReserveTable(b);
     default:
       return ASPECT_FIELDS[aspect].every((f) => sameValue(a[f], b[f]));
   }

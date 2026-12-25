@@ -22,7 +22,7 @@ import { placementFootprint, tableBlock, tableFootprint } from "@/components/foo
 import { footprintBounds } from "@/lib/studio/footprint";
 import { isRailed } from "@/lib/studio/rail";
 import type { DesignTable } from "@/lib/design-document/types";
-import { isUnnumbered, tableLabel, tableNumber } from "@/lib/design-document/groups";
+import { isReserveTable, isUnnumbered, tableLabel, tableNumber } from "@/lib/design-document/groups";
 import {
   DEFAULT_DWELL_MS,
   DEFAULT_FOV_DEG,
@@ -291,7 +291,8 @@ export function tablePortraits(doc: DesignDocumentContent, roomCentre: Point, si
   const units = unitsOf(doc);
   if (!units.length) return [];
   const picked: Unit[] = [];
-  const head = units.find((u) => u.head) ?? [...units].filter((u) => u.tables.length > 1).sort((a, b) => b.reachMm - a.reachMm)[0];
+  // No head table: the largest block stands in, never a reserve one (EVE-175), which seats no guest.
+  const head = units.find((u) => u.head) ?? [...units].filter((u) => u.tables.length > 1 && !u.tables.every(isReserveTable)).sort((a, b) => b.reachMm - a.reachMm)[0];
   if (head) picked.push(head);
   const designs = new Set(picked.map((u) => u.design));
   for (const u of [...units].sort((a, b) => b.dressed - a.dressed)) {

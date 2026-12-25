@@ -186,6 +186,10 @@ const base = doc([T("a", 1, 0), T("b", 2, 3000), T("c", 3, 6000)], [cloth("ca", 
   assert(!("reserve" in back) && !("unnumbered" in back), "…and taken back, both go");
   const loose = doc([T("a", 1, 0), T("b", 2, 3000, { unnumbered: true }), T("c", 3, 6000)], base.placements);
   assert((diffDocuments(loose, spare).find((c) => c.key === "table:b") as TableChange)?.aspects.join() === "numbered", "an unnumbered table made reserve is a change too");
+  // A stray `reserve` on a numbered table names nothing: dropping it (dropStrayReserve, a client's
+  // save) is no change the designer is asked to review.
+  const stray = doc([T("a", 1, 0), T("b", 2, 3000, { reserve: true }), T("c", 3, 6000)], base.placements);
+  assert(!diffDocuments(stray, base).some((c) => c.key === "table:b"), "a stray reserve flag dropped is no change");
 }
 
 console.log("delta: all checks passed");

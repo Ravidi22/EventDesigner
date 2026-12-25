@@ -125,6 +125,13 @@ assert(crossesZones(inHall, onTerrace, input.plan.zones) && !crossesZones(inHall
   const loose = named([tbl("u", 5, 0, { unnumbered: true })], [["u", "vase"]]);
   assert(loose.length === 1 && !loose[0].includes("5"), `an unnumbered table's shot does not show its hidden number (${loose.join(" / ")})`);
   assert(named([tbl("h", 0, 0), tbl("n", 8, 4000)], [["h", "garland"], ["n", "vase"]])[0] === "שולחן ראש", "a numbered 0 is still the head table");
+  // With no head table the largest block stands in, but never a reserve block: it seats no guest.
+  const blocked = (tables: DesignTable[]) =>
+    tablePortraits({ calibration: { mmPerUnit: 1 }, tables, groups: [{ id: "g" }], placements: [] } as DesignDocumentContent, { x: 0, y: 0 }).map((v) => v.name);
+  const spareBlock = blocked([tbl("a", 3, 0, { ...R, groupId: "g" }), tbl("b", 4, 1800, { ...R, groupId: "g" }), tbl("n", 5, 6000)]);
+  assert(!spareBlock.includes("השולחן המרכזי"), `a reserve block is never the featured shot (${spareBlock.join(" / ")})`);
+  const guestBlock = blocked([tbl("a", 3, 0, { groupId: "g" }), tbl("b", 4, 1800, { groupId: "g" }), tbl("n", 5, 6000)]);
+  assert(guestBlock[0] === "השולחן המרכזי", `an ordinary block still is (${guestBlock.join(" / ")})`);
 }
 
 console.log(`viewpoints ok: ${defaults.length} defaults (${defaults.map((v) => v.name).join(", ")})`);
