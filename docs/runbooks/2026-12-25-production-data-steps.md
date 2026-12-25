@@ -10,7 +10,10 @@ Written 2026-12-25 for Ravid, the one person who runs anything against productio
 
 - **Git Bash, in `c:\dev\EventDesigner`**, the main checkout. It is the one with `.env.local`; a worktree has none.
 - **`--db PROD_DATABASE_URL`, with a space.** `--db=PROD_DATABASE_URL` is not understood: the script falls back to `DATABASE_URL`, which is develop. (Tried on 2026-12-25 with a made-up variable name.)
-- **Read the first line.** Every script here prints `database: <host>` before it does anything else. It must be the production host you write down in "Before you start". A dry run says so on the same line.
+- **Read the first line.** It must name the production host you write down in "Before you start". Each script says it its own way:
+  - `catalog:refile-setting` and `catalog:standard` print `database: <host>` before anything else, and a dry run says so on the same line;
+  - `db:migrate:prod` prints `PRODUCTION — <host>`;
+  - `backup-db.ts` prints no host: it writes it into the backup file, and you check the file right after.
 - **Copy the commands, never retype them.** `catalog:standard` WRITES unless it sees `--dry-run` spelled exactly. A misspelt flag is silently ignored.
 
 The dotenv lines a script prints first (`◇ injected env (N) from .env.local`) are normal. If N is 0 for `.env.local`, you are in the wrong folder.
@@ -87,13 +90,13 @@ Good: the production host. If it is the develop host, stop.
 
 The nightly dump (`restore.md`) and Neon's own point-in-time restore are the second and third copies.
 
-### 5. Before each apply, write down the time
+### 5. Write down the time before each command that may write
 
 ```
-date -u +%FT%TZ
+date -u +%FT%T.%3NZ
 ```
 
-That is `<T>`. When the apply finishes, run it again: that is `<T2>`. The undo queries use them. If the clock may be off, widen both by a minute.
+(To the millisecond: a window cut to whole seconds can miss a row written in its last second.) That is `<T>`. When the command finishes, run it again: that is `<T2>`. Do it before every apply, and before EVERY Step 2 command, its dry runs included: a dry run that turns out to be writing then still has its window. The undo queries select by that window, and delete only ids that pass their checks.
 
 ## The order, and why
 
@@ -184,18 +187,25 @@ database: <production host> (dry run - nothing is written)
 
 The 19 place-setting pieces are: תחתית זהב · תחתית זכוכית שפת זהב · צלחת ראשית לבנה · צלחת פתיחה לבנה · מזלג כסוף · סכין כסופה · כף כסופה · כפית קינוח כסופה · מזלג זהב · סכין זהב · כף זהב · כוס מים · כוס יין · כוס שמפניה · מפית בד לבנה · חבק זהב · חבק חרוזים · כרטיס תפריט · פלייסמט קש עגול
 
-Read it studio by studio:
+Read it studio by studio, off the NAMES on the `+` lines, not off the count:
 
-| The dry run says | It means |
+| The `+` lines are | It means |
 | --- | --- |
-| `lacks 19`, and the `+` lines are exactly those 19 | The expected case: a studio from before 2026-12-19. |
-| `lacks 0` | The studio signed up after the starter rows shipped and has them. |
-| `lacks` more than 19 | The studio never had the base library, or deleted base rows. The plain run adds EVERY name listed (tables, chairs, stage parts, bars…), not only the place setting. That is a write into that business's catalog: decide whether it should get them. |
+| all 19 place-setting pieces, and nothing else | The expected case: a studio from before #84 reached production (2026-12-19, 09:31Z). |
+| exactly these 6: תחתית זכוכית שפת זהב · מזלג זהב · סכין זהב · כף זהב · כוס שמפניה · חבק חרוזים | The studio signed up on 2026-12-19 between #84's deploy (09:31Z, 13 pieces) and #85's (17:51Z, 19 pieces). It holds the other 13 with their old drawings, and its redraw line names them: it needs `--redraw` for EVE-147. |
+| some other set of place-setting pieces, and nothing else | The studio deleted some of its starter rows; the plain run brings them back (a deleted base row returns, an archived one does not). |
+| any base item that is NOT a place-setting piece (a table, a chair, a stage part, a bar…) | The studio lacks other base rows: it never had the base library, or deleted some. The plain run adds every name listed, and brings deleted rows back. That is a write into that business's catalog: decide, per studio, whether it should get them. |
+| none (`lacks 0`) | The studio signed up after #85 and has every row. |
+
+And its redraw line:
+
+| The redraw line | It means |
+| --- | --- |
 | `--redraw would redraw K` naming place-setting pieces | The studio got the starter rows before their piece designs (#85). This studio needs `--redraw` for EVE-147. |
 | `--redraw would redraw K` naming other rows (tables, chairs) | Base rows drawn differently from today's library: either the app's drawing changed after they were installed, or the studio reshaped them. `--redraw` overwrites them too. On develop the dry run listed such rows (two in the main studio, seven tables in another), so expect some on production. |
 | no `--redraw` line | Nothing to redraw. |
 
-- **Bad:** another host (stop). **No "(dry run" on the first line: the run is WRITING.** Let it finish (stopping halfway leaves some studios done and some not; a re-run completes them), then go to Check. A supplier or venue organisation in the list (it lists studios only: stop and tell me). An error.
+- **Bad:** another host (stop). **No "(dry run" on the first line: the run is WRITING.** Let it finish (stopping halfway leaves some studios done and some not; a re-run completes them), write down `<T2>`, then go to Check; the `<T>` you wrote down before the command is its undo window. A supplier or venue organisation in the list (it lists studios only: stop and tell me). An error.
 
 For a redraw line that names rows other than the 19, this shows whether the studio ever saved them (Neon):
 
@@ -226,7 +236,7 @@ npm run catalog:standard -- --db PROD_DATABASE_URL <org id> --redraw
 
 The first only adds; the second adds and redraws. (The org id may come before or after `--db PROD_DATABASE_URL`: the script never takes the word after `--db` as the org.)
 
-**Recommended:** the plain run for every studio you want to have the rows; `--redraw` only for a studio whose redraw line names place-setting pieces, and only after the check above for any other name on that line. If no studio's line names a place-setting piece, EVE-147 has nothing to redraw on production.
+**Recommended:** the plain run for every studio you want to have the rows; `--redraw` only for a studio whose redraw line names place-setting pieces (a studio whose `+` lines are exactly the 6 is one), and only after the check above for any other name on that line. If no studio's line names a place-setting piece, EVE-147 has nothing to redraw on production.
 
 Write down `<T>` before and `<T2>` after. The apply prints, per studio:
 
@@ -246,9 +256,13 @@ npm run catalog:standard -- --db PROD_DATABASE_URL --dry-run
 
 Good: every studio you ran says `lacks 0 of …`, and every studio you ran with `--redraw` has no `--redraw would redraw` line. A studio you added to without `--redraw` keeps its redraw line as it was. A designer who has the catalog open sees the new rows after a reload.
 
+A redraw line that comes BACK later for a studio you redrew is not a failed redraw. A designer who had one of its base rows open in the catalog drawer during the run, and saved it afterwards, wrote the drawing the drawer still held back over the new one: the drawer's save carries no "unchanged since" check (`saveProduct`, `lib/catalog/actions.ts`, writes the whole row). Running `--redraw` again for that studio puts the library's drawing back, and overwrites that designer's edit to the drawing, if they made one.
+
 ### Undo
 
-**Rows it added.** They were created inside your window (Neon):
+Both undos select by your window, check the result against what the apply printed, and only then write, by id. A designer may have used the app while Step 2 ran, so the window can hold rows the run never touched: a product a customer added, a row a designer saved. Those must survive, and the backup cannot bring back a product created after it. So if a check fails, STOP and send me what the select returned.
+
+**Rows it added.** List the candidates (Neon):
 
 ```sql
 select o.name as studio, p.id, p.name, p.created_at
@@ -257,30 +271,57 @@ where o.kind = 'studio' and p.created_at between '<T>' and '<T2>'
 order by o.name, p.name;
 ```
 
-That list should be exactly the dry run's `+` lines. Then:
+Check both, before anything else:
+
+- **The row count equals the sum of the apply's `added N`**, over every studio line. (If you ran several Step 2 commands, select from the first one's `<T>` to the last one's `<T2>`, and sum over all their lines.)
+- **Every row's name is one of that studio's `+` lines** in the dry run you ran just before the apply.
+
+Higher than the sum, or a name that is not on that studio's `+` lines: STOP. The extra rows are a customer's. Lower: your PC's clock and the database's differ by a few seconds; select again with `<T>` a minute earlier and `<T2>` a minute later, and both checks must then hold exactly.
+
+When both hold, the list is exactly the rows the run added. Their ids, ready to paste (with the same `<T>` and `<T2>` the checks held for):
 
 ```sql
-delete from products p using organizations o
-where o.id = p.organization_id and o.kind = 'studio' and p.created_at between '<T>' and '<T2>';
+select string_agg(quote_literal(p.id::text), ', ')
+from products p join organizations o on o.id = p.organization_id
+where o.kind = 'studio' and p.created_at between '<T>' and '<T2>';
 ```
 
-Only while nobody has placed one in a design. If somebody has, archive instead of deleting (`update products set archived = true where id in (…)`): a placed product is archived, never deleted (F-4.5).
-
-**Drawings it overwrote (`--redraw`).** First the ids of the rows it redrew that existed before the run (Neon):
+Then delete those ids and no others:
 
 ```sql
-select string_agg(p.id::text, ',')
+delete from products where id in (<paste the ids>);
+```
+
+Only while nobody has placed one in a design. If somebody has, archive it instead of deleting it (`update products set archived = true where id in (…)`): a placed product is archived, never deleted (F-4.5).
+
+**Drawings it overwrote (`--redraw`).** List the rows it redrew that existed before the run (Neon):
+
+```sql
+select count(*), string_agg(p.id::text, ',')
 from products p join organizations o on o.id = p.organization_id
 where o.kind = 'studio' and p.updated_at between '<T>' and '<T2>' and p.created_at < '<T>';
 ```
 
-Then, in Git Bash, turn the backup's values for those ids into SQL (paste the ids between the double quotes):
+Check it before anything else: **the count equals the sum, over every studio you ran with `--redraw`, of `redrew R` minus `added N`** on its apply line. `redrew` counts every base row the studio has once the add is done, and the rows it just added are left out by `created_at < '<T>'`. Higher: STOP; a designer saved some other row of theirs inside the window, and this undo would write the backup's drawing over their edit. Lower: the clock again, as above.
+
+When it holds, copy the second cell (the ids) into a file:
 
 ```
-node -e 'const q = String.fromCharCode(39); const [file, ids] = process.argv.slice(1); const want = new Set(ids.split(",").map((s) => s.trim()).filter(Boolean)); const rows = JSON.parse(require("fs").readFileSync(file, "utf8")).tables.products.filter((r) => want.has(r.id)); for (const r of rows) console.log("update products set appearance = " + (r.appearance == null ? "null" : "$eve$" + JSON.stringify(r.appearance) + "$eve$::jsonb") + ", updated_at = " + q + r.updated_at + q + " where id = " + q + r.id + q + ";"); console.error(rows.length + " of " + want.size + " ids found in the backup");' backups/2026-12-25-production-before-data-steps.json "<the ids>" > backups/undo-redraw.sql
+notepad backups/redraw-ids.txt
 ```
 
-It says `N of N ids found in the backup`. Open `backups/undo-redraw.sql`, paste it into the SQL Editor and run it: each line puts one row's `appearance` and `updated_at` back as the backup has them. Then the dry run should print the same redraw lines it printed before the apply.
+Paste, save, close. Then, in Git Bash, turn the backup's values for those ids into SQL. It reads the ids from the file, never from the command line (a Windows command line holds about 32,000 characters, about 15 studios of ids):
+
+```
+node -e 'const fs = require("fs"); const q = String.fromCharCode(39); const [backup, idsFile] = process.argv.slice(1); const want = new Set(fs.readFileSync(idsFile, "utf8").split(/[\s,]+/).filter(Boolean)); const rows = JSON.parse(fs.readFileSync(backup, "utf8")).tables.products.filter((r) => want.has(r.id)); for (const r of rows) console.log("update products set appearance = " + (r.appearance == null ? "null" : "$eve$" + JSON.stringify(r.appearance) + "$eve$::jsonb") + ", updated_at = " + q + r.updated_at + q + " where id = " + q + r.id + q + ";"); console.error(rows.length + " of " + want.size + " ids found in the backup");' backups/2026-12-25-production-before-data-steps.json backups/redraw-ids.txt > backups/undo-redraw.sql
+```
+
+It says `N of M ids found in the backup`, where M is the count above.
+
+- **N equal to M:** the usual case.
+- **N lower than M:** the missing rows were created after the backup was taken and before the run, for example the base library of a studio that signed up in between. Their drawing was already the library's when they were created, so the redraw changed nothing that needs undoing, and the file leaves them alone.
+
+Open `backups/undo-redraw.sql`, paste it into the SQL Editor and run it: each line puts one row's `appearance` and `updated_at` back as the backup has them. Then the dry run should print the same redraw lines it printed before the apply.
 
 **Everything at once:** Neon's point-in-time restore of the production branch to `<T>` (see `restore.md`, "Before you restore anything"). It also takes back whatever a customer saved after `<T>`, so prefer the queries above.
 
@@ -296,7 +337,9 @@ It says `N of N ids found in the backup`. Open `backups/undo-redraw.sql`, paste 
 **So first see whether there is anything to move.** Read-only (Neon):
 
 ```sql
-select id, name, kind from organizations where kind = 'supplier';
+select id, name, kind from organizations
+where id in ('fa5d09dc-5b1a-575c-bea7-3985ebdcb5d1', '69a902c7-597a-5926-9134-e94383b5a011')
+   or name like 'סמי שנדליר%' or name like 'דקור ליין%';
 
 select count(*) from products where id in (
   'abddb6b9-fc22-52f7-b2c9-8a541ce06a60', '76d600c3-be74-5ced-8321-318b7d80d1a1',
@@ -314,9 +357,10 @@ The ids are fixed: UUIDv5 over the supplier's domain and the product's key (`scr
 
 | Result | What to do |
 | --- | --- |
-| `0`, and neither organisation in the first list | Production has no Sami or Decor catalog. Nothing to move: EVE-149's data step does not apply to production. Do NOT run `supplier-seed` against production to make it apply: putting the suppliers on production is its own decision (it opens supplier logins whose passwords are in the repo). |
+| The first query returns nothing, and the count is `0` | Production has no Sami or Decor catalog. Nothing to move: EVE-149's data step does not apply to production. Do NOT run `supplier-seed` against production to make it apply: putting the suppliers on production is its own decision (it opens supplier logins whose passwords are in the repo). |
 | `16` | Stop and tell me. Do not use `supplier-seed --refresh`. The smallest safe tool is below; it does not exist yet. |
 | anything in between | Stop and tell me. |
+| the count is `0`, but the first query returns an organisation (by that name, under another id) | Someone made a Sami or Decor organisation by hand: the seed's rows are not there, but that one may hold its own copies. Stop and tell me. |
 
 **The tool, if it turns out to be needed** (`scripts/supplier-rows-sync.ts`, about 60 lines, shaped like `refile-setting-rows.ts`):
 
@@ -351,4 +395,8 @@ With that: EVE-132 closes once Steps 1 and 2 are done. EVE-147 closes once the r
 - The backup one-liner, with a fake `.env.local`: the shell value wins over the file, the URL arrives intact, and a missing `PROD_DATABASE_URL` stops the script.
 - Both dry runs against develop (output shapes above). Nothing was applied there.
 - **A rehearsal of this runbook on a throwaway local Postgres** (all 42 migrations; two studios and a supplier, one studio holding two old-drawing starter rows, a reshaped table and its own plate and glasses), with every command above typed as written and a temporary `.env.local` whose `PROD_` names pointed at it. The backup, the migration status, Step 1 (dry run, apply, check, undo, apply again), and Step 2 with the Jira command (dry run, the edited-row query, apply, check, both undos) all printed what this runbook says. After the undos the dry run was identical to the one before the apply, and every product row matched the backup value by value except the re-filed plate. The supplier's plate and "כוס עם תחתית" were left in כוסות.
+- **A second rehearsal of Step 2's undos, after review** (a fresh local database). Four studios covered the dry-run table: exactly the 6 pieces (with a redraw line naming the other 13), the whole library, two deleted tables, and a studio that signed up after the backup.
+  - **A quiet window:** both checks held (64 rows = the sum of `added`; 160 ids = the sum of `redrew − added`), and the generator said `104 of 160` (the late studio's 56 rows). After the undos the dry run was identical to the one before the apply, and every backup row matched value by value.
+  - **A busy window:** a customer added a product and a designer saved one of their own rows while the run was in flight. Both checks said STOP (65 against 64, with a name on no `+` line; 161 against 160). Nothing was written, and both rows were intact. The old window delete would have removed the customer's product.
+  - The generator read a 90 KB ids file, past what a Windows command line holds.
 - The 16 ids, re-derived from `scripts/data/suppliers/`; #84, #85, #86 and #89 are in master; production's deployment is `8e4f6622`.
