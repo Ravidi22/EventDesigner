@@ -1497,6 +1497,10 @@ export function HallsScreen() {
 
   const patchZone = (id: string, patch: Partial<Zone>) =>
     editZones((zs) => zs.map((z) => (z.id === id ? { ...z, ...patch } : z)));
+  // The same, for a frame of a gesture still running (a colour dragged in the zone dialog's picker):
+  // the first frame opens the undo step, every later one overwrites it, `hist.commit` closes it.
+  const patchZoneLive = (id: string, patch: Partial<Zone>) =>
+    hist.amend((p) => ({ ...p, zones: p.zones.map((z) => (z.id === id ? { ...z, ...patch } : z)) }));
   const removeZone = (id: string) => {
     editZones((zs) => zs.filter((z) => z.id !== id));
     setSelection((s) => s.filter((r) => !(r.kind === "zone" && r.id === id)));
@@ -1945,6 +1949,9 @@ export function HallsScreen() {
     selection,
     structure,
     apply: editStructure,
+    // A colour dragged in the picker: ONE undo step, like a drag on the plan (EVE-167).
+    applyLive: dragStructure,
+    settleLive: hist.commit,
     onDelete: deleteSelection,
     onDuplicate: featureSelection.length > 0 ? duplicateSelection : undefined,
     onClose: () => setSelection([]),
@@ -2685,6 +2692,10 @@ export function HallsScreen() {
         onChange={(patch) => {
           if (editingZone) patchZone(editingZone.zone.id, patch);
         }}
+        onLiveChange={(patch) => {
+          if (editingZone) patchZoneLive(editingZone.zone.id, patch);
+        }}
+        onSettle={hist.commit}
         onDelete={() => {
           if (editingZone) removeZone(editingZone.zone.id);
           setEditingZoneId(null);

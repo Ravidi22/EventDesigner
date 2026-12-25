@@ -18,6 +18,7 @@ import { formatDimensions } from "@/lib/catalog/format";
 import { ZONE_KIND_LABEL, detachedNote, type Zone, type ZoneKind } from "@/lib/venues/zone";
 import { MAX_ZONE_MARGIN_MM } from "@/lib/venues/feature-zones";
 import { SurfaceTiles } from "@/components/surface-tiles";
+import { styleWrites, zoneStyleWrite } from "@/lib/venues/colour-writes";
 
 const KIND_OPTIONS = (Object.keys(ZONE_KIND_LABEL) as ZoneKind[]).map((k) => [k, ZONE_KIND_LABEL[k]] as const);
 
@@ -43,6 +44,8 @@ export function ZoneDialog({
   dotColor,
   addTools,
   onChange,
+  onLiveChange,
+  onSettle,
   onDelete,
   onTidy,
   members,
@@ -62,6 +65,10 @@ export function ZoneDialog({
   /** What may be added inside the zone — the same list the canvas's own flyout offers. */
   addTools: AddTool[];
   onChange: (patch: Partial<Zone>) => void;
+  /** A frame of a gesture still running (a colour dragged in the picker): the first opens ONE undo
+   *  step, every later one overwrites it, `onSettle` closes it (EVE-167). */
+  onLiveChange: (patch: Partial<Zone>) => void;
+  onSettle: () => void;
   /** Called after the confirmation, not before it. */
   onDelete: () => void;
   /** Straightens a freehand outline. Absent on a walled zone. */
@@ -177,7 +184,7 @@ export function ZoneDialog({
               <div className="min-w-0">
                 <StyleFields
                   style={zone.style}
-                  onChange={(style) => onChange({ style })}
+                  {...styleWrites({ apply: onChange, live: onLiveChange, settle: onSettle }, zoneStyleWrite)}
                   strokeWidthDefault={0}
                   fillLabel="גוון"
                   strokeLabel="מסגרת"
