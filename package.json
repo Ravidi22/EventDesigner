@@ -321,6 +321,7 @@
     "db:verify:two-step": "tsx lib/auth/verify-two-step.ts",
     "db:verify:ai-connections": "tsx lib/ai-connections/verify.ts",
     "check:envelope": "tsx lib/scene/envelope.check.ts",
+    "check:wall-face": "tsx lib/scene/wall-face.check.ts",
     "check:billiard": "tsx lib/catalog/game-tables.check.ts",
     "check:venue-table": "tsx lib/venues/venue-table.check.ts",
     "check:venue-scene": "tsx lib/venues/venue-scene.check.ts",
