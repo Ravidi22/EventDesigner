@@ -2138,9 +2138,9 @@ export const adminViews = pgTable(
   "admin_views",
   {
     id: id(),
-    operatorUserId: uuid("operator_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    /** Who looked. No foreign key, as audit_log's actor: an operator's account may be erased, the
+     *  record of the views they made stays (PR #112 review). */
+    operatorUserId: uuid("operator_user_id").notNull(),
     /** The business that was looked at; erased with it (ERASE_ORDER). */
     organizationId: orgId(),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),

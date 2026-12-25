@@ -1,5 +1,5 @@
 {
-  "id": "9c0ace72-8a4b-49d2-9793-a0ce7580f949",
+  "id": "efac154e-b502-4507-a57e-f4e42330aef6",
   "prevId": "338c97dd-f75b-4546-9250-9bd5edd41d0f",
   "version": "7",
   "dialect": "postgresql",
@@ -141,21 +141,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "admin_views_operator_user_id_users_id_fk": {
-          "name": "admin_views_operator_user_id_users_id_fk",
-          "tableFrom": "admin_views",
-          "tableTo": "users",
-          "columnsFrom": [
-            "operator_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
