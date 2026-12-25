@@ -12,29 +12,78 @@ The rule carries the whole decision; the procedure's commands are in `scripts/fi
 
 ## **A production build refuses to deploy until the production database holds every migration in its journal (2026-12-25, EVE-164).**
 
-**Why.** Code that reads a column production does not have yet breaks a whole area on its first request. Since PR #99 every `select()` on `billing_documents` reads `issuer` (migration 0041), so that code going live before 0041 would have broken all of billing; Better Auth reads whole `users` rows, so a new column on `users` breaks sign-in the same way. The order was kept by hand: Ravid runs `npm run db:migrate:prod` before merging. Ravid decided on 2026-12-25 to add a guard that holds the order when the hand slips.
+**Why.** Code that reads a column production does not have yet breaks a whole area on its first request. Since PR #99 every `select()` on `billing_documents` reads `issuer` (migration 0041), so that code going live before 0041 would have broken all of billing. Better Auth reads whole `users` rows, so a new column on `users` breaks sign-in the same way. The order was kept by hand: Ravid runs `npm run db:migrate:prod` before merging. Ravid decided on 2026-12-25 to add a guard that holds the order when the hand slips.
 
-**What runs.** `npm run build` is `tsx scripts/deploy-guard.ts && next build`. The script decides first whether to check at all (`guardMode`, scripts/deploy-guard-core.ts):
+**What runs.** `npm run build` is `tsx scripts/deploy-guard.ts && next build`. Vercel runs `npm run build` for this project: `vercel.json` sets only the region and no `buildCommand`, and `next.config.ts` has nothing to do with the build command. A Build Command typed in the Vercel dashboard (Settings > Build and Deployment) would bypass the guard, so it must stay at the Next.js default. Every preview build proves it does: the guard's `skipped - VERCEL_ENV is "preview"` line is in its log only while `npm run build` runs.
 
-- `VERCEL_ENV === "production"`: check.
-- Anything else: one line (`deploy guard: skipped - ...`, with the reason) and exit 0. That is every preview, CI's `build` job (VERCEL_ENV unset) and `npm run build` on a laptop.
+**When it checks** (`guardMode`, scripts/deploy-guard-core.ts):
 
-Vercel runs `npm run build` for this project: `vercel.json` sets only the region and no `buildCommand`, and `next.config.ts` has nothing to do with the build command. A Build Command typed in the Vercel dashboard (Settings > Build and Deployment) would bypass the guard; it must stay at the Next.js default.
+| The build's environment | The guard |
+| --- | --- |
+| `VERCEL_ENV=production` | checks |
+| `VERCEL_ENV` anything else (preview, development) | skips, with one line |
+| no `VERCEL_ENV`, but `DEPLOY_GUARD_DATABASE_URL` set | checks, saying so: the variable exists only in Vercel's Production environment, so this is a production build whose system variables are hidden |
+| no `VERCEL_ENV`, `VERCEL` set | STOPS: a Vercel build that cannot tell whether it is production |
+| neither (CI's `build` job, a laptop) | skips, with one line |
 
-**Fail closed.** In production, `DEPLOY_GUARD_DATABASE_URL` missing (or not a `postgres://` string) fails the build with a message that names the variable and where to set it. So the variable has to exist in Vercel BEFORE this code reaches master, or every production deploy is refused.
+`VERCEL_ENV` reaches a build only while the project's "Automatically expose System Environment Variables" is on (Vercel's default). The third and fourth rows are why turning it off no longer lets a production build through unchecked. The guard loads no `.env.local`, so a laptop or CI never holds the variable by accident.
 
-One way it can still fail open: `VERCEL_ENV` reaches the build only while the project's "Automatically expose System Environment Variables" is on (Vercel's default). Turned off, the guard sees no VERCEL_ENV and skips. The first production build log after the merge must therefore show `deploy guard: production build - checking N migrations ...`, not `skipped`.
+**Fail closed.** Before it touches the network, a checking build stops on each of these, naming what to fix:
+- `DEPLOY_GUARD_DATABASE_URL` missing, or not a `postgres://` string;
+- an `sslmode` (or `ssl`) of `disable`, `allow`, `prefer` or `false` (see TLS below);
+- the app's own `DATABASE_URL` missing or not a URL;
+- `DATABASE_URL` naming another endpoint or database. Neon's `-pooler` host and its direct host of one endpoint are the same endpoint. Develop's host here would pass every build, since develop is usually ahead.
+- a journal that is unreadable or empty, has an entry with no tag or no numeric `when`, or names a .sql file that does not exist.
 
-**What it compares, and why the whole set.** Read off drizzle-orm 0.45 (`pg-core/dialect.js` `migrate`, `migrator.js` `readMigrationFiles`); `drizzle-kit migrate` runs the postgres-js migrator over the same code, and drizzle.config.ts sets no `migrations` option, so the record is `drizzle.__drizzle_migrations`:
+So the variable has to exist in Vercel BEFORE this code reaches master, or every production deploy is refused.
+
+**TLS, always verified.** postgres.js does not check the certificate under `sslmode=require`: `require`, `allow` and `prefer` set `rejectUnauthorized = false` (`connection.js`). With no sslmode at all it sends the password in clear text if the server asks. Then someone between the build and Neon could read the role's password, or answer with rows that make an unmigrated build pass. So the guard hands postgres.js its own `ssl` whatever the URL says (an option beats the URL's `sslmode`: `parseOptions` reads `k in o ? o[k] : query`). That `ssl` is an object, not the string `"verify-full"`. It sets `rejectUnauthorized: true`, so the certificate must chain to Node's CA store, and a `checkServerIdentity` that checks the certificate's name against the URL's own host. The string form leaves the name to Node. For a host given as an IP address, postgres.js sends no SNI, and Node then checks the certificate against "localhost": seen locally, a certificate issued for `localhost` passed for `127.0.0.1`. For a Neon host name the two forms behave the same.
+
+It also hands over the URL's PARTS, never the URL. postgres.js sends every query parameter it does not know as a startup parameter, so Neon's `channel_binding=require` would reach the server as a setting it refuses. The one exception is this machine (`localhost`, `127.0.0.1`, `::1`) when its URL says `sslmode=disable`. A production build cannot use it: the endpoint must match the app's `DATABASE_URL`.
+
+Neon's certificate verifies with Node's defaults. This was checked by reasoning, without connecting:
+- Neon serves certificates from Let's Encrypt, whose roots ISRG Root X1 and X2 are in Node's bundled store (Node 24 here: 118 roots, both present; Node uses that store, not the OS's).
+- Neon's own docs recommend `sslmode=verify-full`, which checks the same host name Node checks.
+- postgres.js sends the host as TLS SNI (`servername`), which Neon routes the endpoint by.
+
+The documented value therefore says `sslmode=verify-full`, though the guard verifies either way. The local proof used a throwaway CA and the embedded Postgres with `ssl = on`:
+- an untrusted chain was refused, even with `sslmode=require` in the URL (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`);
+- a trusted chain under the wrong name (`127.0.0.1` for a `localhost` certificate) was refused (`ERR_TLS_CERT_ALTNAME_INVALID`);
+- a trusted chain with the right name passed.
+
+**What it compares, and why the whole set.** Read off drizzle-orm 0.45 (`pg-core/dialect.js` `migrate`, `migrator.js` `readMigrationFiles`). `drizzle-kit migrate` runs the postgres-js migrator over the same code, and drizzle.config.ts sets no `migrations` option, so the record is `drizzle.__drizzle_migrations`:
 
 - the row a migration writes is (`hash` = sha256 of its .sql, `created_at` = the journal entry's `when`);
-- a run applies an entry only when its `when` is greater than the NEWEST `created_at` already there.
+- a run reads the newest row (`order by created_at desc limit 1`) and applies an entry only when its `when` is greater.
 
-So an entry that is older than the newest row and was never applied is skipped on every run, silently. It has happened: on 2026-11-30 two branches each made an 0031, and develop was left without one that `db:migrate` never applied (sign-in broke). "The last one matches" would have passed that. `migrationGap` compares the whole set instead: every journal `when` with no row of that `created_at` is missing (named by tag), the missing ones older than the newest row are named apart as skipped, and rows no journal entry names are "unknown" (the database ahead of the journal, a branch's migration applied before its merge), which passes with a note. The hash is not compared: the .sql files are checked out with CRLF on Windows, so a row written from Ravid's checkout never hashes like the file on Vercel's Linux checkout. `check:deploy-guard` holds the comparison to its cases and asserts that drizzle.config.ts still sets no `migrations` option, that `build` still runs the guard first, and that no two journal entries share a `when` (one row would answer for both).
+An entry that is older than the newest row and was never applied is therefore skipped on every run, silently. It has happened: on 2026-11-30 two branches each made an 0031, and develop was left without one that `db:migrate` never applied (sign-in broke). "The last one matches" would have passed that.
 
-`npm run db:migrate:prod` (scripts/db-migrate.ts) shares the comparison: it now names a skipped migration and exits 1, where it used to say "Up to date".
+`migrationGap` compares the whole set instead:
+- **missing:** every journal `when` with no row of that `created_at`, named by tag;
+- **skipped:** the missing ones older than the newest row, named apart;
+- **unknown:** rows no journal entry names. Alone they are the database ahead of the journal (a branch's migration applied before its merge), which passes with a note.
+- **a row with no `created_at`:** a STOP. Postgres sorts a NULL first under `desc`, so drizzle-kit migrate would read that row as the newest and run every migration again.
 
-**Access: a read-only role, Production only.** The guard never uses the app's own role: that role can write every table, and a build step needs one table's timestamps. The variable lives in Vercel's Production environment only, because a preview builds whatever a branch holds, and a credential in Preview would be readable by any branch's code. The role is created with SQL, NOT in the Neon console: a role made in the console, the CLI or the API joins `neon_superuser`. Run in the Neon SQL Editor, on the PRODUCTION branch and the app's database (the one in `PROD_DATABASE_URL`'s path):
+**The hash: compared, never a failure.** The guard reads `hash` too, and compares it with sha256 of each .sql file in its LF and its CRLF form. It is not a failure because:
+- rows written before `.gitattributes` forced LF (2026-11-28, 3c15abb3) carry the hash of a CRLF checkout;
+- a row inserted by hand carries whatever was typed.
+
+What it adds:
+- **An applied row whose hash is neither form** gets a warning, and the build goes on: the file was edited after it ran, or the row was typed.
+- **An unknown row whose hash IS a missing entry's file** is the same migration RENUMBERED after it ran. That happens when production was migrated from a branch and another PR merged first. The log says ALREADY APPLIED.
+- **Unknown rows and missing entries together, even without a hash match,** are never "nothing to do". The log calls it a likely renumbering and warns off `db:migrate:prod`: the statements already ran, so a second run fails (in one transaction, so production is left as it was).
+
+`check:deploy-guard` holds all of this. It also spawns the runner itself, as the build does:
+- for every refusal that needs no network;
+- against a fake Postgres on loopback that answers the one query: a pass, a missing migration, a renumbered one, a NULL row, an edited file, a permission error, and a server that offers no TLS.
+
+It asserts the exit codes, because a STOP that exits 0 is a guard that does nothing with CI green. It also asserts that drizzle.config.ts still sets no `migrations` option, that `build` still runs the guard first, and that no two journal entries share a `when`.
+
+`npm run db:migrate:prod` (scripts/db-migrate.ts) shares the comparison. It names a skipped migration and exits 1, where it used to say "Up to date". It refuses outright when a pending migration is a renumbered one. Its prompt says how many skipped ones stay unapplied.
+
+**Access: a read-only role, Production only.** The guard never uses the app's own role: that role can write every table, and a build step needs one table's timestamps. The variable lives in Vercel's Production environment only. A preview builds whatever a branch holds, so a credential in Preview would be readable by any branch's code.
+
+Create the role with SQL, NOT in the Neon console: a role made in the console, the CLI or the API joins `neon_superuser`. Run this in the Neon SQL Editor, on the PRODUCTION branch and the app's database (the one in `PROD_DATABASE_URL`'s path):
 
 ```sql
 CREATE ROLE eve_deploy_guard WITH LOGIN PASSWORD '<password>' CONNECTION LIMIT 3;
@@ -44,14 +93,58 @@ GRANT USAGE ON SCHEMA drizzle TO eve_deploy_guard;
 GRANT SELECT ON drizzle.__drizzle_migrations TO eve_deploy_guard;
 ```
 
-The two grants are the whole of its rights; the read-only default and the timeout are a second line (a session can lift its own read-only default, the grants it cannot). On Postgres 15 and later PUBLIC has no CREATE on `public`, and no table grants SELECT to PUBLIC, so the role reads nothing else (checked on Postgres 18: `select` on `users` and `billing_documents`, an insert into the migrations table and a `create table` in either schema are all refused). Make the password with `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"`: Neon wants a password made in SQL to carry at least 60 bits, and base64url needs no escaping in a URL. The value of `DEPLOY_GUARD_DATABASE_URL` is `postgresql://eve_deploy_guard:<password>@<host>/<database>?sslmode=require`, with the host and database of `PROD_DIRECT_URL` (the pooled host also works: the guard does not prepare statements). If the guard reports `permission denied for database`, the database no longer grants CONNECT to PUBLIC: add `GRANT CONNECT ON DATABASE <database> TO eve_deploy_guard;`. Vercel keeps a Production variable as a Secret by default, and `vercel env pull` cannot return a Secret's value (docs/release.md §1), so `env:check` on a pulled file judges a placeholder for this one; the check that counts is the first production build log after the variable is set, which must say `deploy guard: production build - checking N migrations ... against <host>` and then `all N migrations ... are applied`.
+The two grants are the whole of its rights. The read-only default and the timeout are a second line: a session can lift its own read-only default, but not the grants. On Postgres 15 and later PUBLIC has no CREATE on `public`, and no table grants SELECT to PUBLIC, so the role reads nothing else. Checked on Postgres 18: a `select` on `users` and `billing_documents`, an insert into the migrations table and a `create table` in either schema are all refused.
 
-**Never hang, never leak.** One SELECT (`select created_at from drizzle.__drizzle_migrations`), then the connection closes. The whole check has 15 seconds, connecting included; then the build fails, saying so. The log names the host at most: a driver message is printed with the URL, the user, the password, the database and the query string taken out (`redact`).
+Then, as the owner, prove it in one query. Expect 1, 0 and 0:
 
-**When it stops a deploy.**
+```sql
+select
+  (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind in ('r','p','v','m','f','S') and n.nspname not in ('pg_catalog','information_schema')
+      and has_table_privilege('eve_deploy_guard', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) as relations_it_can_touch,
+  (select count(*) from pg_namespace n where n.nspname not like 'pg\_%' and n.nspname <> 'information_schema'
+      and has_schema_privilege('eve_deploy_guard', n.oid, 'CREATE')) as schemas_it_can_create_in,
+  (select count(*) from pg_auth_members m join pg_roles r on r.oid = m.member where r.rolname = 'eve_deploy_guard') as memberships;
+```
 
-- *Missing, not skipped:* run `npm run db:migrate:prod` from that commit's checkout, then in Vercel open the failed production deployment and Redeploy (nothing re-triggers it on its own). The site keeps serving the previous deployment meanwhile.
-- *Skipped:* db:migrate:prod cannot apply it. Give the migration a `when` newer than production's newest: regenerate it on top of master, the renumbering this repo already does when two branches' migrations meet (remove the branch's .sql, its snapshot and its journal entry, merge master, `npm run db:generate`), merge that, then db:migrate:prod. Raising `when` by hand in the journal also works, but every database that applied the old one then runs it a second time.
-- *The variable missing, or the role refused:* the message names what to fix; fix it in Vercel or Neon and Redeploy.
+Make the password with `node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"`. Neon wants a password made in SQL to carry at least 60 bits, and base64url needs no escaping in a URL.
 
-**What it does not do.** It does not block a MERGE: CI holds no production credential by design, so a pull request's checks stay green and the production deploy is what is refused. It is a net, not the procedure: migrate production before merging, as before. An Instant Rollback reuses an existing build, so it is not checked (older code reads fewer columns). The guard knows nothing about a migration's effect beyond its row: a migration applied by hand without its row reads as missing.
+The value of `DEPLOY_GUARD_DATABASE_URL` is `postgresql://eve_deploy_guard:<password>@<host>/<database>?sslmode=verify-full`, with the host and database of `PROD_DIRECT_URL`. The pooled host works too: the guard prepares no statements and runs one simple query.
+
+If the guard reports `permission denied for database`, the database no longer grants CONNECT to PUBLIC: add `GRANT CONNECT ON DATABASE <database> TO eve_deploy_guard;`.
+
+Vercel keeps a Production variable as a Secret by default, and `vercel env pull` cannot return a Secret's value (docs/release.md §1). So `env:check` on a pulled file judges a placeholder for this one. The check that counts is the first production build log after the variable is set: it must say `deploy guard: production build - checking N migrations ... against <host>`, then `all N migrations ... are applied`.
+
+**Never hang, never leak.** One simple query (`select hash, created_at from drizzle.__drizzle_migrations`), with no type fetch, then the connection closes. The whole check has 15 seconds, connecting included; after that the build fails, saying so. The log names hosts at most: a driver message is printed with the URL, the user, the password, the database and the query string taken out (`redact`).
+
+**When it stops a deploy.** The site keeps serving the previous deployment meanwhile, and nothing re-triggers a refused one: Redeploy it in Vercel once the cause is fixed.
+
+- **Missing, not skipped:** run `npm run db:migrate:prod` from that commit's checkout, then Redeploy.
+- **Skipped, BEFORE the merge** (`db:migrate:prod -- --status` from the PR's checkout names it, docs/release.md §1 step 3): the PR's own migration is older than production's newest. Regenerate it on top of master (release.md §1 step 1) so its `when` is newer.
+- **Skipped, AFTER the merge:** regenerating no longer helps. The snapshots after it already hold its change (`db:generate` says "No schema changes"), and removing a middle entry breaks every fresh database (CI's isolation job, the backup rehearsal) for the migrations after it. Instead, do what drizzle would have done, as a production data step (the `live-data-changes` skill; a runbook in the shape of docs/runbooks/2026-12-25-production-data-steps.md):
+  1. Back up first: the `pg_dump` of release.md §1 step 2.
+  2. Ravid runs, in ONE transaction:
+     ```sql
+     BEGIN;
+     -- the statements of drizzle/NNNN_<name>.sql, in order (its `--> statement-breakpoint` lines are comments)
+     INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file>', <its when>);
+     COMMIT;
+     ```
+     Either `psql --single-transaction -v ON_ERROR_STOP=1` against `PROD_DIRECT_URL` (the PostgreSQL 18 client tools, restore.md "You need"), or the Neon SQL Editor on the production branch.
+
+     The hash is `node -e "console.log(require('crypto').createHash('sha256').update(require('fs').readFileSync('drizzle/NNNN_<name>.sql','utf8')).digest('hex'))"`, and `when` is its journal entry's.
+  3. `db:migrate:prod -- --status` must then say up to date. Then Redeploy.
+- **Renumbered (ALREADY APPLIED, or an unknown row beside a missing entry):** its statements already ran under the old `when`.
+  1. Confirm the SQL is the same. The guard says so when the hashes match; otherwise compare the old branch's file with the one on master.
+  2. Record it under the new `when`, by hand, in one statement: `INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file on master>', <its new when>);`. The old row stays and is noted as unknown.
+  3. Status, then Redeploy.
+
+  If the SQL differs, run only the difference in the same transaction as the insert, as for a skipped one.
+- **A row with no `created_at`:** give it the `when` of the migration it records (its hash says which) with an `UPDATE`, as a data step.
+- **The variable missing, or the role refused:** the message names what to fix. Fix it in Vercel or Neon, then Redeploy.
+
+**What it does not do.**
+- It does not block a MERGE. CI holds no production credential by design, so a pull request's checks stay green and the production deploy is what is refused. It is a net, not the procedure: migrate production before merging, as before.
+- An Instant Rollback reuses an existing build, so it is not checked (older code reads fewer columns).
+- It knows nothing about a migration's effect beyond its row: a migration applied by hand without its row reads as missing.
+- There is deliberately no break-glass that skips it. If the role or Neon is broken, fix the role. A bypass would be a way past the one thing the guard is for, and the docs forbid the other ways past it (removing the variable, editing `build`, a dashboard Build Command).

@@ -183,6 +183,9 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   } else if (!guard || !/^postgres(ql)?:$/.test(guard.protocol)) say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL is not a postgres:// address");
   else if (!production) say("deploy-guard", "warn", "DEPLOY_GUARD_DATABASE_URL is set outside production - it belongs in Vercel's Production environment only");
   else if (LOCAL_HOSTS.includes(guard.hostname)) say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL points at this machine");
+  else if (["disable", "allow", "prefer"].includes((guard.searchParams.get("sslmode") ?? "").toLowerCase())) {
+    say("deploy-guard", "error", "DEPLOY_GUARD_DATABASE_URL asks for an sslmode below verified TLS - the build refuses it; use sslmode=verify-full");
+  }
   else if (db && guard.username && guard.username === db.username) {
     say("deploy-guard", "warn", "DEPLOY_GUARD_DATABASE_URL signs in as the app's own role - give it the read-only role (docs/decisions/platform.md)");
   } else say("deploy-guard", "ok", "DEPLOY_GUARD_DATABASE_URL");

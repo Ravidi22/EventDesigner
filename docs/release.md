@@ -58,7 +58,8 @@ A checklist for one person taking a pull request to production. It was written o
    ```
    You should see `PRODUCTION — <host>` with no `-pooler` in the host, then `Pending (k):` listing exactly this PR's migration or migrations. If you see anything else, STOP:
    - `Up to date` means this migration was already run.
-   - `Never applied, and drizzle-kit migrate will SKIP them` (exit 1) names a migration whose `when` is older than production's newest. As it stands it will never be applied: regenerate it (step 1).
+   - `Never applied, and drizzle-kit migrate will SKIP them` (exit 1) names a migration whose `when` is older than production's newest. As it stands it will never be applied. If it is this PR's own migration, regenerate it (step 1). If it is already on master, it is the data step in §4, "When the deploy guard stops a production build".
+   - `Already applied under an older when` (exit 1, nothing applied) means production ran this migration from the branch before it was renumbered: §4 again.
    - An extra entry means an earlier release skipped its migration.
 4. **Migrate production.** Run `npm run db:migrate:prod` and type `prod`. Run this one command from PowerShell or Windows Terminal, in the worktree's folder. In Git Bash's own window Node may get no terminal, and the script then refuses and suggests `--yes`. Never add `--yes`. ⚠ That refusal was not reproduced here. You should see `PRODUCTION is up to date — <the count before + k> applied.` There are two ways it can fail:
    - `drizzle-kit migrate failed (exit N)`: drizzle runs the whole batch in one transaction, so production is unchanged. Run `--status` again, and merge nothing until you understand it.
@@ -163,11 +164,19 @@ EVE-56 will automate part of this list. Until it does, run the whole list by han
 
 Nothing is down: a refused build never goes live, and the previous deployment keeps serving. No rollback is needed. Read the `deploy guard: STOP` line in the build log:
 
-- **A tag with no `SKIP` after it:** production lacks that migration. Run §1 steps 2 to 4 from a worktree of `origin/master` (the merge put the migration there), then in Vercel open the failed deployment, ⋮ menu, **Redeploy**. Nothing re-triggers it on its own, and every later merge fails the same way until production is migrated.
-- **A tag with `- and drizzle-kit migrate will SKIP it`:** `db:migrate:prod` cannot apply it, and says so with exit 1. Regenerate the migration on top of master (§1 step 1) in a new PR, migrate production from that PR's checkout, then merge it; that merge deploys.
-- **`DEPLOY_GUARD_DATABASE_URL is not set`, `the role or its password was refused`, `the role may not read ...`, `no answer from <host> within 15 s`, or `reads <host>, but the app's DATABASE_URL is <host>`:** the variable or the read-only role is wrong. Fix it as `docs/decisions/platform.md` describes, then Redeploy (a changed variable takes effect only on a new build).
+- **A tag with nothing after it:** production lacks that migration. Run §1 steps 2 to 4 from a worktree of `origin/master` (the merge put the migration there), then in Vercel open the failed deployment, ⋮ menu, **Redeploy**. Nothing re-triggers it on its own, and every later merge fails the same way until production is migrated.
+- **A tag with `- and drizzle-kit migrate will SKIP it`:** `db:migrate:prod` cannot apply it, and says so with exit 1. Do NOT regenerate it now that it is on master: the snapshots after it already hold its change (`db:generate` writes nothing), and removing a middle entry breaks every fresh database for the migrations after it. Do what drizzle would have done, as a production data step (§1 "If it needs a production data step"):
+  1. Take the backup (§1 step 2).
+  2. Ravid runs, in ONE transaction, the statements of its `.sql` file, then `INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file>', <its when>);`. The exact SQL and the hash command are in `docs/decisions/platform.md`.
+  3. `npm run db:migrate:prod -- --status` must say `Up to date`. Then Redeploy.
 
-**Never get past the guard** by removing the variable (the build then fails closed anyway), by editing the `build` script, or by typing a Build Command in Vercel's settings. Each of them lets the next unmigrated release go live.
+  (Before a merge, the same message from `--status` means regenerate: §1 step 3.)
+- **A tag with `- ALREADY APPLIED under an older when`, or `this looks like a migration renumbered after it was applied`:** production ran it from the branch, then the branch was renumbered. Do NOT run `db:migrate:prod` for it: its statements already ran, and a second run fails. Confirm the SQL is the same (the guard says so when the hashes match), then record it under its new `when` with one `INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('<sha256 of the file on master>', <its new when>);`, as a data step. Then `--status`, then Redeploy.
+- **`have no created_at`:** a row was inserted by hand without one. drizzle would read it as the newest and run every migration again. Give it the `when` of the migration it records (its hash says which), as a data step, then Redeploy.
+- **`DEPLOY_GUARD_DATABASE_URL is not set`, `asks for sslmode=...`, `DATABASE_URL is not set in this build`, `reads <host>, but the app's DATABASE_URL is <host>`, `the role or its password was refused`, `the role may not read ...`, `the server's TLS certificate is not trusted`, or `no answer from <host> within 15 s`:** the variable, the role or the endpoint is wrong. Fix it as `docs/decisions/platform.md` describes, then Redeploy (a changed variable takes effect only on a new build).
+- **`VERCEL is set but VERCEL_ENV is not`:** the project hides its system variables. Turn on "Automatically expose System Environment Variables" (Project > Settings > Environment Variables), then Redeploy.
+
+**Never get past the guard** by removing the variable (the build then fails closed anyway), by editing the `build` script, or by typing a Build Command in Vercel's settings. Each of them lets the next unmigrated release go live. There is deliberately no switch that skips it: if the role or Neon is broken, fix the role.
 
 ## 5. Hygiene
 
